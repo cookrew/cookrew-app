@@ -8,7 +8,8 @@
 //   {t:'session', v:1, agent, id, cwd, at}   the file's first line
 //   {t:'resume', id, cwd, at}                 a later process took the session up
 //   {t:'model', model, effort, at}
-//   {t:'user', text, at}                      opens a turn
+//   {t:'user', text, at, alma?}               opens a turn (alma: the Alma row it was synced from)
+//   {t:'bind', alma, at}                      the open turn is that Alma row (the card's own send)
 //   {t:'text' | 'thought', message, text, at} reply / thinking, in coalesced runs
 //   {t:'tool', id, title, kind, input, at}    a tool call
 //   {t:'tool_done', id, status, output, at}   its result
@@ -37,9 +38,13 @@ interface HostedRecord {
   at?: unknown
 }
 
-/** ACP stopReasons: a cancel is an interruption; the limits and a refusal end a turn unsuccessfully. */
-const INTERRUPTED = new Set(['cancelled'])
-const FAILED = new Set(['max_tokens', 'max_turn_requests', 'refusal', 'error'])
+/**
+ * ACP stopReasons: a cancel is an interruption; the limits and a refusal end a
+ * turn unsuccessfully. The Alma host before 2026-11-29 wrote Alma's own words
+ * through (`aborted`, `stopped`, `length`): read as what they mean, not as done.
+ */
+const INTERRUPTED = new Set(['cancelled', 'aborted', 'abort', 'stopped'])
+const FAILED = new Set(['max_tokens', 'max_turn_requests', 'refusal', 'error', 'length'])
 const THOUGHT_CHARS = 2000
 
 function recordOf(line: string): HostedRecord | null {

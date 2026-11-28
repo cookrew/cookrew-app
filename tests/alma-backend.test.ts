@@ -22,7 +22,7 @@ interface Fake {
 }
 
 /** A fake Alma: one thread, one turn that streams a thought, a tool and a reply, then asks nothing. */
-async function fakeAlma({ askApproval = false, threadModel = 'p1:model-a', shape = null }: { askApproval?: boolean; threadModel?: string; shape?: 'rebuild' | 'parts' | 'blink' | null } = {}): Promise<Fake> {
+async function fakeAlma({ askApproval = false, threadModel = 'p1:model-a', shape = null, endState = 'done' }: { askApproval?: boolean; threadModel?: string; shape?: 'rebuild' | 'parts' | 'blink' | null; endState?: 'done' | 'error' } = {}): Promise<Fake> {
   const state: Fake['state'] = { answers: [], stops: [], sends: [], creates: [], puts: [], approvals: askApproval ? [{ requestId: 'tool-approval-1', title: 'Bash', message: 'rm x', threadId: 't-1' }] : [], polls: 0 }
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x')
@@ -54,8 +54,13 @@ async function fakeAlma({ askApproval = false, threadModel = 'p1:model-a', shape
       if (req.method === 'GET' && url.pathname === '/api/threads/t-1/run-status') {
         state.polls += 1
         const done = state.polls > (shape ? 6 : 2)
+        if (done && endState === 'error') return json({ id: 't-1', state: 'error', busy: false, error: 'provider said no', endedAt: new Date().toISOString(), reply: null })
         return json({ id: 't-1', state: done ? 'done' : 'running', busy: !done, ...(done ? { reply: { messageId: 'a-1', text: 'all done', turnEndReason: state.stops.length > 0 ? 'aborted' : 'stop' } } : { reply: null }) })
       }
+      // A thread has nothing in it until the card sends: the host follows the
+      // thread from its open on, so a turn shown before any send would be the
+      // thread's own past, not this prompt.
+      if (req.method === 'GET' && url.pathname === '/api/threads/t-1/messages' && state.sends.length === 0) return json([])
       if (req.method === 'GET' && url.pathname === '/api/threads/t-1/messages' && shape === 'rebuild') {
         // Alma's own shape while it streams: a FRESH message id on every poll,
         // the whole text so far inside it (the bug: printed again each poll).
@@ -218,6 +223,8 @@ describe('Alma as a hosted agent', () => {
     expect(running.state.creates).toEqual([])
     const other = new AlmaBackend({ baseUrl: running.url, cwd: process.cwd(), events: sink })
     await expect(other.open({ resume: 'missing' })).rejects.toThrow(/no thread missing/)
+    backend.close()
+    other.close()
   })
 
   it('an approval is a menu answer, and the action goes back to Alma', async () => {
@@ -233,6 +240,7 @@ describe('Alma as a hosted agent', () => {
     // Answered once: the request left Alma's list and is never asked again.
     expect(running.state.approvals).toHaveLength(0)
     expect(running.state.answers).toHaveLength(1)
+    backend.close()
   })
 
   it("stopping sends stop_generation over Alma's socket, and the turn ends interrupted", async () => {
@@ -245,7 +253,19 @@ describe('Alma as a hosted agent', () => {
     expect(await backend.cancel()).toBe(true)
     await new Promise((r) => setTimeout(r, 150))
     expect(running.state.stops.join('')).toContain('stop_generation')
-    expect((await turn).stop).toBe('aborted')
+    // Alma says `aborted`; the transcript speaks ACP, where a stop is `cancelled`
+    // (hosted-trace.ts reads that as interrupted; `aborted` once read as done).
+    expect((await turn).stop).toBe('cancelled')
+    backend.close()
+  })
+
+  it('a turn Alma ends in error is an error stop with its words, never a done one', async () => {
+    running = await fakeAlma({ endState: 'error' })
+    const { events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, cwd: process.cwd(), events: sink })
+    await backend.open({})
+    expect(await backend.prompt('hi')).toEqual({ stop: 'error', error: 'provider said no' })
+    backend.close()
   })
 
   it("a thread remembers its model; a card's own model is set on the thread", async () => {
@@ -255,6 +275,7 @@ describe('Alma as a hosted agent', () => {
     await backend.open({ resume: 't-1' })
     expect(running.state.puts[0]).toMatchObject({ model: 'p2:model-b' })
     expect(running.state.puts[1]).toMatchObject({ reasoningEffort: 'high' })
+    backend.close()
   })
 
   it('an Alma that is not running says so, in the words a person can act on', async () => {
