@@ -18,6 +18,7 @@ import { planRename } from '../../shared/rename-plan'
 import type { Alternate } from '../../shared/sous-decide'
 import type { CookrewApi } from './api'
 import { freshDemoApi, freshMode } from './demo-first-run'
+import { demoMachineCalls, demoMachinesWanted } from './demo-machines'
 
 /**
  * Browser demo backend: when the renderer runs outside Electron (plain
@@ -708,5 +709,6 @@ export function createDemoApi(): CookrewApi {
     workspaceShots: async () => ({}),
     quitApp: () => undefined
   }
-  return fresh ? freshDemoApi(api, fresh, search) : api
+  const shown = demoMachinesWanted(search) ? { ...api, ...demoMachineCalls() } : api
+  return fresh ? freshDemoApi(shown, fresh, search) : shown
 }

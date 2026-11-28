@@ -22,10 +22,11 @@ const SOLIS = '0f8c7b1e-1234-4abc-9def-0123456789ab'
 describe('the guest’s address', () => {
   it('one origin per machine, opened where it was asked', () => {
     expect(machineGuestUrl(SOLIS)).toBe(`cookrew-machine://${SOLIS}/`)
-    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: null, item: null, side: 'agents' })).toBe(`cookrew-machine://${SOLIS}/?w=w-1`)
-    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: 't-1', item: null, side: 'agents' })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&a=t-1`)
-    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: null, item: null, side: 'items' })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&side=items`)
-    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: null, item: 'b-1', side: 'items' })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&i=b-1`)
+    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: null, item: null, side: 'agents', full: false })).toBe(`cookrew-machine://${SOLIS}/?w=w-1`)
+    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: 't-1', item: null, side: 'agents', full: false })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&a=t-1`)
+    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: 't-1', item: null, side: 'agents', full: true })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&a=t-1&full=1`)
+    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: null, item: null, side: 'items', full: false })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&side=items`)
+    expect(machineGuestUrl(SOLIS, { workspace: 'w-1', agent: null, item: 'b-1', side: 'items', full: false })).toBe(`cookrew-machine://${SOLIS}/?w=w-1&i=b-1`)
     expect(machineGuestUrl(SOLIS, GUEST_AT_WORKSPACES, 'root')).toBe(`cookrew-machine://${SOLIS}/?theme=root`)
   })
 
@@ -37,14 +38,17 @@ describe('the guest’s address', () => {
   })
 
   it('reads back what it was opened with, and only what holds together', () => {
-    expect(guestEntryOf('?w=w-1&a=t-1')).toEqual({ workspace: 'w-1', agent: 't-1', item: null, side: 'agents' })
-    expect(guestEntryOf('?w=w-1&side=items')).toEqual({ workspace: 'w-1', agent: null, item: null, side: 'items' })
-    expect(guestEntryOf('?w=w-1&i=n-1')).toEqual({ workspace: 'w-1', agent: null, item: 'n-1', side: 'items' })
+    expect(guestEntryOf('?w=w-1&a=t-1')).toEqual({ workspace: 'w-1', agent: 't-1', item: null, side: 'agents', full: false })
+    expect(guestEntryOf('?w=w-1&a=t-1&full=1')).toEqual({ workspace: 'w-1', agent: 't-1', item: null, side: 'agents', full: true })
+    expect(guestEntryOf('?w=w-1&side=items')).toEqual({ workspace: 'w-1', agent: null, item: null, side: 'items', full: false })
+    expect(guestEntryOf('?w=w-1&i=n-1')).toEqual({ workspace: 'w-1', agent: null, item: 'n-1', side: 'items', full: false })
+    // In full is an agent's: with none, nothing is in full.
+    expect(guestEntryOf('?w=w-1&full=1')).toEqual({ workspace: 'w-1', agent: null, item: null, side: 'agents', full: false })
     // No agent or artifact without its workspace; no id that is not plain.
     expect(guestEntryOf('?a=t-1')).toEqual(GUEST_AT_WORKSPACES)
     expect(guestEntryOf('?w=../x&a=t-1')).toEqual(GUEST_AT_WORKSPACES)
     // An agent's full view, not an artifact's, when both were asked.
-    expect(guestEntry({ workspace: 'w', agent: 'a', item: 'i' })).toEqual({ workspace: 'w', agent: 'a', item: null, side: 'agents' })
+    expect(guestEntry({ workspace: 'w', agent: 'a', item: 'i' })).toEqual({ workspace: 'w', agent: 'a', item: null, side: 'agents', full: false })
     expect(guestThemeOf('?theme=root')).toBe('root')
     expect(guestThemeOf('?theme=<script>')).toBeNull()
   })

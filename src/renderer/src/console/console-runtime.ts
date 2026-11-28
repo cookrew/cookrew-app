@@ -89,7 +89,8 @@ export interface ConsoleRuntime {
   signOut(): Promise<void>
   /** Go to a machine (the Devices level's tile), optionally straight to one of its workspaces. */
   /** Into a machine: its workspaces, or a workspace's agents or artifacts (`side`). */
-  open(machineId: string, workspaceId?: string | null, side?: 'agents' | 'items'): void
+  /** With an agent (and its workspace): that agent's full view, as a face pressed twice opens it on the desktop. */
+  open(machineId: string, workspaceId?: string | null, side?: 'agents' | 'items', agentId?: string | null): void
   /** Back to the machines. */
   leave(): void
   /** The machine in scope no longer takes this browser's key. */
@@ -276,14 +277,15 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       const done = await deps.session.signOut()
       if (!done.ended) tell(state.view, UNTOLD_SIGN_OUT)
     },
-    open: (machineId, workspaceId = null, side = 'agents') => {
+    open: (machineId, workspaceId = null, side = 'agents', agentId = null) => {
       retried = null
       // Chosen by a person: whatever the page meant to ask on its own is this person's ask now.
       reasking = null
       // Chosen now: a no from an earlier ask is not this answer; its door is asked again.
       if (door?.state === 'refused') door = null
       tell(state.view, null)
-      deps.router.go({ kind: 'machine', machine: machineId, workspace: workspaceId, agent: null, side: workspaceId === null ? 'agents' : side })
+      const agent = workspaceId === null ? null : agentId
+      deps.router.go({ kind: 'machine', machine: machineId, workspace: workspaceId, agent, side: workspaceId === null || agent !== null ? 'agents' : side, ...(agent !== null ? { full: true } : {}) })
     },
     leave: () => deps.router.go(DEVICES_ROUTE),
     keyRefused: (machineId) => {

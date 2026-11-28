@@ -11,7 +11,7 @@ import type { GuestCommand, GuestEntry, GuestLeave } from '../../../shared/machi
 
 /** The router zoom-sync writes to: where the guest stands, and the way out told to the window. */
 export function guestRouter(machine: string, entry: GuestEntry, leave: (why: GuestLeave) => void): ZoomSyncDeps['router'] {
-  let route: ConsoleRoute = { kind: 'machine', machine, workspace: entry.workspace, agent: entry.agent, side: entry.side }
+  let route: ConsoleRoute = { kind: 'machine', machine, workspace: entry.workspace, agent: entry.agent, side: entry.side, ...(entry.full ? { full: true } : {}) }
   return {
     get: () => route,
     go: (next) => {

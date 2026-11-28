@@ -23,7 +23,19 @@ export type ConsoleSide = 'agents' | 'items'
 
 export type ConsoleRoute =
   | { readonly kind: 'devices' }
-  | { readonly kind: 'machine'; readonly machine: string; readonly workspace: string | null; readonly agent: string | null; readonly side: ConsoleSide }
+  | {
+      readonly kind: 'machine'
+      readonly machine: string
+      readonly workspace: string | null
+      readonly agent: string | null
+      readonly side: ConsoleSide
+      /**
+       * The agent's full view rather than its card: a face pressed twice on the
+       * devices level (owner 2026-11-28). Not in the address; the step the view
+       * takes there writes the address it stands at.
+       */
+      readonly full?: boolean
+    }
   | { readonly kind: 'auth-complete'; readonly code: string | null; readonly state: string | null; readonly error: string | null }
 
 export type MachineRoute = Extract<ConsoleRoute, { kind: 'machine' }>
@@ -72,4 +84,7 @@ export function routeOut(route: ConsoleRoute): ConsoleRoute {
   return DEVICES_ROUTE
 }
 
-export const sameRoute = (a: ConsoleRoute, b: ConsoleRoute): boolean => consoleRoutePath(a) === consoleRoutePath(b) && a.kind === b.kind
+const fullOf = (route: ConsoleRoute): boolean => route.kind === 'machine' && route.full === true
+
+/** The same place: the same address and, for an agent, its card or its full view (`full` is not in the address). */
+export const sameRoute = (a: ConsoleRoute, b: ConsoleRoute): boolean => consoleRoutePath(a) === consoleRoutePath(b) && a.kind === b.kind && fullOf(a) === fullOf(b)

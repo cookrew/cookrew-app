@@ -41,7 +41,7 @@ describe('wireGuest', () => {
     const { wireGuest, GUEST_SESSION } = await import('../src/renderer/src/guest/guest-wiring')
     const scope = await import('../src/renderer/src/machine-scope')
     const parts = wireGuest(page())
-    expect(parts).toEqual({ machine: SOLIS, entry: { workspace: 'w-1', agent: 't-1', item: null, side: 'agents' }, theme: 'root', keyHeld: true })
+    expect(parts).toEqual({ machine: SOLIS, entry: { workspace: 'w-1', agent: 't-1', item: null, side: 'agents', full: false }, theme: 'root', keyHeld: true })
     expect(scope.machineScope()).toMatchObject({ machineId: SOLIS, relay: { origin: ORIGIN } })
     expect(scope.machineScope().relay?.session()).toBe(GUEST_SESSION)
     expect(scope.machineBaseOf(SOLIS)).toBe(`${ORIGIN}/api/m/${SOLIS}`)
@@ -81,8 +81,10 @@ describe('the guest’s way out, and the window’s steps', () => {
   it('the zoom arriving at the devices stop is leaving the machine: the window is told', async () => {
     const { guestRouter } = await import('../src/renderer/src/guest/guest-steps')
     const leave = vi.fn()
-    const router = guestRouter(SOLIS, { workspace: 'w-1', agent: null, item: null, side: 'agents' }, leave)
+    const router = guestRouter(SOLIS, { workspace: 'w-1', agent: null, item: null, side: 'agents', full: false }, leave)
     expect(router.get()).toEqual({ kind: 'machine', machine: SOLIS, workspace: 'w-1', agent: null, side: 'agents' })
+    // Opened at an agent in full (a face pressed twice on the devices stop): its route says so, for zoom-sync.
+    expect(guestRouter(SOLIS, { workspace: 'w-1', agent: 't-1', item: null, side: 'agents', full: true }, leave).get()).toEqual({ kind: 'machine', machine: SOLIS, workspace: 'w-1', agent: 't-1', side: 'agents', full: true })
     router.go({ kind: 'machine', machine: SOLIS, workspace: 'w-1', agent: 't-1', side: 'agents' })
     expect(router.get()).toMatchObject({ agent: 't-1' })
     expect(leave).not.toHaveBeenCalled()

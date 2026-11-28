@@ -8,18 +8,19 @@ import { cookrew, isDemoMode, isRemoteMode } from '../api'
 import type { Crew } from '../stage/crew-rows'
 import { thumbWants } from '../pets/thumb-wants'
 import { zoomThumbClaim } from './thumb-claim'
-import { Counts, AgentNode, ItemNode, LinkNode, LocalMachine, type Bind, NewestThumb } from './ZoomParts'
+import { Counts, AgentNode, ItemNode, LinkNode, type Bind, NewestThumb } from './ZoomParts'
 import { MachineFrame } from './MachineFrame'
 import { WorkspaceTile } from './WorkspaceTile'
 import { followDrafts } from '../prompt/draft-follow'
 import { useFirstRunStage } from '../first-run/first-run-state'
 import { buildZoomModel, itemViewOf, type MachineView } from './zoom-model'
+import { deviceCaption } from './machine-view'
 import { scopeNeedsMachine } from '../machine-scope'
 import { machineTooOld, machineWhyShows, machineWhyWords, machineSays } from './machine-why'
 import { hostPlatform } from '../../../shared/machine-words'
 import { MachineTrustRow, useMachineTrust } from './MachineTrustRow'
 import { ShelfCard } from './ShelfCard'
-import { DevicesAgents, groupsOf } from './DevicesAgents'
+import { groupsOf } from './DevicesAgents'
 import { RemotePickCard } from './RemotePickCard'
 import { LOCAL_MACHINE, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
 import { focusPickBox, revealIn, useAgentKeys, type KeysStop } from './use-agent-keys'
@@ -769,6 +770,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const stopNow: KeysStop | null = zoom.full !== null || inside ? null : Math.abs(zoom.v + 2) < 0.1 ? 'devices' : Math.abs(zoom.v + 1) < 0.1 ? 'workspaces' : null
   // This machine's workspaces in the grid's order, the open one in its slot: its screen at the devices stop and its tiles.
   const localMarks = useMemo(() => model.frame.workspaces.flatMap((id) => (id === model.frame.active ? [model.openMark] : (markOf.get(id) ?? []))), [model.frame.workspaces, model.frame.active, model.openMark, markOf])
+  // This machine as the devices stop draws every machine (MachineFrame.tsx): the same frame, screen and words.
+  const localView = useMemo((): MachineView => ({ id: LOCAL_MACHINE, name: machine, local: true, online: true, detail: 'live', workspaces: [], marks: localMarks, agents: model.deviceAgents, waiting: null }), [machine, localMarks, model.deviceAgents])
   // The account's other machines, and what stands in the way of reading each (machine-why.ts).
   const others = model.machines.filter((m) => !m.local).map((m) => ({ m, say: machineSays(m, { surface: machineSurface(), trusted: trust[0]?.trusted ?? null, platform: hostPlatform(), floor: scopeNeedsMachine(), block: cookrew().machineWhy?.(m.id) ?? null }) }))
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
@@ -819,15 +822,18 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     const tileK = (deviceCam(grid, size.w, size.h, narrow).S * SWS * TILE.w) / TILE_DRAWN_W
     return tileK / fitScale(layout.devicesBox, size.w, size.h)
   }, [frame, narrow, size, layout.devicesBox])
-  /** Into another machine, in place (MachineGuestView.tsx): at its workspaces, a workspace, or an agent in it. */
-  const enterMachine = (m: MachineView, workspace: { id: string; name: string } | null, agent: { id: string; name: string } | null = null): void => {
+  /**
+   * Into another machine, in place (MachineGuestView.tsx): at its workspaces, a workspace, or in it an
+   * agent's full view or an artifact's, where a press on this machine's own would land.
+   */
+  const enterMachine = (m: MachineView, workspace: { id: string; name: string } | null, at: { agent?: string; item?: string } = {}): void => {
     const enter = (): void => {
       setWhy(null)
       // Entered in place: its view opens from where its frame stands (remote-entry.ts).
       const box = registry.current.get(`machinecard:${m.id}`)?.getBoundingClientRect()
       openMachine({
         machine: { id: m.id, name: m.name, os: m.os ?? null, ...(box ? { from: { x: box.left, y: box.top, w: box.width, h: box.height } } : {}) },
-        entry: { workspace: workspace?.id ?? null, agent: workspace && agent ? agent.id : null }
+        entry: { workspace: workspace?.id ?? null, agent: workspace ? (at.agent ?? null) : null, item: workspace ? (at.item ?? null) : null, full: at.agent !== undefined }
       })
     }
     if (m.online && m.detail !== 'listed' && canEnterMachines()) enter()
@@ -838,7 +844,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       else setWhy(words)
     })
   }
-  /** A picked agent's full view: on this machine its own, on another that machine's card. */
+  /** A picked agent's full view, on whichever machine it is: this one's own, or inside the other one. */
   const openPicked = (spot: PickSpot): void => {
     setPicked(null)
     if (spot.machine === LOCAL_MACHINE) {
@@ -846,10 +852,14 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       else void switchWorkspace(spot.workspace, 'agents', spot.agent, true)
       return
     }
+    openRemote(spot, { agent: spot.agent })
+  }
+  /** Inside another machine at what its popped card was pressed on: the agent in full, or one of its artifacts. */
+  const openRemote = (spot: PickSpot, at: { agent?: string; item?: string }): void => {
+    setPicked(null)
     const m = model.machines.find((one) => one.id === spot.machine)
     const mark = m?.marks.find((one) => one.id === spot.workspace)
-    const agent = mark?.agents?.find((one) => one.id === spot.agent)
-    if (m && mark) enterMachine(m, { id: mark.id, name: mark.name }, agent ? { id: agent.id, name: agent.name } : null)
+    if (m && mark) enterMachine(m, { id: mark.id, name: mark.name }, at)
   }
   /** A face pressed at the devices stop: its card pops; the same face again is its full view. */
   const pickFace = (spot: PickSpot): void => {
@@ -894,7 +904,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     const m = model.machines.find((one) => one.id === spot.machine)
     const agent = m?.marks.find((one) => one.id === spot.workspace)?.agents?.find((one) => one.id === spot.agent)
     if (!m || !agent) return null
-    return <RemotePickCard key={pickKey(spot)} machine={{ id: m.id, name: m.name, os: m.os ?? null }} workspace={spot.workspace} agent={agent} anchor={anchor} onOpen={() => openPicked(spot)} onOutside={pressedOutside} onClose={clearPick} />
+    return <RemotePickCard key={pickKey(spot)} machine={{ id: m.id, name: m.name, os: m.os ?? null }} workspace={spot.workspace} agent={agent} anchor={anchor} onOpen={() => openPicked(spot)} onItem={(itemId) => openRemote(spot, { item: itemId })} onOutside={pressedOutside} onClose={clearPick} />
   }
   const perRowAt: PerRow | null =
     zoom.dir === 'agents' && Math.abs(zoom.v - 1) < 0.25 && model.agents.length > 0
@@ -1025,7 +1035,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               frame={frameOf}
               agentK={agentK}
               say={say}
-              caption={say ?? machineCaption(m)}
+              caption={deviceCaption({ workspaces: m.workspaces.length, agents: m.agents, online: m.online, os: m.os }, say === null)}
               gauge={gauged.has(m.id) && say === null ? <MachineGaugeLine machineId={m.id} online={m.online} /> : null}
               picked={picked && picked.spot.machine === m.id ? pickKey(picked.spot) : null}
               onPick={stable('pick-face', pickFace)}
@@ -1034,21 +1044,21 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               onOpenWorkspace={(id) => enterMachine(m, { id, name: m.marks.find((one) => one.id === id)?.name ?? id })}
             />
           ))}
-          <LocalMachine name={machine} detail={`${countOf(model.frame.workspaces.length, 'workspace')} · ${countOf(model.deviceAgents, 'agent')}`} gauge={<MachineGaugeLine machineId="local" local />} bind={bind} onOpen={() => motion.go(-1)}>
-            {/* Its screen at the devices stop: its agents only; the painter hands it over to the tiles on the way in (zoom-frame.ts · AGENTS_ONLY). */}
-            <div className="zv-local-agents" ref={bind('localAgents')}>
-              <DevicesAgents
-                machine={LOCAL_MACHINE}
-                name={machine}
-                marks={localMarks}
-                frame={frameOf}
-                k={agentK}
-                picked={picked && picked.spot.machine === LOCAL_MACHINE ? pickKey(picked.spot) : null}
-                onPick={stable('pick-face', pickFace)}
-                onOpenWorkspace={stable('open-local-ws', (id: string) => (id === model.frame.active ? motion.go(1, 'agents') : void switchWorkspace(id, 'agents')))}
-              />
-            </div>
-          </LocalMachine>
+          {/* This machine: the same frame; the painter places it and, on the way in, hands its screen to the tiles (zoom-frame.ts · AGENTS_ONLY). */}
+          <MachineFrame
+            local
+            machine={localView}
+            frame={frameOf}
+            agentK={agentK}
+            say={null}
+            caption={deviceCaption({ workspaces: model.frame.workspaces.length, agents: model.deviceAgents, online: true }, true)}
+            gauge={<MachineGaugeLine machineId="local" local />}
+            picked={picked && picked.spot.machine === LOCAL_MACHINE ? pickKey(picked.spot) : null}
+            onPick={stable('pick-face', pickFace)}
+            bind={bind}
+            onOpen={stable('open-local', () => motion.go(-1))}
+            onOpenWorkspace={stable('open-local-ws', (id: string) => (id === model.frame.active ? motion.go(1, 'agents') : void switchWorkspace(id, 'agents')))}
+          />
         </div>
         <div className="zv-device" ref={bind('device')} data-density={words.density} style={{ '--zv-k': words.markK.toFixed(3), '--zv-tile-top': `${Math.round(device.tile.top)}px`, '--zv-tile-h': `${Math.round(device.tile.h)}px` } as React.CSSProperties}>
           {/* Placed and sized by the painter (zoom-frame.ts · paintDeviceWords): on a phone it keeps one size as the device zooms. */}
@@ -1190,11 +1200,6 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     </div>
     </CardScaleContext.Provider>
   )
-}
-
-/** Under another machine's name: how many workspaces and agents, and how many wait. */
-function machineCaption(m: MachineView): string {
-  return `${countOf(m.workspaces.length, 'workspace')}${m.agents !== null ? ` · ${countOf(m.agents, 'agent')}` : ''}${m.waiting ? ` · ${m.waiting} waiting` : ''}`
 }
 
 /** Where this view runs, for what it can say about another machine (machine-why.ts). */

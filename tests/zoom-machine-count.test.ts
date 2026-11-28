@@ -28,7 +28,8 @@ describe('the machine label', () => {
 
   it('is what the devices stop prints', () => {
     const view = readFileSync('src/renderer/src/zoom/ZoomView.tsx', 'utf8')
-    expect(view).toContain("${countOf(model.frame.workspaces.length, 'workspace')} · ${countOf(model.deviceAgents, 'agent')}")
+    // The words every machine wears under its name (machine-view.ts · deviceCaption, owner 2026-11-28), fed the marks' sum.
+    expect(view).toContain('deviceCaption({ workspaces: model.frame.workspaces.length, agents: model.deviceAgents, online: true }, true)')
     expect(view).not.toContain('{rows.length} agents')
   })
 })

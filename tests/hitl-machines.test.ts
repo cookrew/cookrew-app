@@ -319,7 +319,7 @@ describe('opening a remote face from the bar', () => {
     const { remotePlace } = await import('../src/renderer/src/zoom/remote-machine-store')
     const { openRemoteFace } = await import('../src/renderer/src/zoom/remote-open')
     openRemoteFace({ ...face, kind: 'item', id: 'n1', name: 'Plan', itemKind: 'note' })
-    expect(remotePlace.get().entry).toEqual({ workspace: 'w1', agent: null, item: 'n1', side: 'items' })
+    expect(remotePlace.get().entry).toEqual({ workspace: 'w1', agent: null, item: 'n1', side: 'items', full: false })
     remotePlace.leave()
   })
 

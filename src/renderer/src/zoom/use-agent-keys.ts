@@ -104,14 +104,14 @@ export function useAgentKeys(keys: AgentKeys): void {
 }
 
 /** The popped card's reply box, once it is there and shown: the keys put the caret in it. */
-export function focusPickBox(scope: ParentNode, selector: string): () => void {
-  let frames = 0
+export function focusPickBox(scope: ParentNode, selector: string, frames = 30): () => void {
+  let tried = 0
   let raf = 0
   const give = (): void => {
     const input = scope.querySelector<HTMLInputElement>(selector)
     if (input && !input.disabled) input.focus({ preventScroll: true })
     if (input && document.activeElement === input) return
-    if (++frames < 30) raf = requestAnimationFrame(give)
+    if (++tried < frames) raf = requestAnimationFrame(give)
   }
   raf = requestAnimationFrame(give)
   return () => cancelAnimationFrame(raf)

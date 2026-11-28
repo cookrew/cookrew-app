@@ -45,7 +45,7 @@ describe('the agent step', () => {
 // drawn as the console draws it, says; this window draws the line).
 describe('the route inside another machine', () => {
   const machine = { id: '0f8c7b1e-1234-4abc-9def-0123456789ab', name: 'Solis-Core', os: 'linux' }
-  const at = (crumbs: { workspace: string | null; agent: string | null } | null) => ({ machine, entry: { workspace: null, agent: null, item: null, side: 'agents' as const }, crumbs, visit: 1, left: null })
+  const at = (crumbs: { workspace: string | null; agent: string | null } | null) => ({ machine, entry: { workspace: null, agent: null, item: null, side: 'agents' as const, full: false }, crumbs, visit: 1, left: null })
 
   it('names that machine, then its workspace and agent once the guest has said; outside, nothing', async () => {
     const { remoteRoute } = await import('../src/renderer/src/HeaderRoute')

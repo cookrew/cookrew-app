@@ -7,6 +7,7 @@ import type { AgentView, ItemView, MarkView } from './zoom-model'
 import { sameProps } from './same-props'
 import { focusPickBox } from './use-agent-keys'
 import './workspace-tile.css'
+import './devices-agents.css'
 
 const WorkspaceTileCard = lazy(() => import('./WorkspaceTileCard').then((module) => ({ default: module.WorkspaceTileCard })))
 const WorkspaceTileShot = lazy(() => import('./WorkspaceTileShot').then((module) => ({ default: module.WorkspaceTileShot })))

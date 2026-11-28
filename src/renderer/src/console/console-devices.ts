@@ -148,7 +148,15 @@ const tilesOf = (m: ZoomFleetMachine): MachineView =>
     appVersion: m.appVersion,
     os: m.profile?.os ?? null,
     display: m.display ?? null,
-    workspaces: m.workspaces.map((w) => ({ id: w.id, name: w.name, agents: w.agents.map((a) => ({ harness: a.harness, phase: a.phase })), counts: w.counts, deck: deckOf(w).map((d) => ({ id: d.id, kind: d.kind, title: d.title, host: d.host ?? null })) }))
+    // Each agent by id, name and state, as the desktop's devices stop reads them (use-zoom-fleet.ts · fleetViewOf):
+    // its face is then one the keys stand on and a press pops its card (owner, 2026-11-28), not a picture of one.
+    workspaces: m.workspaces.map((w) => ({
+      id: w.id,
+      name: w.name,
+      agents: w.agents.map((a) => ({ id: a.id, name: a.name, harness: a.harness, phase: a.phase, task: a.task, reply: a.reply, orch: a.orch, attachments: a.attachments ?? [] })),
+      counts: w.counts,
+      deck: deckOf(w).map((d) => ({ id: d.id, kind: d.kind, title: d.title, host: d.host ?? null }))
+    }))
   })
 
 const readable = (row: AccountMachine): boolean => row.online && !outdated(row.appVersion)

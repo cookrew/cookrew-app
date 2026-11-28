@@ -1,11 +1,18 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CrIcon } from '../icons'
 import { MachineFrame } from './MachineFrame'
+import { groupsOf } from './DevicesAgents'
+import { pickKey, samePick, type PickGroup, type PickSpot } from './agent-keys'
+import { focusPickBox, revealIn, useAgentKeys } from './use-agent-keys'
 import { DEFAULT_SCREEN_ASPECT, fitScale, machineFrameOf, machinesAt, type Pos } from './zoom-layout'
 import type { MachineView } from './zoom-model'
 import './zoom.css'
 import './devices-canvas.css'
 import './bar-groups.css'
+
+// A machine's agent's card, read and answered through that machine: its own chunk, pressed for
+// (it carries the card's parts, which the console's first load must not: tests/console-first-load.test.ts).
+const DevicesPickCard = lazy(() => import('./DevicesPickCard'))
 
 /**
  * THE ACCOUNT'S DEVICES, WITH NO MACHINE ENTERED (owner 2026-11-12: at devices
@@ -18,6 +25,12 @@ import './bar-groups.css'
  * The bar at the foot is the zoom's bar at its DEVICES stop: WORKSPACES,
  * ARTIFACTS and AGENTS go into a machine (the first that can be read), and a
  * machine or one of its tiles goes into that one.
+ *
+ * WORKED AS THE DESKTOP WORKS ITS OWN MACHINE (owner, 2026-11-28): a face pops
+ * that agent's card (the desktop's floating card, RemotePickCard.tsx) and the
+ * same face again, or the card's face, opens the agent in full; Tab and the
+ * arrows walk the agents across the machines (use-agent-keys.ts); Esc or a
+ * press outside closes the card.
  */
 
 export interface CanvasMachine {
@@ -29,8 +42,6 @@ export interface CanvasMachine {
   readonly standing: string
   /** Can it be gone into from here at all: a locked one can (it asks for proof), an offline one cannot. */
   readonly openable: boolean
-  /** Beside its name: how this page reaches it. */
-  readonly badge?: React.ReactNode
 }
 
 export type EnterSide = 'agents' | 'items'
@@ -76,12 +87,17 @@ const NO_BIND = (): ((el: HTMLElement | null) => void) => () => undefined
 
 const NO_GAUGE = (): React.ReactNode => null
 
-export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId = null }: {
+/** The agents the keys walk on the level: every lit machine's, workspace by workspace, as drawn. */
+const groupsOfCanvas = (machines: readonly CanvasMachine[]): PickGroup[] => machines.filter((m) => m.say === null).flatMap((m) => groupsOf(m.view.id, m.view.marks))
+
+export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId = null, cards = true }: {
   machines: readonly CanvasMachine[]
   /** The machine being gone into: it stays lit, the others step back, and nothing more can be pressed. */
   openingId?: string | null
-  /** Into a machine: at its workspaces, or a workspace's agents or artifacts. */
-  onEnter: (machineId: string, workspaceId: string | null, side: EnterSide) => void
+  /** Into a machine: at its workspaces, a workspace's agents or artifacts, or an agent in full. */
+  onEnter: (machineId: string, workspaceId: string | null, side: EnterSide, agentId?: string | null) => void
+  /** False where no machine can be called from this page: a face then goes into its workspace. */
+  cards?: boolean
   /**
    * A readable machine's gauge line, from the caller: the zoom's gauges read
    * through the app's calls (gauge-store.ts), which the console's first load
@@ -98,6 +114,86 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
     if (!front || openingId !== null) return
     if (side === 'workspaces') onEnter(front.view.id, null, 'agents')
     else onEnter(front.view.id, frontWorkspace, side)
+  }
+  // ── THE AGENT A FACE OR THE KEYS STAND ON: its card pops (as at the desktop's devices stop) ──
+  const [picked, setPicked] = useState<{ spot: PickSpot; keys: boolean } | null>(null)
+  const pickedNow = useRef(picked)
+  pickedNow.current = picked
+  const clearPick = useCallback((): void => setPicked(null), [])
+  const groupsNow = useRef<PickGroup[]>([])
+  groupsNow.current = groupsOfCanvas(machines)
+  const ringSig = groupsNow.current.flatMap((g) => g.agents.map((agent) => pickKey({ machine: g.machine, agent }))).join(' ')
+  // An agent gone, its machine no longer read, or one being opened: the card goes with it.
+  useEffect(() => {
+    if (picked && (openingId !== null || !ringSig.split(' ').includes(pickKey(picked.spot)))) setPicked(null)
+  }, [ringSig, picked, openingId])
+  const openPicked = (spot: PickSpot): void => {
+    setPicked(null)
+    onEnter(spot.machine, spot.workspace, 'agents', spot.agent)
+  }
+  /** A face pressed: its card pops; the same face again is the agent in full. */
+  const pickFace = (spot: PickSpot): void => {
+    if (openingId !== null) return
+    if (!cards) return onEnter(spot.machine, spot.workspace, 'agents')
+    if (samePick(pickedNow.current?.spot ?? null, spot)) return openPicked(spot)
+    setPicked({ spot, keys: false })
+  }
+  useAgentKeys({
+    stop: () => (cards && openingId === null ? 'devices' : null),
+    groups: () => groupsNow.current,
+    picked: () => pickedNow.current?.spot ?? null,
+    pick: (spot) => setPicked({ spot, keys: true }),
+    root: () => box.current
+  })
+  const faceEl = (spot: PickSpot): HTMLElement | null => box.current?.querySelector<HTMLElement>(`[data-pick="${CSS.escape(pickKey(spot))}"]`) ?? null
+  // Where the keys went is brought into view, and the caret into the card's box.
+  useEffect(() => {
+    if (!picked?.keys) return undefined
+    const face = faceEl(picked.spot)
+    const scroller = face?.closest<HTMLElement>('.da-scroll')
+    if (face && scroller) revealIn(scroller, face)
+    // The card's chunk may still be on its way at the first pick (a slow link): wait for it up to ~3 s.
+    return focusPickBox(document, '.zv-pick-card .zv-reply input', 180)
+  }, [picked]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Esc closes the card first, from its box too; a press outside on the level only closes it (ShelfCard.tsx · useOutsidePress).
+  useEffect(() => {
+    if (!picked) return undefined
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      setPicked(null)
+      if ((e.target as Element | null)?.closest?.('.zv-pick-card')) (e.target as HTMLElement).blur?.()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [picked])
+  const pressedOutside = useCallback((target: EventTarget | null): boolean => target instanceof Node && (box.current?.contains(target) ?? false), [])
+  const pickCard = (): React.ReactNode => {
+    if (!picked) return null
+    const { spot } = picked
+    const m = machines.find((one) => one.view.id === spot.machine)
+    const agent = m?.view.marks.find((one) => one.id === spot.workspace)?.agents?.find((one) => one.id === spot.agent)
+    if (!m || !agent) return null
+    return (
+      <Suspense fallback={null}>
+        <DevicesPickCard
+          key={pickKey(spot)}
+          view={{ w: size.w, h: size.h, narrow }}
+          machine={{ id: m.view.id, name: m.view.name, os: m.view.os ?? null }}
+          workspace={spot.workspace}
+          agent={agent}
+          anchor={faceEl(spot)}
+          onOpen={() => openPicked(spot)}
+          // Its browsers and notes are in its workspace's artifacts there.
+          onItem={() => {
+            setPicked(null)
+            onEnter(spot.machine, spot.workspace, 'items')
+          }}
+          onOutside={pressedOutside}
+          onClose={clearPick}
+        />
+      </Suspense>
+    )
   }
   const style = { '--zv-k-devices': place.s.toFixed(4) } as React.CSSProperties
   return (
@@ -117,7 +213,8 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
                   caption={m.caption}
                   gauge={m.say === null ? gaugeOf(m.view) : null}
                   openable={m.openable && openingId === null}
-                  badge={m.badge}
+                  picked={picked && picked.spot.machine === m.view.id ? pickKey(picked.spot) : null}
+                  onPick={pickFace}
                   bind={NO_BIND}
                   onOpen={() => onEnter(m.view.id, null, 'agents')}
                   onOpenWorkspace={(id) => {
@@ -153,6 +250,7 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
           </div>
         </div>
       </nav>
+      {pickCard()}
     </div>
   )
 }

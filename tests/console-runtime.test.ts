@@ -145,6 +145,17 @@ describe('opening the page', () => {
     expect(w.route.get()).toEqual({ kind: 'machine', machine: M, workspace: 'w-1', agent: null, side: 'items' })
   })
 
+  // A face pressed twice on the Devices level (owner, 2026-11-28): that agent in full, as on the desktop's own machine.
+  it('an agent chosen goes in at that agent, in full; never an agent without its workspace', async () => {
+    const w = world()
+    const runtime = createConsoleRuntime(w.deps)
+    await runtime.boot()
+    runtime.open(M, 'w-1', 'items', 't-1')
+    expect(w.route.get()).toEqual({ kind: 'machine', machine: M, workspace: 'w-1', agent: 't-1', side: 'agents', full: true })
+    runtime.open(M, null, 'agents', 't-1')
+    expect(w.route.get()).toEqual({ kind: 'machine', machine: M, workspace: null, agent: null, side: 'agents' })
+  })
+
   it('signed out: the way in, and nothing asked of the registry about machines', async () => {
     const w = world({ session: { status: 'signed-out' } })
     const runtime = createConsoleRuntime(w.deps)

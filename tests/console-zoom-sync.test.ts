@@ -17,6 +17,7 @@ const at = (workspace: string | null = null, agent: string | null = null, side: 
 
 const world = (route: ConsoleRoute, workspace: string | null = null) => {
   let zoom = { dir: 'agents' as 'agents' | 'items', v: -1, agent: null as string | null }
+  const jumps: string[] = []
   let current = workspace
   let here = route
   const zoomListeners = new Set<() => void>()
@@ -25,6 +26,7 @@ const world = (route: ConsoleRoute, workspace: string | null = null) => {
     left: 0,
     route: () => here,
     zoom: () => zoom,
+    jumps,
     moveZoom: (next: Partial<typeof zoom>) => {
       zoom = { ...zoom, ...next }
       zoomListeners.forEach((listener) => listener())
@@ -40,7 +42,11 @@ const world = (route: ConsoleRoute, workspace: string | null = null) => {
         get: () => zoom,
         subscribe: (listener: () => void) => (zoomListeners.add(listener), () => void zoomListeners.delete(listener)),
         go: (v: number, dir: 'agents' | 'items') => void (zoom = { ...zoom, v, dir }),
-        focusAgent: (id: string | null) => void (zoom = { ...zoom, agent: id })
+        focusAgent: (id: string | null) => void (zoom = { ...zoom, agent: id }),
+        jumpTo: (kind: 'agent', id: string) => {
+          jumps.push(`${kind}:${id}`)
+          zoom = { ...zoom, dir: 'agents', v: 3, agent: id }
+        }
       },
       workspace: {
         current: () => current,
@@ -64,6 +70,22 @@ describe('entering at an address', () => {
       expect(w.zoom()).toEqual(expected)
       expect(w.route()).toEqual(route)
     }
+  })
+
+  // A face pressed twice on the Devices level, or on the desktop's devices stop (owner, 2026-11-28).
+  it('an agent asked for in full opens in full, not at its card; the address alone still names its card', () => {
+    const full = world({ ...at(W, A), full: true } as ConsoleRoute, W)
+    startZoomSync(full.deps)
+    expect(full.jumps).toEqual([`agent:${A}`])
+    expect(full.zoom()).toEqual({ dir: 'agents', v: 3, agent: A })
+    const card = world(at(W, A), W)
+    startZoomSync(card.deps)
+    expect(card.jumps).toEqual([])
+    expect(card.zoom()).toEqual({ dir: 'agents', v: 2, agent: A })
+    // No workspace, no agent: full means nothing there.
+    const bare = world({ ...at(), full: true } as ConsoleRoute, W)
+    startZoomSync(bare.deps)
+    expect(bare.jumps).toEqual([])
   })
 
   it('keeps the address while the page does not yet know which workspace the view is on', () => {

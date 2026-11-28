@@ -105,5 +105,7 @@ describe('one level out', () => {
     expect(sameRoute(machine({ workspace: W }), machine({ workspace: W }))).toBe(true)
     expect(sameRoute(machine({ workspace: W }), machine({ workspace: W, side: 'items' }))).toBe(false)
     expect(sameRoute({ kind: 'devices' }, machine())).toBe(false)
+    // An agent's card and its full view share an address; they are not the same place (owner 2026-11-28).
+    expect(sameRoute(machine({ workspace: W, agent: 'a-1' }), { ...machine({ workspace: W, agent: 'a-1' }), full: true } as ConsoleRoute)).toBe(false)
   })
 })

@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import { InkAvatar } from './InkAvatar'
 import { useNameEdit } from './NameEdit'
 import { CardBody } from './CardBody'
-import { QuickReply, useQuickReply } from './quick-reply'
+import { QuickReply, useQuickReply, type QuickReplyState } from './quick-reply'
 import { Counts, NOTE_GLYPH, Page } from './ZoomParts'
 import type { AgentView, ItemView } from './zoom-model'
 import './agent-card.css'
@@ -87,28 +87,39 @@ export const CARD_POSE = {
 
 const at = (p: { x: number; y: number }): React.CSSProperties => ({ transform: `translate(${p.x}px, ${p.y}px)` })
 
-export function AgentCard({
+/** The card's name: its words, and what a press on them does (renaming, on this machine's own agents). */
+export interface CardTitle {
+  readonly view: React.ReactNode
+  readonly hostProps: React.HTMLAttributes<HTMLDivElement>
+}
+
+/**
+ * THE CARD'S PLATE, WHOEVER'S AGENT IT IS (owner, 2026-11-28: every device's
+ * agents worked as this machine's). The parts at the painter's poses, drawn
+ * from an AgentView and a reply box's state; no hook of its own, so this
+ * machine's card (AgentCard) and another machine's (RemotePickCard) are the
+ * same card. `attach`: the box takes a pasted or dropped screenshot (only
+ * where the file can reach the agent: this machine).
+ */
+export function AgentCardPlate({
   agent,
   items,
+  title,
+  reply,
+  attach = true,
   onOpen,
   onItem,
-  onDelete,
-  onDraft
+  onDelete
 }: {
   agent: AgentView
-  /** Its browsers and notes, newest wire first. */
   items: readonly ItemView[]
-  /** In full: this agent's full view. */
+  title: CardTitle
+  reply: QuickReplyState
+  attach?: boolean
   onOpen: () => void
   onItem: (id: string) => void
-  /** Remove the agent (the app's confirm dialog asks); absent where removing is not offered. */
   onDelete?: () => void
-  /** The draft, so a tap outside does not throw it away (PetTroop). */
-  onDraft: (text: string) => void
 }): React.JSX.Element {
-  const reply = useQuickReply(agent.id, onDraft)
-  // Its name renames on a double-click, as the crew card's does (NameEdit.tsx).
-  const title = useNameEdit(agent.id, agent.name)
   const { origin, face, name, meta, body, thumb, coin } = CARD_POSE
   return (
     <div className="ag-plate" style={{ left: origin, top: origin }}>
@@ -143,7 +154,32 @@ export function AgentCard({
             </span>
           </button>
         ))}
-      <QuickReply agent={agent} reply={reply} className="zv-reply cr-pet-card-ask" />
+      <QuickReply agent={agent} reply={reply} attach={attach} className="zv-reply cr-pet-card-ask" />
     </div>
   )
+}
+
+export function AgentCard({
+  agent,
+  items,
+  onOpen,
+  onItem,
+  onDelete,
+  onDraft
+}: {
+  agent: AgentView
+  /** Its browsers and notes, newest wire first. */
+  items: readonly ItemView[]
+  /** In full: this agent's full view. */
+  onOpen: () => void
+  onItem: (id: string) => void
+  /** Remove the agent (the app's confirm dialog asks); absent where removing is not offered. */
+  onDelete?: () => void
+  /** The draft, so a tap outside does not throw it away (PetTroop). */
+  onDraft: (text: string) => void
+}): React.JSX.Element {
+  const reply = useQuickReply(agent.id, onDraft)
+  // Its name renames on a double-click, as the crew card's does (NameEdit.tsx).
+  const title = useNameEdit(agent.id, agent.name)
+  return <AgentCardPlate agent={agent} items={items} title={title} reply={reply} onOpen={onOpen} onItem={onItem} onDelete={onDelete} />
 }
