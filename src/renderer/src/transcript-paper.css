@@ -359,9 +359,29 @@
 }
 
 .lod-overlay .look-chat .ctx-chat-tools {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* ONE LINE MAY NOT WIDEN THE CARD (owner, 2026-11-28: "thought 打开可以往右边
+     滑动超出边界"). A folded step can hold a line nothing can break — a fenced
+     block, a long path — and in a flex column its min-content is that whole
+     line: opened, it stretched the bubble and the card slid sideways (measured:
+     a 336px row reported 2862px of scroll). The step scrolls on its own, inside
+     its own width, and the card keeps its edge. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lod-overlay .look-chat .ctx-chat-tools::-webkit-scrollbar {
+  height: 0;
+  display: none;
+}
+
+.lod-overlay .look-chat .ctx-chat-tools > :is(.ctx-block-said, .ctx-block-tool, .ctx-block-thought) {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .lod-overlay .look-chat .ctx-chat-bubble .ctx-block-tool {
