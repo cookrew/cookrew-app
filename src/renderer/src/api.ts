@@ -564,8 +564,8 @@ export interface CookrewApi {
   /** Desktop notifications on or off (main/notifier.ts); absent off the desktop. */
   getNotifications?: () => Promise<boolean>;
   setNotifications?: (on: boolean) => Promise<boolean>;
-  /** A notification was clicked: bring that agent up, in its workspace. */
-  onHitlOpen?: (cb: (target: { workspaceId: string; id: string }) => void) => () => void;
+  /** A notification was clicked: open its agent or artifact, in its workspace (zoom/note-open.ts reads the target). */
+  onHitlOpen?: (cb: (target: unknown) => void) => () => void;
   /**
    * The route program (shared/route.ts): is the Magpie gateway here, what it
    * serves, where each turn went; and one card's route. Optional and

@@ -10,12 +10,16 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { createMomentTracker } from '../src/main/hitl-moments'
-import { BURST_SIZE, BURST_WINDOW_MS, createNotifier, type MomentNote, type NotifierDeps, type ShownNote } from '../src/main/notifier'
+import { artifactEndOf, artifactMomentOf, createMomentTracker } from '../src/main/hitl-moments'
+import { BURST_SIZE, BURST_WINDOW_MS, createNotifier, type AgentMoment, type ArtifactMoment, type MomentNote, type NotifierDeps, type ShownNote } from '../src/main/notifier'
+import { openNoted } from '../src/renderer/src/zoom/note-open'
 import { readNotifyPref, writeNotifyPref } from '../src/main/notify-pref'
 
-const moment = (kind: MomentNote['kind'], id: string, over: Partial<MomentNote> = {}): MomentNote => ({
+const moment = (kind: AgentMoment['kind'], id: string, over: Partial<AgentMoment> = {}): MomentNote => ({
   kind, agentId: id, name: `Agent ${id}`, workspaceId: 'w1', workspaceName: 'GOAT Team', ...over
+})
+const artifact = (id: string, over: Partial<ArtifactMoment> = {}): MomentNote => ({
+  kind: 'artifact', itemId: id, itemKind: 'note', made: true, title: `Plan ${id}`, workspaceId: 'w1', workspaceName: 'GOAT Team', ...over
 })
 
 function harness(over: Partial<NotifierDeps> = {}) {
@@ -147,6 +151,181 @@ describe('one per agent, settled when answered, a burst folds into one', () => {
     h.notifier.notify(moment('waiting', 'a'))
     h.notifier.notify(moment('waiting', 'b'))
     expect(show).toHaveBeenCalledTimes(2)
+  })
+})
+
+// THE NOTIFICATIONS ARE THE BAR'S INBOX, SAID OUT LOUD (owner, 2026-11-28): what
+// an agent made or changed is told as the ARTIFACTS group holds it, and a click
+// on any notification opens what a tap on its face in the bar would.
+describe("an artifact an agent made or changed, as the bar's ARTIFACTS group holds it", () => {
+  it('a new one and a changed one, by kind, name and workspace', () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1'))
+    h.notifier.notify(artifact('b1', { itemKind: 'browser', made: false, title: 'Docs' }))
+    expect(h.shown.map((n) => [n.key, n.title, n.body, n.urgent])).toEqual([
+      ['item:n1', 'New note: Plan n1', 'in GOAT Team', false],
+      ['item:b1', 'Browser changed: Docs', 'in GOAT Team', false]
+    ])
+  })
+  it('one with no name is still said', () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1', { title: '  ' }))
+    expect(h.shown[0]?.title).toBe('New note')
+  })
+  it('changed again while its notification stands, the banner is not raised again', () => {
+    const h = harness()
+    h.notifier.notify(artifact('b1', { itemKind: 'browser' }))
+    for (let i = 0; i < 20; i += 1) h.notifier.notify(artifact('b1', { itemKind: 'browser', made: false }))
+    expect(h.shown).toHaveLength(1)
+    // And twenty changes of one page are not a burst.
+    h.notifier.notify(moment('waiting', 'a'))
+    expect(h.shown.at(-1)?.title).toBe('Agent a needs you')
+  })
+  it('looked at (the window took focus), its next change is news again', () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1'))
+    h.notifier.clear()
+    h.notifier.notify(artifact('n1', { made: false }))
+    expect(h.shown.map((n) => n.title)).toEqual(['New note: Plan n1', 'Note changed: Plan n1'])
+  })
+  it('deleted, its notification comes down', () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1'))
+    h.notifier.settleItem('n1')
+    expect([...h.open]).toEqual([])
+    expect(h.notifier.target('item:n1')).toBeNull()
+  })
+  it('never for a served workspace, nor while the window has focus', () => {
+    const served = harness({ served: () => true })
+    served.notifier.notify(artifact('n1'))
+    const front = harness({ focused: () => true })
+    front.notifier.notify(artifact('n1'))
+    expect([...served.shown, ...front.shown]).toEqual([])
+  })
+  it('its workspace deleted, every notification of that workspace comes down, and only those', () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1', { workspaceId: 'gone' }))
+    h.notifier.notify(moment('waiting', 'a', { workspaceId: 'gone' }))
+    h.notifier.notify(moment('waiting', 'b'))
+    h.notifier.settleWorkspace('gone')
+    expect([...h.open]).toEqual(['agent:b'])
+    expect(h.notifier.target('item:n1')).toBeNull()
+  })
+  it('joining a burst that stands, it is counted without another banner, and said with the next agent', () => {
+    const h = harness()
+    for (const id of ['a', 'b', 'c', 'd']) h.notifier.notify(moment('waiting', id))
+    const raised = h.shown.length
+    for (const id of ['1', '2', '3', '4', '5']) h.notifier.notify(artifact(id))
+    expect(h.shown).toHaveLength(raised)
+    h.notifier.notify(moment('waiting', 'e'))
+    expect(h.shown.at(-1)?.title).toBe('5 agents and 5 artifacts need you')
+  })
+  it('a burst says what it counts: agents, artifacts, or both', () => {
+    const items = harness()
+    for (const id of ['1', '2', '3', '4', '5']) items.notifier.notify(artifact(id))
+    // The banner is raised once, by the one that made it a burst; the rest are counted for the next.
+    expect(items.shown.at(-1)?.title).toBe('4 artifacts are new')
+    expect(items.shown).toHaveLength(4)
+    const both = harness()
+    for (const id of ['1', '2', '3']) both.notifier.notify(artifact(id))
+    both.notifier.notify(moment('waiting', 'a'))
+    expect(both.shown.at(-1)?.title).toBe('1 agent and 3 artifacts need you')
+  })
+})
+
+describe("a click opens what a tap on its face in the bar would", () => {
+  it("an agent's: the agent, in its workspace", () => {
+    const h = harness()
+    h.notifier.notify(moment('reply', 'a', { workspaceId: 'w2' }))
+    expect(h.notifier.target('agent:a')).toEqual({ id: 'a', workspaceId: 'w2' })
+  })
+  it("an artifact's: the artifact, in its workspace", () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1', { workspaceId: 'w3' }))
+    expect(h.notifier.target('item:n1')).toEqual({ id: 'n1', workspaceId: 'w3' })
+    expect(h.shown[0]).toMatchObject({ agentId: null, workspaceId: 'w3' })
+  })
+  it("a burst's: the first face of the bar, a waiting agent before a reply before an artifact, the newest of each", () => {
+    const h = harness()
+    h.notifier.notify(artifact('n1'))
+    h.tick(1000)
+    h.notifier.notify(moment('reply', 'r'))
+    h.tick(1000)
+    h.notifier.notify(moment('waiting', 'old'))
+    h.tick(1000)
+    h.notifier.notify(moment('waiting', 'new', { workspaceId: 'w2' }))
+    expect([...h.open]).toEqual(['burst'])
+    expect(h.notifier.target('burst')).toEqual({ id: 'new', workspaceId: 'w2' })
+  })
+  it("a burst's click skips what was answered since: the next that still needs you", () => {
+    const h = harness()
+    for (const id of ['a', 'b', 'c']) {
+      h.notifier.notify(moment('waiting', id))
+      h.tick(1000)
+    }
+    h.notifier.notify(artifact('n1'))
+    h.notifier.settle('c')
+    expect(h.notifier.target('burst')).toEqual({ id: 'b', workspaceId: 'w1' })
+    for (const id of ['a', 'b']) h.notifier.settle(id)
+    expect(h.notifier.target('burst')).toEqual({ id: 'n1', workspaceId: 'w1' })
+    h.notifier.settleItem('n1')
+    expect(h.notifier.target('burst')).toBeNull()
+  })
+  it('nothing is left to open once the window took focus', () => {
+    const h = harness()
+    h.notifier.notify(moment('waiting', 'a'))
+    h.notifier.clear()
+    expect(h.notifier.target('agent:a')).toBeNull()
+  })
+})
+
+describe('what the log says an agent made or changed', () => {
+  const row = (type: string, over: Record<string, unknown> = {}) => ({
+    type, entityId: 'n1', entityName: 'Plan', workspaceId: 'w1', workspaceName: 'GOAT Team', actor: 'agent', timestamp: 1, ...over
+  })
+  it("an agent's or the orchestrator's note and browser changes", () => {
+    expect(artifactMomentOf(row('note.created'))).toEqual({
+      kind: 'artifact', itemId: 'n1', itemKind: 'note', made: true, title: 'Plan', workspaceId: 'w1', workspaceName: 'GOAT Team'
+    })
+    expect(artifactMomentOf(row('note.updated', { actor: 'orch' }))).toMatchObject({ itemKind: 'note', made: false })
+    expect(artifactMomentOf(row('browser.created'))).toMatchObject({ itemKind: 'browser', made: true })
+    expect(artifactMomentOf(row('browser.navigated'))).toMatchObject({ itemKind: 'browser', made: false })
+  })
+  it("never the owner's own, nor any other row", () => {
+    expect(artifactMomentOf(row('note.updated', { actor: 'user' }))).toBeNull()
+    expect(artifactMomentOf(row('agent.waiting'))).toBeNull()
+    expect(artifactMomentOf(row('note.deleted'))).toBeNull()
+  })
+  it('a card deleted or closed is its end, whoever did it', () => {
+    expect(artifactEndOf(row('note.deleted', { actor: 'user' }))).toEqual({ item: 'n1' })
+    expect(artifactEndOf(row('browser.closed'))).toEqual({ item: 'n1' })
+    expect(artifactEndOf(row('workspace.deleted', { entityId: 'w1' }))).toEqual({ workspace: 'w1' })
+    expect(artifactEndOf(row('note.updated'))).toBeNull()
+  })
+})
+
+describe('the click, in the window', () => {
+  const deps = () => {
+    const calls: string[] = []
+    return {
+      calls,
+      deps: {
+        leaveMachine: () => void calls.push('leave machine'),
+        closeCard: () => void calls.push('close card'),
+        jump: (ws: string, id: string) => void calls.push(`jump ${ws} ${id}`)
+      }
+    }
+  }
+  it("out of another machine's view and the bar's card, then to the card in its workspace", () => {
+    const h = deps()
+    openNoted({ id: 'n1', workspaceId: 'w2' }, h.deps)
+    expect(h.calls).toEqual(['leave machine', 'close card', 'jump w2 n1'])
+  })
+  it('a target that is not one goes nowhere', () => {
+    const h = deps()
+    openNoted({ id: '', workspaceId: 'w2' }, h.deps)
+    openNoted(null, h.deps)
+    expect(h.calls).toEqual([])
   })
 })
 

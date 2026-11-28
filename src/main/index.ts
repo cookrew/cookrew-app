@@ -234,8 +234,8 @@ import { EventLog } from './event-log'
 import { installProcessGuards } from './process-guards'
 import { createSessionDrain, SESSION_DRAIN_TICK_MS } from './session-drain'
 import { createWaitingLatch } from './waiting-latch'
-import { createNotifier, type MomentNote, type ShownNote } from './notifier'
-import { createMomentTracker } from './hitl-moments'
+import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
+import { artifactEndOf, artifactMomentOf, createMomentTracker } from './hitl-moments'
 import { readNotifyPref, writeNotifyPref } from './notify-pref'
 import { createPhonePush, type PushSubscriptionKeys } from './phone-push'
 import { LazyTerminalAttachments } from './lazy-terminal'
@@ -3311,7 +3311,7 @@ function syncBackendPhases(): void {
  * this row: it is for the Activity log and the notifications.
  */
 const waits = createWaitingLatch()
-function noteWaiting(terminalId: string, phase: TurnPhase, waitSeq?: number): MomentNote | null {
+function noteWaiting(terminalId: string, phase: TurnPhase, waitSeq?: number): AgentMoment | null {
   if (!waits.observe(terminalId, phase, waitSeq)) return null
   const at = agentMoment(terminalId, 'waiting')
   if (!at) return null
@@ -3326,7 +3326,7 @@ function noteWaiting(terminalId: string, phase: TurnPhase, waitSeq?: number): Mo
 }
 
 /** An agent card's moment, named and placed; null for a shell, or a card no longer on any canvas. */
-function agentMoment(terminalId: string, kind: MomentNote['kind']): MomentNote | null {
+function agentMoment(terminalId: string, kind: AgentMoment['kind']): AgentMoment | null {
   const hit = store.nodeAcrossWorkspaces(terminalId)
   if (!hit || hit.node.kind !== 'terminal' || !isAgentTerminal(terminalId)) return null
   const workspaceName = store.list().workspaces.find((w) => w.id === hit.workspaceId)?.name ?? hit.workspaceId
@@ -3371,15 +3371,24 @@ syncBackendPhases()
 // stream over the /api/events SSE, subscribed in mobile-api).
 store.on('op', (e) => events.append(e))
 // What needs the owner, as a system notification while the window is not in
-// front (notifier.ts): an agent waiting, an unread reply. Silent: the chime rings.
+// front (notifier.ts): what the bar's inbox holds, an agent waiting, an unread
+// reply, an artifact an agent made or changed. Silent: the chime rings.
 let notifyOn: boolean | null = null
 const notifyEnabled = (): boolean => (notifyOn ??= readNotifyPref(app.getPath('userData')))
+/**
+ * A click opens what a tap on that face in the bar would (renderer:
+ * zoom/note-open.ts); the burst's opens the bar's first face that still needs
+ * the owner, asked now: one whose every agent was answered since only brings
+ * the window up. The answer is read before the notifications are taken down.
+ */
 function openFromNote(note: ShownNote): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
+  const target = notifier.target(note.key)
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
-  if (note.agentId && note.workspaceId) mainWindow.webContents.send('hitl:open', { workspaceId: note.workspaceId, id: note.agentId })
+  if (target) mainWindow.webContents.send('hitl:open', target)
+  notifier.clear()
 }
 const notifier = createNotifier({
   show: (note) => {
@@ -3443,18 +3452,34 @@ const phoneNotifier = createNotifier({
   served: (workspaceId) => isServedWorkspace(workspaceId),
   now: Date.now
 })
+/** How long after the window takes focus its notifications stand, so the click that brought it is heard. */
+const NOTE_CLICK_GRACE_MS = 1000
 /** A phone's burst ends after this long with nothing to say. */
 const PHONE_QUIET_MS = 5 * 60_000
 let phoneToldAt = Number.NEGATIVE_INFINITY
 /** One moment to every surface that tells the owner: this desktop, and the account's phones. */
 function tellOwner(moment: MomentNote): void {
   notifier.notify(moment)
+  // A phone hears the two moments it was ruled to buzz for (11-16); an artifact is this desktop's to say.
+  if (moment.kind === 'artifact') return
   const now = Date.now()
   if (now - phoneToldAt > PHONE_QUIET_MS) phoneNotifier.clear()
   phoneToldAt = now
   phoneNotifier.notify(moment)
 }
 events.on('event', (e) => mainWindow?.webContents.send('event:new', e))
+// The log's own rows are what the bar's ARTIFACTS group is folded from: the same rows are told.
+events.on('event', (e) => {
+  try {
+    const gone = artifactEndOf(e)
+    if (gone && 'item' in gone) notifier.settleItem(gone.item)
+    if (gone && 'workspace' in gone) notifier.settleWorkspace(gone.workspace)
+    const made = artifactMomentOf(e)
+    if (made) tellOwner(made)
+  } catch (error) {
+    console.error('An artifact notification failed:', error)
+  }
+})
 cableSignals.on((signal) => mainWindow?.webContents.send('cable:signal', signal))
 let mainWindow: BrowserWindow | null = null
 
@@ -7949,8 +7974,11 @@ function createWindow(): void {
   // Focus is presence, for the same reason a keystroke is. Without it, coming
   // back to a window left open for twenty minutes locks a second later.
   mainWindow.on('focus', () => ownerLock.focus())
-  // In front, the bar holds what the notifications said.
-  mainWindow.on('focus', () => notifier.clear())
+  // In front, the bar holds what the notifications said. A click on one brings the window to the front
+  // too, and its click is heard after the focus: taken down at once, the notification would hear none.
+  mainWindow.on('focus', () => {
+    setTimeout(() => notifier.clear(), NOTE_CLICK_GRACE_MS).unref()
+  })
   // And it is the moment the owner can actually answer a waiting device, so
   // the queue is re-read then rather than waiting out the poll (D6).
   mainWindow.on('focus', () => void requests.refresh())

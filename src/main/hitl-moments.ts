@@ -1,4 +1,5 @@
 import type { TurnPhase } from '../shared/turn'
+import type { ArtifactMoment } from './notifier'
 
 /**
  * WHEN AN AGENT'S REPLY IS NEWS, READ OFF ITS PHASES (plan
@@ -48,4 +49,42 @@ export function createMomentTracker(): {
       if (seen.has(terminalId)) seen = new Map([...seen].filter(([id]) => id !== terminalId))
     }
   }
+}
+
+/**
+ * WHAT AN AGENT MADE OR CHANGED, AS THE LOG SAYS IT (owner, 2026-11-28): the
+ * rows the bar's ARTIFACTS group is folded from (renderer: zoom/
+ * hitl-artifacts.ts · KIND_OF, GONE_TYPES, WORKSPACE_GONE), read here so a notification is told
+ * for what that group will hold. An agent's or the orchestrator's only: the
+ * owner's own changes are logged too, and are never news to the owner.
+ */
+interface LogRow {
+  readonly type: string
+  readonly entityId: string
+  readonly entityName: string
+  readonly workspaceId: string
+  readonly workspaceName: string
+  readonly actor: string
+}
+
+const ARTIFACT_OF: Readonly<Record<string, { itemKind: 'note' | 'browser'; made: boolean }>> = {
+  'note.created': { itemKind: 'note', made: true },
+  'note.updated': { itemKind: 'note', made: false },
+  'browser.created': { itemKind: 'browser', made: true },
+  'browser.navigated': { itemKind: 'browser', made: false }
+}
+const ARTIFACT_ENDS: ReadonlySet<string> = new Set(['note.deleted', 'browser.closed'])
+const AGENT_ACTORS: ReadonlySet<string> = new Set(['agent', 'orch'])
+
+/** The moment a log row is, when an agent made or changed a note or a browser; else null. */
+export function artifactMomentOf(row: LogRow): ArtifactMoment | null {
+  const what = ARTIFACT_OF[row.type]
+  if (!what || !AGENT_ACTORS.has(row.actor)) return null
+  return { kind: 'artifact', itemId: row.entityId, ...what, title: row.entityName, workspaceId: row.workspaceId, workspaceName: row.workspaceName }
+}
+
+/** What a row ends, whoever ended it: a card deleted or closed, or a whole workspace (its one row stands for every card in it); else null. */
+export function artifactEndOf(row: LogRow): { item: string } | { workspace: string } | null {
+  if (ARTIFACT_ENDS.has(row.type)) return { item: row.entityId }
+  return row.type === 'workspace.deleted' ? { workspace: row.entityId } : null
 }
