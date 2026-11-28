@@ -361,3 +361,21 @@ describe('a tile through a rebuild', () => {
     expect(model.openMark.deck.map((item) => item.id)).toEqual(['n4', 'n3', 'n2', 'n1', 'n0'])
   })
 })
+
+// ONE SPOT, ONE MEANING (owner, 2026-11-28: "继续优化 workspace card 触控点位"). Two
+// places in the shipped tile changed meaning under the finger: the name opened the
+// selected agent's card in agent mode and the crew in bag mode, and a stray tap in
+// the empty half of the faces row switched the tile into agent mode. The name is
+// the workspace; the empty row is not a control.
+describe('the tile\'s touch points mean one thing each', () => {
+  const source = (): string => readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
+
+  it('the name always opens the crew', () => {
+    expect(source()).toContain('<header onClick={() => onOpen()}>')
+    expect(source()).not.toContain('onOpen(mode === \'agent\'')
+  })
+
+  it('empty space beside the faces is not a mode switch', () => {
+    expect(source()).not.toContain("onClick={() => setMode('agent')}")
+  })
+})

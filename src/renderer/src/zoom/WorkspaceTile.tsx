@@ -252,8 +252,10 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
     <div ref={bind(open ? 'openMark' : `mark:${mark.id}`)} className="zv-mark" data-ws={mark.id} data-open={open || undefined} data-waiting={mark.waitingCount > 0 || undefined}>
       <div className="zv-tile" />
       <section ref={tile} className={`dm-tile ${mode}${openFan ? ' peeking' : ''}`} data-mode={mode} data-front={artifacts.index} data-open={openFan || undefined} onPointerDownCapture={(event) => { pointer.current = event.pointerType === 'mouse' ? 'mouse' : 'touch' }}>
-        <header onClick={() => onOpen(mode === 'agent' ? selected?.id : undefined)}><h3>{mark.name}</h3>{mark.waitingCount > 0 && <i className="dm-wait">{mark.waitingCount}</i>}</header>
-        <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={() => setMode('agent')}>
+        {/* THE NAME IS THE WORKSPACE (owner, 2026-11-28). It used to open the selected agent's card in
+            agent mode and the crew in bag mode: one spot, two meanings. Tapping the name always opens the crew. */}
+        <header onClick={() => onOpen()}><h3>{mark.name}</h3>{mark.waitingCount > 0 && <i className="dm-wait">{mark.waitingCount}</i>}</header>
+        <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} onPointerEnter={holdCard} onPointerLeave={leaveCard}>
           <div className="dm-crew">
             {selected && <div className="dm-card-head"><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span><span className="zv-cnt"><Counts browsers={selected.browsers} notes={selected.notes} /></span></div></div>}
             {mark.presets.map((preset, index) => {
