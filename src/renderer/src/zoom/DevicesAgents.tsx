@@ -37,11 +37,9 @@ export interface DevicesAgentsProps {
   k: number
   /** The agent the keys stand on, when it is on this machine (agent-keys.ts · pickKey). */
   picked?: string | null
-  /** A face pressed: its agent, and the face to pop the card from. Absent where no card can pop (the console). */
+  /** A face pressed: its agent, and the face to pop the card from. Absent: a face goes into its workspace. */
   onPick?: (spot: PickSpot, face: HTMLElement) => void
   onOpenWorkspace: (workspaceId: string) => void
-  /** A press on the screen between the faces: into the machine, as its frame does. */
-  onOpen?: () => void
 }
 
 function Workspace({ machine, mark, picked, onPick, onOpenWorkspace }: { machine: string; mark: MarkView; picked: string | null; onPick?: DevicesAgentsProps['onPick']; onOpenWorkspace: (id: string) => void }): React.JSX.Element {
@@ -84,13 +82,14 @@ function Workspace({ machine, mark, picked, onPick, onOpenWorkspace }: { machine
   )
 }
 
-export const DevicesAgents = memo(function DevicesAgents({ machine, name, marks, frame, k, picked = null, onPick, onOpenWorkspace, onOpen }: DevicesAgentsProps): React.JSX.Element {
+export const DevicesAgents = memo(function DevicesAgents({ machine, name, marks, frame, k, picked = null, onPick, onOpenWorkspace }: DevicesAgentsProps): React.JSX.Element {
   const w = Math.max(1, frame.w - SCREEN_INSET * 2)
   const h = Math.max(1, frame.h - SCREEN_INSET * 2)
   const s = k > 0 ? k : 1
   return (
     <div className="da-screen" style={{ left: SCREEN_INSET, top: SCREEN_INSET, width: w, height: h }}>
-      <div className="da-scroll" style={{ width: w / s, height: h / s, transform: `scale(${s.toFixed(4)})` }} onClick={onOpen}>
+      {/* A press between the faces is the frame's own (MachineFrame.tsx): into the machine. */}
+      <div className="da-scroll" style={{ width: w / s, height: h / s, transform: `scale(${s.toFixed(4)})` }}>
         <div className="da-title">
           <b>{name}</b>
           <span>{marks.length} {marks.length === 1 ? 'workspace' : 'workspaces'}</span>

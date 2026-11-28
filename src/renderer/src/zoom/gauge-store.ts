@@ -23,6 +23,7 @@ import { cookrew } from '../api'
 import { documentSight, type Sight } from './use-zoom-fleet'
 import { barStop, BAR_STOPS } from './zoom-path'
 import type { ZoomState } from './zoom-store'
+import type { GaugeReading } from './gauge-row'
 
 export const GAUGE_POLL_MS = 4_000
 /** Each question to another desktop crosses the relay twice: it is asked less often. */
@@ -31,7 +32,7 @@ export const GAUGE_STALE_MS = 15_000
 /** A machine that keeps saying nothing (a wall TV's refused token, a Mac gone) is asked less and less, down to this. */
 export const GAUGE_BACKOFF_MAX_MS = 30_000
 
-export type GaugeReading = MachineGauges | null | undefined
+export type { GaugeReading }
 export type GaugeSight = Sight
 export type GaugeAsk = (machineId: string, local: boolean) => Promise<MachineGauges | null>
 

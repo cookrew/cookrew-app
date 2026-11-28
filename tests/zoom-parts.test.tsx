@@ -200,6 +200,30 @@ describe('another machine of the account, on the devices stop', () => {
     expect(html).toContain('zv-other off')
     expect(html).toContain('Open Cookrew on Mac mini.')
   })
+
+  // EVERY DEVICE AS THE DESKTOP'S OWN (owner, 2026-11-28): this machine is the same frame, its painter's
+  // handles aside, and every frame takes the same presses.
+  it('this machine is the same frame: the painter’s handles, no other-machine mark, its faces this machine’s', () => {
+    const keys: string[] = []
+    const local = renderToStaticMarkup(
+      <MachineFrame local machine={{ ...live, id: 'local', local: true, marks: [{ ...tile, agents: [seated('a1', 'Atlas', 'idle')] }] }} frame={{ w: 520, h: 330 }} agentK={1.5} say={null} caption="1 workspace · 1 agent" gauge={null} bind={(key) => { keys.push(key); return () => undefined }} onOpen={() => undefined} onOpenWorkspace={() => undefined} onPick={() => undefined} />
+    )
+    expect(local).toMatch(/class="zv-machine" data-read="true" data-openable="true"/)
+    expect(local).toContain('zv-local-agents')
+    expect(local).toContain('data-pick="local|a1"')
+    expect(keys).toEqual(['machine', 'localAgents'])
+    const other = draw({ ...live, marks: [{ ...tile, agents: [seated('a1', 'Atlas', 'idle')] }] }, null)
+    expect(other).toMatch(/class="zv-machine zv-other" data-read="true" data-openable="true"/)
+    expect(other).not.toContain('zv-local-agents')
+    // The frame's own button opens nothing by itself: its press reaches the frame, as a press on the screen and the name does.
+    expect(other).not.toMatch(/<button[^>]*zv-machine-open[^>]*onclick/i)
+  })
+
+  it('one that cannot be gone into takes no press anywhere on it', () => {
+    const html = renderToStaticMarkup(<MachineFrame machine={live} frame={{ w: 520, h: 330 }} agentK={1} say="Update Cookrew on Mac mini." caption="Mac · online" gauge={null} openable={false} bind={bind} onOpen={() => undefined} onOpenWorkspace={() => undefined} />)
+    expect(html).not.toContain('data-openable')
+    expect(html).toMatch(/aria-label="Mac mini: Update Cookrew on Mac mini\."[^>]*disabled=""/)
+  })
 })
 
 describe('the zoom is driven by clicks, not the wheel (owner, 2026-10-31)', () => {

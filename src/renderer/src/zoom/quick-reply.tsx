@@ -106,12 +106,15 @@ export function CardWords({ agent, sent }: { agent: AgentView; sent: string | nu
 export function QuickReply({
   agent,
   reply,
+  attach: takesFiles = true,
   className,
   style,
   formRef
 }: {
   agent: AgentView
   reply: QuickReplyState
+  /** A pasted or dropped screenshot goes in as its path: only where that path reaches the agent (this machine). */
+  attach?: boolean
   className: string
   style?: React.CSSProperties
   formRef?: (el: HTMLElement | null) => void
@@ -131,8 +134,8 @@ export function QuickReply({
       style={style}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
-      onDragOver={attach.onDragOver}
-      onDrop={attach.onDrop}
+      onDragOver={takesFiles ? attach.onDragOver : undefined}
+      onDrop={takesFiles ? attach.onDrop : undefined}
       onSubmit={(e) => {
         e.preventDefault()
         void reply.send(agent.status === 'offline').then((refusal) => {
@@ -150,7 +153,7 @@ export function QuickReply({
         onChange={(e) => reply.setDraft(e.target.value, (e.nativeEvent as InputEvent).isComposing === true)}
         onCompositionEnd={(e) => reply.setDraft(e.currentTarget.value)}
         onKeyDown={(e) => e.stopPropagation()}
-        onPaste={attach.onPaste}
+        onPaste={takesFiles ? attach.onPaste : undefined}
       />
       <button type="submit" aria-label="Send" disabled={!reply.draft.trim()}>
         ➜

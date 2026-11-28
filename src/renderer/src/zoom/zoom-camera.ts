@@ -102,9 +102,12 @@ function cardCam(L: Layout, focus: string | null, w: number, h: number, margin: 
   const at = (focus && L.crew.at[focus]) || { x: 0, y: 0 }
   const cx = at.x + CARD_SEEN.x + CARD_SEEN.w / 2
   const cy = at.y + CARD_SEEN.y + CARD_SEEN.h / 2
-  const S = Math.min(max, (w - margin * 2) / CARD_SEEN.w, (h - margin * 2) / CARD_SEEN.h)
+  const S = cardScaleIn(w, h, margin, max)
   return { S, Ox: w / 2 - cx * S, Oy: h / 2 - cy * S }
 }
+
+/** The open card, as large as `max` and as the view's room (less `margin` round it) allows. */
+const cardScaleIn = (w: number, h: number, margin: number, max: number): number => Math.min(max, (w - margin * 2) / CARD_SEEN.w, (h - margin * 2) / CARD_SEEN.h)
 
 /**
  * THE WORKSPACE'S LABEL AT THE CREW: over the crew's top-left corner. A phone
@@ -188,6 +191,16 @@ export function keepOnScreen(box: { x: number; y: number; w: number; h: number; 
 /** The camera the card stop rests at (z = 2): deskCamera's and phoneCamera's end. */
 export function cardStopCamera(L: Layout, focus: string | null, w: number, h: number, narrow: boolean): Cam {
   return narrow ? cardCam(L, focus, w, h, PHONE_MARGIN, CARD_MAX) : cardCam(L, focus, w, h - DESK_BAR, DESK_MARGIN, DESK_CARD_S)
+}
+
+/**
+ * The card stop's scale in a view `w` x `h`: what a floating card is drawn at
+ * (AgentCard.tsx · CardScale), wherever it floats. The same as cardStopCamera's,
+ * which only places the card besides; for a view with no crew of its own (the
+ * console's Devices level, DevicesCanvas.tsx).
+ */
+export function cardStopScale(w: number, h: number, narrow: boolean): number {
+  return narrow ? cardScaleIn(w, h, PHONE_MARGIN, CARD_MAX) : cardScaleIn(w, h - DESK_BAR, DESK_MARGIN, DESK_CARD_S)
 }
 
 export interface Rect {

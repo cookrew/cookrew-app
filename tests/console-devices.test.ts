@@ -147,6 +147,8 @@ describe('past the gate', () => {
     expect(studio.counts).toMatchObject({ agents: 2, notes: 1, browsers: 3, waiting: 1 })
     // Drawn as every machine is on the devices stop (owner 2026-11-12: one canvas, no machine entered).
     expect(studio.view?.marks).toEqual([expect.objectContaining({ id: 'w1', name: 'cookrew', presets: ['claude', 'claude'], waitingCount: 1, browsers: 3, notes: 1 })])
+    // Each agent by id, name and state, as the desktop reads another machine (owner 2026-11-28): faces the keys stand on.
+    expect(studio.view?.marks[0]?.agents?.map((a) => [a.id, a.name, a.status])).toEqual([['a1', 'Roaster', 'waiting'], ['a2', 'Console', 'working']])
     expect(solis.view).toBeNull()
     // Asked, not yet answered: its screen is on and empty, not a claim of zero.
     expect(solis).toMatchObject({ standing: 'reading', workspaces: [], counts: null })

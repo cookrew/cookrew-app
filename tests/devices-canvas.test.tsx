@@ -56,7 +56,7 @@ describe('DevicesCanvas', () => {
     expect(html).toContain('Open Cookrew on Studio.')
     expect(html).toMatch(/aria-current="step" aria-label="devices"/)
     // Each frame the same size (its screen's agents are sized inside it: DevicesAgents.tsx).
-    const frames = html.match(/class="zv-machine zv-other[^"]*" data-read="[a-z]+" style="width:\d+(\.\d+)?px;height:\d+(\.\d+)?px"/g) ?? []
+    const frames = html.match(/class="zv-machine zv-other[^"]*" data-read="[a-z]+"( data-openable="true")? style="width:\d+(\.\d+)?px;height:\d+(\.\d+)?px"/g) ?? []
     expect(frames).toHaveLength(3)
     expect(new Set(frames.map((one) => one.replace(/.*style=/, ''))).size).toBe(1)
   })
@@ -115,11 +115,11 @@ describe('the console\'s canvas machine', () => {
     ...over
   })
 
-  it('before the gate: a blank screen that asks for proof, no tiles, no path, but it can still be opened', () => {
-    const one = canvasMachineOf(machine('locked'), 'LAN')
+  it('before the gate: a blank screen that asks for proof, no tiles, no counts, but it can still be opened', () => {
+    const one = canvasMachineOf(machine('locked'))
     expect(one.say).toBe('Prove it’s you to see inside.')
     expect(one.view.marks).toEqual([])
-    expect(one.badge).toBeNull()
+    expect(one.caption).toBe('Mac · online')
     expect(one.openable).toBe(true)
     const html = renderToStaticMarkup(<DevicesCanvas machines={[one]} onEnter={() => undefined} />)
     expect(html).not.toContain('zv-om-tile')
@@ -127,24 +127,27 @@ describe('the console\'s canvas machine', () => {
   })
 
   it('being read: its frame waits, still blank', () => {
-    const one = canvasMachineOf(machine('reading'), 'RELAY')
+    const one = canvasMachineOf(machine('reading'))
     expect(one.say).toBe('…')
     expect(one.view.marks).toEqual([])
   })
 
-  it('read: its own tiles, and the path it is reached by, explained', () => {
-    const one = canvasMachineOf(machine('live'), 'RELAY')
+  // EVERY DEVICE AS THE DESKTOP'S OWN (owner, 2026-11-28): under its name what it holds, as this desktop's says.
+  it('read: its own tiles, and under its name what it holds, in the desktop’s words', () => {
+    const one = canvasMachineOf(machine('live'))
     expect(one.say).toBeNull()
     expect(one.view.marks.map((m) => m.id)).toEqual(['m-w0'])
-    const html = renderToStaticMarkup(<>{one.badge}</>)
-    expect(html).toContain('data-path="RELAY"')
-    expect(html).toContain('title="Reached through the Cookrew relay"')
+    expect(one.caption).toBe('1 workspace · 2 agents')
+    const html = renderToStaticMarkup(<DevicesCanvas machines={[one]} onEnter={() => undefined} />)
+    expect(html).toContain('1 workspace · 2 agents')
+    expect(html).not.toContain('cd-path')
   })
 
   it('offline or outdated: no control, and the one thing to do', () => {
-    const off = canvasMachineOf(machine('offline', { online: false, say: 'Open Cookrew on Studio Mac.' }), 'LAN')
-    expect(off).toMatchObject({ openable: false, say: 'Open Cookrew on Studio Mac.', badge: null })
-    expect(canvasMachineOf(machine('outdated', { say: 'Update Cookrew on Studio Mac.' }), 'LAN').openable).toBe(false)
-    expect(canvasMachineOf(machine('blocked', { say: 'x' }), 'LAN').openable).toBe(false)
+    const off = canvasMachineOf(machine('offline', { online: false, say: 'Open Cookrew on Studio Mac.' }))
+    // The one thing to do is on its screen; under its name, where it stands, not the same words twice.
+    expect(off).toMatchObject({ openable: false, say: 'Open Cookrew on Studio Mac.', caption: 'Mac · offline' })
+    expect(canvasMachineOf(machine('outdated', { say: 'Update Cookrew on Studio Mac.' })).openable).toBe(false)
+    expect(canvasMachineOf(machine('blocked', { say: 'x' })).openable).toBe(false)
   })
 })

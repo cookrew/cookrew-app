@@ -5,7 +5,8 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LocalMachine } from '../src/renderer/src/zoom/ZoomParts'
+import { MachineFrame } from '../src/renderer/src/zoom/MachineFrame'
+import type { MachineView } from '../src/renderer/src/zoom/zoom-model'
 
 type Props = { children?: ReactNode; onClick?: (e: unknown) => void; className?: string }
 const elements = (node: ReactNode): ReactElement<Props>[] => {
@@ -26,12 +27,15 @@ afterEach(() => {
 describe('this machine on the devices stop', () => {
   it('is its frame, its name and counts; no remote desktop button of its own any more', () => {
     const onOpen = vi.fn()
-    const tree = LocalMachine({ name: 'Studio', detail: '3 workspaces · 9 agents', bind: () => () => undefined, onOpen })
-    const html = renderToStaticMarkup(tree)
+    const studio: MachineView = { id: 'local', name: 'Studio', local: true, online: true, detail: 'live', workspaces: [], marks: [], agents: 9, waiting: null }
+    const props = { local: true, machine: studio, frame: { w: 520, h: 330 }, agentK: 1, say: null, caption: '3 workspaces · 9 agents', gauge: null, bind: () => () => undefined, onOpen, onOpenWorkspace: () => undefined }
+    const html = renderToStaticMarkup(<MachineFrame {...props} />)
     expect(html).toContain('Studio')
     expect(html).toContain('3 workspaces · 9 agents')
     expect(html).not.toContain('Remote desktop')
-    elements(tree)[0].props.onClick?.({})
+    // A press anywhere on it that is no face or name reaches its frame: into the machine.
+    const frame = elements((MachineFrame as unknown as { type: (p: typeof props) => ReactNode }).type(props))[0]
+    frame.props.onClick?.({})
     expect(onOpen).toHaveBeenCalledOnce()
   })
 })

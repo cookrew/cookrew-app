@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cookrew } from '../api'
 import type { RemoteMachineAnswer } from '../../../shared/remote-machine-calls'
 import { answered, parseRemoteCards, type RemoteCards } from './remote-machine'
+import { machineCaller } from './machine-caller'
 
 /**
  * ANOTHER MACHINE'S AGENT, READ FOR ITS QUICK-REPLY CARD ON THE DEVICES STOP
@@ -24,7 +25,7 @@ const NOTHING: RemoteMachineAnswer = { status: 0, body: null }
 
 /** One call on the other machine; status 0 when nothing answered, or this surface cannot call. */
 export async function callRemote(machineId: string, method: 'GET' | 'POST', route: string, body?: Record<string, unknown>): Promise<RemoteMachineAnswer> {
-  const call = cookrew().callMachine
+  const call = machineCaller() ?? cookrew().callMachine
   if (!call) return NOTHING
   try {
     return await call(machineId, method, route, body)

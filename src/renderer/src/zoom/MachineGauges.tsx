@@ -13,50 +13,13 @@
  * which is also what stops the asking.
  */
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { gaugeCells, NO_GPU, NO_READING, type GaugeCell } from '../../../shared/machine-gauges'
 import { scopeNeedsMachine } from '../machine-scope'
-import { atDevicesStop, gaugeStore, type GaugeReading } from './gauge-store'
+import { atDevicesStop, gaugeStore } from './gauge-store'
+import { GaugeRow } from './gauge-row'
 import { gaugedMachines } from './gauged-machines'
 import { zoomStore } from './zoom-store'
-import './gauges.css'
 
-const WAITING_CELLS: readonly GaugeCell[] = (['CPU', 'MEM', 'DISK', 'GPU'] as const).map((label) => ({
-  key: label === 'MEM' ? 'memory' : (label.toLowerCase() as GaugeCell['key']),
-  label,
-  value: '…',
-  sub: null,
-  share: null,
-  tone: 'calm'
-}))
-
-/** No number in the cell: a failed read, or no GPU at all. Both are muted words, which may wrap. */
-const numberless = (cell: GaugeCell): boolean => cell.value === NO_READING || cell.value === NO_GPU
-
-const spoken = (cell: GaugeCell): string => `${cell.label} ${cell.value}${cell.sub ? `, ${cell.sub}` : ''}`
-
-function Cell({ cell }: { cell: GaugeCell }): React.JSX.Element {
-  return (
-    <span className="zv-gauge" data-gauge={cell.key} data-tone={cell.tone} data-none={numberless(cell) ? '' : undefined} role="img" aria-label={spoken(cell)}>
-      <span className="zv-gauge-label">{cell.label}</span>
-      <span className="zv-gauge-value">{cell.value}</span>
-      {cell.sub !== null && <span className="zv-gauge-sub">{cell.sub}</span>}
-      {cell.share !== null && (
-        <span className="zv-gauge-track"><span className="zv-gauge-fill" style={{ transform: `scaleX(${Number(cell.share.toFixed(3))})` }} /></span>
-      )}
-    </span>
-  )
-}
-
-/** What a reading looks like, whoever holds it. */
-export function GaugeRow({ reading }: { reading: GaugeReading }): React.JSX.Element {
-  if (reading === null) return <span className="zv-gauges zv-gauges-none">{NO_READING}</span>
-  const waiting = reading === undefined
-  return (
-    <span className="zv-gauges" data-waiting={waiting ? '' : undefined}>
-      {(waiting ? WAITING_CELLS : gaugeCells(reading)).map((cell) => <Cell key={cell.key} cell={cell} />)}
-    </span>
-  )
-}
+export { GaugeRow }
 
 const onTheStop = (): boolean => atDevicesStop(zoomStore.get())
 const nothingYet = (): undefined => undefined

@@ -41,21 +41,21 @@ const card = (over: Record<string, unknown> = {}) => ({
 })
 
 describe('an agent’s card on another machine', () => {
-  it('a card: its words, its menu with the same rows, its items, and no box of its own', async () => {
-    const { RemoteCardView } = await import('../src/renderer/src/zoom/RemoteCardView')
-    const html = renderToStaticMarkup(createElement(RemoteCardView, { machine: SOLIS, card: card(), onItem: () => undefined, onSent: () => undefined }))
-    expect(html).toContain('Herdr Env')
-    expect(html).toContain('on Solis-Core')
+  // The card itself is this machine's plate (devices-one.test.tsx); what hangs under it is that machine's own.
+  it('under its card: the menu it waits on, with the same rows; Stop while it works; nothing at rest', async () => {
+    const { RemoteUnder } = await import('../src/renderer/src/zoom/RemotePickCard')
+    const html = renderToStaticMarkup(createElement(RemoteUnder, { machine: SOLIS, card: card(), onSent: () => undefined }))
+    expect(html).toContain('zv-pick-under')
     expect(html).toContain('Allow this edit to herdr/config.toml?')
     expect(html).toContain('wc-row')
-    expect(html).toContain('localhost:8643')
-    // Words to it are typed in the pick card's box (RemotePickCard.tsx), not on the card.
+    // Words to it are typed in the card's own box, not here.
     expect(html).not.toContain('<input')
-    expect(html).not.toContain('rm-box')
-    const free = renderToStaticMarkup(createElement(RemoteCardView, { machine: SOLIS, card: card({ status: 'working', word: 'working', choice: null }), onItem: () => undefined, onSent: () => undefined }))
-    expect(free).not.toContain('<input')
-    expect(free).toContain('Stop')
-  })
+    const working = renderToStaticMarkup(createElement(RemoteUnder, { machine: SOLIS, card: card({ status: 'working', word: 'working', choice: null }), onSent: () => undefined }))
+    expect(working).toContain('Stop Herdr Env')
+    expect(working).not.toContain('wc-row')
+    expect(renderToStaticMarkup(createElement(RemoteUnder, { machine: SOLIS, card: card({ status: 'idle', word: 'resting', choice: null }), onSent: () => undefined }))).toBe('')
+    // The card's module carries the whole floating card (its box, the prompt's parts): its first import is slow on a busy machine.
+  }, 30_000)
 })
 
 describe('inside another machine: its own app, as the console draws it', () => {

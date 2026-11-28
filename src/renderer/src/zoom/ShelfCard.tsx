@@ -96,7 +96,10 @@ export function useFloatSpot(box: React.RefObject<HTMLElement>, anchor: HTMLElem
       // Drawn at the card stop's scale (AgentCard.tsx · cardScaleStyle): placed by the size it is seen at,
       // its remove mark (hanging past the corner) on screen too.
       const over = markOverhang(el)
-      const card = { width: el.offsetWidth * scale + over.right, height: el.offsetHeight * scale }
+      // What hangs under the card (another machine's menu or Stop: RemotePickCard.tsx) is part of what must fit.
+      const hang = el.querySelector<HTMLElement>('.zv-pick-under')
+      const below = hang ? Math.max(0, Math.ceil(hang.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)) : 0
+      const card = { width: el.offsetWidth * scale + over.right, height: el.offsetHeight * scale + below }
       const band = stageBand()
       const next = shelfCardSpot(r, card, { width: window.innerWidth, height: window.innerHeight }, { top: band.top + over.top, bottom: band.bottom })
       setSpot((at) => (at && at.left === next.left && at.top === next.top ? at : next))

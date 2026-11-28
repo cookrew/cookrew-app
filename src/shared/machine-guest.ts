@@ -55,9 +55,15 @@ export interface GuestEntry {
   readonly agent: string | null
   readonly item: string | null
   readonly side: GuestSide
+  /**
+   * The agent's full view, not its card (owner 2026-11-28: a face pressed twice
+   * on the devices stop opens the agent in full on every machine, as on this
+   * one). Only with an agent.
+   */
+  readonly full: boolean
 }
 
-export const GUEST_AT_WORKSPACES: GuestEntry = { workspace: null, agent: null, item: null, side: 'agents' }
+export const GUEST_AT_WORKSPACES: GuestEntry = { workspace: null, agent: null, item: null, side: 'agents', full: false }
 
 /** A workspace's, an agent's or an artifact's id as an app mints it: plain, nothing to decode. */
 const PLAIN_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -70,7 +76,7 @@ export function guestEntry(asked: Partial<GuestEntry>): GuestEntry {
   const agent = plain(asked.agent)
   const item = agent === null ? plain(asked.item) : null
   const side: GuestSide = item !== null || (agent === null && asked.side === 'items') ? 'items' : 'agents'
-  return { workspace, agent, item, side }
+  return { workspace, agent, item, side, full: agent !== null && asked.full === true }
 }
 
 /** The guest's address for a machine, opened where `entry` says. Null for anything that is not a machine id. */
@@ -81,6 +87,7 @@ export function machineGuestUrl(machineId: string, entry: GuestEntry = GUEST_AT_
   const query = new URLSearchParams()
   if (at.workspace !== null) query.set('w', at.workspace)
   if (at.agent !== null) query.set('a', at.agent)
+  if (at.full) query.set('full', '1')
   if (at.item !== null) query.set('i', at.item)
   if (at.side === 'items' && at.item === null) query.set('side', 'items')
   if (theme !== null && PLAIN_ID.test(theme)) query.set('theme', theme)
@@ -91,7 +98,7 @@ export function machineGuestUrl(machineId: string, entry: GuestEntry = GUEST_AT_
 /** The entry a guest page was opened with, read from its own address. */
 export function guestEntryOf(search: string): GuestEntry {
   const query = new URLSearchParams(search)
-  return guestEntry({ workspace: query.get('w'), agent: query.get('a'), item: query.get('i'), side: query.get('side') === 'items' ? 'items' : 'agents' })
+  return guestEntry({ workspace: query.get('w'), agent: query.get('a'), item: query.get('i'), side: query.get('side') === 'items' ? 'items' : 'agents', full: query.get('full') === '1' })
 }
 
 /** The theme the window wore when it opened the guest, if it named one. */

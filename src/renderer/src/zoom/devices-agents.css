@@ -83,6 +83,10 @@
   font: 600 15px/1.25 var(--zv-serif);
 }
 
+/* How many wait, beside a workspace's name: here and on its card (WorkspaceTile.tsx), on every surface,
+   the console's Devices level too (it loads no workspace card). */
+.dm-wait { flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--zv-wait); color: var(--zv-on-seal); font: 600 11px/18px var(--zv-mono); font-style: normal; text-align: center; }
+
 @media (hover: hover) {
   .da-ws-name:hover span {
     text-decoration: underline;
@@ -164,71 +168,59 @@
 }
 
 /* ── another machine's agent, popped at the devices stop (RemotePickCard.tsx) ──
-   That machine's own card (RemoteCardView) inside the floating card, its box under it.
-   Its width as drawn is under the screen's once scaled to the card stop's size (--zv-card-s). */
-.zv-pick-remote {
-  width: min(340px, calc((100vw - 16px) / var(--zv-card-s, 1)));
+   This machine's own floating card (.ag-card, AgentCard.tsx · AgentCardPlate): only a menu it waits on
+   with rows to pick hangs under it, in the card's paper, at the card's width. */
+.zv-pick-under {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  width: 100%;
   box-sizing: border-box;
-}
-
-.zv-pick-remote .rm-card {
-  max-width: none;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.zv-pick-remote .rm-head .ink-avatar {
-  width: 40px;
-  height: 40px;
-}
-
-.zv-pick-remote .rm-words {
-  max-height: min(220px, 34vh);
-  margin-top: 8px;
-  font-size: 12px;
-}
-
-.zv-pick-remote .rm-thumbs {
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.zv-pick-remote .rm-thumb {
-  grid-template-rows: 56px auto;
-  font-size: 10px;
-}
-
-.zv-pick-remote .rm-note:empty {
-  display: none;
-}
-
-.zv-pick-reply.zv-reply {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: auto;
-  flex: none;
-}
-
-.zv-pick-open {
-  appearance: none;
-  align-self: flex-end;
   margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--zv-ink-soft);
-  font: 10.5px/1.2 var(--zv-mono);
+  text-align: left;
+}
+
+.zv-pick-stop {
+  appearance: none;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--zv-hair-2);
+  border-radius: 999px;
+  background: var(--zv-card);
+  color: var(--zv-ink);
+  box-shadow: 0 4px 14px var(--zv-shadow);
+  font: 11px/1.2 var(--zv-mono);
   letter-spacing: 0.04em;
   cursor: pointer;
 }
 
 @media (hover: hover) {
-  .zv-pick-open:hover {
-    color: var(--zv-ink);
-    text-decoration: underline;
+  .zv-pick-stop:hover {
+    border-color: var(--zv-wait);
+    color: var(--zv-wait);
   }
+}
+
+.zv-pick-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  width: 100%;
+  box-sizing: border-box;
+  max-height: min(320px, 46vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  background: var(--zv-card);
+  box-shadow:
+    inset 0 0 0 1.5px var(--zv-wait),
+    0 8px 22px var(--zv-shadow);
+  font-family: var(--zv-mono);
+  text-align: left;
+}
+
+.zv-pick-menu .rm-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--zv-seal-text);
 }

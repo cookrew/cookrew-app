@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CrIcon } from '../icons'
 import type { ConsoleParts } from './console-wiring'
 import type { ConsoleMachine } from './console-devices'
 import type { ConsoleView } from './console-navigator'
 import type { GateState } from './console-gate'
 import { consoleRoutePath } from './console-route'
-import type { PathWord } from './machine-paths'
 import { DevicesCanvas, type CanvasMachine } from '../zoom/DevicesCanvas'
+import { deviceCaption } from '../zoom/machine-view'
+import { setMachineCaller } from '../zoom/machine-caller'
+import { relayMachines } from '../relay-machine-call'
 import '../header.css'
 import type { MachineView } from '../zoom/zoom-model'
 import type { ConsolePush } from './console-push'
@@ -18,32 +20,18 @@ import { PushMenuItem } from './ConsolePushItem'
  * and whether it is online are all the page knows. Past it each screen lights
  * with that machine's own workspaces, and a machine that cannot be read says
  * the one thing to do instead.
+ *
+ * Every machine is drawn and worked as the desktop draws and works its own
+ * (owner, 2026-11-28): the same words under its name, its gauges, and a face
+ * that pops its agent's card (DevicesCanvas.tsx).
  */
-
-const PLATFORM: Record<string, string> = { darwin: 'Mac', linux: 'Linux', win32: 'Windows' }
-
-const underName = (machine: ConsoleMachine): string => [PLATFORM[machine.os ?? ''] ?? null, machine.online ? 'online' : 'offline'].filter(Boolean).join(' · ')
-
-const countOf = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** A machine with nothing read from it: its frame, blank, with the one thing to do on its screen. */
 const blankView = (machine: ConsoleMachine): MachineView => ({ id: machine.id, name: machine.name, local: false, online: machine.online, detail: 'listed', os: machine.os, workspaces: [], marks: [], agents: null, waiting: null })
 
-/** Under its name: its platform and line, and how much it holds. */
-function captionOf(machine: ConsoleMachine): string {
-  const waiting = machine.counts?.waiting ?? 0
-  return [
-    underName(machine),
-    machine.counts ? `${countOf(machine.workspaces.length, 'workspace')} · ${countOf(machine.counts.agents, 'agent')}` : null,
-    waiting > 0 ? `${waiting} waiting` : null
-  ].filter(Boolean).join(' · ')
-}
-
-const PATH_SAYS: Record<PathWord, string> = {
-  LAN: 'Reached directly over this network',
-  TAILNET: 'Reached over your tailnet',
-  RELAY: 'Reached through the Cookrew relay'
-}
+/** Under its name, as under the desktop's own (machine-view.ts · deviceCaption): what it holds once read, else its platform and line. */
+const captionOf = (machine: ConsoleMachine, read: boolean): string =>
+  deviceCaption({ workspaces: machine.workspaces.length, agents: machine.counts?.agents ?? null, online: machine.online, os: machine.os }, read && machine.counts !== null)
 
 /** Can it be gone into from here: a locked one can (its door asks for proof), one offline, outdated or blocked cannot. */
 const openable = (machine: ConsoleMachine): boolean => machine.standing === 'locked' || machine.standing === 'reading' || machine.standing === 'live'
@@ -55,23 +43,28 @@ const openable = (machine: ConsoleMachine): boolean => machine.standing === 'loc
 const sayOf = (machine: ConsoleMachine): string | null => machine.say ?? (machine.standing === 'live' ? null : machine.standing === 'locked' ? 'Prove it’s you to see inside.' : '…')
 
 /** One machine on the canvas, as this page knows it. */
-export function canvasMachineOf(machine: ConsoleMachine, path: PathWord): CanvasMachine {
-  const reached = machine.standing === 'live' || machine.standing === 'reading'
+export function canvasMachineOf(machine: ConsoleMachine): CanvasMachine {
   const say = sayOf(machine)
   return {
     view: say === null && machine.view ? machine.view : blankView(machine),
     say,
-    caption: captionOf(machine),
+    caption: captionOf(machine, say === null),
     standing: machine.standing,
-    openable: openable(machine),
-    // How this page reaches it now. Only for one it does reach: one that cannot be read has no path to name.
-    badge: reached ? (
-      <span className="cd-path" data-path={path} title={PATH_SAYS[path]} aria-label={PATH_SAYS[path]}>
-        {path}
-      </span>
-    ) : null
+    openable: openable(machine)
   }
 }
+
+// A machine's gauges under its name, as the desktop draws them: their own chunk, a moment after the frames.
+const RelayGaugeLine = lazy(() => import('../zoom/RelayGaugeLine').then((m) => ({ default: m.RelayGaugeLine })))
+
+/** A machine's gauges, asked of that machine through this page's relay (relay-machine-call.ts). */
+const readGauges = async (machineId: string): Promise<unknown | null> => (await relayMachines()).gaugesOf(machineId)
+const gaugeOf = (view: MachineView): React.ReactNode =>
+  view.online ? (
+    <Suspense fallback={null}>
+      <RelayGaugeLine machineId={view.id} read={readGauges} />
+    </Suspense>
+  ) : null
 
 /** "drej" → "DR", "ada lovelace" → "AL": the letters the app's avatar wears (account-store.ts · initialsOf). */
 export function initialsOf(username: string): string {
@@ -171,12 +164,17 @@ function Gate({ gate, state, wants, returnTo }: { gate: ConsoleParts['gate']; st
 }
 
 export function ConsoleDevicesView({ parts, view, notice, username }: { parts: ConsoleParts; view: Extract<ConsoleView, { kind: 'devices' | 'entering' }>; notice: string | null; username: string }): React.JSX.Element {
-  const { devices, gate, runtime, router, config, paths, push } = parts
-  useSyncExternalStore(paths.subscribe, paths.version, paths.version)
+  const { devices, gate, runtime, router, config, push } = parts
   const list = useSyncExternalStore(devices.subscribe, devices.get, devices.get)
   const gateState = useSyncExternalStore(gate.subscribe, gate.get, gate.get)
   // On screen: each readable machine is asked for its own summary, and asked again, until this is gone.
   useEffect(() => devices.watch(), [devices])
+  // A popped card reads and answers its agent through the relay, keyed by its machine (machine-caller.ts).
+  useEffect(() => {
+    setMachineCaller(async (machineId, method, route, body) => (await relayMachines()).call(machineId, method, route, body))
+    return () => setMachineCaller(null)
+  }, [])
+  const enter = useCallback((id: string, workspace: string | null, side: 'agents' | 'items', agent?: string | null) => runtime.open(id, workspace, side, agent ?? null), [runtime])
 
   const wantsId = view.kind === 'devices' ? view.wants : null
   const wantsName = wantsId ? (list.machines.find((machine) => machine.id === wantsId)?.name ?? null) : null
@@ -202,9 +200,10 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       {list.status === 'ready' && list.machines.length === 0 && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
       <div className="cd-canvas">
         <DevicesCanvas
-          machines={list.machines.map((machine) => canvasMachineOf(machine, paths.of(machine.id)))}
+          machines={list.machines.map(canvasMachineOf)}
           openingId={openingId}
-          onEnter={(id, workspace, side) => runtime.open(id, workspace, side)}
+          gaugeOf={gaugeOf}
+          onEnter={enter}
         />
         {openingId !== null && (
           <p className="cd-opening" role="status">

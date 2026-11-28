@@ -57,7 +57,15 @@ export default function ConsoleMachine({ machine, parts }: { machine: string; pa
   // Another machine opened from inside this one (a face on the bar): the console's own address for it.
   useEffect(() => {
     setMachineOpener(({ machine: other, entry }) =>
-      parts.router.go({ kind: 'machine', machine: other.id, workspace: entry.workspace ?? null, agent: entry.workspace ? (entry.agent ?? null) : null, side: entry.side ?? (entry.item ? 'items' : 'agents') })
+      parts.router.go({
+        kind: 'machine',
+        machine: other.id,
+        workspace: entry.workspace ?? null,
+        agent: entry.workspace ? (entry.agent ?? null) : null,
+        side: entry.side ?? (entry.item ? 'items' : 'agents'),
+        // An agent pressed twice opens in full there, as on every machine (owner 2026-11-28).
+        ...(entry.workspace && entry.agent && entry.full ? { full: true } : {})
+      })
     )
     return () => setMachineOpener(null)
   }, [parts.router])

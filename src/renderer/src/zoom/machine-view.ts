@@ -12,6 +12,23 @@ import type { AgentView, DeckSource, ItemView, MachineView, MarkView, SeatedAgen
  * (tests/console-first-load.test.ts).
  */
 
+/** "1 workspace", "3 agents": a count and its word, one or many. */
+export const countOf = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
+
+const PLATFORM: Record<string, string> = { darwin: 'Mac', linux: 'Linux', win32: 'Windows' }
+
+/**
+ * UNDER A MACHINE'S NAME, ON EVERY SURFACE (owner, 2026-11-28: every device as
+ * the desktop draws this one). Read: what it holds, as this machine's says,
+ * "2 workspaces · 8 agents" (its agents left out while not every workspace has
+ * said how many). Not read: its platform and whether it holds its line; the
+ * one thing to do about it is on its screen already, not said twice.
+ */
+export function deviceCaption(machine: { readonly workspaces: number; readonly agents: number | null; readonly online: boolean; readonly os?: string | null }, read: boolean): string {
+  if (read) return [countOf(machine.workspaces, 'workspace'), machine.agents === null ? null : countOf(machine.agents, 'agent')].filter(Boolean).join(' · ')
+  return [PLATFORM[machine.os ?? ''] ?? null, machine.online ? 'online' : 'offline'].filter(Boolean).join(' · ')
+}
+
 /** A browser's letter, on its coin, its card and its full view's head: the title's first letter or digit. */
 export const itemInitial = (title: string): string => (title.match(/[A-Za-z0-9]/)?.[0] ?? '·').toUpperCase()
 
