@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { deviceCam, deviceWords, SWS } from '../src/renderer/src/zoom/zoom-frame'
 import { BENCH, deviceOf, DECK_POSE, fanOf, stackOf, TILE, TILE_DRAWN_W, tileOf, TILE_SPLIT } from '../src/renderer/src/zoom/zoom-layout'
 import { deckOf } from '../src/renderer/src/zoom/use-zoom-fleet'
-import { deckDepth, sameTile, WorkspaceTile } from '../src/renderer/src/zoom/WorkspaceTile'
+import { deckDepth, faceTapOpensAgent, sameTile, WorkspaceTile } from '../src/renderer/src/zoom/WorkspaceTile'
 import { buildZoomModel, type AgentView, type MarkView } from '../src/renderer/src/zoom/zoom-model'
 import { byStatus, type InkStatus } from '../src/renderer/src/zoom/ink-status'
 import { machineViewOf } from '../src/renderer/src/zoom/machine-view'
@@ -377,5 +377,37 @@ describe('the tile\'s touch points mean one thing each', () => {
 
   it('empty space beside the faces is not a mode switch', () => {
     expect(source()).not.toContain("onClick={() => setMode('agent')}")
+  })
+})
+
+// THE FACE, TWICE (owner, 2026-11-29): the first tap brings the agent's card up, the
+// same face (or its name) tapped again goes to the agent's full view. A rule, not a
+// state machine hidden in a handler.
+describe('a face, tapped twice', () => {
+  it('opens the card first and the agent second', () => {
+    expect(faceTapOpensAgent('bag', null, 'a1')).toBe(false)
+    expect(faceTapOpensAgent('agent', 'a1', 'a1')).toBe(true)
+    expect(faceTapOpensAgent('agent', 'a2', 'a1')).toBe(false)
+  })
+
+  it('the name beside the face is the same door, and the band is the crew\'s', () => {
+    const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
+    expect(source).toMatch(/className="dm-card-head" role="button"[^>]*onClick=\{\(\) => onOpen\(selected\.id\)\}/)
+    expect(source).toMatch(/className=\{`dm-row[^`]*`\} \{\.\.\.row\.handlers\}[^>]*onClick=\{\(\) => onOpen\(\)\}/)
+  })
+
+  it('both group doors say when their group is open, and take a wash under the pointer', () => {
+    const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
+    expect(css).toMatch(/\.dm-row:hover,\s*\n\.dm-pocket:hover \{\s*\n\s*background: var\(--zv-wash\);/)
+    expect(css).toMatch(/\.dm-row\[data-on\],\s*\n\.dm-pocket\[data-on\] \{/)
+    const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
+    expect(source).toContain("data-on={mode === 'agent' || undefined}")
+    expect(source).toContain('data-on={openFan || undefined}')
+  })
+
+  it('the two bands are taller than their content: 52 and 34 in the tile\'s units', () => {
+    const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
+    expect(css).toMatch(/\.dm-row \{[^}]*height: 52px;/)
+    expect(css).toMatch(/\.dm-pocket \{[^}]*height: 34px;/)
   })
 })

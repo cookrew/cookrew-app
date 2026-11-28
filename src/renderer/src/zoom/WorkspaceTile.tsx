@@ -169,6 +169,15 @@ const sameDeck = (a: readonly ItemView[], b: readonly ItemView[]): boolean => a.
   return item.id === other.id && item.kind === other.kind && item.title === other.title && item.host === other.host && item.owners.length === other.owners.length && item.owners.every((owner, ownerIndex) => owner === other.owners[ownerIndex])
 })
 
+/**
+ * A FACE'S SECOND TAP OPENS THE AGENT (owner, 2026-11-29). The first tap brings the
+ * agent's card up in the tile; tapping the same face again — or its name, beside it
+ * — goes to the agent's full view. One face, two steps, and the step is visible:
+ * the card is already open when the second tap can mean "open".
+ */
+export const faceTapOpensAgent = (mode: string, selectedId: string | null, agentId: string): boolean =>
+  mode === 'agent' && selectedId === agentId
+
 export const sameTile = (a: TileProps, b: TileProps): boolean =>
   sameDeck(a.mark.deck, b.mark.deck) && JSON.stringify(a.mark.agents) === JSON.stringify(b.mark.agents) &&
   sameProps({ ...a, mark: { ...a.mark, deck: [], agents: undefined } }, { ...b, mark: { ...b.mark, deck: [], agents: undefined } })
@@ -255,19 +264,19 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
         {/* THE NAME IS THE WORKSPACE (owner, 2026-11-28). It used to open the selected agent's card in
             agent mode and the crew in bag mode: one spot, two meanings. Tapping the name always opens the crew. */}
         <header onClick={() => onOpen()}><h3>{mark.name}</h3>{mark.waitingCount > 0 && <i className="dm-wait">{mark.waitingCount}</i>}</header>
-        <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} onPointerEnter={holdCard} onPointerLeave={leaveCard}>
+        <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} data-on={mode === 'agent' || undefined} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={() => onOpen()}>
           <div className="dm-crew">
-            {selected && <div className="dm-card-head"><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span><span className="zv-cnt"><Counts browsers={selected.browsers} notes={selected.notes} /></span></div></div>}
+            {selected && <div className="dm-card-head" role="button" tabIndex={0} aria-label={`Open ${selected.name}`} onClick={() => onOpen(selected.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(selected.id) } }}><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span><span className="zv-cnt"><Counts browsers={selected.browsers} notes={selected.notes} /></span></div></div>}
             {mark.presets.map((preset, index) => {
               const distance = index - row.pos
               if (distance < -1.5 || distance > 14) return null
               const agent = agents[index]
-              return <button key={agent?.id ?? `${mark.id}:${index}`} type="button" className="dm-head" aria-current={mode === 'agent' && picked !== null && agent?.id === picked.id ? 'true' : undefined} style={{ transform: `translate(${(12 + distance * GROUP_STEP + (mode === 'agent' ? Math.max(0, Math.min(1, distance)) * 176 : 0)).toFixed(1)}px, -50%)`, opacity: groupFade(distance) }} aria-label={agent?.name ?? `Agent ${index + 1}`} onClick={(event) => { event.stopPropagation(); if (agent) selectAgent(agent); else onOpen() }}><GroupFace id={agent?.id ?? `${mark.id}:${index}`} preset={agent?.preset ?? preset} status={agent?.status} /></button>
+              return <button key={agent?.id ?? `${mark.id}:${index}`} type="button" className="dm-head" aria-current={mode === 'agent' && picked !== null && agent?.id === picked.id ? 'true' : undefined} style={{ transform: `translate(${(12 + distance * GROUP_STEP + (mode === 'agent' ? Math.max(0, Math.min(1, distance)) * 176 : 0)).toFixed(1)}px, -50%)`, opacity: groupFade(distance) }} aria-label={agent?.name ?? `Agent ${index + 1}`} onClick={(event) => { event.stopPropagation(); if (!agent) { onOpen(); return } if (faceTapOpensAgent(mode, selected?.id ?? null, agent.id)) { onOpen(agent.id); return } selectAgent(agent) }}><GroupFace id={agent?.id ?? `${mark.id}:${index}`} preset={agent?.preset ?? preset} status={agent?.status} /></button>
             })}
             <span className="dm-count agents"><GroupSeal count={mark.presets.length} /></span>
           </div>
         </div>
-        <div className="dm-folder"><div className="dm-folder-view" /><div className={`dm-ov-layer${mode === 'agent' ? ' on' : ''}`} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={(event) => { if ((event.target as Element).closest('button, input, textarea, form, a')) return; if (selected) onOpen(selected.id, true) }}>{mode === 'agent' && selected && <EmbeddedCard agent={selected} items={cardItems} onOpen={() => onOpen(selected.id, true)} onItem={showItem} />}</div><div className="dm-pocket" onClick={() => { if (itemsDoor) onOpenItems?.(front?.id, false) }}><span className="dm-title">{front?.title ?? ''}</span><span className="dm-count items">{items.length > 0 && <em>{artifacts.index + 1}/{items.length}</em>}{(mark.browsers ?? 0) > 0 && <span>▭{mark.browsers}</span>}{(mark.notes ?? 0) > 0 && <span>▤{mark.notes}</span>}</span></div></div>
+        <div className="dm-folder"><div className="dm-folder-view" /><div className={`dm-ov-layer${mode === 'agent' ? ' on' : ''}`} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={(event) => { if ((event.target as Element).closest('button, input, textarea, form, a')) return; if (selected) onOpen(selected.id, true) }}>{mode === 'agent' && selected && <EmbeddedCard agent={selected} items={cardItems} onOpen={() => onOpen(selected.id, true)} onItem={showItem} />}</div><div className="dm-pocket" data-on={openFan || undefined} onClick={() => { if (itemsDoor) onOpenItems?.(front?.id, false) }}><span className="dm-title">{front?.title ?? ''}</span><span className="dm-count items">{items.length > 0 && <em>{artifacts.index + 1}/{items.length}</em>}{(mark.browsers ?? 0) > 0 && <span>▭{mark.browsers}</span>}{(mark.notes ?? 0) > 0 && <span>▤{mark.notes}</span>}</span></div></div>
         <div className={`dm-fan${artifacts.dragging ? ' dragging' : ''}${openFan ? ' open' : ''}`}
           onPointerEnter={(event) => { if (event.pointerType !== 'mouse') return; clearTimer(linger); openedBy.current = 'mouse' }}
           onPointerLeave={(event) => { if (event.pointerType !== 'mouse') return; if (openFan && openedBy.current === 'mouse') closeSoon() }}
