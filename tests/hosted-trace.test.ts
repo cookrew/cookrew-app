@@ -44,6 +44,17 @@ describe('a hosted transcript → trace blocks', () => {
     expect(b).toMatchObject({ final: true, outcome: 'interrupted' })
   })
 
+  it("Alma's own stop words an earlier Alma host wrote through are outcomes too, not a clean done", () => {
+    const lines = ['aborted', 'stopped', 'length'].flatMap((stop, i) => [JSON.stringify({ t: 'user', text: `p${i}` }), JSON.stringify({ t: 'end', stop })])
+    expect(parseHostedTrace(lines).map((b) => b.outcome)).toEqual(['interrupted', 'interrupted', 'failed'])
+  })
+
+  it('records the Alma sync adds (bind, the alma id on a user record) change nothing a reader sees', () => {
+    const plain = [JSON.stringify({ t: 'user', text: 'a', at: 1 }), JSON.stringify({ t: 'text', message: 'm', text: 'hi', at: 2 }), JSON.stringify({ t: 'end', stop: 'end_turn', at: 3 })]
+    const synced = [JSON.stringify({ t: 'user', text: 'a', alma: 'u-1', at: 1 }), JSON.stringify({ t: 'bind', alma: 'u-1', at: 1 }), plain[1], plain[2]]
+    expect(parseHostedTrace(synced)).toEqual(parseHostedTrace(plain))
+  })
+
   it('a turn waiting for approval has no end record yet: open', () => {
     const waiting = parseHostedTrace(fixture('dsh-approval.jsonl'))
     const before = waiting[0]

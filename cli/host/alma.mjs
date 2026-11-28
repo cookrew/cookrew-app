@@ -1,24 +1,66 @@
 // ALMA AS A HOSTED AGENT (cli/cookrew-acp.mjs `alma`): Alma is a stateful
 // server on this machine, not a TUI, so the host drives its HTTP API and draws
 // the turn itself. Read off Alma 0.4.1024 on 2026-11-27 (a real thread on the
-// owner's own :23001):
+// owner's own :23001) and its bundled 0.4.1197 server on 2026-11-29:
 //
 //   POST /api/workspaces {path,name}            → a workspace for the folder
 //   POST /api/threads {title,workspaceId,model} → 201 thread {id,model,reasoningEffort}
-//   POST /api/threads/:id/send {text,model}     → 202 started, 409 busy
-//   GET  /api/threads/:id/run-status?reply=1    → {state:running|done, busy, reply:{text,turnEndReason}}
-//   GET  /api/threads/:id/messages              → the turn's parts: reasoning, text, tool-<Name>
+//   POST /api/threads/:id/send {text,model}     → 202 started, 200 {steered} into a running turn, 409 busy
+//   GET  /api/threads/:id/run-status?reply=1&ignoreShells=1
+//                                               → {state:running|done|error|stopped|idle, busy, endedAt?, error?, reply?}
+//   GET  /api/threads/:id/messages?page=1&limit&offset → the active path, paged (unpaged: every stored row)
 //   GET /api/handoff/tool-approvals             → [{requestId,title,message,threadId,…}]
 //   POST /api/handoff/tool-approvals {requestId,response:{action:allow_once|deny}}
-//   WS /ws/threads {type:"stop_generation",data:{threadId}}   — the only stop there is
+//   WS /ws/threads   {type:"stop_generation",data:{threadId}} — the only stop there is;
+//                    and every thread's events, which wake the sync below
+//
+// THE CARD AND THE ALMA APP SHARE ONE THREAD. A person can talk to it in
+// Alma's own window too, so the host FOLLOWS THE THREAD, not just its own
+// prompts: one loop (single-flight, `pass`) reads the thread and writes each
+// turn into Cookrew's transcript in Alma's order, whoever started it:
+//
+//   - the card's own send is BOUND to the user row it became (`bind`), never
+//     drawn again as somebody else's turn;
+//   - a turn started in the app is a turn of its own (`turnStart`), drawn live;
+//   - on --resume, the turns the transcript lacks are written as history,
+//     quietly, with Alma's own times; a turn the last host left open is taken
+//     up where it stopped (`turnReopen`).
+//
+// A TURN ENDS ONLY ON EVIDENCE: Alma not busy AND (its last row's end reason,
+// or a run outcome recorded after the turn began, or the card's own send seen
+// busy and then quiet twice, or quiet for the settle time). Busy always wins,
+// so a running turn is never written as ended. A turn superseded by a later
+// prompt gets an `end` only if Alma ended it; otherwise the next prompt closes
+// it (the next-user rule, stream-finality.ts), never a made-up outcome.
 //
 // The model is `providerId:model` (Alma's own ids; its Magpie provider serves
 // the same groups Magpie's other agents get). Approval asks appear only when
 // the person's settings say so; the host answers them like any menu.
 
 import { connectWebSocket } from './ws.mjs'
+import { alignTurns, drawTurn, hasGrowth, newCursor, rowId, rowsOf, sameText, stopOfReason, transcriptBlocks, turnsOf } from './alma-sync.mjs'
 
 const POLL_MS = 400
+const IDLE_MS = 1500
+const SETTLE_MS = 3000
+const UNANSWERED_MS = 15_000
+const FAIL_MS = 30_000
+/** Read the whole thread at least this often, even when nothing says it changed. */
+const FULL_MS = 15_000
+/**
+ * The first read a resume waits for before the card is shown. A wedged Alma
+ * answered a status call in tens of seconds (owner's card, 2026-11-28): the
+ * sync may take as long as it needs, the card must still come up and say so.
+ */
+const FIRST_READ_MS = 2000
+/** A turn's user row gone from the list this many reads in a row is gone (one read can blink). */
+const MISSING_PASSES = 3
+/** Alma's clock and ours: the same machine, a margin all the same. */
+const SKEW_MS = 2000
+const PAGE = 100
+const MAX_PAGES = 200
+const HELD_MS = 10_000
+const RECONNECT_MS = 30_000
 
 export class AlmaApi {
   constructor(baseUrl) {
@@ -43,54 +85,48 @@ export class AlmaApi {
   }
 }
 
-const rows = (body) => (Array.isArray(body) ? body : body?.data ?? body?.messages ?? [])
-
-function toolSummary(input) {
-  if (!input || typeof input !== 'object') return ''
-  const text = input.description ?? input.command ?? input.file_path ?? input.path ?? Object.values(input).find((v) => typeof v === 'string') ?? ''
-  const one = String(text).split('\n')[0]
-  return one.length > 100 ? `${one.slice(0, 99)}…` : one
-}
-
-/** One kind of part across a turn's assistant messages, joined: the turn is the unit that only ever grows. */
-function turnText(turn, type) {
-  return turn
-    .flatMap((m) => m.message.parts ?? [])
-    .filter((p) => p?.type === type && typeof p.text === 'string')
-    .map((p) => p.text)
-    .join('')
-}
-
-function outputText(output) {
-  if (typeof output === 'string') return output
-  if (output && typeof output === 'object') {
-    const stdout = typeof output.stdout === 'string' ? output.stdout : ''
-    const stderr = typeof output.stderr === 'string' ? output.stderr : ''
-    return (stdout || stderr || JSON.stringify(output)).trim()
-  }
-  return ''
-}
-
 export class AlmaBackend {
-  constructor({ baseUrl, model, effort, cwd, events }) {
+  constructor({ baseUrl, model, effort, cwd, events, pollMs = POLL_MS, idleMs = IDLE_MS, settleMs = SETTLE_MS, unansweredMs = UNANSWERED_MS, failMs = FAIL_MS }) {
     this.api = new AlmaApi(baseUrl)
     this.wantModel = model
     this.wantEffort = effort
     this.cwd = cwd
     this.events = events
+    this.timing = { pollMs, idleMs, settleMs, unansweredMs, failMs }
     this.threadId = null
     this.ws = null
-    /**
-     * What of THIS turn the screen already has, as one string per kind across
-     * the turn's messages (pollTurn: Alma rebuilds its messages as it streams).
-     */
-    this.printed = { text: '', thoughts: '' }
-    /** The tools already drawn, by id, so a rebuilt message does not draw one twice. */
-    this.drawnTools = new Map()
+    /** The host writes the end record of its own turns as this backend says them (events.turnEnd {own}). */
+    this.recordsOwnEnd = true
+    /** Alma turns the transcript holds and that are closed. */
+    this.settled = new Set()
+    /** The turn the transcript's last block is, while it is being followed. */
+    this.current = null
+    /** The card's own prompt in flight. */
+    this.pending = null
+    /** The host has written the card's own user record and nothing since. */
+    this.ownBlockOpen = false
+    /** The first read: 'baseline' (a new thread) or 'align' (a resume, with the transcript's blocks). */
+    this.seeding = null
+    this.imported = 0
+    this.anchor = null
+    this.lockTail = Promise.resolve()
+    this.held = null
+    this.closed = false
+    this.timer = null
+    this.timerDue = 0
+    this.nudged = false
+    this.lastPassAt = 0
+    this.lastFullAt = 0
+    this.lastSig = null
+    this.lastBusy = false
+    this.failSince = null
+    this.failNoticed = false
+    this.wsTriedAt = 0
+    this.answered = new Set()
   }
 
   async workspace() {
-    const list = rows((await this.api.request('/api/workspaces')).body)
+    const list = rowsOf((await this.api.request('/api/workspaces')).body)
     const hit = list.find((w) => w.path === this.cwd)
     if (hit) return hit
     const name = this.cwd.split('/').filter(Boolean).at(-1) ?? 'workspace'
@@ -100,7 +136,8 @@ export class AlmaBackend {
     return created.body
   }
 
-  async open({ resume }) {
+  /** `history`: the transcript's records so far (a resume), so the sync knows what it already holds. */
+  async open({ resume, history } = {}) {
     let thread
     if (resume) {
       const found = await this.api.request(`/api/threads/${encodeURIComponent(resume)}`)
@@ -121,124 +158,445 @@ export class AlmaBackend {
     }
     if (this.wantEffort) await this.api.request(`/api/threads/${this.threadId}`, { method: 'PUT', body: { reasoningEffort: this.wantEffort } })
     this.events.session?.({ id: this.threadId, resumed: Boolean(resume) })
-    this.events.model({ model: thread.model ?? this.wantModel ?? '', effort: thread.reasoningEffort ?? '' })
-    try {
-      this.ws = await connectWebSocket(`${this.api.baseUrl.replace(/^http/, 'ws')}/ws/threads`)
-    } catch (error) {
-      // Stopping is the only thing the socket is for: say so once, keep going.
-      this.events.notice?.(`stop is unavailable (${error.message})`)
-    }
+    this.events.model?.({ model: thread.model ?? this.wantModel ?? '', effort: thread.reasoningEffort ?? '' })
+    this.seeding = resume ? { mode: 'align', blocks: transcriptBlocks(history) } : { mode: 'baseline', blocks: [] }
+    await this.connect({ quiet: false })
+    // The read goes on in the background if Alma is slow; `beforeTurn` waits
+    // for it (the lock) before the card's own prompt can be written.
+    const reading = this.withLock(() => this.pass()).catch((error) => {
+      this.events.notice?.(`the thread could not be read yet (${error.message}); still trying`)
+    })
+    await Promise.race([reading, new Promise((resolve) => setTimeout(resolve, FIRST_READ_MS).unref?.())])
+    this.schedule(this.following() ? this.timing.pollMs : this.timing.idleMs)
     return { id: this.threadId, resumed: Boolean(resume) }
   }
 
-  /** One turn: send, then watch the thread until it is no longer busy. */
-  async prompt(text) {
-    this.printed = { text: '', thoughts: '' }
-    this.drawnTools = new Map()
-    const sent = await this.api.request(`/api/threads/${this.threadId}/send`, { method: 'POST', body: { text, ...(this.wantModel ? { model: this.wantModel } : {}) } })
-    if (sent.status === 409) throw new Error('Alma is busy with another turn on this thread')
-    if (sent.status !== 202) throw new Error(`Alma would not take the prompt: ${sent.body?.error ?? sent.status}`)
-    let stop = 'end_turn'
-    for (;;) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      await this.pollTurn()
-      const status = await this.api.request(`/api/threads/${this.threadId}/run-status?reply=1`)
-      const state = status.body ?? {}
-      if (state.state === 'running' || state.busy) continue
-      stop = state.reply?.turnEndReason ?? 'end_turn'
-      break
+  async connect({ quiet }) {
+    this.wsTriedAt = Date.now()
+    try {
+      this.ws = await connectWebSocket(`${this.api.baseUrl.replace(/^http/, 'ws')}/ws/threads`, {
+        onMessage: (text) => {
+          if (this.threadId && text.includes(this.threadId)) this.wake()
+        },
+        onClose: () => {
+          this.ws = null
+        }
+      })
+    } catch (error) {
+      // The socket stops a turn and hurries the sync; polling carries on without it.
+      if (!quiet) this.events.notice?.(`stop is unavailable (${error.message})`)
     }
-    await this.pollTurn()
-    return { stop: stop === 'stop' || stop === 'end_turn' ? 'end_turn' : stop }
   }
 
-  /**
-   * New since the last poll, as the host's events.
-   *
-   * ALMA REBUILDS THE REPLY WHILE IT STREAMS — and a turn is not one message but
-   * one per step. Each poll can hand back a message with a fresh id carrying the
-   * text so far, and the next step's message carries another text part beside
-   * it. So nothing here is compared by message id, and nothing is counted per
-   * part either: the comparison is THE TURN as one string — every assistant
-   * message after the last user message, joined — and only what lies past what
-   * the screen already has goes out.
-   *
-   * Both earlier readings printed the reply again, hundreds of times: keyed by
-   * message id, a rebuilt message was a stranger on every 400ms poll; keyed by
-   * part kind, a second text part advanced a cursor the first part rewound, so
-   * every poll re-emitted the tail — a card showed "nd the card itself.with the
-   * full path as its tooltip." a thousand times until the turn ended.
-   */
-  async pollTurn() {
-    const messages = rows((await this.api.request(`/api/threads/${this.threadId}/messages`)).body)
-    const said = messages.filter((m) => m?.message)
-    let lastUser = -1
-    said.forEach((m, i) => {
-      if (m.message.role === 'user') lastUser = i
-    })
-    const turn = said.slice(lastUser + 1).filter((m) => m.message.role === 'assistant')
-    const lastId = turn.at(-1)?.message.id ?? ''
+  // ---- the single flight ----
 
-    const reply = turnText(turn, 'text')
-    const grownReply = this.grown('text', reply)
-    if (grownReply.trim()) this.events.text(lastId, grownReply)
-    const thoughts = turnText(turn, 'reasoning')
-    const grownThought = this.grown('thoughts', thoughts)
-    if (grownThought.trim()) this.events.thought(lastId, grownThought)
-
-    // A tool is drawn once, whether its part arrives in a new message or in a
-    // rebuilt one; parts with no id of their own are told apart by their order.
-    let ordinal = 0
-    for (const part of turn.flatMap((m) => m.message.parts ?? [])) {
-      if (typeof part?.type !== 'string' || !part.type.startsWith('tool-')) continue
-      const id = part.toolCallId ?? part.id ?? `#${ordinal}`
-      ordinal += 1
-      let drawn = this.drawnTools.get(id)
-      if (!drawn) {
-        drawn = { state: part.state, done: false }
-        this.drawnTools.set(id, drawn)
-        this.events.tool(id, part.type.slice(5), toolSummary(part.input))
+  acquire() {
+    const before = this.lockTail
+    let release
+    this.lockTail = new Promise((resolve) => (release = resolve))
+    return before.then(() => {
+      let done = false
+      return () => {
+        if (done) return
+        done = true
+        release()
       }
-      drawn.state = part.state
-      if (!drawn.done && (part.state === 'output-available' || part.state === 'output-error')) {
-        drawn.done = true
-        this.events.toolDone(id, part.state === 'output-error' ? 'failed' : 'completed', outputText(part.output))
+    })
+  }
+
+  async withLock(fn) {
+    const release = await this.acquire()
+    try {
+      return await fn()
+    } finally {
+      release()
+    }
+  }
+
+  following() {
+    return Boolean(this.pending || (this.current && !this.current.ended) || this.lastBusy)
+  }
+
+  schedule(ms) {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    if (this.closed) return
+    this.timerDue = Date.now() + ms
+    this.timer = setTimeout(() => void this.tick(), ms)
+    this.timer.unref?.()
+  }
+
+  async tick() {
+    this.timer = null
+    if (this.closed) return
+    try {
+      await this.withLock(() => this.pass())
+      this.failSince = null
+      this.failNoticed = false
+    } catch (error) {
+      this.passFailed(error)
+    }
+    if (this.closed) return
+    if (!this.ws && Date.now() - this.wsTriedAt >= RECONNECT_MS) void this.connect({ quiet: true })
+    this.schedule(this.following() || this.nudged ? this.timing.pollMs : this.timing.idleMs)
+  }
+
+  /** Something said the thread changed: read it soon, but never faster than the poll. */
+  wake() {
+    this.nudged = true
+    if (!this.timer) return
+    const due = Math.max(0, this.lastPassAt + this.timing.pollMs - Date.now())
+    if (this.timerDue - Date.now() > due) this.schedule(due)
+  }
+
+  passFailed(error) {
+    this.failSince = this.failSince ?? Date.now()
+    if (this.pending && Date.now() - this.failSince >= this.timing.failMs) {
+      const pending = this.pending
+      this.pending = null
+      this.ownBlockOpen = false
+      pending.reject(error)
+    }
+    if (!this.failNoticed) {
+      this.failNoticed = true
+      this.events.notice?.(`Alma did not answer (${error.message}); still trying`)
+    }
+  }
+
+  // ---- one read of the thread ----
+
+  async runStatus() {
+    const status = await this.api.request(`/api/threads/${this.threadId}/run-status?reply=1&ignoreShells=1`)
+    if (status.status !== 200) throw new Error(`Alma did not say how the thread is (${status.status})`)
+    return status.body ?? {}
+  }
+
+  /** The active path from the anchor on (the newest turn's user row), every page of it. */
+  async activeRows() {
+    const from = this.anchor
+    const rows = []
+    let offset = from?.offset ?? 0
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const answer = await this.api.request(`/api/threads/${this.threadId}/messages?page=1&limit=${PAGE}&offset=${offset}`)
+      if (answer.status !== 200) throw new Error(`Alma did not list the thread (${answer.status})`)
+      const body = answer.body
+      // An Alma without pages answers every stored row: no anchor to keep.
+      if (Array.isArray(body) || !Array.isArray(body?.messages)) {
+        this.anchor = null
+        return { rows: rowsOf(body), offset: 0, paged: false }
+      }
+      if (page === 0 && from && rowId(body.messages[0]) !== from.id) {
+        // The path changed under the anchor (an edit, a rollback): read it all.
+        this.anchor = null
+        return this.activeRows()
+      }
+      rows.push(...body.messages)
+      if (!body.hasMore || typeof body.nextOffset !== 'number') break
+      offset = body.nextOffset
+    }
+    return { rows, offset: from?.offset ?? 0, paged: true }
+  }
+
+  async pass() {
+    this.lastPassAt = Date.now()
+    const status = await this.runStatus()
+    const busy = status.state === 'running' || status.busy === true
+    this.lastBusy = busy
+    if (this.pending && busy) this.pending.sawBusy = true
+    const sig = `${status.state}|${status.reply?.messageId ?? ''}|${status.endedAt ?? ''}|${busy}`
+    const full = Date.now() - this.lastFullAt >= FULL_MS
+    const need = this.seeding || this.pending || (this.current && !this.current.ended) || busy || this.nudged || sig !== this.lastSig || full
+    this.lastSig = sig
+    this.nudged = false
+    if (!need) return
+    if (full) this.anchor = null
+    const read = await this.activeRows()
+    if (!read.paged || !this.anchor) this.lastFullAt = Date.now()
+    const turns = turnsOf(read.rows, read.offset)
+    if (this.seeding) this.seed(turns)
+    this.follow(turns, status, busy)
+    this.settleUnbound(status, busy)
+    if (read.paged) this.placeAnchor(turns)
+    if (this.seeding) this.finishSeeding()
+    if (this.pending) await this.approvals()
+  }
+
+  placeAnchor(turns) {
+    const open = this.current && !this.current.ended ? turns.find((t) => t.id === this.current.id) : null
+    const at = open ?? turns.at(-1)
+    this.anchor = at ? { offset: at.offset, id: at.id } : this.anchor
+  }
+
+  seed(turns) {
+    const { mode, blocks } = this.seeding
+    if (mode === 'baseline') {
+      for (const turn of turns) this.settled.add(turn.id)
+      return
+    }
+    const matched = alignTurns(turns, blocks)
+    const last = blocks.length - 1
+    for (const turn of turns) {
+      if (this.settled.has(turn.id) || this.current?.id === turn.id) continue
+      const at = matched.get(turn.id)
+      if (at === undefined) continue
+      if (at === last && !blocks[at].ended && !this.current) {
+        // The transcript's last turn never got its end: take it up where it stopped.
+        this.current = this.follower(turn, { cursor: blocks[at].cursor, announce: true })
+      } else this.settled.add(turn.id)
+    }
+  }
+
+  finishSeeding() {
+    this.seeding = null
+    if (this.imported > 0) this.events.notice?.(`synced ${this.imported} turn${this.imported === 1 ? '' : 's'} from Alma`)
+    this.imported = 0
+  }
+
+  follower(turn, { cursor = newCursor(), live = false, own = false, announce = false } = {}) {
+    return { id: turn.id, cursor, live, own, announce, ended: false, quietPasses: 0, quietSince: null, missing: 0 }
+  }
+
+  /** The thread's turns into the transcript: the open one first, then each it lacks, in Alma's order. */
+  follow(turns, status, busy) {
+    const tail = turns.at(-1)
+    const index = new Map(turns.map((turn, at) => [turn.id, at]))
+    const followed = this.current
+    if (followed) {
+      const at = index.get(followed.id)
+      if (at === undefined) {
+        followed.missing += 1
+        if (followed.missing >= MISSING_PASSES) this.closeCurrent(null)
+      } else {
+        followed.missing = 0
+        const turn = turns[at]
+        if (followed.announce) {
+          followed.announce = false
+          followed.live = busy && turn === tail
+          this.events.turnReopen?.({ id: followed.id, live: followed.live })
+        } else if (followed.ended && turn === tail && hasGrowth(turn, followed.cursor)) {
+          // Alma went on with a turn it had ended (a background task's result): so does the card.
+          this.settled.delete(followed.id)
+          Object.assign(followed, { ended: false, quietPasses: 0, quietSince: null, live: !this.seeding })
+          this.events.turnReopen?.({ id: followed.id, live: followed.live })
+        }
+        if (!followed.ended) this.advance(turn, turn === tail, status, busy)
       }
     }
+    for (const [at, turn] of turns.entries()) {
+      if (this.settled.has(turn.id) || turn.id === this.current?.id) continue
+      const open = this.current && !this.current.ended ? this.current : null
+      const openAt = open ? index.get(open.id) : undefined
+      // Older than the turn being followed (a path rewritten behind it): after that one closes.
+      if (openAt !== undefined && at < openAt) continue
+      if (open) this.closeCurrent(openAt === undefined ? null : turns[openAt])
+      this.openTurn(turn, turn === tail, busy)
+      this.advance(turn, turn === tail, status, busy)
+    }
+  }
 
-    for (const ask of rows((await this.api.request('/api/handoff/tool-approvals')).body)) {
+  advance(turn, isTail, status, busy) {
+    const followed = this.current
+    drawTurn(turn, followed.cursor, this.events, followed.live ? undefined : turn.lastAt ?? undefined)
+    if (isTail) this.checkEnd(turn, status, busy)
+    else this.closeCurrent(turn)
+  }
+
+  openTurn(turn, isTail, busy) {
+    const pending = this.pending
+    const mine = pending && !pending.bound && (sameText(turn.text, pending.text) || (turn.automated && (turn.startedAt ?? Infinity) >= pending.sentAt - SKEW_MS))
+    if (mine) pending.bound = true
+    if (mine && this.ownBlockOpen) {
+      this.ownBlockOpen = false
+      this.events.bind?.(turn.id)
+      this.current = this.follower(turn, { live: true, own: true })
+      return
+    }
+    // Any other turn (or the card's own, when something came between) gets a user record of its own.
+    this.ownBlockOpen = false
+    const live = !this.seeding || (isTail && busy)
+    if (this.seeding) this.imported += 1
+    this.events.turnStart?.({ id: turn.id, text: turn.text, ...(live ? {} : { at: turn.startedAt ?? undefined }), live, underPrompt: Boolean(pending) })
+    this.current = this.follower(turn, { live, own: Boolean(mine) })
+  }
+
+  /** The followed turn is superseded (a later prompt) or gone: it ends only if Alma ended it. */
+  closeCurrent(turn) {
+    const followed = this.current
+    this.current = null
+    if (!followed) return
+    this.settled.add(followed.id)
+    if (followed.ended) return
+    followed.ended = true
+    const stop = turn ? stopOfReason(turn.endReason) : undefined
+    // Ended before the next prompt's record is written, so the end lands on this turn.
+    if (stop) return this.endTurn(followed, { stop, ...(followed.live ? {} : { at: turn.lastAt ?? undefined }) })
+    const pending = this.pending
+    // The card's own row left the thread (a rollback): its prompt is over, interrupted.
+    if (!turn && pending && (followed.own || pending.bound)) return this.endTurn(followed, { stop: 'cancelled' })
+    if (!turn && followed.live && !pending) this.events.turnLeave?.()
+  }
+
+  checkEnd(turn, status, busy) {
+    const followed = this.current
+    if (busy) {
+      followed.quietPasses = 0
+      followed.quietSince = null
+      return
+    }
+    followed.quietPasses += 1
+    followed.quietSince = followed.quietSince ?? Date.now()
+    const pending = this.pending
+    const ownTurn = Boolean(pending && (followed.own || pending.bound))
+    const replyReason = status.reply && turn.ids.has(String(status.reply.messageId)) ? status.reply.turnEndReason : undefined
+    const reason = turn.endReason ?? (typeof replyReason === 'string' ? replyReason : undefined)
+    const fresh = this.outcomeFresh(status, turn, ownTurn)
+    const wait = turn.rows.length > 0 ? this.timing.settleMs : this.timing.unansweredMs
+    // History has no watching of ours behind it: its rows' own age is the quiet.
+    const quietFor = this.seeding ? (turn.lastAt === null ? Infinity : Date.now() - turn.lastAt) : Date.now() - followed.quietSince
+    const aged = quietFor >= wait
+    if (reason === undefined && !aged) {
+      if (!fresh && !(ownTurn && pending.sawBusy)) return
+      // One more look: the newest row can blink out of Alma's list for a read.
+      if (followed.quietPasses < 2) return
+    }
+    followed.ended = true
+    this.settled.add(followed.id)
+    this.endTurn(followed, { ...this.stopOf(status, reason, fresh, turn.rows.length > 0), ...(followed.live ? {} : { at: turn.lastAt ?? undefined }) })
+  }
+
+  outcomeFresh(status, turn, ownTurn) {
+    const ended = typeof status.endedAt === 'string' ? Date.parse(status.endedAt) : NaN
+    if (!Number.isFinite(ended)) return false
+    if (turn.startedAt !== null) return ended >= turn.startedAt - SKEW_MS
+    // The card's own send: Alma forgets the thread's last outcome when it takes one.
+    return ownTurn
+  }
+
+  /** How a turn ended: Alma's fresh run outcome first, then the row's end reason, then its verdict on an unanswered prompt. */
+  stopOf(status, reason, fresh, answered) {
+    const error = typeof status.error === 'string' && status.error ? { error: status.error } : {}
+    if (fresh && status.state === 'error') return { stop: 'error', ...error }
+    if (fresh && status.state === 'stopped') return { stop: 'cancelled' }
+    const byReason = stopOfReason(reason)
+    if (byReason) return { stop: byReason }
+    if (status.state === 'error' && !answered) return { stop: 'error', ...error }
+    return { stop: 'end_turn' }
+  }
+
+  /** A turn from the Alma app is being followed live (the host's screen belongs to it). */
+  liveTurnOpen() {
+    return Boolean(this.current && !this.current.ended && this.current.live && !this.current.own)
+  }
+
+  endTurn(followed, end) {
+    const pending = this.pending
+    if (pending && (followed.own || pending.bound)) {
+      this.events.turnEnd?.({ ...end, own: true })
+      this.resolvePending(end)
+      return
+    }
+    // The card's own user record is the transcript's last: an end now would land on it.
+    if (this.ownBlockOpen) return
+    this.events.turnEnd?.({ ...end, live: followed.live, underPrompt: Boolean(pending) })
+  }
+
+  /** The card's own send that never showed as a row of its own (steered, or not listed yet). */
+  settleUnbound(status, busy) {
+    const pending = this.pending
+    if (!pending || pending.bound) return
+    if (busy) {
+      pending.quiet = 0
+      return
+    }
+    pending.quiet += 1
+    if (!(pending.sawBusy && pending.quiet >= 2) && Date.now() - pending.sentAt < this.timing.unansweredMs) return
+    const fresh = typeof status.endedAt === 'string' && Date.parse(status.endedAt) >= pending.sentAt - SKEW_MS
+    // Alma forgets the thread's last outcome when it takes a send, so an error now is this send's.
+    const end = this.stopOf(status, typeof status.reply?.turnEndReason === 'string' ? status.reply.turnEndReason : undefined, fresh, false)
+    this.events.turnEnd?.({ ...end, own: true })
+    this.resolvePending(end)
+  }
+
+  resolvePending(end) {
+    const pending = this.pending
+    this.pending = null
+    this.ownBlockOpen = false
+    pending?.resolve({ stop: end.stop, ...(end.error ? { error: end.error } : {}) })
+  }
+
+  async approvals() {
+    for (const ask of rowsOf((await this.api.request('/api/handoff/tool-approvals')).body)) {
       if (ask?.threadId && ask.threadId !== this.threadId) continue
       await this.answer(ask)
     }
   }
 
+  // ---- the card's own turn ----
+
   /**
-   * What lies past what the screen has, or '' when nothing does.
-   *
-   * THE CURSOR ONLY MOVES FORWARD, and that is the whole point. Alma's message
-   * list is a VIEW of a turn being rebuilt, and it flickers: the newest message
-   * is there, then gone for a poll while the next step is written, then back
-   * with the same text. A cursor assigned `text` unconditionally follows it down
-   * and the same tail is printed again on the way back up — 1469 characters of
-   * a reply, once every 400ms, which is what a card showed after the first fix
-   * for this (owner, 2026-11-28). A shorter view therefore changes nothing, and
-   * a rewrite that runs longer than what was printed (a regenerate) is taken
-   * silently: it becomes the new truth without being said twice.
+   * Before the host writes a prompt of its own: catch up with the thread, and
+   * say whether the card may go (false: a turn from the app is live; the host
+   * queues the prompt behind it). On true the sync is held until `prompt`, so
+   * nothing is written between the host's user record and the send.
    */
-  grown(kind, text) {
-    const printed = this.printed[kind]
-    if (text.length <= printed.length) return ''
-    if (!text.startsWith(printed)) {
-      this.printed[kind] = text
-      return ''
+  async beforeTurn() {
+    const release = await this.acquire()
+    try {
+      await this.pass()
+    } catch {
+      // The send itself says what is wrong.
     }
-    this.printed[kind] = text
-    return text.slice(printed.length)
+    if (this.current && !this.current.ended && this.current.live) {
+      release()
+      return false
+    }
+    // A quiet turn left open (history Alma had not finished with) closes here: the card's prompt follows it.
+    if (this.current && !this.current.ended) {
+      this.settled.add(this.current.id)
+      this.current.ended = true
+    }
+    this.held = release
+    const timer = setTimeout(() => {
+      if (this.held === release) {
+        this.held = null
+        release()
+      }
+    }, HELD_MS)
+    timer.unref?.()
+    return true
+  }
+
+  /** One turn of the card's own: send, then the sync follows it until Alma ends it. */
+  async prompt(text) {
+    const release = this.held ?? (await this.acquire())
+    this.held = null
+    const pending = { text, sentAt: Date.now(), bound: false, sawBusy: false, quiet: 0 }
+    pending.promise = new Promise((resolve, reject) => {
+      pending.resolve = resolve
+      pending.reject = reject
+    })
+    try {
+      this.pending = pending
+      this.ownBlockOpen = true
+      const sent = await this.api.request(`/api/threads/${this.threadId}/send`, { method: 'POST', body: { text, ...(this.wantModel ? { model: this.wantModel } : {}) } })
+      if (sent.status === 409) throw new Error('Alma is busy with another turn on this thread')
+      const steered = sent.status === 200 && sent.body?.steered === true
+      if (sent.status !== 202 && !steered) throw new Error(`Alma would not take the prompt: ${sent.body?.error ?? sent.status}`)
+    } catch (error) {
+      if (this.pending === pending) {
+        this.pending = null
+        this.ownBlockOpen = false
+      }
+      release()
+      throw error
+    }
+    release()
+    this.wake()
+    return pending.promise
   }
 
   async answer(ask) {
     // One request is answered once, even if a poll still lists it while the answer lands.
-    this.answered = this.answered ?? new Set()
     if (this.answered.has(ask.requestId)) return
     this.answered.add(ask.requestId)
     const about = [ask.title, ask.message].filter((v) => typeof v === 'string' && v.trim()).join(': ')
@@ -257,13 +615,20 @@ export class AlmaBackend {
 
   /** Escape in a turn: Alma's only stop is the socket's. */
   async cancel() {
+    if (!this.ws) await this.connect({ quiet: true })
     if (!this.ws) return false
     this.ws.send({ type: 'stop_generation', data: { threadId: this.threadId } })
     return true
   }
 
   close() {
+    this.closed = true
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
     this.ws?.close()
     this.ws = null
+    const pending = this.pending
+    this.pending = null
+    pending?.reject(new Error('the Alma session closed'))
   }
 }

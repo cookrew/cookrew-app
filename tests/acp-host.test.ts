@@ -182,7 +182,12 @@ describe('the ACP host', () => {
   it('a model becomes a patch row for the agent, an effort its config option; a key command fills its env', async () => {
     const { home, cwd } = dirs()
     const h = host(home, cwd, ['--effort', 'low', '--effort-option', 'reasoning_effort'])
-    await h.until(() => transcripts(home).length === 1, 'session')
+    // The model row lands just after the session row: wait for it, not for the file
+    // (under a loaded machine the two are not written in the same tick).
+    await h.until(
+      () => transcripts(home).length === 1 && records(transcripts(home)[0]).some((r) => r.t === 'model'),
+      'session and its model row'
+    )
     expect(records(transcripts(home)[0]).find((r) => r.t === 'model')).toMatchObject({ model: 'fake-1', effort: 'low' })
     const dsh = mkdtempSync(path.join(tmpdir(), 'acp-bin-'))
     writeFileSync(path.join(dsh, 'dsh'), `#!/bin/sh\necho "args=$*" > "${dsh}/seen"; echo "key=$DEEPSEEK_API_KEY url=$DEEPSEEK_BASE_URL" >> "${dsh}/seen"\n`, { mode: 0o755 })

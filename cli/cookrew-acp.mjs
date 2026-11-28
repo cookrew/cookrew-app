@@ -23,7 +23,7 @@
 // it uses nothing but Node's own modules.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { AcpBackend } from './host/acp.mjs'
@@ -135,6 +135,28 @@ function closeTranscript() {
   transcript = null
 }
 
+/** A session's transcript so far, as records (a resume hands it to a backend that syncs). */
+function readTranscript(sessionId) {
+  if (!ID_RE.test(sessionId)) return []
+  const file = path.join(home, `${sessionId}.jsonl`)
+  if (!existsSync(file)) return []
+  try {
+    return readFileSync(file, 'utf8')
+      .split('\n')
+      .flatMap((line) => {
+        try {
+          const value = line.trim() ? JSON.parse(line) : null
+          return value && typeof value === 'object' ? [value] : []
+        } catch {
+          return []
+        }
+      })
+  } catch (error) {
+    process.stderr.write(`cookrew-acp: transcript read failed: ${error.message}\n`)
+    return []
+  }
+}
+
 /** Reply text arrives a few characters at a time: written in coalesced runs. */
 function bufferText(kind, message, text) {
   if (pendingText && (pendingText.kind !== kind || pendingText.message !== message)) flushText()
@@ -163,6 +185,14 @@ let menu = null
 const queue = []
 let lastMessage = null
 let thinking = false
+/**
+ * Whose turn the screen is showing: 'own' (runTurn), 'alma' (a turn the
+ * person started in the Alma app, followed live), or null. The transcript is
+ * written either way; only the owner moves the screen back to the box.
+ */
+let turnOwner = null
+/** History being written (a resume catching up): records only, nothing drawn. */
+let quiet = false
 
 // ---- herdr status (the pane's lifecycle, when a herdr hosts it) ----
 
@@ -184,7 +214,14 @@ function report(status) {
 
 // ---- what the agent says ----
 
-const showText = (message, text) => {
+/** A record written as said, with the time it was said (history), not coalesced. */
+const recordAt = (rec, at) => {
+  flushText()
+  record(typeof at === 'number' && Number.isFinite(at) ? { ...rec, at } : rec)
+}
+
+const showText = (message, text, at) => {
+  if (quiet) return recordAt({ t: 'text', message, text }, at)
   screen.newline()
   if (message !== lastMessage) {
     if (lastMessage !== null) screen.print('\n')
@@ -194,11 +231,70 @@ const showText = (message, text) => {
   screen.print(text)
 }
 
+/** The screen goes back to the box: the turn it showed is over. */
+function backToBox() {
+  turnOwner = null
+  screen.newline()
+  report('idle')
+  state = 'idle'
+  if (queue.length > 0) return void runTurn(queue.shift())
+  screen.drawInput(state)
+}
+
+/** A turn of the thread the card did not send (the Alma app; history on a resume). */
+const syncEvents = {
+  bind: (alma) => record({ t: 'bind', alma }),
+  turnStart: ({ id, text, at, live, underPrompt }) => {
+    recordAt({ t: 'user', text, alma: id }, at)
+    quiet = !live
+    lastMessage = null
+    thinking = false
+    if (!live) return
+    if (turnOwner !== 'own') {
+      turnOwner = 'alma'
+      state = 'working'
+      report('working')
+    }
+    screen.eraseInput()
+    screen.print(`\n❯ ${text.replace(/\n/g, '\n  ')}\n`)
+    screen.print(`\x1b[2m… from Alma${underPrompt ? '' : ' · working (esc esc to stop)'}\x1b[22m\n`)
+  },
+  turnReopen: ({ live }) => {
+    quiet = !live
+    lastMessage = null
+    if (!live || turnOwner === 'own') return
+    turnOwner = 'alma'
+    state = 'working'
+    report('working')
+    screen.eraseInput()
+    screen.print(`\x1b[2m… Alma is working on this turn (esc esc to stop)\x1b[22m\n`)
+  },
+  turnEnd: ({ stop, error, at, live, own, underPrompt }) => {
+    const shown = !quiet
+    if (error) recordAt({ t: 'error', message: error }, at)
+    recordAt({ t: 'end', stop: stop ?? 'end_turn' }, at)
+    quiet = false
+    if (error && shown) {
+      screen.newline()
+      screen.print(`\x1b[2m✗ ${error}\x1b[22m\n`)
+    }
+    // The card's own turn: runTurn takes the screen back. History: nothing was drawn.
+    if (own || underPrompt || !live) return
+    if (turnOwner === 'alma') backToBox()
+  },
+  turnLeave: () => {
+    quiet = false
+    if (turnOwner === 'alma') backToBox()
+  }
+}
+
 const events = {
+  ...syncEvents,
   // The session is known and its transcript opens before its first record.
   session: ({ id, resumed }) => openTranscript(id, resumed),
   text: showText,
-  thought: (message, text) => {
+  thought: (message, text, at) => {
+    if (quiet) return recordAt({ t: 'thought', message, text }, at)
     bufferText('thought', message, text)
     if (!thinking) {
       screen.newline()
@@ -208,16 +304,16 @@ const events = {
       thinking = true
     }
   },
-  tool: (id, title, about, kind = null) => {
-    flushText()
-    record({ t: 'tool', id, title, kind, input: about })
+  tool: (id, title, about, kind = null, at) => {
+    recordAt({ t: 'tool', id, title, kind, input: about }, at)
+    if (quiet) return
     screen.newline()
     screen.print(`⏺ ${title}${about ? ` \x1b[2m${about}\x1b[22m` : ''}\n`)
     lastMessage = null
   },
-  toolDone: (id, status, output) => {
-    flushText()
-    record({ t: 'tool_done', id, status, output: String(output).slice(0, 2000) })
+  toolDone: (id, status, output, at) => {
+    recordAt({ t: 'tool_done', id, status, output: String(output).slice(0, 2000) }, at)
+    if (quiet) return
     // The first line that says something: not dsh's <path> wrapper, not a bare [stderr] tag.
     const first = String(output).split('\n').find((l) => l.trim() && !l.startsWith('<') && !/^\[\w+\]$/.test(l.trim())) ?? (status === 'failed' ? 'failed' : 'done')
     screen.newline()
@@ -250,8 +346,12 @@ const events = {
     if (screen.inputDrawn) { screen.eraseInput(); screen.drawInput(state) }
   },
   notice: (message) => {
+    // A notice can come while the box is drawn (the sync runs when the card is idle).
+    const boxed = screen.inputDrawn
+    if (boxed) screen.eraseInput()
     screen.newline()
     screen.print(`\x1b[2m  ${message}\x1b[22m\n`)
+    if (boxed) screen.drawInput(state)
   },
   exit: ({ error, code, signal }) => {
     if (state === 'closing') return
@@ -312,17 +412,31 @@ let cancelArmedAt = 0
 
 async function runTurn(text) {
   state = 'working'
+  turnOwner = 'own'
+  // A backend that follows a shared thread (Alma) first catches up with it: a
+  // turn the person started in the Alma app goes first, and this one waits.
+  if (backend.beforeTurn && !(await backend.beforeTurn())) {
+    turnOwner = 'alma'
+    queue.unshift(text)
+    screen.print(`\x1b[2m  queued: ${text.split('\n')[0].slice(0, 60)}\x1b[22m\n`)
+    return
+  }
   screen.eraseInput()
   screen.print(`\n❯ ${text.replace(/\n/g, '\n  ')}\n`)
   screen.print(`\x1b[2m… working (esc esc to stop)\x1b[22m\n`)
   lastMessage = null
   thinking = false
+  quiet = false
   record({ t: 'user', text })
   report('working')
   try {
-    const { stop } = await backend.prompt(text)
-    flushText()
-    record({ t: 'end', stop: stop ?? 'end_turn' })
+    const { stop, error } = await backend.prompt(text)
+    // Alma's backend says its own end as an event, in order with the thread's other turns.
+    if (!backend.recordsOwnEnd) {
+      flushText()
+      if (error) record({ t: 'error', message: error })
+      record({ t: 'end', stop: stop ?? 'end_turn' })
+    }
   } catch (error) {
     flushText()
     screen.newline()
@@ -330,15 +444,16 @@ async function runTurn(text) {
     record({ t: 'error', message: error.message })
     record({ t: 'end', stop: 'error' })
   }
-  screen.newline()
-  report('idle')
-  state = 'idle'
-  if (queue.length > 0) return runTurn(queue.shift())
-  screen.drawInput(state)
+  // A turn from the Alma app began as this one ended: the screen is its now.
+  if (backend.liveTurnOpen?.()) {
+    turnOwner = 'alma'
+    return
+  }
+  backToBox()
 }
 
 async function openSession({ resume } = {}) {
-  return backend.open({ resume })
+  return backend.open({ resume, ...(resume && spec.kind === 'alma' ? { history: readTranscript(resume) } : {}) })
 }
 
 async function newSession() {
@@ -510,7 +625,10 @@ try {
   process.exit(1)
 }
 
-state = 'idle'
-report('idle')
-if (queue.length > 0) void runTurn(queue.shift())
-else screen.drawInput(state)
+// A resume can find the thread mid-turn in the Alma app: the screen is that turn's until it ends.
+if (turnOwner !== 'alma') {
+  state = 'idle'
+  report('idle')
+  if (queue.length > 0) void runTurn(queue.shift())
+  else screen.drawInput(state)
+}

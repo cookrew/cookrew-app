@@ -1,4 +1,4 @@
-// Types for cli/host/alma.mjs (the Alma backend), read by tests/alma-backend.test.ts.
+// Types for cli/host/alma.mjs (the Alma backend), read by tests/alma-backend.test.ts and tests/alma-sync.test.ts.
 
 export interface AlmaResult<T = unknown> {
   status: number
@@ -10,17 +10,40 @@ export class AlmaApi {
   request<T = unknown>(path: string, options?: { method?: string; body?: unknown; timeoutMs?: number }): Promise<AlmaResult<T>>
 }
 
+/** How a turn ended, in ACP stop reasons (shared/hosted-trace.ts reads them as outcomes). */
+export interface AlmaTurnEnd {
+  stop: 'end_turn' | 'cancelled' | 'error' | 'max_tokens' | 'refusal' | string
+  error?: string
+  /** History: when Alma wrote it (ms). Live turns leave the time to the host. */
+  at?: number
+  /** The card's own turn (the host writes this end; runTurn moves the screen). */
+  own?: boolean
+  /** A turn followed live (the screen shows it) rather than written as history. */
+  live?: boolean
+  /** Said while the card's own prompt is in flight. */
+  underPrompt?: boolean
+}
+
 export interface AlmaEvents {
   session?: (opened: { id: string; resumed: boolean }) => void
   model?: (state: { model: string; effort: string }) => void
-  text?: (message: string, text: string) => void
-  thought?: (message: string, text: string) => void
-  tool?: (id: string, title: string, about: string) => void
-  toolDone?: (id: string, status: string, output: string) => void
+  text?: (message: string, text: string, at?: number) => void
+  thought?: (message: string, text: string, at?: number) => void
+  tool?: (id: string, title: string, about: string, kind?: string | null, at?: number) => void
+  toolDone?: (id: string, status: string, output: string, at?: number) => void
   permissionRecord?: (ask: { about: string; options: string[] }) => void
   permission?: (ask: { about: string; options: Array<{ id: string; name: string }> }) => Promise<number | null>
   answered?: (name: string) => void
   notice?: (message: string) => void
+  /** The card's own send is this Alma user row. */
+  bind?: (almaId: string) => void
+  /** A turn the card did not send opens: from the Alma app (live) or history (a resume). */
+  turnStart?: (turn: { id: string; text: string; at?: number; live: boolean; underPrompt: boolean }) => void
+  /** The transcript's open turn is taken up again (a resume mid-turn, or Alma went on after an end). */
+  turnReopen?: (turn: { id: string; live: boolean }) => void
+  turnEnd?: (end: AlmaTurnEnd) => void
+  /** A live turn left the thread with no end of its own (its row vanished): the screen goes back to the box. */
+  turnLeave?: () => void
 }
 
 export interface AlmaBackendOptions {
@@ -29,12 +52,21 @@ export interface AlmaBackendOptions {
   effort?: string
   cwd: string
   events: AlmaEvents
+  pollMs?: number
+  idleMs?: number
+  settleMs?: number
+  unansweredMs?: number
+  failMs?: number
 }
 
 export class AlmaBackend {
   constructor(options: AlmaBackendOptions)
-  open(options: { resume?: string }): Promise<{ id: string; resumed: boolean }>
-  prompt(text: string): Promise<{ stop: string }>
+  readonly recordsOwnEnd: true
+  /** `history`: the transcript's records so far, on a resume. */
+  open(options: { resume?: string; history?: Array<Record<string, unknown>> }): Promise<{ id: string; resumed: boolean }>
+  beforeTurn(): Promise<boolean>
+  prompt(text: string): Promise<{ stop: string; error?: string }>
+  liveTurnOpen(): boolean
   cancel(): Promise<boolean>
   close(): void
 }
