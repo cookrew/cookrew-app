@@ -179,9 +179,8 @@ describe('the neutral acts are marked, the destructive ones are not', () => {
     // adds a device, which is neutral — the rose ink stays on the acts that
     // take something away. And one phone verb: the join code is not offered
     // to phones beside the scan any more.
-    expect(html).toContain('<button class="gs-ghost">PAIR A PHONE</button>')
-    expect(html).toMatch(/<button class="gs-ghost"[^>]*>PAIR A NEW MAC<\/button>/)
-    expect(html).not.toContain('gs-revoke">PAIR A PHONE')
+    expect(html).toMatch(/<button type="button" class="gs-ghost"[^>]*>.*NEW DEVICE<\/button>/)
+    expect(html).not.toContain('PAIR A PHONE')
     expect(html).not.toContain('ADD A PHONE')
     const enrolled: FactorsView = {
       totp: true,

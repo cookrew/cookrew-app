@@ -1,3 +1,4 @@
+import { useDesktopDeviceCreation } from '../new-thing/DesktopDeviceCreation'
 import { useEffect, useRef, useState } from 'react'
 import { registryMismatchSentence, signInAgainSentence } from '../../../shared/account-v2'
 import type { AccountProfile, AccountStatus, AdmittedPhone } from '../../../shared/account-v2'
@@ -81,6 +82,7 @@ function ago(at: number, now: number): string {
 export function ProfileSheet({
   status,
   initialTab = 'PROFILE',
+  initialJoinCode = false,
   focusRequestId = null,
   initialProfile = null,
   onClose,
@@ -88,6 +90,7 @@ export function ProfileSheet({
 }: {
   status: AccountStatus
   initialTab?: ProfileTab
+  initialJoinCode?: boolean
   /** The request a notification was clicked for; its card is shown first. */
   focusRequestId?: string | null
   /**
@@ -125,13 +128,13 @@ export function ProfileSheet({
    * on the rows above: two codes on screen would be two live codes, and the
    * registry keeps one.
    */
-  const [adding, setAdding] = useState<'mac' | null>(null)
+  const [adding, setAdding] = useState<'mac' | null>(initialJoinCode ? 'mac' : null)
   const [minted, setMinted] = useState<{ code: string; expiresAt: number; url: string } | null>(
     null,
   )
   const [admitted, setAdmitted] = useState<readonly AdmittedPhone[]>([])
   /** Bumped when a pairing sheet closes: the lists are read again. */
-  const [paired, setPaired] = useState(0)
+  const paired = useDesktopDeviceCreation()?.pairRevision ?? 0
   const watch = useWatchHere(paired)
   /** The watch row's FORGET takes a second tap: it means pairing again on the wrist. */
   const [forgettingWatch, setForgettingWatch] = useState(false)
@@ -476,17 +479,7 @@ export function ProfileSheet({
 
         {tab === 'DEVICES' && (
           <section className="cr-acct-pane" aria-label="Devices">
-            {/* EVERY WAY IN, FIRST (owner 2026-11-25): a watch, a phone, a new
-                Mac — one row, each opening the ceremony that device has. */}
-            <DevicePairing
-              disabled={acting}
-              addingMac={adding === 'mac'}
-              onAddMac={() => {
-                closeAdd()
-                setAdding(adding === 'mac' ? null : 'mac')
-              }}
-              onChanged={() => setPaired((n) => n + 1)}
-            />
+            <DevicePairing disabled={acting} />
             {adding !== null && (
               <div className="cr-acct-addmac">
                 {minted === null ? (

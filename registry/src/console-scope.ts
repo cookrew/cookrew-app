@@ -25,7 +25,18 @@ import { sessionTokenOf } from './v2-http'
  * itself then rejects (v2-tokens.ts · verify).
  */
 
+const CONSOLE_CLOUD_ROUTES: readonly [method: string, path: RegExp][] = [
+  ['GET', /^\/v2\/providers$/],
+  ['GET', /^\/v2\/me\/cloud-sandboxes$/],
+  ['POST', /^\/v2\/me\/cloud-sandboxes$/],
+  ['DELETE', /^\/v2\/me\/cloud-sandboxes\/[A-Za-z0-9_-]{22}$/]
+]
+
+export const consoleMayAskCloud = (method: string, pathname: string): boolean =>
+  CONSOLE_CLOUD_ROUTES.some(([allowed, path]) => allowed === method && path.test(pathname))
+
 const CONSOLE_ROUTES: readonly [method: string, path: RegExp][] = [
+  ...CONSOLE_CLOUD_ROUTES,
   ['GET', /^\/v2\/me$/],
   ['GET', /^\/v2\/me\/desktops$/],
   ['GET', /^\/v2\/me\/presence$/],
@@ -80,5 +91,6 @@ export function consoleScopeRefuses(request: IncomingMessage, method: string, pa
   // Both of its forms: the machine in the path, or the one address with it in a header.
   if (pathname === '/api/m' || pathname.startsWith('/api/m/')) return false
   if (!saysConsole(sessionTokenOf(request))) return false
+  if (method === 'HEAD' && consoleMayAskCloud('GET', pathname)) return true
   return !consoleMayAsk(method === 'HEAD' ? 'GET' : method, pathname)
 }

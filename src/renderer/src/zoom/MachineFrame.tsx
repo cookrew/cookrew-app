@@ -34,6 +34,7 @@ export interface MachineFrameProps {
   caption: string
   /** Its gauges, one line under its name (MachineGauges.tsx · MachineGaugeLine). */
   gauge: React.ReactNode
+  action?: React.ReactNode
   /** False: it cannot be gone into from here (the console's offline or outdated machine); its frame is no control. */
   openable?: boolean
   /** The agent the keys stand on, when it is on this machine (agent-keys.ts · pickKey). */
@@ -51,7 +52,7 @@ export interface MachineFrameProps {
   onOpenWorkspace: (workspaceId: string) => void
 }
 
-export const MachineFrame = memo(function MachineFrame({ machine, frame, agentK, say, caption, gauge, openable = true, picked = null, onPick, local = false, bind, onOpen, onOpenWorkspace }: MachineFrameProps): React.JSX.Element {
+export const MachineFrame = memo(function MachineFrame({ machine, frame, agentK, say, caption, gauge, action, openable = true, picked = null, onPick, local = false, bind, onOpen, onOpenWorkspace }: MachineFrameProps): React.JSX.Element {
   const lit = say === null
   const screen = lit ? (
     <DevicesAgents machine={local ? LOCAL_MACHINE : machine.id} name={machine.name} marks={machine.marks} frame={frame} k={agentK} picked={picked} onPick={onPick} onOpenWorkspace={onOpenWorkspace} />
@@ -82,6 +83,7 @@ export const MachineFrame = memo(function MachineFrame({ machine, frame, agentK,
         <b>{machine.name}</b>
         <small>{caption}</small>
         {gauge}
+        {action}
       </span>
     </div>
   )

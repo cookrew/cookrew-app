@@ -429,16 +429,9 @@ describe('the Devices tab knows which Mac it is on (v3, D12)', () => {
     expect(html).toContain('Mac Studio · studio')
   })
 
-  it('renders PAIR A NEW MAC and PAIR A PHONE live, in one row (V3-10 · owner 2026-11-25)', () => {
-    expect(html).not.toContain('ADD A PHONE')
-    for (const verb of ['PAIR A NEW MAC', 'PAIR A PHONE']) {
-      const button = html.match(new RegExp(`<button[^>]*>${verb}</button>`))?.[0]
-      expect(button, verb).toBeDefined()
-      // They were disabled with "Coming in cut 2" while there was no route
-      // behind them. There is one now, so the placeholder is gone with it.
-      expect(button).not.toContain('disabled=""')
-      expect(button).not.toContain('Coming in cut 2')
-    }
+  it('renders one NEW DEVICE entry in place of the separate pairing buttons', () => {
+    expect(html).toMatch(/<button[^>]*>.*NEW DEVICE<\/button>/)
+    for (const verb of ['PAIR A NEW MAC', 'PAIR A PHONE', 'PAIR A WATCH', 'ADD A PHONE']) expect(html).not.toContain(verb)
     expect(html).not.toContain('Coming in cut 2')
   })
 

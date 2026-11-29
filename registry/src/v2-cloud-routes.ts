@@ -1,3 +1,4 @@
+import { consoleMayAskCloud } from './console-scope'
 import { readJsonBody } from './http'
 import { factorError } from './v2-factor-copy'
 import { noContent, refuse, signedIn, v2Json, type Signed, type V2Context } from './v2-http'
@@ -65,7 +66,8 @@ export function handleCloudRoute(ctx: V2Context, rest: readonly string[]): boole
     (rest.length === 2 && rest[0] === 'provider' && rest[1] === 'orders' && method === 'GET') ||
     (rest.length === 4 && rest[0] === 'provider' && rest[1] === 'orders' && (rest[3] === 'state' || rest[3] === 'join-code') && method === 'POST')
   if (!user && !provider) return false
-  const signed = signedIn(ctx.request, ctx.v2)
+  const fromConsole = ctx.via !== 'auth' && consoleMayAskCloud(method, `/v2/${rest.join('/')}`)
+  const signed = signedIn(ctx.request, ctx.v2, 'any', { console: fromConsole })
   if (signed === null) {
     refuse(ctx.response, 401, 'unauthenticated')
     return true

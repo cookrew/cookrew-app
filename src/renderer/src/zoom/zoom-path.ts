@@ -25,6 +25,15 @@ export const BAR_NAMES: Record<ZoomDir, readonly string[]> = {
   agents: ['devices', 'workspaces', 'agents'],
   items: ['devices', 'workspaces', 'artifacts']
 }
+/** Creation belongs to the corresponding stop, outside a full view. */
+export function newAtStop(dir: ZoomDir, v: number, full: boolean): 'device' | 'workspace' | null {
+  if (full) return null
+  const [devices, workspaces] = BAR_STOPS[dir]
+  if (Math.abs(v - devices) < 0.25) return 'device'
+  if (Math.abs(v - workspaces) < 0.25) return 'workspace'
+  return null
+}
+
 /** The stretch that is only a passage: the zoom never rests inside it. */
 export const PASSAGE: Record<ZoomDir, readonly [number, number]> = { agents: [-1, 1], items: [-1, 0] }
 

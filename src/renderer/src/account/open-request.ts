@@ -17,7 +17,7 @@ import type { AccountAsk } from './account-store'
  * the lock screen.
  */
 
-export type AccountSheetTarget = 'profile' | 'devices'
+export type AccountSheetTarget = 'profile' | 'devices' | 'join-code'
 type Listener = (target: AccountSheetTarget) => void
 
 const listeners = new Set<Listener>()
