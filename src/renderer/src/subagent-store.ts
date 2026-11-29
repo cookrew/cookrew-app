@@ -36,3 +36,11 @@ export function useSubagents(id: string | null | undefined): readonly SubagentIn
 export function useRunningSubagents(id: string | null | undefined): number {
   return runningCount(useSubagents(id))
 }
+
+const subscribeAll = (cb: () => void): (() => void) => subagentStore.subscribeGlobal(cb)
+const readAll = (): Record<string, readonly SubagentInfo[]> => subagentStore.getSnapshot()
+
+/** Every card's subagents, for the deck that deals them after their agents. */
+export function useAllSubagents(): Record<string, readonly SubagentInfo[]> {
+  return useSyncExternalStore(subscribeAll, readAll, readAll)
+}

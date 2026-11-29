@@ -134,6 +134,19 @@ describe('the zoom store', () => {
     expect(store.get().trail).toEqual([])
   })
 
+  it('paging sideways through agents (2026-11-29) adds no step: back still leaves the way it came in', () => {
+    store.go(1, 'agents')
+    store.jumpTo('agent', 'A')
+    const jump = store.get().jump
+    store.pageAgent('B')
+    store.pageAgent('C')
+    expect(at()).toMatchObject({ v: 3, agent: 'C', full: 'agent' })
+    expect(store.get().trail).toHaveLength(1)
+    expect(store.get().jump).toBe(jump)
+    expect(store.back('button')).toBe(true)
+    expect(at()).toMatchObject({ dir: 'agents', v: 1, agent: 'C' })
+  })
+
   it('from the devices, an artifact’s full view goes back to the devices, zooming out on its own side', () => {
     store.go(-2, 'agents')
     store.jumpTo('item', 'X')

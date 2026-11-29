@@ -1752,7 +1752,9 @@ function Canvas(): React.JSX.Element {
         {/* The crew, and the browsers and notes, as pets over every page: hover
             for a card, click to open it (pets/). On the stage they ride at the
             full view only — the navigator draws the crew everywhere else. */}
-        {(zoomFull !== null || view !== 'stage') && (
+        {/* Not in an agent's full view: there the full view pages from agent to
+            agent itself (stage/deck.ts · owner, 2026-11-29). */}
+        {(zoomFull === 'item' || view !== 'stage') && (
           <WithCrew>
             {(crew) => (
               <AgentPets

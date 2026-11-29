@@ -49,9 +49,11 @@ describe('the status word', () => {
 
   it('the floating card and the full view head read the same word, not a table of their own', () => {
     const card = readFileSync('src/renderer/src/zoom/AgentCard.tsx', 'utf8')
-    expect(card).toContain('className={`zv-st ${agent.status}`}')
+    // Both through the one word with its subagents (AgentFace.tsx · useAgentWord, 2026-11-29).
+    expect(card).toContain('useAgentWord(agent.id, agent.status, agent.word)')
+    expect(card).toContain('className={`zv-st ${shown.tone}`}')
     const stage = readFileSync('src/renderer/src/stage/StageView.tsx', 'utf8')
-    expect(stage).toContain('statusWord(shownStatus)')
+    expect(stage).toContain("useAgentWord(shown?.id ?? '', shownStatus, statusWord(shownStatus))")
     expect(stage).not.toMatch(/done: 'done', quiet: 'resting'/)
   })
 })

@@ -389,9 +389,10 @@ export interface MobileApiDeps {
   };
   tuningBus?: EventEmitter;
   /**
-   * Each card's subagents (subagent-sweep.ts): the fleet's lists for a phone
-   * that just opened, and the same change-gated rows the desktop gets on
-   * `bus` ('subagents'), so a phone deals the same cards and never polls.
+   * Each card's subagents (subagent-sweep.ts): the lists as they stand, sent
+   * as the event stream's opening frames, and the same change-gated rows the
+   * desktop gets on `bus` ('subagents'), so a phone deals the same cards and
+   * never asks.
    */
   subagents?: {
     list: () => Record<string, SubagentInfo[]>;
@@ -1145,13 +1146,6 @@ export async function handleMobileApi(
   // THE DIALS. One fleet-wide read for every card's tag, one per-card read for
   // the zoomed rail, one write to turn a knob. The blanket gates above already
   // cover these: the GETs need `canRead`, the POST needs pairing.
-  // Every card's subagents, scoped to the canvas the token may read.
-  if (method === "GET" && p === "/api/subagents" && deps.subagents) {
-    const all = deps.subagents.list();
-    const nodes = scope === null ? null : new Set(scopedState().nodes.map((n) => n.id));
-    respondJson(response, 200, nodes === null ? all : Object.fromEntries(Object.entries(all).filter(([id]) => nodes.has(id))));
-    return true;
-  }
   if (method === "GET" && p === "/api/tuning" && deps.tuning) {
     respondJson(response, 200, deps.tuning.fleet());
     return true;
@@ -2412,10 +2406,13 @@ export async function handleMobileApi(
     };
     deps.tuningBus?.on("tuning", onTuning);
     onClose(() => deps.tuningBus?.removeListener("tuning", onTuning));
-    // A card's subagents changed: change-gated by the sweep, like the dials.
+    // A card's subagents: the opening frames are the lists as they stand (so a
+    // phone never asks for them, one round trip fewer at boot), then each
+    // change, change-gated by the sweep like the dials.
     const onSubagents = (row: { terminalId: string; subagents: unknown }): void => {
       if (inScopedCanvas(row.terminalId)) send("subagents", row);
     };
+    for (const [terminalId, subagents] of Object.entries(deps.subagents?.list() ?? {})) onSubagents({ terminalId, subagents });
     deps.subagents?.bus.on("subagents", onSubagents);
     onClose(() => deps.subagents?.bus.removeListener("subagents", onSubagents));
     // The inbox rides the same stream, under the board's read gate; the

@@ -202,7 +202,7 @@ export interface MobileServerDeps {
    *  tuning routes simply do not match and the phone draws no tags. */
   tuning?: MobileApiDeps['tuning']
   tuningBus?: MobileApiDeps['tuningBus']
-  /** Each card's subagents — passed straight through to GET /api/subagents and the /api/events stream. */
+  /** Each card's subagents — passed straight through to the /api/events stream. */
   subagents?: MobileApiDeps['subagents']
   /** Signals on the cables (cable-signal.ts) — passed straight through to the /api/events stream. */
   signalBus?: MobileApiDeps['signalBus']

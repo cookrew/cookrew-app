@@ -876,7 +876,6 @@ export function createRemoteApi(): CookrewApi {
     // One fleet-wide GET for every card's tag, then the same change-gated push
     // the desktop renderer gets — so nothing here polls.
     listTuning: () => req<Record<string, AgentTuning>>(apiPath('/api/tuning')),
-    listSubagents: () => req<Record<string, SubagentInfo[]>>(apiPath('/api/subagents')),
     onTerminalSubagents: (cb) => subscribe<{ terminalId: string; subagents: SubagentInfo[] }>('subagents', cb),
     // Magpie routing over the companion's API (LEDGER endpoints).
     routeState: () => req<RouteState>(apiPath(routeSchemaPath('/api/route'))),

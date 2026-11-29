@@ -24,12 +24,18 @@ import './stage.css'
 import { zoomStore } from '../zoom/zoom-store'
 import { AgentAvatar } from '../nodes/AgentAvatar'
 import { inkStatusOfRow, statusWord } from '../zoom/ink-status'
-import { InkAvatar } from '../zoom/InkAvatar'
+import { AgentFace, useAgentWord } from '../zoom/AgentFace'
+import { useAllSubagents } from '../subagent-store'
+import type { SubagentInfo } from '../../../shared/subagents'
+import { deckIndexOf, deckOf, sheetPose } from './deck'
+import { useDeckSwipe } from './use-deck-swipe'
+import { SubagentSheet } from './SubagentSheet'
+import { DeckPager, DeckPreview, WorkspaceRoute } from './DeckParts'
+import './deck.css'
 import { itemInitial } from '../zoom/zoom-model'
 import '../zoom/full-views.css'
 import { RemoteDeskButton } from '../zoom/ViewTools'
 import { useFullRouteSlot } from '../route-slot'
-import { fullRouteWords } from './full-route'
 import { NameHost } from '../zoom/NameEdit'
 
 /** How many of each kind an agent carries, for the head. */
@@ -39,6 +45,9 @@ const tally = (list: readonly { kind: string }[]): { browsers: number; notes: nu
 })
 
 const NO_NODES: readonly CanvasNode[] = []
+const NO_SUBS: readonly SubagentInfo[] = []
+/** A finger renames the agent with one tap on its name, as the phone's bar did; a mouse double-clicks (NameEdit.tsx). */
+const TOUCH = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
 
 /** A pop older than this has been seen, or missed: it no longer takes the stage. */
 const POP_FRESH_MS = 10 * 60_000
@@ -109,8 +118,39 @@ export function StageView({
   const [makeSlot, setMakeSlot] = useState<HTMLElement | null>(null)
 
   const shown = target ? (faces.get(target.terminalId) ?? null) : null
-  // The head's word says what its face draws (ink-status.ts · statusWord).
+  // The head's word says what its face draws (ink-status.ts · statusWord), and
+  // "waiting for N subagents" while it is parked on them (AgentFace.tsx).
   const shownStatus = shown ? inkStatusOfRow(shown.phase, shown.unread) : 'idle'
+  const shownWord = useAgentWord(shown?.id ?? '', shownStatus, statusWord(shownStatus))
+
+  // THE DECK (deck.ts · owner, 2026-11-29): every agent in the crew's own
+  // order, each one's subagents this turn dealt after it, paged sideways. The
+  // card in front is the agent picked (stageSelect), or one of its subagents.
+  const allSubs = useAllSubagents()
+  const deck = useMemo(() => deckOf(crew.crew.map((r) => r.id), (id) => allSubs[id] ?? NO_SUBS), [crew.crew, allSubs])
+  const names = useMemo(() => new Map(crew.crew.map((r) => [r.id, r.name])), [crew.crew])
+  const rowOf = useMemo(() => new Map(crew.crew.map((r) => [r.id, r])), [crew.crew])
+  const [subPick, setSubPick] = useState<{ parent: string; agentId: string } | null>(null)
+  const parentAt = target ? deckIndexOf(deck, { kind: 'agent', id: target.terminalId }) : -1
+  const viewing = subPick !== null && target !== null && subPick.parent === target.terminalId ? subPick : null
+  // A subagent card that left the deck (its turn is over) hands the front back to its agent.
+  const subAt = viewing ? deckIndexOf(deck, { kind: 'sub', ...viewing }) : -1
+  const paged = parentAt >= 0
+  const at = subAt >= 0 ? subAt : Math.max(0, parentAt)
+  const goCard = useCallback(
+    (i: number) => {
+      const card = deck[i]
+      if (!card) return
+      const agent = card.kind === 'agent' ? card.id : card.parent
+      setSubPick(card.kind === 'sub' ? { parent: card.parent, agentId: card.agentId } : null)
+      if (target?.terminalId === agent) return
+      // The same full view showing the next agent: no crossfade, no step on the way back (zoom-store.ts).
+      stageSelect.set({ kind: 'agent', id: agent })
+      zoomStore.pageAgent(agent)
+    },
+    [deck, target?.terminalId]
+  )
+  const swipe = useDeckSwipe(at, paged ? deck.length : 1, goCard)
   const showing = pickedItem
     ? `\u0000${pickedItem.title}\u0000${workspace?.name ?? ''}\u0000z`
     : shown
@@ -145,6 +185,28 @@ export function StageView({
   // (full-views.css reads the body's class). Above a phone CSS hides the copy.
   const routeSlot = useFullRouteSlot()
   const agentFull = !pickedItem && target !== null
+  // ⌥[ ⌥] turn a card; Esc from a subagent's card goes back to its agent.
+  // Never from a field or the live terminal, where those keys are typing.
+  const { step } = swipe
+  useEffect(() => {
+    if (!agentFull || !paged) return
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], .xterm')) return
+      if (e.key === 'Escape' && viewing !== null) {
+        e.preventDefault()
+        e.stopPropagation()
+        setSubPick(null)
+        return
+      }
+      if (!e.altKey || e.metaKey || e.ctrlKey) return
+      if (e.code === 'BracketRight') step(1)
+      else if (e.code === 'BracketLeft') step(-1)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [agentFull, paged, viewing, step])
   useEffect(() => {
     if (!agentFull) return
     document.body.classList.add('cr-full-agent')
@@ -182,38 +244,21 @@ export function StageView({
           </div>
         ) : target ? (
           <div className="zv-fullview agent">
-            {shown &&
-              routeSlot &&
-              createPortal(
-                <>
-                  <span className="cr-route-face" aria-hidden="true">
-                    <InkAvatar id={shown.id} preset={shown.preset} orch={shown.orch} status={shownStatus} />
-                  </span>
-                  <span className="cr-route-who" title={shown.name}>
-                    {/* On the phone one tap on the name renames it, as ⋯ → Rename does. */}
-                    <NameHost key={shown.id} id={shown.id} name={shown.name} tap menu />
-                    <small>
-                      {fullRouteWords(shownStatus, counts).map((word, i) => (
-                        <span key={word} className={i === 0 ? shownStatus : undefined}>
-                          {word}
-                        </span>
-                      ))}
-                    </small>
-                  </span>
-                </>,
-                routeSlot
-              )}
+            {/* The bar says where you are; who it is stands on the card (owner, 2026-11-29). */}
+            {routeSlot && createPortal(<WorkspaceRoute name={shown?.workspaceName ?? ''} agents={crew.crew.length} />, routeSlot)}
+            <div className={`cr-deck${swipe.dragging ? ' dragging' : ''}`} {...(paged ? swipe.handlers : {})}>
+            <section className="cr-deck-sheet zv-fv-card" style={sheetPose(paged ? parentAt - at + swipe.drag : 0)} aria-hidden={subAt >= 0 || undefined}>
             <header className="zv-fv-head">
               {shown && (
                 <>
                   <span className="zv-fv-ink" aria-hidden="true">
-                    <InkAvatar id={shown.id} preset={shown.preset} orch={shown.orch} status={shownStatus} weight="large" />
+                    <AgentFace id={shown.id} preset={shown.preset} orch={shown.orch} status={shownStatus} weight="large" />
                   </span>
                   <span className="zv-fv-who">
                     {/* A double-click on the name renames it in place; ⋯ → Rename opens the same field. */}
-                    <NameHost key={shown.id} id={shown.id} name={shown.name} menu />
+                    <NameHost key={shown.id} id={shown.id} name={shown.name} tap={TOUCH} menu />
                     <small>
-                      <span className={`zv-fv-state ${shownStatus}`}>{statusWord(shownStatus)}</span>
+                      <span className={`zv-fv-state ${shownWord.tone}`}>{shownWord.word}</span>
                       {counts.browsers > 0 && <span>{counts.browsers} browser{counts.browsers === 1 ? '' : 's'}</span>}
                       {counts.notes > 0 && <span>{counts.notes} note{counts.notes === 1 ? '' : 's'}</span>}
                       {counts.browsers + counts.notes === 0 && <span>nothing open</span>}
@@ -252,6 +297,31 @@ export function StageView({
                 />
               )}
             </div>
+            </section>
+            {/* The subagent in front: its own transcript, read-only. Its agent's
+                card stays mounted beside it, off the edge, untouched. */}
+            {(() => {
+              const card = subAt >= 0 ? deck[subAt] : undefined
+              return card?.kind === 'sub' ? (
+                <section key={card.key} className="cr-deck-sheet zv-fv-card is-sub" style={sheetPose(swipe.drag)}>
+                  <SubagentSheet parent={card.parent} parentName={names.get(card.parent) ?? 'its agent'} info={card.info} nth={card.nth} of={card.of} now={now} onParent={() => goCard(parentAt)} />
+                </section>
+              ) : null
+            })()}
+            {/* The neighbours, ready to slide in: their heads and latest words only. */}
+            {paged &&
+              [at - 1, at + 1]
+                .filter((i) => i >= 0 && i < deck.length && i !== parentAt && i !== subAt)
+                .map((i) => {
+                  const card = deck[i]
+                  return (
+                    <section key={card.key} className="cr-deck-sheet zv-fv-card cr-deck-preview" style={sheetPose(i - at + swipe.drag)} aria-hidden="true">
+                      <DeckPreview card={card} row={rowOf.get(card.kind === 'agent' ? card.id : card.parent)} parentName={names.get(card.kind === 'agent' ? card.id : card.parent) ?? ''} now={now} />
+                    </section>
+                  )
+                })}
+            </div>
+            {paged && deck.length > 1 && <DeckPager deck={deck} at={at} names={names} onGo={goCard} onStep={step} />}
           </div>
         ) : (
           <div className="cr-stage-wait">No agent here yet</div>

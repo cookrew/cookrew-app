@@ -11,7 +11,7 @@
 import { registerScopeState, scopeNeedsMachine } from '../machine-scope'
 import { useSyncExternalStore } from 'react'
 import { clampTo, type ZoomDir } from './zoom-path'
-import { backFrom, fullOf, placeKind, pruneTrail, pushReturn, sameFull, type KnownCard, type ZoomReturn, type ZoomSpot } from './full-return'
+import { backFrom, fullOf, placeKind, pruneTrail, pushReturn, repointTrail, sameFull, type KnownCard, type ZoomReturn, type ZoomSpot } from './full-return'
 import { trackNav, type BackInput, type NavEvent } from '../nav-events'
 
 export interface ZoomState {
@@ -119,6 +119,15 @@ export const zoomStore = {
     if (state.item === id) return
     const moved = trailOnMove(state, { ...spotOf(state), item: id })
     commit({ ...state, item: id, trail: moved.trail }, moved.event, false)
+  },
+  /**
+   * PAGED SIDEWAYS (owner 2026-11-29): the agent's full view slides to the
+   * next or previous agent. The same full view showing another agent, so no
+   * crossfade, no step on the trail, and back still leaves the way it came in.
+   */
+  pageAgent(id: string): void {
+    if (state.agent === id) return
+    commit({ ...state, agent: id, trail: repointTrail(state.trail, spotOf(state), id) }, null, false)
   },
   /** Straight across to the other side's full view, or an agent's card (a crossfade, not a zoom). */
   jumpTo(kind: 'agent' | 'item' | 'card', id: string): void {
