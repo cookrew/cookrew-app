@@ -65,10 +65,13 @@ export const fullOffer = (capacity = 4): Record<string, unknown> => ({
   models: { origin: MODELS_ORIGIN, models: [...OFFICIAL_MODELS] }
 })
 
-export async function cloudWorld(options: { cloud?: V2Options['cloud']; limits?: Partial<NonNullable<V2Options['limits']>> } = {}): Promise<CloudWorld> {
+export async function cloudWorld(
+  options: { cloud?: V2Options['cloud']; limits?: Partial<NonNullable<V2Options['limits']>>; v2?: Partial<V2Options> } = {}
+): Promise<CloudWorld> {
   const dir = mkdtempSync(path.join(tmpdir(), 'v2-cloud-'))
   const clock = { now: Date.now() }
   const v2Options: V2Options = {
+    ...options.v2,
     secondStep: 'legacy',
     now: () => clock.now,
     limits: { accountsPerMinute: 1000, sessionsPerMinute: 1000, joinPerMinute: 1000, joinCodesPerHour: 1000, sandboxCodesPerHour: 1000, ...options.limits },

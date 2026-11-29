@@ -22,6 +22,7 @@ import { createFunnelRoute, type FunnelMount } from './funnel-routes'
 import { authHostOf, handleAuthHost } from './auth-host'
 import { apiHostOf, enterApiHost } from './api-host'
 import { consoleScopeRefuses } from './console-scope'
+import { hostedScopeRefuses } from './hosted-scope'
 import { v2Error } from './v2-copy'
 import { completeWeb } from './v2-auth-routes'
 import type { V2Context } from './v2-http'
@@ -420,6 +421,15 @@ export function createRegistry(deps: RegistryDeps): Server {
     const url = new URL(request.url ?? '/', 'http://registry.local')
     const method = request.method ?? 'GET'
     const parts = url.pathname.split('/').filter(Boolean)
+
+    // ── A HOSTED SANDBOX ASKS FOR ITS OWN BOOT AND NOTHING ELSE ──────────
+    //
+    // Ahead of every route and every host: the VM runs on a provider's
+    // machine, so its session opens nothing of the user's (hosted-scope.ts).
+    if (deps.v2 && hostedScopeRefuses(deps.v2, request, method, url.pathname)) {
+      json(response, 403, v2Error('sandbox_device'), { 'cache-control': 'private, no-store' })
+      return
+    }
 
     // ── AUTH.COOKREW.DEV, first and alone ─────────────────────────────────
     //

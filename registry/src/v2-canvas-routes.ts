@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { decodeSegment } from '../../relay/src/canvas'
 import { refuse, signedIn, v2Json, type V2Identity } from './v2-http'
 import { fleetPresence, type DesktopPresence } from './v2-fleet'
+import { hostedView } from './hosted-scope'
 
 /**
  * WHAT THE ACCOUNT PAGE ASKS ABOUT ITS OWN MACHINES' LINES.
@@ -80,7 +81,8 @@ export function createCanvasRoutes(deps: { v2: V2Identity; lines: CanvasLines; n
       return
     }
     // The same standing the list row gives (v2-fleet · standing), at one instant.
-    const answer = fleetPresence(signed.account.desktops, presence(signed.account.username), lines.linksPerAccount, deps.now())
+    // A hosted sandbox is told of its own desktop alone (hosted-scope.ts).
+    const answer = fleetPresence(hostedView(signed.account, signed.device).desktops, presence(signed.account.username), lines.linksPerAccount, deps.now())
     response.setHeader('cache-control', 'private, no-store')
     v2Json(response, 200, answer)
   }

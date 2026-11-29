@@ -20,6 +20,7 @@ import type { V2Account, V2Desktop, V2Device } from './v2-accounts'
 import { refusedAsSandbox, removeSandbox } from './v2-sandbox'
 import { guestOf, handleGuestRoute, putSandboxGuests } from './v2-guests'
 import { handleCloudRoute } from './v2-cloud-routes'
+import { hostedView, isHosted } from './hosted-scope'
 import type { HostedMark } from '../../src/shared/cloud'
 import { readReach } from './v2-reach'
 import { fleetRow } from './v2-fleet'
@@ -604,7 +605,9 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
   if (rest.length === 0 && method === 'GET') {
     v2.accounts.touch(account.username, claims.dev)
     const fresh = v2.accounts.get(account.username) ?? account
-    v2Json(response, 200, meBody(fresh, claims.dev, v2.factors.store.summary(account.username), hasNames(ctx), v2.relayPasses?.origins))
+    // A hosted sandbox reads itself alone, and no factor of the account's (hosted-scope.ts).
+    const factors = isHosted(signed.device) ? NO_FACTORS : v2.factors.store.summary(account.username)
+    v2Json(response, 200, meBody(hostedView(fresh, signed.device), claims.dev, factors, hasNames(ctx), v2.relayPasses?.origins))
     return
   }
   /*
@@ -674,7 +677,7 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
     return
   }
   if (rest.length === 1 && rest[0] === 'devices' && method === 'GET') {
-    v2Json(response, 200, { devices: meBody(account, claims.dev).devices })
+    v2Json(response, 200, { devices: meBody(hostedView(account, signed.device), claims.dev).devices })
     return
   }
   // A host tearing a sandbox down (v2-sandbox.ts): no step-up, it only narrows the account.
@@ -819,12 +822,14 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
     // its gate (owner: workspace names too), and that rule is kept here rather
     // than left to the page, so what the page is never sent it cannot show.
     const outside = signed.claims.via === 'console'
+    // A hosted sandbox is shown its own desktop and nothing else of the account's (hosted-scope.ts).
+    const seen = hostedView(account, signed.device)
     v2Json(
       response,
       200,
-      account.desktops.map((desktop) => ({
+      seen.desktops.map((desktop) => ({
         ...(outside ? {} : desktopBody(desktop, hasNames(ctx)(desktop.deviceId), ctx.v2.relayPasses?.origins)),
-        ...fleetRow(desktop, presence.get(desktop.deviceId), now, account.sessions),
+        ...fleetRow(desktop, presence.get(desktop.deviceId), now, seen.sessions),
         // The relay node lines it holds are the operator's addresses, nothing
         // from inside the machine, so the console's outside view carries them
         // too: it is what sends a phone's sealed traffic through the node.
