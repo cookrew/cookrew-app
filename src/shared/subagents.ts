@@ -29,7 +29,37 @@ export interface SubagentInfo {
   readonly tokens: number
   /** Its newest action in one line: a tool and its target, or the start of a reply. */
   readonly latest: string
+  /**
+   * Set when this child is a WORKFLOW RUN (Claude's Workflow tool, e.g.
+   * /deep-research) rather than one subagent: its id is the run id, its type
+   * the workflow's name, and its agents are listed here by phase.
+   */
+  readonly workflow?: WorkflowInfo
 }
+
+export interface WorkflowAgentInfo {
+  /** Claude's agent id; its transcript is workflows/<runId>/agent-<id>.jsonl. */
+  readonly id: string
+  /** The label the script gave it: 'scope', 'fetch:alma.now', 'verify:plugin-row'. */
+  readonly label: string
+  readonly phase: string
+  readonly state: SubagentState
+  readonly tokens: number
+  readonly latest: string
+}
+
+export interface WorkflowInfo {
+  /** The phases the script declares, in order (may be empty). */
+  readonly phases: readonly string[]
+  /** The phase its newest agent belongs to. */
+  readonly phase: string | null
+  readonly agents: readonly WorkflowAgentInfo[]
+}
+
+/** A workflow agent's id inside a stream id: <runId>~<agentId>. */
+export const WORKFLOW_AGENT_SEP = '~'
+
+export const workflowAgentRef = (runId: string, agentId: string): string => `${runId}${WORKFLOW_AGENT_SEP}${agentId}`
 
 /** The synthetic stream id that opens a subagent's transcript in the chat view. */
 export const SUBAGENT_STREAM_SEP = '/sub/'
@@ -40,7 +70,7 @@ export function parseSubagentStreamId(streamId: string): { terminalId: string; a
   const at = streamId.lastIndexOf(SUBAGENT_STREAM_SEP)
   if (at <= 0) return null
   const agentId = streamId.slice(at + SUBAGENT_STREAM_SEP.length)
-  return /^[A-Za-z0-9_-]+$/.test(agentId) ? { terminalId: streamId.slice(0, at), agentId } : null
+  return /^[A-Za-z0-9_-]+(~[A-Za-z0-9_-]+)?$/.test(agentId) ? { terminalId: streamId.slice(0, at), agentId } : null
 }
 
 export const runningCount = (subs: readonly { readonly state: SubagentState }[]): number =>
@@ -60,7 +90,8 @@ export function sameSubagents(a: readonly SubagentInfo[], b: readonly SubagentIn
         x.lastAt === y.lastAt &&
         x.startedAt === y.startedAt &&
         x.type === y.type &&
-        x.description === y.description
+        x.description === y.description &&
+        JSON.stringify(x.workflow ?? null) === JSON.stringify(y.workflow ?? null)
       )
     })
   )

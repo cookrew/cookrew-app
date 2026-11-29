@@ -409,3 +409,157 @@ span.cr-sub-crumb {
     white-space: normal;
   }
 }
+
+/* ---- a workflow run's card (SubagentSheet.tsx · WorkflowRun) ---- */
+.cr-wf {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cr-wf-what {
+  margin: 4px 0 0;
+  font: 14px/1.5 var(--fv-serif);
+  color: var(--fv-soft);
+}
+
+.cr-wf-phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: wf;
+}
+
+.cr-wf-phases li {
+  counter-increment: wf;
+  padding: 3px 9px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--fv-hair-2);
+  font: 10.5px/1.3 var(--fv-mono);
+  letter-spacing: 0.04em;
+  color: var(--fv-muted);
+}
+
+.cr-wf-phases li::before {
+  content: counter(wf) ' ';
+  opacity: 0.6;
+}
+
+.cr-wf-phases li.past {
+  color: var(--fv-ink);
+  box-shadow: inset 0 0 0 1px var(--fv-muted);
+}
+
+.cr-wf-phases li.now {
+  color: var(--fv-card);
+  background: var(--fv-ink);
+  box-shadow: none;
+}
+
+.cr-wf-group h4 {
+  margin: 4px 0 4px;
+  font: 600 10px/1.3 var(--fv-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fv-muted);
+}
+
+.cr-wf-group h4 small {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.cr-wf-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fv-ink);
+  font: 11.5px/1.3 var(--fv-mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cr-wf-row:hover {
+  background: var(--fv-hair);
+}
+
+.cr-wf-row b {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cr-wf-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fv-soft);
+}
+
+.cr-wf-row small {
+  flex: none;
+  color: var(--fv-muted);
+}
+
+.cr-wf-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fv-wait);
+}
+
+.cr-wf-dot.running {
+  animation: cr-deck-blink 1.4s ease-in-out infinite;
+}
+
+.cr-wf-dot.done {
+  background: var(--fv-ink);
+  opacity: 0.35;
+}
+
+.cr-wf-dot.failed {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.4px var(--fv-ink);
+}
+
+.cr-wf-agent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cr-wf-back {
+  appearance: none;
+  flex: none;
+  align-self: flex-start;
+  margin: 8px 14px 0;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--sumi-wash, rgba(168, 140, 98, 0.14));
+  color: var(--fv-seal);
+  font: 10.5px/1.3 var(--fv-mono);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-wf-dot.running {
+    animation: none;
+  }
+}

@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { InkAvatar } from '../zoom/InkAvatar'
 import type { InkStatus } from '../zoom/ink-status'
 import { useStream } from '../stream/use-stream'
 import { TranscriptRow } from '../TranscriptRow'
 import { useTitleMode } from '../checkpoint-sync'
-import { subagentStreamId, type SubagentInfo } from '../../../shared/subagents'
+import { subagentStreamId, workflowAgentRef, type SubagentInfo, type WorkflowInfo } from '../../../shared/subagents'
 import { ageWords, tokenWords } from './deck-words'
 
 const FACE: Record<SubagentInfo['state'], InkStatus> = { running: 'working', done: 'done', failed: 'failed' }
@@ -24,16 +25,17 @@ export function SubagentHead({ info, parentName, nth, of, now, onParent }: { inf
       <span className="zv-fv-who">
         {onParent ? (
           <button type="button" className="cr-sub-crumb" onClick={onParent} title={`Back to ${parentName}`}>
-            {parentName} › subagent {nth}/{of}
+            {parentName} › {info.workflow ? 'workflow' : 'subagent'} {nth}/{of}
           </button>
         ) : (
           <span className="cr-sub-crumb">
-            {parentName} › subagent {nth}/{of}
+            {parentName} › {info.workflow ? 'workflow' : 'subagent'} {nth}/{of}
           </span>
         )}
         <b title={info.description}>{info.type}</b>
         <small>
-          <span className={`zv-fv-state sub-${info.state}`}>{WORD[info.state]}</span>
+          <span className={`zv-fv-state sub-${info.state}`}>{info.workflow && info.state === 'done' ? 'finished' : WORD[info.state]}</span>
+          {info.workflow && <span>{info.workflow.agents.length} agents</span>}
           <span>{ageWords(now - info.startedAt)}</span>
           {info.tokens > 0 && <span>↓{tokenWords(info.tokens)}</span>}
           <span>read-only</span>
@@ -48,9 +50,68 @@ export function SubagentSheet({ parent, parentName, info, nth, of, now, onParent
     <>
       <SubagentHead info={info} parentName={parentName} nth={nth} of={of} now={now} onParent={onParent} />
       <div className="zv-fv-body cr-sub-body">
-        <SubagentTranscript streamId={subagentStreamId(parent, info.id)} running={info.state === 'running'} parentName={parentName} />
+        {info.workflow ? (
+          <WorkflowRun parent={parent} parentName={parentName} runId={info.id} description={info.description} run={info.workflow} running={info.state === 'running'} />
+        ) : (
+          <SubagentTranscript streamId={subagentStreamId(parent, info.id)} running={info.state === 'running'} parentName={parentName} />
+        )}
       </div>
     </>
+  )
+}
+
+/**
+ * A WORKFLOW RUN'S CARD (/deep-research and friends): its phases as a strip,
+ * the current one marked; then its agents grouped by phase, each with its
+ * state and newest action. A tap on an agent opens its own transcript in
+ * place, read-only; ‹ goes back to the run.
+ */
+function WorkflowRun({ parent, parentName, runId, description, run, running }: { parent: string; parentName: string; runId: string; description: string; run: WorkflowInfo; running: boolean }): React.JSX.Element {
+  const [open, setOpen] = useState<string | null>(null)
+  const agent = open ? run.agents.find((a) => a.id === open) : undefined
+  if (agent) {
+    return (
+      <div className="cr-wf-agent">
+        <button type="button" className="cr-wf-back" onClick={() => setOpen(null)}>
+          ‹ {agent.phase ? `${agent.phase} · ` : ''}{agent.label}
+        </button>
+        <SubagentTranscript key={agent.id} streamId={subagentStreamId(parent, workflowAgentRef(runId, agent.id))} running={agent.state === 'running'} parentName={parentName} />
+      </div>
+    )
+  }
+  const phases = run.phases.length > 0 ? run.phases : [...new Set(run.agents.map((a) => a.phase).filter(Boolean))]
+  const nowAt = run.phase ? phases.indexOf(run.phase) : -1
+  return (
+    <div className="cr-sub-scroll cr-wf">
+      <p className="cr-wf-what">{description}</p>
+      <ol className="cr-wf-phases">
+        {phases.map((ph, i) => (
+          <li key={ph} className={i < nowAt || (!running && i <= nowAt) ? 'past' : i === nowAt ? 'now' : ''}>
+            {ph}
+          </li>
+        ))}
+      </ol>
+      {phases.map((ph) => {
+        const here = run.agents.filter((a) => a.phase === ph)
+        if (here.length === 0) return null
+        return (
+          <section key={ph} className="cr-wf-group">
+            <h4>
+              {ph} <small>{here.filter((a) => a.state === 'done').length}/{here.length}</small>
+            </h4>
+            {here.map((a) => (
+              <button type="button" key={a.id} className={`cr-wf-row ${a.state}`} onClick={() => setOpen(a.id)} title="Open its transcript">
+                <i className={`cr-wf-dot ${a.state}`} aria-hidden="true" />
+                <b>{a.label}</b>
+                <span>{a.latest}</span>
+                {a.tokens > 0 && <small>↓{tokenWords(a.tokens)}</small>}
+              </button>
+            ))}
+          </section>
+        )
+      })}
+      <p className="cr-sub-foot">{running ? `Still running. Read-only: the box below talks to ${parentName}.` : `It handed its result back to ${parentName}.`}</p>
+    </div>
   )
 }
 
