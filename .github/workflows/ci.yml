@@ -10,11 +10,13 @@ on:
   # once this trigger is on the default branch (main).
   workflow_dispatch:
 
-# A newer push to dev supersedes the run still testing the older one. Every
-# other run is a group of its own, so main's release runs never wait or cancel.
+# dev is pushed every few minutes and a run takes longer: one dev run at a
+# time, finished, then the newest push waiting (older waiting ones are
+# dropped). Cancelling the running one instead would finish none. Every other
+# run is a group of its own, so main's release runs never wait or cancel.
 concurrency:
   group: ${{ github.ref == 'refs/heads/dev' && 'ci-dev' || format('ci-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+  cancel-in-progress: false
 
 jobs:
   check:
