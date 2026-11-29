@@ -12,6 +12,7 @@
 import { parseAccountMachines, type AccountMachines } from '../../shared/zoom-fleet'
 import type { MachineScope } from './machine-scope'
 import { CROSS_ORIGIN_NO_COOKIE } from './data-plane'
+import { noteRelayNodes } from './path/relay-node-book'
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>
 
@@ -62,7 +63,11 @@ export async function relayAccountMachines(scope: MachineScope, fetchImpl: Fetch
   try {
     const rows: unknown = await response.json()
     const read = machinesOf(scope, rows)
-    if (read.ok) lastList = { key, at: now(), rows }
+    if (read.ok) {
+      lastList = { key, at: now(), rows }
+      // Which relay node each machine holds a line at: its sealed sessions go there (path/relay-node-book.ts).
+      noteRelayNodes(rows)
+    }
     return read
   } catch {
     return { ok: false, reason: 'malformed' }

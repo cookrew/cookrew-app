@@ -18,6 +18,7 @@ import {
   type Hashed
 } from './v2-secrets'
 import type { V2Reach } from './v2-reach'
+import type { V2ReachNode } from './v2-reach-nodes'
 import {
   DOORS_MAX,
   doorHolderOf,
@@ -175,6 +176,12 @@ export interface V2Desktop {
    * — an address is a directory fact about a machine, not a public one.
    */
   reach: V2Reach | null
+  /**
+   * THE RELAY NODE LINES IT SAID IT HOLDS, beside the card and not signed by
+   * it (v2-reach-nodes.ts). Only entries the registry vouched for when they
+   * arrived; checked again on every read. Optional: records are older.
+   */
+  nodes?: readonly V2ReachNode[]
   /**
    * What kind of machine this is, as the desktop probed it, and the
    * app it runs (v2-fleet.ts reads both). Optional because records are older
@@ -1259,7 +1266,16 @@ export class V2Accounts {
   putDesktop(
     username: string,
     deviceId: string,
-    input: { name: unknown; workspaces: unknown; doors?: unknown; reach?: V2Reach | null; profile?: unknown; appVersion?: unknown }
+    input: {
+      name: unknown
+      workspaces: unknown
+      doors?: unknown
+      reach?: V2Reach | null
+      /** Already read by v2-reach-nodes.ts · readReachNodes; absent keeps what is filed. */
+      nodes?: readonly V2ReachNode[]
+      profile?: unknown
+      appVersion?: unknown
+    }
   ): { ok: true; moved: readonly DoorMove[] } | Refused<'not_found' | 'bad_desktop'> {
     const account = this.get(username)
     if (!account) return { ok: false, reason: 'not_found' }
@@ -1315,12 +1331,14 @@ export class V2Accounts {
     if (profile === BAD || appVersion === BAD) return { ok: false, reason: 'bad_desktop' }
     const keptProfile = profile === undefined ? held?.profile : profile
     const keptVersion = appVersion === undefined ? held?.appVersion : appVersion
+    const keptNodes = input.nodes === undefined ? held?.nodes : input.nodes.map((node) => ({ id: node.id, origin: node.origin }))
     const desktop: V2Desktop = {
       deviceId,
       name,
       workspaces,
       ...(held?.doors === undefined ? {} : { doors: held.doors }),
       reach,
+      ...(keptNodes === undefined ? {} : { nodes: keptNodes }),
       ...(keptProfile === undefined ? {} : { profile: keptProfile }),
       ...(keptVersion === undefined ? {} : { appVersion: keptVersion }),
       updatedAt: this.now()

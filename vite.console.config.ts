@@ -8,6 +8,9 @@
  *   COOKREW_API_ORIGIN, COOKREW_AUTH_ORIGIN   the registry's two hosts, written
  *                                             into the page (defaults: production)
  *   COOKREW_CONSOLE_LOCAL=1                   allows loopback http hosts (a local registry)
+ *   COOKREW_RELAY_ORIGINS                     the standalone relay nodes the page may reach,
+ *                                             comma-separated bare https origins
+ *                                             (default: https://relay-hkg.cookrew.dev; '' = none)
  *   COOKREW_CONSOLE_VERSION                   the version it says it is
  *                                             (default: the package version)
  */
@@ -18,7 +21,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { consoleWorkerSource } from './scripts/console-sw.mjs'
-import { consoleHeaders, withIntegrity } from './scripts/console-host-files.mjs'
+import { consoleHeaders, relayOriginsFrom, withIntegrity } from './scripts/console-host-files.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }
@@ -42,6 +45,9 @@ const origins = {
   COOKREW_API_ORIGIN: originFor('COOKREW_API_ORIGIN', 'https://api.cookrew.dev'),
   COOKREW_AUTH_ORIGIN: originFor('COOKREW_AUTH_ORIGIN', 'https://auth.cookrew.dev')
 }
+const local = process.env.COOKREW_CONSOLE_LOCAL === '1'
+/** The standalone relay nodes the page may reach: in its policy, and in a <meta> its router holds every node to. */
+const relays = relayOriginsFrom(process.env.COOKREW_RELAY_ORIGINS, local)
 const version = process.env.COOKREW_CONSOLE_VERSION ?? pkg.version
 const publicDir = path.join(root, 'src/renderer/public')
 
@@ -57,7 +63,11 @@ function consolePage(): Plugin {
       // took ~1.5 s from the owner's Mac. `crossorigin` sends no credentials, which is the pool
       // every call of the console uses (credentials: 'omit'). Written here, not in the page: a
       // placeholder in an href is not a URL Vite's own HTML step can read.
-      tags: [{ tag: 'link', attrs: { rel: 'preconnect', href: origins.COOKREW_API_ORIGIN, crossorigin: '' }, injectTo: 'head' }]
+      tags: [
+        { tag: 'link', attrs: { rel: 'preconnect', href: origins.COOKREW_API_ORIGIN, crossorigin: '' }, injectTo: 'head' },
+        // The relay nodes this build's policy lets the page reach (src/console/console-config.ts · relayOrigins).
+        { tag: 'meta', attrs: { name: 'cookrew-relays', content: relays.join(',') }, injectTo: 'head' }
+      ]
     }),
     generateBundle(_options, bundle) {
       const page = bundle['console.html']
@@ -75,7 +85,7 @@ function consolePage(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: consoleWorkerSource({ version: `${version}-${build}`, assets }) })
       this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ version, build })}\n` })
       // What the host serves each answer with (scripts/console-host-files.mjs). Not a file of the page: the worker never holds it.
-      this.emitFile({ type: 'asset', fileName: '_headers', source: consoleHeaders({ api: origins.COOKREW_API_ORIGIN, local: process.env.COOKREW_CONSOLE_LOCAL === '1' }) })
+      this.emitFile({ type: 'asset', fileName: '_headers', source: consoleHeaders({ api: origins.COOKREW_API_ORIGIN, local, relays }) })
     },
     // AFTER the files are on disk, from the bytes that were written: other plugins may still touch a chunk
     // after generateBundle, and a pin over anything but the final bytes would refuse the page its own script.

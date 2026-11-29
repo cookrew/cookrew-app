@@ -3,6 +3,8 @@ import type { BridgeDialer } from './canvas-bridge'
 import { createCanvasRelay } from './canvas-relay'
 import { LINE_PASS_PATH, createRelayPassCache, type LinePassIdentity, type PassAsk } from './relay-pass-line-cache'
 import { createRelayPassLine, type PassLineFactory, type RelayPassLine } from './relay-pass-line'
+import { createAutoRelayPassLine } from './relay-pass-line-auto'
+import { RELAY_NODES_PATH, askRelayNodes } from './relay-pass-line-nodes'
 import { loadRelayPassLineSetting, relayPassLinePath } from './relay-pass-line-setting'
 
 /**
@@ -19,13 +21,17 @@ import { loadRelayPassLineSetting, relayPassLinePath } from './relay-pass-line-s
  *   passLine?.refresh()               // wherever canvasLink.refresh() runs
  *   passLine?.stop()                  // beside canvasLink.stop()
  *
- * Null unless the owner's setting file turns it on (relay-pass-line-setting.ts):
- * then no request is made, no line is built and no timer runs. The setting is
- * read once, here; a change takes effect at the next launch.
+ * ON BY DEFAULT (relay-pass-line-setting.ts). With no setting file the line is
+ * auto (relay-pass-line-auto.ts): the registry is asked which relays there are
+ * (GET /v2/me/relay-nodes) and the line is held at the first by id. A file
+ * pinning a node holds that node only. A file that turns it off, or that says
+ * anything else, is null: no request is made, no line is built and no timer
+ * runs. The setting is read once, here; a change takes effect at the next
+ * launch.
  *
  * THE ADDRESS IS THE REGISTRY'S, with each pass (`origin` in its 201, from the
- * operator's allow-list), never this Mac's guess and never the setting file's.
- * A registry that names none answers no line here.
+ * operator's allow-list), never this Mac's guess, never the setting file's and
+ * never the node list's. A registry that names none answers no line here.
  *
  * HELD UNDER THE SAME TWO CONDITIONS AS THE ORIGINAL LINE: a live session, and
  * the account's workspaces reachable. The pass is asked through
@@ -57,8 +63,8 @@ export function bootRelayPassLine(deps: RelayPassLineBootDeps): RelayPassLine | 
   const log = deps.log ?? ((): void => undefined)
   const setting = loadRelayPassLineSetting(deps.settingPath ?? relayPassLinePath(), deps.readFile ?? ((file) => readFileSync(file, 'utf8')))
   if (!setting.on) {
-    // No file is the ordinary case, and says nothing. A file that is there and does not turn it on says why, once.
-    if (setting.why !== 'absent') log(`relay pass line: off (${setting.why})`)
+    // Only a file that is there is ever off (no file is auto): it says why, once.
+    log(`relay pass line: off (${setting.why})`)
     return null
   }
   const { accounts } = deps
@@ -76,16 +82,24 @@ export function bootRelayPassLine(deps: RelayPassLineBootDeps): RelayPassLine | 
     return sent.ok ? { ok: true, response: sent.response } : { ok: false, reason: sent.reason }
   }
   const build: PassLineFactory = deps.build ?? ((origin, credential) => createCanvasRelay({ origin, credential, dial: deps.dial, log }))
-  try {
-    return createRelayPassLine({
-      node: setting.node,
+  const lineFor = (node: string): RelayPassLine =>
+    createRelayPassLine({
+      node,
       // Where the node answers comes with each pass, as an exact https origin. Never loopback: that is a test's alone.
-      cache: createRelayPassCache({ node: setting.node, ask, identity, log, allowLoopbackOrigin: false }),
+      cache: createRelayPassCache({ node, ask, identity, log, allowLoopbackOrigin: false }),
       identity,
       enabled,
       build,
       log
     })
+  try {
+    if (setting.node !== null) return lineFor(setting.node)
+    // No file: auto. The list is asked the same way as a pass, and the token is dropped the same way.
+    const listAsk: PassAsk = async (init) => {
+      const sent = await accounts.authedResponse(RELAY_NODES_PATH, init)
+      return sent.ok ? { ok: true, response: sent.response } : { ok: false, reason: sent.reason }
+    }
+    return createAutoRelayPassLine({ list: () => askRelayNodes(listAsk), lineFor, enabled, log })
   } catch (error) {
     log(`relay pass line: off (${error instanceof Error ? error.message : String(error)})`)
     return null

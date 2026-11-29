@@ -89,7 +89,8 @@ export type RenewalOutcome = 'renewed' | 'lost' | 'busy' | 'refused' | 'redial' 
 export interface RelayPassLineStatus {
   readonly on: boolean
   readonly held: boolean
-  readonly node: string
+  /** Null only in auto mode while the registry lists no node (relay-pass-line-auto.ts). */
+  readonly node: string | null
   readonly name: string | null
   /** Where the line is dialled now (the registry's word, with its pass); null with no pass on it. */
   readonly origin: string | null
@@ -107,7 +108,20 @@ export interface RelayPassLine {
   /** The account, the setting or reachability changed: reconsider now. */
   readonly refresh: () => void
   readonly held: () => boolean
+  /**
+   * The node lines HELD right now, for the reach card (reach.ts): the node and
+   * the origin of the pass its line stands on — the registry's word, never a
+   * guess. Empty while dialling, refused or down.
+   */
+  readonly nodes: () => readonly HeldNodeLine[]
+  /** Told whenever a line comes up or goes down: the moment to republish the card. */
+  readonly onChange: (listener: () => void) => () => void
   readonly status: () => RelayPassLineStatus
+}
+
+export interface HeldNodeLine {
+  readonly id: string
+  readonly origin: string
 }
 
 const defaultSchedule = (fn: () => void, ms: number): (() => void) => {
@@ -190,14 +204,27 @@ export function createRelayPassLine(deps: RelayPassLineDeps): RelayPassLine {
 
   built = deps.build(origin, credential)
   const { link, bridge } = built
+  const listeners = new Set<() => void>()
+  /** After this file's own bookkeeping, so a listener reading nodes() sees the line as it now is. */
+  const tell = (): void => {
+    for (const listener of [...listeners]) {
+      try {
+        listener()
+      } catch (error) {
+        log(`relay pass line: a change listener failed (${error instanceof Error ? error.message : String(error)})`)
+      }
+    }
+  }
 
   link.onChange((held) => {
-    if (!held) return
-    connected = true
-    failedDials = 0
-    failedJti = null
-    // A new line, perhaps at a relay that was upgraded since: asked again.
-    canRenew = true
+    if (held) {
+      connected = true
+      failedDials = 0
+      failedJti = null
+      // A new line, perhaps at a relay that was upgraded since: asked again.
+      canRenew = true
+    }
+    tell()
   })
 
   link.onDrop(() => {
@@ -363,6 +390,14 @@ export function createRelayPassLine(deps: RelayPassLineDeps): RelayPassLine {
       kick()
     },
     held: () => link.held(),
+    nodes: () => {
+      const on = running ? holding() : null
+      return on === null ? [] : [{ id: deps.node, origin: on.origin }]
+    },
+    onChange: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
     status: () => ({
       on: running && who() !== null,
       held: link.held(),

@@ -11,19 +11,25 @@ import {
 } from '../src/main/relay-pass-line-setting'
 
 /**
- * THE SECOND LINE IS OFF UNTIL THE OWNER SAYS OTHERWISE, AND THE FILE NAMES A
- * NODE, NEVER AN ADDRESS.
+ * THE SECOND LINE IS ON BY DEFAULT, AT A NODE THE REGISTRY LISTS; THE FILE
+ * TURNS IT OFF OR PINS ONE NODE, AND NEVER NAMES AN ADDRESS.
  *
- * A file nobody wrote, a file that cannot be read, a file that says anything
- * but exactly `{"enabled": true, "node": "<id>"}` — all of it is off. Where
- * that node answers is the registry's to say, with each pass
+ * No file is "auto" (`node: null`): the line asks the registry which relays
+ * there are and holds one (relay-pass-line-auto.ts). A file that is there must
+ * say exactly `{"enabled": false}` (off) or `{"enabled": true, "node": "<id>"}`
+ * (that node only); a file that cannot be read or says anything else is off.
+ * Where a node answers is the registry's to say, with each pass
  * (relay-pass-line-cache.ts · readLinePass), so a file that names an origin of
  * its own is refused whole.
  */
 
 describe('readRelayPassLineSetting', () => {
-  it('is off when there is no file', () => {
-    expect(readRelayPassLineSetting(null)).toEqual({ on: false, why: 'absent' })
+  it('is on in auto mode when there is no file', () => {
+    expect(readRelayPassLineSetting(null)).toEqual({ on: true, node: null })
+  })
+
+  it('is off for exactly enabled:false', () => {
+    expect(readRelayPassLineSetting(JSON.stringify({ enabled: false }))).toEqual({ on: false, why: 'disabled' })
   })
 
   it('is on for exactly enabled:true and a good node id, and carries no address', () => {
@@ -67,11 +73,11 @@ describe('loadRelayPassLineSetting', () => {
     expect(relayPassLinePath('/home/x')).toBe(path.join('/home/x', '.cookrew', RELAY_PASS_LINE_FILE))
   })
 
-  it('reads the file when there is one, and is off when there is not', () => {
+  it('reads the file when there is one, and is auto when there is not', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'relay-pass-line-setting-'))
     try {
       const file = path.join(dir, RELAY_PASS_LINE_FILE)
-      expect(loadRelayPassLineSetting(file)).toEqual({ on: false, why: 'absent' })
+      expect(loadRelayPassLineSetting(file)).toEqual({ on: true, node: null })
       writeFileSync(file, JSON.stringify({ enabled: true, node: 'tyo-1' }))
       expect(loadRelayPassLineSetting(file)).toEqual({ on: true, node: 'tyo-1' })
     } finally {

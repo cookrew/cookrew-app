@@ -16,6 +16,8 @@ import path from 'node:path'
 import { registryOrigin, siteOriginOf } from './registry-origin'
 import { joinLink } from '../shared/join-code'
 import { RELAY_SESSION_HEADER, machineRelayPath } from '../shared/machine-relay'
+import { CALLER_PASS_PATH } from './relay-caller-pass'
+import { accountCallerRoute, type AccountCallerRoute } from './relay-caller-route'
 import {
   DEFAULT_LOCK_AFTER_MS,
   MIN_PASSCODE,
@@ -1826,6 +1828,11 @@ export class Accounts {
    * the other machine sees is its own key, if one is passed as
    * `Authorization`, and the relay's word for which device asked. The session
    * still never leaves this class, and never reaches the other machine.
+   *
+   * A SEALED route (`~seal/…`) to a machine that holds a line at a standalone
+   * relay node goes there first, on a caller pass (relay-caller-route.ts);
+   * whatever keeps the node from carrying it comes back here, to the registry
+   * relay, exactly as before. The session never reaches a node.
    */
   async relayed(
     desktopId: string,
@@ -1837,6 +1844,8 @@ export class Accounts {
     if (!this.sessionLive()) return { ok: false, reason: 'session-expired' }
     const path = machineRelayPath(desktopId, route)
     if (path === null) return { ok: false, reason: 'unknown' }
+    const viaNode = await this.callerRoute().viaNode(desktopId, route, init)
+    if (viaNode !== null) return { ok: true, response: viaNode }
     const token = account.session?.token ?? ''
     try {
       const response = await this.http(`${this.origin}${path}`, {
@@ -1852,6 +1861,37 @@ export class Accounts {
     } catch {
       return { ok: false, reason: 'offline' }
     }
+  }
+
+  /** Built on first use: the caller passes and the node directory, both under this Mac's sign-in. */
+  private callerRouteHeld: AccountCallerRoute | null = null
+
+  private callerRoute(): AccountCallerRoute {
+    this.callerRouteHeld ??= accountCallerRoute({
+      http: this.http,
+      now: this.now,
+      identity: () => (this.cached ? { username: this.cached.username, deviceId: this.cached.deviceId } : null),
+      // The Response only: the token authedResponse hands back stays in this class.
+      askPass: async (init) => {
+        const sent = await this.authedResponse(CALLER_PASS_PATH, init)
+        return sent.ok ? { ok: true, response: sent.response } : sent
+      },
+      desktops: async () => {
+        const answer = await this.authed<unknown>('/v2/me/desktops')
+        return answer.ok ? answer.value : null
+      },
+      log: (line) => console.error(`[cookrew] ${line}`),
+    })
+    return this.callerRouteHeld
+  }
+
+  /**
+   * A GET /v2/me/desktops answer fetched elsewhere (index.ts asks it on several
+   * clocks): the relay nodes it lists are then known with no ask of the
+   * caller route's own. Optional; the route asks for itself when it must.
+   */
+  learnDesktops(answer: unknown): void {
+    this.callerRoute().learnDesktops(answer)
   }
 
   /**
@@ -2162,7 +2202,7 @@ export class Accounts {
    */
   async registerDesktop(
     workspaces: readonly { id: string; name: string }[],
-    reach?: { reach: unknown; sig: string },
+    reach?: { reach: unknown; sig: string; nodes?: readonly { id: string; origin: string }[] },
     trusted?: readonly string[],
     doors?: readonly string[],
   ): Promise<AccountResult<void>> {
@@ -2183,6 +2223,10 @@ export class Accounts {
         // with reachability off must not overwrite yesterday's card with an
         // empty one, it must leave the registry with nothing new to say.
         ...(reach ? { reach: reach.reach, sig: reach.sig } : {}),
+        // The relay node lines held (reach.ts · PublishedReach), BESIDE the
+        // signed card for the reason `trusted` is, and only with a card: a PUT
+        // with no card says nothing of them, and the registry keeps what it has.
+        ...(reach?.nodes ? { nodes: reach.nodes.map((n) => ({ id: n.id, origin: n.origin })) } : {}),
         /**
          * THE DOORS THIS MAC HOLDS (V3-18) — a CLAIM, not a description.
          *
