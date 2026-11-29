@@ -6,15 +6,17 @@
  * gateway's own. Anything else is 404.
  */
 
+import type { ModelRoute } from './estimate'
+
 export type Route =
-  | { readonly kind: 'proxy'; readonly surface: 'openai' | 'anthropic'; readonly upstreamPath: string }
+  | { readonly kind: 'proxy'; readonly surface: 'openai' | 'anthropic'; readonly model: ModelRoute; readonly upstreamPath: string }
   | { readonly kind: 'models'; readonly surface: 'openai' | 'anthropic'; readonly id: string | null }
   | { readonly kind: 'usage' }
 
 const PROXIED: Readonly<Record<string, Route>> = {
-  '/v1/chat/completions': { kind: 'proxy', surface: 'openai', upstreamPath: '/v1/chat/completions' },
-  '/v1/responses': { kind: 'proxy', surface: 'openai', upstreamPath: '/v1/responses' },
-  '/anthropic/v1/messages': { kind: 'proxy', surface: 'anthropic', upstreamPath: '/anthropic/v1/messages' }
+  '/v1/chat/completions': { kind: 'proxy', surface: 'openai', model: 'chat', upstreamPath: '/v1/chat/completions' },
+  '/v1/responses': { kind: 'proxy', surface: 'openai', model: 'responses', upstreamPath: '/v1/responses' },
+  '/anthropic/v1/messages': { kind: 'proxy', surface: 'anthropic', model: 'messages', upstreamPath: '/anthropic/v1/messages' }
 }
 
 const MODEL_LISTS: readonly (readonly ['openai' | 'anthropic', string])[] = [

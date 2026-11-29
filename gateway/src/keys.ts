@@ -9,7 +9,9 @@ import type { PassKeys } from './pass'
  * past that the cached copy is still used while a fresh one is fetched. A
  * fetch that fails keeps the last good document, but never past
  * `maxStaleMs`: an older revoked list is not believed, and every pass is
- * refused until a new one arrives. Asking out of turn (an unknown key, a
+ * refused until a new one arrives (fail closed; the config holds it to ten
+ * minutes at most). The document is read as a stream and dropped the moment
+ * it passes `maxBytes`, never held whole first. Asking out of turn (an unknown key, a
  * failed fetch) happens at most once per `refetchMinMs`, so a stranger's
  * garbage cannot make the gateway hammer the registry.
  */
@@ -23,6 +25,8 @@ export interface KeyRingOptions {
   readonly ttlMs: number
   readonly maxStaleMs: number
   readonly refetchMinMs: number
+  /** KEYS_DOC_MAX_BYTES by default. */
+  readonly maxBytes?: number
   readonly fetch?: typeof fetch
   readonly now?: () => number
   readonly log?: Log
@@ -35,6 +39,27 @@ export interface KeyRing {
   refetch(): Promise<PassKeys | null>
   /** The fetch in flight, if any, has finished. */
   settled(): Promise<void>
+  /** Refresh every ttlMs on a clock of its own, so freshness does not wait on traffic. */
+  start(): void
+  stop(): void
+}
+
+/** A body read as a stream, given up the moment it passes `max` bytes. */
+export async function readCapped(answer: Response, max: number): Promise<string> {
+  if (Number(answer.headers.get('content-length') ?? '0') > max) throw new Error(`the keys document is larger than ${max} bytes`)
+  const reader = answer.body?.getReader()
+  if (reader === undefined) return ''
+  const decoder = new TextDecoder()
+  const read = async (size: number, text: string): Promise<string> => {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    if (size + value.byteLength > max) {
+      await reader.cancel().catch(() => undefined)
+      throw new Error(`the keys document is larger than ${max} bytes`)
+    }
+    return read(size + value.byteLength, text + decoder.decode(value, { stream: true }))
+  }
+  return read(0, '')
 }
 
 const isEd25519 = (jwk: unknown): jwk is Record<string, unknown> => {
@@ -71,12 +96,12 @@ export function createKeyRing(options: KeyRingOptions): KeyRing {
   let held: { readonly keys: PassKeys; readonly at: number } | null = null
   let inFlight: Promise<void> | null = null
   let lastAskAt: number | null = null
+  let timer: NodeJS.Timeout | null = null
 
   const download = async (): Promise<PassKeys> => {
     const answer = await fetcher(options.url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(KEYS_FETCH_TIMEOUT_MS) })
     if (!answer.ok) throw new Error(`the keys url answered ${answer.status}`)
-    const text = await answer.text()
-    if (Buffer.byteLength(text) > KEYS_DOC_MAX_BYTES) throw new Error('the keys document is larger than 1 MiB')
+    const text = await readCapped(answer, options.maxBytes ?? KEYS_DOC_MAX_BYTES)
     const doc = parseKeysDocument(JSON.parse(text))
     if (doc === null) throw new Error('the keys url did not answer a keys document')
     return doc
@@ -118,6 +143,16 @@ export function createKeyRing(options: KeyRingOptions): KeyRing {
     },
     settled: async () => {
       if (inFlight !== null) await inFlight
+    },
+    start: () => {
+      if (timer !== null) return
+      void ask()
+      timer = setInterval(() => void ask(), options.ttlMs)
+      timer.unref()
+    },
+    stop: () => {
+      if (timer !== null) clearInterval(timer)
+      timer = null
     }
   }
 }

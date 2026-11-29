@@ -1,4 +1,5 @@
 import { GLOBAL_DAILY_CREDIT, OFFICIAL_MODELS, USER_DAILY_CREDIT } from '../../src/shared/cloud'
+import { DEFAULT_PRICES, parsePrices, type Prices } from './prices'
 
 /**
  * THE GATEWAY'S SETTINGS, from the environment only (systemd's EnvironmentFile,
@@ -23,7 +24,8 @@ export interface GatewayConfig {
   readonly resetHour: number
   readonly ratePerMinute: number
   readonly keyTag: string
-  readonly keyExpirationDays: number
+  /** As the upstream takes it: 'never' (the default) or '<n>d'. */
+  readonly keyExpiration: string
   readonly rotateBeforeDays: number
   readonly bodyMaxBytes: number
   readonly upstreamIdleSeconds: number
@@ -32,14 +34,29 @@ export interface GatewayConfig {
   readonly keysMaxStaleSeconds: number
   readonly keysRefetchMinSeconds: number
   readonly globalPollSeconds: number
+  readonly maxConcurrent: number
+  readonly maxConcurrentPerUser: number
+  readonly bufferedBytesMax: number
+  readonly issuancePerMinute: number
+  readonly defaultMaxOutputTokens: number
+  /** Credits per token, by upstream model id. */
+  readonly prices: Prices
 }
 
 export type ConfigRead = { readonly ok: true; readonly config: GatewayConfig } | { readonly ok: false; readonly errors: readonly string[] }
 
-type Kind = { readonly kind: 'int'; readonly min: number; readonly max: number } | { readonly kind: 'url' } | { readonly kind: 'text' } | { readonly kind: 'path' } | { readonly kind: 'list' }
+type Kind =
+  | { readonly kind: 'int'; readonly min: number; readonly max: number }
+  | { readonly kind: 'url' }
+  | { readonly kind: 'text' }
+  | { readonly kind: 'path' }
+  | { readonly kind: 'list' }
+  | { readonly kind: 'expiration' }
+  | { readonly kind: 'prices' }
 
 const int = (min: number, max: number): Kind => ({ kind: 'int', min, max })
-const SETTINGS: Readonly<Record<keyof GatewayConfig, readonly [string, Kind, string | number | readonly string[]]>> = {
+type Value = string | number | readonly string[] | Prices
+const SETTINGS: Readonly<Record<keyof GatewayConfig, readonly [string, Kind, Value]>> = {
   host: ['HOST', { kind: 'text' }, '127.0.0.1'],
   port: ['PORT', int(1, 65_535), 8790],
   upstream: ['UPSTREAM', { kind: 'url' }, 'https://51kik.com'],
@@ -53,22 +70,34 @@ const SETTINGS: Readonly<Record<keyof GatewayConfig, readonly [string, Kind, str
   resetHour: ['RESET_HOUR', int(0, 23), 0],
   ratePerMinute: ['RATE_PER_MINUTE', int(1, 100_000), 60],
   keyTag: ['KEY_TAG', { kind: 'text' }, 'cookrew-cloud'],
-  keyExpirationDays: ['KEY_EXPIRATION_DAYS', int(2, 3650), 90],
+  keyExpiration: ['KEY_EXPIRATION', { kind: 'expiration' }, 'never'],
   rotateBeforeDays: ['ROTATE_BEFORE_DAYS', int(1, 3649), 7],
   bodyMaxBytes: ['BODY_MAX_BYTES', int(1024, 100 * 1024 * 1024), 10 * 1024 * 1024],
   upstreamIdleSeconds: ['UPSTREAM_IDLE_SECONDS', int(1, 86_400), 600],
   upstreamTotalSeconds: ['UPSTREAM_TOTAL_SECONDS', int(1, 86_400), 3600],
   keysTtlSeconds: ['KEYS_TTL_SECONDS', int(1, 86_400), 300],
-  keysMaxStaleSeconds: ['KEYS_MAX_STALE_SECONDS', int(60, 7 * 86_400), 3600],
+  // Fail closed: a revoked list older than ten minutes is never trusted.
+  keysMaxStaleSeconds: ['KEYS_MAX_STALE_SECONDS', int(60, 600), 600],
   keysRefetchMinSeconds: ['KEYS_REFETCH_MIN_SECONDS', int(1, 3600), 30],
-  globalPollSeconds: ['GLOBAL_POLL_SECONDS', int(5, 3600), 60]
+  globalPollSeconds: ['GLOBAL_POLL_SECONDS', int(5, 3600), 60],
+  maxConcurrent: ['MAX_CONCURRENT', int(1, 10_000), 32],
+  maxConcurrentPerUser: ['MAX_CONCURRENT_PER_USER', int(1, 1_000), 4],
+  bufferedBytesMax: ['BUFFERED_BYTES_MAX', int(1024 * 1024, 4 * 1024 * 1024 * 1024), 64 * 1024 * 1024],
+  issuancePerMinute: ['ISSUANCE_PER_MINUTE', int(1, 10_000), 20],
+  defaultMaxOutputTokens: ['DEFAULT_MAX_OUTPUT_TOKENS', int(1, 1_000_000), 8192],
+  prices: ['PRICES', { kind: 'prices' }, DEFAULT_PRICES]
 }
 
 export const ENV_PREFIX = 'COOKREW_GATEWAY_'
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-function parseValue(name: string, kind: Kind, raw: string): { value: string | number | readonly string[] } | { error: string } {
+function parseValue(name: string, kind: Kind, raw: string): { value: Value } | { error: string } {
   const text = raw.trim()
+  if (kind.kind === 'expiration') return /^(?:never|[1-9]\d{0,3}d)$/.test(text) ? { value: text } : { error: `${name} must be never or a number of days (90d)` }
+  if (kind.kind === 'prices') {
+    const prices = parsePrices(text)
+    return prices === null ? { error: `${name} must be <model>=<input>:<output>[,…], credits per token` } : { value: prices }
+  }
   if (kind.kind === 'int') {
     const value = Number(text)
     return /^-?\d+$/.test(text) && value >= kind.min && value <= kind.max ? { value } : { error: `${name} must be a whole number from ${kind.min} to ${kind.max}` }
@@ -114,8 +143,13 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): C
   })
   const config = Object.fromEntries(read.map(([field, one]) => [field, 'value' in one ? one.value : null])) as unknown as GatewayConfig
   const valueErrors = read.flatMap(([, one]) => ('error' in one ? [one.error] : []))
+  const days = /^(\d+)d$/.exec(config.keyExpiration ?? '')
   const rotation =
-    valueErrors.length === 0 && config.rotateBeforeDays >= config.keyExpirationDays ? [`${ENV_PREFIX}ROTATE_BEFORE_DAYS must be less than ${ENV_PREFIX}KEY_EXPIRATION_DAYS`] : []
-  const errors = [...unknown, ...valueErrors, ...rotation]
+    valueErrors.length === 0 && days !== null && config.rotateBeforeDays >= Number(days[1])
+      ? [`${ENV_PREFIX}ROTATE_BEFORE_DAYS must be less than the days in ${ENV_PREFIX}KEY_EXPIRATION`]
+      : []
+  const unpriced = valueErrors.length === 0 ? config.models.filter((model) => config.prices[model] === undefined) : []
+  const pricing = unpriced.map((model) => `${ENV_PREFIX}PRICES names no price for the offered model ${model}`)
+  const errors = [...unknown, ...valueErrors, ...rotation, ...pricing]
   return errors.length > 0 ? { ok: false, errors } : { ok: true, config }
 }

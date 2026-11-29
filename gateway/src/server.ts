@@ -16,6 +16,7 @@ import { routeOf, type Route } from './routes'
  */
 
 export interface GatewayDeps extends ProxyDeps {
+  readonly userDailyCredit: number
   readonly auth: Auth
   readonly limiter: RateLimiter
   readonly log: Log
@@ -46,15 +47,12 @@ function answerModels(deps: GatewayDeps, route: Extract<Route, { kind: 'models' 
   return { status: 200, model }
 }
 
-async function answerUsage(deps: GatewayDeps, user: string, res: ServerResponse): Promise<Outcome> {
-  try {
-    const usage = await deps.subKeys.usage(user)
-    const answer: ModelUsage = { usedCredit: usage.usedCredit, dailyCredit: usage.dailyCredit, paused: deps.globalCap.paused() }
-    sendJson(res, 200, answer)
-    return { status: 200, credits: usage.usedCredit }
-  } catch {
-    return { status: sendRefusal(res, 'plain', 'upstream_unavailable'), code: 'upstream_unavailable' }
-  }
+/** The user's day, from the ledger (ledger.ts): the authority for both caps. */
+function answerUsage(deps: GatewayDeps, user: string, res: ServerResponse): Outcome {
+  const usedCredit = deps.ledger.spent(user)
+  const answer: ModelUsage = { usedCredit, dailyCredit: deps.userDailyCredit, paused: deps.ledger.paused() }
+  sendJson(res, 200, answer)
+  return { status: 200, credits: usedCredit }
 }
 
 async function handle(deps: GatewayDeps, req: IncomingMessage, res: ServerResponse): Promise<Outcome> {
@@ -76,8 +74,8 @@ async function handle(deps: GatewayDeps, req: IncomingMessage, res: ServerRespon
   if (!take.ok) return { status: sendRefusal(res, surface, 'rate_limited', { headers: { 'retry-after': String(take.retryAfterS) } }), user, code: 'rate_limited' }
   const { route } = found
   if (route.kind === 'models') return { ...answerModels(deps, route, res), user }
-  if (route.kind === 'usage') return { ...(await answerUsage(deps, user, res)), user }
-  const proxied = await proxyCall(deps, { user, surface: route.surface, upstreamPath: route.upstreamPath, search: url.search }, req, res)
+  if (route.kind === 'usage') return { ...answerUsage(deps, user, res), user }
+  const proxied = await proxyCall(deps, { user, surface: route.surface, route: route.model, upstreamPath: route.upstreamPath, search: url.search }, req, res)
   return { ...proxied, user }
 }
 

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { openKeyStore } from '../src/key-store'
-import { createSubKeys, type SubKeysOptions } from '../src/sub-keys'
+import { createSubKeys, IssuanceLimited, type SubKeysOptions } from '../src/sub-keys'
 import { makeLog } from '../src/log'
 import { makeFakeOpenApi } from './support/fake-openapi'
 import { NOW } from './support/pass-kit'
@@ -20,18 +20,19 @@ function setup(overrides: Partial<SubKeysOptions> = {}) {
   const api = makeFakeOpenApi(clock)
   const file = path.join(dir, 'state', 'sub-keys.json')
   const lines: string[] = []
-  const make = () =>
+  const make = (more: Partial<SubKeysOptions> = {}) =>
     createSubKeys({
       api,
       store: openKeyStore(file),
       tag: 'cookrew-cloud',
       dailyCredit: 14_000_000,
       expiration: '90d',
-      lifetimeMs: 90 * DAY,
       rotateBeforeMs: 7 * DAY,
+      issuancePerMinute: 100,
       now: clock,
       log: makeLog((line) => lines.push(line), clock),
-      ...overrides
+      ...overrides,
+      ...more
     })
   return { api, make, keys: make(), tick: (ms: number) => void (now += ms), lines }
 }
@@ -42,6 +43,7 @@ describe('a user’s own upstream sub-key', () => {
     const key = await keys.keyFor('ada')
     expect(api.keys()).toHaveLength(1)
     expect(api.keys()[0]).toMatchObject({ description: 'cookrew:ada', creditLimit: 14_000_000, tags: ['cookrew-cloud'] })
+    expect(api.lastCreate()).toMatchObject({ creditResetInterval: 'daily', expiration: '90d' })
     expect(key).toMatchObject({ id: api.keys()[0].id, apiKey: api.keys()[0].apiKey })
   })
 
@@ -88,20 +90,42 @@ describe('a user’s own upstream sub-key', () => {
     expect((await keys.keyFor('ada')).id).not.toBe(old.id)
   })
 
-  it('is forgotten when the upstream no longer knows it, and made again on the next use', async () => {
-    const { api, keys } = setup()
-    const old = await keys.keyFor('ada')
-    await keys.forget('ada', old.id)
-    expect((await keys.keyFor('ada')).id).not.toBe(old.id)
+  it('is replaced only when the key API itself shows it gone or expired, never on a refusal alone', async () => {
+    const { api, keys, tick } = setup()
+    const first = await keys.keyFor('ada')
+    expect(await keys.confirmLost('ada', first.id)).toBe(false)
+    api.setEnabled(first.id, false)
+    expect(await keys.confirmLost('ada', first.id)).toBe(false)
+    expect(await keys.keyFor('ada')).toEqual(first)
+    await api.remove(first.id)
+    expect(await keys.confirmLost('ada', first.id)).toBe(true)
+    const second = await keys.keyFor('ada')
+    expect(second.id).not.toBe(first.id)
+    tick(91 * DAY)
+    api.seed({ description: 'x' })
+    expect(await keys.confirmLost('ada', second.id)).toBe(true)
     expect(api.creates()).toBe(2)
   })
 
-  it('answers the user’s usage from the sub-key', async () => {
-    const { api, keys } = setup()
-    expect(await keys.usage('ada')).toEqual({ usedCredit: 0, dailyCredit: 14_000_000 })
+  it('never expires by default: made with expiration never, and never rotated', async () => {
+    const { api, make, tick } = setup()
+    const keys = make({ expiration: 'never' })
     const key = await keys.keyFor('ada')
-    api.setUsed(key.id, 1_234)
-    expect(await keys.usage('ada')).toEqual({ usedCredit: 1_234, dailyCredit: 14_000_000 })
+    expect(api.lastCreate()?.expiration).toBe('never')
+    expect(key.expiresAt).toBeNull()
+    tick(1_000 * DAY)
+    expect(await keys.keyFor('ada')).toEqual(key)
+    expect(api.creates()).toBe(1)
+  })
+
+  it('makes at most so many new keys a minute, across all users', async () => {
+    const { make, tick } = setup()
+    const keys = make({ issuancePerMinute: 2 })
+    await keys.keyFor('ada')
+    await keys.keyFor('bob')
+    await expect(keys.keyFor('cy')).rejects.toBeInstanceOf(IssuanceLimited)
+    tick(61_000)
+    expect((await keys.keyFor('cy')).id).toBeTruthy()
   })
 
   it('logs who and what happened, never a key', async () => {
@@ -127,6 +151,30 @@ describe('reconcile at start', () => {
     expect(api.removed()).toEqual(expect.arrayContaining([duplicate.id, expired.id]))
     expect(api.keys().map((key) => key.id)).toContain(foreign.id)
     expect((await fresh.keyFor('ada')).id).not.toBe(lost.id)
+  })
+
+  it('never discards a key made while it runs: issuance waits for it', async () => {
+    const { api, keys } = setup()
+    const release = api.holdLists()
+    const reconciling = keys.reconcile()
+    const asked = keys.keyFor('ada')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(api.creates()).toBe(0)
+    release()
+    await reconciling
+    const key = await asked
+    expect(api.keys().map((one) => one.id)).toContain(key.id)
+    expect(await keys.keyFor('ada')).toEqual(key)
+    expect(api.removed()).toEqual([])
+  })
+
+  it('keeps a stored key the listing missed, when the key API still has it', async () => {
+    const { api, keys } = setup()
+    const key = await keys.keyFor('ada')
+    api.retag(key.id, [])
+    await keys.reconcile()
+    expect(await keys.keyFor('ada')).toEqual(key)
+    expect(api.creates()).toBe(1)
   })
 
   it('keeps the stored key when the upstream holds it and another for the same user', async () => {

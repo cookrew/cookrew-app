@@ -51,6 +51,39 @@ describe('the key ring', () => {
     expect(await ring.current()).toBeNull()
   })
 
+  it('refuses everything once the list could not be refreshed for over ten minutes (fail closed)', async () => {
+    let now = NOW
+    let fail = false
+    const signer = makeSigner()
+    const source = keysFetch(() => (fail ? new Error('down') : { jwk: signer.jwk, revoked: [] }))
+    const ring = createKeyRing({ url: URL, ttlMs: 300_000, maxStaleMs: 600_000, refetchMinMs: 10_000, fetch: source.fetch, now: () => now })
+    expect(await ring.current()).not.toBeNull()
+    fail = true
+    now += 590_000
+    expect(await ring.current()).not.toBeNull()
+    now += 20_000
+    expect(await ring.current()).toBeNull()
+  })
+
+  it('stops reading a keys document past its size limit, without taking it', async () => {
+    let pulled = 0
+    const signer = makeSigner()
+    const huge = (async () => {
+      const head = new TextEncoder().encode(`{"jwk":${JSON.stringify(signer.jwk)},"revoked":[`)
+      const body = new ReadableStream<Uint8Array>({
+        start: (controller) => controller.enqueue(head),
+        pull: (controller) => {
+          pulled += 1
+          controller.enqueue(new TextEncoder().encode('"' + 'x'.repeat(65_000) + '",'))
+        }
+      })
+      return new Response(body, { status: 200 })
+    }) as unknown as typeof fetch
+    const ring = createKeyRing({ url: URL, ttlMs: 300_000, maxStaleMs: 600_000, refetchMinMs: 10_000, fetch: huge, now: () => NOW, maxBytes: 1024 * 1024 })
+    expect(await ring.current()).toBeNull()
+    expect(pulled).toBeLessThan(40)
+  })
+
   it('answers null before any document arrived', async () => {
     const source = keysFetch(() => new Error('down'))
     const ring = createKeyRing({ url: URL, ttlMs: 300_000, maxStaleMs: 3_600_000, refetchMinMs: 10_000, fetch: source.fetch, now: () => NOW })

@@ -2,12 +2,18 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { startGateway, type RunningGateway } from './app'
 import { readConfig, type GatewayConfig } from './config'
 import { makeLog } from './log'
+import { createOpenApi, fileAccessToken } from './openapi'
+import { revokeUpstream } from './sub-keys'
 
 /**
  * THE COMMANDS.
  *
  *   cookrew-gateway [serve]       run (systemd's ExecStart)
  *   cookrew-gateway check-config  the settings, the token file and the state folder, said in lines; 0 or 78
+ *   cookrew-gateway revoke-subkey <username>
+ *                                 a compromised key: delete the user's upstream sub-keys. The running
+ *                                 gateway sees the key gone (the key API says so) and makes a new one;
+ *                                 the user's spend stays in the ledger.
  *   cookrew-gateway --version
  *
  * Settings come from COOKREW_GATEWAY_* only (config.ts). Nothing here prints
@@ -71,18 +77,35 @@ async function serve(io: CliIo, config: GatewayConfig): Promise<number> {
   })
 }
 
+async function revoke(io: CliIo, config: GatewayConfig, user: string | undefined): Promise<number> {
+  if (user === undefined || !/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(user)) {
+    io.err('cookrew-gateway: revoke-subkey <username>')
+    return 64
+  }
+  try {
+    const api = createOpenApi({ base: config.upstream, token: fileAccessToken(config.accessTokenFile) })
+    const count = await revokeUpstream(api, config.keyTag, user)
+    io.out(`cookrew-gateway: deleted ${count} upstream sub-key(s) of ${user}`)
+    return 0
+  } catch (error) {
+    io.err(`cookrew-gateway: could not revoke (${error instanceof Error ? error.message : 'unknown error'})`)
+    return 1
+  }
+}
+
 export async function runCli(args: readonly string[], io: CliIo): Promise<number> {
   const command = args[0] ?? 'serve'
   if (command === '--version' || command === 'version') {
     io.out(`cookrew-gateway ${VERSION}`)
     return 0
   }
-  if (command !== 'serve' && command !== 'check-config') {
-    io.err(`cookrew-gateway: unknown command "${command}" (serve, check-config, --version)`)
+  if (command !== 'serve' && command !== 'check-config' && command !== 'revoke-subkey') {
+    io.err(`cookrew-gateway: unknown command "${command}" (serve, check-config, revoke-subkey, --version)`)
     return 64
   }
   const config = checked(io)
   if (config === null) return EXIT_CONFIG
+  if (command === 'revoke-subkey') return revoke(io, config, args[1])
   if (command === 'check-config') {
     io.out(`cookrew-gateway ${VERSION}: config ok; ${config.host}:${config.port} → ${config.upstream}; models ${config.models.join(', ')}`)
     return 0

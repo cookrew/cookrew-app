@@ -1,5 +1,5 @@
 import { verify, type KeyObject } from 'node:crypto'
-import type { ModelPassClaims } from '../../src/shared/cloud'
+import { MODEL_PASS_TTL_MS, type ModelPassClaims } from '../../src/shared/cloud'
 
 /**
  * A MODEL PASS (src/shared/cloud.ts · ModelPassClaims): the registry's
@@ -9,9 +9,10 @@ import type { ModelPassClaims } from '../../src/shared/cloud'
  * chooses which key checks it. The reason is for the gateway alone: every
  * refusal reads the same to the caller (auth.ts).
  *
- * TIMES. The contract says seconds; every other registry token
- * (registry/src/v2-tokens.ts) is in milliseconds. Both are read: a number
- * below 1e11 is seconds (1e11 ms is 1973, 1e11 s is the year 5138).
+ * TIMES are integer seconds, as the registry mints them (v2-tokens.ts ·
+ * mintModelPass): `iat` and `exp` both, `iat` no later than the clock allows,
+ * and a lifetime no longer than MODEL_PASS_TTL_MS (plus slack). Exactly the
+ * contract's seven claims, and a `kid` if a future registry names its key.
  */
 
 export const MODEL_PASS_MAX_BYTES = 4096
@@ -28,11 +29,14 @@ export interface PassKeys {
   readonly revoked: ReadonlySet<string>
 }
 
-export const timeAsMs = (time: number): number => (time < 1e11 ? time * 1000 : time)
+/** How far the registry's clock may run ahead of ours, and how much longer than the TTL a pass may say it lives. */
+export const PASS_SKEW_S = 60
+export const PASS_LIFETIME_SLACK_S = 300
+const CLAIMS = new Set(['scope', 'aud', 'sub', 'dev', 'jti', 'iat', 'exp', 'kid'])
 
 const refuse = (reason: PassRefusal): PassVerdict => ({ ok: false, reason })
 const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= ID_MAX
-const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+const isSeconds = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 
 function partsOf(token: unknown): { readonly body: string; readonly signature: string; readonly raw: Record<string, unknown> } | null {
   if (typeof token !== 'string' || token.length === 0 || token.length > MODEL_PASS_MAX_BYTES) return null
@@ -62,11 +66,13 @@ const candidatesFor = (raw: Record<string, unknown>, keys: PassKeys): readonly K
   return key === undefined ? null : [key]
 }
 
-function shapeOf(raw: Record<string, unknown>): ModelPassClaims | null {
+function shapeOf(raw: Record<string, unknown>, now: number): ModelPassClaims | null {
+  if (Object.keys(raw).some((name) => !CLAIMS.has(name))) return null
   const { scope, aud, sub, dev, jti, iat, exp } = raw
-  if (typeof sub !== 'string' || !USERNAME.test(sub) || !isId(dev) || !isId(jti) || !isTime(exp)) return null
-  if (iat !== undefined && !isTime(iat)) return null
-  return { scope: scope as 'models', aud: aud as 'cookrew-models', sub, dev, jti, iat: (iat as number | undefined) ?? 0, exp }
+  if (typeof sub !== 'string' || !USERNAME.test(sub) || !isId(dev) || !isId(jti) || !isSeconds(iat) || !isSeconds(exp)) return null
+  if (exp <= iat || exp - iat > MODEL_PASS_TTL_MS / 1000 + PASS_LIFETIME_SLACK_S) return null
+  if (iat > Math.floor(now / 1000) + PASS_SKEW_S) return null
+  return { scope: scope as 'models', aud: aud as 'cookrew-models', sub, dev, jti, iat, exp }
 }
 
 export function verifyModelPass(token: unknown, keys: PassKeys, now: number): PassVerdict {
@@ -75,11 +81,11 @@ export function verifyModelPass(token: unknown, keys: PassKeys, now: number): Pa
   const candidates = candidatesFor(read.raw, keys)
   if (candidates === null) return refuse('unknown_key')
   if (!candidates.some((key) => signedBy(read.body, read.signature, key))) return refuse('bad_signature')
-  const claims = shapeOf(read.raw)
+  const claims = shapeOf(read.raw, now)
   if (claims === null) return refuse('malformed')
   if (claims.scope !== 'models') return refuse('wrong_scope')
   if (claims.aud !== 'cookrew-models') return refuse('wrong_audience')
-  if (timeAsMs(claims.exp) <= now) return refuse('expired')
+  if (claims.exp * 1000 <= now) return refuse('expired')
   if (keys.revoked.has(claims.jti) || keys.revoked.has(claims.dev)) return refuse('revoked')
   return { ok: true, claims }
 }

@@ -25,7 +25,7 @@ describe('the config', () => {
   })
 
   it('takes COOKREW_GATEWAY_* overrides, the model list included', () => {
-    const read = readConfig({ COOKREW_GATEWAY_PORT: '9001', COOKREW_GATEWAY_MODELS: 'A-1, B-2', COOKREW_GATEWAY_RESET_HOUR: '4' })
+    const read = readConfig({ COOKREW_GATEWAY_PORT: '9001', COOKREW_GATEWAY_MODELS: 'A-1, B-2', COOKREW_GATEWAY_PRICES: 'A-1=1:2,B-2=3:4', COOKREW_GATEWAY_RESET_HOUR: '4' })
     expect(read.ok && read.config).toMatchObject({ port: 9001, models: ['A-1', 'B-2'], resetHour: 4 })
   })
 
@@ -42,5 +42,35 @@ describe('the config', () => {
   it('lets http through only to loopback (the tests), never to the world', () => {
     expect(readConfig({ COOKREW_GATEWAY_UPSTREAM: 'http://127.0.0.1:9' }).ok).toBe(true)
     expect(readConfig({ COOKREW_GATEWAY_KEYS_URL: 'http://api.cookrew.dev/v2/keys' }).ok).toBe(false)
+  })
+})
+
+describe('the config’s bounds', () => {
+  it('has the admission bounds, the prices and a never-expiring key by default', () => {
+    const read = readConfig({})
+    expect(read.ok && read.config).toMatchObject({
+      maxConcurrent: 32,
+      maxConcurrentPerUser: 4,
+      bufferedBytesMax: 64 * 1024 * 1024,
+      issuancePerMinute: 20,
+      defaultMaxOutputTokens: 8192,
+      keyExpiration: 'never',
+      keysMaxStaleSeconds: 600,
+      prices: { 'DeepSeek-V4.1-Flash-HS': { input: 1, output: 4 } }
+    })
+  })
+
+  it('reads prices, and refuses an offered model without one', () => {
+    const read = readConfig({ COOKREW_GATEWAY_MODELS: 'A-1', COOKREW_GATEWAY_PRICES: 'A-1=0.56:2.24' })
+    expect(read.ok && read.config.prices).toEqual({ 'A-1': { input: 0.56, output: 2.24 } })
+    const missing = readConfig({ COOKREW_GATEWAY_MODELS: 'A-1,B-2', COOKREW_GATEWAY_PRICES: 'A-1=1:4' })
+    expect(!missing.ok && missing.errors.join('\n')).toMatch(/B-2/)
+    expect(readConfig({ COOKREW_GATEWAY_PRICES: 'DeepSeek-V4.1-Flash-HS=1' }).ok).toBe(false)
+  })
+
+  it('never trusts a revoked list older than ten minutes, and takes a key expiration of never or days', () => {
+    expect(readConfig({ COOKREW_GATEWAY_KEYS_MAX_STALE_SECONDS: '3600' }).ok).toBe(false)
+    expect(readConfig({ COOKREW_GATEWAY_KEY_EXPIRATION: '90d' }).ok).toBe(true)
+    expect(readConfig({ COOKREW_GATEWAY_KEY_EXPIRATION: 'soon' }).ok).toBe(false)
   })
 })

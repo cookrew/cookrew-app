@@ -111,13 +111,14 @@ describe('the bundle', () => {
     expect(await (await fetch(`${origin}/healthz`)).text()).toBe('ok')
     const answer = await fetch(`${origin}/v1/chat/completions`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${signer.mint({ exp: Math.floor(Date.now() / 1000) + 600 })}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'cookrew/DeepSeek-V4.1-Flash-HS', stream: true, messages: [{ role: 'user', content: 'hello there' }] })
+      headers: { authorization: `Bearer ${signer.mint({ iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600 })}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'cookrew/DeepSeek-V4.1-Flash-HS', stream: true, max_tokens: 16, messages: [{ role: 'user', content: 'hello there' }] })
     })
     expect(answer.status).toBe(200)
     expect(await answer.text()).toBe('data: {"key":true}\n\n')
     expect(tokenSeen).toBe(TOKEN)
     expect(statSync(path.join(dir, 'state', 'sub-keys.json')).mode & 0o777).toBe(0o600)
+    expect(statSync(path.join(dir, 'state', 'ledger.json')).mode & 0o777).toBe(0o600)
     expect(statSync(path.join(dir, 'state')).mode & 0o777).toBe(0o700)
     child.kill('SIGTERM')
     expect(await exited).toBe(0)

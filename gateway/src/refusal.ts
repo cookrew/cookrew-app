@@ -2,8 +2,9 @@ import type { GatewayRefusal } from '../../src/shared/cloud'
 
 /**
  * WHAT THE GATEWAY ANSWERS WHEN IT SAYS NO. The contract's codes
- * (GatewayRefusal), plus the four plain HTTP answers any server gives (no such
- * route, a body that is not JSON, a body too large, the wrong method). Shaped
+ * (GatewayRefusal), plus the plain HTTP answers any server gives (no such
+ * route, a body that is not valid here, a body too large, the wrong method,
+ * and busy: too many calls at once, or the ledger cannot be written). Shaped
  * for the client on each surface, so it shows the sentence:
  *
  *   /v1/…         OpenAI: { error: { message, type, code, param } }
@@ -12,7 +13,7 @@ import type { GatewayRefusal } from '../../src/shared/cloud'
  */
 
 export type Surface = 'openai' | 'anthropic' | 'plain'
-export type RefusalCode = GatewayRefusal | 'not_found' | 'invalid_request' | 'request_too_large' | 'method_not_allowed'
+export type RefusalCode = GatewayRefusal | 'not_found' | 'invalid_request' | 'request_too_large' | 'method_not_allowed' | 'busy'
 
 interface Kind {
   readonly status: number
@@ -71,6 +72,12 @@ const KINDS: Readonly<Record<RefusalCode, Kind>> = {
     anthropic: 'request_too_large',
     sentence: 'The request is larger than Cookrew Cloud takes (10 MB).'
   },
+  busy: {
+    status: 503,
+    openai: 'api_error',
+    anthropic: 'overloaded_error',
+    sentence: 'Cookrew Cloud is busy right now. Try again in a moment.'
+  },
   method_not_allowed: {
     status: 405,
     openai: 'invalid_request_error',
@@ -94,6 +101,9 @@ export function refusal(surface: Surface, code: RefusalCode, message?: string): 
   if (surface === 'anthropic') return { status: kind.status, body: { type: 'error', error: { type: kind.anthropic, message: sentence, code } } }
   return { status: kind.status, body: { error: code, message: sentence } }
 }
+
+/** The sentence when the ledger cannot be written, so nothing is admitted. */
+export const LEDGER_SENTENCE = 'Cookrew Cloud cannot record usage right now, so it is not taking calls. Try again in a little while.'
 
 /** The sentence for a user whose own sub-key the provider has switched off. */
 export const PAUSED_SENTENCE = 'Cookrew Cloud has paused model access for your account.'

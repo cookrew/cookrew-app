@@ -80,7 +80,7 @@ describe('the allowlist', () => {
   it('forwards Anthropic messages with x-api-key, the version and beta headers, and the query', async () => {
     const w = await open()
     const answer = await ask(w.origin, '/anthropic/v1/messages?beta=true', {
-      headers: { authorization: `Bearer ${w.signer.mint()}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'b1', cookie: 'c=d' },
+      headers: { authorization: `Bearer ${w.signer.mint()}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'claude-code-20250219', cookie: 'c=d' },
       body: chat('cookrew/deepseek-v4.1-flash-hs')
     })
     expect(answer.status).toBe(200)
@@ -89,7 +89,7 @@ describe('the allowlist', () => {
     expect(sent.headers['x-api-key']).toBe(w.api.keys()[0].apiKey)
     expect(sent.headers.authorization).toBeUndefined()
     expect(sent.headers.cookie).toBeUndefined()
-    expect(sent.headers).toMatchObject({ 'anthropic-version': '2023-06-01', 'anthropic-beta': 'b1' })
+    expect(sent.headers).toMatchObject({ 'anthropic-version': '2023-06-01', 'anthropic-beta': 'claude-code-20250219' })
     expect(JSON.parse(sent.body).model).toBe('DeepSeek-V4.1-Flash-HS')
   })
 
@@ -116,9 +116,10 @@ describe('the body', () => {
 
   it('takes a body up to 10 MB by default', async () => {
     const w = await open()
-    const answer = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat(undefined, { pad: 'x'.repeat(9 * 1024 * 1024) }) })
+    const padded = (bytes: number) => chat(undefined, { messages: [{ role: 'user', content: 'x'.repeat(bytes) }] })
+    const answer = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: padded(9 * 1024 * 1024) })
     expect(answer.status).toBe(200)
-    const tooBig = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat(undefined, { pad: 'x'.repeat(10 * 1024 * 1024) }) })
+    const tooBig = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: padded(10 * 1024 * 1024) })
     expect(tooBig.status).toBe(413)
   })
 })
@@ -132,17 +133,6 @@ describe('the limits', () => {
     expect(limited.json()).toMatchObject({ error: { code: 'rate_limited' } })
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0)
     expect((await ask(w.origin, '/v1/models', { headers: bearer(w.signer.mint({ sub: 'bob' })) })).status).toBe(200)
-  })
-
-  it('refuses everyone past the global daily credit', async () => {
-    const w = await open({ cap: 500 })
-    w.api.seed({ description: 'cookrew:bob', usedCredit: 600 })
-    await w.pollCap()
-    const answer = await ask(w.origin, '/anthropic/v1/messages', { headers: { 'x-api-key': w.signer.mint() }, body: chat() })
-    expect(answer.status).toBe(429)
-    expect(answer.json()).toMatchObject({ type: 'error', error: { code: 'global_daily_limit' } })
-    expect(w.seen()).toHaveLength(0)
-    expect((await ask(w.origin, '/cookrew/usage', { headers: bearer(w.signer.mint()) })).json()).toEqual({ usedCredit: 0, dailyCredit: 14_000_000, paused: true })
   })
 
   it('maps the upstream’s quota refusal on the sub-key to 429 user_daily_limit with a sentence', async () => {
@@ -179,24 +169,6 @@ describe('the upstream', () => {
     expect(answer.json()).toMatchObject({ error: { code: 'upstream_unavailable' } })
   })
 
-  it('refusing the sub-key as unknown has it made again, once, and the request answered', async () => {
-    const w = await open()
-    let first = true
-    w.upstream((req, res) => {
-      if (first) {
-        first = false
-        res.writeHead(401, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ error: { message: 'Incorrect API key provided.', code: 'invalid_api_key' } }))
-        return
-      }
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ ok: req.headers.authorization }))
-    })
-    const answer = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat() })
-    expect(answer.status).toBe(200)
-    expect(w.api.creates()).toBe(2)
-  })
-
   it('passes another error through with its status, the sub-key never echoed', async () => {
     const w = await open()
     w.upstream((req, res) => {
@@ -210,15 +182,6 @@ describe('the upstream', () => {
   })
 })
 
-describe('usage', () => {
-  it('answers ModelUsage from the user’s own sub-key', async () => {
-    const w = await open()
-    await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat() })
-    w.api.setUsed(w.api.keys()[0].id, 4_200)
-    const answer = await ask(w.origin, '/cookrew/usage', { headers: bearer(w.signer.mint()) })
-    expect(answer.json()).toEqual({ usedCredit: 4_200, dailyCredit: 14_000_000, paused: false })
-  })
-})
 
 describe('the log', () => {
   it('holds who, which model, status and time, and never a pass, a key or a word of content', async () => {
