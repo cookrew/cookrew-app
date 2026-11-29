@@ -16,9 +16,12 @@
 //   {t:'permission', id, about, options, at}  the agent asked; {t:'answer', option, at}
 //   {t:'error', message, at}
 //   {t:'end', stop, at}                       the turn's end (ACP stopReason)
+//   {t:'reopen', alma?, at}                   the agent went on with the turn it had ended
 //
 // End of turn is NATIVE: the host writes `end` when the agent's
-// session/prompt answers. A turn waiting for approval has no `end` yet.
+// session/prompt answers. A turn waiting for approval has no `end` yet, and
+// one Alma carries on with after its end (a background task's result) is open
+// again from its `reopen` until the next `end`.
 
 import type { TraceBlock, TraceBlockAccumulator, TraceThought, TraceToolCall } from './trace-blocks'
 import { traceResultHead, turnAccumulatorOver, turnRecordsOf } from './trace-blocks'
@@ -46,6 +49,12 @@ interface HostedRecord {
 const INTERRUPTED = new Set(['cancelled', 'aborted', 'abort', 'stopped'])
 const FAILED = new Set(['max_tokens', 'max_turn_requests', 'refusal', 'error', 'length'])
 const THOUGHT_CHARS = 2000
+/**
+ * What opens an ended turn again: the host's `reopen`, or the agent's own
+ * words or tool calls after the `end` (a host that wrote no `reopen`; the
+ * host's own reader takes them so too, cli/host/alma-sync.mjs transcriptBlocks).
+ */
+const REOPENS: ReadonlySet<string> = new Set(['reopen', 'text', 'thought', 'tool'])
 
 function recordOf(line: string): HostedRecord | null {
   try {
@@ -80,6 +89,10 @@ export function createHostedTraceAccumulator(session?: string): TraceBlockAccumu
     }
     if (!current) return
     current.endedAt = timeOf(record, current.endedAt)
+    if (current.final && typeof record.t === 'string' && REOPENS.has(record.t)) {
+      delete current.final
+      delete current.outcome
+    }
     switch (record.t) {
       case 'text': {
         const text = str(record.text)
@@ -117,6 +130,8 @@ export function createHostedTraceAccumulator(session?: string): TraceBlockAccumu
         else delete current.outcome
         return
       }
+      case 'reopen':
+        return
       default:
         return
     }
