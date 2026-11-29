@@ -1,8 +1,7 @@
-import { useEffect, useRef } from 'react'
 import type { AgentRow } from '../agent-rows'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
-import { inkStatusOfRow, statusWord } from '../zoom/ink-status'
-import type { DeckCard } from './deck'
+import { inkStatusOfRow, statusWord, type InkStatus } from '../zoom/ink-status'
+import { pagerEdge, pagerWindow, type DeckCard } from './deck'
 import { SubagentHead } from './SubagentSheet'
 
 /**
@@ -15,7 +14,7 @@ export function DeckPreview({ card, row, parentName, now }: { card: DeckCard; ro
   if (card.kind === 'sub') {
     return (
       <>
-        <SubagentHead info={card.info} parentName={parentName} nth={card.nth} of={card.of} now={now} />
+        <SubagentHead info={card.info} parentName={parentName} preset={row?.preset} nth={card.nth} of={card.of} now={now} />
         <div className="zv-fv-body cr-deck-preview-body">
           <p className="cr-deck-preview-brief">{card.info.description}</p>
           {card.info.latest && <p className="cr-deck-preview-line">{card.info.latest}</p>}
@@ -52,46 +51,74 @@ function AgentPreview({ row }: { row: AgentRow }): React.JSX.Element {
 }
 
 /**
- * WHERE YOU ARE IN THE DECK: a ring per agent, its subagents as beads hung
- * after it (red running, ink returned, broken failed). A ring or a bead goes
- * straight to its card; the arrows (desktop) turn one.
+ * WHERE YOU ARE IN THE DECK (owner, 2026-11-29: "optimise the dots"). One dot
+ * per agent in its own state (ink-status.ts: red needs you, a turning red arc
+ * working, amber an unread reply, faded offline), the one in front a pill;
+ * its subagents as beads hung after it (red running, ink returned, broken
+ * failed). A long crew shows a window round the front, its cut edges
+ * shrinking, and the count beside it. Each dot is a 24 px target for a thumb,
+ * drawn small; hovering names it. The arrows (desktop) turn one card.
  */
-export function DeckPager({ deck, at, names, onGo, onStep }: { deck: readonly DeckCard[]; at: number; names: ReadonlyMap<string, string>; onGo: (i: number) => void; onStep: (by: -1 | 1) => void }): React.JSX.Element {
-  // A long crew is wider than a phone: the row scrolls to keep the card shown in view.
-  const nav = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const row = nav.current
-    const pip = row?.querySelector<HTMLElement>('[aria-current="true"]')
-    if (!row || !pip || row.scrollWidth <= row.clientWidth) return
-    row.scrollTo({ left: pip.offsetLeft - row.clientWidth / 2, behavior: 'smooth' })
-  }, [at])
+export function DeckPager({
+  deck,
+  at,
+  names,
+  statusOf,
+  onGo,
+  onStep
+}: {
+  deck: readonly DeckCard[]
+  at: number
+  names: ReadonlyMap<string, string>
+  statusOf: (id: string) => InkStatus
+  onGo: (i: number) => void
+  onStep: (by: -1 | 1) => void
+}): React.JSX.Element {
   const label = (c: DeckCard): string => (c.kind === 'agent' ? names.get(c.id) ?? 'Agent' : `${names.get(c.parent) ?? 'Agent'} › ${c.info.type}`)
   const groups: { owner: number; subs: number[] }[] = []
   deck.forEach((c, i) => {
     if (c.kind === 'agent') groups.push({ owner: i, subs: [] })
     else groups[groups.length - 1]?.subs.push(i)
   })
+  const current = Math.max(0, groups.findIndex((g) => g.owner === at || g.subs.includes(at)))
+  const win = pagerWindow(groups.length, current, PHONE ? 7 : 11)
   return (
-    <nav ref={nav} className="cr-deck-pager" aria-label="Agents">
-      <button type="button" className="cr-deck-arrow" onClick={() => onStep(-1)} disabled={at === 0} title="Previous (⌥[)" aria-label="Previous">
+    <nav className="cr-deck-pager" aria-label="Agents">
+      <button type="button" className="cr-deck-arrow" onClick={() => onStep(-1)} disabled={at === 0} title="Previous (⌥[ or swipe)" aria-label="Previous">
         ‹
       </button>
-      {groups.map((g) => (
-        <span key={deck[g.owner].key} className={`cr-deck-group${g.subs.length > 0 ? ' has-subs' : ''}`}>
-          <button type="button" className={`cr-deck-pip agent${at === g.owner ? ' on' : ''}`} onClick={() => onGo(g.owner)} title={label(deck[g.owner])} aria-label={label(deck[g.owner])} aria-current={at === g.owner} />
-          {g.subs.map((i) => {
-            const c = deck[i]
-            const state = c.kind === 'sub' ? c.info.state : 'running'
-            return <button type="button" key={c.key} className={`cr-deck-pip sub ${state}${at === i ? ' on' : ''}`} onClick={() => onGo(i)} title={label(c)} aria-label={label(c)} aria-current={at === i} />
-          })}
-        </span>
-      ))}
-      <button type="button" className="cr-deck-arrow" onClick={() => onStep(1)} disabled={at === deck.length - 1} title="Next (⌥])" aria-label="Next">
+      <span className="cr-deck-dots">
+        {groups.slice(win.from, win.to).map((g, k) => {
+          const owner = deck[g.owner]
+          const id = owner.kind === 'agent' ? owner.id : ''
+          const edge = pagerEdge(win.from + k, win, groups.length)
+          return (
+            <span key={owner.key} className={`cr-deck-group edge-${edge}${g.subs.length > 0 ? ' has-subs' : ''}`}>
+              <button type="button" className={`cr-deck-pip agent ${statusOf(id)}${at === g.owner ? ' on' : ''}`} onClick={() => onGo(g.owner)} data-name={label(owner)} aria-label={label(owner)} aria-current={at === g.owner} />
+              {edge === 0 &&
+                g.subs.map((i) => {
+                  const c = deck[i]
+                  const state = c.kind === 'sub' ? c.info.state : 'running'
+                  return <button type="button" key={c.key} className={`cr-deck-pip sub ${state}${at === i ? ' on' : ''}`} onClick={() => onGo(i)} data-name={label(c)} aria-label={label(c)} aria-current={at === i} />
+                })}
+            </span>
+          )
+        })}
+      </span>
+      <button type="button" className="cr-deck-arrow" onClick={() => onStep(1)} disabled={at === deck.length - 1} title="Next (⌥] or swipe)" aria-label="Next">
         ›
       </button>
+      {groups.length > win.to - win.from && (
+        <span className="cr-deck-count" aria-hidden="true">
+          {current + 1}/{groups.length}
+        </span>
+      )}
     </nav>
   )
 }
+
+/** A phone shows fewer dots; read once, as the deck's other touch rules are. */
+const PHONE = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 700px)').matches
 
 /** The bar's slot in an agent's full view: where you are, now that the agent stands on its own card. */
 export function WorkspaceRoute({ name, agents }: { name: string; agents: number }): React.JSX.Element {

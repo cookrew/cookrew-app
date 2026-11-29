@@ -32,8 +32,12 @@
 import { addressSpaceInitFor, type AddressSpace, type AddressSpaceHint } from './local-network'
 import { registerScopeState } from './machine-scope'
 
-/** relay = same origin under the page's base; the others are absolute origins. */
-export type DataPlaneKind = 'relay' | 'lan' | 'tailnet'
+/**
+ * relay = same origin under the page's base; lan and tailnet were absolute
+ * origins once and are the direct link's networks now; turn is the direct
+ * link through the Mac's relay node's TURN server (always `transport: 'rtc'`).
+ */
+export type DataPlaneKind = 'relay' | 'lan' | 'tailnet' | 'turn'
 
 export interface DataPlane {
   /** '' for the relay — same origin, under the base. Otherwise `https://host:port`. */

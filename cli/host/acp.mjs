@@ -6,6 +6,7 @@
 // 2026-11-28.
 
 import { spawn } from 'node:child_process'
+import { agentCommand } from './agent-command.mjs'
 
 const mcpServers = (urls) => urls.map((url, i) => ({ type: 'http', name: i === 0 ? 'magpie' : `mcp${i + 1}`, url, headers: [] }))
 
@@ -39,7 +40,15 @@ export class AcpBackend {
   }
 
   start() {
-    this.child = spawn(this.bin, this.args, { cwd: this.cwd, env: this.env, stdio: ['pipe', 'pipe', 'pipe'] })
+    // On Windows an npm-installed agent is a .cmd that only cmd.exe runs (agent-command.mjs).
+    let command
+    try {
+      command = agentCommand(this.bin, this.args, { env: this.env })
+    } catch (error) {
+      this.events.exit?.({ error })
+      return
+    }
+    this.child = spawn(command.file, command.args, { cwd: this.cwd, env: this.env, stdio: ['pipe', 'pipe', 'pipe'], ...command.options })
     this.child.stderr.on('data', (chunk) => this.onChildStderr?.(chunk))
     this.child.on('error', (error) => this.events.exit?.({ error }))
     this.child.on('exit', (code, signal) => {

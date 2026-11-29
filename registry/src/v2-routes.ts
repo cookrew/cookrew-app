@@ -867,7 +867,11 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
         return
       }
     }
-    const nodes = readReachNodes(body.value.nodes, v2.relayPasses?.origins)
+    // A card filed without node lines comes from a build that holds none (an
+    // older one, 2026-11-29: Solis back on 0.6.72 still showed hkg-1): that
+    // clears them. A PUT with no card (a workspace list, a door claim) says
+    // nothing of them, and what is filed stays.
+    const nodes = readReachNodes(body.value.nodes, v2.relayPasses?.origins) ?? (reach === undefined ? undefined : [])
     const out = v2.accounts.putDesktop(account.username, deviceId, {
       name: body.value.name,
       workspaces: body.value.workspaces,

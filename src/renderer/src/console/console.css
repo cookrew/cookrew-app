@@ -116,7 +116,8 @@
 }
 
 .cd-path[data-path='LAN'],
-.cd-path[data-path='TAILNET'] {
+.cd-path[data-path='TAILNET'],
+.cd-path[data-path='TURN'] {
   border-color: var(--sumi-seal);
   color: var(--sumi-seal-text);
 }

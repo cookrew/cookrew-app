@@ -100,7 +100,7 @@ export const PATH_REPORT_MAX_PROBES = 6
 
 export interface PathReport {
   readonly at: number
-  readonly plane: 'LAN' | 'TAILNET' | 'RELAY'
+  readonly plane: 'LAN' | 'TAILNET' | 'TURN' | 'RELAY'
   /** A LocalNetworkState: 'granted' | 'denied' | 'prompt' | 'unsupported'. */
   readonly permission: string
   /** `Chrome 142`, `Safari 17`, `other`. */

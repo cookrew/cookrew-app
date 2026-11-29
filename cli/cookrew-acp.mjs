@@ -18,11 +18,12 @@
 // Usage: cookrew-acp <agent> [--model M] [--effort E] [--resume ID] [--mcp URL]…
 //                    [--base-url URL] [--key-command CMD] [--permission MODE]
 //                    [--effort-option ID] [--command '["bin","arg"]']
+//                    [--gateway V1]   (alma: --model is the gateway's; see host/alma.mjs)
 //
 // Runs on the app's own Node (Electron as node, the `cookrew` shim's way), so
 // it uses nothing but Node's own modules.
 
-import { execFileSync, spawn } from 'node:child_process'
+import { execSync, spawn } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -82,6 +83,7 @@ function parseArgs(argv) {
     else if (arg === '--key-command') opts.keyCommand = value()
     else if (arg === '--permission') opts.permission = value()
     else if (arg === '--effort-option') opts.effortOption = value()
+    else if (arg === '--gateway') opts.gateway = value()
     else if (arg === '--command') opts.command = JSON.parse(value())
     else rest.push(arg)
   }
@@ -341,6 +343,8 @@ const events = {
     state = 'working'
     report('working')
   },
+  // The thread's model switch the host made for a route (host/alma.mjs settleModel): the next spawn reads it back.
+  route: ({ from, to }) => record({ t: 'route', from: from ?? null, to: to ?? null }),
   model: ({ model, effort }) => {
     screen.model = model ?? ''
     screen.effort = effort ?? ''
@@ -372,7 +376,7 @@ let childErr = ''
 function makeBackend() {
   if (spec.kind === 'alma') {
     const baseUrl = opts.baseUrl ?? process.env.ALMA_API_URL ?? spec.baseUrl
-    return new AlmaBackend({ baseUrl, model: opts.model, effort: opts.effort, cwd, events })
+    return new AlmaBackend({ baseUrl, model: opts.model, effort: opts.effort, gateway: opts.gateway, cwd, events })
   }
   const env = { ...process.env, ...spec.env }
   delete env.ELECTRON_RUN_AS_NODE
@@ -380,7 +384,8 @@ function makeBackend() {
   if (opts.permission && spec.permissionEnv) env[spec.permissionEnv] = opts.permission
   if (opts.keyCommand && spec.keyEnv) {
     try {
-      env[spec.keyEnv] = execFileSync('/bin/sh', ['-c', opts.keyCommand], { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      // This OS's own shell: /bin/sh, or cmd.exe on Windows, which has no /bin/sh.
+      env[spec.keyEnv] = execSync(opts.keyCommand, { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
     } catch {
       fail('the key command did not answer', 1)
     }

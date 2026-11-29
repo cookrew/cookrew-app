@@ -57,6 +57,8 @@ final class WatchApp {
   private(set) var store: WatchStore?
   /** The relay road's sealed session for the store in use: closed when the store goes, never left polling. */
   private var liveSealer: WatchSealer?
+  /** The relay nodes the account's Macs hold lines at, and their caller passes: forgotten with the sealer. */
+  private var liveNodes: RelayNodeBook?
   /** A pairing whose words are on screen, waiting for the owner's Match on the watch. */
   private var awaitingWords: WatchSession?
   private var keeper: AccountKeeper?
@@ -108,11 +110,16 @@ final class WatchApp {
     let roams = session.bases.contains { $0.kind == "relay" }
     // The relay road, sealed once the owner confirmed this watch's words on the Mac (WatchSeal.swift).
     let key = sessionKey(session)
+    // Sealed traffic rides the relay node the Mac holds a line at, when it holds one (RelayNodeBook.swift).
+    let nodes = pass.map { relayNodeBook(registry: registry, keeper: $0) }
     let sealer = pass.flatMap { relay in
-      session.seal.map { peer in WatchSealer(peer: peer, device: vault.device(), relay: relay, pinned: session.sealPinned, onPinned: { vault.markSealed(key) }) }
+      session.seal.map { peer in
+        WatchSealer(peer: peer, device: vault.device(), relay: relay, pinned: session.sealPinned, nodes: nodes, onPinned: { vault.markSealed(key) })
+      }
     }
     retireSealer()
     liveSealer = sealer
+    liveNodes = nodes
     let api = HTTPWatchAPI(
       bases: urls, token: session.token, relay: pass, guarded: roams, sealer: sealer,
       rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0) },
@@ -123,8 +130,11 @@ final class WatchApp {
 
   private func retireSealer() {
     let old = liveSealer
+    let oldNodes = liveNodes
     liveSealer = nil
+    liveNodes = nil
     if let old { Task { await old.close() } }
+    if let oldNodes { Task { await oldNodes.forget() } }
   }
 
   /** The paired Mac as the account lists it: by its id, or by its name. */
@@ -137,7 +147,10 @@ final class WatchApp {
   func readMachines() async {
     guard let keeper else { return }
     let token = await keeper.token()
-    if let found = try? await registry.machines(token: token) { machines = found }
+    if let found = try? await registry.machines(token: token) {
+      machines = found
+      await liveNodes?.note(found)
+    }
     await enterTheRest()
   }
 

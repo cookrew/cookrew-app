@@ -8,6 +8,7 @@
 
 import type { HarnessId } from '../shared/harness-catalog'
 import { isUnsupported, supportedIds, unsupported, unsupportedReason, type PerHarness } from '../shared/harness-support'
+import { ROUTE_SUPPORT } from '../shared/harness-route'
 import { harnessFor } from './harness'
 
 export type OptionalFeature =
@@ -61,18 +62,9 @@ export const OPTIONAL_FEATURES: Readonly<Record<OptionalFeature, PerHarness<true
   // The sentence restore-plan.ts says on the card.
   restore: ONLY_CLAUDE('its rollout format has no truncation path'),
   sessionLineage: ONLY_CLAUDE('one session file per pane: nothing to chain'),
-  routeDial: {
-    claude: true,
-    codex: true,
-    opencode: true,
-    // NOT_ROUTABLE_REASON (shared/route-view.ts) says the same on R1's tick.
-    pi: unsupported('pi takes a provider only from its global models.json'),
-    agy: unsupported('agy takes its model only from its Google sign-in or the Gemini API; a route through Magpie is not proven yet'),
-    devin: unsupported('Devin runs on its own Cognition account: no gateway or own key reaches it'),
-    dsh: true,
-    // Alma's providers live in its own settings; a card runs one of them.
-    alma: unsupported('Alma serves its own providers\u2019 models; a card picks one of them')
-  },
+  // The dial is offered exactly where the spawn can route (shared/harness-route.ts,
+  // the one table R1’s tick and route-env.ts read too).
+  routeDial: ROUTE_SUPPORT,
   routeEffortChoices: ONLY_CLAUDE('its effort dial reads only the harness’s own levels')
 }
 

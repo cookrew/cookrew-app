@@ -23,10 +23,12 @@ export const LINE_REBUILT_ON_SEND: Readonly<Record<HarnessId, boolean>> = {
 }
 
 /**
- * Whether the model dial merges the gateway's catalog into the harness's own
- * models (owner 2026-11-04: one MDL dial for model and route alike). Only a
- * harness whose model pick main can turn into a route pick (claude-model-route.ts)
- * may merge; the others keep the route on its own RTE dial.
+ * Whether a LIVE card's model dial merges the gateway's catalog into the
+ * harness's own models (owner 2026-11-04: one MDL dial for model and route
+ * alike). Only a harness whose live model pick main can turn into a route pick
+ * (claude-model-route.ts launchPick) may merge; the others keep the route on
+ * its own RTE dial. A NEW agent's chip merges for every routable harness
+ * (shared/new-agent-pick.ts mergesGateway).
  */
 export const GATEWAY_MODELS_IN_TUNE: Readonly<Record<HarnessId, boolean>> = {
   claude: true,

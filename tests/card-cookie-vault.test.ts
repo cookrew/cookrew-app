@@ -128,7 +128,8 @@ describe('saving a card', () => {
     const bytes = readFileSync(fileOf('card-a'))
     expect(bytes.toString('latin1')).not.toContain('T-0123456789')
     expect(bytes.toString('latin1')).not.toContain('aliyun')
-    expect(statSync(fileOf('card-a')).mode & 0o777).toBe(0o600)
+    // POSIX modes: Windows has none to read (its files say 0o666); there the vault is ciphertext in the user's own profile.
+    if (process.platform !== 'win32') expect(statSync(fileOf('card-a')).mode & 0o777).toBe(0o600)
     expect(readdirSync(path.join(root, 'card-a'))).toEqual([VAULT_FILE])
   })
 

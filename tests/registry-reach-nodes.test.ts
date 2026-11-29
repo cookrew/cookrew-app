@@ -203,14 +203,16 @@ describe('a desktop files the node lines it holds, beside its card', () => {
     expect(me.desktops[0].nodes).toEqual([{ id: 'tyo-1', origin: TYO }])
   })
 
-  // Every desktop that holds a node line (0.6.73 on) files `nodes` on every PUT.
-  // One that says nothing of them is an older build, which holds no node line:
-  // keeping what an earlier build filed would send callers to a node with no
-  // line for this Mac (2026-11-29: Solis went back to 0.6.72 and still showed hkg-1).
-  it('clears what was filed when a PUT says nothing of nodes, as on an empty list', async () => {
+  // A card filed without node lines comes from a build that holds none (an older
+  // one; 2026-11-29 Solis went back to 0.6.72 and still showed hkg-1): it clears
+  // them. A PUT with no card at all (a workspace list, a door claim) says nothing
+  // of them and must keep them: clearing there wiped a held line within seconds.
+  it('a card without node lines clears them; a PUT with no card keeps them; an empty list clears', async () => {
     const who = await claim('nodesthree')
     await put(who, { nodes: [{ id: 'hkg-1', origin: HKG }] })
     expect((await put(who, {}, false)).status).toBe(204)
+    expect((await desktops(who))[0].nodes).toEqual([{ id: 'hkg-1', origin: HKG }])
+    expect((await put(who, {})).status).toBe(204)
     expect((await desktops(who))[0].nodes).toEqual([])
     await put(who, { nodes: [{ id: 'hkg-1', origin: HKG }] })
     expect((await put(who, { nodes: [] })).status).toBe(204)

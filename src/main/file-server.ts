@@ -88,7 +88,7 @@ export function resolveShared(
   deps: FileDeps = {}
 ): { ok: true; root: string; file: string } | { ok: false; refusal: FilesRefusal } {
   const d = depsOf(deps)
-  const safe = safeRelative(rel)
+  const safe = safeRelative(rel, process.platform === 'win32')
   if (safe === null) return { ok: false, refusal: refusal('outside') }
   let realRoot: string
   let matched = false
@@ -109,7 +109,7 @@ export function resolveShared(
   } catch {
     return { ok: false, refusal: refusal('missing') }
   }
-  if (!inside(realRoot!, real)) return { ok: false, refusal: refusal('outside') }
+  if (!inside(realRoot!, real, path.sep)) return { ok: false, refusal: refusal('outside') }
   return { ok: true, root: realRoot!, file: real }
 }
 

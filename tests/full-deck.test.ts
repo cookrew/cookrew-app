@@ -64,3 +64,67 @@ describe('the words on a subagent card', () => {
     expect(tokenWords(1_250_000)).toBe('1.25M')
   })
 })
+
+describe('the pager window (2026-11-29)', () => {
+  it('shows every agent when they fit, else a window that keeps the front near its middle', async () => {
+    const { pagerWindow } = await import('../src/renderer/src/stage/deck')
+    expect(pagerWindow(5, 2, 9)).toEqual({ from: 0, to: 5 })
+    expect(pagerWindow(20, 0, 9)).toEqual({ from: 0, to: 9 })
+    expect(pagerWindow(20, 10, 9)).toEqual({ from: 6, to: 15 })
+    expect(pagerWindow(20, 19, 9)).toEqual({ from: 11, to: 20 })
+  })
+  it('shrinks the two agents at a cut edge, and never at the true ends', async () => {
+    const { pagerEdge } = await import('../src/renderer/src/stage/deck')
+    const win = { from: 6, to: 15 }
+    expect([6, 7, 8, 12, 13, 14].map((i) => pagerEdge(i, win, 20))).toEqual([2, 1, 0, 0, 1, 2])
+    expect(pagerEdge(0, { from: 0, to: 9 }, 20)).toBe(0)
+    expect(pagerEdge(8, { from: 0, to: 9 }, 20)).toBe(2)
+  })
+})
+
+describe('after the agent in front is deleted', () => {
+  it('brings the next one forward, or the one before at the end', async () => {
+    const { neighbourAfterRemoval } = await import('../src/renderer/src/stage/deck')
+    expect(neighbourAfterRemoval(['a', 'b', 'c'], ['a', 'c'], 'b')).toBe('c')
+    expect(neighbourAfterRemoval(['a', 'b', 'c'], ['a', 'b'], 'c')).toBe('b')
+  })
+  it('does nothing when it is still there, the crew is empty, or another crew replaced it', async () => {
+    const { neighbourAfterRemoval } = await import('../src/renderer/src/stage/deck')
+    expect(neighbourAfterRemoval(['a', 'b'], ['a', 'b'], 'b')).toBeNull()
+    expect(neighbourAfterRemoval(['a', 'b'], [], 'b')).toBeNull()
+    expect(neighbourAfterRemoval(['a', 'b'], ['x', 'y'], 'b')).toBeNull()
+  })
+})
+
+describe('a two-finger swipe on a trackpad', () => {
+  const run = async (deltas: number[], at = 1, count = 5) => {
+    const { WheelSwipe } = await import('../src/renderer/src/stage/deck-wheel')
+    const s = new WheelSwipe(1000, at, count)
+    let step: number | null = null
+    let drag = 0
+    for (const d of deltas) {
+      const r = s.feed(d)
+      drag = r.drag
+      if (r.step !== null && step === null) step = r.step
+    }
+    return { step: step ?? s.end(), drag, done: s.done }
+  }
+  it('follows the fingers, then turns a page past half a card when it goes quiet', async () => {
+    expect((await run([100, 100, 100, 100, 100, 100])).step).toBe(1)
+    expect((await run([-100, -100, -100, -100, -100, -100])).step).toBe(-1)
+  })
+  it('stays put on a slow short slide', async () => {
+    expect((await run([10, 10, 10, 10, 10])).step).toBe(0)
+  })
+  it('a fast swipe turns a page as its momentum dies, and turns only one', async () => {
+    const r = await run([30, 60, 90, 80, 50, 30, 20, 15, 10, 8, 6, 4, 3, 2, 1, 1])
+    expect(r.step).toBe(1)
+    expect(r.done).toBe(true)
+    expect(r.drag).toBeGreaterThanOrEqual(-1)
+  })
+  it('rubber-bands past either end and turns nothing there', async () => {
+    const first = await run([-100, -100, -100, -100, -100, -100], 0)
+    expect(first.step).toBe(0)
+    expect(first.drag).toBeCloseTo(0.21, 2)
+  })
+})

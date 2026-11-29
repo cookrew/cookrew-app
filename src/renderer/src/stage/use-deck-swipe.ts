@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DECK_GAP, DECK_SETTLE_MS, FLICK_PX_MS, settleStep } from './deck'
+import { WHEEL_QUIET_MS, WheelSwipe } from './deck-wheel'
 
 /**
  * THE DECK'S GESTURE (stage/deck.ts), the workspace tile's own rules
@@ -11,7 +12,12 @@ import { DECK_GAP, DECK_SETTLE_MS, FLICK_PX_MS, settleStep } from './deck'
  * Where it may start: a finger anywhere on the card but a field, a button, a
  * row that scrolls sideways or a page that takes its own touches; a mouse only
  * on the card's head, since a drag in a transcript is a text selection.
+ *
+ * A trackpad's two-finger swipe pages it too (deck-wheel.ts), from anywhere
+ * on the card, unless what is under the fingers can still scroll that way
+ * itself (a wide code block, the browsers-and-notes row): that scrolls first.
  */
+const NEVER_WHEEL = 'input, textarea, select, [contenteditable="true"], .browser-frame, .cr-browser-stream'
 const MOUSE_FROM = '.zv-fv-head, .cr-deck-preview'
 const NEVER_FROM = 'input, textarea, select, button, a, [contenteditable="true"], .zv-fv-arts-list, .browser-frame, .cr-browser-stream, .xterm-screen'
 
@@ -37,6 +43,7 @@ export interface DeckSwipe {
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => void
     onPointerCancel: () => void
     onClickCapture: (e: React.MouseEvent) => void
+    onWheel: (e: React.WheelEvent<HTMLElement>) => void
   }
   /** Slide one card on (+1) or back (-1), as a settled drag would: the pager's arrows and keys. */
   readonly step: (by: -1 | 1) => void
@@ -57,7 +64,14 @@ export function useDeckSwipe(frontKey: string, at: number, count: number, onSett
   const pending = useRef<{ fromKey: string; step: -1 | 1 } | null>(null)
   const settled = useRef(onSettle)
   settled.current = onSettle
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const wheel = useRef<{ swipe: WheelSwipe; quiet: number } | null>(null)
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current)
+      if (wheel.current) window.clearTimeout(wheel.current.quiet)
+    },
+    []
+  )
 
   // A slide still under way hands its card over now: a new drag starts from it.
   const flush = useCallback(() => {
@@ -132,6 +146,37 @@ export function useDeckSwipe(frontKey: string, at: number, count: number, onSett
       setDragging(false)
       setDrag(0)
     },
+    onWheel: (e) => {
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? e.currentTarget.clientWidth : 1
+      const dx = e.deltaX * unit
+      const dy = e.deltaY * unit
+      let w = wheel.current
+      if (!w) {
+        if (count < 2 || Math.abs(dx) < 2 || Math.abs(dx) <= Math.abs(dy)) return
+        if (scrollsItself(e.target as Element, e.currentTarget, dx)) return
+        flush()
+        w = { swipe: new WheelSwipe(e.currentTarget.clientWidth + DECK_GAP, at, count), quiet: 0 }
+        wheel.current = w
+        setDragging(true)
+      }
+      const live = w
+      window.clearTimeout(live.quiet)
+      // The swipe ends when its events stop: momentum included, so it is swallowed whole.
+      live.quiet = window.setTimeout(() => {
+        wheel.current = null
+        if (live.swipe.done) return
+        setDragging(false)
+        settle(live.swipe.end())
+      }, WHEEL_QUIET_MS)
+      if (live.swipe.done) return
+      const { drag: moved, step } = live.swipe.feed(dx)
+      if (step === null) {
+        setDrag(moved)
+        return
+      }
+      setDragging(false)
+      settle(step)
+    },
     onClickCapture: (e) => {
       if (!moved.current) return
       moved.current = false
@@ -140,4 +185,19 @@ export function useDeckSwipe(frontKey: string, at: number, count: number, onSett
     }
   }
   return { drag, dragging, handlers, step }
+}
+
+/**
+ * Whether something between the fingers and the deck can still scroll that
+ * way on its own (a wide code block, a row of thumbnails): it keeps the swipe.
+ */
+function scrollsItself(from: Element, deck: Element, dx: number): boolean {
+  if (from.closest(NEVER_WHEEL)) return true
+  for (let el: Element | null = from; el && el !== deck; el = el.parentElement) {
+    if (el.scrollWidth <= el.clientWidth + 1) continue
+    const overflow = getComputedStyle(el).overflowX
+    if (overflow !== 'auto' && overflow !== 'scroll') continue
+    if (dx > 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0) return true
+  }
+  return false
 }

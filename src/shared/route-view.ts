@@ -1,4 +1,5 @@
 import { TOOL_NOTES } from './first-run-copy'
+import { NOT_ROUTABLE_REASON } from './harness-route'
 import { ROUTE_HIDDEN, type CardRouteState, type HarnessRow, type RouteDecision, type RouteModel, type RouteQuota, type RouteState } from './route'
 
 /**
@@ -93,21 +94,12 @@ export interface Tick {
 }
 
 /**
- * WHY A HARNESS CANNOT BE ROUTED — one sentence per harness, said the same
- * on R1's "routes" tick (as the ✗'s title) and on the card's RTE dial
- * ("direct · <reason>"). Main's CardRouteState.note should carry
- * notRoutableNote(id) so the two surfaces never drift. Null = routable.
+ * WHY A HARNESS CANNOT BE ROUTED — one sentence per harness (harness-route.ts,
+ * the one table), said the same on R1's "routes" tick (as the ✗'s title) and
+ * on the card's RTE dial ("direct · <reason>"). Main's CardRouteState.note
+ * carries notRoutableNote(id). Null = routable.
  */
-export const NOT_ROUTABLE_REASON: Record<HarnessRow['id'], string | null> = {
-  claude: null,
-  codex: null,
-  opencode: null,
-  pi: 'pi takes a provider only from its global models.json',
-  agy: 'agy takes its model only from its Google sign-in or the Gemini API; a route through Magpie is not proven yet',
-  devin: 'Devin runs on its own Cognition account: no gateway or own key reaches it',
-  dsh: null,
-  alma: 'Alma serves its own providers\u2019 models; a card picks one of them'
-}
+export { NOT_ROUTABLE_REASON }
 
 /** Forge's word when it sent one; the table above until then. */
 export function harnessRoutable(row: Pick<HarnessRow, 'id' | 'routable'>): boolean {

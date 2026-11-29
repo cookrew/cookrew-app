@@ -4,6 +4,8 @@ import { dataPlane } from './data-plane'
 import {
   classifyOrigin,
   pathBadgeView,
+  planeWordOf,
+  type PlaneWord,
   type DirectHeld,
   type PathLink,
   type PathBadgeView,
@@ -188,10 +190,7 @@ const relayed = (): boolean => clientBase() !== ''
  * request URLs (data-plane.ts), because a second answer derived from anything
  * else would eventually disagree with where the requests are actually going.
  */
-const planeState = (): 'LAN' | 'TAILNET' | 'RELAY' => {
-  const kind = dataPlane().kind
-  return kind === 'lan' ? 'LAN' : kind === 'tailnet' ? 'TAILNET' : 'RELAY'
-}
+const planeState = (): PlaneWord => planeWordOf(dataPlane().kind)
 
 /** The badge's whole view, from this page's own origin and link state. */
 export const currentPathBadge = (): PathBadgeView =>

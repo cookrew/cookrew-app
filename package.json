@@ -1,6 +1,6 @@
 {
   "name": "cookrew",
-  "version": "0.6.75",
+  "version": "0.6.79",
   "description": "Cookrew — a desktop app for running a crew of AI coding agents. One zoom from your devices down to a single agent, with artifacts, a phone companion and a CLI agents use to reach each other.",
   "main": "out/main/index.js",
   "type": "module",
@@ -23,7 +23,6 @@
     "daemon:smoke": "node scripts/daemon-build.mjs && node scripts/daemon-smoke.mjs",
     "shell:build": "node scripts/shell-build.mjs",
     "shell:smoke": "node scripts/shell-build.mjs && node scripts/shell-smoke.mjs",
-    "phone:probe:e2e": "cd phone && go build -o .build/probe ./cmd/probe && cd .. && PHONE_PROBE_E2E=1 vitest run tests/phone-probe.integration.test.ts",
     "postinstall": "install-electron && electron-rebuild -f -w node-pty; node scripts/ensure-node-pty.mjs; node scripts/build-cr-listen.mjs; node scripts/build-cr-disclaim.mjs",
     "test": "vitest run",
     "test:perf": "vitest run -c vitest.perf.config.ts",

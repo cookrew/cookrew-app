@@ -94,15 +94,17 @@ export function agyResumeCommand(command: string, id: string): string {
  * The card's own session settings, added at every spawn: its folder trusted
  * (agy otherwise stops on "Do you trust this folder?" with nobody to answer)
  * and inline rendering, which the LIVE view scrolls (the codex-inline rule).
+ * `extra` is the route's part (route-env.ts: the gateway as a custom model):
+ * agy reads ONE --settings, so both travel in it, and the card's own keys win.
  * A line that already names --settings keeps its own.
  */
-export function agySessionLine(command: string, cwd: string): string {
+export function agySessionLine(command: string, cwd: string, extra: Readonly<Record<string, unknown>> = {}): string {
   if (/\s--settings(?:[=\s]|$)/.test(command)) return command
   // agy checks the folder as the pane was given it, not resolved (measured: a
   // card in /tmp was asked to trust /tmp/… with /private/tmp/… trusted), so
   // both spellings are trusted.
   const folders = [...new Set([cwd, realCwd(cwd)])]
-  const settings = JSON.stringify({ trustedWorkspaces: folders, altScreenMode: 'never' })
+  const settings = JSON.stringify({ ...extra, trustedWorkspaces: folders, altScreenMode: 'never' })
   return `${command} --settings ${shellQuote(settings)}`
 }
 

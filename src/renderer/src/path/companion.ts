@@ -6,11 +6,15 @@ import { authHeaders } from '../auth-gate'
 import { PATH_REPORT_ROUTE } from '../../../shared/path-report'
 import { currentBrowser } from '../browser-family'
 import { createPathReporter, postPathReport } from './report'
-import { adoptRtcLink, type RtcRow } from './rtc-adopt'
+import { adoptRtcLink, classifyLinkVia, type RtcRow } from './rtc-adopt'
+import { createConsoleTurn } from './rtc-turn'
+import { checkTurnLink, TURN_SLOW_COOLDOWN_MS, TURN_SLOWER, watchTurnLink, type TurnVerdict } from './turn-gate'
+import type { RtcLink } from './rtc-link'
+import { relayNodeFor } from './relay-node-book'
 import { RTC_EVERY_MS, RTC_QUICK_MS, RTC_REFUSED_EVERY_MS, boundKnock, heldAfter, knockGapAfter } from './rtc-trust'
 import { lastOfferSealOutcome, postRtcOffer } from './rtc-offer'
 import { heldRtcLink, rtcLink, setRtcLink } from '../rtc-plane'
-import { isLanHostname, isTailnetHostname } from '../../../shared/path-badge'
+import { planeWordOf, type PlaneWord } from '../../../shared/path-badge'
 import { pageContext } from './page-context'
 import type { PathReport } from '../../../shared/path-report'
 import { dataPlane, fallBackToRelay, setDataPlane, subscribeDataPlane } from '../data-plane'
@@ -19,7 +23,7 @@ import { localNetworkGate, setLocalNetwork } from '../local-network-gate'
 import { HOLD_REPEAT_WINDOW_MS, KEEPS_PER_WINDOW, planeHealth, setPlaneLiveProbe, type LinkHealth } from '../plane-health'
 import { followDataPlane } from '../plane-streams'
 import { onStreamDeath } from '../stream-watch'
-import { forgetLatency, setDirectHeld, subscribePathLink } from '../path-link'
+import { forgetLatency, pathLinkState, setDirectHeld, subscribePathLink } from '../path-link'
 import { startRaceLoop } from './race-loop'
 import { browserConnection, leaveDirectPlane, onCellular, watchNetworkMoves } from './radio'
 
@@ -43,10 +47,7 @@ import { browserConnection, leaveDirectPlane, onCellular, watchNetworkMoves } fr
  */
 
 /** The word the badge, the store and the report all use for where this ended up. */
-const settledPlane = (): 'LAN' | 'TAILNET' | 'RELAY' => {
-  const kind = dataPlane().kind
-  return kind === 'lan' ? 'LAN' : kind === 'tailnet' ? 'TAILNET' : 'RELAY'
-}
+const settledPlane = (): PlaneWord => planeWordOf(dataPlane().kind)
 
 /**
  * READ THE LOCAL-NETWORK PERMISSION, AND TELL THE REST OF THE APP.
@@ -78,6 +79,50 @@ const pathReporter = (): ReturnType<typeof createPathReporter> =>
       })
   })
 let tellTheDesktop = pathReporter()
+
+/**
+ * THE MACHINE'S RELAY NODE, FOR THE KNOCK (path/rtc-turn.ts): a Mac with a
+ * node line answers with a relay candidate at its TURN server, and this phone
+ * reaches it with the node's STUN. Nothing on a page that knows no node.
+ */
+const consoleTurn = createConsoleTurn({ nodeFor: relayNodeFor })
+/**
+ * OFF THE LAN, BY EVIDENCE: a knock without TURN that the Mac answered and
+ * proved, and whose link still never opened. The next knock then asks for
+ * TURN (shared/rtc-offer-body.ts), and at once. A phone on a radio is off the
+ * LAN without asking. A LAN knock never makes the Mac allocate.
+ */
+let turnOwed = false
+/** A TURN link lost to the relay (path/turn-gate.ts): no TURN is asked for until then. */
+let turnSlowUntil = 0
+/** May a knock on this machine ask for TURN at all: turned on, its node known, and not lately slower. */
+const turnUsable = (machineId: string | null): boolean => consoleTurn.known(machineId) && Date.now() >= turnSlowUntil
+const slowTurn = (why: string): void => {
+  if (why.startsWith(TURN_SLOWER)) turnSlowUntil = Date.now() + TURN_SLOW_COOLDOWN_MS
+}
+
+/**
+ * THE GATE ON A TURN LINK (path/turn-gate.ts): adopted only while its own
+ * p50 is at least 20% under the relay's latency for this machine, measured
+ * now while the plane is still the relay, and re-checked on a clock after.
+ */
+const turnGate = async (link: RtcLink): Promise<TurnVerdict> => {
+  const verdict = await checkTurnLink(link, () => pathLinkState().latencyMs)
+  if (!verdict.ok) {
+    slowTurn(verdict.why)
+    return verdict
+  }
+  const stop = watchTurnLink({
+    link,
+    baselineMs: verdict.relayMs,
+    onSlow: (why) => {
+      slowTurn(why)
+      link.close(why)
+    }
+  })
+  link.onClose(stop)
+  return verdict
+}
 
 /** After a link ends, the race that knocks it open again waits this long (the plane moves first). */
 const RACE_AFTER_END_MS = 300
@@ -115,6 +160,8 @@ registerScopeState('path switch memory', () => {
   quietKnocks = 0
   lastEnd = null
   quickKnocks = []
+  turnOwed = false
+  turnSlowUntil = 0
 })
 
 /**
@@ -133,7 +180,14 @@ const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: n
   // machine in scope AS THIS KNOCK STARTS. One that does not is no link, and a row.
   // The offer and answer carry both sides' addresses: inside the sealed
   // session whenever this page has one (path/rtc-offer.ts, lane LAN step 2).
-  const knock = boundKnock({ machineId: machineScope().machineId, post: (sdp) => postRtcOffer(sdp) })
+  const machineId = machineScope().machineId
+  // OFF THE LAN ONLY: on a radio, or after a LAN knock that never opened.
+  const offLan = turnUsable(machineId) && (onCellular() || turnOwed)
+  const knock = boundKnock({
+    machineId,
+    post: (sdp) => postRtcOffer(sdp, { turn: offLan }),
+    ...(offLan ? { ice: () => consoleTurn.iceServers(machineId) } : {})
+  })
   const probe = await adoptRtcLink({
     connect: knock.connect,
     live,
@@ -158,7 +212,8 @@ const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: n
       }
       onEnd()
     },
-    classify: (address) => (isTailnetHostname(address) ? 'tailnet' : isLanHostname(address) ? 'lan' : 'other')
+    classify: classifyLinkVia,
+    turnGate
   }).catch(() => null)
   // Only for the machine this knock was for: the badge's reason for the relay
   // (path-link.ts), and how long until the next knock.
@@ -183,6 +238,14 @@ const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: n
     if (knock.verdict().refused !== null) lastRtcAt = Date.now()
     const quick = !verdict.verified && verdict.refused === null && rtcGapMs === RTC_QUICK_MS
     retry(quick ? Math.max(0, lastRtcAt + rtcGapMs - Date.now()) : null)
+    // The Mac proved itself and its LAN link never opened: this phone is off
+    // the LAN, and the knock that asks for TURN is owed now, not in two minutes.
+    const neverOpened = probe !== null && probe.outcome === 'timeout' && /never opened/.test(probe.name)
+    if (!offLan && verdict.verified && neverOpened && turnUsable(machineId)) {
+      turnOwed = true
+      lastRtcAt = 0
+      retry(RACE_AFTER_END_MS)
+    }
   }
   return probe ? [probe] : []
 }
@@ -274,11 +337,14 @@ const startPlaneSwitch = (): (() => void) => {
     if (!live()) return
     // THE LINK FIRST: it opens in about a second where it opens at all.
     // A hold means the plane just failed; the race after the hold knocks.
-    // ON A RADIO THERE IS NO LAN TO KNOCK ON (path/radio.ts): the Mac's
+    // ON A RADIO THERE IS NO LAN TO KNOCK ON (path/radio.ts): a Mac's own
     // candidates are its LAN addresses, and a knock from 5G spent ~10 s of
     // gathering and waiting to learn it. WebRTC over the tailnet never opened
-    // from a phone (cookrew-webrtc-lan).
-    const knocked = health.held() || onCellular() ? [] : await rtcKnock(raceSoon, live, retry)
+    // from a phone (cookrew-webrtc-lan). A MAC AT A RELAY NODE is the
+    // exception: it answers with a relay candidate at the node's TURN server
+    // (path/rtc-turn.ts), which a phone on a radio reaches like any other.
+    const radioOnly = onCellular() && !turnUsable(machineScope().machineId)
+    const knocked = health.held() || radioOnly ? [] : await rtcKnock(raceSoon, live, retry)
     if (!live()) return
     // A local read and no request; the report below carries it to the Mac.
     await readLocalNetwork()
@@ -355,8 +421,11 @@ const startPlaneSwitch = (): (() => void) => {
     watchNetworkMoves(
       () => {
         if (!live()) return
-        // A new network is owed a knock now, not two minutes after the last one.
+        // A new network is owed a knock now, not two minutes after the last one,
+        // and is on the LAN until a knock says otherwise; TURN may be faster there.
         owedAKnock()
+        turnOwed = false
+        turnSlowUntil = 0
         leaveDirectPlane({ plane: dataPlane, link: heldRtcLink, fallBack: fallBackToRelay }, 'the network changed')
         raceSoon()
       },

@@ -38,10 +38,11 @@ describe('hosted session ids', () => {
 describe('binding by the transcript the host holds open', () => {
   it('reads it among open files; refuses one outside the folder', () => {
     const dir = path.join(home(), '.cookrew', 'hosted', 'dsh')
-    expect(hostedSessionFromOpenFiles([`${dir}/${ID}.jsonl`, '/x/y'], dir)).toBe(ID)
-    expect(hostedSessionFromOpenFiles([`${dir}/nested/${ID}.jsonl`], dir)).toBeNull()
-    expect(hostedSessionFromOpenFiles([`/tmp/hosted/dsh/${ID}.jsonl`], dir)).toBeNull()
-    expect(hostedSessionFromOpenFiles([`${dir}/patches/card-1.yml`], dir)).toBeNull()
+    // Open files are named the way this OS names them (path.join), as the host's own readers report them.
+    expect(hostedSessionFromOpenFiles([path.join(dir, `${ID}.jsonl`), '/x/y'], dir)).toBe(ID)
+    expect(hostedSessionFromOpenFiles([path.join(dir, 'nested', `${ID}.jsonl`)], dir)).toBeNull()
+    expect(hostedSessionFromOpenFiles([path.join('/tmp', 'hosted', 'dsh', `${ID}.jsonl`)], dir)).toBeNull()
+    expect(hostedSessionFromOpenFiles([path.join(dir, 'patches', 'card-1.yml')], dir)).toBeNull()
   })
 
   it("walks the pane's process tree; a dir reached through a symlink still matches", () => {

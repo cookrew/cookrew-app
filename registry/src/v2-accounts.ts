@@ -1458,7 +1458,7 @@ export class V2Accounts {
       workspaces: unknown
       doors?: unknown
       reach?: V2Reach | null
-      /** Already read by v2-reach-nodes.ts · readReachNodes; absent clears what was filed. */
+      /** Already read by v2-reach-nodes.ts · readReachNodes; absent keeps what is filed. */
       nodes?: readonly V2ReachNode[]
       profile?: unknown
       appVersion?: unknown
@@ -1518,18 +1518,16 @@ export class V2Accounts {
     if (profile === BAD || appVersion === BAD) return { ok: false, reason: 'bad_desktop' }
     const keptProfile = profile === undefined ? held?.profile : profile
     const keptVersion = appVersion === undefined ? held?.appVersion : appVersion
-    // Absent clears, unlike the profile and version: every build that holds a
-    // node line files `nodes` on every PUT, so one that does not holds none
-    // (an older build). Keeping an earlier filing would send callers to a node
-    // with no line for this Mac.
-    const keptNodes = (input.nodes ?? []).map((node) => ({ id: node.id, origin: node.origin }))
+    // Absent keeps what is filed: the route turns a card with no node lines
+    // into [] itself (v2-routes.ts), and a PUT with no card says nothing of them.
+    const keptNodes = input.nodes === undefined ? held?.nodes : input.nodes.map((node) => ({ id: node.id, origin: node.origin }))
     const desktop: V2Desktop = {
       deviceId,
       name,
       workspaces,
       ...(held?.doors === undefined ? {} : { doors: held.doors }),
       reach,
-      nodes: keptNodes,
+      ...(keptNodes === undefined ? {} : { nodes: keptNodes }),
       ...(keptProfile === undefined ? {} : { profile: keptProfile }),
       ...(keptVersion === undefined ? {} : { appVersion: keptVersion }),
       updatedAt: this.now()

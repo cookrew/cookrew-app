@@ -62,11 +62,14 @@ public protocol RegistryAPI: Sendable {
   func machines(token: String) async throws -> [WatchMachine]
   /** The watch's pass into every machine of the account (POST /v2/me/device-grant/watch). */
   func watchGrant(token: String) async throws -> String
+  /** A caller pass to one standalone relay node, the answer as it came (POST /v2/me/relay-pass · CallerPasses.swift). */
+  func relayPass(token: String, node: String) async throws -> CallerPassAnswer
 }
 
 public extension RegistryAPI {
   func machines(token: String) async throws -> [WatchMachine] { [] }
   func watchGrant(token: String) async throws -> String { throw RegistryError.unreachable }
+  func relayPass(token: String, node: String) async throws -> CallerPassAnswer { throw RegistryError.unreachable }
 }
 
 /** A list where a row that cannot be read is left out, not the whole answer. */
@@ -174,6 +177,22 @@ public final class HTTPRegistryAPI: RegistryAPI, @unchecked Sendable {
     case 403 where (try? JSONDecoder().decode(Reason.self, from: data))?.error == "not_watch": throw RegistryError.notWatch
     case 403: throw RegistryError.locked
     default: throw RegistryError.unreachable
+    }
+  }
+
+  public func relayPass(token: String, node: String) async throws -> CallerPassAnswer {
+    var request = try post(origin.appending(path: "v2/me/relay-pass"), ["node": node, "role": "caller"])
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    do {
+      let (data, response) = try await session.data(for: request, delegate: noRedirects)
+      guard let http = response as? HTTPURLResponse else { throw RegistryError.unreachable }
+      // Only a pass is read, and a pass is small: anything larger is no pass.
+      let body = data.count <= CallerPassTiming.bodyMax ? data : Data()
+      return CallerPassAnswer(status: http.statusCode, body: body, retryAfter: http.value(forHTTPHeaderField: "retry-after"))
+    } catch let error as RegistryError {
+      throw error
+    } catch {
+      throw RegistryError.unreachable
     }
   }
 

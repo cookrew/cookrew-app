@@ -721,6 +721,8 @@ export interface CookrewApi {
    * the cards named "Magpie"; main reuses one it signed before (`fresh: false`) or names a new one.
    */
   magpieWebOpen?: (offered: string[]) => Promise<{ ok: true; url: string; port: number; cardId: string; fresh: boolean } | { ok: false; why: string }>;
+  /** Magpie's page for the app's own Magpie sheet (routing/MagpieSheet.tsx): main signs the sheet's session in. Desktop only. */
+  magpieSheetOpen?: () => Promise<{ ok: true; url: string } | { ok: false; why: string }>;
   updateStatus?: () => Promise<unknown>;
   setUpdateCheck?: (on: boolean) => Promise<unknown>;
   restartToUpdate?: () => Promise<unknown>;
