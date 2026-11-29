@@ -279,7 +279,12 @@ export function StageView({
             {/* The bar says where you are; who it is stands on the card (owner, 2026-11-29). */}
             {routeSlot && createPortal(<WorkspaceRoute name={shown?.workspaceName ?? ''} agents={crew.crew.length} />, routeSlot)}
             <div className={`cr-deck${swipe.dragging ? ' dragging' : ''}`} {...(paged ? swipe.handlers : {})}>
-            <section className="cr-deck-sheet zv-fv-card" style={sheetPose(paged ? parentAt - at + swipe.drag : 0)} aria-hidden={subAt >= 0 || undefined}>
+            {/* One element per agent (keyed): when a page turn hands the front to the next
+                agent, its real card mounts where the slide left it, in the middle. A single
+                element reused for every agent stood one card to the left (the old agent,
+                slid out) and its transition carried it back in: the bounce from the left
+                after the card had already arrived (owner, 2026-11-29 recording). */}
+            <section key={target.terminalId} className="cr-deck-sheet zv-fv-card" style={sheetPose(paged ? parentAt - at + swipe.drag : 0)} aria-hidden={subAt >= 0 || undefined}>
             <header className="zv-fv-head">
               {shown && (
                 <>

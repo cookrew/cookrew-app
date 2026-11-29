@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DECK_GAP, DECK_SETTLE_MS, FLICK_PX_MS, settleStep } from './deck'
+import { DECK_GAP, DECK_SETTLE_MS, FLICK_PX_MS, dragFrom, settleStep } from './deck'
 import { WHEEL_QUIET_MS, WheelSwipe } from './deck-wheel'
 
 /**
@@ -56,7 +56,17 @@ export interface DeckSwipe {
  * taken at the start would land on another card.
  */
 export function useDeckSwipe(frontKey: string, at: number, count: number, onSettle: (fromKey: string, step: -1 | 1) => void): DeckSwipe {
-  const [drag, setDrag] = useState(0)
+  // HOW FAR, AND FROM WHICH CARD (2026-11-29 recording: a bounce from the left
+  // after the page had turned). The hand-over moves the front (a store) and
+  // resets the drag (this state) in two renders; for one frame the new card
+  // stood where the old one had slid to, then animated back to the middle. A
+  // drag measured from one card means nothing once another is in front, so it
+  // reads as zero from that very render.
+  const [offset, setOffset] = useState({ key: frontKey, value: 0 })
+  const front = useRef(frontKey)
+  front.current = frontKey
+  const setDrag = useCallback((value: number) => setOffset({ key: front.current, value }), [])
+  const drag = dragFrom(offset, frontKey)
   const [dragging, setDragging] = useState(false)
   const gesture = useRef<Gesture | null>(null)
   const moved = useRef(false)
