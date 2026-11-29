@@ -81,7 +81,10 @@ describe('input freshness on the H.264 sender', () => {
     s.video.close()
   })
 
-  it('discards an encoded picture held behind backpressure and waits for key spacing', async () => {
+  // CMHK, 2026-11-30: a key frame on every input cost more than the deltas it
+  // replaced (~250 ms to set a phone decoder up again, seconds on a 60 KB/s
+  // line). An encoded delta is a few KB; it is sent, and the chain holds.
+  it('keeps an encoded delta held behind backpressure: input costs no key frame', async () => {
     const s = sender()
     s.offer(1)
     await s.answer()
@@ -93,16 +96,15 @@ describe('input freshness on the H.264 sender', () => {
     s.video.input()
     s.offer(3)
     s.drain()
-    vi.advanceTimersByTime(VIDEO_KEY_MIN_MS - 1)
-    expect(s.calls).toHaveLength(2)
-    vi.advanceTimersByTime(1)
-    expect(s.calls.at(-1)).toMatchObject({ picture: 'picture-3', key: true })
-    await s.answer()
-    expect(s.sent.map((frame) => [frame.seq, frame.key])).toEqual([[1, true], [3, true]])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.sent.map((frame) => [frame.seq, frame.key])).toEqual([[1, true], [2, false]])
+    s.video.ack(2)
+    expect(s.calls.at(-1)).toMatchObject({ picture: 'picture-3', key: false })
+    expect(s.video.takeMeasured()).toMatchObject({ inputResyncs: 0 })
     s.video.close()
   })
 
-  it('drops an in-progress sharpening refresh and keeps sending motion during continuous input', async () => {
+  it('sends a sharpening refresh already encoding, and no key frame, during continuous input', async () => {
     const s = sender()
     s.offer(1)
     await s.answer()
@@ -112,18 +114,16 @@ describe('input freshness on the H.264 sender', () => {
     s.video.input()
     s.offer(2)
     await s.answer()
-    expect(s.sent).toHaveLength(1)
-    vi.advanceTimersByTime(VIDEO_KEY_MIN_MS - VIDEO_REFRESH_MS)
-    await s.answer()
     s.video.ack(2)
     for (let seq = 3; seq <= 22; seq++) {
       vi.advanceTimersByTime(50)
       s.video.input()
       s.offer(seq)
       await s.answer()
-      s.video.ack(seq)
+      s.video.ack(s.sent.length)
     }
-    expect(s.sent.filter((frame) => frame.key).map((frame) => frame.seq)).toEqual([1, 2])
+    if (s.sent.at(-1)?.seq !== 22) await s.answer()
+    expect(s.sent.filter((frame) => frame.key).map((frame) => frame.seq)).toEqual([1])
     expect(s.sent.at(-1)?.seq).toBe(22)
     s.video.close()
   })
@@ -162,7 +162,11 @@ describe('input freshness on the H.264 sender', () => {
 })
 
 describe('decoder backlog feedback', () => {
-  it('acknowledges on receipt, stops stale outputs, and resumes at the next key frame', () => {
+  // CMHK, 2026-11-30: a decoder dropped for being behind set itself up again on
+  // the next key (~250 ms on the phone), fell behind on that, and was dropped
+  // again: frames arrived and none were painted ('LIVE BROWSER VIEW STALLED').
+  // Behind is reported, never acted on; only a gap in the chain asks for a key.
+  it('acknowledges on receipt, reports a backlog, and paints every picture it decodes, late or not', () => {
     const inits: VideoDecoderInit[] = []
     const submitted: number[] = []
     const acks: number[] = []
@@ -187,30 +191,49 @@ describe('decoder backlog feedback', () => {
       meter.frame(n, 3, Date.now())
       decoder.push({ n, seq: n, key, codec: CAST_CODEC, w: 390, h: 700, data: 'AAAA' }, null)
     }
-    const output = (index: number, timestamp: number): ReturnType<typeof vi.fn> => {
-      const close = vi.fn()
-      inits[index].output({ timestamp, close } as unknown as VideoFrame)
-      return close
+    const output = (timestamp: number): ReturnType<typeof vi.fn> => {
+      const closed = vi.fn()
+      inits[0].output({ timestamp, close: closed } as unknown as VideoFrame)
+      return closed
     }
     push(1, true)
     push(2)
-    expect(acks).toEqual([1, 2])
     vi.advanceTimersByTime(500)
     push(3)
     push(4)
-    expect(askKey).toHaveBeenCalledTimes(1)
-    expect(close).toHaveBeenCalledTimes(1)
-    expect(submitted).toEqual([1, 2])
-    push(5, true)
-    expect(output(0, 1)).toHaveBeenCalledTimes(1)
-    output(1, 5)
-    expect(painted).toEqual([5])
-    expect(acks).toEqual([1, 2, 3, 4, 5])
-    const report = meter.report(Date.now(), 'stun', 2, 1, 'h264')
-    expect(report).toMatchObject({ decodeBacklogMs: 500, decodeBacklogFrames: 3 })
-    expect(sanitizeCastStats(report)).toMatchObject({ decodeBacklogMs: 500, decodeBacklogFrames: 3 })
+    expect(acks).toEqual([1, 2, 3, 4])
+    expect(submitted).toEqual([1, 2, 3, 4])
+    expect(askKey).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+    for (const n of [1, 2, 3, 4]) expect(output(n)).not.toHaveBeenCalled()
+    expect(painted).toEqual([1, 2, 3, 4])
+    expect(inits).toHaveLength(1)
+    const report = meter.report(Date.now(), 'stun', 2, 1, 'h264')!
+    expect(report.decodeBacklogMs).toBeGreaterThanOrEqual(500)
+    expect(sanitizeCastStats(report)).toMatchObject({ decodeBacklogFrames: report.decodeBacklogFrames })
     expect(sanitizeCastStats({ ...report, decodeBacklogMs: 1e10, decodeBacklogFrames: 1e10 })).toMatchObject({ decodeBacklogMs: 120_000, decodeBacklogFrames: 100_000 })
     expect(sanitizeCastStats({ ...report, decodeBacklogMs: -1, decodeBacklogFrames: '8' })).toMatchObject({ decodeBacklogMs: 0, decodeBacklogFrames: 0 })
+    decoder.close()
+  })
+
+  it('a key frame of the same size keeps the decoder it has', () => {
+    const inits: VideoDecoderInit[] = []
+    const decoder = new CastVideoDecoder({
+      createDecoder: (init) => {
+        inits.push(init)
+        return { state: 'configured', configure: () => undefined, decode: () => undefined, close: vi.fn() }
+      },
+      createChunk: (init) => init as unknown as EncodedVideoChunk,
+      onPicture: vi.fn(),
+      ack: vi.fn(),
+      askKey: vi.fn(),
+      giveUp: vi.fn(),
+      now: Date.now
+    })
+    for (const [n, key] of [[1, true], [2, false], [3, true], [4, false]] as const) {
+      decoder.push({ n, seq: n, key, codec: CAST_CODEC, w: 390, h: 700, data: 'AAAA' }, null)
+    }
+    expect(inits).toHaveLength(1)
     decoder.close()
   })
 })
