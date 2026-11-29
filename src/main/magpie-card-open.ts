@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic-file'
 import type { MagpieWebOpen } from './route/magpie-web'
+import { SETTINGS_SHEET_PARTITION, magpiePagePort } from '../shared/magpie-sheet'
 
 /**
  * MAGPIE'S PAGE IN A CARD, ITS KEY NEVER IN THE CARD (lane Magpie, scope 3).
@@ -104,6 +105,39 @@ export async function openMagpieCardSession(offered: unknown, deps: MagpieCardDe
     return { ok: false, why: 'Could not sign the card in to Magpie’s page.' }
   }
   return { ok: true, url: page.url, port: page.port, cardId: browserId, fresh: known === undefined }
+}
+
+export type MagpieSheetAnswer = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly why: string }
+
+/** What signing the built-in sheet in needs: a card's deps, without the card. */
+export type MagpieSheetDeps = Pick<MagpieCardDeps, 'switchedOn' | 'open' | 'setPartitionCookie' | 'guardPartition'>
+
+/**
+ * Sign the app's own Magpie sheet in (shared/magpie-sheet.ts): its one session
+ * gets the page's cookie, held back from every other loopback port, and the
+ * renderer gets the bare address. No card id, nothing kept on disk: the sheet
+ * is signed in again each time it opens.
+ */
+export async function openMagpieSheetSession(deps: MagpieSheetDeps): Promise<MagpieSheetAnswer> {
+  let on = false
+  try {
+    on = deps.switchedOn()
+  } catch {
+    on = false
+  }
+  if (!on) return { ok: false, why: 'Magpie is switched off in Launch settings.' }
+  const page = await deps.open()
+  if (!page.ok) return { ok: false, why: page.why }
+  if (magpiePagePort(page.url) !== page.port) return { ok: false, why: 'Could not open Magpie’s settings.' }
+  const { name, value } = page.cookie
+  try {
+    deps.guardPartition(SETTINGS_SHEET_PARTITION, page.port)
+    await deps.setPartitionCookie(SETTINGS_SHEET_PARTITION, { url: page.url, name, value, httpOnly: true, sameSite: 'lax' })
+  } catch {
+    // The error could quote the cookie; say only what failed.
+    return { ok: false, why: 'Could not sign Cookrew in to Magpie’s page.' }
+  }
+  return { ok: true, url: page.url }
 }
 
 /**

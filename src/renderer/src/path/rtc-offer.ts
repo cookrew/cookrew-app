@@ -28,12 +28,15 @@ import { heldScope } from '../machine-scope'
 import { probeSettled, sealOutcome, sealedFetchFor } from './seal-plane'
 import { readRtcAnswer } from './rtc-trust'
 import type { RtcAnswer } from './rtc-link'
+import { rtcOfferBody } from '../../../shared/rtc-offer-body'
 
 /** How long a knock waits for the Mac to say whether it speaks sealed before it skips this round. */
 export const SEAL_DECIDE_MS = 4_000
 
 export interface RtcOfferOptions {
   readonly decideMs?: number
+  /** This knock is off the LAN: the Mac may answer with a TURN relay candidate (shared/rtc-offer-body.ts). */
+  readonly turn?: boolean
 }
 
 /** The outcome of the last offer's seal check, for the badge's reason (path/companion.ts). */
@@ -76,7 +79,7 @@ export const postRtcOffer = async (sdp: string, options: RtcOfferOptions = {}): 
   const pending = sealedFetchFor(url, {
     method: 'POST',
     headers: { ...authHeaders(), 'content-type': 'application/json' },
-    body: JSON.stringify({ sdp })
+    body: JSON.stringify(rtcOfferBody(sdp, options.turn === true))
   })
   if (pending === null) return null
   const response = await pending

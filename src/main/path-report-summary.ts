@@ -1,6 +1,6 @@
 import type { StoredPathReport } from '../shared/path-report'
 
-const PLANES = new Set(['LAN', 'TAILNET', 'RELAY'])
+const PLANES = new Set(['LAN', 'TAILNET', 'TURN', 'RELAY'])
 const KINDS = new Set(['socket', 'image', 'opaque', 'rtc'])
 const OUTCOMES = new Set(['answered', 'timeout', 'closed', 'unbound'])
 const PERMISSIONS = new Set(['granted', 'denied', 'prompt', 'unsupported'])

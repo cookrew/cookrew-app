@@ -71,3 +71,38 @@ export function sheetPose(offset: number): React.CSSProperties {
     ...(far ? { visibility: 'hidden' as const } : {})
   }
 }
+
+/**
+ * WHICH AGENTS THE PAGER SHOWS (owner, 2026-11-29: "optimise the dots"). A
+ * crew of twenty was twenty rings in a row that ran off a phone. The pager
+ * shows `max` agents at most, the one in front kept near the middle, and the
+ * two at each cut edge shrink, so the row says "there are more this way"
+ * without counting them out. [from, to) over the agents, not the cards.
+ */
+export function pagerWindow(count: number, current: number, max: number): { from: number; to: number } {
+  if (count <= max) return { from: 0, to: count }
+  const from = Math.max(0, Math.min(count - max, current - Math.floor(max / 2)))
+  return { from, to: from + max }
+}
+
+/** How far a shown agent is from a cut edge of the window: 2 at the edge, 1 next to it, 0 elsewhere. */
+export function pagerEdge(i: number, win: { from: number; to: number }, count: number): 0 | 1 | 2 {
+  const left = win.from > 0 ? i - win.from : Infinity
+  const right = win.to < count ? win.to - 1 - i : Infinity
+  const d = Math.min(left, right)
+  return d === 0 ? 2 : d === 1 ? 1 : 0
+}
+
+/**
+ * The agent that comes forward when the one in front leaves the crew (it was
+ * deleted from its own card): the next one in the order it stood, else the
+ * one before it. Null when it did not leave, or the crew changed wholesale
+ * (another workspace), where following what needs you is the right answer.
+ */
+export function neighbourAfterRemoval(before: readonly string[], after: readonly string[], gone: string): string | null {
+  if (after.includes(gone) || after.length === 0 || after.length >= before.length) return null
+  const at = before.indexOf(gone)
+  if (at < 0) return null
+  const still = new Set(after)
+  return before.slice(at + 1).find((id) => still.has(id)) ?? [...before.slice(0, at)].reverse().find((id) => still.has(id)) ?? null
+}

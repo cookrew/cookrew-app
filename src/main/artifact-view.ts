@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { BrowserNodeData, CanvasNode, NoteNodeData, WorkspaceState } from '../shared/model'
 import { activeBrowserTab } from '../shared/model'
 
@@ -74,7 +75,11 @@ function localFileOf(node: BrowserNodeData): string | null {
   const url = activeBrowserTab(node)?.url ?? node.url
   if (typeof url !== 'string' || !url.startsWith('file://')) return null
   try {
-    return decodeURIComponent(new URL(url).pathname)
+    // A file on another computer is not on this disk; on Windows reading it would reach out to that share.
+    const host = new URL(url).hostname
+    if (host !== '' && host !== 'localhost') return null
+    // Not the URL's pathname: on Windows that is `/C:/Users/…`, which names no file.
+    return fileURLToPath(url)
   } catch {
     return null
   }

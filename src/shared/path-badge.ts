@@ -25,7 +25,14 @@ import { addressFromTrustedName } from './reach-names'
  */
 export type LocalNetworkPermission = 'unsupported' | 'granted' | 'denied' | 'prompt'
 
-export type PathState = 'LAN' | 'TAILNET' | 'RELAY' | 'OFFLINE' | 'PROBING'
+export type PathState = 'LAN' | 'TAILNET' | 'TURN' | 'RELAY' | 'OFFLINE' | 'PROBING'
+
+/** Where the data plane runs, as a word: TURN is the direct link through the Mac's relay node (path/rtc-adopt.ts). */
+export type PlaneWord = 'LAN' | 'TAILNET' | 'TURN' | 'RELAY'
+
+/** The one mapping from a data plane's kind (renderer/data-plane.ts) to its word. */
+export const planeWordOf = (kind: string): PlaneWord =>
+  kind === 'lan' ? 'LAN' : kind === 'tailnet' ? 'TAILNET' : kind === 'turn' ? 'TURN' : 'RELAY'
 
 /** What the companion's transport knows about itself. */
 export type PathLink = 'live' | 'reconnecting' | 'failed'
@@ -74,7 +81,7 @@ export type PathBadgeInput = {
    * Absent means the relay, because the shell arrived over the relay and a
    * plane that has not moved has not moved.
    */
-  readonly plane?: 'LAN' | 'TAILNET' | 'RELAY'
+  readonly plane?: PlaneWord
   /**
    * WHY THE PLANE STAYS ON THE RELAY although the Mac answered a direct link
    * (path/companion.ts): its answer did not prove itself (shared/rtc-bind.ts).
@@ -116,6 +123,8 @@ export const DEFAULT_REGISTRY_ORIGIN = 'https://api.cookrew.dev'
 const PATH_SENTENCES: Record<PathState, string> = {
   LAN: 'Direct over this Wi-Fi.',
   TAILNET: 'Via your tailnet.',
+  // The relay node forwards the link's packets and cannot read them: DTLS ends at the Mac.
+  TURN: 'Direct to your Mac through its relay node, encrypted end to end.',
   // One sentence, and no reasons: the phone tries the direct link by itself
   // (WebRTC, path/rtc-adopt.ts), so on the relay there is nothing for the
   // reader to fix and no cause worth guessing at. The Mac reads the evidence.

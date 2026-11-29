@@ -117,6 +117,8 @@ import { createSecretsStore } from './secrets-store'
 import { electronSealer, excludeFromBackup } from './secrets-seal'
 import { noticeGate, secretNotice, withSecretActivity, type SecretActivityType, type SecretChange } from './secret-activity'
 import { createRtcHost } from './rtc-peer'
+import { createRtcTurn } from './rtc-turn'
+import { readRtcTurnSetting } from './rtc-turn-setting'
 import { createSocketBridge } from './socket-bridge'
 import { BUILD_CHECK_MS, readBuildId } from './build-id'
 import { secretAuditDetails, type SecretAudit } from './secret-cli'
@@ -303,7 +305,8 @@ import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recov
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
 import { SubagentReader, subagentFileOf } from './subagents'
 import { parseSubagentStreamId } from '../shared/subagents'
-import { SubagentSweep } from './subagent-sweep'
+import { SubagentSweep, type SweepCard } from './subagent-sweep'
+import { HarnessSubagents, type ChildHarness, type ChildStream } from './harness-subagents'
 import {
   liveSessionOfPane,
   oracleVerdict,
@@ -343,7 +346,8 @@ import { bootStep, paintFailure } from './boot-failure'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
-import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, stripMagpieCookies } from './magpie-card-open'
+import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, openMagpieSheetSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
+import { guardMagpieSheetWebviews } from './magpie-sheet-install'
 import { configuredEndpointInventory, plainRemoteProviders, remoteLoopbackPorts, remoteLoopbackProviders } from './route/remote-ports'
 import type { LiveValues } from '../shared/launch-settings'
 import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
@@ -801,6 +805,12 @@ const secrets = createSecretsStore({
  * Mac answers on exactly the addresses it publishes — the LAN first, then
  * the tailnet — and the link needs no name and no certificate authority.
  */
+/** The relay node's TURN credentials for the direct link; read at answer time, after boot set up the line. */
+const rtcTurn = createRtcTurn({
+  node: () => passLine?.nodes()[0] ?? null,
+  pass: (node) => accounts.relayCallerPass(node),
+  drop: (node, jti) => accounts.dropRelayCallerPass(node, jti)
+})
 const rtcHost = createRtcHost({
   hosts: () => {
     const endpoints = mobileEndpointList()
@@ -816,6 +826,11 @@ const rtcHost = createRtcHost({
     const account = accounts.account()
     return account ? { jwk: account.publicKeyJwk, sign: (message: string) => signWithDevice(account, message) } : null
   },
+  // OFF THE LAN, when the console says so and only while ~/.cookrew/rtc-turn.json
+  // turns it on (rtc-turn-setting.ts, off by default): the TURN server of the
+  // relay node this Mac holds its line at (rtc-turn.ts), asked on a caller
+  // pass. Off, no line, no pass: no TURN, the answer as before.
+  turn: () => (readRtcTurnSetting() ? rtcTurn.servers() : Promise.resolve(null)),
   log: (message) => console.error(`[cookrew] ${message}`)
 })
 /**
@@ -3030,18 +3045,37 @@ const streamService = createStreamService({
     const hit = store.nodeAcrossWorkspaces(terminalId)
     return hit && hit.node.kind === 'terminal' ? hit.node : null
   },
-  documentOf: (file, kind) => traces.documentOf(file, kind),
+  // A built transcript (an Alma task, an OpenCode child) first; every real file through its parser.
+  documentOf: async (file, kind) => (await harnessSubagents.documentOf(file)) ?? traces.documentOf(file, kind),
   fileOf: (node) => traces.watchSpec(node.id)?.file ?? null,
   subagentFile: (streamId) => subagentFileFor(streamId)
 })
 
+/** Codex's, Alma's and OpenCode's subagents (harness-subagents.ts). */
+const harnessSubagents = new HarnessSubagents()
+
+/** Which harness's reader a card's children come from, and what it reads them by. */
+function subagentCardOf(id: string, node: TerminalNodeData): SweepCard | null {
+  const harness = harnessFor(node.command)?.id
+  if (harness === 'codex') {
+    const rollout = validCodexSessionRef(node.codexSessionRef)
+    return rollout ? { id, cwd: node.cwd, sessionId: rollout, harness: 'codex' } : null
+  }
+  if (harness === 'alma') return node.almaThreadId ? { id, cwd: node.cwd, sessionId: node.almaThreadId, harness: 'alma' } : null
+  if (harness === 'opencode') return node.opencodeSessionId ? { id, cwd: node.cwd, sessionId: node.opencodeSessionId, harness: 'opencode' } : null
+  return node.claudeSessionId ? { id, cwd: node.cwd, sessionId: node.claudeSessionId } : null
+}
+
 /** A subagent's transcript for its stream id, under its parent card's session (subagents.ts). */
-function subagentFileFor(streamId: string): string | null {
+function subagentFileFor(streamId: string): string | ChildStream | null {
   const sub = parseSubagentStreamId(streamId)
   if (sub === null) return null
   const node = store.nodeAcrossWorkspaces(sub.terminalId)?.node
-  if (node?.kind !== 'terminal' || !node.claudeSessionId) return null
-  return subagentFileOf(subagentSweep.transcriptFor(sub.terminalId) ?? locateClaudeSessionFile(node.cwd, node.claudeSessionId), sub.agentId)
+  if (node?.kind !== 'terminal') return null
+  const card = subagentCardOf(sub.terminalId, node)
+  if (!card) return null
+  if (card.harness && card.harness !== 'claude') return harnessSubagents.streamOf(card.harness, sub.agentId)
+  return subagentFileOf(subagentSweep.transcriptFor(sub.terminalId) ?? locateClaudeSessionFile(node.cwd, card.sessionId), sub.agentId)
 }
 
 /**
@@ -3257,7 +3291,11 @@ const pinsFor = (terminalId: string) => (isDoorCard(terminalId) ? [] : pinStore.
 // waiting for its poll. Refcounted per file; the renderer keeps a slow poll as
 // the backstop for anything fs.watch coalesces or drops.
 const latestWatch = new LatestFileWatcher({
-  resolveFile: (terminalId) => subagentFileFor(terminalId) ?? traces.watchSpec(terminalId)?.file ?? null,
+  resolveFile: (terminalId) => {
+    const sub = subagentFileFor(terminalId)
+    if (sub !== null) return harnessSubagents.watchFileOf(typeof sub === 'string' ? sub : sub.file)
+    return traces.watchSpec(terminalId)?.file ?? null
+  },
   onChange: (terminalId) => mainWindow?.webContents.send('trace:latest-changed', terminalId)
 })
 // The same nudge for a record that lives at somebody else's app: while a
@@ -6664,10 +6702,14 @@ function routedNewAgent(node: TerminalNodeData): TerminalNodeData {
   return 'route' in plan && plan.route !== undefined ? { ...node, command: plan.command, route: plan.route } : node
 }
 
-/** A new agent's launch from the prompt box's pick: claude reads the one list (claude-model-route.newAgentPlan). */
+/**
+ * A new agent's launch from the prompt box's pick: every harness the gateway
+ * can carry reads the one list (shared/new-agent-pick.ts, claude-model-route.newAgentPlan).
+ */
 function newAgentLaunch(command: string, tune: unknown): { command: string; route?: string } {
   const offer = launchOfferFor(command)
-  if (!isClaudeCommand(command)) return { command: launchCommand(command, tune, offer) }
+  const harness = harnessFor(command)?.id
+  if (harness === undefined || !ROUTABLE[harness]) return { command: launchCommand(command, tune, offer) }
   const state = routeService.state()
   const online = state.status === 'online'
   return newAgentPlan({
@@ -6783,11 +6825,13 @@ const subagentSweep = new SubagentSweep({
   cards: () =>
     agents.list().flatMap((entry) => {
       const node = store.nodeAcrossWorkspaces(entry.id)?.node
-      return node?.kind === 'terminal' && node.claudeSessionId ? [{ id: entry.id, cwd: node.cwd, sessionId: node.claudeSessionId }] : []
+      const card = node?.kind === 'terminal' ? subagentCardOf(entry.id, node) : null
+      return card ? [card] : []
     }),
   holders: () => liveSessionHolders(),
   locate: (cwd, sessionId) => locateClaudeSessionFile(cwd, sessionId),
   read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
+  readOther: (card) => harnessSubagents.read(card.harness as ChildHarness, card.sessionId),
   forget: (transcript) => subagentReader.forget(transcript),
   announce: (row) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:subagents', row)
@@ -8297,6 +8341,7 @@ function createWindow(): void {
   // webContents id back to the owning browser and appends a tab.
   // A guest machine's <webview> gets its own preload, set here, never by the page (machine-guest-install.ts).
   guardGuestWebviews(mainWindow.webContents, path.join(dirname, '../preload/machine-guest.cjs'), () => ownerLock.activity())
+  guardMagpieSheetWebviews(mainWindow.webContents)
   mainWindow.webContents.on('did-attach-webview', (_event, contents) => {
     // A guest machine's page opens its links outside itself (machine-guest-install.ts); it is no browser card.
     if (!isMachineGuest(contents)) contents.setWindowOpenHandler(({ url }) => {
@@ -10517,33 +10562,38 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('launch-settings:set-live', (event, input: unknown) => (ownerFrame(event) ? launchSettings.setLive(input) : { ok: false, reason: 'not-owner' }))
   // Magpie's settings page in a card: main signs that card's own browser session in, and the
   // renderer gets the bare address only (magpie-card-open.ts). Only the owner's window may ask.
+  const magpieSession: MagpieSheetDeps = {
+    switchedOn: () => launchSettings.live().magpie,
+    open: () => magpieWeb.open(),
+    setPartitionCookie: async (partition, cookie) => {
+      await session.fromPartition(partition).cookies.set(cookie)
+    },
+    // Cookies are scoped by host, not port: in this session the page's cookie goes to its own port only.
+    guardPartition: (partition, port) => {
+      session.fromPartition(partition).webRequest.onBeforeSendHeaders({ urls: ['http://127.0.0.1/*', 'https://127.0.0.1/*', 'ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, done) => {
+        const headers = { ...details.requestHeaders }
+        for (const name of Object.keys(headers)) {
+          const site = Object.entries(details.requestHeaders).find(([n]) => n.toLowerCase() === 'sec-fetch-site')?.[1]
+          if (name.toLowerCase() !== 'cookie' || cookieAllowedFor(details.url, port, site, details.resourceType === 'mainFrame' && details.method === 'GET')) continue
+          const kept = stripMagpieCookies(headers[name])
+          if (kept === '') delete headers[name]
+          else headers[name] = kept
+        }
+        done({ requestHeaders: headers })
+      })
+    }
+  }
   ipcMain.handle('magpie-web:open', (event, offered: unknown) => {
     if (!ownerFrame(event)) return { ok: false, why: 'not_owner' }
     return openMagpieCardSession(offered, {
-      switchedOn: () => launchSettings.live().magpie,
-      open: () => magpieWeb.open(),
-      setPartitionCookie: async (partition, cookie) => {
-        await session.fromPartition(partition).cookies.set(cookie)
-      },
-      // Cookies are scoped by host, not port: in this card's session the page's cookie goes to its own port only.
-      guardPartition: (partition, port) => {
-        session.fromPartition(partition).webRequest.onBeforeSendHeaders({ urls: ['http://127.0.0.1/*', 'https://127.0.0.1/*', 'ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, done) => {
-          const headers = { ...details.requestHeaders }
-          for (const name of Object.keys(headers)) {
-            const site = Object.entries(details.requestHeaders).find(([n]) => n.toLowerCase() === 'sec-fetch-site')?.[1]
-            if (name.toLowerCase() !== 'cookie' || cookieAllowedFor(details.url, port, site, details.resourceType === 'mainFrame' && details.method === 'GET')) continue
-            const kept = stripMagpieCookies(headers[name])
-            if (kept === '') delete headers[name]
-            else headers[name] = kept
-          }
-          done({ requestHeaders: headers })
-        })
-      },
+      ...magpieSession,
       primeHeadless: (id, cookies) => browserManager.primeCookies(id, cookies),
       signed: magpieCards,
       newId: () => randomUUID()
     })
   })
+  // The same page in the app's own Magpie sheet (shared/magpie-sheet.ts): its one session, signed in the same way.
+  ipcMain.handle('magpie-web:sheet', (event) => (ownerFrame(event) ? openMagpieSheetSession(magpieSession) : { ok: false, why: 'not_owner' }))
   ipcMain.handle('launch-settings:status', (event) => (ownerFrame(event) ? launchSettings.status() : null))
   ipcMain.handle('launch-settings:save', (event, input: unknown) => (ownerFrame(event) ? launchSettings.save(input) : { ok: false, reason: 'not-owner' }))
   // The account's skin: any window reads it, the app's own page picks it.

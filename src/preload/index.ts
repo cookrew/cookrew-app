@@ -700,6 +700,7 @@ const api = {
     return () => ipcRenderer.removeListener('launch-live', listener)
   },
   magpieWebOpen: (offered: string[]) => ipcRenderer.invoke('magpie-web:open', offered),
+  magpieSheetOpen: () => ipcRenderer.invoke('magpie-web:sheet'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   setUpdateCheck: (on: boolean) => ipcRenderer.invoke('update:set', on),
   restartToUpdate: () => ipcRenderer.invoke('update:restart'),

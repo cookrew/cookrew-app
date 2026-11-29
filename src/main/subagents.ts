@@ -22,13 +22,13 @@
 
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { SubagentInfo, SubagentState } from '../shared/subagents'
+import type { SubagentInfo, SubagentState, WorkflowAgentInfo } from '../shared/subagents'
 
-type Rec = Record<string, unknown>
+export type Rec = Record<string, unknown>
 
-const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null)
+export const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null)
 
-function parseLines(lines: readonly string[]): Rec[] {
+export function parseLines(lines: readonly string[]): Rec[] {
   const out: Rec[] = []
   for (const line of lines) {
     if (line.trim().length === 0) continue
@@ -42,7 +42,7 @@ function parseLines(lines: readonly string[]): Rec[] {
   return out
 }
 
-const timeOf = (rec: Rec): number | null => {
+export const timeOf = (rec: Rec): number | null => {
   const t = typeof rec.timestamp === 'string' ? Date.parse(rec.timestamp) : NaN
   return Number.isFinite(t) ? t : null
 }
@@ -52,7 +52,7 @@ const contentOf = (rec: Rec): unknown[] => {
   return Array.isArray(content) ? content : []
 }
 
-const oneLine = (text: string, max = 140): string => {
+export const oneLine = (text: string, max = 140): string => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
@@ -86,6 +86,8 @@ export function latestActionOf(recs: readonly Rec[]): string {
       const part = asRec(parts[j])
       if (!part) continue
       if (part.type === 'tool_use' && typeof part.name === 'string') {
+        // A workflow agent hands its answer back through this tool: its arguments are the answer, not an action.
+        if (part.name === 'StructuredOutput') return 'returned its result'
         const target = toolTarget(part.name, asRec(part.input))
         return oneLine(target ? `${part.name} ${target}` : part.name)
       }
@@ -264,13 +266,108 @@ export function turnSubagents(all: readonly SubagentInfo[], turnStart: number | 
 /** Where a session's subagents live: <transcript without .jsonl>/subagents. */
 export const subagentsDirOf = (transcript: string): string => path.join(transcript.replace(/\.jsonl$/, ''), 'subagents')
 
-/** The transcript file of one subagent, or null when the id is not one Claude would write. */
+/**
+ * The transcript file of one subagent, or of one agent of a workflow run
+ * (`<runId>~<agentId>`, under subagents/workflows/<runId>/), or null when the
+ * id is not one Claude would write.
+ */
 export function subagentFileOf(transcript: string, agentId: string): string | null {
+  const wf = /^([A-Za-z0-9_-]+)~([A-Za-z0-9_-]+)$/.exec(agentId)
+  if (wf) return path.join(subagentsDirOf(transcript), 'workflows', wf[1], `agent-${wf[2]}.jsonl`)
   return /^[A-Za-z0-9_-]+$/.test(agentId) ? path.join(subagentsDirOf(transcript), `agent-${agentId}.jsonl`) : null
 }
 
+// ---- WORKFLOW RUNS (owner 2026-11-29: "deep research is not covered yet") ----
+// Claude's Workflow tool (/deep-research and friends) runs a script that
+// spawns its own agents, and the parent's turn ends on "Waiting for 1 dynamic
+// workflow to finish". Claude keeps a run under
+//   <session>/subagents/workflows/<runId>/agent-<id>.{meta.json,jsonl}
+//   <session>/subagents/workflows/<runId>/journal.jsonl   started / result per agent
+//   <session>/workflows/scripts/<name>-<runId>.js          its meta: name, phases
+//   <session>/workflows/<runId>.json                       written when it ends: status
+// One run is one child of the card, its agents listed by phase.
+
+export interface Journal {
+  /** Agents in the order they started, with their label and phase. */
+  readonly started: readonly { readonly agentId: string; readonly label: string; readonly phase: string }[]
+  readonly finished: ReadonlySet<string>
+  readonly failed: ReadonlySet<string>
+}
+
+export function journalOf(lines: readonly string[]): Journal {
+  const started: { agentId: string; label: string; phase: string }[] = []
+  const finished = new Set<string>()
+  const failed = new Set<string>()
+  for (const rec of parseLines(lines)) {
+    const agentId = typeof rec.agentId === 'string' ? rec.agentId : null
+    if (!agentId) continue
+    if (rec.type === 'started') {
+      if (!started.some((a) => a.agentId === agentId)) started.push({ agentId, label: typeof rec.label === 'string' ? rec.label : agentId, phase: typeof rec.phase === 'string' ? rec.phase : '' })
+    } else if (typeof rec.type === 'string' && /fail|error|kill|cancel/i.test(rec.type)) failed.add(agentId)
+    else if ('result' in rec || rec.type === 'result') finished.add(agentId)
+  }
+  return { started, finished, failed }
+}
+
+/** The name, description and phases a workflow script declares in its `export const meta = {…}`. */
+export function scriptMetaOf(text: string): { name: string | null; description: string | null; phases: string[] } {
+  const at = text.indexOf('export const meta')
+  if (at < 0) return { name: null, description: null, phases: [] }
+  const end = text.indexOf('\n}', at)
+  const meta = text.slice(at, end < 0 ? at + 4000 : end)
+  const str = (key: string): string | null => new RegExp(`["']?\\b${key}["']?\\s*:\\s*(['"\`])((?:(?!\\1).)*)\\1`).exec(meta)?.[2] ?? null
+  const phasesAt = meta.indexOf('phases')
+  const phases = phasesAt < 0 ? [] : [...meta.slice(phasesAt).matchAll(/["']?title["']?\s*:\s*(['"`])((?:(?!\1).)*)\1/g)].map((m) => m[2])
+  return { name: str('name'), description: str('description'), phases }
+}
+
+const RUN_FAILED = /fail|error|kill|cancel|abort/i
+
+export interface RunInputs {
+  readonly runId: string
+  readonly journal: Journal
+  /** Each started agent's facts (factsOf), when its files could be read. */
+  readonly facts: ReadonlyMap<string, SubagentFacts>
+  /** The run's end record (workflows/<runId>.json), once it exists. */
+  readonly ended: { readonly status: string; readonly name?: string; readonly summary?: string } | null
+  readonly script: { readonly name: string | null; readonly description: string | null; readonly phases: readonly string[] }
+  /** When the run's directory came to be, for a run whose agents have not written yet. */
+  readonly bornAt: number
+}
+
+/** A workflow run as one child of its card. */
+export function workflowRunOf(r: RunInputs, ctx: SubagentContext): SubagentInfo {
+  const agentFacts = r.journal.started.map((a) => r.facts.get(a.agentId))
+  const starts = agentFacts.flatMap((f) => (f ? [f.startedAt] : []))
+  const lasts = agentFacts.flatMap((f) => (f ? [f.lastAt] : []))
+  const startedAt = starts.length > 0 ? Math.min(...starts) : r.bornAt
+  const state: SubagentState = r.ended
+    ? RUN_FAILED.test(r.ended.status) ? 'failed' : 'done'
+    : ctx.processStartedAt !== null && startedAt >= ctx.processStartedAt ? 'running' : 'failed'
+  const agents: WorkflowAgentInfo[] = r.journal.started.map((a) => {
+    const f = r.facts.get(a.agentId)
+    const own: SubagentState = r.journal.failed.has(a.agentId) ? 'failed' : r.journal.finished.has(a.agentId) || f?.finished || f?.ended ? 'done' : state === 'running' ? 'running' : state
+    return { id: a.agentId, label: a.label, phase: a.phase, state: own, tokens: f?.tokens ?? 0, latest: f?.latest ?? '' }
+  })
+  const newest = r.journal.started[r.journal.started.length - 1]
+  const done = agents.filter((a) => a.state === 'done').length
+  const name = r.ended?.name ?? r.script.name ?? 'workflow'
+  return {
+    id: r.runId,
+    type: name,
+    description: oneLine(r.ended?.summary ?? r.script.description ?? name, 200),
+    background: true,
+    state,
+    startedAt,
+    lastAt: lasts.length > 0 ? Math.max(...lasts) : startedAt,
+    tokens: agents.reduce((n, a) => n + a.tokens, 0),
+    latest: newest ? `${newest.phase ? `${newest.phase} · ` : ''}${done}/${agents.length} agents done` : 'starting',
+    workflow: { phases: r.script.phases, phase: newest?.phase || null, agents }
+  }
+}
+
 /** The file's last `bytes`, as whole lines. Never throws. */
-async function tail(file: string, bytes: number): Promise<string[]> {
+export async function tail(file: string, bytes: number): Promise<string[]> {
   try {
     const handle = await open(file, 'r')
     try {
@@ -288,7 +385,7 @@ async function tail(file: string, bytes: number): Promise<string[]> {
   }
 }
 
-const stamp = async (file: string): Promise<string | null> => {
+export const stamp = async (file: string): Promise<string | null> => {
   try {
     const s = await stat(file)
     return `${s.size}:${s.mtimeMs}`
@@ -319,7 +416,8 @@ export class SubagentReader {
       return []
     }
     const ids = names.flatMap((n) => /^agent-([A-Za-z0-9_-]+)\.meta\.json$/.exec(n)?.slice(1, 2) ?? [])
-    if (ids.length === 0) return []
+    const runs = names.includes('workflows') ? await this.runsIn(transcript, path.join(dir, 'workflows'), processStartedAt) : []
+    if (ids.length === 0 && runs.length === 0) return []
     const main = await this.mainSignals(transcript)
     const all: SubagentInfo[] = []
     for (const id of ids) {
@@ -328,7 +426,89 @@ export class SubagentReader {
       const notified = main.notified.get(id) ?? (facts.background || facts.toolUseId === null ? undefined : main.returned.get(facts.toolUseId))
       all.push(infoOf(id, facts, { processStartedAt, notified }))
     }
+    all.push(...runs)
     return turnSubagents(all, main.turnStart)
+  }
+
+  /** Each workflow run under <session>/subagents/workflows/, as one child each. */
+  private async runsIn(transcript: string, runsDir: string, processStartedAt: number | null): Promise<SubagentInfo[]> {
+    let runIds: string[]
+    try {
+      runIds = (await readdir(runsDir)).filter((n) => /^[A-Za-z0-9_-]+$/.test(n))
+    } catch {
+      return []
+    }
+    const session = transcript.replace(/\.jsonl$/, '')
+    const out: SubagentInfo[] = []
+    for (const runId of runIds) {
+      const runDir = path.join(runsDir, runId)
+      const journalFile = path.join(runDir, 'journal.jsonl')
+      const born = await stat(journalFile).catch(() => null)
+      if (!born) continue
+      const journal = journalOf(await this.cachedLines(journalFile))
+      const facts = new Map<string, SubagentFacts>()
+      for (const a of journal.started) {
+        const f = await this.factsFor(runDir, a.agentId)
+        if (f) facts.set(a.agentId, f)
+      }
+      out.push(
+        workflowRunOf(
+          { runId, journal, facts, ended: await this.runEnd(path.join(session, 'workflows', `${runId}.json`)), script: await this.scriptOf(path.join(session, 'workflows', 'scripts'), runId), bornAt: born.birthtimeMs || born.mtimeMs },
+          { processStartedAt }
+        )
+      )
+    }
+    return out
+  }
+
+  private readonly lines = new Map<string, { key: string; lines: string[] }>()
+  private readonly ends = new Map<string, { status: string; name?: string; summary?: string } | null>()
+  private readonly scripts = new Map<string, { name: string | null; description: string | null; phases: string[] }>()
+
+  /** A small file's lines, re-read only when it changed (a run's journal: a line per agent start and end). */
+  private async cachedLines(file: string): Promise<string[]> {
+    const key = await stamp(file)
+    const hit = this.lines.get(file)
+    if (hit && key !== null && hit.key === key) return hit.lines
+    const lines = await tail(file, TAIL_BYTES)
+    if (key !== null) this.lines.set(file, { key, lines })
+    return lines
+  }
+
+  /** The run's end record: absent while it runs, kept once read (an ended run does not change). */
+  private async runEnd(file: string): Promise<{ status: string; name?: string; summary?: string } | null> {
+    const held = this.ends.get(file)
+    if (held) return held
+    try {
+      const rec = asRec(JSON.parse(await readFile(file, 'utf8')))
+      if (!rec) return null
+      const end = {
+        status: typeof rec.status === 'string' ? rec.status : 'completed',
+        ...(typeof rec.workflowName === 'string' ? { name: rec.workflowName } : {}),
+        ...(typeof rec.summary === 'string' ? { summary: rec.summary } : {})
+      }
+      this.ends.set(file, end)
+      return end
+    } catch {
+      return null
+    }
+  }
+
+  /** The run's script meta (name, phases), read once: <name>-<runId>.js. */
+  private async scriptOf(scriptsDir: string, runId: string): Promise<{ name: string | null; description: string | null; phases: string[] }> {
+    const key = path.join(scriptsDir, runId)
+    const held = this.scripts.get(key)
+    if (held) return held
+    try {
+      const file = (await readdir(scriptsDir)).find((n) => n.endsWith(`-${runId}.js`))
+      if (!file) return { name: null, description: null, phases: [] }
+      const meta = scriptMetaOf(await readFile(path.join(scriptsDir, file), 'utf8'))
+      const named = { ...meta, name: meta.name ?? file.slice(0, -(runId.length + 4)) }
+      this.scripts.set(key, named)
+      return named
+    } catch {
+      return { name: null, description: null, phases: [] }
+    }
   }
 
   /** Forget a session's files, when its card goes or moves to another session. */
@@ -336,6 +516,10 @@ export class SubagentReader {
     const dir = subagentsDirOf(transcript) + path.sep
     this.mains.delete(transcript)
     for (const key of [...this.subs.keys()]) if (key.startsWith(dir)) this.subs.delete(key)
+    for (const key of [...this.lines.keys()]) if (key.startsWith(dir)) this.lines.delete(key)
+    const session = transcript.replace(/\.jsonl$/, '') + path.sep
+    for (const key of [...this.ends.keys()]) if (key.startsWith(session)) this.ends.delete(key)
+    for (const key of [...this.scripts.keys()]) if (key.startsWith(session)) this.scripts.delete(key)
   }
 
   /**

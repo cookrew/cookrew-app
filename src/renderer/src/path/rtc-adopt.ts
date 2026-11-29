@@ -15,7 +15,23 @@
 
 import type { DataPlane } from '../data-plane'
 import type { PathReportProbe } from '../../../shared/path-report'
+import { isLanHostname, isTailnetHostname } from '../../../shared/path-badge'
 import type { RtcLink } from './rtc-link'
+import type { TurnVerdict } from './turn-gate'
+
+/** What a link runs on, by the Mac's word for it. */
+export type LinkNetwork = 'lan' | 'tailnet' | 'turn' | 'other'
+
+/**
+ * The Mac names a link by the address it answered on, or, on the relay
+ * candidate at its node's TURN server, `turn:<node>` (main/rtc-peer.ts ·
+ * turnVia). Any other public address is no name for a path.
+ */
+export const classifyLinkVia = (via: string): LinkNetwork => {
+  if (/^turn:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(via)) return 'turn'
+  if (isTailnetHostname(via)) return 'tailnet'
+  return isLanHostname(via) ? 'lan' : 'other'
+}
 
 /** The attempt's row in the path report. */
 export type RtcRow = PathReportProbe & {
@@ -41,7 +57,7 @@ export interface RtcAdoptDeps {
   readonly setLink: (link: RtcLink | null) => void
   /** The link the page holds now. Absent, an adopted link is taken to be it until it closes. */
   readonly current?: () => RtcLink | null
-  readonly classify: (address: string) => 'lan' | 'tailnet' | 'other'
+  readonly classify: (address: string) => LinkNetwork
   /** How an adopted link ended, as a row for the next report: the evidence for a flapping badge. */
   readonly ended?: (row: RtcRow) => void
   /**
@@ -51,6 +67,12 @@ export interface RtcAdoptDeps {
    * it would carry everything meant for the next one. Absent, always.
    */
   readonly live?: () => boolean
+  /**
+   * May a TURN link carry the plane (path/turn-gate.ts)? Asked of TURN links
+   * only, before adopting: one that is not faster than the relay is closed
+   * with the gate's reason. Absent, a TURN link is adopted like any other.
+   */
+  readonly turnGate?: (link: RtcLink) => Promise<TurnVerdict>
   readonly now?: () => number
 }
 
@@ -80,6 +102,17 @@ export const adoptRtcLink = async (deps: RtcAdoptDeps): Promise<RtcRow> => {
   if (network === 'other' || deps.plane().kind !== 'relay') {
     link.close()
     return row('answered', link.via)
+  }
+  if (network === 'turn' && deps.turnGate) {
+    const verdict: TurnVerdict = await deps.turnGate(link).catch(() => ({ ok: false, why: 'the gate failed' }))
+    if (!live() || deps.plane().kind !== 'relay') {
+      link.close()
+      return row('closed', link.via)
+    }
+    if (!verdict.ok) {
+      link.close(verdict.why)
+      return row('answered', `${link.via}: ${verdict.why}`)
+    }
   }
   deps.setLink(link)
   link.onClose(() => {

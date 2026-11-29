@@ -11,11 +11,16 @@ import type { SubagentInfo } from '../shared/subagents'
 import { sameSubagents } from '../shared/subagents'
 import type { SessionHolder } from './claude-live-session'
 
-/** A card that may have subagents: a Claude card with a session. */
+/**
+ * A card that may have subagents. A Claude card (no `harness`, or 'claude')
+ * names its session; any other harness names what its reader needs as
+ * `sessionId` (a Codex rollout, an Alma thread, an OpenCode session).
+ */
 export interface SweepCard {
   readonly id: string
   readonly cwd: string
   readonly sessionId: string
+  readonly harness?: 'claude' | 'codex' | 'alma' | 'opencode'
 }
 
 export interface SubagentSweepDeps {
@@ -24,6 +29,8 @@ export interface SubagentSweepDeps {
   /** The card's transcript file (claude-fork.ts · locateClaudeSessionFile). */
   readonly locate: (cwd: string, sessionId: string) => string
   readonly read: (transcript: string, processStartedAt: number | null) => Promise<SubagentInfo[]>
+  /** Another harness's card (harness-subagents.ts). */
+  readonly readOther?: (card: SweepCard) => Promise<SubagentInfo[]>
   /** Let go of what the reader holds for a transcript no card reads any more. */
   readonly forget?: (transcript: string) => void
   /** One card's list changed (an empty list when its subagents are gone). */
@@ -53,10 +60,14 @@ export class SubagentSweep {
       const seen = new Set<string>()
       for (const card of this.deps.cards()) {
         seen.add(card.id)
-        const transcript = this.transcriptOf(card)
         let subs: SubagentInfo[]
         try {
-          subs = await this.deps.read(transcript, started.get(card.sessionId) ?? null)
+          if (card.harness && card.harness !== 'claude') {
+            if (!this.deps.readOther) continue
+            subs = await this.deps.readOther(card)
+          } else {
+            subs = await this.deps.read(this.transcriptOf(card), started.get(card.sessionId) ?? null)
+          }
         } catch {
           continue
         }

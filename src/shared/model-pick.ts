@@ -68,14 +68,18 @@ export function modelRows(routeChoices: readonly string[], aliases: readonly str
 
 export type ModelPick = { route: string; alias?: undefined } | { route: typeof DIRECT; alias: string } | { route?: undefined; alias: string }
 
-/** What a pick means, or null for a value no list offers. */
-export function parseModelPick(value: string): ModelPick | null {
+/**
+ * What a pick means, or null for a value no list offers. `aliases` are the
+ * direct models the harness takes: claude's aliases unless named (a new
+ * agent of another harness passes its own catalog, new-agent-pick.ts).
+ */
+export function parseModelPick(value: string, aliases: readonly string[] = MODEL_ALIASES): ModelPick | null {
   if (value.startsWith(DIRECT_PREFIX)) {
     const alias = value.slice(DIRECT_PREFIX.length)
-    return isModelAlias(alias) ? { route: DIRECT, alias } : null
+    return aliases.includes(alias) ? { route: DIRECT, alias } : null
   }
   if (value.includes('/')) return ROUTE_ID.test(value) ? { route: value } : null
-  return isModelAlias(value) ? { alias: value } : null
+  return aliases.includes(value) ? { alias: value } : null
 }
 
 /** The row the card stands on: its route when routed, `direct · <alias of the reading>` when direct. */
@@ -88,8 +92,9 @@ export function currentModelValue(route: string | null | undefined, tuning: Agen
 
 /** A short chip word: the id's last part, `direct · opus`, or the alias. */
 export function modelChipText(value: string): string {
+  // Any harness's direct model, its provider prefix dropped (Alma's `<provider>:<model>`).
+  if (value.startsWith(DIRECT_PREFIX)) return `direct · ${value.slice(Math.max(DIRECT_PREFIX.length, value.lastIndexOf(':') + 1))}`
   const pick = parseModelPick(value)
-  if (pick?.route === DIRECT) return `direct · ${pick.alias}`
   if (pick?.route) return value.slice(value.lastIndexOf('/') + 1) || value
   return value
 }
@@ -146,6 +151,9 @@ export interface VisibleRows {
   hidden: number
 }
 
+/** Direct rows a folded list shows: claude's aliases all fit, a long harness catalog folds. */
+const DIRECT_FOLDED = 8
+
 /** A dated snapshot (`…-20251101`) or a version part too big to be one. */
 function dated(id: string): boolean {
   return /-\d{8}$/.test(id)
@@ -188,8 +196,10 @@ export function visibleModelRows(
       if (!firstOf.has(provider)) firstOf.set(provider, row.value)
     }
   }
-  const shown = new Set<string>([...[...newest.values()].map((n) => n.value), ...firstOf.values()])
+  // A harness's own catalog can be long (Alma lists every provider it has): its first rows show folded.
+  const direct = rows.filter((row) => row.section === 'direct').slice(0, DIRECT_FOLDED).map((row) => row.value)
+  const shown = new Set<string>([...[...newest.values()].map((n) => n.value), ...firstOf.values(), ...direct])
   for (const value of view.keep ?? []) if (value) shown.add(value)
-  const kept = rows.filter((row) => row.section === 'group' || row.section === 'direct' || shown.has(row.value))
+  const kept = rows.filter((row) => row.section === 'group' || shown.has(row.value))
   return { rows: kept, hidden: rows.length - kept.length }
 }

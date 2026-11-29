@@ -6,6 +6,8 @@ import { ROUTING_COPY } from '../../../shared/route-view'
 import { Accounts, Harnesses, LiveRoutes, LoopbackRemotes, PlainRemotes, RemoteRisks, Rented, SignInLink, StatusLine, type RunLine } from './RoutingSections'
 import { SetupScreen } from './SetupScreen'
 import { AgentsSheet } from './AgentsSheet'
+import { magpieSheet } from './magpie-sheet-store'
+import { cookrew } from '../api'
 import { ROUTE_UPDATE_REQUIRED } from './route-state-order'
 import './routing-panel.css'
 
@@ -62,6 +64,10 @@ export function RoutingPanel(props: RoutingPanelProps): React.JSX.Element | null
   const { open, onClose, state, available, onRun, setupTerminalId, focusTick, onSetDefault, onSetSharedMcp, error, onAddToDock, names, onZoom, running = null, stuck = false, onStop } = props
   const [setupOpen, setSetupOpen] = useState(true)
   const [agentsOpen, setAgentsOpen] = useState(false)
+  // Magpie's page in the app's sheet: on the desktop, where main can sign it in (MagpieSheet.tsx).
+  // Read after mount, never during a render (the panel also renders where no bridge exists).
+  const [magpieSheetHere, setMagpieSheetHere] = useState(false)
+  useEffect(() => setMagpieSheetHere(typeof cookrew().magpieSheetOpen === 'function'), [])
   const rowsOf = new Map((state?.harnesses ?? []).map((row) => [row.id, row] as const))
   // A key line was typed: the fold opens so the paste has somewhere to land.
   useEffect(() => {
@@ -86,6 +92,11 @@ export function RoutingPanel(props: RoutingPanelProps): React.JSX.Element | null
           <button type="button" className="cr-routing-btn" onClick={() => setAgentsOpen(true)} title="Every agent this app can run, and how to keep it">
             Agents
           </button>
+          {magpieSheetHere && (
+            <button type="button" className="cr-routing-btn" data-item="magpie-sheet" onClick={() => magpieSheet.show()} title="Magpie's own settings: accounts, keys, routing groups, Magpie remote">
+              Magpie
+            </button>
+          )}
           <button type="button" className="cr-routing-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>

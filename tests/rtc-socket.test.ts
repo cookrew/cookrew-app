@@ -148,7 +148,8 @@ describe('the opener', () => {
       close: () => undefined,
       ended: () => null,
       check: () => undefined,
-      probe: () => Promise.resolve(true)
+      probe: () => Promise.resolve(true),
+      sampleRtt: () => Promise.resolve(null)
     }
     rtc.setRtcLink(link)
     plane.setDataPlane({ origin: '', kind: 'lan', transport: 'rtc' })

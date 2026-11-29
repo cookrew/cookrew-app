@@ -11,10 +11,11 @@
  * A path is a fact about now. Nothing of it is kept past the page.
  */
 import type { DataPlane } from '../data-plane'
+import { planeWordOf, type PlaneWord } from '../../../shared/path-badge'
 
-export type PathWord = 'LAN' | 'TAILNET' | 'RELAY'
+export type PathWord = PlaneWord
 
-export const pathWordOf = (plane: DataPlane): PathWord => (plane.kind === 'lan' ? 'LAN' : plane.kind === 'tailnet' ? 'TAILNET' : 'RELAY')
+export const pathWordOf = (plane: DataPlane): PathWord => planeWordOf(plane.kind)
 
 export interface MachinePaths {
   of(machineId: string): PathWord

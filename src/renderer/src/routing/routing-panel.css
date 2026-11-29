@@ -420,3 +420,29 @@
 .cr-agents-chip.on { border-color: var(--amber-deep); color: var(--amber-deep) }
 .cr-agents-chip.off { border-color: var(--red, #b42318); color: var(--red, #b42318) }
 .cr-agents-said { font-size: 11.5px; opacity: 0.85 }
+
+/* THE MAGPIE SHEET (MagpieSheet.tsx): Magpie's own page in the app, in the
+   routing panel's frame, as tall as the stage lets it be. Above the routing
+   panel and the Agents page it can be opened from, under the lock (200). */
+.gs-scrim.cr-magpie-sheet { z-index: 78 }
+.cr-magpie-panel {
+  width: min(1240px, 100%);
+  height: min(900px, 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--cream-hi);
+  border: 2px solid var(--line);
+  box-shadow: 6px 6px 0 var(--amber-deep);
+}
+.cr-magpie-head { display: flex; align-items: center; gap: 8px; flex-shrink: 0 }
+.cr-magpie-head b { font-family: var(--font-pixel); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase }
+.cr-magpie-sub { font-size: 11.5px; opacity: 0.7 }
+.cr-magpie-sp { flex: 1 }
+.cr-magpie-note { margin: 12px 4px; font-size: 12.5px }
+.cr-magpie-view { flex: 1; min-height: 0; width: 100%; border: 2px solid var(--line) }
+@media (max-width: 700px) {
+  .cr-magpie-sub { display: none }
+}

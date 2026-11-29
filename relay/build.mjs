@@ -36,11 +36,13 @@ const licenses = [
 const nodeOnly = {
   name: 'node-only',
   setup(b) {
-    b.onResolve({ filter: /^[^./]/ }, (args) =>
-      args.path.startsWith('node:')
+    b.onResolve({ filter: /^[^./]/ }, (args) => {
+      // The entry point is a path, and on Windows it starts with its drive (`D:\…`), not with a `/`.
+      if (args.kind === 'entry-point' || path.isAbsolute(args.path)) return undefined
+      return args.path.startsWith('node:')
         ? { path: args.path, external: true }
         : { errors: [{ text: `"${args.path}" is a package; cookrew-relay uses node's own modules only (from ${args.importer})` }] }
-    )
+    })
   }
 }
 
