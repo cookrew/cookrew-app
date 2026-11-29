@@ -343,7 +343,8 @@ import { bootStep, paintFailure } from './boot-failure'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
-import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, stripMagpieCookies } from './magpie-card-open'
+import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, openMagpieSheetSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
+import { guardMagpieSheetWebviews } from './magpie-sheet-install'
 import { configuredEndpointInventory, plainRemoteProviders, remoteLoopbackPorts, remoteLoopbackProviders } from './route/remote-ports'
 import type { LiveValues } from '../shared/launch-settings'
 import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
@@ -8301,6 +8302,7 @@ function createWindow(): void {
   // webContents id back to the owning browser and appends a tab.
   // A guest machine's <webview> gets its own preload, set here, never by the page (machine-guest-install.ts).
   guardGuestWebviews(mainWindow.webContents, path.join(dirname, '../preload/machine-guest.cjs'), () => ownerLock.activity())
+  guardMagpieSheetWebviews(mainWindow.webContents)
   mainWindow.webContents.on('did-attach-webview', (_event, contents) => {
     // A guest machine's page opens its links outside itself (machine-guest-install.ts); it is no browser card.
     if (!isMachineGuest(contents)) contents.setWindowOpenHandler(({ url }) => {
@@ -10521,33 +10523,38 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('launch-settings:set-live', (event, input: unknown) => (ownerFrame(event) ? launchSettings.setLive(input) : { ok: false, reason: 'not-owner' }))
   // Magpie's settings page in a card: main signs that card's own browser session in, and the
   // renderer gets the bare address only (magpie-card-open.ts). Only the owner's window may ask.
+  const magpieSession: MagpieSheetDeps = {
+    switchedOn: () => launchSettings.live().magpie,
+    open: () => magpieWeb.open(),
+    setPartitionCookie: async (partition, cookie) => {
+      await session.fromPartition(partition).cookies.set(cookie)
+    },
+    // Cookies are scoped by host, not port: in this session the page's cookie goes to its own port only.
+    guardPartition: (partition, port) => {
+      session.fromPartition(partition).webRequest.onBeforeSendHeaders({ urls: ['http://127.0.0.1/*', 'https://127.0.0.1/*', 'ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, done) => {
+        const headers = { ...details.requestHeaders }
+        for (const name of Object.keys(headers)) {
+          const site = Object.entries(details.requestHeaders).find(([n]) => n.toLowerCase() === 'sec-fetch-site')?.[1]
+          if (name.toLowerCase() !== 'cookie' || cookieAllowedFor(details.url, port, site, details.resourceType === 'mainFrame' && details.method === 'GET')) continue
+          const kept = stripMagpieCookies(headers[name])
+          if (kept === '') delete headers[name]
+          else headers[name] = kept
+        }
+        done({ requestHeaders: headers })
+      })
+    }
+  }
   ipcMain.handle('magpie-web:open', (event, offered: unknown) => {
     if (!ownerFrame(event)) return { ok: false, why: 'not_owner' }
     return openMagpieCardSession(offered, {
-      switchedOn: () => launchSettings.live().magpie,
-      open: () => magpieWeb.open(),
-      setPartitionCookie: async (partition, cookie) => {
-        await session.fromPartition(partition).cookies.set(cookie)
-      },
-      // Cookies are scoped by host, not port: in this card's session the page's cookie goes to its own port only.
-      guardPartition: (partition, port) => {
-        session.fromPartition(partition).webRequest.onBeforeSendHeaders({ urls: ['http://127.0.0.1/*', 'https://127.0.0.1/*', 'ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, done) => {
-          const headers = { ...details.requestHeaders }
-          for (const name of Object.keys(headers)) {
-            const site = Object.entries(details.requestHeaders).find(([n]) => n.toLowerCase() === 'sec-fetch-site')?.[1]
-            if (name.toLowerCase() !== 'cookie' || cookieAllowedFor(details.url, port, site, details.resourceType === 'mainFrame' && details.method === 'GET')) continue
-            const kept = stripMagpieCookies(headers[name])
-            if (kept === '') delete headers[name]
-            else headers[name] = kept
-          }
-          done({ requestHeaders: headers })
-        })
-      },
+      ...magpieSession,
       primeHeadless: (id, cookies) => browserManager.primeCookies(id, cookies),
       signed: magpieCards,
       newId: () => randomUUID()
     })
   })
+  // The same page in the app's own Magpie sheet (shared/magpie-sheet.ts): its one session, signed in the same way.
+  ipcMain.handle('magpie-web:sheet', (event) => (ownerFrame(event) ? openMagpieSheetSession(magpieSession) : { ok: false, why: 'not_owner' }))
   ipcMain.handle('launch-settings:status', (event) => (ownerFrame(event) ? launchSettings.status() : null))
   ipcMain.handle('launch-settings:save', (event, input: unknown) => (ownerFrame(event) ? launchSettings.save(input) : { ok: false, reason: 'not-owner' }))
   // The account's skin: any window reads it, the app's own page picks it.

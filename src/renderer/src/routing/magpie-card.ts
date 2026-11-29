@@ -1,4 +1,5 @@
 import { cookrew } from '../api'
+import { magpieSheet } from './magpie-sheet-store'
 import type { BrowserNodeData, CanvasNode } from '../../../shared/model'
 
 /**
@@ -23,12 +24,23 @@ function pointedAt(card: BrowserNodeData, url: string): Partial<BrowserNodeData>
 const BARE_RE = /^http:\/\/127\.0\.0\.1:\d{2,5}\/$/
 
 /**
- * Magpie's own settings, in its card: where a key for another computer's Magpie or a
- * vendor is typed into Magpie's page, never into a terminal, so it stays out of every
+ * Magpie's own settings: where a key for another computer's Magpie or a vendor is
+ * typed into Magpie's page, never into a terminal, so it stays out of every
  * process's argv and every shell history (magpie's CLI takes keys only as arguments).
+ * On the desktop the page opens in the app's own Magpie sheet (MagpieSheet.tsx,
+ * owner 2026-11-29: built in); elsewhere, or with no sheet mounted, in its card.
  * The sentence to show when it could not open, or null.
  */
 export async function openMagpieSettings(): Promise<string | null> {
+  if (typeof cookrew().magpieSheetOpen === 'function' && magpieSheet.hosted()) {
+    magpieSheet.show()
+    return null
+  }
+  return openMagpieCard()
+}
+
+/** Magpie's page in its card on the canvas (the sheet's "Open as a card"). The sentence to show when it could not open, or null. */
+export async function openMagpieCard(): Promise<string | null> {
   const api = cookrew()
   const open = api.magpieWebOpen
   if (typeof open !== 'function') return 'Magpie’s settings open from the desktop app.'
