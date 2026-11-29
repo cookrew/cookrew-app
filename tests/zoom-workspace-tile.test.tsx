@@ -400,7 +400,8 @@ describe('a face, tapped twice', () => {
   it('both group doors say when their group is open, and take a wash under the pointer', () => {
     const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
     expect(css).toMatch(/\.dm-row:hover,\s*\n\.dm-pocket:hover \{\s*\n\s*background: var\(--zv-wash[^;]*;/)
-    expect(css).toMatch(/\.dm-row\[data-on\],\s*\n\.dm-pocket\[data-on\] \{/)
+    expect(css).toMatch(/\.dm-row\[data-on\] \{\s*\n\s*box-shadow: inset 0 0 0 1\.5px var\(--zv-seal/)
+    expect(css).toMatch(/\.dm-pocket\[data-on\] \{\s*\n\s*box-shadow: inset 0 0 0 1\.5px rgba\(63, 107, 107/)
     const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
     expect(source).toContain("data-on={mode === 'agent' || undefined}")
     expect(source).toContain('data-on={openFan || undefined}')

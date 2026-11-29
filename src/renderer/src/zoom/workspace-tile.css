@@ -93,9 +93,14 @@
   background: var(--zv-wash, rgba(168, 140, 98, 0.16));
 }
 
-.dm-row[data-on],
-.dm-pocket[data-on] {
+/* agents wear the seal; artifacts wear the deck's teal, so the card's two halves
+   never read as the same group when both are warm. */
+.dm-row[data-on] {
   box-shadow: inset 0 0 0 1.5px var(--zv-seal, #a8692b);
+}
+
+.dm-pocket[data-on] {
+  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.8);
 }
 
 .dm-tile .dm-card-head[role='button'] {
@@ -107,4 +112,44 @@
 .dm-head[aria-current='true'] .ink-avatar {
   box-shadow: 0 0 0 2px var(--zv-seal, #a8692b), 0 2px 6px var(--zv-shadow, rgba(40, 30, 15, 0.1));
   border-radius: 50%;
+}
+
+/* ── THE TWO VIEWS AND THE THINGS INSIDE THEM (owner, 2026-11-29: "具体的 agent 和
+   artifact 也有点击高亮效果，除了他们之外就上下把卡片分为 agents / artifacts 视图
+   点击区且高亮") ──
+   Top of the card = the agents view (the name and the faces' band both open the
+   crew); bottom = the artifacts view (the deck and the pocket both open the grid).
+   Each lights up under the pointer, and stays lit while it is the group that is
+   open. Inside them, a face and a sheet light up on their own. */
+.dm-tile header:hover {
+  background: var(--zv-wash, rgba(168, 140, 98, 0.16));
+}
+
+.dm-fan:hover {
+  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.45);
+}
+
+.dm-fan[data-on] {
+  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.8);
+}
+
+/* one face: a wash of its own hue under the pointer, a press, and the seal ring
+   while its card is the one open (the ring itself is set above). */
+.dm-head:hover .ink-avatar {
+  box-shadow: 0 0 0 1.5px rgba(168, 105, 43, 0.55);
+  border-radius: 50%;
+}
+
+.dm-head:active .ink-avatar {
+  transform: scale(0.94);
+}
+
+/* one sheet: it says which one it is before the tap lands, and the front one keeps
+   the ring while the deck is open for browsing. */
+.dm-bag-sheet:hover .dm-page {
+  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.55), 0 2px 6px var(--zv-shadow-sm, rgba(40, 30, 15, 0.08));
+}
+
+.dm-fan.open .dm-bag-sheet.front .dm-page {
+  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.8), 0 2px 6px var(--zv-shadow-sm, rgba(40, 30, 15, 0.08));
 }

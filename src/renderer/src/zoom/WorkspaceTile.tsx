@@ -277,7 +277,7 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
           </div>
         </div>
         <div className="dm-folder"><div className="dm-folder-view" /><div className={`dm-ov-layer${mode === 'agent' ? ' on' : ''}`} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={(event) => { if ((event.target as Element).closest('button, input, textarea, form, a')) return; if (selected) onOpen(selected.id, true) }}>{mode === 'agent' && selected && <EmbeddedCard agent={selected} items={cardItems} onOpen={() => onOpen(selected.id, true)} onItem={showItem} />}</div><div className="dm-pocket" data-on={openFan || undefined} onClick={() => { if (itemsDoor) onOpenItems?.(front?.id, false) }}><span className="dm-title">{front?.title ?? ''}</span><span className="dm-count items">{items.length > 0 && <em>{artifacts.index + 1}/{items.length}</em>}{(mark.browsers ?? 0) > 0 && <span>▭{mark.browsers}</span>}{(mark.notes ?? 0) > 0 && <span>▤{mark.notes}</span>}</span></div></div>
-        <div className={`dm-fan${artifacts.dragging ? ' dragging' : ''}${openFan ? ' open' : ''}`}
+        <div className={`dm-fan${artifacts.dragging ? ' dragging' : ''}${openFan ? ' open' : ''}`} data-on={openFan || undefined}
           onPointerEnter={(event) => { if (event.pointerType !== 'mouse') return; clearTimer(linger); openedBy.current = 'mouse' }}
           onPointerLeave={(event) => { if (event.pointerType !== 'mouse') return; if (openFan && openedBy.current === 'mouse') closeSoon() }}
           onPointerDown={(event) => { if (event.pointerType !== 'mouse') { touching.current = true; clearTimer(linger) }; artifacts.handlers.onPointerDown(event) }}
