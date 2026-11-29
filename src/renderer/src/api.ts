@@ -21,6 +21,7 @@ import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
 import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
+import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
@@ -613,6 +614,13 @@ export interface CookrewApi {
   /** A new sandbox device here: a name and a first task, both optional. */
   sandboxCreate?: (input: { name?: string; firstTask?: string }) => Promise<SandboxAnswer<{ sandboxId: string; name: string }> | { ok: false; reason: string }>;
   sandboxDestroy?: (sandboxId: string) => Promise<SandboxAnswer<{ removedDevice: boolean }> | { ok: false; reason: string }>;
+  /** A workspace shared into a sandbox device of the account (main/sandbox-share). Optional — feature-detect. */
+  shareStart?: (workspaceId: string, deviceId: string, options: { task?: string; replace?: boolean }) => Promise<ShareStartAnswer | { ok: false; reason: string }>;
+  /** The sandbox devices this computer shared that workspace into. */
+  shareList?: (workspaceId: string) => Promise<readonly ShareRecordView[] | { ok: false; reason: string }>;
+  /** That sandbox's changes, checked, for review: applied only by its review id. */
+  sharePatch?: (workspaceId: string, deviceId: string) => Promise<ShareReviewAnswer | { ok: false; reason: string }>;
+  shareApply?: (workspaceId: string, deviceId: string, reviewId: string) => Promise<ShareApplyAnswer | { ok: false; reason: string }>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

@@ -22,13 +22,25 @@
  * away there, as it does for this one over IPC. Exactly those three routes, and
  * a new sandbox's body holds a name and a first task only: the host picks the
  * rest, and the join code it mints never comes back over this line.
+ *
+ * AND A WORKSPACE SHARED INTO A SANDBOX DEVICE (2026-11-29,
+ * main/sandbox-share/): its parts in, its done, its patch back. Exactly those
+ * three, each with its own size: a part's body is a megabyte of base64 (more
+ * than the 64 KB a call carries otherwise), the patch answer up to
+ * SHARE_PATCH_ANSWER_MAX (more than the 2 MB of any other answer).
  */
+
+import { SHARE_ID_PATTERN, SHARE_PART_BODY_MAX, SHARE_PATCH_ANSWER_MAX, SHARE_SLUG_PATTERN } from './sandbox-share'
 
 export interface RemoteMachineCall {
   readonly method: 'GET' | 'POST'
   readonly route: string
   /** A picture: answered as bytes, not JSON. */
   readonly binary: boolean
+  /** This call's own ceiling on the body sent, in place of main/zoom-fleet.ts · BODY_MAX. */
+  readonly bodyMax?: number
+  /** This call's own ceiling on the JSON answer read, in place of main/zoom-fleet.ts · JSON_MAX. */
+  readonly answerMax?: number
 }
 
 const ID = '[A-Za-z0-9_-]{1,128}'
@@ -46,7 +58,7 @@ export const HITL_EVENTS_ROUTE = `api/events/query?types=${HITL_EVENT_TYPES.join
 
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true }[] = [
+const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true; bodyMax?: number; answerMax?: number }[] = [
   // The tiles alone (?cards=0), or a crew with at most one card's whole reply (&full=): watch-routes.ts · cardsShapeOf.
   { method: 'GET', pattern: new RegExp(`^api/watch/cards(\\?cards=0|\\?workspace=${ID}(&full=${ID})?)?$`) },
   { method: 'POST', pattern: new RegExp(`^api/terminal/${ID}/(input|menu|seen)$`) },
@@ -60,14 +72,25 @@ const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true
   // A sandbox host's sandboxes: the list, a new one, one taken away (above).
   { method: 'GET', pattern: /^api\/sandboxes$/ },
   { method: 'POST', pattern: /^api\/sandboxes$/ },
-  { method: 'POST', pattern: new RegExp(`^api/sandboxes/${ID}/destroy$`) }
+  { method: 'POST', pattern: new RegExp(`^api/sandboxes/${ID}/destroy$`) },
+  // A workspace shared into a sandbox device: a part, the done, the patch back (above).
+  { method: 'POST', pattern: new RegExp(`^api/share/${SHARE_ID_PATTERN}/part$`), bodyMax: SHARE_PART_BODY_MAX },
+  { method: 'POST', pattern: new RegExp(`^api/share/${SHARE_ID_PATTERN}/done$`) },
+  { method: 'GET', pattern: new RegExp(`^api/share/${SHARE_SLUG_PATTERN}/patch$`), answerMax: SHARE_PATCH_ANSWER_MAX }
 ]
 
 /** The call, if it is one a machine may make on another; null for anything else. */
 export function remoteMachineCall(method: unknown, route: unknown): RemoteMachineCall | null {
   if ((method !== 'GET' && method !== 'POST') || typeof route !== 'string' || route.length > 300) return null
   const allowed = ALLOWED.find((one) => one.method === method && one.pattern.test(route))
-  return allowed ? { method, route, binary: allowed.binary === true } : null
+  if (!allowed) return null
+  return {
+    method,
+    route,
+    binary: allowed.binary === true,
+    ...(allowed.bodyMax !== undefined ? { bodyMax: allowed.bodyMax } : {}),
+    ...(allowed.answerMax !== undefined ? { answerMax: allowed.answerMax } : {})
+  }
 }
 
 /** What a call answers (main/zoom-fleet.ts · answerOf): status 0 is "nothing answered". */

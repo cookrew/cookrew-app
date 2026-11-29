@@ -610,6 +610,11 @@ const api = {
   sandboxList: () => ipcRenderer.invoke('sandbox:list'),
   sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
   sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
+  // A workspace shared into a sandbox device, and its changes back (main/sandbox-share): owner's window only.
+  shareStart: (workspaceId: string, deviceId: string, options: { task?: string; replace?: boolean }) => ipcRenderer.invoke('share:start', workspaceId, deviceId, options),
+  shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
+  sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
+  shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {

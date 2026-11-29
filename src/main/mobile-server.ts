@@ -58,6 +58,8 @@ import { handleCallRoutes, type CallEndpointDeps } from './call-endpoints'
 import { handlePathReportRoutes } from './path-report-routes'
 import { handleSandboxRoutes } from './sandbox-host/routes'
 import type { SandboxHost } from './sandbox-host/host'
+import { handleShareRoutes } from './sandbox-share/routes'
+import type { ShareSink } from './sandbox-share/sink'
 import { createTlsPortGate, httpsRedirectTarget } from './tls-port-gate'
 import { sendBody } from './http-compress'
 import { rendererSourceFor, staleBuildNotice } from './renderer-choice'
@@ -347,6 +349,8 @@ export interface MobileServerDeps {
   sealTerminus?: () => SealTerminus | undefined
   /** This computer's sandbox devices (sandbox-host/), for the owner's pairing: absent in an embedder that has none. */
   sandboxes?: () => SandboxHost | null
+  /** Inside a sandbox device, what takes a shared workspace (sandbox-share/sink.ts); null or absent anywhere else. */
+  shares?: () => ShareSink | null
   /** Who is refused in the clear on the relay line (seal-marks.ts). */
   sealMarks?: () => SealMarks | undefined
   /** electron-vite renderer URL; proxied to phones in development. */
@@ -1551,6 +1555,16 @@ export async function handle(
   if (
     await handleSandboxRoutes(request, response, url, {
       host: deps.sandboxes?.() ?? null,
+      owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
+    })
+  ) {
+    return
+  }
+
+  // A workspace shared into this sandbox device, and its patch back (sandbox-share/routes.ts): 404 off a sandbox, the owner's pairing only.
+  if (
+    await handleShareRoutes(request, response, url, {
+      sink: deps.shares?.() ?? null,
       owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
     })
   ) {

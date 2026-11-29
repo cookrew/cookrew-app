@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { remoteMachineCall } from '../src/shared/remote-machine-calls'
+import { SHARE_PART_BODY_MAX, SHARE_PATCH_ANSWER_MAX } from '../src/shared/sandbox-share'
 
 /**
  * WORKING IN ANOTHER MACHINE FROM THIS ONE'S ZOOM VIEW (owner 2026-11-10, B):
@@ -59,6 +60,33 @@ describe('the calls one machine may make on another', () => {
     ] as const) {
       expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
     }
+  })
+
+  // A workspace shared into a sandbox device (main/sandbox-share/): exactly three routes, each with its own size.
+  it('sends a share’s parts and done, reads its patch back, and nothing near them', () => {
+    const id = 'Abc_def-0123456789ABCD'
+    expect(remoteMachineCall('POST', `api/share/${id}/part`)).toEqual({ method: 'POST', route: `api/share/${id}/part`, binary: false, bodyMax: SHARE_PART_BODY_MAX })
+    expect(remoteMachineCall('POST', `api/share/${id}/done`)).toEqual({ method: 'POST', route: `api/share/${id}/done`, binary: false })
+    expect(remoteMachineCall('GET', 'api/share/my-app-abc123/patch')).toEqual({ method: 'GET', route: 'api/share/my-app-abc123/patch', binary: false, answerMax: SHARE_PATCH_ANSWER_MAX })
+    for (const [method, route] of [
+      ['GET', `api/share/${id}/part`],
+      ['POST', 'api/share/my-app-abc123/patch'],
+      ['POST', `api/share/${id.slice(1)}/part`],
+      ['POST', `api/share/${id}x/part`],
+      ['POST', `api/share/${id}/part?x=1`],
+      ['POST', `api/share/${id}/files`],
+      ['GET', 'api/share/../x-abc123/patch'],
+      ['GET', 'api/share/My-App-abc123/patch'],
+      ['GET', 'api/share/my-app/patch'],
+      ['GET', 'api/share/my-app-abc123/patch?all=1'],
+      ['GET', 'api/share'],
+      ['POST', 'api/share/x-abc123/apply']
+    ] as const) {
+      expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
+    }
+    // Every other call keeps the ceilings main gives them.
+    expect(remoteMachineCall('POST', 'api/terminal/t-1/input')).not.toHaveProperty('bodyMax')
+    expect(remoteMachineCall('GET', 'api/watch/cards')).not.toHaveProperty('answerMax')
   })
 
   it('reads its pictures as bytes', () => {

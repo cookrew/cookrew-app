@@ -355,6 +355,11 @@ import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR } from './sandbox-boot'
+import { createShareSender } from './sandbox-share/sender'
+import { createShareSink } from './sandbox-share/sink'
+import { createShareUploads } from './sandbox-share/uploads'
+import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
+import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
 import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
@@ -1741,7 +1746,8 @@ async function callAccountMachine(machineId: string, call: RemoteMachineCall, bo
     return sent.ok ? sent.response : null
   }
   // A read is asked for again only if it changed (remote-revalidate.ts); a picture and a write go as they are.
-  if (call.method === 'GET' && !call.binary) {
+  // So does a read with its own answer ceiling (a share's patch): megabytes are not kept for a revalidation.
+  if (call.method === 'GET' && !call.binary && call.answerMax === undefined) {
     const read = await remoteCalls.get(machineId, call.route, send, (response) => answerOf(call, response))
     if (read.response?.status === 401) keyRefused(machineId)
     return read.value ?? NO_ANSWER
@@ -2026,6 +2032,34 @@ const sandboxHost = createSandboxHost({
   },
   routeDefault: () => routeService.defaultModel()
 })
+/**
+ * A WORKSPACE SHARED INTO A SANDBOX DEVICE, AND ITS CHANGES BACK (sandbox-share/).
+ * On the owner's computer, the sender: parts and patch over the machine call,
+ * the owner's window only (share:* IPC), never behind a locked screen. Inside a
+ * sandbox device (COOKREW_SANDBOX_BOOT set) the sink that takes them: the
+ * workspace made as the boot makes it (createWorkspace trusts the folder).
+ */
+const shareSender = createShareSender({
+  workspace: (id) => {
+    const found = store.list().workspaces.find((w) => w.id === id)
+    return found ? { id: found.id, name: found.name, dir: found.dir } : null
+  },
+  call: (deviceId, method, route, body) => (ownerLock.locked ? Promise.resolve(NO_ANSWER) : callMachine({ callOf: callAccountMachine }, deviceId, method, route, body)),
+  records: fileShareRecords(path.join(homedir(), '.cookrew', SHARES_FILE)),
+  now: () => Date.now()
+})
+const shareSink = (() => {
+  const boot = process.env[SANDBOX_BOOT_VAR]
+  if (typeof boot !== 'string' || !path.isAbsolute(boot)) return null
+  return createShareSink({
+    root: SHARE_ROOT,
+    uploads: createShareUploads(() => Date.now()),
+    workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name, dir: w.dir })),
+    createWorkspace: (name, dir) => createWorkspace(name, dir, { stay: true }),
+    cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
+    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) })
+  })
+})()
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
   replacedKeyFor: (id) => connectCodes.replacedKeyFor(id),
@@ -8950,6 +8984,8 @@ app.whenReady().then(() => {
   startMobileServer({
     appVersion: () => app.getVersion(),
     sandboxes: () => sandboxHost,
+    // Inside a sandbox device: a workspace shared in, and its patch back (sandbox-share/routes.ts).
+    shares: () => shareSink,
     /**
      * v3 (V3-21 · H2): an OVERRIDE for QA, never the switch.
      *
@@ -9623,6 +9659,11 @@ function registerIpc(handlers: RestoreHandlers): void {
     return sandboxHost.create({ name: asked.name, firstTask: asked.firstTask })
   }))
   ipcMain.handle('sandbox:destroy', ownerOnly((sandboxId: unknown) => sandboxHost.destroy(sandboxId)))
+  // A workspace shared into a sandbox device, and its changes back (sandbox-share/sender.ts): owner's window only.
+  ipcMain.handle('share:start', ownerOnly((workspaceId: unknown, deviceId: unknown, options: unknown) => shareSender.start(workspaceId, deviceId, options)))
+  ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
+  ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
+  ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
 
   // ---- the owner's account (identity v2) ----
   //
