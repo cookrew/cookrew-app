@@ -35,6 +35,9 @@ export interface CastStats {
   /** H.264: arrival → the decoder's picture, in ms (paint is then decoded → drawn). 0 for JPEG or an older phone. */
   readonly decodeP50: number
   readonly decodeP95: number
+  /** Peak age and depth of the H.264 decode queue, including work discarded at recovery. */
+  readonly decodeBacklogMs: number
+  readonly decodeBacklogFrames: number
   /** The viewer's input → the next frame drawn after it, in ms; 0 with no input. */
   readonly inputP50: number
   readonly inputP95: number
@@ -80,5 +83,7 @@ export function sanitizeCastStats(raw: unknown): CastStats | null {
   // Newer phones split the H.264 wait; an older one's report stands without it.
   const decodeP50 = bounded(msg.decodeP50, MAX_MS) ?? 0
   const decodeP95 = bounded(msg.decodeP95, MAX_MS) ?? 0
-  return { line, codec, decodeP50, decodeP95, ...(numbers as { [K in keyof typeof numbers]: number }) }
+  const decodeBacklogMs = bounded(msg.decodeBacklogMs, MAX_MS) ?? 0
+  const decodeBacklogFrames = bounded(msg.decodeBacklogFrames, MAX_COUNT) ?? 0
+  return { line, codec, decodeP50, decodeP95, decodeBacklogMs, decodeBacklogFrames, ...(numbers as { [K in keyof typeof numbers]: number }) }
 }

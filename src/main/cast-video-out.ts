@@ -1,66 +1,30 @@
 import type { MapContext } from '../shared/cast-input'
 import { VIDEO_FRAME_TYPE } from '../shared/cast-video'
-import type { CastEncoderSession } from './cast-encoder'
+import type { CastEncoderSession, EncodedChunk } from './cast-encoder'
 import type { OutboundFrame } from './cast-viewer'
 import { LineEstimate, type SentChunk } from './cast-line-estimate'
 
 /**
- * ONE VIEWER'S PICTURE AS H.264 (cast-video-out.ts).
+ * The newest picture, not the oldest chunk (cast-video-out.ts).
  *
- * The screencast hands over pictures as fast as Chrome draws them; a chunk
- * depends on the one before it, so none may be lost on the way and none may
- * be sent faster than the line takes them. So the picture is what waits, not
- * the chunk: the newest one is held, and encoded only while the bytes the
- * phone has not acknowledged fit the window. A slow line gets fewer frames,
- * each one whole.
+ * A capture that has not been encoded is dropped when a newer one arrives or
+ * the viewer's input reaches the page. An encoded chunk still waiting for
+ * transport credit is dropped on input too, because it would otherwise send a
+ * stale reference first; the next chunk then starts a key frame. Chunks already
+ * handed to the transport keep their credit, so recovery never floods the line.
  *
- * THE WINDOW IS FELT OUT FROM HOW LONG ACKNOWLEDGEMENTS TAKE. It was three
- * chunks, and on the relay an acknowledgement is a POST through cookrew.dev:
- * the Mac sent 1.2 frames a second while using 4-19 KB/s of a ~100 KB/s line
- * (phone stats, 11-24). Now, while a chunk comes back about as fast as the
- * fastest lately, the window grows; once they come back slower, chunks are
- * queueing somewhere, and the window gives back, since a queue is exactly the
- * delay a finger feels (socket-bridge-session.ts learns its credit the same way).
- *
- * A PAGE AT REST IS SHARPENED, THEN QUIET. Under motion the encoder spends few
- * bits per frame and text softens; once the pictures stop coming the last one
- * is encoded again, VIDEO_REFRESH_MS apart, until a refresh adds almost nothing
- * (or VIDEO_REFRESHES of them), which is how an encoder brings a still picture
- * up to full quality. After that, Chrome's own heartbeat (the same JPEG again)
- * is answered with `same`, as on the relay.
- *
- * A key frame starts the chain: the first, any after the phone asks (it saw a
- * gap or its decoder failed), and any after the picture's size changed (the
- * encoder is set up again; cast-encoder-script.ts).
- */
-
-/** Bytes in flight: where the window starts, and how small and large it may become. */
-export const VIDEO_WINDOW_START = 96 * 1024
-/**
- * THE WINDOW IS A DELAY BUDGET, NOT A CREDIT. Measured throughput times how
- * long a chunk may be in flight: at least MIN_INFLIGHT_S, and otherwise the
- * line's round trip plus the gap acknowledgements come in (doubled while the
- * line is not yet known full; cast-line-estimate.ts), so a frame can be sent
- * while the previous ones are still acknowledged (measured 11-24 on the relay: a shrinking window left
- * 16-40 KB in flight, one to three 12-16 KB frames, which is 1-4 fps at a
- * 0.7-1.3 s round trip, while the line carried 50-100 KB/s). The cost is about
- * a round trip of standing latency — the scroll lead hides it — and not a
- * pixel of sharpness.
+ * Flight is capped by one measured round trip of bytes (floor VIDEO_WINDOW_MIN,
+ * ceiling VIDEO_WINDOW_MAX). A key or a chunk larger than the cap goes alone.
+ * The HTTP relay's batched acknowledgement POSTs need its older, larger pacing
+ * window for passive motion; input and sharpening always use the tight cap.
  */
 export const VIDEO_WINDOW_MIN = 16 * 1024
+export const VIDEO_WINDOW_START = 96 * 1024
 export const VIDEO_WINDOW_MAX = 512 * 1024
-const MIN_INFLIGHT_S = 0.8
-/**
- * The budget never grows past this. It is built from the line's own round trip
- * (cast-line-estimate.ts: from chunks with nothing ahead of them), not the one
- * just seen: a queue this window itself made would otherwise raise the next
- * budget, which is how a delay-based loop runs away. The cap bounds even that.
- *
- * It was 1.5 s, under the round trip of a sealed relay (acknowledgements took
- * 1.3-2.3 s on the phone, owner 2026-11-25): each round's window was smaller
- * than the line, and it shrank to the floor.
- */
-const MAX_INFLIGHT_S = 4
+const MAX_INFLIGHT_MS = 4000
+const RELAY_MIN_INFLIGHT_MS = 800
+const UNKNOWN_RTT_MS = 250
+const MAX_REPORTED_COUNT = 100_000
 /** An unacknowledged chunk stops counting after this many of the fastest round trips lately, within [VIDEO_ACK_TIMEOUT_MS, 2x that]. */
 const LOST_AFTER_RTTS = 2.5
 /** Measurements kept between reports, at most: a viewer whose reports never come must not grow them forever. */
@@ -113,6 +77,8 @@ export interface VideoMeasured {
   readonly keyFrames: number
   readonly writeOffs: number
   readonly lineResets: number
+  readonly staleDrops: number
+  readonly inputResyncs: number
   /** The line estimate as it stood at the report: 0 while nothing is known. */
   readonly speedKBps: number
   readonly rttMs: number
@@ -122,6 +88,8 @@ export interface VideoMeasured {
 export interface VideoOutDeps {
   readonly session: CastEncoderSession
   readonly codec: string
+  /** Acknowledgements come back through the HTTP relay in batched POSTs. */
+  readonly ackPosts?: boolean
   /** A message to the viewer, in order (the sink's sendControl). */
   readonly send: (message: Record<string, unknown>) => void
   /** May the line take more now, and a call back when it can (the sink's own backpressure). */
@@ -137,12 +105,30 @@ export interface VideoOutDeps {
 interface Picture {
   readonly frame: OutboundFrame
   readonly context: MapContext
+  readonly at: number
+  readonly refresh: boolean
 }
+
+interface PreparedChunk {
+  readonly picture: Picture
+  readonly chunk: EncodedChunk
+  readonly width: number
+  readonly height: number
+  readonly bytes: number
+}
+
+const EMPTY_COUNTS = { keyAsks: 0, keyFrames: 0, writeOffs: 0, lineResets: 0, staleDrops: 0, inputResyncs: 0 }
 
 export class VideoOut {
   private pending: Picture | null = null
   private last: Picture | null = null
-  private encoding = false
+  private encoding: Picture | null = null
+  private prepared: PreparedChunk | null = null
+  private discardEncoding = false
+  private awaitingCapture = false
+  private lastInputAt: number | null = null
+  private lastKeyNumber = 0
+  private ignoreSamplesThrough = 0
   private needKey = true
   private closed = false
   private count = 0
@@ -155,20 +141,20 @@ export class VideoOut {
   private canvas: { revision: number; width: number; height: number } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private refreshTimer: ReturnType<typeof setTimeout> | null = null
+  private freshTimer: ReturnType<typeof setTimeout> | null = null
   private readonly started: number
   /** Bytes the phone may have unacknowledged; learned from how long acknowledgements take. */
-  private window = VIDEO_WINDOW_START
+  private relayWindow = VIDEO_WINDOW_START
+  private lastDeltaBytes = 0
   /** The line's speed and round trip, from the phone's acknowledgements. */
   private line = new LineEstimate()
   /**
    * What the pacing did this stretch, for the viewer's report (owner 2026-11-26: a desktop-sized page fell
    * to the window floor on the phone, and the simulation did not show why). Counts only, no addresses.
    */
-  private counted = { keyAsks: 0, keyFrames: 0, writeOffs: 0, lineResets: 0 }
+  private counted = EMPTY_COUNTS
   /** The current estimate's forgets already counted. */
   private forgetsCounted = 0
-  /** When the newest picture began waiting to be encoded. */
-  private pendingSince = 0
   /** What this stretch measured, for the viewer's report (cast-stats-log.ts). */
   private measured = { encodeMs: [] as number[], waitMs: [] as number[], ackMs: [] as number[] }
 
@@ -195,23 +181,83 @@ export class VideoOut {
     if (this.closed) return
     const last = this.last
     const same = last !== null && last.frame.base64 === frame.base64 && last.frame.meta.revision === frame.meta.revision
-    if (same && this.pending === null) {
-      // Chrome's heartbeat. Sharpened enough already: the line is alive, the picture stands.
-      if (this.refreshes >= VIDEO_REFRESHES && !this.encoding) {
-        this.deps.send({ t: 'same', seq: frame.seq, revision: frame.meta.revision })
-        this.deps.delivered(frame, context, 0)
-        return
-      }
+    if (same && !this.pending && !this.prepared && !this.awaitingCapture && !this.needKey &&
+        this.refreshes >= VIDEO_REFRESHES && !this.encoding) {
+      // Chrome's heartbeat. The line is alive and the picture is already sharp.
+      this.deps.send({ t: 'same', seq: frame.seq, revision: frame.meta.revision })
+      this.deps.delivered(frame, context, 0)
+      return
     }
-    this.setPending({ frame, context })
+    const refresh = same && !this.awaitingCapture
+    if (this.freshTimer) clearTimeout(this.freshTimer)
+    this.freshTimer = null
+    this.awaitingCapture = false
+    if (this.pending) this.countFreshness('staleDrops')
+    this.pending = { frame, context, at: this.now(), refresh }
     this.clearRefresh()
     this.pump()
   }
 
-  /** The picture to encode next, and when it began to wait (the report's waitMs). */
-  private setPending(picture: Picture): void {
-    if (this.pending === null) this.pendingSince = this.now()
-    this.pending = picture
+  /** The viewer's input is being dispatched. Wait for a later capture. */
+  input(): void {
+    if (this.closed) return
+    const now = this.now()
+    const rtt = this.freshnessMs()
+    const first = this.lastInputAt === null || now - this.lastInputAt >= rtt
+    this.lastInputAt = now
+    this.clearRefresh()
+    this.awaitingCapture = true
+    this.armFreshFallback(rtt)
+    if (this.pending) this.countFreshness('staleDrops')
+    this.pending = null
+
+    // A chunk normally takes one RTT to be acknowledged. Another RTT without
+    // its receipt is evidence of an old queue, even if the estimate is stale.
+    const delayed = [...this.inFlight].some(([n, sent]) => n > this.lastKeyNumber && now - sent.at > 2 * rtt)
+    // Let a normal motion encode finish during an ongoing gesture. Invalidation
+    // on every input could otherwise starve a busy encoder of all output.
+    if (this.encoding && !this.discardEncoding && (first || this.encoding.refresh || (delayed && !this.needKey))) {
+      this.discardEncoding = true
+      this.countFreshness('staleDrops')
+      this.requireInputKey()
+    }
+    if (this.prepared) {
+      this.prepared = null
+      this.countFreshness('staleDrops')
+      this.requireInputKey()
+    }
+    if (delayed) this.requireInputKey()
+  }
+
+  private freshnessMs(): number {
+    return Math.min(MAX_INFLIGHT_MS, this.line.roundTripMs || UNKNOWN_RTT_MS)
+  }
+
+  /** Put the last picture back on its way. A click that changes nothing may draw no capture. */
+  private armFreshFallback(rtt: number): void {
+    if (this.freshTimer) clearTimeout(this.freshTimer)
+    this.freshTimer = setTimeout(() => {
+      this.freshTimer = null
+      if (this.closed || !this.awaitingCapture) return
+      this.awaitingCapture = false
+      if (!this.pending && !this.prepared && !this.encoding && this.last) {
+        this.pending = { ...this.last, at: this.now(), refresh: true }
+      }
+      this.pump()
+    }, Math.min(MAX_INFLIGHT_MS, Math.max(500, rtt * 2)))
+  }
+
+  private requireInputKey(): void {
+    if (!this.needKey) this.countFreshness('inputResyncs')
+    this.needKey = true
+  }
+
+  private countFreshness(kind: 'staleDrops' | 'inputResyncs'): void {
+    this.addCount(kind)
+  }
+
+  private addCount(kind: keyof typeof EMPTY_COUNTS, by = 1): void {
+    this.counted = { ...this.counted, [kind]: Math.min(MAX_REPORTED_COUNT, this.counted[kind] + by) }
   }
 
   /**
@@ -221,14 +267,15 @@ export class VideoOut {
    * slow they would look like a queue that is not there (review 11-24).
    */
   ack(n: number): void {
+    if (n > this.count) return
     const newest = this.inFlight.get(n)
     let acked = 0
-    for (const [sent, info] of [...this.inFlight]) {
-      if (sent > n) continue
-      acked += info.bytes
+    for (const [sent, info] of this.inFlight) {
+      if (sent > n) break
+      if (sent > this.ignoreSamplesThrough) acked += info.bytes
       this.inFlight.delete(sent)
     }
-    if (newest) this.learn(newest, acked)
+    if (newest && n > this.ignoreSamplesThrough) this.learn(newest, acked)
     // ANY acknowledgement says the phone is there, one for a chunk already written off or cleared by a key
     // frame asked for included. Ignored, such a phone read as silent while it acknowledged, every chunk was
     // written off before its acknowledgement came, and the sender poured into a line it had stopped measuring
@@ -237,28 +284,19 @@ export class VideoOut {
     this.pump()
   }
 
-  /**
-   * The delay budget, from one acknowledgement: what the line carries a second
-   * (cast-line-estimate.ts) times how long a chunk may be in flight: its own
-   * round trip with slack, plus the gap acknowledgements come in, never under
-   * MIN_INFLIGHT_S. Sharpness is untouched; the standing latency it buys is
-   * what keeps frames flowing on a slow line.
-   */
+  /** Bound the estimated serialization delay to one round trip of bytes. */
   private learn(newest: SentChunk, acked: number): void {
     const now = this.now()
     this.measure('ackMs', now - newest.at)
     this.line.acked(now, newest, acked)
-    const speed = this.line.bytesPerSecond
-    if (speed <= 0) return
-    // The round trip of a chunk sent alone already holds the wait for its acknowledgement's POST; with the gap
-    // the next one comes after, the line stays busy. More only stands as a queue in front of the finger.
+    if (!this.deps.ackPosts || this.line.bytesPerSecond <= 0) return
+    // The passive HTTP relay needs credit for batched acknowledgements and
+    // room to discover the line rate. Interaction and sharpening use the cap below.
     const budgetMs = (this.line.roundTripMs + this.line.ackGapMs(now)) * this.line.gain
-    // In startup, never more than twice what the last round delivered: a line that got slower meanwhile is
-    // still read at its old speed for the rate memory, and the doubled budget poured onto it (review round 3).
+    const duration = Math.min(MAX_INFLIGHT_MS, Math.max(RELAY_MIN_INFLIGHT_MS, budgetMs))
     const startupCap = this.line.gain > 1 && this.line.lastRoundBytes > 0 ? 2 * this.line.lastRoundBytes : Infinity
-    const inflightS = Math.min(MAX_INFLIGHT_S, Math.max(MIN_INFLIGHT_S, budgetMs / 1000))
-    this.window = Math.min(VIDEO_WINDOW_MAX, startupCap, Math.max(VIDEO_WINDOW_MIN, Math.round(speed * inflightS)))
-    this.window = Math.max(VIDEO_WINDOW_MIN, this.window)
+    const bytes = Math.round(this.line.bytesPerSecond * duration / 1000)
+    this.relayWindow = Math.max(VIDEO_WINDOW_MIN, Math.min(VIDEO_WINDOW_MAX, startupCap, bytes))
   }
 
   private measure(kind: 'encodeMs' | 'waitMs' | 'ackMs', value: number): void {
@@ -269,7 +307,14 @@ export class VideoOut {
 
   /** The window now, in bytes (for tests and the viewer's report). */
   get windowBytes(): number {
-    return this.window
+    if (!this.tightBudget(this.now())) return this.relayWindow
+    const bytes = Math.floor(this.line.bytesPerSecond * this.freshnessMs() / 1000)
+    return Math.min(VIDEO_WINDOW_MAX, Math.max(VIDEO_WINDOW_MIN, bytes))
+  }
+
+  private tightBudget(now: number): boolean {
+    return !this.deps.ackPosts || this.prepared?.picture.refresh === true || this.pending?.refresh === true ||
+      (this.lastInputAt !== null && now - this.lastInputAt < this.freshnessMs())
   }
 
   /** Chunks unacknowledged at most: VIDEO_WINDOW_MAX_CHUNKS, more on a line whose round trip needs them. */
@@ -299,35 +344,41 @@ export class VideoOut {
     const out = {
       ...this.measured,
       ...this.counted,
-      windowKB: Math.round(this.window / 1024),
+      windowKB: Math.round(this.windowBytes / 1024),
       speedKBps: Math.round(this.line.bytesPerSecond / 1024),
       rttMs: Math.round(this.line.roundTripMs),
       gain: this.line.gain
     }
     this.measured = { encodeMs: [], waitMs: [], ackMs: [] }
-    this.counted = { keyAsks: 0, keyFrames: 0, writeOffs: 0, lineResets: 0 }
+    this.counted = EMPTY_COUNTS
     return out
   }
 
   /** The estimate's own line forgets (a new network) since last counted, into this stretch's resets. */
   private countForgets(): void {
-    this.counted = { ...this.counted, lineResets: this.counted.lineResets + this.line.forgets - this.forgetsCounted }
+    this.addCount('lineResets', this.line.forgets - this.forgetsCounted)
     this.forgetsCounted = this.line.forgets
   }
 
   /** The phone's chain broke: the next chunk starts it again. */
-  keyAsked(): void {
+  keyAsked(backlog = false): void {
     this.needKey = true
-    this.countForgets()
-    this.counted = { ...this.counted, keyAsks: this.counted.keyAsks + 1, lineResets: this.counted.lineResets + 1 }
-    this.forgetsCounted = 0
-    this.inFlight.clear()
-    // Very likely another line (the phone came back on a new network): what was learned of the old one is no
-    // guide to this one, and the chunks just cleared are still crossing. Kept, the estimate went on pouring a
-    // full window on top of them (review 2026-11-25). Startup again, from VIDEO_WINDOW_START.
-    this.window = Math.min(this.window, VIDEO_WINDOW_START)
-    this.line = new LineEstimate()
-    if (!this.pending && this.last) this.setPending(this.last)
+    const newest = this.prepared?.picture ?? this.encoding ?? this.last
+    this.prepared = null
+    this.addCount('keyAsks')
+    if (!backlog) {
+      // A reconnect may bring a different line. A slow decoder leaves the estimate intact.
+      this.countForgets()
+      this.addCount('lineResets')
+      this.forgetsCounted = 0
+      this.relayWindow = Math.min(this.relayWindow, VIDEO_WINDOW_START)
+      this.line = new LineEstimate()
+      // Keep charging transport credit during recovery. Samples from the old line are stale.
+      this.ignoreSamplesThrough = this.count
+    }
+    if (!this.pending && newest && !this.awaitingCapture) {
+      this.pending = { ...newest, at: this.now(), refresh: false }
+    }
     this.pump()
   }
 
@@ -335,9 +386,12 @@ export class VideoOut {
     if (this.closed) return
     this.closed = true
     this.pending = null
+    this.prepared = null
     this.last = null
     if (this.timer) clearTimeout(this.timer)
     this.clearRefresh()
+    if (this.freshTimer) clearTimeout(this.freshTimer)
+    this.freshTimer = null
     this.timer = null
     this.deps.session.close()
   }
@@ -348,42 +402,28 @@ export class VideoOut {
   }
 
   private pump(): void {
-    if (this.closed || this.encoding || !this.pending) return
+    if (this.closed || this.encoding || (!this.pending && !this.prepared)) return
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
     const now = this.now()
     const lostAfter = this.lostAfter()
-    // WRITTEN OFF ONLY WHEN THE PHONE WENT QUIET: no acknowledgement of anything for lostAfter. While
-    // acknowledgements keep coming the line is alive, only slow, and every chunk on it still counts; writing
-    // the slow ones off let the sender pour more onto a line that had just got slower (a 7 s queue, measured
-    // in tests/cast-video-line.test.ts), and hid that it was full.
     const heard = (sent: SentChunk): number => Math.max(sent.at, this.line.lastAckAt)
+    // Slow acknowledgements still count. Only silence can expire the old credit.
     for (const [n, sent] of this.inFlight) {
       if (now - heard(sent) < lostAfter) continue
       this.inFlight.delete(n)
-      this.counted = { ...this.counted, writeOffs: this.counted.writeOffs + 1 }
+      this.addCount('writeOffs')
     }
     const bytes = [...this.inFlight.values()].reduce((sum, sent) => sum + sent.bytes, 0)
-    // PROBE THE ROUND TRIP (BBR's ProbeRTT): with no chunk sent alone for a while, the next waits until the
-    // line is empty and goes alone, so the line's own round trip is read again. Without it, a page that never
-    // paused had only acknowledgements with its own queue in them to read, and the queue fed the round trip
-    // that fed the queue: ~3.4 s behind after minutes on a slow relay (review round 4). One round trip of
-    // pictures every PROBE_EVERY_MS.
-    const probing = this.inFlight.size > 0 && this.line.probeDue(now)
-    if (probing || this.inFlight.size >= this.maxChunks() || (this.inFlight.size > 0 && bytes >= this.window)) {
+    const window = this.windowBytes
+    if (this.flightFull(bytes, window, now)) {
       const oldest = Math.min(...[...this.inFlight.values()].map(heard))
-      if (this.timer) clearTimeout(this.timer)
-      this.timer = setTimeout(() => {
-        this.timer = null
-        this.pump()
-      }, Math.max(10, oldest + lostAfter - now))
+      this.wakeAfter(Math.max(10, oldest + lostAfter - now))
       return
     }
     const keyWait = this.needKey && this.lastKeyAt !== null ? this.lastKeyAt + VIDEO_KEY_MIN_MS - now : 0
     if (keyWait > 0) {
-      if (this.timer) clearTimeout(this.timer)
-      this.timer = setTimeout(() => {
-        this.timer = null
-        this.pump()
-      }, keyWait)
+      this.wakeAfter(keyWait)
       return
     }
     if (!this.deps.ready()) {
@@ -395,17 +435,42 @@ export class VideoOut {
       })
       return
     }
-    const picture = this.pending
-    this.pending = null
-    this.measure('waitMs', now - this.pendingSince)
-    this.encode(picture)
+    if (this.prepared) {
+      const prepared = this.prepared
+      this.prepared = null
+      this.send(prepared, bytes, window)
+      this.pump()
+    } else if (this.pending) {
+      const picture = this.pending
+      this.pending = null
+      this.measure('waitMs', now - picture.at)
+      this.encode(picture)
+    }
+  }
+
+  private flightFull(bytes: number, window: number, now: number): boolean {
+    if (this.inFlight.size === 0) return false
+    if (this.needKey || this.line.probeDue(now) || this.inFlight.size >= this.maxChunks() || bytes >= window) return true
+    if (!this.tightBudget(now)) return false
+    // Reserve the last delta's size during input to avoid encoding a reference
+    // that would sit behind the window and have to be discarded at the next input.
+    const reserve = this.lastInputAt !== null && now - this.lastInputAt < this.freshnessMs() ? this.lastDeltaBytes : 0
+    return bytes + (this.prepared?.bytes ?? reserve) > window
+  }
+
+  private wakeAfter(ms: number): void {
+    this.timer = setTimeout(() => {
+      this.timer = null
+      this.pump()
+    }, ms)
   }
 
   private encode(picture: Picture): void {
     const { frame } = picture
     if (!frame.size) return this.pump()
     const size = this.canvasFor(frame.meta.revision, frame.size)
-    this.encoding = true
+    this.encoding = picture
+    this.discardEncoding = false
     const key = this.needKey
     const encodeStart = this.now()
     const timestamp = Math.max(0, Math.round((encodeStart - this.started) * 1000))
@@ -419,48 +484,56 @@ export class VideoOut {
         if (watchdog) clearTimeout(watchdog)
       })
       .then(
-      (chunk) => {
-        this.encoding = false
-        if (this.closed) return
-        this.measure('encodeMs', this.now() - encodeStart)
-        if (chunk) {
-          this.count += 1
-          const n = this.count
-          const bytes = Math.floor((chunk.data.length * 3) / 4)
-          this.deps.send({
-            t: VIDEO_FRAME_TYPE,
-            seq: frame.seq,
-            n,
-            key: chunk.key,
-            codec: this.deps.codec,
-            w: size.width,
-            h: size.height,
-            data: chunk.data,
-            meta: frame.meta
-          })
-          const unacknowledged = [...this.inFlight.values()].reduce((sum, sent) => sum + sent.bytes, 0)
-          const limit = { chunks: this.inFlight.size, maxChunks: this.maxChunks() }
-          this.inFlight.set(n, this.line.sent(this.now(), bytes, unacknowledged, this.window, { ...limit, key: chunk.key === true }))
-          if (chunk.key) {
-            this.counted = { ...this.counted, keyFrames: this.counted.keyFrames + 1 }
-            this.needKey = false
-            this.lastKeyAt = this.now()
+        (chunk) => {
+          this.encoding = null
+          if (this.closed) return
+          this.measure('encodeMs', this.now() - encodeStart)
+          if (chunk && !this.discardEncoding && (!this.needKey || chunk.key)) {
+            const bytes = Math.floor((chunk.data.length * 3) / 4)
+            this.prepared = { picture, chunk, ...size, bytes }
           }
-          this.deps.delivered(frame, picture.context, bytes)
-          const repeat = this.last !== null && this.last.frame.base64 === frame.base64
-          // A new picture starts its sharpening over; a refresh counts toward it, or ends it once it adds almost nothing.
-          if (!repeat) this.refreshes = 0
-          else this.refreshes = bytes < VIDEO_REFRESH_SETTLED_BYTES ? VIDEO_REFRESHES : this.refreshes + 1
-          this.last = picture
-          this.scheduleRefresh()
+          this.pump()
+        },
+        (error: unknown) => {
+          this.encoding = null
+          if (!this.closed) this.deps.failed(error)
         }
-        this.pump()
-      },
-      (error: unknown) => {
-        this.encoding = false
-        if (!this.closed) this.deps.failed(error)
-      }
-    )
+      )
+  }
+
+  private send(prepared: PreparedChunk, unacknowledged: number, window: number): void {
+    const { picture, chunk, width, height, bytes } = prepared
+    const { frame } = picture
+    const n = ++this.count
+    const now = this.now()
+    const limit = { chunks: this.inFlight.size, maxChunks: this.maxChunks(), key: chunk.key }
+    // Budget-limited sharpening is app-limited for rate discovery on the relay.
+    const estimateWindow = this.deps.ackPosts ? this.relayWindow : window
+    this.inFlight.set(n, this.line.sent(now, bytes, unacknowledged, estimateWindow, limit))
+    if (chunk.key) {
+      this.addCount('keyFrames')
+      this.needKey = false
+      this.lastKeyAt = now
+      this.lastKeyNumber = n
+    }
+    this.deps.send({
+      t: VIDEO_FRAME_TYPE,
+      seq: frame.seq,
+      n,
+      key: chunk.key,
+      codec: this.deps.codec,
+      w: width,
+      h: height,
+      data: chunk.data,
+      meta: frame.meta
+    })
+    this.deps.delivered(frame, picture.context, bytes)
+    const repeat = this.last !== null && this.last.frame.base64 === frame.base64
+    if (!repeat) this.refreshes = 0
+    else this.refreshes = bytes < VIDEO_REFRESH_SETTLED_BYTES ? VIDEO_REFRESHES : this.refreshes + 1
+    if (!chunk.key && !picture.refresh) this.lastDeltaBytes = bytes
+    this.last = picture
+    this.scheduleRefresh()
   }
 
   /**
@@ -489,11 +562,11 @@ export class VideoOut {
   /** The picture stopped changing: encode it again, a few times, to bring it up to full quality. */
   private scheduleRefresh(): void {
     this.clearRefresh()
-    if (this.refreshes >= VIDEO_REFRESHES) return
+    if (this.refreshes >= VIDEO_REFRESHES || this.awaitingCapture) return
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null
-      if (this.closed || this.pending || !this.last) return
-      this.setPending(this.last)
+      if (this.closed || this.pending || this.awaitingCapture || !this.last) return
+      this.pending = { ...this.last, at: this.now(), refresh: true }
       this.pump()
     }, VIDEO_REFRESH_MS)
   }

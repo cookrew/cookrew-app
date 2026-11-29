@@ -126,6 +126,7 @@ export async function runLine(sim: LineSim): Promise<LineResult> {
   out = new VideoOut({
     session,
     codec: CAST_CODEC,
+    ackPosts: true,
     send: (message) => {
       if (message.t !== 'vframe') return
       const n = message.n as number

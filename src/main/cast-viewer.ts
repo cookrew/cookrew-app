@@ -88,10 +88,14 @@ const MAX_HELD_INPUT = 256
 
 /** A viewer's live-view report is written down at most this often; the phone sends one every 5 s. */
 export const STATS_MIN_INTERVAL_MS = 2000
+/** The HTTP relay returns acknowledgements in batched POSTs; the RTC bridge does not. */
+export const CAST_ACK_POST_MARKER = 'x-cookrew-cast-ack-post'
 
 export interface CastViewerOptions {
   /** This viewer came through the relay (socket-bridge.ts marks the socket it dials): its scale is the relay's. */
   readonly relayed?: boolean
+  /** Its chunks go through HTTP acknowledgement POSTs (socket-bridge.ts). */
+  readonly ackPosts?: boolean
   /** Where its live-view reports go; the real log by default (cast-stats-log.ts). */
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
@@ -221,6 +225,7 @@ export class CastViewer {
     this.video = new VideoOut({
       session,
       codec: CAST_CODEC,
+      ackPosts: this.options.ackPosts === true,
       send: (message) => this.sink.sendControl(message),
       ready: () => this.sink.frameReady(),
       onceReady: (callback) => this.sink.onceReady(callback),
@@ -446,7 +451,7 @@ export class CastViewer {
       return
     }
     if (isVideoKeyAsk(raw)) {
-      this.video?.keyAsked()
+      this.video?.keyAsked(input.backlog === true)
       return
     }
     if (input.t === 'watch-fields') {
@@ -534,6 +539,8 @@ export class CastViewer {
               keyFrames: measured.keyFrames,
               writeOffs: measured.writeOffs,
               lineResets: measured.lineResets,
+              staleDrops: measured.staleDrops,
+              inputResyncs: measured.inputResyncs,
               speedKBps: measured.speedKBps,
               rttMs: measured.rttMs,
               gain: measured.gain
@@ -595,6 +602,7 @@ export class CastViewer {
       return
     }
     this.held = []
+    this.video?.input()
     let timer: ReturnType<typeof setTimeout> | null = null
     const deadline = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, PASTE_TIMEOUT_MS)
@@ -610,6 +618,7 @@ export class CastViewer {
 
   /** A screen the desk guards is told who is asking; a web page has no such question. */
   private drive(instance: BrowserInstance, command: CdpInputCommand): Promise<void> | void {
+    this.video?.input()
     return instance.needsViewer ? instance.dispatchInput(command.method, command.params, this.who) : instance.dispatchInput(command.method, command.params)
   }
 

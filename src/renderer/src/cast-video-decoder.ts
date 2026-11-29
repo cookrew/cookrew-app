@@ -4,13 +4,10 @@ import { CAST_CODEC, type VideoChunkMessage } from '../../shared/cast-video'
 /**
  * A LIVE VIEW'S H.264, DECODED ON THE PHONE (cast-video-decoder.ts).
  *
- * Every chunk is decoded, in order, whatever happens to the picture after:
- * each one is the difference from the one before (shared/cast-video.ts). So a
- * chunk that cannot be (one missing before it, a decoder that failed) breaks
- * the chain, the Mac is asked for a key frame, and nothing is decoded until it
- * comes; the ask goes again every VIDEO_KEY_REASK_MS, since one can be lost. A
- * chunk is acknowledged once decoded, or once given up on, so the Mac's pacing
- * never waits on a picture that will not come.
+ * Deltas depend on the previous chunk. A gap, failed decoder, or stale decode
+ * queue starts recovery from a key frame. An acknowledgement means the chunk
+ * arrived and the phone decided whether to decode it. This measures delivery on
+ * the line independently of decoder speed, which is bounded here.
  *
  * A browser whose decoder keeps failing (VIDEO_GIVE_UP_AFTER in a row with no
  * picture between: a decoder it says it has and cannot set up, or one the
@@ -23,6 +20,8 @@ import { CAST_CODEC, type VideoChunkMessage } from '../../shared/cast-video'
 
 export const VIDEO_KEY_REASK_MS = 2000
 export const VIDEO_GIVE_UP_AFTER = 3
+export const VIDEO_DECODE_BACKLOG_MS = 300
+export const VIDEO_DECODE_BACKLOG_FRAMES = 12
 
 /** A decoded picture with the frame it stands for. The receiver closes `frame`. */
 export interface DecodedPicture<Meta> {
@@ -46,9 +45,10 @@ export interface DecoderLike {
 export interface CastVideoDecoderDeps<Meta> {
   readonly onPicture: (picture: DecodedPicture<Meta>) => void
   /** The chain broke: ask the Mac for a key frame. */
-  readonly askKey: () => void
-  /** The Mac may count this chunk, and every one before it, as done with. */
+  readonly askKey: (backlog: boolean) => void
+  /** All chunks through n have reached the phone. */
   readonly ack: (n: number) => void
+  readonly onBacklog?: (ms: number, frames: number) => void
   /** This browser cannot decode the view after all: back to JPEG. Called once. */
   readonly giveUp: () => void
   readonly createDecoder?: (init: VideoDecoderInit) => DecoderLike
@@ -75,13 +75,13 @@ export function canDecodeCastVideo(): Promise<boolean> {
 export class CastVideoDecoder<Meta> {
   private decoder: DecoderLike | null = null
   private configured: { codec: string; w: number; h: number } | null = null
-  private broken = true
+  private broken: 'gap' | 'backlog' | null = 'gap'
   private askedAt: number | null = null
   private expected = 0
   private closed = false
   private failures = 0
   private gaveUp = false
-  private readonly waiting = new Map<number, { seq: number; n: number; w: number; h: number; meta: Meta }>()
+  private readonly waiting = new Map<number, { seq: number; w: number; h: number; meta: Meta; at: number }>()
 
   constructor(private readonly deps: CastVideoDecoderDeps<Meta>) {}
 
@@ -91,31 +91,47 @@ export class CastVideoDecoder<Meta> {
 
   push(chunk: VideoChunkMessage, meta: Meta): void {
     if (this.closed) return
-    const gap = this.expected !== 0 && chunk.n !== this.expected
-    this.expected = chunk.n + 1
-    if ((this.broken || gap) && !chunk.key) {
-      // Undecodable without what came before: asked for again from a key frame.
-      this.break()
+    try {
+      if (chunk.n >= this.expected) this.accept(chunk, meta)
+    } finally {
       this.deps.ack(chunk.n)
+    }
+  }
+
+  private accept(chunk: VideoChunkMessage, meta: Meta): void {
+    const gap = this.expected !== 0 && chunk.n !== this.expected
+    if (gap && this.broken === 'backlog') {
+      // Key asks were lost: a much later chunk is the next resync opportunity.
+      this.askedAt = null
+      this.break('backlog')
+      this.expected = chunk.n + 1
       return
     }
-    if (chunk.key) this.ready(chunk)
+    this.expected = chunk.n + 1
+    const now = this.now()
+    const lagging = this.backlogged(now, 1)
+    if (chunk.key) {
+      // A new chain can show the newest picture immediately on the same decoder size.
+      if (this.waiting.size > 0) this.drop()
+      this.ready(chunk)
+    } else if (this.broken || gap || lagging) {
+      this.break(lagging ? 'backlog' : undefined)
+      return
+    }
     const decoder = this.decoder
     if (!decoder || decoder.state !== 'configured') {
       this.failed()
-      this.deps.ack(chunk.n)
       return
     }
     let data: Uint8Array
     try {
       data = decodeBase64(chunk.data)
     } catch {
-      this.break()
-      this.deps.ack(chunk.n)
+      this.break('gap')
       return
     }
-    // The timestamp is only a key back to this chunk's frame: n is unique and rising.
-    this.waiting.set(chunk.n, { seq: chunk.seq, n: chunk.n, w: chunk.w, h: chunk.h, meta })
+    // The timestamp maps decoder output to the corresponding capture metadata.
+    this.waiting.set(chunk.n, { seq: chunk.seq, w: chunk.w, h: chunk.h, meta, at: now })
     try {
       decoder.decode(
         (this.deps.createChunk ?? ((init) => new EncodedVideoChunk(init)))({
@@ -127,6 +143,15 @@ export class CastVideoDecoder<Meta> {
     } catch {
       this.failed()
     }
+  }
+
+  /** Frames waiting behind this one (adding=1 for a chunk about to join): depth and the oldest wait. */
+  private backlogged(now: number, adding = 0): boolean {
+    const frames = Math.max(0, this.waiting.size + adding)
+    const oldest = this.waiting.values().next().value
+    const ms = frames > 0 && oldest ? Math.max(0, now - oldest.at) : 0
+    this.deps.onBacklog?.(ms, frames)
+    return frames > VIDEO_DECODE_BACKLOG_FRAMES || (frames > 1 && ms > VIDEO_DECODE_BACKLOG_MS)
   }
 
   close(): void {
@@ -148,30 +173,32 @@ export class CastVideoDecoder<Meta> {
             if (this.decoder === decoder) this.failed()
           }
         })
-        decoder.configure({ codec: chunk.codec, optimizeForLatency: true, hardwareAcceleration: 'no-preference' })
         this.decoder = decoder
+        decoder.configure({ codec: chunk.codec, optimizeForLatency: true, hardwareAcceleration: 'no-preference' })
         this.configured = { codec: chunk.codec, w: chunk.w, h: chunk.h }
       } catch {
-        this.decoder = null
-        this.configured = null
+        this.drop()
         return
       }
     }
-    this.broken = false
+    this.broken = null
     this.askedAt = null
   }
 
   private output(decoder: DecoderLike, frame: VideoFrame): void {
     const n = frame.timestamp
     const info = this.waiting.get(n)
-    this.waiting.delete(n)
     if (this.closed || decoder !== this.decoder || !info) {
       frame.close()
-      if (info) this.deps.ack(n)
       return
     }
+    if (this.backlogged(this.now(), -1)) {
+      frame.close()
+      this.break('backlog')
+      return
+    }
+    this.waiting.delete(n)
     this.failures = 0
-    this.deps.ack(n)
     this.deps.onPicture({ seq: info.seq, n, frame, width: info.w, height: info.h, meta: info.meta })
   }
 
@@ -185,21 +212,24 @@ export class CastVideoDecoder<Meta> {
       this.deps.giveUp()
       return
     }
-    this.break()
+    this.break('gap')
   }
 
-  /** Broken: ask for a key frame, again once the last ask is old enough to have been lost. */
-  private break(): void {
-    this.broken = true
+  /** Ask again when stale deltas keep arriving after the last request. */
+  private break(reason?: 'gap' | 'backlog'): void {
+    this.drop()
+    this.broken = reason ?? this.broken ?? 'gap'
     const now = this.now()
-    if (this.askedAt !== null && now - this.askedAt < VIDEO_KEY_REASK_MS) return
-    this.askedAt = now
-    this.deps.askKey()
+    // The first ask in a recovery is free; repeats wait for the lost-ask interval,
+    // except while a stale decode queue still needs a fresh key now.
+    if (reason === 'backlog' || this.askedAt === null || now - this.askedAt >= VIDEO_KEY_REASK_MS) {
+      this.askedAt = now
+      this.deps.askKey(this.broken === 'backlog')
+      return
+    }
   }
 
-  /** The decoder let go of, and the chunks it held with it: done with, for the Mac's pacing. */
   private drop(): void {
-    for (const n of this.waiting.keys()) this.deps.ack(n)
     this.waiting.clear()
     const decoder = this.decoder
     this.decoder = null
