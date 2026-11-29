@@ -41,6 +41,9 @@
 //                            renewal comes out of the same allowance.
 // Absent flags mean nothing listens and nothing changes.
 //
+// COOKREW CLOUD: --providers cookrew-cloud,<more>  the accounts whose proved machines may
+//                offer sandboxes and models (v2-cloud.ts). Default: cookrew-cloud alone.
+//
 // Flags: --port --data --seed --origin --chain --terms-ttl. The origin defaults to the port that is
 // bound; pass it only to serve a ceremony on a host other than localhost, and a
 // value that contradicts --port refuses at boot.
@@ -65,6 +68,7 @@ import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
 import { loadVapidKeys } from './v2-push-vapid'
 import { readHostOrigins } from './auth-origin'
+import { OFFICIAL_PROVIDER_ACCOUNT } from '../../src/shared/cloud'
 import { AcmeClient, LETSENCRYPT_STAGING } from './acme-client'
 import { createNames, type NamesFeature } from './names'
 import { ORDERS_PER_WEEK } from './cert-store'
@@ -238,6 +242,14 @@ if (!relayNodes.ok) {
   console.error(`refusing to start: ${relayNodes.reason}`)
   process.exit(1)
 }
+// COOKREW CLOUD (v2-cloud.ts): --providers a,b names the accounts whose proved
+// machines may offer sandboxes and models. Default: the official account alone.
+// A name that is no username refuses to start rather than naming nobody.
+const PROVIDERS = flag('providers', OFFICIAL_PROVIDER_ACCOUNT).split(',').map((name) => name.trim().toLowerCase()).filter(Boolean)
+if (PROVIDERS.length === 0 || PROVIDERS.some((name) => !/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(name))) {
+  console.error(`refusing to start: --providers ${flag('providers', '')} is not a comma list of usernames`)
+  process.exit(1)
+}
 const v2 = createV2(DATA, {
   origin: resolved.config.origin,
   // Operational lines only (a seat cap reached, an auth request opened): never
@@ -254,7 +266,8 @@ const v2 = createV2(DATA, {
   oauth: readOAuthEnv(process.env, (message) => console.error(message)),
   // Phone push (HITL phase 4): the key is the data directory's own unless the environment names one.
   ...(vapid === undefined ? {} : { push: vapid }),
-  ...(relayNodes.nodes === null ? {} : { relay: { nodes: relayNodes.nodes } })
+  ...(relayNodes.nodes === null ? {} : { relay: { nodes: relayNodes.nodes } }),
+  cloud: { providers: PROVIDERS }
 })
 
 /**

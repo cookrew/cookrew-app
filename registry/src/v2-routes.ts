@@ -19,6 +19,8 @@ import { handleMigrateRoute, legacyHolds, refuseIfLegacy } from './v2-migrate-ro
 import type { V2Account, V2Desktop, V2Device } from './v2-accounts'
 import { refusedAsSandbox, removeSandbox } from './v2-sandbox'
 import { guestOf, handleGuestRoute, putSandboxGuests } from './v2-guests'
+import { handleCloudRoute } from './v2-cloud-routes'
+import type { HostedMark } from '../../src/shared/cloud'
 import { readReach } from './v2-reach'
 import { fleetRow } from './v2-fleet'
 import { verifyHelloClaim } from './hello-verify'
@@ -111,9 +113,13 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handleRelayNodesRoute(ctx, rest)) return true
   // A guest's pass into somebody else's sandbox (v2-guests.ts).
   if (handleGuestRoute(ctx, rest)) return true
+  // Cookrew Cloud (v2-cloud-routes.ts): `/v2/me` below would swallow its `/v2/me/official-models` and `/v2/me/cloud-sandboxes`.
+  if (handleCloudRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
-    v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked: ctx.v2.accounts.revokedIds() })
+    // Model passes taken back are published here too: the official gateway checks them against this list.
+    const revoked = [...ctx.v2.accounts.revokedIds(), ...ctx.v2.cloud.passes.revokedIds()]
+    v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked })
     return true
   }
   if (rest.length === 1 && rest[0] === 'accounts' && method === 'POST') {
@@ -514,11 +520,20 @@ export const NO_FACTORS: FactorPosture = { passkeys: [], totp: false, mustChange
  * `{ sandbox: { by, at } }` for a sandbox of this account, else nothing: the
  * host that vouched for it and when, so a client can say "Sandbox on <host>".
  * Owner-only, like the rows it is spread into; `publicProfile` carries none.
+ * A sandbox a provider hosts (Cookrew Cloud) carries `hostedBy` too: `by` is
+ * then the provider's machine, so a client says "Sandbox on Cookrew Cloud".
  */
-function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at: number; guests?: readonly string[] } } {
+function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark } } {
   const mark = device?.sandbox
   if (mark === undefined) return {}
-  return { sandbox: { by: mark.by, at: mark.at, ...(mark.guests === undefined ? {} : { guests: mark.guests }) } }
+  return {
+    sandbox: {
+      by: mark.by,
+      at: mark.at,
+      ...(mark.guests === undefined ? {} : { guests: mark.guests }),
+      ...(mark.hostedBy === undefined ? {} : { hostedBy: { account: mark.hostedBy.account, orderId: mark.hostedBy.orderId } })
+    }
+  }
 }
 
 export function meBody(

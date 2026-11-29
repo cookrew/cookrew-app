@@ -24,6 +24,7 @@ import { AuthRequests, type AuthRequest } from './auth-requests'
 import { createPush, type PushFeature, type PushOptions } from './v2-push-vapid'
 import { V2PushSubscriptions } from './v2-push-store'
 import { createRelayPasses, type RelayPassFeature, type RelayPassOptions } from './v2-relay-pass'
+import { createCloud, type CloudFeature, type CloudOptions } from './v2-cloud'
 // How an answer is written, and the same-origin rule: the relay's own
 // (relay/src/answer.ts), re-exported so the registry depends on the relay and
 // never the reverse.
@@ -164,6 +165,12 @@ export interface V2Identity {
    * /v2/me/relay-pass answers 404.
    */
   relayPasses: RelayPassFeature | null
+  /**
+   * COOKREW CLOUD (v2-cloud.ts): model passes, provider offers and sandbox
+   * orders. Always present; with no provider offering, its routes answer
+   * not_offered and not_found.
+   */
+  cloud: CloudFeature
 }
 
 export interface V2Options {
@@ -212,6 +219,8 @@ export interface V2Options {
   push?: PushOptions
   /** The standalone relays to sign passes for (v2-relay-pass.ts). Absent or empty: off. A bad node id throws. */
   relay?: RelayPassOptions
+  /** Cookrew Cloud: which accounts are providers (--providers), its limits, its clock. */
+  cloud?: CloudOptions
 }
 
 /**
@@ -224,11 +233,17 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
   const pushSubscriptions = new V2PushSubscriptions(base, options.now)
   // A push subscription lives as long as the sign-in that filed it: it goes when that ends (v2-push-live.ts).
   const accounts = new V2Accounts(base, options.now, (account) => pushSubscriptions.prune(account))
+  const events = new V2Events(options.now)
+  const cloud = createCloud(base, { accounts, events, now: options.now ?? Date.now, options: options.cloud, log: options.log })
+  // Every path that changes an account's devices, or deletes it, is seen by Cookrew Cloud.
+  accounts.watchStanding((username) => cloud.standing(username))
   const tokens = new V2Tokens(base, {
-    revoked: () => new Set(accounts.revokedIds()),
+    // A model pass taken back is published beside the account's own ids.
+    revoked: () => new Set([...accounts.revokedIds(), ...cloud.passes.revokedIds()]),
     now: options.now
   })
   return {
+    cloud,
     accounts,
     tokens,
     seats: new V2Seats(base, options.now, options.log),
@@ -258,7 +273,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
     helloNonces: createHelloBurn(helloBurnTtlMs(HELLO_SKEW_MS)),
     trustedProxies: options.trustedProxies ?? [],
     factors: createFactorState(base, { now: options.now }),
-    events: new V2Events(options.now),
+    events,
     links: new V2Links(accounts, options.now),
     oauth: {
       providers: createProviders(options.oauth, { now: options.now }),

@@ -10,6 +10,7 @@ import {
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
+import { MODEL_PASS_TTL_MS, type ModelPassClaims } from '../../src/shared/cloud'
 
 /**
  * IDENTITY v2 — TOKENS.
@@ -99,6 +100,18 @@ export interface V2RelayPassClaims {
 }
 
 const RELAY_AUDIENCE = /^relay:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+/**
+ * A MODEL PASS (Cookrew Cloud, src/shared/cloud.ts · ModelPassClaims): a
+ * device's key at the official model gateway. Same key and format again; its
+ * own claim shape and a scope no V2Scope names, exactly as a relay pass, so
+ * `verify` refuses it in every scope and only `verifyModelPass` reads it.
+ * Its iat and exp are SECONDS, as the contract says; every other pass here
+ * counts milliseconds.
+ */
+export const MODEL_PASS_SCOPE = 'models'
+export const MODEL_PASS_AUDIENCE = 'cookrew-models'
+const MODEL_PASS_KEYS = ['aud', 'dev', 'exp', 'iat', 'jti', 'scope', 'sub']
 
 /**
  * What a verifier is asking for. A bare scope is the whole question for a
@@ -305,6 +318,60 @@ export class V2Tokens {
   }
 
   /**
+   * A MODEL PASS for device `dev` of user `sub`, for MODEL_PASS_TTL_MS. Which
+   * pass is the device's live one, and revoking the one before, is
+   * v2-cloud-passes.ts's to keep; this only signs.
+   */
+  mintModelPass(sub: string, dev: string): { token: string; claims: ModelPassClaims } {
+    if (!USERNAME.test(sub) || !DEVICE_AUDIENCE.test(dev)) throw new Error('a model pass names a user and one of its devices')
+    const at = this.now()
+    const claims: ModelPassClaims = {
+      scope: MODEL_PASS_SCOPE,
+      aud: MODEL_PASS_AUDIENCE,
+      sub,
+      dev,
+      jti: randomUUID(),
+      iat: Math.floor(at / 1000),
+      exp: Math.floor((at + MODEL_PASS_TTL_MS) / 1000)
+    }
+    return { token: this.mint(claims), claims }
+  }
+
+  /**
+   * A model pass's claims, or null — as the gateway reads one. Exactly the
+   * contract's seven claims and no other, the one scope and audience, live by
+   * the clock, and neither its jti nor its device on the revoked list. A token
+   * of any other kind is null here, however well it is signed.
+   */
+  verifyModelPass(token: unknown): ModelPassClaims | null {
+    const claims = this.signedClaims(token)
+    if (claims === null) return null
+    if (Object.keys(claims).sort().join(',') !== MODEL_PASS_KEYS.join(',')) return null
+    const { scope, aud, sub, dev, jti, iat, exp } = claims
+    if (scope !== MODEL_PASS_SCOPE || aud !== MODEL_PASS_AUDIENCE) return null
+    if (typeof sub !== 'string' || !USERNAME.test(sub) || typeof dev !== 'string' || !DEVICE_AUDIENCE.test(dev)) return null
+    if (typeof jti !== 'string' || jti === '' || !Number.isInteger(iat) || !Number.isInteger(exp)) return null
+    if ((exp as number) <= (iat as number) || (exp as number) * 1000 < this.now()) return null
+    const revoked = this.revoked()
+    if (revoked.has(dev) || revoked.has(jti)) return null
+    return claims as unknown as ModelPassClaims
+  }
+
+  /** The body of a token this key signed, as an object, or null. Nothing in it is checked yet. */
+  private signedClaims(token: unknown): Record<string, unknown> | null {
+    if (typeof token !== 'string') return null
+    try {
+      const [body, signature, ...rest] = token.split('.')
+      if (!body || !signature || rest.length > 0) return null
+      if (!verify(null, Buffer.from(body, 'utf8'), this.pair().publicKey, Buffer.from(signature, 'base64url'))) return null
+      const raw: unknown = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+      return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  }
+
+  /**
    * Claims, or null. Null for malformed, mis-signed, expired, out-of-scope and
    * revoked alike: a caller must not be able to tell those apart and act
    * differently on the difference.
@@ -378,7 +445,7 @@ export class V2Tokens {
     return this.mint(claims)
   }
 
-  private mint(claims: V2Claims | V2RelayPassClaims): string {
+  private mint(claims: V2Claims | V2RelayPassClaims | ModelPassClaims): string {
     const body = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')
     const signature = sign(null, Buffer.from(body, 'utf8'), this.pair().privateKey)
     return `${body}.${signature.toString('base64url')}`

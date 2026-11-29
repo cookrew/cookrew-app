@@ -365,7 +365,7 @@ export function createRegistry(deps: RegistryDeps): Server {
   // The API origin's exact host, when this registry splits its hosts (0.6.0).
   const apiHost = apiHostOf(deps.v2)
 
-  return createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
+  const server = createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
     try {
       route(request, response)
     } catch (error) {
@@ -377,6 +377,11 @@ export function createRegistry(deps: RegistryDeps): Server {
       else response.end()
     }
   })
+  // COOKREW CLOUD'S CLOCK (v2-cloud.ts): sandbox lifetimes and the five-minute
+  // fallback run in this process, and stop when it stops serving.
+  const stopCloud = deps.v2?.cloud.start()
+  server.on('close', () => stopCloud?.())
+  return server
 
   /** The context every /v2 route reads, built the same way for both origins. */
   function v2Context(request: IncomingMessage, response: ServerResponse, parts: string[]): V2Context | null {

@@ -27,6 +27,7 @@ import {
   type DoorClaim
 } from '../../src/shared/door-ownership'
 import type { MachineProfile } from '../../src/shared/fleet'
+import type { HostedMark } from '../../src/shared/cloud'
 import { BAD, readAppVersion, readProfile } from './v2-fleet'
 import type { ProviderId, VerifiedEmail } from '../../src/shared/oauth'
 import { isSkinId, type SkinId } from '../../src/shared/skins'
@@ -126,8 +127,14 @@ export interface V2Device {
    * one sandbox (setSandboxGuests). Each may ask for a short guest pass into
    * it (v2-guests.ts) and reach it through the canvas relay as a guest, never
    * as the owner. Absent when nobody is invited; gone with the device.
+   *
+   * `hostedBy` (Cookrew Cloud, src/shared/cloud.ts · HostedMark): the VM runs
+   * on a PROVIDER's machine, for the order named. `by` is then that machine's
+   * id, a device of ANOTHER account: every rule that reads `by` finds it only
+   * in this account, so it vouches for nothing here. A hosted sandbox joins
+   * once, as a new device, and ends with its order (removeHostedSandbox).
    */
-  sandbox?: { by: string; at: number; guests?: readonly string[] }
+  sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark }
 }
 
 /** At most this many guests in one sandbox: a room, not a broadcast. */
@@ -902,12 +909,14 @@ export class V2Accounts {
   attachDevice(
     username: string,
     input: unknown,
-    as: { watch?: boolean; phoneKeptBy?: string; sandboxBy?: string } = {}
+    as: { watch?: boolean; phoneKeptBy?: string; sandboxBy?: string; hostedBy?: HostedMark } = {}
   ): Attached | Refused<'bad_credentials' | 'bad_device'> {
     const account = this.get(username)
     if (!account) return { ok: false, reason: 'bad_credentials' }
     const phone = as.phoneKeptBy !== undefined
     const sandbox = as.sandboxBy !== undefined
+    // A hosted code names its provider's machine too, or it is no sandbox's.
+    if (as.hostedBy !== undefined && !sandbox) return { ok: false, reason: 'bad_device' }
     const device = this.readDevice(input, as.watch === true ? 'watch' : phone ? 'phone' : sandbox ? 'desktop' : null)
     if (device === null) return { ok: false, reason: 'bad_device' }
     const owner = this.ownerOfDevice(device.id)
@@ -925,12 +934,19 @@ export class V2Accounts {
     if (known && sandbox && !isSandbox(known)) return { ok: false, reason: 'bad_device' }
     // And a sandbox stays a desktop whatever code it joins again with: a mark on a phone would be a phone nobody refuses.
     if (known && isSandbox(known) && device.kind !== 'desktop') return { ok: false, reason: 'bad_device' }
+    // A HOSTED sandbox joins once, as a device nobody knows, and never again by
+    // any code: re-marking one would let another host's `by` vouch for a VM a
+    // provider runs, and a hosted code must not take over a device of the user's.
+    if (known && (as.hostedBy !== undefined || known.sandbox?.hostedBy !== undefined)) return { ok: false, reason: 'bad_device' }
     const updated: V2Device = known
       ? { ...known, kind: device.kind, name: device.name, lastSeenAt: this.now() }
       : device
     // A sandbox vouched for again keeps whom its owner let in (review L2).
     const guests = updated.sandbox?.guests
-    const marked: V2Device = sandbox ? { ...updated, sandbox: { by: as.sandboxBy ?? '', at: this.now(), ...(guests === undefined ? {} : { guests }) } } : updated
+    const hosted = as.hostedBy === undefined ? {} : { hostedBy: { account: as.hostedBy.account, orderId: as.hostedBy.orderId } }
+    const marked: V2Device = sandbox
+      ? { ...updated, sandbox: { by: as.sandboxBy ?? '', at: this.now(), ...(guests === undefined ? {} : { guests }), ...hosted } }
+      : updated
     const attached = joinedPhone(marked, phone ? { by: as.phoneKeptBy ?? '', at: this.now() } : null)
     const next: V2Account = {
       ...account,
@@ -1337,6 +1353,27 @@ export class V2Accounts {
     if (!device || !isSandbox(device)) return { ok: false, reason: 'not_found' }
     const out = this.revokeDevice(username, deviceId)
     return out.ok ? { ok: true, name: device.name } : out
+  }
+
+  /**
+   * A COOKREW CLOUD ORDER ENDED: the hosted sandbox it made goes, revoked as
+   * Devices revokes. Only the device whose mark names THIS order — so an order
+   * can take nothing of the user's but the VM it made (v2-cloud.ts · settle).
+   */
+  removeHostedSandbox(username: string, deviceId: string, orderId: string): { ok: true; name: string } | Refused<'last_device' | 'not_found'> {
+    const account = this.get(username)
+    const device = account?.devices.find((d) => d.id === deviceId)
+    if (!account || !device || device.sandbox?.hostedBy?.orderId !== orderId) return { ok: false, reason: 'not_found' }
+    const out = this.removeSandbox(username, deviceId)
+    if (out.ok || out.reason !== 'last_device') return out
+    /*
+     * THE LAST DEVICE LEFT IS THE PROVIDER'S VM (the user revoked their own).
+     * It cannot be taken off, so it is ended in place: its id and every sitting
+     * it opened are published as revoked, and nothing it holds verifies again.
+     */
+    const ended = endedIds(account.sessions.filter((s) => s.dev === deviceId))
+    this.replace(this.withRevoked({ ...account, sessions: account.sessions.filter((s) => s.dev !== deviceId) }, [deviceId, ...ended], ended))
+    return out
   }
 
   /**
