@@ -77,7 +77,7 @@ describe('cloud sandboxes', () => {
         orders={[order({ id: 'a', state: 'queued' }), order({ id: 'b', state: 'joined' }), order({ id: 'c', state: 'failed', error: '<script>x()</script>' }), order({ id: 'd', state: 'ending' })]}
         problem={null}
         busy={null}
-        onOrder={noop}
+        onNew={noop}
         onEnd={noop}
       />
     )
@@ -93,7 +93,7 @@ describe('cloud sandboxes', () => {
   })
 
   it('no provider: says so, and offers no New sandbox', () => {
-    const html = renderToStaticMarkup(<CloudSandboxesView providers={[]} orders={[]} problem={null} busy={null} onOrder={noop} onEnd={noop} />)
+    const html = renderToStaticMarkup(<CloudSandboxesView providers={[]} orders={[]} problem={null} busy={null} onEnd={noop} />)
     expect(html).toContain(SANDBOX_ORDER_WORDS.noProviders)
     expect(html).not.toContain(SANDBOX_ORDER_WORDS.create)
   })

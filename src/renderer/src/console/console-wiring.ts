@@ -35,6 +35,7 @@ import { applyRtcTurnParam } from '../path/rtc-turn-flag'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
+  readonly registry: RegistryCall
   readonly session: ConsoleSession
   readonly gate: ConsoleGate
   readonly devices: ConsoleDevices
@@ -404,7 +405,7 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (win.document.visibilityState === 'visible') void session.fresh()
   })
 
-  return { config, session, gate, devices, router, runtime, paths, push }
+  return { config, registry, session, gate, devices, router, runtime, paths, push }
 }
 
 const config = typeof document === 'undefined' ? null : readConsoleConfig(document)

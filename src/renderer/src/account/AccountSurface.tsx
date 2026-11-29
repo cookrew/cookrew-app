@@ -35,6 +35,7 @@ import { onImportRequest } from '../import-request'
 const ACTIVITY_EVERY_MS = 30_000
 
 export interface AccountSurface {
+  username: string | null
   /** The header's brand-group avatar, or null when there is no bridge. */
   avatar: React.JSX.Element | null
   /** The sheets and the lock overlay, mounted last so they sit over the canvas. */
@@ -72,6 +73,7 @@ export function useAccountSurface(): AccountSurface {
   const [joining, setJoining] = useState<string | null>(null)
   const [tab, setTab] = useState<ProfileTab>('PROFILE')
   const [profileRequest, setProfileRequest] = useState(0)
+  const [initialJoinCode, setInitialJoinCode] = useState(false)
   /** The request a system notification was clicked for (D6). */
   const [focusRequest, setFocusRequest] = useState<string | null>(null)
   /** A failure from the D3 card's own actions, said on the card. */
@@ -161,11 +163,13 @@ export function useAccountSurface(): AccountSurface {
   // grows into the three-state sheet — this is its one entry either way.
   const openTarget = useCallback((target: AccountSheetTarget): void => {
     if (status?.username) {
-      const wanted: ProfileTab = target === 'devices' ? 'DEVICES' : 'PROFILE'
+      const joinCode = target === 'join-code'
+      const wanted: ProfileTab = target === 'profile' ? 'PROFILE' : 'DEVICES'
       // An open profile keeps its own tab and any half-typed step-up. Remount
       // it only when the request names a different tab than it opened on, so
       // asking again for the tab already shown wipes nothing.
-      if (sheet === 'profile' && tab === wanted) return
+      if (!joinCode && sheet === 'profile' && tab === wanted) return
+      setInitialJoinCode(joinCode)
       setTab(wanted)
       if (sheet === 'profile') setProfileRequest((previous) => previous + 1)
       setSheet('profile')
@@ -201,7 +205,7 @@ export function useAccountSurface(): AccountSurface {
     })
   }, [supported])
 
-  if (!supported) return { avatar: null, overlays: null }
+  if (!supported) return { username: null, avatar: null, overlays: null }
 
   /** The account card's buttons: two open the sheet on a tab, one closes it. */
   const askAction = (action: FirstRunAction): void => {
@@ -289,9 +293,11 @@ export function useAccountSurface(): AccountSurface {
           key={profileRequest}
           status={status}
           initialTab={tab}
+          initialJoinCode={initialJoinCode}
           focusRequestId={focusRequest}
           onClose={() => {
             setFocusRequest(null)
+            setInitialJoinCode(false)
             setSheet('none')
           }}
           onStatus={setStatus}
@@ -325,6 +331,7 @@ export function useAccountSurface(): AccountSurface {
   // the account surface beside them rather than inside App's stacking context,
   // so an account sheet requested from those sheets is actually clickable.
   return {
+    username: status?.username ?? null,
     avatar: <AccountAvatar status={status} onOpen={open} />,
     overlays: typeof document === 'undefined' ? overlays : createPortal(overlays, document.body)
   }

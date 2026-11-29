@@ -115,6 +115,6 @@ describe('the console’s Devices level, worked as the desktop’s devices stop'
     const html = renderToStaticMarkup(<RelayGaugeLine machineId="m1" read={async () => null} />)
     expect(html).toContain('zv-gauge-line')
     expect(html).toContain('data-waiting')
-    expect(src('console/ConsoleDevicesView.tsx')).toContain('gaugeOf={gaugeOf}')
+    expect(src('console/ConsoleDevicesView.tsx')).toContain('gaugeOf, onEnter: enter')
   })
 })

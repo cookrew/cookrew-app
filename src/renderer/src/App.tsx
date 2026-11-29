@@ -115,6 +115,7 @@ import { UnlockSheet } from './use/UnlockSheet'
 import { UnlockGrantSheet } from './use/UnlockGrantSheet'
 import { UnlockGrantPrompt } from './use/UnlockGrantPrompt'
 import { useAccountSurface } from './account/AccountSurface'
+import { DesktopDeviceCreation } from './new-thing/DesktopDeviceCreation'
 import { ConfirmClose } from './ConfirmClose'
 import { apiPath } from './api-base'
 import { planeFetch } from './plane-fetch'
@@ -1518,6 +1519,7 @@ function Canvas(): React.JSX.Element {
   }
 
   return (
+    <DesktopDeviceCreation username={account.username}>
     <CanvasUiContext.Provider value={ui}>
       <CrewProvider workspace={workspace} workspaceId={activeWsId}>
       <div className={`cr cr-app tool-${tool}${clipping ? ' clipping' : ''}`}>
@@ -1809,6 +1811,7 @@ function Canvas(): React.JSX.Element {
       </div>
       </CrewProvider>
     </CanvasUiContext.Provider>
+    </DesktopDeviceCreation>
   )
 }
 

@@ -446,12 +446,12 @@ const screenKOf = (device: Layout['device'], narrow: boolean): number => screenF
 const WASH = { w: 1200, h: 540 }
 
 
-export function layoutOf(model: FrameModel, narrow: boolean): Layout {
+export function layoutOf(model: FrameModel, narrow: boolean, extraDevices = 0): Layout {
   // A tree under the leads, by the cables between agents (zoom-layout.ts · crewRows).
   const crew = crewOf(model.agents, narrow, model.crewCols, model.ties)
   const device = deviceOfModel(model, narrow)
   // Every machine of the account in one row, this one first, each the one frame: the devices stop frames them all (zoom-layout.ts · machinesAt).
-  const machines = machinesAt(model.otherMachines, machineFrameOf(device, narrow), narrow)
+  const machines = machinesAt(model.otherMachines + extraDevices, machineFrameOf(device, narrow), narrow)
   return {
     stack: stackOf(model.agents),
     crew,

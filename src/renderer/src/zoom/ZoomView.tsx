@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useCanvasUi } from '../canvas-ui'
+import { useDesktopDeviceTiles } from '../new-thing/DesktopDeviceCreation'
 import type { WorkspaceFace } from './bar-reach'
 import type { WorkspaceList, WorkspaceState } from '../../../shared/model'
 import { countOf } from '../../../shared/workspace-door'
@@ -33,7 +34,7 @@ import { ViewTools, type PerRow, type TileSizePick } from './ViewTools'
 import { cardStopCamera, deviceCam, deviceOfModel, deviceWords, layoutOf, SWS, thumbsCamera, wordsOf, type FrameEls } from './zoom-frame'
 import { useZoom, zoomStore } from './zoom-store'
 import { useZoomMotion } from './use-zoom-motion'
-import { BAR_NAMES, BAR_STOPS, barSide, barStop, popsCard } from './zoom-path'
+import { BAR_NAMES, BAR_STOPS, barSide, barStop, newAtStop, popsCard } from './zoom-path'
 import { placeWords } from './full-return'
 import { backCardsOf, cardsSeenOf, goneCards, type CardsSeen } from './full-back-cards'
 import type { BackInput } from '../nav-events'
@@ -280,7 +281,9 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   )
   const device = useMemo(() => deviceOfModel(frame, narrow), [frame, narrow])
   const motion = useZoomMotion(frame, collect, root, pan)
-  const layout = useMemo(() => layoutOf(frame, narrow), [frame, narrow])
+  const deviceCreation = useDesktopDeviceTiles(model.machines.map((machine) => machine.id))
+  const extraDeviceCount = deviceCreation.tiles.length
+  const layout = useMemo(() => layoutOf(frame, narrow, extraDeviceCount), [frame, narrow, extraDeviceCount])
   // THE PHONE'S WORDS (scene-words.ts): each stop's scale at rest, for the words seen at
   // one stop only (phone-type.css), and the names' width; a new width is measured again.
   const sceneVars = useMemo(() => wordsOf(layout, size.w, size.h, narrow).vars, [layout, narrow, size])
@@ -718,6 +721,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const activeSlot = device.at[model.frame.active] ?? { x: 0, y: 0 }
   // The one frame every machine is drawn in on the devices stop, this one too (zoom-layout.ts · machineFrameOf).
   const frameOf = useMemo(() => machineFrameOf(device, narrow), [device, narrow])
+  const otherMachineCount = model.machines.filter((m) => !m.local).length
+  const devicePlaces = useMemo(() => machinesAt(otherMachineCount + extraDeviceCount, frameOf, narrow), [otherMachineCount, extraDeviceCount, frameOf, narrow])
   const gauged = useMemo(() => new Set(gaugedMachines(model.machines, scopeNeedsMachine()).map((m) => m.id)), [model.machines])
   // The device stop's words grow to be read at the size the device is seen (zoom-frame.ts · deviceWords).
   const words = useMemo(() => deviceWords(device, size.w, size.h, size.w < 760), [device, size])
@@ -740,10 +745,9 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     }
     // The account's other machines: in this one's row, each the same frame (zoom-layout.ts · machinesAt).
     const others = model.machines.filter((m) => !m.local)
-    const places = machinesAt(others.length, frameOf, narrow)
     others.forEach((m, i) => {
       const el = registry.current.get(`machinecard:${m.id}`)
-      const at = places.at[i]
+      const at = devicePlaces.at[i]
       if (el && at) el.style.transform = `translate(${at.x - frameOf.w / 2}px, ${at.y - frameOf.h / 2}px)`
     })
     // Back on a desk, the words a phone's painter held at one size go back to their sheet.
@@ -757,7 +761,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       }
     }
     motion.wake()
-  }, [device, frameOf, words, model.marks, model.machines, narrow, motion.wake])
+  }, [device, devicePlaces, frameOf, words, model.marks, model.machines, narrow, motion.wake])
   const switchWorkspace = useCallback(async (id: string, side: 'agents' | 'items' = 'agents', target?: string, full = false) => {
     setError(null)
     try {
@@ -780,6 +784,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const selectedStop = barStop(zoom.dir, zoom.v)
   // Inside another machine its own app has the stage, the bar and the box (MachineGuestView.tsx).
   const inside = useInsideMachine()
+  const newHere = newAtStop(zoom.dir, zoom.v, Boolean(zoom.full))
+  const addingDevice = newHere === 'device' && !inside
   const visit = useSyncExternalStore(remotePlace.subscribe, remotePlace.get, remotePlace.get)
   // ── THE KEYS, AGENT BY AGENT (agent-keys.ts; owner, 2026-11-17) ──
   // At rest on the devices or the workspaces stop, never in a full view or inside another machine.
@@ -1063,6 +1069,15 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               onOpenWorkspace={(id) => enterMachine(m, { id, name: m.marks.find((one) => one.id === id)?.name ?? id })}
             />
           ))}
+          {addingDevice && deviceCreation.tiles.map((tile, i) => {
+            const at = devicePlaces.at[otherMachineCount + i]
+            if (!at) return null
+            return (
+              <div key={tile.key} className="zv-device-extra" style={{ width: frameOf.w, height: frameOf.h, transform: `translate(${at.x - frameOf.w / 2}px, ${at.y - frameOf.h / 2}px)` }}>
+                {tile}
+              </div>
+            )
+          })}
           {/* This machine: the same frame; the painter places it and, on the way in, hands its screen to the tiles (zoom-frame.ts · AGENTS_ONLY). */}
           <MachineFrame
             local
@@ -1144,7 +1159,13 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
           per row where a row is seen (the crew's agents, the device's workspaces; owner 2026-11-01)
           beside this machine's remote desktop. Inside another machine its stops are that machine's. */}
       {!zoom.full && !inside && <ViewTools perRow={perRowAt} tileSize={tileSizeAt} />}
-      {!zoom.full && Math.abs(zoom.v + 1) < 0.25 && onNewWorkspace && (
+      {addingDevice && deviceCreation.open && (
+        <button type="button" className="zv-new-workspace" onClick={deviceCreation.open}>
+          <span aria-hidden="true">＋</span> New device
+        </button>
+      )}
+      {addingDevice && deviceCreation.problem && <p className="zv-sandbox-problem" role="alert">{deviceCreation.problem}</p>}
+      {newHere === 'workspace' && onNewWorkspace && (
         <button type="button" className="zv-new-workspace" onClick={onNewWorkspace}>
           <span aria-hidden="true">＋</span> New workspace
         </button>
