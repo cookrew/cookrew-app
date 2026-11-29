@@ -310,6 +310,9 @@ export interface RemoteHitl {
   readonly items: readonly RemoteItemEntry[]
   /** Every agent and artifact the other machines still hold, in or out of the inbox: a card on one stays open. */
   readonly known: ReadonlySet<string>
+  /** The machines whose agents are read now, and the ones whose log is: what is not there yet is unknown, not gone (remote-notes.ts). */
+  readonly machines: readonly string[]
+  readonly logged: readonly string[]
 }
 
 const agentSig = (e: RemoteAgentEntry): string => [e.key, e.why, e.at, e.name, e.line, e.workspaceName, e.workspaceIcon, e.machineName].join('\u0000')
@@ -365,5 +368,7 @@ export function useRemoteHitl(): RemoteHitl {
   const knownNow = useMemo(() => [...knownOf(reads.machines, logs)].sort(), [reads, logs])
   const known = useSteady(knownNow, asIs)
   const knownSet = useMemo(() => new Set(known), [known])
-  return useMemo(() => ({ agents, items, known: knownSet }), [agents, items, knownSet])
+  const machines = useSteady(useMemo(() => reads.machines.map((m) => m.id), [reads]), asIs)
+  const logged = useSteady(useMemo(() => reads.machines.map((m) => m.id).filter((id) => logs.has(id)), [reads, logs]), asIs)
+  return useMemo(() => ({ agents, items, known: knownSet, machines, logged }), [agents, items, knownSet, machines, logged])
 }

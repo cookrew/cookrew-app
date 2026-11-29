@@ -1,5 +1,5 @@
 import type { TurnPhase } from '../shared/turn'
-import type { ArtifactMoment } from './notifier'
+import type { ArtifactMoment, MomentNote } from './notifier'
 
 /**
  * WHEN AN AGENT'S REPLY IS NEWS, READ OFF ITS PHASES (plan
@@ -87,4 +87,25 @@ export function artifactMomentOf(row: LogRow): ArtifactMoment | null {
 export function artifactEndOf(row: LogRow): { item: string } | { workspace: string } | null {
   if (ARTIFACT_ENDS.has(row.type)) return { item: row.entityId }
   return row.type === 'workspace.deleted' ? { workspace: row.entityId } : null
+}
+
+/**
+ * A CARD OF ANOTHER MACHINE THAT NEEDS THE OWNER, as the window read it off
+ * that machine (renderer: zoom/remote-notes.ts) and said it over IPC. Checked
+ * here word by word: what a window sends is not trusted to be a moment.
+ */
+const WORDS_MAX = 200
+const word = (value: unknown): string | null => (typeof value === 'string' && value !== '' && value.length <= WORDS_MAX ? value : null)
+
+export function remoteMomentOf(raw: unknown): MomentNote | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const r = raw as Record<string, unknown>
+  const [id, machineId, machineName, workspaceId, workspaceName] = [r.id, r.machineId, r.machineName, r.workspaceId, r.workspaceName].map(word)
+  if (!id || !machineId || !machineName || !workspaceId || !workspaceName) return null
+  const name = typeof r.name === 'string' ? r.name.slice(0, WORDS_MAX) : ''
+  const place = { machine: { id: machineId, name: machineName }, workspaceId, workspaceName }
+  if (r.kind === 'waiting' || r.kind === 'reply') return name ? { kind: r.kind, agentId: id, name, ...place } : null
+  if (r.kind !== 'artifact' || (r.itemKind !== 'note' && r.itemKind !== 'browser')) return null
+  // Read off a log's fold, which does not say made from changed: said as changed.
+  return { kind: 'artifact', itemId: id, itemKind: r.itemKind, made: false, title: name, ...place }
 }

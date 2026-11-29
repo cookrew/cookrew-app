@@ -235,7 +235,7 @@ import { installProcessGuards } from './process-guards'
 import { createSessionDrain, SESSION_DRAIN_TICK_MS } from './session-drain'
 import { createWaitingLatch } from './waiting-latch'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
-import { artifactEndOf, artifactMomentOf, createMomentTracker } from './hitl-moments'
+import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
 import { readNotifyPref, writeNotifyPref } from './notify-pref'
 import { createPhonePush, type PushSubscriptionKeys } from './phone-push'
 import { LazyTerminalAttachments } from './lazy-terminal'
@@ -3404,7 +3404,7 @@ const notifier = createNotifier({
 })
 
 /**
- * THE ACCOUNT'S PHONES (phone-push.ts): the same two moments, encrypted here
+ * THE ACCOUNT'S PHONES (phone-push.ts): the same moments (an artifact's too, owner 2026-11-29), encrypted here
  * and forwarded by the registry. The owner ruled (11-16) the phone buzzes even
  * while the desk is in use, so focus never quiets it; a burst folds as on the
  * desktop, and a quiet spell starts the count again. A desktop signed out of
@@ -3440,7 +3440,7 @@ const phoneNotifier = createNotifier({
     const machineId = accounts.account()?.deviceId
     if (machineId) {
       void phonePush.send(
-        { v: 1, title: note.title, body: note.body, tag: note.key, machineId, workspaceId: note.workspaceId, agentId: note.agentId },
+        { v: 1, title: note.title, body: note.body, tag: note.key, machineId, workspaceId: note.workspaceId, agentId: note.agentId, ...(note.itemId ? { itemId: note.itemId } : {}) },
         note.urgent ? 'high' : 'normal'
       )
     }
@@ -3460,8 +3460,6 @@ let phoneToldAt = Number.NEGATIVE_INFINITY
 /** One moment to every surface that tells the owner: this desktop, and the account's phones. */
 function tellOwner(moment: MomentNote): void {
   notifier.notify(moment)
-  // A phone hears the two moments it was ruled to buzz for (11-16); an artifact is this desktop's to say.
-  if (moment.kind === 'artifact') return
   const now = Date.now()
   if (now - phoneToldAt > PHONE_QUIET_MS) phoneNotifier.clear()
   phoneToldAt = now
@@ -10123,6 +10121,17 @@ function registerIpc(handlers: RestoreHandlers): void {
     notifyOn = on
     if (!on) notifier.clear()
     return on
+  })
+  // The account's other machines' cards, as the window's bar reads them (renderer: zoom/remote-notes.ts):
+  // this desktop's notifications only, since each machine tells the phones of its own.
+  ipcMain.on('notify:remote', (_e, raw: unknown) => {
+    const moment = remoteMomentOf(raw)
+    if (moment) notifier.notify(moment)
+  })
+  ipcMain.on('notify:remote-settle', (_e, key: unknown, kind: unknown) => {
+    if (typeof key !== 'string' || key.length > 400) return
+    if (kind === 'item') notifier.settleItem(key)
+    else notifier.settle(key)
   })
   ipcMain.handle('agents:launch-check', (_e, id: string) => checkLaunch(id))
   ipcMain.handle('agents:trust-folder', (_e, id: unknown) => {

@@ -578,6 +578,9 @@ const api = {
     ipcRenderer.on('hitl:open', listener)
     return () => ipcRenderer.removeListener('hitl:open', listener)
   },
+  // Another machine's card needs the owner, or no longer does (renderer: zoom/remote-notes.ts).
+  notifyRemote: (notice: unknown) => ipcRenderer.send('notify:remote', notice),
+  settleRemote: (key: string, kind: 'agent' | 'item') => ipcRenderer.send('notify:remote-settle', key, kind),
   // A cable lit: one agent asked another, or answered (cable-signal.ts).
   // The route program (shared/route.ts): the gateway state, the owner's one
   // default, and each card's route. Pushed, never polled, like the dials.

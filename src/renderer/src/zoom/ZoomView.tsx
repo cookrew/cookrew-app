@@ -40,6 +40,8 @@ import type { BackInput } from '../nav-events'
 import { BarGroups } from './BarGroups'
 import { barCard } from './bar-pick'
 import { openNoted } from './note-open'
+import { openNoticed, useRemoteNotices } from './remote-notes'
+import { remoteKey } from './remote-hitl'
 import { artifactSheet } from '../artifact/open-artifact'
 import { filesSheet } from '../artifact/open-files'
 import { setFaceSlot } from '../prompt/face-slot'
@@ -693,11 +695,18 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     [list]
   )
   const { jumpToNode } = useCanvasUi()
+  // What needs you on the account's other machines is told as this desktop's notifications (remote-notes.ts).
+  useRemoteNotices()
   // A notification clicked (main/notifier.ts): what a tap on its face in the bar opens (note-open.ts).
   useEffect(
     () =>
       cookrew().onHitlOpen?.((target) =>
-        openNoted(target, { leaveMachine: remotePlace.leave, closeCard: barCard.close, jump: (ws, id) => void jumpToNode(ws, id) })
+        openNoted(target, {
+          leaveMachine: remotePlace.leave,
+          closeCard: barCard.close,
+          jump: (ws, id) => void jumpToNode(ws, id),
+          openFar: (machineId, id) => void openNoticed(remoteKey(machineId, id))
+        })
       ),
     [jumpToNode]
   )

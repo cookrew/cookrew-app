@@ -10,9 +10,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { artifactEndOf, artifactMomentOf, createMomentTracker } from '../src/main/hitl-moments'
-import { BURST_SIZE, BURST_WINDOW_MS, createNotifier, type AgentMoment, type ArtifactMoment, type MomentNote, type NotifierDeps, type ShownNote } from '../src/main/notifier'
+import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from '../src/main/hitl-moments'
+import { BURST_SIZE, BURST_WINDOW_MS, createNotifier, farId, type AgentMoment, type ArtifactMoment, type MomentNote, type NotifierDeps, type ShownNote } from '../src/main/notifier'
 import { openNoted } from '../src/renderer/src/zoom/note-open'
+import { remoteKey } from '../src/renderer/src/zoom/remote-hitl'
+import { createRemoteNotices, type RemoteInbox, type RemoteNotice } from '../src/renderer/src/zoom/remote-notes'
 import { readNotifyPref, writeNotifyPref } from '../src/main/notify-pref'
 
 const moment = (kind: AgentMoment['kind'], id: string, over: Partial<AgentMoment> = {}): MomentNote => ({
@@ -312,7 +314,8 @@ describe('the click, in the window', () => {
       deps: {
         leaveMachine: () => void calls.push('leave machine'),
         closeCard: () => void calls.push('close card'),
-        jump: (ws: string, id: string) => void calls.push(`jump ${ws} ${id}`)
+        jump: (ws: string, id: string) => void calls.push(`jump ${ws} ${id}`),
+        openFar: (machineId: string, id: string) => void calls.push(`far ${machineId} ${id}`)
       }
     }
   }
@@ -320,6 +323,11 @@ describe('the click, in the window', () => {
     const h = deps()
     openNoted({ id: 'n1', workspaceId: 'w2' }, h.deps)
     expect(h.calls).toEqual(['leave machine', 'close card', 'jump w2 n1'])
+  })
+  it("another machine's: into that machine at the card, over wherever the view stands", () => {
+    const h = deps()
+    openNoted({ id: 'a', workspaceId: 'w2', machineId: 'mini' }, h.deps)
+    expect(h.calls).toEqual(['close card', 'far mini a'])
   })
   it('a target that is not one goes nowhere', () => {
     const h = deps()
@@ -389,5 +397,95 @@ describe('the on/off switch lives with main, across restarts', () => {
     writeFileSync(path.join(d, 'notifications.json'), '{nope')
     expect(readNotifyPref(d)).toBe(true)
     expect(readFileSync(path.join(d, 'notifications.json'), 'utf8')).toBe('{nope')
+  })
+})
+
+// EVERY MACHINE OF THE ACCOUNT (owner, 2026-11-29): what the bar holds of the
+// other machines is told on this desktop too, and its click enters that machine.
+describe("another machine's cards", () => {
+  const mini = { id: 'mini', name: 'Mac mini' }
+  it('said with its machine, keyed by machine, and its click names the machine', () => {
+    const h = harness({ served: () => true })
+    h.notifier.notify(moment('waiting', 'a', { machine: mini }))
+    h.notifier.notify(artifact('n1', { machine: mini, made: false }))
+    expect(h.shown.map((n) => [n.key, n.title, n.body])).toEqual([
+      ['agent:remote:mini:a', 'Agent a needs you', 'in GOAT Team on Mac mini'],
+      ['item:remote:mini:n1', 'Note changed: Plan n1', 'in GOAT Team on Mac mini']
+    ])
+    expect(h.notifier.target('agent:remote:mini:a')).toEqual({ id: 'a', workspaceId: 'w1', machineId: 'mini' })
+  })
+  it("the same id on this machine is another notification, and each settles by its own key", () => {
+    const h = harness()
+    h.notifier.notify(moment('waiting', 'a'))
+    h.notifier.notify(moment('waiting', 'a', { machine: mini }))
+    h.notifier.settle(farId('mini', 'a'))
+    expect([...h.open]).toEqual(['agent:a'])
+    expect(farId('mini', 'a')).toBe(remoteKey('mini', 'a'))
+  })
+  it('what the window says is checked word by word', () => {
+    const said = { kind: 'reply', id: 'a', name: 'Atlas', itemKind: null, machineId: 'mini', machineName: 'Mac mini', workspaceId: 'w1', workspaceName: 'GOAT Team' }
+    expect(remoteMomentOf(said)).toEqual({ kind: 'reply', agentId: 'a', name: 'Atlas', machine: mini, workspaceId: 'w1', workspaceName: 'GOAT Team' })
+    expect(remoteMomentOf({ ...said, kind: 'artifact', itemKind: 'browser', name: '' })).toMatchObject({ kind: 'artifact', itemId: 'a', itemKind: 'browser', made: false, title: '' })
+    for (const bad of [null, 'x', { ...said, kind: 'other' }, { ...said, machineId: '' }, { ...said, id: 7 }, { ...said, name: '' }, { ...said, kind: 'artifact' }, { ...said, workspaceName: 'x'.repeat(500) }]) {
+      expect(remoteMomentOf(bad), JSON.stringify(bad)).toBeNull()
+    }
+  })
+})
+
+describe("the other machines' inbox, told as it changes", () => {
+  const place = (machineId: string, id: string) => ({
+    key: remoteKey(machineId, id), machineId, machineName: 'Mac mini', machineOs: null, workspaceId: 'w1', workspaceName: 'GOAT Team', workspaceIcon: null
+  })
+  const agentOf = (id: string, why: 'waiting' | 'reply', machineId = 'mini') => ({ ...place(machineId, id), agentId: id, name: `Agent ${id}`, harness: 'claude', orch: false, why, at: 1, line: null })
+  const itemOf = (id: string, at: number, machineId = 'mini') => ({ ...place(machineId, id), id, kind: 'note' as const, title: `Plan ${id}`, at })
+  const inbox = (over: Partial<RemoteInbox> = {}): RemoteInbox => ({ agents: [], items: [], machines: ['mini'], logged: ['mini'], ...over })
+  const setup = () => {
+    const told: RemoteNotice[] = []
+    const settled: string[] = []
+    const notices = createRemoteNotices({ tell: (n) => void told.push(n), settle: (key, kind) => void settled.push(`${kind} ${key}`) })
+    return { notices, told, settled }
+  }
+  it('the first sight of a machine says nothing; what comes after is told once', () => {
+    const h = setup()
+    h.notices.observe(inbox({ agents: [agentOf('old', 'waiting')], items: [itemOf('n0', 5)] }))
+    expect(h.told).toEqual([])
+    const next = inbox({ agents: [agentOf('old', 'waiting'), agentOf('a', 'reply')], items: [itemOf('n0', 5), itemOf('n1', 9)] })
+    h.notices.observe(next)
+    h.notices.observe(next)
+    expect(h.told.map((n) => [n.kind, n.key, n.name, n.itemKind])).toEqual([
+      ['reply', 'remote:mini:a', 'Agent a', null],
+      ['artifact', 'remote:mini:n1', 'Plan n1', 'note']
+    ])
+  })
+  it('an agent is told again when why it needs you changes, an artifact when it is changed again', () => {
+    const h = setup()
+    h.notices.observe(inbox())
+    h.notices.observe(inbox({ agents: [agentOf('a', 'reply')], items: [itemOf('n1', 9)] }))
+    h.notices.observe(inbox({ agents: [agentOf('a', 'waiting')], items: [itemOf('n1', 12)] }))
+    expect(h.told.map((n) => n.kind)).toEqual(['reply', 'artifact', 'waiting', 'artifact'])
+  })
+  it('answered, read or seen there, its notification is settled', () => {
+    const h = setup()
+    h.notices.observe(inbox())
+    h.notices.observe(inbox({ agents: [agentOf('a', 'waiting')], items: [itemOf('n1', 9)] }))
+    h.notices.observe(inbox())
+    expect(h.settled).toEqual(['agent remote:mini:a', 'item remote:mini:n1'])
+  })
+  it('a log not read yet holds no news, and a machine back online says nothing of what it held', () => {
+    const h = setup()
+    h.notices.observe(inbox({ logged: [] }))
+    h.notices.observe(inbox({ items: [itemOf('n1', 9)] }))
+    h.notices.observe(inbox({ machines: [], logged: [] }))
+    h.notices.observe(inbox({ agents: [agentOf('a', 'waiting')], items: [itemOf('n1', 9)] }))
+    expect(h.told).toEqual([])
+  })
+  it('keeps the face it told, for the click', () => {
+    const h = setup()
+    h.notices.observe(inbox())
+    h.notices.observe(inbox({ agents: [agentOf('a', 'reply')] }))
+    h.notices.observe(inbox())
+    expect(h.notices.faceOf('remote:mini:a')).toMatchObject({ kind: 'agent', entry: { agentId: 'a', machineId: 'mini' } })
+    h.notices.reset()
+    expect(h.notices.faceOf('remote:mini:a')).toBeNull()
   })
 })

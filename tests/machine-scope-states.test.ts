@@ -60,6 +60,7 @@ const REGISTERED: Record<string, readonly string[]> = {
   // What the HITL bar read of the account's other machines (phase 6): through the machine in scope's keys.
   'zoom/remote-hitl.ts': ['hitl machines'],
   'zoom/remote-machine-store.ts': ['inside another machine'],
+  'zoom/remote-notes.ts': ['remote notices'],
   'zoom/simple-fix.ts': ['simple fixes'],
   'zoom/use-zoom-fleet.ts': ['zoom fleet'],
   'zoom/zoom-store.ts': ['zoom focus']

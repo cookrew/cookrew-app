@@ -9,7 +9,7 @@ import { machineOutdated } from '../src/shared/machine-version'
 import type { FleetAgent, FleetEvent, FleetSnapshot, FleetWorkspace } from '../src/shared/fleet'
 import type { AccountMachine, AccountMachines } from '../src/shared/zoom-fleet'
 import type { WorkspaceList } from '../src/shared/model'
-import { composeFleet, createZoomFleetStore, devicesInSightAt, LOCAL_MACHINE_ID, REMOTE_BACKGROUND_MS, REMOTE_READ_MS, type FleetApi, type Sight } from '../src/renderer/src/zoom/use-zoom-fleet'
+import { composeFleet, createZoomFleetStore, devicesInSightAt, LOCAL_MACHINE_ID, REMOTE_AWAY_MS, REMOTE_BACKGROUND_MS, REMOTE_READ_MS, type FleetApi, type Sight } from '../src/renderer/src/zoom/use-zoom-fleet'
 import { relayAccountMachines } from '../src/renderer/src/relay-machines'
 import { PROFILE } from './fleet-fixture'
 
@@ -318,6 +318,41 @@ describe('the zoom fleet store', () => {
     bar.set(false)
     await vi.advanceTimersByTimeAsync(REMOTE_BACKGROUND_MS * 4)
     expect(read).toHaveBeenCalledTimes(8)
+  })
+
+  it('out of sight, the other machines are still read, slower, while this desktop would notify of them', async () => {
+    const read = vi.fn(async (_id: string) => snapshot(4))
+    const { api, feed } = fakeApi({ read, machines: async () => ({ ok: true, machines: [machine(ME, 'Studio', true), machine(OTHER, 'Laptop', false)] }) })
+    const { sight, set: setHidden } = fakeSight()
+    let away = true
+    let awayChanged = null as (() => void) | null
+    const on = { now: () => true, watch: () => () => undefined }
+    const store = createZoomFleetStore(() => api, {
+      sight,
+      remoteWanted: { now: () => false, watch: () => () => undefined },
+      remoteBackground: on,
+      remoteAway: { now: () => away, watch: (cb) => ((awayChanged = cb), () => void (awayChanged = null)) }
+    })
+    store.subscribe(() => undefined)
+    await vi.advanceTimersByTimeAsync(0)
+    feed.cb?.({ type: 'snapshot', snapshot: snapshot(1) })
+    await vi.advanceTimersByTimeAsync(0)
+    const seen = read.mock.calls.length
+    // Hidden: no extra read on the way down, then one every REMOTE_AWAY_MS.
+    setHidden(true)
+    await vi.advanceTimersByTimeAsync(REMOTE_AWAY_MS - 1)
+    expect(read).toHaveBeenCalledTimes(seen)
+    await vi.advanceTimersByTimeAsync(1 + REMOTE_AWAY_MS)
+    expect(read).toHaveBeenCalledTimes(seen + 2)
+    // Notifications turned off: nothing is read out of sight.
+    away = false
+    awayChanged?.()
+    await vi.advanceTimersByTimeAsync(REMOTE_AWAY_MS * 4)
+    expect(read).toHaveBeenCalledTimes(seen + 2)
+    // Seen again: at once, at the bar's pace.
+    setHidden(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read).toHaveBeenCalledTimes(seen + 3)
   })
 
   it('names the other machines read, the same object until a read or the account changes (the bar does not redraw per poll)', async () => {
