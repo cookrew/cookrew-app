@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import App from '../App'
+import { cookrew } from '../api'
 import { authStore } from '../auth-gate'
 import { startMachineSession } from '../machine-session'
 import { zoomStore } from '../zoom/zoom-store'
 import { setMachineOpener } from '../zoom/machine-opener'
 import type { ConsoleParts } from './console-wiring'
+import { consoleLanding } from './console-push'
 import { applyRouteToZoom, followZoom, type ZoomSyncDeps } from './zoom-sync'
 import { workspaceWatch } from './workspace-watch'
 
@@ -44,6 +46,18 @@ export default function ConsoleMachine({ machine, parts }: { machine: string; pa
       offWorkspace()
     }
   }, [sync])
+
+  // A notification pressed while this machine is drawn: its workspace, then its agent's or artifact's full view.
+  useEffect(
+    () =>
+      consoleLanding.listen((route) => {
+        if (route.kind !== 'machine' || route.machine !== machine) return
+        const ws = route.workspace
+        const switched = ws !== null && ws !== sync.workspace.current() ? cookrew().switchWorkspace(ws) : Promise.resolve()
+        void switched.catch(() => undefined).then(() => applyRouteToZoom(sync.deps, route))
+      }),
+    [machine, sync]
+  )
 
   useEffect(() => {
     const store = authStore()

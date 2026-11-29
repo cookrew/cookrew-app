@@ -22,7 +22,7 @@ import { claudeTuning } from './claude-tuning'
 import { codexWatchFile, resolveCodexRolloutByPid, sessionIdFromRolloutPath } from './codex-bind'
 import { codexTraceAccumulatorFor, codexTurnParserFor } from './codex-lineage'
 import { codexTuning } from './codex-tuning'
-import { resolveOpencodeSessionByPid } from './opencode-bind'
+import { mintOpencodeSessionId } from './opencode-bind'
 import { agyTurnParser, createAgyTraceAccumulator, parseAgyTurns } from '../shared/agy-trace'
 import { createDevinTraceAccumulator, devinTurnParser, parseDevinTurns } from '../shared/devin-trace'
 import { createHostedTraceAccumulator, hostedTurnParser, parseHostedTurns } from '../shared/hosted-trace'
@@ -192,9 +192,14 @@ export interface GoldenCloneCapability {
  *                   resume = resumeCommand(resumeKey(stored ref)).
  * 'exclusive-dir' — every terminal gets its own session directory (pi
  *                   --session-dir); the session inside it is the card's.
+ * 'named'         — Cookrew names the session before boot and the harness
+ *                   creates it under that name if it does not exist
+ *                   (opencode --session); the same name resumes it. No
+ *                   resolver, no file: the name IS the binding.
  */
 export type BindStrategy =
   | { kind: 'minted' }
+  | { kind: 'named'; mint: () => string }
   | { kind: 'pid-held'; resolveByPid: (pid: number | null) => string | null }
   | { kind: 'exclusive-dir' }
 
@@ -345,7 +350,9 @@ const OPENCODE_SESSION_FLAG_RE = /\s(?:--session|--continue|-s|-c)(?:[= ]\S+)?/g
 const OPENCODE: Harness = {
   id: 'opencode',
   matches: HARNESS_CARDS.opencode.matches,
-  bind: { kind: 'pid-held', resolveByPid: (pid) => resolveOpencodeSessionByPid(pid) },
+  // OpenCode 2 keeps sessions in a database and holds no per-session file,
+  // so the former lsof bind never bound a card (opencode-bind.ts).
+  bind: { kind: 'named', mint: mintOpencodeSessionId },
   sessionField: 'opencodeSessionId',
   // Defense-in-depth (HIGH-2): opencodeSessionId can arrive via the unauth
   // node-patch endpoint and flows into a shell command — validate the
@@ -525,6 +532,25 @@ export function withoutSessionFlags(command: string): string {
 }
 
 /** The harness a launch command runs, or null (plain shell / unknown). */
+/**
+ * The launch line of a 'named' harness: the stored session when its ref is
+ * valid, else a freshly minted one (`minted`: the caller stores it on the
+ * card). A planted ref is never shelled — resumeKey refuses it, and a new
+ * name takes its place. Null for any other strategy.
+ */
+export function namedLaunch(
+  harness: Harness,
+  command: string,
+  stored: string | null | undefined,
+  context: { terminalId: string; cwd: string }
+): { key: string; minted: boolean; line: string } | null {
+  if (harness.bind.kind !== 'named') return null
+  const kept = typeof stored === 'string' && stored.length > 0 ? harness.resumeKey(stored) : null
+  const key = kept ?? harness.resumeKey(harness.bind.mint())
+  if (key === null) return null
+  return { key, minted: kept === null, line: harness.resumeCommand(command, key, context) }
+}
+
 export function harnessFor(command: string): Harness | null {
   return HARNESSES.find((h) => h.matches(command)) ?? null
 }

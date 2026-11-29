@@ -846,15 +846,17 @@ function Canvas(): React.JSX.Element {
        * board row from another workspace, landing on a canvas that arrived a
        * moment ago. See savesReturnViewport — it decides what Back means here.
        */
-      freshCanvas = false
+      freshCanvas = false,
+      /** The card's kind when the caller holds its node: a canvas just arrived is not in workspaceRef yet. */
+      kind?: string
     ) => {
       // A card asked for from anywhere (the pets, the command box, a toast,
       // the board) takes the stage's middle: a browser or note as itself,
       // anything else as the agent. One from another workspace says so on the
       // stage (StageTerminal) until that workspace is switched to. The canvas
       // is retired (2026-10-30) and is not rendered, so there is nowhere else.
-      const asked = workspaceRef.current?.nodes.find((n) => n.id === id)
-      const item = asked?.kind === 'browser' || asked?.kind === 'note'
+      const askedKind = kind ?? workspaceRef.current?.nodes.find((n) => n.id === id)?.kind
+      const item = askedKind === 'browser' || askedKind === 'note'
       stageSelect.set(item ? { kind: 'item', id } : { kind: 'agent', id })
       zoomStore.jumpTo(item ? 'item' : 'agent', id)
       if (viewRef.current !== 'stage') setView('stage')
@@ -907,7 +909,7 @@ function Canvas(): React.JSX.Element {
           // which is what the flow store would still be waiting on. It is also
           // what says this canvas is a fresh one, so the viewport we came in
           // with is not a place Back can return to.
-          zoomToNode(nodeId, nodeZoomBounds(node) ?? undefined, node !== null)
+          zoomToNode(nodeId, nodeZoomBounds(node) ?? undefined, node !== null, node?.type)
         },
         handBack: () => {
           // The jump is over and no card is opening, so give the switch the

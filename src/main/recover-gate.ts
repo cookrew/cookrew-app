@@ -17,7 +17,7 @@ import type { HarnessId, SessionField } from './harness'
 import { HARNESS_BY_ID, harnessFor } from './harness'
 import { claudeSessionFile, resolveExistingClaudeSession, type ResolveSessionOptions } from './claude-fork'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
-import { opencodeSessionFileExists } from './opencode-bind'
+import { opencodeSessionExists } from './opencode-bind'
 import { agyConversationExists } from './agy-bind'
 import { devinSessionExists } from './devin-bind'
 import { dshSessionExists, hostedTranscriptFile } from './hosted-bind'
@@ -106,11 +106,11 @@ export const EXACT_RESTORE: Readonly<Record<HarnessId, ExactCheck>> = {
       piSessionHome(cwd, id, nodeId) !== null)
     return key !== null && piExists(node.id, node.cwd, key)
   },
-  // opencode: format-valid ses_ id AND its session file still on disk. A
-  // deleted session must NOT pass the gate (else recover fresh-boots — the
-  // exact stray outcome this gate exists to prevent).
+  // opencode: format-valid ses_ id AND the session still kept — a 1.x file or
+  // a 2.x database row. A deleted session must NOT pass the gate (else recover
+  // fresh-boots — the exact stray outcome this gate exists to prevent).
   opencode: (node, deps) => {
-    const opencodeExists = deps.opencodeExists ?? opencodeSessionFileExists
+    const opencodeExists = deps.opencodeExists ?? ((id: string) => opencodeSessionExists(id))
     const key = HARNESS_BY_ID.opencode.resumeKey(node.opencodeSessionId ?? '')
     return key !== null && opencodeExists(key)
   },

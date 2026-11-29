@@ -8,6 +8,7 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { realCwd } from './claude-fork'
@@ -78,6 +79,69 @@ export function opencodeSessionFileExists(
     return false
   }
   return projects.some((proj) => existsSync(path.join(storageDir, proj, `${sessionId}.json`)))
+}
+
+/**
+ * OPENCODE 2 NAMES NO FILE (2.4.1, measured 2026-11-29): its sessions live in
+ * ~/.local/share/opencode/opencode.db and the running process holds no
+ * per-session file, so the lsof bind below can never find one — every
+ * OpenCode card stayed unbound and came back from a restart in an empty
+ * conversation. Its TUI's `--session <id>` "continues, or creates if it does
+ * not exist", and keeps the id it was given (a minted id was created as-is,
+ * and a second process on it quoted the first's prompt back). So Cookrew
+ * names the session before boot (harness.ts bind 'named').
+ */
+const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+const MINTED_CHARS = 26
+
+export function mintOpencodeSessionId(): string {
+  const bytes = randomBytes(MINTED_CHARS)
+  // 256 % 62 = 8: the bias toward the first 8 characters is irrelevant for a
+  // name that only has to be unique, not secret.
+  return `ses_${Array.from(bytes, (b) => BASE62[b % BASE62.length]).join('')}`
+}
+
+export function defaultOpencodeDatabase(): string {
+  return path.join(homedir(), '.local', 'share', 'opencode', 'opencode.db')
+}
+
+/**
+ * Is the session in OpenCode 2's database? Null when the database cannot be
+ * read (no sqlite3, no file, a schema this does not know) — never a yes.
+ * The id is shape-checked by the caller; it is passed as a bound parameter
+ * all the same.
+ */
+export function opencodeSessionInDatabase(sessionId: string, database: string = defaultOpencodeDatabase()): boolean | null {
+  if (!existsSync(database)) return null
+  for (const table of ['session_v2', 'session']) {
+    try {
+      const out = execFileSync('sqlite3', ['-readonly', database, '-cmd', `.parameter set @id '${sessionId}'`, `select count(*) from ${table} where id = @id`], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 4000
+      })
+        .toString('utf8')
+        .trim()
+      if (Number(out) > 0) return true
+    } catch {
+      // This table is not in this version's schema; the next one may be.
+    }
+  }
+  return false
+}
+
+/**
+ * The exact-context gate for OpenCode: the session is somewhere OpenCode
+ * keeps sessions — a 1.x file, or a 2.x database row. `--session` would
+ * create a missing one silently, which is exactly the fresh boot the gate
+ * must refuse to call a restore.
+ */
+export function opencodeSessionExists(
+  sessionId: string,
+  options: { storageDir?: string; inDatabase?: (id: string) => boolean | null } = {}
+): boolean {
+  if (!/^ses_[A-Za-z0-9]+$/.test(sessionId)) return false
+  if (opencodeSessionFileExists(sessionId, options.storageDir)) return true
+  return (options.inDatabase ?? opencodeSessionInDatabase)(sessionId) === true
 }
 
 export type OpencodeOpenFilesReader = (pid: number) => string[]
