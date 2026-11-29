@@ -53,7 +53,8 @@ const SOLIS_WORKSPACES: FleetWorkspace[] = [
     name: 'Ops',
     icon: null,
     state: 'background',
-    agents: [agent('solis-b1', 'Watch', 'claude', 'idle', 'All quiet.'), agent('solis-b2', 'Tunnel', 'shell', 'idle', null)],
+    // Check: a card in the home folder, which Claude asks about before it works there (its Trust this folder).
+    agents: [agent('solis-b1', 'Watch', 'claude', 'idle', 'All quiet.'), agent('solis-b2', 'Tunnel', 'shell', 'idle', null), agent('solis-b3', 'Check', 'claude', 'offline', null)],
     loose: [],
     counts: { agents: 2, notes: 0, browsers: 0 }
   }
@@ -114,7 +115,18 @@ export function demoMachinesWanted(search: string): boolean {
   return new URLSearchParams(search).has('demoMachines')
 }
 
+const CHECK_BLOCK = {
+  kind: 'folder-untrusted',
+  why: 'Claude asks before it works in /home/ubuntu, your home folder, and Cookrew does not answer that for you.',
+  fix: 'Trust it once (Trust this folder, or: cookrew trust "Check"), or give this workspace a project folder. Then send again.',
+  blocked: true,
+  exitCode: null,
+  lastLines: [],
+  at: 0
+}
+
 export function demoMachineCalls(): MachineCalls {
+  let checkTrusted = false
   const answer = (status: number, body: unknown): RemoteMachineAnswer => ({ status, body })
   return {
     zoomFleetMachines: async (): Promise<AccountMachines> => ({
@@ -129,6 +141,12 @@ export function demoMachineCalls(): MachineCalls {
     machineGauges: async () => gauges(42, 11, 16),
     machineGaugesOf: async (machineId) => (machineId === SOLIS ? gauges(2, 8, 31) : null),
     callMachine: async (machineId, method, route) => {
+      // Check's folder: untrusted until its card's Trust this folder is pressed.
+      if (machineId === SOLIS && route === 'api/terminal/solis-b3/launch-check') return answer(200, { failure: checkTrusted ? null : CHECK_BLOCK })
+      if (machineId === SOLIS && method === 'POST' && route === 'api/terminal/solis-b3/trust') {
+        checkTrusted = true
+        return answer(200, { outcome: 'trusted', failure: null })
+      }
       if (machineId !== SOLIS) return answer(0, null)
       if (method === 'POST') return answer(200, { ok: true })
       if (route.startsWith('api/watch/cards')) return answer(200, cardsBody(new URLSearchParams(route.split('?')[1] ?? '').get('workspace')))

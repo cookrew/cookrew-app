@@ -21,19 +21,25 @@ export interface ZoomSyncDeps {
     subscribe(listener: () => void): () => void
     go(v: number, dir: ZoomPlace['dir']): void
     focusAgent(id: string | null): void
-    /** An agent's full view (zoom-store.ts · jumpTo). */
-    jumpTo(kind: 'agent', id: string): void
+    /** An agent's or an artifact's full view (zoom-store.ts · jumpTo). */
+    jumpTo(kind: 'agent' | 'item', id: string): void
   }
   /** The workspace of this machine the view is on, once the machine has said. */
   readonly workspace: { current(): string | null; subscribe(listener: () => void): () => void }
 }
 
-/** Put the view on the level the address names. Done before the app first draws. */
-export function applyRouteToZoom(deps: ZoomSyncDeps): void {
-  const route = deps.router.get()
+/**
+ * Put the view on the level the address names. Done before the app first
+ * draws, and again when a notification is pressed with the page already in
+ * this machine (`route`: the one it named, since the address may have been
+ * written over by the workspace switch on the way).
+ */
+export function applyRouteToZoom(deps: ZoomSyncDeps, route: ConsoleRoute = deps.router.get()): void {
   if (route.kind !== 'machine' || route.machine !== deps.machine) return
-  // A face pressed twice on the devices level: that agent in full, as on the desktop's own machine.
+  // A face pressed twice on the devices level, or a notification: that agent in full, as on the desktop's own machine.
   if (route.full === true && route.workspace !== null && route.agent !== null) return deps.zoom.jumpTo('agent', route.agent)
+  // A notification of an artifact an agent made or changed: that artifact in full.
+  if (route.item !== undefined && route.workspace !== null) return deps.zoom.jumpTo('item', route.item)
   const place = zoomOfRoute(route)
   deps.zoom.go(place.v, place.dir)
   deps.zoom.focusAgent(place.agent)

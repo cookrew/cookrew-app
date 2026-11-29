@@ -93,8 +93,8 @@ describe('a push', () => {
     await page.push({ ...GOOD, agentId: null, itemId: 'note-9' })
     expect(page.shown[0].options.data).toEqual({ machineId: MACHINE, workspaceId: 'ws_1', agentId: null, itemId: 'note-9' })
     await page.click(page.shown[0].options.data)
-    expect(page.opened).toEqual([`/d/${MACHINE}/w/ws_1?side=items`])
-    expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1`, '?side=items')).toMatchObject({ workspace: 'ws_1', agent: null, side: 'items' })
+    expect(page.opened).toEqual([`/d/${MACHINE}/w/ws_1?side=items&item=note-9`])
+    expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1`, '?side=items&item=note-9')).toMatchObject({ workspace: 'ws_1', agent: null, side: 'items', item: 'note-9' })
     // An id of no shape the console knows is dropped: the message is its workspace's.
     const odd = worker()
     await odd.push({ ...GOOD, agentId: null, itemId: '../x' })
@@ -146,11 +146,11 @@ describe('a push', () => {
 })
 
 describe('a press on the notification', () => {
-  it('opens the agent’s own card when nothing of the console is open', async () => {
+  it('opens the agent’s full view when nothing of the console is open', async () => {
     const page = worker()
     const done = await page.click({ machineId: MACHINE, workspaceId: 'ws_1', agentId: 'agent-7' })
     expect(done.closed).toBe(1)
-    expect(page.opened).toEqual([`/d/${MACHINE}/w/ws_1/a/agent-7`])
+    expect(page.opened).toEqual([`/d/${MACHINE}/w/ws_1/a/agent-7?full=1`])
     expect(page.asked).toEqual([{ type: 'window', includeUncontrolled: true }])
   })
 
@@ -174,6 +174,10 @@ describe('a press on the notification', () => {
 
   it('every address it opens is one the console reads as that same place', () => {
     expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1/a/agent-7`)).toEqual({ kind: 'machine', machine: MACHINE, workspace: 'ws_1', agent: 'agent-7', side: 'agents' })
+    expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1/a/agent-7`, '?full=1')).toEqual({ kind: 'machine', machine: MACHINE, workspace: 'ws_1', agent: 'agent-7', side: 'agents', full: true })
+    // An artifact asked for off the agents side, or with an id of no shape the console takes, is no artifact.
+    expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1`, '?item=n1')).not.toHaveProperty('item')
+    expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1`, '?side=items&item=../x')).not.toHaveProperty('item')
     expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1`)).toEqual({ kind: 'machine', machine: MACHINE, workspace: 'ws_1', agent: null, side: 'agents' })
     expect(parseConsoleRoute(`/d/${MACHINE}`)).toEqual({ kind: 'machine', machine: MACHINE, workspace: null, agent: null, side: 'agents' })
   })
@@ -185,7 +189,7 @@ describe('a press on the notification', () => {
     await page.click({ machineId: MACHINE, workspaceId: 'ws_1', agentId: 'agent-7' })
     expect(page.opened).toEqual([])
     expect(front.focus).toHaveBeenCalledTimes(1)
-    expect(front.postMessage).toHaveBeenCalledWith({ type: CONSOLE_OPEN_MESSAGE, path: `/d/${MACHINE}/w/ws_1/a/agent-7` })
+    expect(front.postMessage).toHaveBeenCalledWith({ type: CONSOLE_OPEN_MESSAGE, path: `/d/${MACHINE}/w/ws_1/a/agent-7?full=1` })
     expect(behind.postMessage).not.toHaveBeenCalled()
   })
 

@@ -12,6 +12,7 @@ import { contextExhausted, promptAnswersDispatch, type FinalTurnAnswer } from '.
 import type { HistoryDelta } from '../shared/session-turns'
 export type { HistoryDelta }
 import { agentStatus } from './herdr-agent-status'
+import { HARNESS_CARDS, harnessOfCommand } from '../shared/harness-catalog'
 // The one-producer lease (Sol r6 P0-1): the PTY guard consults it so owner
 // bytes are refused while a dispatch DELIVERY is mid-submission — the shared
 // input box may hold its half-ingested paste.
@@ -69,6 +70,20 @@ const DONE_SETTLE_MS = 600
  * at 'working' cannot pin a turn open for the rest of the run.
  */
 const WORKING_TRUST_MS = 60_000
+/**
+ * How long a hosted agent's turn (harness-catalog · hosted) holds with no
+ * output, when its transcript has not closed it and its host says `working`.
+ * Not a stuck screen guess, so far past WORKING_TRUST_MS: Alma polled a build
+ * once a minute with nothing drawn in between (owner, 2026-11-29). The bound
+ * is for a host that died without a word.
+ */
+const HOSTED_TRUST_MS = 30 * 60_000
+/**
+ * How long after the card's Enter the host may write that turn's `user`
+ * record: it first catches up with the Alma thread (cli/cookrew-acp.mjs
+ * runTurn · beforeTurn). A record later than this is another turn.
+ */
+const HOSTED_START_SLACK_MS = 30_000
 /**
  * An Enter that started no turn counts as "pending input" for this long —
  * agent output arriving within the window re-enters 'thinking' (self-heal).
@@ -3245,10 +3260,10 @@ export class TurnTracker extends EventEmitter {
       if (!sameQuestion || detectLiveWork(data) || detectLiveWork(screen)) this.leaveWait(t)
     } else if (
       t.agent &&
-      (t.phase === 'replied' || t.phase === 'idle') &&
-      this.shouldSelfHeal(t, data)
+      (t.phase === 'replied' || t.phase === 'idle')
     ) {
-      this.resumeThinking(t)
+      if (this.shouldSelfHeal(t, data)) this.resumeThinking(t)
+      else if (this.hostRunsTurn(t)) this.takeUpHostedTurn(t)
     }
     this.schedulePush(terminalId)
   }
@@ -3272,6 +3287,43 @@ export class TurnTracker extends EventEmitter {
     if (now - t.lastHealScanAt < HEAL_SCAN_MS) return false
     t.lastHealScanAt = now
     return detectLiveWork(t.session.viewportText())
+  }
+
+  /**
+   * Cookrew's own host runs this agent and both of its words say the turn is
+   * running: its transcript has not closed the turn, and it told herdr it is
+   * working. Neither is a screen guess (harness-catalog · hosted), and its
+   * screen has no spinner to say so: without this a turn quiet past
+   * WORKING_TRUST_MS ended, and nothing on the screen could open it again
+   * (owner, 2026-11-29: an Alma card RESTING through a build). Also opens a
+   * turn begun outside the card, in the Alma app.
+   */
+  private hostRunsTurn(t: TrackedTerminal, reported = agentStatus(t.session.sessionName)): boolean {
+    if (!t.agent || reported !== 'working') return false
+    const harness = harnessOfCommand(t.session.command ?? '')
+    if (harness === null || !HARNESS_CARDS[harness].hosted) return false
+    return this.turnOpen(t.session.terminalId) && t.session.idleFor() < HOSTED_TRUST_MS
+  }
+
+  /**
+   * The open turn on the hosted agent's file, taken up. The card's own turn
+   * that ended early carries on (its prompt and its start). Any other, a turn
+   * begun in the Alma app after it, opens as itself: the last turn the card
+   * watched would lend it a stale prompt and a start minutes old.
+   */
+  private takeUpHostedTurn(t: TrackedTerminal): void {
+    const open = this.histories.get(t.session.terminalId)?.at(-1)
+    const fresh = open !== undefined && (t.turnStartedAt === 0 || !this.sameHostedTurn(t, open))
+    if (fresh) t.turnStartedAt = 0
+    this.resumeThinking(t)
+    // The file's prompt, not the screen's last echo: that may still be the turn before.
+    if (fresh && open) t.prompt = open.prompt
+  }
+
+  /** The card's watched turn is this record: the same prompt, begun no later than the host's catch-up allows. */
+  private sameHostedTurn(t: TrackedTerminal, open: TurnRecord): boolean {
+    const words = (text: string | null): string => (text ?? '').replace(/\s+/g, ' ').trim()
+    return words(open.prompt) === words(t.prompt) && open.startedAt - t.turnStartedAt < HOSTED_START_SLACK_MS
   }
 
   private hasPendingInput(t: TrackedTerminal): boolean {
@@ -3399,6 +3451,8 @@ export class TurnTracker extends EventEmitter {
     // which is the feed's real value — but not FOREVER: a detector stuck at
     // 'working' would otherwise pin the turn open for the rest of the run.
     if (reported === 'working' && t.session.idleFor() < WORKING_TRUST_MS) return
+    // A hosted agent's own two words, past that bound: the turn is running.
+    if (this.hostRunsTurn(t, reported)) return
     // A NEW finished status line ("✻ Baked for 16s") as the screen's last one
     // is the turn's own end: a short settle is enough. New = not the line that
     // was last when this turn opened — that one is the previous turn's, still

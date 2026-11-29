@@ -1,6 +1,16 @@
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import type { LaunchFailure } from '../../../shared/launch-failure'
 import { cookrew } from '../api'
+
+export type TrustCardFolder = (id: string) => Promise<{ outcome: string; failure: LaunchFailure | null }>
+
+/**
+ * WHERE A CARD'S TRUST THIS FOLDER IS ANSWERED. Absent: this page's own machine
+ * (cookrew().trustCardFolder). Another machine's card (RemotePickCard.tsx)
+ * provides that machine's, so its button answers there, as this one's does here
+ * (owner 2026-11-29: the same card on every machine).
+ */
+export const TrustFolderContext = createContext<TrustCardFolder | null>(null)
 
 /**
  * WHY THIS CARD IS NOT RUNNING, and the one thing to do about it. Drawn where
@@ -11,8 +21,9 @@ export function AgentFailure({ failure, agentId }: { failure: LaunchFailure; age
   return (
     <div className="ag-latest ag-failure">
       <b className="ag-failure-why">{failure.why}</b>
-      <span className="ag-failure-fix">{failure.fix}</span>
+      {/* The one thing to press right under the reason: a card's box is short, and the words after it scroll. */}
       {failure.kind === 'folder-untrusted' && agentId !== undefined && <TrustFolder agentId={agentId} />}
+      <span className="ag-failure-fix">{failure.fix}</span>
       {failure.lastLines.length > 0 && <pre className="ag-failure-tail">{failure.lastLines.join('\n')}</pre>}
     </div>
   )
@@ -25,7 +36,8 @@ export function AgentFailure({ failure, agentId }: { failure: LaunchFailure; age
  */
 function TrustFolder({ agentId }: { agentId: string }): React.JSX.Element | null {
   const [state, setState] = useState<'idle' | 'working' | 'done' | 'failed'>('idle')
-  const trust = cookrew().trustCardFolder
+  const elsewhere = useContext(TrustFolderContext)
+  const trust = elsewhere ?? cookrew().trustCardFolder
   if (!trust) return null
   const onTrust = (): void => {
     setState('working')

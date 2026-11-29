@@ -291,7 +291,7 @@ import type { UpdateStatus } from '../shared/update-check'
 import { commandRun, createSessionReader, linuxSession, remoteBuild, remoteSettingsFile } from './remote-probe'
 import { createRemoteTray } from './remote-tray'
 import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } from './claude-model-route'
-import { harnessFor, settlesFromFile, type Harness as HarnessEntry, type SessionField } from './harness'
+import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { inputFor } from './harness-input'
 import { HARNESS_CARDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
@@ -4280,9 +4280,26 @@ function launchLineFor(harness: HarnessEntry, t: SpawnSubject, command: string, 
       return pidHeldResumeLine(harness, t, command)
     case 'exclusive-dir':
       return exclusiveDirLaunchLine(t, command, servedCtx)
+    case 'named':
+      return namedLaunchLine(harness, t, command)
     default:
       return assertNeverBind(bind)
   }
+}
+
+/**
+ * A 'named' harness boots on the card's own session name, minted on its first
+ * boot and stored at once — so every later boot (a wake, a restart, a dead
+ * pane) comes back into the same conversation (opencode: `--session <id>`).
+ */
+function namedLaunchLine(harness: HarnessEntry, t: SpawnSubject, command: string): string {
+  const launch = namedLaunch(harness, command, t[harness.sessionField], { terminalId: t.id, cwd: t.cwd })
+  if (!launch) return command
+  if (launch.minted) {
+    store.updateNodeUnsafe(t.id, { [harness.sessionField]: launch.key } as Partial<TerminalNodeData>)
+    agents.setSessionRef(t.id, launch.key)
+  }
+  return launch.line
 }
 
 function assertNeverBind(bind: never): never {
@@ -4408,6 +4425,9 @@ function bindAfterSpawn(harness: HarnessEntry, t: SpawnSubject, servedCtx: Serve
       return pollPidHeldBind(harness, bind.resolveByPid, t)
     case 'exclusive-dir':
       return pollExclusiveDirBind(t, servedCtx)
+    case 'named':
+      // Named before boot (namedLaunchLine): nothing to look for after it.
+      return
     default:
       return assertNeverBind(bind)
   }
@@ -9054,6 +9074,10 @@ app.whenReady().then(() => {
     ops: {
       useSources,
       checkLaunch,
+      trustCardFolder: (id) => {
+        const { outcome, failure } = trustCardFolder(id)
+        return { outcome, failure }
+      },
       listStrayPanes,
       endStrayPane,
       addNode,

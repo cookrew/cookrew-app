@@ -7,7 +7,8 @@
  *   /                              the account's machines
  *   /d/<machine>                   that machine's workspaces
  *   /d/<machine>/w/<ws>            that workspace's agents (?side=items: its artifacts)
- *   /d/<machine>/w/<ws>/a/<agent>  that agent's card
+ *   /d/<machine>/w/<ws>/a/<agent>  that agent's card (?full=1: its full view)
+ *   /d/<machine>/w/<ws>?side=items&item=<id>  that artifact's full view
  *   /auth/complete?code&state      where the sign-in page hands back
  *
  * So a refresh, a shared link and the back key land on the level the address
@@ -35,6 +36,12 @@ export type ConsoleRoute =
        * takes there writes the address it stands at.
        */
       readonly full?: boolean
+      /**
+       * An artifact's full view (side 'items'): a notification pressed for an
+       * artifact an agent made or changed (owner 2026-11-29). Read from the
+       * address; the step the view takes there writes the address it stands at.
+       */
+      readonly item?: string
     }
   | { readonly kind: 'auth-complete'; readonly code: string | null; readonly state: string | null; readonly error: string | null }
 
@@ -60,11 +67,14 @@ export function parseConsoleRoute(pathname: string, search = ''): ConsoleRoute {
   if (parts[2] !== 'w' || !PLAIN_ID.test(parts[3] ?? '')) return DEVICES_ROUTE
   const workspace = parts[3]
   if (parts.length === 4) {
-    const side: ConsoleSide = new URLSearchParams(search).get('side') === 'items' ? 'items' : 'agents'
-    return { kind: 'machine', machine, workspace, agent: null, side }
+    const query = new URLSearchParams(search)
+    const side: ConsoleSide = query.get('side') === 'items' ? 'items' : 'agents'
+    const item = side === 'items' ? query.get('item') : null
+    return { kind: 'machine', machine, workspace, agent: null, side, ...(item !== null && PLAIN_ID.test(item) ? { item } : {}) }
   }
   if (parts.length !== 6 || parts[4] !== 'a' || !PLAIN_ID.test(parts[5])) return DEVICES_ROUTE
-  return { kind: 'machine', machine, workspace, agent: parts[5], side: 'agents' }
+  const full = new URLSearchParams(search).get('full') === '1'
+  return { kind: 'machine', machine, workspace, agent: parts[5], side: 'agents', ...(full ? { full: true } : {}) }
 }
 
 /** The address of a route. The way back from sign-in has none: the page never goes there by itself. */

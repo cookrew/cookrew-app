@@ -136,6 +136,9 @@ describe('G9 · the support matrix changes only on purpose', () => {
     const byKind = (kind: string): string[] => HARNESSES.filter((h) => h.bind.kind === kind).map((h) => h.id)
     expect(byKind('minted')).toEqual(['claude'])
     expect(byKind('exclusive-dir')).toEqual(['pi'])
+    // OpenCode 2 keeps no per-session file to hold open, so lsof can never
+    // find one: Cookrew names the session and `--session` creates it (2026-11-29).
+    expect(byKind('named')).toEqual(['opencode'])
     for (const h of HARNESSES) {
       if (h.bind.kind === 'pid-held') expect(typeof h.bind.resolveByPid).toBe('function')
     }

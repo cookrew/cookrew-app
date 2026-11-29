@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { startZoomSync, type ZoomSyncDeps } from '../src/renderer/src/console/zoom-sync'
+import { applyRouteToZoom, startZoomSync, type ZoomSyncDeps } from '../src/renderer/src/console/zoom-sync'
 import type { ConsoleRoute } from '../src/renderer/src/console/console-route'
 
 /**
@@ -43,9 +43,9 @@ const world = (route: ConsoleRoute, workspace: string | null = null) => {
         subscribe: (listener: () => void) => (zoomListeners.add(listener), () => void zoomListeners.delete(listener)),
         go: (v: number, dir: 'agents' | 'items') => void (zoom = { ...zoom, v, dir }),
         focusAgent: (id: string | null) => void (zoom = { ...zoom, agent: id }),
-        jumpTo: (kind: 'agent', id: string) => {
+        jumpTo: (kind: 'agent' | 'item', id: string) => {
           jumps.push(`${kind}:${id}`)
-          zoom = { ...zoom, dir: 'agents', v: 3, agent: id }
+          zoom = kind === 'agent' ? { ...zoom, dir: 'agents', v: 3, agent: id } : { ...zoom, dir: 'items', v: 1 }
         }
       },
       workspace: {
@@ -73,6 +73,21 @@ describe('entering at an address', () => {
   })
 
   // A face pressed twice on the Devices level, or on the desktop's devices stop (owner, 2026-11-28).
+  it('an artifact asked for (a notification pressed) opens in full', () => {
+    const w = world({ ...at(W, null, 'items'), item: 'n-1' } as ConsoleRoute, W)
+    startZoomSync(w.deps)
+    expect(w.jumps).toEqual(['item:n-1'])
+  })
+
+  it('a press with the machine already drawn lands where it named, though the address was written over since', () => {
+    const w = world(at(W), W)
+    startZoomSync(w.deps)
+    applyRouteToZoom(w.deps, { ...at(W, A), full: true } as ConsoleRoute)
+    expect(w.jumps).toEqual([`agent:${A}`])
+    applyRouteToZoom(w.deps, { ...at(W, A), machine: 'another', full: true } as ConsoleRoute)
+    expect(w.jumps).toEqual([`agent:${A}`])
+  })
+
   it('an agent asked for in full opens in full, not at its card; the address alone still names its card', () => {
     const full = world({ ...at(W, A), full: true } as ConsoleRoute, W)
     startZoomSync(full.deps)
