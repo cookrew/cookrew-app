@@ -23,7 +23,7 @@
 // Runs on the app's own Node (Electron as node, the `cookrew` shim's way), so
 // it uses nothing but Node's own modules.
 
-import { execFileSync, spawn } from 'node:child_process'
+import { execSync, spawn } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -384,7 +384,8 @@ function makeBackend() {
   if (opts.permission && spec.permissionEnv) env[spec.permissionEnv] = opts.permission
   if (opts.keyCommand && spec.keyEnv) {
     try {
-      env[spec.keyEnv] = execFileSync('/bin/sh', ['-c', opts.keyCommand], { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      // This OS's own shell: /bin/sh, or cmd.exe on Windows, which has no /bin/sh.
+      env[spec.keyEnv] = execSync(opts.keyCommand, { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
     } catch {
       fail('the key command did not answer', 1)
     }
