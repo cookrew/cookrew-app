@@ -1,0 +1,229 @@
+/**
+ * COOKREW CLOUD: THE OFFICIAL PROVIDER (owner 2026-11-29). One official
+ * server (Solis-Core, on the account `cookrew-cloud`) offers every Cookrew
+ * user, as an option, two things:
+ *
+ *   MODELS     an official gateway at MODELS_ORIGIN. A user's device holds a
+ *              registry-signed MODEL PASS (scope 'models') as its provider
+ *              key; the gateway checks it, allows only OFFICIAL_MODELS, and
+ *              forwards to the upstream (连连智枢 / RouterBrain, 51kik.com)
+ *              with that user's OWN upstream sub-key, which carries the
+ *              user's daily credit cap. The upstream key never leaves the
+ *              gateway; the official subscription logins on the server are
+ *              never offered to anyone.
+ *   SANDBOXES  a user orders a sandbox; the registry queues the order; the
+ *              official server takes it, starts a microVM, and has the
+ *              registry mint a join code FOR THE ORDERING USER'S ACCOUNT.
+ *              The VM joins as that user's own sandbox device, hosted by the
+ *              provider (sandbox.hostedBy). It uses official models through
+ *              its own model pass, never the server's Magpie.
+ *
+ * This file is the contract the registry, the gateway (gateway/) and the app
+ * build against. Pure data and parsers: no I/O.
+ */
+
+/** The account that runs the official server. */
+export const OFFICIAL_PROVIDER_ACCOUNT = 'cookrew-cloud'
+
+/** Where the official model gateway answers (OpenAI-compatible under /v1, Anthropic-compatible under /anthropic). */
+export const MODELS_ORIGIN = 'https://models.cookrew.dev'
+
+/** The provider id a device's Magpie knows the gateway by, and the model ids it shows: `cookrew/<model>`. */
+export const MODELS_PROVIDER_ID = 'cookrew'
+export const MODELS_PROVIDER_NAME = 'Cookrew Cloud'
+
+/** The models offered, as the upstream names them. Opened one at a time (owner 2026-11-29: DeepSeek first). */
+export const OFFICIAL_MODELS: readonly string[] = ['DeepSeek-V4.1-Flash-HS']
+
+/**
+ * LIMITS (owner 2026-11-29: "按你的来"). Upstream credits: 1 CNY = 1,000,000
+ * credits, 1 USD = 7,000,000 (51kik.com recharge rates, read 2026-11-29).
+ */
+export const CREDITS_PER_CNY = 1_000_000
+/** Per user per day: about 2 USD. Enforced by the upstream on the user's sub-key (creditResetInterval daily). */
+export const USER_DAILY_CREDIT = 14_000_000
+/** All users together per day: the gateway refuses new requests past it. The official balance was about ¥759 on 2026-11-29. */
+export const GLOBAL_DAILY_CREDIT = 100 * CREDITS_PER_CNY
+/** Sandboxes: one at a time per user, a day each; the server takes at most SANDBOX_CAPACITY at once. */
+export const USER_SANDBOXES_AT_ONCE = 1
+export const SANDBOX_LIFETIME_MS = 24 * 60 * 60 * 1000
+export const SANDBOX_CAPACITY = 4
+
+/** A model pass lives this long; the app renews it a day before. Revoked by jti on the registry's /v2/keys list. */
+export const MODEL_PASS_TTL_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * THE MODEL PASS: the registry's existing two-part token,
+ * base64url(claims).base64url(Ed25519 signature), signed with the same key as
+ * device passes and verified the same way (GET /v2/keys).
+ */
+export interface ModelPassClaims {
+  readonly scope: 'models'
+  readonly aud: 'cookrew-models'
+  /** The user's username. */
+  readonly sub: string
+  /** The device it was minted for. */
+  readonly dev: string
+  readonly jti: string
+  /** Seconds since the epoch, as every other registry pass. */
+  readonly iat: number
+  readonly exp: number
+}
+
+/** POST /v2/me/official-models → 201. GET /v2/me/official-models → 200 the same without `pass` (null when none). */
+export interface ModelPassAnswer {
+  readonly pass: string
+  readonly exp: number
+  readonly origin: string
+  readonly providerId: string
+  readonly models: readonly string[]
+  readonly dailyCredit: number
+}
+
+/** GET <MODELS_ORIGIN>/cookrew/usage with the pass as bearer: what the user's own sub-key has spent today. */
+export interface ModelUsage {
+  readonly usedCredit: number
+  readonly dailyCredit: number
+  /** The gateway is past GLOBAL_DAILY_CREDIT: every user waits for tomorrow (UTC+8 midnight, the upstream's reset). */
+  readonly paused: boolean
+}
+
+/** Refusals the gateway answers, as `{ error, message }` with these codes. */
+export type GatewayRefusal = 'unauthenticated' | 'model_not_offered' | 'user_daily_limit' | 'global_daily_limit' | 'rate_limited' | 'upstream_unavailable'
+
+/* ── sandboxes ───────────────────────────────────────────────────────────── */
+
+/** The official server's sandbox offer, as GET /v2/providers lists it. */
+export interface ProviderOffer {
+  readonly account: string
+  readonly deviceId: string
+  readonly name: string
+  readonly official: boolean
+  readonly online: boolean
+  readonly sandboxes: { readonly capacity: number; readonly free: number; readonly lifetimeMs: number } | null
+  readonly models: { readonly origin: string; readonly models: readonly string[] } | null
+}
+
+export const ORDER_STATES = ['queued', 'starting', 'joined', 'ready', 'failed', 'ending', 'ended'] as const
+export type OrderState = (typeof ORDER_STATES)[number]
+
+/** One sandbox order, as both the user (GET /v2/me/cloud-sandboxes) and the provider (its order feed) see it. */
+export interface SandboxOrder {
+  readonly id: string
+  /** The ordering user. */
+  readonly user: string
+  readonly provider: { readonly account: string; readonly deviceId: string }
+  readonly name: string
+  readonly firstTask: string | null
+  readonly state: OrderState
+  /** The sandbox device in the user's account, once it joined. */
+  readonly deviceId: string | null
+  /** A sentence for a person; capped at 200 characters, never a secret. */
+  readonly error: string | null
+  readonly createdAt: number
+  readonly endsAt: number
+}
+
+/**
+ * The mark a provider-hosted sandbox device carries in the USER's account, next
+ * to `sandbox: { by, at }` (`by` is then the provider's device id, a device of
+ * ANOTHER account): which account hosts it and which order made it.
+ */
+export interface HostedMark {
+  readonly account: string
+  readonly orderId: string
+}
+
+/* ── registry routes (errors are { error, message } as everywhere in /v2) ───
+
+USER (any signed-in device; sandbox devices may use the official-models routes
+for their own account, but may not order sandboxes):
+  POST   /v2/me/official-models            {} → 201 ModelPassAnswer. One live pass per device: a new one revokes
+                                           the device's previous jti. 10 an hour per device. 403 sandbox_device
+                                           never (a sandbox's own pass is the point); 503 not_offered when no
+                                           official provider offers models.
+  GET    /v2/me/official-models            → 200 { active: boolean, exp: number|null, origin, providerId, models, dailyCredit }
+  DELETE /v2/me/official-models            → 204, this device's pass revoked (its jti published on /v2/keys).
+  GET    /v2/providers                     → 200 { providers: ProviderOffer[] }
+  POST   /v2/me/cloud-sandboxes            { provider: <deviceId>, name?, firstTask? } → 201 SandboxOrder (queued).
+                                           409 limit (USER_SANDBOXES_AT_ONCE live), 503 full (no free capacity),
+                                           404 not_found (no such offering provider), 403 sandbox_device.
+  GET    /v2/me/cloud-sandboxes            → 200 { orders: SandboxOrder[] } newest first, at most 20.
+  DELETE /v2/me/cloud-sandboxes/:id        → 202 SandboxOrder (ending). Ended orders: 204.
+
+PROVIDER (a proved machine — machine === true, not a sandbox — of an account the
+registry's config names as a provider; OFFICIAL_PROVIDER_ACCOUNT by default; else 403 not_provider):
+  PUT    /v2/provider/offer                { sandboxes: { capacity, lifetimeMs } | null, models: { origin, models } | null } → 200 ProviderOffer
+  GET    /v2/provider/orders?wait=<s≤25>   → 200 { orders: SandboxOrder[] } this device's live orders
+                                           (queued|starting|joined|ready|ending); long-polls until one changes.
+  POST   /v2/provider/orders/:id/state     { state: 'starting'|'ready'|'failed'|'ended', error? } → 200 SandboxOrder.
+                                           Allowed moves: queued→starting, joined→ready, any live→failed,
+                                           ending→ended. 409 bad_move otherwise.
+  POST   /v2/provider/orders/:id/join-code {} → 201 { code, expiresAt }: a 'sandbox' join code for ORDER.USER's
+                                           account, by = the provider's device, hostedBy { account, orderId }.
+                                           Only in state starting; once per order (409 already).
+
+REGISTRY DOES BY ITSELF:
+  · redeeming that code (POST /v2/join) attaches a desktop device to order.user's account with
+    sandbox: { by: <provider device id>, at, hostedBy: HostedMark }; sets order.deviceId, state joined.
+  · an order reaching ended or failed revokes its device (if any), as DELETE /v2/me/sandboxes would.
+  · an order past endsAt becomes ending; an ending order whose provider has not said ended in 5 minutes
+    is ended by the registry (device revoked).
+  · the provider account learns nothing of the user's account but the username, the order and the
+    device id; the user's other devices and data are never on any provider answer.
+*/
+
+/* ── parsers (untrusted input on every side) ─────────────────────────────── */
+
+const isString = (v: unknown, max = 256): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+
+export function isOrderState(v: unknown): v is OrderState {
+  return typeof v === 'string' && (ORDER_STATES as readonly string[]).includes(v)
+}
+
+/** A sentence from another party, made safe to show: control characters out, 200 characters at most. */
+export function shownSentence(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  // eslint-disable-next-line no-control-regex
+  const clean = v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim()
+  return clean === '' ? null : clean.slice(0, 200)
+}
+
+export function parseSandboxOrder(raw: unknown): SandboxOrder | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  const provider = o.provider as Record<string, unknown> | undefined
+  if (!isString(o.id, 64) || !isString(o.user, 64) || !provider || !isString(provider.account, 64) || !isString(provider.deviceId, 64)) return null
+  if (!isString(o.name, 80) || !isOrderState(o.state) || !isCount(o.createdAt) || !isCount(o.endsAt)) return null
+  return {
+    id: o.id,
+    user: o.user,
+    provider: { account: provider.account, deviceId: provider.deviceId },
+    name: o.name,
+    firstTask: isString(o.firstTask, 2000) ? o.firstTask : null,
+    state: o.state,
+    deviceId: isString(o.deviceId, 64) ? o.deviceId : null,
+    error: shownSentence(o.error),
+    createdAt: o.createdAt,
+    endsAt: o.endsAt
+  }
+}
+
+export function parseModelPassAnswer(raw: unknown): ModelPassAnswer | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  if (!isString(o.pass, 4096) || !isCount(o.exp) || !isString(o.origin) || !isString(o.providerId, 64) || !isCount(o.dailyCredit)) return null
+  if (!Array.isArray(o.models) || !o.models.every((m) => isString(m, 128))) return null
+  return { pass: o.pass, exp: o.exp, origin: o.origin, providerId: o.providerId, models: o.models as string[], dailyCredit: o.dailyCredit }
+}
+
+export function parseModelUsage(raw: unknown): ModelUsage | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  if (!isCount(o.usedCredit) || !isCount(o.dailyCredit) || typeof o.paused !== 'boolean') return null
+  return { usedCredit: o.usedCredit, dailyCredit: o.dailyCredit, paused: o.paused }
+}
+
+/** Credits as money a person reads: "¥1.20". */
+export const creditsAsCny = (credits: number): string => `¥${(credits / CREDITS_PER_CNY).toFixed(2)}`
