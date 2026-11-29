@@ -68,6 +68,24 @@ describe('buildSharePatch (sandbox side)', () => {
     expect(sh(sandbox, 'status', '--porcelain')).toContain('?? new.txt')
   })
 
+  // Found end to end on Solis 2026-11-29: a run of python3 brought __pycache__/*.pyc back as a new file.
+  it('leaves build junk out even with no .gitignore for it: bytecode caches, node_modules, .DS_Store', async () => {
+    const { sandbox } = await shared({ 'calc.py': 'x = 1\n' })
+    writeFileSync(path.join(sandbox, 'calc.py'), 'x = 2\n')
+    for (const dir of ['__pycache__', 'pkg/__pycache__', 'node_modules', 'web/node_modules']) mkdirSync(path.join(sandbox, dir), { recursive: true })
+    writeFileSync(path.join(sandbox, '__pycache__', 'calc.cpython-312.pyc'), Buffer.from([0, 1, 2]))
+    writeFileSync(path.join(sandbox, 'pkg/__pycache__', 'm.cpython-312.pyc'), Buffer.from([3]))
+    writeFileSync(path.join(sandbox, 'stray.pyc'), Buffer.from([4]))
+    writeFileSync(path.join(sandbox, 'node_modules', 'dep.js'), 'x')
+    writeFileSync(path.join(sandbox, 'web/node_modules', 'dep.js'), 'x')
+    writeFileSync(path.join(sandbox, '.DS_Store'), 'x')
+    writeFileSync(path.join(sandbox, 'new.py'), 'y = 1\n')
+    const built = await buildSharePatch(sandbox)
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    expect(built.answer.files.map((f) => f.path).sort()).toEqual(['calc.py', 'new.py'])
+  })
+
   it('a binary file comes as a git binary patch', async () => {
     const { sandbox } = await shared({ 'a.txt': 'a\n' })
     writeFileSync(path.join(sandbox, 'logo.bin'), Buffer.from([0, 1, 2, 255, 0, 9, 10, 0]))

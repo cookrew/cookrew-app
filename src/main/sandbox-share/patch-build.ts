@@ -42,6 +42,13 @@ export function filesOf(nameStatus: Buffer, numstat: Buffer): ShareFile[] {
   return files
 }
 
+/**
+ * WHAT AN AGENT'S RUN LEAVES BEHIND, kept out of a patch even when the repo
+ * ignores none of it (found end to end 2026-11-29: python3 brought back
+ * __pycache__/*.pyc). Pathspec excludes, so a repo's own .gitignore still applies on top.
+ */
+const JUNK = [':(exclude,glob)**/__pycache__/**', ':(exclude,glob)**/*.pyc', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)**/.DS_Store']
+
 export async function buildSharePatch(dir: string, max: number = SHARE_PATCH_MAX): Promise<PatchBuild> {
   const base = await git({ cwd: dir, args: ['rev-parse', '--verify', '-q', `${SNAPSHOT_TAG}^{commit}`] })
   const sha = base.stdout.toString('utf8').trim()
@@ -49,7 +56,7 @@ export async function buildSharePatch(dir: string, max: number = SHARE_PATCH_MAX
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'cookrew-patch-'))
   try {
     const env = { GIT_INDEX_FILE: path.join(scratch, 'index') }
-    for (const args of [['read-tree', SNAPSHOT_TAG], ['add', '-A', '--', '.']]) {
+    for (const args of [['read-tree', SNAPSHOT_TAG], ['add', '-A', '--', '.', ...JUNK]]) {
       const ran = await git({ cwd: dir, args, env })
       if (ran.code !== 0) return { ok: false, status: 500, why: `The sandbox could not read its changes: ${gitWords(ran)}` }
     }
