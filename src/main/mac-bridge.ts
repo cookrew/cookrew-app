@@ -109,7 +109,18 @@ const pid = $.NSMutableData.dataWithLength(8)
 const unique = $.NSMutableData.dataWithLength(8)
 const room = $.NSMutableData.dataWithData($.NSData.alloc.initWithBase64EncodedStringOptions('ABAAAAAAAAA=', 0))
 const path = $.NSMutableData.dataWithLength(4096)
-const failed = $.responsibility_get_responsible_for_pid($.getpid(), pid.mutableBytes, unique.mutableBytes, room.mutableBytes, path.mutableBytes)
+// Its own pid, unless a caller named one: a pane hosted by a server whose launcher has gone
+// answers for launchd, so a test asks about the app's pid instead ($.NSProcessInfo reads the env).
+const named = (() => {
+  try {
+    const said = $.NSProcessInfo.processInfo.environment.objectForKey('COOKREW_LISTED_APP_PID').js
+    const asked = said ? parseInt(said, 10) : NaN
+    return asked > 0 ? asked : $.getpid()
+  } catch (e) {
+    return $.getpid()
+  }
+})()
+const failed = $.responsibility_get_responsible_for_pid(named, pid.mutableBytes, unique.mutableBytes, room.mutableBytes, path.mutableBytes)
 const found = failed ? '' : $.NSString.alloc.initWithDataEncoding(path, $.NSUTF8StringEncoding).js.split(String.fromCharCode(0))[0]
 const bundle = /^(.*?\\.app)\\//.exec(found)
 bundle ? bundle[1] : ''
@@ -216,10 +227,14 @@ export function readMacSession(timeoutMs = 4000): Promise<MacSessionFacts> {
   })
 }
 
-/** The bundle System Settings files this process's permissions under. Null when nothing can say: the name falls back on the binary's own bundle. */
-export function readMacListedApp(timeoutMs = 4000): Promise<string | null> {
+/**
+ * The bundle System Settings files this process's permissions under. Null when nothing can say: the name falls back on the binary's own bundle.
+ * `pid` asks about another process instead (a test asks about the running app, not about the pane that hosts it).
+ */
+export function readMacListedApp(timeoutMs = 4000, pid?: number): Promise<string | null> {
+  const named = pid !== undefined && Number.isSafeInteger(pid) && pid > 0 ? { ...process.env, COOKREW_LISTED_APP_PID: String(pid) } : process.env
   return new Promise((resolve) => {
-    execFile(OSASCRIPT, ['-l', 'JavaScript', '-e', LISTED_APP_SCRIPT], { timeout: timeoutMs }, (error, stdout) => {
+    execFile(OSASCRIPT, ['-l', 'JavaScript', '-e', LISTED_APP_SCRIPT], { timeout: timeoutMs, env: named }, (error, stdout) => {
       resolve(error ? null : String(stdout).trim() || null)
     })
   })
