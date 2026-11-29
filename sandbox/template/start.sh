@@ -8,6 +8,9 @@ BOOT=/home/user/.cookrew-boot
 LOGS=/home/user/.cookrew-boot/logs
 mkdir -p "$LOGS"
 chmod 700 "$BOOT"
+# One start at a time: two racing starts must not launch two Cookrews.
+exec 9>"$BOOT/.start.lock"
+flock -w 30 9 || { echo "another start holds the lock" >&2; exit 1; }
 
 export DISPLAY=:99
 export PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin

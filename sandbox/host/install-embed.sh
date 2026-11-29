@@ -77,8 +77,21 @@ AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNIT
+# The timer is the fallback; this watcher re-guards a recreated orchestrator within a second.
+sudo -n tee /etc/systemd/system/e2b-imds-guard-watch.service >/dev/null <<'UNIT'
+[Unit]
+Description=Re-apply the E2B IMDS guard whenever the orchestrator container starts
+After=docker.service
+Requires=docker.service
+[Service]
+ExecStart=/bin/sh -c 'docker events --filter container=e2b-orchestrator-1 --filter event=start --format "{{.ID}}" | while read -r _; do /usr/local/sbin/e2b-imds-guard; done'
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target
+UNIT
 sudo -n systemctl daemon-reload
-sudo -n systemctl enable --now e2b-imds-guard.timer >/dev/null
+sudo -n systemctl enable --now e2b-imds-guard.timer e2b-imds-guard-watch.service >/dev/null
 sudo -n systemctl start e2b-imds-guard.service
 
 say "SDK settings for Cookrew (~/.e2b-embed/env.sh)"

@@ -46,8 +46,27 @@ const APT = [
   'libxss1', 'libxtst6', 'libsecret-1-0', 'libwebkit2gtk-4.1-0', 'fonts-dejavu-core'
 ]
 
-const tar = (from, to, excludes) =>
-  execFileSync('tar', ['-czf', to, ...excludes.flatMap((e) => ['--exclude', e]), '-C', from, '.'], { stdio: 'inherit' })
+const tar = (from, to, excludes, members = ['.']) =>
+  execFileSync('tar', ['-czf', to, ...excludes.flatMap((e) => ['--exclude', e]), '-C', from, ...members], { stdio: 'inherit' })
+
+/**
+ * WHAT OF A COOKREW FOLDER GOES INTO EVERY VM. Agents in the VM read anything shipped, so this is
+ * an allowlist: a linux-unpacked build is shipped whole (it is only the app), a source tree only the
+ * pieces the app runs from. A secret-looking file at the top refuses the build outright.
+ */
+export function cookrewMembers(dir) {
+  if (existsSync(path.join(dir, 'cookrew'))) {
+    for (const risky of ['.env', '.env.local', '.npmrc', '.claude']) {
+      if (existsSync(path.join(dir, risky))) throw new Error(`${path.join(dir, risky)} exists: refusing to ship it into sandboxes`)
+    }
+    return ['.']
+  }
+  const needed = ['package.json', 'out', 'node_modules', 'resources']
+  for (const need of needed) {
+    if (!existsSync(path.join(dir, need))) throw new Error(`${dir} has no ${need}: build Cookrew first (npm ci && npm run build)`)
+  }
+  return [...needed, ...['cli', 'LICENSE'].filter((extra) => existsSync(path.join(dir, extra)))]
+}
 
 async function main() {
   const a = args(process.argv.slice(2))
@@ -64,7 +83,7 @@ async function main() {
   try {
     // npm's per-prefix config may hold a token: never shipped.
     tar(node, path.join(ctx, 'node.tgz'), ['./etc/npmrc'])
-    tar(cookrew, path.join(ctx, 'cookrew.tgz'), ['./.git', './scratchpad', './docs', './tests'])
+    tar(cookrew, path.join(ctx, 'cookrew.tgz'), ['.npmrc', '.env'], cookrewMembers(cookrew))
     copyFileSync(magpie, path.join(ctx, 'magpie'))
     copyFileSync(path.join(here, 'start.sh'), path.join(ctx, 'start.sh'))
     tar(path.join(here, 'home'), path.join(ctx, 'home.tgz'), [])
