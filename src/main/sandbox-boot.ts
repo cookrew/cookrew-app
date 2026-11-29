@@ -112,6 +112,20 @@ export function catalogModel(model: string, providerId: string, catalog: readonl
   return catalog.includes(behind) ? behind : null
 }
 
+/**
+ * A MODEL WHEN THE HOST NAMED NONE (found on Solis 2026-11-29: a host with no
+ * route default sent no model, and the Claude card booted unrouted, "Not
+ * logged in"). One of the host's own, for the card's harness: a Claude card
+ * takes the host's Sonnet, else its Haiku, else its first Claude model. Only
+ * models behind the host's provider id: nothing else is this host's to spend.
+ */
+export function hostModelFor(preset: string, providerId: string, catalog: readonly string[]): string | null {
+  const own = catalog.filter((id) => id.startsWith(`${providerId}/`))
+  if (!/claude/i.test(preset)) return own[0] ?? null
+  const claude = own.filter((id) => /\/claude-/.test(id))
+  return claude.find((id) => /claude-sonnet/.test(id)) ?? claude.find((id) => /claude-haiku/.test(id)) ?? claude[0] ?? null
+}
+
 async function joinStep(deps: SandboxBootDeps, boot: SandboxBootFile): Promise<string> {
   const held = deps.deviceId()
   if (held !== null) {
@@ -156,16 +170,16 @@ async function connectStep(deps: SandboxBootDeps, boot: SandboxBootFile): Promis
 }
 
 /** The model, once the catalog shows it. Not there in time: new cards stay as they are, and the boot goes on. */
-async function modelStep(deps: SandboxBootDeps, model: string, providerId: string): Promise<void> {
+async function modelStep(deps: SandboxBootDeps, model: string | null, providerId: string, preset: string): Promise<void> {
   const until = deps.now() + MODEL_FOR_MS
   for (;;) {
     const catalog = await deps.models().catch((): readonly string[] => [])
-    const named = catalogModel(model, providerId, catalog)
+    const named = model === null ? hostModelFor(preset, providerId, catalog) : catalogModel(model, providerId, catalog)
     if (named !== null) return deps.setDefaultModel(named)
     if (deps.now() + MODEL_EVERY_MS > until) break
     await deps.sleep(MODEL_EVERY_MS)
   }
-  console.error(`[cookrew] sandbox boot: the model ${model} never showed in the catalog; new cards keep their own`)
+  console.error(`[cookrew] sandbox boot: ${model === null ? 'no model of the host' : `the model ${model}`} showed in the catalog; new cards keep their own`)
 }
 
 function workspaceStep(deps: SandboxBootDeps, boot: SandboxBootFile): string {
@@ -209,7 +223,8 @@ export async function runSandboxBoot(deps: SandboxBootDeps): Promise<BootOutcome
     mark('joined', { deviceId: await joinStep(deps, boot) })
     liveStep(deps)
     const providerId = await connectStep(deps, boot)
-    if (boot.model) await modelStep(deps, boot.model, providerId)
+    // The host's choice, or one of its own picked here: an agent card with no model is not routed at all.
+    if (boot.model || boot.agent) await modelStep(deps, boot.model || null, providerId, boot.agent?.preset ?? '')
     mark('magpie')
     mark('workspace', { workspaceId: workspaceStep(deps, boot) })
     const cardId = agentStep(deps, boot, progress.workspaceId ?? '')

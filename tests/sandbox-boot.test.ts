@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { catalogModel, CONNECT_FOR_MS, fsBootDir, runSandboxBoot, type ConnectResult, type JoinAnswer, type SandboxBootDeps } from '../src/main/sandbox-boot'
+import { catalogModel, CONNECT_FOR_MS, hostModelFor, fsBootDir, runSandboxBoot, type ConnectResult, type JoinAnswer, type SandboxBootDeps } from '../src/main/sandbox-boot'
 import type { LiveValues } from '../src/shared/launch-settings'
 import type { SandboxBootFile, SandboxBootState } from '../src/shared/sandbox'
 
@@ -173,6 +173,16 @@ describe('runSandboxBoot', () => {
     expect(w.calls.some((c) => c.startsWith('model'))).toBe(false)
   })
 
+  // Found on Solis 2026-11-29: a host with no route default named no model, and the card booted unrouted ("Not logged in").
+  it('no model named: picks one of the host’s own for the agent, before the card is made', async () => {
+    const { model: _none, ...unnamed } = BOOT
+    const w = world({ boot: unnamed, models: ['other/claude/claude-sonnet-5-5', 'solis-core/claude/claude-haiku-5-5', 'solis-core/claude/claude-sonnet-5-5', 'solis-core/claude/claude-opus-5-5'] })
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    const model = w.calls.findIndex((c) => c === 'model solis-core/claude/claude-sonnet-5-5')
+    expect(model).toBeGreaterThanOrEqual(0)
+    expect(model).toBeLessThan(w.calls.findIndex((c) => c.startsWith('card')))
+  })
+
   it('no agent asked: no card, and ready after the workspace', async () => {
     const { agent: _agent, model: _model, ...bare } = BOOT
     const w = world({ boot: bare })
@@ -194,6 +204,16 @@ describe('runSandboxBoot', () => {
       throw new Error('That folder cannot be read.')
     }
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'failed', error: 'The sandbox could not finish setting up: That folder cannot be read.' })
+  })
+})
+
+describe('hostModelFor', () => {
+  it('takes the host’s Sonnet, else its Haiku, else its first Claude, for a Claude card; nothing from another provider', () => {
+    expect(hostModelFor('Claude Code', 'p', ['p/claude/claude-opus-5-5', 'p/claude/claude-sonnet-5-5', 'p/claude/claude-haiku-5-5'])).toBe('p/claude/claude-sonnet-5-5')
+    expect(hostModelFor('Claude Code', 'p', ['p/claude/claude-opus-5-5', 'p/claude/claude-haiku-5-5'])).toBe('p/claude/claude-haiku-5-5')
+    expect(hostModelFor('Claude Code', 'p', ['p/claude/claude-opus-5-5', 'p/gpt/x'])).toBe('p/claude/claude-opus-5-5')
+    expect(hostModelFor('Claude Code', 'p', ['q/claude/claude-sonnet-5-5'])).toBeNull()
+    expect(hostModelFor('Claude Code', 'p', [])).toBeNull()
   })
 })
 
