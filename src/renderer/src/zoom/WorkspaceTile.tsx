@@ -287,6 +287,13 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
           onWheel={artifacts.handlers.onWheel} onClickCapture={artifacts.handlers.onClickCapture}
           onClick={() => { if (!openFan) showFan(pointer.current); else if (itemsDoor && front) onOpenItems?.(front.id, true) }}
         ><Fan items={items} total={known ? total : items.length} position={artifacts.pos} owner={`tile:${mark.id}`} /><div className="dm-fan-tied">{tied.map((agent) => <button key={agent.id} type="button" tabIndex={openFan ? 0 : -1} aria-label={`${agent.name}, ${agent.word}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); selectAgent(agent) }}><AgentFace id={agent.id} preset={agent.preset} status={agent.status} size={30} weight="mini" /></button>)}</div></div>
+        {/* ONE REGION PER VIEW (owner, 2026-11-29: "所有 agents 相连区域连起来,所有
+            artifacts 相连区域连起来,不要分好几块"). The name and the faces are one
+            agents region; the deck and the pocket are one artifacts region. They
+            are drawn, hovered and lit as two halves — the faces and the sheets
+            inside them only lift as objects, never as extra boxes. */}
+        <i className="dm-veil dm-veil-agents" aria-hidden="true" data-on={mode === 'agent' || undefined} />
+        <i className="dm-veil dm-veil-arts" aria-hidden="true" data-on={openFan || undefined} />
       </section>
       <button type="button" className={`zv-door agents${itemsDoor ? '' : ' whole'}`} aria-current={open ? 'true' : undefined} aria-label={`Open ${mark.name} agents, ${plural(mark.presets.length, 'agent')}`} title={`${mark.name} · ${plural(mark.presets.length, 'agent')}`} onClick={() => onOpen()} />
       {itemsDoor && <button type="button" className="zv-door items" aria-label={`Open ${mark.name} artifacts, ${plural(mark.browsers ?? 0, 'browser')}, ${plural(mark.notes ?? 0, 'note')}`} title={`${mark.name} artifacts`} onClick={() => onOpenItems?.()} />}

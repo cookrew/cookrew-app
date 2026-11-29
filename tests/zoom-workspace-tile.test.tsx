@@ -397,14 +397,18 @@ describe('a face, tapped twice', () => {
     expect(source).toMatch(/className=\{`dm-row[^`]*`\} \{\.\.\.row\.handlers\}[^>]*onClick=\{\(\) => onOpen\(\)\}/)
   })
 
-  it('both group doors say when their group is open, and take a wash under the pointer', () => {
+  it('each half of the card is ONE region, hovered or open, never a box per part', () => {
     const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
-    expect(css).toMatch(/\.dm-row:hover,\s*\n\.dm-pocket:hover \{\s*\n\s*background: var\(--zv-wash[^;]*;/)
-    expect(css).toMatch(/\.dm-row\[data-on\] \{\s*\n\s*box-shadow: inset 0 0 0 1\.5px var\(--zv-seal/)
-    expect(css).toMatch(/\.dm-pocket\[data-on\] \{\s*\n\s*box-shadow: inset 0 0 0 1\.5px rgba\(63, 107, 107/)
     const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
-    expect(source).toContain("data-on={mode === 'agent' || undefined}")
-    expect(source).toContain('data-on={openFan || undefined}')
+    // two veils, one per view, and the halves own their hover through them
+    expect(source).toContain('dm-veil dm-veil-agents')
+    expect(source).toContain('dm-veil dm-veil-arts')
+    expect(css).toMatch(/\.dm-tile:has\(header:hover, \.dm-row:hover\) \.dm-veil-agents,\s*\n\.dm-veil-agents\[data-on\]/)
+    expect(css).toMatch(/\.dm-tile:has\(\.dm-fan:hover, \.dm-pocket:hover\) \.dm-veil-arts,\s*\n\.dm-veil-arts\[data-on\]/)
+    // and nothing draws a ring per header / band / pocket any more
+    expect(css).not.toMatch(/\.dm-row:hover \{/)
+    expect(css).not.toMatch(/\.dm-fan:hover \{/)
+    expect(css).not.toMatch(/\.dm-pocket\[data-on\]/)
   })
 
   it('the two bands are taller than their content: 52 and 34 in the tile\'s units', () => {
