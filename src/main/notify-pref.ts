@@ -23,3 +23,22 @@ export function readNotifyPref(dir: string): boolean {
 export function writeNotifyPref(dir: string, enabled: boolean): void {
   writeFileAtomic(path.join(dir, FILE), `${JSON.stringify({ enabled })}\n`)
 }
+
+/**
+ * Has this desktop been shown where macOS allows its notifications
+ * (settings-guide.ts)? macOS never tells an app whether its banners are on,
+ * so a Mac running notifications is shown the page once, on its own.
+ */
+const GUIDED = 'notifications-guided.json'
+
+export function readNotifyGuided(dir: string): boolean {
+  try {
+    return (JSON.parse(readFileSync(path.join(dir, GUIDED), 'utf8')) as { shown?: unknown }).shown === true
+  } catch {
+    return false
+  }
+}
+
+export function writeNotifyGuided(dir: string): void {
+  writeFileAtomic(path.join(dir, GUIDED), `${JSON.stringify({ shown: true })}\n`)
+}

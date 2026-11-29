@@ -193,8 +193,9 @@ function createWindow(client: OwnerClient, events: HeldEvents): BrowserWindow {
     })
     contents.on('before-input-event', shortcuts)
   })
-  win.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
-    console.log(`[renderer] ${message} (${sourceId}:${line})`)
+  // Electron 35+: the details ride on the event (the positional arguments are deprecated).
+  win.webContents.on('console-message', ({ message, lineNumber, sourceId }) => {
+    console.log(`[renderer] ${message} (${sourceId}:${lineNumber})`)
   })
   // The daemon's events reach the page once it has loaded (held until then).
   win.webContents.once('did-finish-load', () => {

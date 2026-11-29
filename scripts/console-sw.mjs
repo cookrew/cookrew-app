@@ -41,6 +41,9 @@
 
 /** What the worker posts an open console when its notification is pressed: `{ type, path }`. */
 export const CONSOLE_OPEN_MESSAGE = 'cookrew-open'
+/** Where the worker leaves a pressed notification's address for the page to take (console-push.ts · takePendingOpen). */
+export const CONSOLE_PENDING_CACHE = 'cookrew-pending-open'
+export const CONSOLE_PENDING_KEY = '/__cookrew-pending-open'
 
 /** @param {{ version: string, assets: readonly string[] }} input */
 export function consoleWorkerSource({ version, assets }) {
@@ -153,11 +156,21 @@ const ours = (client) => {
   }
 }
 
+// Where a press goes, left for the page itself: an iPhone opening the console from cold (a Home
+// Screen app not running) starts it at its own start address, whatever openWindow was given.
+const PENDING_CACHE = ${JSON.stringify(CONSOLE_PENDING_CACHE)}
+const PENDING_KEY = ${JSON.stringify(CONSOLE_PENDING_KEY)}
+const leavePending = (path) =>
+  Promise.resolve()
+    .then(() => caches.open(PENDING_CACHE))
+    .then((cache) => cache.put(PENDING_KEY, new Response(JSON.stringify({ path, at: Date.now() }), { headers: { 'content-type': 'application/json' } })))
+    .catch(() => undefined)
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const path = pathOf(event.notification.data)
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((found) => {
+    leavePending(path).then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then((found) => {
       const open = found.filter(ours)
       const target = open.find((client) => client.focused) || open[0]
       if (!target) return self.clients.openWindow(path)
