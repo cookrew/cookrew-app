@@ -18,7 +18,9 @@ import { MODELS_ORIGIN, OFFICIAL_MODELS, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, 
  * ready; ending → killed → ended; a restart reconciles from the microVMs.
  */
 
-interface Box { id: string; metadata: Record<string, string>; files: Map<string, string>; killed: boolean }
+interface Box { id: string; metadata: Record<string, string>; files: Map<string, string>; killed: boolean
+  timeoutMs?: number
+}
 
 function fakeSdk() {
   const boxes: Box[] = []
@@ -37,7 +39,7 @@ function fakeSdk() {
   })
   const sdk: SandboxSdk = {
     create: async (_t, opts) => {
-      const box: Box = { id: `isb-${boxes.length + 1}`, metadata: opts.metadata, files: new Map(), killed: false }
+      const box: Box = { id: `isb-${boxes.length + 1}`, metadata: opts.metadata, files: new Map(), killed: false, timeoutMs: opts.timeoutMs }
       boxes.push(box)
       return handle(box)
     },
@@ -168,6 +170,17 @@ describe('a queued order', () => {
     await p.round()
     expect(reg.orders.get('ord-1')).toMatchObject({ state: 'failed', error: PROVIDER_WORDS.slow })
     expect(box.boxes[0].killed).toBe(true)
+  })
+
+  // Found end to end 2026-11-29: E2B refuses a timeout over 24 hours ("Timeout cannot be greater than 24 hours"),
+  // and the lifetime plus the end grace asked for 24 h 10 min, so every order failed at once.
+  it('never asks E2B for more than the sandbox lifetime, grace included', async () => {
+    const { p, reg, box, clock } = provider()
+    reg.add('ord-1', { endsAt: clock.at + SANDBOX_LIFETIME_MS })
+    await p.round()
+    expect(box.boxes).toHaveLength(1)
+    expect(box.boxes[0].timeoutMs).toBeLessThanOrEqual(SANDBOX_LIFETIME_MS)
+    expect(box.boxes[0].timeoutMs).toBeGreaterThanOrEqual(SANDBOX_LIFETIME_MS - 60_000)
   })
 
   it('waits, queued, while the host is full, and never moves it to starting', async () => {

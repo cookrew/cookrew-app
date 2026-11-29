@@ -146,7 +146,9 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
     // Every phase on disk as it is reached: a restart finds where it stopped.
     const onPhase = (phase: LaunchPhase, sandboxId: string | null): void =>
       deps.ledger.put(order.id, { sandboxId, deviceId: null, at, registry: deps.origin(), provider, phase })
-    const timeoutMs = Math.min(Math.max(order.endsAt - deps.now(), 60_000), SANDBOX_LIFETIME_MS) + END_GRACE_MS
+    // The order's time left plus a grace, but never past SANDBOX_LIFETIME_MS in all: E2B refuses a timeout over
+    // 24 hours outright (found end to end 2026-11-29), and the registry ends the order at endsAt anyway.
+    const timeoutMs = Math.min(Math.max(order.endsAt - deps.now(), 60_000) + END_GRACE_MS, SANDBOX_LIFETIME_MS)
     const made = await deps.vms.launch({ orderId: order.id, user: order.user, name: order.name, firstTask: order.firstTask, account: deps.account(), registry: deps.origin(), timeoutMs }, joinCodeFor(order.id), onPhase)
     if (!made.ok) await fail(order, null, made.why, provider)
     return true
