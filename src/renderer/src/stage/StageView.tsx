@@ -27,7 +27,7 @@ import { inkStatusOfRow, statusWord } from '../zoom/ink-status'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
 import { useSubagentsOf } from '../subagent-store'
 import type { SubagentInfo } from '../../../shared/subagents'
-import { deckIndexOf, deckOf, sheetPose } from './deck'
+import { deckIndexOf, deckOf, neighbourAfterRemoval, sheetPose } from './deck'
 import { useDeckSwipe } from './use-deck-swipe'
 import { SubagentSheet } from './SubagentSheet'
 import { DeckPager, DeckPreview, WorkspaceRoute } from './DeckParts'
@@ -67,7 +67,8 @@ export function StageView({
   terminals,
   attachIndex,
   crew,
-  onShowing
+  onShowing,
+  onDelete
 }: {
   workspace: WorkspaceState | null
   /** The loaded workspace's id: a switch is a first look, not a burst of new cards. */
@@ -78,6 +79,8 @@ export function StageView({
   crew: Crew
   /** The agent on the stage, for the dock's composer and the route. */
   onShowing: (showing: StageShowing | null) => void
+  /** Remove an agent from its card's corner: the app's own confirm dialog asks first (App · requestClose). */
+  onDelete?: (id: string) => void
 }): React.JSX.Element {
   const { now } = crew
   const selection = useStageSelection()
@@ -163,6 +166,23 @@ export function StageView({
     [goCard]
   )
   const swipe = useDeckSwipe(deck[at]?.key ?? '', at, paged ? deck.length : 1, onSettle)
+  const statusOf = useCallback((id: string) => {
+    const row = rowOf.get(id)
+    return row ? inkStatusOfRow(row.phase, row.unread) : 'idle'
+  }, [rowOf])
+  // THE ONE IN FRONT WAS DELETED (its card's ×, owner 2026-11-29): the next
+  // agent in the crew comes forward, as a page turn would, rather than the
+  // stage jumping to whichever agent needs you.
+  const crewBefore = useRef(crewIds)
+  useEffect(() => {
+    const before = crewBefore.current
+    crewBefore.current = crewIds
+    if (selection.kind !== 'agent') return
+    const next = neighbourAfterRemoval(before, crewIds, selection.id)
+    if (next === null) return
+    stageSelect.set({ kind: 'agent', id: next })
+    zoomStore.pageAgent(next)
+  }, [crewIds, selection])
   const showing = pickedItem
     ? `\u0000${pickedItem.title}\u0000${workspace?.name ?? ''}\u0000z`
     : shown
@@ -285,6 +305,13 @@ export function StageView({
                 {/* This machine's remote desktop, as the view's toolbar has it at every stop (ViewTools.tsx). */}
                 <RemoteDeskButton />
               </span>
+              {/* Remove this agent, from the card's top-right corner (owner, 2026-11-29),
+                  the crew card's × (zoom.css · .zv-del): the app's confirm dialog asks. */}
+              {shown && onDelete && (
+                <button type="button" className="cr-deck-del" title={`Remove ${shown.name}`} aria-label={`Remove ${shown.name}`} onClick={() => onDelete(shown.id)}>
+                  ×
+                </button>
+              )}
             </header>
             {/* The terminal, and beside it on the same paper the agent's browsers
                 and notes (AgentArtifacts.tsx): its own side tabs stay off. */}
@@ -333,7 +360,7 @@ export function StageView({
                   )
                 })}
             </div>
-            {paged && deck.length > 1 && <DeckPager deck={deck} at={at} names={names} onGo={goCard} onStep={step} />}
+            {paged && deck.length > 1 && <DeckPager deck={deck} at={at} names={names} statusOf={statusOf} onGo={goCard} onStep={step} />}
           </div>
         ) : (
           <div className="cr-stage-wait">No agent here yet</div>

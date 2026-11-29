@@ -133,7 +133,9 @@ span.cr-sub-crumb {
   color: var(--fv-muted);
 }
 
-/* ---- where you are: a ring per agent, its subagents as beads after it ---- */
+/* ---- where you are (DeckParts.tsx · DeckPager, owner 2026-11-29) ----
+   A dot per agent in its own state, the one in front a pill, its subagents
+   as beads after it. Each button is a 24 px target; the mark inside is small. */
 .cr-deck-pager {
   position: relative;
   z-index: 2;
@@ -141,70 +143,173 @@ span.cr-sub-crumb {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  height: 26px;
+  gap: 6px;
+  height: 30px;
   margin-top: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+
+.cr-deck-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 4px;
+  border-radius: 13px;
+  background: var(--fv-hair);
 }
 
 .cr-deck-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   flex: none;
+  transition: transform 0.25s, opacity 0.25s;
 }
 
-.cr-deck-group.has-subs {
-  padding: 3px 6px 3px 3px;
-  border-radius: 10px;
-  background: var(--fv-hair);
+/* The two at a cut edge of the window shrink: there are more that way. */
+.cr-deck-group.edge-1 {
+  transform: scale(0.72);
+  opacity: 0.7;
+}
+
+.cr-deck-group.edge-2 {
+  transform: scale(0.45);
+  opacity: 0.45;
 }
 
 .cr-deck-pip {
   appearance: none;
+  position: relative;
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  background: none;
   cursor: pointer;
-  transition: transform 0.2s;
 }
 
-.cr-deck-pip.agent {
-  width: 10px;
-  height: 10px;
-  background: transparent;
+.cr-deck-pip::before {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
   box-shadow: inset 0 0 0 1.5px var(--fv-muted);
+  transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s, box-shadow 0.2s;
 }
 
+.cr-deck-pip:hover::before {
+  box-shadow: inset 0 0 0 1.5px var(--fv-ink);
+}
+
+/* The agent's own state, as its face says it (ink-status.ts). */
+.cr-deck-pip.agent.waiting::before,
+.cr-deck-pip.agent.failed::before {
+  background: var(--fv-wait);
+  box-shadow: none;
+}
+
+.cr-deck-pip.agent.waiting::before {
+  animation: cr-deck-blink 1.2s ease-in-out infinite;
+}
+
+.cr-deck-pip.agent.working::before {
+  box-shadow: inset 0 0 0 1.5px var(--fv-muted), inset 0 0 0 4px var(--fv-card);
+  background: conic-gradient(var(--fv-wait) 0 120deg, transparent 120deg);
+  animation: cr-deck-lap 1.8s linear infinite;
+}
+
+.cr-deck-pip.agent.done::before {
+  background: var(--fv-seal);
+  box-shadow: none;
+}
+
+.cr-deck-pip.agent.offline::before {
+  opacity: 0.4;
+}
+
+/* The one in front: a pill in ink, whatever its state. */
 .cr-deck-pip.agent.on {
+  width: 30px;
+}
+
+.cr-deck-pip.agent.on::before {
+  width: 20px;
   background: var(--fv-ink);
   box-shadow: none;
-  transform: scale(1.15);
+  animation: none;
 }
 
 .cr-deck-pip.sub {
-  width: 7px;
-  height: 7px;
-  background: var(--fv-wait);
-  opacity: 0.6;
+  width: 12px;
 }
 
-.cr-deck-pip.sub.done {
+.cr-deck-pip.sub::before {
+  width: 5px;
+  height: 5px;
+  background: var(--fv-wait);
+  box-shadow: none;
+  opacity: 0.7;
+}
+
+.cr-deck-pip.sub.done::before {
   background: var(--fv-ink);
   opacity: 0.35;
 }
 
-.cr-deck-pip.sub.failed {
+.cr-deck-pip.sub.failed::before {
   background: transparent;
-  box-shadow: inset 0 0 0 1.4px var(--fv-ink);
+  box-shadow: inset 0 0 0 1.2px var(--fv-ink);
 }
 
-.cr-deck-pip.sub.on {
+.cr-deck-pip.sub.on::before {
+  width: 12px;
   opacity: 1;
-  transform: scale(1.4);
-  box-shadow: 0 0 0 2px var(--fv-card), 0 0 0 3px var(--fv-ink);
+}
+
+/* Its name, on hover (a phone has none: a tap goes straight there). */
+.cr-deck-pip::after {
+  content: attr(data-name);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--fv-ink);
+  color: var(--fv-card);
+  font: 10.5px/1.2 var(--fv-mono);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+@media (hover: hover) {
+  .cr-deck-pip:hover::after {
+    opacity: 1;
+  }
+}
+
+.cr-deck-count {
+  flex: none;
+  min-width: 34px;
+  font: 10px/1 var(--fv-mono);
+  letter-spacing: 0.06em;
+  color: var(--fv-muted);
+}
+
+@keyframes cr-deck-lap {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cr-deck-blink {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .cr-deck-arrow {
@@ -225,16 +330,67 @@ span.cr-sub-crumb {
   cursor: default;
 }
 
+/* ---- remove this agent: a small round × in the card's top-right corner ----
+   The crew card's × (zoom.css · .zv-del), standing in the corner beside the
+   head's tools; the head keeps room for it. */
+.zv-fullview.agent .cr-deck .zv-fv-card > .zv-fv-head {
+  position: relative;
+  padding-right: 40px;
+}
+
+.cr-deck-del {
+  appearance: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--fv-hair-2);
+  border-radius: 50%;
+  background: var(--fv-card);
+  color: var(--fv-muted);
+  font: 14px/1 var(--fv-mono);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.cr-deck-del:hover,
+.cr-deck-del:focus-visible {
+  border-color: var(--fv-wait);
+  color: var(--fv-wait);
+}
+
+/* A two-finger swipe pages the deck; it must never page the window's history. */
+.zv-fullview.agent .cr-deck {
+  overscroll-behavior-x: none;
+}
+
 /* A phone pages with its thumb: the arrows go, the pips stay. */
 @media (max-width: 700px) {
-  .cr-deck-arrow {
+  .cr-deck-arrow,
+  .cr-deck-count {
     display: none;
+  }
+  .zv-fullview.agent .cr-deck .zv-fv-card > .zv-fv-head {
+    padding-right: 34px;
+  }
+  .cr-deck-del {
+    top: 6px;
+    right: 6px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zv-fullview.agent .cr-deck-sheet {
+  .zv-fullview.agent .cr-deck-sheet,
+  .cr-deck-group,
+  .cr-deck-pip::before {
     transition: none;
+  }
+  .cr-deck-pip.agent::before {
+    animation: none;
   }
 }
 
@@ -251,9 +407,5 @@ span.cr-sub-crumb {
     flex-wrap: wrap;
     row-gap: 2px;
     white-space: normal;
-  }
-  .cr-deck-pager {
-    justify-content: flex-start;
-    padding: 0 6px;
   }
 }

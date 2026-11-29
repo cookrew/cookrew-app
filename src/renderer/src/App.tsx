@@ -1553,7 +1553,7 @@ function Canvas(): React.JSX.Element {
                 <WithCrew>
                   {(crew) => (
                     <ZoomView workspace={workspace} workspaceId={activeWsId} attachIndex={attachIndex} crew={crew} onDelete={requestClose} onNewWorkspace={wall.openCreate} firstRun={<FirstRunScreens nodes={workspace?.nodes ?? NO_NODES} setup={setupTerminal} route={routeState.state} onSetDefault={routeState.setDefault} />}>
-                      {zoomFull !== null && <StageView workspace={workspace} workspaceId={activeWsId} terminals={terminals} attachIndex={attachIndex} crew={crew} onShowing={setStageShowing} />}
+                      {zoomFull !== null && <StageView workspace={workspace} workspaceId={activeWsId} terminals={terminals} attachIndex={attachIndex} crew={crew} onShowing={setStageShowing} onDelete={requestClose} />}
                     </ZoomView>
                   )}
                 </WithCrew>
