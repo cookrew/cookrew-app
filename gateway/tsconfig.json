@@ -1,0 +1,24 @@
+{
+  // The gateway on its own: its sources and the pure shared files they import
+  // (gateway/test/boundary.test.ts holds it to exactly those), checked stricter
+  // than the app. The tests are typechecked with the rest of the repo
+  // (tsconfig.node.json).
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts"]
+}

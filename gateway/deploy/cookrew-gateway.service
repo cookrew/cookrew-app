@@ -1,0 +1,53 @@
+# The Cookrew Cloud model gateway (models.cookrew.dev), on the official server.
+# Written to /etc/systemd/system/ by install.sh, which puts node's path in for
+# @NODE@. Settings come from the env file and nothing else: the upstream access
+# token is a FILE the gateway reads (COOKREW_GATEWAY_ACCESS_TOKEN_FILE), never
+# a variable, an argument or a line in the journal.
+#
+# Listens on 127.0.0.1 only; Caddy terminates TLS on :443 in front of it.
+# A config that does not validate exits 78 and is not restarted into a loop
+# (RestartPreventExitStatus); fix it and `systemctl restart cookrew-gateway`.
+
+[Unit]
+Description=Cookrew Cloud model gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+EnvironmentFile=/etc/cookrew-gateway/gateway.env
+ExecStartPre=@NODE@ /usr/local/lib/cookrew-gateway/cookrew-gateway.mjs check-config
+ExecStart=@NODE@ /usr/local/lib/cookrew-gateway/cookrew-gateway.mjs serve
+Restart=always
+RestartSec=2
+RestartPreventExitStatus=78
+# SIGTERM: answers in flight get 20 s to finish (app.ts · STOP_GRACE_MS).
+KillMode=mixed
+TimeoutStopSec=30
+
+LimitNOFILE=65536
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+# It reads the token under /home/ubuntu/.cookrew-cloud and writes only its state folder.
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/.cookrew-cloud/gateway
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

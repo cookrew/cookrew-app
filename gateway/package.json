@@ -1,0 +1,24 @@
+{
+  "name": "cookrew-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Cookrew Cloud model gateway: a registry-signed model pass in, the official models out, through each user's own upstream sub-key.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cookrew-gateway": "dist/cookrew-gateway.mjs"
+  },
+  "files": [
+    "dist/cookrew-gateway.mjs"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "esbuild": "^0.21.5"
+  }
+}
