@@ -4,7 +4,7 @@ import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createPassGate, retiredDigest } from '../src/gate-pass'
+import { CALLER_IN_FLIGHT_MS, createPassGate, retiredDigest } from '../src/gate-pass'
 import { createKeyRing } from '../src/keys'
 import { PASS_SKEW_MS, type PassRefusal } from '../src/pass'
 import { RELAY_SESSION_HEADER } from '../../src/shared/machine-relay'
@@ -188,13 +188,39 @@ describe('a caller the gate let in, asked again', () => {
     }
   })
 
-  it('no longer stands once its pass runs out', () => {
+  it('a line no longer stands once its pass runs out (it renews in place instead)', () => {
     let now = Date.now()
     const timed = createPassGate({ keys, nodeId: NODE_ID, consoleOrigin: null, now: () => now })
-    const held = timed.caller(request({ [RELAY_SESSION_HEADER]: callerPass({ iat: now, exp: now + 1000 }) }))!
+    const held = timed.line(request({ authorization: `Bearer ${linePass({ iat: now, exp: now + 1000 })}` }))!
     now += 1000 + PASS_SKEW_MS
     expect(timed.stillValid?.(held)).toBe(true)
     now += 1
+    expect(timed.stillValid?.(held)).toBe(false)
+  })
+
+  // A caller's pass lets an exchange START; one already running (a live view's
+  // sealed down stream) is not cut just because the pass ran out. Owner's phone,
+  // 2026-11-29: the live view was cut every ~11 minutes. Revocation, a deleted
+  // account, a withdrawn key and a stale list still cut it at once; and nothing
+  // runs on for more than CALLER_IN_FLIGHT_MS past the pass.
+  it('a caller already running is not cut by its pass running out, only by a revocation or the in-flight limit', async () => {
+    let now = Date.now()
+    const timed = createPassGate({ keys, nodeId: NODE_ID, consoleOrigin: null, now: () => now })
+    const held = timed.caller(request({ [RELAY_SESSION_HEADER]: callerPass({ iat: now, exp: now + 1000, jti: 'running-jti' }) }))!
+    now += 1000 + PASS_SKEW_MS + 30 * 60_000
+    expect(timed.stillValid?.(held)).toBe(true)
+    // A new exchange on the same pass is refused at the door.
+    expect(timed.caller(request({ [RELAY_SESSION_HEADER]: callerPass({ iat: now - 40 * 60_000, exp: now - 30 * 60_000 }) }))).toBeNull()
+    revokedIds.ids = ['running-jti']
+    await keys.refresh()
+    try {
+      expect(timed.stillValid?.(held)).toBe(false)
+    } finally {
+      revokedIds.ids = []
+      await keys.refresh()
+    }
+    expect(timed.stillValid?.(held)).toBe(true)
+    now += CALLER_IN_FLIGHT_MS
     expect(timed.stillValid?.(held)).toBe(false)
   })
 
