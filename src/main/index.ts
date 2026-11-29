@@ -831,11 +831,15 @@ const rtcHost = createRtcHost({
     const account = accounts.account()
     return account ? { jwk: account.publicKeyJwk, sign: (message: string) => signWithDevice(account, message) } : null
   },
-  // OFF THE LAN, when the console says so and only while ~/.cookrew/rtc-turn.json
-  // turns it on (rtc-turn-setting.ts, off by default): the TURN server of the
-  // relay node this Mac holds its line at (rtc-turn.ts), asked on a caller
-  // pass. Off, no line, no pass: no TURN, the answer as before.
+  // THE SECOND STAGE, when the console asks for it (`turn: true`) and unless
+  // ~/.cookrew/rtc-turn.json turns it off (rtc-turn-setting.ts, on by default):
+  // the TURN server of the trusted relay node this Mac holds its line at
+  // (rtc-turn.ts, rtc-trusted-node.ts), asked on a caller pass. Off, no line,
+  // another node, no pass: no TURN, the answer LAN and tailnet only.
   turn: () => (readRtcTurnSetting() ? rtcTurn.servers() : Promise.resolve(null)),
+  // THE FIRST STAGE (`stun: true`): STUN only at the trusted node's fixed
+  // address, and only while this Mac holds a line there (rtc-trusted-node.ts).
+  heldRelayNodes: () => passLine?.nodes() ?? [],
   log: (message) => console.error(`[cookrew] ${message}`)
 })
 /**

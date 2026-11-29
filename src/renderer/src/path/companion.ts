@@ -7,10 +7,9 @@ import { PATH_REPORT_ROUTE } from '../../../shared/path-report'
 import { currentBrowser } from '../browser-family'
 import { createPathReporter, postPathReport } from './report'
 import { adoptRtcLink, classifyLinkVia, type RtcRow } from './rtc-adopt'
-import { createConsoleTurn } from './rtc-turn'
-import { checkTurnLink, TURN_SLOW_COOLDOWN_MS, TURN_SLOWER, watchTurnLink, type TurnVerdict } from './turn-gate'
+import { publicStunFor } from './rtc-stun'
+import { checkLinkHealth, type LinkVerdict } from './link-health'
 import type { RtcLink } from './rtc-link'
-import { relayNodeFor } from './relay-node-book'
 import { RTC_EVERY_MS, RTC_QUICK_MS, RTC_REFUSED_EVERY_MS, boundKnock, heldAfter, knockGapAfter } from './rtc-trust'
 import { lastOfferSealOutcome, postRtcOffer } from './rtc-offer'
 import { heldRtcLink, rtcLink, setRtcLink } from '../rtc-plane'
@@ -23,7 +22,7 @@ import { localNetworkGate, setLocalNetwork } from '../local-network-gate'
 import { HOLD_REPEAT_WINDOW_MS, KEEPS_PER_WINDOW, planeHealth, setPlaneLiveProbe, type LinkHealth } from '../plane-health'
 import { followDataPlane } from '../plane-streams'
 import { onStreamDeath } from '../stream-watch'
-import { forgetLatency, pathLinkState, setDirectHeld, subscribePathLink } from '../path-link'
+import { forgetLatency, setDirectHeld, subscribePathLink } from '../path-link'
 import { startRaceLoop } from './race-loop'
 import { browserConnection, leaveDirectPlane, onCellular, watchNetworkMoves } from './radio'
 
@@ -81,46 +80,39 @@ const pathReporter = (): ReturnType<typeof createPathReporter> =>
 let tellTheDesktop = pathReporter()
 
 /**
- * THE MACHINE'S RELAY NODE, FOR THE KNOCK (path/rtc-turn.ts): a Mac with a
- * node line answers with a relay candidate at its TURN server, and this phone
- * reaches it with the node's STUN. Nothing on a page that knows no node.
- */
-const consoleTurn = createConsoleTurn({ nodeFor: relayNodeFor })
-/**
- * OFF THE LAN, BY EVIDENCE: a knock without TURN that the Mac answered and
- * proved, and whose link still never opened. The next knock then asks for
- * TURN (shared/rtc-offer-body.ts), and at once. A phone on a radio is off the
- * LAN without asking. A LAN knock never makes the Mac allocate.
+ * THE ORDER (2026-11-29), STRICT: HTTPS from the first request and always
+ * underneath; a direct link first (LAN/tailnet, plus the public STUN path when
+ * the machine is at the Hong Kong node, path/rtc-stun.ts); TURN through that
+ * node only on a bounded second knock; HTTPS whenever both fail. A link is
+ * taken when it answers a ping (path/link-health.ts), never for being faster
+ * than HTTPS, and never kept from the plane for being slower.
+ *
+ * THE SECOND KNOCK IS OWED BY EVIDENCE: the first was answered and PROVED by
+ * the Mac's signature, and its link never opened or opened unusable. A refused
+ * answer owes nothing (the relay could be in the middle), and neither does a
+ * silence. The TURN knock is made once; whatever it does, the next one is the
+ * ordinary knock after the ordinary gap.
  */
 let turnOwed = false
-/** A TURN link lost to the relay (path/turn-gate.ts): no TURN is asked for until then. */
-let turnSlowUntil = 0
-/** May a knock on this machine ask for TURN at all: turned on, its node known, and not lately slower. */
-const turnUsable = (machineId: string | null): boolean => consoleTurn.known(machineId) && Date.now() >= turnSlowUntil
-const slowTurn = (why: string): void => {
-  if (why.startsWith(TURN_SLOWER)) turnSlowUntil = Date.now() + TURN_SLOW_COOLDOWN_MS
-}
-
 /**
- * THE GATE ON A TURN LINK (path/turn-gate.ts): adopted only while its own
- * p50 is at least 20% under the relay's latency for this machine, measured
- * now while the plane is still the relay, and re-checked on a clock after.
+ * A TURN link that opened and failed its health check: TURN is not asked for
+ * again until then, so a broken allocation is not made every knock. Health
+ * only; latency never sets it. A network move or another machine clears it.
  */
-const turnGate = async (link: RtcLink): Promise<TurnVerdict> => {
-  const verdict = await checkTurnLink(link, () => pathLinkState().latencyMs)
-  if (!verdict.ok) {
-    slowTurn(verdict.why)
-    return verdict
-  }
-  const stop = watchTurnLink({
-    link,
-    baselineMs: verdict.relayMs,
-    onSlow: (why) => {
-      slowTurn(why)
-      link.close(why)
-    }
-  })
-  link.onClose(stop)
+export const TURN_UNHEALTHY_COOLDOWN_MS = 10 * 60_000
+let turnUnhealthyUntil = 0
+/** May a knock on this machine ask for TURN: the public paths apply and TURN did not just fail its health. */
+const turnUsable = (machineId: string | null): boolean => publicStunFor(machineId) !== null && Date.now() >= turnUnhealthyUntil
+/**
+ * Moves with each network change: a knock that started on the last network
+ * learned nothing about this one, so it neither adopts nor owes a retry.
+ */
+let networkEpoch = 0
+
+/** The gate on a public link (path/link-health.ts): it pongs, or it is closed and the plane stays on HTTPS. */
+const healthGate = async (link: RtcLink): Promise<LinkVerdict> => {
+  const verdict = await checkLinkHealth(link)
+  if (!verdict.ok && classifyLinkVia(link.via) === 'turn') turnUnhealthyUntil = Date.now() + TURN_UNHEALTHY_COOLDOWN_MS
   return verdict
 }
 
@@ -161,14 +153,16 @@ registerScopeState('path switch memory', () => {
   lastEnd = null
   quickKnocks = []
   turnOwed = false
-  turnSlowUntil = 0
+  turnUnhealthyUntil = 0
+  networkEpoch += 1
 })
 
 /**
  * THE DIRECT LINK BY WEBRTC (path/rtc-adopt.ts), tried on the relay only and
  * at most every two minutes after one that did not open. When it opens, the
- * plane is LAN or TAILNET by the Mac's word and the data moves onto it; its
- * row rides the path report. `onEnd` hears when an adopted link ends.
+ * plane is LAN, TAILNET, STUN or TURN by the Mac's word and the data moves
+ * onto it; its row rides the path report. `onEnd` hears when an adopted link
+ * ends. The page is never held for it: every request rides HTTPS meanwhile.
  */
 const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: number | null) => void): Promise<RtcRow[]> => {
   if (typeof RTCPeerConnection !== 'function' || dataPlane().kind !== 'relay') return []
@@ -181,12 +175,22 @@ const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: n
   // The offer and answer carry both sides' addresses: inside the sealed
   // session whenever this page has one (path/rtc-offer.ts, lane LAN step 2).
   const machineId = machineScope().machineId
-  // OFF THE LAN ONLY: on a radio, or after a LAN knock that never opened.
-  const offLan = turnUsable(machineId) && (onCellular() || turnOwed)
+  const epoch = networkEpoch
+  // Still this knock's machine, network and relay plane: asked again AFTER the
+  // offer is gathered, before anything is posted. Gathering takes seconds,
+  // and postRtcOffer addresses the machine in scope when it is called: a knock
+  // whose machine was left meanwhile would hand its offer to the next one.
+  const current = (): boolean => live() && epoch === networkEpoch && dataPlane().kind === 'relay'
+  // The public STUN server, when the machine is at the Hong Kong node and the
+  // page has not opted out. Public: nothing is fetched for it.
+  const stun = publicStunFor(machineId)
+  // TURN only on the second knock, owed by the first's evidence (above).
+  const turn = turnOwed && turnUsable(machineId)
+  turnOwed = false
   const knock = boundKnock({
     machineId,
-    post: (sdp) => postRtcOffer(sdp, { turn: offLan }),
-    ...(offLan ? { ice: () => consoleTurn.iceServers(machineId) } : {})
+    post: (sdp) => (current() ? postRtcOffer(sdp, turn ? { turn: true } : { stun: stun !== null }) : Promise.resolve(null)),
+    ...(stun !== null ? { ice: async () => stun } : {})
   })
   const probe = await adoptRtcLink({
     connect: knock.connect,
@@ -213,11 +217,12 @@ const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: n
       onEnd()
     },
     classify: classifyLinkVia,
-    turnGate
+    healthGate
   }).catch(() => null)
-  // Only for the machine this knock was for: the badge's reason for the relay
-  // (path-link.ts), and how long until the next knock.
-  if (live()) {
+  // Only for the machine and network this knock was for: the badge's reason
+  // for the relay (path-link.ts), how long until the next knock, and whether
+  // the TURN knock is owed.
+  if (live() && epoch === networkEpoch) {
     const held = heldAfter(knock.verdict())
     if (held !== undefined) setDirectHeld(held)
     const verdict = knock.verdict()
@@ -238,10 +243,11 @@ const rtcKnock = async (onEnd: () => void, live: () => boolean, retry: (delay: n
     if (knock.verdict().refused !== null) lastRtcAt = Date.now()
     const quick = !verdict.verified && verdict.refused === null && rtcGapMs === RTC_QUICK_MS
     retry(quick ? Math.max(0, lastRtcAt + rtcGapMs - Date.now()) : null)
-    // The Mac proved itself and its LAN link never opened: this phone is off
-    // the LAN, and the knock that asks for TURN is owed now, not in two minutes.
+    // The Mac proved itself and no direct link came of it (never opened, or
+    // opened and unusable): the knock that asks for TURN is owed now, once.
     const neverOpened = probe !== null && probe.outcome === 'timeout' && /never opened/.test(probe.name)
-    if (!offLan && verdict.verified && neverOpened && turnUsable(machineId)) {
+    const unusable = probe !== null && probe.outcome === 'answered' && dataPlane().transport !== 'rtc'
+    if (!turn && verdict.verified && (neverOpened || unusable) && dataPlane().kind === 'relay' && turnUsable(machineId)) {
       turnOwed = true
       lastRtcAt = 0
       retry(RACE_AFTER_END_MS)
@@ -340,10 +346,10 @@ const startPlaneSwitch = (): (() => void) => {
     // ON A RADIO THERE IS NO LAN TO KNOCK ON (path/radio.ts): a Mac's own
     // candidates are its LAN addresses, and a knock from 5G spent ~10 s of
     // gathering and waiting to learn it. WebRTC over the tailnet never opened
-    // from a phone (cookrew-webrtc-lan). A MAC AT A RELAY NODE is the
-    // exception: it answers with a relay candidate at the node's TURN server
-    // (path/rtc-turn.ts), which a phone on a radio reaches like any other.
-    const radioOnly = onCellular() && !turnUsable(machineScope().machineId)
+    // from a phone (cookrew-webrtc-lan). A MAC AT THE HONG KONG NODE is the
+    // exception: the first knock offers public STUN addresses (path/rtc-stun.ts),
+    // and the TURN knock may follow it. Never TURN first, on a radio or not.
+    const radioOnly = onCellular() && publicStunFor(machineScope().machineId) === null
     const knocked = health.held() || radioOnly ? [] : await rtcKnock(raceSoon, live, retry)
     if (!live()) return
     // A local read and no request; the report below carries it to the Mac.
@@ -422,10 +428,11 @@ const startPlaneSwitch = (): (() => void) => {
       () => {
         if (!live()) return
         // A new network is owed a knock now, not two minutes after the last one,
-        // and is on the LAN until a knock says otherwise; TURN may be faster there.
+        // starting from the top of the order; a knock still out was for the last one.
         owedAKnock()
         turnOwed = false
-        turnSlowUntil = 0
+        turnUnhealthyUntil = 0
+        networkEpoch += 1
         leaveDirectPlane({ plane: dataPlane, link: heldRtcLink, fallBack: fallBackToRelay }, 'the network changed')
         raceSoon()
       },

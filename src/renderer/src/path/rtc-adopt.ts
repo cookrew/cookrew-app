@@ -17,17 +17,22 @@ import type { DataPlane } from '../data-plane'
 import type { PathReportProbe } from '../../../shared/path-report'
 import { isLanHostname, isTailnetHostname } from '../../../shared/path-badge'
 import type { RtcLink } from './rtc-link'
-import type { TurnVerdict } from './turn-gate'
+import type { LinkVerdict } from './link-health'
 
 /** What a link runs on, by the Mac's word for it. */
-export type LinkNetwork = 'lan' | 'tailnet' | 'turn' | 'other'
+export type LinkNetwork = 'lan' | 'tailnet' | 'stun' | 'turn' | 'other'
+
+/** The Mac's name for a link that opened between public addresses learned by STUN (path/rtc-stun.ts). */
+export const STUN_VIA = 'direct:stun'
 
 /**
- * The Mac names a link by the address it answered on, or, on the relay
- * candidate at its node's TURN server, `turn:<node>` (main/rtc-peer.ts ·
- * turnVia). Any other public address is no name for a path.
+ * The Mac names a link by the address it answered on; on the relay candidate
+ * at its node's TURN server, `turn:<node>` (main/rtc-peer.ts · turnVia); and
+ * on a pair of public STUN addresses, `direct:stun`. Any other public address
+ * is no name for a path. STUN is its own path: never LAN, never TURN.
  */
 export const classifyLinkVia = (via: string): LinkNetwork => {
+  if (via === STUN_VIA) return 'stun'
   if (/^turn:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(via)) return 'turn'
   if (isTailnetHostname(via)) return 'tailnet'
   return isLanHostname(via) ? 'lan' : 'other'
@@ -68,11 +73,12 @@ export interface RtcAdoptDeps {
    */
   readonly live?: () => boolean
   /**
-   * May a TURN link carry the plane (path/turn-gate.ts)? Asked of TURN links
-   * only, before adopting: one that is not faster than the relay is closed
-   * with the gate's reason. Absent, a TURN link is adopted like any other.
+   * Does a public link answer (path/link-health.ts)? Asked of STUN and TURN
+   * links only, before adopting: one that does not is closed with the gate's
+   * reason and the plane stays on HTTPS. Never a latency comparison. Absent,
+   * such a link is adopted like any other.
    */
-  readonly turnGate?: (link: RtcLink) => Promise<TurnVerdict>
+  readonly healthGate?: (link: RtcLink) => Promise<LinkVerdict>
   readonly now?: () => number
 }
 
@@ -103,8 +109,8 @@ export const adoptRtcLink = async (deps: RtcAdoptDeps): Promise<RtcRow> => {
     link.close()
     return row('answered', link.via)
   }
-  if (network === 'turn' && deps.turnGate) {
-    const verdict: TurnVerdict = await deps.turnGate(link).catch(() => ({ ok: false, why: 'the gate failed' }))
+  if ((network === 'stun' || network === 'turn') && deps.healthGate) {
+    const verdict: LinkVerdict = await deps.healthGate(link).catch(() => ({ ok: false as const, why: 'the gate failed' }))
     if (!live() || deps.plane().kind !== 'relay') {
       link.close()
       return row('closed', link.via)

@@ -319,7 +319,7 @@ export interface MobileApiDeps {
    */
   rtc?: {
     /** `turn`: the console's word that this knock is off the LAN (shared/rtc-offer-body.ts). */
-    answer: (offerSdp: string, options?: { readonly turn?: boolean }) => Promise<string | null>;
+    answer: (offerSdp: string, options?: { readonly turn?: boolean; readonly stun?: boolean }) => Promise<string | null>;
     /** What binds the answer to this Mac against the relay (shared/rtc-bind.ts). */
     bind?: (offerSdp: string, answerSdp: string) => RtcBind | null;
   };
@@ -1175,9 +1175,10 @@ export async function handleMobileApi(
       respondJson(response, 403, { error: "sealed session required" });
       return true;
     }
-    // `turn: true` is the console saying this knock is off the LAN
-    // (shared/rtc-offer-body.ts): only then may the answer hold a TURN
-    // allocation at this Mac's relay node.
+    // The stage (shared/rtc-offer-body.ts): `stun: true` is the first stage
+    // off the LAN (the public address by the trusted node's STUN, nothing
+    // allocated); `turn: true` the second, and only then may the answer hold
+    // a TURN allocation at this Mac's relay node.
     const offer = readRtcOfferBody(await readJson<unknown>(request));
     if (offer === null) {
       respondJson(response, 400, { error: "sdp is required" });
@@ -1185,7 +1186,7 @@ export async function handleMobileApi(
     }
     const body = offer;
     try {
-      const sdp = await deps.rtc.answer(body.sdp, { turn: body.turn });
+      const sdp = await deps.rtc.answer(body.sdp, { turn: body.turn, stun: body.stun === true });
       if (sdp === null) {
         respondJson(response, 503, { error: "no direct link offered" });
         return true;

@@ -37,6 +37,9 @@ import { makeRtcBind, type RtcBind, type RtcBindSigner } from '../shared/rtc-bin
 import { ATTACH_UPLOAD_MAX, isAttachUpload } from './attachments'
 import type { RtcTurnServers } from './rtc-turn'
 import { releaseTurnAllocations } from './rtc-turn-release'
+import { ipv4Class, isPublicIpv4 } from './rtc-address'
+import { gatherReflexive, quietDefaultStun } from './rtc-gather'
+import { trustedStunAddress, type RtcNodeLine } from './rtc-trusted-node'
 
 export type { RtcTurnServers } from './rtc-turn'
 
@@ -112,6 +115,8 @@ export const RTC_TURN_GATHER_MS = 4_000
  * goes as today, and the ask goes on and serves the next one.
  */
 export const RTC_TURN_WAIT_MS = 3_000
+/** How long the first stage waits for the trusted node's STUN answers (one round trip to HK, ~570 ms, and retries). */
+export const RTC_STUN_GATHER_MS = 2_500
 
 /** The name a TURN-relayed link goes by, to the phone and in the log: its node, never an address. */
 export const turnVia = (node: string): string => `turn:${node}`
@@ -134,28 +139,70 @@ const relayLine = (parts: readonly string[]): string => {
   return `a=candidate:${out.join(' ')}`
 }
 
+/** A candidate line's value after `key` (`raddr`, `rport`). */
+const valueAfter = (parts: readonly string[], key: string): string | undefined => {
+  const at = parts.indexOf(key)
+  return at === -1 ? undefined : parts[at + 1]
+}
+
+const isPort = (text: string | undefined): boolean => text !== undefined && /^\d{1,5}$/.test(text) && Number(text) >= 1 && Number(text) <= 65535
+
+/** Local preference by the host's rank: the first published host highest. */
+const rankedPriority = (typePreference: number, index: number): string => String(typePreference * 2 ** 24 + (65535 - index * 1000) * 2 ** 8 + 255)
+
+export interface CandidateOptions {
+  /** The relay candidate this Mac holds at its node's TURN server, offered last. */
+  readonly relay?: boolean
+  /** Reflexive (public) candidates of the published hosts, below every host. */
+  readonly stun?: boolean
+  /** With `stun`: only these sockets ("address port") may vouch for one (rtc-gather.ts). */
+  readonly stunFrom?: ReadonlySet<string>
+}
+
 /**
  * Keep only host candidates on the given hosts, best first: the first host
- * gets the highest priority. With `relay`, the relay candidate this Mac holds
- * at its node's TURN server too, last. A srflx is never offered, nor any
- * other interface. Pure, so the rule that decides LAN over tailnet is a
- * function a test can call.
+ * gets the highest priority. With `stun`, a UDP srflx too, but only one whose
+ * address is public and whose base (raddr/rport) is a published host's own
+ * socket in this same SDP, below every host. With `relay`, the relay
+ * candidate this Mac holds at its node's TURN server, last. No other
+ * interface is offered, and an exact repeat of a line once. Pure, so the rule
+ * that decides LAN over tailnet over public is a function a test can call.
  */
-export const candidatesOn = (sdp: string, hosts: readonly string[], options: { readonly relay?: boolean } = {}): string => {
+export const candidatesOn = (sdp: string, hosts: readonly string[], options: CandidateOptions = {}): string => {
   const rank = new Map(hosts.map((host, index) => [host, index]))
-  return sdp
-    .split(/\r?\n/)
+  const lines = sdp.split(/\r?\n/)
+  const partsOf = (line: string): string[] => line.slice('a=candidate:'.length).split(' ')
+  const hostSockets = new Set(
+    lines.flatMap((line) => {
+      if (!line.startsWith('a=candidate:')) return []
+      const parts = partsOf(line)
+      return typeOf(parts) === 'host' && parts[2]?.toLowerCase() === 'udp' && rank.has(parts[4]) ? [`${parts[4]} ${parts[5]}`] : []
+    })
+  )
+  const reflexive = (parts: readonly string[]): string[] => {
+    const base = `${valueAfter(parts, 'raddr')} ${valueAfter(parts, 'rport')}`
+    const index = rank.get(valueAfter(parts, 'raddr') ?? '')
+    if (options.stun !== true || index === undefined || parts[2]?.toLowerCase() !== 'udp') return []
+    if (!isPublicIpv4(parts[4]) || !isPort(parts[5]) || !hostSockets.has(base)) return []
+    if (options.stunFrom !== undefined && !options.stunFrom.has(base)) return []
+    // type preference 100 (srflx): under every host (126), over the relay (0).
+    return [`a=candidate:${[...parts.slice(0, 3), rankedPriority(100, index), ...parts.slice(4)].join(' ')}`]
+  }
+  const seen = new Set<string>()
+  return lines
     .flatMap((line) => {
       if (!line.startsWith('a=candidate:')) return [line]
-      const parts = line.slice('a=candidate:'.length).split(' ')
+      if (seen.has(line)) return []
+      seen.add(line)
+      const parts = partsOf(line)
       const type = typeOf(parts)
       if (type === 'relay') return options.relay === true ? [relayLine(parts)] : []
+      if (type === 'srflx') return reflexive(parts)
       if (type !== 'host') return []
       const index = rank.get(parts[4])
       if (index === undefined) return []
       // type preference 126 (host), local preference by rank, component 1.
-      parts[3] = String(126 * 2 ** 24 + (65535 - index * 1000) * 2 ** 8 + 255)
-      return [`a=candidate:${parts.join(' ')}`]
+      return [`a=candidate:${[...parts.slice(0, 3), rankedPriority(126, index), ...parts.slice(4)].join(' ')}`]
     })
     .join('\r\n')
 }
@@ -163,25 +210,56 @@ export const candidatesOn = (sdp: string, hosts: readonly string[], options: { r
 /** As much of werift's candidate pair as the rule reads. */
 export interface RtcPairLike {
   readonly localCandidate: { readonly type: string; readonly host: string }
-  readonly remoteCandidate: { readonly type: string }
+  readonly remoteCandidate: { readonly type: string; readonly host?: string }
 }
+
+/** What a link on a public pair is called: never either address. */
+export const RTC_DIRECT_STUN = 'direct:stun'
+
+const remoteClass = (pair: RtcPairLike) => (pair.remoteCandidate.host === undefined ? 'invalid' : ipv4Class(pair.remoteCandidate.host))
 
 /**
  * WHICH PAIRS ICE MAY CHECK. From a published host, as before; from the relay
  * candidate only when this answer has TURN. Never to the phone's own relay
  * candidate: at the same node it cannot pair (coturn refuses its own address
  * as a peer), and from a host it would be a link named LAN that rides a TURN.
+ * From a host to a phone's PUBLIC address only in a stage that asks for it
+ * (`publicPeers`: STUN or TURN); never to a link-local, reserved or other
+ * restricted address, and a phone's srflx only when it is public.
  */
-export const rtcPairAllowed = (pair: RtcPairLike, hosts: readonly string[], relay: boolean): boolean => {
+export const rtcPairAllowed = (pair: RtcPairLike, hosts: readonly string[], relay: boolean, publicPeers = false): boolean => {
   if (pair.remoteCandidate.type === 'relay') return false
   if (pair.localCandidate.type === 'relay') return relay
-  return pair.localCandidate.type === 'host' && hosts.includes(pair.localCandidate.host)
+  if (pair.localCandidate.type !== 'host' || !hosts.includes(pair.localCandidate.host)) return false
+  const remote = remoteClass(pair)
+  if (remote === 'public') return publicPeers
+  return remote !== 'restricted' && pair.remoteCandidate.type !== 'srflx'
+}
+
+/**
+ * What a link is called, from the pair ICE settled on: the node (`turnVia`) on
+ * the relay candidate, `direct:stun` on a public pair, else the address this
+ * Mac answered on (its LAN or tailnet address, which the phone already has).
+ */
+export const rtcPairName = (pair: RtcPairLike, turnNode: string | null): string | null => {
+  if (pair.localCandidate.type === 'relay') return turnNode === null ? null : turnVia(turnNode)
+  if (pair.localCandidate.type === 'srflx' || remoteClass(pair) === 'public') return RTC_DIRECT_STUN
+  return typeof pair.localCandidate.host === 'string' ? pair.localCandidate.host : null
 }
 
 /** werift's configuration for one answer. */
-export const rtcPeerConfig = (hosts: readonly string[], turn: RtcTurnServers | null) => ({
-  // The node's one plain-UDP TURN server, or none: never a STUN server, which
-  // would gather this Mac's public address (shared/turn-grant.ts).
+/**
+ * May ICE check against a phone's public address? Only when this answer GOT the
+ * node's TURN server or the trusted STUN server: what the offer asked for is not
+ * enough (a TURN knock that got no grant answers on the LAN alone).
+ */
+export const publicPeersFor = (turn: RtcTurnServers | null, stun: readonly [string, number] | null): boolean => turn !== null || stun !== null
+
+export const rtcPeerConfig = (hosts: readonly string[], turn: RtcTurnServers | null, options: { readonly publicPeers?: boolean } = {}) => ({
+  // The node's one plain-UDP TURN server, or none. Never a STUN server here:
+  // the first stage's STUN is gathered per published socket (rtc-gather.ts),
+  // and werift's own fallback to a public STUN server is cleared before any
+  // gathering (rtc-gather.ts · quietDefaultStun).
   iceServers: (turn?.iceServers ?? []).map((server) => ({ urls: [...server.urls], username: server.username, credential: server.credential })),
   // Tunnel interfaces (the tailnet's utun) are skipped by default; the
   // published addresses are named outright, and the SDP is filtered to
@@ -190,7 +268,7 @@ export const rtcPeerConfig = (hosts: readonly string[], turn: RtcTurnServers | n
   // AND CHECKED ONLY FROM THEM (and the relay candidate). Advertising is not
   // enough: ICE checks from every interface it gathered, and a pair settled on
   // a VPN's or a proxy's address would be a link this Mac cannot name.
-  iceFilterCandidatePair: (pair: RtcPairLike) => rtcPairAllowed(pair, hosts, turn !== null),
+  iceFilterCandidatePair: (pair: RtcPairLike) => rtcPairAllowed(pair, hosts, turn !== null, options.publicPeers === true),
   iceUseIpv6: false
 })
 
@@ -217,6 +295,19 @@ export interface RtcHostDeps {
   readonly maxTurnPeers?: number
   /** Gives a TURN peer's allocation back before it closes (rtc-turn-release.ts). */
   readonly release?: (pc: RTCPeerConnection) => Promise<unknown>
+  /**
+   * The relay node lines this Mac HOLDS now (relay-pass-line.ts · nodes()).
+   * The first stage asks STUN only while one is the trusted node
+   * (rtc-trusted-node.ts), and only at its fixed address. Absent: no STUN.
+   */
+  readonly heldRelayNodes?: () => readonly RtcNodeLine[]
+  readonly stunGatherMs?: number
+}
+
+/** Which stage an offer is (shared/rtc-offer-body.ts): `turn` wins over `stun`. */
+export interface RtcAnswerOptions {
+  readonly turn?: boolean
+  readonly stun?: boolean
 }
 
 /** What a channel tells the peer it rides on. */
@@ -240,8 +331,12 @@ interface PeerState {
 
 export interface RtcHost {
   /** Answer an offer; null when refused (busy, no hosts, no account). */
-  /** `turn`: the console says this knock is off the LAN (shared/rtc-offer-body.ts); only then is TURN asked for. */
-  readonly answer: (offerSdp: string, options?: { readonly turn?: boolean }) => Promise<string | null>
+  /**
+   * `stun`: the first stage off the LAN, the public address by the trusted
+   * node's STUN beside the hosts, nothing allocated. `turn`: the second
+   * stage, the only one TURN is asked for (shared/rtc-offer-body.ts).
+   */
+  readonly answer: (offerSdp: string, options?: RtcAnswerOptions) => Promise<string | null>
   /**
    * The binding that goes beside an answer (shared/rtc-bind.ts): the offer as
    * it arrived and the answer as sent. Null with no account or no key.
@@ -279,15 +374,26 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
   const log = deps.log ?? ((): void => undefined)
 
   /**
-   * What this link is called, from the pair ICE settled on: the address this
-   * Mac answered on, or, on the relay candidate, its node (`turnVia`) — the
-   * relayed address is the node's, and naming it would read as a guess.
+   * What this link is called, from the pair ICE settled on (`rtcPairName`):
+   * the address this Mac answered on, `direct:stun` on a public pair, or, on
+   * the relay candidate, its node (`turnVia`) — never a public address.
    */
   const nameOf = (pc: RTCPeerConnection, turn: RtcTurnServers | null): string | null => {
-    const local = (pc.iceTransports[0] as unknown as { connection?: { nominated?: { localCandidate?: { host?: string; type?: string } } } })
-      ?.connection?.nominated?.localCandidate
-    if (local?.type === 'relay') return turn === null ? null : turnVia(turn.node)
-    return typeof local?.host === 'string' ? local.host : null
+    const nominated = (pc.iceTransports[0] as unknown as { connection?: { nominated?: Partial<RtcPairLike> } })?.connection?.nominated
+    const local = nominated?.localCandidate
+    const remote = nominated?.remoteCandidate
+    if (local === undefined || typeof local.type !== 'string') return null
+    return rtcPairName({ localCandidate: local, remoteCandidate: remote ?? { type: 'unknown' } }, turn?.node ?? null)
+  }
+
+  /** The trusted node's STUN address for a first-stage answer, or null. */
+  const stunFor = (options: RtcAnswerOptions): readonly [string, number] | null => {
+    if (options.turn === true || options.stun !== true || deps.heldRelayNodes === undefined) return null
+    try {
+      return trustedStunAddress(deps.heldRelayNodes())
+    } catch {
+      return null
+    }
   }
 
   /** The node's TURN server for this answer, waited for at most `turnWaitMs`; null on anything else. */
@@ -436,14 +542,17 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     })
   }
 
-  const answer = async (offerSdp: string, options: { readonly turn?: boolean } = {}): Promise<string | null> => {
+  const answer = async (offerSdp: string, options: RtcAnswerOptions = {}): Promise<string | null> => {
     const hosts = deps.hosts()
     if (deps.deviceId() === null || max <= 0) return null
-    // OFF THE LAN, and only when the console says so: the phone reaches this
-    // Mac at its node's TURN server, and the relay candidate is offered beside
-    // the hosts. A LAN knock allocates nothing; neither does one past
-    // maxTurn. Without credentials the answer is exactly today's.
+    // THE SECOND STAGE, and only when the console says so: the phone reaches
+    // this Mac at its node's TURN server, and the relay candidate is offered
+    // beside the hosts. Any other knock allocates nothing; neither does one
+    // past maxTurn. Without credentials the answer is LAN and tailnet only.
     const wantsTurn = options.turn === true && deps.turn !== undefined && turnHeld() < maxTurn
+    // THE FIRST STAGE: the hosts and their public addresses, by the trusted
+    // node's STUN server alone. No TURN credential is asked for.
+    const stun = stunFor(options)
     if (hosts.length === 0 && !wantsTurn) return null
     if (wantsTurn) turnPending += 1
     let turn: RtcTurnServers | null
@@ -461,7 +570,8 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
       for (const state of peers.values()) if (!quietest || state.lastSeen < quietest.lastSeen) quietest = state
       quietest?.end('closed to make room for a new link')
     }
-    const pc = new RTCPeerConnection(rtcPeerConfig(hosts, turn))
+    // A phone's public address may be checked against only when this answer got TURN or STUN.
+    const pc = new RTCPeerConnection(rtcPeerConfig(hosts, turn, { publicPeers: publicPeersFor(turn, stun) }))
     let expiry: ReturnType<typeof setTimeout> | undefined
     let grace: ReturnType<typeof setTimeout> | undefined
     let silence: ReturnType<typeof setTimeout> | undefined
@@ -523,11 +633,16 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     })
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp })
+      // The transports exist now and have gathered nothing: no STUN server
+      // werift would pick by itself, and in the first stage the published
+      // hosts on sockets bound to them, with the trusted node's STUN.
+      if (!quietDefaultStun(pc)) throw new Error('could not turn off werift’s own STUN server')
+      const stunFrom = stun === null ? undefined : await gatherReflexive(pc, hosts, stun, deps.stunGatherMs ?? RTC_STUN_GATHER_MS)
       await pc.setLocalDescription(await pc.createAnswer())
       await waitGathered(pc, turn === null ? RTC_GATHER_MS : (deps.turnGatherMs ?? RTC_TURN_GATHER_MS))
       const sdp = pc.localDescription?.sdp
       if (!sdp) throw new Error('no local description')
-      const offered = candidatesOn(sdp, hosts, { relay: turn !== null })
+      const offered = candidatesOn(sdp, hosts, { relay: turn !== null, stun: stunFrom !== undefined, stunFrom })
       // Only the relay candidate could have been offered, and the node gave none.
       if (!/^a=candidate:/m.test(offered)) {
         done('no candidate')

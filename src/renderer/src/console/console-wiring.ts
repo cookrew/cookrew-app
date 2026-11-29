@@ -324,7 +324,7 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (machineId !== null) paths.note(machineId, RELAY_PLANE)
   }
 
-  // ?rtc-turn=1 / =0: the TURN switch for a phone with no developer console (path/rtc-turn-flag.ts).
+  // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
   const turnSearch = applyRtcTurnParam(win.location.search, (() => {
     try {
       return win.localStorage

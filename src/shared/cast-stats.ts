@@ -10,8 +10,8 @@
 
 export const CAST_STATS_TYPE = 'stats'
 
-/** How the frames reached the viewer: main's port, a socket, the direct data channel, that channel through a relay node's TURN, the relay. */
-export const CAST_LINES = ['port', 'ws', 'link', 'turn', 'relay'] as const
+/** How the frames reached the viewer: main's port, a socket, the direct data channel (on the LAN/tailnet, between public STUN addresses, or through a relay node's TURN), the relay. */
+export const CAST_LINES = ['port', 'ws', 'link', 'stun', 'turn', 'relay'] as const
 export type CastLine = (typeof CAST_LINES)[number]
 
 /** How the pictures were sent (cast-video.ts). A report from before H.264 says nothing, and was JPEG. */

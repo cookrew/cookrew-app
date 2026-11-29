@@ -114,6 +114,17 @@ export function relayNodeFor(machineId: string): { readonly node: RelayNode; rea
   return { node, passes: setup.passes }
 }
 
+/**
+ * Does the registry advertise exactly this node (id AND origin) for this
+ * machine, at an origin this page was built to reach? Health is not asked:
+ * this is about the node's public STUN server (path/rtc-stun.ts), not the
+ * HTTPS line relayNodeFor picks.
+ */
+export function relayNodeAdvertised(machineId: string, node: RelayNode): boolean {
+  if (setup === null || !setup.allowed.has(node.origin)) return false
+  return (book.get(machineId.toLowerCase()) ?? []).some((one) => one.id === node.id && one.origin === node.origin)
+}
+
 /** This node failed this machine: the registry carries the machine's new sessions for a minute. */
 export function markRelayNodeUnhealthy(machineId: string, nodeId: string): void {
   if (setup === null) return
