@@ -135,11 +135,13 @@ describe('what the page was built for', () => {
   it('reads the registry’s two hosts from the page itself', () => {
     expect(readConsoleConfig(doc({ 'cookrew-mode': 'console', 'cookrew-api': 'https://api.cookrew.dev', 'cookrew-auth': 'https://auth.cookrew.dev' }))).toEqual({
       apiOrigin: 'https://api.cookrew.dev',
-      authOrigin: 'https://auth.cookrew.dev'
+      authOrigin: 'https://auth.cookrew.dev',
+      relayOrigins: []
     })
     expect(readConsoleConfig(doc({ 'cookrew-mode': 'console', 'cookrew-api': 'http://api.localhost:8700/', 'cookrew-auth': 'http://auth.localhost:8700' }))).toEqual({
       apiOrigin: 'http://api.localhost:8700',
-      authOrigin: 'http://auth.localhost:8700'
+      authOrigin: 'http://auth.localhost:8700',
+      relayOrigins: []
     })
   })
 

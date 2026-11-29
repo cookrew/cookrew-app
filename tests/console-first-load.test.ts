@@ -80,7 +80,9 @@ describe('what the console loads before anyone opens a machine', () => {
       expect(names, heavy).not.toContain(heavy)
     }
     // 62 since phone push (HITL phase 4): the account menu's notifications item and its controller.
-    expect(names.length).toBeLessThan(62)
+    // 66 since relay nodes (2026-11-29): the node origin check, its caller pass and the node book,
+    // which the relay access is built with before any machine opens.
+    expect(names.length).toBeLessThan(66)
   })
 
   it('pulls in React and nothing else from outside', () => {

@@ -1875,9 +1875,12 @@ const canvasRelay = createCanvasRelay({
 const canvasLink = canvasRelay.link
 /**
  * A SECOND LINE, at one standalone relay node, held on relay passes beside the
- * line above (relay-pass-line.ts). Null — no request, no line, no timer —
- * unless ~/.cookrew/relay-pass-line.json turns it on (relay-pass-line-setting.ts).
- * Started, refreshed and stopped wherever canvasLink is.
+ * line above (relay-pass-line.ts). ON BY DEFAULT: with no
+ * ~/.cookrew/relay-pass-line.json it holds the line at the first relay the
+ * registry lists (relay-pass-line-auto.ts); the file pins one node or turns it
+ * off, and a bad file is off — null, no request, no line, no timer
+ * (relay-pass-line-setting.ts). Started, refreshed and stopped wherever
+ * canvasLink is; its held lines ride the reach card as `nodes`.
  */
 const passLine = bootRelayPassLine({
   accounts,
@@ -9204,6 +9207,9 @@ app.whenReady().then(() => {
     // chain is actually held, because the phone reads this list as "these load
     // without a warning".
     trusted: () => trustedOrigins(),
+    // The relay node lines HELD right now (relay-pass-line.ts · nodes), beside
+    // the signed card: the node and the origin its pass names, only while up.
+    nodes: () => passLine?.nodes() ?? [],
     register: (workspaces, reach, trusted) =>
       accounts.registerDesktop(workspaces, reach, trusted),
     // ONLY ONCE THE ZONE ANSWERS, for an older console that still races names:
@@ -9223,6 +9229,8 @@ app.whenReady().then(() => {
   // republishes: without this a Mac that dialled out after boot would sit
   // advertising `relay: false` until the next network change.
   canvasLink.onChange(() => void reachPublisher?.republish('relay link').catch(() => undefined))
+  // And the same for a relay node line: its `nodes` entry is there only while it is held.
+  passLine?.onChange(() => void reachPublisher?.republish('relay node line').catch(() => undefined))
   canvasLink.start()
   passLine?.start()
   void reachPublisher.republish('boot').catch(() => undefined)

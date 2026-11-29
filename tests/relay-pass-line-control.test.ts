@@ -575,3 +575,32 @@ describe('whose line', () => {
     expect(shown).not.toContain(tokenOf(linePassClaims()).split('.')[1])
   })
 })
+
+describe('what the reach card is told (nodes + onChange)', () => {
+  it('names its node and the pass’s origin only while the line is held', async () => {
+    const r = rig()
+    let changes = 0
+    r.control.onChange(() => void (changes += 1))
+    r.control.start()
+    await settle()
+    // Dialled, not yet held: nothing to say.
+    expect(r.control.nodes()).toEqual([])
+    r.line.accept()
+    expect(changes).toBe(1)
+    expect(r.control.nodes()).toEqual([{ id: NODE, origin: ORIGIN }])
+    r.line.cut()
+    expect(changes).toBe(2)
+    expect(r.control.nodes()).toEqual([])
+  })
+
+  it('stops telling once unsubscribed', async () => {
+    const r = rig()
+    let changes = 0
+    const off = r.control.onChange(() => void (changes += 1))
+    r.control.start()
+    await settle()
+    off()
+    r.line.accept()
+    expect(changes).toBe(0)
+  })
+})

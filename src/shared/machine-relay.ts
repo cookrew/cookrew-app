@@ -62,6 +62,26 @@ export function isRelayedRoute(route: string): boolean {
 }
 
 /**
+ * Is this route the machine's SEALED SESSION (`~seal/…`) and nothing else: the
+ * only routes a standalone relay node carries (relay/src/canvas.ts ·
+ * sealedOnly). Judged by the same checks as every relayed route.
+ */
+export function isSealedRelayRoute(route: string): boolean {
+  const bare = route.replace(/^\/+/, '')
+  return isRelayedRoute(bare) && bare.split(/[/?]/)[0] === '~seal'
+}
+
+/**
+ * The words a standalone relay node refuses with ITSELF (relay/src/canvas.ts),
+ * as opposed to what a machine says through it: `sealed-only` (403, the node
+ * carries no plain API), `bad_origin` (403, a page it does not serve) and
+ * `not_found` (404, the pass names no such machine of the account).
+ */
+export const RELAY_NODE_SEALED_ONLY = 'sealed-only'
+export const RELAY_NODE_BAD_ORIGIN = 'bad_origin'
+export const RELAY_NODE_NOT_FOUND = 'not_found'
+
+/**
  * The relay path of one route on one machine, or null when either half is not
  * what it may be. `route` is the machine's own path with or without its
  * leading slash (`api/fleet`, `/api/watch/cards?workspace=w1`, `/~seal/hello`).
