@@ -84,8 +84,18 @@ export type CanvasRelayDeps = Omit<RelayDeps, 'gate'> & { v2: V2Identity }
  *
  * A SANDBOX REACHES ONLY ITSELF among its account's machines (v2-sandbox.ts):
  * its `machines` is its own id, so the relay refuses it the owner's others
- * with the same not-found a stranger gets.
+ * with the same not-found a stranger gets. ONE EXCEPTION, sealed only: the
+ * host that vouched for it (`sandbox.by`), while that host is still a trusted
+ * machine of the account, by its sealed session alone. That is the road to the
+ * host's Magpie; the host serves a device peer nothing but the streams it
+ * chose (canvas-seal-terminus.ts: magpie, and http only on routes it allows).
  */
+const hostOf = (signed: Signed): readonly string[] => {
+  const by = signed.device.sandbox?.by
+  const host = by === undefined ? undefined : signed.account.devices.find((device) => device.id === by)
+  return host !== undefined && host.kind === 'desktop' && host.machine === true && !isSandbox(host) ? [host.id] : []
+}
+
 const callerOf = (signed: Signed | null): RelayCaller | null =>
   signed === null
     ? null
@@ -94,6 +104,7 @@ const callerOf = (signed: Signed | null): RelayCaller | null =>
         tokenDevice: signed.claims.dev,
         device: { id: signed.device.id, name: signed.device.name },
         machines: isSandbox(signed.device) ? [signed.device.id] : signed.account.devices.map((device) => device.id),
+        ...(isSandbox(signed.device) ? { sealedOnlyTo: hostOf(signed) } : {}),
         session: signed.claims.jti
       }
 

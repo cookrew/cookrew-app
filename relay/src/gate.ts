@@ -19,6 +19,11 @@ export interface RelayCaller {
   readonly device: { readonly id: string; readonly name: string }
   /** Every device id of the account: the machines this caller may reach. */
   readonly machines: readonly string[]
+  /**
+   * Machines this caller may reach by their SEALED session only (`~seal/…`), never their plain API: a
+   * sandbox device's host, for the host's Magpie (registry v2-canvas-relay.ts · callerOf). Absent = none.
+   */
+  readonly sealedOnlyTo?: readonly string[]
   /** The session id the caller presented, when the gate has one (the registry's): what a guest's standing is asked about. */
   readonly session?: string
 }

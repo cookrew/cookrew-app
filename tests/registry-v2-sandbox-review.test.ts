@@ -304,6 +304,27 @@ describe('L1 · a sandbox reaches no other machine of its account through the re
     const res = await fetch(`${origin}/api/m/${owner.deviceId}/api/echo`, { headers: { 'x-cookrew-session': vm.token } })
     expect(res.status).toBe(404)
   })
+
+  // The one road out: its own host's SEALED session, for the host's Magpie (v2-canvas-relay.ts · hostOf).
+  it('reaches the host that vouched for it by the sealed session only', async () => {
+    const owner = await host()
+    const vm = await sandboxOf(owner)
+    const sealed = await fetch(`${origin}/api/m/${owner.deviceId}/~seal/hello`, { method: 'POST', headers: { 'x-cookrew-session': vm.token } })
+    // Admitted: what answers is the line (no machine holds one in this test), never the not-found of a stranger.
+    expect(sealed.status).not.toBe(404)
+    const plain = await fetch(`${origin}/api/m/${owner.deviceId}/api/fleet`, { headers: { 'x-cookrew-session': vm.token } })
+    expect(plain.status).toBe(404)
+  })
+
+  it('reaches no other sandbox, sealed or not', async () => {
+    const owner = await host()
+    const one = await sandboxOf(owner)
+    const two = await sandboxOf(owner)
+    for (const route of ['~seal/hello', 'api/echo']) {
+      const res = await fetch(`${origin}/api/m/${two.deviceId}/${route}`, { method: 'POST', headers: { 'x-cookrew-session': one.token } })
+      expect(res.status, route).toBe(404)
+    }
+  })
 })
 
 describe('the guest list holds its edges', () => {

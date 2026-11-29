@@ -582,7 +582,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     const deviceId = decodeSegment(segments[3] ?? '') ?? ''
     const route = segments.slice(4).join('/')
     const shaped = isMachineId(deviceId) && isRelayedRoute(route)
-    const own = shaped && signed.machines.includes(deviceId)
+    const own = shaped && (signed.machines.includes(deviceId) || (signed.sealedOnlyTo?.includes(deviceId) === true && isSealedRoute(route)))
     /*
      * OR A GUEST OF THAT ONE ROOM (S6): a machine of ANOTHER account, reached
      * only when the gate says it lets this caller in as a guest (gate.ts ·
