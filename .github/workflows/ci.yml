@@ -2,8 +2,19 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # dev too: a fix is proven on all three runners before the next release
+    # merge, not by it. Release-only gates (the cache save) still read main.
+    branches: [main, dev]
   pull_request:
+  # On demand, for any branch, by someone with write access. GitHub offers it
+  # once this trigger is on the default branch (main).
+  workflow_dispatch:
+
+# A newer push to dev supersedes the run still testing the older one. Every
+# other run is a group of its own, so main's release runs never wait or cancel.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/dev' && 'ci-dev' || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
 
 jobs:
   check:
