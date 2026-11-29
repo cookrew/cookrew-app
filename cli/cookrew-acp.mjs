@@ -259,7 +259,9 @@ const syncEvents = {
     screen.print(`\n❯ ${text.replace(/\n/g, '\n  ')}\n`)
     screen.print(`\x1b[2m… from Alma${underPrompt ? '' : ' · working (esc esc to stop)'}\x1b[22m\n`)
   },
-  turnReopen: ({ live }) => {
+  turnReopen: ({ id, live }) => {
+    // On file too: an ended turn is open again until its next `end` (hosted-trace.ts).
+    record({ t: 'reopen', alma: id })
     quiet = !live
     lastMessage = null
     if (!live || turnOwner === 'own') return

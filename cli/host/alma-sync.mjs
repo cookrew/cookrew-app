@@ -107,6 +107,7 @@ export function transcriptBlocks(records) {
     const { cursor } = block
     if (record.t === 'bind') block.alma = block.alma ?? (str(record.alma) || null)
     else if (record.t === 'end') block.ended = true
+    else if (record.t === 'reopen') block.ended = false
     else if (record.t === 'text' || record.t === 'thought' || record.t === 'tool') {
       // Content after an end: the turn was taken up again and is open once more.
       block.ended = false
