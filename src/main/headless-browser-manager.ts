@@ -18,6 +18,16 @@ import type { VaultCookie } from './card-cookie-shape'
 /** How long a closing Chrome gets to hand over its cookies (keepCookies); then it is closed without. */
 export const COOKIE_CAPTURE_MS = 3000
 
+/**
+ * The most the app's quit waits for every card's instance to stop (shutdown).
+ * A device whose stop or start never settles held the quit with no end
+ * (2026-11-29: 0.6.67 sat half shut down until it was killed); past this the
+ * quit goes on and the cards still stopping are named in the log. Above
+ * COOKIE_CAPTURE_MS plus a Chrome's own graceful close, so a well Chrome
+ * always gets to hand over its cookies.
+ */
+export const SHUTDOWN_BOUND_MS = 10_000
+
 const SIZE_MIN = 320
 const SIZE_MAX = 2048
 
@@ -71,6 +81,8 @@ export interface HeadlessBrowserManagerDeps {
   cookieVault?: CardCookieKeeper
   /** The bound on one Chrome's cookie hand-over; COOKIE_CAPTURE_MS by default. */
   cookieCaptureMs?: number
+  /** The bound on the whole shutdown; SHUTDOWN_BOUND_MS by default. */
+  shutdownBoundMs?: number
   log?: (line: string) => void
 }
 
@@ -382,7 +394,26 @@ export class HeadlessBrowserManager {
     if (this.shutdownPromise) return this.shutdownPromise
     this.shuttingDown = true
     const ids = new Set([...this.starting.keys(), ...this.instances.keys()])
-    this.shutdownPromise = Promise.all([...ids].map((id) => this.remove(id))).then(() => undefined)
+    const pending = new Set(ids)
+    const all = Promise.all(
+      [...ids].map((id) =>
+        this.remove(id)
+          .catch(() => undefined)
+          .finally(() => pending.delete(id))
+      )
+    ).then(() => 'done' as const)
+    const ms = this.deps.shutdownBoundMs ?? SHUTDOWN_BOUND_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), ms)
+    })
+    this.shutdownPromise = Promise.race([all, late]).then((outcome) => {
+      clearTimeout(timer)
+      if (outcome === 'late') {
+        const log = this.deps.log ?? ((line: string): void => console.error(line))
+        log(`browser shutdown: ${[...pending].join(', ')} still stopping after ${ms} ms; the quit goes on without them`)
+      }
+    })
     this.desired.clear()
     return this.shutdownPromise
   }
