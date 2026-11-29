@@ -23,6 +23,7 @@
 import { RELAY_SESSION_HEADER } from '../shared/machine-relay'
 import { relayServerFor, TURN_PATH, type TurnServer } from '../shared/turn-grant'
 import { createTurnGrantCache } from '../shared/turn-grant-cache'
+import { isTrustedRtcNode, isTrustedTurnUrl, TRUSTED_TURN_URL } from './rtc-trusted-node'
 
 /** How long one ask of the node may take. */
 export const RTC_TURN_ASK_MS = 4_000
@@ -87,10 +88,13 @@ export function createRtcTurn(deps: RtcTurnDeps): RtcTurn {
   const servers = async (): Promise<RtcTurnServers | null> => {
     try {
       const node = deps.node()
-      if (node === null) return null
+      // Only the trusted node is asked; any other is no TURN, and no pass is spent.
+      if (node === null || !isTrustedRtcNode(node)) return null
       const grant = await cache.get(`${node.id}\n${node.origin}`, ask(node))
       const server = grant === null ? null : relayServerFor(grant)
-      return server === null ? null : { node: node.id, iceServers: [server] }
+      // The endpoint is the trusted one, never the grant's: its credentials, at the fixed address.
+      if (server === null || !server.urls.every(isTrustedTurnUrl)) return null
+      return { node: node.id, iceServers: [{ urls: [TRUSTED_TURN_URL], username: server.username, credential: server.credential }] }
     } catch {
       return null
     }

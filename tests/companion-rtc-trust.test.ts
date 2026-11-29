@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deviceIdFor, mintDeviceKey, signWithDevice, type AccountFile } from '../src/main/account-v2'
 import { RTC_BIND_LABEL, bindMessage, makeRtcBind } from '../src/shared/rtc-bind'
 import type { RtcLinkDeps } from '../src/renderer/src/path/rtc-link'
+import { decodeFrame, encodeFrame } from '../src/shared/relay-frame'
 import { inConsole, relayBaseFor, unfoldRelay } from './support/console-scope'
 
 const fp = (byte: string): string => `sha-256 ${Array.from({ length: 32 }, () => byte).join(':')}`
@@ -44,9 +45,9 @@ interface Answer {
 }
 
 /** A console page on the relay whose relay answers POST /api/rtc/offer with `answer`, keeping every path report. */
-const stubConsole = (answer: (offerSdp: string) => Promise<Answer>) => {
-  const offers: { url: string; sdp: string }[] = []
-  const reports: { probes?: { kind: string; name: string; outcome: string }[] }[] = []
+const stubConsole = (answer: (offerSdp: string, turn: boolean) => Promise<Answer>) => {
+  const offers: { url: string; sdp: string; stun?: boolean; turn?: boolean }[] = []
+  const reports: { plane: string; probes?: { kind: string; name: string; outcome: string }[] }[] = []
   // Fixture transport only: exercise the real companion and trust checks with
   // a simulated sealed route. rtc-offer-sealed.test.ts covers actual encryption.
   vi.doMock('../src/renderer/src/path/seal-plane', async (importOriginal) => ({
@@ -81,9 +82,12 @@ const stubConsole = (answer: (offerSdp: string) => Promise<Answer>) => {
       return new Response(new ReadableStream(), { status: 200, headers: { 'content-type': 'text/event-stream' } })
     }
     if (path.includes('/api/rtc/offer')) {
-      const offerSdp = (JSON.parse(String(init.body)) as { sdp: string }).sdp
-      offers.push({ url: path, sdp: offerSdp })
-      return Response.json(await answer(offerSdp))
+      const offer = JSON.parse(String(init.body)) as { sdp: string; stun?: boolean; turn?: boolean }
+      offers.push({ url: path, ...offer })
+      return Response.json(await answer(offer.sdp, offer.turn === true))
+    }
+    if (path.endsWith('/api/health')) {
+      return Response.json({ ok: true })
     }
     if (path.includes('/api/path/report')) {
       reports.push(JSON.parse(String(init.body)))
@@ -94,11 +98,19 @@ const stubConsole = (answer: (offerSdp: string) => Promise<Answer>) => {
   return { offers: () => offers, reports: () => reports }
 }
 
-/** A data channel that opens, and says `ready` from the Mac, when told to. */
+/** A data channel that opens, and says `ready` from the Mac, when told to; it pongs every ping unless told not to. */
 class FakeChannel extends EventTarget {
   readyState: RTCDataChannelState = 'connecting'
   bufferedAmount = 0
-  send(): void {}
+  constructor(private readonly pong: boolean = true) {
+    super()
+  }
+  send(data: string): void {
+    const frame = decodeFrame(data)
+    if (!this.pong || frame?.t !== 'ping') return
+    const at = frame.at
+    queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: encodeFrame({ t: 'pong', at }) })))
+  }
   open(name: string): void {
     this.readyState = 'open'
     this.dispatchEvent(new Event('open'))
@@ -112,32 +124,49 @@ class FakeChannel extends EventTarget {
 }
 
 /** The browser's RTCPeerConnection, stood in for: its offer carries OFFER, and any answer set opens the link. */
-const stubPeer = (opens = true): { readonly remote: () => readonly string[] } => {
+type PeerPath = { via: string; pong?: boolean } | 'failed' | null
+const stubPeer = (paths: readonly PeerPath[], beforeOffer?: () => Promise<void>) => {
   const remote: string[] = []
+  const ice: RTCConfiguration[] = []
+  const closed = vi.fn()
   class FakePeer extends EventTarget {
     iceGatheringState = 'complete'
     connectionState = 'new'
     localDescription = { type: 'offer', sdp: OFFER }
     private readonly channels: FakeChannel[] = []
+    private readonly path: PeerPath
+    constructor(config: RTCConfiguration) {
+      super()
+      this.path = paths[ice.length] ?? null
+      ice.push(config)
+    }
     createDataChannel(): FakeChannel {
-      const channel = new FakeChannel()
+      const channel = new FakeChannel(typeof this.path === 'object' && this.path?.pong !== false)
       this.channels.push(channel)
       return channel
     }
     async createOffer(): Promise<{ type: string; sdp: string }> {
+      await beforeOffer?.()
       return { type: 'offer', sdp: OFFER }
     }
     async setLocalDescription(): Promise<void> {}
     async setRemoteDescription(description: { sdp: string }): Promise<void> {
       remote.push(description.sdp)
-      if (opens) queueMicrotask(() => this.channels[0]?.open(MAC_ADDRESS))
+      const path = this.path
+      if (path === 'failed') {
+        queueMicrotask(() => {
+          this.connectionState = 'failed'
+          this.dispatchEvent(new Event('connectionstatechange'))
+        })
+      } else if (path) queueMicrotask(() => this.channels[0]?.open(path.via))
     }
     close(): void {
+      closed()
       for (const channel of this.channels) channel.close()
     }
   }
   vi.stubGlobal('RTCPeerConnection', FakePeer)
-  return { remote: () => remote }
+  return { remote: () => remote, ice: () => ice, closed }
 }
 
 /** connectRtcLink as the companion calls it: its deps kept, no link opened. */
@@ -154,7 +183,11 @@ const captureConnect = (): { readonly calls: () => readonly RtcLinkDeps[] } => {
   return { calls: () => calls }
 }
 
+const switchers = new Set<() => void>()
+
 afterEach(() => {
+  for (const stop of switchers) stop()
+  switchers.clear()
   delete (globalThis as { fetch?: unknown }).fetch
   delete (globalThis as { EventSource?: unknown }).EventSource
   vi.doUnmock('../src/renderer/src/path/rtc-link')
@@ -213,19 +246,172 @@ describe('the trust the companion hands connectRtcLink', () => {
 })
 
 /** Start the real companion on machine A with the real connectRtcLink, against this relay. */
-const knockThrough = async (a: Machine, answer: (offerSdp: string) => Promise<Answer>, options: { opens?: boolean; heldBefore?: 'old-mac' } = {}) => {
+const HK = { id: 'hkg-1', origin: 'https://relay-hkg.cookrew.dev' }
+const OREGON = { id: 'pdx-1', origin: 'https://relay-pdx.cookrew.dev' }
+const STUN = { iceServers: [{ urls: 'stun:relay-hkg.cookrew.dev:3478' }] }
+const knockThrough = async (a: Machine, answer: (offerSdp: string, turn: boolean) => Promise<Answer>, options: {
+  paths?: readonly PeerPath[]
+  heldBefore?: 'old-mac'
+  cellular?: boolean
+  nodes?: readonly { id: string; origin: string }[]
+  optOut?: boolean
+  beforeOffer?: () => Promise<void>
+} = {}) => {
   const relay = stubConsole(answer)
   vi.resetModules()
-  const peer = stubPeer(options.opens ?? true)
-  await inConsole(a.deviceId)
+  vi.stubGlobal('localStorage', { getItem: () => (options.optOut ? '0' : null) })
+  // A page in front: the owed TURN knock is run only while it is.
+  vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: () => undefined, removeEventListener: () => undefined })
+  if (options.cellular) vi.stubGlobal('navigator', { connection: { type: 'cellular' } })
+  const peer = stubPeer(options.paths ?? [{ via: MAC_ADDRESS }], options.beforeOffer)
+  const scope = await inConsole(a.deviceId)
+  const passes = { get: vi.fn(async () => null), drop: vi.fn(), clear: vi.fn() }
+  if (options.nodes) {
+    const nodes = await import('../src/renderer/src/path/relay-node-book')
+    nodes.configureRelayNodes({ allowedOrigins: [HK.origin, OREGON.origin], passes })
+    nodes.noteRelayNodes([{ id: a.deviceId, nodes: options.nodes }])
+  }
   const companion = await import('../src/renderer/src/path/companion')
   const planes = await import('../src/renderer/src/data-plane')
   const links = await import('../src/renderer/src/rtc-plane')
   const badge = await import('../src/renderer/src/path-link')
   if (options.heldBefore) badge.setDirectHeld(options.heldBefore)
-  const stop = companion.startCompanionPathSwitch()
-  return { relay, peer, plane: planes.dataPlane, link: links.rtcLink, held: () => badge.pathLinkState().held, stop }
+  const stopSwitcher = companion.startCompanionPathSwitch()
+  switchers.add(stopSwitcher)
+  const stop = (): void => {
+    switchers.delete(stopSwitcher)
+    stopSwitcher()
+  }
+  const { apiPath } = await import('../src/renderer/src/api-base')
+  const { planeFetch } = await import('../src/renderer/src/plane-fetch')
+  const health = () => planeFetch(apiPath('/api/health')).then((response) => response.json())
+  return { relay, peer, plane: planes.dataPlane, link: links.rtcLink, held: () => badge.pathLinkState().held, passes, scope, stop, health, recordLatency: badge.recordLatency }
 }
+
+// THE ORDER (2026-11-29): HTTPS at once and always underneath; then a direct
+// link (LAN/tailnet, or the public STUN path at the Hong Kong node); then a
+// bounded second knock asking the Mac for TURN; HTTPS whenever both fail. A
+// link is adopted when it answers a ping, never for being faster than HTTPS.
+const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const offerBodies = (run: { relay: { offers: () => readonly { url: string }[] } }) => run.relay.offers().map(({ url: _url, ...body }) => body)
+
+describe('RTC upgrade priority', () => {
+  it('starts on HTTPS, keeps it usable while the offer is out, then adopts public STUN on cellular with no TURN ask and no credential fetch', async () => {
+    const a = machine()
+    let release = (): void => undefined
+    const gate = new Promise<void>((resolve) => void (release = resolve))
+    const run = await knockThrough(
+      a,
+      async (sdp) => {
+        await gate
+        return { sdp: ANSWER, bind: bound(a, sdp) }
+      },
+      { cellular: true, nodes: [OREGON, HK], paths: [{ via: 'direct:stun' }] }
+    )
+    await vi.waitFor(() => expect(run.relay.offers()).toHaveLength(1))
+    expect(run.plane().kind).toBe('relay')
+    expect(await run.health()).toEqual({ ok: true })
+    release()
+    await vi.waitFor(() => expect(run.relay.reports()).toContainEqual(expect.objectContaining({ plane: 'STUN' })))
+    expect(run.plane()).toMatchObject({ kind: 'stun', transport: 'rtc' })
+    expect(run.link()?.via).toBe('direct:stun')
+    expect(run.relay.offers()).toEqual([{ url: `${relayBaseFor(a.deviceId)}/api/rtc/offer`, sdp: OFFER, stun: true }])
+    expect(run.peer.ice()).toEqual([STUN])
+    expect(run.passes.get).not.toHaveBeenCalled()
+  })
+
+  it('asks for TURN only on a second knock after the proved direct link failed, and adopts it though HTTPS measured faster', async () => {
+    const a = machine()
+    const run = await knockThrough(a, async (sdp) => ({ sdp: ANSWER, bind: bound(a, sdp) }), {
+      cellular: true,
+      nodes: [HK],
+      paths: ['failed', { via: 'turn:hkg-1' }]
+    })
+    run.recordLatency(1)
+    await vi.waitFor(() => expect(run.plane()).toMatchObject({ kind: 'turn', transport: 'rtc' }))
+    expect(offerBodies(run)).toEqual([{ sdp: OFFER, stun: true }, { sdp: OFFER, turn: true }])
+    // The browser still gathers through the public STUN server; the Mac allocates the TURN relay.
+    expect(run.peer.ice()).toEqual([STUN, STUN])
+    expect(run.passes.get).not.toHaveBeenCalled()
+  })
+
+  it('stays on HTTPS when direct ICE fails and the TURN link opens but never pongs', async () => {
+    const a = machine()
+    const run = await knockThrough(a, async (sdp) => ({ sdp: ANSWER, bind: bound(a, sdp) }), {
+      nodes: [HK],
+      paths: ['failed', { via: 'turn:hkg-1', pong: false }]
+    })
+    await vi.waitFor(
+      () =>
+        expect(run.relay.reports().flatMap((report) => report.probes ?? [])).toEqual([
+          expect.objectContaining({ outcome: 'timeout', name: expect.stringContaining('never opened') }),
+          expect.objectContaining({ outcome: 'answered', name: 'turn:hkg-1: no pong' })
+        ]),
+      { timeout: 10_000 }
+    )
+    expect(offerBodies(run)).toEqual([{ sdp: OFFER, stun: true }, { sdp: OFFER, turn: true }])
+    expect(run.plane().kind).toBe('relay')
+    expect(run.link()).toBeNull()
+    expect(await run.health()).toEqual({ ok: true })
+    // Bounded: no third knock follows the failed TURN one.
+    await settle(500)
+    expect(run.relay.offers()).toHaveLength(2)
+  }, 15_000)
+
+  it('never upgrades after a signature refusal, Hong Kong node or not', async () => {
+    const a = machine()
+    const run = await knockThrough(a, async (sdp) => ({ sdp: RELAY_ANSWER, bind: bound(a, sdp) }), {
+      cellular: true,
+      nodes: [HK],
+      paths: [{ via: 'direct:stun' }, { via: 'turn:hkg-1' }]
+    })
+    await vi.waitFor(() => expect(run.held()).toBe('unproved'))
+    await settle(500)
+    expect(offerBodies(run)).toEqual([{ sdp: OFFER, stun: true }])
+    expect(run.peer.remote()).toEqual([])
+    expect(run.plane().kind).toBe('relay')
+  })
+
+  it.each([
+    ['an explicit opt-out', { nodes: [HK], optOut: true }],
+    ['hkg-1 advertised at another origin', { nodes: [{ ...HK, origin: OREGON.origin }, { ...OREGON, origin: HK.origin }] }],
+    ['no node advertised', {}]
+  ])('%s: a plain LAN knock, no STUN server, no TURN retry', async (_, options) => {
+    const a = machine()
+    const run = await knockThrough(a, async (sdp) => ({ sdp: ANSWER, bind: bound(a, sdp) }), { ...options, paths: ['failed'] })
+    await vi.waitFor(() => expect(run.relay.reports().length).toBeGreaterThan(0))
+    await settle(500)
+    expect(offerBodies(run)).toEqual([{ sdp: OFFER }])
+    expect(run.peer.ice()).toEqual([{ iceServers: [] }])
+    expect(run.plane().kind).toBe('relay')
+  })
+
+  it('on cellular with the opt-out, sends no offer at all (no LAN to knock on)', async () => {
+    const a = machine()
+    const run = await knockThrough(a, async (sdp) => ({ sdp: ANSWER, bind: bound(a, sdp) }), { cellular: true, nodes: [HK], optOut: true })
+    await settle(300)
+    expect(run.relay.offers()).toEqual([])
+    expect(run.plane().kind).toBe('relay')
+  })
+
+  it('posts nothing when another machine is entered while the offer is gathered', async () => {
+    const a = machine()
+    const b = machine()
+    let enterB = (): void => undefined
+    const run = await knockThrough(a, async (sdp) => ({ sdp: ANSWER, bind: bound(a, sdp) }), {
+      nodes: [HK],
+      beforeOffer: async () => {
+        await settle(20)
+        enterB()
+      }
+    })
+    enterB = () => run.scope.enterMachine(b.deviceId)
+    await vi.waitFor(() => expect(run.peer.closed).toHaveBeenCalled())
+    await settle(300)
+    expect(run.relay.offers()).toEqual([])
+    expect(run.plane().kind).toBe('relay')
+  })
+})
 
 const codeMac = (code: Uint8Array, message: string): string => {
   const key = hkdfSync('sha256', code, Buffer.alloc(0), Buffer.from(`${RTC_BIND_LABEL} key`), 32)
@@ -285,7 +471,7 @@ describe('a whole knock, over the real connectRtcLink', () => {
 
   it('a verified answer whose link never opens puts down an earlier reason: the Mac has proved itself', async () => {
     const a = machine()
-    const run = await knockThrough(a, async (offerSdp) => ({ sdp: ANSWER, bind: bound(a, offerSdp) }), { opens: false, heldBefore: 'old-mac' })
+    const run = await knockThrough(a, async (offerSdp) => ({ sdp: ANSWER, bind: bound(a, offerSdp) }), { paths: [null], heldBefore: 'old-mac' })
     expect(run.held()).toBe('old-mac')
     await vi.waitFor(() => expect(run.relay.reports().length).toBeGreaterThan(0), { timeout: 12_000 })
     expect(run.peer.remote()).toEqual([ANSWER])

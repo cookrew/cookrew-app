@@ -15,7 +15,7 @@ describe('POST /api/rtc/offer', () => {
   const cleanup: Array<() => void> = []
   afterEach(() => cleanup.splice(0).forEach((run) => run()))
 
-  const start = async (answer: (sdp: string) => Promise<string | null>, bind?: (offerSdp: string, answerSdp: string) => unknown) => {
+  const start = async (answer: (sdp: string, options?: unknown) => Promise<string | null>, bind?: (offerSdp: string, answerSdp: string) => unknown) => {
     const deps = { pairingToken: TOKEN, turns: { list: () => [] }, rtc: bind ? { answer, bind } : { answer } } as unknown as MobileApiDeps
     const server = http.createServer((req, res) => {
       const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
@@ -61,6 +61,34 @@ describe('POST /api/rtc/offer', () => {
     })
     expect(response.status).toBe(403)
     expect(await response.text()).not.toContain('private candidate')
+    expect(generated).toBe(0)
+  })
+
+  it('passes the stage on: stun only when asked and turn not, turn first, junk neither', async () => {
+    const seen: unknown[] = []
+    const post = await start(async (_sdp, options) => {
+      seen.push(options)
+      return 'answer'
+    })
+    for (const body of [{ sdp: 'v=0' }, { sdp: 'v=0', stun: true }, { sdp: 'v=0', stun: true, turn: true }, { sdp: 'v=0', stun: 'yes', turn: 1 }]) {
+      expect((await post(body)).status).toBe(200)
+    }
+    expect(seen).toEqual([
+      { turn: false, stun: false },
+      { turn: false, stun: true },
+      { turn: true, stun: false },
+      { turn: false, stun: false }
+    ])
+  })
+
+  it('keeps the sealed owner gate for a STUN knock', async () => {
+    let generated = 0
+    const post = await start(async () => {
+      generated += 1
+      return 'private candidate'
+    })
+    expect((await post({ sdp: 'v=0', stun: true }, TOKEN, sealProofHeaders())).status).toBe(403)
+    expect((await post({ sdp: 'v=0', stun: true }, null)).status).toBe(401)
     expect(generated).toBe(0)
   })
 
@@ -131,13 +159,14 @@ describe('the rtc row in a path report', () => {
     // The gap between knocks is path/rtc-trust.ts's (2 minutes, longer after a refused answer).
     expect(src).toContain('if (at - lastRtcAt < rtcGapMs) return []')
     // First in each race, unless the plane just failed or the phone is on a radio (no LAN in reach)
-    // and the machine has no relay node whose TURN server the phone could reach it at (path/rtc-turn.ts).
-    expect(src).toContain('const radioOnly = onCellular() && !turnUsable(machineScope().machineId)')
+    // and the machine is not at the Hong Kong node whose public STUN it could use (path/rtc-stun.ts).
+    expect(src).toContain('const radioOnly = onCellular() && publicStunFor(machineScope().machineId) === null')
     expect(src).toContain('const knocked = health.held() || radioOnly ? [] : await rtcKnock(raceSoon, live, retry)')
     expect(src).toContain('reportLinkRows(knocked)')
-    // The offer goes out one way only: path/rtc-offer.ts, sealed whenever the page has a session (step 2).
-    // ...and says it is off the LAN only when it is (shared/rtc-offer-body.ts).
-    expect(src).toContain('post: (sdp) => postRtcOffer(sdp, { turn: offLan })')
+    // The offer goes out one way only: path/rtc-offer.ts, sealed whenever the page has a session (step 2),
+    // and only while the knock's machine, network and relay plane are still current after gathering.
+    // TURN only on the owed second knock, STUN otherwise when it applies (shared/rtc-offer-body.ts).
+    expect(src).toContain('post: (sdp) => (current() ? postRtcOffer(sdp, turn ? { turn: true } : { stun: stun !== null }) : Promise.resolve(null))')
     expect(src).not.toContain("'/api/rtc/offer'")
     // A knock skipped while the seal was undecided is owed when the pin lands, for the machine in scope.
     expect(src).toMatch(/onSealPinned\(\(base\) => \{\s*if \(!live\(\) \|\| base !== scopeBase\(\)\) return\s*owedAKnock\(\)\s*raceNow\(\)/)

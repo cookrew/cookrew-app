@@ -94,13 +94,14 @@ export function viewportAsk(
 
 /**
  * Which line a socket is, for the stats: the relay's bridge, a real WebSocket,
- * or the direct data channel — `turn` when that channel rides the Mac's relay
- * node (data-plane.ts), so the numbers say which path they were taken on.
+ * or the direct data channel — `stun` when it runs between public addresses,
+ * `turn` when it rides the Mac's relay node (data-plane.ts), so the numbers
+ * say which path they were taken on.
  */
 export function socketKind(socket: object, plane: DataPlaneKind = dataPlane().kind): CastLine {
   if (socket instanceof BridgeWebSocket) return 'relay'
   if (typeof WebSocket !== 'undefined' && socket instanceof WebSocket) return 'ws'
-  return plane === 'turn' ? 'turn' : 'link'
+  return plane === 'turn' || plane === 'stun' ? plane : 'link'
 }
 
 /** One received frame, ready to paint (frame-painter.ts). */

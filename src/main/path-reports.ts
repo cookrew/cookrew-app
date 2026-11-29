@@ -58,7 +58,7 @@ export interface PathReportStore {
   readonly reset: () => void
 }
 
-const PLANES: ReadonlySet<string> = new Set(['LAN', 'TAILNET', 'TURN', 'RELAY'])
+const PLANES: ReadonlySet<string> = new Set(['LAN', 'TAILNET', 'STUN', 'TURN', 'RELAY'])
 const PERMISSIONS: ReadonlySet<string> = new Set(['granted', 'denied', 'prompt', 'unsupported'])
 
 /**

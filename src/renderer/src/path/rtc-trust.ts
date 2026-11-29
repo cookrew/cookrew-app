@@ -75,7 +75,7 @@ export interface BoundKnockDeps extends RtcTrustInput {
   /** POST the offer over the current plane: the answer read off the body, or null. */
   readonly post: (offerSdp: string) => Promise<RtcAnswer | null>
   /**
-   * ICE servers for this knock (path/rtc-turn.ts): the node's STUN when the
+   * ICE servers for this knock (path/rtc-stun.ts): the public STUN when the
    * machine's node is known, else null. Absent, null or failing: none, as before.
    */
   readonly ice?: () => Promise<readonly RTCIceServer[] | null>

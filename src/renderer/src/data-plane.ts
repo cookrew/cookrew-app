@@ -34,10 +34,12 @@ import { registerScopeState } from './machine-scope'
 
 /**
  * relay = same origin under the page's base; lan and tailnet were absolute
- * origins once and are the direct link's networks now; turn is the direct
- * link through the Mac's relay node's TURN server (always `transport: 'rtc'`).
+ * origins once and are the direct link's networks now; stun is the direct
+ * link between public addresses learned from the Hong Kong node's STUN
+ * server; turn is the direct link through the Mac's relay node's TURN server
+ * (stun and turn are always `transport: 'rtc'`).
  */
-export type DataPlaneKind = 'relay' | 'lan' | 'tailnet' | 'turn'
+export type DataPlaneKind = 'relay' | 'lan' | 'tailnet' | 'stun' | 'turn'
 
 export interface DataPlane {
   /** '' for the relay — same origin, under the base. Otherwise `https://host:port`. */

@@ -91,7 +91,7 @@ export interface RtcLinkDeps {
   readonly peer?: (config: RTCConfiguration) => RTCPeerConnection
   /**
    * ICE servers for this link: the Mac's relay node's STUN server when the
-   * console knows the node (path/rtc-turn.ts), so this phone offers its public
+   * console knows the node (path/rtc-stun.ts), so this phone offers its public
    * address and reaches the Mac's TURN relay candidate. None by default.
    */
   readonly iceServers?: readonly RTCIceServer[]
@@ -148,7 +148,7 @@ export interface RtcLink {
   /**
    * This link's own round trip: `count` pings `gapMs` apart, each waited for
    * up to RTC_CHECK_MS, and the median of the pongs that came (null for
-   * none). Measures; never closes the link (path/turn-gate.ts).
+   * none). Measures; never closes the link (path/link-health.ts).
    */
   readonly sampleRtt: (count: number, gapMs: number) => Promise<number | null>
 }

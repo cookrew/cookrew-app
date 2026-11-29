@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readRtcTurnSetting } from '../src/main/rtc-turn-setting'
 import { RTC_TURN_FLAG, applyRtcTurnParam, rtcTurnEnabled } from '../src/renderer/src/path/rtc-turn-flag'
 import { readRtcOfferBody, rtcOfferBody } from '../src/shared/rtc-offer-body'
-import { createConsoleTurn } from '../src/renderer/src/path/rtc-turn'
 
 const dirs: string[] = []
 const fileWith = (text: string | null): string => {
@@ -24,8 +23,8 @@ afterEach(() => {
 })
 
 describe('the Mac setting (~/.cookrew/rtc-turn.json)', () => {
-  it('is off with no file, and on only for {"enabled": true}', () => {
-    expect(readRtcTurnSetting(fileWith(null))).toBe(false)
+  it('is on with no file or {"enabled": true}', () => {
+    expect(readRtcTurnSetting(fileWith(null))).toBe(true)
     expect(readRtcTurnSetting(fileWith('{"enabled": true}'))).toBe(true)
   })
 
@@ -36,31 +35,20 @@ describe('the Mac setting (~/.cookrew/rtc-turn.json)', () => {
   })
 })
 
+// The console's side has been ON by default since 2026-11-29, off only for an
+// explicit opt-out (tests/rtc-browser-priority.test.ts has the whole of it).
 describe('the console flag (localStorage cookrew.rtcTurn)', () => {
   const storage = (value: string | null): Pick<Storage, 'getItem'> => ({ getItem: (key) => (key === RTC_TURN_FLAG ? value : null) })
 
-  it('is off unless set to "1"', () => {
-    expect(rtcTurnEnabled(null)).toBe(false)
-    expect(rtcTurnEnabled(storage(null))).toBe(false)
-    expect(rtcTurnEnabled(storage('0'))).toBe(false)
+  it('is on unless set to "0"', () => {
+    expect(rtcTurnEnabled(storage(null))).toBe(true)
     expect(rtcTurnEnabled(storage('1'))).toBe(true)
+    expect(rtcTurnEnabled(storage('0'))).toBe(false)
   })
 
-  it('is off when storage throws (a private window)', () => {
+  it('is off when storage is absent or throws (a private window): an opt-out it cannot read stands', () => {
+    expect(rtcTurnEnabled(null)).toBe(false)
     expect(rtcTurnEnabled({ getItem: () => { throw new Error('denied') } })).toBe(false)
-  })
-
-  it('off by default: a console with a node for the machine asks nothing of it', async () => {
-    const http = vi.fn()
-    const get = vi.fn(async () => 'claims.sig')
-    const turn = createConsoleTurn({
-      nodeFor: () => ({ node: { id: 'hkg-1', origin: 'https://relay-hkg.cookrew.dev' }, passes: { get, drop: () => undefined, clear: () => undefined } }),
-      http
-    })
-    expect(turn.known('a'.repeat(64))).toBe(false)
-    expect(await turn.iceServers('a'.repeat(64))).toBeNull()
-    expect(get).not.toHaveBeenCalled()
-    expect(http).not.toHaveBeenCalled()
   })
 })
 
@@ -100,10 +88,11 @@ describe('the console flag from the address (?rtc-turn=1 / =0)', () => {
     expect(rtcTurnEnabled(store)).toBe(true)
   })
 
-  it('turns it off', () => {
+  it('turns it off, and keeps the opt-out written', () => {
     const store = memory()
     store.setItem(RTC_TURN_FLAG, '1')
     expect(applyRtcTurnParam('?rtc-turn=0', store)).toBe('')
+    expect(store.held.get(RTC_TURN_FLAG)).toBe('0')
     expect(rtcTurnEnabled(store)).toBe(false)
   })
 
