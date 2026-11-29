@@ -360,3 +360,25 @@ export function createConsolePush(deps: PushDeps): ConsolePush {
     remove
   }
 }
+
+/**
+ * A NOTIFICATION PRESSED WITH THE CONSOLE ALREADY OPEN (owner, 2026-11-29: a
+ * press must land on the agent's or the artifact's full view). The address
+ * alone does not move a machine's view once it is drawn: the zoom follows the
+ * address only on the way in (zoom-sync.ts). So the press is said here too,
+ * and the machine view it names takes its workspace and its full view
+ * (ConsoleMachine.tsx). A machine not yet drawn reads the address on its way in.
+ */
+type Listener = (route: ConsoleRoute) => void
+
+const listeners = new Set<Listener>()
+
+export const consoleLanding = {
+  say(route: ConsoleRoute): void {
+    for (const listener of listeners) listener(route)
+  },
+  listen(listener: Listener): () => void {
+    listeners.add(listener)
+    return () => void listeners.delete(listener)
+  }
+}
