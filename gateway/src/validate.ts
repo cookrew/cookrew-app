@@ -3,7 +3,9 @@ import { MAX_OUTPUT_FIELDS, type ModelRoute } from './estimate'
 
 /**
  * WHAT A MODEL CALL MAY SAY, per route. JSON only. Only the top-level fields
- * a route knows; any other is refused with its name. No state the upstream
+ * a route knows go upstream; any other is DROPPED, never forwarded (clients
+ * add fields over time: Claude Code's output_config failed every turn while
+ * an unknown field was a refusal, found end to end 2026-11-29). No state the upstream
  * keeps between calls (Responses' previous_response_id, conversation, stored
  * prompts, background runs, storing at all; Anthropic's containers and MCP
  * servers): one user's sub-key could otherwise reach state another made,
@@ -48,7 +50,8 @@ const FIELDS: Readonly<Record<ModelRoute, ReadonlySet<string>>> = {
     'thinking',
     'service_tier',
     'context_management',
-    'output_format'
+    'output_format',
+    'output_config'
   ])
 }
 
@@ -70,15 +73,15 @@ export const isJson = (headers: IncomingHttpHeaders): boolean => /^application\/
 export function validateBody(route: ModelRoute, body: Readonly<Record<string, unknown>>): Validated {
   const stateful = Object.keys(body).find((field) => STATEFUL[field] !== undefined)
   if (stateful !== undefined) return { ok: false, message: STATEFUL[stateful] }
-  const unknown = Object.keys(body).filter((field) => !FIELDS[route].has(field))
-  if (unknown.length > 0) return { ok: false, message: `Cookrew Cloud does not take ${unknown.slice(0, 5).join(', ')} here.` }
+  // Only what the route knows is kept: an unknown field is dropped, never forwarded.
+  const known = Object.fromEntries(Object.entries(body).filter(([field]) => FIELDS[route].has(field)))
   const badMax = MAX_OUTPUT_FIELDS[route].find((field) => body[field] !== undefined && !isTokens(body[field]))
   if (badMax !== undefined) return { ok: false, message: `${badMax} must be a positive whole number.` }
   if (body.stream !== undefined && typeof body.stream !== 'boolean') return { ok: false, message: 'stream must be true or false.' }
   if (body.n !== undefined && body.n !== 1) return { ok: false, message: 'Cookrew Cloud answers one choice per call (n: 1).' }
   if (body.store !== undefined && body.store !== false) return { ok: false, message: 'Cookrew Cloud does not store responses upstream (store must be false).' }
   if (body.background !== undefined && body.background !== false) return { ok: false, message: 'Cookrew Cloud does not run responses in the background.' }
-  return { ok: true, body: route === 'responses' ? { ...body, store: false } : body }
+  return { ok: true, body: route === 'responses' ? { ...known, store: false } : known }
 }
 
 /** Claude Code's `?beta=true` on messages, and nothing else of the client's query. */

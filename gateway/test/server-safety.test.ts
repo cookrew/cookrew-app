@@ -71,10 +71,9 @@ describe('requests are validated per route', () => {
     expect(w.seen()).toHaveLength(0)
   })
 
-  it('refuses a top-level field the route does not know, naming it', async () => {
+  it('refuses upstream state and bad values, naming them', async () => {
     const w = await open()
     for (const [route, body] of [
-      ['/v1/chat/completions', chat(undefined, { web_search_options: {} })],
       ['/anthropic/v1/messages', chat(undefined, { mcp_servers: [] })],
       ['/anthropic/v1/messages', chat(undefined, { container: 'c1' })],
       ['/v1/chat/completions', chat(undefined, { n: 3 })],
@@ -83,9 +82,26 @@ describe('requests are validated per route', () => {
       const answer = await ask(w.origin, route, { headers: bearer(w.signer.mint()), body })
       expect(answer.status).toBe(400)
     }
-    const named = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat(undefined, { web_search_options: {} }) })
-    expect(JSON.stringify(named.json())).toContain('web_search_options')
     expect(w.seen()).toHaveLength(0)
+  })
+
+  // Found end to end 2026-11-29: Claude Code sends output_config, and a refused unknown field failed its every turn.
+  // An unknown top-level field is DROPPED, never forwarded: the upstream sees only fields the route knows.
+  it('drops a top-level field the route does not know, and the call still goes through', async () => {
+    const w = await open()
+    const answer = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat(undefined, { web_search_options: {}, some_new_field: 1 }) })
+    expect(answer.status).toBe(200)
+    const sent = JSON.parse(w.seen()[0].body)
+    expect(sent).not.toHaveProperty('web_search_options')
+    expect(sent).not.toHaveProperty('some_new_field')
+    expect(sent).toHaveProperty('messages')
+  })
+
+  it('passes Claude Code’s output_config on to the messages upstream', async () => {
+    const w = await open()
+    const answer = await ask(w.origin, '/anthropic/v1/messages', { headers: bearer(w.signer.mint()), body: chat(undefined, { output_config: { effort: 'medium' } }) })
+    expect(answer.status).toBe(200)
+    expect(JSON.parse(w.seen()[0].body)).toMatchObject({ output_config: { effort: 'medium' } })
   })
 
   it('refuses Responses state references, and forwards store: false', async () => {
