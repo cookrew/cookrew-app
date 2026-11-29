@@ -1,6 +1,6 @@
 import type { AgentRow } from '../agent-rows'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
-import { inkStatusOfRow, statusWord, type InkStatus } from '../zoom/ink-status'
+import { inkStatusOfRow, statusWord, type Tone } from '../zoom/ink-status'
 import { pagerEdge, pagerWindow, type DeckCard } from './deck'
 import { SubagentHead } from './SubagentSheet'
 
@@ -70,7 +70,7 @@ export function DeckPager({
   deck: readonly DeckCard[]
   at: number
   names: ReadonlyMap<string, string>
-  statusOf: (id: string) => InkStatus
+  statusOf: (id: string) => Tone
   onGo: (i: number) => void
   onStep: (by: -1 | 1) => void
 }): React.JSX.Element {

@@ -1,7 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AgentFace } from './AgentFace'
 import { GroupFace, GroupSeal, GROUP_STEP, groupFade } from './agents-group'
-import { Counts } from './page-parts'
 import { byStatus } from './ink-status'
 import type { AgentView, ItemView, MarkView } from './zoom-model'
 import { sameProps } from './same-props'
@@ -255,7 +254,7 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
         <header onClick={() => onOpen(mode === 'agent' ? selected?.id : undefined)}><h3>{mark.name}</h3>{mark.waitingCount > 0 && <i className="dm-wait">{mark.waitingCount}</i>}</header>
         <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={() => setMode('agent')}>
           <div className="dm-crew">
-            {selected && <div className="dm-card-head"><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span><span className="zv-cnt"><Counts browsers={selected.browsers} notes={selected.notes} /></span></div></div>}
+            {selected && <div className="dm-card-head"><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span></div></div>}
             {mark.presets.map((preset, index) => {
               const distance = index - row.pos
               if (distance < -1.5 || distance > 14) return null

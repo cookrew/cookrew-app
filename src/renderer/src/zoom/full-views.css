@@ -87,6 +87,10 @@
 .zv-fv-state.waiting { color: var(--fv-wait); }
 /* Parked on its subagents (ink-status.ts · isDelegating): in ink, not red; red is for a person. */
 .zv-fv-state.delegating { color: var(--fv-ink); }
+/* Watching through a monitor (ink-status.ts · isMonitoring): teal, its own colour. */
+.zv-fv-state.monitoring {
+  color: var(--sumi-watch, #2f6b6f);
+}
 .zv-fv-state.failed { color: #b3392f; }
 .zv-fv-used { margin-left: auto; display: flex; align-items: center; gap: 10px; font: 11px/1 var(--fv-mono); color: var(--fv-muted); }
 .zv-fv-used em { font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; }

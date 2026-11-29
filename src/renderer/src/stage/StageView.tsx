@@ -26,6 +26,8 @@ import { AgentAvatar } from '../nodes/AgentAvatar'
 import { inkStatusOfRow, statusWord } from '../zoom/ink-status'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
 import { useSubagentsOf } from '../subagent-store'
+import { monitorStore, useMonitors } from '../monitor-store'
+import { MonitorsPanel } from './MonitorsPanel'
 import type { SubagentInfo } from '../../../shared/subagents'
 import { deckIndexOf, deckOf, neighbourAfterRemoval, sheetPose } from './deck'
 import { useDeckSwipe } from './use-deck-swipe'
@@ -152,6 +154,11 @@ export function StageView({
   // "waiting for N subagents" while it is parked on them (AgentFace.tsx).
   const shownStatus = shown ? inkStatusOfRow(shown.phase, shown.unread) : 'idle'
   const shownWord = useAgentWord(shown?.id ?? '', shownStatus, statusWord(shownStatus))
+  const watching = useMonitors(shown?.id ?? null)
+  const [watchOpen, setWatchOpen] = useState(false)
+  useEffect(() => {
+    if (watching.length === 0) setWatchOpen(false)
+  }, [watching.length])
 
   // THE DECK (deck.ts · owner, 2026-11-29): every agent in the crew's own
   // order, each one's subagents this turn dealt after it, paged sideways. The
@@ -193,9 +200,12 @@ export function StageView({
     [goCard]
   )
   const swipe = useDeckSwipe(deck[at]?.key ?? '', at, paged ? deck.length : 1, onSettle)
+  // A pager dot wears the agent's own state, monitors included (a teal ring while it watches).
   const statusOf = useCallback((id: string) => {
     const row = rowOf.get(id)
-    return row ? inkStatusOfRow(row.phase, row.unread) : 'idle'
+    if (!row) return 'idle'
+    const status = inkStatusOfRow(row.phase, row.unread)
+    return monitorStore.get(id)?.length ? (status === 'idle' || status === 'done' ? 'monitoring' : status) : status
   }, [rowOf])
   // THE ONE IN FRONT WAS DELETED (its card's ×, owner 2026-11-29): the next
   // agent in the crew comes forward, as a page turn would, rather than the
@@ -323,8 +333,15 @@ export function StageView({
                     {/* A double-click on the name renames it in place; ⋯ → Rename opens the same field. */}
                     <NameHost key={shown.id} id={shown.id} name={shown.name} tap={TOUCH} menu />
                     <small>
-                      {/* Its state only (owner, 2026-11-29): how many browsers and notes it has is the artifacts row's count, below. */}
-                      <span className={`zv-fv-state ${shownWord.tone}`}>{shownWord.word}</span>
+                      {/* Its state only (owner, 2026-11-29): how many browsers and notes it has is the artifacts row's count, below.
+                          While it watches, the state opens what it is watching (MonitorsPanel.tsx). */}
+                      {watching.length > 0 ? (
+                        <button type="button" className={`zv-fv-state ${shownWord.tone} cr-fv-watch`} onClick={() => setWatchOpen((open) => !open)} aria-expanded={watchOpen} title="What is it watching?">
+                          {shownWord.word}
+                        </button>
+                      ) : (
+                        <span className={`zv-fv-state ${shownWord.tone}`}>{shownWord.word}</span>
+                      )}
                     </small>
                   </span>
                 </>
@@ -344,6 +361,14 @@ export function StageView({
                 </button>
               )}
             </header>
+            {watchOpen && watching.length > 0 && (
+              <MonitorsPanel
+                monitors={watching}
+                subagents={(shown ? crewSubs[shown.id] ?? NO_SUBS : NO_SUBS).filter((s) => s.state === 'running')}
+                now={now}
+                onClose={() => setWatchOpen(false)}
+              />
+            )}
             {/* The terminal, and beside it on the same paper the agent's browsers
                 and notes (AgentArtifacts.tsx): its own side tabs stay off. */}
             <div className="zv-fv-body">

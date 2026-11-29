@@ -41,6 +41,7 @@ import { BoardSearch } from './BoardSearch'
 import { Dock } from './Dock'
 import { tuningStore } from './tuning-store'
 import { replaceSubagents, setSubagents, subagentStore } from './subagent-store'
+import { monitorStore, replaceMonitors, setMonitors } from './monitor-store'
 import { CardMenu, type CardMenuAnchor } from './CardMenu'
 import { onCardMenuRequest } from './card-menu-request'
 import { LodOverlays } from './LodOverlays'
@@ -655,6 +656,23 @@ function Canvas(): React.JSX.Element {
     }
     const offRows = cookrew().onTerminalSubagents?.((row) => setSubagents(row.terminalId, row.subagents))
     const offAll = cookrew().onSubagentsSnapshot?.((lists) => replaceSubagents(lists))
+    return () => {
+      offRows?.()
+      offAll?.()
+    }
+  }, [])
+
+  // Each card's live monitors (monitor-store.ts): the snapshot, then the sweep's
+  // change-gated rows. A card with one says `monitoring · N`, not resting.
+  useEffect(() => {
+    const snapshot = cookrew().listMonitors
+    if (snapshot) {
+      void snapshot()
+        .then((rows) => monitorStore.seed(Object.entries(rows).filter(([, live]) => live.length > 0), true))
+        .catch(() => undefined)
+    }
+    const offRows = cookrew().onTerminalMonitors?.((row) => setMonitors(row.terminalId, row.monitors))
+    const offAll = cookrew().onMonitorsSnapshot?.((lists) => replaceMonitors(lists))
     return () => {
       offRows?.()
       offAll?.()
