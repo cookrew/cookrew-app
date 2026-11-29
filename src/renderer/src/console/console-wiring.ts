@@ -28,7 +28,7 @@ import { browserHistoryPort, createConsoleRouter, type ConsoleRouter } from './c
 import { createConsoleRuntime, type ConsoleRuntime, type DoorAnswer } from './console-runtime'
 import { createMachinePaths, type MachinePaths } from './machine-paths'
 import { forgetHandedCode, landHandedCode, takeHandedCode } from './handed-code'
-import { createConsolePush, isIos, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
+import { consoleLanding, createConsolePush, isIos, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -369,7 +369,9 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
   // A press on a notification while this page is open: the worker brings it forward and says where to go.
   win.navigator.serviceWorker?.addEventListener('message', (event: MessageEvent) => {
     const route = routeOfOpenMessage(event.data)
-    if (route !== null) router.go(route)
+    if (route === null) return
+    router.go(route)
+    consoleLanding.say(route)
   })
 
   // A page that slept past its token's end renews on the way back, before anything asks with the dead one.

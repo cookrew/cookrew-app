@@ -29,7 +29,7 @@
  * one a browser (iOS above all) punishes by taking push away. A press on it
  * brings an open console forward and tells the page where to go
  * (`CONSOLE_OPEN_MESSAGE`), or opens the console at that address: the agent's
- * card, its workspace (its artifacts, for an artifact's), or its machine
+ * full view, the artifact's full view, its workspace, or its machine
  * (console/console-route.ts). Only ids of
  * the shapes the console's own addresses take are put in a path, so a message
  * can never name an address off this origin.
@@ -141,8 +141,8 @@ function pathOf(data) {
   if (data.workspaceId === null || data.workspaceId === undefined) return machine
   if (!isId(data.workspaceId, PLAIN_ID)) return '/'
   const workspace = machine + '/w/' + data.workspaceId
-  if (isId(data.agentId, PLAIN_ID)) return workspace + '/a/' + data.agentId
-  return isId(data.itemId, PLAIN_ID) ? workspace + '?side=items' : workspace
+  if (isId(data.agentId, PLAIN_ID)) return workspace + '/a/' + data.agentId + '?full=1'
+  return isId(data.itemId, PLAIN_ID) ? workspace + '?side=items&item=' + data.itemId : workspace
 }
 
 const ours = (client) => {
