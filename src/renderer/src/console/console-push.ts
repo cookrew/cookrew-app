@@ -27,6 +27,11 @@ import { parseConsoleRoute, type ConsoleRoute } from './console-route'
 
 /** What the worker posts an open console when its notification is pressed (scripts/console-sw.mjs). */
 export const CONSOLE_OPEN_MESSAGE = 'cookrew-open'
+/** The worker's note of a pressed notification (scripts/console-sw.mjs keeps the same two names). */
+export const CONSOLE_PENDING_CACHE = 'cookrew-pending-open'
+export const CONSOLE_PENDING_KEY = '/__cookrew-pending-open'
+/** A press older than this is no longer the person's ask. */
+export const PENDING_FRESH_MS = 2 * 60_000
 /** Kept beside the session: `{id, endpoint}` of the subscription this page filed. */
 export const PUSH_KEPT_KEY = 'cr_push_subscription'
 
@@ -380,5 +385,31 @@ export const consoleLanding = {
   listen(listener: Listener): () => void {
     listeners.add(listener)
     return () => void listeners.delete(listener)
+  }
+}
+
+/** What the page reads the worker's note through: the window's CacheStorage. */
+export interface PendingStore {
+  open: (name: string) => Promise<{ match: (key: string) => Promise<{ json: () => Promise<unknown> } | undefined>; delete: (key: string) => Promise<boolean> }>
+}
+
+/**
+ * A NOTIFICATION PRESSED WHILE THE CONSOLE WAS NOT RUNNING (owner 2026-11-29:
+ * "the phone only switches when it is already in the app"). The worker left
+ * where the press goes; the page takes it once, as it starts or comes back
+ * into view, and goes there. Read once: taken, the note is gone.
+ */
+export async function takePendingOpen(store: PendingStore | undefined, now = Date.now()): Promise<ConsoleRoute | null> {
+  if (!store) return null
+  try {
+    const cache = await store.open(CONSOLE_PENDING_CACHE)
+    const hit = await cache.match(CONSOLE_PENDING_KEY)
+    if (!hit) return null
+    const note = (await hit.json()) as { path?: unknown; at?: unknown }
+    await cache.delete(CONSOLE_PENDING_KEY)
+    if (typeof note.at !== 'number' || now - note.at > PENDING_FRESH_MS) return null
+    return routeOfOpenMessage({ type: CONSOLE_OPEN_MESSAGE, path: note.path })
+  } catch {
+    return null
   }
 }

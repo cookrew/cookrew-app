@@ -235,9 +235,11 @@ import { EventLog } from './event-log'
 import { installProcessGuards } from './process-guards'
 import { createSessionDrain, SESSION_DRAIN_TICK_MS } from './session-drain'
 import { createWaitingLatch } from './waiting-latch'
+import { isGuidePane } from './settings-guide'
+import { createSettingsGuide } from './settings-guide-window'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
 import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
-import { readNotifyPref, writeNotifyPref } from './notify-pref'
+import { readNotifyGuided, readNotifyPref, writeNotifyGuided, writeNotifyPref } from './notify-pref'
 import { createPhonePush, type PushSubscriptionKeys } from './phone-push'
 import { LazyTerminalAttachments } from './lazy-terminal'
 import { planWorkspaceSwitch } from './workspace-switch'
@@ -3494,12 +3496,37 @@ function openFromNote(note: ShownNote): void {
   if (target) mainWindow.webContents.send('hitl:open', target)
   notifier.clear()
 }
+/**
+ * THE SYSTEM SETTINGS GUIDE (settings-guide.ts): the page, and Cookrew beside
+ * it to drag in, for every switch macOS keeps from the app.
+ */
+const settingsGuide = createSettingsGuide({
+  preload: path.join(dirname, '../preload/settings-guide.cjs'),
+  iconPath: app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(dirname, '../../resources/icon.png'),
+  granted: (pane) =>
+    pane === 'screen'
+      ? systemPreferences.getMediaAccessStatus('screen') === 'granted'
+      : pane === 'accessibility'
+        ? systemPreferences.isTrustedAccessibilityClient(false)
+        : null,
+  test: () => new Notification({ title: 'Cookrew can reach you', body: 'This is how an agent that needs you will say so.' }).show()
+})
+/** macOS turned a notification away (switched off, or never allowed): the page to allow it, once a launch. */
+let notifyGuided = false
+function guideNotifications(): void {
+  if (notifyGuided || process.platform !== 'darwin') return
+  notifyGuided = true
+  void settingsGuide.open('notifications')
+}
 const notifier = createNotifier({
   show: (note) => {
     const shown = new Notification({ title: note.title, body: note.body, silent: true })
     shown.on('click', () => openFromNote(note))
-    // Electron 42 speaks to macOS through UNNotification: an unsigned build, or one the owner denied, says so here.
-    shown.on('failed', (_e, why) => console.error('A notification was refused:', why))
+    // Electron 42 speaks to macOS through UNNotification: refused, the owner is shown where to allow it.
+    shown.on('failed', (_e, why) => {
+      console.error('A notification was refused:', why)
+      guideNotifications()
+    })
     shown.show()
     return shown
   },
@@ -3568,6 +3595,8 @@ const phoneLine = (burstTag: string): ReturnType<typeof createNotifier> =>
   })
 const phoneNotifier = phoneLine('burst')
 const phoneArtifacts = phoneLine('burst-items')
+/** A first launch settles before the notifications page is put in front of it. */
+const NOTIFY_GUIDE_DELAY_MS = 4000
 /** How long after the window takes focus its notifications stand, so the click that brought it is heard. */
 const NOTE_CLICK_GRACE_MS = 1000
 /** A phone's burst ends after this long with nothing to say. */
@@ -8000,7 +8029,8 @@ const useInstances = createUseInstances({
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('use:rested', card)
   },
   onRebound: (card) => remoteDesk.endControl(card, MAC_VIEWER),
-  windowsFile: USE_WINDOWS_FILE
+  windowsFile: USE_WINDOWS_FILE,
+  settingsGuide: (pane) => settingsGuide.open(pane)
 })
 /**
  * A card showing this machine's own screen. Its picture is shown to a viewer
@@ -8254,6 +8284,15 @@ function createWindow(): void {
   // Focus is presence, for the same reason a keystroke is. Without it, coming
   // back to a window left open for twenty minutes locks a second later.
   mainWindow.on('focus', () => ownerLock.focus())
+  // Once per desktop, with notifications on: where macOS allows them (it never says whether it does).
+  mainWindow.webContents.once('did-finish-load', () => {
+    const dir = app.getPath('userData')
+    if (process.platform !== 'darwin' || !notifyEnabled() || readNotifyGuided(dir)) return
+    setTimeout(() => {
+      writeNotifyGuided(dir)
+      guideNotifications()
+    }, NOTIFY_GUIDE_DELAY_MS).unref()
+  })
   // In front, the bar holds what the notifications said. A click on one brings the window to the front
   // too, and its click is heard after the focus: taken down at once, the notification would hear none.
   mainWindow.on('focus', () => {
@@ -10450,7 +10489,14 @@ function registerIpc(handlers: RestoreHandlers): void {
     writeNotifyPref(app.getPath('userData'), on)
     notifyOn = on
     if (!on) notifier.clear()
+    // Turned on: macOS must allow it too, and only the owner can; the page, with what to switch.
+    else if (process.platform === 'darwin') void settingsGuide.open('notifications')
     return on
+  })
+  ipcMain.handle('settings-guide:open', (event, pane: unknown) => {
+    if (!ownerFrame(event) || !isGuidePane(pane)) return false
+    void settingsGuide.open(pane)
+    return true
   })
   // The account's other machines' cards, as the window's bar reads them (renderer: zoom/remote-notes.ts):
   // this desktop's notifications only, since each machine tells the phones of its own.

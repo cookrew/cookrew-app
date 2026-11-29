@@ -90,6 +90,8 @@ export interface UseInstancesOptions {
   readonly platform?: NodeJS.Platform
   /** Linux's hand (linux-input.ts), shared with the desk so both say the same thing about xdotool. */
   readonly linuxHand?: LinuxHand
+  /** A System Settings page with Cookrew beside it to drag in (settings-guide-window.ts). */
+  readonly settingsGuide?: (pane: 'screen' | 'accessibility') => Promise<void>
 }
 
 /** A capture cut off by a kill leaves a picture of the screen here, under its own name. */
@@ -195,7 +197,8 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
         screens: () => listMacScreens(),
         grab: grabSources,
         selfPid: process.pid,
-        openSettings: (pane: SettingsPane) => (pane === 'accessibility' ? openAccessibilitySettings() : openScreenRecordingSettings(screenAccess()))
+        openSettings: (pane: SettingsPane) =>
+          pane === 'accessibility' ? openAccessibilitySettings(options.settingsGuide) : openScreenRecordingSettings(screenAccess(), options.settingsGuide)
       })
     },
     refresh() {

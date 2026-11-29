@@ -24,11 +24,12 @@ import { browserDeviceStore, consoleDevice, type ConsoleDevice } from './device-
 import { SESSION_KEY, createConsoleSession, type ConsoleSession, type KeyValue, type RegistryCall } from './console-session'
 import { createConsoleGate, type ConsoleGate } from './console-gate'
 import { createConsoleDevices, type ConsoleDevices } from './console-devices'
+import type { ConsoleRoute } from './console-route'
 import { browserHistoryPort, createConsoleRouter, type ConsoleRouter } from './console-router'
 import { createConsoleRuntime, type ConsoleRuntime, type DoorAnswer } from './console-runtime'
 import { createMachinePaths, type MachinePaths } from './machine-paths'
 import { forgetHandedCode, landHandedCode, takeHandedCode } from './handed-code'
-import { consoleLanding, createConsolePush, isIos, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
+import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 
 export interface ConsoleParts {
@@ -375,6 +376,17 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (route === null) return
     router.go(route)
     consoleLanding.say(route)
+  })
+  const land = (route: ConsoleRoute | null): void => {
+    if (route === null) return
+    router.go(route)
+    consoleLanding.say(route)
+  }
+  // Pressed with the console not running (or a message an asleep page missed): the worker's note.
+  const takeNote = (): void => void takePendingOpen(win.caches as PendingStore | undefined).then(land)
+  takeNote()
+  win.document.addEventListener('visibilitychange', () => {
+    if (win.document.visibilityState === 'visible') takeNote()
   })
 
   // A page that slept past its token's end renews on the way back, before anything asks with the dead one.
