@@ -1762,9 +1762,10 @@ function Canvas(): React.JSX.Element {
         {/* The crew, and the browsers and notes, as pets over every page: hover
             for a card, click to open it (pets/). On the stage they ride at the
             full view only — the navigator draws the crew everywhere else. */}
-        {/* Not in an agent's full view: there the full view pages from agent to
-            agent itself (stage/deck.ts · owner, 2026-11-29). */}
-        {(zoomFull === 'item' || view !== 'stage') && (
+        {/* Not in a full view: an agent's pages from agent to agent itself, and a
+            browser's or note's names who uses it on its card (stage/deck.ts,
+            stage/ItemDeck.tsx · owner, 2026-11-29). */}
+        {view !== 'stage' && (
           <WithCrew>
             {(crew) => (
               <AgentPets
@@ -1779,9 +1780,10 @@ function Canvas(): React.JSX.Element {
             )}
           </WithCrew>
         )}
-        {/* Not beside an agent's full view: its browsers and notes attach to
-            its own sheet there (stage/AgentArtifacts.tsx · owner, 2026-11-01). */}
-        {(zoomFull === 'item' || view !== 'stage') && <ItemPets
+        {/* Not in a full view: an agent's browsers and notes attach to its own
+            sheet (stage/AgentArtifacts.tsx · owner, 2026-11-01), and a browser's or
+            note's full view pages through them itself (stage/ItemDeck.tsx, 2026-11-29). */}
+        {view !== 'stage' && <ItemPets
           workspace={workspace}
           attachIndex={attachIndex}
           dock={view === 'stage' && zoomFull !== null ? fullDock.items : null}

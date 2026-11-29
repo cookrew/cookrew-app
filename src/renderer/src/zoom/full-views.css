@@ -112,10 +112,10 @@
    for this agent — the dock no longer does. */
 /* Here the body IS the sheet: the ::after's fixed 78px top sat 9px below
    wherever the head really ended, and the transcript's top showed above it. */
-.zv-fullview.agent::after {
+.zv-fullview:is(.agent, .item)::after {
   content: none;
 }
-.zv-fullview.agent .zv-fv-body {
+.zv-fullview:is(.agent, .item) .zv-fv-body {
   position: relative;
   z-index: 1;
   flex: 1 1 auto;
@@ -126,7 +126,7 @@
 /* THE CARD IS THE SHEET (owner, 2026-11-29): the agent's head stands on its
    own paper with its transcript under it, so paging sideways (stage/deck.css)
    carries who it is with what it said. */
-.zv-fullview.agent .zv-fv-card {
+.zv-fullview:is(.agent, .item) .zv-fv-card {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -137,7 +137,7 @@
   background: var(--fv-card);
   box-shadow: 0 14px 40px rgba(40, 30, 15, 0.12);
 }
-.zv-fullview.agent .zv-fv-card > .zv-fv-head {
+.zv-fullview:is(.agent, .item) .zv-fv-card > .zv-fv-head {
   padding: 10px 14px 8px;
   border-bottom: 1px solid var(--fv-hair);
 }
@@ -695,14 +695,14 @@ body.cr-docked-right .zv-fullview {
    same row (pet-dock.ts · rowSpot), no strip of their own. A browser's or a
    note's full view keeps its head, its strip and its round ‹. */
 @media (max-width: 700px) {
-  body.cr-full-agent .zv-root[data-full='true'] .zv-controls {
+  body:is(.cr-full-agent, .cr-full-item) .zv-root[data-full='true'] .zv-controls {
     display: none;
   }
   body.cr-docked-left .zv-fullview.agent,
   body.cr-docked-right .zv-fullview.agent {
     --fv-strip: 0px;
   }
-  .zv-fullview.agent .zv-fv-card > .zv-fv-head {
+  .zv-fullview:is(.agent, .item) .zv-fv-card > .zv-fv-head {
     min-height: 40px;
     margin-bottom: 0;
     padding: 8px 10px 7px;
