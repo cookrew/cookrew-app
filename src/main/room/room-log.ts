@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, closeSync, mkdirSync, openSync, readSync, renameSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from '../atomic-file'
 import { parseRoomMessage, ROOM_PAGE_MAX, ROOM_TEXT_MAX, type RoomAuthor, type RoomMessage } from '../../shared/room'
@@ -30,11 +30,38 @@ export interface RoomLog {
   subscribe(listener: (message: RoomMessage) => void): () => void
 }
 
+/**
+ * BOUNDED, because guests write here. Memory holds the newest ROOM_KEPT_MAX
+ * messages (a page or the agent's context never reaches further back); a
+ * restart reads only the file's last ROOM_READ_BACK_BYTES, and past
+ * ROOM_FILE_ROTATE_BYTES the file becomes `chat.jsonl.1` (one older copy).
+ */
+export const ROOM_KEPT_MAX = 2000
+export const ROOM_READ_BACK_BYTES = 4 * 1024 * 1024
+export const ROOM_FILE_ROTATE_BYTES = 32 * 1024 * 1024
+
+const newest = <T>(list: readonly T[]): readonly T[] => (list.length > ROOM_KEPT_MAX ? list.slice(-ROOM_KEPT_MAX) : list)
+
+function tailOf(file: string): string {
+  const size = statSync(file).size
+  const start = Math.max(0, size - ROOM_READ_BACK_BYTES)
+  const buffer = Buffer.alloc(size - start)
+  const fd = openSync(file, 'r')
+  try {
+    readSync(fd, buffer, 0, buffer.length, start)
+  } finally {
+    closeSync(fd)
+  }
+  const text = buffer.toString('utf8')
+  // A tail cut mid-line starts after its first newline.
+  return start === 0 ? text : text.slice(text.indexOf('\n') + 1)
+}
+
 function readBack(file: string | undefined): RoomMessage[] {
   if (file === undefined) return []
   let text: string
   try {
-    text = readFileSync(file, 'utf8')
+    text = tailOf(file)
   } catch {
     return []
   }
@@ -51,8 +78,20 @@ function readBack(file: string | undefined): RoomMessage[] {
 
 export function createRoomLog(deps: RoomLogDeps = {}): RoomLog {
   const now = deps.now ?? Date.now
-  let messages: readonly RoomMessage[] = readBack(deps.file)
+  // The older copy first: right after a rotation the live file is empty, and ids must still rise.
+  let messages: readonly RoomMessage[] = newest(deps.file === undefined ? [] : [...readBack(`${deps.file}.1`), ...readBack(deps.file)])
   let lastId = messages.reduce((most, one) => Math.max(most, one.id), 0)
+  let written = 0
+  const rotateIfBig = (file: string): void => {
+    // Asked every 256 appends: a stat per message would be waste.
+    written += 1
+    if (written % 256 !== 0) return
+    try {
+      if (statSync(file).size > ROOM_FILE_ROTATE_BYTES) renameSync(file, `${file}.1`)
+    } catch (error) {
+      console.error('The room log could not be rotated:', error instanceof Error ? error.message : 'unknown')
+    }
+  }
   let listeners: readonly ((message: RoomMessage) => void)[] = []
   if (deps.file !== undefined) mkdirSync(path.dirname(deps.file), { recursive: true, mode: PRIVATE_DIR_MODE })
 
@@ -65,9 +104,12 @@ export function createRoomLog(deps: RoomLogDeps = {}): RoomLog {
     append: (author, text) => {
       const message: RoomMessage = { id: lastId + 1, at: now(), author: { username: author.username, role: author.role }, text: text.slice(0, ROOM_TEXT_MAX) }
       // On disk first: a message the file does not hold was never said.
-      if (deps.file !== undefined) appendFileSync(deps.file, `${JSON.stringify(message)}\n`, { mode: PRIVATE_FILE_MODE })
+      if (deps.file !== undefined) {
+        appendFileSync(deps.file, `${JSON.stringify(message)}\n`, { mode: PRIVATE_FILE_MODE })
+        rotateIfBig(deps.file)
+      }
       lastId = message.id
-      messages = [...messages, message]
+      messages = newest([...messages, message])
       for (const listener of listeners) {
         try {
           listener(message)
