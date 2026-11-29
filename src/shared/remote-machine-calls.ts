@@ -12,8 +12,10 @@
  * from this machine's own card; the watch's refusals of shells and of words
  * into a menu are a wrist's, not an owner's. What this list does is keep this
  * relay to what that card does (read cards, answer, stop, see an item's
- * picture) and nothing else: no raw keys, no workspace edits, no settings, no
- * unlock. Checked here, once, in main, before anything leaves.
+ * picture, say why it cannot start and give the person's yes to Claude's
+ * trust question for its folder, as the card's own button does) and nothing
+ * else: no raw keys, no workspace edits, no settings, no unlock. Checked here,
+ * once, in main, before anything leaves.
  */
 
 export interface RemoteMachineCall {
@@ -43,6 +45,9 @@ const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true
   { method: 'GET', pattern: new RegExp(`^api/watch/cards(\\?cards=0|\\?workspace=${ID}(&full=${ID})?)?$`) },
   { method: 'POST', pattern: new RegExp(`^api/terminal/${ID}/(input|menu|seen)$`) },
   { method: 'POST', pattern: new RegExp(`^api/watch/card/${ID}/stop$`) },
+  // Why a card cannot start, and the card's Trust this folder (owner 2026-11-29: the same card on every machine).
+  { method: 'GET', pattern: new RegExp(`^api/terminal/${ID}/launch-check$`) },
+  { method: 'POST', pattern: new RegExp(`^api/terminal/${ID}/trust$`) },
   { method: 'GET', pattern: new RegExp(`^api/watch/item/${ID}/frame\\?w=\\d{1,4}(&peek=1)?$`), binary: true },
   // Its activity log: the HITL bar's one read (above), exactly.
   { method: 'GET', pattern: new RegExp(`^${literal(HITL_EVENTS_ROUTE)}$`) }

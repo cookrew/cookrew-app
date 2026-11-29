@@ -409,6 +409,15 @@
   white-space: normal;
 }
 
+/* A card's word box is short and a failure has no "more" to unfold (CardBody.tsx · wordsOf):
+   what runs past it scrolls, so the fix and its last lines can be read, and its button takes
+   the press (the body is pointer-events: none unless its words fold, zoom.css · .zv-body). */
+.zv-words:has(> .ag-failure) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
 .ag-failure-why {
   font-weight: 600;
   color: var(--zv-ink, currentColor);

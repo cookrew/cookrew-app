@@ -942,6 +942,8 @@ export function createRemoteApi(): CookrewApi {
       return result.agents
     },
     launchCheck: async (id) => (await req<{ failure: LaunchFailure | null }>(apiPath(`/api/terminal/${id}/launch-check`))).failure,
+    // The card's Trust this folder, answered on the machine this page is of (mobile-api.ts · /trust).
+    trustCardFolder: (id) => req<{ outcome: string; failure: LaunchFailure | null }>(apiPath(`/api/terminal/${encodeURIComponent(id)}/trust`), 'POST', {}),
     listStrayPanes: async () => (await req<{ strays: StrayPane[] }>(apiPath('/api/strays'))).strays,
     endStrayPane: (session) => req(apiPath(`/api/strays/${session}/end`), 'POST'),
     onAgentChanged: (cb) => subscribe('agent', cb),

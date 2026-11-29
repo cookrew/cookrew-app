@@ -1,4 +1,5 @@
 import type { RemoteMachineAnswer } from '../../../shared/remote-machine-calls'
+import type { LaunchFailure } from '../../../shared/launch-failure'
 import { briefId, type WaitAbout } from '../../../shared/wait-about'
 import { hasWordsRow, type MenuAct, type WaitChoice, type WaitOption, type WaitRole } from '../../../shared/wait-choice'
 import { statusWord, type InkStatus } from './ink-status'
@@ -255,3 +256,28 @@ export function replyCall(card: Pick<RemoteCard, 'id' | 'choice'>, words: string
 
 /** Stop the turn: Esc, as the machine's own card sends it. */
 export const stopCall = (card: Pick<RemoteCard, 'id'>): CardCall => ({ route: `api/watch/card/${encodeURIComponent(card.id)}/stop` })
+
+const LAUNCH_KINDS: readonly LaunchFailure['kind'][] = ['folder-missing', 'folder-not-directory', 'folder-untrusted', 'command-missing', 'exited', 'served-context-lost']
+
+/**
+ * Why another machine's card cannot start, from its launch-check (mobile-api.ts):
+ * the same block this machine's own card draws (AgentFailure.tsx), or null for
+ * none or for an answer that is not one. Its words are that machine's, cut to a
+ * line each; its last lines to the few the card shows.
+ */
+export function launchFailureOf(body: unknown): LaunchFailure | null {
+  if (!isObject(body) || !isObject(body.failure)) return null
+  const f = body.failure
+  const kind = LAUNCH_KINDS.find((one) => one === f.kind)
+  const why = text(f.why, 2000)
+  const fix = text(f.fix, 2000)
+  if (!kind || why === null || fix === null) return null
+  const lastLines = (strings(f.lastLines) ?? []).slice(-12).map((line) => line.slice(0, 400))
+  return { kind, why, fix, blocked: f.blocked === true, exitCode: typeof f.exitCode === 'number' && Number.isInteger(f.exitCode) ? f.exitCode : null, lastLines, at: typeof f.at === 'number' ? f.at : 0 }
+}
+
+/** The card's Trust this folder, answered on that machine (shared/remote-machine-calls.ts). */
+export const trustCall = (card: Pick<RemoteCard, 'id'>): CardCall => ({ route: `api/terminal/${encodeURIComponent(card.id)}/trust`, body: {} })
+
+/** Why it cannot start, asked of that machine. */
+export const launchCheckRoute = (id: string): string => `api/terminal/${encodeURIComponent(id)}/launch-check`

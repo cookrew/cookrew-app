@@ -175,6 +175,12 @@ export interface MobileOps {
   useSources?: UseSourceService;
   /** Could this offline card start now? Null when nothing stands in its way. */
   checkLaunch: (id: string) => LaunchFailure | null;
+  /**
+   * The person's yes to Claude's trust question for a card's folder (the card's
+   * Trust this folder button, from a phone, the console or another machine of
+   * the account). Absent answers 501.
+   */
+  trustCardFolder?: (id: string) => { outcome: string; failure: LaunchFailure | null };
   /** Live panes no card reaches (orphan-reap.ts). */
   listStrayPanes: () => Promise<StrayPane[]>;
   endStrayPane: (session: string) => Promise<CloseOutcome>;
@@ -2623,6 +2629,23 @@ export async function handleMobileApi(
   const launchMatch = p.match(/^\/api\/terminal\/([^/]+)\/launch-check$/);
   if (launchMatch && method === "GET") {
     respondJson(response, 200, { failure: deps.ops.checkLaunch(launchMatch[1]) });
+    return true;
+  }
+  // The card's Trust this folder, pressed away from this machine (owner 2026-11-29: every
+  // device's card works as this one's). A POST: only the owner's pairing or an admitted
+  // phone reaches it; never under a slug (a served caller), which is absent from NODE_ROUTES.
+  const trustMatch = p.match(/^\/api\/terminal\/([^/]+)\/trust$/);
+  if (trustMatch && method === "POST") {
+    if (!deps.ops.trustCardFolder) {
+      respondJson(response, 501, { error: "This build cannot answer Claude's trust question." });
+      return true;
+    }
+    try {
+      const { outcome, failure } = deps.ops.trustCardFolder(decodeURIComponent(trustMatch[1]));
+      respondJson(response, 200, { outcome, failure });
+    } catch (error) {
+      respondJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return true;
   }
   if (method === "GET" && p === "/api/strays") {
