@@ -13,7 +13,8 @@ import { openRemoteFace, readRemoteReply } from './remote-open'
  * gone), so its notification stands exactly as long as its face does.
  *
  * The first sight of a machine says nothing: what it held before this window
- * knew it is not news (a launch, a machine back online). An agent is told
+ * knew it is not news (a launch, a machine back after MACHINE_GONE_MS). One
+ * read of it failing takes nothing down and forgets nothing. An agent is told
  * again when why it needs you changes; an artifact when an agent changed it
  * again (main says that once while its notification stands).
  *
@@ -44,31 +45,53 @@ export interface RemoteInbox {
 export interface RemoteNoticeDeps {
   tell: (notice: RemoteNotice) => void
   settle: (key: string, kind: 'agent' | 'item') => void
+  now?: () => number
 }
 
 type Face = { readonly kind: 'agent'; readonly entry: RemoteAgentEntry } | { readonly kind: 'item'; readonly entry: RemoteItemEntry }
 
-interface Side {
-  /** key → why it was held, as last seen. */
-  readonly held: ReadonlyMap<string, string>
-  /** The machines seen once: an entry of any other is its first sight. */
-  readonly known: ReadonlySet<string>
+interface Held {
+  readonly sig: string
+  readonly machineId: string
 }
 
-const EMPTY: Side = { held: new Map(), known: new Set() }
+interface Side {
+  /** key → why it was held and whose it is, as last seen. */
+  readonly held: ReadonlyMap<string, Held>
+  /** The machines seen once: an entry of any other is its first sight. */
+  readonly known: ReadonlySet<string>
+  /** machine → since when it has not been read. */
+  readonly absent: ReadonlyMap<string, number>
+}
+
+const EMPTY: Side = { held: new Map(), known: new Set(), absent: new Map() }
 /** How many told faces are kept for a click: past it, the oldest go. */
 const FACES_KEPT = 200
+/**
+ * A machine not read for this long is gone: what it held is settled, and its
+ * return is a first sight. Sooner than that it is only a read that failed (a
+ * relay hiccup), and what it held is unknown, not gone: nothing is taken down.
+ */
+export const MACHINE_GONE_MS = 2 * 60_000
 
 function step<E extends { readonly key: string; readonly machineId: string }>(
   side: Side,
   entries: readonly E[],
   read: readonly string[],
-  sigOf: (entry: E) => string
+  sigOf: (entry: E) => string,
+  now: number
 ): { side: Side; fresh: E[]; gone: string[] } {
-  const held = new Map(entries.map((entry) => [entry.key, sigOf(entry)]))
-  const fresh = entries.filter((entry) => side.known.has(entry.machineId) && side.held.get(entry.key) !== held.get(entry.key))
+  const reading = new Set(read)
+  const absent = new Map([...side.known].filter((id) => !reading.has(id)).map((id) => [id, side.absent.get(id) ?? now]))
+  const lost = new Set([...absent].filter(([, since]) => now - since >= MACHINE_GONE_MS).map(([id]) => id))
+  const known = new Set([...side.known, ...read].filter((id) => !lost.has(id)))
+  const seen = new Map(entries.map((entry) => [entry.key, { sig: sigOf(entry), machineId: entry.machineId }]))
+  // A machine that only missed a read keeps what it held.
+  const carried = [...side.held].filter(([key, was]) => !seen.has(key) && !reading.has(was.machineId) && !lost.has(was.machineId))
+  const held = new Map([...carried, ...seen])
+  const fresh = entries.filter((entry) => side.known.has(entry.machineId) && side.held.get(entry.key)?.sig !== seen.get(entry.key)?.sig)
   const gone = [...side.held.keys()].filter((key) => !held.has(key))
-  return { side: { held, known: new Set(read) }, fresh, gone }
+  return { side: { held, known, absent: new Map([...absent].filter(([id]) => !lost.has(id))) }, fresh, gone }
 }
 
 const agentNotice = (e: RemoteAgentEntry): RemoteNotice => ({
@@ -97,8 +120,9 @@ export function createRemoteNotices(deps: RemoteNoticeDeps): RemoteNotices {
   return {
     observe(inbox) {
       // Why it needs you, not when: a machine that names no time for a phase must not be told on every read.
-      const a = step(agents, inbox.agents, inbox.machines, (e) => e.why)
-      const i = step(items, inbox.items, inbox.logged, (e) => String(e.at))
+      const now = (deps.now ?? Date.now)()
+      const a = step(agents, inbox.agents, inbox.machines, (e) => e.why, now)
+      const i = step(items, inbox.items, inbox.logged, (e) => String(e.at), now)
       agents = a.side
       items = i.side
       for (const key of a.gone) deps.settle(key, 'agent')
@@ -114,6 +138,9 @@ export function createRemoteNotices(deps: RemoteNoticeDeps): RemoteNotices {
     },
     faceOf: (key) => faces.get(key) ?? null,
     reset() {
+      // What stands is the last machine's view: taken down with it.
+      for (const key of agents.held.keys()) deps.settle(key, 'agent')
+      for (const key of items.held.keys()) deps.settle(key, 'item')
       agents = EMPTY
       items = EMPTY
       faces = new Map()

@@ -3435,32 +3435,48 @@ function isPushKeys(value: unknown): value is PushSubscriptionKeys {
   const v = value as Partial<PushSubscriptionKeys> | null
   return typeof v?.id === 'string' && typeof v.p256dh === 'string' && typeof v.auth === 'string'
 }
-const phoneNotifier = createNotifier({
-  show: (note) => {
-    const machineId = accounts.account()?.deviceId
-    if (machineId) {
-      void phonePush.send(
-        { v: 1, title: note.title, body: note.body, tag: note.key, machineId, workspaceId: note.workspaceId, agentId: note.agentId, ...(note.itemId ? { itemId: note.itemId } : {}) },
-        note.urgent ? 'high' : 'normal'
-      )
-    }
-    // A push cannot be taken back from a phone; its tag replaces it there.
-    return { close: () => undefined }
-  },
-  focused: () => false,
-  enabled: () => accounts.account() !== null,
-  served: (workspaceId) => isServedWorkspace(workspaceId),
-  now: Date.now
-})
+/**
+ * Two lines to a phone, each folding and going quiet by itself: the agents'
+ * (a wait, a reply) and the artifacts' (owner, 2026-11-29). Kept apart so an
+ * agent turning out pages never folds a wait into a count, nor keeps the
+ * agents' burst from ending; each burst has its own tag on the phone.
+ */
+const phoneLine = (burstTag: string): ReturnType<typeof createNotifier> =>
+  createNotifier({
+    show: (note) => {
+      const machineId = accounts.account()?.deviceId
+      if (machineId) {
+        const tag = note.key === 'burst' ? burstTag : note.key
+        void phonePush.send(
+          { v: 1, title: note.title, body: note.body, tag, machineId, workspaceId: note.workspaceId, agentId: note.agentId, ...(note.itemId ? { itemId: note.itemId } : {}) },
+          note.urgent ? 'high' : 'normal'
+        )
+      }
+      // A push cannot be taken back from a phone; its tag replaces it there.
+      return { close: () => undefined }
+    },
+    focused: () => false,
+    enabled: () => accounts.account() !== null,
+    served: (workspaceId) => isServedWorkspace(workspaceId),
+    now: Date.now
+  })
+const phoneNotifier = phoneLine('burst')
+const phoneArtifacts = phoneLine('burst-items')
 /** How long after the window takes focus its notifications stand, so the click that brought it is heard. */
 const NOTE_CLICK_GRACE_MS = 1000
 /** A phone's burst ends after this long with nothing to say. */
 const PHONE_QUIET_MS = 5 * 60_000
 let phoneToldAt = Number.NEGATIVE_INFINITY
+let phoneArtifactAt = Number.NEGATIVE_INFINITY
 /** One moment to every surface that tells the owner: this desktop, and the account's phones. */
 function tellOwner(moment: MomentNote): void {
   notifier.notify(moment)
   const now = Date.now()
+  if (moment.kind === 'artifact') {
+    if (now - phoneArtifactAt > PHONE_QUIET_MS) phoneArtifacts.clear()
+    phoneArtifactAt = now
+    return phoneArtifacts.notify(moment)
+  }
   if (now - phoneToldAt > PHONE_QUIET_MS) phoneNotifier.clear()
   phoneToldAt = now
   phoneNotifier.notify(moment)
@@ -10124,12 +10140,14 @@ function registerIpc(handlers: RestoreHandlers): void {
   })
   // The account's other machines' cards, as the window's bar reads them (renderer: zoom/remote-notes.ts):
   // this desktop's notifications only, since each machine tells the phones of its own.
-  ipcMain.on('notify:remote', (_e, raw: unknown) => {
+  ipcMain.on('notify:remote', (event, raw: unknown) => {
+    if (!ownerFrame(event)) return
     const moment = remoteMomentOf(raw)
     if (moment) notifier.notify(moment)
   })
-  ipcMain.on('notify:remote-settle', (_e, key: unknown, kind: unknown) => {
-    if (typeof key !== 'string' || key.length > 400) return
+  ipcMain.on('notify:remote-settle', (event, key: unknown, kind: unknown) => {
+    // Another machine's keys only: this machine's notifications settle by its own tracker.
+    if (!ownerFrame(event) || typeof key !== 'string' || key.length > 400 || !key.startsWith('remote:')) return
     if (kind === 'item') notifier.settleItem(key)
     else notifier.settle(key)
   })

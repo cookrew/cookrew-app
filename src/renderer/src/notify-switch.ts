@@ -28,7 +28,8 @@ const load = (): void => {
   asked = true
   try {
     if (!supportedNow()) return
-    void cookrew().getNotifications?.().then(put).catch(() => undefined)
+    // Not answered: asked again by whoever next watches.
+    void cookrew().getNotifications?.().then(put).catch(() => void (asked = false))
   } catch {
     // No bridge to ask (a page between machines): as unsupported.
   }

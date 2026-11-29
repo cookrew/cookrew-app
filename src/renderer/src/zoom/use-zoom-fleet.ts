@@ -385,7 +385,11 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
     if (pace === null) return
     remoteEvery = pace
     if (sooner) void askRemote()
-    remoteTimer = setInterval(() => void askRemote(), pace)
+    remoteTimer = setInterval(() => {
+      // Out of sight the account's own clock is stopped: a machine come online then is learnt of here.
+      if (sight?.hidden()) void askAccount()
+      void askRemote()
+    }, pace)
   }
   let unwatchRemote: (() => void) | null = null
   let unwatchBackground: (() => void) | null = null
@@ -434,6 +438,8 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
     startGrace()
     void askLocal()
     if (!sight?.hidden()) wake()
+    // Started out of sight: the others are still read, if wanted there (remoteAway).
+    else followRemote()
   }
 
   const stop = (): void => {

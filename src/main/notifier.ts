@@ -87,7 +87,7 @@ export interface ShownNote {
   /** An artifact's: a phone opens its workspace's artifacts. */
   readonly itemId: string | null
   readonly workspaceId: string | null
-  /** A wait, or a burst of them: a phone push is sent high urgency (phone-push.ts). */
+  /** A wait, or a burst that holds one: a phone push is sent high urgency (phone-push.ts). */
   readonly urgent: boolean
 }
 
@@ -214,7 +214,9 @@ export function createNotifier(deps: NotifierDeps): {
       folded = count
       // An artifact joining a burst that stands is counted, and said with the next agent's.
       if (m.kind === 'artifact' && open.has(BURST_KEY)) return
-      show({ key: BURST_KEY, title: burstTitle(count), body: 'Open Cookrew to see them in the bar', agentId: null, itemId: null, workspaceId: null, urgent: true })
+      // Urgent as its most urgent: a burst of replies and artifacts alone is no wait.
+      const urgent = [...count].some((counted) => told.get(counted)?.rank === RANK.waiting)
+      show({ key: BURST_KEY, title: burstTitle(count), body: 'Open Cookrew to see them in the bar', agentId: null, itemId: null, workspaceId: null, urgent })
     },
     settle(agentId) {
       settled(`${AGENT}${agentId}`)

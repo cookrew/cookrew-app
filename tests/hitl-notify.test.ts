@@ -14,7 +14,7 @@ import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } 
 import { BURST_SIZE, BURST_WINDOW_MS, createNotifier, farId, type AgentMoment, type ArtifactMoment, type MomentNote, type NotifierDeps, type ShownNote } from '../src/main/notifier'
 import { openNoted } from '../src/renderer/src/zoom/note-open'
 import { remoteKey } from '../src/renderer/src/zoom/remote-hitl'
-import { createRemoteNotices, type RemoteInbox, type RemoteNotice } from '../src/renderer/src/zoom/remote-notes'
+import { createRemoteNotices, MACHINE_GONE_MS, type RemoteInbox, type RemoteNotice } from '../src/renderer/src/zoom/remote-notes'
 import { readNotifyPref, writeNotifyPref } from '../src/main/notify-pref'
 
 const moment = (kind: AgentMoment['kind'], id: string, over: Partial<AgentMoment> = {}): MomentNote => ({
@@ -221,6 +221,11 @@ describe("an artifact an agent made or changed, as the bar's ARTIFACTS group hol
     expect(h.shown).toHaveLength(raised)
     h.notifier.notify(moment('waiting', 'e'))
     expect(h.shown.at(-1)?.title).toBe('5 agents and 5 artifacts need you')
+  })
+  it('a burst with no wait in it is not urgent', () => {
+    const h = harness()
+    for (const id of ['1', '2', '3', '4']) h.notifier.notify(artifact(id))
+    expect(h.shown.at(-1)).toMatchObject({ key: 'burst', urgent: false })
   })
   it('a burst says what it counts: agents, artifacts, or both', () => {
     const items = harness()
@@ -442,8 +447,9 @@ describe("the other machines' inbox, told as it changes", () => {
   const setup = () => {
     const told: RemoteNotice[] = []
     const settled: string[] = []
-    const notices = createRemoteNotices({ tell: (n) => void told.push(n), settle: (key, kind) => void settled.push(`${kind} ${key}`) })
-    return { notices, told, settled }
+    let clock = 0
+    const notices = createRemoteNotices({ tell: (n) => void told.push(n), settle: (key, kind) => void settled.push(`${kind} ${key}`), now: () => clock })
+    return { notices, told, settled, tick: (ms: number) => void (clock += ms) }
   }
   it('the first sight of a machine says nothing; what comes after is told once', () => {
     const h = setup()
@@ -471,13 +477,34 @@ describe("the other machines' inbox, told as it changes", () => {
     h.notices.observe(inbox())
     expect(h.settled).toEqual(['agent remote:mini:a', 'item remote:mini:n1'])
   })
-  it('a log not read yet holds no news, and a machine back online says nothing of what it held', () => {
+  it('a log not read yet holds no news, and a machine back after a long absence says nothing of what it held', () => {
     const h = setup()
     h.notices.observe(inbox({ logged: [] }))
     h.notices.observe(inbox({ items: [itemOf('n1', 9)] }))
     h.notices.observe(inbox({ machines: [], logged: [] }))
+    h.tick(MACHINE_GONE_MS)
+    h.notices.observe(inbox({ machines: [], logged: [], agents: [agentOf('x', 'waiting', 'attic')] }))
+    expect(h.settled).toEqual(['item remote:mini:n1'])
     h.notices.observe(inbox({ agents: [agentOf('a', 'waiting')], items: [itemOf('n1', 9)] }))
     expect(h.told).toEqual([])
+  })
+  it('one read of a machine failing takes nothing down, and what began meanwhile is still told', () => {
+    const h = setup()
+    h.notices.observe(inbox())
+    h.notices.observe(inbox({ agents: [agentOf('a', 'waiting')] }))
+    h.notices.observe(inbox({ machines: [], logged: [] }))
+    expect(h.settled).toEqual([])
+    h.tick(30_000)
+    h.notices.observe(inbox({ agents: [agentOf('a', 'waiting'), agentOf('b', 'reply')] }))
+    expect(h.told.map((n) => n.key)).toEqual(['remote:mini:a', 'remote:mini:b'])
+    expect(h.settled).toEqual([])
+  })
+  it('the machine in scope left, what stands of the others comes down', () => {
+    const h = setup()
+    h.notices.observe(inbox())
+    h.notices.observe(inbox({ agents: [agentOf('a', 'waiting')] }))
+    h.notices.reset()
+    expect(h.settled).toEqual(['agent remote:mini:a'])
   })
   it('keeps the face it told, for the click', () => {
     const h = setup()
