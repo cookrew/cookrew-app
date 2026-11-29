@@ -1,7 +1,7 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { handleSandboxRoutes, NOT_A_HOST } from '../src/main/sandbox-host/routes'
+import { handleSandboxRoutes, HOST_FAILED, NOT_A_HOST } from '../src/main/sandbox-host/routes'
 import type { SandboxCreateInput, SandboxHost } from '../src/main/sandbox-host/host'
 
 /**
@@ -61,6 +61,18 @@ describe('handleSandboxRoutes', () => {
     const gone = await fetch(`${base}/api/sandboxes/isb-1/destroy`, { method: 'POST' })
     expect(gone.status).toBe(200)
     expect(fake.destroyed).toEqual(['isb-1'])
+  })
+
+  it('answers a fixed sentence when the host throws, never the error itself', async () => {
+    const fake = fakeHost()
+    const broken = { ...fake.host, list: async () => { throw new Error('require() of /home/ubuntu/secret/path failed e2b_abc123') } } as SandboxHost
+    const base = await serve(broken, true)
+    const answer = await fetch(`${base}/api/sandboxes`)
+    expect(answer.status).toBe(500)
+    const text = await answer.text()
+    expect(JSON.parse(text)).toEqual(HOST_FAILED)
+    expect(text).not.toContain('/home/ubuntu')
+    expect(text).not.toContain('e2b_abc123')
   })
 
   it('refuses anyone but the owner before E2B is asked anything', async () => {

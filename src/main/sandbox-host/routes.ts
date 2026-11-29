@@ -27,7 +27,21 @@ const BODY_MAX = 16 * 1024
 export const NOT_A_HOST = { error: 'not a sandbox host' } as const
 
 /** True when the request was one of these routes and has been answered. */
+/** What a caller hears when the host itself failed: the detail stays in this machine's log. */
+export const HOST_FAILED = { ok: false, why: 'This computer could not reach its sandboxes just now. Try again in a moment.' } as const
+
 export async function handleSandboxRoutes(request: http.IncomingMessage, response: http.ServerResponse, url: URL, deps: SandboxRouteDeps): Promise<boolean> {
+  try {
+    return await sandboxRoute(request, response, url, deps)
+  } catch (error) {
+    // An SDK or file error can carry paths and hosts: logged here, never answered.
+    console.error('A sandbox request failed:', error instanceof Error ? error.message.replace(/e2b_[A-Za-z0-9]+/g, 'e2b_<key>') : 'unknown')
+    if (!response.headersSent) respondJson(response, 500, HOST_FAILED)
+    return true
+  }
+}
+
+async function sandboxRoute(request: http.IncomingMessage, response: http.ServerResponse, url: URL, deps: SandboxRouteDeps): Promise<boolean> {
   const method = request.method ?? 'GET'
   const listOrCreate = url.pathname === '/api/sandboxes'
   const destroy = url.pathname.match(DESTROY)

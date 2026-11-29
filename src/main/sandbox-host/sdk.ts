@@ -35,7 +35,7 @@ export interface SandboxSdk {
   list(metadata: Record<string, string>): Promise<SandboxListing[]>
 }
 
-type E2b = typeof import('e2b')
+type E2b = typeof import('e2b/dist/index.mjs')
 type Live = InstanceType<E2b['Sandbox']>
 
 /** How long one control-plane call may take on the host's own E2B. */
@@ -74,7 +74,9 @@ function handleOf(e2b: E2b, live: Live): SandboxHandle {
 
 /** The real SDK, its connection given on every call (never through process.env). */
 export async function loadE2bSdk(connection: E2bConnection): Promise<SandboxSdk> {
-  const e2b: E2b = await import('e2b')
+  // The ES build by name: `e2b` has no exports map, so a bare import lands on its CommonJS main,
+  // which requires the ES-only chalk and throws in Electron's Node (tests/sandbox-host-sdk-load.test.ts).
+  const e2b: E2b = await import('e2b/dist/index.mjs')
   const opts = { ...connection, requestTimeoutMs: REQUEST_MS }
   return {
     create: async (template, options) => handleOf(e2b, await e2b.Sandbox.create(template, { ...opts, ...options })),
