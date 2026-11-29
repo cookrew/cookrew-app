@@ -203,8 +203,9 @@ export function renderCoturnConfig(settings: CoturnSettings, secret: string): st
     `bps-capacity=${settings.bpsCapacity}`,
     `cert=${settings.cert}`,
     `pkey=${settings.key}`,
-    `pidfile=${path.join(settings.runDir, 'turnserver.pid')}`,
-    `userdb=${path.join(settings.runDir, 'turndb')}`,
+    // coturn runs on Linux: its paths are POSIX whichever computer writes the file.
+    `pidfile=${path.posix.join(settings.runDir, 'turnserver.pid')}`,
+    `userdb=${path.posix.join(settings.runDir, 'turndb')}`,
     ...deniedPeerRanges(settings.vpcCidr).map((range) => `denied-peer-ip=${range}`),
     ...ownDeniedPeers(settings).map((address) => `denied-peer-ip=${address}`)
   ]

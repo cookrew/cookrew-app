@@ -192,6 +192,10 @@ export interface AccountCallerRouteDeps {
 export interface AccountCallerRoute extends CallerRoute {
   /** A desktops answer fetched elsewhere: the nodes it lists are known with no ask of this route's own. */
   learnDesktops(answer: unknown): void
+  /** A caller pass for that node, for this Mac's own ask of it (rtc-turn.ts: TURN credentials); never the session. */
+  pass(node: string): Promise<HeldCallerPass | null>
+  /** The node refused this pass. */
+  drop(node: string, jti: string): void
 }
 
 /** The route as the accounts class uses it: its passes and its directory, both under this Mac's sign-in. */
@@ -206,5 +210,5 @@ export function accountCallerRoute(deps: AccountCallerRouteDeps): AccountCallerR
     }
   })
   const route = createCallerRoute({ passes, nodes, http: deps.http, now: deps.now, log: deps.log })
-  return { ...route, learnDesktops: nodes.learn }
+  return { ...route, learnDesktops: nodes.learn, pass: (node) => passes.pass(node), drop: (node, jti) => passes.drop(node, jti) }
 }

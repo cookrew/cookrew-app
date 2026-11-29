@@ -130,11 +130,14 @@ describe('the rtc row in a path report', () => {
     expect(src).toContain("dataPlane().kind !== 'relay'")
     // The gap between knocks is path/rtc-trust.ts's (2 minutes, longer after a refused answer).
     expect(src).toContain('if (at - lastRtcAt < rtcGapMs) return []')
-    // First in each race, unless the plane just failed or the phone is on a radio (no LAN in reach).
-    expect(src).toContain('const knocked = health.held() || onCellular() ? [] : await rtcKnock(raceSoon, live, retry)')
+    // First in each race, unless the plane just failed or the phone is on a radio (no LAN in reach)
+    // and the machine has no relay node whose TURN server the phone could reach it at (path/rtc-turn.ts).
+    expect(src).toContain('const radioOnly = onCellular() && !turnUsable(machineScope().machineId)')
+    expect(src).toContain('const knocked = health.held() || radioOnly ? [] : await rtcKnock(raceSoon, live, retry)')
     expect(src).toContain('reportLinkRows(knocked)')
     // The offer goes out one way only: path/rtc-offer.ts, sealed whenever the page has a session (step 2).
-    expect(src).toContain('post: (sdp) => postRtcOffer(sdp)')
+    // ...and says it is off the LAN only when it is (shared/rtc-offer-body.ts).
+    expect(src).toContain('post: (sdp) => postRtcOffer(sdp, { turn: offLan })')
     expect(src).not.toContain("'/api/rtc/offer'")
     // A knock skipped while the seal was undecided is owed when the pin lands, for the machine in scope.
     expect(src).toMatch(/onSealPinned\(\(base\) => \{\s*if \(!live\(\) \|\| base !== scopeBase\(\)\) return\s*owedAKnock\(\)\s*raceNow\(\)/)

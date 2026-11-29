@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cookrew, hasNativeWebview, isRemoteMode } from './api'
 import { apiPath } from './api-base'
 import { useDataPlaneRoute } from './use-data-plane'
+import { dataPlane, type DataPlaneKind } from './data-plane'
 import { openWebSocket } from './rtc-plane'
 import type { UseStatus } from '../../shared/use-signal'
 import { writeClipboardText } from './clipboard'
@@ -91,11 +92,15 @@ export function viewportAsk(
   return viewportControlMsg(kind, size, size.mobile, size.scale)
 }
 
-/** Which line a socket is, for the stats: the relay's bridge, a real WebSocket, or the direct data channel. */
-export function socketKind(socket: object): CastLine {
+/**
+ * Which line a socket is, for the stats: the relay's bridge, a real WebSocket,
+ * or the direct data channel — `turn` when that channel rides the Mac's relay
+ * node (data-plane.ts), so the numbers say which path they were taken on.
+ */
+export function socketKind(socket: object, plane: DataPlaneKind = dataPlane().kind): CastLine {
   if (socket instanceof BridgeWebSocket) return 'relay'
   if (typeof WebSocket !== 'undefined' && socket instanceof WebSocket) return 'ws'
-  return 'link'
+  return plane === 'turn' ? 'turn' : 'link'
 }
 
 /** One received frame, ready to paint (frame-painter.ts). */

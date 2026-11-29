@@ -190,8 +190,16 @@ describe('the ACP host', () => {
     )
     expect(records(transcripts(home)[0]).find((r) => r.t === 'model')).toMatchObject({ model: 'fake-1', effort: 'low' })
     const dsh = mkdtempSync(path.join(tmpdir(), 'acp-bin-'))
-    writeFileSync(path.join(dsh, 'dsh'), `#!/bin/sh\necho "args=$*" > "${dsh}/seen"; echo "key=$DEEPSEEK_API_KEY url=$DEEPSEEK_BASE_URL" >> "${dsh}/seen"\n`, { mode: 0o755 })
-    const real = spawn(process.execPath, [HOST, 'dsh', '--model', 'group/smart', '--base-url', 'http://127.0.0.1:9', '--key-command', 'echo k-1'], { cwd, env: { ...process.env, HOME: home, PATH: `${dsh}:${process.env.PATH}`, COOKREW_TERMINAL_ID: 'card-9' } })
+    if (process.platform === 'win32') {
+      // npm installs an agent on Windows as a .cmd shim, which the host finds by PATHEXT and runs through cmd.exe.
+      // The redirections come first so that no digit before them reads as a handle number.
+      writeFileSync(path.join(dsh, 'dsh.cmd'), '@echo off\r\n>"%~dp0seen" echo args=%*\r\n>>"%~dp0seen" echo key=%DEEPSEEK_API_KEY% url=%DEEPSEEK_BASE_URL%\r\n')
+    } else {
+      writeFileSync(path.join(dsh, 'dsh'), `#!/bin/sh\necho "args=$*" > "${dsh}/seen"; echo "key=$DEEPSEEK_API_KEY url=$DEEPSEEK_BASE_URL" >> "${dsh}/seen"\n`, { mode: 0o755 })
+    }
+    // One PATH, under the name a Windows child reads (its env also holds `Path`).
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'))
+    const real = spawn(process.execPath, [HOST, 'dsh', '--model', 'group/smart', '--base-url', 'http://127.0.0.1:9', '--key-command', 'echo k-1'], { cwd, env: { ...env, HOME: home, PATH: `${dsh}${path.delimiter}${process.env.PATH}`, COOKREW_TERMINAL_ID: 'card-9' } })
     running.push(real)
     await new Promise((r) => real.on('exit', r))
     const seen = readFileSync(path.join(dsh, 'seen'), 'utf8')

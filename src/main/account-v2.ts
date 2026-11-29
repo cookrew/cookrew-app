@@ -1959,6 +1959,22 @@ export class Accounts {
   }
 
   /**
+   * A CALLER PASS FOR A RELAY NODE, for this Mac's own ask of it (rtc-turn.ts:
+   * the node's TURN credentials for the direct link). The pass and never the
+   * session: the token stays in this class. Null with no account or none to be had.
+   */
+  async relayCallerPass(node: string): Promise<{ token: string; origin: string; jti: string } | null> {
+    if (!this.cached || !this.sessionLive()) return null
+    const held = await this.callerRoute().pass(node)
+    return held === null ? null : { token: held.token, origin: held.origin, jti: held.jti }
+  }
+
+  /** The node refused that pass: the next ask mints afresh. */
+  dropRelayCallerPass(node: string, jti: string): void {
+    this.callerRoute().drop(node, jti)
+  }
+
+  /**
    * CHECK A LOCAL "ENDED" MARK AGAINST THE REGISTRY, WHICH IS THE AUTHORITY.
    *
    * The mark exists so a session the registry really ended is not retried

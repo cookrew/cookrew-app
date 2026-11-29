@@ -86,7 +86,8 @@ describe('the relay’s boundary', () => {
     ])
     expect(specifiersOf("import {\n  x,\n  type Y\n} from '../../registry/src/v2-http'")).toEqual(['../../registry/src/v2-http'])
     // The canvas relay's own imports are found, so the walk does start somewhere real.
-    expect([...reach.files].map((file) => path.relative(ROOT, file))).toEqual(
+    // Relative paths as the repo writes them, whatever separator this OS joins with.
+    expect([...reach.files].map((file) => path.relative(ROOT, file).split(path.sep).join('/'))).toEqual(
       expect.arrayContaining(['relay/src/canvas.ts', 'relay/src/hub.ts', 'relay/src/link.ts', 'relay/src/gate.ts', 'src/shared/relay-frame.ts'])
     )
   })

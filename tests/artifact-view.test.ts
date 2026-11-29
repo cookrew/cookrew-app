@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ARTIFACT_MAX_BYTES, artifactView } from '../src/main/artifact-view'
 import type { BrowserNodeData, NoteNodeData, WorkspaceState } from '../src/shared/model'
@@ -63,7 +64,7 @@ describe('a file card', () => {
   it('hands over a file inside the workspace, with its type and a hash', () => {
     const { state, file } = workspace()
     const at = file('report.html', '<h1>done</h1>')
-    state.nodes.push(browser('b1', `file://${at}`))
+    state.nodes.push(browser('b1', pathToFileURL(at).href))
     const view = artifactView(state, 'b1')
     expect(view).toMatchObject({ kind: 'file', mime: 'text/html; charset=utf-8' })
     if (view?.kind !== 'file') throw new Error('not a file view')
@@ -77,26 +78,32 @@ describe('a file card', () => {
     expect(artifactView(state, 'b1')).toMatchObject({ kind: 'unavailable' })
   })
 
+  it('never reads a file URL that names another computer (on Windows that would be a share, reached over the network)', () => {
+    const { state } = workspace()
+    state.nodes.push(browser('b1', 'file://attacker.example/share/report.html'))
+    expect(artifactView(state, 'b1')).toMatchObject({ kind: 'unavailable' })
+  })
+
   it('refuses a link inside the workspace that points outside it', () => {
     const { state, root } = workspace()
     const link = path.join(root, 'escape')
     symlinkSync('/etc/hosts', link)
-    state.nodes.push(browser('b1', `file://${link}`))
+    state.nodes.push(browser('b1', pathToFileURL(link).href))
     expect(artifactView(state, 'b1')).toMatchObject({ kind: 'unavailable' })
   })
 
   it('refuses a file larger than the cap instead of sending it', () => {
     const { state, file } = workspace()
     const at = file('big.bin', 'small')
-    state.nodes.push(browser('b1', `file://${at}`))
+    state.nodes.push(browser('b1', pathToFileURL(at).href))
     const view = artifactView(state, 'b1', { stat: () => ({ size: ARTIFACT_MAX_BYTES + 1, isFile: () => true }) })
     expect(view).toMatchObject({ kind: 'unavailable' })
   })
 
   it('says a missing file is gone, and that a directory is not a file', () => {
     const { state, root } = workspace()
-    state.nodes.push(browser('gone', `file://${path.join(root, 'nope.html')}`))
-    state.nodes.push(browser('dir', `file://${root}`))
+    state.nodes.push(browser('gone', pathToFileURL(path.join(root, 'nope.html')).href))
+    state.nodes.push(browser('dir', pathToFileURL(root).href))
     expect(artifactView(state, 'gone')).toMatchObject({ kind: 'unavailable' })
     expect(artifactView(state, 'dir')).toMatchObject({ kind: 'unavailable' })
   })

@@ -1,22 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { GATEWAY_MODELS_IN_TUNE } from '../../../shared/harness-ui'
 import { keyboardCoverNow, riseOver, riseStyle, typesIntoBox, type RiseAnchor, topBarBottom } from './rise-anchor'
 import { LAUNCH_KNOBS, effortOffer, launchTuneLabel, type LaunchKnob, type LaunchOffer, type LaunchTune } from '../../../shared/launch-tune'
-import { effortLevelsFor, modelChipText, modelRows } from '../../../shared/model-pick'
+import { modelChipText } from '../../../shared/model-pick'
+import { mergesGateway, newAgentEffortLevels, newAgentRows, type GatewayCatalog } from '../../../shared/new-agent-pick'
 import { shortRoute } from '../../../shared/route-view'
 import { ModelList, centerCurrent, searchHoldsEscape } from '../nodes/ModelDial'
 
 /**
- * The gateway, for THE ONE MODEL LIST (owner 2026-11-04): a new claude agent
- * picks from the rows the live agent's MDL dial shows (ModelDial.ModelList),
- * and "default" names what the default route runs instead of hiding it.
+ * The gateway, for THE ONE MODEL LIST (owner 2026-11-04, every routable
+ * harness since 2026-11-29): a new agent picks from the rows the live claude
+ * agent's MDL dial shows (ModelDial.ModelList), its harness's own models as
+ * direct rows, and "default" names what the default route runs instead of
+ * hiding it (shared/new-agent-pick.ts).
  */
-export interface NewAgentGateway {
-  /** route-view.routeChoices: direct, groups, models. */
-  ids: readonly string[]
-  models: readonly { id: string; levels: readonly string[] }[]
-  defaultModel: string | null
-}
+export type NewAgentGateway = GatewayCatalog
 
 /** The chip's words: what the new agent will run on, and at what effort. */
 export function newAgentLabel(tune: LaunchTune, gateway: NewAgentGateway): string {
@@ -31,9 +28,11 @@ export function newAgentLabel(tune: LaunchTune, gateway: NewAgentGateway): strin
  * The pick rides the launch command (shared/launch-tune), so nothing is typed
  * into a booting pane and nothing becomes the machine's default.
  *
- * Every harness that takes launch flags has one (claude, codex, pi,
- * opencode), listing what its own catalog lists. The effort rows are the
- * PICKED model's levels; a harness with no effort flag (opencode) shows none.
+ * Every harness that takes launch flags has one, listing what its own
+ * catalog lists; one the gateway can carry lists the gateway's routes first
+ * while the gateway is online. The effort rows are the PICKED model's levels;
+ * a harness with no effort flag, or a route that sets the level itself,
+ * shows none.
  *
  * Its menu is fixed over the chip, as the harness menu is: the dock clips
  * anything that hangs out of it. A pick keeps the menu open, so both knobs
@@ -55,7 +54,7 @@ export function NewAgentTune({
   /** The pick, already narrowed to what this harness offers (launch-pref.offeredPart / offeredPick). */
   tune: LaunchTune
   onPick: (knob: LaunchKnob, value: string | null) => void
-  /** The gateway's catalog, when it is online: a claude agent then picks from the one list. */
+  /** The gateway's catalog, when it is online: a routable harness's agent then picks from the one list. */
   gateway?: NewAgentGateway | null
 }): React.JSX.Element {
   const [at, setAt] = useState<RiseAnchor | null>(null)
@@ -83,10 +82,10 @@ export function NewAgentTune({
   useLayoutEffect(() => {
     if (at) centerCurrent(menu.current)
   }, [at !== null])
-  const merged = GATEWAY_MODELS_IN_TUNE[offer.harness] && gateway !== null && gateway.ids.length > 0
+  const merged = mergesGateway(offer, gateway) && gateway !== null
   const label = merged ? newAgentLabel(tune, gateway) : (launchTuneLabel(tune) ?? 'default')
   const levels = (model: string | null | undefined): readonly string[] =>
-    merged ? effortLevelsFor(model ?? gateway.defaultModel, gateway.models) : effortOffer(offer, model ?? undefined)
+    merged ? newAgentEffortLevels(offer, model, gateway) : effortOffer(offer, model ?? undefined)
   // The effort is kept across a model change where the new model takes it (owner 2026-11-04).
   const pickModel = (value: string | null): void => {
     onPick('model', value)
@@ -124,7 +123,7 @@ export function NewAgentTune({
               <button type="button" role="menuitemradio" aria-checked={!tune.model} onMouseDown={(e) => e.preventDefault()} onClick={() => pickModel(null)}>
                 {gateway.defaultModel ? `default · ${shortRoute(gateway.defaultModel)}` : 'default'}
               </button>
-              <ModelList look="menu" rows={modelRows(gateway.ids)} current={tune.model ?? null} onPick={pickModel} onMouseDown={(e) => e.preventDefault()} />
+              <ModelList look="menu" rows={newAgentRows(offer, gateway)} current={tune.model ?? null} onPick={pickModel} onMouseDown={(e) => e.preventDefault()} />
             </span>
           )}
           {LAUNCH_KNOBS.filter((knob) => !(merged && knob === 'model'))

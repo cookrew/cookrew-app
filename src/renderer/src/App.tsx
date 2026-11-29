@@ -30,6 +30,7 @@ import { TerminalNode } from './nodes/TerminalNode'
 import { NoteNode } from './nodes/NoteNode'
 import { useWorkspaceWall } from './WorkspaceWallHost'
 import { RoutingPanel } from './routing/RoutingPanel'
+import { MagpieSheetHost } from './routing/MagpieSheet'
 import { useRouteState } from './routing/use-route-state'
 import { useSetupTerminal } from './routing/use-setup-terminal'
 import { newestError } from './routing/newest-error'
@@ -1728,6 +1729,8 @@ function Canvas(): React.JSX.Element {
             zoomToNode(terminalId)
           }}
         />
+        {/* Magpie's own settings, built in (routing/MagpieSheet.tsx): one sheet, opened from wherever Magpie is offered. */}
+        <MagpieSheetHost />
         <EventToastLayer />
         {routeState.available && !routingOpen && (
           <AccountNudge

@@ -11,9 +11,12 @@ import path from 'node:path'
 import { writeFileAtomic } from './atomic-file'
 
 const REFRESH_MS = 6 * 60 * 60 * 1000
-// A model id as a harness names it: providers and models, dots, dashes and
-// one colon (Alma's `<providerId>:<model>`).
-const SLUG_RE = /^[a-z0-9][a-z0-9.:_-]{0,127}$/
+// A model id as a harness names it: one shell word of providers and models,
+// in the alphabet a launch pick takes (launch-tune PLAIN_WORD). Alma's ids are
+// `<providerId>:<model>`, and a gateway provider's model has slashes
+// (`<magpie provider>:group/smart`, `…:claude/claude-opus-5-5`): an alphabet
+// without `/` dropped every one of them (owner 2026-11-29, Alma's menu).
+const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/
 
 export interface ModelCache {
   at: number

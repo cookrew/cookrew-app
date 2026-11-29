@@ -6011,6 +6011,8 @@ body.cookrew-mobile.cr-overlay-owns-stage .react-flow__background {
 .cr-path-lan .cr-path-dot { background: var(--green, #3f8f4f); }
 .cr-path-tailnet .cr-path-dot { background: var(--blue, #3a6ea5); }
 .cr-path-relay .cr-path-dot { background: var(--amber); }
+/* TURN is the direct link on the relay node's wire: blue like the tailnet, a ring for the hop. */
+.cr-path-turn .cr-path-dot { background: var(--blue, #3a6ea5); box-shadow: 0 0 0 1px var(--amber); }
 .cr-path-offline .cr-path-dot { background: var(--muted); }
 
 /* Probing pulses, which is the one animation on this bar: a still grey dot
