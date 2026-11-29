@@ -18,8 +18,11 @@ export interface SandboxListing {
 export interface SandboxHandle {
   readonly sandboxId: string
   writeFile(file: string, data: string): Promise<void>
-  /** The file's text; null when it is not there. */
-  readFile(file: string): Promise<string | null>
+  /**
+   * A fixed command's standard output, or null when it exits non-zero. Ended at
+   * `timeoutMs` (rejects): what a sandbox answers is never waited on for long.
+   */
+  output(command: string, timeoutMs: number): Promise<string | null>
   /** Runs a fixed command line; rejects when it exits non-zero. */
   run(command: string, options?: { background?: boolean }): Promise<void>
   kill(): Promise<void>
@@ -48,11 +51,11 @@ function handleOf(e2b: E2b, live: Live): SandboxHandle {
     writeFile: async (file, data) => {
       await live.files.write(file, data)
     },
-    readFile: async (file) => {
+    output: async (command, timeoutMs) => {
       try {
-        return await live.files.read(file)
+        return (await live.commands.run(command, { timeoutMs, requestTimeoutMs: timeoutMs })).stdout
       } catch (error) {
-        if (error instanceof e2b.NotFoundError) return null
+        if (error instanceof e2b.CommandExitError) return null
         throw error
       }
     },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cookrew } from '../api'
-import { SANDBOX_STEP_WORDS, SANDBOX_TASK_MAX } from '../../../shared/sandbox'
+import { SANDBOX_STEP_WORDS, SANDBOX_TASK_MAX, SANDBOX_WORDS_MAX } from '../../../shared/sandbox'
 import { createOn, destroyOn, readSandboxHosts, SANDBOX_HOST_COPY as COPY, type SandboxApi, type SandboxHostView } from './sandbox-hosts'
 import './devices-guide.css'
 
@@ -35,12 +35,17 @@ function HostBlock({ host, api, onChanged }: { host: SandboxHostView; api: Sandb
       {host.rows.map((row) => (
         <div key={row.sandboxId} className="cr-devices-use" data-sandbox={row.sandboxId}>
           <span>
-            <b>{row.name}</b> <small>{SANDBOX_STEP_WORDS[row.step ?? 'starting']}</small>
+            <b>{row.name}</b> <small>{row.noAnswer ? COPY.noAnswer : SANDBOX_STEP_WORDS[row.step ?? 'starting']}</small>
           </span>
           <button type="button" className="cr-routing-btn" disabled={busy !== null} onClick={() => void act(row.sandboxId, () => destroyOn(api, host, row.sandboxId))}>
             {busy === row.sandboxId ? COPY.removing : COPY.remove}
           </button>
-          {row.error && <small className="cr-routing-bad">{row.error}</small>}
+          {/* The sandbox wrote these words itself: shown quoted, as its own, never as this app's (review L10). */}
+          {row.error && (
+            <small className="cr-routing-bad">
+              {COPY.says(row.name)} <q className="cr-sandbox-words">{row.error.slice(0, SANDBOX_WORDS_MAX)}</q>
+            </small>
+          )}
         </div>
       ))}
       <div className="cr-devices-use">

@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createSandboxHost, nextSandboxName, SANDBOX_CAP, SANDBOX_LIFETIME_MS, SANDBOX_WORDS, type SandboxRegistry } from '../src/main/sandbox-host/host'
+import { createSandboxHost, nextSandboxName, SANDBOX_CAP, SANDBOX_LIFETIME_MS, SANDBOX_WORDS, STATE_MAX_BYTES, type SandboxRegistry } from '../src/main/sandbox-host/host'
+import { fileLedger, memoryLedger, type SandboxLedger } from '../src/main/sandbox-host/ledger'
+import { readFileSync, statSync } from 'node:fs'
 import { e2bEnvFile, parseEnvLines, readE2bConnection } from '../src/main/sandbox-host/e2b-env'
 import type { SandboxHandle, SandboxListing, SandboxSdk } from '../src/main/sandbox-host/sdk'
 import type { E2bConnection } from '../src/main/sandbox-host/e2b-env'
@@ -16,6 +18,8 @@ interface FakeBox {
   id: string
   metadata: Record<string, string>
   files: Map<string, string>
+  /** What its state.json is, when it is not a plain file: refused, or never answering. */
+  special?: 'symlink' | 'fifo' | 'slow'
   runs: { command: string; background: boolean }[]
   killed: boolean
 }
@@ -29,7 +33,15 @@ function fakeSdk(options: { failCreate?: boolean; failRun?: string; failKill?: b
       calls.push(`write ${file}`)
       box.files.set(file, data)
     },
-    readFile: async (file) => box.files.get(file) ?? null,
+    output: async (command) => {
+      calls.push(`read ${box.id}`)
+      // The host's one read: a regular file only, its first STATE_MAX_BYTES + 1 bytes.
+      if (!command.includes('/home/user/.cookrew-boot/state.json')) return null
+      if (box.special === 'slow') return new Promise<string | null>(() => undefined)
+      if (box.special) return null
+      const text = box.files.get('/home/user/.cookrew-boot/state.json')
+      return text === undefined ? null : text.slice(0, STATE_MAX_BYTES + 1)
+    },
     run: async (command, opts = {}) => {
       calls.push(`run ${command}${opts.background ? ' &' : ''}`)
       if (options.failRun && command.includes(options.failRun)) throw new Error('exit 1')
@@ -62,7 +74,9 @@ function fakeSdk(options: { failCreate?: boolean; failRun?: string; failKill?: b
   return { sdk, boxes, calls }
 }
 
-function fakeRegistry(options: { refuse?: string; removeFails?: boolean } = {}) {
+type Row = { id: string; name: string; sandbox?: { by: string; at: number } }
+
+function fakeRegistry(options: { refuse?: string; removeFails?: boolean; devices?: Row[] } = {}) {
   const removed: string[] = []
   let minted = 0
   const registry: SandboxRegistry = {
@@ -75,16 +89,18 @@ function fakeRegistry(options: { refuse?: string; removeFails?: boolean } = {}) 
       removed.push(id)
       return { ok: true, value: undefined }
     },
-    deviceNames: async () => ['Solis-Core', 'Sandbox 1', 'MacBook']
+    devices: async () => [{ id: 'host-device-1', name: 'Solis-Core' }, { id: 'x1', name: 'Sandbox 1' }, { id: 'x2', name: 'MacBook' }, ...(options.devices ?? [])]
   }
   return { registry, removed, minted: () => minted }
 }
 
 const CONNECTION: E2bConnection = { apiKey: 'e2b_test_key', apiUrl: 'http://localhost:3000' }
 
-function hostWith(sdk: SandboxSdk, registry: SandboxRegistry, overrides: { connection?: E2bConnection | null; self?: { deviceId: string; name: string } | null; routeDefault?: string | null } = {}) {
+function hostWith(sdk: SandboxSdk, registry: SandboxRegistry, overrides: { connection?: E2bConnection | null; self?: { deviceId: string; name: string } | null; routeDefault?: string | null; ledger?: SandboxLedger } = {}) {
   const given: E2bConnection[] = []
   const host = createSandboxHost({
+    ledger: overrides.ledger ?? memoryLedger(),
+    readTimeoutMs: 50,
     connection: () => (overrides.connection === undefined ? CONNECTION : overrides.connection),
     sdk: async (connection) => {
       given.push(connection)
@@ -162,11 +178,21 @@ describe('createSandboxHost · create', () => {
     expect(new Set(names).size).toBe(SANDBOX_CAP)
   })
 
-  it('says why the account gave no code, and makes no microVM', async () => {
-    const { sdk, calls } = fakeSdk()
+  it('says why the account gave no code, and kills the microVM it made for it', async () => {
+    const { sdk, boxes, calls } = fakeSdk()
     const { host } = hostWith(sdk, fakeRegistry({ refuse: 'Only a proved machine can make sandboxes.' }).registry)
     expect(await host.create({})).toEqual({ ok: false, why: SANDBOX_WORDS.noCode('Only a proved machine can make sandboxes.') })
-    expect(calls).toEqual([])
+    expect(calls).toEqual([`create cookrew-device ${SANDBOX_LIFETIME_MS}`, 'kill isb-1'])
+    expect(boxes[0].killed).toBe(true)
+  })
+
+  // A code minted before the microVM exists is a live code with nowhere to go if the VM never starts.
+  it('mints the code only once the microVM is up', async () => {
+    const { sdk } = fakeSdk({ failCreate: true })
+    const reg = fakeRegistry()
+    const { host } = hostWith(sdk, reg.registry)
+    expect(await host.create({})).toEqual({ ok: false, why: SANDBOX_WORDS.noVm })
+    expect(reg.minted()).toBe(0)
   })
 
   it('a microVM that will not start is a sentence, never the SDK’s own words', async () => {
@@ -216,9 +242,9 @@ describe('createSandboxHost · list', () => {
 describe('createSandboxHost · destroy', () => {
   it('kills the sandbox, then takes its device off the account', async () => {
     const { sdk, boxes } = fakeSdk()
-    const reg = fakeRegistry()
+    const reg = fakeRegistry({ devices: [{ id: 'dev-9', name: 'Mine', sandbox: { by: 'host-device-1', at: 1 } }] })
     const { host } = hostWith(sdk, reg.registry)
-    await host.create({})
+    await host.create({ name: 'Mine' })
     boxes[0].files.set('/home/user/.cookrew-boot/state.json', JSON.stringify({ step: 'ready', deviceId: 'dev-9', at: 5 }))
     expect(await host.destroy('isb-1')).toEqual({ ok: true, value: { removedDevice: true } })
     expect(boxes[0].killed).toBe(true)
@@ -236,8 +262,8 @@ describe('createSandboxHost · destroy', () => {
 
   it('says so when the sandbox went but its device stayed on the account', async () => {
     const { sdk, boxes } = fakeSdk()
-    const { host } = hostWith(sdk, fakeRegistry({ removeFails: true }).registry)
-    await host.create({})
+    const { host } = hostWith(sdk, fakeRegistry({ removeFails: true, devices: [{ id: 'dev-9', name: 'Mine', sandbox: { by: 'host-device-1', at: 1 } }] }).registry)
+    await host.create({ name: 'Mine' })
     boxes[0].files.set('/home/user/.cookrew-boot/state.json', JSON.stringify({ step: 'ready', deviceId: 'dev-9', at: 5 }))
     expect(await host.destroy('isb-1')).toEqual({ ok: false, why: SANDBOX_WORDS.keptDevice })
     expect(boxes[0].killed).toBe(true)
@@ -292,5 +318,98 @@ describe('the E2B credentials file', () => {
   it('COOKREW_E2B_ENV_FILE names another file', () => {
     expect(e2bEnvFile({ COOKREW_E2B_ENV_FILE: '/tmp/x.sh' }, '/home/u')).toBe('/tmp/x.sh')
     expect(e2bEnvFile({}, '/home/u')).toBe(path.join('/home/u', '.e2b-embed', 'env.sh'))
+  })
+})
+
+describe('a host trusts nothing its sandboxes write', () => {
+  const state = (box: FakeBox, body: unknown): void => void box.files.set('/home/user/.cookrew-boot/state.json', typeof body === 'string' ? body : JSON.stringify(body))
+
+  it('keeps the first device id a sandbox reports, and ignores a later claim of another', async () => {
+    const { sdk, boxes } = fakeSdk()
+    const reg = fakeRegistry({ devices: [{ id: 'dev-9', name: 'Mine', sandbox: { by: 'host-device-1', at: 1 } }, { id: 'owner-mac', name: 'MacBook Pro' }] })
+    const ledger = memoryLedger()
+    const { host } = hostWith(sdk, reg.registry, { ledger })
+    await host.create({ name: 'Mine' })
+    state(boxes[0], { step: 'joined', deviceId: 'dev-9', at: 5 })
+    expect((await host.list()).ok).toBe(true)
+    state(boxes[0], { step: 'ready', deviceId: 'owner-mac', at: 6 })
+    const listed = await host.list()
+    expect(listed.ok && listed.value[0].deviceId).toBe('dev-9')
+    expect(await host.destroy('isb-1')).toEqual({ ok: true, value: { removedDevice: true } })
+    expect(reg.removed).toEqual(['dev-9'])
+    expect(ledger.deviceOf('isb-1')).toBeNull()
+  })
+
+  it('removes no device the registry does not show as this host’s sandbox of that name', async () => {
+    for (const devices of [
+      [{ id: 'owner-mac', name: 'Sandbox 2' }],
+      [{ id: 'owner-mac', name: 'Sandbox 2', sandbox: { by: 'another-host', at: 1 } }],
+      [{ id: 'owner-mac', name: 'MacBook Pro', sandbox: { by: 'host-device-1', at: 1 } }],
+      []
+    ]) {
+      const { sdk, boxes } = fakeSdk()
+      const reg = fakeRegistry({ devices })
+      const { host } = hostWith(sdk, reg.registry)
+      await host.create({ name: 'Sandbox 2' })
+      state(boxes[0], { step: 'ready', deviceId: 'owner-mac', at: 5 })
+      expect(await host.destroy('isb-1'), JSON.stringify(devices)).toEqual({ ok: false, why: SANDBOX_WORDS.keptDevice })
+      expect(boxes[0].killed).toBe(true)
+      expect(reg.removed).toEqual([])
+    }
+  })
+
+  it('reads no state file past its cap, and no symlink or FIFO', async () => {
+    const { sdk, boxes } = fakeSdk()
+    const { host } = hostWith(sdk, fakeRegistry().registry)
+    for (let i = 0; i < 3; i += 1) await host.create({})
+    state(boxes[0], JSON.stringify({ step: 'failed', at: 1, error: 'x'.repeat(STATE_MAX_BYTES) }))
+    boxes[1].special = 'symlink'
+    boxes[2].special = 'fifo'
+    const listed = await host.list()
+    expect(listed.ok && listed.value.map((row) => [row.step, row.error])).toEqual([[null, null], [null, null], [null, null]])
+  })
+
+  it('a sandbox that never answers does not hold up the list of the others', async () => {
+    const { sdk, boxes } = fakeSdk()
+    const { host } = hostWith(sdk, fakeRegistry().registry)
+    await host.create({ name: 'Slow' })
+    await host.create({ name: 'Fine' })
+    boxes[0].special = 'slow'
+    state(boxes[1], { step: 'ready', at: 2 })
+    const listed = await host.list()
+    expect(listed.ok && listed.value.map((row) => [row.name, row.step, row.noAnswer ?? false])).toEqual([['Slow', null, true], ['Fine', 'ready', false]])
+  })
+
+  it('cuts a sandbox’s words to a line, with no control characters', async () => {
+    const { sdk, boxes } = fakeSdk()
+    const { host } = hostWith(sdk, fakeRegistry().registry)
+    await host.create({})
+    state(boxes[0], { step: 'failed', at: 1, error: `\u001b[31mred\u0007 ${'y'.repeat(400)}` })
+    const listed = await host.list()
+    const error = listed.ok ? listed.value[0].error ?? '' : ''
+    expect(error.length).toBeLessThanOrEqual(200)
+    expect(error).not.toMatch(/[\u0000-\u001f\u007f]/)
+    expect(error.startsWith('[31mred')).toBe(true)
+  })
+})
+
+describe('fileLedger', () => {
+  let dir: string | null = null
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true })
+    dir = null
+  })
+
+  it('keeps the first id per sandbox on disk, private, across a restart', () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'sandbox-ledger-'))
+    const file = path.join(dir, 'sandbox-devices.json')
+    const ledger = fileLedger(file)
+    expect(ledger.record('isb-1', 'dev-9')).toBe('dev-9')
+    expect(ledger.record('isb-1', 'owner-mac')).toBe('dev-9')
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(fileLedger(file).deviceOf('isb-1')).toBe('dev-9')
+    fileLedger(file).forget('isb-1')
+    expect(fileLedger(file).deviceOf('isb-1')).toBeNull()
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({})
   })
 })

@@ -247,9 +247,11 @@ function onEnterPage(session: PtySession): boolean {
 export async function injectWhenReady(session: PtySession, preamble: string, options: InjectOptions = {}): Promise<void> {
   const { timeoutMs = BOOT_TIMEOUT_MS, onlyWhenReady = false, gone, onWait } = options
   const startedAt = Date.now()
+  let went = false
   const ready = await new Promise<boolean>((resolve) => {
     const timer = setInterval(() => {
       if (gone?.()) {
+        went = true
         clearInterval(timer)
         return resolve(false)
       }
@@ -263,6 +265,8 @@ export async function injectWhenReady(session: PtySession, preamble: string, opt
       }
     }, BOOT_POLL_MS)
   })
+  // Its agent went while it waited: nothing is typed, whichever wait this was (review L6).
+  if (went) throw new Error('the agent went and never took input; the prompt was not typed')
   if (!ready && (onlyWhenReady || onEnterPage(session))) throw new Error('the agent never took input; the prompt was not typed')
   const verdict = await ownerSubmit(session, `${preamble}\r`)
   if (!verdict.ok) throw new Error(verdict.reason)

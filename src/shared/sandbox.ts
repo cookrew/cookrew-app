@@ -47,8 +47,14 @@ export interface SandboxRow {
   /** Null while its Cookrew has written nothing yet (still starting). */
   readonly step: SandboxStep | null
   readonly deviceId: string | null
+  /** The sandbox's own words, cut to SANDBOX_WORDS_MAX with no control characters. */
   readonly error: string | null
+  /** It did not answer the host in time: its step is not known. */
+  readonly noAnswer?: true
 }
+
+/** The most of a sandbox's own words any screen shows. */
+export const SANDBOX_WORDS_MAX = 200
 
 export type SandboxAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: string }
 
@@ -58,7 +64,13 @@ export const SANDBOX_TASK_MAX = 4000
 
 type Row = Record<string, unknown>
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
-const line = (value: unknown, max = 200): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, max) : null)
+/** A line of text: control characters out (a sandbox writes these, and a screen shows them), trimmed, cut. */
+const line = (value: unknown, max = 200): string | null => {
+  if (typeof value !== 'string') return null
+  // eslint-disable-next-line no-control-regex
+  const plain = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()
+  return plain === '' ? null : plain.slice(0, max)
+}
 const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const stepOf = (value: unknown): SandboxStep | null => (SANDBOX_STEPS.includes(value as SandboxStep) ? (value as SandboxStep) : null)
 
@@ -99,7 +111,7 @@ export function parseBootState(raw: unknown): SandboxBootState | null {
   const deviceId = line(raw.deviceId, 128)
   const workspaceId = line(raw.workspaceId, 128)
   const cardId = line(raw.cardId, 128)
-  const error = line(raw.error, 400)
+  const error = line(raw.error, SANDBOX_WORDS_MAX)
   return {
     step,
     at,
@@ -125,7 +137,8 @@ export function parseSandboxRows(raw: unknown): SandboxRow[] | null {
       endAt: time(one.endAt),
       step: stepOf(one.step),
       deviceId: line(one.deviceId, 128),
-      error: line(one.error, 400)
+      error: line(one.error, SANDBOX_WORDS_MAX),
+      ...(one.noAnswer === true ? { noAnswer: true as const } : {})
     }]
   })
 }

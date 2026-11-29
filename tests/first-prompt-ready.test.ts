@@ -67,6 +67,13 @@ describe('claudeComposerDrawn', () => {
     expect(claudeComposerDrawn(quoted)).toBe(true)
   })
 
+  // Review L8: only the first-run page holds a card, not any screen that ends on those words.
+  it('a reply ending on "Press Enter to continue" over a composer with no hint line is still the composer', () => {
+    const reply = ['⏺ Run the installer, then:', '', '  Press Enter to continue', '', '────────────────────────────────', '❯ ', '────────────────────────────────'].join('\n')
+    expect(claudeEnterPage(reply)).toBe(false)
+    expect(claudeComposerDrawn(reply)).toBe(true)
+  })
+
   it('a shell prompt, a clear screen or the boot banner is not it', () => {
     expect(claudeComposerDrawn('➜  cookrew-dev git:(dev) clear; exec claude')).toBe(false)
     expect(claudeComposerDrawn('')).toBe(false)
@@ -211,6 +218,20 @@ describe('injectWhenReady', () => {
     const done = injectWhenReady(session('claude', [SECURITY_NOTES]), 'Say hello', { gone: () => gone })
     const failed = expect(done).rejects.toThrow(/never took/)
     await vi.advanceTimersByTimeAsync(30_000)
+    gone = true
+    await vi.advanceTimersByTimeAsync(400)
+    await failed
+    expect(submitted).toEqual([])
+    vi.useRealTimers()
+  })
+
+  // Review L6: an agent that went is typed nothing, whichever wait it was in.
+  it('a prompt whose agent went while it waited is not typed, and says so', async () => {
+    vi.useFakeTimers()
+    submitted.length = 0
+    let gone = false
+    const done = injectWhenReady(session('claude', ['still booting']), 'a fork preamble', { gone: () => gone })
+    const failed = expect(done).rejects.toThrow(/went|never took/)
     gone = true
     await vi.advanceTimersByTimeAsync(400)
     await failed

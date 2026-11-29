@@ -51,10 +51,16 @@ describe('wired into index.ts', () => {
   const index = readFileSync(path.join(__dirname, '../src/main/index.ts'), 'utf8')
   const trust = index.slice(index.indexOf('function trustCardFolder('), index.indexOf('function trustChosenWorkspaceFolder('))
 
-  it('the card’s trust spawns it and hands it its held prompt', () => {
-    expect(trust).toContain('spawnAfterTrust(after) && spawnTracked(')
-    expect(trust).toContain('spawnTracked(')
-    expect(trust).toContain('deliverHeldPrompt(id)')
+  it('the card’s trust spawns it, and the spawn hands it its held prompt', () => {
+    expect(trust).toContain('if (spawnAfterTrust(after)) spawnTracked(')
+    expect(trust).not.toContain('deliverHeldPrompt(id)')
+  })
+
+  // Review L7: one place, whichever way the card came to start (recover, a folder's trust, the sweep).
+  it('every spawn that gives a card its pane drains its held prompt, in one place', () => {
+    const spawn = index.slice(index.indexOf('function spawnTracked('), index.indexOf('type SpawnSubject = Parameters<typeof spawnTracked>'))
+    expect(spawn).toContain('deliverHeldPrompt(t.id)')
+    expect(index.match(/deliverHeldPrompt\(/g)).toHaveLength(2)
   })
 
   it('a new card stopped by its folder keeps its first prompt, and loses it with the card', () => {

@@ -353,6 +353,7 @@ import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
 import { createSandboxHost } from './sandbox-host/host'
 import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
+import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR } from './sandbox-boot'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -2013,11 +2014,12 @@ const sandboxHost = createSandboxHost({
   registry: {
     mintSandboxJoinCode: () => accounts.mintSandboxJoinCode(),
     removeSandboxDevice: (deviceId) => accounts.removeSandboxDevice(deviceId),
-    deviceNames: async () => {
+    devices: async () => {
       const devices = await accounts.devices()
-      return devices.ok ? devices.value.map((device) => device.name) : null
+      return devices.ok ? devices.value : null
     }
   },
+  ledger: fileLedger(path.join(homedir(), '.cookrew', SANDBOX_LEDGER_FILE)),
   self: () => {
     const account = accounts.account()
     return account ? { deviceId: account.deviceId, name: account.name } : null
@@ -3826,7 +3828,8 @@ function trustCardFolder(id: string): { dir: string; outcome: TrustOutcome; fail
   const failure = checkLaunch(id)
   // The yes is the start: a card held for this folder boots now, and its first prompt follows (trust-respawn.ts).
   const after = { outcome, failure, live: ptys.get(id) !== undefined, closing: closingTerminals.has(id), resident: bootsTerminalsFor(hit.workspaceId) }
-  if (spawnAfterTrust(after) && spawnTracked(hit.node as TerminalNodeData)) deliverHeldPrompt(id)
+  // Its held first prompt follows the spawn itself (spawnTracked · deliverHeldPrompt).
+  if (spawnAfterTrust(after)) spawnTracked(hit.node as TerminalNodeData)
   return { dir: realDir(cwd), outcome, failure: checkLaunch(id) }
 }
 
@@ -4345,6 +4348,8 @@ function spawnTracked(t: {
   // is harness-generic (harness-integration-contract): any 'file'-capable
   // harness with a bound session ref gets durable history, not just Claude.
   watchSessionTurns(t.id)
+  // A first prompt held while the card could not start goes in now, whichever way it came to start (review L7).
+  if (fresh) deliverHeldPrompt(t.id)
   return ptys.get(t.id) !== undefined
 }
 

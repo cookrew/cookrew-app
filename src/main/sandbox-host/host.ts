@@ -12,6 +12,7 @@ import {
   type SandboxRow
 } from '../../shared/sandbox'
 import type { E2bConnection } from './e2b-env'
+import type { SandboxLedger } from './ledger'
 import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
 
 /**
@@ -25,6 +26,12 @@ import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
  *
  * Only sandboxes this module made are ever listed or taken away: they carry
  * `cookrew: device` in their metadata, and an id without it is refused.
+ *
+ * WHAT A SANDBOX WRITES IS ITS OWN WORDS (security review, 2026-11-29). Its
+ * state.json is read capped, as a regular file only, under a short timeout; the
+ * device id it names is kept the first time (ledger.ts) and a later claim is
+ * ignored; and no device is removed from the account unless the registry shows
+ * it as this host's sandbox, by the name this host gave it.
  */
 
 export const SANDBOX_TEMPLATE = 'cookrew-device'
@@ -34,6 +41,10 @@ export const BOOT_SCRIPT = '/opt/cookrew-boot/start.sh'
 export const SANDBOX_METADATA = { cookrew: 'device' } as const
 const DEFAULT_DIR = '/home/user/work/main'
 const DEFAULT_AGENT = { preset: 'Claude Code', name: 'Claude' } as const
+/** The most of a state file this host reads: a few short fields fit well under it. */
+export const STATE_MAX_BYTES = 4096
+/** How long one sandbox is asked for its state before its row says "no answer". */
+export const STATE_READ_MS = 3_000
 
 export const SANDBOX_WORDS = {
   notHost: 'This computer cannot make sandboxes: E2B is not set up on it.',
@@ -51,8 +62,8 @@ export const SANDBOX_WORDS = {
 export interface SandboxRegistry {
   mintSandboxJoinCode(): Promise<AccountResult<{ code: string }>>
   removeSandboxDevice(deviceId: string): Promise<AccountResult<void>>
-  /** The account's device names, for the next free "Sandbox N"; null when they cannot be had. */
-  deviceNames(): Promise<readonly string[] | null>
+  /** The account's devices as the registry lists them, its sandbox mark included; null when they cannot be had. */
+  devices(): Promise<readonly { id: string; name: string; sandbox?: { by: string; at: number } }[] | null>
 }
 
 export interface SandboxHostDeps {
@@ -64,6 +75,10 @@ export interface SandboxHostDeps {
   self(): { deviceId: string; name: string } | null
   /** This computer's own route default, handed to the sandbox to use through it. */
   routeDefault(): string | null
+  /** Which device each sandbox became, first sighting kept (ledger.ts). */
+  readonly ledger: SandboxLedger
+  /** Tests shorten it; STATE_READ_MS otherwise. */
+  readonly readTimeoutMs?: number
 }
 
 export interface SandboxCreateInput {
@@ -95,11 +110,30 @@ export function nextSandboxName(taken: readonly string[]): string {
   }
 }
 
-/** Its state file, read; null when the sandbox has not written one yet or cannot be asked. */
-async function stateOf(handle: SandboxHandle): Promise<ReturnType<typeof parseBootState>> {
+/**
+ * The one read of a sandbox's state file: a regular file and no symlink, and no
+ * more than one byte past the cap (so a longer one is seen, and refused). A FIFO
+ * swapped in after the test blocks `head`, which the timeout ends.
+ */
+const STATE_READ = `p=${bootPath(BOOT_STATE)}; if [ -L "$p" ] || [ ! -f "$p" ]; then exit 3; fi; head -c ${STATE_MAX_BYTES + 1} -- "$p"`
+
+const TIMED_OUT = Symbol('timed out')
+
+/** The work's answer, or TIMED_OUT once `ms` have gone by; the work is not waited for after that. */
+function within<T>(ms: number, work: Promise<T>): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), ms)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+/** Its state file, read; null when there is none, it is not a plain file, it is too long or it is not a state. */
+async function stateOf(handle: SandboxHandle, ms: number): Promise<ReturnType<typeof parseBootState>> {
   try {
-    const text = await handle.readFile(bootPath(BOOT_STATE))
-    return text === null ? null : parseBootState(JSON.parse(text))
+    const text = await handle.output(STATE_READ, ms)
+    if (text === null || Buffer.byteLength(text) > STATE_MAX_BYTES) return null
+    return parseBootState(JSON.parse(text))
   } catch {
     return null
   }
@@ -126,19 +160,33 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
   }
 
   const ours = (sdk: SandboxSdk): Promise<SandboxListing[]> => sdk.list({ ...SANDBOX_METADATA })
+  const readMs = deps.readTimeoutMs ?? STATE_READ_MS
+
+  /** The id this host keeps for the sandbox: the first one it named; a later, different claim is logged and ignored. */
+  const keptDevice = (sandboxId: string, claimed: string | undefined): string | null => {
+    if (claimed === undefined) return deps.ledger.deviceOf(sandboxId)
+    const kept = deps.ledger.record(sandboxId, claimed)
+    if (kept !== claimed) console.error(`[cookrew] sandbox ${sandboxId} now names another device than the one it joined as; ignored`)
+    return kept
+  }
+
+  /** Connect and read, under one deadline: a sandbox that does not answer is a row that says so. */
+  const askState = async (sdk: SandboxSdk, sandboxId: string): Promise<ReturnType<typeof parseBootState> | typeof TIMED_OUT> =>
+    within(readMs, (async () => {
+      const handle = await sdk.connect(sandboxId).catch(() => null)
+      return handle === null ? null : stateOf(handle, readMs)
+    })())
 
   const rowOf = async (sdk: SandboxSdk, listed: SandboxListing): Promise<SandboxRow> => {
-    const handle = await sdk.connect(listed.sandboxId).catch(() => null)
-    const state = handle === null ? null : await stateOf(handle)
-    return {
+    const state = await askState(sdk, listed.sandboxId)
+    const base = {
       sandboxId: listed.sandboxId,
-      name: listed.metadata.name ?? listed.sandboxId,
+      name: textOf(listed.metadata.name, SANDBOX_NAME_MAX) ?? listed.sandboxId,
       startedAt: listed.startedAt,
-      endAt: listed.endAt,
-      step: state?.step ?? null,
-      deviceId: state?.deviceId ?? null,
-      error: state?.error ?? null
+      endAt: listed.endAt
     }
+    if (state === TIMED_OUT) return { ...base, step: null, deviceId: deps.ledger.deviceOf(listed.sandboxId), error: null, noAnswer: true }
+    return { ...base, step: state?.step ?? null, deviceId: keptDevice(listed.sandboxId, state?.deviceId), error: state?.error ?? null }
   }
 
   const list = async (): Promise<SandboxAnswer<SandboxRow[]>> => {
@@ -183,16 +231,21 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
       const running = await ours(sdk).catch(() => null)
       if (running === null) return { ok: false, why: SANDBOX_WORDS.unreadable }
       if (running.length >= SANDBOX_CAP) return { ok: false, why: SANDBOX_WORDS.cap(SANDBOX_CAP) }
-      const taken = [...((await deps.registry.deviceNames().catch(() => null)) ?? []), ...running.map((one) => one.metadata.name ?? '')]
+      const devices = (await deps.registry.devices().catch(() => null)) ?? []
+      const taken = [...devices.map((device) => device.name), ...running.map((one) => one.metadata.name ?? '')]
       const name = textOf(input.name, SANDBOX_NAME_MAX) ?? nextSandboxName(taken)
-      const minted = await deps.registry.mintSandboxJoinCode()
-      if (!minted.ok) return { ok: false, why: SANDBOX_WORDS.noCode(refusalWords(minted)) }
       let handle: SandboxHandle
       try {
         handle = await sdk.create(SANDBOX_TEMPLATE, { timeoutMs: SANDBOX_LIFETIME_MS, metadata: { ...SANDBOX_METADATA, name } })
       } catch (error) {
         console.error('[cookrew] a sandbox could not be created:', said(error))
         return { ok: false, why: SANDBOX_WORDS.noVm }
+      }
+      // Minted only once the microVM is up: a code with nowhere to go is a live code for nobody.
+      const minted = await deps.registry.mintSandboxJoinCode().catch((): null => null)
+      if (minted === null || !minted.ok) {
+        await handle.kill().catch(() => undefined)
+        return { ok: false, why: SANDBOX_WORDS.noCode(minted === null ? 'cookrew.dev did not answer.' : refusalWords(minted)) }
       }
       try {
         await boot(handle, bootFileFor(name, self, input), minted.value.code)
@@ -211,9 +264,12 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
     if (sdk === null) return { ok: false, why: SANDBOX_WORDS.notHost }
     const listed = await ours(sdk).catch(() => null)
     if (listed === null) return { ok: false, why: SANDBOX_WORDS.unreadable }
-    if (!listed.some((one) => one.sandboxId === sandboxId)) return { ok: false, why: SANDBOX_WORDS.notOurs }
+    const listing = listed.find((one) => one.sandboxId === sandboxId)
+    if (listing === undefined) return { ok: false, why: SANDBOX_WORDS.notOurs }
+    // The kept id; never seen yet, its first sighting now, on the same terms as the list's.
+    const state = deps.ledger.deviceOf(sandboxId) === null ? await askState(sdk, sandboxId) : null
+    const deviceId = keptDevice(sandboxId, state === null || state === TIMED_OUT ? undefined : state?.deviceId)
     const handle = await sdk.connect(sandboxId).catch(() => null)
-    const deviceId = handle === null ? null : ((await stateOf(handle))?.deviceId ?? null)
     try {
       if (handle === null) throw new Error('not reachable')
       await handle.kill()
@@ -221,7 +277,17 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
       console.error('[cookrew] a sandbox could not be stopped:', said(error))
       return { ok: false, why: SANDBOX_WORDS.noKill }
     }
+    deps.ledger.forget(sandboxId)
     if (deviceId === null) return { ok: true, value: { removedDevice: false } }
+    // The registry, not the sandbox, says whose device that is: this host's sandbox, by the name it was given.
+    const self = deps.self()
+    const devices = await deps.registry.devices().catch(() => null)
+    const row = devices?.find((device) => device.id === deviceId)
+    const vouched = self !== null && row !== undefined && row.sandbox?.by === self.deviceId && row.name === listing.metadata.name
+    if (!vouched) {
+      console.error(`[cookrew] sandbox ${sandboxId}: the account does not show its device as this host's sandbox; nothing removed`)
+      return { ok: false, why: SANDBOX_WORDS.keptDevice }
+    }
     const removed = await deps.registry.removeSandboxDevice(deviceId).catch(() => null)
     return removed?.ok === true ? { ok: true, value: { removedDevice: true } } : { ok: false, why: SANDBOX_WORDS.keptDevice }
   }

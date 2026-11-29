@@ -34,7 +34,9 @@ export const SANDBOX_HOST_COPY = {
   removing: 'Removing…',
   task: 'First task (optional)',
   unreadable: 'Its sandboxes could not be read just now.',
-  failed: 'That did not work. Try again.'
+  failed: 'That did not work. Try again.',
+  noAnswer: 'No answer',
+  says: (name: string): string => `${name} says:`
 } as const
 
 type Answer = { ok: boolean; why?: unknown; reason?: unknown; value?: unknown } | null | undefined

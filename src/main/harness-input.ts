@@ -38,7 +38,9 @@ const ENTER_PAGE_TAIL = 6
 export function claudeEnterPage(screen: string): boolean {
   const lines = screen.split('\n').filter((line) => line.trim() !== '')
   if (lines.some((line) => /\? for shortcuts|bypass(?:ing)? permissions on|shift\+tab to cycle/i.test(line))) return false
-  return lines.slice(-ENTER_PAGE_TAIL).some((line) => /press enter to continue/i.test(line))
+  if (!lines.slice(-ENTER_PAGE_TAIL).some((line) => /press enter to continue/i.test(line))) return false
+  // The page's own marks, not the words alone (review L8): its heading, or its first numbered note.
+  return lines.some((line) => /^\s*security notes:/i.test(line) || /^\s*1\.\s+claude can make mistakes/i.test(line))
 }
 
 /**
