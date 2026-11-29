@@ -6664,10 +6664,14 @@ function routedNewAgent(node: TerminalNodeData): TerminalNodeData {
   return 'route' in plan && plan.route !== undefined ? { ...node, command: plan.command, route: plan.route } : node
 }
 
-/** A new agent's launch from the prompt box's pick: claude reads the one list (claude-model-route.newAgentPlan). */
+/**
+ * A new agent's launch from the prompt box's pick: every harness the gateway
+ * can carry reads the one list (shared/new-agent-pick.ts, claude-model-route.newAgentPlan).
+ */
 function newAgentLaunch(command: string, tune: unknown): { command: string; route?: string } {
   const offer = launchOfferFor(command)
-  if (!isClaudeCommand(command)) return { command: launchCommand(command, tune, offer) }
+  const harness = harnessFor(command)?.id
+  if (harness === undefined || !ROUTABLE[harness]) return { command: launchCommand(command, tune, offer) }
   const state = routeService.state()
   const online = state.status === 'online'
   return newAgentPlan({

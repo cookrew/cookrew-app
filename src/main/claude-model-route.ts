@@ -22,7 +22,8 @@
 // Pure: the catalog and the settings arrive as values.
 
 import { EFFORT_LEVELS, isEffortLevel } from '../shared/agent-tuning'
-import { launchCommand, withoutRoutedPick, type LaunchKnob, type LaunchOffer } from '../shared/launch-tune'
+import { launchCommand, launchOffer, withoutRoutedPick, type LaunchKnob, type LaunchOffer } from '../shared/launch-tune'
+import { newAgentModelPick, routeEffortLevels } from '../shared/new-agent-pick'
 import { DIRECT, keptEffort, parseModelPick } from '../shared/model-pick'
 
 /** What a pick changes on the card. */
@@ -132,9 +133,11 @@ export function launchPick(input: {
 }
 
 /**
- * A new claude agent's launch, from the prompt box's pick: a gateway id is
- * its route, `direct:<alias>` its flag and a direct route; the effort rides
- * as a flag. Anything else is the launch line as before (launchCommand).
+ * A new agent's launch, from the prompt box's pick (shared/new-agent-pick.ts):
+ * a gateway id is its route, `direct:<model>` its flag and a direct route; the
+ * effort rides as a flag where the route leaves the level to the harness.
+ * Anything else is the launch line as before (launchCommand). Claude's offer
+ * is known here; every other harness's comes from main's catalogs.
  */
 export function newAgentPlan(input: {
   command: string
@@ -143,14 +146,14 @@ export function newAgentPlan(input: {
   catalog: readonly string[]
   levelsOf?: (id: string) => readonly string[]
 }): LaunchPatch {
+  const offer = input.offer ?? launchOffer(input.command)
   const raw = typeof input.tune === 'object' && input.tune !== null ? (input.tune as Record<string, unknown>) : {}
-  const pick = typeof raw.model === 'string' ? parseModelPick(raw.model) : null
+  const pick = offer !== null && typeof raw.model === 'string' ? newAgentModelPick(raw.model, offer) : null
   const effort = typeof raw.effort === 'string' ? raw.effort : undefined
-  if (pick?.route === DIRECT) return { command: launchCommand(input.command, { model: pick.alias, effort }, input.offer), route: DIRECT }
-  if (pick?.route !== undefined && input.catalog.includes(pick.route)) {
-    const own = (input.levelsOf?.(pick.route) ?? []).filter(isEffortLevel)
-    const allowed = own.length > 0 ? own : EFFORT_LEVELS
-    return { command: launchCommand(input.command, effort && allowed.includes(effort as never) ? { effort } : {}, input.offer), route: pick.route }
+  if (pick?.route === DIRECT) return { command: launchCommand(input.command, { model: pick.alias, effort }, offer), route: DIRECT }
+  if (offer !== null && pick?.route !== undefined && input.catalog.includes(pick.route)) {
+    const allowed = routeEffortLevels(offer, input.levelsOf?.(pick.route) ?? [])
+    return { command: launchCommand(input.command, effort && allowed.includes(effort) ? { effort } : {}, offer), route: pick.route }
   }
-  return { command: launchCommand(input.command, input.tune, input.offer) }
+  return { command: launchCommand(input.command, input.tune, offer) }
 }
