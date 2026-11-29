@@ -3406,6 +3406,8 @@ const notifier = createNotifier({
   show: (note) => {
     const shown = new Notification({ title: note.title, body: note.body, silent: true })
     shown.on('click', () => openFromNote(note))
+    // Electron 42 speaks to macOS through UNNotification: an unsigned build, or one the owner denied, says so here.
+    shown.on('failed', (_e, why) => console.error('A notification was refused:', why))
     shown.show()
     return shown
   },
@@ -8076,8 +8078,9 @@ function createWindow(): void {
     // browser wouldn't reach the main window without this.
     contents.on('before-input-event', appShortcuts)
   })
-  mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
-    console.log(`[renderer] ${message} (${sourceId}:${line})`)
+  // Electron 35+: the details ride on the event (the positional arguments are deprecated).
+  mainWindow.webContents.on('console-message', ({ message, lineNumber, sourceId }) => {
+    console.log(`[renderer] ${message} (${sourceId}:${lineNumber})`)
   })
 }
 
