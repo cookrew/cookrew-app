@@ -1,7 +1,7 @@
 // THE LAUNCH SETTINGS SHEET: what a launch line said, as controls.
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { LaunchSettingsView, type LaunchSettingsViewProps } from '../src/renderer/src/LaunchSettingsSheet'
+import { LaunchSettingsView, SAVED_KEYS, changedKeys, savedPart, type LaunchSettingsViewProps } from '../src/renderer/src/LaunchSettingsSheet'
 import { LAUNCH_DEFAULTS } from '../src/shared/launch-settings'
 
 const STATUS = { values: LAUNCH_DEFAULTS, running: LAUNCH_DEFAULTS, pinned: [], restart: false, signedIn: false }
@@ -17,6 +17,7 @@ const render = (over: Partial<LaunchSettingsViewProps> = {}): string =>
       onDraft={() => undefined}
       onSave={() => undefined}
       onReset={() => undefined}
+      onDiscard={() => undefined}
       onClose={() => undefined}
       {...over}
     />
@@ -29,12 +30,15 @@ describe('LaunchSettingsView', () => {
     expect(html).toContain('value="https://api.cookrew.dev"')
     expect(html).toContain('Run workspaces independently')
     expect(html).toContain('Run pages in Chrome')
-    expect(html).toMatch(/<option value="herdr" selected/)
+    expect(html).toMatch(/name="launch-host" checked="" value="herdr"/)
     expect(html.match(/type="checkbox"[^>]*checked/g)).toHaveLength(2)
   })
 
-  it('says when a change takes effect', () => {
-    expect(render()).toContain('next time Cookrew starts')
+  it('says when a change takes effect, per section', () => {
+    expect(render()).toContain('data-when="next-start"')
+    expect(render()).toContain('On next start')
+    expect(render()).toContain('data-when="right-away"')
+    expect(render()).toContain('Right away')
   })
 
   it('says what moving host does to running agents, and the button names it', () => {
@@ -85,7 +89,7 @@ describe('LaunchSettingsView', () => {
 
   it('locks what a variable set, and names the variable', () => {
     const html = render({ status: { ...STATUS, pinned: ['multiplexer'] } })
-    expect(html).toMatch(/<select[^>]*disabled/)
+    expect(html).toMatch(/name="launch-host"[^>]*disabled/)
     expect(html).toContain('COOKREW_MULTIPLEXER')
     expect(html).not.toContain('COOKREW_REGISTRY')
   })
@@ -93,7 +97,8 @@ describe('LaunchSettingsView', () => {
   it('still shows a host name it does not know, when a variable set it', () => {
     const values = { ...LAUNCH_DEFAULTS, multiplexer: 'custom' }
     const html = render({ draft: values, status: { ...STATUS, values, running: values, pinned: ['multiplexer'] } })
-    expect(html).toMatch(/<option value="custom" selected/)
+    expect(html).toMatch(/<input type="radio" name="launch-host"[^>]*checked=""[^>]*value="custom"/)
+    expect(html).toContain('<span>custom</span>')
   })
 
   it('holds the registry while signed in, and says how to change it', () => {
@@ -121,5 +126,44 @@ describe('LaunchSettingsView', () => {
 
   it('shows what went wrong', () => {
     expect(render({ error: 'nope' })).toContain('role="alert"')
+  })
+
+  it('shows no footer until something changed, then counts the changes with Discard and Save', () => {
+    expect(render()).not.toContain('class="ls-foot"')
+    const html = render({ draft: { ...LAUNCH_DEFAULTS, multiInstance: false, interactiveBrowser: false } })
+    expect(html).toContain('class="ls-foot"')
+    expect(html).toContain('2 changes')
+    expect(html).toContain('Discard')
+    expect(html).toMatch(/class="gs-primary"[^>]*>Save</)
+  })
+
+  it('does not count the live Magpie switches as unsaved: they saved themselves', () => {
+    const draft = { ...LAUNCH_DEFAULTS, magpie: false, magpieRemote: true }
+    expect(changedKeys(draft, STATUS)).toEqual([])
+    expect(render({ draft })).not.toContain('class="ls-foot"')
+  })
+
+  it('saves only what Save keeps, never a stale live switch', () => {
+    expect(SAVED_KEYS).not.toContain('magpie')
+    expect(SAVED_KEYS).not.toContain('magpieRemote')
+    expect(Object.keys(savedPart({ ...LAUNCH_DEFAULTS, magpie: false })).sort()).toEqual(['interactiveBrowser', 'multiInstance', 'multiplexer', 'registry'])
+  })
+
+  it('says the current state in one line and folds the rest under Details', () => {
+    expect(render()).toContain('Each workspace keeps its own address')
+    expect(render({ draft: { ...LAUNCH_DEFAULTS, multiInstance: false } })).toContain('One workspace at a time')
+    expect(render().match(/<details class="ls-more/g)?.length).toBe(2)
+  })
+
+  it('folds the registry and Use defaults under Advanced, which shows the address while shut', () => {
+    const html = render()
+    expect(html).toMatch(/<details class="ls-advanced"><summary><span>Advanced<\/span><small>api.cookrew.dev<\/small>/)
+    expect(html).toContain('Use defaults')
+  })
+
+  it('draws switches, and the host as three choices', () => {
+    const html = render()
+    expect(html.match(/role="switch"/g)).toHaveLength(2)
+    expect(html.match(/name="launch-host"/g)).toHaveLength(3)
   })
 })

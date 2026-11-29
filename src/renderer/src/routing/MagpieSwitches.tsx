@@ -23,29 +23,16 @@ export interface MagpieSwitchesViewProps {
   problem: string | null
   onSet: (values: Partial<LiveValues>) => void
   onConfigure: () => void
-  /** `sheet` wears Launch settings' own rows; `guide` the first-run page's. */
+  /** `sheet` wears Launch settings' own rows (a switch on the right, the long note folded); `guide` the first-run page's. */
   variant?: 'guide' | 'sheet'
 }
 
-type CheckProps = { checked: boolean; disabled: boolean; label: string; note: string; held: string | null; onChange: (on: boolean) => void; name: string; variant: 'guide' | 'sheet' }
+type CheckProps = { checked: boolean; disabled: boolean; label: string; note: string; held: string | null; onChange: (on: boolean) => void; name: string }
 
-function Check({ checked, disabled, label, note, held, onChange, name, variant }: CheckProps): React.JSX.Element {
-  const input = <input type="checkbox" name={name} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-  if (variant === 'sheet') {
-    return (
-      <div className="ls-field">
-        <label className="ls-switch">
-          {input}
-          <span>{label}</span>
-        </label>
-        <p className="gs-hint">{note}</p>
-        {held && <p className="gs-hint">{held}</p>}
-      </div>
-    )
-  }
+function Check({ checked, disabled, label, note, held, onChange, name }: CheckProps): React.JSX.Element {
   return (
     <label className="fr-check mg-check">
-      {input}
+      <input type="checkbox" name={name} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span>
         {label}
         <small>{note}</small>
@@ -55,14 +42,77 @@ function Check({ checked, disabled, label, note, held, onChange, name, variant }
   )
 }
 
-export function MagpieSwitchesView({ values, pinned, installed, busy, problem, onSet, onConfigure, variant = 'guide' }: MagpieSwitchesViewProps): React.JSX.Element {
-  const small = variant === 'sheet' ? 'gs-hint' : undefined
+/** Launch settings' row: label, a switch on the right, one line under it, the long note folded. */
+function SwitchRow({ checked, disabled, label, note, held, onChange, name, more }: CheckProps & { more?: string }): React.JSX.Element {
+  const id = `launch-${name}`
+  return (
+    <div className="ls-row" data-row={name}>
+      <label className="ls-row-label" htmlFor={id}>
+        {label}
+      </label>
+      <input id={id} className="ls-toggle" type="checkbox" role="switch" name={name} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <p className="gs-hint ls-wide">{note}</p>
+      {more && (
+        <details className="ls-more ls-wide">
+          <summary>Details</summary>
+          <p>{more}</p>
+        </details>
+      )}
+      {held && <p className="gs-hint ls-wide">{held}</p>}
+    </div>
+  )
+}
+
+function SheetView({ values, pinned, installed, busy, problem, onSet, onConfigure }: MagpieSwitchesViewProps): React.JSX.Element {
+  const held = (key: 'magpie' | 'magpieRemote'): string | null => (pinned.includes(key) ? SWITCH_COPY.PINNED(LAUNCH_ENV[key]) : null)
+  return (
+    <div className="mg-switches ls-group" data-magpie={values.magpie ? 'on' : 'off'} data-remote={values.magpieRemote ? 'on' : 'off'}>
+      <SwitchRow
+        name="magpie"
+        checked={values.magpie}
+        disabled={busy || pinned.includes('magpie')}
+        label={SWITCH_COPY.USE}
+        note={values.magpie ? SWITCH_COPY.USE_ON : SWITCH_COPY.USE_OFF}
+        more={SWITCH_COPY.USE_NOTE}
+        held={held('magpie')}
+        onChange={(on) => onSet({ magpie: on })}
+      />
+      <SwitchRow
+        name="magpieRemote"
+        checked={values.magpie && values.magpieRemote}
+        disabled={busy || !values.magpie || pinned.includes('magpieRemote')}
+        label={SWITCH_COPY.REMOTE_SHORT}
+        note={values.magpie ? SWITCH_COPY.REMOTE_ON : SWITCH_COPY.REMOTE_NEEDS}
+        more={values.magpie ? SWITCH_COPY.REMOTE_NOTE : undefined}
+        held={held('magpieRemote')}
+        onChange={(on) => onSet({ magpieRemote: on })}
+      />
+      {values.magpie && (
+        <div className="ls-row" data-row="magpie-settings">
+          <span className="ls-row-label">{SWITCH_COPY.SETTINGS}</span>
+          <button type="button" className="gs-ghost ls-small-btn" disabled={busy || !installed} onClick={onConfigure}>
+            {busy ? SWITCH_COPY.CONFIGURING : SWITCH_COPY.OPEN}
+          </button>
+          <p className="gs-hint ls-wide">{installed ? SWITCH_COPY.SETTINGS_NOTE : SWITCH_COPY.NOT_INSTALLED}</p>
+        </div>
+      )}
+      {problem && (
+        <p className="gs-paste-error ls-row" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function MagpieSwitchesView(props: MagpieSwitchesViewProps): React.JSX.Element {
+  const { values, pinned, installed, busy, problem, onSet, onConfigure, variant = 'guide' } = props
+  if (variant === 'sheet') return <SheetView {...props} />
   const held = (key: 'magpie' | 'magpieRemote'): string | null => (pinned.includes(key) ? SWITCH_COPY.PINNED(LAUNCH_ENV[key]) : null)
   return (
     <div className="mg-switches" data-magpie={values.magpie ? 'on' : 'off'} data-remote={values.magpieRemote ? 'on' : 'off'}>
-      <Check variant={variant} name="magpie" checked={values.magpie} disabled={busy || pinned.includes('magpie')} label={SWITCH_COPY.USE} note={SWITCH_COPY.USE_NOTE} held={held('magpie')} onChange={(on) => onSet({ magpie: on })} />
+      <Check name="magpie" checked={values.magpie} disabled={busy || pinned.includes('magpie')} label={SWITCH_COPY.USE} note={SWITCH_COPY.USE_NOTE} held={held('magpie')} onChange={(on) => onSet({ magpie: on })} />
       <Check
-        variant={variant}
         name="magpieRemote"
         checked={values.magpie && values.magpieRemote}
         disabled={busy || !values.magpie || pinned.includes('magpieRemote')}
@@ -73,13 +123,13 @@ export function MagpieSwitchesView({ values, pinned, installed, busy, problem, o
       />
       {values.magpie && (
         <div className="mg-configure">
-          <button type="button" className={variant === 'sheet' ? 'gs-ghost' : 'fr-fix'} disabled={busy || !installed} onClick={onConfigure}>
+          <button type="button" className="fr-fix" disabled={busy || !installed} onClick={onConfigure}>
             {busy ? SWITCH_COPY.CONFIGURING : SWITCH_COPY.CONFIGURE}
           </button>
-          <small className={small}>{installed ? SWITCH_COPY.CONFIGURE_NOTE : SWITCH_COPY.NOT_INSTALLED}</small>
+          <small>{installed ? SWITCH_COPY.CONFIGURE_NOTE : SWITCH_COPY.NOT_INSTALLED}</small>
         </div>
       )}
-      <small className={small ?? 'fr-why'}>{SWITCH_COPY.LIVE}</small>
+      <small className="fr-why">{SWITCH_COPY.LIVE}</small>
       {problem && (
         <p className="fr-error" role="alert">
           {problem}
