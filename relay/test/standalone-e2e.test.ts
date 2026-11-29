@@ -150,7 +150,9 @@ describe('a standalone relay, a pinned key, the Mac’s own line', () => {
 
   it('ends the Mac’s line when it stops, so the Mac learns', async () => {
     relay.child.kill('SIGTERM')
-    expect(await relay.exited).toBe(0)
+    // On Windows SIGTERM ends the process outright (no exit code of its own); the Mac must still learn.
+    if (process.platform === 'win32') await relay.exited
+    else expect(await relay.exited).toBe(0)
     await until(() => !macRelay!.link.held(), 'the Mac to notice its line ended', 10_000)
   }, 20_000)
 })

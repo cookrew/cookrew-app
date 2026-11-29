@@ -43,13 +43,15 @@ describe('the bundle', () => {
     expect(path.basename(bundle)).toBe(BUNDLE_NAME)
     const text = readFileSync(bundle, 'utf8')
     expect(text.startsWith('#!/usr/bin/env node\n')).toBe(true)
-    expect(statSync(bundle).mode & 0o111).not.toBe(0)
+    // The executable bit is POSIX: Windows keeps none (the relay runs on Linux; Windows only builds it).
+    if (process.platform !== 'win32') expect(statSync(bundle).mode & 0o111).not.toBe(0)
     const imported = [...text.matchAll(/^import\s.*?from\s+["']([^"']+)["']/gm)].map((match) => match[1])
     expect(imported.length).toBeGreaterThan(0)
     expect(imported.filter((name) => !name.startsWith('node:'))).toEqual([])
   })
 
-  it('says its version, from relay/package.json, run by its shebang', () => {
+  // Windows runs no file by its shebang.
+  it.skipIf(process.platform === 'win32')('says its version, from relay/package.json, run by its shebang', () => {
     const ran = execBundle(bundle, ['--version'])
     expect(ran.status).toBe(0)
     expect(ran.stdout.trim()).toBe(VERSION)
@@ -94,6 +96,8 @@ describe('up', () => {
       const bound = JSON.parse(/listening (\{.*\})/.exec(running.output())![1]) as { https: { port: number } }
       expect((await ask('https', bound.https.port, '/v1/health', { ca: tls.ca })).body).toBe(JSON.stringify({ ok: true, version: VERSION }))
       expect(runBundle(bundle, ['--health', '--config', file]).status).toBe(0)
+      // Signals are POSIX: Windows has no SIGHUP, and its SIGTERM ends a process without letting it stop cleanly.
+      if (process.platform === 'win32') return
 
       tls.issue(7)
       running.child.kill('SIGHUP')
