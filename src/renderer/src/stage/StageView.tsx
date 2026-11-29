@@ -8,7 +8,7 @@
 // and the browsers and notes ride over every page as pets instead (pets/),
 // on the bed this view keeps clear along its bottom. There is no canvas under
 // it any more either: it is not rendered, so it costs nothing.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { activeBrowserTab, type CanvasNode, type TerminalNodeData, type WorkspaceState } from '../../../shared/model'
 import { attachView, useAttachView } from '../attach-view'
@@ -25,7 +25,7 @@ import { zoomStore } from '../zoom/zoom-store'
 import { AgentAvatar } from '../nodes/AgentAvatar'
 import { inkStatusOfRow, statusWord } from '../zoom/ink-status'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
-import { useAllSubagents } from '../subagent-store'
+import { useSubagentsOf } from '../subagent-store'
 import type { SubagentInfo } from '../../../shared/subagents'
 import { deckIndexOf, deckOf, sheetPose } from './deck'
 import { useDeckSwipe } from './use-deck-swipe'
@@ -126,8 +126,9 @@ export function StageView({
   // THE DECK (deck.ts · owner, 2026-11-29): every agent in the crew's own
   // order, each one's subagents this turn dealt after it, paged sideways. The
   // card in front is the agent picked (stageSelect), or one of its subagents.
-  const allSubs = useAllSubagents()
-  const deck = useMemo(() => deckOf(crew.crew.map((r) => r.id), (id) => allSubs[id] ?? NO_SUBS), [crew.crew, allSubs])
+  const crewIds = useMemo(() => crew.crew.map((r) => r.id), [crew.crew])
+  const crewSubs = useSubagentsOf(crewIds)
+  const deck = useMemo(() => deckOf(crewIds, (id) => crewSubs[id] ?? NO_SUBS), [crewIds, crewSubs])
   const names = useMemo(() => new Map(crew.crew.map((r) => [r.id, r.name])), [crew.crew])
   const rowOf = useMemo(() => new Map(crew.crew.map((r) => [r.id, r])), [crew.crew])
   const [subPick, setSubPick] = useState<{ parent: string; agentId: string } | null>(null)
@@ -137,20 +138,31 @@ export function StageView({
   const subAt = viewing ? deckIndexOf(deck, { kind: 'sub', ...viewing }) : -1
   const paged = parentAt >= 0
   const at = subAt >= 0 ? subAt : Math.max(0, parentAt)
-  const goCard = useCallback(
-    (i: number) => {
-      const card = deck[i]
-      if (!card) return
-      const agent = card.kind === 'agent' ? card.id : card.parent
-      setSubPick(card.kind === 'sub' ? { parent: card.parent, agentId: card.agentId } : null)
-      if (target?.terminalId === agent) return
-      // The same full view showing the next agent: no crossfade, no step on the way back (zoom-store.ts).
-      stageSelect.set({ kind: 'agent', id: agent })
-      zoomStore.pageAgent(agent)
+  // The card it stood on has left the deck: let the pick go, so Esc is the full view's again.
+  useEffect(() => {
+    if (subPick !== null && subAt < 0) setSubPick(null)
+  }, [subPick, subAt])
+  // Read at the moment a card is picked, never from the render that started the slide.
+  const latest = useRef({ deck, shownId: target?.terminalId ?? null })
+  latest.current = { deck, shownId: target?.terminalId ?? null }
+  const goCard = useCallback((i: number) => {
+    const card = latest.current.deck[i]
+    if (!card) return
+    const agent = card.kind === 'agent' ? card.id : card.parent
+    setSubPick(card.kind === 'sub' ? { parent: card.parent, agentId: card.agentId } : null)
+    if (latest.current.shownId === agent) return
+    // The same full view showing the next agent: no crossfade, no step on the way back (zoom-store.ts).
+    stageSelect.set({ kind: 'agent', id: agent })
+    zoomStore.pageAgent(agent)
+  }, [])
+  const onSettle = useCallback(
+    (fromKey: string, step: -1 | 1) => {
+      const from = latest.current.deck.findIndex((c) => c.key === fromKey)
+      if (from >= 0) goCard(from + step)
     },
-    [deck, target?.terminalId]
+    [goCard]
   )
-  const swipe = useDeckSwipe(at, paged ? deck.length : 1, goCard)
+  const swipe = useDeckSwipe(deck[at]?.key ?? '', at, paged ? deck.length : 1, onSettle)
   const showing = pickedItem
     ? `\u0000${pickedItem.title}\u0000${workspace?.name ?? ''}\u0000z`
     : shown
@@ -192,7 +204,7 @@ export function StageView({
     if (!agentFull || !paged) return
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], .xterm')) return
-      if (e.key === 'Escape' && viewing !== null) {
+      if (e.key === 'Escape' && viewing !== null && subAt >= 0) {
         e.preventDefault()
         e.stopPropagation()
         setSubPick(null)
@@ -206,7 +218,7 @@ export function StageView({
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [agentFull, paged, viewing, step])
+  }, [agentFull, paged, viewing, subAt, step])
   useEffect(() => {
     if (!agentFull) return
     document.body.classList.add('cr-full-agent')

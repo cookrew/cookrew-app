@@ -877,6 +877,7 @@ export function createRemoteApi(): CookrewApi {
     // the desktop renderer gets — so nothing here polls.
     listTuning: () => req<Record<string, AgentTuning>>(apiPath('/api/tuning')),
     onTerminalSubagents: (cb) => subscribe<{ terminalId: string; subagents: SubagentInfo[] }>('subagents', cb),
+    onSubagentsSnapshot: (cb) => subscribe<{ lists: Record<string, SubagentInfo[]> }>('subagents-all', (frame) => cb(frame.lists)),
     // Magpie routing over the companion's API (LEDGER endpoints).
     routeState: () => req<RouteState>(apiPath(routeSchemaPath('/api/route'))),
     setupLineStart: (ask) => req<SetupStart>(apiPath('/api/setup-line'), 'POST', ask),

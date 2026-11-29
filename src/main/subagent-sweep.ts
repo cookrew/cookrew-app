@@ -24,6 +24,8 @@ export interface SubagentSweepDeps {
   /** The card's transcript file (claude-fork.ts · locateClaudeSessionFile). */
   readonly locate: (cwd: string, sessionId: string) => string
   readonly read: (transcript: string, processStartedAt: number | null) => Promise<SubagentInfo[]>
+  /** Let go of what the reader holds for a transcript no card reads any more. */
+  readonly forget?: (transcript: string) => void
   /** One card's list changed (an empty list when its subagents are gone). */
   readonly announce: (row: { terminalId: string; subagents: SubagentInfo[] }) => void
 }
@@ -44,8 +46,10 @@ export class SubagentSweep {
     if (this.running) return
     this.running = true
     try {
+      // A process that never said when it started cannot vouch that a
+      // subagent began under it: none of its unended subagents reads running.
       const started = new Map<string, number>()
-      for (const h of this.deps.holders()) started.set(h.sessionId, h.startedAt ?? 0)
+      for (const h of this.deps.holders()) if (h.startedAt !== undefined) started.set(h.sessionId, h.startedAt)
       const seen = new Set<string>()
       for (const card of this.deps.cards()) {
         seen.add(card.id)
@@ -59,15 +63,27 @@ export class SubagentSweep {
         this.set(card.id, subs)
       }
       for (const id of [...this.shown.keys()]) if (!seen.has(id)) this.set(id, [])
+      for (const [id, hit] of [...this.files]) {
+        if (seen.has(id)) continue
+        this.files.delete(id)
+        this.deps.forget?.(hit.file)
+      }
     } finally {
       this.running = false
     }
+  }
+
+  /** The transcript the sweep last located for a card, so a stream read need not look again. */
+  transcriptFor(id: string): string | null {
+    return this.files.get(id)?.file ?? null
   }
 
   private transcriptOf(card: SweepCard): string {
     const key = `${card.cwd}\n${card.sessionId}`
     const hit = this.files.get(card.id)
     if (hit && hit.key === key) return hit.file
+    // The card moved to another session (a resume, a fork): the old one's files are let go.
+    if (hit) this.deps.forget?.(hit.file)
     const file = this.deps.locate(card.cwd, card.sessionId)
     this.files.set(card.id, { key, file })
     return file

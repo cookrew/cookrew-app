@@ -39,7 +39,7 @@ import { Header, type MainView } from './Header'
 import { BoardSearch } from './BoardSearch'
 import { Dock } from './Dock'
 import { tuningStore } from './tuning-store'
-import { setSubagents, subagentStore } from './subagent-store'
+import { replaceSubagents, setSubagents, subagentStore } from './subagent-store'
 import { CardMenu, type CardMenuAnchor } from './CardMenu'
 import { onCardMenuRequest } from './card-menu-request'
 import { LodOverlays } from './LodOverlays'
@@ -652,7 +652,12 @@ function Canvas(): React.JSX.Element {
         .then((rows) => subagentStore.seed(Object.entries(rows).filter(([, subs]) => subs.length > 0), true))
         .catch(() => undefined)
     }
-    return cookrew().onTerminalSubagents?.((row) => setSubagents(row.terminalId, row.subagents))
+    const offRows = cookrew().onTerminalSubagents?.((row) => setSubagents(row.terminalId, row.subagents))
+    const offAll = cookrew().onSubagentsSnapshot?.((lists) => replaceSubagents(lists))
+    return () => {
+      offRows?.()
+      offAll?.()
+    }
   }, [])
 
   // ⌘W from the main process, resolved against the latest layer state.

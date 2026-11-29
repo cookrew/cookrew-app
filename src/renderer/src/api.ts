@@ -522,6 +522,8 @@ export interface CookrewApi {
    */
   listSubagents?: () => Promise<Record<string, SubagentInfo[]>>;
   onTerminalSubagents?: (cb: (row: { terminalId: string; subagents: SubagentInfo[] }) => void) => () => void;
+  /** Every card's lists at once (a phone's stream opening, or coming back): they replace what is held. */
+  onSubagentsSnapshot?: (cb: (lists: Record<string, SubagentInfo[]>) => void) => () => void;
   onTerminalTuning?: (
     cb: (row: { terminalId: string; tuning: AgentTuning }) => void
   ) => () => void;

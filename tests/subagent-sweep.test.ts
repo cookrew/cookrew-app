@@ -52,6 +52,13 @@ describe('SubagentSweep', () => {
     expect(r.reads).toEqual([{ transcript: '/w/s1.jsonl', started: 100 }, { transcript: '/v/s2.jsonl', started: null }])
   })
 
+  it('trusts no process that never said when it started', async () => {
+    const r = rig([{ id: 'relay', cwd: '/w', sessionId: 's1' }])
+    r.setHolders([{ pid: 1, sessionId: 's1', kind: 'interactive' } as never])
+    await r.sweep.tick()
+    expect(r.reads[0].started).toBeNull()
+  })
+
   it('looks a transcript up once per session, and clears a card that left', async () => {
     const cards: SweepCard[] = [{ id: 'relay', cwd: '/w', sessionId: 's1' }]
     const r = rig(cards)

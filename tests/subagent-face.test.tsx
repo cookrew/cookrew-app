@@ -61,3 +61,16 @@ describe('AgentFace', () => {
     expect(renderToStaticMarkup(<AgentFace id="relay" preset="claude" status="idle" />)).not.toContain('ink-bead')
   })
 })
+
+describe('a snapshot replaces what the store held', () => {
+  afterEach(() => subagentStore.clear())
+  it('drops the cards it does not name and keeps the ones it does', async () => {
+    const { replaceSubagents } = await import('../src/renderer/src/subagent-store')
+    const s = (id: string): SubagentInfo => ({ id, type: 't', description: '', background: true, state: 'running', startedAt: 1, lastAt: 1, tokens: 0, latest: '' })
+    setSubagents('gone', [s('a')])
+    setSubagents('kept', [s('b')])
+    replaceSubagents({ kept: [s('c')], empty: [] })
+    expect(Object.keys(subagentStore.getSnapshot()).sort()).toEqual(['kept'])
+    expect(subagentStore.get('kept')?.[0].id).toBe('c')
+  })
+})

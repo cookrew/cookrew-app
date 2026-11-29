@@ -1,5 +1,5 @@
 // A phone hears each card's subagents on the event stream it already holds
-// (mobile-api /api/events): the lists as they stand as the opening frames,
+// (mobile-api /api/events): every list as it stands as the opening frame,
 // then each change, filtered to the canvas the stream reads. No request of its
 // own: one round trip fewer at boot (tests/perf/remote-open.perf.ts).
 import { EventEmitter } from 'node:events'
@@ -51,11 +51,20 @@ describe('subagents on the phone\'s event stream', () => {
     const bus = new EventEmitter()
     const s = stream()
     await handleMobileApi(s.request, s.response, new URL('http://lan.local/api/events'), deps({ relay: [sub('a1')] }, bus))
-    const opening = s.frames().filter((f) => f.event === 'subagents')
-    expect(opening).toEqual([{ event: 'subagents', data: { terminalId: 'relay', subagents: [sub('a1')] } }])
+    const opening = s.frames().filter((f) => f.event.startsWith('subagents'))
+    expect(opening).toEqual([{ event: 'subagents-all', data: { lists: { relay: [sub('a1')] } } }])
     bus.emit('subagents', { terminalId: 'relay', subagents: [] })
     expect(s.frames().filter((f) => f.event === 'subagents').at(-1)).toEqual({ event: 'subagents', data: { terminalId: 'relay', subagents: [] } })
     s.close()
     expect(bus.listenerCount('subagents')).toBe(0)
+  })
+})
+
+describe('a slugged phone reads a subagent under its parent card\'s scope', () => {
+  it('names the parent for the scope check, and leaves every other id alone', async () => {
+    const { nodeIdOfRoute } = await import('../src/main/mobile-slug-route')
+    expect(nodeIdOfRoute(`/api/terminal/${encodeURIComponent('relay/sub/a467fb5')}/stream`)).toBe('relay')
+    expect(nodeIdOfRoute('/api/terminal/relay/stream')).toBe('relay')
+    expect(nodeIdOfRoute(`/api/terminal/${encodeURIComponent('relay/sub/../x')}/stream`)).toBe('relay%2Fsub%2F..%2Fx')
   })
 })

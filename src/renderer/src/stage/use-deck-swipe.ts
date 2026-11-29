@@ -42,27 +42,45 @@ export interface DeckSwipe {
   readonly step: (by: -1 | 1) => void
 }
 
-export function useDeckSwipe(at: number, count: number, onGo: (index: number) => void): DeckSwipe {
+/**
+ * `frontKey` names the card in front; a settled page turn is handed over as
+ * "one on (or back) from that card", not as an index, because the deck can
+ * change during the slide (a subagent starts, a list empties) and an index
+ * taken at the start would land on another card.
+ */
+export function useDeckSwipe(frontKey: string, at: number, count: number, onSettle: (fromKey: string, step: -1 | 1) => void): DeckSwipe {
   const [drag, setDrag] = useState(0)
   const [dragging, setDragging] = useState(false)
   const gesture = useRef<Gesture | null>(null)
   const moved = useRef(false)
   const timer = useRef(0)
+  const pending = useRef<{ fromKey: string; step: -1 | 1 } | null>(null)
+  const settled = useRef(onSettle)
+  settled.current = onSettle
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
+  // A slide still under way hands its card over now: a new drag starts from it.
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current)
+    const turn = pending.current
+    pending.current = null
+    if (turn) {
+      settled.current(turn.fromKey, turn.step)
+      setDrag(0)
+    }
+  }, [])
+
   // Slide to the neighbour, then hand it over: the card that arrives stands
-  // where it already is once `at` moves, so nothing jumps at the hand-over.
+  // where it already is once the front moves, so nothing jumps at the hand-over.
   const settle = useCallback(
     (step: -1 | 0 | 1) => {
-      window.clearTimeout(timer.current)
+      flush()
       setDrag(-step)
       if (step === 0) return
-      timer.current = window.setTimeout(() => {
-        onGo(at + step)
-        setDrag(0)
-      }, DECK_SETTLE_MS)
+      pending.current = { fromKey: frontKey, step }
+      timer.current = window.setTimeout(flush, DECK_SETTLE_MS)
     },
-    [at, onGo]
+    [frontKey, flush]
   )
 
   const step = useCallback((by: -1 | 1) => settle(at + by < 0 || at + by > count - 1 ? 0 : by), [at, count, settle])
@@ -90,7 +108,7 @@ export function useDeckSwipe(at: number, count: number, onGo: (index: number) =>
         if (Math.abs(dx) < 6) return
         g.active = true
         moved.current = true
-        window.clearTimeout(timer.current)
+        flush()
         setDragging(true)
         e.currentTarget.setPointerCapture(e.pointerId)
       }

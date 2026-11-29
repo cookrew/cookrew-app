@@ -52,7 +52,16 @@ export function sameSubagents(a: readonly SubagentInfo[], b: readonly SubagentIn
     a.length === b.length &&
     a.every((x, i) => {
       const y = b[i]
-      return x.id === y.id && x.state === y.state && x.tokens === y.tokens && x.latest === y.latest && x.lastAt === y.lastAt
+      return (
+        x.id === y.id &&
+        x.state === y.state &&
+        x.tokens === y.tokens &&
+        x.latest === y.latest &&
+        x.lastAt === y.lastAt &&
+        x.startedAt === y.startedAt &&
+        x.type === y.type &&
+        x.description === y.description
+      )
     })
   )
 }

@@ -8,7 +8,8 @@
 // measured 2026-11-29 on this machine, 117 of 528 never got it (Claude builds
 // before the key existed, and subagents whose process died). So a subagent is
 //   done     when its meta says finished, its last record is a reply that
-//            ended its turn, or the main transcript was told it completed;
+//            ended its turn, the main transcript was told it completed, or
+//            (a foreground one) the Agent call that started it came back;
 //   failed   when the main transcript was told it failed or was killed, or
 //            nothing says it ended and no live process can still be running it;
 //   running  otherwise: not ended, and its session's claude process is alive
@@ -123,8 +124,27 @@ export interface SubagentContext {
   readonly notified?: Notified
 }
 
-/** One subagent from its meta.json text and its transcript's lines; null when either cannot be read. */
-export function subagentOf(id: string, metaText: string, lines: readonly string[], ctx: SubagentContext): SubagentInfo | null {
+/**
+ * What one subagent's files say, once parsed: everything but its state, which
+ * also depends on the live process and the main transcript and so is decided
+ * on every read (stateOf). The reader keeps these, never the lines.
+ */
+export interface SubagentFacts {
+  readonly type: string
+  readonly description: string
+  readonly background: boolean
+  /** The Agent/Task tool call that started it, in its parent's transcript. */
+  readonly toolUseId: string | null
+  readonly finished: boolean
+  readonly ended: boolean
+  readonly startedAt: number
+  readonly lastAt: number
+  readonly tokens: number
+  readonly latest: string
+}
+
+/** The facts in a meta.json's text and a transcript's lines; null when either cannot be read. */
+export function factsOf(metaText: string, lines: readonly string[]): SubagentFacts | null {
   let meta: Rec | null
   try {
     meta = asRec(JSON.parse(metaText))
@@ -135,19 +155,38 @@ export function subagentOf(id: string, metaText: string, lines: readonly string[
   const recs = parseLines(lines)
   const times = recs.map(timeOf).filter((t): t is number => t !== null)
   if (times.length === 0) return null
-  const startedAt = times[0]
-  const lastAt = times[times.length - 1]
   return {
-    id,
     type: typeof meta.agentType === 'string' && meta.agentType ? meta.agentType : 'subagent',
     description: typeof meta.description === 'string' ? oneLine(meta.description, 200) : '',
     background: meta.requestShape === 'background',
-    state: stateOf(meta.finished === true, endedOnReply(recs), startedAt, ctx),
-    startedAt,
-    lastAt,
+    toolUseId: typeof meta.toolUseId === 'string' ? meta.toolUseId : null,
+    finished: meta.finished === true,
+    ended: endedOnReply(recs),
+    startedAt: times[0],
+    lastAt: times[times.length - 1],
     tokens: tokensOf(recs),
     latest: latestActionOf(recs)
   }
+}
+
+export function infoOf(id: string, f: SubagentFacts, ctx: SubagentContext): SubagentInfo {
+  return {
+    id,
+    type: f.type,
+    description: f.description,
+    background: f.background,
+    state: stateOf(f.finished, f.ended, f.startedAt, ctx),
+    startedAt: f.startedAt,
+    lastAt: f.lastAt,
+    tokens: f.tokens,
+    latest: f.latest
+  }
+}
+
+/** One subagent from its meta.json text and its transcript's lines; null when either cannot be read. */
+export function subagentOf(id: string, metaText: string, lines: readonly string[], ctx: SubagentContext): SubagentInfo | null {
+  const facts = factsOf(metaText, lines)
+  return facts ? infoOf(id, facts, ctx) : null
 }
 
 export function stateOf(finished: boolean, ended: boolean, startedAt: number, ctx: SubagentContext): SubagentState {
@@ -176,18 +215,35 @@ export function isHumanPrompt(rec: Rec): boolean {
 export interface MainSignals {
   /** When the owner's last prompt was sent; null when the tail holds none. */
   readonly turnStart: number | null
+  /** What a <task-notification> said of a background subagent, by agent id. */
   readonly notified: ReadonlyMap<string, Notified>
+  /**
+   * How the Agent/Task call that started a FOREGROUND subagent came back, by
+   * its tool_use id: its result is its end, an interrupted or failed one
+   * included (Esc, an API error), which writes no `finished` and no end_turn.
+   * A background launch's immediate result ('async_launched') says nothing.
+   */
+  readonly returned: ReadonlyMap<string, Notified>
 }
 
+const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map() }
+
 /** What these main-transcript lines say: where this turn began, and which subagents reported back. */
-export function mainSignalsOf(lines: readonly string[], before: MainSignals = { turnStart: null, notified: new Map() }): MainSignals {
+export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO_SIGNALS): MainSignals {
   let turnStart = before.turnStart
   const notified = new Map(before.notified)
+  const returned = new Map(before.returned)
   for (const rec of parseLines(lines)) {
     if (rec.type !== 'user') continue
     if (isHumanPrompt(rec)) {
       turnStart = timeOf(rec) ?? turnStart
       continue
+    }
+    if (asRec(rec.toolUseResult)?.status !== 'async_launched') {
+      for (const part of contentOf(rec)) {
+        const result = asRec(part)
+        if (result?.type === 'tool_result' && typeof result.tool_use_id === 'string') returned.set(result.tool_use_id, result.is_error === true ? 'failed' : 'completed')
+      }
     }
     const text = textOf(rec)
     if (!text.includes('<task-notification>')) continue
@@ -195,7 +251,7 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = { 
     const status = /<status>([^<]+)<\/status>/.exec(text)?.[1]
     if (id && (status === 'completed' || status === 'failed' || status === 'killed')) notified.set(id, status)
   }
-  return { turnStart, notified }
+  return { turnStart, notified, returned }
 }
 
 /** This turn's subagents, oldest first: every one still running, and the ones started since the last prompt. */
@@ -232,11 +288,6 @@ async function tail(file: string, bytes: number): Promise<string[]> {
   }
 }
 
-interface Cached<T> {
-  readonly key: string
-  readonly value: T
-}
-
 const stamp = async (file: string): Promise<string | null> => {
   try {
     const s = await stat(file)
@@ -254,7 +305,8 @@ const MAIN_TAIL_BYTES = 512 * 1024
 const MAIN_MAX_BYTES = 32 * 1024 * 1024
 
 export class SubagentReader {
-  private readonly subs = new Map<string, Cached<{ meta: string; head: string[]; tail: string[] }>>()
+  /** Each subagent's parsed facts, by transcript file, kept while its files' size and mtime hold. */
+  private readonly subs = new Map<string, { key: string; facts: SubagentFacts }>()
   private readonly mains = new Map<string, { ino: number; offset: number; signals: MainSignals }>()
 
   /** This turn's subagents of the session whose transcript is `transcript`; [] when it never had any. */
@@ -271,20 +323,19 @@ export class SubagentReader {
     const main = await this.mainSignals(transcript)
     const all: SubagentInfo[] = []
     for (const id of ids) {
-      const raw = await this.subagentFiles(dir, id)
-      if (!raw) continue
-      const lines = raw.head === raw.tail ? raw.tail : [...raw.head.slice(0, 5), ...raw.tail]
-      const info = subagentOf(id, raw.meta, lines, { processStartedAt, notified: main.notified.get(id) })
-      if (info) all.push(info)
+      const facts = await this.factsFor(dir, id)
+      if (!facts) continue
+      const notified = main.notified.get(id) ?? (facts.background || facts.toolUseId === null ? undefined : main.returned.get(facts.toolUseId))
+      all.push(infoOf(id, facts, { processStartedAt, notified }))
     }
     return turnSubagents(all, main.turnStart)
   }
 
-  /** Forget a session's files, when its card goes. */
+  /** Forget a session's files, when its card goes or moves to another session. */
   forget(transcript: string): void {
-    const dir = subagentsDirOf(transcript)
+    const dir = subagentsDirOf(transcript) + path.sep
     this.mains.delete(transcript)
-    for (const key of this.subs.keys()) if (key.startsWith(dir)) this.subs.delete(key)
+    for (const key of [...this.subs.keys()]) if (key.startsWith(dir)) this.subs.delete(key)
   }
 
   /**
@@ -296,7 +347,7 @@ export class SubagentReader {
     try {
       st = await stat(transcript)
     } catch {
-      return { turnStart: null, notified: new Map() }
+      return NO_SIGNALS
     }
     const hit = this.mains.get(transcript)
     if (hit && hit.ino === st.ino && st.size >= hit.offset) {
@@ -306,11 +357,10 @@ export class SubagentReader {
       this.mains.set(transcript, { ino: st.ino, offset: end, signals })
       return signals
     }
-    let from = st.size
-    let signals: MainSignals = { turnStart: null, notified: new Map() }
+    let signals: MainSignals = NO_SIGNALS
     let end = st.size
     for (let chunk = MAIN_TAIL_BYTES; ; chunk *= 2) {
-      from = Math.max(0, st.size - chunk)
+      const from = Math.max(0, st.size - chunk)
       const span = await readSpan(transcript, from, st.size, from > 0)
       signals = mainSignalsOf(span.lines)
       end = span.end
@@ -320,22 +370,26 @@ export class SubagentReader {
     return signals
   }
 
-  private async subagentFiles(dir: string, id: string): Promise<{ meta: string; head: string[]; tail: string[] } | null> {
+  /** A subagent's facts: re-read only when its meta or its transcript changed; its start is read once. */
+  private async factsFor(dir: string, id: string): Promise<SubagentFacts | null> {
     const metaFile = path.join(dir, `agent-${id}.meta.json`)
     const file = path.join(dir, `agent-${id}.jsonl`)
     const [metaKey, fileKey] = await Promise.all([stamp(metaFile), stamp(file)])
     if (metaKey === null || fileKey === null) return null
     const key = `${metaKey}|${fileKey}`
     const hit = this.subs.get(file)
-    if (hit && hit.key === key) return hit.value
+    if (hit && hit.key === key) return hit.facts
     try {
       const meta = await readFile(metaFile, 'utf8')
       const size = Number(fileKey.split(':')[0])
-      const tailLines = await tail(file, TAIL_BYTES)
-      const head = size <= TAIL_BYTES ? tailLines : hit?.value.head ?? (await headLines(file))
-      const value = { meta, head, tail: tailLines }
-      this.subs.set(file, { key, value })
-      return value
+      const lines = await tail(file, TAIL_BYTES)
+      // Its first record, for when it started: in the tail while the file is small, else read once.
+      const head = size <= TAIL_BYTES ? [] : hit ? [] : (await headLines(file)).slice(0, 5)
+      const facts = factsOf(meta, [...head, ...lines])
+      if (!facts) return null
+      const kept = hit && size > TAIL_BYTES ? { ...facts, startedAt: hit.facts.startedAt } : facts
+      this.subs.set(file, { key, facts: kept })
+      return kept
     } catch {
       return null
     }

@@ -2406,13 +2406,17 @@ export async function handleMobileApi(
     };
     deps.tuningBus?.on("tuning", onTuning);
     onClose(() => deps.tuningBus?.removeListener("tuning", onTuning));
-    // A card's subagents: the opening frames are the lists as they stand (so a
-    // phone never asks for them, one round trip fewer at boot), then each
+    // Each card's subagents: the opening frame is every list as it stands (so a
+    // phone never asks for them, one round trip fewer at boot, and a stream
+    // that comes back replaces what went stale while it was away), then each
     // change, change-gated by the sweep like the dials.
     const onSubagents = (row: { terminalId: string; subagents: unknown }): void => {
       if (inScopedCanvas(row.terminalId)) send("subagents", row);
     };
-    for (const [terminalId, subagents] of Object.entries(deps.subagents?.list() ?? {})) onSubagents({ terminalId, subagents });
+    if (deps.subagents) {
+      const lists = Object.fromEntries(Object.entries(deps.subagents.list()).filter(([terminalId]) => inScopedCanvas(terminalId)));
+      send("subagents-all", { lists });
+    }
     deps.subagents?.bus.on("subagents", onSubagents);
     onClose(() => deps.subagents?.bus.removeListener("subagents", onSubagents));
     // The inbox rides the same stream, under the board's read gate; the

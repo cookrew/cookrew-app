@@ -2963,7 +2963,7 @@ function subagentFileFor(streamId: string): string | null {
   if (sub === null) return null
   const node = store.nodeAcrossWorkspaces(sub.terminalId)?.node
   if (node?.kind !== 'terminal' || !node.claudeSessionId) return null
-  return subagentFileOf(locateClaudeSessionFile(node.cwd, node.claudeSessionId), sub.agentId)
+  return subagentFileOf(subagentSweep.transcriptFor(sub.terminalId) ?? locateClaudeSessionFile(node.cwd, node.claudeSessionId), sub.agentId)
 }
 
 /**
@@ -6580,6 +6580,7 @@ const subagentSweep = new SubagentSweep({
   holders: () => liveSessionHolders(),
   locate: (cwd, sessionId) => locateClaudeSessionFile(cwd, sessionId),
   read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
+  forget: (transcript) => subagentReader.forget(transcript),
   announce: (row) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:subagents', row)
     subagentBus.emit('subagents', row)

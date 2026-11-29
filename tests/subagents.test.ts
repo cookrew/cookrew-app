@@ -220,3 +220,57 @@ describe('SubagentReader on a long turn', () => {
     expect(await reader.read(transcript, T0)).toEqual([])
   })
 })
+
+describe('a foreground subagent ends when its Agent call comes back', () => {
+  const result = (s: number, toolUseId: string, isError: boolean, status = 'completed'): string =>
+    j({ type: 'user', timestamp: at(s), toolUseResult: { status, agentId: 'x' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, is_error: isError, content: 'r' }] } })
+
+  it('reads a returned call as done, an interrupted one as failed, a background launch as nothing', () => {
+    const signals = mainSignalsOf([result(10, 'toolu_ok', false), result(11, 'toolu_esc', true), result(12, 'toolu_bg', false, 'async_launched')])
+    expect(signals.returned.get('toolu_ok')).toBe('completed')
+    expect(signals.returned.get('toolu_esc')).toBe('failed')
+    expect(signals.returned.has('toolu_bg')).toBe(false)
+  })
+
+  it('stops a foreground subagent that was interrupted from reading running for ever', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'subagents-fg-'))
+    const transcript = path.join(root, 'sess.jsonl')
+    const dir = path.join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(transcript, [human(5, 'go'), ''].join('\n'))
+    writeFileSync(path.join(dir, 'agent-fg.meta.json'), j({ agentType: 'Explore', description: 'x', toolUseId: 'toolu_fg' }))
+    writeFileSync(path.join(dir, 'agent-fg.jsonl'), RUNNING.join('\n') + '\n')
+    const reader = new SubagentReader()
+    expect((await reader.read(transcript, T0))[0].state).toBe('running')
+    appendFileSync(transcript, result(30, 'toolu_fg', true) + '\n')
+    expect((await reader.read(transcript, T0))[0].state).toBe('failed')
+  })
+
+  it('a background subagent ignores the result of the call that launched it', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'subagents-bg-'))
+    const transcript = path.join(root, 'sess.jsonl')
+    const dir = path.join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(transcript, [human(5, 'go'), result(9, 'toolu_1', false), ''].join('\n'))
+    writeFileSync(path.join(dir, 'agent-bg.meta.json'), meta())
+    writeFileSync(path.join(dir, 'agent-bg.jsonl'), RUNNING.join('\n') + '\n')
+    expect((await new SubagentReader().read(transcript, T0))[0].state).toBe('running')
+  })
+
+  it('forgets a session it was told to, so a later read starts clean', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'subagents-forget-'))
+    const transcript = path.join(root, 'sess.jsonl')
+    const dir = path.join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(transcript, [human(5, 'go'), ''].join('\n'))
+    writeFileSync(path.join(dir, 'agent-a.meta.json'), meta())
+    writeFileSync(path.join(dir, 'agent-a.jsonl'), RUNNING.join('\n') + '\n')
+    const reader = new SubagentReader()
+    await reader.read(transcript, T0)
+    const held = reader as unknown as { subs: Map<string, unknown>; mains: Map<string, unknown> }
+    expect(held.subs.size).toBe(1)
+    reader.forget(transcript)
+    expect(held.subs.size).toBe(0)
+    expect(held.mains.size).toBe(0)
+  })
+})
