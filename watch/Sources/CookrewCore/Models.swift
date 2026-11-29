@@ -299,16 +299,19 @@ public struct WatchMachine: Decodable, Equatable, Identifiable, Sendable {
   public let workspaces: [MachineWorkspace]
   /** Its platform, from the profile it publishes; nil when it publishes none. */
   public let os: String?
+  /** The standalone relay nodes it holds a line at, in the registry's order (RelayNode.swift); none from an older registry. */
+  public let nodes: [RelayNode]
 
-  public init(id: String, name: String, online: Bool, workspaces: [MachineWorkspace], os: String? = nil) {
+  public init(id: String, name: String, online: Bool, workspaces: [MachineWorkspace], os: String? = nil, nodes: [RelayNode] = []) {
     self.id = id
     self.name = name
     self.online = online
     self.workspaces = workspaces
     self.os = os
+    self.nodes = nodes
   }
 
-  private enum Keys: String, CodingKey { case id, deviceId, name, online, workspaces, profile }
+  private enum Keys: String, CodingKey { case id, deviceId, name, online, workspaces, profile, nodes }
   private struct Profile: Decodable { let os: String? }
 
   public init(from decoder: Decoder) throws {
@@ -322,6 +325,7 @@ public struct WatchMachine: Decodable, Equatable, Identifiable, Sendable {
     online = (try? row.decodeIfPresent(Bool.self, forKey: .online)) == true
     workspaces = (try? row.decodeIfPresent([MachineWorkspace].self, forKey: .workspaces)) ?? []
     os = (try? row.decodeIfPresent(Profile.self, forKey: .profile))?.os
+    nodes = ((try? row.decodeIfPresent([RelayNodeEntry].self, forKey: .nodes)) ?? nil)?.compactMap(\.node) ?? []
   }
 }
 

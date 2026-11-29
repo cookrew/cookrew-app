@@ -107,7 +107,8 @@ describe('extractSnapshot', () => {
     expect(sh(made1.dir, 'rev-parse', 'cookrew-snapshot^{commit}').trim()).toBe(made1.base)
     // Ignored in its own .gitignore, but the owner tracked it: it is in the snapshot.
     expect(sh(made1.dir, 'ls-files').split('\n').filter(Boolean).sort()).toEqual(['.gitignore', 'a.txt', 'bin/go.sh'])
-    expect(statSync(path.join(made1.dir, 'bin/go.sh')).mode & 0o111).not.toBe(0)
+    // The executable bit is POSIX: Windows keeps none on disk.
+    if (process.platform !== 'win32') expect(statSync(path.join(made1.dir, 'bin/go.sh')).mode & 0o111).not.toBe(0)
     expect(sh(made1.dir, 'status', '--porcelain')).toBe('')
   })
 

@@ -31,7 +31,18 @@ import { passStanding, relayAudience, verifyPass, type PassClaims, type PassKeys
  *   A LINE'S PASS MAY BE RENEWED IN PLACE (renewLine): a later line pass of
  *   the same account, device and sitting takes the seat, and from then on it
  *   is that pass the line is asked about. Nothing else may take a seat.
+ *
+ *   A CALLER'S PASS LETS AN EXCHANGE START; it does not time one that is
+ *   already running. A live view's sealed down stream outlives a 10-minute
+ *   pass, and cutting it at expiry broke the owner's view every ~11 minutes
+ *   (2026-11-29). So a running caller exchange is asked about revocation, a
+ *   deleted account, a withdrawn key and a stale list exactly as before, and
+ *   about expiry only CALLER_IN_FLIGHT_MS late. A new exchange still needs a
+ *   pass in date at the door, and a line still ends with its pass.
  */
+
+/** How long past its pass a caller's exchange that is already running may go on. */
+export const CALLER_IN_FLIGHT_MS = 12 * 3_600_000
 
 export interface PassGateDeps {
   readonly keys: PassKeys & { retired(): ReadonlySet<string> }
@@ -91,6 +102,13 @@ export function createPassGate(deps: PassGateDeps): CanvasGate {
 
   const stands = (claims: PassClaims): boolean => passStanding(claims, now(), deps.keys) === null && !isRetired(claims.sub)
 
+  /** Asked of what is already running: a caller's pass counts as in date for CALLER_IN_FLIGHT_MS past it. */
+  const standsRunning = (claims: PassClaims): boolean => {
+    const at = now()
+    const asOf = claims.role === 'caller' && at <= claims.exp + CALLER_IN_FLIGHT_MS ? Math.min(at, claims.exp) : at
+    return passStanding(claims, asOf, deps.keys) === null && !isRetired(claims.sub)
+  }
+
   /** One line, one sign-in: the same account, device and sitting. */
   const sameLine = (a: PassClaims, b: PassClaims): boolean => a.sub === b.sub && a.dev === b.dev && a.sid === b.sid && a.aud === b.aud
 
@@ -132,7 +150,7 @@ export function createPassGate(deps: PassGateDeps): CanvasGate {
     consoleOrigin: deps.consoleOrigin,
     stillValid: (caller) => {
       const claims = admittedOn.get(caller)
-      return claims !== undefined && stands(claims)
+      return claims !== undefined && standsRunning(claims)
     },
     renewLine
   }

@@ -12,7 +12,8 @@ describe('room target', () => {
     const f = file()
     writeRoomTarget(f, { cardId: 'share-card', dir: '/home/user/work/app-abc123' })
     expect(readRoomTarget(f)).toEqual({ cardId: 'share-card', dir: '/home/user/work/app-abc123' })
-    expect(statSync(f).mode & 0o777).toBe(0o600)
+    // POSIX modes: Windows has none to read (its files say 0o666).
+    if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600)
     expect(roomTargetNow({ target: readRoomTarget(f), cardExists: () => true, boot })).toEqual({ cardId: 'share-card', dir: '/home/user/work/app-abc123' })
   })
 

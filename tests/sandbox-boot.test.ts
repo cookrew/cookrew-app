@@ -245,7 +245,8 @@ describe('fsBootDir', () => {
     expect(files.readState()).toBeNull()
     files.writeState({ step: 'joined', deviceId: 'd1', at: 7 })
     expect(JSON.parse(readFileSync(path.join(dir, 'state.json'), 'utf8'))).toEqual({ step: 'joined', deviceId: 'd1', at: 7 })
-    expect(statSync(path.join(dir, 'state.json')).mode & 0o777).toBe(0o600)
+    // POSIX modes: Windows has none to read (its files say 0o666).
+    if (process.platform !== 'win32') expect(statSync(path.join(dir, 'state.json')).mode & 0o777).toBe(0o600)
     expect(existsSync(path.join(dir, 'state.json.tmp'))).toBe(false)
     expect(files.readState()).toEqual({ step: 'joined', deviceId: 'd1', at: 7 })
   })

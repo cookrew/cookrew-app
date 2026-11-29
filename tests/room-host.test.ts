@@ -34,7 +34,8 @@ const deps = (over: Partial<RoomHostDeps> = {}): RoomHostDeps => ({
 const boot = (): void =>
   writeFileSync(path.join(dir, BOOT_FILE), JSON.stringify({ name: 'Lab', host: { deviceId: 'h1', name: 'Solis' }, workspace: { name: 'Lab', dir: path.join(dir, 'ws') }, agent: { preset: 'claude', name: 'Claude' } }))
 
-describe('the room host', () => {
+// The room lives on a sandbox device, which is Linux (the template is Ubuntu): its host never runs on Windows.
+describe.skipIf(process.platform === 'win32')('the room host', () => {
   it('is nothing without a boot directory or a boot file', () => {
     expect(createRoomHost(deps({ bootDir: undefined }))).toBeNull()
     expect(createRoomHost(deps({ bootDir: 'relative/dir' }))).toBeNull()
