@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import {
   OPENCODE_SPAWN_WINDOW_MS,
   isOpenCodeCommand,
+  mintOpencodeSessionId,
+  opencodeSessionExists,
   opencodeSessionFileExists,
   opencodeSessionFromOpenFiles,
   resolveOpencodeSession,
@@ -76,5 +78,29 @@ describe('opencodeSessionFileExists (S1 — deleted-session gate)', () => {
     expect(opencodeSessionFileExists('../etc/passwd', base)).toBe(false)
     expect(opencodeSessionFileExists('ses_ok/../ses_ok', base)).toBe(false)
     expect(opencodeSessionFileExists('ses_ok', path.join(base, 'does-not-exist'))).toBe(false)
+  })
+})
+
+describe('a session Cookrew names before boot (OpenCode 2: `--session <id>` continues or creates)', () => {
+  it('mints a fresh ses_ id each time, in the shape resumeKey accepts', () => {
+    const a = mintOpencodeSessionId()
+    const b = mintOpencodeSessionId()
+    expect(a).toMatch(/^ses_[A-Za-z0-9]{26}$/)
+    expect(a).not.toBe(b)
+  })
+
+  it('exists when OpenCode 1 kept its file OR OpenCode 2 holds it in its database', () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'oc-'))
+    session(base, 'p', 'ses_legacy', '/work/repo', T0)
+    const db = (id: string): boolean | null => id === 'ses_inDb'
+    expect(opencodeSessionExists('ses_legacy', { storageDir: base, inDatabase: db })).toBe(true)
+    expect(opencodeSessionExists('ses_inDb', { storageDir: base, inDatabase: db })).toBe(true)
+    expect(opencodeSessionExists('ses_nowhere', { storageDir: base, inDatabase: db })).toBe(false)
+    // The database cannot be read: not proof it exists.
+    expect(opencodeSessionExists('ses_inDb', { storageDir: base, inDatabase: () => null })).toBe(false)
+    // A malformed id never reaches the database query.
+    let asked = 0
+    expect(opencodeSessionExists("ses_x' or 1=1 --", { storageDir: base, inDatabase: () => { asked += 1; return true } })).toBe(false)
+    expect(asked).toBe(0)
   })
 })
