@@ -32,10 +32,39 @@ public struct Seal2Answer: Sendable {
 public struct Seal2Route: Sendable {
   public let url: @Sendable (String) -> URL
   public let headers: [String: String]
+  /** A line that carries the session's requests itself (a relay node's, RelayNodeLine.swift); nil: the URLSession as it is. */
+  let line: Seal2Line?
 
   public init(url: @escaping @Sendable (String) -> URL, headers: [String: String] = [:]) {
+    self.init(url: url, headers: headers, line: nil)
+  }
+
+  init(url: @escaping @Sendable (String) -> URL, headers: [String: String], line: Seal2Line?) {
     self.url = url
     self.headers = headers
+    self.line = line
+  }
+}
+
+/** How one session's requests leave when not plainly by its URLSession. */
+protocol Seal2Line: Sendable {
+  /** One request, its answer whole. */
+  func data(for request: URLRequest) async throws -> (Data, Int)
+  /** The long read down: its bytes when the answer is 200, else only its status. */
+  func down(for request: URLRequest) async throws -> (URLSession.AsyncBytes?, Int)
+}
+
+extension Seal2Route {
+  func data(_ request: URLRequest, _ http: URLSession) async throws -> (Data, Int) {
+    if let line { return try await line.data(for: request) }
+    let (data, response) = try await http.data(for: request)
+    return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+  }
+
+  func down(_ request: URLRequest, _ http: URLSession) async throws -> (URLSession.AsyncBytes?, Int) {
+    if let line { return try await line.down(for: request) }
+    let (bytes, response) = try await http.bytes(for: request)
+    return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }
 
@@ -129,9 +158,9 @@ public actor Seal2Client {
     for (name, value) in route.headers { request.setValue(value, forHTTPHeaderField: name) }
     request.setValue("application/json", forHTTPHeaderField: "content-type")
     request.httpBody = try JSONSerialization.data(withJSONObject: json)
-    let (data, response) = try await http.data(for: request)
+    let (data, status) = try await route.data(request, http)
     let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-    return ((response as? HTTPURLResponse)?.statusCode ?? 0, said)
+    return (status, said)
   }
 
   private func start() {
@@ -260,7 +289,7 @@ public actor Seal2Client {
       for (name, value) in route.headers { request.setValue(value, forHTTPHeaderField: name) }
       request.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
       request.httpBody = batch.reduce(Data(), +)
-      let status = ((try? await http.data(for: request))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+      let status = (try? await route.data(request, http))?.1 ?? 0
       if (200 ..< 300).contains(status) {
         outgoing.removeFirst(batch.count)
         tries = 0
@@ -288,12 +317,12 @@ public actor Seal2Client {
   private func readDown() async -> Bool {
     var request = URLRequest(url: route.url("/~seal/down?s=\(session.id)&from=\(expected)"), timeoutInterval: 3600)
     for (name, value) in route.headers { request.setValue(value, forHTTPHeaderField: name) }
-    guard let (bytes, response) = try? await http.bytes(for: request), let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+    guard let (opened, status) = try? await route.down(request, http) else { return false }
     if status == 404 {
       finish("the Mac has no such session")
       return false
     }
-    guard status == 200 else { return false }
+    guard status == 200, let bytes = opened else { return false }
     var buffer = Data()
     do {
       var chunk = Data()

@@ -61,6 +61,8 @@ public actor WatchSealer {
   private let relay: RelayPass
   private let http: URLSession
   private let onPinned: @Sendable () -> Void
+  /** The standalone relay nodes the Mac holds lines at (RelayNodeBook); nil: the registry relay only. */
+  private let nodes: RelayNodeBook?
   private var pinned: Bool
   private var client: Seal2Client?
   private var opening: Task<Seal2Client?, Error>?
@@ -70,12 +72,21 @@ public actor WatchSealer {
   private var shut = false
   private var refusedFor: TimeInterval = 0
 
-  public init(peer: SealPeer, device: WatchDevice, relay: RelayPass, pinned: Bool, http: URLSession = .shared, onPinned: @escaping @Sendable () -> Void = {}) {
+  public init(
+    peer: SealPeer,
+    device: WatchDevice,
+    relay: RelayPass,
+    pinned: Bool,
+    http: URLSession = .shared,
+    nodes: RelayNodeBook? = nil,
+    onPinned: @escaping @Sendable () -> Void = {}
+  ) {
     self.peer = peer
     self.device = device
     self.relay = relay
     self.pinned = pinned
     self.http = http
+    self.nodes = nodes
     self.onPinned = onPinned
   }
 
@@ -101,13 +112,34 @@ public actor WatchSealer {
     return try await task.value
   }
 
-  private func open(base: URL) async throws -> Seal2Client? {
+  /**
+   * WHERE THE SESSION OPENS. At the standalone relay node the Mac holds a line at, when its row names one
+   * (RelayNodeLine.swift): the whole session stays there, hello to the last line down. The node failing
+   * before the session is open sends it to the registry relay instead, once, with a fresh handshake;
+   * the Mac's own refusal carried by the node is the Mac's word, and goes no further.
+   */
+  private func openSession(base: URL) async throws -> Seal2Client {
+    if let nodes, let machine = relayMachineId(base), let node = await nodes.node(for: machine) {
+      let line = RelayNodeLine(node: node, machine: machine, book: nodes, http: http)
+      do {
+        return try await Seal2Client.open(route: line.route, device: try handshake(), http: http)
+      } catch is RelayNodeFailed {
+        // Nothing of this handshake reached the Mac through the node: the registry, once.
+      }
+    }
     let token = await relay.token()
     let prefix = base.absoluteString.hasSuffix("/") ? String(base.absoluteString.dropLast()) : base.absoluteString
     let route = Seal2Route(url: { URL(string: "\(prefix)\($0)")! }, headers: [relaySessionHeader: token])
-    let shake = try Seal2.DeviceHandshake(deviceId: device.id, signing: try device.signingKey(), to: peer.deviceId, macX: peer.x)
+    return try await Seal2Client.open(route: route, device: try handshake(), http: http)
+  }
+
+  private func handshake() throws -> Seal2.DeviceHandshake {
+    try Seal2.DeviceHandshake(deviceId: device.id, signing: try device.signingKey(), to: peer.deviceId, macX: peer.x)
+  }
+
+  private func open(base: URL) async throws -> Seal2Client? {
     do {
-      let opened = try await Seal2Client.open(route: route, device: shake, http: http)
+      let opened = try await openSession(base: base)
       // Closed while this was opening: the session goes with it, not into a store nobody uses.
       if shut {
         await opened.close()

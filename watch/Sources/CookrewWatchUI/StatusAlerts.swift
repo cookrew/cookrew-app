@@ -69,12 +69,16 @@ public enum StatusAlerts {
     let registry = HTTPRegistryAPI(origin: URL(string: origin) ?? URL(filePath: "/"))
     let pass = account.map { held in AccountKeeper(account: held, device: vault.device(), api: registry, keep: { vault.saveAccount($0) }) }
     defer { pass?.retire() }
+    // Asked of the registry only once a sealed session opens; one book, and one pass per node, for the whole read.
+    let nodes = pass.map { relayNodeBook(registry: registry, keeper: $0) }
     for key in vault.shelf().keys {
       guard let session = vault.session(key) else { continue }
       let urls = session.bases.filter { account != nil || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
       // A machine whose relay road went sealed is asked sealed here too, never in the clear (WatchSeal.swift).
       let sealer = pass.flatMap { relay in
-        session.seal.map { peer in WatchSealer(peer: peer, device: vault.device(), relay: relay, pinned: session.sealPinned, onPinned: { vault.markSealed(key) }) }
+        session.seal.map { peer in
+          WatchSealer(peer: peer, device: vault.device(), relay: relay, pinned: session.sealPinned, nodes: nodes, onPinned: { vault.markSealed(key) })
+        }
       }
       let api = HTTPWatchAPI(
         bases: urls, token: session.token, relay: pass, guarded: session.bases.contains { $0.kind == "relay" }, sealer: sealer,

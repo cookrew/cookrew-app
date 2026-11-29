@@ -113,7 +113,7 @@ private let helloPatience: TimeInterval = 3
 private let helloMaxBytes = 512
 
 /** The token goes to the road it was proved on or nowhere, so nothing here follows a redirect. */
-private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   func urlSession(
     _ session: URLSession,
     task: URLSessionTask,
@@ -125,7 +125,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Se
   }
 }
 
-private let noRedirects = NoRedirects()
+let noRedirects = NoRedirects()
 
 /** The work's answer, or nil at the deadline. A request's own timeout is only an idle timer. */
 func within<Value: Sendable>(_ seconds: TimeInterval, _ work: @escaping @Sendable () async -> Value?) async -> Value? {
