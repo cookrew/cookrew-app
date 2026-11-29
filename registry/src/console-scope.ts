@@ -31,6 +31,8 @@ const CONSOLE_ROUTES: readonly [method: string, path: RegExp][] = [
   ['GET', /^\/v2\/me\/presence$/],
   ['POST', /^\/v2\/me\/device-grant$/],
   ['POST', /^\/v2\/me\/device-grant\/options$/],
+  // A standalone relay's pass: a caller's at most, never a line (v2-relay-pass-route.ts).
+  ['POST', /^\/v2\/me\/relay-pass$/],
   ['DELETE', /^\/v2\/sessions\/current$/],
   ['POST', /^\/v2\/sessions\/current$/],
   ['GET', /^\/v2\/sessions\/renew-nonce$/],

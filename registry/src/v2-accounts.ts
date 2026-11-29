@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import path from 'node:path'
 import { passwordGate } from './v2-hash-gate'
 import { SESSION_TTL_MS } from './v2-tokens'
+import { RELAY_REVOKED_WINDOW_MS } from './v2-relay-pass'
 import {
   hashPassword,
   hashRecoveryCode,
@@ -524,6 +525,17 @@ export class V2Accounts {
     return [...held, ...this.retired.filter((r) => r.at >= cutoff).flatMap((r) => r.revoked)]
   }
 
+  /**
+   * Every id taken back at `since` or later, with when: the relay feed's window
+   * (v2-relay-pass.ts · RELAY_REVOKED_WINDOW_MS). A deleted account's ids carry
+   * the moment it was deleted.
+   */
+  revokedSince(since: number): { id: string; at: number }[] {
+    const held = this.accounts.flatMap((a) => (a.revoked ?? []).filter((r) => r.at >= since).map((r) => ({ id: r.id, at: r.at })))
+    const gone = this.retired.filter((r) => r.at >= since).flatMap((r) => r.revoked.map((id) => ({ id, at: r.at })))
+    return [...held, ...gone]
+  }
+
   /** Was this name deleted? It stays taken for good, and no name is stored. */
   isRetired(username: string): boolean {
     const digest = retiredDigest(username)
@@ -539,9 +551,13 @@ export class V2Accounts {
     const account = this.get(username)
     if (account === null) return false
     const revoked = [
-      ...account.devices.map((d) => d.id),
-      ...account.sessions.map((s) => s.jti),
-      ...(account.revoked ?? []).map((r) => r.id)
+      ...new Set([
+        ...account.devices.map((d) => d.id),
+        ...account.sessions.map((s) => s.jti),
+        // A renewed session's sign-in too: a relay pass names the sitting, and refuses on it (v2-relay-pass.ts).
+        ...account.sessions.flatMap((s) => (s.sitting === undefined ? [] : [s.sitting])),
+        ...(account.revoked ?? []).map((r) => r.id)
+      ])
     ]
     const { accounts, retired } = this
     const emptied = { ...account, desktops: [] }
@@ -581,10 +597,17 @@ export class V2Accounts {
     const added = ids.map((id) => (sessions.includes(id) ? { id, at, kind: 'session' as const } : { id, at }))
     const all = [...held, ...added]
     if (all.length <= REVOKED_MAX) return { ...account, revoked: all }
-    const devices = all.filter((r) => r.kind !== 'session').slice(-REVOKED_MAX)
-    const room = REVOKED_MAX - devices.length
-    const kept = room > 0 ? all.filter((r) => r.kind === 'session').slice(-room) : []
-    return { ...account, revoked: [...devices, ...kept] }
+    // NOTHING TAKEN BACK INSIDE THE RELAY WINDOW IS TRIMMED: a relay pass minted
+    // under it may still be admitted, and the relay feed is the only place a relay
+    // learns it is not (v2-relay-pass.ts). The bound applies to the older ones;
+    // the feed's own bound fails closed if a burst outgrows it.
+    const recent = all.filter((r) => at - r.at < RELAY_REVOKED_WINDOW_MS)
+    const older = all.filter((r) => at - r.at >= RELAY_REVOKED_WINDOW_MS)
+    const bound = Math.max(0, REVOKED_MAX - recent.length)
+    const devices = bound > 0 ? older.filter((r) => r.kind !== 'session').slice(-bound) : []
+    const room = bound - devices.length
+    const kept = room > 0 ? older.filter((r) => r.kind === 'session').slice(-room) : []
+    return { ...account, revoked: [...devices, ...kept, ...recent] }
   }
 
   /**

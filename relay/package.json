@@ -1,0 +1,25 @@
+{
+  "name": "cookrew-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Cookrew canvas relay as a program of its own: a desktop's line and its callers, admitted by registry-signed passes.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cookrew-relay": "dist/cookrew-relay.mjs"
+  },
+  "files": [
+    "dist/cookrew-relay.mjs",
+    "dist/LICENSES.txt"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "esbuild": "^0.21.5"
+  }
+}

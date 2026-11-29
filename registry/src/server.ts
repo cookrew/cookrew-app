@@ -460,7 +460,8 @@ export function createRegistry(deps: RegistryDeps): Server {
     //
     // Owns /v2/canvas (a machine's own line), /v2/me/presence,
     // /v2/me/desktops/:id/relay-status and the one relay path every client
-    // uses, /api/m/<machine id>/… (v2-canvas-relay.ts).
+    // uses, /api/m/<machine id>/… (v2-canvas-relay.ts: the relay itself is
+    // relay/src/canvas.ts, the two account questions v2-canvas-routes.ts).
     if (canvas && canvas.handle(request, response, parts, url)) return
 
     // ── IDENTITY v2 ──────────────────────────────────────────────────────

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { V2Accounts, V2_FILE } from '../registry/src/v2-accounts'
 import { V2Tokens } from '../registry/src/v2-tokens'
+import { RELAY_REVOKED_WINDOW_MS } from '../registry/src/v2-relay-pass'
 import { RECOVERY_ALPHABET, sanitiseJwk } from '../registry/src/v2-secrets'
 import { HashGate } from '../registry/src/v2-hash-gate'
 import { Limiter, callerAddress } from '../registry/src/v2-limiter'
@@ -510,6 +511,11 @@ describe('changing a password ends the other sittings (security review, MEDIUM)'
 
 describe('revocations are kept per account (security review, MEDIUM)', () => {
   it('600 revocations across two accounts never drop the other’s', async () => {
+    // Each revocation lands a relay window after the last: an id taken back inside the
+    // window is never trimmed (a relay pass may still name it), so the cap below is the
+    // cap on ids older than that (tests/registry-relay-pass-feed.test.ts covers the window).
+    let clock = Date.now()
+    const store = new V2Accounts(path.join(dir, 'windowed'), () => clock)
     const spare = { drej: device('phone', 'Spare A'), mira: device('phone', 'Spare B') }
     await store.create({ username: 'drej', password: PASSWORD, device: spare.drej })
     await store.create({ username: 'mira', password: PASSWORD, device: spare.mira })
@@ -519,6 +525,7 @@ describe('revocations are kept per account (security review, MEDIUM)', () => {
       for (let i = 0; i < n; i++) {
         const one = device('browser', `Chrome ${i}`)
         store.attachDevice(username, one)
+        clock += RELAY_REVOKED_WINDOW_MS + 1
         expect(store.revokeDevice(username, one.id).ok).toBe(true)
         gone.push(one.id)
       }
