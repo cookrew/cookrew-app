@@ -54,7 +54,9 @@ function worker(clients: FakeClient[] = []) {
     },
     skipWaiting: () => undefined
   }
-  new Function('self', 'caches', 'fetch', consoleWorkerSource({ version: '0.6.0-abc', assets: ['/assets/a.js'] }))(self, {}, vi.fn())
+  const pending = new Map<string, string>()
+  const fakeCaches = { open: async () => ({ put: async (key: string, answer: Response) => void pending.set(key, await answer.text()) }) }
+  new Function('self', 'caches', 'fetch', consoleWorkerSource({ version: '0.6.0-abc', assets: ['/assets/a.js'] }))(self, fakeCaches, vi.fn())
   const push = async (payload: unknown, raw?: { json: () => unknown } | null): Promise<void> => {
     let work: Promise<unknown> = Promise.resolve()
     const data = raw !== undefined ? raw : { json: () => payload }
@@ -68,7 +70,7 @@ function worker(clients: FakeClient[] = []) {
     await work
     return state
   }
-  return { handlers, shown, opened, asked, push, click }
+  return { handlers, shown, opened, asked, push, click, pending }
 }
 
 const client = (url: string, focused = false): FakeClient => ({ url, focused, focus: vi.fn(async () => undefined), postMessage: vi.fn() })
@@ -151,6 +153,8 @@ describe('a press on the notification', () => {
     const done = await page.click({ machineId: MACHINE, workspaceId: 'ws_1', agentId: 'agent-7' })
     expect(done.closed).toBe(1)
     expect(page.opened).toEqual([`/d/${MACHINE}/w/ws_1/a/agent-7?full=1`])
+    // Left for the page too: a cold Home Screen app starts at its own address, whatever openWindow named.
+    expect(JSON.parse([...page.pending.values()][0] as string).path).toBe(`/d/${MACHINE}/w/ws_1/a/agent-7?full=1`)
     expect(page.asked).toEqual([{ type: 'window', includeUncontrolled: true }])
   })
 
@@ -207,5 +211,26 @@ describe('a press on the notification', () => {
     await page.click({ machineId: MACHINE, workspaceId: null, agentId: null })
     expect(stranger.postMessage).not.toHaveBeenCalled()
     expect(page.opened).toEqual([`/d/${MACHINE}`])
+  })
+})
+
+describe('a press with the console not running (owner 2026-11-29)', () => {
+  it('leaves where it goes for the page, which takes it once, fresh only', async () => {
+    const { takePendingOpen, CONSOLE_PENDING_KEY } = await import('../src/renderer/src/console/console-push')
+    const kept = new Map<string, string>()
+    const store = {
+      open: async () => ({
+        match: async (key: string) => (kept.has(key) ? { json: async () => JSON.parse(kept.get(key) as string) } : undefined),
+        delete: async (key: string) => kept.delete(key)
+      })
+    }
+    kept.set(CONSOLE_PENDING_KEY, JSON.stringify({ path: `/d/${MACHINE}/w/ws_1/a/agent-7?full=1`, at: 1000 }))
+    expect(await takePendingOpen(store, 2000)).toMatchObject({ kind: 'machine', machine: MACHINE, workspace: 'ws_1', agent: 'agent-7', full: true })
+    expect(await takePendingOpen(store, 2000)).toBeNull()
+    kept.set(CONSOLE_PENDING_KEY, JSON.stringify({ path: `/d/${MACHINE}`, at: 0 }))
+    expect(await takePendingOpen(store, 10 * 60_000)).toBeNull()
+    kept.set(CONSOLE_PENDING_KEY, JSON.stringify({ path: '//evil.example/', at: 1000 }))
+    expect(await takePendingOpen(store, 2000)).toBeNull()
+    expect(await takePendingOpen(undefined)).toBeNull()
   })
 })

@@ -139,9 +139,10 @@ export async function windowThumbs(rects: readonly DisplayArea[]): Promise<Array
  * app has asked, and asking with a prompt is what makes the row. It grants
  * nothing: the switch in that row is the owner's to turn.
  */
-export async function openAccessibilitySettings(): Promise<void> {
+export async function openAccessibilitySettings(guide?: (pane: 'accessibility') => Promise<void>): Promise<void> {
   systemPreferences.isTrustedAccessibilityClient(true)
-  await shell.openExternal(ACCESSIBILITY_PANE)
+  // The page with Cookrew beside it to drag in (settings-guide.ts), where there is one.
+  await (guide ? guide('accessibility') : shell.openExternal(ACCESSIBILITY_PANE))
 }
 
 /**
@@ -151,9 +152,9 @@ export async function openAccessibilitySettings(): Promise<void> {
  * cannot tell who was asked: Electron answers `denied` for an app macOS has
  * never heard of, and never `not-determined`. Asked once, this raises nothing.
  */
-export async function openScreenRecordingSettings(access: string): Promise<void> {
+export async function openScreenRecordingSettings(access: string, guide?: (pane: 'screen') => Promise<void>): Promise<void> {
   if (access !== 'granted') {
     await withDeadline(desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }), ASK_DEADLINE_MS, 'the system').catch(() => undefined)
   }
-  await shell.openExternal(SCREEN_RECORDING_PANE)
+  await (guide ? guide('screen') : shell.openExternal(SCREEN_RECORDING_PANE))
 }
