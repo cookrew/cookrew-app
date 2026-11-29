@@ -203,7 +203,6 @@ export class VideoOut {
     if (this.closed) return
     const now = this.now()
     const rtt = this.freshnessMs()
-    const first = this.lastInputAt === null || now - this.lastInputAt >= rtt
     this.lastInputAt = now
     this.clearRefresh()
     this.awaitingCapture = true
@@ -212,21 +211,22 @@ export class VideoOut {
     this.pending = null
 
     // A chunk normally takes one RTT to be acknowledged. Another RTT without
-    // its receipt is evidence of an old queue, even if the estimate is stale.
+    // its receipt is evidence of an old queue, even if the estimate is stale:
+    // only then is what is encoded thrown away and the view resynced by a key.
+    // An encoded delta otherwise goes out: it is a few KB, and a key frame on
+    // every input cost the phone a new decoder (~250 ms) and the line far more
+    // than the deltas it replaced (CMHK, 2026-11-30).
     const delayed = [...this.inFlight].some(([n, sent]) => n > this.lastKeyNumber && now - sent.at > 2 * rtt)
-    // Let a normal motion encode finish during an ongoing gesture. Invalidation
-    // on every input could otherwise starve a busy encoder of all output.
-    if (this.encoding && !this.discardEncoding && (first || this.encoding.refresh || (delayed && !this.needKey))) {
+    if (!delayed) return
+    if (this.encoding && !this.discardEncoding && !this.needKey) {
       this.discardEncoding = true
       this.countFreshness('staleDrops')
-      this.requireInputKey()
     }
     if (this.prepared) {
       this.prepared = null
       this.countFreshness('staleDrops')
-      this.requireInputKey()
     }
-    if (delayed) this.requireInputKey()
+    this.requireInputKey()
   }
 
   private freshnessMs(): number {
