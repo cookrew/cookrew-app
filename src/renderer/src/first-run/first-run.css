@@ -632,12 +632,7 @@ body.cr-first-task .cr-prompt .cr-prompt-tools {
   }
 }
 
-/* The two Magpie switches (routing/MagpieSwitches.tsx): Launch settings and the account guide */
-
-.mg-head {
-  margin: 18px 0 4px;
-  font: 600 13px/1.4 var(--zv-mono, ui-monospace, Menlo, monospace);
-}
+/* The two Magpie switches (routing/MagpieSwitches.tsx) in the account guide; Launch settings draws its own rows (launch-settings.css). */
 
 .mg-switches {
   display: grid;
@@ -665,10 +660,6 @@ body.cr-first-task .cr-prompt .cr-prompt-tools {
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-}
-
-.mg-switches .ls-field {
-  margin: 0;
 }
 
 .mg-switches .gs-ghost {

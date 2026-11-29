@@ -3,6 +3,7 @@ import { cookrew } from '../api'
 import { SANDBOX_STEP_WORDS, SANDBOX_TASK_MAX, SANDBOX_WORDS_MAX } from '../../../shared/sandbox'
 import { createOn, destroyOn, readSandboxHosts, SANDBOX_HOST_COPY as COPY, type SandboxApi, type SandboxHostView } from './sandbox-hosts'
 import { SandboxRoomControls } from '../room/SandboxRoomControls'
+import { Section } from '../launch-section'
 import './devices-guide.css'
 
 /**
@@ -65,15 +66,38 @@ function HostBlock({ host, api, onChanged }: { host: SandboxHostView; api: Sandb
   )
 }
 
-export function SandboxesView({ hosts, api, onChanged }: { hosts: readonly SandboxHostView[]; api: SandboxApi; onChanged: () => void }): React.JSX.Element | null {
+/** How many sandboxes the hosts hold, in a few words, for the folded row. */
+export function sandboxCount(hosts: readonly SandboxHostView[]): string {
+  const n = hosts.reduce((sum, host) => sum + host.rows.length, 0)
+  return n === 0 ? COPY.none : `${n} running`
+}
+
+export function SandboxesView({ hosts, api, onChanged, variant = 'guide' }: { hosts: readonly SandboxHostView[]; api: SandboxApi; onChanged: () => void; variant?: 'guide' | 'sheet' }): React.JSX.Element | null {
   if (hosts.length === 0) return null
+  const blocks = hosts.map((host) => <HostBlock key={host.machineId} host={host} api={api} onChanged={onChanged} />)
+  // Launch settings: a section head and one folded row; the hosts' blocks open under it.
+  if (variant === 'sheet') {
+    return (
+      <section className="cr-devices cr-sandboxes ls-sandboxes" aria-label={COPY.head}>
+        <Section title={COPY.head} />
+        <details className="ls-group ls-fold-row">
+          <summary className="ls-row">
+            <span className="ls-row-label">{hosts.map((host) => host.name).join(', ')}</span>
+            <small>{sandboxCount(hosts)}</small>
+          </summary>
+          <div className="ls-fold-body">
+            <p className="gs-hint">{COPY.lede}</p>
+            {blocks}
+          </div>
+        </details>
+      </section>
+    )
+  }
   return (
     <section className="cr-devices cr-sandboxes" aria-label={COPY.head}>
       <div className="cr-routing-seg">{COPY.head}</div>
       <p className="small">{COPY.lede}</p>
-      {hosts.map((host) => (
-        <HostBlock key={host.machineId} host={host} api={api} onChanged={onChanged} />
-      ))}
+      {blocks}
     </section>
   )
 }
@@ -82,7 +106,7 @@ export function SandboxesView({ hosts, api, onChanged }: { hosts: readonly Sandb
 const FIND_EVERY_MS = 60_000
 
 /** Absent where this bridge can neither list its own sandboxes nor call another machine. */
-export function SandboxesSection(): React.JSX.Element | null {
+export function SandboxesSection({ variant = 'guide' }: { variant?: 'guide' | 'sheet' } = {}): React.JSX.Element | null {
   const [api] = useState<SandboxApi | null>(() => (typeof window === 'undefined' ? null : (cookrew() as SandboxApi)))
   const [hosts, setHosts] = useState<SandboxHostView[]>([])
   const found = useRef<{ ids: ReadonlySet<string>; at: number } | null>(null)
@@ -105,5 +129,5 @@ export function SandboxesSection(): React.JSX.Element | null {
     return () => clearInterval(timer)
   }, [api, read])
   if (!api) return null
-  return <SandboxesView hosts={hosts} api={api} onChanged={read} />
+  return <SandboxesView hosts={hosts} api={api} onChanged={read} variant={variant} />
 }

@@ -24,4 +24,15 @@ describe('SandboxesView', () => {
     )
     expect(html).toContain('No answer')
   })
+
+  it('folds into one row in Launch settings, with how many run', () => {
+    const none = renderToStaticMarkup(<SandboxesView variant="sheet" hosts={[host([])]} api={{}} onChanged={() => undefined} />)
+    expect(none).toMatch(/<details class="ls-group ls-fold-row"><summary class="ls-row">/)
+    expect(none).toContain('None running.')
+    const one = renderToStaticMarkup(
+      <SandboxesView variant="sheet" hosts={[host([{ sandboxId: 'isb-1', name: 'Sandbox 1', startedAt: 1, endAt: 2, step: 'ready', deviceId: null, error: null }])]} api={{}} onChanged={() => undefined} />
+    )
+    expect(one).toContain('1 running')
+    expect(one).toContain('New sandbox')
+  })
 })

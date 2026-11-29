@@ -169,6 +169,21 @@ describe('saving', () => {
     expect(settings({ COOKREW_REGISTRY: 'http://192.168.1.5:8790' }, true).save({ registry: 'http://192.168.1.5:8790', multiInstance: false }).ok).toBe(true)
   })
 
+  it('keeps a live switch that a save leaves out: the sheet sends only what Save keeps', () => {
+    const live = settings()
+    expect(live.setLive({ magpie: false }).ok).toBe(true)
+    expect(live.save({ multiInstance: false }).ok).toBe(true)
+    expect(readLaunchChoices(file)).toEqual({ magpie: false, multiInstance: false })
+    expect(live.live().magpie).toBe(false)
+  })
+
+  it('still lets a save that names a live switch set it', () => {
+    const live = settings()
+    live.setLive({ magpieRemote: true })
+    expect(live.save({ magpieRemote: false }).ok).toBe(true)
+    expect(readLaunchChoices(file)).toEqual({})
+  })
+
   it('says so when it cannot write', () => {
     const blocked = path.join(dir, 'a-file')
     writeFileSync(blocked, '')

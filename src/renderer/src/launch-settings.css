@@ -1,14 +1,332 @@
-.ls-field {
-  margin-top: 14px;
+/* LAUNCH SETTINGS (LaunchSettingsSheet.tsx), after the 2026-11-29 UX audit: sections
+   that say when a change takes effect, grouped rows (label left, control right, one
+   line under), long notes folded, and a footer that sticks while there is a change.
+   Four sizes only: 13 row label, 11.5 hint, 10 section head, 9.5 badge. Selectors
+   carry .ls-sheet so they outrank team-fork.css's .cr-sheet dress whatever the order. */
+
+.gs-sheet.gs-small.cr-sheet.ls-sheet {
+  width: min(460px, 100%);
+  padding-bottom: 0;
+  font-size: 12.5px;
+}
+.ls-sheet .gs-sheet-head {
+  margin-bottom: 2px;
 }
 
-.ls-field .gs-hint {
+/* ── section head + its "when" badge ── */
+.ls-sec {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin: 16px 0 6px;
+}
+.ls-sec > span {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ls-badge {
+  font: 600 9.5px var(--font-mono);
+  font-style: normal;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border: 1px solid var(--line-soft);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.ls-badge::before {
+  content: '↻ ';
+}
+.ls-badge[data-when='right-away']::before {
+  content: '● ';
+  color: var(--hp);
+}
+
+/* ── a group of rows ── */
+.ls-group,
+.ls-sheet .mg-switches.ls-group {
+  display: block;
+  margin: 0;
+  border: 1.5px solid var(--line-soft);
+  background: var(--cream);
+}
+.ls-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 2px;
+  padding: 8px 12px;
+  margin: 0;
+}
+.ls-group > .ls-row + .ls-row,
+.ls-group > .ls-row + .gs-paste-error {
+  border-top: 1px solid var(--line-soft);
+}
+.ls-sheet .ls-row-label {
+  font: 600 13px/1.3 var(--font-body);
+  color: var(--ink);
+  min-width: 0;
+}
+.ls-sheet .ls-row-label small {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ls-sheet .ls-row > .ls-wide,
+.ls-sheet .ls-row > p.gs-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ls-sheet .ls-row .gs-hint {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.ls-sheet .ls-row-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ls-sheet .ls-small-btn {
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+/* ── the switch: square, hard-lined, the house's own ── */
+.ls-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  cursor: pointer;
+  border: 1.5px solid var(--line);
+  background: linear-gradient(var(--line), var(--line)) 2px 50% / 13px 13px no-repeat, var(--cream-lo);
+  transition: background-position 0.12s ease;
+}
+.ls-toggle:checked {
+  background: linear-gradient(var(--cream-hi), var(--cream-hi)) 16px 50% / 13px 13px no-repeat, var(--amber);
+}
+.ls-toggle:focus-visible {
+  outline: 2px solid var(--amber-deep);
+  outline-offset: 2px;
+}
+.ls-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── the host: three choices side by side ── */
+.ls-seg {
+  display: inline-flex;
+  border: 1.5px solid var(--line);
+}
+.ls-seg label {
+  position: relative;
+  cursor: pointer;
+}
+.ls-seg input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: inherit;
+}
+.ls-seg span {
+  display: block;
+  padding: 3px 9px;
+  font: 600 11px var(--font-mono);
+  color: var(--ink);
+}
+.ls-seg label + label span {
+  border-left: 1.5px solid var(--line);
+}
+.ls-seg input:checked + span {
+  background: var(--ink);
+  color: var(--cream-hi);
+}
+.ls-seg input:focus-visible + span {
+  outline: 2px solid var(--amber-deep);
+  outline-offset: -4px;
+}
+.ls-seg input:disabled + span {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── a warning that only shows when it applies ── */
+.ls-sheet .ls-callout {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  border-left: 3px solid var(--rose);
+  background: var(--cream-hi);
+}
+
+/* ── folds: Details under a row, Advanced, the guide's steps ── */
+.ls-more summary,
+.ls-advanced > summary,
+.ls-fold > summary {
+  cursor: pointer;
+  list-style: none;
+  width: fit-content;
+}
+.ls-more summary::-webkit-details-marker,
+.ls-advanced > summary::-webkit-details-marker,
+.ls-fold > summary::-webkit-details-marker,
+.ls-fold-row > summary::-webkit-details-marker {
+  display: none;
+}
+.ls-more summary {
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.ls-more[open] summary {
+  margin-bottom: 4px;
+}
+.ls-sheet .ls-more p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.ls-advanced,
+.ls-fold {
+  margin-top: 8px;
+}
+.ls-advanced > summary,
+.ls-fold > summary {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ls-advanced > summary::before,
+.ls-fold > summary::before {
+  content: '▸';
+}
+.ls-advanced[open] > summary::before,
+.ls-fold[open] > summary::before {
+  content: '▾';
+}
+.ls-advanced > summary small {
+  font: 400 11px var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ls-advanced[open] > summary small {
+  display: none;
+}
+.ls-advanced > .ls-group {
   margin-top: 4px;
 }
+.ls-sheet .ls-registry:disabled {
+  border-color: transparent;
+  background: transparent;
+  padding-left: 0;
+  color: var(--ink-soft);
+}
 
-.ls-switch {
+/* ── a computer's dot ── */
+.ls-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  vertical-align: 1px;
+  background: var(--dim);
+}
+/* The guide's own "done" green (devices-guide.css), so online and ✓ read as one signal. */
+.ls-dot[data-online='true'] {
+  background: var(--ok, #2e9e5b);
+}
+
+/* ── the guide and the sandboxes inside the sheet: the sheet's scale, not the first run's ── */
+.ls-sheet .cr-devices {
+  margin: 0;
+  gap: 0;
+  font-size: 12.5px;
+}
+.ls-sheet .ls-fold > .gs-hint {
+  margin: 2px 0 8px;
+  font-size: 11.5px;
+}
+.ls-sheet .ls-fold .cr-devices-steps {
+  gap: 8px;
+}
+.ls-sheet .cr-devices-step {
+  border-radius: 0;
+  background: var(--cream);
+}
+.ls-sheet .cr-devices-step > b {
+  font-size: 13px;
+}
+.ls-sheet .cr-devices-step small,
+.ls-sheet .cr-devices .small {
+  font-size: 11.5px;
+}
+.ls-sheet .cr-sandbox-task {
+  font-size: 12px;
+}
+.ls-fold-row > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ls-fold-row > summary small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ls-fold-row > summary small::after {
+  content: ' ▸';
+}
+.ls-fold-row[open] > summary small::after {
+  content: ' ▾';
+}
+.ls-fold-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.ls-sheet .ls-fold-body > .gs-hint {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+/* ── the footer: sticky at the sheet's foot, only while it has something to say ── */
+.ls-sheet .ls-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: 10px;
+  margin: 18px -24px 0;
+  padding: 10px 24px 12px;
+  background: var(--cream-hi);
+  border-top: 2px solid var(--line);
+}
+.ls-sheet .ls-foot-msg {
+  flex: 1;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ls-sheet .ls-foot-msg b {
+  color: var(--ink);
+}
+.ls-sheet .ls-foot:not([data-edited='true']) {
+  justify-content: flex-start;
+}
+/* The sheet ends where its rows end when no footer shows. */
+.ls-sheet > :last-child:not(.ls-foot) {
+  margin-bottom: 22px;
 }
