@@ -17,7 +17,8 @@ import { PASSWORD, bearer, bodyOf, cloudWorld, device, errorOf, fullOffer, type 
 let world: CloudWorld
 let provider: Signed
 beforeAll(async () => {
-  world = await cloudWorld()
+  // A roomier official provider than production's four: the suites below leave many orders live.
+  world = await cloudWorld({ cloud: { officialCapacity: 64 } })
   provider = await world.provider()
   // Room for every order the suites below leave live.
   expect((await world.offer(provider, fullOffer(64))).status).toBe(200)
@@ -272,12 +273,10 @@ describe('refusals when moving an order', () => {
     }
   })
 
-  it('another machine of the provider account is not this order’s provider: 404', async () => {
+  it('another provisioned machine of the provider account is not this order’s provider: 404', async () => {
     const user = await world.host()
     const placed = await ordered(user)
-    const code = await world.codeFor(provider.token, { current: PASSWORD })
-    const second = await world.joined(provider, code, device('desktop', 'Second'))
-    world.v2.accounts.trustMachine(OFFICIAL_PROVIDER_ACCOUNT, second.deviceId)
+    const second = await world.spare()
     expect(await errorOf(await move(placed.id, 'starting', second))).toBe('not_found')
     expect((await feed(second)).some((o) => o.id === placed.id)).toBe(false)
     expect((await move(placed.id, 'starting')).status).toBe(200)

@@ -8,7 +8,7 @@ import { boundRequest, completeWeb, handleAuthApi } from './v2-auth-routes'
 import { mePage } from './site-account'
 import { respondPage } from './site-shell'
 import { handleV2Route } from './v2-routes'
-import { refuse, sessionTokenOf, signedIn, v2Json, type V2Context, type V2Identity } from './v2-http'
+import { hostedOutOfScope, refuse, sessionTokenOf, signedIn, v2Json, type V2Context, type V2Identity } from './v2-http'
 import { saysConsole } from './console-scope'
 import { v2Error } from './v2-copy'
 import { AUTH_REQUEST_HEADER, SIGNED_IN_INTENTS } from '../../src/shared/auth-site'
@@ -139,6 +139,12 @@ export function handleAuthHost(
   // token must never reach (console-scope.ts).
   if (saysConsole(sessionTokenOf(request)) || saysConsole(presented)) {
     v2Json(response, 403, v2Error('console_scope'))
+    return
+  }
+  // A HOSTED SANDBOX'S COOKIE, judged now that it is the only credential left:
+  // its own boot and nothing else, pages included (hosted-scope.ts).
+  if (hostedOutOfScope(request, v2)) {
+    v2Json(response, 403, v2Error('sandbox_device'))
     return
   }
   if ((method === 'GET' || method === 'HEAD') && (path === '/' || path === '/device')) {

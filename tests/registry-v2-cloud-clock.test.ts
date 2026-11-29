@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { forgetGrantRests } from '../registry/src/v2-device-grant'
-import { CloudOrders, ENDED_KEEP_MS, ENDING_GRACE_MS } from '../registry/src/v2-cloud-orders'
+import { CLOUD_ORDERS_FILE, CloudOrders, ENDED_KEEP_MS, ENDING_GRACE_MS, QUEUED_WAIT_MS } from '../registry/src/v2-cloud-orders'
 import { OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_LIFETIME_MS, type SandboxOrder } from '../src/shared/cloud'
-import { PASSWORD, bearer, bodyOf, cloudWorld, device, fullOffer, type CloudWorld, type Signed } from './registry-v2-cloud-world'
+import { PASSWORD, bearer, bodyOf, cloudWorld, device, errorOf, fullOffer, type CloudWorld, type Signed } from './registry-v2-cloud-world'
 
 /**
  * THE REGISTRY'S OWN CLOCK FOR ORDERS (Cookrew Cloud): past endsAt an order
@@ -101,6 +101,119 @@ describe('the lifetime, and the five-minute fallback', () => {
     expect(stateOf(world, placed.id)).toBe('failed')
     expect(world.v2.cloud.orders.get(placed.id)?.error).toBeTruthy()
     expect(hasDevice(world, user, vm.deviceId)).toBe(false)
+  })
+})
+
+describe('capacity, and a queue that does not wait for ever', () => {
+  it('a queued order no provider takes within ten minutes fails, and says why', async () => {
+    const { world, provider } = await up()
+    const user = await world.host()
+    const placed = await bodyOf<SandboxOrder>(await world.call('POST', '/v2/me/cloud-sandboxes', { provider: provider.deviceId }, bearer(user.token)))
+    world.clock.now = placed.createdAt + QUEUED_WAIT_MS - 1
+    world.v2.cloud.sweep()
+    expect(stateOf(world, placed.id)).toBe('queued')
+    world.clock.now = placed.createdAt + QUEUED_WAIT_MS
+    world.v2.cloud.sweep()
+    expect(world.v2.cloud.orders.get(placed.id)).toMatchObject({ state: 'failed', error: 'No sandbox slot came free; try again later.' })
+  })
+
+  it('an order the provider took is not failed by the queue’s clock', async () => {
+    const { world, provider } = await up()
+    const { placed } = await readyIn(world, provider)
+    world.clock.now = placed.createdAt + QUEUED_WAIT_MS + 1
+    world.v2.cloud.sweep()
+    expect(stateOf(world, placed.id)).toBe('ready')
+  })
+
+  it('queued orders count against capacity: no more wait than the provider has room for', async () => {
+    const { world, provider } = await up()
+    expect((await world.offer(provider, fullOffer(2))).status).toBe(200)
+    for (let i = 0; i < 2; i++) {
+      const user = await world.host()
+      expect((await world.call('POST', '/v2/me/cloud-sandboxes', { provider: provider.deviceId }, bearer(user.token))).status).toBe(201)
+    }
+    expect(world.v2.cloud.orders.liveOf(provider.deviceId).every((o) => o.state === 'queued')).toBe(true)
+    const late = await world.host()
+    const res = await world.call('POST', '/v2/me/cloud-sandboxes', { provider: provider.deviceId }, bearer(late.token))
+    expect(res.status).toBe(503)
+    expect(await errorOf(res)).toBe('full')
+  })
+})
+
+describe('an ended order’s device is revoked even across a crash', () => {
+  const placeIn = (orders: CloudOrders): string => {
+    orders.putOffer({ account: OFFICIAL_PROVIDER_ACCOUNT, deviceId: 'p', sandboxes: { capacity: 4, lifetimeMs: SANDBOX_LIFETIME_MS }, models: null })
+    const out = orders.create({ user: 'u', provider: { account: OFFICIAL_PROVIDER_ACCOUNT, deviceId: 'p' }, name: null, firstTask: null })
+    if (!out.ok) throw new Error(out.reason)
+    orders.move(out.order.id, 'starting', 'provider')
+    orders.attach(out.order.id, 'vm-device')
+    return out.order.id
+  }
+
+  it('a revocation that failed is kept as a pending record and retried by the next store', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'v2-cloud-pending-'))
+    try {
+      const failing = new CloudOrders(dir, () => 1_000, {
+        settled: () => {
+          throw new Error('disk gone')
+        }
+      })
+      const id = placeIn(failing)
+      expect(failing.move(id, 'failed', 'provider').ok).toBe(true)
+      expect(failing.pendingRevocations().map((p) => p.orderId)).toEqual([id])
+      const settled: string[] = []
+      const again = new CloudOrders(dir, () => 2_000, { settled: (order) => settled.push(`${order.id}:${order.deviceId}`) })
+      again.retryPending()
+      expect(settled).toEqual([`${id}:vm-device`])
+      expect(again.pendingRevocations()).toEqual([])
+      expect(again.get(id)?.state).toBe('failed')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('the record is on disk before the order is: a crash between them ends the order on the next start', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'v2-cloud-pending-'))
+    try {
+      let onDisk: { orders: { id: string; state: string }[]; pending: { orderId: string }[] } | null = null
+      const file = path.join(dir, CLOUD_ORDERS_FILE)
+      const crashing = new CloudOrders(dir, () => 1_000, {
+        // What the file holds at the moment the device is being revoked: the crash point.
+        settled: () => {
+          onDisk = JSON.parse(readFileSync(file, 'utf8'))
+          throw new Error('the process died here')
+        }
+      })
+      const id = placeIn(crashing)
+      expect(crashing.move(id, 'ending', 'user').ok).toBe(true)
+      expect(crashing.move(id, 'ended', 'provider').ok).toBe(true)
+      expect(onDisk).not.toBeNull()
+      const seen = onDisk as unknown as { orders: { id: string; state: string }[]; pending: { orderId: string }[] }
+      expect(seen.pending.map((p) => p.orderId)).toEqual([id])
+      expect(seen.orders.find((o) => o.id === id)?.state).toBe('ending')
+      // The process is gone: only that file is left, and the next start finishes the job.
+      writeFileSync(file, JSON.stringify(seen))
+      const settled: string[] = []
+      const next = new CloudOrders(dir, () => 2_000, { settled: (order) => settled.push(order.id) })
+      next.retryPending()
+      expect(settled).toEqual([id])
+      expect(next.get(id)?.state).toBe('ended')
+      expect(next.pendingRevocations()).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('a registry starting over a pending record revokes the hosted device', async () => {
+    const { world, provider } = await up()
+    const { user, placed, vm } = await readyIn(world, provider)
+    const file = path.join(world.dir, CLOUD_ORDERS_FILE)
+    const held = JSON.parse(readFileSync(file, 'utf8')) as { pending?: unknown[] }
+    writeFileSync(file, JSON.stringify({ ...held, pending: [{ orderId: placed.id, user: user.username, deviceId: vm.deviceId, to: 'failed', error: null, at: world.clock.now }] }))
+    const again = world.reload()
+    expect(again.accounts.get(user.username)?.devices.some((d) => d.id === vm.deviceId)).toBe(false)
+    expect(again.cloud.orders.get(placed.id)?.state).toBe('failed')
+    expect(again.cloud.orders.pendingRevocations()).toEqual([])
   })
 })
 

@@ -22,7 +22,7 @@ import { createFunnelRoute, type FunnelMount } from './funnel-routes'
 import { authHostOf, handleAuthHost } from './auth-host'
 import { apiHostOf, enterApiHost } from './api-host'
 import { consoleScopeRefuses } from './console-scope'
-import { hostedScopeRefuses } from './hosted-scope'
+import { hostedOutOfScope } from './v2-http'
 import { v2Error } from './v2-copy'
 import { completeWeb } from './v2-auth-routes'
 import type { V2Context } from './v2-http'
@@ -422,15 +422,6 @@ export function createRegistry(deps: RegistryDeps): Server {
     const method = request.method ?? 'GET'
     const parts = url.pathname.split('/').filter(Boolean)
 
-    // ── A HOSTED SANDBOX ASKS FOR ITS OWN BOOT AND NOTHING ELSE ──────────
-    //
-    // Ahead of every route and every host: the VM runs on a provider's
-    // machine, so its session opens nothing of the user's (hosted-scope.ts).
-    if (deps.v2 && hostedScopeRefuses(deps.v2, request, method, url.pathname)) {
-      json(response, 403, v2Error('sandbox_device'), { 'cache-control': 'private, no-store' })
-      return
-    }
-
     // ── AUTH.COOKREW.DEV, first and alone ─────────────────────────────────
     //
     // The exact configured host answers the sign-in page and nothing else:
@@ -468,6 +459,17 @@ export function createRegistry(deps: RegistryDeps): Server {
     // open nothing a page was not given (console-scope.ts).
     if (deps.v2 && consoleScopeRefuses(request, method, url.pathname)) {
       json(response, 403, v2Error('console_scope'), { 'cache-control': 'private, no-store' })
+      return
+    }
+
+    // ── A HOSTED SANDBOX ASKS FOR ITS OWN BOOT AND NOTHING ELSE ──────────
+    //
+    // Here, AFTER the API host has set any cookie aside, so what is judged is
+    // what every route below reads; the auth host asks the same once it has
+    // set the bearer aside (auth-host.ts). The VM runs on a provider's machine:
+    // its session opens nothing of the user's (hosted-scope.ts).
+    if (deps.v2 && hostedOutOfScope(request, deps.v2)) {
+      json(response, 403, v2Error('sandbox_device'), { 'cache-control': 'private, no-store' })
       return
     }
 

@@ -106,12 +106,12 @@ const RELAY_AUDIENCE = /^relay:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
  * device's key at the official model gateway. Same key and format again; its
  * own claim shape and a scope no V2Scope names, exactly as a relay pass, so
  * `verify` refuses it in every scope and only `verifyModelPass` reads it.
- * Its iat and exp are SECONDS, as the contract says; every other pass here
- * counts milliseconds.
+ * Its iat and exp are whole SECONDS, as the contract says; every other pass
+ * here counts milliseconds. Its kid names the key as a relay pass's does.
  */
 export const MODEL_PASS_SCOPE = 'models'
 export const MODEL_PASS_AUDIENCE = 'cookrew-models'
-const MODEL_PASS_KEYS = ['aud', 'dev', 'exp', 'iat', 'jti', 'scope', 'sub']
+const MODEL_PASS_KEYS = ['aud', 'dev', 'exp', 'iat', 'jti', 'kid', 'scope', 'sub']
 
 /**
  * What a verifier is asking for. A bare scope is the whole question for a
@@ -194,12 +194,15 @@ export interface V2TokensOptions {
    * here, which stops their tokens without detaching the phone they were on.
    */
   revoked?: () => ReadonlySet<string>
+  /** Model-pass jtis taken back (v2-cloud-passes.ts): their own list, published at /v2/keys/models and never on /v2/keys. */
+  modelRevoked?: () => ReadonlySet<string>
   now?: () => number
 }
 
 export class V2Tokens {
   private readonly keyFile: string
   private readonly revoked: () => ReadonlySet<string>
+  private readonly modelRevoked: () => ReadonlySet<string>
   private readonly now: () => number
   private keys: { publicKey: KeyObject; privateKey: KeyObject } | null = null
 
@@ -209,6 +212,7 @@ export class V2Tokens {
     // whichever of the two is asked first mints it and the other reads it.
     this.keyFile = path.join(base, 'token-key.jwk')
     this.revoked = options.revoked ?? (() => new Set<string>())
+    this.modelRevoked = options.modelRevoked ?? (() => new Set<string>())
     this.now = options.now ?? Date.now
   }
 
@@ -332,28 +336,31 @@ export class V2Tokens {
       dev,
       jti: randomUUID(),
       iat: Math.floor(at / 1000),
-      exp: Math.floor((at + MODEL_PASS_TTL_MS) / 1000)
+      exp: Math.floor((at + MODEL_PASS_TTL_MS) / 1000),
+      // The same name a relay pass gives this key: no change to /v2/keys is needed to find it.
+      kid: this.relayKeyId()
     }
     return { token: this.mint(claims), claims }
   }
 
   /**
    * A model pass's claims, or null — as the gateway reads one. Exactly the
-   * contract's seven claims and no other, the one scope and audience, live by
-   * the clock, and neither its jti nor its device on the revoked list. A token
-   * of any other kind is null here, however well it is signed.
+   * contract's eight claims and no other, the one scope and audience, this
+   * key's kid, whole seconds and at most a day of life, live by the clock, and
+   * neither its jti (the model list) nor its device (the account list) taken
+   * back. A token of any other kind is null here, however well it is signed.
    */
   verifyModelPass(token: unknown): ModelPassClaims | null {
     const claims = this.signedClaims(token)
     if (claims === null) return null
     if (Object.keys(claims).sort().join(',') !== MODEL_PASS_KEYS.join(',')) return null
-    const { scope, aud, sub, dev, jti, iat, exp } = claims
-    if (scope !== MODEL_PASS_SCOPE || aud !== MODEL_PASS_AUDIENCE) return null
+    const { scope, aud, sub, dev, jti, iat, exp, kid } = claims
+    if (scope !== MODEL_PASS_SCOPE || aud !== MODEL_PASS_AUDIENCE || kid !== this.relayKeyId()) return null
     if (typeof sub !== 'string' || !USERNAME.test(sub) || typeof dev !== 'string' || !DEVICE_AUDIENCE.test(dev)) return null
     if (typeof jti !== 'string' || jti === '' || !Number.isInteger(iat) || !Number.isInteger(exp)) return null
-    if ((exp as number) <= (iat as number) || (exp as number) * 1000 < this.now()) return null
-    const revoked = this.revoked()
-    if (revoked.has(dev) || revoked.has(jti)) return null
+    const [from, until] = [iat as number, exp as number]
+    if (until <= from || until - from > MODEL_PASS_TTL_MS / 1000 || until * 1000 < this.now()) return null
+    if (this.modelRevoked().has(jti) || this.revoked().has(dev)) return null
     return claims as unknown as ModelPassClaims
   }
 

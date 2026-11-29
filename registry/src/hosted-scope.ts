@@ -1,6 +1,4 @@
-import type { IncomingMessage } from 'node:http'
 import type { V2Account, V2Device } from './v2-accounts'
-import { sessionTokenOf, type V2Identity } from './v2-http'
 
 /**
  * WHAT A HOSTED SANDBOX MAY ASK FOR, AND WHAT IT IS SHOWN (Cookrew Cloud).
@@ -8,10 +6,17 @@ import { sessionTokenOf, type V2Identity } from './v2-http'
  * A hosted sandbox (V2Device.sandbox.hostedBy) is the user's own device, but
  * the VM runs on a PROVIDER's machine: whoever operates that machine can read
  * the VM's session. So that session opens the VM itself and nothing of the
- * user's account, by two locks:
+ * user's account, by locks that judge the credential EACH HOST CHOSE (a
+ * review found the first version read the bearer the auth host then set
+ * aside, and served the VM's cookie the owner's page):
  *
- *   ASK   an allow-list, checked once ahead of every route (server.ts), as a
- *         console session's is (console-scope.ts): its own boot (its desktop
+ *   SIGNED  signedIn (v2-http.ts) refuses a hosted session for anything off the
+ *           list, on every host, page and route: the one place a credential
+ *           becomes an identity.
+ *   ASK     the same list, asked ahead of the routes once the host has chosen
+ *           (server.ts, auth-host.ts · hostedOutOfScope), so the answer is a
+ *           403 sandbox_device rather than a 401. As a console session's is
+ *           (console-scope.ts): its own boot (its desktop
  *         record, its line and relay passes, its model pass, renewal,
  *         signing out, push for itself) and the four reads below. Everything
  *         else is 403 sandbox_device, so a route added tomorrow is refused to
@@ -56,6 +61,7 @@ const HOSTED_ROUTES: readonly [method: string, path: RegExp, own?: true][] = [
   ['POST', /^\/v2\/sessions\/current$/],
   ['DELETE', /^\/v2\/sessions\/current$/],
   ['GET', /^\/v2\/keys$/],
+  ['GET', /^\/v2\/keys\/models$/],
   // Push for itself: the key, its own subscription (v2-push-routes.ts lets a sandbox take away only its own).
   ['GET', /^\/v2\/me\/push\/key$/],
   ['POST', /^\/v2\/me\/push\/subscriptions$/],
@@ -65,30 +71,15 @@ const HOSTED_ROUTES: readonly [method: string, path: RegExp, own?: true][] = [
 /** Is this device a sandbox a provider hosts? */
 export const isHosted = (device: V2Device | undefined | null): boolean => device?.sandbox?.hostedBy !== undefined
 
-/** May a hosted sandbox ask this? `deviceId` is its own, for the routes that name one. */
-export function hostedMayAsk(method: string, pathname: string, deviceId: string): boolean {
+/** May a hosted sandbox ask this (a request's url, query and all)? `deviceId` is its own, for the routes that name one. */
+export function hostedMayAsk(method: string, url: string, deviceId: string): boolean {
+  const pathname = url.split('?')[0]
+  const asked = method === 'HEAD' ? 'GET' : method
   return HOSTED_ROUTES.some(([allowed, path, own]) => {
-    if (allowed !== method) return false
+    if (allowed !== asked) return false
     const found = path.exec(pathname)
     return found !== null && (own !== true || found[1] === deviceId)
   })
-}
-
-/**
- * True when this request carries a hosted sandbox's session and asks for
- * something outside its list. The session is verified (unlike the console's
- * mark, a hosted device is a fact of the store, not of the token), and a
- * session that does not verify is left to the route, which refuses it.
- */
-export function hostedScopeRefuses(v2: V2Identity, request: IncomingMessage, method: string, pathname: string): boolean {
-  if (pathname === '/api/m' || pathname.startsWith('/api/m/')) return false
-  const token = sessionTokenOf(request)
-  if (token === null) return false
-  const claims = v2.tokens.verify(token, 'session')
-  if (claims === null) return false
-  const device = v2.accounts.get(claims.sub)?.devices.find((d) => d.id === claims.dev)
-  if (!isHosted(device)) return false
-  return !hostedMayAsk(method === 'HEAD' ? 'GET' : method, pathname, claims.dev)
 }
 
 /**

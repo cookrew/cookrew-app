@@ -17,8 +17,16 @@ import { writeAtomically } from './v2-cloud-file'
  *             its device gone, its user gone), ending→ended (ENDING_GRACE_MS
  *             with no word), → failed (its provider machine gone)
  *
- * Every order that reaches ended or failed is handed to `settled`, after the
- * write, so the device it made can be revoked (v2-cloud.ts).
+ * Every order that reaches ended or failed with a device is SETTLED: its
+ * device revoked (v2-cloud.ts). CRASH-SAFE, in three writes: a pending
+ * revocation is put on disk first, then the device is revoked, then the order
+ * is written ended or failed and the record cleared. A process that dies in
+ * between leaves the record, and the next start (and every sweep) finishes it:
+ * revokes the device again (harmless if gone) and writes the order's end.
+ *
+ * A QUEUE IS NOT A WAITING ROOM: an order no provider took within
+ * QUEUED_WAIT_MS fails, and queued orders count against capacity like any
+ * live one, so no provider has more waiting than it has room for.
  *
  * BOUNDED: ended and failed orders go ENDED_KEEP_MS after their last move, and
  * the file holds at most ORDERS_MAX — the oldest finished ones make room; a
@@ -35,6 +43,10 @@ export const CLOUD_ORDERS_FILE = 'cloud-sandboxes.json'
 export const ORDERS_MAX = 10_000
 export const ENDED_KEEP_MS = 7 * 24 * 60 * 60 * 1000
 export const ENDING_GRACE_MS = 5 * 60 * 1000
+/** How long an order may wait for a provider to take it. */
+export const QUEUED_WAIT_MS = 10 * 60 * 1000
+/** What an order that waited too long says. */
+export const NO_SLOT = 'No sandbox slot came free; try again later.'
 export const POLLERS_PER_DEVICE = 4
 /** GET /v2/me/cloud-sandboxes answers at most this many, newest first. */
 export const ORDERS_LISTED_MAX = 20
@@ -92,25 +104,47 @@ export interface OrderInput {
 
 type Out<R extends string> = { ok: true; order: StoredOrder } | { ok: false; reason: R }
 
+/** A device an ended or failed order still owes a revocation: on disk before the order's end is. */
+export interface PendingRevocation {
+  readonly orderId: string
+  readonly user: string
+  readonly deviceId: string
+  readonly to: 'ended' | 'failed'
+  readonly error: string | null
+  readonly at: number
+}
+
+/** What settling needs: the order, whose account, which device. */
+export interface SettleTarget {
+  readonly id: string
+  readonly user: string
+  readonly deviceId: string
+}
+
 interface Persisted {
   version: 1
   offers: StoredOffer[]
   orders: StoredOrder[]
+  /** Optional because files are older than it. */
+  pending?: PendingRevocation[]
 }
 
 export interface CloudOrdersOptions {
   readonly max?: number
-  /** Told, after the write, of every order that reached ended or failed. */
-  readonly settled?: (order: StoredOrder) => void
+  /** Revokes the device an ended or failed order made. A throw leaves the pending record for a retry. */
+  readonly settled?: (target: SettleTarget) => void
+  readonly log?: (message: string) => void
 }
 
 export class CloudOrders {
   private readonly file: string
   private readonly now: () => number
   private readonly max: number
-  private readonly settled: (order: StoredOrder) => void
+  private readonly settled: (target: SettleTarget) => void
+  private readonly log: (message: string) => void
   private offers: readonly StoredOffer[] = []
   private orders: readonly StoredOrder[] = []
+  private pending: readonly PendingRevocation[] = []
   private readonly waiters = new Map<string, readonly ((wake: boolean) => void)[]>()
 
   constructor(base: string, now: () => number = Date.now, options: CloudOrdersOptions = {}) {
@@ -119,6 +153,7 @@ export class CloudOrders {
     this.now = now
     this.max = options.max ?? ORDERS_MAX
     this.settled = options.settled ?? (() => undefined)
+    this.log = options.log ?? (() => undefined)
     if (existsSync(this.file)) this.load()
   }
 
@@ -135,10 +170,11 @@ export class CloudOrders {
     }
     this.offers = held.offers
     this.orders = held.orders
+    this.pending = Array.isArray(held.pending) ? held.pending : []
   }
 
   private save(): void {
-    const body: Persisted = { version: 1, offers: [...this.offers], orders: [...this.orders] }
+    const body: Persisted = { version: 1, offers: [...this.offers], orders: [...this.orders], ...(this.pending.length === 0 ? {} : { pending: [...this.pending] }) }
     writeAtomically(this.file, JSON.stringify(body))
   }
 
@@ -256,6 +292,9 @@ export class CloudOrders {
   sweep(): void {
     const at = this.now()
     for (const order of this.orders) {
+      if (order.state === 'queued' && at - order.createdAt >= QUEUED_WAIT_MS) this.move(order.id, 'failed', 'registry', NO_SLOT)
+    }
+    for (const order of this.orders) {
       if (order.state !== 'ending' && isLiveState(order.state) && at >= order.endsAt) this.move(order.id, 'ending', 'registry')
     }
     for (const order of this.orders) {
@@ -277,11 +316,59 @@ export class CloudOrders {
   }
 
   private write(order: StoredOrder): Out<never> {
+    const ends = order.state === 'ended' || order.state === 'failed'
+    if (ends && order.deviceId !== null) {
+      // 1. The revocation is owed, on disk, before anything says the order is over.
+      const record: PendingRevocation = { orderId: order.id, user: order.user, deviceId: order.deviceId, to: order.state as 'ended' | 'failed', error: order.error, at: this.now() }
+      this.pending = [...this.pending.filter((p) => p.orderId !== order.id), record]
+      this.save()
+      // 2. The device goes. 3. The order ends, and the record with it — unless step 2 failed.
+      const done = this.trySettle({ id: order.id, user: order.user, deviceId: order.deviceId })
+      if (done) this.pending = this.pending.filter((p) => p.orderId !== order.id)
+    }
     this.orders = this.orders.map((o) => (o.id === order.id ? order : o))
     this.save()
     this.changed(order.provider.deviceId)
-    if (order.state === 'ended' || order.state === 'failed') this.settled(order)
     return { ok: true, order }
+  }
+
+  private trySettle(target: SettleTarget): boolean {
+    try {
+      this.settled(target)
+      return true
+    } catch (error) {
+      this.log(`sandbox ${target.id}: its device was not revoked yet (${error instanceof Error ? error.message : String(error)}); retried on the next sweep`)
+      return false
+    }
+  }
+
+  /** Is this order's revocation still owed? Its settling is in hand: nobody else moves it meanwhile. */
+  isPending(id: string): boolean {
+    return this.pending.some((p) => p.orderId === id)
+  }
+
+  pendingRevocations(): readonly PendingRevocation[] {
+    return this.pending
+  }
+
+  /**
+   * FINISH WHAT A CRASH OR A FAILED REVOCATION LEFT: each record's device is
+   * revoked (again, if it already went), the order is written as it was ending
+   * up, and the record is cleared. At start and on every sweep.
+   */
+  retryPending(): void {
+    for (const record of [...this.pending]) {
+      if (!this.trySettle({ id: record.orderId, user: record.user, deviceId: record.deviceId })) continue
+      const held = this.get(record.orderId)
+      const ended: StoredOrder | null =
+        held === null || !isLiveState(held.state)
+          ? null
+          : { ...held, state: record.to, updatedAt: this.now(), ...(record.to === 'failed' ? { error: record.error ?? held.error } : {}) }
+      if (ended !== null) this.orders = this.orders.map((o) => (o.id === ended.id ? ended : o))
+      this.pending = this.pending.filter((p) => p.orderId !== record.orderId)
+      this.save()
+      if (held !== null) this.changed(held.provider.deviceId)
+    }
   }
 
   /** The orders with room for one more, the oldest finished ones dropped to make it; null when every one is live. */

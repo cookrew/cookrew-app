@@ -462,11 +462,25 @@ export class V2Accounts {
    * What lives only as long as a sign-in (a push subscription) goes then.
    */
   private readonly ended: (account: V2Account) => void
+  /**
+   * NAMES NO SIGN-UP MAY CLAIM (Cookrew Cloud): every provider account this
+   * registry is configured with. An account that already holds one keeps it;
+   * on a registry where the name is free, no stranger can be handed it by any
+   * way an account is made (create, createWithProvider; migration goes through
+   * create). Ops makes such an account before naming it, as cookrew-cloud is.
+   */
+  private readonly reserved: ReadonlySet<string>
 
-  constructor(base: string, now: () => number = Date.now, ended: (account: V2Account) => void = () => undefined) {
+  constructor(
+    base: string,
+    now: () => number = Date.now,
+    ended: (account: V2Account) => void = () => undefined,
+    reserved: Iterable<string> = []
+  ) {
     mkdirSync(base, { recursive: true })
     this.now = now
     this.ended = ended
+    this.reserved = new Set([...reserved].map((name) => name.trim().toLowerCase()))
     this.file = path.join(base, V2_FILE)
     if (existsSync(this.file)) this.load()
   }
@@ -660,6 +674,11 @@ export class V2Accounts {
     return [...held, ...gone]
   }
 
+  /** Is this name kept for a provider this registry names (see `reserved`)? */
+  isReserved(username: string): boolean {
+    return this.reserved.has(username.trim().toLowerCase())
+  }
+
   /** Was this name deleted? It stays taken for good, and no name is stored. */
   isRetired(username: string): boolean {
     const digest = retiredDigest(username)
@@ -779,7 +798,7 @@ export class V2Accounts {
     if (!USERNAME.test(username) || username.startsWith(RESERVED_PREFIX)) {
       return { ok: false, reason: 'bad_username' }
     }
-    if (this.has(username) || this.isRetired(username)) return { ok: false, reason: 'taken' }
+    if (this.has(username) || this.isRetired(username) || this.isReserved(username)) return { ok: false, reason: 'taken' }
     if (!passwordIsAcceptable(input.password)) return { ok: false, reason: 'weak_password' }
     const device = this.readDevice(input.device)
     if (device === null) return { ok: false, reason: 'bad_device' }
@@ -840,7 +859,7 @@ export class V2Accounts {
     if (!USERNAME.test(username) || username.startsWith(RESERVED_PREFIX)) {
       return { ok: false, reason: 'bad_username' }
     }
-    if (this.has(username) || this.claiming.has(username) || this.isRetired(username)) {
+    if (this.has(username) || this.claiming.has(username) || this.isRetired(username) || this.isReserved(username)) {
       return { ok: false, reason: 'taken' }
     }
     if (this.findByLink(input.link.provider, input.link.subject) !== null) return { ok: false, reason: 'link_taken' }

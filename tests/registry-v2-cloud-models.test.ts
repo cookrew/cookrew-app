@@ -1,11 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createPublicKey } from 'node:crypto'
+import { createPrivateKey, createPublicKey, sign } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { jwkThumbprint } from '../src/shared/jwk-thumbprint'
 import { IdentityService } from '../registry/src/identity'
 import { forgetGrantRests } from '../registry/src/v2-device-grant'
 import type { V2Scope } from '../registry/src/v2-tokens'
 import { verifyPass } from '../relay/src/pass'
 import {
+  MODEL_KEYS_PATH,
   MODEL_PASS_TTL_MS,
+  type ModelKeys,
   MODELS_ORIGIN,
   MODELS_PROVIDER_ID,
   OFFICIAL_MODELS,
@@ -22,7 +27,7 @@ import {
   v2WatchGrantClaimsFor,
   verifyV2Grant
 } from '../src/main/v2-call-token'
-import { PASSWORD, bearer, bodyOf, cloudWorld, device, errorOf, fullOffer, type CloudWorld, type Signed } from './registry-v2-cloud-world'
+import { PASSWORD, bearer, bodyOf, cloudWorld, errorOf, fullOffer, type CloudWorld, type Signed } from './registry-v2-cloud-world'
 
 /**
  * THE MODEL PASS (Cookrew Cloud): a registry-signed key a device hands the
@@ -49,7 +54,20 @@ const passOf = async (who: Signed): Promise<string> => {
   expect(res.status).toBe(201)
   return (await bodyOf<{ pass: string }>(res)).pass
 }
-const revokedNow = async (): Promise<string[]> => (await bodyOf<{ revoked: string[] }>(await world.call('GET', '/v2/keys'))).revoked
+/** The model passes taken back, as the gateway reads them: their own list, with each one's exp. */
+const modelKeys = async (): Promise<ModelKeys> => {
+  const res = await world.call('GET', MODEL_KEYS_PATH)
+  expect(res.status).toBe(200)
+  return bodyOf<ModelKeys>(res)
+}
+const revokedNow = async (): Promise<string[]> => (await modelKeys()).revoked.map((r) => r.jti)
+
+/** A pass signed with the registry's own key but shaped by hand: what only the claims can refuse. */
+const signedByRegistry = (claims: Record<string, unknown>): string => {
+  const key = createPrivateKey({ key: JSON.parse(readFileSync(path.join(world.dir, 'token-key.jwk'), 'utf8')), format: 'jwk' })
+  const body = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')
+  return `${body}.${sign(null, Buffer.from(body, 'utf8'), key).toString('base64url')}`
+}
 
 describe('POST /v2/me/official-models', () => {
   it('answers the pass and the offer, as the contract parses it', async () => {
@@ -70,8 +88,13 @@ describe('POST /v2/me/official-models', () => {
     const res = await mint(user)
     const { pass, exp } = await bodyOf<{ pass: string; exp: number }>(res)
     const claims = claimsOf(pass)
-    expect(Object.keys(claims).sort()).toEqual(['aud', 'dev', 'exp', 'iat', 'jti', 'scope', 'sub'])
+    expect(Object.keys(claims).sort()).toEqual(['aud', 'dev', 'exp', 'iat', 'jti', 'kid', 'scope', 'sub'])
     expect(claims).toMatchObject({ scope: 'models', aud: 'cookrew-models', sub: user.username, dev: user.deviceId })
+    // The kid is the RFC 7638 thumbprint of the key /v2/keys/models publishes beside it.
+    const keys = await modelKeys()
+    expect(claims.kid).toBe(keys.kid)
+    expect(jwkThumbprint(keys.jwk)).toBe(keys.kid)
+    expect(MODEL_PASS_TTL_MS).toBe(24 * 60 * 60 * 1000)
     expect(claims.iat).toBe(Math.floor(world.clock.now / 1000))
     expect(claims.exp).toBe(Math.floor((world.clock.now + MODEL_PASS_TTL_MS) / 1000))
     expect(exp).toBe(claims.exp)
@@ -79,15 +102,73 @@ describe('POST /v2/me/official-models', () => {
     expect(verified.jti).toBe(claims.jti)
   })
 
-  it('one live pass per device: minting again publishes the previous jti as revoked', async () => {
+  it('one live pass per device: minting again publishes the previous jti, with its exp, on the model list alone', async () => {
     const user = await world.host()
     const first = await passOf(user)
     const second = await passOf(user)
-    const revoked = await revokedNow()
-    expect(revoked).toContain(claimsOf(first).jti)
-    expect(revoked).not.toContain(claimsOf(second).jti)
+    const keys = await modelKeys()
+    expect(keys.revoked).toContainEqual({ jti: claimsOf(first).jti, exp: claimsOf(first).exp })
+    expect(keys.revoked.map((r) => r.jti)).not.toContain(claimsOf(second).jti)
+    // The account list every machine reads stays the account's: no model pass grows it.
+    const accountList = await bodyOf<{ revoked: string[] }>(await world.call('GET', '/v2/keys'))
+    expect(accountList.revoked).not.toContain(claimsOf(first).jti)
     expect(world.v2.tokens.verifyModelPass(first)).toBeNull()
     expect(world.v2.tokens.verifyModelPass(second)).not.toBeNull()
+  })
+
+  it('a revoked jti is kept only until its own exp: the list is bounded by live passes', async () => {
+    const other = await cloudWorld()
+    try {
+      expect((await other.offer(await other.provider())).status).toBe(200)
+      const user = await other.host()
+      const mintThere = async (): Promise<string> =>
+        (await bodyOf<{ pass: string }>(await other.call('POST', '/v2/me/official-models', {}, bearer(user.token)))).pass
+      const first = await mintThere()
+      await mintThere()
+      const listed = async (): Promise<string[]> =>
+        (await bodyOf<ModelKeys>(await other.call('GET', MODEL_KEYS_PATH))).revoked.map((r) => r.jti)
+      expect(await listed()).toContain(claimsOf(first).jti)
+      other.clock.now = (claimsOf(first).exp as number) * 1000 + 1
+      expect(await listed()).not.toContain(claimsOf(first).jti)
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('when live and revoked passes reach the cap, new passes are refused with 503', async () => {
+    const other = await cloudWorld({ cloud: { modelPassesMax: 3 } })
+    try {
+      expect((await other.offer(await other.provider())).status).toBe(200)
+      const user = await other.host()
+      const mintThere = () => other.call('POST', '/v2/me/official-models', {}, bearer(user.token))
+      for (let i = 0; i < 3; i++) expect((await mintThere()).status).toBe(201)
+      const res = await mintThere()
+      expect(res.status).toBe(503)
+      expect(await errorOf(res)).toBe('passes_full')
+      // A revocation is never refused, cap or not.
+      expect((await other.call('DELETE', '/v2/me/official-models', undefined, bearer(user.token))).status).toBe(204)
+      expect((await bodyOf<ModelKeys>(await other.call('GET', MODEL_KEYS_PATH))).revoked).toHaveLength(3)
+    } finally {
+      await other.close()
+    }
+  })
+
+  it('only whole seconds, the registry’s kid and at most a day verify, even signed by the registry’s key', async () => {
+    const user = await world.host()
+    const good = claimsOf(await passOf(user))
+    expect(world.v2.tokens.verifyModelPass(signedByRegistry(good))).not.toBeNull()
+    const iat = good.iat as number
+    const bad: Record<string, Record<string, unknown>> = {
+      'fractional exp': { ...good, exp: (good.exp as number) + 0.5 },
+      'fractional iat': { ...good, iat: iat + 0.5 },
+      'exp in ms': { ...good, exp: (good.exp as number) * 1000 },
+      'longer than a day': { ...good, exp: iat + MODEL_PASS_TTL_MS / 1000 + 1 },
+      'no kid': Object.fromEntries(Object.entries(good).filter(([k]) => k !== 'kid')),
+      'another kid': { ...good, kid: 'a'.repeat(43) },
+      'another audience': { ...good, aud: 'cookrew-other' },
+      'one claim more': { ...good, extra: 1 }
+    }
+    for (const [label, claims] of Object.entries(bad)) expect(world.v2.tokens.verifyModelPass(signedByRegistry(claims)), label).toBeNull()
   })
 
   it('a sandbox device may hold its own pass (that is the point)', async () => {
@@ -276,9 +357,8 @@ describe('not offered, and kept across a restart', () => {
   it('a provider that is not the official account offers no models of the official kind', async () => {
     const other = await cloudWorld({ cloud: { providers: ['acme-cloud'] } })
     try {
-      const acme = await other.call('POST', '/v2/accounts', { username: 'acme-cloud', password: PASSWORD, device: device() })
-      const token = (await bodyOf<{ session: { token: string } }>(acme)).session.token
-      expect((await other.call('PUT', '/v2/provider/offer', fullOffer(), bearer(token))).status).toBe(200)
+      const acme = await other.acme()
+      expect((await other.call('PUT', '/v2/provider/offer', fullOffer(), bearer(acme.token))).status).toBe(200)
       const user = await other.host()
       expect((await other.call('POST', '/v2/me/official-models', {}, bearer(user.token))).status).toBe(503)
     } finally {

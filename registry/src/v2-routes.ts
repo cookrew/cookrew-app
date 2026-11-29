@@ -118,9 +118,8 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handleCloudRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
-    // Model passes taken back are published here too: the official gateway checks them against this list.
-    const revoked = [...ctx.v2.accounts.revokedIds(), ...ctx.v2.cloud.passes.revokedIds()]
-    v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked })
+    // The account's ids alone: model passes taken back are their own list (/v2/keys/models, v2-cloud-routes.ts).
+    v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked: ctx.v2.accounts.revokedIds() })
     return true
   }
   if (rest.length === 1 && rest[0] === 'accounts' && method === 'POST') {
@@ -248,7 +247,8 @@ function lookUpAccount(ctx: V2Context, username: string): void {
       head(ctx.response, 410)
       return
     }
-    const free = profile === null && !legacyHolds(ctx, username)
+    // A provider's reserved name is never free either (v2-accounts.ts · isReserved).
+    const free = profile === null && !legacyHolds(ctx, username) && !ctx.v2.accounts.isReserved(username)
     head(ctx.response, free ? 404 : 200)
     return
   }

@@ -3,8 +3,8 @@ import type { V2Events } from './v2-events'
 import type { DesktopPresence } from './v2-fleet'
 import { Limiter } from './v2-limiter'
 import { ModelPasses } from './v2-cloud-passes'
-import { CloudOrders, isLiveState, type StoredOffer, type StoredOrder } from './v2-cloud-orders'
-import { MODELS_PROVIDER_NAME, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_LIFETIME_MS, type ProviderOffer } from '../../src/shared/cloud'
+import { CloudOrders, isLiveState, type SettleTarget, type StoredOffer } from './v2-cloud-orders'
+import { MODELS_PROVIDER_NAME, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, type ProviderOffer } from '../../src/shared/cloud'
 
 /**
  * COOKREW CLOUD — THE REGISTRY'S HALF, ASSEMBLED (src/shared/cloud.ts is the
@@ -22,7 +22,10 @@ import { MODELS_PROVIDER_NAME, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_LIFETIME_MS, t
  *             an interval the server starts (start), and on every cloud read.
  *
  * A PROVIDER is a proved machine (machine === true, never a sandbox) of an
- * account named at boot (--providers; OFFICIAL_PROVIDER_ACCOUNT by default).
+ * account named at boot (--providers; OFFICIAL_PROVIDER_ACCOUNT by default)
+ * whose device id is provisioned at boot too (--provider-devices): a name
+ * alone is something a stranger could sign up for, so it is never enough, and
+ * every configured name is reserved (v2-accounts.ts · isReserved).
  * What it is told of a user is the order: the username, the order and the
  * sandbox's device id. Its own `by` on that device names a device of another
  * account, which every rule that reads `sandbox.by` looks up in the
@@ -32,6 +35,12 @@ import { MODELS_PROVIDER_NAME, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_LIFETIME_MS, t
 export interface CloudOptions {
   /** Accounts whose proved machines may offer. Default: the official one alone. */
   readonly providers?: readonly string[]
+  /** Each provider account's provisioned machines, by device id (--provider-devices). None: no machine is a provider. */
+  readonly providerDevices?: Readonly<Record<string, readonly string[]>>
+  /** The most sandboxes the OFFICIAL provider runs at once, whatever its offer says (default SANDBOX_CAPACITY). */
+  readonly officialCapacity?: number
+  /** Live and revoked model passes together, at most (default MODEL_KEYS_MAX_ENTRIES). */
+  readonly modelPassesMax?: number
   readonly ordersPerHour?: number
   readonly providerPerHour?: number
   readonly modelPassesPerHour?: number
@@ -46,6 +55,8 @@ const PROVIDER_GONE = 'The provider stopped hosting this sandbox.'
 
 export interface CloudFeature {
   readonly providers: ReadonlySet<string>
+  readonly providerDevices: ReadonlyMap<string, ReadonlySet<string>>
+  readonly officialCapacity: number
   readonly passes: ModelPasses
   readonly orders: CloudOrders
   readonly limits: { readonly orders: Limiter; readonly provider: Limiter; readonly passes: Limiter }
@@ -70,18 +81,20 @@ export interface CloudDeps {
 export function createCloud(base: string, deps: CloudDeps): CloudFeature {
   const { accounts, events, now, options = {} } = deps
   const log = deps.log ?? (() => undefined)
-  const settle = (order: StoredOrder): void => {
-    if (order.deviceId === null) return
+  const settle = (order: SettleTarget): void => {
     const out = accounts.removeHostedSandbox(order.user, order.deviceId, order.id)
     // §06: every device is told when one leaves, as a host's teardown tells them.
     if (out.ok) events.append(order.user, { kind: 'revoked', device: out.name })
   }
-  const passes = new ModelPasses(base, now)
-  const orders = new CloudOrders(base, now, { settled: settle })
+  const passes = new ModelPasses(base, now, options.modelPassesMax)
+  const orders = new CloudOrders(base, now, { settled: settle, log })
+  // A revocation a crash interrupted is finished before anything is served.
+  orders.retryPending()
   const everyMs = options.sweepEveryMs ?? CLOUD_SWEEP_EVERY_MS
 
   const sweep = (): void => {
     try {
+      orders.retryPending()
       orders.sweep()
       passes.sweep()
     } catch (error) {
@@ -94,16 +107,22 @@ export function createCloud(base: string, deps: CloudDeps): CloudFeature {
     const holds = (id: string): boolean => account?.devices.some((d) => d.id === id) ?? false
     passes.revokeWhere((p) => p.username === username && !holds(p.deviceId))
     for (const order of orders.ofUser(username)) {
-      if (!isLiveState(order.state) || order.state === 'ending') continue
+      // An order being settled right now is its settling's to finish.
+      if (!isLiveState(order.state) || order.state === 'ending' || orders.isPending(order.id)) continue
       if (account === null || (order.deviceId !== null && !holds(order.deviceId))) orders.move(order.id, 'ending', 'registry')
     }
     for (const order of orders.hostedBy(username)) {
-      if (isLiveState(order.state) && !holds(order.provider.deviceId)) orders.move(order.id, 'failed', 'registry', PROVIDER_GONE)
+      if (isLiveState(order.state) && !orders.isPending(order.id) && !holds(order.provider.deviceId)) orders.move(order.id, 'failed', 'registry', PROVIDER_GONE)
     }
   }
 
+  const names = providerNames(options)
   return {
-    providers: new Set(options.providers ?? [OFFICIAL_PROVIDER_ACCOUNT]),
+    providers: new Set(names),
+    providerDevices: new Map(
+      names.map((name) => [name, new Set((options.providerDevices?.[name] ?? []).map((id) => id.toLowerCase()))] as const)
+    ),
+    officialCapacity: options.officialCapacity ?? SANDBOX_CAPACITY,
     passes,
     orders,
     limits: {
@@ -133,9 +152,40 @@ export function createCloud(base: string, deps: CloudDeps): CloudFeature {
   }
 }
 
-/** A proved machine of a provider account: the only device the provider routes answer. */
-export const isProviderDevice = (cloud: Pick<CloudFeature, 'providers'>, username: string, device: V2Device): boolean =>
-  cloud.providers.has(username) && device.kind === 'desktop' && device.machine === true && !isSandbox(device)
+const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * --provider-devices `account=id,id,other=id`: a token with `=` starts an
+ * account, a bare one adds a machine to the account before it. Every account
+ * must be one --providers names, and every id a device id.
+ */
+export function readProviderDevices(value: string, providers: readonly string[]): { ok: true; devices: Record<string, string[]> } | { ok: false; reason: string } {
+  const devices: Record<string, string[]> = {}
+  let account: string | null = null
+  for (const raw of value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean)) {
+    const named = raw.includes('=')
+    const name: string | null = named ? raw.slice(0, raw.indexOf('=')) : account
+    const id: string = named ? raw.slice(raw.indexOf('=') + 1) : raw
+    if (name === null || name === '') return { ok: false, reason: `names the machine "${raw}" before any account` }
+    if (!providers.includes(name)) return { ok: false, reason: `names ${name}, which --providers does not` }
+    if (!DEVICE_ID.test(id)) return { ok: false, reason: `"${id}" is not a device id` }
+    account = name
+    devices[name] = [...(devices[name] ?? []), id]
+  }
+  return { ok: true, devices }
+}
+
+/** The provider accounts these options name: what the registry serves and what it reserves. */
+export const providerNames = (options: CloudOptions = {}): readonly string[] =>
+  [...new Set((options.providers ?? [OFFICIAL_PROVIDER_ACCOUNT]).map((name) => name.trim().toLowerCase()))]
+
+/** A proved, provisioned machine of a provider account: the only device the provider routes answer. */
+export const isProviderDevice = (cloud: Pick<CloudFeature, 'providers' | 'providerDevices'>, username: string, device: V2Device): boolean =>
+  cloud.providers.has(username) &&
+  cloud.providerDevices.get(username)?.has(device.id) === true &&
+  device.kind === 'desktop' &&
+  device.machine === true &&
+  !isSandbox(device)
 
 type Presence = (username: string) => ReadonlyMap<string, DesktopPresence>
 
@@ -174,12 +224,18 @@ export const modelsOffered = (cloud: CloudFeature, accounts: V2Accounts): boolea
 const CAPACITY_MAX = 64
 const MODELS_MAX = 64
 
-/** The body of PUT /v2/provider/offer, or null when any part of it is not an offer. */
-export function readOffer(body: Record<string, unknown>, account: string, deviceId: string): StoredOffer | null {
+/**
+ * The body of PUT /v2/provider/offer, or null when any part of it is not an
+ * offer. The OFFICIAL provider's capacity is held to `officialCapacity` whatever
+ * the body says: what the official server can run is the registry's word.
+ */
+export function readOffer(body: Record<string, unknown>, account: string, deviceId: string, officialCapacity: number): StoredOffer | null {
   if (!('sandboxes' in body) || !('models' in body)) return null
-  const sandboxes = readSandboxes(body.sandboxes)
+  const read = readSandboxes(body.sandboxes)
   const models = readModels(body.models)
-  if (sandboxes === undefined || models === undefined) return null
+  if (read === undefined || models === undefined) return null
+  const official = account === OFFICIAL_PROVIDER_ACCOUNT
+  const sandboxes = read === null || !official ? read : { ...read, capacity: Math.min(read.capacity, officialCapacity) }
   return { account, deviceId, sandboxes, models }
 }
 

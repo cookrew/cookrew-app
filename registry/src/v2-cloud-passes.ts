@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { writeAtomically } from './v2-cloud-file'
+import { MODEL_KEYS_MAX_ENTRIES } from '../../src/shared/cloud'
 
 /**
  * COOKREW CLOUD — WHICH MODEL PASS EACH DEVICE HOLDS, AND WHICH ARE TAKEN BACK.
@@ -15,16 +16,22 @@ import { writeAtomically } from './v2-cloud-file'
  *            beside the account store's ids (v2-http.ts · createV2), and gone
  *            once the pass it names could no longer verify anyway.
  *
- * BOUNDED BY THE DEVICE. Minting is ten an hour per device (the route's
- * limiter), and each new pass revokes the last; a device that already holds
+ * BOUNDED, by the clock and by a cap. A pass lives a day (MODEL_PASS_TTL_MS)
+ * and a revoked jti is kept only until its own exp, so the list holds no more
+ * than the passes alive in one day. On top: a device that already holds
  * MODEL_REVOKED_PER_DEVICE_MAX unexpired revoked passes mints no more until
- * some expire, so what one device can add to everybody's /v2/keys is capped.
+ * some expire, and no pass is minted once live and revoked together reach the
+ * store's cap (MODEL_KEYS_MAX_ENTRIES), so the list published at
+ * /v2/keys/models never passes it. A revocation is never refused: it turns a
+ * live pass into a revoked one, which leaves the total where it was.
  *
  * A TORN FILE STOPS THE PROCESS, as the account file does (v2-accounts.ts ·
  * load): starting empty would bring every revoked pass back to life.
  */
 
 export const MODEL_PASSES_FILE = 'cloud-model-passes.json'
+/** Why a device may not be handed a pass now: too many of its own revoked, or the whole store at its cap. */
+export type MintRoom = 'ok' | 'device' | 'full'
 /** A month of renewals is one; thirty is a device being reinstalled far too often. */
 export const MODEL_REVOKED_PER_DEVICE_MAX = 30
 
@@ -55,8 +62,11 @@ export class ModelPasses {
   private held: readonly LiveModelPass[] = []
   private taken: readonly RevokedModelPass[] = []
 
-  constructor(base: string, now: () => number = Date.now) {
+  private readonly max: number
+
+  constructor(base: string, now: () => number = Date.now, max: number = MODEL_KEYS_MAX_ENTRIES) {
     mkdirSync(base, { recursive: true })
+    this.max = max
     this.file = path.join(base, MODEL_PASSES_FILE)
     this.now = now
     if (existsSync(this.file)) this.load()
@@ -97,10 +107,11 @@ export class ModelPasses {
     return this.held.filter((p) => p.username === username && p.exp > at)
   }
 
-  /** May this device be handed one more pass? False when too many of its old ones still stand revoked. */
-  mayMint(deviceId: string): boolean {
-    const at = this.seconds()
-    return this.taken.filter((r) => r.deviceId === deviceId && r.exp > at).length < MODEL_REVOKED_PER_DEVICE_MAX
+  /** May this device be handed one more pass? Asked before minting; every expired entry goes first. */
+  room(deviceId: string): MintRoom {
+    this.sweep()
+    if (this.held.length + this.taken.length >= this.max) return 'full'
+    return this.taken.filter((r) => r.deviceId === deviceId).length < MODEL_REVOKED_PER_DEVICE_MAX ? 'ok' : 'device'
   }
 
   /** The device's new pass: the one before it, if any, is revoked in the same write. */
@@ -127,10 +138,15 @@ export class ModelPasses {
     return this.revokeWhere((p) => p.deviceId === deviceId) > 0
   }
 
-  /** Every jti taken back that could still verify: for /v2/keys and the token layer. */
+  /** Every jti taken back that could still verify: for the token layer. */
   revokedIds(): string[] {
+    return this.revoked().map((r) => r.jti)
+  }
+
+  /** The same, each with its exp in seconds: what /v2/keys/models publishes. */
+  revoked(): { jti: string; exp: number }[] {
     const at = this.seconds()
-    return this.taken.filter((r) => r.exp > at).map((r) => r.jti)
+    return this.taken.filter((r) => r.exp > at).map((r) => ({ jti: r.jti, exp: r.exp }))
   }
 
   /** The clock's pass: expired live and revoked passes go. */

@@ -69,6 +69,8 @@ export type V2Error =
   /** That order already has its join code. */
   | 'already'
   | 'bad_offer'
+  /** Live and revoked model passes reached the published list's cap (MODEL_KEYS_MAX_ENTRIES). */
+  | 'passes_full'
   | 'bad_order'
   | 'bad_csr'
   | 'in_flight'
@@ -133,6 +135,7 @@ const SENTENCES: Record<V2Error, string> = {
   not_provider: 'Only a proved machine of a provider account can offer sandboxes or take orders.',
   bad_move: 'That sandbox order has moved on, so this step no longer applies to it.',
   already: 'That sandbox order already has its join code.',
+  passes_full: 'Cookrew Cloud is handing out as many model passes as it can right now. Try again later today.',
   bad_offer:
     'An offer is sandboxes (a whole capacity up to 64, and a lifetime up to a day) or null, and models (an https origin and up to 64 model names) or null.',
   bad_order: 'An order names its provider, and may name the sandbox (80 characters at most) and a first task (2,000 at most).',

@@ -4,11 +4,12 @@ import { noContent, refuse, signedIn, v2Json, type Signed, type V2Context } from
 import { refusedAsSandbox } from './v2-sandbox'
 import { isProviderDevice, modelsOffered, offerView, offersOf, readOffer } from './v2-cloud'
 import { ORDERS_LISTED_MAX, orderView } from './v2-cloud-orders'
-import { MODELS_ORIGIN, MODELS_PROVIDER_ID, OFFICIAL_MODELS, USER_DAILY_CREDIT, shownSentence } from '../../src/shared/cloud'
+import { MODELS_ORIGIN, MODELS_PROVIDER_ID, OFFICIAL_MODELS, USER_DAILY_CREDIT, shownSentence, type ModelKeys } from '../../src/shared/cloud'
 
 /**
  * COOKREW CLOUD — THE ROUTES (src/shared/cloud.ts, "registry routes").
  *
+ *   PUBLIC    /v2/keys/models          GET               the model passes taken back, for the gateway
  *   USER      /v2/me/official-models   POST GET DELETE   a device's model pass
  *             /v2/providers            GET               every offer
  *             /v2/me/cloud-sandboxes   POST GET          order one; my orders
@@ -36,9 +37,24 @@ type ProviderState = (typeof PROVIDER_STATES)[number]
 
 const offerFields = { origin: MODELS_ORIGIN, providerId: MODELS_PROVIDER_ID, models: OFFICIAL_MODELS, dailyCredit: USER_DAILY_CREDIT }
 
+/**
+ * GET /v2/keys/models — PUBLIC, as /v2/keys is: the key model passes are signed
+ * with, under the kid they carry, and every model pass taken back that has not
+ * expired. Its own list, so revoking model passes never grows /v2/keys.
+ */
+function modelKeys(ctx: V2Context): void {
+  const { v2 } = ctx
+  const answer: ModelKeys = { kid: v2.tokens.relayKeyId(), jwk: v2.tokens.publicKeyJwk(), revoked: v2.cloud.passes.revoked() }
+  v2Json(ctx.response, 200, answer)
+}
+
 /** Answers true when it claimed the request. */
 export function handleCloudRoute(ctx: V2Context, rest: readonly string[]): boolean {
   const { method } = ctx
+  if (rest.length === 2 && rest[0] === 'keys' && rest[1] === 'models' && (method === 'GET' || method === 'HEAD')) {
+    modelKeys(ctx)
+    return true
+  }
   const user =
     (rest.length === 2 && rest[0] === 'me' && rest[1] === 'official-models' && ['POST', 'GET', 'DELETE'].includes(method)) ||
     (rest.length === 1 && rest[0] === 'providers' && method === 'GET') ||
@@ -113,8 +129,14 @@ function modelPass(ctx: V2Context, signed: Signed): void {
     v2Json(response, 403, factorError('password_change_required'))
     return
   }
-  if (!v2.cloud.limits.passes.take(`model-pass|${device.id}`) || !v2.cloud.passes.mayMint(device.id)) {
+  const room = v2.cloud.limits.passes.take(`model-pass|${device.id}`) ? v2.cloud.passes.room(device.id) : 'device'
+  if (room === 'device') {
     refuse(response, 429, 'rate_limited', undefined, { 'retry-after': '3600' })
+    return
+  }
+  // The published list is at its cap: no pass is minted until some expire (a day at the most).
+  if (room === 'full') {
+    refuse(response, 503, 'passes_full', undefined, { 'retry-after': '3600' })
     return
   }
   const minted = v2.tokens.mintModelPass(account.username, device.id)
@@ -219,7 +241,7 @@ async function providerRoute(ctx: V2Context, signed: Signed, rest: readonly stri
     return
   }
   if (rest[1] === 'offer') {
-    const offer = readOffer(body.value, account.username, device.id)
+    const offer = readOffer(body.value, account.username, device.id, v2.cloud.officialCapacity)
     if (offer === null) {
       refuse(response, 400, 'bad_offer')
       return

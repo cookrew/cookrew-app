@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { forgetGrantRests } from '../registry/src/v2-device-grant'
-import { offersOf } from '../registry/src/v2-cloud'
-import { MODELS_ORIGIN, MODELS_PROVIDER_NAME, OFFICIAL_MODELS, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_LIFETIME_MS, type ProviderOffer } from '../src/shared/cloud'
+import { offersOf, readProviderDevices } from '../registry/src/v2-cloud'
+import { MODELS_ORIGIN, MODELS_PROVIDER_NAME, OFFICIAL_MODELS, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, type ProviderOffer } from '../src/shared/cloud'
 import { PASSWORD, bearer, bodyOf, cloudWorld, device, errorOf, fullOffer, type CloudWorld, type Signed } from './registry-v2-cloud-world'
 
 /**
@@ -39,13 +39,26 @@ describe('who is a provider', () => {
     }
   })
 
-  it('an unproved desktop of the provider account is refused', async () => {
+  it('a provisioned desktop of the provider account that has not proved itself is refused', async () => {
     const code = await world.codeFor(provider.token, { current: PASSWORD })
-    const unproved = await world.joined(provider, code, device('desktop', 'Spare'))
+    // The spare is on --provider-devices; joined by a code, it is no proved machine yet.
+    const unproved = await world.joined(provider, code, world.machines.spare)
     expect(world.v2.accounts.get(OFFICIAL_PROVIDER_ACCOUNT)?.devices.find((d) => d.id === unproved.deviceId)?.machine).toBeUndefined()
     const res = await world.offer(unproved)
     expect(res.status).toBe(403)
     expect(await errorOf(res)).toBe('not_provider')
+  })
+
+  it('a proved machine of the provider account that is not provisioned by id is refused', async () => {
+    const code = await world.codeFor(provider.token, { current: PASSWORD })
+    const stray = await world.joined(provider, code, device('desktop', 'Stray'))
+    world.v2.accounts.trustMachine(OFFICIAL_PROVIDER_ACCOUNT, stray.deviceId)
+    expect(world.v2.accounts.get(OFFICIAL_PROVIDER_ACCOUNT)?.devices.find((d) => d.id === stray.deviceId)?.machine).toBe(true)
+    for (const [method, p, body] of providerRoutes('x'.repeat(22))) {
+      const res = await world.call(method, p, body, bearer(stray.token))
+      expect(res.status, `${method} ${p}`).toBe(403)
+      expect(await errorOf(res)).toBe('not_provider')
+    }
   })
 
   it('a sandbox of the provider account is refused, and so is a phone', async () => {
@@ -59,6 +72,45 @@ describe('who is a provider', () => {
   it('unauthenticated without a session', async () => {
     expect((await world.call('PUT', '/v2/provider/offer', fullOffer())).status).toBe(401)
     expect((await world.call('GET', '/v2/providers')).status).toBe(401)
+  })
+})
+
+describe('--provider-devices', () => {
+  const a = '11111111-1111-4111-8111-111111111111'
+  const b = '22222222-2222-4222-8222-222222222222'
+  it('reads account=id,id,other=id into each account’s machines', () => {
+    expect(readProviderDevices(`cookrew-cloud=${a},${b.toUpperCase()},acme-cloud=${a}`, ['cookrew-cloud', 'acme-cloud'])).toEqual({
+      ok: true,
+      devices: { 'cookrew-cloud': [a, b], 'acme-cloud': [a] }
+    })
+    expect(readProviderDevices('', ['cookrew-cloud'])).toEqual({ ok: true, devices: {} })
+  })
+
+  it('refuses an id before any account, an id that is none, and an account --providers does not name', () => {
+    for (const bad of [a, 'cookrew-cloud=not-an-id', `stranger=${a}`, `cookrew-cloud=${a},=`]) {
+      expect(readProviderDevices(bad, ['cookrew-cloud']).ok, bad).toBe(false)
+    }
+  })
+})
+
+describe('a provider’s name is reserved', () => {
+  it('a configured provider name nobody holds here is refused on every way an account is made', async () => {
+    const other = await cloudWorld({ cloud: { providers: [OFFICIAL_PROVIDER_ACCOUNT, 'free-cloud'] }, precreate: [] })
+    try {
+      for (const name of [OFFICIAL_PROVIDER_ACCOUNT, 'free-cloud']) {
+        const signUp = await other.call('POST', '/v2/accounts', { username: name, password: PASSWORD, device: device() })
+        expect(signUp.status, name).toBe(409)
+        expect(await errorOf(signUp)).toBe('taken')
+        const provider = other.v2.accounts.createWithProvider({ username: name, device: device(), link: { provider: 'github', subject: `s-${name}`, at: 0 } as never, email: null })
+        expect(provider, name).toEqual({ ok: false, reason: 'taken' })
+        // The sign-up sheet never calls it free.
+        expect((await other.call('HEAD', `/v2/accounts/${name}`)).status, name).toBe(200)
+      }
+      // Any other name is still free to claim.
+      expect((await other.call('POST', '/v2/accounts', { username: 'plain-user', password: PASSWORD, device: device() })).status).toBe(201)
+    } finally {
+      await other.close()
+    }
   })
 })
 
@@ -98,10 +150,20 @@ describe('PUT /v2/provider/offer', () => {
     expect(world.v2.cloud.orders.offer(provider.deviceId)?.sandboxes?.capacity).toBe(2)
   })
 
+  it('the official provider is held to its configured capacity whatever the offer claims; another provider is not', async () => {
+    const res = await world.offer(provider, fullOffer(64))
+    expect(res.status).toBe(200)
+    expect((await bodyOf<ProviderOffer>(res)).sandboxes?.capacity).toBe(SANDBOX_CAPACITY)
+    expect(world.v2.cloud.orders.offer(provider.deviceId)?.sandboxes?.capacity).toBe(SANDBOX_CAPACITY)
+    const acme = await world.acme()
+    const theirs = await world.call('PUT', '/v2/provider/offer', { sandboxes: { capacity: 10, lifetimeMs: 3_600_000 }, models: null }, bearer(acme.token))
+    expect((await bodyOf<ProviderOffer>(theirs)).sandboxes?.capacity).toBe(10)
+    expect((await world.offer(provider, fullOffer(3))).status).toBe(200)
+  })
+
   it('another provider account is listed, not official, by its machine’s name', async () => {
-    const acme = await world.call('POST', '/v2/accounts', { username: 'acme-cloud', password: PASSWORD, device: device('desktop', 'Acme Box') })
-    const token = (await bodyOf<{ session: { token: string } }>(acme)).session.token
-    const res = await world.call('PUT', '/v2/provider/offer', { sandboxes: { capacity: 1, lifetimeMs: 3_600_000 }, models: null }, bearer(token))
+    const acme = await world.acme()
+    const res = await world.call('PUT', '/v2/provider/offer', { sandboxes: { capacity: 1, lifetimeMs: 3_600_000 }, models: null }, bearer(acme.token))
     expect(res.status).toBe(200)
     expect(await bodyOf<ProviderOffer>(res)).toMatchObject({ account: 'acme-cloud', name: 'Acme Box', official: false, models: null })
   })
@@ -133,9 +195,7 @@ describe('GET /v2/providers', () => {
     const other = await cloudWorld({ cloud: { providers: [OFFICIAL_PROVIDER_ACCOUNT] } })
     try {
       const official = await other.provider()
-      const code = await other.codeFor(official.token, { current: PASSWORD })
-      const second = await other.joined(official, code, device('desktop', 'Second'))
-      other.v2.accounts.trustMachine(OFFICIAL_PROVIDER_ACCOUNT, second.deviceId)
+      const second = await other.spare()
       expect((await other.offer(second)).status).toBe(200)
       const user = await other.host()
       const list = async (): Promise<string[]> =>
