@@ -148,7 +148,7 @@ The relay runs `turnserver` as its child process. coturn reads no file of its ow
 | `turn.binary` | `null` | Path to `turnserver`. When null, the relay looks beside the bundle, then on `PATH`. The unit sets `/usr/bin/turnserver`. |
 | `turn.localCredentials` | `false` | **Single-machine testing only.** A loopback request with no pass gets credentials for the device `local`. Never set it behind a reverse proxy, because every request would then look loopback. |
 
-**Always in the config.** These lines are always written, and no setting can remove them: `use-auth-secret`, `fingerprint`, `no-cli`, `no-tcp-relay`, `no-multicast-peers`, `no-tlsv1`, `no-tlsv1_1`, `stale-nonce=600`, `log-file=stdout`, `simple-log`, the TLS pair from `tls.cert`/`tls.key`, and `denied-peer-ip` for each of:
+**Always in the config.** These lines are always written, and no setting can remove them: `use-auth-secret`, `fingerprint`, `no-cli`, `no-tcp-relay`, `no-multicast-peers`, `no-tlsv1`, `no-tlsv1_1`, `no-software-attribute`, `no-rfc5780`, `no-stun-backward-compatibility`, `stale-nonce=600`, `log-file=stdout`, `simple-log`, the TLS pair from `tls.cert`/`tls.key`, and `denied-peer-ip` for each of:
 
 0.0.0.0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, 198.18/15, 240/4, ::1, fc00::/7, fe80::/10 and ::ffff:0:0/96, plus `turn.vpcCidr`, plus the box's own `publicIp`, `relayIp` and `listenIp` if no range above covers them. The quota and bandwidth settings are written as `user-quota`, `total-quota`, `max-bps` and `bps-capacity`.
 

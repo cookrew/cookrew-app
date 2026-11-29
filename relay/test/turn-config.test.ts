@@ -58,6 +58,9 @@ no-tcp-relay
 no-multicast-peers
 no-tlsv1
 no-tlsv1_1
+no-software-attribute
+no-rfc5780
+no-stun-backward-compatibility
 stale-nonce=600
 log-file=stdout
 simple-log

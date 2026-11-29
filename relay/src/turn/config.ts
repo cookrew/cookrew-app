@@ -188,6 +188,12 @@ export function renderCoturnConfig(settings: CoturnSettings, secret: string): st
     'no-multicast-peers',
     'no-tlsv1',
     'no-tlsv1_1',
+    // An unauthenticated binding answers 3478 to anyone: say nothing about the
+    // version, and keep the answer small (no RFC 5780 OTHER-ADDRESS, no old
+    // RFC 3489 MAPPED-ADDRESS). All three are in coturn 4.6.1 (checked 2026-11-29).
+    'no-software-attribute',
+    'no-rfc5780',
+    'no-stun-backward-compatibility',
     `stale-nonce=${STALE_NONCE_S}`,
     'log-file=stdout',
     'simple-log',
