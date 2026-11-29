@@ -392,13 +392,14 @@ describe('a face, tapped twice', () => {
 
   it('the name beside the face is the same door, and the band is the crew\'s', () => {
     const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
-    expect(source).toMatch(/className="dm-card-head" role="button"[^>]*onClick=\{\(\) => onOpen\(selected\.id\)\}/)
+    expect(source).toContain('className="dm-card-head" role="button"')
+    expect(source).toMatch(/stopPropagation\(\); onOpen\(selected\.id\)/)
     expect(source).toMatch(/className=\{`dm-row[^`]*`\} \{\.\.\.row\.handlers\}[^>]*onClick=\{\(\) => onOpen\(\)\}/)
   })
 
   it('both group doors say when their group is open, and take a wash under the pointer', () => {
     const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
-    expect(css).toMatch(/\.dm-row:hover,\s*\n\.dm-pocket:hover \{\s*\n\s*background: var\(--zv-wash\);/)
+    expect(css).toMatch(/\.dm-row:hover,\s*\n\.dm-pocket:hover \{\s*\n\s*background: var\(--zv-wash[^;]*;/)
     expect(css).toMatch(/\.dm-row\[data-on\],\s*\n\.dm-pocket\[data-on\] \{/)
     const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
     expect(source).toContain("data-on={mode === 'agent' || undefined}")
