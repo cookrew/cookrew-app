@@ -94,8 +94,8 @@
 
 /* The agent whose card is up is SELECTED, and says so: a seal ring on its face,
    inside the crew band that lit up for it (owner, 2026-11-29: "选中时高亮"). */
-.dm-head[aria-current='true'] .ink-avatar {
-  box-shadow: 0 0 0 2px var(--zv-seal, #a8692b), 0 2px 6px var(--zv-shadow, rgba(40, 30, 15, 0.1));
+.dm-head[aria-current='true'] {
+  background: rgba(168, 105, 43, 0.16);
   border-radius: 50%;
 }
 
@@ -136,22 +136,29 @@
   border-radius: 0 0 6px 6px;
 }
 
-.dm-tile:has(header:hover, .dm-row:hover) .dm-veil-agents,
-.dm-veil-agents[data-on] {
-  background: rgba(168, 105, 43, 0.07);
-  box-shadow: inset 0 0 0 1.5px var(--zv-seal, #a8692b);
+/* NO OUTLINE (owner, 2026-11-29: "不要外边框，高亮只调颜色深浅"): a half is lit by
+   colour alone — a light wash under the pointer, a deeper one while it is the
+   group that is open. Nothing draws a line inside the card. */
+.dm-tile:has(header:hover, .dm-row:hover) .dm-veil-agents {
+  background: rgba(168, 105, 43, 0.08);
 }
 
-.dm-tile:has(.dm-fan:hover, .dm-pocket:hover) .dm-veil-arts,
+.dm-veil-agents[data-on] {
+  background: rgba(168, 105, 43, 0.14);
+}
+
+.dm-tile:has(.dm-fan:hover, .dm-pocket:hover) .dm-veil-arts {
+  background: rgba(63, 107, 107, 0.07);
+}
+
 .dm-veil-arts[data-on] {
-  background: rgba(63, 107, 107, 0.06);
-  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.8);
+  background: rgba(63, 107, 107, 0.13);
 }
 
 /* one face: a wash of its own hue under the pointer, a press, and the seal ring
    while its card is the one open (the ring itself is set above). */
-.dm-head:hover .ink-avatar {
-  box-shadow: 0 0 0 1.5px rgba(168, 105, 43, 0.55);
+.dm-head:hover {
+  background: rgba(168, 105, 43, 0.08);
   border-radius: 50%;
 }
 
@@ -162,9 +169,9 @@
 /* one sheet: it says which one it is before the tap lands, and the front one keeps
    the ring while the deck is open for browsing. */
 .dm-bag-sheet:hover .dm-page {
-  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.55), 0 2px 6px var(--zv-shadow-sm, rgba(40, 30, 15, 0.08));
+  filter: brightness(0.96);
 }
 
 .dm-fan.open .dm-bag-sheet.front .dm-page {
-  box-shadow: inset 0 0 0 1.5px rgba(63, 107, 107, 0.8), 0 2px 6px var(--zv-shadow-sm, rgba(40, 30, 15, 0.08));
+  filter: brightness(0.96);
 }

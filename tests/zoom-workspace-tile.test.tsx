@@ -403,8 +403,12 @@ describe('a face, tapped twice', () => {
     // two veils, one per view, and the halves own their hover through them
     expect(source).toContain('dm-veil dm-veil-agents')
     expect(source).toContain('dm-veil dm-veil-arts')
-    expect(css).toMatch(/\.dm-tile:has\(header:hover, \.dm-row:hover\) \.dm-veil-agents,\s*\n\.dm-veil-agents\[data-on\]/)
-    expect(css).toMatch(/\.dm-tile:has\(\.dm-fan:hover, \.dm-pocket:hover\) \.dm-veil-arts,\s*\n\.dm-veil-arts\[data-on\]/)
+    expect(css).toMatch(/\.dm-tile:has\(header:hover, \.dm-row:hover\) \.dm-veil-agents \{/)
+    expect(css).toMatch(/\.dm-veil-agents\[data-on\] \{/)
+    expect(css).toMatch(/\.dm-tile:has\(\.dm-fan:hover, \.dm-pocket:hover\) \.dm-veil-arts \{/)
+    expect(css).toMatch(/\.dm-veil-arts\[data-on\] \{/)
+    // colour depth only: no outline anywhere inside the card
+    expect(css).not.toMatch(/\.dm-veil[^{]*\{[^}]*box-shadow:/)
     // and nothing draws a ring per header / band / pocket any more
     expect(css).not.toMatch(/\.dm-row:hover \{/)
     expect(css).not.toMatch(/\.dm-fan:hover \{/)
