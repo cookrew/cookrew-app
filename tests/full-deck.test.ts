@@ -128,3 +128,17 @@ describe('a two-finger swipe on a trackpad', () => {
     expect(first.drag).toBeCloseTo(0.21, 2)
   })
 })
+
+describe('a page turn lands without a bounce (2026-11-29)', () => {
+  it('reads a drag only while the card it was measured from is in front', async () => {
+    const { dragFrom } = await import('../src/renderer/src/stage/deck')
+    expect(dragFrom({ key: 'magpie', value: -1 }, 'magpie')).toBe(-1)
+    expect(dragFrom({ key: 'magpie', value: -1 }, 'fresco')).toBe(0)
+  })
+
+  it('mounts a new element for the next agent\'s card rather than sliding the old one back in', async () => {
+    const { readFileSync } = await import('node:fs')
+    const stage = readFileSync('src/renderer/src/stage/StageView.tsx', 'utf8')
+    expect(stage).toMatch(/<section key=\{target\.terminalId\} className="cr-deck-sheet zv-fv-card"/)
+  })
+})

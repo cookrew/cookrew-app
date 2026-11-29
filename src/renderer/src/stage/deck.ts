@@ -106,3 +106,12 @@ export function neighbourAfterRemoval(before: readonly string[], after: readonly
   const still = new Set(after)
   return before.slice(at + 1).find((id) => still.has(id)) ?? [...before.slice(0, at)].reverse().find((id) => still.has(id)) ?? null
 }
+
+/**
+ * How far the cards stand off their rest: a drag counts only while the card it
+ * was measured from is still in front. Once a page turn has handed the front
+ * to the next card it reads as zero, in the same render, so the arriving card
+ * is never posed where the old one had slid to (the 2026-11-29 bounce).
+ */
+export const dragFrom = (offset: { readonly key: string; readonly value: number }, frontKey: string): number =>
+  offset.key === frontKey ? offset.value : 0
