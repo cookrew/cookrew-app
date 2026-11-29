@@ -16,11 +16,11 @@ const WORD: Record<SubagentInfo['state'], string> = { running: 'running', done: 
  * goes back to the parent; the box below still talks to the parent, since a
  * subagent takes no words but its brief.
  */
-export function SubagentHead({ info, parentName, nth, of, now, onParent }: { info: SubagentInfo; parentName: string; nth: number; of: number; now: number; onParent?: () => void }): React.JSX.Element {
+export function SubagentHead({ info, parentName, preset = 'claude', nth, of, now, onParent }: { info: SubagentInfo; parentName: string; /** Its parent's harness: a Codex child wears Codex's face. */ preset?: string; nth: number; of: number; now: number; onParent?: () => void }): React.JSX.Element {
   return (
     <header className="zv-fv-head cr-sub-head">
       <span className="zv-fv-ink" aria-hidden="true">
-        <InkAvatar id={`sub:${info.id}`} preset="claude" status={FACE[info.state]} weight="large" />
+        <InkAvatar id={`sub:${info.id}`} preset={preset} status={FACE[info.state]} weight="large" />
       </span>
       <span className="zv-fv-who">
         {onParent ? (
@@ -45,10 +45,10 @@ export function SubagentHead({ info, parentName, nth, of, now, onParent }: { inf
   )
 }
 
-export function SubagentSheet({ parent, parentName, info, nth, of, now, onParent }: { parent: string; parentName: string; info: SubagentInfo; nth: number; of: number; now: number; onParent: () => void }): React.JSX.Element {
+export function SubagentSheet({ parent, parentName, preset, info, nth, of, now, onParent }: { parent: string; parentName: string; preset?: string; info: SubagentInfo; nth: number; of: number; now: number; onParent: () => void }): React.JSX.Element {
   return (
     <>
-      <SubagentHead info={info} parentName={parentName} nth={nth} of={of} now={now} onParent={onParent} />
+      <SubagentHead info={info} parentName={parentName} preset={preset} nth={nth} of={of} now={now} onParent={onParent} />
       <div className="zv-fv-body cr-sub-body">
         {info.workflow ? (
           <WorkflowRun parent={parent} parentName={parentName} runId={info.id} description={info.description} run={info.workflow} running={info.state === 'running'} />

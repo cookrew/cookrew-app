@@ -121,7 +121,7 @@ export interface StreamServiceDeps {
    * subagent's stream is one file, read with Claude's parser; it has no
    * marks and no rewinds (both refuse an id with a slash), so it is read-only.
    */
-  subagentFile?: (streamId: string) => string | null
+  subagentFile?: (streamId: string) => string | { file: string; kind: TraceKind; synthetic?: boolean } | null
   chainOptions?: ChainOptions
   markOptions?: MarkOptions
   /** Where ~/.cookrew/stream/<id>.json lives, and the clock a rollback mark
@@ -254,10 +254,16 @@ function bytesCovered(entries: readonly ProjectedCheckpoint[]): Map<string, numb
 }
 
 /** A subagent's stream: its one transcript, present or honestly missing. */
-function subagentChain(agentId: string, file: string | null, exists: (file: string) => boolean): StreamChain {
-  if (file === null) return { files: [], missing: [] }
-  return exists(file)
-    ? { files: [{ sessionId: agentId, file, kind: 'claude' }], missing: [] }
+/**
+ * A subagent's stream: its one transcript, present or honestly missing. A
+ * Claude subagent's by default; another harness names its parser, and a
+ * built transcript (an Alma task, an OpenCode child) has no file to find.
+ */
+function subagentChain(agentId: string, entry: string | { file: string; kind: TraceKind; synthetic?: boolean } | null, exists: (file: string) => boolean): StreamChain {
+  if (entry === null) return { files: [], missing: [] }
+  const { file, kind, synthetic } = typeof entry === 'string' ? { file: entry, kind: 'claude' as TraceKind, synthetic: false } : entry
+  return synthetic || exists(file)
+    ? { files: [{ sessionId: agentId, file, kind }], missing: [] }
     : { files: [], missing: [{ sessionId: agentId, file, reason: 'no-transcript' }] }
 }
 

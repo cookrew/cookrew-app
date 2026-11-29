@@ -24,11 +24,11 @@ import { open, readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { SubagentInfo, SubagentState, WorkflowAgentInfo } from '../shared/subagents'
 
-type Rec = Record<string, unknown>
+export type Rec = Record<string, unknown>
 
-const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null)
+export const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null)
 
-function parseLines(lines: readonly string[]): Rec[] {
+export function parseLines(lines: readonly string[]): Rec[] {
   const out: Rec[] = []
   for (const line of lines) {
     if (line.trim().length === 0) continue
@@ -42,7 +42,7 @@ function parseLines(lines: readonly string[]): Rec[] {
   return out
 }
 
-const timeOf = (rec: Rec): number | null => {
+export const timeOf = (rec: Rec): number | null => {
   const t = typeof rec.timestamp === 'string' ? Date.parse(rec.timestamp) : NaN
   return Number.isFinite(t) ? t : null
 }
@@ -52,7 +52,7 @@ const contentOf = (rec: Rec): unknown[] => {
   return Array.isArray(content) ? content : []
 }
 
-const oneLine = (text: string, max = 140): string => {
+export const oneLine = (text: string, max = 140): string => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
@@ -367,7 +367,7 @@ export function workflowRunOf(r: RunInputs, ctx: SubagentContext): SubagentInfo 
 }
 
 /** The file's last `bytes`, as whole lines. Never throws. */
-async function tail(file: string, bytes: number): Promise<string[]> {
+export async function tail(file: string, bytes: number): Promise<string[]> {
   try {
     const handle = await open(file, 'r')
     try {
@@ -385,7 +385,7 @@ async function tail(file: string, bytes: number): Promise<string[]> {
   }
 }
 
-const stamp = async (file: string): Promise<string | null> => {
+export const stamp = async (file: string): Promise<string | null> => {
   try {
     const s = await stat(file)
     return `${s.size}:${s.mtimeMs}`

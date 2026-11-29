@@ -343,7 +343,7 @@ export function StageView({
               const card = subAt >= 0 ? deck[subAt] : undefined
               return card?.kind === 'sub' ? (
                 <section key={card.key} className="cr-deck-sheet zv-fv-card is-sub" style={sheetPose(swipe.drag)}>
-                  <SubagentSheet parent={card.parent} parentName={names.get(card.parent) ?? 'its agent'} info={card.info} nth={card.nth} of={card.of} now={now} onParent={() => goCard(parentAt)} />
+                  <SubagentSheet parent={card.parent} parentName={names.get(card.parent) ?? 'its agent'} preset={rowOf.get(card.parent)?.preset} info={card.info} nth={card.nth} of={card.of} now={now} onParent={() => goCard(parentAt)} />
                 </section>
               ) : null
             })()}

@@ -14,7 +14,7 @@ export function DeckPreview({ card, row, parentName, now }: { card: DeckCard; ro
   if (card.kind === 'sub') {
     return (
       <>
-        <SubagentHead info={card.info} parentName={parentName} nth={card.nth} of={card.of} now={now} />
+        <SubagentHead info={card.info} parentName={parentName} preset={row?.preset} nth={card.nth} of={card.of} now={now} />
         <div className="zv-fv-body cr-deck-preview-body">
           <p className="cr-deck-preview-brief">{card.info.description}</p>
           {card.info.latest && <p className="cr-deck-preview-line">{card.info.latest}</p>}

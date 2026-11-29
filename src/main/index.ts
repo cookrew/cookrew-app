@@ -303,7 +303,8 @@ import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recov
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
 import { SubagentReader, subagentFileOf } from './subagents'
 import { parseSubagentStreamId } from '../shared/subagents'
-import { SubagentSweep } from './subagent-sweep'
+import { SubagentSweep, type SweepCard } from './subagent-sweep'
+import { HarnessSubagents, type ChildHarness, type ChildStream } from './harness-subagents'
 import {
   liveSessionOfPane,
   oracleVerdict,
@@ -3030,18 +3031,37 @@ const streamService = createStreamService({
     const hit = store.nodeAcrossWorkspaces(terminalId)
     return hit && hit.node.kind === 'terminal' ? hit.node : null
   },
-  documentOf: (file, kind) => traces.documentOf(file, kind),
+  // A built transcript (an Alma task, an OpenCode child) first; every real file through its parser.
+  documentOf: async (file, kind) => (await harnessSubagents.documentOf(file)) ?? traces.documentOf(file, kind),
   fileOf: (node) => traces.watchSpec(node.id)?.file ?? null,
   subagentFile: (streamId) => subagentFileFor(streamId)
 })
 
+/** Codex's, Alma's and OpenCode's subagents (harness-subagents.ts). */
+const harnessSubagents = new HarnessSubagents()
+
+/** Which harness's reader a card's children come from, and what it reads them by. */
+function subagentCardOf(id: string, node: TerminalNodeData): SweepCard | null {
+  const harness = harnessFor(node.command)?.id
+  if (harness === 'codex') {
+    const rollout = validCodexSessionRef(node.codexSessionRef)
+    return rollout ? { id, cwd: node.cwd, sessionId: rollout, harness: 'codex' } : null
+  }
+  if (harness === 'alma') return node.almaThreadId ? { id, cwd: node.cwd, sessionId: node.almaThreadId, harness: 'alma' } : null
+  if (harness === 'opencode') return node.opencodeSessionId ? { id, cwd: node.cwd, sessionId: node.opencodeSessionId, harness: 'opencode' } : null
+  return node.claudeSessionId ? { id, cwd: node.cwd, sessionId: node.claudeSessionId } : null
+}
+
 /** A subagent's transcript for its stream id, under its parent card's session (subagents.ts). */
-function subagentFileFor(streamId: string): string | null {
+function subagentFileFor(streamId: string): string | ChildStream | null {
   const sub = parseSubagentStreamId(streamId)
   if (sub === null) return null
   const node = store.nodeAcrossWorkspaces(sub.terminalId)?.node
-  if (node?.kind !== 'terminal' || !node.claudeSessionId) return null
-  return subagentFileOf(subagentSweep.transcriptFor(sub.terminalId) ?? locateClaudeSessionFile(node.cwd, node.claudeSessionId), sub.agentId)
+  if (node?.kind !== 'terminal') return null
+  const card = subagentCardOf(sub.terminalId, node)
+  if (!card) return null
+  if (card.harness && card.harness !== 'claude') return harnessSubagents.streamOf(card.harness, sub.agentId)
+  return subagentFileOf(subagentSweep.transcriptFor(sub.terminalId) ?? locateClaudeSessionFile(node.cwd, card.sessionId), sub.agentId)
 }
 
 /**
@@ -3257,7 +3277,11 @@ const pinsFor = (terminalId: string) => (isDoorCard(terminalId) ? [] : pinStore.
 // waiting for its poll. Refcounted per file; the renderer keeps a slow poll as
 // the backstop for anything fs.watch coalesces or drops.
 const latestWatch = new LatestFileWatcher({
-  resolveFile: (terminalId) => subagentFileFor(terminalId) ?? traces.watchSpec(terminalId)?.file ?? null,
+  resolveFile: (terminalId) => {
+    const sub = subagentFileFor(terminalId)
+    if (sub !== null) return harnessSubagents.watchFileOf(typeof sub === 'string' ? sub : sub.file)
+    return traces.watchSpec(terminalId)?.file ?? null
+  },
   onChange: (terminalId) => mainWindow?.webContents.send('trace:latest-changed', terminalId)
 })
 // The same nudge for a record that lives at somebody else's app: while a
@@ -6783,11 +6807,13 @@ const subagentSweep = new SubagentSweep({
   cards: () =>
     agents.list().flatMap((entry) => {
       const node = store.nodeAcrossWorkspaces(entry.id)?.node
-      return node?.kind === 'terminal' && node.claudeSessionId ? [{ id: entry.id, cwd: node.cwd, sessionId: node.claudeSessionId }] : []
+      const card = node?.kind === 'terminal' ? subagentCardOf(entry.id, node) : null
+      return card ? [card] : []
     }),
   holders: () => liveSessionHolders(),
   locate: (cwd, sessionId) => locateClaudeSessionFile(cwd, sessionId),
   read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
+  readOther: (card) => harnessSubagents.read(card.harness as ChildHarness, card.sessionId),
   forget: (transcript) => subagentReader.forget(transcript),
   announce: (row) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:subagents', row)
