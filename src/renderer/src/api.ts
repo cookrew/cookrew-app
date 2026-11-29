@@ -21,6 +21,7 @@ import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
+import type { SubagentInfo } from '../../shared/subagents'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
 import type { TranslateResult } from '../../shared/translate'
 import type { WorkspaceCheck, WorkspaceRemovePlan } from '../../shared/workspace-door'
@@ -514,6 +515,13 @@ export interface CookrewApi {
    * recorded are simply absent, so a card draws no tag rather than a blank.
    */
   listTuning?: () => Promise<Record<string, AgentTuning>>;
+  /**
+   * Every card's subagents this turn (src/shared/subagents.ts), then the same
+   * change-gated rows on each change; an empty list means a card's are gone.
+   * Optional: a bridge without them draws every agent as it always did.
+   */
+  listSubagents?: () => Promise<Record<string, SubagentInfo[]>>;
+  onTerminalSubagents?: (cb: (row: { terminalId: string; subagents: SubagentInfo[] }) => void) => () => void;
   onTerminalTuning?: (
     cb: (row: { terminalId: string; tuning: AgentTuning }) => void
   ) => () => void;

@@ -9,6 +9,7 @@ import { recordLatency, setDesktopName, setPathLink, setRegistryOrigin } from '.
 import type { CompanionAccount } from '../../main/companion-account'
 import type { AccountStatus } from '../../shared/account-v2'
 import type { AgentTuning, AgentTuningState } from '../../shared/agent-tuning'
+import type { SubagentInfo } from '../../shared/subagents'
 import type { BoardSnapshotLike, CookrewApi } from './api'
 import type {
   LaneInfo,
@@ -875,6 +876,8 @@ export function createRemoteApi(): CookrewApi {
     // One fleet-wide GET for every card's tag, then the same change-gated push
     // the desktop renderer gets — so nothing here polls.
     listTuning: () => req<Record<string, AgentTuning>>(apiPath('/api/tuning')),
+    listSubagents: () => req<Record<string, SubagentInfo[]>>(apiPath('/api/subagents')),
+    onTerminalSubagents: (cb) => subscribe<{ terminalId: string; subagents: SubagentInfo[] }>('subagents', cb),
     // Magpie routing over the companion's API (LEDGER endpoints).
     routeState: () => req<RouteState>(apiPath(routeSchemaPath('/api/route'))),
     setupLineStart: (ask) => req<SetupStart>(apiPath('/api/setup-line'), 'POST', ask),

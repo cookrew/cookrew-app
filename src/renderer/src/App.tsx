@@ -39,6 +39,7 @@ import { Header, type MainView } from './Header'
 import { BoardSearch } from './BoardSearch'
 import { Dock } from './Dock'
 import { tuningStore } from './tuning-store'
+import { setSubagents, subagentStore } from './subagent-store'
 import { CardMenu, type CardMenuAnchor } from './CardMenu'
 import { onCardMenuRequest } from './card-menu-request'
 import { LodOverlays } from './LodOverlays'
@@ -640,6 +641,18 @@ function Canvas(): React.JSX.Element {
         .catch(() => undefined)
     }
     return cookrew().onTerminalTuning?.((row) => tuningStore.set(row.terminalId, row.tuning))
+  }, [])
+
+  // Each card's subagents (subagent-store.ts): the snapshot, then the sweep's
+  // change-gated rows. Seeded under live rows, as the dials are.
+  useEffect(() => {
+    const snapshot = cookrew().listSubagents
+    if (snapshot) {
+      void snapshot()
+        .then((rows) => subagentStore.seed(Object.entries(rows).filter(([, subs]) => subs.length > 0), true))
+        .catch(() => undefined)
+    }
+    return cookrew().onTerminalSubagents?.((row) => setSubagents(row.terminalId, row.subagents))
   }, [])
 
   // ⌘W from the main process, resolved against the latest layer state.

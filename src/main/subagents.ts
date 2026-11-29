@@ -1,0 +1,381 @@
+// AN AGENT'S SUBAGENTS, READ FROM WHAT CLAUDE WRITES (src/shared/subagents.ts).
+//
+// The question the card asks is "is my agent waiting on its own subagents?"
+// Claude ends its turn while background agents run ("Waiting for 2 background
+// agents to finish"), so its session says idle and the card said RESTING.
+//
+// `finished: true` in a meta.json is not enough to know a subagent is over:
+// measured 2026-11-29 on this machine, 117 of 528 never got it (Claude builds
+// before the key existed, and subagents whose process died). So a subagent is
+//   done     when its meta says finished, its last record is a reply that
+//            ended its turn, or the main transcript was told it completed;
+//   failed   when the main transcript was told it failed or was killed, or
+//            nothing says it ended and no live process can still be running it;
+//   running  otherwise: not ended, and its session's claude process is alive
+//            and started before it (a background agent dies with its process).
+//
+// The card shows THIS turn's subagents: every one still running, and the ones
+// started since the owner's last prompt. The parsing is pure; SubagentReader
+// is the one reader, caching every file on its size and mtime so a sweep over
+// an unchanged fleet costs a readdir and a stat per subagent.
+
+import { open, readdir, readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
+import type { SubagentInfo, SubagentState } from '../shared/subagents'
+
+type Rec = Record<string, unknown>
+
+const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null)
+
+function parseLines(lines: readonly string[]): Rec[] {
+  const out: Rec[] = []
+  for (const line of lines) {
+    if (line.trim().length === 0) continue
+    try {
+      const rec = asRec(JSON.parse(line))
+      if (rec) out.push(rec)
+    } catch {
+      // A half-written last line while Claude appends: skip it, the next read has it whole.
+    }
+  }
+  return out
+}
+
+const timeOf = (rec: Rec): number | null => {
+  const t = typeof rec.timestamp === 'string' ? Date.parse(rec.timestamp) : NaN
+  return Number.isFinite(t) ? t : null
+}
+
+const contentOf = (rec: Rec): unknown[] => {
+  const content = asRec(rec.message)?.content
+  return Array.isArray(content) ? content : []
+}
+
+const oneLine = (text: string, max = 140): string => {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+}
+
+/** The target a tool call names, in the words the owner would use. */
+function toolTarget(name: string, input: Rec | null): string {
+  if (!input) return ''
+  const pick = (...keys: string[]): string => {
+    for (const key of keys) {
+      const v = input[key]
+      if (typeof v === 'string' && v.trim().length > 0) return v
+    }
+    return ''
+  }
+  if (name === 'Bash') return pick('description', 'command')
+  if (name === 'Grep' || name === 'Glob') return pick('pattern')
+  if (name === 'WebFetch') return pick('url')
+  if (name === 'WebSearch') return pick('query')
+  const known = pick('file_path', 'notebook_path', 'path', 'description', 'prompt', 'url', 'query')
+  if (known) return known
+  const first = Object.values(input).find((v) => typeof v === 'string' && v.trim().length > 0)
+  return typeof first === 'string' ? first : ''
+}
+
+/** Its newest action: the last tool call or reply text in its newest assistant record that has one. */
+export function latestActionOf(recs: readonly Rec[]): string {
+  for (let i = recs.length - 1; i >= 0; i--) {
+    if (recs[i].type !== 'assistant') continue
+    const parts = contentOf(recs[i])
+    for (let j = parts.length - 1; j >= 0; j--) {
+      const part = asRec(parts[j])
+      if (!part) continue
+      if (part.type === 'tool_use' && typeof part.name === 'string') {
+        const target = toolTarget(part.name, asRec(part.input))
+        return oneLine(target ? `${part.name} ${target}` : part.name)
+      }
+      if (part.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0) return oneLine(part.text)
+    }
+  }
+  return ''
+}
+
+/** The context its newest reply used: input + cache reads + cache writes + output, as Claude's agents list counts it. */
+export function tokensOf(recs: readonly Rec[]): number {
+  for (let i = recs.length - 1; i >= 0; i--) {
+    if (recs[i].type !== 'assistant') continue
+    const usage = asRec(asRec(recs[i].message)?.usage)
+    if (!usage) continue
+    const n = (k: string): number => (typeof usage[k] === 'number' ? (usage[k] as number) : 0)
+    return n('input_tokens') + n('cache_read_input_tokens') + n('cache_creation_input_tokens') + n('output_tokens')
+  }
+  return 0
+}
+
+/** True when the last record is a reply that ended its turn: nothing more is coming. */
+export function endedOnReply(recs: readonly Rec[]): boolean {
+  const last = recs[recs.length - 1]
+  if (!last || last.type !== 'assistant') return false
+  const stop = asRec(last.message)?.stop_reason
+  return stop === 'end_turn' && !contentOf(last).some((p) => asRec(p)?.type === 'tool_use')
+}
+
+export type Notified = 'completed' | 'failed' | 'killed'
+
+export interface SubagentContext {
+  /** When the live claude process holding its session started; null when none is alive. */
+  readonly processStartedAt: number | null
+  /** What the main transcript was told about it (<task-notification> <status>). */
+  readonly notified?: Notified
+}
+
+/** One subagent from its meta.json text and its transcript's lines; null when either cannot be read. */
+export function subagentOf(id: string, metaText: string, lines: readonly string[], ctx: SubagentContext): SubagentInfo | null {
+  let meta: Rec | null
+  try {
+    meta = asRec(JSON.parse(metaText))
+  } catch {
+    return null
+  }
+  if (!meta) return null
+  const recs = parseLines(lines)
+  const times = recs.map(timeOf).filter((t): t is number => t !== null)
+  if (times.length === 0) return null
+  const startedAt = times[0]
+  const lastAt = times[times.length - 1]
+  return {
+    id,
+    type: typeof meta.agentType === 'string' && meta.agentType ? meta.agentType : 'subagent',
+    description: typeof meta.description === 'string' ? oneLine(meta.description, 200) : '',
+    background: meta.requestShape === 'background',
+    state: stateOf(meta.finished === true, endedOnReply(recs), startedAt, ctx),
+    startedAt,
+    lastAt,
+    tokens: tokensOf(recs),
+    latest: latestActionOf(recs)
+  }
+}
+
+export function stateOf(finished: boolean, ended: boolean, startedAt: number, ctx: SubagentContext): SubagentState {
+  if (ctx.notified === 'failed' || ctx.notified === 'killed') return 'failed'
+  if (finished || ended || ctx.notified === 'completed') return 'done'
+  return ctx.processStartedAt !== null && startedAt >= ctx.processStartedAt ? 'running' : 'failed'
+}
+
+const textOf = (rec: Rec): string => {
+  const content = asRec(rec.message)?.content
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content.map((p) => (asRec(p)?.type === 'text' ? String(asRec(p)?.text ?? '') : '')).join('\n')
+}
+
+/** A prompt the owner typed (not a tool result, a notification, a scheduled wake or a meta line). */
+export function isHumanPrompt(rec: Rec): boolean {
+  if (rec.type !== 'user' || rec.isMeta === true || rec.isSidechain === true) return false
+  const origin = asRec(rec.origin)
+  if (origin) return origin.kind === 'human'
+  if (contentOf(rec).some((p) => asRec(p)?.type === 'tool_result')) return false
+  const text = textOf(rec).trimStart()
+  return text.length > 0 && !text.startsWith('<')
+}
+
+export interface MainSignals {
+  /** When the owner's last prompt was sent; null when the tail holds none. */
+  readonly turnStart: number | null
+  readonly notified: ReadonlyMap<string, Notified>
+}
+
+/** What these main-transcript lines say: where this turn began, and which subagents reported back. */
+export function mainSignalsOf(lines: readonly string[], before: MainSignals = { turnStart: null, notified: new Map() }): MainSignals {
+  let turnStart = before.turnStart
+  const notified = new Map(before.notified)
+  for (const rec of parseLines(lines)) {
+    if (rec.type !== 'user') continue
+    if (isHumanPrompt(rec)) {
+      turnStart = timeOf(rec) ?? turnStart
+      continue
+    }
+    const text = textOf(rec)
+    if (!text.includes('<task-notification>')) continue
+    const id = /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1]
+    const status = /<status>([^<]+)<\/status>/.exec(text)?.[1]
+    if (id && (status === 'completed' || status === 'failed' || status === 'killed')) notified.set(id, status)
+  }
+  return { turnStart, notified }
+}
+
+/** This turn's subagents, oldest first: every one still running, and the ones started since the last prompt. */
+export function turnSubagents(all: readonly SubagentInfo[], turnStart: number | null): SubagentInfo[] {
+  return all
+    .filter((s) => s.state === 'running' || (turnStart !== null && s.startedAt >= turnStart))
+    .sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id))
+}
+
+/** Where a session's subagents live: <transcript without .jsonl>/subagents. */
+export const subagentsDirOf = (transcript: string): string => path.join(transcript.replace(/\.jsonl$/, ''), 'subagents')
+
+/** The transcript file of one subagent, or null when the id is not one Claude would write. */
+export function subagentFileOf(transcript: string, agentId: string): string | null {
+  return /^[A-Za-z0-9_-]+$/.test(agentId) ? path.join(subagentsDirOf(transcript), `agent-${agentId}.jsonl`) : null
+}
+
+/** The file's last `bytes`, as whole lines. Never throws. */
+async function tail(file: string, bytes: number): Promise<string[]> {
+  try {
+    const handle = await open(file, 'r')
+    try {
+      const { size } = await handle.stat()
+      const start = Math.max(0, size - bytes)
+      const buffer = Buffer.alloc(size - start)
+      await handle.read(buffer, 0, buffer.length, start)
+      const lines = buffer.toString('utf8').split('\n')
+      return start > 0 ? lines.slice(1) : lines
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return []
+  }
+}
+
+interface Cached<T> {
+  readonly key: string
+  readonly value: T
+}
+
+const stamp = async (file: string): Promise<string | null> => {
+  try {
+    const s = await stat(file)
+    return `${s.size}:${s.mtimeMs}`
+  } catch {
+    return null
+  }
+}
+
+/** A subagent's head (its first record, for startedAt) is read once; its tail on every change. */
+const HEAD_BYTES = 64 * 1024
+const TAIL_BYTES = 256 * 1024
+const MAIN_TAIL_BYTES = 512 * 1024
+/** How far back the first read looks for the owner's last prompt before giving up. */
+const MAIN_MAX_BYTES = 32 * 1024 * 1024
+
+export class SubagentReader {
+  private readonly subs = new Map<string, Cached<{ meta: string; head: string[]; tail: string[] }>>()
+  private readonly mains = new Map<string, { ino: number; offset: number; signals: MainSignals }>()
+
+  /** This turn's subagents of the session whose transcript is `transcript`; [] when it never had any. */
+  async read(transcript: string, processStartedAt: number | null): Promise<SubagentInfo[]> {
+    const dir = subagentsDirOf(transcript)
+    let names: string[]
+    try {
+      names = await readdir(dir)
+    } catch {
+      return []
+    }
+    const ids = names.flatMap((n) => /^agent-([A-Za-z0-9_-]+)\.meta\.json$/.exec(n)?.slice(1, 2) ?? [])
+    if (ids.length === 0) return []
+    const main = await this.mainSignals(transcript)
+    const all: SubagentInfo[] = []
+    for (const id of ids) {
+      const raw = await this.subagentFiles(dir, id)
+      if (!raw) continue
+      const lines = raw.head === raw.tail ? raw.tail : [...raw.head.slice(0, 5), ...raw.tail]
+      const info = subagentOf(id, raw.meta, lines, { processStartedAt, notified: main.notified.get(id) })
+      if (info) all.push(info)
+    }
+    return turnSubagents(all, main.turnStart)
+  }
+
+  /** Forget a session's files, when its card goes. */
+  forget(transcript: string): void {
+    const dir = subagentsDirOf(transcript)
+    this.mains.delete(transcript)
+    for (const key of this.subs.keys()) if (key.startsWith(dir)) this.subs.delete(key)
+  }
+
+  /**
+   * The main transcript is read once backwards until the owner's last prompt
+   * turns up (a long turn puts it megabytes back), then only what is appended.
+   */
+  private async mainSignals(transcript: string): Promise<MainSignals> {
+    let st: { size: number; ino: number }
+    try {
+      st = await stat(transcript)
+    } catch {
+      return { turnStart: null, notified: new Map() }
+    }
+    const hit = this.mains.get(transcript)
+    if (hit && hit.ino === st.ino && st.size >= hit.offset) {
+      if (st.size === hit.offset) return hit.signals
+      const { lines, end } = await readSpan(transcript, hit.offset, st.size)
+      const signals = mainSignalsOf(lines, hit.signals)
+      this.mains.set(transcript, { ino: st.ino, offset: end, signals })
+      return signals
+    }
+    let from = st.size
+    let signals: MainSignals = { turnStart: null, notified: new Map() }
+    let end = st.size
+    for (let chunk = MAIN_TAIL_BYTES; ; chunk *= 2) {
+      from = Math.max(0, st.size - chunk)
+      const span = await readSpan(transcript, from, st.size, from > 0)
+      signals = mainSignalsOf(span.lines)
+      end = span.end
+      if (signals.turnStart !== null || from === 0 || chunk >= MAIN_MAX_BYTES) break
+    }
+    this.mains.set(transcript, { ino: st.ino, offset: end, signals })
+    return signals
+  }
+
+  private async subagentFiles(dir: string, id: string): Promise<{ meta: string; head: string[]; tail: string[] } | null> {
+    const metaFile = path.join(dir, `agent-${id}.meta.json`)
+    const file = path.join(dir, `agent-${id}.jsonl`)
+    const [metaKey, fileKey] = await Promise.all([stamp(metaFile), stamp(file)])
+    if (metaKey === null || fileKey === null) return null
+    const key = `${metaKey}|${fileKey}`
+    const hit = this.subs.get(file)
+    if (hit && hit.key === key) return hit.value
+    try {
+      const meta = await readFile(metaFile, 'utf8')
+      const size = Number(fileKey.split(':')[0])
+      const tailLines = await tail(file, TAIL_BYTES)
+      const head = size <= TAIL_BYTES ? tailLines : hit?.value.head ?? (await headLines(file))
+      const value = { meta, head, tail: tailLines }
+      this.subs.set(file, { key, value })
+      return value
+    } catch {
+      return null
+    }
+  }
+}
+
+/**
+ * The whole lines in [from, to): a line cut at `from` is dropped when `skipFirst`,
+ * and a line not yet ended at `to` is left for the next read (`end` stops before it).
+ */
+async function readSpan(file: string, from: number, to: number, skipFirst = false): Promise<{ lines: string[]; end: number }> {
+  try {
+    const handle = await open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(to - from)
+      await handle.read(buffer, 0, buffer.length, from)
+      const last = buffer.lastIndexOf(0x0a)
+      if (last < 0) return { lines: [], end: from }
+      const lines = buffer.subarray(0, last).toString('utf8').split('\n')
+      return { lines: skipFirst ? lines.slice(1) : lines, end: from + last + 1 }
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return { lines: [], end: from }
+  }
+}
+
+async function headLines(file: string): Promise<string[]> {
+  try {
+    const handle = await open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(HEAD_BYTES)
+      const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0)
+      const lines = buffer.subarray(0, bytesRead).toString('utf8').split('\n')
+      return lines.slice(0, -1)
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return []
+  }
+}

@@ -52,6 +52,8 @@ export interface SessionHolder {
   status?: string
   /** When `status` last changed, ms since the epoch. */
   statusSince?: number
+  /** When this process started, ms since the epoch: a background subagent cannot outlive it. */
+  startedAt?: number
 }
 
 export interface LiveSessionFs {
@@ -107,12 +109,13 @@ export function liveSessionHolders(
     try {
       const record: unknown = JSON.parse(fs.read(path.join(sessionsDir, name)))
       if (!record || typeof record !== 'object') continue
-      const { sessionId, kind, cwd, status, statusUpdatedAt } = record as {
+      const { sessionId, kind, cwd, status, statusUpdatedAt, startedAt } = record as {
         sessionId?: unknown
         kind?: unknown
         cwd?: unknown
         status?: unknown
         statusUpdatedAt?: unknown
+        startedAt?: unknown
       }
       if (typeof sessionId !== 'string' || sessionId.length === 0) continue
       holders.push({
@@ -121,7 +124,8 @@ export function liveSessionHolders(
         kind: typeof kind === 'string' ? kind : 'unknown',
         cwd: typeof cwd === 'string' && cwd.length > 0 ? cwd : null,
         ...(typeof status === 'string' && status.length > 0 ? { status } : {}),
-        ...(typeof statusUpdatedAt === 'number' && Number.isFinite(statusUpdatedAt) ? { statusSince: statusUpdatedAt } : {})
+        ...(typeof statusUpdatedAt === 'number' && Number.isFinite(statusUpdatedAt) ? { statusSince: statusUpdatedAt } : {}),
+        ...(typeof startedAt === 'number' && Number.isFinite(startedAt) ? { startedAt } : {})
       })
     } catch {
       // Unparseable or vanished mid-read — treat as no claim.

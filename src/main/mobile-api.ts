@@ -1,6 +1,7 @@
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
 import type http from "node:http";
+import type { SubagentInfo } from "../shared/subagents";
 import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
 import { appendFile } from "node:fs";
@@ -387,6 +388,15 @@ export interface MobileApiDeps {
     turn: (terminalId: string, knob: string, value: string) => { ok: boolean; reason?: string };
   };
   tuningBus?: EventEmitter;
+  /**
+   * Each card's subagents (subagent-sweep.ts): the fleet's lists for a phone
+   * that just opened, and the same change-gated rows the desktop gets on
+   * `bus` ('subagents'), so a phone deals the same cards and never polls.
+   */
+  subagents?: {
+    list: () => Record<string, SubagentInfo[]>;
+    bus: EventEmitter;
+  };
   /**
    * Folders this computer shares beyond its workspace's own (shared-roots.ts):
    * a device lists them and reads their files the way a NAS would. Read on
@@ -1135,6 +1145,13 @@ export async function handleMobileApi(
   // THE DIALS. One fleet-wide read for every card's tag, one per-card read for
   // the zoomed rail, one write to turn a knob. The blanket gates above already
   // cover these: the GETs need `canRead`, the POST needs pairing.
+  // Every card's subagents, scoped to the canvas the token may read.
+  if (method === "GET" && p === "/api/subagents" && deps.subagents) {
+    const all = deps.subagents.list();
+    const nodes = scope === null ? null : new Set(scopedState().nodes.map((n) => n.id));
+    respondJson(response, 200, nodes === null ? all : Object.fromEntries(Object.entries(all).filter(([id]) => nodes.has(id))));
+    return true;
+  }
   if (method === "GET" && p === "/api/tuning" && deps.tuning) {
     respondJson(response, 200, deps.tuning.fleet());
     return true;
@@ -2395,6 +2412,12 @@ export async function handleMobileApi(
     };
     deps.tuningBus?.on("tuning", onTuning);
     onClose(() => deps.tuningBus?.removeListener("tuning", onTuning));
+    // A card's subagents changed: change-gated by the sweep, like the dials.
+    const onSubagents = (row: { terminalId: string; subagents: unknown }): void => {
+      if (inScopedCanvas(row.terminalId)) send("subagents", row);
+    };
+    deps.subagents?.bus.on("subagents", onSubagents);
+    onClose(() => deps.subagents?.bus.removeListener("subagents", onSubagents));
     // The inbox rides the same stream, under the board's read gate; the
     // opening frame is the list as it stands, so a phone never polls for it.
     // The roster rides it too, one changed entry per frame, as /api/agents
