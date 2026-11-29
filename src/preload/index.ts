@@ -606,6 +606,10 @@ const api = {
   magpieRemoteList: () => ipcRenderer.invoke('magpie-remote:list'),
   magpieRemoteConnect: (peer: string, name: string) => ipcRenderer.invoke('magpie-remote:connect', peer, name),
   magpieRemoteDisconnect: (peer: string) => ipcRenderer.invoke('magpie-remote:disconnect', peer),
+  // This computer's sandbox devices (main/sandbox-host): owner's window only.
+  sandboxList: () => ipcRenderer.invoke('sandbox:list'),
+  sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
+  sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {

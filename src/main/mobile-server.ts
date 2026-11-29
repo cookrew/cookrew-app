@@ -56,6 +56,8 @@ import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
 import { FixedWindowLimiter } from '../shared/fixed-window-limiter'
 import { handleCallRoutes, type CallEndpointDeps } from './call-endpoints'
 import { handlePathReportRoutes } from './path-report-routes'
+import { handleSandboxRoutes } from './sandbox-host/routes'
+import type { SandboxHost } from './sandbox-host/host'
 import { createTlsPortGate, httpsRedirectTarget } from './tls-port-gate'
 import { sendBody } from './http-compress'
 import { rendererSourceFor, staleBuildNotice } from './renderer-choice'
@@ -343,6 +345,8 @@ export interface MobileServerDeps {
   rendererDir: string
   /** The sealed session's end (canvas-seal-terminus.ts). */
   sealTerminus?: () => SealTerminus | undefined
+  /** This computer's sandbox devices (sandbox-host/), for the owner's pairing: absent in an embedder that has none. */
+  sandboxes?: () => SandboxHost | null
   /** Who is refused in the clear on the relay line (seal-marks.ts). */
   sealMarks?: () => SealMarks | undefined
   /** electron-vite renderer URL; proxied to phones in development. */
@@ -1537,6 +1541,16 @@ export async function handle(
       device: { deviceId: bridgeDevice?.deviceId ?? null, ...(bridgeDevice?.name ? { name: bridgeDevice.name } : {}) },
       // The owner's credential, as the fleet feed above asks it: a GET needs
       // it on top of a cookrew-seal/2 road; the wall token reads nothing here.
+      owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
+    })
+  ) {
+    return
+  }
+
+  // A sandbox host's sandboxes (sandbox-host/routes.ts): below the credential gate, the owner's pairing only.
+  if (
+    await handleSandboxRoutes(request, response, url, {
+      host: deps.sandboxes?.() ?? null,
       owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
     })
   ) {

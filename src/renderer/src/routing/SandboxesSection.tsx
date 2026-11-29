@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { cookrew } from '../api'
+import { SANDBOX_STEP_WORDS, SANDBOX_TASK_MAX } from '../../../shared/sandbox'
+import { createOn, destroyOn, readSandboxHosts, SANDBOX_HOST_COPY as COPY, type SandboxApi, type SandboxHostView } from './sandbox-hosts'
+import './devices-guide.css'
+
+/**
+ * SANDBOXES, UNDER YOUR COMPUTERS (2026-11-29): for each machine of the account
+ * that makes sandbox devices, its sandboxes with how far each got, a Remove on
+ * each, and New sandbox with an optional first task. Nothing is drawn where no
+ * machine makes any.
+ */
+
+/** How often the list is read again while it is on screen: a new sandbox walks its steps in about a minute. */
+const READ_EVERY_MS = 5_000
+
+function HostBlock({ host, api, onChanged }: { host: SandboxHostView; api: SandboxApi; onChanged: () => void }): React.JSX.Element {
+  const [task, setTask] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const act = async (key: string, work: () => Promise<string | null>): Promise<void> => {
+    setBusy(key)
+    setProblem(null)
+    const why = await work()
+    setBusy(null)
+    setProblem(why)
+    if (why === null && key === 'create') setTask('')
+    onChanged()
+  }
+  return (
+    <div className="cr-devices-step cr-sandbox-host" data-host={host.machineId}>
+      <b>{COPY.on(host.name)}</b>
+      {host.problem && <small className="cr-routing-bad">{host.problem}</small>}
+      {host.rows.length === 0 && !host.problem && <small>{COPY.none}</small>}
+      {host.rows.map((row) => (
+        <div key={row.sandboxId} className="cr-devices-use" data-sandbox={row.sandboxId}>
+          <span>
+            <b>{row.name}</b> <small>{SANDBOX_STEP_WORDS[row.step ?? 'starting']}</small>
+          </span>
+          <button type="button" className="cr-routing-btn" disabled={busy !== null} onClick={() => void act(row.sandboxId, () => destroyOn(api, host, row.sandboxId))}>
+            {busy === row.sandboxId ? COPY.removing : COPY.remove}
+          </button>
+          {row.error && <small className="cr-routing-bad">{row.error}</small>}
+        </div>
+      ))}
+      <div className="cr-devices-use">
+        <input className="cr-sandbox-task" type="text" value={task} maxLength={SANDBOX_TASK_MAX} placeholder={COPY.task} aria-label={COPY.task} onChange={(e) => setTask(e.target.value)} />
+        <button type="button" className="cr-routing-btn primary" disabled={busy !== null} onClick={() => void act('create', () => createOn(api, host, { firstTask: task }))}>
+          {busy === 'create' ? COPY.creating : COPY.create}
+        </button>
+      </div>
+      {problem && (
+        <small className="cr-routing-bad" role="alert">
+          {problem}
+        </small>
+      )}
+    </div>
+  )
+}
+
+export function SandboxesView({ hosts, api, onChanged }: { hosts: readonly SandboxHostView[]; api: SandboxApi; onChanged: () => void }): React.JSX.Element | null {
+  if (hosts.length === 0) return null
+  return (
+    <section className="cr-devices cr-sandboxes" aria-label={COPY.head}>
+      <div className="cr-routing-seg">{COPY.head}</div>
+      <p className="small">{COPY.lede}</p>
+      {hosts.map((host) => (
+        <HostBlock key={host.machineId} host={host} api={api} onChanged={onChanged} />
+      ))}
+    </section>
+  )
+}
+
+/** Every machine is asked again this seldom; the hosts found, every READ_EVERY_MS. */
+const FIND_EVERY_MS = 60_000
+
+/** Absent where this bridge can neither list its own sandboxes nor call another machine. */
+export function SandboxesSection(): React.JSX.Element | null {
+  const [api] = useState<SandboxApi | null>(() => (typeof window === 'undefined' ? null : (cookrew() as SandboxApi)))
+  const [hosts, setHosts] = useState<SandboxHostView[]>([])
+  const found = useRef<{ ids: ReadonlySet<string>; at: number } | null>(null)
+  const read = useCallback((): void => {
+    if (!api) return
+    const known = found.current
+    const again = known === null || Date.now() - known.at >= FIND_EVERY_MS
+    void readSandboxHosts(api, 'This computer', again ? undefined : known.ids).then(
+      (next) => {
+        if (again) found.current = { ids: new Set(next.filter((h) => !h.local).map((h) => h.machineId)), at: Date.now() }
+        setHosts(next)
+      },
+      () => setHosts([])
+    )
+  }, [api])
+  useEffect(() => {
+    if (!api || (typeof api.sandboxList !== 'function' && typeof api.callMachine !== 'function')) return undefined
+    read()
+    const timer = setInterval(read, READ_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [api, read])
+  if (!api) return null
+  return <SandboxesView hosts={hosts} api={api} onChanged={read} />
+}

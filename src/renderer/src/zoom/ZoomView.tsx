@@ -789,6 +789,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   // This machine as the devices stop draws every machine (MachineFrame.tsx): the same frame, screen and words.
   const localView = useMemo((): MachineView => ({ id: LOCAL_MACHINE, name: machine, local: true, online: true, detail: 'live', workspaces: [], marks: localMarks, agents: model.deviceAgents, waiting: null }), [machine, localMarks, model.deviceAgents])
   // The account's other machines, and what stands in the way of reading each (machine-why.ts).
+  // This desktop is itself a sandbox device: its caption says whose (shared/sandbox.ts).
+  const localSandboxOn = model.machines.find((m) => m.local)?.sandboxOn ?? null
   const others = model.machines.filter((m) => !m.local).map((m) => ({ m, say: machineSays(m, { surface: machineSurface(), trusted: trust[0]?.trusted ?? null, platform: hostPlatform(), floor: scopeNeedsMachine(), block: cookrew().machineWhy?.(m.id) ?? null }) }))
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
   const groupsAt = (stop: KeysStop): PickGroup[] =>
@@ -1051,7 +1053,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               frame={frameOf}
               agentK={agentK}
               say={say}
-              caption={deviceCaption({ workspaces: m.workspaces.length, agents: m.agents, online: m.online, os: m.os }, say === null)}
+              caption={deviceCaption({ workspaces: m.workspaces.length, agents: m.agents, online: m.online, os: m.os, sandboxOn: m.sandboxOn }, say === null)}
               gauge={gauged.has(m.id) && say === null ? <MachineGaugeLine machineId={m.id} online={m.online} /> : null}
               picked={picked && picked.spot.machine === m.id ? pickKey(picked.spot) : null}
               onPick={stable('pick-face', pickFace)}
@@ -1067,7 +1069,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
             frame={frameOf}
             agentK={agentK}
             say={null}
-            caption={deviceCaption({ workspaces: model.frame.workspaces.length, agents: model.deviceAgents, online: true }, true)}
+            caption={deviceCaption({ workspaces: model.frame.workspaces.length, agents: model.deviceAgents, online: true, sandboxOn: localSandboxOn }, true)}
             gauge={<MachineGaugeLine machineId="local" local />}
             picked={picked && picked.spot.machine === LOCAL_MACHINE ? pickKey(picked.spot) : null}
             onPick={stable('pick-face', pickFace)}

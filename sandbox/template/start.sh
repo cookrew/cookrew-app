@@ -1,0 +1,36 @@
+#!/bin/bash
+# Runs INSIDE a cookrew-device sandbox, started by the host (src/main/sandbox-host) after it
+# wrote /home/user/.cookrew-boot/{boot.json,join-code}. Starts the display, Magpie and Cookrew.
+# Cookrew finishes the boot itself (src/main/sandbox-boot.ts): join, Magpie, workspace, agent.
+# Idempotent: a second start leaves running pieces alone.
+set -u
+BOOT=/home/user/.cookrew-boot
+LOGS=/home/user/.cookrew-boot/logs
+mkdir -p "$LOGS"
+chmod 700 "$BOOT"
+
+export DISPLAY=:99
+export PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin
+export HOME=/home/user
+
+running() { pgrep -u "$(id -u)" -f "$1" >/dev/null 2>&1; }
+
+if ! running 'Xvfb :99'; then
+  setsid Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp >"$LOGS/xvfb.log" 2>&1 < /dev/null &
+  for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
+fi
+
+if ! running 'magpie serve'; then
+  setsid magpie serve --web=127.0.0.1:3430 >"$LOGS/magpie.log" 2>&1 < /dev/null &
+fi
+
+if ! running '/opt/cookrew/'; then
+  if [ -x /opt/cookrew/cookrew ]; then
+    APP=(/opt/cookrew/cookrew --disable-gpu)
+  else
+    APP=(/opt/cookrew/node_modules/electron/dist/electron /opt/cookrew --disable-gpu)
+  fi
+  cd /home/user || exit 1
+  COOKREW_SANDBOX_BOOT="$BOOT" setsid "${APP[@]}" >"$LOGS/cookrew.log" 2>&1 < /dev/null &
+fi
+echo started

@@ -1,0 +1,118 @@
+// Builds the E2B template `cookrew-device` on a sandbox host (E2B Embed).
+//
+//   node sandbox/template/build.mjs --cookrew <dir> [--node <dir>] [--magpie <file>] [--env <file>]
+//
+// --cookrew  a built Cookrew: a source tree after `npm ci && npm run build`, or a linux-unpacked
+//            folder with its `cookrew` binary. Usually the folder the host's own Cookrew runs from.
+// --node     a Node install whose bin/ holds claude and codex (default: ~/.local/node).
+// --magpie   the Magpie binary (default: ~/.local/bin/magpie).
+// --env      the Embed SDK settings, `export E2B_*=` lines (default: ~/.e2b-embed/env.sh).
+//
+// No account, key or token goes into the template: a sandbox joins the account at boot with a
+// one-time code the host writes into it (src/main/sandbox-host).
+import { Template, defaultBuildLogger } from 'e2b'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const HOME = homedir()
+
+function args(argv) {
+  const out = {}
+  for (let i = 0; i < argv.length; i += 2) {
+    if (!argv[i].startsWith('--') || argv[i + 1] === undefined) throw new Error(`bad argument ${argv[i]}`)
+    out[argv[i].slice(2)] = argv[i + 1]
+  }
+  return out
+}
+
+/** `export E2B_X=value` lines -> connection options. Values are never printed. */
+export function readEmbedEnv(file) {
+  const env = {}
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const m = line.match(/^export (E2B_[A-Z_]+)=(.*)$/)
+    if (m) env[m[1]] = m[2].replace(/^['"]|['"]$/g, '')
+  }
+  if (!env.E2B_API_KEY || !env.E2B_API_URL) throw new Error(`${file} has no E2B_API_KEY / E2B_API_URL`)
+  return { apiKey: env.E2B_API_KEY, apiUrl: env.E2B_API_URL, ...(env.E2B_SANDBOX_URL ? { sandboxUrl: env.E2B_SANDBOX_URL } : {}) }
+}
+
+const APT = [
+  'ca-certificates', 'curl', 'git', 'tmux', 'procps', 'iproute2', 'python3', 'xz-utils',
+  'xvfb', 'xauth', 'dbus-x11', 'libgtk-3-0t64', 'libnss3', 'libasound2t64', 'libgbm1',
+  'libxss1', 'libxtst6', 'libsecret-1-0', 'libwebkit2gtk-4.1-0', 'fonts-dejavu-core'
+]
+
+const tar = (from, to, excludes) =>
+  execFileSync('tar', ['-czf', to, ...excludes.flatMap((e) => ['--exclude', e]), '-C', from, '.'], { stdio: 'inherit' })
+
+async function main() {
+  const a = args(process.argv.slice(2))
+  if (!a.cookrew) throw new Error('--cookrew <dir> is required')
+  const cookrew = path.resolve(a.cookrew)
+  const node = path.resolve(a.node ?? path.join(HOME, '.local/node'))
+  const magpie = path.resolve(a.magpie ?? path.join(HOME, '.local/bin/magpie'))
+  const conn = readEmbedEnv(a.env ?? path.join(HOME, '.e2b-embed/env.sh'))
+  for (const need of [cookrew, path.join(node, 'bin/claude'), magpie]) {
+    if (!existsSync(need)) throw new Error(`missing ${need}`)
+  }
+
+  const ctx = mkdtempSync(path.join(tmpdir(), 'cookrew-device-'))
+  try {
+    // npm's per-prefix config may hold a token: never shipped.
+    tar(node, path.join(ctx, 'node.tgz'), ['./etc/npmrc'])
+    tar(cookrew, path.join(ctx, 'cookrew.tgz'), ['./.git', './scratchpad', './docs', './tests'])
+    copyFileSync(magpie, path.join(ctx, 'magpie'))
+    copyFileSync(path.join(here, 'start.sh'), path.join(ctx, 'start.sh'))
+    tar(path.join(here, 'home'), path.join(ctx, 'home.tgz'), [])
+
+    const template = Template({ fileContextPath: ctx })
+      .fromImage('ubuntu:24.04')
+      .setUser('root')
+      .aptInstall(APT, { noInstallRecommends: true })
+      .copy('node.tgz', '/opt/')
+      .copy('cookrew.tgz', '/opt/')
+      .copy('magpie', '/usr/local/bin/magpie', { mode: 0o755 })
+      .copy('start.sh', '/opt/cookrew-boot/start.sh', { mode: 0o755 })
+      .copy('home.tgz', '/opt/')
+      .runCmd([
+        'mkdir -p /opt/node /opt/cookrew',
+        'tar -xzf /opt/node.tgz -C /opt/node && rm /opt/node.tgz',
+        'tar -xzf /opt/cookrew.tgz -C /opt/cookrew && rm /opt/cookrew.tgz',
+        // Electron's setuid sandbox helper must be root-owned 4755, or Electron aborts at start.
+        'for f in /opt/cookrew/chrome-sandbox /opt/cookrew/node_modules/electron/dist/chrome-sandbox; do [ -f "$f" ] && chown root:root "$f" && chmod 4755 "$f"; done; true',
+        'ln -sf /opt/node/bin/node /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/claude /opt/node/bin/codex /usr/local/bin/',
+        // The first-run answers: Claude's onboarding and bypass consent, tmux and Magpie remote on.
+        'tar -xzf /opt/home.tgz -C /home/user && rm /opt/home.tgz && chown -R user:user /home/user',
+        'mkdir -p /home/user/work && chown user:user /home/user/work'
+      ])
+      .setUser('user')
+      .setEnvs({ DISPLAY: ':99', PATH: '/opt/node/bin:/usr/local/bin:/usr/bin:/bin' })
+      .setWorkdir('/home/user')
+
+    const t0 = Date.now()
+    const info = await Template.build(template, {
+      alias: 'cookrew-device',
+      cpuCount: 2,
+      // Measured 2026-11-29: Cookrew + one Claude agent used 738 MB in a 3 GB VM.
+      memoryMB: 2048,
+      // `minFreeDiskMb`, not `diskSizeMB`: the SDK ignores keys it does not know.
+      minFreeDiskMb: 8192,
+      ...conn,
+      onBuildLogs: defaultBuildLogger({ minLevel: 'info' })
+    })
+    process.stdout.write(`built ${info.templateId} alias=cookrew-device in ${Math.round((Date.now() - t0) / 1000)} s\n`)
+  } finally {
+    rmSync(ctx, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`template build failed: ${error?.message ?? error}\n`)
+    process.exit(1)
+  })
+}

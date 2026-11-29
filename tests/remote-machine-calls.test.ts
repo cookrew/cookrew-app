@@ -43,6 +43,24 @@ describe('the calls one machine may make on another', () => {
     }
   })
 
+  // A sandbox host's devices view, from another machine (main/sandbox-host/routes.ts): exactly three routes.
+  it('lists, makes and takes away a host’s sandboxes, and nothing near them', () => {
+    expect(remoteMachineCall('GET', 'api/sandboxes')).toEqual({ method: 'GET', route: 'api/sandboxes', binary: false })
+    expect(remoteMachineCall('POST', 'api/sandboxes')).toEqual({ method: 'POST', route: 'api/sandboxes', binary: false })
+    expect(remoteMachineCall('POST', 'api/sandboxes/isb-123_x/destroy')?.route).toBe('api/sandboxes/isb-123_x/destroy')
+    for (const [method, route] of [
+      ['GET', 'api/sandboxes/isb-1/destroy'],
+      ['POST', 'api/sandboxes/isb-1'],
+      ['POST', 'api/sandboxes/../x/destroy'],
+      ['POST', 'api/sandboxes/isb-1/destroy?x=1'],
+      ['GET', 'api/sandboxes?all=1'],
+      ['POST', 'api/sandboxes/isb-1/join-code'],
+      ['DELETE', 'api/sandboxes/isb-1']
+    ] as const) {
+      expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
+    }
+  })
+
   it('reads its pictures as bytes', () => {
     expect(remoteMachineCall('GET', 'api/watch/item/b1/frame?w=640')).toMatchObject({ binary: true })
     expect(remoteMachineCall('GET', 'api/watch/item/b1/frame?w=180&peek=1')).toMatchObject({ binary: true })

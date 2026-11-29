@@ -48,6 +48,7 @@
     "@xterm/headless": "^5.5.0",
     "@xterm/xterm": "^5.5.0",
     "@xyflow/react": "^12.3.0",
+    "e2b": "^2.66.0",
     "electron-updater": "^6.3.9",
     "marked": "^15.0.0",
     "mediabunny": "1.61.6",

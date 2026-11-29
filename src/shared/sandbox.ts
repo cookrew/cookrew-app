@@ -1,0 +1,142 @@
+/**
+ * A SANDBOX DEVICE (2026-11-29): a microVM a sandbox-capable host starts from
+ * the `cookrew-device` template, holding its own Cookrew that joins the
+ * owner's account and uses the host's Magpie.
+ *
+ * Two halves read this file. The host (main/sandbox-host) writes the boot
+ * directory into the sandbox and reads its progress back; the Cookrew inside
+ * (main/sandbox-boot.ts) reads the boot directory and writes that progress.
+ * The contract with the template is the directory below and these two shapes.
+ */
+
+/** Where the host leaves the boot files inside the sandbox (mode 700). */
+export const SANDBOX_BOOT_DIR = '/home/user/.cookrew-boot'
+/** The join code, one line, mode 600: spent once, then deleted by the sandbox's Cookrew. */
+export const BOOT_JOIN_CODE = 'join-code'
+export const BOOT_FILE = 'boot.json'
+export const BOOT_STATE = 'state.json'
+
+export const SANDBOX_STEPS = ['joined', 'magpie', 'workspace', 'agent', 'ready', 'failed'] as const
+export type SandboxStep = (typeof SANDBOX_STEPS)[number]
+
+/** What the host asks the sandbox's Cookrew to set up. */
+export interface SandboxBootFile {
+  readonly name: string
+  readonly host: { readonly deviceId: string; readonly name: string }
+  readonly workspace: { readonly name: string; readonly dir: string }
+  readonly model?: string
+  readonly agent?: { readonly preset: string; readonly name: string; readonly firstTask?: string }
+}
+
+/** How far the sandbox's Cookrew got, written after every step. `error` is a sentence for a person, never a secret. */
+export interface SandboxBootState {
+  readonly step: SandboxStep
+  readonly deviceId?: string
+  readonly workspaceId?: string
+  readonly cardId?: string
+  readonly error?: string
+  readonly at: number
+}
+
+/** One sandbox of a host, as its list answers it. */
+export interface SandboxRow {
+  readonly sandboxId: string
+  readonly name: string
+  readonly startedAt: number | null
+  readonly endAt: number | null
+  /** Null while its Cookrew has written nothing yet (still starting). */
+  readonly step: SandboxStep | null
+  readonly deviceId: string | null
+  readonly error: string | null
+}
+
+export type SandboxAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: string }
+
+/** A sandbox's name and a first task are short lines a person typed. */
+export const SANDBOX_NAME_MAX = 60
+export const SANDBOX_TASK_MAX = 4000
+
+type Row = Record<string, unknown>
+const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
+const line = (value: unknown, max = 200): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, max) : null)
+const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+const stepOf = (value: unknown): SandboxStep | null => (SANDBOX_STEPS.includes(value as SandboxStep) ? (value as SandboxStep) : null)
+
+/** A boot file as the host wrote it, every field checked; null when it cannot be read. */
+export function parseBootFile(raw: unknown): SandboxBootFile | null {
+  if (!isRow(raw) || !isRow(raw.host) || !isRow(raw.workspace)) return null
+  const name = line(raw.name, SANDBOX_NAME_MAX)
+  const hostId = line(raw.host.deviceId, 128)
+  const hostName = line(raw.host.name)
+  const wsName = line(raw.workspace.name, SANDBOX_NAME_MAX)
+  const dir = line(raw.workspace.dir, 400)
+  if (!name || !hostId || !hostName || !wsName || !dir || !dir.startsWith('/')) return null
+  const model = line(raw.model)
+  const agent = isRow(raw.agent) ? agentOf(raw.agent) : null
+  return {
+    name,
+    host: { deviceId: hostId, name: hostName },
+    workspace: { name: wsName, dir },
+    ...(model ? { model } : {}),
+    ...(agent ? { agent } : {})
+  }
+}
+
+function agentOf(raw: Row): SandboxBootFile['agent'] | null {
+  const preset = line(raw.preset)
+  const name = line(raw.name, SANDBOX_NAME_MAX)
+  if (!preset || !name) return null
+  const firstTask = typeof raw.firstTask === 'string' && raw.firstTask.trim() !== '' ? raw.firstTask.trim().slice(0, SANDBOX_TASK_MAX) : null
+  return { preset, name, ...(firstTask ? { firstTask } : {}) }
+}
+
+/** A state file as the sandbox wrote it; null when there is none to read. */
+export function parseBootState(raw: unknown): SandboxBootState | null {
+  if (!isRow(raw)) return null
+  const step = stepOf(raw.step)
+  const at = time(raw.at)
+  if (step === null || at === null) return null
+  const deviceId = line(raw.deviceId, 128)
+  const workspaceId = line(raw.workspaceId, 128)
+  const cardId = line(raw.cardId, 128)
+  const error = line(raw.error, 400)
+  return {
+    step,
+    at,
+    ...(deviceId ? { deviceId } : {}),
+    ...(workspaceId ? { workspaceId } : {}),
+    ...(cardId ? { cardId } : {}),
+    ...(error ? { error } : {})
+  }
+}
+
+/** A host's list as it answered (another machine's, perhaps another build): rows it cannot read are dropped. */
+export function parseSandboxRows(raw: unknown): SandboxRow[] | null {
+  const rows = isRow(raw) && Array.isArray(raw.sandboxes) ? raw.sandboxes : Array.isArray(raw) ? raw : null
+  if (rows === null) return null
+  return rows.flatMap((one): SandboxRow[] => {
+    if (!isRow(one)) return []
+    const sandboxId = line(one.sandboxId, 128)
+    if (!sandboxId) return []
+    return [{
+      sandboxId,
+      name: line(one.name, SANDBOX_NAME_MAX) ?? sandboxId,
+      startedAt: time(one.startedAt),
+      endAt: time(one.endAt),
+      step: stepOf(one.step),
+      deviceId: line(one.deviceId, 128),
+      error: line(one.error, 400)
+    }]
+  })
+}
+
+/** What a step means to a person. */
+export const SANDBOX_STEP_WORDS: Record<SandboxStep | 'starting', string> = {
+  starting: 'Starting',
+  joined: 'Joined your account',
+  magpie: 'Using this computer’s Magpie',
+  workspace: 'Workspace ready',
+  agent: 'Agent started',
+  ready: 'Ready',
+  failed: 'Failed'
+}

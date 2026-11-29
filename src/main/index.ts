@@ -349,6 +349,11 @@ import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
 import { fileIntentStore, INTENT_FILE } from './route/share-intents'
 import { fileAuditLog, SHARE_AUDIT_FILE } from './route/share-audit'
 import { createMagpieRemote } from './magpie-remote/setup'
+import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
+import { createSandboxHost } from './sandbox-host/host'
+import { readE2bConnection } from './sandbox-host/e2b-env'
+import { loadE2bSdk } from './sandbox-host/sdk'
+import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR } from './sandbox-boot'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
 import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
@@ -1046,6 +1051,8 @@ const grants = serviceGrants(sessionsBase)
 const routeBus = new EventEmitter()
 /** The owner's live Magpie switches (launch settings), set once the store exists; until then nothing routes. */
 let launchLive: (() => LiveValues) | null = null
+/** The live launch values' setter, once registerIpc has made the store: a sandbox's boot switches Magpie on with it. */
+let launchSetLive: ((values: LiveValues) => boolean) | null = null
 /** Magpie's own settings page, opened in a browser card (route/magpie-web.ts). */
 /** What this computer's Tailscale names, read in the background (route/tailnet.ts): plain http is let be only there. */
 const tailnetView = createTailnetView()
@@ -1993,6 +2000,29 @@ const magpieRemote = createMagpieRemote({
   log: (line) => console.error(`[cookrew] ${line}`),
   // What a blocked desktop's keys came to goes in the durable share-keys audit, as ShareKeys' own lines do.
   audit: shareAudit
+})
+/**
+ * THIS COMPUTER'S SANDBOX DEVICES (sandbox-host/): only where E2B Embed's
+ * credentials file is (~/.e2b-embed/env.sh), read afresh at each call and
+ * handed to the SDK as arguments. The owner's window (sandbox:* IPC) and the
+ * owner's pairing (api/sandboxes) ask it; nothing else does.
+ */
+const sandboxHost = createSandboxHost({
+  connection: () => readE2bConnection(),
+  sdk: (connection) => loadE2bSdk(connection),
+  registry: {
+    mintSandboxJoinCode: () => accounts.mintSandboxJoinCode(),
+    removeSandboxDevice: (deviceId) => accounts.removeSandboxDevice(deviceId),
+    deviceNames: async () => {
+      const devices = await accounts.devices()
+      return devices.ok ? devices.value.map((device) => device.name) : null
+    }
+  },
+  self: () => {
+    const account = accounts.account()
+    return account ? { deviceId: account.deviceId, name: account.name } : null
+  },
+  routeDefault: () => routeService.defaultModel()
 })
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
@@ -3793,7 +3823,61 @@ function trustCardFolder(id: string): { dir: string; outcome: TrustOutcome; fail
   const cwd = bootCwdOf(hit.node as TerminalNodeData)
   const outcome = claudePrep().trustChosen(cwd)
   console.error(`[cookrew] claude: the person trusted ${realDir(cwd)} (${outcome})`)
+  const failure = checkLaunch(id)
+  // The yes is the start: a card held for this folder boots now, and its first prompt follows (trust-respawn.ts).
+  const after = { outcome, failure, live: ptys.get(id) !== undefined, closing: closingTerminals.has(id), resident: bootsTerminalsFor(hit.workspaceId) }
+  if (spawnAfterTrust(after) && spawnTracked(hit.node as TerminalNodeData)) deliverHeldPrompt(id)
   return { dir: realDir(cwd), outcome, failure: checkLaunch(id) }
+}
+
+/** First prompts of cards that could not start for their folder's trust question (trust-respawn.ts). */
+const heldPrompts = new HeldPrompts()
+
+/** A held first prompt, into the card's pane once its composer is drawn. */
+function deliverHeldPrompt(id: string): void {
+  const session = ptys.get(id)
+  const words = session ? heldPrompts.take(id) : null
+  if (!session || words === null) return
+  injectWhenReady(session, words, { gone: () => ptys.get(id) !== session }).catch((error) => {
+    console.error('A held first prompt could not be delivered:', error)
+    noteInputLost(id)
+  })
+}
+
+/**
+ * A SANDBOX DEVICE'S COOKREW SETS ITSELF UP (sandbox-boot.ts), once per launch,
+ * only when the template started it with COOKREW_SANDBOX_BOOT. Every step goes
+ * the way its own screen goes: the account sheet's join, the Launch settings
+ * switches, Routing's connect, createWorkspace (which trusts the folder for
+ * Claude) and createTerminal.
+ */
+function startSandboxBoot(): void {
+  const dir = process.env[SANDBOX_BOOT_VAR]
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return
+  void runSandboxBoot({
+    files: fsBootDir(dir),
+    deviceId: () => accounts.account()?.deviceId ?? null,
+    join: async (input) => {
+      const door = accountDoor?.join
+      if (!door) return { ok: false, why: 'This app cannot join an account yet.' }
+      const joined = await door(input)
+      return joined.ok ? { ok: true } : { ok: false, why: joined.message ?? `cookrew.dev said no (${joined.reason}).` }
+    },
+    live: () => launchLive?.() ?? null,
+    setLive: (values) => launchSetLive?.(values) ?? false,
+    connect: (peer, name) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name)),
+    models: async () => (await routeService.refresh()).models.map((model) => model.id),
+    setDefaultModel: (model) => void routeService.setDefault(model),
+    workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
+    createWorkspace: (name, folder) => createWorkspace(name, folder),
+    focus: (workspaceId) => void switchWorkspace(workspaceId),
+    cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
+    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
+    now: () => Date.now()
+  }).then((outcome) => {
+    if (outcome.step === 'ready') console.error('[cookrew] sandbox boot: ready')
+  })
 }
 
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
@@ -6651,6 +6735,7 @@ async function removeNode(id: string, opContext: { actor?: EventActor; via?: str
       : browserManager.remove(id)
     store.withOpContext(opContext, () => store.removeNodeAcross(id))
     firstTasks.cardGone(id)
+    heldPrompts.drop(id)
     agents.deactivate(id)
     await browserStopped
     return { ok: true }
@@ -6760,7 +6845,10 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   else if (boot) {
     const session = ptys.get(added.id)
     if (session) {
-      injectWhenReady(session, boot).catch((error) => console.error('Boot prompt injection failed:', error))
+      injectWhenReady(session, boot, { gone: () => ptys.get(added.id) !== session }).catch((error) => console.error('Boot prompt injection failed:', error))
+    } else if (first && heldForTrust(agents.lookup(added.id)?.failure)) {
+      // Held for its folder: the words go in once the person trusts it (trustCardFolder).
+      heldPrompts.hold(added.id, boot)
     } else if (first) {
       noteInputLost(added.id)
     }
@@ -8856,6 +8944,7 @@ app.whenReady().then(() => {
 
   startMobileServer({
     appVersion: () => app.getVersion(),
+    sandboxes: () => sandboxHost,
     /**
      * v3 (V3-21 · H2): an OVERRIDE for QA, never the switch.
      *
@@ -9227,6 +9316,8 @@ app.whenReady().then(() => {
   // the fleet keeps the panes and forgets what they were called.
   reportPaneBindings()
   keepAgentNames()
+  // Inside a sandbox device: set this Cookrew up from the host's boot directory (sandbox-boot.ts).
+  startSandboxBoot()
 
   // File this Mac's workspaces under the account, by NAME AND ID only (P1).
   // Best effort and never awaited: a registry that is down must not delay a
@@ -9520,6 +9611,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('magpie-remote:list', ownerOnly(() => magpieRemote.list()))
   ipcMain.handle('magpie-remote:connect', ownerOnly((peer: unknown, name: unknown) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name))))
   ipcMain.handle('magpie-remote:disconnect', ownerOnly((peer: unknown) => remoteCatalogRefresh.after(() => magpieRemote.disconnect(peer))))
+  // This computer's sandbox devices (sandbox-host/): null from the list where it makes none.
+  ipcMain.handle('sandbox:list', ownerOnly(() => (sandboxHost.available() ? sandboxHost.list() : null)))
+  ipcMain.handle('sandbox:create', ownerOnly((input: unknown) => {
+    const asked = typeof input === 'object' && input !== null ? (input as { name?: unknown; firstTask?: unknown }) : {}
+    return sandboxHost.create({ name: asked.name, firstTask: asked.firstTask })
+  }))
+  ipcMain.handle('sandbox:destroy', ownerOnly((sandboxId: unknown) => sandboxHost.destroy(sandboxId)))
 
   // ---- the owner's account (identity v2) ----
   //
@@ -10284,6 +10382,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     : null
   const launchSettings = createLaunchSettings({ file: launchSettingsPath(homedir()), boot: launchBoot, signedIn: () => accounts.account() !== null })
   launchLive = launchSettings.live
+  launchSetLive = (values) => launchSettings.setLive(values).ok
   // Turning Magpie or Magpie remote off cuts other computers' answers still streaming here, at once.
   launchSettings.onLive(() => magpieRemote.switchesChanged())
   // A Magpie switch moved: the route state says so at once, and the screens that draw Magpie follow.

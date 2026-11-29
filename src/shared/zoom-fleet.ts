@@ -30,6 +30,21 @@ export interface AccountMachine {
   workspaces: Array<{ id: string; name: string }>
   /** The desktop answering: this window's own Mac, or the one the phone is served for. */
   current: boolean
+  /** A sandbox device (shared/sandbox.ts): which machine of the account made it, and when. Absent on any other. */
+  sandbox?: SandboxMark
+}
+
+/** The registry's mark on a sandbox device: the device id of the machine that made it, and when. */
+export interface SandboxMark {
+  by: string
+  at: number
+}
+
+/** A sandbox mark, whole; null for anything else. */
+export function parseSandboxMark(raw: unknown): SandboxMark | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const { by, at } = raw as Record<string, unknown>
+  return typeof by === 'string' && by.trim() !== '' && typeof at === 'number' && Number.isFinite(at) ? { by: by.slice(0, 128), at } : null
 }
 
 /**
@@ -101,8 +116,21 @@ function parseRow(raw: unknown, currentId: string | null): AccountMachine | null
     profile: parseProfile(raw.profile),
     ...(typeof raw.signedIn === 'boolean' ? { signedIn: raw.signedIn } : {}),
     workspaces: parseWorkspaces(raw.workspaces),
-    current: currentId !== null && id.toLowerCase() === currentId.toLowerCase()
+    current: currentId !== null && id.toLowerCase() === currentId.toLowerCase(),
+    ...sandboxOf(raw.sandbox)
   }
+}
+
+/** The name of the machine that made a sandbox device, from the same list; null for a device that is no sandbox. */
+export function sandboxHostOf(machine: Pick<AccountMachine, 'sandbox'>, machines: readonly Pick<AccountMachine, 'id' | 'name'>[]): string | null {
+  if (!machine.sandbox) return null
+  const by = machine.sandbox.by.toLowerCase()
+  return machines.find((m) => m.id.toLowerCase() === by)?.name ?? 'another computer'
+}
+
+const sandboxOf = (raw: unknown): { sandbox?: SandboxMark } => {
+  const mark = parseSandboxMark(raw)
+  return mark ? { sandbox: mark } : {}
 }
 
 /**

@@ -20,6 +20,7 @@ import type { AnsweredRow, QueueRow, RowAction } from '../../shared/account-requ
 import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
+import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
@@ -607,6 +608,11 @@ export interface CookrewApi {
   /** Ask that desktop for a key over the seal and add its Magpie here. */
   magpieRemoteConnect?: (peer: string, name: string) => Promise<{ ok: true; providerId: string } | { ok: false; why: string } | { ok: false; reason: string }>;
   magpieRemoteDisconnect?: (peer: string) => Promise<{ ok: true } | { ok: false; why: string } | { ok: false; reason: string }>;
+  /** This computer's sandbox devices (main/sandbox-host): null where it makes none. Optional — feature-detect. */
+  sandboxList?: () => Promise<SandboxAnswer<SandboxRow[]> | null | { ok: false; reason: string }>;
+  /** A new sandbox device here: a name and a first task, both optional. */
+  sandboxCreate?: (input: { name?: string; firstTask?: string }) => Promise<SandboxAnswer<{ sandboxId: string; name: string }> | { ok: false; reason: string }>;
+  sandboxDestroy?: (sandboxId: string) => Promise<SandboxAnswer<{ removedDevice: boolean }> | { ok: false; reason: string }>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

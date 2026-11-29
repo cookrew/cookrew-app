@@ -144,7 +144,7 @@ export function LaunchSettingsView({ draft, status, saved, error, busy, onDraft,
         {/* Live: saved and applied the moment they change, apart from the Save below. */}
         <h3 className="mg-head">{SWITCH_COPY.HEAD}</h3>
         <MagpieSwitches installed variant="sheet" />
-        <DevicesGuide modelHere={false} model={<small>{DEVICES_COPY.MODEL_ROUTING}</small>} />
+        <DevicesGuide modelHere={false} model={<small>{DEVICES_COPY.MODEL_ROUTING}</small>} sandboxes />
         {error !== null && (
           <p className="gs-paste-error" role="alert">
             {error}

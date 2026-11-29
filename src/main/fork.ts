@@ -234,6 +234,16 @@ export interface InjectOptions {
   onWait?: (screen: string) => void
 }
 
+/**
+ * On a page that takes Enter as its answer (harness-input.ts · enterPage):
+ * Claude's first-run "Security notes … Press Enter to continue". The boot
+ * ceiling does not apply there: typed at it, the words vanish and their Enter
+ * turns the page. They wait for the person, as long as a first task waits.
+ */
+function onEnterPage(session: PtySession): boolean {
+  return inputFor(session.command ?? '')?.enterPage?.(session.viewportText()) === true
+}
+
 export async function injectWhenReady(session: PtySession, preamble: string, options: InjectOptions = {}): Promise<void> {
   const { timeoutMs = BOOT_TIMEOUT_MS, onlyWhenReady = false, gone, onWait } = options
   const startedAt = Date.now()
@@ -245,13 +255,15 @@ export async function injectWhenReady(session: PtySession, preamble: string, opt
       }
       const now = onlyWhenReady ? freeForFirstTask(session) : harnessReadyForInput(session)
       if (!now && onWait && session.idleFor() >= BOOT_QUIET_MS) onWait(session.viewportText())
-      if (now || Date.now() - startedAt >= timeoutMs) {
+      const waited = Date.now() - startedAt
+      const past = waited >= timeoutMs && !(waited < FIRST_TASK_WAIT_MS && onEnterPage(session))
+      if (now || past) {
         clearInterval(timer)
         resolve(now)
       }
     }, BOOT_POLL_MS)
   })
-  if (!ready && onlyWhenReady) throw new Error('the agent never took input; the prompt was not typed')
+  if (!ready && (onlyWhenReady || onEnterPage(session))) throw new Error('the agent never took input; the prompt was not typed')
   const verdict = await ownerSubmit(session, `${preamble}\r`)
   if (!verdict.ok) throw new Error(verdict.reason)
 }

@@ -632,6 +632,7 @@ export function fleetViewOf(fleet: ZoomFleet): ZoomFleetView {
       appVersion: m.appVersion,
       ...(m.signedIn === undefined ? {} : { signedIn: m.signedIn }),
       os: m.profile?.os ?? null,
+      ...(m.sandboxOn ? { sandboxOn: m.sandboxOn } : {}),
       display: m.display ?? null,
       workspaces: m.workspaces.map((w) => {
         const owners = new Map<string, string[]>()

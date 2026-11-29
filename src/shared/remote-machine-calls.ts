@@ -16,6 +16,12 @@
  * trust question for its folder, as the card's own button does) and nothing
  * else: no raw keys, no workspace edits, no settings, no unlock. Checked here,
  * once, in main, before anything leaves.
+ *
+ * ONE MORE, A HOST'S SANDBOXES (2026-11-29, main/sandbox-host/routes.ts): the
+ * devices view lists another machine's sandbox devices, makes one and takes one
+ * away there, as it does for this one over IPC. Exactly those three routes, and
+ * a new sandbox's body holds a name and a first task only: the host picks the
+ * rest, and the join code it mints never comes back over this line.
  */
 
 export interface RemoteMachineCall {
@@ -50,7 +56,11 @@ const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true
   { method: 'POST', pattern: new RegExp(`^api/terminal/${ID}/trust$`) },
   { method: 'GET', pattern: new RegExp(`^api/watch/item/${ID}/frame\\?w=\\d{1,4}(&peek=1)?$`), binary: true },
   // Its activity log: the HITL bar's one read (above), exactly.
-  { method: 'GET', pattern: new RegExp(`^${literal(HITL_EVENTS_ROUTE)}$`) }
+  { method: 'GET', pattern: new RegExp(`^${literal(HITL_EVENTS_ROUTE)}$`) },
+  // A sandbox host's sandboxes: the list, a new one, one taken away (above).
+  { method: 'GET', pattern: /^api\/sandboxes$/ },
+  { method: 'POST', pattern: /^api\/sandboxes$/ },
+  { method: 'POST', pattern: new RegExp(`^api/sandboxes/${ID}/destroy$`) }
 ]
 
 /** The call, if it is one a machine may make on another; null for anything else. */

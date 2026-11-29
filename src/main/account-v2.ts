@@ -1330,6 +1330,34 @@ export class Accounts {
   }
 
   /**
+   * A JOIN CODE FOR A SANDBOX DEVICE this machine is about to start (2026-11-29,
+   * main/sandbox-host). No step-up: nobody is at a keyboard for it, and the
+   * registry gives one only to a proved machine (403 `not_sandbox_host` to
+   * anything else). The code goes into the sandbox and nowhere else; the device
+   * that redeems it is marked a sandbox and can never become a machine.
+   */
+  async mintSandboxJoinCode(): Promise<AccountResult<{ code: string; expiresAt: number }>> {
+    const result = await this.authed<{ code?: unknown; expiresAt?: unknown }>('/v2/me/join-codes', {
+      method: 'POST',
+      body: JSON.stringify({ purpose: 'sandbox' }),
+    })
+    if (!result.ok) return result
+    const { code, expiresAt } = result.value
+    if (typeof code !== 'string' || code === '' || typeof expiresAt !== 'number') {
+      return { ok: false, reason: 'unknown' }
+    }
+    return { ok: true, value: { code, expiresAt } }
+  }
+
+  /** Take a sandbox device this account's machines made off the account, once its microVM is gone. */
+  removeSandboxDevice(deviceId: string): Promise<AccountResult<void>> {
+    return this.authed<void>(`/v2/me/sandboxes/${encodeURIComponent(deviceId)}`, {
+      method: 'DELETE',
+      parse: false,
+    })
+  }
+
+  /**
    * PHONES WAITING ON THIS MAC (owner 2026-11-17): joined with a phone's code
    * this Mac showed, not kept yet. Only this Mac is asked, and only it may
    * answer (registry v2-routes.ts · phones).

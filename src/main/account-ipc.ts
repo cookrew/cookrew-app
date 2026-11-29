@@ -1415,6 +1415,7 @@ export function accountDoor(deps: AccountIpcDeps, platform: string = process.pla
       }
     },
     signIn: (input) => terminal(() => signIn(deps, input)),
+    join: (input) => terminal(() => join(deps, input)),
     resume: (password) => terminal(() => resume(deps, password)),
     climbCode: (pending, factor, code) => terminal(() => resumeCode(deps, { pending, factor, code })),
     askApproval: (pending) => deps.accounts.resumeAsk(pending),
