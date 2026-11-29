@@ -29,7 +29,8 @@
  * one a browser (iOS above all) punishes by taking push away. A press on it
  * brings an open console forward and tells the page where to go
  * (`CONSOLE_OPEN_MESSAGE`), or opens the console at that address: the agent's
- * card, its workspace, or its machine (console/console-route.ts). Only ids of
+ * card, its workspace (its artifacts, for an artifact's), or its machine
+ * (console/console-route.ts). Only ids of
  * the shapes the console's own addresses take are put in a path, so a message
  * can never name an address off this origin.
  *
@@ -122,7 +123,9 @@ function noteOf(data) {
   const { title, body, tag, machineId, workspaceId, agentId } = payload
   if (typeof title !== 'string' || title.trim() === '' || typeof body !== 'string' || !isId(tag, TAG)) return null
   if (!isId(machineId, MACHINE_ID) || !isOptionalId(workspaceId) || !isOptionalId(agentId)) return null
-  return { title: title.slice(0, 120), body: body.slice(0, 400), tag, data: { machineId, workspaceId, agentId } }
+  // An artifact's (an agent made or changed it): kept only when it is an id, else the message is its workspace's.
+  const item = isId(payload.itemId, PLAIN_ID) ? { itemId: payload.itemId } : {}
+  return { title: title.slice(0, 120), body: body.slice(0, 400), tag, data: { machineId, workspaceId, agentId, ...item } }
 }
 
 self.addEventListener('push', (event) => {
@@ -138,7 +141,8 @@ function pathOf(data) {
   if (data.workspaceId === null || data.workspaceId === undefined) return machine
   if (!isId(data.workspaceId, PLAIN_ID)) return '/'
   const workspace = machine + '/w/' + data.workspaceId
-  return isId(data.agentId, PLAIN_ID) ? workspace + '/a/' + data.agentId : workspace
+  if (isId(data.agentId, PLAIN_ID)) return workspace + '/a/' + data.agentId
+  return isId(data.itemId, PLAIN_ID) ? workspace + '?side=items' : workspace
 }
 
 const ours = (client) => {

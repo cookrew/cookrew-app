@@ -198,7 +198,7 @@ export function HeaderMore({
               type="button"
               className={`cr-more-item${notifications.on ? ' on' : ''}`}
               aria-pressed={notifications.on === true}
-              title="A notification when an agent needs you or replies, while Cookrew is not in front"
+              title="A notification when an agent needs you, replies, or makes or changes an artifact, on any of your machines, while Cookrew is not in front"
               onClick={() => notifications.set(!notifications.on)}
             >
               <CrIcon name="dot" />

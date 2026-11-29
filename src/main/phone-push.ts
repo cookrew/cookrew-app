@@ -24,6 +24,8 @@ export interface PushPayload {
   readonly machineId: string
   readonly workspaceId: string | null
   readonly agentId: string | null
+  /** An artifact an agent made or changed: the phone opens its workspace's artifacts. Absent for an agent's. */
+  readonly itemId?: string
 }
 
 export interface PushSubscriptionKeys {

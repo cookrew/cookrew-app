@@ -88,6 +88,19 @@ describe('a push', () => {
     ])
   })
 
+  it("an artifact's message carries its id, and a press opens its workspace's artifacts", async () => {
+    const page = worker()
+    await page.push({ ...GOOD, agentId: null, itemId: 'note-9' })
+    expect(page.shown[0].options.data).toEqual({ machineId: MACHINE, workspaceId: 'ws_1', agentId: null, itemId: 'note-9' })
+    await page.click(page.shown[0].options.data)
+    expect(page.opened).toEqual([`/d/${MACHINE}/w/ws_1?side=items`])
+    expect(parseConsoleRoute(`/d/${MACHINE}/w/ws_1`, '?side=items')).toMatchObject({ workspace: 'ws_1', agent: null, side: 'items' })
+    // An id of no shape the console knows is dropped: the message is its workspace's.
+    const odd = worker()
+    await odd.push({ ...GOOD, agentId: null, itemId: '../x' })
+    expect(odd.shown[0].options.data).toEqual({ machineId: MACHINE, workspaceId: 'ws_1', agentId: null })
+  })
+
   it('takes a machine-level message with no workspace or agent', async () => {
     const page = worker()
     await page.push({ ...GOOD, workspaceId: null, agentId: null })

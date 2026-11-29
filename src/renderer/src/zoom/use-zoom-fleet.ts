@@ -28,6 +28,7 @@ import { cookrew, type CookrewApi } from '../api'
 import { zoomStore } from './zoom-store'
 import { composeFleet, deckOf, snapshotOf, type FleetParts, type ZoomCounts, type ZoomFleet, type ZoomMachineDetail } from './fleet-compose'
 import { hitlWant } from './remote-hitl-want'
+import { notificationsOn } from '../notify-switch'
 
 export * from './fleet-compose'
 
@@ -41,6 +42,8 @@ export const RETRY_MAX_MS = 30_000
 export const REMOTE_READ_MS = 5_000
 /** The other machines, read for the HITL bar alone (phase 6): a third of the Devices pace. */
 export const REMOTE_BACKGROUND_MS = 15_000
+/** How often they are read with the window out of sight, for this desktop's notifications alone. */
+export const REMOTE_AWAY_MS = 30_000
 
 const ACCOUNT_SENTENCE: Partial<Record<AccountMachinesRefusal, string>> = {
   offline: 'Your other devices could not be listed: cookrew.dev did not answer.',
@@ -90,6 +93,14 @@ export interface FleetStoreOptions {
    * `remoteWanted` holds too; the same reads, tags and 304s either way.
    */
   remoteBackground?: Wanted
+  /**
+   * Are the other machines wanted while the window is OUT OF SIGHT, read at the
+   * slowest REMOTE_AWAY_MS (owner, 2026-11-29: notifications for every machine
+   * of the account): the page's store passes "a bar is mounted and this
+   * desktop's notifications are on" (remote-notes.ts tells them). Absent =
+   * never, as before: hidden, nothing is read.
+   */
+  remoteAway?: Wanted
 }
 
 export interface Wanted {
@@ -355,7 +366,8 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
   const backgroundWanted = (): boolean => options.remoteBackground?.now() ?? false
   /** The pace the other machines should be read at: while the page is in sight, drawn fast, wanted by the bar slowly. */
   const remotePace = (): number | null => {
-    if (!running || sight?.hidden()) return null
+    if (!running) return null
+    if (sight?.hidden()) return options.remoteAway?.now() ? REMOTE_AWAY_MS : null
     if (remoteWanted()) return REMOTE_READ_MS
     return backgroundWanted() ? REMOTE_BACKGROUND_MS : null
   }
@@ -373,10 +385,15 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
     if (pace === null) return
     remoteEvery = pace
     if (sooner) void askRemote()
-    remoteTimer = setInterval(() => void askRemote(), pace)
+    remoteTimer = setInterval(() => {
+      // Out of sight the account's own clock is stopped: a machine come online then is learnt of here.
+      if (sight?.hidden()) void askAccount()
+      void askRemote()
+    }, pace)
   }
   let unwatchRemote: (() => void) | null = null
   let unwatchBackground: (() => void) | null = null
+  let unwatchAway: (() => void) | null = null
 
   const wake = (): void => {
     openFeed()
@@ -388,7 +405,8 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
     closeFeed()
     if (refreshTimer !== null) clearInterval(refreshTimer)
     refreshTimer = null
-    stopRemote()
+    // Stopped, unless they are wanted out of sight (remoteAway): then on, at that pace.
+    followRemote()
   }
 
   const onSight = (): void => {
@@ -416,9 +434,12 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
     if (sight) unwatch = sight.watch(onSight)
     if (options.remoteWanted) unwatchRemote = options.remoteWanted.watch(followRemote)
     if (options.remoteBackground) unwatchBackground = options.remoteBackground.watch(followRemote)
+    if (options.remoteAway) unwatchAway = options.remoteAway.watch(followRemote)
     startGrace()
     void askLocal()
     if (!sight?.hidden()) wake()
+    // Started out of sight: the others are still read, if wanted there (remoteAway).
+    else followRemote()
   }
 
   const stop = (): void => {
@@ -435,6 +456,8 @@ export function createZoomFleetStore(api: () => FleetApi, options: FleetStoreOpt
       unwatchRemote = null
       unwatchBackground?.()
       unwatchBackground = null
+      unwatchAway?.()
+      unwatchAway = null
     }, stopGraceMs)
   }
 
@@ -548,7 +571,19 @@ export const sharedZoomFleet = (): ZoomFleetStore => {
     // Other machines are drawn only on the Devices side: read there at its pace.
     remoteWanted: devicesInSight,
     // And slowly while the HITL bar is mounted (phase 6: zoom/remote-hitl.ts), for what needs you there.
-    remoteBackground: hitlWant
+    remoteBackground: hitlWant,
+    // And out of sight, slower still, while this desktop's notifications would say it (remote-notes.ts).
+    remoteAway: {
+      now: () => hitlWant.now() && notificationsOn.now(),
+      watch: (changed) => {
+        const offBar = hitlWant.watch(changed)
+        const offSwitch = notificationsOn.watch(changed)
+        return () => {
+          offBar()
+          offSwitch()
+        }
+      }
+    }
   })
   return shared
 }
