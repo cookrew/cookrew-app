@@ -6,6 +6,7 @@ import { ROUTING_COPY } from '../../../shared/route-view'
 import { Accounts, Harnesses, LiveRoutes, LoopbackRemotes, PlainRemotes, RemoteRisks, Rented, SignInLink, StatusLine, type RunLine } from './RoutingSections'
 import { SetupScreen } from './SetupScreen'
 import { AgentsSheet } from './AgentsSheet'
+import { CloudModelsRow } from './CloudModelsRow'
 import { magpieSheet } from './magpie-sheet-store'
 import { cookrew } from '../api'
 import { ROUTE_UPDATE_REQUIRED } from './route-state-order'
@@ -134,6 +135,8 @@ export function RoutingPanel(props: RoutingPanelProps): React.JSX.Element | null
             <PlainRemotes rows={state.plainRemotes} />
             <RemoteRisks risks={state.remoteRisks} />
             {props.guide}
+            {/* Cookrew Cloud's models, an option (CloudModelsRow.tsx); the guide above carries it in one line while it is drawn. */}
+            {!props.guide && <CloudModelsRow />}
             <Harnesses rows={state.harnesses} onRun={onRun} onAddToDock={onAddToDock} running={running} />
             <Accounts state={state} onRun={onRun} onSetDefault={onSetDefault} onSetSharedMcp={onSetSharedMcp} running={running} />
             {props.share}

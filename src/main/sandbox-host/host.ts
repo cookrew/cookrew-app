@@ -1,31 +1,29 @@
 import type { AccountResult } from '../../shared/account-v2'
-import {
-  BOOT_FILE,
-  BOOT_JOIN_CODE,
-  BOOT_STATE,
-  SANDBOX_BOOT_DIR,
-  SANDBOX_NAME_MAX,
-  SANDBOX_TASK_MAX,
-  parseBootState,
-  type SandboxAnswer,
-  type SandboxBootFile,
-  type SandboxRow
-} from '../../shared/sandbox'
+import { SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS as CLOUD_LIFETIME_MS } from '../../shared/cloud'
+import { SANDBOX_NAME_MAX, SANDBOX_TASK_MAX, type SandboxAnswer, type SandboxBootFile, type SandboxBootState, type SandboxRow } from '../../shared/sandbox'
 import type { E2bConnection } from './e2b-env'
 import type { SandboxLedger } from './ledger'
-import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
+import type { SandboxListing, SandboxSdk } from './sdk'
+import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, textOf, TIMED_OUT, type JoinCodeSource } from './vm-boot'
+
+export { BOOT_SCRIPT, SANDBOX_TEMPLATE, STATE_MAX_BYTES, STATE_READ_MS } from './vm-boot'
 
 /**
  * THE HOST HALF OF A SANDBOX DEVICE: make one, list them, take one away.
  *
- * Make: a sandbox join code from the registry (only a proved machine gets
- * one), a microVM from the `cookrew-device` template, the boot directory
- * written into it (the code last), and the template's boot script started in
- * the background. It answers as soon as the boot script is on its way: how far
- * the sandbox's Cookrew got is read back from its state.json by `list`.
+ * Make: a microVM from the `cookrew-device` template, a sandbox join code from
+ * the registry (only a proved machine gets one), the boot directory written
+ * into it (the code last), and the template's boot script started in the
+ * background (vm-boot.ts). It answers as soon as the boot script is on its
+ * way: how far the sandbox's Cookrew got is read back from its state.json by `list`.
  *
  * Only sandboxes this module made are ever listed or taken away: they carry
  * `cookrew: device` in their metadata, and an id without it is refused.
+ *
+ * COOKREW CLOUD ORDERS (shared/cloud.ts) are microVMs of this host too, for
+ * users of OTHER accounts: `orders` makes, reads and kills them (main/cloud/
+ * provider-host.ts drives it). They carry `order` in their metadata, count
+ * against the same cap, and are never in the owner's own list or Remove.
  *
  * WHAT A SANDBOX WRITES IS ITS OWN WORDS (security review, 2026-11-29). Its
  * state.json is read capped, as a regular file only, under a short timeout; the
@@ -34,26 +32,21 @@ import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
  * it as this host's sandbox, by the name this host gave it.
  */
 
-export const SANDBOX_TEMPLATE = 'cookrew-device'
-export const SANDBOX_LIFETIME_MS = 24 * 60 * 60_000
-export const SANDBOX_CAP = 4
-export const BOOT_SCRIPT = '/opt/cookrew-boot/start.sh'
+export const SANDBOX_LIFETIME_MS = CLOUD_LIFETIME_MS
+/** One cap for every microVM this host runs, own sandboxes and orders together. */
+export const SANDBOX_CAP = SANDBOX_CAPACITY
 export const SANDBOX_METADATA = { cookrew: 'device' } as const
 const DEFAULT_DIR = '/home/user/work/main'
 const DEFAULT_AGENT = { preset: 'Claude Code', name: 'Claude' } as const
-/** The most of a state file this host reads: a few short fields fit well under it. */
-export const STATE_MAX_BYTES = 4096
-/** How long one sandbox is asked for its state before its row says "no answer". */
-export const STATE_READ_MS = 3_000
+/** The workspace an order's sandbox opens. */
+export const ORDER_WORKSPACE = 'main'
 
 export const SANDBOX_WORDS = {
   notHost: 'This computer cannot make sandboxes: E2B is not set up on it.',
   signedOut: 'Sign in on this computer first.',
   cap: (cap: number): string => `This computer already runs ${cap} sandboxes, the most it runs at once. Remove one first.`,
   notOurs: 'That is not one of this computer’s sandboxes.',
-  noCode: (why: string): string => `The account would not give a code for a sandbox: ${why}`,
-  noVm: 'The sandbox could not be started on this computer’s E2B.',
-  noBoot: 'The sandbox started, but its Cookrew could not be set going. It was removed again.',
+  ...LAUNCH_WORDS,
   noKill: 'The sandbox could not be stopped. Try again.',
   keptDevice: 'The sandbox is gone, but the account still lists its device: remove it in Devices.',
   unreadable: 'This computer’s E2B did not answer.'
@@ -94,10 +87,37 @@ export interface SandboxHost {
   destroy(sandboxId: unknown): Promise<SandboxAnswer<{ removedDevice: boolean }>>
 }
 
+/** A Cookrew Cloud order to boot a microVM for (main/cloud/provider-host.ts). */
+export interface OrderLaunch {
+  readonly orderId: string
+  readonly user: string
+  readonly name: string
+  readonly firstTask: string | null
+  /** The provider account hosting it: the boot file's `cloud.account`. */
+  readonly account: string
+  readonly timeoutMs: number
+}
+
+export interface OrderVm {
+  readonly sandboxId: string
+  readonly orderId: string
+  readonly user: string | null
+}
+
+export interface SandboxOrderVms {
+  /** How many more microVMs this host may start; null when E2B cannot be asked. */
+  capacityLeft(): Promise<number | null>
+  list(): Promise<OrderVm[] | null>
+  launch(order: OrderLaunch, joinCode: JoinCodeSource): Promise<SandboxAnswer<{ sandboxId: string; name: string }>>
+  /** Its state.json, through the same hardened read as the own list; 'no-answer' when it did not answer in time. */
+  state(sandboxId: string): Promise<SandboxBootState | null | 'no-answer'>
+  /** True once it is gone; only an order's microVM is ever killed here. */
+  kill(sandboxId: string): Promise<boolean>
+}
+
+export type SandboxHostWithOrders = SandboxHost & { readonly orders: SandboxOrderVms }
+
 const SANDBOX_ID = /^[A-Za-z0-9_-]{1,128}$/
-const bootPath = (file: string): string => `${SANDBOX_BOOT_DIR}/${file}`
-const textOf = (value: unknown, max: number): string | null =>
-  typeof value === 'string' && value.trim() !== '' ? value.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max) : null
 
 const refusalWords = (result: { reason: string; message?: string }): string =>
   result.message ?? (result.reason === 'offline' ? 'cookrew.dev did not answer.' : result.reason === 'session-expired' ? 'this computer’s session ended; sign in again.' : `it said no (${result.reason}).`)
@@ -110,43 +130,16 @@ export function nextSandboxName(taken: readonly string[]): string {
   }
 }
 
-/**
- * The one read of a sandbox's state file: a regular file and no symlink, and no
- * more than one byte past the cap (so a longer one is seen, and refused). A FIFO
- * swapped in after the test blocks `head`, which the timeout ends.
- */
-const STATE_READ = `p=${bootPath(BOOT_STATE)}; if [ -L "$p" ] || [ ! -f "$p" ]; then exit 3; fi; head -c ${STATE_MAX_BYTES + 1} -- "$p"`
+const isOrderVm = (listing: SandboxListing): boolean => typeof listing.metadata.order === 'string' && listing.metadata.order !== ''
 
-const TIMED_OUT = Symbol('timed out')
-
-/** The work's answer, or TIMED_OUT once `ms` have gone by; the work is not waited for after that. */
-function within<T>(ms: number, work: Promise<T>): Promise<T | typeof TIMED_OUT> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMED_OUT), ms)
-  })
-  return Promise.race([work, late]).finally(() => clearTimeout(timer))
-}
-
-/** Its state file, read; null when there is none, it is not a plain file, it is too long or it is not a state. */
-async function stateOf(handle: SandboxHandle, ms: number): Promise<ReturnType<typeof parseBootState>> {
-  try {
-    const text = await handle.output(STATE_READ, ms)
-    if (text === null || Buffer.byteLength(text) > STATE_MAX_BYTES) return null
-    return parseBootState(JSON.parse(text))
-  } catch {
-    return null
-  }
-}
-
-export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
+export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders {
   /** An SDK error's words for the log, with the API key cut out should it ever be in them. */
   const said = (error: unknown): string => {
     const words = error instanceof Error ? error.message : 'unknown'
     const key = deps.connection()?.apiKey
     return key ? words.split(key).join('[key]') : words
   }
-  /** One create at a time: two at once would both pass the cap. */
+  /** One launch at a time, own or order: two at once would both pass the cap. */
   let lane: Promise<unknown> = Promise.resolve()
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
     const next = lane.then(work, work)
@@ -159,7 +152,10 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
     return connection === null ? null : deps.sdk(connection)
   }
 
-  const ours = (sdk: SandboxSdk): Promise<SandboxListing[]> => sdk.list({ ...SANDBOX_METADATA })
+  /** Every microVM this host made, own sandboxes and orders. */
+  const all = (sdk: SandboxSdk): Promise<SandboxListing[]> => sdk.list({ ...SANDBOX_METADATA })
+  /** The owner's own sandboxes: an order's microVM is another user's device. */
+  const own = async (sdk: SandboxSdk): Promise<SandboxListing[]> => (await all(sdk)).filter((one) => !isOrderVm(one))
   const readMs = deps.readTimeoutMs ?? STATE_READ_MS
 
   /** The id this host keeps for the sandbox: the first one it named; a later, different claim is logged and ignored. */
@@ -170,15 +166,8 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
     return kept
   }
 
-  /** Connect and read, under one deadline: a sandbox that does not answer is a row that says so. */
-  const askState = async (sdk: SandboxSdk, sandboxId: string): Promise<ReturnType<typeof parseBootState> | typeof TIMED_OUT> =>
-    within(readMs, (async () => {
-      const handle = await sdk.connect(sandboxId).catch(() => null)
-      return handle === null ? null : stateOf(handle, readMs)
-    })())
-
   const rowOf = async (sdk: SandboxSdk, listed: SandboxListing): Promise<SandboxRow> => {
-    const state = await askState(sdk, listed.sandboxId)
+    const state = await askState(sdk, listed.sandboxId, readMs)
     const base = {
       sandboxId: listed.sandboxId,
       name: textOf(listed.metadata.name, SANDBOX_NAME_MAX) ?? listed.sandboxId,
@@ -193,7 +182,7 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
     const sdk = await sdkNow()
     if (sdk === null) return { ok: false, why: SANDBOX_WORDS.notHost }
     try {
-      const listed = await ours(sdk)
+      const listed = await own(sdk)
       return { ok: true, value: await Promise.all(listed.map((one) => rowOf(sdk, one))) }
     } catch (error) {
       console.error('[cookrew] sandboxes could not be listed:', said(error))
@@ -213,61 +202,46 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
     }
   }
 
-  /** The boot directory, the code last, then the template's boot script, in the background. */
-  const boot = async (handle: SandboxHandle, file: SandboxBootFile, code: string): Promise<void> => {
-    await handle.run(`mkdir -p ${SANDBOX_BOOT_DIR} && chmod 700 ${SANDBOX_BOOT_DIR}`)
-    await handle.writeFile(bootPath(BOOT_FILE), `${JSON.stringify(file, null, 2)}\n`)
-    await handle.writeFile(bootPath(BOOT_JOIN_CODE), `${code}\n`)
-    await handle.run(`chmod 600 ${bootPath(BOOT_JOIN_CODE)}`)
-    await handle.run(BOOT_SCRIPT, { background: true })
+  /** The owner's own account mints an own sandbox's code. */
+  const ownCode: JoinCodeSource = async () => {
+    const minted = await deps.registry.mintSandboxJoinCode().catch((): null => null)
+    if (minted === null) return { ok: false, why: 'cookrew.dev did not answer.' }
+    return minted.ok ? { ok: true, code: minted.value.code } : { ok: false, why: refusalWords(minted) }
+  }
+
+  /** E2B and this computer's account, and room under the cap: what every launch needs first. */
+  const ready = async (): Promise<{ sdk: SandboxSdk; self: { deviceId: string; name: string }; running: SandboxListing[] } | { why: string }> => {
+    const sdk = await sdkNow()
+    if (sdk === null) return { why: SANDBOX_WORDS.notHost }
+    const self = deps.self()
+    if (self === null) return { why: SANDBOX_WORDS.signedOut }
+    const running = await all(sdk).catch(() => null)
+    if (running === null) return { why: SANDBOX_WORDS.unreadable }
+    if (running.length >= SANDBOX_CAP) return { why: SANDBOX_WORDS.cap(SANDBOX_CAP) }
+    return { sdk, self, running }
   }
 
   const create = (input: SandboxCreateInput): Promise<SandboxAnswer<{ sandboxId: string; name: string }>> =>
     serial(async () => {
-      const sdk = await sdkNow()
-      if (sdk === null) return { ok: false, why: SANDBOX_WORDS.notHost }
-      const self = deps.self()
-      if (self === null) return { ok: false, why: SANDBOX_WORDS.signedOut }
-      const running = await ours(sdk).catch(() => null)
-      if (running === null) return { ok: false, why: SANDBOX_WORDS.unreadable }
-      if (running.length >= SANDBOX_CAP) return { ok: false, why: SANDBOX_WORDS.cap(SANDBOX_CAP) }
+      const at = await ready()
+      if ('why' in at) return { ok: false, why: at.why }
       const devices = (await deps.registry.devices().catch(() => null)) ?? []
-      const taken = [...devices.map((device) => device.name), ...running.map((one) => one.metadata.name ?? '')]
+      const taken = [...devices.map((device) => device.name), ...at.running.map((one) => one.metadata.name ?? '')]
       const name = textOf(input.name, SANDBOX_NAME_MAX) ?? nextSandboxName(taken)
-      let handle: SandboxHandle
-      try {
-        handle = await sdk.create(SANDBOX_TEMPLATE, { timeoutMs: SANDBOX_LIFETIME_MS, metadata: { ...SANDBOX_METADATA, name } })
-      } catch (error) {
-        console.error('[cookrew] a sandbox could not be created:', said(error))
-        return { ok: false, why: SANDBOX_WORDS.noVm }
-      }
-      // Minted only once the microVM is up: a code with nowhere to go is a live code for nobody.
-      const minted = await deps.registry.mintSandboxJoinCode().catch((): null => null)
-      if (minted === null || !minted.ok) {
-        await handle.kill().catch(() => undefined)
-        return { ok: false, why: SANDBOX_WORDS.noCode(minted === null ? 'cookrew.dev did not answer.' : refusalWords(minted)) }
-      }
-      try {
-        await boot(handle, bootFileFor(name, self, input), minted.value.code)
-      } catch (error) {
-        // A sandbox that will never join is no use, and it holds a live code: it goes.
-        console.error('[cookrew] a sandbox could not be booted:', said(error))
-        await handle.kill().catch(() => undefined)
-        return { ok: false, why: SANDBOX_WORDS.noBoot }
-      }
-      return { ok: true, value: { sandboxId: handle.sandboxId, name } }
+      const file = bootFileFor(name, at.self, input)
+      return launchVm(at.sdk, { file, metadata: { ...SANDBOX_METADATA, name }, timeoutMs: SANDBOX_LIFETIME_MS, joinCode: ownCode }, said)
     })
 
   const destroy = async (sandboxId: unknown): Promise<SandboxAnswer<{ removedDevice: boolean }>> => {
     if (typeof sandboxId !== 'string' || !SANDBOX_ID.test(sandboxId)) return { ok: false, why: SANDBOX_WORDS.notOurs }
     const sdk = await sdkNow()
     if (sdk === null) return { ok: false, why: SANDBOX_WORDS.notHost }
-    const listed = await ours(sdk).catch(() => null)
+    const listed = await own(sdk).catch(() => null)
     if (listed === null) return { ok: false, why: SANDBOX_WORDS.unreadable }
     const listing = listed.find((one) => one.sandboxId === sandboxId)
     if (listing === undefined) return { ok: false, why: SANDBOX_WORDS.notOurs }
     // The kept id; never seen yet, its first sighting now, on the same terms as the list's.
-    const state = deps.ledger.deviceOf(sandboxId) === null ? await askState(sdk, sandboxId) : null
+    const state = deps.ledger.deviceOf(sandboxId) === null ? await askState(sdk, sandboxId, readMs) : null
     const deviceId = keptDevice(sandboxId, state === null || state === TIMED_OUT ? undefined : state?.deviceId)
     const handle = await sdk.connect(sandboxId).catch(() => null)
     try {
@@ -292,5 +266,55 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHost {
     return removed?.ok === true ? { ok: true, value: { removedDevice: true } } : { ok: false, why: SANDBOX_WORDS.keptDevice }
   }
 
-  return { available: () => deps.connection() !== null, list, create, destroy }
+  const orders: SandboxOrderVms = {
+    capacityLeft: async () => {
+      const sdk = await sdkNow()
+      const running = sdk === null ? null : await all(sdk).catch(() => null)
+      return running === null ? null : Math.max(0, SANDBOX_CAP - running.length)
+    },
+    list: async () => {
+      const sdk = await sdkNow()
+      const running = sdk === null ? null : await all(sdk).catch(() => null)
+      return running === null ? null : running.filter(isOrderVm).map((one) => ({ sandboxId: one.sandboxId, orderId: one.metadata.order, user: one.metadata.user ?? null }))
+    },
+    launch: (order, joinCode) =>
+      serial(async () => {
+        const at = await ready()
+        if ('why' in at) return { ok: false, why: at.why }
+        const name = textOf(order.name, SANDBOX_NAME_MAX) ?? nextSandboxName([])
+        const firstTask = textOf(order.firstTask, SANDBOX_TASK_MAX)
+        const file: SandboxBootFile = {
+          name,
+          host: { deviceId: at.self.deviceId, name: at.self.name },
+          workspace: { name: ORDER_WORKSPACE, dir: DEFAULT_DIR },
+          agent: { ...DEFAULT_AGENT, ...(firstTask ? { firstTask } : {}) },
+          cloud: { orderId: order.orderId, account: order.account }
+        }
+        const metadata = { ...SANDBOX_METADATA, name, order: order.orderId, user: order.user }
+        return launchVm(at.sdk, { file, metadata, timeoutMs: order.timeoutMs, joinCode }, said)
+      }),
+    state: async (sandboxId) => {
+      const sdk = await sdkNow()
+      if (sdk === null || !SANDBOX_ID.test(sandboxId)) return null
+      const state = await askState(sdk, sandboxId, readMs)
+      return state === TIMED_OUT ? 'no-answer' : state
+    },
+    kill: async (sandboxId) => {
+      if (!SANDBOX_ID.test(sandboxId)) return false
+      const sdk = await sdkNow()
+      const running = sdk === null ? null : await all(sdk).catch(() => null)
+      const listing = running?.find((one) => one.sandboxId === sandboxId && isOrderVm(one))
+      if (sdk === null || listing === undefined) return false
+      try {
+        const handle = await sdk.connect(sandboxId)
+        await handle.kill()
+        return true
+      } catch (error) {
+        console.error('[cookrew] an order’s sandbox could not be stopped:', said(error))
+        return false
+      }
+    }
+  }
+
+  return { available: () => deps.connection() !== null, list, create, destroy, orders }
 }

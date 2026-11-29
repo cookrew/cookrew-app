@@ -26,6 +26,13 @@ export interface SandboxBootFile {
   readonly workspace: { readonly name: string; readonly dir: string }
   readonly model?: string
   readonly agent?: { readonly preset: string; readonly name: string; readonly firstTask?: string }
+  /**
+   * A COOKREW CLOUD ORDER (shared/cloud.ts): this sandbox is hosted by a
+   * provider of ANOTHER account for the user who ordered it. Its boot skips the
+   * host's Magpie and takes official models on its own session instead.
+   * Absent on a sandbox the owner's own machine made.
+   */
+  readonly cloud?: { readonly orderId: string; readonly account: string }
 }
 
 /** How far the sandbox's Cookrew got, written after every step. `error` is a sentence for a person, never a secret. */
@@ -85,13 +92,26 @@ export function parseBootFile(raw: unknown): SandboxBootFile | null {
   if (!name || !hostId || !hostName || !wsName || !dir || !dir.startsWith('/')) return null
   const model = line(raw.model)
   const agent = isRow(raw.agent) ? agentOf(raw.agent) : null
+  const cloud = isRow(raw.cloud) ? cloudOf(raw.cloud) : null
   return {
     name,
     host: { deviceId: hostId, name: hostName },
     workspace: { name: wsName, dir },
     ...(model ? { model } : {}),
-    ...(agent ? { agent } : {})
+    ...(agent ? { agent } : {}),
+    ...(cloud ? { cloud } : {})
   }
+}
+
+/** An order id and an account: plain words of at most 64, nothing changed in them (a changed id is another order). */
+const exactWord = (value: unknown): string | null =>
+  // eslint-disable-next-line no-control-regex
+  typeof value === 'string' && value.length > 0 && value.length <= 64 && !/[\u0000-\u001f\u007f-\u009f\s]/.test(value) ? value : null
+
+function cloudOf(raw: Row): SandboxBootFile['cloud'] | null {
+  const orderId = exactWord(raw.orderId)
+  const account = exactWord(raw.account)
+  return orderId && account ? { orderId, account } : null
 }
 
 function agentOf(raw: Row): SandboxBootFile['agent'] | null {

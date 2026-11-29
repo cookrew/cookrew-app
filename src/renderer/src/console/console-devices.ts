@@ -19,7 +19,7 @@
  */
 import { MIN_MACHINE_VERSION, machineOutdated } from '../../../shared/machine-version'
 import { signedOutWords } from '../../../shared/machine-words'
-import { sandboxHostOf, type AccountMachine, type AccountMachines } from '../../../shared/zoom-fleet'
+import { sandboxCloudOf, sandboxHostOf, type AccountMachine, type AccountMachines } from '../../../shared/zoom-fleet'
 import type { FleetSnapshot } from '../../../shared/fleet'
 import { composeFleet, deckOf, snapshotOf, type ZoomCounts, type ZoomFleetMachine } from '../zoom/fleet-compose'
 import { machineViewOf } from '../zoom/machine-view'
@@ -80,6 +80,8 @@ export interface ConsoleMachine {
   readonly view: MachineView | null
   /** A sandbox device: the name of the machine that made it; null for any other. */
   readonly sandboxOn?: string | null
+  /** A Cookrew Cloud sandbox: the account that hosts it; null for any other. */
+  readonly sandboxCloud?: string | null
 }
 
 export interface ConsoleDevicesState {
@@ -213,7 +215,8 @@ export function createConsoleDevices(deps: DevicesDeps): ConsoleDevices {
           : [],
         counts: live ? machine.counts : null,
         view: live ? tilesOf(machine) : null,
-        sandboxOn: sandboxHostOf(row, rows)
+        sandboxOn: sandboxHostOf(row, rows),
+        sandboxCloud: sandboxCloudOf(row)
       }
     })
     const status = answered ? 'ready' : error !== null ? 'failed' : 'loading'

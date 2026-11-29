@@ -610,6 +610,15 @@ const api = {
   sandboxList: () => ipcRenderer.invoke('sandbox:list'),
   sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
   sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
+  // Cookrew Cloud (main/cloud/cloud-ipc.ts): official models on this device, cloud sandboxes for this user. Owner's window only.
+  cloudModelsStatus: () => ipcRenderer.invoke('cloud:models-status'),
+  cloudModelsEnable: () => ipcRenderer.invoke('cloud:models-enable'),
+  cloudModelsDisable: () => ipcRenderer.invoke('cloud:models-disable'),
+  cloudModelsUsage: () => ipcRenderer.invoke('cloud:models-usage'),
+  cloudSandboxProviders: () => ipcRenderer.invoke('cloud:sandbox-providers'),
+  cloudSandboxOrder: (input: { provider: string; name?: string; firstTask?: string }) => ipcRenderer.invoke('cloud:sandbox-order', input),
+  cloudSandboxOrders: () => ipcRenderer.invoke('cloud:sandbox-orders'),
+  cloudSandboxEnd: (id: string) => ipcRenderer.invoke('cloud:sandbox-end', id),
   // A workspace shared into a sandbox device, and its changes back (main/sandbox-share): owner's window only.
   shareStart: (workspaceId: string, deviceId: string, options: { task?: string; replace?: boolean }) => ipcRenderer.invoke('share:start', workspaceId, deviceId, options),
   shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
