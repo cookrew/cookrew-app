@@ -60,6 +60,32 @@ export type SignedReach = {
   readonly sig: string
 }
 
+/**
+ * A RELAY NODE LINE THIS MAC HOLDS (relay-pass-line*.ts): the node and the
+ * origin of the pass its line stands on — the registry's own word.
+ */
+export type ReachNode = {
+  readonly id: string
+  readonly origin: string
+}
+
+/** The registry's own cap (registry/src/v2-reach-nodes.ts · REACH_NODES_MAX): a longer list is taken as none. */
+export const REACH_NODES_MAX = 4
+
+/**
+ * WHAT IS SENT: the signed card, and the node lines BESIDE it.
+ *
+ * Not inside the card and not signed, for the reason `trusted` is not: the
+ * signature covers exactly the members the registry's reader names
+ * (registry/src/v2-reach.ts · cardOf), so a field added inside would fail
+ * every verification and an older registry would refuse the whole card. And
+ * nothing needs signing: the registry keeps an entry only if it is one of its
+ * own relay nodes at its own configured origin (v2-reach-nodes.ts).
+ */
+export type PublishedReach = SignedReach & {
+  readonly nodes: readonly ReachNode[]
+}
+
 /** The certificate's SHA-256, over its DER — the same bytes a TLS peer sees. */
 export const certFingerprint = (certPem: Buffer | string): string =>
   createHash('sha256').update(new X509Certificate(certPem).raw).digest('hex')
@@ -249,9 +275,14 @@ export type ReachPublisherDeps = {
    * what it published before names existed.
    */
   readonly trusted?: () => readonly string[]
+  /**
+   * The relay node lines HELD right now (relay-pass-line.ts · nodes): only
+   * while a line is actually up, as `relay` is. Absent is none.
+   */
+  readonly nodes?: () => readonly ReachNode[]
   readonly register: (
     workspaces: readonly { id: string; name: string }[],
-    reach: SignedReach,
+    reach: PublishedReach,
     trusted: readonly string[]
   ) => Promise<{ ok: boolean; reason?: string; message?: string } | unknown>
   readonly now?: () => number
@@ -314,7 +345,10 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
   let acceptedAt: number | null = null
   let refused: string | null = null
 
-  const build = (): { account: AccountFile; card: ReachCard } | null => {
+  /** The node lines the registry last took, beside the card, as `lastTrusted` is. */
+  let lastNodes = ''
+
+  const build = (): { account: AccountFile; card: ReachCard; nodes: readonly ReachNode[] } | null => {
     const account = deps.account()
     // Both refusals are the owner's, and neither is an error worth logging
     // loudly: no account, or reachability switched off in the profile.
@@ -328,9 +362,12 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
       relay: deps.relay(),
       at: now()
     })
-    if (card.lan.length === 0 && card.tailnet === null && !card.relay) return null
-    return { account, card }
+    const nodes = (deps.nodes?.() ?? []).slice(0, REACH_NODES_MAX).map((node) => ({ id: node.id, origin: node.origin }))
+    if (card.lan.length === 0 && card.tailnet === null && !card.relay && nodes.length === 0) return null
+    return { account, card, nodes }
   }
+
+  const nodesKey = (nodes: readonly ReachNode[]): string => canonicalJson(nodes)
 
   const clearRetry = (): void => {
     if (retryHandle !== null) cancel(retryHandle)
@@ -365,7 +402,7 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
     const trusted = deps.trusted?.() ?? []
     try {
       refusal = refusalOf(
-        await deps.register(deps.workspaces(), signReach(built.account, built.card), trusted)
+        await deps.register(deps.workspaces(), { ...signReach(built.account, built.card), nodes: built.nodes }, trusted)
       )
     } catch (error) {
       refusal = (error as Error).message || 'network'
@@ -380,9 +417,11 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
       scheduleRetry(reason)
       return 'refused'
     }
-    const changed = !sameReach(last, built.card) || trusted.join(' ') !== lastTrusted
+    const changed =
+      !sameReach(last, built.card) || trusted.join(' ') !== lastTrusted || nodesKey(built.nodes) !== lastNodes
     last = built.card
     lastTrusted = trusted.join(' ')
+    lastNodes = nodesKey(built.nodes)
     acceptedAt = now()
     refused = null
     attempt = 0
@@ -396,7 +435,11 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
   const publish = async (reason: string): Promise<PublishOutcome> => {
     const built = build()
     if (!built) return 'skipped'
-    if (sameReach(last, built.card) && (deps.trusted?.() ?? []).join(' ') === lastTrusted) {
+    if (
+      sameReach(last, built.card) &&
+      (deps.trusted?.() ?? []).join(' ') === lastTrusted &&
+      nodesKey(built.nodes) === lastNodes
+    ) {
       // Unchanged is not the same as remembered: the zone forgets a card
       // after NAME_TTL_MS, so an unchanged one is re-sent well before that.
       const fresh = acceptedAt !== null && now() - acceptedAt <= REFRESH_EVERY_MS

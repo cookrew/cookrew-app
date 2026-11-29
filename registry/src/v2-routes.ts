@@ -34,6 +34,8 @@ import { linkedView } from './v2-links'
 import { deleteAccount } from './v2-delete'
 import { handlePushRoute } from './v2-push-routes'
 import { handleRelayPassRoute } from './v2-relay-pass-route'
+import { handleRelayNodesRoute } from './v2-relay-nodes-route'
+import { configuredNodes, readReachNodes, type ConfiguredOrigins } from './v2-reach-nodes'
 import { handleAuthRoute } from './v2-auth-routes'
 import { consoleMayAsk } from './console-scope'
 import { authorizeSession } from './auth-finish'
@@ -103,6 +105,8 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handlePushRoute(ctx, rest)) return true
   // A standalone relay's pass, for the same reason: `/v2/me` below would swallow `/v2/me/relay-pass`.
   if (handleRelayPassRoute(ctx, rest)) return true
+  // And the list of those relays, for the same reason.
+  if (handleRelayNodesRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
     v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked: ctx.v2.accounts.revokedIds() })
@@ -450,7 +454,7 @@ async function checkHello(ctx: V2Context): Promise<void> {
  * person who owns it may read. `publicProfile` never touches this shape, and
  * that is on purpose rather than by omission.
  */
-export function desktopBody(desktop: V2Desktop, names = false): Record<string, unknown> {
+export function desktopBody(desktop: V2Desktop, names = false, origins: ConfiguredOrigins = null): Record<string, unknown> {
   return {
     deviceId: desktop.deviceId,
     name: desktop.name,
@@ -474,6 +478,12 @@ export function desktopBody(desktop: V2Desktop, names = false): Record<string, u
      * ignore it.
      */
     names,
+    /**
+     * THE RELAY NODE LINES THIS MAC SAID IT HOLDS (v2-reach-nodes.ts), beside
+     * the card for the same reason `names` is. Always an array; only nodes
+     * this registry still lists, at the origin it lists them on.
+     */
+    nodes: configuredNodes(desktop.nodes, origins),
     updatedAt: desktop.updatedAt
   }
 }
@@ -500,7 +510,8 @@ export function meBody(
   account: V2Account,
   currentDeviceId: string,
   factors: FactorPosture = NO_FACTORS,
-  names: (deviceId: string) => boolean = () => false
+  names: (deviceId: string) => boolean = () => false,
+  origins: ConfiguredOrigins = null
 ): Record<string, unknown> {
   return {
     username: account.username,
@@ -516,7 +527,7 @@ export function meBody(
       lastSeenAt: d.lastSeenAt,
       current: d.id === currentDeviceId
     })),
-    desktops: account.desktops.map((desktop) => desktopBody(desktop, names(desktop.deviceId))),
+    desktops: account.desktops.map((desktop) => desktopBody(desktop, names(desktop.deviceId), origins)),
     recoveryCodesLeft: account.recovery.length,
     factors,
     // Owner-only, like everything on this body. `publicProfile` carries none.
@@ -556,7 +567,7 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
   if (rest.length === 0 && method === 'GET') {
     v2.accounts.touch(account.username, claims.dev)
     const fresh = v2.accounts.get(account.username) ?? account
-    v2Json(response, 200, meBody(fresh, claims.dev, v2.factors.store.summary(account.username), hasNames(ctx)))
+    v2Json(response, 200, meBody(fresh, claims.dev, v2.factors.store.summary(account.username), hasNames(ctx), v2.relayPasses?.origins))
     return
   }
   if (rest.length === 0 && method === 'DELETE') {
@@ -585,7 +596,8 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
         v2.accounts.get(account.username) ?? account,
         claims.dev,
         v2.factors.store.summary(account.username),
-        hasNames(ctx)
+        hasNames(ctx),
+        v2.relayPasses?.origins
       )
     )
     return
@@ -748,8 +760,12 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
       response,
       200,
       account.desktops.map((desktop) => ({
-        ...(outside ? {} : desktopBody(desktop, hasNames(ctx)(desktop.deviceId))),
-        ...fleetRow(desktop, presence.get(desktop.deviceId), now, account.sessions)
+        ...(outside ? {} : desktopBody(desktop, hasNames(ctx)(desktop.deviceId), ctx.v2.relayPasses?.origins)),
+        ...fleetRow(desktop, presence.get(desktop.deviceId), now, account.sessions),
+        // The relay node lines it holds are the operator's addresses, nothing
+        // from inside the machine, so the console's outside view carries them
+        // too: it is what sends a phone's sealed traffic through the node.
+        nodes: configuredNodes(desktop.nodes, ctx.v2.relayPasses?.origins)
       }))
     )
     return
@@ -799,13 +815,16 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
         return
       }
     }
+    const nodes = readReachNodes(body.value.nodes, v2.relayPasses?.origins)
     const out = v2.accounts.putDesktop(account.username, deviceId, {
       name: body.value.name,
       workspaces: body.value.workspaces,
       profile: body.value.profile,
       appVersion: body.value.appVersion,
       ...(body.value.doors === undefined ? {} : { doors: body.value.doors }),
-      ...(reach === undefined ? {} : { reach })
+      ...(reach === undefined ? {} : { reach }),
+      // Beside the card, never signed by it, and only what this registry vouches for (v2-reach-nodes.ts).
+      ...(nodes === undefined ? {} : { nodes })
     })
     if (!out.ok) {
       refuse(response, out.reason === 'not_found' ? 404 : 400, out.reason)
