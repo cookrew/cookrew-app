@@ -31,7 +31,7 @@ const env = (extra: Record<string, string> = {}): Record<string, string> => ({
   PATH: process.env.PATH ?? '/usr/bin:/bin',
   HOME: dir,
   COOKREW_GATEWAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
-  COOKREW_GATEWAY_KEYS_URL: `http://127.0.0.1:${upstreamPort}/v2/keys`,
+  COOKREW_GATEWAY_KEYS_URL: `http://127.0.0.1:${upstreamPort}/v2/keys/models`,
   COOKREW_GATEWAY_ACCESS_TOKEN_FILE: path.join(dir, 'token'),
   COOKREW_GATEWAY_STATE_DIR: path.join(dir, 'state'),
   ...extra
@@ -51,7 +51,7 @@ beforeAll(async () => {
     }
     req.resume()
     req.on('end', () => {
-      if (req.url === '/v2/keys') return json({ jwk: signer.jwk, revoked: [] })
+      if (req.url === '/v2/keys/models') return json(signer.doc())
       if (req.url?.startsWith('/openapi/')) {
         tokenSeen = String(req.headers['x-access-token'])
         if (req.method === 'POST') return json({ code: 0, data: { id: 7, apiKey: SUB_KEY, description: 'cookrew:ada' }, message: 'ok' })

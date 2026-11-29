@@ -93,7 +93,7 @@ export async function makeWorld(options: WorldOptions = {}): Promise<World> {
   const upstreamPort = await listen(fake)
 
   const api = makeFakeOpenApi(now)
-  const ring = createKeyRing({ url: 'https://keys.test/v2/keys', ttlMs: 300_000, maxStaleMs: 600_000, refetchMinMs: 30_000, fetch: keysFetch(() => ({ jwk: signer.jwk, revoked: ['revoked-jti'] })).fetch, now })
+  const ring = createKeyRing({ url: 'https://keys.test/v2/keys/models', ttlMs: 300_000, maxStaleMs: 600_000, refetchMinMs: 30_000, fetch: keysFetch(() => signer.doc([{ jti: 'revoked-jti', exp: Math.floor(NOW / 1000) + 3600 }])).fetch, now })
   const ledger = openLedger({ file: path.join(stateDir, 'ledger.json'), userCap: options.userCap ?? 14_000_000, globalCap: options.globalCap ?? 100_000_000, utcOffsetHours: 8, resetHour: 0, now, log })
   const crossCheck = createCrossCheck({ api, tag: 'cookrew-cloud', ledger, utcOffsetHours: 8, resetHour: 0, intervalMs: 60_000, now, log })
   const subKeys = createSubKeys({

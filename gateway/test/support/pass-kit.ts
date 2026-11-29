@@ -1,8 +1,14 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
+import type { ModelKeys } from '../../../src/shared/cloud'
+import { jwkThumbprint } from '../../../src/shared/jwk-thumbprint'
 
 /**
- * A registry of the test's own: an Ed25519 key, the keys document it would
- * publish at /v2/keys, and model passes signed with it, in the registry's
+ * A registry of the test's own, built the way the registry builds it
+ * (registry/src at feat/cloud-registry 61b34c09): an Ed25519 key; the
+ * document GET /v2/keys/models answers, `{ kid: tokens.relayKeyId(), jwk:
+ * tokens.publicKeyJwk(), revoked: passes.revoked() }` (v2-cloud-routes.ts ·
+ * modelKeys), where the kid is the RFC 7638 thumbprint of the jwk; and model
+ * passes with exactly mintModelPass's eight claims, in the registry's
  * two-part format (base64url(claims).base64url(signature)).
  */
 
@@ -12,16 +18,22 @@ export const DEVICE = '6f1c2b8e-1d2a-4c3b-9e8f-0a1b2c3d4e5f'
 
 export interface Signer {
   readonly jwk: Record<string, unknown>
+  readonly kid: string
+  /** GET /v2/keys/models, as the registry answers it. */
+  doc(revoked?: readonly { jti: string; exp: number }[]): ModelKeys
   readonly privateKey: KeyObject
   mint(overrides?: Record<string, unknown>, drop?: readonly string[]): string
 }
 
-export function makeSigner(kid?: string): Signer {
+export function makeSigner(): Signer {
   const pair = generateKeyPairSync('ed25519')
-  const jwk = { ...(pair.publicKey.export({ format: 'jwk' }) as Record<string, unknown>), ...(kid === undefined ? {} : { kid }) }
+  const jwk = pair.publicKey.export({ format: 'jwk' }) as Record<string, unknown>
+  const kid = jwkThumbprint(jwk) as string
   return {
     jwk,
+    kid,
     privateKey: pair.privateKey,
+    doc: (revoked = []) => ({ kid, jwk, revoked }),
     mint: (overrides = {}, drop = []) => {
       const base: Record<string, unknown> = {
         scope: 'models',
@@ -31,7 +43,7 @@ export function makeSigner(kid?: string): Signer {
         jti: `jti-${Math.random().toString(36).slice(2)}`,
         iat: Math.floor(NOW / 1000) - 60,
         exp: Math.floor(NOW / 1000) + 3600,
-        ...(kid === undefined ? {} : { kid }),
+        kid,
         ...overrides
       }
       const claims = Object.fromEntries(Object.entries(base).filter(([key]) => !drop.includes(key)))

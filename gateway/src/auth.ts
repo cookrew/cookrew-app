@@ -7,8 +7,8 @@ import { verifyModelPass, type PassKeys } from './pass'
  * WHO IS ASKING. The model pass arrives as `Authorization: Bearer <pass>`
  * (OpenAI clients, Claude Code with an auth token) or `x-api-key: <pass>`
  * (Claude Code with an API key); either one that verifies admits. A pass
- * whose key the gateway does not hold (a rotation) has the keys asked for
- * again, once, before it is refused. Every failure is the same null: the
+ * naming a kid the gateway does not hold (a rotation) has the keys asked for
+ * again (throttled, keys.ts), and is refused if still none matches. Every failure is the same null: the
  * caller is told 401 and nothing about which part was wrong.
  */
 
@@ -28,7 +28,7 @@ export function passesIn(headers: IncomingHttpHeaders): readonly string[] {
 const firstGood = (passes: readonly string[], keys: PassKeys, now: number): { claims: ModelPassClaims | null; keyMissing: boolean } => {
   const verdicts = passes.map((pass) => verifyModelPass(pass, keys, now))
   const good = verdicts.find((verdict) => verdict.ok)
-  const keyMissing = verdicts.some((verdict) => !verdict.ok && (verdict.reason === 'unknown_key' || verdict.reason === 'bad_signature'))
+  const keyMissing = verdicts.some((verdict) => !verdict.ok && verdict.reason === 'unknown_key')
   return { claims: good !== undefined && good.ok ? good.claims : null, keyMissing }
 }
 

@@ -4,15 +4,16 @@ import { MODEL_PASS_TTL_MS, type ModelPassClaims } from '../../src/shared/cloud'
 /**
  * A MODEL PASS (src/shared/cloud.ts · ModelPassClaims): the registry's
  * two-part token, base64url(claims).base64url(Ed25519 signature), checked
- * offline against the keys /v2/keys publishes. The signature is checked
- * before any claim is believed; a `kid`, when the pass carries one, only
- * chooses which key checks it. The reason is for the gateway alone: every
- * refusal reads the same to the caller (auth.ts).
+ * offline against the key GET /v2/keys/models publishes (keys.ts). The pass
+ * must name that key by its `kid` (the RFC 7638 thumbprint of its jwk); the
+ * kid only chooses the key, and the signature is checked before any claim is
+ * believed. The reason is for the gateway alone: every refusal reads the
+ * same to the caller (auth.ts).
  *
  * TIMES are integer seconds, as the registry mints them (v2-tokens.ts ·
  * mintModelPass): `iat` and `exp` both, `iat` no later than the clock allows,
- * and a lifetime no longer than MODEL_PASS_TTL_MS (plus slack). Exactly the
- * contract's seven claims, and a `kid` if a future registry names its key.
+ * and a lifetime no longer than MODEL_PASS_TTL_MS (a day, plus slack).
+ * Exactly the contract's eight claims, no more and no fewer.
  */
 
 export const MODEL_PASS_MAX_BYTES = 4096
@@ -23,7 +24,7 @@ const ID_MAX = 128
 export type PassRefusal = 'malformed' | 'unknown_key' | 'bad_signature' | 'wrong_scope' | 'wrong_audience' | 'expired' | 'revoked'
 export type PassVerdict = { readonly ok: true; readonly claims: ModelPassClaims } | { readonly ok: false; readonly reason: PassRefusal }
 
-/** The keys a pass may be signed with (by kid and by thumbprint), and the ids no pass may name. */
+/** The key a pass may be signed with, by its kid, and the jtis taken back. */
 export interface PassKeys {
   readonly keys: ReadonlyMap<string, KeyObject>
   readonly revoked: ReadonlySet<string>
@@ -58,34 +59,30 @@ const signedBy = (body: string, signature: string, key: KeyObject): boolean => {
   }
 }
 
-/** Which keys may have signed it: the one its kid names, or every key held when it names none. */
-const candidatesFor = (raw: Record<string, unknown>, keys: PassKeys): readonly KeyObject[] | null => {
-  if (raw.kid === undefined) return [...new Set(keys.keys.values())]
-  if (typeof raw.kid !== 'string') return []
-  const key = keys.keys.get(raw.kid)
-  return key === undefined ? null : [key]
-}
 
 function shapeOf(raw: Record<string, unknown>, now: number): ModelPassClaims | null {
-  if (Object.keys(raw).some((name) => !CLAIMS.has(name))) return null
-  const { scope, aud, sub, dev, jti, iat, exp } = raw
+  if (Object.keys(raw).length !== CLAIMS.size || Object.keys(raw).some((name) => !CLAIMS.has(name))) return null
+  const { scope, aud, sub, dev, jti, iat, exp, kid } = raw
+  if (typeof kid !== 'string') return null
   if (typeof sub !== 'string' || !USERNAME.test(sub) || !isId(dev) || !isId(jti) || !isSeconds(iat) || !isSeconds(exp)) return null
   if (exp <= iat || exp - iat > MODEL_PASS_TTL_MS / 1000 + PASS_LIFETIME_SLACK_S) return null
   if (iat > Math.floor(now / 1000) + PASS_SKEW_S) return null
-  return { scope: scope as 'models', aud: aud as 'cookrew-models', sub, dev, jti, iat, exp }
+  return { scope: scope as 'models', aud: aud as 'cookrew-models', sub, dev, jti, iat, exp, kid }
 }
 
 export function verifyModelPass(token: unknown, keys: PassKeys, now: number): PassVerdict {
   const read = partsOf(token)
   if (read === null) return refuse('malformed')
-  const candidates = candidatesFor(read.raw, keys)
-  if (candidates === null) return refuse('unknown_key')
-  if (!candidates.some((key) => signedBy(read.body, read.signature, key))) return refuse('bad_signature')
+  if (typeof read.raw.kid !== 'string' || read.raw.kid === '') return refuse('malformed')
+  const key = keys.keys.get(read.raw.kid)
+  if (key === undefined) return refuse('unknown_key')
+  if (!signedBy(read.body, read.signature, key)) return refuse('bad_signature')
   const claims = shapeOf(read.raw, now)
   if (claims === null) return refuse('malformed')
   if (claims.scope !== 'models') return refuse('wrong_scope')
   if (claims.aud !== 'cookrew-models') return refuse('wrong_audience')
   if (claims.exp * 1000 <= now) return refuse('expired')
-  if (keys.revoked.has(claims.jti) || keys.revoked.has(claims.dev)) return refuse('revoked')
+  // A removed device or deleted account has its live pass's jti put on this same list by the registry.
+  if (keys.revoked.has(claims.jti)) return refuse('revoked')
   return { ok: true, claims }
 }

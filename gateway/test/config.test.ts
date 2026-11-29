@@ -11,7 +11,7 @@ describe('the config', () => {
       host: '127.0.0.1',
       port: 8790,
       upstream: 'https://51kik.com',
-      keysUrl: 'https://api.cookrew.dev/v2/keys',
+      keysUrl: 'https://api.cookrew.dev/v2/keys/models',
       accessTokenFile: '/home/ubuntu/.cookrew-cloud/lianlian-access-token',
       models: OFFICIAL_MODELS,
       userDailyCredit: USER_DAILY_CREDIT,

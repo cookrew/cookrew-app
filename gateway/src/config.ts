@@ -1,4 +1,4 @@
-import { GLOBAL_DAILY_CREDIT, OFFICIAL_MODELS, USER_DAILY_CREDIT } from '../../src/shared/cloud'
+import { GLOBAL_DAILY_CREDIT, MODEL_KEYS_PATH, OFFICIAL_MODELS, USER_DAILY_CREDIT } from '../../src/shared/cloud'
 import { DEFAULT_PRICES, parsePrices, type Prices } from './prices'
 
 /**
@@ -60,7 +60,7 @@ const SETTINGS: Readonly<Record<keyof GatewayConfig, readonly [string, Kind, Val
   host: ['HOST', { kind: 'text' }, '127.0.0.1'],
   port: ['PORT', int(1, 65_535), 8790],
   upstream: ['UPSTREAM', { kind: 'url' }, 'https://51kik.com'],
-  keysUrl: ['KEYS_URL', { kind: 'url' }, 'https://api.cookrew.dev/v2/keys'],
+  keysUrl: ['KEYS_URL', { kind: 'url' }, `https://api.cookrew.dev${MODEL_KEYS_PATH}`],
   accessTokenFile: ['ACCESS_TOKEN_FILE', { kind: 'path' }, '/home/ubuntu/.cookrew-cloud/lianlian-access-token'],
   stateDir: ['STATE_DIR', { kind: 'path' }, '/home/ubuntu/.cookrew-cloud/gateway'],
   models: ['MODELS', { kind: 'list' }, OFFICIAL_MODELS],

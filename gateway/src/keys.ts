@@ -1,11 +1,16 @@
-import { createPublicKey, type KeyObject } from 'node:crypto'
+import { createPublicKey } from 'node:crypto'
+import { MODEL_KEYS_MAX_ENTRIES, parseModelKeys } from '../../src/shared/cloud'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 import { silentLog, type Log } from './log'
 import type { PassKeys } from './pass'
 
 /**
- * THE REGISTRY'S KEYS AND ITS REVOKED LIST, as GET /v2/keys publishes them:
- * `{ jwk, revoked }` (or `{ keys: [...], revoked }`). Cached for `ttlMs`;
+ * THE KEY MODEL PASSES ARE SIGNED WITH, AND THE ONES TAKEN BACK, as GET
+ * /v2/keys/models publishes them (src/shared/cloud.ts · ModelKeys, read with
+ * the contract's parseModelKeys): `{ kid, jwk, revoked: [{ jti, exp }] }`.
+ * The kid must be the RFC 7638 thumbprint of the jwk, or the document is not
+ * believed; a revoked entry is held until its exp (seconds) and dropped
+ * after, when the pass it names could no longer verify anyway. Cached for `ttlMs`;
  * past that the cached copy is still used while a fresh one is fetched. A
  * fetch that fails keeps the last good document, but never past
  * `maxStaleMs`: an older revoked list is not believed, and every pass is
@@ -17,8 +22,8 @@ import type { PassKeys } from './pass'
  */
 
 export const KEYS_FETCH_TIMEOUT_MS = 5_000
-export const KEYS_DOC_MAX_BYTES = 1024 * 1024
-const REVOKED_MAX = 500_000
+/** Room for MODEL_KEYS_MAX_ENTRIES revoked entries (a jti of up to 64 characters and an exp, ~100 bytes as JSON), and the key. */
+export const KEYS_DOC_MAX_BYTES = MODEL_KEYS_MAX_ENTRIES * 128 + 16 * 1024
 
 export interface KeyRingOptions {
   readonly url: string
@@ -62,31 +67,19 @@ export async function readCapped(answer: Response, max: number): Promise<string>
   return read(0, '')
 }
 
-const isEd25519 = (jwk: unknown): jwk is Record<string, unknown> => {
-  if (typeof jwk !== 'object' || jwk === null) return false
-  const key = jwk as Record<string, unknown>
-  return key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string' && key.x !== ''
-}
+const isEd25519 = (jwk: Record<string, unknown>): boolean => jwk.kty === 'OKP' && jwk.crv === 'Ed25519' && typeof jwk.x === 'string' && jwk.x !== ''
 
-const named = (jwk: Record<string, unknown>): readonly (readonly [string, KeyObject])[] => {
+/** The keys to verify with now, from a ModelKeys document; null when it is not one, or its kid is not its jwk's thumbprint. */
+export function modelKeysOf(body: unknown, now: number): PassKeys | null {
+  const doc = parseModelKeys(body)
+  if (doc === null || !isEd25519(doc.jwk) || jwkThumbprint(doc.jwk) !== doc.kid) return null
   try {
-    const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: jwk.x } as never, format: 'jwk' })
-    const names = [typeof jwk.kid === 'string' && jwk.kid !== '' ? jwk.kid : null, jwkThumbprint(jwk)]
-    return [...new Set(names.filter((name): name is string => name !== null))].map((name) => [name, key] as const)
+    const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: doc.jwk.x } as never, format: 'jwk' })
+    const seconds = Math.floor(now / 1000)
+    return { keys: new Map([[doc.kid, key]]), revoked: new Set(doc.revoked.filter((entry) => entry.exp > seconds).map((entry) => entry.jti)) }
   } catch {
-    return []
+    return null
   }
-}
-
-/** The document, or null when it is not one: no revoked list, or no Ed25519 key in it. */
-export function parseKeysDocument(body: unknown): PassKeys | null {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null
-  const doc = body as Record<string, unknown>
-  if (!Array.isArray(doc.revoked) || doc.revoked.length > REVOKED_MAX) return null
-  const offered = [...(doc.jwk === undefined ? [] : [doc.jwk]), ...(Array.isArray(doc.keys) ? doc.keys : [])]
-  const keys = new Map(offered.filter(isEd25519).flatMap(named))
-  if (keys.size === 0) return null
-  return { keys, revoked: new Set(doc.revoked.filter((id): id is string => typeof id === 'string' && id !== '')) }
 }
 
 export function createKeyRing(options: KeyRingOptions): KeyRing {
@@ -102,8 +95,8 @@ export function createKeyRing(options: KeyRingOptions): KeyRing {
     const answer = await fetcher(options.url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(KEYS_FETCH_TIMEOUT_MS) })
     if (!answer.ok) throw new Error(`the keys url answered ${answer.status}`)
     const text = await readCapped(answer, options.maxBytes ?? KEYS_DOC_MAX_BYTES)
-    const doc = parseKeysDocument(JSON.parse(text))
-    if (doc === null) throw new Error('the keys url did not answer a keys document')
+    const doc = modelKeysOf(JSON.parse(text), now())
+    if (doc === null) throw new Error('the keys url did not answer a model keys document whose kid is its key')
     return doc
   }
 
