@@ -63,7 +63,10 @@ jobs:
           node scripts/build-cr-listen.mjs
           node scripts/build-cr-disclaim.mjs
 
+      # tsc over both projects outgrew Node's default heap on the macOS runner (2 GB): out of memory 2026-11-29.
       - run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - run: npm test
 

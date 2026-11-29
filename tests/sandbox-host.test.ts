@@ -406,7 +406,8 @@ describe('fileLedger', () => {
     const ledger = fileLedger(file)
     expect(ledger.record('isb-1', 'dev-9')).toBe('dev-9')
     expect(ledger.record('isb-1', 'owner-mac')).toBe('dev-9')
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // POSIX modes: Windows has none to read (its files say 0o666).
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(fileLedger(file).deviceOf('isb-1')).toBe('dev-9')
     fileLedger(file).forget('isb-1')
     expect(fileLedger(file).deviceOf('isb-1')).toBeNull()

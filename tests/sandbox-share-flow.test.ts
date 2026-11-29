@@ -74,7 +74,9 @@ function callInto(world: World, seen: string[]): (deviceId: string, method: 'GET
   }
 }
 
-describe('share into a sandbox and back', () => {
+// Its sandbox half runs on a sandbox device, which is Linux (the template is Ubuntu); the owner's half is
+// tested on every platform by sandbox-share-archive.test.ts and the sender's own tests.
+describe.skipIf(process.platform === 'win32')('share into a sandbox and back', () => {
   it('sends the workspace in parts, makes the workspace and a card with the task, brings the changes back for review, applies them', async () => {
     const owner = track(repoWith({ 'a.txt': lines(), 'noise.bin': randomBytes(SHARE_PART_BYTES + 1000) }))
     const world = sandboxWorld()
