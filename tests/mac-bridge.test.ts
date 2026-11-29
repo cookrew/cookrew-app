@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 // "control this computer" dialog on the owner's screen, which a routine gate
 // must never do.
 import { describe, expect, it } from 'vitest'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { MAC_INPUT_SCRIPT, MacInput, macKeyCode, readMacListedApp } from '../src/main/mac-bridge'
 
 describe.skipIf(process.platform !== 'darwin' || process.env.COOKREW_MAC_INPUT_TEST !== '1')('MacInput (dry)', () => {
@@ -149,9 +149,13 @@ describe.skipIf(process.platform !== 'darwin')('readMacListedApp', () => {
     expect(answer === null || answer.endsWith('.app')).toBe(true)
   })
 
-  it('finds the bundle in what macOS answers: a run under a terminal names that terminal', async () => {
-    const answer = await readMacListedApp()
-    if (process.env.TERM_PROGRAM === 'Cookrew') expect(answer).toMatch(/^\/.+\.app$/)
+  // It reads the bundle of the process ASKED ABOUT. A pane's own answer proves nothing about the app:
+  // herdr's server outlived the Cookrew that launched it, so its panes answer for launchd (2026-11-29).
+  it('finds the running app’s bundle from that app’s pid', async () => {
+    const listed = execFileSync('/usr/bin/pgrep', ['-f', '^/Applications/Cookrew.app/Contents/MacOS/Cookrew'], { encoding: 'utf8' }).trim().split('\n')[0]
+    const pid = Number(listed)
+    if (!Number.isSafeInteger(pid) || pid <= 0) return
+    expect(await readMacListedApp(4000, pid)).toMatch(/^\/.+\.app$/)
   })
 
   it('reads the path macOS keeps, not the pid: once the launcher has gone the pid names this process, and TCC still asks about the launcher', () => {

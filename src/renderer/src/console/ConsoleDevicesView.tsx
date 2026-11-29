@@ -54,6 +54,8 @@ export function canvasMachineOf(machine: ConsoleMachine): CanvasMachine {
   }
 }
 
+const ConsoleDeviceCanvas = lazy(() => import('./ConsoleDeviceCanvas'))
+
 // A machine's gauges under its name, as the desktop draws them: their own chunk, a moment after the frames.
 const RelayGaugeLine = lazy(() => import('../zoom/RelayGaugeLine').then((m) => ({ default: m.RelayGaugeLine })))
 
@@ -180,6 +182,8 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
   const wantsName = wantsId ? (list.machines.find((machine) => machine.id === wantsId)?.name ?? null) : null
   const openingId = view.kind === 'entering' ? view.machine : null
 
+  const canvas = { machines: list.machines.map(canvasMachineOf), openingId, gaugeOf, onEnter: enter }
+
   return (
     <main className="cd-page cd-canvas-page">
       <TopBar username={username} accountHref={`${config.authOrigin}/account`} onSignOut={() => void runtime.signOut()} push={push} />
@@ -199,12 +203,9 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       )}
       {list.status === 'ready' && list.machines.length === 0 && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
       <div className="cd-canvas">
-        <DevicesCanvas
-          machines={list.machines.map(canvasMachineOf)}
-          openingId={openingId}
-          gaugeOf={gaugeOf}
-          onEnter={enter}
-        />
+        <Suspense fallback={<DevicesCanvas {...canvas} />}>
+          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} />
+        </Suspense>
         {openingId !== null && (
           <p className="cd-opening" role="status">
             Opening {list.machines.find((machine) => machine.id === openingId)?.name ?? 'your machine'}…

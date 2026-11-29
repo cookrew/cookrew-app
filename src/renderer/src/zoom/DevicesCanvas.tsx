@@ -90,8 +90,11 @@ const NO_GAUGE = (): React.ReactNode => null
 /** The agents the keys walk on the level: every lit machine's, workspace by workspace, as drawn. */
 const groupsOfCanvas = (machines: readonly CanvasMachine[]): PickGroup[] => machines.filter((m) => m.say === null).flatMap((m) => groupsOf(m.view.id, m.view.marks))
 
-export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId = null, cards = true }: {
+export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId = null, cards = true, extras = [], onNewDevice, actionOf }: {
   machines: readonly CanvasMachine[]
+  extras?: readonly React.ReactElement[]
+  onNewDevice?: () => void
+  actionOf?: (machine: MachineView) => React.ReactNode
   /** The machine being gone into: it stays lit, the others step back, and nothing more can be pressed. */
   openingId?: string | null
   /** Into a machine: at its workspaces, a workspace's agents or artifacts, or an agent in full. */
@@ -107,7 +110,7 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
 }): React.JSX.Element {
   const [box, size] = useSize()
   const narrow = size.w < 760
-  const place = canvasOf(machines.length, narrow, size.w, size.h)
+  const place = canvasOf(machines.length + extras.length, narrow, size.w, size.h)
   const front = machines.find((m) => m.say === null) ?? null
   const frontWorkspace = front?.view.marks[0]?.id ?? null
   const go = (side: EnterSide | 'workspaces'): void => {
@@ -212,6 +215,7 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
                   say={m.say}
                   caption={m.caption}
                   gauge={m.say === null ? gaugeOf(m.view) : null}
+                  action={actionOf?.(m.view)}
                   openable={m.openable && openingId === null}
                   picked={picked && picked.spot.machine === m.view.id ? pickKey(picked.spot) : null}
                   onPick={pickFace}
@@ -224,8 +228,21 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
               </div>
             )
           })}
+          {extras.map((tile, i) => {
+            const at = place.at[machines.length + i] ?? { x: 0, y: 0 }
+            return (
+              <div key={tile.key} className="zv-device-extra" style={{ width: place.frame.w, minHeight: place.frame.h, transform: `translate(${at.x - place.frame.w / 2}px, ${at.y - place.frame.h / 2}px)` }}>
+                {tile}
+              </div>
+            )
+          })}
         </div>
       </div>
+      {onNewDevice && (
+        <button type="button" className="zv-new-workspace" disabled={openingId !== null} onClick={onNewDevice}>
+          <span aria-hidden="true">＋</span> New device
+        </button>
+      )}
       <nav className="zv-controls" aria-label="Semantic zoom">
         <button type="button" className="zv-back" disabled aria-label="Zoom out">‹</button>
         <div className="zv-zoom-control">

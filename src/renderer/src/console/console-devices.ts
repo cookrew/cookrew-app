@@ -120,6 +120,7 @@ export interface ConsoleDevices {
   watch(): () => void
   /** The gate opened or closed. */
   gateChanged(): void
+  refresh(): void
 }
 
 const outdated = machineOutdated
@@ -230,8 +231,8 @@ export function createConsoleDevices(deps: DevicesDeps): ConsoleDevices {
   let unwatchSight: (() => void) | null = null
 
   const askAccount = async (): Promise<void> => {
-    if (hidden()) return
-    const mine = listEra
+    if (hidden() || running === 0) return
+    const mine = ++listEra
     const answer = await deps.account().catch((): AccountMachines => ({ ok: false, reason: 'failed' }))
     if (mine !== listEra || running === 0) return
     if (answer.ok) {
@@ -307,6 +308,7 @@ export function createConsoleDevices(deps: DevicesDeps): ConsoleDevices {
 
   return {
     get: () => state,
+    refresh: () => void askAccount(),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => void listeners.delete(listener)

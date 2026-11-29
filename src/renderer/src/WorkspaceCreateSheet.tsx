@@ -4,7 +4,8 @@ import type { WorkspaceCheck } from '../../shared/workspace-door'
 import { CrIcon } from './icons'
 import { TeamGraphThumb } from './TeamGraphThumb'
 import { nameAfterTemplate, templateLabel } from './workspace-wall-actions'
-import { useSheetEscape, wordsOf } from './workspace-sheet'
+import { wordsOf } from './workspace-sheet'
+import { NewSheet, type NewSource } from './new-thing/NewSheet'
 
 /** How long typing rests before the folder is asked about. */
 const CHECK_REST_MS = 250
@@ -69,8 +70,6 @@ export function WorkspaceCreateSheet({
   const [creating, setCreating] = useState(false)
   /** The person chose a folder: the suggestion may no longer replace it. */
   const chosen = useRef(false)
-
-  useSheetEscape(onCancel)
 
   // Opens on the suggestion: beside the live folder, never a hidden worktree.
   useEffect(() => {
@@ -141,86 +140,65 @@ export function WorkspaceCreateSheet({
     if (event.key === 'Enter') submit()
   }
 
+  const sources: NewSource[] = teams.length === 0 ? [] : [
+    { id: 'empty', name: 'Empty workspace', icon: <CrIcon name="canvas" />, meta: 'Start with an empty canvas' },
+    ...teams.map((team) => ({
+      id: `team:${team.name}`,
+      name: team.name,
+      icon: team.preview ? <TeamGraphThumb graph={team.preview} width={120} height={56} /> : <CrIcon name="fork" />,
+      meta: templateLabel(team),
+      primary: `CREATE FROM ${team.name.toUpperCase()}`
+    }))
+  ]
   return (
-    <div className="cr-ws-new" role="dialog" aria-label="New workspace">
-      <div className="cr-ws-new-head">NEW WORKSPACE</div>
-      <input
-        className="cr-ws-input"
-        placeholder="workspace name"
-        value={name}
-        autoFocus
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={onEnter}
-      />
-      <div className="cr-ws-dir-row">
-        <input
-          className="cr-ws-input"
-          aria-label="Folder path"
-          placeholder="/path/to/folder"
-          spellCheck={false}
-          autoCapitalize="none"
-          autoCorrect="off"
-          value={dir}
-          onChange={(e) => typeDir(e.target.value)}
-          onKeyDown={onEnter}
-        />
-        {canPickDir && (
-          <button
-            type="button"
-            className="cr-ws-dir-pick"
-            title="Choose a folder"
-            disabled={picking}
-            onClick={pick}
-          >
-            CHOOSE…
-          </button>
-        )}
-      </div>
-      {(refused ?? reason) && <p className="cr-ws-say refused" role="alert">{refused ?? reason}</p>}
-      {/* Said once there is something to say it about: a name makes CREATE
-          pressable, so this still comes before anything can be created. */}
-      {(name.trim() || chosen.current) && verdict?.notes.map((note) => (
-        <p className="cr-ws-say" key={note}>{note}</p>
-      ))}
-      {!name.trim() && <p className="cr-ws-say quiet">Give it a name to create it.</p>}
-      {teams.length > 0 && (
-        <div className="cr-ws-template">
-          <div className="cr-ws-template-head">FROM TEMPLATE</div>
-          <button
-            type="button"
-            className={`cr-ws-template-item${template === null ? ' active' : ''}`}
-            onClick={() => choose(null)}
-          >
-            <span className="cr-ws-template-name">Empty workspace</span>
-          </button>
-          {teams.map((team) => (
-            <button
-              type="button"
-              key={team.name}
-              className={`cr-ws-template-item${template === team.name ? ' active' : ''}`}
-              onClick={() => choose(team.name)}
-            >
-              {/* The same cable-relation thumbnail the clipboard tray shows —
-                  a template's shape at a glance. */}
-              {team.preview ? (
-                <TeamGraphThumb graph={team.preview} width={120} height={56} />
-              ) : (
-                <CrIcon name="fork" />
-              )}
-              <span className="cr-ws-template-name">{team.name}</span>
-              <span className="cr-ws-template-meta">{templateLabel(team)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="cr-ws-new-foot">
-        <button type="button" className="cr-ws-cancel" onClick={onCancel}>
-          CANCEL
-        </button>
-        <button type="button" className="cr-ws-create" disabled={blocked} onClick={submit}>
-          {template ? `CREATE FROM ${template.toUpperCase()}` : 'CREATE'}
-        </button>
-      </div>
-    </div>
+    <NewSheet
+      title="New workspace"
+      fields={<>
+          <input
+            className="cr-ws-input"
+            placeholder="workspace name"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={onEnter}
+          />
+          <div className="cr-ws-dir-row">
+            <input
+              className="cr-ws-input"
+              aria-label="Folder path"
+              placeholder="/path/to/folder"
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
+              value={dir}
+              onChange={(e) => typeDir(e.target.value)}
+              onKeyDown={onEnter}
+            />
+            {canPickDir && (
+              <button
+                type="button"
+                className="cr-ws-dir-pick"
+                title="Choose a folder"
+                disabled={picking}
+                onClick={pick}
+              >
+                CHOOSE…
+              </button>
+            )}
+          </div>
+      </>}
+      sources={sources}
+      sourceLabel="FROM TEMPLATE"
+      selected={template === null ? 'empty' : `team:${template}`}
+      consequence={<>
+        {(name.trim() || chosen.current) && verdict?.notes.map((note) => <p className="cr-ws-say" key={note}>{note}</p>)}
+        {!name.trim() && <p className="cr-ws-say quiet">Give it a name to create it.</p>}
+      </>}
+      problem={refused ?? reason}
+      disabled={blocked}
+      onSelect={(id) => choose(id === 'empty' ? null : id.slice('team:'.length))}
+      onCancel={onCancel}
+      onPrimary={submit}
+    />
   )
 }

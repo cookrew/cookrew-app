@@ -280,6 +280,26 @@ describe('what a console session may do', () => {
     }
   })
 
+  it('can use the four cloud sandbox routes through its console session', async () => {
+    const routes: [string, string, number, unknown?][] = [
+      ['GET', '/v2/providers', 200],
+      ['GET', '/v2/me/cloud-sandboxes', 200],
+      ['POST', '/v2/me/cloud-sandboxes', 404, { provider: '00000000-0000-4000-8000-000000000000' }],
+      ['DELETE', '/v2/me/cloud-sandboxes/AAAAAAAAAAAAAAAAAAAAAA', 404],
+      ['DELETE', '/v2/me/cloud-sandboxes/too-short', 403],
+      ['DELETE', '/v2/me/cloud-sandboxes/AAAAAAAAAAAAAAAAAAAAAA/extra', 403],
+      ['POST', '/v2/providers', 403],
+      ['GET', '/v2/me/official-models', 403],
+      ['GET', '/v2/provider/orders', 403],
+      ['GET', '/v2/me/devices', 403]
+    ]
+    for (const [method, path, status, body] of routes) {
+      const res = await signed.page.console(method, path, body, bearer(signed.token))
+      expect(res.status, `${method} ${path}`).toBe(status)
+      if (status === 403) expect(res.body.error).toBe('console_scope')
+    }
+  })
+
   it('cannot pass itself off as another client to do a signed-in act: no passkey, link or step-up is opened with it', async () => {
     // The takeover a leaked console token would otherwise allow: open a passkey
     // request as a "desktop" for the console's own device id, with a key of the

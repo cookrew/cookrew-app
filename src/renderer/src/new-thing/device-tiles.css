@@ -1,0 +1,71 @@
+.zv-device-extra {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+.cr-device-tile {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  color: var(--zv-ink, var(--ink));
+  background: var(--zv-paper, var(--cream-hi));
+  border: 2px solid var(--zv-line, var(--line));
+  border-radius: 12px;
+  font: 22px var(--font-mono);
+}
+.cr-device-tile-add { gap: 0.4em; cursor: pointer; border-style: dashed; }
+.cr-device-tile-add:hover { border-color: var(--amber-deep); }
+.cr-device-tile-order {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.45em;
+  padding: 12px 14px 14px;
+  text-align: center;
+  min-width: 0;
+}
+.cr-device-tile-order > .cr-icon { width: 1.1em; height: 1.1em; flex: none; }
+.cr-device-tile-order > strong, .cr-device-tile-order > q { overflow-wrap: anywhere; }
+.cr-device-tile-order > q { font-size: 0.72em; }
+.cr-device-tile-order > button {
+  flex: none;
+  padding: 0.25em 0.6em;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.cr-device-tile-order > button:disabled { opacity: 0.55; cursor: default; }
+.zv-sandbox-problem {
+  position: absolute;
+  z-index: 12;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(320px, 50%);
+  padding: 6px 10px;
+  margin: 0;
+  color: var(--ink);
+  background: var(--cream-hi);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.zv-machine-label .cr-sandbox-remove {
+  padding: 2px 8px;
+  color: inherit;
+  background: var(--zv-card);
+  border: 1px solid var(--zv-hair-2);
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.zv-machine-label .cr-sandbox-remove:disabled { opacity: 0.55; cursor: default; }
