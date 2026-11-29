@@ -2,15 +2,17 @@
   position: absolute;
   top: 0;
   left: 0;
+  display: flex;
+  flex-direction: column;
   pointer-events: auto;
 }
 .cr-device-tile {
+  flex: 1 1 auto;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 100%;
   color: var(--zv-ink, var(--ink));
   background: var(--zv-paper, var(--cream-hi));
   border: 2px solid var(--zv-line, var(--line));
@@ -20,15 +22,19 @@
 .cr-device-tile-add { gap: 0.4em; cursor: pointer; border-style: dashed; }
 .cr-device-tile-add:hover { border-color: var(--amber-deep); }
 .cr-device-tile-order {
-  flex-direction: column;
+  display: grid;
+  justify-items: center;
+  align-content: center;
   gap: 0.45em;
-  padding: 12px;
+  padding: 12px 14px 14px;
   text-align: center;
-  overflow: auto;
+  min-width: 0;
 }
+.cr-device-tile-order > .cr-icon { width: 1.1em; height: 1.1em; flex: none; }
 .cr-device-tile-order > strong, .cr-device-tile-order > q { overflow-wrap: anywhere; }
 .cr-device-tile-order > q { font-size: 0.72em; }
 .cr-device-tile-order > button {
+  flex: none;
   padding: 0.25em 0.6em;
   color: inherit;
   background: transparent;

@@ -231,7 +231,7 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
           {extras.map((tile, i) => {
             const at = place.at[machines.length + i] ?? { x: 0, y: 0 }
             return (
-              <div key={tile.key} className="zv-device-extra" style={{ width: place.frame.w, height: place.frame.h, transform: `translate(${at.x - place.frame.w / 2}px, ${at.y - place.frame.h / 2}px)` }}>
+              <div key={tile.key} className="zv-device-extra" style={{ width: place.frame.w, minHeight: place.frame.h, transform: `translate(${at.x - place.frame.w / 2}px, ${at.y - place.frame.h / 2}px)` }}>
                 {tile}
               </div>
             )

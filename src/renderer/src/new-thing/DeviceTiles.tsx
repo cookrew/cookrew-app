@@ -35,7 +35,7 @@ export function PendingSandboxTile({ order, busy, onRemove, onDismiss }: {
   const failed = order.state === 'failed'
   return (
     <article className="cr-device-tile cr-device-tile-order" data-order-state={order.state}>
-      <CrIcon name="device" />
+      <CrIcon name="remote-desktop" />
       <SandboxOrderDetails order={order} />
       {failed ? (
         <button type="button" onClick={() => onDismiss(order.id)}>Dismiss</button>

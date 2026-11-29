@@ -19,26 +19,26 @@ export function deviceSources(options: DeviceSourceOptions, offer: ProviderOffer
   const refusal = offersProblem ?? (loading ? 'Checking availability…' : !username ? 'Sign in to order a cloud sandbox.' : !room ? COPY.noProviders : room.free === 0 ? COPY.full : undefined)
   return [
     {
-      id: 'cloud', name: 'Cloud sandbox', icon: <span className="cr-new-cloud-icon" aria-hidden="true">☁</span>,
+      id: 'cloud', name: 'Cloud sandbox', icon: <CrIcon name="remote-desktop" />,
       meta: room ? `Cookrew Cloud · free · 24 h · ${COPY.free(room.free, room.capacity)}` : 'Cookrew Cloud · free · 24 h',
       consequence: provider === 'Cookrew Cloud' ? CLOUD_CONSEQUENCE : <>{CLOUD_CONSEQUENCE} Hosted by {provider}.</>,
       primary: 'START CLOUD SANDBOX', refusal
     },
     {
       id: 'computer', name: 'A computer', icon: <CrIcon name="device" />,
-      meta: console ? 'Install and sign in' : 'One-time join code',
+      meta: console ? 'Sign in on it, or a code from a desktop' : 'With a one-time join code',
       consequence: console ? `Install Cookrew on it and sign in to @${shownSentence(username) ?? ''}, or show a join code from a desktop.` : username ? 'Verify your account to show a one-time join code for the other computer.' : 'Sign in to show a join code for the other computer.',
       primary: console ? 'DONE' : username ? 'SHOW A JOIN CODE' : 'SIGN IN'
     },
     {
       id: 'phone', name: 'A phone', icon: <CrIcon name="mobile" />,
-      meta: console ? 'Open the console' : 'Scan a QR code',
+      meta: console ? 'Sign in on the phone' : 'With a QR code from this computer',
       consequence: console ? 'Open console.cookrew.dev on the phone and sign in.' : 'Show a QR code to open Cookrew on this phone.',
       primary: console ? 'DONE' : 'PAIR THIS PHONE'
     },
     ...(!console && watch ? [{
       id: 'watch', name: 'A watch', icon: <CrIcon name="watch" />,
-      meta: 'Apple Watch pairing code', consequence: 'Show a pairing code to enter on your watch.', primary: 'PAIR THIS WATCH'
+      meta: 'With a code typed on the watch', consequence: 'Show a pairing code to enter on your watch.', primary: 'PAIR THIS WATCH'
     }] : [])
   ]
 }

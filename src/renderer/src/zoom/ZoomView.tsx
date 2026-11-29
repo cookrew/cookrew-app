@@ -1073,7 +1073,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
             const at = devicePlaces.at[otherMachineCount + i]
             if (!at) return null
             return (
-              <div key={tile.key} className="zv-device-extra" style={{ width: frameOf.w, height: frameOf.h, transform: `translate(${at.x - frameOf.w / 2}px, ${at.y - frameOf.h / 2}px)` }}>
+              <div key={tile.key} className="zv-device-extra" style={{ width: frameOf.w, minHeight: frameOf.h, transform: `translate(${at.x - frameOf.w / 2}px, ${at.y - frameOf.h / 2}px)` }}>
                 {tile}
               </div>
             )

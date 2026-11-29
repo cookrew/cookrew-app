@@ -60,7 +60,6 @@
 .cr-new-sheet .cr-ws-template-item:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 .cr-new-sheet .cr-ws-template-item > svg { max-width: 100%; }
 .cr-new-sheet .cr-ws-template-item > .cr-icon { width: 16px; height: 16px; }
-.cr-new-cloud-icon { font-size: 16px; line-height: 1; }
 .cr-new-sheet .cr-ws-template-name { font: 12px var(--font-mono); overflow-wrap: anywhere; white-space: normal; }
 .cr-new-sheet .cr-ws-template-meta { font: 10px var(--font-mono); color: var(--muted); }
 .cr-new-sheet .cr-ws-say { margin: 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }

@@ -98,3 +98,11 @@ describe('cloud sandbox order progress', () => {
     expect(panel.get().problem).toBe(COPY.limit)
   })
 })
+
+it('draws every card with the app’s own icons and says what each choice does', () => {
+  const html = renderToStaticMarkup(<NewSheet title="New device" sources={deviceSources({ surface: 'console', username: 'test', watch: false }, host)} selected="cloud" onSelect={noop} onCancel={noop} onPrimary={noop} />)
+  expect(html).not.toContain('☁')
+  expect(html.match(/class="cr-icon/g)?.length).toBe(3)
+  expect(html).toContain('Sign in on it, or a code from a desktop')
+  expect(html).toContain('Sign in on the phone')
+})
