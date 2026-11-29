@@ -84,7 +84,7 @@ Description=Re-apply the E2B IMDS guard whenever the orchestrator container star
 After=docker.service
 Requires=docker.service
 [Service]
-ExecStart=/bin/sh -c 'docker events --filter container=e2b-orchestrator-1 --filter event=start --format "{{.ID}}" | while read -r _; do /usr/local/sbin/e2b-imds-guard; done'
+ExecStart=/bin/sh -c 'docker events --filter container=e2b-orchestrator-1 --filter event=start --format "{{.Actor.ID}}" | while read -r _; do /usr/local/sbin/e2b-imds-guard; done'
 Restart=always
 RestartSec=2
 [Install]
