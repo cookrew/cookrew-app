@@ -33,8 +33,8 @@ export interface AccountDevice {
   lastSeenAt: number
   /** True for the device asking — "THIS DEVICE" in the Devices tab (D4). */
   current: boolean
-  /** A sandbox device: the machine of the account that made it, and when (shared/zoom-fleet.ts · SandboxMark). */
-  sandbox?: { by: string; at: number }
+  /** A sandbox device: the machine of the account that made it, and when (shared/zoom-fleet.ts · SandboxMark); its room's guests (S6). */
+  sandbox?: { by: string; at: number; guests?: readonly string[] }
 }
 
 /** A desktop of the account and the workspaces it has registered by name. */

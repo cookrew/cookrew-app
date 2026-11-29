@@ -6,6 +6,7 @@ import { magpieRemoteStoreFor, type MagpieRemoteState, type MagpieRemoteStore } 
 import { DEVICES_COPY as COPY, guideSteps, harnessLines, type GuideDesktop, type GuideStep } from '../../../shared/devices-guide'
 import type { LiveValues } from '../../../shared/launch-settings'
 import { SandboxesSection } from './SandboxesSection'
+import { SharedWithMeSection } from '../room/SharedWithMe'
 import './devices-guide.css'
 
 /**
@@ -150,6 +151,7 @@ export function DevicesGuide({ modelHere, model, sandboxes = false }: { modelHer
     <>
       <DevicesGuideBound store={magpieRemoteStoreFor(bridge)} modelHere={modelHere} model={model} />
       {sandboxes && <SandboxesSection />}
+      {sandboxes && <SharedWithMeSection />}
     </>
   )
 }

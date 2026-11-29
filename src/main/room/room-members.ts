@@ -1,0 +1,100 @@
+import type { RoomMember } from '../../shared/room'
+
+/**
+ * WHO IS IN THE ROOM (S6): the owner, and the guests the owner listed at the
+ * registry for this sandbox device (`sandbox.guests` on its device row).
+ *
+ * A pass lives ten minutes and the owner can take a guest off the list in one,
+ * so the pass is not the answer to "still a guest?". The list is:
+ *
+ *   · read again when it is older than 30 s and a guest asks for anything;
+ *   · read again when a pass this room has not seen before arrives (a new jti);
+ *   · shown (GET api/room) from a copy at most 60 s old.
+ *
+ * FAIL CLOSED. A list that could not be read for longer than 60 s admits no
+ * guest at all: silence from the registry is not a guest list. The owner is
+ * never refused for it. Every time the list is read, a guest no longer on it
+ * is told to `onRemoved`, which ends that guest's open streams at once.
+ */
+
+export interface RoomMembersDeps {
+  /** The account's username: the owner. Null while signed out. */
+  readonly owner: () => string | null
+  /** The guest list on this device's registry row; null when it cannot be read just now. */
+  readonly guests: () => Promise<readonly string[] | null>
+  readonly now?: () => number
+}
+
+export interface RoomMembers {
+  /** Owner first, then the guests, from a list at most 60 s old. */
+  members(): Promise<readonly RoomMember[]>
+  /** Is this person a guest right now? Re-read past 30 s, or for a pass not seen before. */
+  admits(username: string, jti: string): Promise<boolean>
+  /** Told the usernames that left the list each time it is read. */
+  onRemoved(listener: (gone: readonly string[]) => void): () => void
+  /** Read the list now (a stream's clock calls this). */
+  refresh(): Promise<void>
+}
+
+export const MEMBERS_SHOW_MS = 60_000
+export const MEMBERS_CHECK_MS = 30_000
+/** However many new passes arrive, the list is read at most this often. */
+const MEMBERS_MIN_MS = 2_000
+/** Passes remembered, to know a new one: far past a room's guests × an hour of passes. */
+const JTIS_MAX = 2048
+
+export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
+  const now = deps.now ?? Date.now
+  let held: { guests: readonly string[]; at: number } | null = null
+  let tried = 0
+  let reading: Promise<void> | null = null
+  let jtis: ReadonlySet<string> = new Set()
+  let listeners: readonly ((gone: readonly string[]) => void)[] = []
+
+  const read = (): Promise<void> => {
+    if (reading !== null) return reading
+    tried = now()
+    reading = deps
+      .guests()
+      .catch(() => null)
+      .then((guests) => {
+        if (guests === null) return
+        const before = held?.guests ?? []
+        held = { guests: [...new Set(guests)], at: now() }
+        const gone = before.filter((one) => !held?.guests.includes(one))
+        if (gone.length > 0) for (const listener of listeners) listener(gone)
+      })
+      .finally(() => {
+        reading = null
+      })
+    return reading
+  }
+
+  /** The list, if it is fresh enough to say who may come in; else null (fail closed). */
+  const current = (): readonly string[] | null => (held !== null && now() - held.at <= MEMBERS_SHOW_MS ? held.guests : null)
+
+  return {
+    members: async () => {
+      if (held === null || now() - held.at > MEMBERS_SHOW_MS) await read()
+      const owner = deps.owner()
+      const guests = held?.guests ?? []
+      return [...(owner ? [{ username: owner, role: 'owner' as const }] : []), ...guests.filter((one) => one !== owner).map((username) => ({ username, role: 'guest' as const }))]
+    },
+    admits: async (username, jti) => {
+      const fresh = !jtis.has(jti)
+      if (fresh) jtis = new Set([...[...jtis].slice(-(JTIS_MAX - 1)), jti])
+      const old = held === null || now() - held.at > MEMBERS_CHECK_MS
+      if ((old || fresh) && now() - tried >= MEMBERS_MIN_MS) await read()
+      else if (reading !== null) await reading
+      const guests = current()
+      return guests !== null && guests.includes(username) && username !== deps.owner()
+    },
+    onRemoved: (listener) => {
+      listeners = [...listeners, listener]
+      return () => {
+        listeners = listeners.filter((one) => one !== listener)
+      }
+    },
+    refresh: () => read()
+  }
+}

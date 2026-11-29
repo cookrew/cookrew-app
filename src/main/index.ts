@@ -360,6 +360,11 @@ import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
 import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
+import { createRoomHost } from './room/room-host'
+import { roomAsk } from './room/room-ask'
+import { createGuestClient } from './room/guest-client'
+import { registerRoomIpc } from './room/room-ipc'
+import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
 import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
@@ -3916,6 +3921,58 @@ function startSandboxBoot(): void {
     if (outcome.step === 'ready') console.error('[cookrew] sandbox boot: ready')
   })
 }
+
+/**
+ * A SANDBOX DEVICE'S ROOM (room/, S6): the owner and the guests listed at the
+ * registry chat, and `@agent` asks the boot's card. Made at the first request,
+ * only when the template started this app with COOKREW_SANDBOX_BOOT; on any
+ * other computer there is none and every room route is 404.
+ */
+let sandboxRoomMade: { readonly door: RoomDoor | null } | null = null
+function sandboxRoom(): RoomDoor | null {
+  if (sandboxRoomMade !== null) return sandboxRoomMade.door
+  const door = createRoomHost({
+    bootDir: process.env[SANDBOX_BOOT_VAR],
+    cookrewDir: sessionsBase,
+    account: () => {
+      const account = accounts.account()
+      return account ? { username: account.username, deviceId: account.deviceId } : null
+    },
+    guestsOf: async (deviceId) => {
+      const devices = await accounts.devices()
+      if (!devices.ok) return null
+      const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
+      return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
+    },
+    verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
+    cardNamed: (name) =>
+      store.list().workspaces.flatMap((w) => store.workspaceState(w.id).nodes).find((node) => node.kind === 'terminal' && node.name === name)?.id ?? null,
+    ask: roomAsk({
+      wake: (cardId) => wakeAgent(cardId),
+      turns,
+      nameOf: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.name ?? cardId,
+      writeMark: (cardId, patch) => streamService.writeMark(cardId, patch)
+    }),
+    cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline'
+  })
+  sandboxRoomMade = { door }
+  return door
+}
+
+/**
+ * THIS DESKTOP AS A GUEST IN OTHER ACCOUNTS' ROOMS (room/guest-client.ts): the
+ * pass and this device's key stay here, the window is answered messages.
+ */
+const roomGuest = createGuestClient({
+  publicJwk: () => accounts.account()?.publicKeyJwk ?? null,
+  sign: (message) => {
+    const account = accounts.account()
+    return account ? signWithDevice(account, message) : null
+  },
+  guestOf: () => accounts.guestOf(),
+  mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
+  relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
+})
 
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
 function trustChosenWorkspaceFolder(dir: string): void {
@@ -8986,6 +9043,7 @@ app.whenReady().then(() => {
     sandboxes: () => sandboxHost,
     // Inside a sandbox device: a workspace shared in, and its patch back (sandbox-share/routes.ts).
     shares: () => shareSink,
+    room: () => sandboxRoom(),
     /**
      * v3 (V3-21 · H2): an OVERRIDE for QA, never the switch.
      *
@@ -9664,6 +9722,19 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
+  // Sandbox rooms (room/room-ipc.ts): a guest's calls into another account's room, and the owner's guest lists.
+  registerRoomIpc({
+    handle: (channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))),
+    client: roomGuest,
+    push: (event) => mainWindow?.webContents.send('room:event', event),
+    guestsOf: async (deviceId) => {
+      const devices = await accounts.devices()
+      if (!devices.ok) return { ok: false, why: devices.message ?? 'cookrew.dev could not be asked just now.' }
+      const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
+      return { ok: true, guests: Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : [] }
+    },
+    setGuests: (deviceId, usernames) => accounts.setSandboxGuests(deviceId, usernames)
+  })
 
   // ---- the owner's account (identity v2) ----
   //

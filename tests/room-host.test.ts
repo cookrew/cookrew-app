@@ -1,0 +1,54 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRoomHost, type RoomHostDeps } from '../src/main/room/room-host'
+import { BOOT_FILE, BOOT_STATE } from '../src/shared/sandbox'
+
+/**
+ * THE ROOM EXISTS ON A SANDBOX DEVICE ONLY (S6): where the template started
+ * Cookrew with a boot directory. Its agent is the card the boot made, looked
+ * up at each ask; `@agent` reaches it with who asked.
+ */
+
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), 'room-host-'))
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+const deps = (over: Partial<RoomHostDeps> = {}): RoomHostDeps => ({
+  bootDir: dir,
+  cookrewDir: path.join(dir, 'home'),
+  account: () => ({ username: 'drej', deviceId: '11111111-2222-4333-8444-555555555555' }),
+  guestsOf: async () => ['mira'],
+  verifyGuest: async () => null,
+  cardNamed: () => null,
+  ask: async () => 'ok',
+  cardStatus: () => 'idle',
+  ...over
+})
+
+const boot = (): void =>
+  writeFileSync(path.join(dir, BOOT_FILE), JSON.stringify({ name: 'Lab', host: { deviceId: 'h1', name: 'Solis' }, workspace: { name: 'Lab', dir: path.join(dir, 'ws') }, agent: { preset: 'claude', name: 'Claude' } }))
+
+describe('the room host', () => {
+  it('is nothing without a boot directory or a boot file', () => {
+    expect(createRoomHost(deps({ bootDir: undefined }))).toBeNull()
+    expect(createRoomHost(deps({ bootDir: 'relative/dir' }))).toBeNull()
+    expect(createRoomHost(deps())).toBeNull()
+  })
+
+  it('names the room and its agent from the boot, and asks the card the boot made', async () => {
+    boot()
+    const ask = vi.fn(async () => 'Hello from the agent.')
+    const door = createRoomHost(deps({ ask }))
+    expect(door).not.toBeNull()
+    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }] })
+    writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'ready', cardId: 'card-1', at: 1 }))
+    door?.service.post({ username: 'mira', role: 'guest' }, '@agent hi')
+    await door?.service.agent.idle()
+    expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@mira] @agent hi'), { username: 'mira', role: 'guest' })
+    expect(door?.service.messages(0).at(-1)).toMatchObject({ author: { role: 'agent' }, text: 'Hello from the agent.' })
+  })
+})

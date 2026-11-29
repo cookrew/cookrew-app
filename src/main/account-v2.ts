@@ -65,6 +65,7 @@ import type { RegistryAccount } from './registry-account'
 import type { MachineProfile } from '../shared/fleet'
 import type { PasskeySummary } from '../shared/account-approvals'
 import { GRANT_PATHS } from '../shared/account-pair'
+import type { SandboxGuestsAnswer } from '../shared/room'
 
 export { DEFAULT_LOCK_AFTER_MS }
 
@@ -1347,6 +1348,41 @@ export class Accounts {
       return { ok: false, reason: 'unknown' }
     }
     return { ok: true, value: { code, expiresAt } }
+  }
+
+  /**
+   * A SANDBOX'S ROOM GUESTS (S6): the whole list, as the owner typed it. The
+   * registry answers the list it kept, or which names are nobody's
+   * (`unknown_user` with `usernames`), or `guest_full`.
+   */
+  async setSandboxGuests(deviceId: string, usernames: readonly string[]): Promise<SandboxGuestsAnswer> {
+    const sent = await this.authedResponse(`/v2/me/sandboxes/${encodeURIComponent(deviceId)}/guests`, {
+      method: 'PUT',
+      body: JSON.stringify({ usernames }),
+    })
+    if (!sent.ok) return { ok: false, error: sent.reason }
+    const body = (await sent.response.json().catch(() => null)) as { guests?: unknown; error?: unknown; usernames?: unknown; message?: unknown } | null
+    const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : [])
+    if (sent.response.ok) return { ok: true, guests: names(body?.guests) }
+    const error = typeof body?.error === 'string' ? body.error : `http_${sent.response.status}`
+    return { ok: false, error, ...(error === 'unknown_user' ? { unknown: names(body?.usernames) } : {}), ...(typeof body?.message === 'string' ? { message: body.message } : {}) }
+  }
+
+  /** The rooms other accounts made this person a guest of (S6). */
+  guestOf(): Promise<AccountResult<unknown>> {
+    return this.authed<unknown>('/v2/me/guest-of', { method: 'GET' })
+  }
+
+  /** A ten-minute pass into one room as a guest (S6). The pass stays in main, never reaches a renderer. */
+  async guestPass(owner: string, deviceId: string): Promise<AccountResult<{ pass: string; exp: number }>> {
+    const result = await this.authed<{ pass?: unknown; exp?: unknown }>('/v2/guest-pass', {
+      method: 'POST',
+      body: JSON.stringify({ owner, deviceId }),
+    })
+    if (!result.ok) return result
+    const { pass, exp } = result.value
+    if (typeof pass !== 'string' || pass === '' || typeof exp !== 'number') return { ok: false, reason: 'unknown' }
+    return { ok: true, value: { pass, exp } }
   }
 
   /** Take a sandbox device this account's machines made off the account, once its microVM is gone. */

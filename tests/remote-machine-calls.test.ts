@@ -89,6 +89,32 @@ describe('the calls one machine may make on another', () => {
     expect(remoteMachineCall('GET', 'api/watch/cards')).not.toHaveProperty('answerMax')
   })
 
+  // A sandbox's room, for its owner (main/room/routes.ts): its card, a page of messages, its diff, a line said. No stream.
+  it('reads and speaks in a sandbox’s room, and nothing near it', () => {
+    expect(remoteMachineCall('GET', 'api/room')).toEqual({ method: 'GET', route: 'api/room', binary: false })
+    for (const route of ['api/room/messages', 'api/room/messages?after=0', 'api/room/messages?after=123456789012345', 'api/room/diff']) {
+      expect(remoteMachineCall('GET', route)?.route, route).toBe(route)
+    }
+    expect(remoteMachineCall('POST', 'api/room/messages')?.route).toBe('api/room/messages')
+    for (const [method, route] of [
+      ['GET', 'api/room/stream'],
+      ['GET', 'api/room/stream?after=0'],
+      ['POST', 'api/room'],
+      ['POST', 'api/room/diff'],
+      ['POST', 'api/room/messages?after=1'],
+      ['GET', 'api/room/messages?after=-1'],
+      ['GET', 'api/room/messages?after=1&limit=5'],
+      ['GET', 'api/room/messages?after=1234567890123456'],
+      ['GET', 'api/room/../watch/cards'],
+      ['GET', 'api/room/'],
+      ['GET', 'api/rooms'],
+      ['GET', 'api/room/diff?x=1'],
+      ['DELETE', 'api/room/messages']
+    ] as const) {
+      expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
+    }
+  })
+
   it('reads its pictures as bytes', () => {
     expect(remoteMachineCall('GET', 'api/watch/item/b1/frame?w=640')).toMatchObject({ binary: true })
     expect(remoteMachineCall('GET', 'api/watch/item/b1/frame?w=180&peek=1')).toMatchObject({ binary: true })

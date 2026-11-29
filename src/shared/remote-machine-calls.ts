@@ -28,6 +28,9 @@
  * three, each with its own size: a part's body is a megabyte of base64 (more
  * than the 64 KB a call carries otherwise), the patch answer up to
  * SHARE_PATCH_ANSWER_MAX (more than the 2 MB of any other answer).
+ * AND A SANDBOX'S ROOM (S6, main/room/routes.ts): the owner reads its card,
+ * its messages a page at a time, its diff, and says a line in it. Not its
+ * stream: a call here answers once, so the owner's view asks for new messages.
  */
 
 import { SHARE_ID_PATTERN, SHARE_PART_BODY_MAX, SHARE_PATCH_ANSWER_MAX, SHARE_SLUG_PATTERN } from './sandbox-share'
@@ -76,7 +79,12 @@ const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true
   // A workspace shared into a sandbox device: a part, the done, the patch back (above).
   { method: 'POST', pattern: new RegExp(`^api/share/${SHARE_ID_PATTERN}/part$`), bodyMax: SHARE_PART_BODY_MAX },
   { method: 'POST', pattern: new RegExp(`^api/share/${SHARE_ID_PATTERN}/done$`) },
-  { method: 'GET', pattern: new RegExp(`^api/share/${SHARE_SLUG_PATTERN}/patch$`), answerMax: SHARE_PATCH_ANSWER_MAX }
+  { method: 'GET', pattern: new RegExp(`^api/share/${SHARE_SLUG_PATTERN}/patch$`), answerMax: SHARE_PATCH_ANSWER_MAX },
+  // A sandbox's room, for its owner (above): its card, a page of messages, its diff, a line said.
+  { method: 'GET', pattern: /^api\/room$/ },
+  { method: 'GET', pattern: /^api\/room\/messages(\?after=\d{1,15})?$/ },
+  { method: 'POST', pattern: /^api\/room\/messages$/ },
+  { method: 'GET', pattern: /^api\/room\/diff$/ }
 ]
 
 /** The call, if it is one a machine may make on another; null for anything else. */

@@ -51,6 +51,8 @@ export interface StreamMarkFields {
   pin?: number
   anchor?: number
   fork?: string
+  /** The room member who asked for the exchange (S6). */
+  author?: string
 }
 
 /** A checkpoint as /stream/index serves it: the stream's own facts, plus
@@ -71,7 +73,8 @@ export function markFieldsOf(mark: StreamMarkFields | undefined): StreamMarkFiel
     ...(mark.seenAt !== undefined ? { seenAt: mark.seenAt } : {}),
     ...(mark.pin !== undefined ? { pin: mark.pin } : {}),
     ...(mark.anchor !== undefined ? { anchor: mark.anchor } : {}),
-    ...(mark.fork !== undefined ? { fork: mark.fork } : {})
+    ...(mark.fork !== undefined ? { fork: mark.fork } : {}),
+    ...(mark.author !== undefined ? { author: mark.author } : {})
   }
   return Object.keys(fields).length > 0 ? fields : undefined
 }

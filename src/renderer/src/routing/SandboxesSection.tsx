@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cookrew } from '../api'
 import { SANDBOX_STEP_WORDS, SANDBOX_TASK_MAX, SANDBOX_WORDS_MAX } from '../../../shared/sandbox'
 import { createOn, destroyOn, readSandboxHosts, SANDBOX_HOST_COPY as COPY, type SandboxApi, type SandboxHostView } from './sandbox-hosts'
+import { SandboxRoomControls } from '../room/SandboxRoomControls'
 import './devices-guide.css'
 
 /**
@@ -37,6 +38,7 @@ function HostBlock({ host, api, onChanged }: { host: SandboxHostView; api: Sandb
           <span>
             <b>{row.name}</b> <small>{row.noAnswer ? COPY.noAnswer : SANDBOX_STEP_WORDS[row.step ?? 'starting']}</small>
           </span>
+          {row.deviceId && <SandboxRoomControls api={api} deviceId={row.deviceId} name={row.name} />}
           <button type="button" className="cr-routing-btn" disabled={busy !== null} onClick={() => void act(row.sandboxId, () => destroyOn(api, host, row.sandboxId))}>
             {busy === row.sandboxId ? COPY.removing : COPY.remove}
           </button>

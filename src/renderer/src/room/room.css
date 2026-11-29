@@ -1,0 +1,27 @@
+/* A sandbox's room (RoomView.tsx): one dialog for its owner and its guests. */
+.cr-room-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35) }
+.cr-room { display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto; gap: 8px; width: min(720px, 94vw); height: min(640px, 88vh); padding: 14px 16px; border-radius: 10px; background: var(--bg, #fff); color: inherit; border: 1px solid var(--line, rgba(127, 127, 127, 0.25)) }
+.cr-room-head { display: flex; gap: 10px; align-items: baseline }
+.cr-room-head small { color: var(--muted); flex: 1 }
+.cr-room-members { display: flex; flex-wrap: wrap; gap: 6px }
+.cr-room-notice { margin: 0; font-size: 12px; color: var(--muted) }
+.cr-room-tabs { display: flex; gap: 6px }
+.cr-room-tabs [aria-selected='true'] { font-weight: 600 }
+.cr-room-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; display: grid; align-content: start; gap: 8px }
+.cr-room-empty { color: var(--muted); font-size: 13px }
+.cr-room-message { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center }
+.cr-room-message time { font-size: 11px; color: var(--muted); justify-self: end }
+.cr-room-text { grid-column: 1 / -1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px }
+.cr-room-message[data-role='agent'] .cr-room-text { padding: 6px 8px; border-radius: 6px; background: var(--accent-soft, rgba(80, 120, 220, 0.1)) }
+.cr-room-chip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px }
+.cr-room-initials { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 9px; font-weight: 700; background: var(--chip, rgba(127, 127, 127, 0.2)) }
+.cr-room-chip[data-role='owner'] .cr-room-initials { background: rgba(46, 158, 91, 0.25) }
+.cr-room-chip[data-role='agent'] .cr-room-initials { background: rgba(80, 120, 220, 0.3); border-radius: 4px }
+.cr-room-chip[data-role='agent'] .cr-room-name { font-weight: 600 }
+.cr-room-say { display: flex; gap: 8px; align-items: end }
+.cr-room-say textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; padding: 6px 8px; border: 1px solid var(--line, rgba(127, 127, 127, 0.25)); border-radius: 6px; background: transparent; color: inherit }
+.cr-room-diff { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px; min-height: 0; justify-items: start }
+.cr-room-diff-text { margin: 0; width: 100%; overflow: auto; max-height: 100%; font-family: var(--font-mono); font-size: 11px; white-space: pre; padding: 8px; border-radius: 6px; background: rgba(127, 127, 127, 0.08) }
+.cr-room-guests { display: grid; gap: 4px; flex-basis: 100% }
+.cr-room-guests input { font: inherit; padding: 3px 6px; border: 1px solid var(--line, rgba(127, 127, 127, 0.25)); border-radius: 6px; background: transparent; color: inherit }
+.cr-shared-rooms .cr-devices-use + .cr-devices-use { margin-top: 2px }
