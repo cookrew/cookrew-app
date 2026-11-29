@@ -24,9 +24,11 @@ const PLATFORM: Record<string, string> = { darwin: 'Mac', linux: 'Linux', win32:
  * said how many). Not read: its platform and whether it holds its line; the
  * one thing to do about it is on its screen already, not said twice.
  */
-export function deviceCaption(machine: { readonly workspaces: number; readonly agents: number | null; readonly online: boolean; readonly os?: string | null }, read: boolean): string {
-  if (read) return [countOf(machine.workspaces, 'workspace'), machine.agents === null ? null : countOf(machine.agents, 'agent')].filter(Boolean).join(' · ')
-  return [PLATFORM[machine.os ?? ''] ?? null, machine.online ? 'online' : 'offline'].filter(Boolean).join(' · ')
+export function deviceCaption(machine: { readonly workspaces: number; readonly agents: number | null; readonly online: boolean; readonly os?: string | null; readonly sandboxOn?: string | null }, read: boolean): string {
+  // A sandbox device says whose it is first (shared/sandbox.ts): "Sandbox on Solis-Core".
+  const whose = machine.sandboxOn ? `Sandbox on ${machine.sandboxOn}` : null
+  if (read) return [whose, countOf(machine.workspaces, 'workspace'), machine.agents === null ? null : countOf(machine.agents, 'agent')].filter(Boolean).join(' · ')
+  return [whose, whose ? null : (PLATFORM[machine.os ?? ''] ?? null), machine.online ? 'online' : 'offline'].filter(Boolean).join(' · ')
 }
 
 /** A browser's letter, on its coin, its card and its full view's head: the title's first letter or digit. */
@@ -89,6 +91,7 @@ export function machineViewOf(m: NonNullable<ZoomInput['machines']>[number]): Ma
     appVersion: m.appVersion ?? null,
     ...(m.signedIn === undefined ? {} : { signedIn: m.signedIn }),
     os: m.os ?? null,
+    ...(m.sandboxOn ? { sandboxOn: m.sandboxOn } : {}),
     workspaces: m.workspaces.map((w) => ({ id: w.id, name: w.name, presets: w.agents.map((a) => a.harness), waiting: w.agents.some((a) => a.phase === 'waiting') })),
     marks: m.workspaces.map((w) => machineMarkOf(w)),
     display: m.display ?? null,

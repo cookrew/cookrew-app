@@ -5,6 +5,8 @@ import { WorkspaceMapView } from './WorkspaceMapView'
 import { WorkspaceCreateSheet, type CreateRequest } from './WorkspaceCreateSheet'
 import { WorkspaceEditSheet } from './WorkspaceEditSheet'
 import { WorkspaceRemoveSheet } from './WorkspaceRemoveSheet'
+import { SandboxShareSheet } from './sandbox-share/SandboxShareSheet'
+import type { ShareApi } from './sandbox-share/share-client'
 import { planFor } from './workspace-wall-actions'
 import type { WorkspaceCheck, WorkspaceRemovePlan } from '../../shared/workspace-door'
 import {
@@ -63,7 +65,7 @@ const FADE_MS = 130
 /** A pointer that travels further than this is a swipe, not a tap. */
 const SWIPE_PX = 6
 
-export type WallSheet = 'create' | 'edit' | 'remove' | null
+export type WallSheet = 'create' | 'edit' | 'remove' | 'sandbox' | null
 
 export interface WorkspaceWallProps {
   open: boolean
@@ -104,6 +106,8 @@ export interface WorkspaceWallProps {
   pickDir?: () => Promise<string | null>
   /** A coarse pointer (a thumb). Detected when not given. */
   touch?: boolean
+  /** Share into a sandbox device, and its changes back (sandbox-share/): absent where this bridge cannot. */
+  shareApi?: ShareApi | null
   /** Test seam: the clock the age stamps are read against. */
   now?: number
   /** Test seams: open on a given screen, or with a sheet already up. */
@@ -144,6 +148,7 @@ export function WorkspaceWall({
   canPickDir = false,
   pickDir,
   touch,
+  shareApi = null,
   now,
   initialPick,
   initialSheet = null,
@@ -452,6 +457,14 @@ export function WorkspaceWall({
           onDirectories={() => onDirectories(picked.id)}
           onAskRemove={() => askRemove(picked.id)}
           onActivity={onActivity}
+          onSandbox={
+            shareApi
+              ? () => {
+                  setSubject({ id: picked.id, name: picked.name, icon: picked.icon })
+                  setSheet('sandbox')
+                }
+              : undefined
+          }
         />
       )}
       <p className="cr-wsw-hud">
@@ -492,6 +505,18 @@ export function WorkspaceWall({
           />
         </div>
       )}
+      {sheet === 'sandbox' && shareApi && subject && (
+        <div className="cr-wsw-sheet">
+          <SandboxShareSheet
+            api={shareApi}
+            workspace={{ id: subject.id, name: subject.name }}
+            onClose={() => {
+              setSheet(null)
+              setSubject(null)
+            }}
+          />
+        </div>
+      )}
       {sheet === 'remove' && (
         <div className="cr-wsw-sheet">
           <WorkspaceRemoveSheet
@@ -523,6 +548,7 @@ function WallActions({
   onDirectories,
   onAskRemove,
   onActivity,
+  onSandbox,
 }: {
   screen: WallScreen
   canRemove: boolean
@@ -532,6 +558,7 @@ function WallActions({
   onDirectories: () => void
   onAskRemove: () => void
   onActivity?: () => void
+  onSandbox?: () => void
 }): React.JSX.Element {
   if (screen.kind === 'new') {
     return (
@@ -566,6 +593,11 @@ function WallActions({
       {onActivity && (
         <button type="button" title="Activity and history" onClick={onActivity}>
           HISTORY
+        </button>
+      )}
+      {onSandbox && (
+        <button type="button" title="Share into a sandbox device, or bring its changes back" onClick={onSandbox}>
+          SANDBOX…
         </button>
       )}
     </div>

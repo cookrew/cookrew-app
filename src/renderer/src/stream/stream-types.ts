@@ -19,6 +19,8 @@ export interface StreamMarks {
   pin?: number
   anchor?: number
   fork?: string
+  /** The room member who asked for the exchange (S6, sandbox rooms). */
+  author?: string
 }
 
 /**

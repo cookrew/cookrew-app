@@ -1,0 +1,55 @@
+/* Share into sandbox, and the changes back: the wall's sheet language
+   (.cr-ws-new and friends), a device list, a file list and a diff. */
+.cr-wsw-sheet .cr-ws-new.cr-share-sheet,
+.cr-wsw-sheet .cr-ws-new.cr-share-changes {
+  display: grid;
+  gap: 8px;
+}
+.cr-wsw-sheet .cr-ws-new.cr-share-changes { width: min(760px, 100%) }
+.cr-share-devices,
+.cr-share-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.cr-share-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cr-share-device {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.cr-share-device small { color: var(--muted) }
+.cr-share-devices li .cr-ws-say { flex-basis: 100% }
+.cr-share-files {
+  max-height: 140px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.cr-share-files li { display: flex; gap: 8px }
+.cr-share-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink) }
+.cr-share-adds { color: var(--ok, #2e7d32) }
+.cr-share-dels { color: var(--danger, #b3261e) }
+.cr-share-diff {
+  margin: 0;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre;
+  color: var(--ink);
+  background: var(--cream);
+  border: 1.5px solid var(--line-soft);
+  border-radius: 3px;
+}

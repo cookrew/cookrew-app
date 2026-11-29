@@ -1,6 +1,6 @@
 {
   "name": "cookrew",
-  "version": "0.6.74",
+  "version": "0.6.75",
   "description": "Cookrew — a desktop app for running a crew of AI coding agents. One zoom from your devices down to a single agent, with artifacts, a phone companion and a CLI agents use to reach each other.",
   "main": "out/main/index.js",
   "type": "module",
@@ -48,6 +48,7 @@
     "@xterm/headless": "^5.5.0",
     "@xterm/xterm": "^5.5.0",
     "@xyflow/react": "^12.3.0",
+    "e2b": "^2.66.0",
     "electron-updater": "^6.3.9",
     "marked": "^15.0.0",
     "mediabunny": "1.61.6",

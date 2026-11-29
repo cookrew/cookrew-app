@@ -9,6 +9,7 @@ import { announce, beginArrival, endArrival } from './workspace-arrival'
 import { planRemove } from './workspace-wall-actions'
 import type { Snapshot } from './workspace-wall-store'
 import { hasNativeDirPicker, pickDirectory, removeWorkspace } from './workspace-v2'
+import { shareApiOf } from './sandbox-share/share-client'
 
 /**
  * THE WALL'S HOST — everything the wall needs from the app, in one hook.
@@ -217,6 +218,8 @@ export function useWorkspaceWall(opts: {
     onActivity()
   }, [onActivity])
 
+  // Share into a sandbox device: the desktop window's bridge only (sandbox-share/share-client.ts).
+  const shareApi = useMemo(() => shareApiOf(typeof window === 'undefined' ? null : cookrew()), [])
   const element = (
     <>
       <WorkspaceWall
@@ -242,6 +245,7 @@ export function useWorkspaceWall(opts: {
         onDirectories={directories}
         onRemove={remove}
         onActivity={activity}
+        shareApi={shareApi}
       />
       {dirs && <DirectoryManager meta={dirs} onClose={() => setDirs(null)} />}
       {creating && (

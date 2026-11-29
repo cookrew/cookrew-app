@@ -8,7 +8,7 @@
  */
 import type { WorkspaceList } from '../../../shared/model'
 import type { FleetAgent, FleetAttachment, FleetSnapshot, FleetWorkspace, MachineDisplay, MachineProfile, WorkspaceTrait } from '../../../shared/fleet'
-import type { AccountMachine, AccountMachines } from '../../../shared/zoom-fleet'
+import { sandboxHostOf, type AccountMachine, type AccountMachines } from '../../../shared/zoom-fleet'
 
 /** How many of a workspace's pages its tile's deck shows. */
 export const DECK_SHOWN = 3
@@ -66,6 +66,8 @@ export interface ZoomFleetMachine {
   signedIn?: boolean
   /** This desktop's display, from its own feed; another desktop's is not known. */
   display?: MachineDisplay | null
+  /** A sandbox device: the name of the machine that made it (shared/zoom-fleet.ts · sandboxHostOf). */
+  sandboxOn?: string | null
   detail: ZoomMachineDetail
   focusedWorkspaceId: string | null
   workspaces: ZoomFleetWorkspace[]
@@ -228,7 +230,12 @@ export function composeFleet(parts: FleetParts): ZoomFleetMachine[] {
       return machineOf(row)
     }
   })
-  return [localMachine(parts, current), ...others]
+  // A sandbox device says which machine made it, under its name.
+  const whose = (machine: ZoomFleetMachine, row: AccountMachine | undefined): ZoomFleetMachine => {
+    const on = row ? sandboxHostOf(row, rows) : null
+    return on ? { ...machine, sandboxOn: on } : machine
+  }
+  return [whose(localMachine(parts, current), current), ...others.map((m) => whose(m, rows.find((row) => row.id === m.id)))]
 }
 
 /** A fleet snapshot as another machine sent it, or null: only its shape is trusted. */

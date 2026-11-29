@@ -56,6 +56,11 @@ import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
 import { FixedWindowLimiter } from '../shared/fixed-window-limiter'
 import { handleCallRoutes, type CallEndpointDeps } from './call-endpoints'
 import { handlePathReportRoutes } from './path-report-routes'
+import { handleSandboxRoutes } from './sandbox-host/routes'
+import type { SandboxHost } from './sandbox-host/host'
+import { handleShareRoutes } from './sandbox-share/routes'
+import type { ShareSink } from './sandbox-share/sink'
+import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from './room/routes'
 import { createTlsPortGate, httpsRedirectTarget } from './tls-port-gate'
 import { sendBody } from './http-compress'
 import { rendererSourceFor, staleBuildNotice } from './renderer-choice'
@@ -343,6 +348,12 @@ export interface MobileServerDeps {
   rendererDir: string
   /** The sealed session's end (canvas-seal-terminus.ts). */
   sealTerminus?: () => SealTerminus | undefined
+  /** This computer's sandbox devices (sandbox-host/), for the owner's pairing: absent in an embedder that has none. */
+  sandboxes?: () => SandboxHost | null
+  /** Inside a sandbox device, what takes a shared workspace (sandbox-share/sink.ts); null or absent anywhere else. */
+  shares?: () => ShareSink | null
+  /** A sandbox device's room (main/room): null or absent on any other computer. */
+  room?: () => RoomDoor | null
   /** Who is refused in the clear on the relay line (seal-marks.ts). */
   sealMarks?: () => SealMarks | undefined
   /** electron-vite renderer URL; proxied to phones in development. */
@@ -1279,6 +1290,11 @@ export async function handle(
   // only the bridge can name a phone here. See relay-device.ts.
   const bridgeDevice = takeRelayDevice(request)
 
+  // A GUEST PASS IS ANSWERED HERE AND NOWHERE ELSE (main/room/routes.ts): a room route for an admitted
+  // guest, a 403 for every other route, before any of them (and the sealed-only refusal, which a guest
+  // reached plainly over the relay cannot meet) is consulted.
+  if (await handleGuestRequest(request, response, url, { door: deps.room?.() ?? null, bridgedDeviceId: bridgeDevice?.deviceId ?? null })) return
+
   // A device that speaks cookrew-seal/2, or every device once the owner said so,
   // is answered nothing in the clear on the relay line (seal-marks.ts says what
   // that does and does not stop). Sealed requests and the direct link are not this,
@@ -1538,6 +1554,39 @@ export async function handle(
       // The owner's credential, as the fleet feed above asks it: a GET needs
       // it on top of a cookrew-seal/2 road; the wall token reads nothing here.
       owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
+    })
+  ) {
+    return
+  }
+
+  // A sandbox host's sandboxes (sandbox-host/routes.ts): below the credential gate, the owner's pairing only.
+  if (
+    await handleSandboxRoutes(request, response, url, {
+      host: deps.sandboxes?.() ?? null,
+      owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
+    })
+  ) {
+    return
+  }
+
+  // A workspace shared into this sandbox device, and its patch back (sandbox-share/routes.ts): 404 off a sandbox, the owner's pairing only.
+  if (
+    await handleShareRoutes(request, response, url, {
+      sink: deps.shares?.() ?? null,
+      owner: !!authed.pairingToken && authed.companionGate(presentedToken(request, url))
+    })
+  ) {
+    return
+  }
+
+  // A sandbox device's room (main/room/routes.ts), for the owner's pairing; a guest was answered above.
+  if (
+    await handleRoomRoutes(request, response, url, {
+      room: deps.room?.()?.service ?? null,
+      caller: async () => {
+        const username = deps.identity?.account()?.username
+        return username && authed.pairingToken && authed.companionGate(presentedToken(request, url)) ? { role: 'owner', username } : null
+      }
     })
   ) {
     return

@@ -3,6 +3,7 @@ import { asking, v2Json, type Signed, type V2Context } from './v2-http'
 import { relyingParty, spendChallenge } from './v2-factor-http'
 import { verifyAssertion } from './v2-passkeys'
 import { type VerifiedBy } from './v2-session-age'
+import { isSandbox } from './v2-accounts'
 import { freshFor } from './v2-step-up'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 
@@ -52,8 +53,22 @@ const SAID = {
   wrongPasskey: 'That passkey did not answer for this account.',
   proof: 'Prove it is you: the account password or a passkey.',
   badDevice: 'This device’s key cannot be named. Sign in again on this browser.',
-  passwordElsewhere: 'The account password is typed at auth.cookrew.dev, never on this page. Use a passkey here, or go there to type it.'
+  passwordElsewhere: 'The account password is typed at auth.cookrew.dev, never on this page. Use a passkey here, or go there to type it.',
+  sandbox: 'This is a sandbox. Your machines can enter it, but it never enters them, whatever is proved on it.'
 } as const
+
+/**
+ * NO PASS FOR A SANDBOX, OF ANY KIND (v2-accounts.ts · V2Device.sandbox).
+ * Every pass here lets a device into the account's machines, which is the one
+ * thing a sandbox must never do. Asked first in each issuer, before a
+ * password or a passkey is looked at, so a right proof made inside the VM
+ * neither opens anything nor costs a try. True when refused.
+ */
+function refusedSandbox(ctx: V2Context, signed: Signed): boolean {
+  if (!isSandbox(signed.device)) return false
+  said(ctx, 403, 'sandbox_device', SAID.sandbox)
+  return true
+}
 
 type Rest = { wrong: number; until: number }
 const rests = new Map<string, Rest>()
@@ -201,6 +216,7 @@ export async function tryGrantPassword(ctx: Pick<V2Context, 'v2'>, username: str
 
 export async function issueGrant(ctx: V2Context, signed: Signed): Promise<void> {
   const { account, claims, device } = signed
+  if (refusedSandbox(ctx, signed)) return
   const now = ctx.v2.now()
   const body = await readJsonBody(ctx.request, BODY_MAX)
   const value: Record<string, unknown> = body.ok ? body.value : {}
@@ -265,6 +281,8 @@ function issuePairedPass(
   mint: (sub: string, dev: string, jkt: string, sid: string) => { token: string; exp: number }
 ): void {
   const { account, claims, device } = signed
+  // The kinds asked above keep a sandbox (a desktop for good) out already; this keeps it out if they ever widen.
+  if (refusedSandbox(ctx, signed)) return
   if (ctx.v2.factors.store.mustChangePassword(account.username)) return said(ctx, 403, 'locked', SAID.locked)
   // As the proved pass is limited: a paired device asks a few times a visit, not a stream.
   if (!ctx.v2.factors.options.take(`${scope}|${device.id}`)) return said(ctx, 429, 'rate_limited', SAID.resting)
@@ -314,10 +332,12 @@ export function issuePhoneGrant(ctx: V2Context, signed: Signed): void {
  * review 2026-11-09). A machine
  * pass is its own scope: a machine older than it reads no pass at all.
  * Revoking the machine at cookrew.dev ends its admission everywhere (the
- * machines read the revoked list); "Not me" stops new passes.
+ * machines read the revoked list); "Not me" stops new passes. A SANDBOX is
+ * never trusted (v2-sandbox.ts): refused before anything is proved.
  */
 export async function issueMachineGrant(ctx: V2Context, signed: Signed): Promise<void> {
   const { account, claims, device } = signed
+  if (refusedSandbox(ctx, signed)) return
   if (device.kind !== 'desktop') {
     return said(ctx, 403, 'not_machine', 'Only a machine of the account enters the others on its sign-in alone. Prove it is you instead.')
   }

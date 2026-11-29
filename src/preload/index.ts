@@ -606,6 +606,30 @@ const api = {
   magpieRemoteList: () => ipcRenderer.invoke('magpie-remote:list'),
   magpieRemoteConnect: (peer: string, name: string) => ipcRenderer.invoke('magpie-remote:connect', peer, name),
   magpieRemoteDisconnect: (peer: string) => ipcRenderer.invoke('magpie-remote:disconnect', peer),
+  // This computer's sandbox devices (main/sandbox-host): owner's window only.
+  sandboxList: () => ipcRenderer.invoke('sandbox:list'),
+  sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
+  sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
+  // A workspace shared into a sandbox device, and its changes back (main/sandbox-share): owner's window only.
+  shareStart: (workspaceId: string, deviceId: string, options: { task?: string; replace?: boolean }) => ipcRenderer.invoke('share:start', workspaceId, deviceId, options),
+  shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
+  sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
+  shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
+  // Sandbox rooms (main/room/room-ipc.ts): the owner's guest lists, and this person's rooms as a guest.
+  sandboxGuests: (deviceId: string) => ipcRenderer.invoke('sandbox:guests', deviceId),
+  sandboxSetGuests: (deviceId: string, typed: string) => ipcRenderer.invoke('sandbox:set-guests', deviceId, typed),
+  roomList: () => ipcRenderer.invoke('room:list'),
+  roomOpen: (owner: string, deviceId: string) => ipcRenderer.invoke('room:open', owner, deviceId),
+  roomMessages: (owner: string, deviceId: string, after: number) => ipcRenderer.invoke('room:messages', owner, deviceId, after),
+  roomSend: (owner: string, deviceId: string, text: string) => ipcRenderer.invoke('room:send', owner, deviceId, text),
+  roomDiff: (owner: string, deviceId: string) => ipcRenderer.invoke('room:diff', owner, deviceId),
+  roomWatch: (owner: string, deviceId: string, after: number) => ipcRenderer.invoke('room:watch', owner, deviceId, after),
+  roomUnwatch: (owner: string, deviceId: string) => ipcRenderer.invoke('room:unwatch', owner, deviceId),
+  onRoomEvent: (cb: (event: unknown) => void) => {
+    const listener = (_e: unknown, event: unknown): void => cb(event)
+    ipcRenderer.on('room:event', listener)
+    return () => ipcRenderer.removeListener('room:event', listener)
+  },
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {

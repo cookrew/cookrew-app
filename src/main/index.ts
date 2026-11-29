@@ -349,6 +349,24 @@ import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
 import { fileIntentStore, INTENT_FILE } from './route/share-intents'
 import { fileAuditLog, SHARE_AUDIT_FILE } from './route/share-audit'
 import { createMagpieRemote } from './magpie-remote/setup'
+import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
+import { createSandboxHost } from './sandbox-host/host'
+import { readE2bConnection } from './sandbox-host/e2b-env'
+import { loadE2bSdk } from './sandbox-host/sdk'
+import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
+import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR } from './sandbox-boot'
+import { createShareSender } from './sandbox-share/sender'
+import { createShareSink } from './sandbox-share/sink'
+import { createShareUploads } from './sandbox-share/uploads'
+import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
+import { SHARE_ROOT } from '../shared/sandbox-share'
+import { createRoomHost } from './room/room-host'
+import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
+import { ROOM_DIR_NAME } from './room/room-log'
+import { roomAsk } from './room/room-ask'
+import { createGuestClient } from './room/guest-client'
+import { registerRoomIpc } from './room/room-ipc'
+import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
 import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
@@ -1046,6 +1064,8 @@ const grants = serviceGrants(sessionsBase)
 const routeBus = new EventEmitter()
 /** The owner's live Magpie switches (launch settings), set once the store exists; until then nothing routes. */
 let launchLive: (() => LiveValues) | null = null
+/** The live launch values' setter, once registerIpc has made the store: a sandbox's boot switches Magpie on with it. */
+let launchSetLive: ((values: LiveValues) => boolean) | null = null
 /** Magpie's own settings page, opened in a browser card (route/magpie-web.ts). */
 /** What this computer's Tailscale names, read in the background (route/tailnet.ts): plain http is let be only there. */
 const tailnetView = createTailnetView()
@@ -1733,7 +1753,8 @@ async function callAccountMachine(machineId: string, call: RemoteMachineCall, bo
     return sent.ok ? sent.response : null
   }
   // A read is asked for again only if it changed (remote-revalidate.ts); a picture and a write go as they are.
-  if (call.method === 'GET' && !call.binary) {
+  // So does a read with its own answer ceiling (a share's patch): megabytes are not kept for a revalidation.
+  if (call.method === 'GET' && !call.binary && call.answerMax === undefined) {
     const read = await remoteCalls.get(machineId, call.route, send, (response) => answerOf(call, response))
     if (read.response?.status === 401) keyRefused(machineId)
     return read.value ?? NO_ANSWER
@@ -1994,6 +2015,59 @@ const magpieRemote = createMagpieRemote({
   // What a blocked desktop's keys came to goes in the durable share-keys audit, as ShareKeys' own lines do.
   audit: shareAudit
 })
+/**
+ * THIS COMPUTER'S SANDBOX DEVICES (sandbox-host/): only where E2B Embed's
+ * credentials file is (~/.e2b-embed/env.sh), read afresh at each call and
+ * handed to the SDK as arguments. The owner's window (sandbox:* IPC) and the
+ * owner's pairing (api/sandboxes) ask it; nothing else does.
+ */
+const sandboxHost = createSandboxHost({
+  connection: () => readE2bConnection(),
+  sdk: (connection) => loadE2bSdk(connection),
+  registry: {
+    mintSandboxJoinCode: () => accounts.mintSandboxJoinCode(),
+    removeSandboxDevice: (deviceId) => accounts.removeSandboxDevice(deviceId),
+    devices: async () => {
+      const devices = await accounts.devices()
+      return devices.ok ? devices.value : null
+    }
+  },
+  ledger: fileLedger(path.join(homedir(), '.cookrew', SANDBOX_LEDGER_FILE)),
+  self: () => {
+    const account = accounts.account()
+    return account ? { deviceId: account.deviceId, name: account.name } : null
+  },
+  routeDefault: () => routeService.defaultModel()
+})
+/**
+ * A WORKSPACE SHARED INTO A SANDBOX DEVICE, AND ITS CHANGES BACK (sandbox-share/).
+ * On the owner's computer, the sender: parts and patch over the machine call,
+ * the owner's window only (share:* IPC), never behind a locked screen. Inside a
+ * sandbox device (COOKREW_SANDBOX_BOOT set) the sink that takes them: the
+ * workspace made as the boot makes it (createWorkspace trusts the folder).
+ */
+const shareSender = createShareSender({
+  workspace: (id) => {
+    const found = store.list().workspaces.find((w) => w.id === id)
+    return found ? { id: found.id, name: found.name, dir: found.dir } : null
+  },
+  call: (deviceId, method, route, body) => (ownerLock.locked ? Promise.resolve(NO_ANSWER) : callMachine({ callOf: callAccountMachine }, deviceId, method, route, body)),
+  records: fileShareRecords(path.join(homedir(), '.cookrew', SHARES_FILE)),
+  now: () => Date.now()
+})
+const shareSink = (() => {
+  const boot = process.env[SANDBOX_BOOT_VAR]
+  if (typeof boot !== 'string' || !path.isAbsolute(boot)) return null
+  return createShareSink({
+    root: SHARE_ROOT,
+    uploads: createShareUploads(() => Date.now()),
+    workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name, dir: w.dir })),
+    createWorkspace: (name, dir) => createWorkspace(name, dir, { stay: true }),
+    cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
+    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    onShared: (shared) => writeRoomTarget(path.join(sessionsBase, ROOM_DIR_NAME, ROOM_TARGET_FILE), shared)
+  })
+})()
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
   replacedKeyFor: (id) => connectCodes.replacedKeyFor(id),
@@ -3793,8 +3867,116 @@ function trustCardFolder(id: string): { dir: string; outcome: TrustOutcome; fail
   const cwd = bootCwdOf(hit.node as TerminalNodeData)
   const outcome = claudePrep().trustChosen(cwd)
   console.error(`[cookrew] claude: the person trusted ${realDir(cwd)} (${outcome})`)
+  const failure = checkLaunch(id)
+  // The yes is the start: a card held for this folder boots now, and its first prompt follows (trust-respawn.ts).
+  const after = { outcome, failure, live: ptys.get(id) !== undefined, closing: closingTerminals.has(id), resident: bootsTerminalsFor(hit.workspaceId) }
+  // Its held first prompt follows the spawn itself (spawnTracked · deliverHeldPrompt).
+  if (spawnAfterTrust(after)) spawnTracked(hit.node as TerminalNodeData)
   return { dir: realDir(cwd), outcome, failure: checkLaunch(id) }
 }
+
+/** First prompts of cards that could not start for their folder's trust question (trust-respawn.ts). */
+const heldPrompts = new HeldPrompts()
+
+/** A held first prompt, into the card's pane once its composer is drawn. */
+function deliverHeldPrompt(id: string): void {
+  const session = ptys.get(id)
+  const words = session ? heldPrompts.take(id) : null
+  if (!session || words === null) return
+  injectWhenReady(session, words, { gone: () => ptys.get(id) !== session }).catch((error) => {
+    console.error('A held first prompt could not be delivered:', error)
+    noteInputLost(id)
+  })
+}
+
+/**
+ * A SANDBOX DEVICE'S COOKREW SETS ITSELF UP (sandbox-boot.ts), once per launch,
+ * only when the template started it with COOKREW_SANDBOX_BOOT. Every step goes
+ * the way its own screen goes: the account sheet's join, the Launch settings
+ * switches, Routing's connect, createWorkspace (which trusts the folder for
+ * Claude) and createTerminal.
+ */
+function startSandboxBoot(): void {
+  const dir = process.env[SANDBOX_BOOT_VAR]
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return
+  void runSandboxBoot({
+    files: fsBootDir(dir),
+    deviceId: () => accounts.account()?.deviceId ?? null,
+    join: async (input) => {
+      const door = accountDoor?.join
+      if (!door) return { ok: false, why: 'This app cannot join an account yet.' }
+      const joined = await door(input)
+      return joined.ok ? { ok: true } : { ok: false, why: joined.message ?? `cookrew.dev said no (${joined.reason}).` }
+    },
+    live: () => launchLive?.() ?? null,
+    setLive: (values) => launchSetLive?.(values) ?? false,
+    connect: (peer, name) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name)),
+    models: async () => (await routeService.refresh()).models.map((model) => model.id),
+    setDefaultModel: (model) => void routeService.setDefault(model),
+    workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
+    createWorkspace: (name, folder) => createWorkspace(name, folder),
+    focus: (workspaceId) => void switchWorkspace(workspaceId),
+    cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
+    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
+    now: () => Date.now()
+  }).then((outcome) => {
+    if (outcome.step === 'ready') console.error('[cookrew] sandbox boot: ready')
+  })
+}
+
+/**
+ * A SANDBOX DEVICE'S ROOM (room/, S6): the owner and the guests listed at the
+ * registry chat, and `@agent` asks the boot's card. Made at the first request,
+ * only when the template started this app with COOKREW_SANDBOX_BOOT; on any
+ * other computer there is none and every room route is 404.
+ */
+let sandboxRoomMade: { readonly door: RoomDoor | null } | null = null
+function sandboxRoom(): RoomDoor | null {
+  if (sandboxRoomMade !== null) return sandboxRoomMade.door
+  const door = createRoomHost({
+    bootDir: process.env[SANDBOX_BOOT_VAR],
+    cookrewDir: sessionsBase,
+    account: () => {
+      const account = accounts.account()
+      return account ? { username: account.username, deviceId: account.deviceId } : null
+    },
+    guestsOf: async (deviceId) => {
+      const devices = await accounts.devices()
+      if (!devices.ok) return null
+      const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
+      return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
+    },
+    verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
+    cardNamed: (name) =>
+      store.list().workspaces.flatMap((w) => store.workspaceState(w.id).nodes).find((node) => node.kind === 'terminal' && node.name === name)?.id ?? null,
+    ask: roomAsk({
+      wake: (cardId) => wakeAgent(cardId),
+      turns,
+      nameOf: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.name ?? cardId,
+      writeMark: (cardId, patch) => streamService.writeMark(cardId, patch)
+    }),
+    cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
+    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal'
+  })
+  sandboxRoomMade = { door }
+  return door
+}
+
+/**
+ * THIS DESKTOP AS A GUEST IN OTHER ACCOUNTS' ROOMS (room/guest-client.ts): the
+ * pass and this device's key stay here, the window is answered messages.
+ */
+const roomGuest = createGuestClient({
+  publicJwk: () => accounts.account()?.publicKeyJwk ?? null,
+  sign: (message) => {
+    const account = accounts.account()
+    return account ? signWithDevice(account, message) : null
+  },
+  guestOf: () => accounts.guestOf(),
+  mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
+  relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
+})
 
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
 function trustChosenWorkspaceFolder(dir: string): void {
@@ -4261,6 +4443,8 @@ function spawnTracked(t: {
   // is harness-generic (harness-integration-contract): any 'file'-capable
   // harness with a bound session ref gets durable history, not just Claude.
   watchSessionTurns(t.id)
+  // A first prompt held while the card could not start goes in now, whichever way it came to start (review L7).
+  if (fresh) deliverHeldPrompt(t.id)
   return ptys.get(t.id) !== undefined
 }
 
@@ -6651,6 +6835,7 @@ async function removeNode(id: string, opContext: { actor?: EventActor; via?: str
       : browserManager.remove(id)
     store.withOpContext(opContext, () => store.removeNodeAcross(id))
     firstTasks.cardGone(id)
+    heldPrompts.drop(id)
     agents.deactivate(id)
     await browserStopped
     return { ok: true }
@@ -6760,7 +6945,10 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   else if (boot) {
     const session = ptys.get(added.id)
     if (session) {
-      injectWhenReady(session, boot).catch((error) => console.error('Boot prompt injection failed:', error))
+      injectWhenReady(session, boot, { gone: () => ptys.get(added.id) !== session }).catch((error) => console.error('Boot prompt injection failed:', error))
+    } else if (first && heldForTrust(agents.lookup(added.id)?.failure)) {
+      // Held for its folder: the words go in once the person trusts it (trustCardFolder).
+      heldPrompts.hold(added.id, boot)
     } else if (first) {
       noteInputLost(added.id)
     }
@@ -8856,6 +9044,10 @@ app.whenReady().then(() => {
 
   startMobileServer({
     appVersion: () => app.getVersion(),
+    sandboxes: () => sandboxHost,
+    // Inside a sandbox device: a workspace shared in, and its patch back (sandbox-share/routes.ts).
+    shares: () => shareSink,
+    room: () => sandboxRoom(),
     /**
      * v3 (V3-21 · H2): an OVERRIDE for QA, never the switch.
      *
@@ -9227,6 +9419,8 @@ app.whenReady().then(() => {
   // the fleet keeps the panes and forgets what they were called.
   reportPaneBindings()
   keepAgentNames()
+  // Inside a sandbox device: set this Cookrew up from the host's boot directory (sandbox-boot.ts).
+  startSandboxBoot()
 
   // File this Mac's workspaces under the account, by NAME AND ID only (P1).
   // Best effort and never awaited: a registry that is down must not delay a
@@ -9520,6 +9714,31 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('magpie-remote:list', ownerOnly(() => magpieRemote.list()))
   ipcMain.handle('magpie-remote:connect', ownerOnly((peer: unknown, name: unknown) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name))))
   ipcMain.handle('magpie-remote:disconnect', ownerOnly((peer: unknown) => remoteCatalogRefresh.after(() => magpieRemote.disconnect(peer))))
+  // This computer's sandbox devices (sandbox-host/): null from the list where it makes none.
+  ipcMain.handle('sandbox:list', ownerOnly(() => (sandboxHost.available() ? sandboxHost.list() : null)))
+  ipcMain.handle('sandbox:create', ownerOnly((input: unknown) => {
+    const asked = typeof input === 'object' && input !== null ? (input as { name?: unknown; firstTask?: unknown }) : {}
+    return sandboxHost.create({ name: asked.name, firstTask: asked.firstTask })
+  }))
+  ipcMain.handle('sandbox:destroy', ownerOnly((sandboxId: unknown) => sandboxHost.destroy(sandboxId)))
+  // A workspace shared into a sandbox device, and its changes back (sandbox-share/sender.ts): owner's window only.
+  ipcMain.handle('share:start', ownerOnly((workspaceId: unknown, deviceId: unknown, options: unknown) => shareSender.start(workspaceId, deviceId, options)))
+  ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
+  ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
+  ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
+  // Sandbox rooms (room/room-ipc.ts): a guest's calls into another account's room, and the owner's guest lists.
+  registerRoomIpc({
+    handle: (channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))),
+    client: roomGuest,
+    push: (event) => mainWindow?.webContents.send('room:event', event),
+    guestsOf: async (deviceId) => {
+      const devices = await accounts.devices()
+      if (!devices.ok) return { ok: false, why: devices.message ?? 'cookrew.dev could not be asked just now.' }
+      const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
+      return { ok: true, guests: Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : [] }
+    },
+    setGuests: (deviceId, usernames) => accounts.setSandboxGuests(deviceId, usernames)
+  })
 
   // ---- the owner's account (identity v2) ----
   //
@@ -10284,6 +10503,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     : null
   const launchSettings = createLaunchSettings({ file: launchSettingsPath(homedir()), boot: launchBoot, signedIn: () => accounts.account() !== null })
   launchLive = launchSettings.live
+  launchSetLive = (values) => launchSettings.setLive(values).ok
   // Turning Magpie or Magpie remote off cuts other computers' answers still streaming here, at once.
   launchSettings.onLive(() => magpieRemote.switchesChanged())
   // A Magpie switch moved: the route state says so at once, and the screens that draw Magpie follow.

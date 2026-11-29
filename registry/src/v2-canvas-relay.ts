@@ -10,6 +10,7 @@ import type { RelayHub } from '../../relay/src/hub'
 import { signedIn, type Signed, type V2Identity } from './v2-http'
 import { createCanvasRoutes } from './v2-canvas-routes'
 import type { DesktopPresence } from './v2-fleet'
+import { isSandbox } from './v2-accounts'
 
 /**
  * THE OWNER'S OWN CANVAS RELAY, AS THE REGISTRY MOUNTS IT.
@@ -29,6 +30,9 @@ export {
   CANVAS_DEVICE_NAME_HEADER,
   DEVICE_NAME_MAX,
   EXCHANGES_PER_LINK,
+  GUEST_EXCHANGES_PER_ROOM,
+  GUEST_HEADER,
+  GUEST_ROOMS_PER_ACCOUNT,
   HEAD_DEADLINE_MS,
   IDLE_DEADLINE_MS,
   LINE_QUEUE_MAX,
@@ -44,6 +48,7 @@ export {
   crossSite,
   headerSafeName,
   isCanvasName,
+  isGuestRoute,
   isPageType,
   oneAddress,
   relayAnswerHeaders,
@@ -74,7 +79,23 @@ export interface CanvasRelay {
 
 export type CanvasRelayDeps = Omit<RelayDeps, 'gate'> & { v2: V2Identity }
 
-/** A verified session, as the relay needs it and no more. */
+/**
+ * A verified session, as the relay needs it and no more.
+ *
+ * A SANDBOX REACHES ONLY ITSELF among its account's machines (v2-sandbox.ts):
+ * its `machines` is its own id, so the relay refuses it the owner's others
+ * with the same not-found a stranger gets. ONE EXCEPTION, sealed only: the
+ * host that vouched for it (`sandbox.by`), while that host is still a trusted
+ * machine of the account, by its sealed session alone. That is the road to the
+ * host's Magpie; the host serves a device peer nothing but the streams it
+ * chose (canvas-seal-terminus.ts: magpie, and http only on routes it allows).
+ */
+const hostOf = (signed: Signed): readonly string[] => {
+  const by = signed.device.sandbox?.by
+  const host = by === undefined ? undefined : signed.account.devices.find((device) => device.id === by)
+  return host !== undefined && host.kind === 'desktop' && host.machine === true && !isSandbox(host) ? [host.id] : []
+}
+
 const callerOf = (signed: Signed | null): RelayCaller | null =>
   signed === null
     ? null
@@ -82,8 +103,25 @@ const callerOf = (signed: Signed | null): RelayCaller | null =>
         account: signed.account.username,
         tokenDevice: signed.claims.dev,
         device: { id: signed.device.id, name: signed.device.name },
-        machines: signed.account.devices.map((device) => device.id)
+        machines: isSandbox(signed.device) ? [signed.device.id] : signed.account.devices.map((device) => device.id),
+        ...(isSandbox(signed.device) ? { sealedOnlyTo: hostOf(signed) } : {}),
+        session: signed.claims.jti
       }
+
+/**
+ * IS THIS CALLER A GUEST OF THAT SANDBOX, NOW? (S6) Asked when a guest's
+ * exchange opens and again whenever either account's standing changes: the
+ * sandbox must still list the caller's account (v2-accounts.ts · guestRoom),
+ * and the caller's own device must still be on it, not a sandbox (a sandbox
+ * enters nothing), under a sitting that has not ended.
+ */
+function guestRoomOf(v2: V2Identity, caller: RelayCaller, deviceId: string): { owner: string } | null {
+  const own = v2.accounts.get(caller.account)?.devices.find((d) => d.id === caller.tokenDevice)
+  if (own === undefined || isSandbox(own)) return null
+  if (caller.session === undefined || !v2.accounts.isLiveSession(caller.account, caller.session)) return null
+  const room = v2.accounts.guestRoom(caller.account, deviceId)
+  return room === null ? null : { owner: room.owner }
+}
 
 /**
  * THE RELAY'S GATE, FROM A v2 SESSION: the exact questions the relay asked
@@ -107,6 +145,8 @@ export function sessionGate(v2: V2Identity): CanvasGate {
       )
     },
     isRetired: (account) => v2.accounts.isRetired(account),
+    // The registry is the one that holds guest lists, so it is the one gate that admits a guest.
+    guestRoom: (caller, deviceId) => guestRoomOf(v2, caller, deviceId),
     // Read at each request, as the relay always read it.
     get consoleOrigin() {
       return v2.consoleOrigin
@@ -118,6 +158,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const { v2, ...bounds } = deps
   const relay = createRelay({ ...bounds, gate: sessionGate(v2) })
   const routes = createCanvasRoutes({ v2, lines: relay, now: deps.now ?? ((): number => Date.now()) })
+  // A guest's long stream ends with the guest's standing, not after it (review M2): asked whenever an account changes.
+  const unwatch = v2.accounts.watchStanding((username) => relay.recheckGuests(username))
   return {
     hub: relay.hub,
     live: (username, deviceId) => relay.live(username, deviceId),
@@ -128,6 +170,9 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     handle: (request, response, parts, url) =>
       relay.handle(request, response, parts, url) || routes.handle(request, response, parts),
     stats: () => relay.stats(),
-    stop: () => relay.stop()
+    stop: () => {
+      unwatch()
+      relay.stop()
+    }
   }
 }

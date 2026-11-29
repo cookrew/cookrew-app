@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { remoteMachineCall } from '../src/shared/remote-machine-calls'
+import { SHARE_PART_BODY_MAX, SHARE_PATCH_ANSWER_MAX } from '../src/shared/sandbox-share'
 
 /**
  * WORKING IN ANOTHER MACHINE FROM THIS ONE'S ZOOM VIEW (owner 2026-11-10, B):
@@ -38,6 +39,77 @@ describe('the calls one machine may make on another', () => {
       ['GET', 'api/watch/item/n1'],
       ['POST', 'api/use/sources/control?seat=w-1'],
       ['POST', 'api/use/sources/unlock?seat=w-1']
+    ] as const) {
+      expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
+    }
+  })
+
+  // A sandbox host's devices view, from another machine (main/sandbox-host/routes.ts): exactly three routes.
+  it('lists, makes and takes away a host’s sandboxes, and nothing near them', () => {
+    expect(remoteMachineCall('GET', 'api/sandboxes')).toEqual({ method: 'GET', route: 'api/sandboxes', binary: false })
+    expect(remoteMachineCall('POST', 'api/sandboxes')).toEqual({ method: 'POST', route: 'api/sandboxes', binary: false })
+    expect(remoteMachineCall('POST', 'api/sandboxes/isb-123_x/destroy')?.route).toBe('api/sandboxes/isb-123_x/destroy')
+    for (const [method, route] of [
+      ['GET', 'api/sandboxes/isb-1/destroy'],
+      ['POST', 'api/sandboxes/isb-1'],
+      ['POST', 'api/sandboxes/../x/destroy'],
+      ['POST', 'api/sandboxes/isb-1/destroy?x=1'],
+      ['GET', 'api/sandboxes?all=1'],
+      ['POST', 'api/sandboxes/isb-1/join-code'],
+      ['DELETE', 'api/sandboxes/isb-1']
+    ] as const) {
+      expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
+    }
+  })
+
+  // A workspace shared into a sandbox device (main/sandbox-share/): exactly three routes, each with its own size.
+  it('sends a share’s parts and done, reads its patch back, and nothing near them', () => {
+    const id = 'Abc_def-0123456789ABCD'
+    expect(remoteMachineCall('POST', `api/share/${id}/part`)).toEqual({ method: 'POST', route: `api/share/${id}/part`, binary: false, bodyMax: SHARE_PART_BODY_MAX })
+    expect(remoteMachineCall('POST', `api/share/${id}/done`)).toEqual({ method: 'POST', route: `api/share/${id}/done`, binary: false })
+    expect(remoteMachineCall('GET', 'api/share/my-app-abc123/patch')).toEqual({ method: 'GET', route: 'api/share/my-app-abc123/patch', binary: false, answerMax: SHARE_PATCH_ANSWER_MAX })
+    for (const [method, route] of [
+      ['GET', `api/share/${id}/part`],
+      ['POST', 'api/share/my-app-abc123/patch'],
+      ['POST', `api/share/${id.slice(1)}/part`],
+      ['POST', `api/share/${id}x/part`],
+      ['POST', `api/share/${id}/part?x=1`],
+      ['POST', `api/share/${id}/files`],
+      ['GET', 'api/share/../x-abc123/patch'],
+      ['GET', 'api/share/My-App-abc123/patch'],
+      ['GET', 'api/share/my-app/patch'],
+      ['GET', 'api/share/my-app-abc123/patch?all=1'],
+      ['GET', 'api/share'],
+      ['POST', 'api/share/x-abc123/apply']
+    ] as const) {
+      expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
+    }
+    // Every other call keeps the ceilings main gives them.
+    expect(remoteMachineCall('POST', 'api/terminal/t-1/input')).not.toHaveProperty('bodyMax')
+    expect(remoteMachineCall('GET', 'api/watch/cards')).not.toHaveProperty('answerMax')
+  })
+
+  // A sandbox's room, for its owner (main/room/routes.ts): its card, a page of messages, its diff, a line said. No stream.
+  it('reads and speaks in a sandbox’s room, and nothing near it', () => {
+    expect(remoteMachineCall('GET', 'api/room')).toEqual({ method: 'GET', route: 'api/room', binary: false })
+    for (const route of ['api/room/messages', 'api/room/messages?after=0', 'api/room/messages?after=123456789012345', 'api/room/diff']) {
+      expect(remoteMachineCall('GET', route)?.route, route).toBe(route)
+    }
+    expect(remoteMachineCall('POST', 'api/room/messages')?.route).toBe('api/room/messages')
+    for (const [method, route] of [
+      ['GET', 'api/room/stream'],
+      ['GET', 'api/room/stream?after=0'],
+      ['POST', 'api/room'],
+      ['POST', 'api/room/diff'],
+      ['POST', 'api/room/messages?after=1'],
+      ['GET', 'api/room/messages?after=-1'],
+      ['GET', 'api/room/messages?after=1&limit=5'],
+      ['GET', 'api/room/messages?after=1234567890123456'],
+      ['GET', 'api/room/../watch/cards'],
+      ['GET', 'api/room/'],
+      ['GET', 'api/rooms'],
+      ['GET', 'api/room/diff?x=1'],
+      ['DELETE', 'api/room/messages']
     ] as const) {
       expect(remoteMachineCall(method, route), `${method} ${route}`).toBeNull()
     }

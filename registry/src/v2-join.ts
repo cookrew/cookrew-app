@@ -4,7 +4,8 @@ import { relyingParty } from './v2-factor-http'
 import { asking, cookie, refuse, signedIn, v2Json, type Signed, type V2Context } from './v2-http'
 import { factorError } from './v2-factor-copy'
 import { stepUpHeld } from './v2-step-up'
-import { isJoinPurpose } from './v2-join-codes'
+import { isJoinPurpose, type JoinCode } from './v2-join-codes'
+import { isSandboxHost, refusedAsSandbox } from './v2-sandbox'
 import { phoneJoinMessage, phoneMatchCode } from './v2-phone-match'
 import { verifyDeviceSignature } from './v2-reach'
 
@@ -28,9 +29,15 @@ const SMALL_BODY = 16 * 1024
  */
 async function mintJoinCode(ctx: V2Context, signed: Signed): Promise<void> {
   const username = signed.account.username
+  // A sandbox adds nothing to the account: no code of any purpose, asked before the body is read.
+  if (refusedAsSandbox(ctx.response, signed.device)) return
   const body = await readJsonBody(ctx.request, SMALL_BODY)
   if (!body.ok) {
     refuse(ctx.response, body.reason === 'too_large' ? 413 : 400, 'malformed')
+    return
+  }
+  if (body.value.purpose === 'sandbox') {
+    mintSandboxCode(ctx, signed)
     return
   }
   // The step-up itself lives in one place (v2-step-up.ts) because this is one
@@ -57,6 +64,40 @@ async function mintJoinCode(ctx: V2Context, signed: Signed): Promise<void> {
   const purpose = isJoinPurpose(body.value.purpose) ? body.value.purpose : undefined
   // A phone's code remembers the Mac that showed it: that Mac is the one asked to keep the phone.
   const minted = ctx.v2.joinCodes.mint(username, purpose, purpose === 'phone' ? signed.device.id : undefined)
+  answerCode(ctx, minted)
+}
+
+/**
+ * A SANDBOX'S CODE (purpose `sandbox`) — minted by the host machine for a
+ * microVM it started, with nobody at either end (v2-sandbox.ts).
+ *
+ * NO STEP-UP, which is the one difference from every other code and is
+ * argued: the step-up guards acts that widen what the account opens from, and
+ * a sandbox opens nothing — the caller already holds full machine trust and
+ * mints a device strictly weaker than itself. What it does keep is "Not me"
+ * (the alarm says a stranger may be on the account; nothing is added then), a
+ * ceiling of its own, and the host's id on the code, which the joined device
+ * carries for good.
+ */
+function mintSandboxCode(ctx: V2Context, signed: Signed): void {
+  const { response, v2 } = ctx
+  const username = signed.account.username
+  if (!isSandboxHost(signed.device)) {
+    refuse(response, 403, 'not_sandbox_host')
+    return
+  }
+  if (v2.factors.store.mustChangePassword(username)) {
+    v2Json(response, 403, factorError('password_change_required'))
+    return
+  }
+  if (!v2.limits.sandboxCodes.take(`sandbox-codes|${username}`)) {
+    refuse(response, 429, 'rate_limited', undefined, { 'retry-after': '3600' })
+    return
+  }
+  answerCode(ctx, v2.joinCodes.mint(username, 'sandbox', signed.device.id))
+}
+
+function answerCode(ctx: V2Context, minted: JoinCode): void {
   /**
    * THE CODE, THE LINK AND THE PICTURE — one answer, because they are one
    * secret in three shapes and a screen that shows all three fits every way a
@@ -128,15 +169,22 @@ async function redeemJoinCode(ctx: V2Context): Promise<void> {
     refuse(response, 500, 'server_error')
     return
   }
+  // So does a sandbox's, the host that vouched for it: a sandbox of nobody is the same bug.
+  if (spent?.purpose === 'sandbox' && spent.by === undefined) {
+    refuse(response, 500, 'server_error')
+    return
+  }
   // A phone's code joins only a phone that proves it holds the key it names: a public key read off
   // a Mac must not put another's phone back into question (security review 2026-11-17). The code is spent either way.
   if (spent?.purpose === 'phone' && !joinProved(body.value.device, spent.code, body.value.proof)) {
     refuse(response, 401, 'bad_credentials')
     return
   }
+  // A sandbox's code joins a desktop marked a sandbox of its host, and never re-marks a device the account knows otherwise.
   const attached = v2.accounts.attachDevice(username, body.value.device, {
     watch: spent?.purpose === 'watch',
-    ...(spent?.purpose === 'phone' && spent.by !== undefined ? { phoneKeptBy: spent.by } : {})
+    ...(spent?.purpose === 'phone' && spent.by !== undefined ? { phoneKeptBy: spent.by } : {}),
+    ...(spent?.purpose === 'sandbox' && spent.by !== undefined ? { sandboxBy: spent.by } : {})
   })
   if (!attached.ok) {
     refuse(response, attached.reason === 'bad_device' ? 400 : 401, attached.reason)

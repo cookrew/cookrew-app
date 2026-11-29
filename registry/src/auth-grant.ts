@@ -2,6 +2,7 @@ import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 import type { AuthOpener, AuthRequest } from './auth-requests'
 import { finishRequest } from './auth-finish'
 import { tryGrantPassword } from './v2-device-grant'
+import { isSandbox } from './v2-accounts'
 import { signedIn, v2Json, type Signed, type V2Context } from './v2-http'
 
 /**
@@ -38,7 +39,8 @@ const SAID = {
   wrong: 'That is not the account password.',
   resting: 'Too many wrong tries. Try again in a minute.',
   empty: 'Type your account password.',
-  badDevice: 'This device’s key cannot be named. Sign in to the console again.'
+  badDevice: 'This device’s key cannot be named. Sign in to the console again.',
+  sandbox: 'This is a sandbox. Your machines can enter it, but it never enters them.'
 } as const
 
 const said = (ctx: V2Context, status: number, error: string, message: string, extra: Record<string, unknown> = {}): void =>
@@ -127,6 +129,8 @@ export function spendGrant(ctx: V2Context, request: AuthRequest): void {
     return said(ctx, 401, 'unauthenticated', SAID.sessionOver)
   }
   if (v2.factors.store.mustChangePassword(signed.account.username)) return said(ctx, 403, 'locked', SAID.locked)
+  // A pass for every machine, so never for a sandbox (v2-sandbox.ts), as in v2-device-grant.ts.
+  if (isSandbox(signed.device)) return said(ctx, 403, 'sandbox_device', SAID.sandbox)
   const jkt = jwkThumbprint(signed.device.jwk)
   if (jkt === null) return said(ctx, 400, 'bad_device', SAID.badDevice)
   // The session is NOT marked freshly verified, unlike a pass asked for

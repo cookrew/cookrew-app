@@ -50,6 +50,15 @@ describe('callMachine', () => {
     expect(calls).toEqual([])
   })
 
+  it('a share’s part carries its own megabyte; any other call still stops at 64 KB', async () => {
+    const { calls, deps } = recorder()
+    const part = { index: 0, data: 'A'.repeat(1024 * 1024) }
+    expect(await callMachine(deps, ID, 'POST', 'api/share/Abc_def-0123456789ABCD/part', part)).toEqual({ status: 200, body: { ok: true } })
+    expect(await callMachine(deps, ID, 'POST', 'api/share/Abc_def-0123456789ABCD/part', { index: 0, data: 'A'.repeat(1024 * 1024 + 2048) })).toEqual(NO_ANSWER)
+    expect(await callMachine(deps, ID, 'POST', 'api/share/Abc_def-0123456789ABCD/done', { pad: 'x'.repeat(70_000) })).toEqual(NO_ANSWER)
+    expect(calls).toHaveLength(1)
+  })
+
   it('a machine with no way to call says nothing answered; a throw is the same', async () => {
     expect(await callMachine({}, ID, 'GET', 'api/watch/cards', undefined)).toEqual(NO_ANSWER)
     expect(
@@ -72,6 +81,14 @@ describe('answerOf', () => {
     expect(await answerOf(picture, big)).toEqual({ status: 200, body: null })
     const said = new Response('{}', { status: 200, headers: { 'content-length': String(3 * 1024 * 1024) } })
     expect(await answerOf(json, said)).toEqual({ status: 200, body: null })
+  })
+
+  it('a share’s patch is read up to its own ceiling, past the 2 MB of any other answer', async () => {
+    const patch: RemoteMachineCall = { method: 'GET', route: 'api/share/a-abc123/patch', binary: false, answerMax: 5 * 1024 * 1024 }
+    const text = JSON.stringify({ patch: 'x'.repeat(3 * 1024 * 1024) })
+    expect(await answerOf(patch, new Response(text, { status: 200 }))).toMatchObject({ status: 200, body: { patch: expect.any(String) } })
+    expect(await answerOf(json, new Response(text, { status: 200 }))).toEqual({ status: 200, body: null })
+    expect(await answerOf(patch, new Response(JSON.stringify({ patch: 'x'.repeat(6 * 1024 * 1024) }), { status: 200 }))).toEqual({ status: 200, body: null })
   })
 
   it('a picture as base64 with its type; only an image is one', async () => {

@@ -27,7 +27,7 @@ import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
  * a stateless token cannot do for itself.
  */
 
-export type V2Scope = 'session' | 'call' | 'canvas' | 'grant' | 'watch-grant' | 'machine-grant' | 'phone-grant'
+export type V2Scope = 'session' | 'call' | 'canvas' | 'grant' | 'watch-grant' | 'machine-grant' | 'phone-grant' | 'guest'
 
 export interface V2Claims {
   sub: string
@@ -62,6 +62,13 @@ export interface V2Claims {
    * for the console's few routes and nothing else. Absent on every other token.
    */
   via?: 'console'
+  /**
+   * A GUEST PASS ONLY (scope `guest`, mintGuestPass): the account that owns
+   * the sandbox `dev` names, and the guest's OWN device (`gdev`, whose key
+   * `jkt` names). `sub` is the guest. Absent on every other token.
+   */
+  owner?: string
+  gdev?: string
 }
 
 /**
@@ -136,7 +143,10 @@ export const CALL_TTL_MS = 10 * 60 * 1000
 export const CANVAS_TTL_MS = 10 * 60 * 1000
 /** Twelve hours: one verification enters every machine of the account for this long (owner, 2026-11-09). */
 export const GRANT_TTL_MS = 12 * 60 * 60 * 1000
+/** Ten minutes: a guest asks again for each visit, so a removed guest is out within one (v2-guests.ts). */
+export const GUEST_PASS_TTL_MS = 10 * 60 * 1000
 const THUMBPRINT = /^[A-Za-z0-9_-]{43}$/
+const USERNAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
 
 const AUDIENCE = /^@[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 /** A canvas token's audience is a device id, which is a uuid and nothing else. */
@@ -145,9 +155,22 @@ const DEVICE_AUDIENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 const audienceFits = (scope: V2Scope, aud: unknown): boolean => {
   if (scope === 'call') return typeof aud === 'string' && AUDIENCE.test(aud)
   if (scope === 'canvas') return typeof aud === 'string' && DEVICE_AUDIENCE.test(aud)
-  if (scope === 'grant') return aud === undefined
+  if (scope === 'grant' || scope === 'guest') return aud === undefined
   return true
 }
+
+/** A guest pass names whose sandbox, which one, and which of the guest's keys, or it is not one. */
+const guestShaped = (claims: V2Claims): boolean =>
+  typeof claims.owner === 'string' &&
+  USERNAME.test(claims.owner) &&
+  claims.owner !== claims.sub &&
+  DEVICE_AUDIENCE.test(claims.dev) &&
+  typeof claims.gdev === 'string' &&
+  DEVICE_AUDIENCE.test(claims.gdev) &&
+  typeof claims.jkt === 'string' &&
+  THUMBPRINT.test(claims.jkt) &&
+  typeof claims.sid === 'string' &&
+  claims.sid !== ''
 
 export interface V2TokensOptions {
   /**
@@ -266,6 +289,22 @@ export class V2Tokens {
   }
 
   /**
+   * A GUEST PASS (S6): guest `sub` may enter ONE sandbox, `dev` of `owner`,
+   * for ten minutes, from the guest's own device `gdev` and its key `jkt`,
+   * under the guest's sitting `sid`. Its own scope, so no verifier of an
+   * owner's pass reads it — every one of them asks for its scope exactly,
+   * here and on the machines (src/main/v2-call-token.ts). The sandbox checks
+   * it offline against /v2/keys, as a machine checks a device pass, and asks
+   * the guest's key to sign its challenge.
+   */
+  mintGuestPass(sub: string, owner: string, dev: string, gdev: string, jkt: string, sid: string): Minted {
+    if (!THUMBPRINT.test(jkt)) throw new Error('a guest pass names the guest’s device key by an RFC 7638 thumbprint')
+    const exp = this.now() + GUEST_PASS_TTL_MS
+    const jti = randomUUID()
+    return { token: this.mint({ sub, dev, scope: 'guest', exp, jti, jkt, sid, owner, gdev }), exp, jti }
+  }
+
+  /**
    * Claims, or null. Null for malformed, mis-signed, expired, out-of-scope and
    * revoked alike: a caller must not be able to tell those apart and act
    * differently on the difference.
@@ -295,8 +334,12 @@ export class V2Tokens {
       if (claims.seat !== undefined && (typeof claims.seat !== 'string' || claims.seat === '')) return null
       // Only a session says where it was opened, and only one place is ever said.
       if (claims.via !== undefined && (claims.via !== 'console' || claims.scope !== 'session')) return null
+      // A guest's fields are a guest pass's alone, and a guest pass has all of them.
+      if (claims.scope === 'guest' ? !guestShaped(claims) : claims.owner !== undefined || claims.gdev !== undefined) return null
       const revoked = this.revoked()
       if (revoked.has(claims.dev) || revoked.has(claims.jti)) return null
+      // The guest's device and sitting are published like any other: either ending ends the pass.
+      if (claims.scope === 'guest' && (revoked.has(claims.gdev ?? '') || revoked.has(claims.sid ?? ''))) return null
       return claims
     } catch {
       return null

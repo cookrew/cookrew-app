@@ -97,6 +97,8 @@ export interface V2CallTokenVerifier {
   verify(token: string, aud: string): Promise<V2CallIdentity | null>
   /** A device grant, or null: signature, scope, expiry and the revoked list. */
   grant(token: string): Promise<V2Grant | null>
+  /** A guest pass (S6), or null: signature, scope, expiry and the revoked list. Optional for test doubles. */
+  guest?(token: string): Promise<V2GuestClaims | null>
   /**
    * Ask the registry now, whatever the cache says, and answer whether it gave
    * anything. TRUE means the revoked list below is current as of this moment;
@@ -263,6 +265,70 @@ function grantClaimsIn(token: string, now: number, scope: 'grant' | 'watch-grant
   return { username: claims.sub, dev: claims.dev, jkt: claims.jkt, exp: claims.exp, jti: claims.jti, sid: claims.sid, ...(since === undefined ? {} : { since }) }
 }
 
+/**
+ * A GUEST'S PASS INTO ONE SANDBOX ROOM (S6, registry `POST /v2/guest-pass`):
+ * another account's person (`sub`), on their device (`gdev`, key `jkt`), let
+ * into the room of `owner`'s sandbox device `dev` for ten minutes. Its own
+ * scope, never read by `v2AnyGrantClaimsFor`: a guest pass is no device's pass
+ * on any route but the room's (main/room/guest-gate.ts).
+ */
+export interface V2GuestClaims {
+  readonly username: string
+  readonly owner: string
+  /** The sandbox device the room is on. */
+  readonly dev: string
+  /** The guest's own device. */
+  readonly gdev: string
+  readonly jkt: string
+  readonly sid: string
+  readonly exp: number
+  readonly jti: string
+}
+
+/** A guest pass's claims, if the body is exactly one and it is good now. Signature not checked here. */
+export function v2GuestClaimsFor(token: string, now: number): V2GuestClaims | null {
+  const [body] = token.split('.')
+  if (!body) return null
+  let claims: Record<string, unknown>
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
+    claims = parsed as Record<string, unknown>
+  } catch {
+    return null
+  }
+  if (claims.scope !== 'guest' || claims.aud !== undefined) return null
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp <= now) return null
+  if (typeof claims.sub !== 'string' || !V2_USERNAME.test(claims.sub)) return null
+  if (typeof claims.owner !== 'string' || !V2_USERNAME.test(claims.owner)) return null
+  // A person is never their own guest: the owner's room is theirs by their pairing.
+  if (claims.sub === claims.owner) return null
+  for (const id of [claims.dev, claims.gdev, claims.jti, claims.sid]) {
+    if (typeof id !== 'string' || id.length === 0 || id.length > 128) return null
+  }
+  if (typeof claims.jkt !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(claims.jkt)) return null
+  return {
+    username: claims.sub,
+    owner: claims.owner,
+    dev: claims.dev as string,
+    gdev: claims.gdev as string,
+    jkt: claims.jkt,
+    sid: claims.sid as string,
+    exp: claims.exp,
+    jti: claims.jti as string
+  }
+}
+
+const guestCut = (claims: V2GuestClaims, revoked: readonly string[]): boolean =>
+  [claims.dev, claims.jti, claims.gdev, claims.sid].some((id) => revoked.includes(id))
+
+/** The pure check for a guest pass: cookrew.dev's signature, the claims, and none of dev/jti/gdev/sid cut off. */
+export function verifyV2GuestPass(token: string, material: V2KeyMaterial, now: number): V2GuestClaims | null {
+  if (!v2SignatureHolds(token, material.jwk)) return null
+  const claims = v2GuestClaimsFor(token, now)
+  return claims === null || guestCut(claims, material.revoked) ? null : claims
+}
+
 /** The pure check for a grant: cookrew.dev's signature, the claims, and not cut off. */
 export function verifyV2Grant(token: string, material: V2KeyMaterial, now: number): V2Grant | null {
   if (!v2SignatureHolds(token, material.jwk)) return null
@@ -390,6 +456,15 @@ export function createV2CallTokenVerifier(options: {
         (claims !== null && [claims.dev, claims.jti, claims.sid].some((id) => first.revoked.includes(id)))
       const current = stale ? await material(true) : first
       return current === null ? null : verifyV2Grant(token, current, now())
+    },
+    guest: async (token) => {
+      if (typeof token !== 'string' || token.length === 0 || token.length > 4096) return null
+      const first = await material(false)
+      // The same two reasons to look again: an old key, or a cached revoked list that may be behind.
+      const claims = v2GuestClaimsFor(token, now())
+      const stale = first === null || !v2SignatureHolds(token, first.jwk) || (claims !== null && guestCut(claims, first.revoked))
+      const current = stale ? await material(true) : first
+      return current === null ? null : verifyV2GuestPass(token, current, now())
     },
     refresh: async () => (await material(true)) !== null
   }

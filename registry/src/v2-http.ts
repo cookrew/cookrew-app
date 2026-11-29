@@ -94,6 +94,12 @@ export interface V2Identity {
     join: Limiter
     /** Minting one, per account — an hour's window, not a minute's. */
     joinCodes: Limiter
+    /** A host minting sandbox codes, per account: its own key, so VMs never spend the owner's six. */
+    sandboxCodes: Limiter
+    /** A host tearing sandboxes down, per account. */
+    sandboxRevokes: Limiter
+    /** A host replacing a sandbox's guest list, per account. */
+    sandboxGuests: Limiter
     /** Renewing a session, per DEVICE — see v2-renew for why not per address. */
     renew: Limiter
     /** Starting and redeeming a provider trip, per address. */
@@ -170,6 +176,9 @@ export interface V2Options {
     helloPerMinute?: number
     joinPerMinute?: number
     joinCodesPerHour?: number
+    sandboxCodesPerHour?: number
+    sandboxRevokesPerHour?: number
+    sandboxGuestsPerHour?: number
     renewPerMinute?: number
     oauthPerMinute?: number
   }
@@ -236,6 +245,11 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
       // handful of times in a life; the window that catches a device quietly
       // keeping a supply of live codes is a long one, not a fast one.
       joinCodes: new Limiter(options.limits?.joinCodesPerHour ?? 6, 60 * 60_000, options.now),
+      // A HOST STARTS VMS ON ITS OWN, so thirty an hour rather than six: more
+      // than a busy host and still far less than a supply of live codes.
+      sandboxCodes: new Limiter(options.limits?.sandboxCodesPerHour ?? 30, 60 * 60_000, options.now),
+      sandboxRevokes: new Limiter(options.limits?.sandboxRevokesPerHour ?? 120, 60 * 60_000, options.now),
+      sandboxGuests: new Limiter(options.limits?.sandboxGuestsPerHour ?? 60, 60 * 60_000, options.now),
       renew: new Limiter(options.limits?.renewPerMinute ?? 5, 60_000, options.now),
       oauth: new Limiter(options.limits?.oauthPerMinute ?? 20, 60_000, options.now)
     },

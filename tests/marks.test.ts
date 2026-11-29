@@ -106,6 +106,15 @@ describe('the ledger cannot hold the conversation', () => {
   it('refuses a non-numeric seenAt', () => {
     expect(() => markLineOf({ identity: 'u1', seenAt: 'now' as never }, 1)).toThrow(MarkRefused)
   })
+
+  // S6: who in a sandbox room asked for the exchange — a username, never words.
+  it('carries who asked, as a username and nothing longer', () => {
+    writeMark(ID, { identity: 'u1', author: 'mira' }, { dir, now: () => 5 })
+    expect(readMarks(ID, { dir }).get('u1')).toEqual({ identity: 'u1', at: 5, author: 'mira' })
+    for (const bad of ['Mira', 'mira smith', 'a'.repeat(40), '', 42]) {
+      expect(() => markLineOf({ identity: 'u1', author: bad as never }, 1), String(bad)).toThrow(MarkRefused)
+    }
+  })
 })
 
 describe('a torn tail costs the torn line and nothing else', () => {

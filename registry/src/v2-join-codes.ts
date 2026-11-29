@@ -35,16 +35,27 @@ export const JOIN_CODE_TTL_MS = 10 * 60 * 1000
  * pendings have one; the per-account limiter is the real ceiling.
  */
 const JOIN_CODES_MAX = 1000
+/**
+ * LIVE SANDBOX CODES PER ACCOUNT. A host makes sandboxes on its own, several
+ * at once, so these do not keep the one-live rule; ten is more than a host
+ * starting VMs side by side and the oldest goes past it.
+ */
+export const SANDBOX_CODES_MAX = 10
 
 /**
  * What a code may make, when it is not "any device": a watch (⋯ → Apple Watch),
  * or a trusted phone (⋯ → Phone app, owner 2026-11-16). Each enters every
  * machine of the account on its pairing alone, so each is made only by a code
  * minted for it, and that code makes nothing else.
+ *
+ * A SANDBOX is the opposite kind of device: a microVM the host machine started,
+ * which the account's machines may enter and which enters none of them
+ * (v2-accounts.ts · V2Device.sandbox). Its code is minted by that host, with
+ * no person at either end, and joins a desktop marked a sandbox for good.
  */
-export type JoinPurpose = 'watch' | 'phone'
+export type JoinPurpose = 'watch' | 'phone' | 'sandbox'
 
-export const isJoinPurpose = (value: unknown): value is JoinPurpose => value === 'watch' || value === 'phone'
+export const isJoinPurpose = (value: unknown): value is JoinPurpose => value === 'watch' || value === 'phone' || value === 'sandbox'
 
 export interface JoinCode {
   /** The code as it is shown: two blocks of four, dashed. */
@@ -52,11 +63,17 @@ export interface JoinCode {
   username: string
   at: number
   expiresAt: number
-  /** Minted for a watch or a trusted phone: the only code either joins with, and it joins nothing else. */
+  /** Minted for a watch, a trusted phone or a sandbox: the only code each joins with, and it joins nothing else. */
   purpose?: JoinPurpose
-  /** The device that minted it: for a phone's code, the Mac that is asked to keep the phone (v2-accounts.ts · keepPhone). */
+  /**
+   * The device that minted it: for a phone's code, the Mac that is asked to
+   * keep the phone (v2-accounts.ts · keepPhone); for a sandbox's, the host
+   * that vouched for it.
+   */
   by?: string
 }
+
+const isSandboxCode = (held: JoinCode): boolean => held.purpose === 'sandbox'
 
 /**
  * The live codes, keyed by their normalised form.
@@ -65,6 +82,11 @@ export interface JoinCode {
  * pressed ADD A MAC twice has one code and not two — the second screen is the
  * only one that works, which is the one they are looking at. Two live codes
  * would also be two chances for a shoulder-surfed screen to still be good.
+ *
+ * SANDBOX CODES ARE A SECOND LANE. Nobody reads them off a screen — the host
+ * hands each to the VM it started — so a host starting three VMs holds three,
+ * up to SANDBOX_CODES_MAX. Neither lane retires the other: a host making a
+ * sandbox must not kill the code the owner is walking to another Mac with.
  */
 export class JoinCodes {
   private readonly now: () => number
@@ -76,13 +98,15 @@ export class JoinCodes {
     this.ttlMs = ttlMs
   }
 
-  /** Mint one for this account, retiring whatever it had. */
+  /** Mint one for this account, retiring whatever it had in the same lane (see the class). */
   mint(username: string, purpose?: JoinPurpose, by?: string): JoinCode {
     const at = this.now()
     this.sweep(at)
-    for (const [key, held] of this.codes) {
-      if (held.username === username) this.codes.delete(key)
-    }
+    const sandbox = purpose === 'sandbox'
+    const lane = [...this.codes.entries()].filter(([, held]) => held.username === username && isSandboxCode(held) === sandbox)
+    // The plain lane keeps none of its old codes; the sandbox lane keeps the newest it has room for.
+    const retired = sandbox ? [...lane].sort((a, b) => a[1].at - b[1].at).slice(0, Math.max(0, lane.length - (SANDBOX_CODES_MAX - 1))) : lane
+    for (const [key] of retired) this.codes.delete(key)
     if (this.codes.size >= JOIN_CODES_MAX) {
       const oldest = [...this.codes.entries()].sort((a, b) => a[1].at - b[1].at)[0]
       if (oldest) this.codes.delete(oldest[0])
@@ -127,10 +151,10 @@ export class JoinCodes {
     }
   }
 
-  /** The live code for this account, or null — for a sheet that reopened. */
+  /** The live code for this account, or null — for a sheet that reopened. Never a sandbox's: no sheet shows one. */
   liveFor(username: string): JoinCode | null {
     this.sweep(this.now())
-    return [...this.codes.values()].find((held) => held.username === username) ?? null
+    return [...this.codes.values()].find((held) => held.username === username && !isSandboxCode(held)) ?? null
   }
 
   private sweep(at: number): void {

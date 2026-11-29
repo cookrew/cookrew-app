@@ -71,6 +71,8 @@ interface Ticket {
    */
   deviceId?: string
   as?: string
+  /** Minted for a sandbox's session, by its device id: its line is refused while another machine holds the name. */
+  sandbox?: string
   expiresAt: number
 }
 
@@ -101,6 +103,16 @@ export function createRelayHttp(deps: {
    * serving today goes on doing exactly what it does.
    */
   accountOf?: (request: IncomingMessage) => string | null
+  /**
+   * THE SESSION ON THIS REQUEST, WHOLE: the account, the device it is on, and
+   * whether that device is a sandbox (v2-sandbox.ts). Asked before
+   * `accountOf`, and when it answers, the claiming machine is THIS device and
+   * nothing a body says — a session of one Mac must not file a ticket in
+   * another's name and then supersede it (review H1, 2026-11-29).
+   */
+  sessionOf?: (request: IncomingMessage) => { username: string; deviceId: string; sandbox: boolean } | null
+  /** Does the directory say a desktop OTHER than `deviceId` holds this team? A sandbox never takes one. */
+  doorHeldElsewhere?: (handle: string, team: string, deviceId: string) => boolean
   now?: () => number
   log?: (message: string) => void
   /** How often a door is pinged on its downlink. */
@@ -186,6 +198,11 @@ export function createRelayHttp(deps: {
     // Signed in as the handle this name belongs to → nothing more to prove.
     // Asked BEFORE the challenge, so a Mac holding a session never starts a
     // ceremony it does not need.
+    const session = deps.sessionOf?.(request) ?? null
+    if (session !== null && session.username === parsed[1]) {
+      grantForSession(response, name, parsed[1], parsed[2], input, session)
+      return
+    }
     if (deps.accountOf?.(request) === parsed[1]) {
       grant(response, name, parsed[1], parsed[2], input)
       return
@@ -212,13 +229,48 @@ export function createRelayHttp(deps: {
     grant(response, name, parsed[1], parsed[2], input)
   }
 
+  /**
+   * Is `name` held by a machine other than `deviceId` — on the hub now, or by
+   * the directory while that machine is away? What a sandbox may never take.
+   */
+  const heldByAnother = (name: string, handle: string, team: string, deviceId: string): boolean =>
+    (hub.has(name) && hub.holderOf(name) !== deviceId) || deps.doorHeldElsewhere?.(handle, team, deviceId) === true
+
+  /**
+   * A SESSION'S TICKET NAMES THE SESSION'S DEVICE. A body that names another
+   * is refused rather than corrected, since it is a caller saying something
+   * untrue; one that names none keeps today's nameless claim, which can take
+   * nothing over. A SANDBOX gets no ticket for a name another machine holds.
+   */
+  const grantForSession = (
+    response: ServerResponse,
+    name: string,
+    handle: string,
+    team: string,
+    input: { as?: unknown; deviceId?: unknown },
+    session: { deviceId: string; sandbox: boolean }
+  ): void => {
+    const deviceId = session.deviceId.toLowerCase()
+    const offered = typeof input.deviceId === 'string' ? input.deviceId.toLowerCase() : undefined
+    if (offered !== undefined && offered !== deviceId) {
+      json(response, 403, { error: 'not_this_device' })
+      return
+    }
+    if (session.sandbox && heldByAnother(name, handle, team, deviceId)) {
+      json(response, 403, { error: 'sandbox_device' })
+      return
+    }
+    grant(response, name, handle, team, { as: input.as, ...(offered === undefined ? {} : { deviceId }) }, session.sandbox ? deviceId : undefined)
+  }
+
   /** Mint and answer. Both proofs above end here, and they end identically. */
   const grant = (
     response: ServerResponse,
     name: string,
     handle: string,
     team: string,
-    input: { as?: unknown; deviceId?: unknown }
+    input: { as?: unknown; deviceId?: unknown },
+    sandbox?: string
   ): void => {
     sweep()
     const ticket = randomBytes(32).toString('base64url')
@@ -233,6 +285,7 @@ export function createRelayHttp(deps: {
       handle,
       team,
       ...(named ? { as, deviceId: deviceId.toLowerCase() } : {}),
+      ...(sandbox === undefined ? {} : { sandbox }),
       expiresAt: now() + TICKET_TTL_MS
     })
     json(response, 200, { ticket, name, expiresIn: TICKET_TTL_MS })
@@ -260,6 +313,11 @@ export function createRelayHttp(deps: {
     const ticket = redeem(url.searchParams.get('ticket'))
     if (!ticket) {
       json(response, 401, { error: 'no_ticket' })
+      return
+    }
+    // Asked again at the line, before the head: the name may have been taken since the ticket.
+    if (ticket.sandbox !== undefined && heldByAnother(ticket.name, ticket.handle, ticket.team, ticket.sandbox)) {
+      json(response, 403, { error: 'sandbox_device' })
       return
     }
     const write = openNdjson(response)

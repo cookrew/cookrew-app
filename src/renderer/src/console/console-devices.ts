@@ -19,7 +19,7 @@
  */
 import { MIN_MACHINE_VERSION, machineOutdated } from '../../../shared/machine-version'
 import { signedOutWords } from '../../../shared/machine-words'
-import type { AccountMachine, AccountMachines } from '../../../shared/zoom-fleet'
+import { sandboxHostOf, type AccountMachine, type AccountMachines } from '../../../shared/zoom-fleet'
 import type { FleetSnapshot } from '../../../shared/fleet'
 import { composeFleet, deckOf, snapshotOf, type ZoomCounts, type ZoomFleetMachine } from '../zoom/fleet-compose'
 import { machineViewOf } from '../zoom/machine-view'
@@ -78,6 +78,8 @@ export interface ConsoleMachine {
   readonly counts: ZoomCounts | null
   /** Live: drawn as the devices stop draws every machine (zoom-model.ts · machineViewOf); null otherwise. */
   readonly view: MachineView | null
+  /** A sandbox device: the name of the machine that made it; null for any other. */
+  readonly sandboxOn?: string | null
 }
 
 export interface ConsoleDevicesState {
@@ -210,7 +212,8 @@ export function createConsoleDevices(deps: DevicesDeps): ConsoleDevices {
           ? machine.workspaces.map((w) => ({ id: w.id, name: w.name, icon: w.icon, agents: w.agents.length, waiting: w.counts?.waiting ?? 0, working: w.counts?.working ?? 0 }))
           : [],
         counts: live ? machine.counts : null,
-        view: live ? tilesOf(machine) : null
+        view: live ? tilesOf(machine) : null,
+        sandboxOn: sandboxHostOf(row, rows)
       }
     })
     const status = answered ? 'ready' : error !== null ? 'failed' : 'loading'

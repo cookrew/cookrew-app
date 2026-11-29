@@ -114,7 +114,63 @@ export interface V2Device {
    * revokes it everywhere (keepPhone, removePendingPhone, sweepPendingPhones).
    */
   phonePending?: { by: string; at: number; until: number; salt: string }
+  /**
+   * A SANDBOX: a microVM the host machine `by` started and vouched for at `at`,
+   * with a sandbox's join code (v2-join.ts). The account's machines may enter
+   * it; it enters none of them. So the mark is for good: no proof made on it
+   * makes it a machine (trustMachine, issueMachineGrant), it holds no pass,
+   * mints no code and acts on no other device (isSandbox, and every route
+   * that asks it). It stays a desktop, and only revocation takes it off.
+   *
+   * `guests` (S6): OTHER accounts, by username, the owner invited into this
+   * one sandbox (setSandboxGuests). Each may ask for a short guest pass into
+   * it (v2-guests.ts) and reach it through the canvas relay as a guest, never
+   * as the owner. Absent when nobody is invited; gone with the device.
+   */
+  sandbox?: { by: string; at: number; guests?: readonly string[] }
 }
+
+/** At most this many guests in one sandbox: a room, not a broadcast. */
+export const SANDBOX_GUESTS_MAX = 20
+/**
+ * At most this many rooms one username is a guest of, across every account
+ * (review L3): anyone may invite a stranger, so what an invitation makes the
+ * index, guest-of and the relay hold is bounded by the guest, not the hosts.
+ */
+export const GUEST_ROOMS_MAX = 8
+
+/** One sandbox a guest is invited into, as guest-of lists it. */
+export interface GuestRoom {
+  owner: string
+  deviceId: string
+  name: string
+}
+
+export type GuestsRefusal =
+  | { ok: false; reason: 'not_found' }
+  | { ok: false; reason: 'bad_guests' }
+  | { ok: false; reason: 'unknown_user'; usernames: string[] }
+  | { ok: false; reason: 'guest_full'; usernames: string[] }
+
+/**
+ * A GUEST LIST NAMES ONLY ACCOUNTS THAT EXIST (review L5): a name whose account
+ * was deleted is dropped as the file is read, so nobody is left a guest under a
+ * name nobody can sign in as. The account as it stands when nothing is dropped.
+ */
+function withLiveGuests(account: V2Account, exists: (username: string) => boolean): V2Account {
+  const stale = account.devices.some((d) => (d.sandbox?.guests ?? []).some((g) => !exists(g)))
+  if (!stale) return account
+  const devices = account.devices.map((d) => {
+    if (d.sandbox?.guests === undefined) return d
+    const { guests, ...mark } = d.sandbox
+    const kept = guests.filter(exists)
+    return { ...d, sandbox: kept.length === 0 ? mark : { ...mark, guests: kept } }
+  })
+  return { ...account, devices }
+}
+
+/** Is this device a sandbox (V2Device.sandbox)? The one question every refusal asks. */
+export const isSandbox = (device: V2Device | undefined | null): boolean => device?.sandbox !== undefined
 
 /** How long the Mac that showed a phone's code has to keep the phone: a few minutes (owner 2026-11-17). */
 export const PHONE_KEEP_WINDOW_MS = 5 * 60 * 1000
@@ -376,6 +432,22 @@ export class V2Accounts {
    * view look like a zone change.
    */
   private desktopsChanged = 0
+  /**
+   * guest username → the sandboxes (owner, device id) that list it, and owner
+   * → the guests its sandboxes list. AN INDEX FOR THE SAME REASON `desktops`
+   * is one: "which rooms is this person invited to" crosses accounts, and the
+   * relay asks it on every guest request. Kept by `replace` (whenever an
+   * account's devices change) and `close`, and rebuilt by `load`.
+   */
+  private guestRooms = new Map<string, readonly { owner: string; deviceId: string }[]>()
+  /**
+   * Told the username whenever an account's devices change, a sitting ends or
+   * the account goes (watchStanding). What the canvas relay holds open for a
+   * guest is checked again then, so a guest's long stream ends with the
+   * guest's standing rather than outliving it (review M2).
+   */
+  private readonly watchers = new Set<(username: string) => void>()
+  private hosting = new Map<string, readonly string[]>()
 
   /**
    * Told when an account lost a session or a device: sign-out, "Not me", a
@@ -422,7 +494,8 @@ export class V2Accounts {
         complain('an account in it has no username or no password')
       }
     }
-    this.accounts = held.accounts as V2Account[]
+    const names = new Set((held.accounts as V2Account[]).map((a) => a.username))
+    this.accounts = (held.accounts as V2Account[]).map((account) => withLiveGuests(account, (name) => names.has(name)))
     this.retired = Array.isArray(held.retired) ? held.retired : []
     this.reindex()
   }
@@ -430,7 +503,10 @@ export class V2Accounts {
   /** The whole index, from the accounts as they stand. Load-time only. */
   private reindex(): void {
     this.desktops = new Map()
+    this.guestRooms = new Map()
+    this.hosting = new Map()
     for (const account of this.accounts) {
+      this.trackGuests(account.username, account)
       for (const desktop of account.desktops) {
         this.desktops.set(desktop.deviceId, { username: account.username, desktop })
         this.desktopsChanged = Math.max(this.desktopsChanged, desktop.updatedAt)
@@ -466,9 +542,29 @@ export class V2Accounts {
     // every write in this file builds a new account object and reuses the
     // arrays it did not touch, so an unchanged `desktops` is the same array.
     if (previous === null || previous.desktops !== account.desktops) this.trackDesktops(previous, account)
+    if (previous === null || previous.devices !== account.devices) this.trackGuests(account.username, account)
     this.save()
     if (previous !== null && lostSomething(previous, account)) this.tellEnded(account)
+    if (previous !== null && (previous.devices !== account.devices || lostSomething(previous, account))) this.tellStanding(account.username)
     return account
+  }
+
+  /** Be told (by username) when an account's devices or sittings change, or it goes. Answers the way to stop. */
+  watchStanding(watcher: (username: string) => void): () => void {
+    this.watchers.add(watcher)
+    return () => {
+      this.watchers.delete(watcher)
+    }
+  }
+
+  private tellStanding(username: string): void {
+    for (const watcher of this.watchers) {
+      try {
+        watcher(username)
+      } catch {
+        // A watcher that failed is its own problem; the write it was told about has happened.
+      }
+    }
   }
 
   /** Never in the way of the write that ended the session: what is left over is filtered again on every read. */
@@ -478,6 +574,20 @@ export class V2Accounts {
     } catch {
       // A store that could not be tidied now is tidied on its next read.
     }
+  }
+
+  /** The guest index, for one owner whose devices changed (null: the account is gone). */
+  private trackGuests(owner: string, account: V2Account | null): void {
+    for (const guest of this.hosting.get(owner) ?? []) {
+      const kept = (this.guestRooms.get(guest) ?? []).filter((room) => room.owner !== owner)
+      if (kept.length === 0) this.guestRooms.delete(guest)
+      else this.guestRooms.set(guest, kept)
+    }
+    const listed = (account?.devices ?? []).flatMap((d) => (d.sandbox?.guests ?? []).map((guest) => ({ guest, deviceId: d.id })))
+    for (const { guest, deviceId } of listed) this.guestRooms.set(guest, [...(this.guestRooms.get(guest) ?? []), { owner, deviceId }])
+    const guests = [...new Set(listed.map((l) => l.guest))]
+    if (guests.length === 0) this.hosting.delete(owner)
+    else this.hosting.set(owner, guests)
   }
 
   /** The index and the serial, for one account whose desktops moved. */
@@ -569,6 +679,7 @@ export class V2Accounts {
     const { accounts, retired } = this
     const emptied = { ...account, desktops: [] }
     this.trackDesktops(account, emptied)
+    this.trackGuests(account.username, null)
     this.accounts = accounts.filter((a) => a !== account)
     this.retired = [...retired, { digest: retiredDigest(username), at: this.now(), revoked }]
     try {
@@ -579,8 +690,10 @@ export class V2Accounts {
       this.accounts = accounts
       this.retired = retired
       this.trackDesktops(emptied, account)
+      this.trackGuests(account.username, account)
       throw error
     }
+    this.tellStanding(account.username)
     return true
   }
 
@@ -786,11 +899,16 @@ export class V2Accounts {
    * that signs in twice is one phone — and its name and last-seen are brought
    * up to date, because "iPhone" being renamed should show on the profile.
    */
-  attachDevice(username: string, input: unknown, as: { watch?: boolean; phoneKeptBy?: string } = {}): Attached | Refused<'bad_credentials' | 'bad_device'> {
+  attachDevice(
+    username: string,
+    input: unknown,
+    as: { watch?: boolean; phoneKeptBy?: string; sandboxBy?: string } = {}
+  ): Attached | Refused<'bad_credentials' | 'bad_device'> {
     const account = this.get(username)
     if (!account) return { ok: false, reason: 'bad_credentials' }
     const phone = as.phoneKeptBy !== undefined
-    const device = this.readDevice(input, as.watch === true ? 'watch' : phone ? 'phone' : null)
+    const sandbox = as.sandboxBy !== undefined
+    const device = this.readDevice(input, as.watch === true ? 'watch' : phone ? 'phone' : sandbox ? 'desktop' : null)
     if (device === null) return { ok: false, reason: 'bad_device' }
     const owner = this.ownerOfDevice(device.id)
     if (owner !== null && owner !== account.username) return { ok: false, reason: 'bad_device' }
@@ -803,10 +921,17 @@ export class V2Accounts {
     if (known && as.watch === true && known.kind !== 'phone' && known.kind !== 'watch') return { ok: false, reason: 'bad_device' }
     // A phone's code trusts a phone, never a desktop or a browser the account already knows.
     if (known && phone && known.kind !== 'phone') return { ok: false, reason: 'bad_device' }
+    // A sandbox's code makes a sandbox of a new device or an old sandbox, never of a device the account already knows as more.
+    if (known && sandbox && !isSandbox(known)) return { ok: false, reason: 'bad_device' }
+    // And a sandbox stays a desktop whatever code it joins again with: a mark on a phone would be a phone nobody refuses.
+    if (known && isSandbox(known) && device.kind !== 'desktop') return { ok: false, reason: 'bad_device' }
     const updated: V2Device = known
       ? { ...known, kind: device.kind, name: device.name, lastSeenAt: this.now() }
       : device
-    const attached = joinedPhone(updated, phone ? { by: as.phoneKeptBy ?? '', at: this.now() } : null)
+    // A sandbox vouched for again keeps whom its owner let in (review L2).
+    const guests = updated.sandbox?.guests
+    const marked: V2Device = sandbox ? { ...updated, sandbox: { by: as.sandboxBy ?? '', at: this.now(), ...(guests === undefined ? {} : { guests }) } } : updated
+    const attached = joinedPhone(marked, phone ? { by: as.phoneKeptBy ?? '', at: this.now() } : null)
     const next: V2Account = {
       ...account,
       devices: known
@@ -874,9 +999,9 @@ export class V2Accounts {
    * watch enters every machine on its pairing alone (v2-device-grant.ts), so it
    * is made only by a watch's join code (v2-join.ts), and that code makes
    * nothing else. Creating an account, recovery and every other door read the
-   * three kinds a client may name.
+   * three kinds a client may name. A sandbox's code reads a desktop alone.
    */
-  private readDevice(input: unknown, only: 'watch' | 'phone' | null = null): V2Device | null {
+  private readDevice(input: unknown, only: 'watch' | 'phone' | 'desktop' | null = null): V2Device | null {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
     const raw = input as Partial<DeviceInput>
     const id = typeof raw.id === 'string' ? raw.id.toLowerCase() : ''
@@ -1141,12 +1266,12 @@ export class V2Accounts {
     this.replace(this.withRevoked({ ...account, devices, sessions: account.sessions.filter((s) => s.dev !== deviceId) }, endedIds(ended), endedIds(ended)))
   }
 
-  /** This desktop proved itself: from now on a trusted machine of the account. */
+  /** This desktop proved itself: from now on a trusted machine of the account. Never a sandbox, whatever it proved. */
   trustMachine(username: string, deviceId: string): void {
     const account = this.get(username)
     if (!account) return
     const device = account.devices.find((d) => d.id === deviceId)
-    if (!device || device.kind !== 'desktop' || device.machine === true) return
+    if (!device || device.kind !== 'desktop' || device.machine === true || isSandbox(device)) return
     this.replace({ ...account, devices: account.devices.map((d) => (d.id === deviceId ? { ...d, machine: true as const } : d)) })
   }
 
@@ -1199,6 +1324,68 @@ export class V2Accounts {
       )
     )
     return { ok: true }
+  }
+
+  /**
+   * A HOST TEARS A SANDBOX DOWN: revoked exactly as Devices revokes, and only
+   * a sandbox of this account — anything else is not_found, so the route
+   * cannot be used to take a machine or a phone off. The caller is checked by
+   * the route (v2-sandbox.ts).
+   */
+  removeSandbox(username: string, deviceId: string): { ok: true; name: string } | Refused<'last_device' | 'not_found'> {
+    const device = this.get(username)?.devices.find((d) => d.id === deviceId)
+    if (!device || !isSandbox(device)) return { ok: false, reason: 'not_found' }
+    const out = this.revokeDevice(username, deviceId)
+    return out.ok ? { ok: true, name: device.name } : out
+  }
+
+  /**
+   * THE GUESTS OF ONE SANDBOX (S6), replaced whole. Each entry must be the
+   * username of an account that exists now, never the owner's own, at most
+   * SANDBOX_GUESTS_MAX after normalising (trimmed, lower-cased, deduplicated)
+   * — names compared as `get` compares them. Nothing changes on a refusal.
+   * The caller is checked by the route (v2-guests.ts).
+   */
+  setSandboxGuests(username: string, deviceId: string, input: unknown): { ok: true; guests: string[] } | GuestsRefusal {
+    const account = this.get(username)
+    const device = account?.devices.find((d) => d.id === deviceId)
+    if (!account || !device || device.sandbox === undefined) return { ok: false, reason: 'not_found' }
+    if (!Array.isArray(input) || input.some((name) => typeof name !== 'string')) return { ok: false, reason: 'bad_guests' }
+    // A deleted account's name is nobody's and is dropped without a word (review L5); `unknown_user` is for names never held.
+    const guests = [...new Set((input as string[]).map((name) => name.trim().toLowerCase()))].filter((name) => !this.isRetired(name))
+    if (guests.length > SANDBOX_GUESTS_MAX || guests.includes(account.username)) return { ok: false, reason: 'bad_guests' }
+    const unknown = guests.filter((name) => !USERNAME.test(name) || !this.has(name))
+    if (unknown.length > 0) return { ok: false, reason: 'unknown_user', usernames: unknown }
+    // This room counts once, whether or not it already lists them: writing a list again is no new room.
+    const elsewhere = (name: string): number =>
+      (this.guestRooms.get(name) ?? []).filter((room) => !(room.owner === account.username && room.deviceId === deviceId)).length
+    const full = guests.filter((name) => elsewhere(name) >= GUEST_ROOMS_MAX)
+    if (full.length > 0) return { ok: false, reason: 'guest_full', usernames: full }
+    const { guests: _before, ...mark } = device.sandbox
+    const listed: V2Device = { ...device, sandbox: guests.length === 0 ? mark : { ...mark, guests } }
+    this.replace({ ...account, devices: account.devices.map((d) => (d.id === deviceId ? listed : d)) })
+    return { ok: true, guests }
+  }
+
+  /** Every sandbox, of any account, that lists this guest — with the name it goes by now. */
+  guestRoomsOf(guest: string): GuestRoom[] {
+    return (this.guestRooms.get(guest) ?? []).flatMap(({ owner, deviceId }) => {
+      const room = this.guestRoom(guest, deviceId)
+      return room !== null && room.owner === owner ? [room] : []
+    })
+  }
+
+  /**
+   * THE SANDBOX `deviceId` IF IT LISTS THIS GUEST, else null — the one question
+   * a guest pass and a guest's relay request ask. Read through the index and
+   * then confirmed against the device itself, so the answer is the store's.
+   */
+  guestRoom(guest: string, deviceId: string): GuestRoom | null {
+    const indexed = (this.guestRooms.get(guest) ?? []).find((room) => room.deviceId === deviceId)
+    if (indexed === undefined) return null
+    const device = this.get(indexed.owner)?.devices.find((d) => d.id === deviceId)
+    if (device?.sandbox?.guests?.includes(guest) !== true) return null
+    return { owner: indexed.owner, deviceId, name: device.name }
   }
 
   // ── profile, desktops, password, recovery ──────────────────────────────
