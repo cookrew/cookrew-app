@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { InkAvatar } from './InkAvatar'
+import { AgentFace, useAgentWord } from './AgentFace'
 import { useNameEdit } from './NameEdit'
 import { CardBody } from './CardBody'
 import { QuickReply, useQuickReply, type QuickReplyState } from './quick-reply'
@@ -121,16 +121,17 @@ export function AgentCardPlate({
   onDelete?: () => void
 }): React.JSX.Element {
   const { origin, face, name, meta, body, thumb, coin } = CARD_POSE
+  const shown = useAgentWord(agent.id, agent.status, agent.word)
   return (
     <div className="ag-plate" style={{ left: origin, top: origin }}>
       <button type="button" className="zv-av cr-pet-card-face" style={{ transform: `scale(${face})` }} title={`Open ${agent.name} in full`} aria-label={`Open ${agent.name} in full`} onClick={onOpen}>
-        <InkAvatar id={agent.id} preset={agent.preset} orch={agent.orch} status={agent.status} weight="large" />
+        <AgentFace id={agent.id} preset={agent.preset} orch={agent.orch} status={agent.status} weight="large" />
       </button>
       <div className="zv-nm cr-pet-card-name" style={at(name)} {...title.hostProps}>
         {title.view}
       </div>
       <div className="ag-meta cr-pet-card-meta" style={at(meta)}>
-        <span className={`zv-st ${agent.status}`}>{agent.word}</span>
+        <span className={`zv-st ${shown.tone}`}>{shown.word}</span>
         <span className="zv-cnt">
           <Counts browsers={agent.browsers} notes={agent.notes} />
         </span>

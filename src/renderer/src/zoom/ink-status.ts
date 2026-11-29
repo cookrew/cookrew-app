@@ -32,6 +32,21 @@ const WORD_OF: Record<InkStatus, string> = { idle: 'resting', working: 'working'
 
 export const statusWord = (status: InkStatus): string => WORD_OF[status]
 
+/**
+ * PARKED ON ITS OWN SUBAGENTS (owner 2026-11-29): Claude ends its turn while
+ * background agents run, so the agent reads idle, or done on the reply that
+ * said it would wait. It is neither: it resumes by itself when one reports.
+ * Working, needs-you, failed and offline keep their own word; a person or a
+ * fault comes first, and a working agent is already saying so.
+ */
+export const isDelegating = (status: InkStatus, running: number): boolean => running > 0 && (status === 'idle' || status === 'done')
+
+export const delegatingWord = (running: number): string => `waiting for ${running} subagent${running === 1 ? '' : 's'}`
+
+/** The word under a face, with its subagents: `fallback` is the word it would say without them. */
+export const shownWordOf = (status: InkStatus, running: number, fallback: string = statusWord(status)): string =>
+  isDelegating(status, running) ? delegatingWord(running) : fallback
+
 export const cornerOf = (status: InkStatus): CornerMark | null => (status === 'done' ? 'tick' : status === 'offline' ? 'zee' : null)
 
 /**

@@ -300,6 +300,9 @@ import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
+import { SubagentReader, subagentFileOf } from './subagents'
+import { parseSubagentStreamId } from '../shared/subagents'
+import { SubagentSweep } from './subagent-sweep'
 import {
   liveSessionOfPane,
   oracleVerdict,
@@ -689,6 +692,8 @@ const tuningCache = new TuningCache()
 const tuningAnnounced = new Map<string, string>()
 /** The same change-gated announcement the renderer gets, for phone streams. */
 const tuningBus = new EventEmitter()
+/** Each card's subagents when they change (subagent-sweep.ts), for phone streams. */
+const subagentBus = new EventEmitter()
 /**
  * 'changed' when the registry has taken a reach card that differs from the
  * last one it took: this Mac's addresses moved and the zone answers the new
@@ -2951,8 +2956,18 @@ const streamService = createStreamService({
     return hit && hit.node.kind === 'terminal' ? hit.node : null
   },
   documentOf: (file, kind) => traces.documentOf(file, kind),
-  fileOf: (node) => traces.watchSpec(node.id)?.file ?? null
+  fileOf: (node) => traces.watchSpec(node.id)?.file ?? null,
+  subagentFile: (streamId) => subagentFileFor(streamId)
 })
+
+/** A subagent's transcript for its stream id, under its parent card's session (subagents.ts). */
+function subagentFileFor(streamId: string): string | null {
+  const sub = parseSubagentStreamId(streamId)
+  if (sub === null) return null
+  const node = store.nodeAcrossWorkspaces(sub.terminalId)?.node
+  if (node?.kind !== 'terminal' || !node.claudeSessionId) return null
+  return subagentFileOf(subagentSweep.transcriptFor(sub.terminalId) ?? locateClaudeSessionFile(node.cwd, node.claudeSessionId), sub.agentId)
+}
 
 /**
  * WHERE A SOUS TITLE AND AN ACKNOWLEDGE-ON-VIEW GO NOW (one-stream T4).
@@ -3167,7 +3182,7 @@ const pinsFor = (terminalId: string) => (isDoorCard(terminalId) ? [] : pinStore.
 // waiting for its poll. Refcounted per file; the renderer keeps a slow poll as
 // the backstop for anything fs.watch coalesces or drops.
 const latestWatch = new LatestFileWatcher({
-  resolveFile: (terminalId) => traces.watchSpec(terminalId)?.file ?? null,
+  resolveFile: (terminalId) => subagentFileFor(terminalId) ?? traces.watchSpec(terminalId)?.file ?? null,
   onChange: (terminalId) => mainWindow?.webContents.send('trace:latest-changed', terminalId)
 })
 // The same nudge for a record that lives at somebody else's app: while a
@@ -6573,6 +6588,32 @@ function announceTuning(terminalId: string): void {
 }
 
 /**
+ * EVERY CLAUDE CARD'S SUBAGENTS (subagent-sweep.ts): an agent whose turn ended
+ * on "Waiting for N background agents" is not resting, and the full view deals
+ * each subagent's transcript as a card after its parent. Polled, change-gated:
+ * the renderer and the phone hear a card only when its list moved.
+ */
+const subagentReader = new SubagentReader()
+const subagentSweep = new SubagentSweep({
+  cards: () =>
+    agents.list().flatMap((entry) => {
+      const node = store.nodeAcrossWorkspaces(entry.id)?.node
+      return node?.kind === 'terminal' && node.claudeSessionId ? [{ id: entry.id, cwd: node.cwd, sessionId: node.claudeSessionId }] : []
+    }),
+  holders: () => liveSessionHolders(),
+  locate: (cwd, sessionId) => locateClaudeSessionFile(cwd, sessionId),
+  read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
+  forget: (transcript) => subagentReader.forget(transcript),
+  announce: (row) => {
+    if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:subagents', row)
+    subagentBus.emit('subagents', row)
+  }
+})
+/** Often enough that a subagent's newest action reads as live; the reader makes an unchanged tick a stat per file. */
+const SUBAGENT_SWEEP_MS = 2_500
+setInterval(() => void subagentSweep.tick().catch((error) => console.error('Subagent sweep failed:', error)), SUBAGENT_SWEEP_MS).unref()
+
+/**
  * Close a card. A terminal's card goes only once its process has: see
  * terminal-close.ts. Its own workspace, not the one on screen: a phone can close
  * a card while the desktop looks elsewhere (focus is only focus, ruling 11-04).
@@ -8850,6 +8891,8 @@ app.whenReady().then(() => {
         applyTuning(tuneDeps(), terminalId, knob as TuneKnob, value)
     },
     tuningBus,
+    // Each card's subagents, the same change-gated rows the desktop gets.
+    subagents: { list: () => subagentSweep.snapshot(), bus: subagentBus },
     // The same cable signals the desktop gets, filtered to the stream's canvas.
     signalBus: cableSignals,
     useBus: useSignals,
@@ -9933,6 +9976,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // durable registry holds exactly what a readout needs (command, cwd, session
   // ref), so nothing has to be resident to be readable.
   ipcMain.handle('tuning:list', () => tuningFleet())
+  ipcMain.handle('subagents:list', () => subagentSweep.snapshot())
   // The route (route program): read on demand, pushed on change (routeService).
   ipcMain.handle('route:state', () => routeService.refresh())
   // The Agents page (shared/agents-page.ts): the scan's rows, a cached version each, the dock line.

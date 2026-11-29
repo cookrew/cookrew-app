@@ -54,6 +54,7 @@ import {
 } from './stream-state'
 import { tailIsFinal, type FinalityDeps } from './stream-finality'
 import { transcriptSourceFor, type TranscriptSource } from './transcript-source'
+import { parseSubagentStreamId } from '../shared/subagents'
 import { blocksOfRows, filesOfRows, windowRows } from './stream-window'
 import type { TraceDocument, TraceKind } from './trace'
 
@@ -113,6 +114,14 @@ export interface StreamServiceDeps {
   /** The harness's own session file for a non-Claude card (TraceReader
    *  .watchSpec). Injected because the registry owns that resolution. */
   fileOf?: (node: TerminalNodeData) => string | null
+  /**
+   * A subagent's own transcript for its stream id (shared/subagents.ts ·
+   * subagentStreamId): <session>/subagents/agent-<id>.jsonl under the parent
+   * card's session, or null when the parent or its session is unknown. A
+   * subagent's stream is one file, read with Claude's parser; it has no
+   * marks and no rewinds (both refuse an id with a slash), so it is read-only.
+   */
+  subagentFile?: (streamId: string) => string | null
   chainOptions?: ChainOptions
   markOptions?: MarkOptions
   /** Where ~/.cookrew/stream/<id>.json lives, and the clock a rollback mark
@@ -244,10 +253,20 @@ function bytesCovered(entries: readonly ProjectedCheckpoint[]): Map<string, numb
   return covered
 }
 
+/** A subagent's stream: its one transcript, present or honestly missing. */
+function subagentChain(agentId: string, file: string | null, exists: (file: string) => boolean): StreamChain {
+  if (file === null) return { files: [], missing: [] }
+  return exists(file)
+    ? { files: [{ sessionId: agentId, file, kind: 'claude' }], missing: [] }
+    : { files: [], missing: [{ sessionId: agentId, file, reason: 'no-transcript' }] }
+}
+
 /** The coalescing chain resolver — see CHAIN_COALESCE_MS. */
 function chainResolver(deps: StreamServiceDeps): (terminalId: string) => Promise<StreamChain> {
   const resolve = coalesce(
     async (terminalId: string): Promise<StreamChain> => {
+      const sub = parseSubagentStreamId(terminalId)
+      if (sub !== null) return subagentChain(sub.agentId, deps.subagentFile?.(terminalId) ?? null, deps.exists ?? existsSync)
       const node = deps.nodeOf(terminalId)
       if (node === null) return { files: [], missing: [] }
       return streamChainOf(node, deps)
@@ -275,7 +294,10 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
   const indexStore = createStreamIndexStore({
     lines: (terminalId, resume) => reader.lines(terminalId, resume),
     readState: (terminalId) => readStreamState(terminalId, stateOptions),
-    writeState: (terminalId, state) => writeStreamState(terminalId, state, stateOptions),
+    // A subagent's stream keeps no state file: it is one small transcript,
+    // replayed whole on each read, and its id is not a file name.
+    writeState: (terminalId, state) =>
+      parseSubagentStreamId(terminalId) !== null ? { ok: true } : writeStreamState(terminalId, state, stateOptions),
     ...(deps.now ? { now: deps.now } : {})
   })
   // ONE MATERIALISATION PER REQUEST. /stream/open asks for the rail AND the
@@ -297,6 +319,8 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
 
   return {
     sourceOf(terminalId) {
+      // A subagent's transcript is a file Claude writes, like its parent's.
+      if (parseSubagentStreamId(terminalId) !== null) return deps.subagentFile?.(terminalId) ? 'file' : null
       const node = deps.nodeOf(terminalId)
       return node === null ? null : transcriptSourceFor(node)
     },

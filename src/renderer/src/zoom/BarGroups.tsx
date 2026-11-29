@@ -7,7 +7,7 @@ import { ownersOf } from '../stage/stage-select'
 import { stripPage } from '../pets/pet-dock'
 import { thumbWants } from '../pets/thumb-wants'
 import { itemFaceOf, type CrewFace } from '../pets/ItemPets'
-import { InkAvatar } from './InkAvatar'
+import { AgentFace } from './AgentFace'
 import { Page } from './ZoomParts'
 import { agentViewOf, itemViewOf, type AgentView, type ItemView } from './zoom-model'
 import { BAR_SIDES, type ZoomDir } from './zoom-path'
@@ -359,7 +359,7 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
       <button key={id} ref={faceRef(`agent:${id}`)} type="button" tabIndex={out ? -1 : undefined} aria-hidden={out || undefined}
         className={`zv-gf agent ${why}${ws ? ' away' : ''}${motionOf(agentStack, id)}${card?.kind === 'agent' && card.id === id ? ' open' : ''}`}
         aria-label={`${a.name}, ${word}${where}`} title={`${a.name} · ${word}${ws ? ` · ${ws.name}` : ''}`} onClick={(e) => tapAgent(id, e.currentTarget)}>
-        <InkAvatar id={a.id} preset={a.preset} orch={a.orch} status={a.status} />
+        <AgentFace id={a.id} preset={a.preset} orch={a.orch} status={a.status} />
         {why === 'waiting' && <span className="zv-gf-dot" aria-hidden="true" />}
         {ws && <span className="zv-gf-ws" aria-hidden="true">{badgeOf(ws)}</span>}
       </button>
@@ -445,7 +445,7 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
       {cardAgent && card?.away === true && (
         <BarAwayCard
           key={`away-agent:${cardAgent.id}`}
-          face={<InkAvatar id={cardAgent.id} preset={cardAgent.preset} orch={cardAgent.orch} status={cardAgent.status} />}
+          face={<AgentFace id={cardAgent.id} preset={cardAgent.preset} orch={cardAgent.orch} status={cardAgent.status} />}
           title={cardAgent.name}
           where={wsOf(rowById.get(cardAgent.id)?.workspaceId ?? '').name}
           line={`${cardAgent.word} · ${cardAgent.line}`}

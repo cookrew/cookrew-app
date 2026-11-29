@@ -223,8 +223,48 @@
   }
 }
 
+/* An agent parked on its subagents (InkAvatar · Beads, Seal): a red bead per
+   subagent riding the ensō, turning slowly; returned ones in ink, failed ones
+   broken. The seal is the running count, in the status red on the card's own
+   paper ring so it reads on any face. */
+.ink-avatar .ink-beads {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ink-lap 9s linear infinite;
+}
+
+.ink-avatar .ink-bead {
+  fill: none;
+  stroke-linecap: round;
+  stroke: var(--sumi-wait, #c0392b);
+}
+
+.ink-avatar .ink-bead.done {
+  stroke: var(--sumi-ink, #1d1a16);
+  opacity: 0.38;
+}
+
+.ink-avatar .ink-bead.failed {
+  stroke: var(--sumi-ink, #1d1a16);
+  opacity: 0.8;
+  stroke-dasharray: 5 5;
+  stroke-linecap: butt;
+}
+
+.ink-avatar .ink-seal circle {
+  fill: var(--sumi-wait, #c0392b);
+  stroke: var(--sumi-card, #fbf8f1);
+  stroke-width: 2.6;
+}
+
+.ink-avatar .ink-seal text {
+  fill: #fff;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 700;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ink-avatar :is(.ink-lap, .ink-zhu, .ink-glyph, .ink-corner),
+  .ink-avatar :is(.ink-lap, .ink-zhu, .ink-glyph, .ink-corner, .ink-beads),
   .ink-avatar.waiting :is(.ink-zhu, .ink-glyph) {
     animation: none;
   }
@@ -670,7 +710,8 @@
   pointer-events: none;
 }
 
-.zv-st.working {
+.zv-st.working,
+.zv-st.delegating {
   color: var(--zv-ink);
 }
 

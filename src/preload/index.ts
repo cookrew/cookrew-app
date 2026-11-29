@@ -444,6 +444,12 @@ const api = {
   answerMenu: (terminalId: string, answer: unknown) => ipcRenderer.invoke('menu:answer', terminalId, answer),
   terminalTuning: (terminalId: string) => ipcRenderer.invoke('terminal:tuning', terminalId),
   listTuning: () => ipcRenderer.invoke('tuning:list'),
+  listSubagents: () => ipcRenderer.invoke('subagents:list'),
+  onTerminalSubagents: (cb: (row: { terminalId: string; subagents: unknown }) => void) => {
+    const listener = (_e: unknown, row: { terminalId: string; subagents: unknown }): void => cb(row)
+    ipcRenderer.on('terminal:subagents', listener)
+    return () => ipcRenderer.removeListener('terminal:subagents', listener)
+  },
   onTerminalTuning: (cb: (row: { terminalId: string; tuning: unknown }) => void) => {
     const listener = (_e: unknown, row: { terminalId: string; tuning: unknown }): void => cb(row)
     ipcRenderer.on('terminal:tuning', listener)

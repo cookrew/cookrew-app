@@ -21,6 +21,8 @@
 /** Exactly what workspace-slug.ts mints: lowercase alnum plus inner hyphens. */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+import { parseSubagentStreamId } from '../shared/subagents'
+
 // One list, shared with the minting side — see workspace-slug.ts for why
 // `src` and `node_modules` are on it.
 import { RESERVED_SLUGS } from '../shared/workspace-slug'
@@ -252,5 +254,16 @@ export function nodeIdOfRoute(pathname: string): string | null {
   // cannot be allow-listed and left ungated, nor gated without being allowed.
   if (!NODE_ROUTES.some((pattern) => pattern.test(pathname))) return null
   const match = pathname.match(/^\/api\/(?:terminal|browser)\/([^/]+)\//)
-  return match ? match[1] : null
+  if (!match) return null
+  // A subagent's stream (shared/subagents.ts) is its parent card's to show:
+  // the scope is the parent's, the id stays encoded in the path.
+  return parseSubagentStreamId(decodedOr(match[1]))?.terminalId ?? match[1]
+}
+
+function decodedOr(raw: string): string {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }

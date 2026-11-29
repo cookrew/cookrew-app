@@ -1,5 +1,5 @@
 import type { TurnPhase } from '../../../shared/turn'
-import { InkAvatar } from '../zoom/InkAvatar'
+import { AgentFace } from '../zoom/AgentFace'
 import { inkStatusOfTurn, type InkStatus } from '../zoom/ink-status'
 
 /**
@@ -15,7 +15,7 @@ import { inkStatusOfTurn, type InkStatus } from '../zoom/ink-status'
 export function AgentAvatar({ preset, status, id, orch = false }: { preset: string; status: InkStatus; id?: string; orch?: boolean }): React.JSX.Element {
   return (
     <span className={`vi-avatar ${status}`}>
-      <InkAvatar id={id ?? preset} preset={preset} orch={orch} status={status} weight="small" />
+      <AgentFace id={id ?? preset} preset={preset} orch={orch} status={status} weight="small" />
     </span>
   )
 }
@@ -25,7 +25,7 @@ export function StatusCoin({ phase, preset, id, title }: { phase: TurnPhase | 'o
   const status = inkStatusOfTurn(phase)
   return (
     <span className={`vi-coin-led ${status}`} title={title} role={title ? 'img' : undefined} aria-label={title}>
-      <InkAvatar id={id ?? preset ?? 'cookrew'} preset={preset ?? ''} status={status} weight="mini" />
+      <AgentFace id={id ?? preset ?? 'cookrew'} preset={preset ?? ''} status={status} weight="mini" />
     </span>
   )
 }
