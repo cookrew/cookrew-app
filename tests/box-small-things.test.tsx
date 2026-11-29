@@ -150,7 +150,7 @@ describe('a browser card that changes kind', () => {
 
 describe('a late pong after a delete', () => {
   it('writes no sighting for a line that is gone', () => {
-    expect(readFileSync('registry/src/v2-canvas-relay.ts', 'utf8')).toMatch(/if \(live\.socketOf\(name\) === socket\) \{\s+live\.beat\(name\)/)
+    expect(readFileSync('relay/src/canvas.ts', 'utf8')).toMatch(/if \(live\.socketOf\(name\) === socket\) \{\s+live\.beat\(name\)/)
   })
 })
 

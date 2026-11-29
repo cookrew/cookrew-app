@@ -1,0 +1,92 @@
+# The Cookrew canvas relay, as a service of its own — and, with turn.enabled,
+# the coturn it runs and supervises as its child (relay/README.md · TURN).
+#
+#   sudo apt install coturn && sudo systemctl disable --now coturn && sudo systemctl mask coturn
+#   sudo install -m 0755 dist/cookrew-relay.mjs /usr/local/bin/cookrew-relay
+#   sudo install -d -m 0750 /etc/cookrew-relay
+#   sudo install -m 0640 relay.json /etc/cookrew-relay/relay.json
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin cookrew-relay
+#   sudo cp cookrew-relay.service /etc/systemd/system/
+#   sudo cookrew-relay check-config && sudo systemctl enable --now cookrew-relay
+#
+# The bundle is built with `node relay/build.mjs` (→ relay/dist/cookrew-relay.mjs);
+# it needs node 22 or later and nothing else.
+#
+# PORTS 80/443 without root: CAP_NET_BIND_SERVICE, and no other capability.
+# coturn's ports (3478/udp+tcp, 5349/tcp, the relay range/udp) are above 1024
+# and need none. coturn is NOT a unit of its own: Debian's coturn.service is
+# masked, and the relay starts it with a config it writes (turn/config.ts).
+# A MISSING OR PRE-4.6.0 COTURN is exit 70 from check-config and up, said in
+# one line in the journal; `--no-turn` on both runs the relay without it.
+# A RENEWED CERTIFICATE is taken with `systemctl reload cookrew-relay` (SIGHUP):
+# no line drops. A CONFIG THAT DOES NOT VALIDATE exits 78 and is not restarted
+# into a loop (RestartPreventExitStatus); fix it and `systemctl restart`.
+
+[Unit]
+Description=Cookrew canvas relay
+Documentation=file:///usr/local/share/doc/cookrew-relay/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# A user of its own (README: useradd --system), so a renewal hook can hand it the
+# key by group without the key ever being world- or root-only readable.
+User=cookrew-relay
+Group=cookrew-relay
+ExecStartPre=/usr/local/bin/cookrew-relay check-config --config /etc/cookrew-relay/relay.json
+ExecStart=/usr/local/bin/cookrew-relay up --config /etc/cookrew-relay/relay.json
+# SIGHUP: the relay reloads its certificate and passes it on to coturn (SIGUSR2).
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=2
+RestartPreventExitStatus=78
+# SIGTERM goes to the relay only (mixed): it waits limits.shutdownGraceMs for
+# exchanges in flight and stops coturn itself (SIGTERM, SIGKILL after 5 s), so
+# coturn is never restarted mid-stop. Anything left at TimeoutStopSec is SIGKILLed.
+KillMode=mixed
+TimeoutStopSec=30
+
+# Sightings of each desktop's line (line-seen.json) and TURN's shared secret
+# (turn-secret, 0600, made on first start) live here. coturn's config, pid file
+# and db are written under the runtime directory ($RUNTIME_DIRECTORY) at every
+# start. Under ProtectSystem=strict these are the only places it may write.
+StateDirectory=cookrew-relay
+StateDirectoryMode=0700
+RuntimeDirectory=cookrew-relay
+RuntimeDirectoryMode=0700
+Environment=COOKREW_RELAY_STATE_DIR=/var/lib/cookrew-relay
+# Debian/Ubuntu's coturn. Without this the relay looks beside itself, then on PATH.
+Environment=COOKREW_RELAY_TURN_BINARY=/usr/bin/turnserver
+
+LimitNOFILE=65536
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# It holds people's live traffic in memory and nothing else. Nothing on the
+# machine needs to reach into it, and it needs to reach nothing but the network.
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# AF_NETLINK: in case coturn lists the box's interfaces (glibc's getifaddrs reads
+# netlink). Not yet verified against a real coturn under this unit; drop it if not needed.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target

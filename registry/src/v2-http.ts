@@ -23,6 +23,12 @@ import { HELLO_SKEW_MS } from './hello-verify'
 import { AuthRequests, type AuthRequest } from './auth-requests'
 import { createPush, type PushFeature, type PushOptions } from './v2-push-vapid'
 import { V2PushSubscriptions } from './v2-push-store'
+import { createRelayPasses, type RelayPassFeature, type RelayPassOptions } from './v2-relay-pass'
+// How an answer is written, and the same-origin rule: the relay's own
+// (relay/src/answer.ts), re-exported so the registry depends on the relay and
+// never the reverse.
+import { PRIVATE, sameOrigin, v2Json } from '../../relay/src/answer'
+export { PRIVATE, sameOrigin, v2Json }
 
 /**
  * IDENTITY v2 — THE PLUMBING EVERY /v2 ROUTE SHARES.
@@ -65,11 +71,6 @@ export const SESSION_COOKIE = '__Host-cr_session'
 /** The name it had before, kept so the relay never forwards a stale one. */
 export const LEGACY_SESSION_COOKIE = 'cr_session'
 const COOKIE_VALUE = /^[A-Za-z0-9._-]+$/
-
-export const PRIVATE: Record<string, string> = {
-  'cache-control': 'private, no-store',
-  vary: 'cookie, authorization'
-}
 
 export interface V2Identity {
   accounts: V2Accounts
@@ -151,6 +152,12 @@ export interface V2Identity {
   push: PushFeature | null
   /** Which browsers each account asked to be told. Kept with push off too, so a delete still takes them. */
   pushSubscriptions: V2PushSubscriptions
+  /**
+   * PASSES FOR STANDALONE RELAYS (v2-relay-pass.ts): the relays this registry
+   * signs for, and the limiter. Null is the off state, and POST
+   * /v2/me/relay-pass answers 404.
+   */
+  relayPasses: RelayPassFeature | null
 }
 
 export interface V2Options {
@@ -194,6 +201,8 @@ export interface V2Options {
   freshWindowMs?: number
   /** The VAPID key pair and subject (environment only, v2-push-vapid.ts). Absent: push is off. */
   push?: PushOptions
+  /** The standalone relays to sign passes for (v2-relay-pass.ts). Absent or empty: off. A bad node id throws. */
+  relay?: RelayPassOptions
 }
 
 /**
@@ -249,6 +258,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
     apiOrigin: options.apiOrigin ?? null,
     push: createPush(options.push, options.now),
     pushSubscriptions,
+    relayPasses: createRelayPasses(options.relay, options.now),
     auth:
       options.authOrigin === undefined
         ? null
@@ -309,22 +319,6 @@ export interface V2Context {
 }
 
 // ── answers ──────────────────────────────────────────────────────────────
-
-export function v2Json(
-  response: ServerResponse,
-  code: number,
-  body: unknown,
-  headers: Record<string, string> = {}
-): void {
-  const payload = Buffer.from(JSON.stringify(body), 'utf8')
-  response.writeHead(code, {
-    'content-type': 'application/json; charset=utf-8',
-    'content-length': String(payload.byteLength),
-    ...PRIVATE,
-    ...headers
-  })
-  response.end(payload)
-}
 
 export const refuse = (
   response: ServerResponse,
@@ -420,29 +414,6 @@ export function writeOriginOk(ctx: Pick<V2Context, 'request' | 'v2' | 'via'>): b
   const origin = ctx.request.headers.origin
   if (origin === undefined) return true
   return typeof origin === 'string' && ctx.v2.consoleOrigin !== null && origin === ctx.v2.consoleOrigin
-}
-
-/**
- * A COOKIE-CARRIED WRITE FROM ANOTHER SITE IS NOT THIS PERSON'S WISH.
- *
- * SameSite=Lax already keeps the cookie off a cross-site POST in every browser
- * that honours it. This is the second lock: an Origin that is not ours on a
- * write is refused outright. Absent Origin is allowed, because that is what a
- * desktop app and a curl look like — and neither of them carries a cookie a
- * browser attached on somebody's behalf.
- */
-export function sameOrigin(request: IncomingMessage): boolean {
-  const origin = request.headers.origin
-  // A literal `null` origin is NOT "no origin": it is a sandboxed frame, a
-  // data: document or a file:// page — every one of them a context that
-  // should not be able to spend somebody's cookie.
-  if (origin === 'null') return false
-  if (typeof origin !== 'string' || origin === '') return true
-  try {
-    return new URL(origin).host === request.headers.host
-  } catch {
-    return false
-  }
 }
 
 /** The address the limiter counts by. Never an identity — see v2-limiter.ts. */

@@ -61,6 +61,7 @@ import { StarStore } from './stars'
 import { Pulse } from './pulse'
 import { FunnelCounts } from './funnel-counts'
 import { createV2 } from './v2-routes'
+import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
 import { loadVapidKeys } from './v2-push-vapid'
 import { readHostOrigins } from './auth-origin'
@@ -229,6 +230,14 @@ if (!origins.ok) {
 // (v2-push-vapid.ts · loadVapidKeys). COOKREW_VAPID_PUBLIC_KEY / _PRIVATE_KEY override it;
 // COOKREW_VAPID_SUBJECT names the contact. A bad key turns push off and is never logged.
 const vapid = loadVapidKeys(process.env, DATA, (message) => console.error(message))
+// STANDALONE RELAYS (v2-relay-pass.ts): COOKREW_RELAY_NODES names the node ids passes
+// are signed for, comma-separated, each as `id` or `id=https://origin` (where that node
+// answers, handed back with its passes). Unset is off; a bad entry refuses to start.
+const relayNodes = readRelayNodes(process.env[RELAY_NODES_ENV])
+if (!relayNodes.ok) {
+  console.error(`refusing to start: ${relayNodes.reason}`)
+  process.exit(1)
+}
 const v2 = createV2(DATA, {
   origin: resolved.config.origin,
   // Operational lines only (a seat cap reached, an auth request opened): never
@@ -244,7 +253,8 @@ const v2 = createV2(DATA, {
   // `ps`. No pair means no button and nothing else changes.
   oauth: readOAuthEnv(process.env, (message) => console.error(message)),
   // Phone push (HITL phase 4): the key is the data directory's own unless the environment names one.
-  ...(vapid === undefined ? {} : { push: vapid })
+  ...(vapid === undefined ? {} : { push: vapid }),
+  ...(relayNodes.nodes === null ? {} : { relay: { nodes: relayNodes.nodes } })
 })
 
 /**

@@ -9,6 +9,7 @@ import {
 } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 
 /**
  * IDENTITY v2 — TOKENS.
@@ -62,6 +63,35 @@ export interface V2Claims {
    */
   via?: 'console'
 }
+
+/**
+ * A RELAY PASS (v2-relay-pass.ts): the registry's word to ONE standalone relay
+ * about who is at it, verified there offline by relay/src/pass.ts. The same
+ * key and two-part format as every token here; its own claim shape, and a
+ * scope no V2Scope names, so `verify` below refuses it in every scope it knows
+ * and nothing that reads a V2Claims can be handed one by mistake.
+ */
+export interface V2RelayPassClaims {
+  readonly sub: string
+  readonly dev: string
+  /** The asking device's name, as its owner sees it. */
+  readonly dn: string
+  readonly scope: 'relay'
+  /** `relay:<node id>`: one relay. */
+  readonly aud: string
+  readonly role: 'line' | 'caller'
+  /** The account's machines: the devices that hold a line. */
+  readonly mach: readonly string[]
+  /** The sitting it was minted under: ending that ends the pass (the published revoked list). */
+  readonly sid: string
+  readonly iat: number
+  readonly exp: number
+  readonly jti: string
+  /** Which registry key signed it: the RFC 7638 thumbprint of the public half /v2/keys publishes. */
+  readonly kid: string
+}
+
+const RELAY_AUDIENCE = /^relay:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 /**
  * What a verifier is asking for. A bare scope is the whole question for a
@@ -278,7 +308,34 @@ export class V2Tokens {
     return this.pair().publicKey.export({ format: 'jwk' }) as Record<string, unknown>
   }
 
-  private mint(claims: V2Claims): string {
+  /**
+   * THE KEY'S NAME IN A RELAY PASS: the RFC 7638 thumbprint of the public half.
+   * /v2/keys publishes that half with no `kid`, and a relay knows such a key by
+   * its thumbprint (relay/src/keys.ts · kidOf), so this name needs no change
+   * to the keys document to be found.
+   */
+  relayKeyId(): string {
+    const id = jwkThumbprint(this.publicKeyJwk())
+    if (id === null) throw new Error('the token key cannot be named by a thumbprint')
+    return id
+  }
+
+  /**
+   * SIGN A RELAY PASS whose claims v2-relay-pass.ts built. Checked again here,
+   * at the one place that holds the key, so no caller can sign a pass in
+   * another scope, for no relay, under another key's name, or already spent.
+   */
+  mintRelayPass(claims: V2RelayPassClaims): string {
+    if (claims.scope !== 'relay') throw new Error('a relay pass is in the relay scope')
+    if (!RELAY_AUDIENCE.test(claims.aud)) throw new Error('a relay pass names one relay: relay:<node id>')
+    if (claims.kid !== this.relayKeyId()) throw new Error('a relay pass names the key that signs it')
+    if (!(Number.isFinite(claims.iat) && Number.isFinite(claims.exp) && claims.exp > claims.iat)) {
+      throw new Error('a relay pass ends after it begins')
+    }
+    return this.mint(claims)
+  }
+
+  private mint(claims: V2Claims | V2RelayPassClaims): string {
     const body = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')
     const signature = sign(null, Buffer.from(body, 'utf8'), this.pair().privateKey)
     return `${body}.${signature.toString('base64url')}`

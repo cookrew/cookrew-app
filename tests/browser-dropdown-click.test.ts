@@ -31,7 +31,7 @@ interface Item {
   click(): void
 }
 
-function item(text: string, role?: string): Item {
+function item(text: string, role?: string, x = 10): Item {
   const pressed: string[] = []
   return {
     innerText: text,
@@ -43,7 +43,7 @@ function item(text: string, role?: string): Item {
     tagName: 'div',
     getAttribute: () => null,
     setAttribute: () => undefined,
-    getBoundingClientRect: () => ({ x: 10, y: 50, width: 120, height: 24, top: 50, bottom: 74 }),
+    getBoundingClientRect: () => ({ x, y: 50, width: 120, height: 24, top: 50, bottom: 74 }),
     dispatchEvent: (event) => {
       pressed.push(event.type)
       return true
@@ -57,7 +57,10 @@ function dropdownPage() {
   const udp = item('UDP', 'option')
   const zone = item('cookrew.dev', 'option')
   const button = item('的高级选择', 'combobox')
-  const all = [button, tcp, udp, zone]
+  // A confirm button on a panel docked off the left edge (Aliyun's command
+  // drawer, 2026-11-29): its centre is at x -156.
+  const offscreen = item('确定', 'button', -216)
+  const all = [button, tcp, udp, zone, offscreen]
   const document = {
     body: {},
     activeElement: null,
@@ -80,7 +83,7 @@ function dropdownPage() {
     MouseEvent,
     window: {}
   }
-  return { context, tcp, udp, zone, button }
+  return { context, tcp, udp, zone, button, offscreen }
 }
 
 function engineOn(page: ReturnType<typeof dropdownPage>, clicks?: { x: number; y: number }[]): HeadlessBrowserCommandEngine {
@@ -130,6 +133,16 @@ describe('a dropdown item is listed and can be clicked by its words', () => {
     expect(clicks).toEqual([{ x: 70, y: 62 }])
     // The synthetic path is not also taken.
     expect(page.udp.pressed).toEqual([])
+  })
+
+  // A real press lands on whatever is at that point of the viewport; for an
+  // element outside it that is nothing, so the click silently did nothing.
+  it('an element outside the viewport is clicked through the page, not pressed at its point', async () => {
+    const page = dropdownPage()
+    const clicks: { x: number; y: number }[] = []
+    await expect(engineOn(page, clicks).run(['click', 'Picker', '确定'], 'agent')).resolves.toBe('Clicked')
+    expect(clicks).toEqual([])
+    expect(page.offscreen.pressed).toEqual(['mousedown', 'mouseup', 'click'])
   })
 
   it('a name with a dot is not read as a CSS selector that does not exist', async () => {

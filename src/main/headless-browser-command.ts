@@ -223,16 +223,21 @@ export class HeadlessBrowserCommandEngine {
             const el = (${selectorFor(arg)}) || (${byText(arg)})
             if (!el) return null
             const box = el.getBoundingClientRect()
-            return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+            const x = Math.round(box.x + box.width / 2)
+            const y = Math.round(box.y + box.height / 2)
+            return { x, y, inView: x >= 0 && y >= 0 && x < innerWidth && y < innerHeight }
           })()`)
           if (where === null || where === undefined) {
             throw new Error(`Element '${arg}' not found - re-run snapshot`)
           }
-          const point = where as { x: number; y: number }
+          const point = where as { x: number; y: number; inView: boolean }
           // A REAL press where the device can send one: swas-select (Aliyun's
           // selects) and most popper menus open on a trusted mousedown only,
-          // and a script-dispatched one is ignored (2026-11-28).
-          if (instance.clickAt) {
+          // and a script-dispatched one is ignored (2026-11-28). Only inside the
+          // viewport, though: a press lands on whatever is at that point, and
+          // outside it that is nothing (Aliyun's command drawer docks off the
+          // left edge, 2026-11-29), so such an element is clicked through the page.
+          if (instance.clickAt && point.inView) {
             await instance.clickAt(point.x, point.y)
             return 'Clicked'
           }

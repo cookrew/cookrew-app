@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json, readJsonBody } from './http'
-import { RelayHub, type HubSocket } from './relay-hub'
-import { HEARTBEAT_MS, LinkPulse, openNdjson, readFrameLines } from './relay-link'
+import { RelayHub, type HubSocket } from '../../relay/src/hub'
+import { HEARTBEAT_MS, LinkPulse, openNdjson, readFrameLines } from '../../relay/src/link'
 import { decodeFrame, encodeFrame } from '../../src/shared/relay-frame'
 import type { IdentityService } from './identity'
 
