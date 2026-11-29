@@ -36,7 +36,7 @@ export interface RouteDialProps {
   open: boolean
   onOpen: (open: boolean) => void
   onPick: (route: string) => void
-  /** A harness that cannot be routed this round (pi): the chip says so and has no list. */
+  /** A harness the gateway cannot carry (devin, shared/harness-route.ts): the chip says why and has no list. */
   notRoutable?: string | null
 }
 

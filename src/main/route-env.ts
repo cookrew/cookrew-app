@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { HarnessId } from './harness'
 import { routeSession } from '../shared/route'
+import { ROUTABLE } from '../shared/harness-route'
 
 /**
  * THE ENVIRONMENT THAT POINTS A HARNESS AT THE GATEWAY (route program, D1b).
@@ -45,14 +46,22 @@ export interface RouteEnv {
   args: string[]
   /** Written before the spawn, 0600, under ~/.cookrew/route/<cardId>/. */
   files: { path: string; content: string }[]
-  /** False when this harness cannot be pointed at the gateway yet (pi, this round). */
+  /**
+   * Session settings the harness's own launch line merges into the one it
+   * already adds (agy takes a single `--settings`, which also carries the
+   * card's folder trust: harness-launch.ts). Absent for every other harness.
+   */
+  settings?: Readonly<Record<string, unknown>>
+  /** False when this harness cannot be pointed at the gateway (shared/harness-route.ts says why). */
   routable: boolean
 }
 
 export const SESSION_HEADER = 'X-Magpie-Session'
 export const ROUTE_DIR = path.join(process.env.HOME ?? '', '.cookrew', 'route')
-/** Which harnesses can be pointed at the gateway per process — all four, each proven with one real turn on 2026-10-11. */
-export const ROUTABLE: Record<HarnessId, boolean> = { claude: true, codex: true, opencode: true, pi: true, agy: false, devin: false, dsh: true, alma: false }
+/** Which harnesses can be pointed at the gateway per process (shared/harness-route.ts, the one table). */
+export { ROUTABLE }
+/** agy's id for a gateway model: its own catalog has no `group/…`, so the card's settings name one under this prefix. */
+export const AGY_ROUTE_PREFIX = 'magpie/'
 
 /** The header line claude takes: `Name: value`, one per line. */
 export function sessionHeaderLine(cardId: string): string {
@@ -155,10 +164,27 @@ export function routeEnv(input: RouteEnvInput): RouteEnv {
         routable: true
       }
     }
-    case 'agy':
-      // Not routable yet (ROUTABLE.agy): agy reaches a gateway only through the
-      // Gemini API with modelProvider=gemini, which no real turn has proven.
-      return { env: {}, args: [], files: [], routable: false }
+    case 'agy': {
+      // agy reaches a gateway through the Gemini API: modelProvider gemini,
+      // GOOGLE_GEMINI_BASE_URL + GEMINI_API_KEY, and the model declared as a
+      // custom one in the session's settings — the recipe `magpie agy run`
+      // uses. Proven 2026-11-29 on agy 1.5.18 through magpie 0.1.5057: one
+      // `-p` turn on group/smart answered. `--model` is required: a settings
+      // `model` alone fails ("could not resolve model name for model
+      // MODEL_GOOGLE_GEMINI_INTERNAL_BYOM"). agy sends no custom header, so
+      // the gateway counts the card's calls under the key (like dsh).
+      const id = `${AGY_ROUTE_PREFIX}${model}`
+      return {
+        env: { GEMINI_API_KEY: gateway.key, GOOGLE_GEMINI_BASE_URL: gateway.url },
+        args: ['--model', id],
+        files: [],
+        settings: {
+          modelProvider: 'gemini',
+          customModelsConfig: { customModels: { [id]: { apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', modelName: model } } }
+        },
+        routable: true
+      }
+    }
     case 'devin':
       // Not routable (ROUTABLE.devin): Devin's models are served on its own
       // Cognition account, with no base URL or key a gateway could stand in.
@@ -176,9 +202,14 @@ export function routeEnv(input: RouteEnvInput): RouteEnv {
         routable: true
       }
     case 'alma':
-      // Not routable (ROUTABLE.alma): Alma serves models from the providers in
-      // its own settings — the Magpie provider included — and a card picks one.
-      return { env: {}, args: [], files: [], routable: false }
+      // Alma runs a thread on one of its own providers (`providerId:model`),
+      // and the provider whose base URL is the gateway serves every gateway
+      // model (Magpie writes it into Alma). The host finds that provider at
+      // open, since its id is Alma's and only Alma knows it (cli/host/alma.mjs
+      // --gateway). Proven 2026-11-29 on Alma 0.4.1197: a thread on
+      // `<magpie provider>:group/smart` answered. Alma sends no per-card
+      // header: the gateway counts the card's calls under Alma's own key.
+      return { env: {}, args: ['--model', model, '--gateway', gateway.v1], files: [], routable: true }
   }
 }
 

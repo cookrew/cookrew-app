@@ -250,7 +250,7 @@ export interface CardRouteState {
   turn: RouteTurnFacts | null
   /** The gateway was offline when the card spawned, so it went direct. */
   offline: boolean
-  /** A sentence the rail shows beside the route: codex's thinking-model need, pi's not-routable-yet. */
+  /** A sentence the rail shows beside the route: codex's thinking-model need, or why a harness cannot be routed. */
   note: string | null
   /**
    * The gateway's status NOW, so the rail can say "gateway offline" for a

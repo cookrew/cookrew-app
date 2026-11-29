@@ -13,6 +13,8 @@ import { harnessFor } from './harness'
 export interface LaunchContext {
   cwd: string
   terminalId: string
+  /** The route's session settings (route-env.ts RouteEnv.settings), for a harness that reads them from its line. */
+  settings?: Readonly<Record<string, unknown>>
 }
 
 type LaunchLine = (line: string, card: LaunchContext) => string
@@ -25,8 +27,9 @@ export const LAUNCH_LINE: Readonly<Record<HarnessId, LaunchLine>> = {
   codex: (line) => codexInlineLine(line),
   opencode: AS_IS,
   pi: AS_IS,
-  // The card's folder trusted and inline rendering, for this session only (agy-bind.ts).
-  agy: (line, card) => agySessionLine(line, card.cwd),
+  // The card's folder trusted and inline rendering, for this session only,
+  // with the route's custom model when the card is routed (agy-bind.ts).
+  agy: (line, card) => agySessionLine(line, card.cwd, card.settings),
   // Its own config (files store, no Claude hooks), in-process, folder trust skipped (devin-bind.ts).
   devin: (line, card) => devinSessionLine(line, card.terminalId),
   // The host takes its card from COOKREW_TERMINAL_ID and the folder from the pane.

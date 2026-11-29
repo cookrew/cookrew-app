@@ -34,8 +34,11 @@
 // it (the next-user rule, stream-finality.ts), never a made-up outcome.
 //
 // The model is `providerId:model` (Alma's own ids; its Magpie provider serves
-// the same groups Magpie's other agents get). Approval asks appear only when
-// the person's settings say so; the host answers them like any menu.
+// the same groups Magpie's other agents get). A ROUTED card is handed the
+// gateway's model and `--gateway <v1>` instead: the host runs the thread on
+// the Alma provider whose base URL is that gateway (gatewayProvider), since
+// the provider id is Alma's and only Alma knows it. Approval asks appear only
+// when the person's settings say so; the host answers them like any menu.
 
 import { connectWebSocket } from './ws.mjs'
 import { alignTurns, drawTurn, hasGrowth, newCursor, rowId, rowsOf, sameText, stopOfReason, transcriptBlocks, turnsOf } from './alma-sync.mjs'
@@ -62,6 +65,36 @@ const MAX_PAGES = 200
 const HELD_MS = 10_000
 const RECONNECT_MS = 30_000
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** A base URL as one spelling: every loopback name is this machine, and a trailing slash is no other address. */
+export function gatewayKey(url) {
+  try {
+    const parsed = new URL(url)
+    const host = LOOPBACK.has(parsed.hostname) ? 'loopback' : parsed.hostname
+    const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
+    return `${parsed.protocol}//${host}:${port}${parsed.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return null
+  }
+}
+
+/** Alma's enabled provider whose base URL is the gateway's, or null when it has none. */
+export function gatewayProvider(providers, gateway) {
+  const want = gatewayKey(gateway)
+  if (want === null || !Array.isArray(providers)) return null
+  return providers.find((p) => p && p.enabled !== false && typeof p.id === 'string' && typeof p.baseURL === 'string' && gatewayKey(p.baseURL) === want) ?? null
+}
+
+/** The last route switch the host wrote in this card's transcript (`{t:'route', from, to}`), or null. */
+export function lastRoute(history) {
+  const records = Array.isArray(history) ? history : []
+  for (let i = records.length - 1; i >= 0; i -= 1) {
+    if (records[i]?.t === 'route') return records[i]
+  }
+  return null
+}
+
 export class AlmaApi {
   constructor(baseUrl) {
     this.baseUrl = baseUrl.replace(/\/+$/, '')
@@ -86,10 +119,12 @@ export class AlmaApi {
 }
 
 export class AlmaBackend {
-  constructor({ baseUrl, model, effort, cwd, events, pollMs = POLL_MS, idleMs = IDLE_MS, settleMs = SETTLE_MS, unansweredMs = UNANSWERED_MS, failMs = FAIL_MS }) {
+  constructor({ baseUrl, model, effort, gateway, cwd, events, pollMs = POLL_MS, idleMs = IDLE_MS, settleMs = SETTLE_MS, unansweredMs = UNANSWERED_MS, failMs = FAIL_MS }) {
     this.api = new AlmaApi(baseUrl)
     this.wantModel = model
     this.wantEffort = effort
+    /** Set on a routed card: `model` is the gateway's id, run on Alma's provider for it (routedModel). */
+    this.gateway = gateway
     this.cwd = cwd
     this.events = events
     this.timing = { pollMs, idleMs, settleMs, unansweredMs, failMs }
@@ -136,8 +171,58 @@ export class AlmaBackend {
     return created.body
   }
 
+  /**
+   * The thread's model on a routed card: the gateway's model on Alma's
+   * provider for that gateway. With no such provider the card says so and
+   * runs on the thread's own model — never a made-up provider id Alma would
+   * refuse at the first send.
+   */
+  async routedModel() {
+    const why = (detail) => {
+      this.events.notice?.(`not routed: ${detail}; this card runs on the thread's own model (magpie alma <model> adds the Magpie provider)`)
+      return undefined
+    }
+    try {
+      const listed = await this.api.request('/api/providers')
+      if (listed.status !== 200) return why(`Alma did not list its providers (${listed.status})`)
+      const provider = gatewayProvider(rowsOf(listed.body), this.gateway)
+      return provider ? `${provider.id}:${this.wantModel}` : why(`Alma has no provider at ${this.gateway}`)
+    } catch (error) {
+      return why(`Alma did not list its providers (${error.message})`)
+    }
+  }
+
+  /**
+   * The thread onto the model this spawn asks for. Alma REMEMBERS a thread's
+   * model, so a route the host set outlives the route: a card set back to
+   * direct (or spawned while the gateway was down) would go on calling the
+   * gateway. So the host writes each switch it makes (`route` {from, to}) and
+   * a spawn with no model of its own undoes the last one — only while the
+   * thread is still on the model the host put it on (a model picked in the
+   * Alma app since is the person's, and stays).
+   */
+  async settleModel(thread, last) {
+    const current = thread.model ?? null
+    // The host put the thread on its current model (the last switch it wrote says so).
+    const ours = last != null && last.to != null && last.to === current
+    // The thread's own model: under a route the host set, the one it had before.
+    // null is a real value — Alma's default (a thread opened with no model reads null).
+    const own = ours ? (last.from ?? null) : current
+    const routing = Boolean(this.gateway && this.wantModel)
+    const target = this.wantModel ? this.wantModel : ours ? own : current
+    if (target === current) return { thread, route: null }
+    // Setting the model is a PATCH of its own: a thread remembers the one it opened on.
+    const put = await this.api.request(`/api/threads/${this.threadId}`, { method: 'PUT', body: { model: target } })
+    if (put.status !== 200) return { thread, route: null }
+    if (routing) return { thread: put.body, route: { from: own, to: target } }
+    if (!this.wantModel) this.events.notice?.(`back on the thread's own model (${target ?? "Alma's default"}): this card runs direct`)
+    return { thread: put.body, route: ours ? { from: own, to: null } : null }
+  }
+
   /** `history`: the transcript's records so far (a resume), so the sync knows what it already holds. */
   async open({ resume, history } = {}) {
+    const routed = Boolean(this.gateway && this.wantModel)
+    if (routed) this.wantModel = await this.routedModel()
     let thread
     if (resume) {
       const found = await this.api.request(`/api/threads/${encodeURIComponent(resume)}`)
@@ -146,18 +231,19 @@ export class AlmaBackend {
     } else {
       const space = await this.workspace()
       const title = `Cookrew · ${this.cwd.split('/').filter(Boolean).at(-1) ?? 'workspace'}`
-      const created = await this.api.request('/api/threads', { method: 'POST', body: { title, workspaceId: space.id, ...(this.wantModel ? { model: this.wantModel } : {}) } })
+      // A routed thread opens on Alma's own default first, and is moved to the
+      // gateway after: what it opened on is what a direct spawn goes back to.
+      const model = routed ? undefined : this.wantModel
+      const created = await this.api.request('/api/threads', { method: 'POST', body: { title, workspaceId: space.id, ...(model ? { model } : {}) } })
       if (created.status !== 201) throw new Error(`Alma would not open a thread: ${created.body?.error ?? created.status}`)
       thread = created.body
     }
     this.threadId = thread.id
-    // Setting the model is a PATCH of its own: a thread remembers the one it opened on.
-    if (this.wantModel && thread.model !== this.wantModel) {
-      const put = await this.api.request(`/api/threads/${this.threadId}`, { method: 'PUT', body: { model: this.wantModel } })
-      if (put.status === 200) thread = put.body
-    }
+    const { thread: settled, route } = await this.settleModel(thread, lastRoute(history))
+    thread = settled
     if (this.wantEffort) await this.api.request(`/api/threads/${this.threadId}`, { method: 'PUT', body: { reasoningEffort: this.wantEffort } })
     this.events.session?.({ id: this.threadId, resumed: Boolean(resume) })
+    if (route) this.events.route?.(route)
     this.events.model?.({ model: thread.model ?? this.wantModel ?? '', effort: thread.reasoningEffort ?? '' })
     this.seeding = resume ? { mode: 'align', blocks: transcriptBlocks(history) } : { mode: 'baseline', blocks: [] }
     await this.connect({ quiet: false })

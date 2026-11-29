@@ -103,7 +103,7 @@ describe('G9 · the support matrix changes only on purpose', () => {
       nativeFork: ['claude'],
       restore: ['claude'],
       sessionLineage: ['claude'],
-      routeDial: ['claude', 'codex', 'opencode', 'dsh'],
+      routeDial: ['claude', 'codex', 'opencode', 'pi', 'agy', 'dsh', 'alma'],
       routeEffortChoices: ['claude']
     })
   })
@@ -127,6 +127,14 @@ describe('G9 · the support matrix changes only on purpose', () => {
     for (const id of HARNESS_IDS) {
       expect(lacksBecause('routeDial', id)).toBe(NOT_ROUTABLE_REASON[id])
     }
+  })
+
+  it('the spawn routes exactly the harnesses the dial is offered on (one table, no drift)', () => {
+    for (const id of HARNESS_IDS) {
+      expect(ROUTABLE[id], id).toBe(lacksBecause('routeDial', id) === null)
+      expect(ROUTABLE[id], id).toBe(HARNESS_FACTS.find((h) => h.id === id)?.routable)
+    }
+    expect(HARNESS_IDS.filter((id) => !ROUTABLE[id])).toEqual(['devin'])
   })
 
   it('a strategy whose implementation is one harness’s own code is claimed by that harness alone', () => {

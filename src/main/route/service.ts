@@ -18,6 +18,7 @@ import {
 } from '../../shared/route'
 import { HARNESSES, type HarnessId } from '../harness'
 import { withoutRoutedPick } from '../../shared/launch-tune'
+import { notRoutableNote } from '../../shared/route-view'
 import { ROUTABLE, routeEnv, type RouteEnv } from '../route-env'
 import { fetchCatalog, fetchQuotas, providersOf, withLocalRows, type CatalogFetch } from './catalog'
 import { RouteDecisions, pushLive } from './decisions'
@@ -127,6 +128,8 @@ export interface RouteServiceDeps {
 export interface SpawnRoute {
   env: Record<string, string>
   args: string[]
+  /** Session settings the harness's launch line merges (agy: RouteEnv.settings). */
+  settings?: Readonly<Record<string, unknown>>
   effective: CardRoute
   offline: boolean
 }
@@ -417,13 +420,13 @@ export class RouteService extends EventEmitter {
    * The sentence the rail shows beside the route. Codex always asks for
    * reasoning on the Responses path and a model that refuses it answers 400;
    * the catalog's `reasoning` flag cannot tell (every Ollama model reads
-   * false, qwen3 included), so nothing is filtered — the owner is told. Pi
-   * cannot be pointed at the gateway this round at all.
+   * false, qwen3 included), so nothing is filtered — the owner is told. A
+   * harness the gateway cannot carry says why, in R1's words (harness-route.ts).
    */
   private noteFor(node: TerminalNodeData | null, route: CardRoute): string | null {
     if (!node) return null
     const harness = this.deps.harnessOf(node.command)
-    if (harness !== null && !ROUTABLE[harness]) return `direct · ${harness} is not routable`
+    if (harness !== null && !ROUTABLE[harness]) return notRoutableNote(harness) ?? `direct · ${harness} is not routable`
     if (harness === 'codex' && route !== DIRECT) return 'codex needs a thinking-capable model behind the gateway'
     return null
   }
@@ -512,7 +515,7 @@ export class RouteService extends EventEmitter {
     const r: RouteEnv = routeEnv({ harness, gateway: { url: probe.gateway.url, v1: probe.gateway.v1, key }, model: route, cardId: node.id, contextWindow })
     if (!r.routable) return direct(false)
     for (const f of r.files) (this.deps.writeFile ?? writeFile0600)(f.path, f.content)
-    return { env: r.env, args: r.args, effective: route, offline: false }
+    return { env: r.env, args: r.args, ...(r.settings ? { settings: r.settings } : {}), effective: route, offline: false }
   }
 
   /**
