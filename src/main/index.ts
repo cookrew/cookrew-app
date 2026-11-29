@@ -182,6 +182,7 @@ import { createReachPublisher, type ReachPublisher } from './reach'
 import { createNetworkWatch } from './network-watch'
 import { createCanvasRelay } from './canvas-relay'
 import { loopbackDialer } from './canvas-bridge'
+import { bootRelayPassLine } from './relay-pass-line-boot'
 import { createSealTerminus } from './canvas-seal-terminus'
 import { relayLineHeaders, sealProofHeaders } from './seal-proof'
 import { createSealMarks } from './seal-marks'
@@ -1872,6 +1873,17 @@ const canvasRelay = createCanvasRelay({
   log: (message) => console.error(`[cookrew] ${message}`)
 })
 const canvasLink = canvasRelay.link
+/**
+ * A SECOND LINE, at one standalone relay node, held on relay passes beside the
+ * line above (relay-pass-line.ts). Null — no request, no line, no timer —
+ * unless ~/.cookrew/relay-pass-line.json turns it on (relay-pass-line-setting.ts).
+ * Started, refreshed and stopped wherever canvasLink is.
+ */
+const passLine = bootRelayPassLine({
+  accounts,
+  dial: loopbackDialer(MOBILE_PORT, undefined, relayLineHeaders()),
+  log: (message) => console.error(`[cookrew] ${message}`)
+})
 
 // The sealed session (canvas-seal-terminus.ts). A slow line shows up as the link's
 // unconfirmed bytes, what the paced uplink still holds, and (once the bridge has
@@ -9188,6 +9200,7 @@ app.whenReady().then(() => {
   // advertising `relay: false` until the next network change.
   canvasLink.onChange(() => void reachPublisher?.republish('relay link').catch(() => undefined))
   canvasLink.start()
+  passLine?.start()
   void reachPublisher.republish('boot').catch(() => undefined)
   // The addresses move without anyone asking: a laptop lid, a new Wi-Fi, a
   // Tailscale that finally came up. Polling is the only honest way to notice.
@@ -9283,6 +9296,7 @@ app.on('before-quit', (event) => {
   sealTerminus.close()
   sealPeers.close()
   canvasLink.stop()
+  passLine?.stop()
   store.flush()
   events.flush()
   sessionSync.dispose()
@@ -9475,6 +9489,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       // The reachability toggle and a fresh claim both land here, and both
       // change whether there is a line to hold at all.
       canvasLink.refresh()
+      passLine?.refresh()
       void reachPublisher?.republish(reason).catch(() => undefined)
     },
     // SIGN OUT ON THIS MAC (v3, D12): the doors this Mac serves come down —
@@ -9489,6 +9504,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       }
       relayServing?.closeAll()
       canvasLink.refresh()
+      passLine?.refresh()
     },
     // SAVE AS FILE. The dialog lives here because account-ipc.ts must stay
     // free of Electron; the CODES come from main's own memory, never from the
