@@ -42,7 +42,11 @@ const requestOf = (shape: Shape, token: string): IncomingMessage => {
   return { headers } as unknown as IncomingMessage
 }
 
-/** What the relay used to compute from `signedIn`'s answer, field by field. */
+/**
+ * What the relay used to compute from `signedIn`'s answer, field by field —
+ * plus the two facts the sandbox lane added: the session id (a guest's
+ * standing is asked about it) and a sandbox reaching only itself.
+ */
 const asCaller = (signed: Signed | null): RelayCaller | null =>
   signed === null
     ? null
@@ -50,7 +54,8 @@ const asCaller = (signed: Signed | null): RelayCaller | null =>
         account: signed.account.username,
         tokenDevice: signed.claims.dev,
         device: { id: signed.device.id, name: signed.device.name },
-        machines: signed.account.devices.map((device) => device.id)
+        machines: signed.device.sandbox === undefined ? signed.account.devices.map((device) => device.id) : [signed.device.id],
+        session: signed.claims.jti
       }
 
 /** The relay path's question, exactly as v2-canvas-relay.ts asked it before the gate. */

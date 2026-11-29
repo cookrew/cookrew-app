@@ -11,6 +11,7 @@ import { legacyHolds, refuseIfLegacy } from './v2-migrate-routes'
 import { challengeFor, challengeMatches, type Flow } from './v2-oauth-flows'
 import type { OAuthProvider, ProviderProof } from './v2-oauth-providers'
 import { readAndStepUp, stepUpHeld } from './v2-step-up'
+import { refusedAsSandbox } from './v2-sandbox'
 import { continuePasskey, mayStartStepUp } from './auth-passkey'
 import { continueStepUp, mayStartProvider } from './auth-step-up'
 import {
@@ -185,6 +186,8 @@ async function start(ctx: V2Context, provider: OAuthProvider): Promise<void> {
       refuse(ctx.response, 401, 'unauthenticated')
       return
     }
+    // A sandbox adds no way in (v2-sandbox.ts): refused before the step-up is asked for.
+    if (intent === 'link' && refusedAsSandbox(ctx.response, signed.device)) return
     // Adding a way in widens what the account opens from, so the proof comes
     // before the trip. A step-up trip IS the proof, so it needs none of its own.
     if (intent === 'link' && !(await stepUpHeld(ctx, signed, 'link-provider', body))) return
@@ -440,6 +443,8 @@ async function redeem(ctx: V2Context): Promise<void> {
 }
 
 function finishLink(ctx: V2Context, signed: Signed, proof: ProviderProof): void {
+  // Again where it is written: whatever opened the flow, a sandbox's session links nothing.
+  if (refusedAsSandbox(ctx.response, signed.device)) return
   const added = ctx.v2.links.add(signed.account.username, proof)
   if (!added.ok) {
     refuseOAuth(ctx.response, 409, added.reason)
@@ -609,6 +614,8 @@ async function unlink(ctx: V2Context, name: string): Promise<void> {
     refuse(response, 401, 'unauthenticated')
     return
   }
+  // A way into the account is not a sandbox's to take away (v2-sandbox.ts).
+  if (refusedAsSandbox(response, signed.device)) return
   if (!isProviderId(name)) {
     refuse(response, 404, 'not_found')
     return

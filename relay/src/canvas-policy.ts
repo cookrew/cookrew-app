@@ -240,6 +240,41 @@ export function callerDeviceHeaders(device: { id: string; name: string }): Recor
 const HEADER_MAX = 8 * 1024
 
 /** The request headers a relayed exchange may carry, lowercased. */
+/**
+ * A GUEST AT A SANDBOX (S6), told to the machine: the guest's username, on
+ * every exchange the gate admitted as a guest's (gate.ts · guestRoom), and on
+ * no other. Written by the relay from what the gate said, and a caller's own
+ * copy is REMOVED on every relayed request, the owner's included, so the
+ * header only ever says what was checked.
+ *
+ * A HINT, NOT THE AUTHORITY. The sandbox still asks a guest for the guest pass
+ * as its bearer, bound to the guest's key, and admits on that alone; this
+ * header lets it tell at a glance that a request came in as a guest's, and
+ * whose, so it never treats one as its owner's. Its absence says "not a guest";
+ * it never says "the owner".
+ */
+export const GUEST_HEADER = 'x-cookrew-guest'
+/**
+ * ROOMS ONE GUEST ACCOUNT MAY HOLD OPEN AT ONCE: other people's sandboxes it
+ * has exchanges in flight to. A stranger can be invited anywhere, so what a
+ * guest makes this process hold is bounded by the guest, not by the hosts.
+ */
+export const GUEST_ROOMS_PER_ACCOUNT = 4
+/** Exchanges one guest may hold on one room, so a guest cannot fill its owner's line (EXCHANGES_PER_LINK). */
+export const GUEST_EXCHANGES_PER_ROOM = 16
+/**
+ * THE ONLY ROUTES A GUEST'S EXCHANGE MAY CARRY: the machine's room API,
+ * plainly — `api/room`, then plain segments, then a plain query — by GET or
+ * POST. Everything else of the machine, the sealed session (`~seal/…`)
+ * included, is the owner's, and a guest asking for it is told it is not there
+ * before the machine is asked. The guest pass the machine checks is what
+ * authenticates a guest; this list is what keeps a guest off the rest.
+ */
+const GUEST_ROUTE = /^api\/room(\/[A-Za-z0-9_.-]+)*(\?[A-Za-z0-9_=&.-]*)?$/
+const GUEST_METHODS = new Set(['GET', 'POST'])
+/** `route` is the machine's path without its leading slash, query included. */
+export const isGuestRoute = (method: string, route: string): boolean => GUEST_METHODS.has(method) && GUEST_ROUTE.test(route)
+
 export function allowedRequestHeaders(headers: IncomingHttpHeaders): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(headers)) {
@@ -249,7 +284,7 @@ export function allowedRequestHeaders(headers: IncomingHttpHeaders): Record<stri
     if (name === 'cookie' || name === RELAY_SESSION_HEADER) continue
     // OURS TO WRITE, NEVER THEIRS: who is asking is stated below from the
     // session, and the other two describe a relay the caller is not.
-    if (name === STALE_BASE_HEADER || name === BRIDGE_MARKER || name === CANVAS_DEVICE_HEADER || name === CANVAS_DEVICE_NAME_HEADER) {
+    if (name === STALE_BASE_HEADER || name === BRIDGE_MARKER || name === CANVAS_DEVICE_HEADER || name === CANVAS_DEVICE_NAME_HEADER || name === GUEST_HEADER) {
       continue
     }
     // OURS TO READ: the one address's machine and route are the relay's

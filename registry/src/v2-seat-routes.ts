@@ -2,6 +2,7 @@ import { readJsonBody } from './http'
 import { noContent, refuse, signedIn, v2Json, type Signed, type V2Context } from './v2-http'
 import { teamAddress, type V2Seat } from './v2-seats'
 import { readAndStepUp } from './v2-step-up'
+import { refusedAsSandbox } from './v2-sandbox'
 import type { DoorRecord } from './doors'
 
 /**
@@ -100,6 +101,9 @@ function team(ctx: V2Context, rawHandle: string, rawName: string, tail: string[]
     return
   }
   const asked: Asked = { door, team: address, signed, owner: signed.account.username === door.handle }
+  // At the owner's own teams a sandbox is no owner: it seats nobody, ends no seat, calls in as no one (v2-sandbox.ts).
+  // At anybody else's it is a person with a seat, like any device of the account.
+  if (asked.owner && method !== 'GET' && refusedAsSandbox(response, signed.device)) return
 
   if (tail.length === 1 && tail[0] === 'seat' && method === 'GET') return mySeat(ctx, asked)
   if (tail.length === 1 && tail[0] === 'seated' && method === 'GET') return seated(ctx, asked)

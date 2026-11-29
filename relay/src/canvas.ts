@@ -13,6 +13,9 @@ import {
   CANVAS_BODY_MAX,
   CANVAS_CHUNK,
   EXCHANGES_PER_LINK,
+  GUEST_EXCHANGES_PER_ROOM,
+  GUEST_HEADER,
+  GUEST_ROOMS_PER_ACCOUNT,
   HEAD_DEADLINE_MS,
   IDLE_DEADLINE_MS,
   LINE_QUEUE_MAX,
@@ -32,6 +35,7 @@ import {
   decodeSegment,
   isCanvasDeviceId,
   isCanvasName,
+  isGuestRoute,
   isPageType,
   isSealedRoute,
   oneAddress,
@@ -135,6 +139,13 @@ export interface CanvasRelay {
    * Runs by itself every `recheckMs`.
    */
   recheck(): number
+  /**
+   * Ask the gate again about every GUEST exchange in flight that `account`
+   * touches, as guest or as the room's owner (all of them when absent), and
+   * end the ones it no longer admits, 403 `not_guest`. How many were ended.
+   * The registry calls it whenever an account's devices or sittings change.
+   */
+  recheckGuests(account?: string): number
   stats(): CanvasRelayStats
   stop(): void
 }
@@ -164,12 +175,24 @@ export interface CanvasRelayDeps {
   renewEveryMs?: number
   /** Carry a machine's sealed session only, never its plain API (the standalone relay's default). */
   sealedOnly?: boolean
+  /** GUEST_ROOMS_PER_ACCOUNT and GUEST_EXCHANGES_PER_ROOM, lowered by a test. */
+  guestRoomsPerAccount?: number
+  guestExchangesPerRoom?: number
+}
+
+/** The room a guest exchange was admitted to, by whose machine (gate.ts · guestRoom). */
+interface GuestAt {
+  readonly owner: string
+  readonly deviceId: string
 }
 
 /** An exchange in flight, and who asked for it. */
 interface Running {
   readonly caller: RelayCaller
   readonly cut: () => void
+  /** A guest's exchange: the room it was let into, and how it ends when the guest no longer stands there. */
+  readonly guest?: GuestAt
+  readonly unseat?: () => void
 }
 
 /** A refusal this file words itself. */
@@ -231,6 +254,18 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const receiptMs = deps.receiptMs ?? RECEIPT_EVERY_MS
   const budget = deps.bodyBudget ?? BODY_BUDGET
   const lineQueueMax = deps.lineQueueMax ?? LINE_QUEUE_MAX
+  const guestRoomsCap = deps.guestRoomsPerAccount ?? GUEST_ROOMS_PER_ACCOUNT
+  const guestPerRoom = deps.guestExchangesPerRoom ?? GUEST_EXCHANGES_PER_ROOM
+  /** guest account → line → that guest's exchanges in flight on it (the guest caps above). */
+  const guestExchanges = new Map<string, ReadonlyMap<string, number>>()
+  const guestCount = (guest: string, line: string, by: number): void => {
+    const rooms = new Map(guestExchanges.get(guest) ?? [])
+    const left = (rooms.get(line) ?? 0) + by
+    if (left > 0) rooms.set(line, left)
+    else rooms.delete(line)
+    if (rooms.size === 0) guestExchanges.delete(guest)
+    else guestExchanges.set(guest, rooms)
+  }
   /** Exchanges in flight per line, so one desktop cannot be made to hold many. */
   const exchanges = new Map<string, number>()
   /** The lines each account holds, so one account cannot hold many. */
@@ -546,13 +581,25 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     }
     const deviceId = decodeSegment(segments[3] ?? '') ?? ''
     const route = segments.slice(4).join('/')
+    const shaped = isMachineId(deviceId) && isRelayedRoute(route)
+    const own = shaped && signed.machines.includes(deviceId)
+    /*
+     * OR A GUEST OF THAT ONE ROOM (S6): a machine of ANOTHER account, reached
+     * only when the gate says it lets this caller in as a guest (gate.ts ·
+     * guestRoom). A gate that cannot say (the standalone relay's) admits none.
+     */
+    const room = shaped && !own && deps.gate.guestRoom !== undefined ? deps.gate.guestRoom.call(deps.gate, signed, deviceId) : null
+    // A guest speaks the room API and nothing else of the machine, the sealed session included.
+    const strays = room !== null && !isGuestRoute((request.method ?? 'GET').toUpperCase(), `${route}${url.search}`)
     // NOT YOURS READS AS NOT THERE: a signed-in caller asking about a machine
-    // that is not a device of its own account learns nothing about whether it
-    // exists. The same answer for an address that is not a machine's API.
-    if (!isMachineId(deviceId) || !isRelayedRoute(route) || !signed.machines.includes(deviceId)) {
+    // that is neither one of its own account's nor a room it is a guest of
+    // learns nothing about whether it exists. The same answer for an address
+    // that is not a machine's API.
+    if ((!own && room === null) || strays) {
       relayRefuse(response, 404, 'not_found', { ...RELAY_PRIVATE, ...cors })
       return
     }
+    const guest: GuestAt | undefined = room === null ? undefined : { owner: room.owner, deviceId }
     // A RELAY THAT MAY NOT READ carries nothing it could. Said before the line
     // is asked about, so it is the same whether or not the machine holds one,
     // and not a byte of the plain request reaches it.
@@ -566,8 +613,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
       )
       return
     }
-    // The line is named from the SESSION's account, never from the address.
-    const name = canvasName(signed.account, deviceId)
+    // The line is named from the SESSION's account, never from the address — or, for a guest, from the room the gate found.
+    const name = canvasName(guest === undefined ? signed.account : guest.owner, deviceId)
     if (!hub.has(name)) {
       deny(response, 503, 'no_link', 'That machine is not holding a relay session just now.', { ...RELAY_PRIVATE, ...cors })
       return
@@ -630,10 +677,14 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         cors,
         headers: {
           ...allowedRequestHeaders(request.headers),
-          // LAST, so nothing a caller invented can shadow them.
-          ...callerDeviceHeaders(signed.device)
+          // LAST, so nothing a caller invented can shadow them. A GUEST IS NO
+          // DEVICE OF THE ACCOUNT, so its exchange says nothing in the device
+          // headers (which a machine reads as "my account's device") and only
+          // who the guest is; the guest pass names its device to the machine.
+          ...(guest === undefined ? callerDeviceHeaders(signed.device) : { [GUEST_HEADER]: signed.account })
         },
-        body
+        body,
+        ...(guest === undefined ? {} : { guest })
       })
     })
   }
@@ -652,8 +703,32 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
       cors: Record<string, string>
       headers: Record<string, string>
       body: Buffer
+      /** The room a guest exchange was admitted to, or absent for the account's own device. */
+      guest?: GuestAt
     }
   ): void => {
+    /*
+     * A GUEST'S EXCHANGE IS NAMED AS ONE: in the log it is `<line> as guest
+     * @<guest>`, never the owner's line alone, and it is counted against the
+     * guest's own caps before the line's.
+     */
+    const guestName = exchange.guest === undefined ? undefined : exchange.caller.account
+    const label = guestName === undefined ? exchange.name : `${exchange.name} as guest @${guestName}`
+    const guestRooms = guestName === undefined ? undefined : guestExchanges.get(guestName)
+    if (guestName !== undefined && guestRooms !== undefined && !guestRooms.has(exchange.name) && guestRooms.size >= guestRoomsCap) {
+      deny(response, 429, 'too_many_rooms', `That account is already in ${guestRoomsCap} shared sandboxes at once. Close one first.`, {
+        ...RELAY_PRIVATE,
+        ...exchange.cors
+      })
+      return
+    }
+    if (guestName !== undefined && (guestRooms?.get(exchange.name) ?? 0) >= guestPerRoom) {
+      deny(response, 503, 'too_many_exchanges', `You are already carrying ${guestPerRoom} requests to that sandbox. Try again in a moment.`, {
+        ...RELAY_PRIVATE,
+        ...exchange.cors
+      })
+      return
+    }
     // THE LINE IS SOMEBODY'S LAPTOP. It answers a handful of things at once,
     // and a caller opening a thousand exchanges against it is not using it —
     // it is making this process and that machine hold a thousand of anything.
@@ -779,10 +854,11 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     counts.open += 1
     counts.opened += 1
     exchanges.set(exchange.name, inFlight + 1)
+    if (guestName !== undefined) guestCount(guestName, exchange.name, 1)
     startClock(headMs, 'was never answered')
     // THE BODY IS NOT LOGGED AND NOT READ. Only that a session opened, under
     // which name, and — when it ends — how much crossed.
-    log(`canvas relay: ${exchange.name} session ${opened.id} opened`)
+    log(`canvas relay: ${label} session ${opened.id} opened`)
     // BASE64, in both directions. A canvas serves images and fonts as well as
     // JSON, and a frame's `data` is a JSON string: bytes that are not valid
     // UTF-8 would come out mangled. It is also the shape a sealed payload will
@@ -809,7 +885,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
       caller: exchange.caller,
       cut: () => {
         stopClock()
-        log(`canvas relay: ${exchange.name} session ${opened.id} cut: the pass it was asked on no longer stands`)
+        log(`canvas relay: ${label} session ${opened.id} cut: the pass it was asked on no longer stands`)
         hub.closeCaller(opened.id)
         if (!headed) {
           headed = true
@@ -817,7 +893,24 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         }
         finish()
         settle()
-      }
+      },
+      ...(exchange.guest === undefined
+        ? {}
+        : {
+            guest: exchange.guest,
+            // THE GUEST NO LONGER STANDS IN THAT ROOM (recheckGuests): the machine is told to stop and the reader why.
+            unseat: () => {
+              stopClock()
+              log(`canvas relay: ${label} session ${opened.id} ended: the guest no longer stands`)
+              hub.closeCaller(opened.id)
+              if (!headed) {
+                headed = true
+                deny(response, 403, 'not_guest', 'You are no longer a guest of that sandbox.', { ...RELAY_PRIVATE, ...exchange.cors })
+              }
+              finish()
+              settle()
+            }
+          })
     }
     running.add(mine)
     const settle = (): void => {
@@ -830,7 +923,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
       const left = (exchanges.get(exchange.name) ?? 1) - 1
       if (left <= 0) exchanges.delete(exchange.name)
       else exchanges.set(exchange.name, left)
-      log(`canvas relay: ${exchange.name} session ${opened.id} closed, ${exchange.body.byteLength}b up, ${down}b down`)
+      if (guestName !== undefined) guestCount(guestName, exchange.name, -1)
+      log(`canvas relay: ${label} session ${opened.id} closed, ${exchange.body.byteLength}b up, ${down}b down`)
     }
     /**
      * A deadline passed. The desktop is told to stop (so it does not go on
@@ -840,7 +934,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
      */
     const expire = (why: string): void => {
       stopClock()
-      log(`canvas relay: ${exchange.name} session ${opened.id} ${why}`)
+      log(`canvas relay: ${label} session ${opened.id} ${why}`)
       hub.closeCaller(opened.id)
       if (!headed) {
         headed = true
@@ -874,6 +968,24 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     const gone = deps.gate.deviceGone
     if (gone === undefined) return
     seen.forgetWhere((name) => gone.call(deps.gate, name.slice(name.lastIndexOf('/') + 1)))
+  }
+
+  /**
+   * EVERY GUEST EXCHANGE `account` TOUCHES, PUT TO THE GATE AGAIN (S6).
+   * Admission was a check at the start of an exchange, and a stream lives for
+   * as long as the guest keeps reading — so when a guest is taken off a list,
+   * the room is torn down, or the guest's device or sitting ends, what is held
+   * open for them ends too.
+   */
+  const recheckGuests = (account?: string): number => {
+    const ask = deps.gate.guestRoom
+    const touched = [...running].filter(
+      (one) => one.guest !== undefined && (account === undefined || one.caller.account === account || one.guest.owner === account)
+    )
+    const gone = touched.filter((one) => ask === undefined || ask.call(deps.gate, one.caller, one.guest?.deviceId ?? '')?.owner !== one.guest?.owner)
+    gone.forEach((one) => one.unseat?.())
+    counts.cut += gone.length
+    return gone.length
   }
 
   const recheck = (): number => {
@@ -928,6 +1040,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     seenAt: (username, deviceId) => seen.get(canvasName(username, deviceId)) ?? null,
     linksPerAccount: perAccount,
     recheck,
+    recheckGuests,
     stats: () => ({ links: live.size, ...counts }),
     stop: () => {
       if (rechecking !== null) clearInterval(rechecking)

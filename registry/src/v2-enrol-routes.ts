@@ -9,6 +9,7 @@ import type { Decision } from './v2-pending'
 import { signedIn, type Signed, type V2Context } from './v2-routes'
 import { hasStepUpFactor, heldWhenFresh, stepUpHeld } from './v2-step-up'
 import { freshlyVerified } from './v2-session-age'
+import { refusedAsSandbox } from './v2-sandbox'
 
 /**
  * IDENTITY v2, PHASE 4 — ADDING A FACTOR, AND ANSWERING FOR ONE.
@@ -42,6 +43,8 @@ export function handleMeFactorRoute(ctx: V2Context, rest: string[]): boolean {
     return true
   }
   const who = signed.account.username
+  // A sandbox reads what the account has and changes none of it, nor answers a sign-in for it (v2-sandbox.ts).
+  if (method !== 'GET' && refusedAsSandbox(ctx.response, signed.device)) return true
 
   /**
    * WHAT THIS ACCOUNT HAS, for a Security screen that is not this website's.

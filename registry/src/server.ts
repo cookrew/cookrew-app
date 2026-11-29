@@ -14,7 +14,7 @@ import { createRelayHttp, type RelayHttp } from './relay-http'
 import type { Pulse } from './pulse'
 import type { StarStore } from './stars'
 import { handleV2Route, signedIn, v2AccountOf, type V2Identity } from './v2-routes'
-import type { V2Account } from './v2-accounts'
+import { isSandbox, type V2Account } from './v2-accounts'
 import { sameOrigin } from './v2-http'
 import type { NamesFeature } from './names'
 import { createCanvasRelay, type CanvasRelay } from './v2-canvas-relay'
@@ -214,8 +214,15 @@ export function createRegistry(deps: RegistryDeps): Server {
         ...(deps.v2 === undefined
           ? {}
           : {
-              accountOf: (request: IncomingMessage): string | null =>
-                signedIn(request, deps.v2!)?.account.username ?? null
+              // The session WHOLE, so the claiming machine is the session's device and never the body's (review H1).
+              sessionOf: (request: IncomingMessage) => {
+                const signed = signedIn(request, deps.v2!)
+                return signed === null ? null : { username: signed.account.username, deviceId: signed.claims.dev, sandbox: isSandbox(signed.device) }
+              },
+              doorHeldElsewhere: (handle: string, team: string, deviceId: string): boolean => {
+                const holder = deps.v2!.accounts.doorHolder(handle, team)
+                return holder !== null && holder.deviceId !== deviceId
+              }
             }),
         log: deps.note,
         onAnswer: (name, method, path, status) => {

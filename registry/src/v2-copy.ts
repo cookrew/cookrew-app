@@ -44,6 +44,18 @@ export type V2Error =
   | 'not_this_desktop'
   /** A phone's code is shown by a machine (⋯ → Phone app): a phone or a browser does not mint one. */
   | 'not_machine'
+  /** A sandbox (v2-accounts.ts · V2Device.sandbox) is entered by the account's machines and acts on none of them. */
+  | 'sandbox_device'
+  /** Only a trusted machine that is not itself a sandbox makes or tears down a sandbox. */
+  | 'not_sandbox_host'
+  /** A sandbox's guest list (S6) is up to twenty other accounts' usernames, never the owner's own. */
+  | 'bad_guests'
+  /** Usernames no account holds, named in the body's `usernames`. */
+  | 'unknown_user'
+  /** No sandbox by that owner and id lists the caller as a guest — said the same whether it exists or not. */
+  | 'not_guest'
+  /** These usernames are already guests of as many sandboxes as one person may be (v2-accounts.ts · GUEST_ROOMS_MAX). */
+  | 'guest_full'
   | 'bad_csr'
   | 'in_flight'
   | 'names_disabled'
@@ -95,6 +107,12 @@ const SENTENCES: Record<V2Error, string> = {
   account_deleted: 'This account was deleted.',
   not_this_desktop: 'Only that Mac itself can ask for its own certificate.',
   not_machine: 'A code for the phone app is shown on a Mac: open ⋯ → Phone app there.',
+  sandbox_device: 'This is a sandbox. Your machines can enter it, but it cannot enter them or change your account. Do this on one of your Macs.',
+  not_sandbox_host: 'Only a Mac of this account that has proved itself can make or remove a sandbox.',
+  bad_guests: 'A sandbox’s guests are a list of up to 20 other people’s usernames. Your own is not one: you enter as its owner.',
+  unknown_user: 'Nobody on cookrew.dev goes by one or more of those usernames. Check the spelling.',
+  not_guest: 'You are not a guest of that sandbox. Ask its owner to invite you.',
+  guest_full: 'One or more of those people are already guests in as many sandboxes as one person can be. They can leave one first.',
   bad_csr:
     'That certificate request is not this Mac’s. It must ask for this Mac’s name and no other, with an EC P-256 or 2048-bit RSA key.',
   in_flight: 'This Mac already has a certificate on the way. Ask again in a moment.',

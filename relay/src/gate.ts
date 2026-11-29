@@ -19,6 +19,13 @@ export interface RelayCaller {
   readonly device: { readonly id: string; readonly name: string }
   /** Every device id of the account: the machines this caller may reach. */
   readonly machines: readonly string[]
+  /** The session id the caller presented, when the gate has one (the registry's): what a guest's standing is asked about. */
+  readonly session?: string
+}
+
+/** A machine of ANOTHER account a caller may reach as its guest (CanvasGate · guestRoom): whose it is. */
+export interface GuestRoom {
+  readonly owner: string
 }
 
 /**
@@ -64,4 +71,13 @@ export interface CanvasGate {
    * Optional: a gate without it (the registry's) has no renewal path at all.
    */
   renewLine?(seated: RelayCaller, presented: RelayCaller, next: string): LineRenewal
+  /**
+   * A GUEST AT SOMEBODY ELSE'S SANDBOX (S6): is machine `deviceId`, which is
+   * not one of `caller.machines`, a room of another account that lets this
+   * caller in as a guest — and still, when asked again about an exchange in
+   * flight (CanvasRelay · recheckGuests)? Null is no. Optional, and a gate
+   * without it admits no guest at all: the standalone relay holds no guest
+   * lists, so nothing there ever crosses accounts.
+   */
+  guestRoom?(caller: RelayCaller, deviceId: string): GuestRoom | null
 }
