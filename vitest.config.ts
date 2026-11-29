@@ -71,7 +71,8 @@ export default defineConfig({
     // directory of fixtures cannot quietly join the run, and that holds.
     // relay/test/ too: the canvas relay is its own package (relay/), and its
     // boundary and parity tests belong to the same suite as the registry's.
-    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'relay/test/**/*.test.ts'],
+    // gateway/test/ the same way: the Cookrew Cloud model gateway (gateway/).
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'relay/test/**/*.test.ts', 'gateway/test/**/*.test.ts'],
     exclude: [
       // Vitest's defaults are REPLACED, not merged, when `exclude` is set —
       // so node_modules has to be restated here or it comes back.
