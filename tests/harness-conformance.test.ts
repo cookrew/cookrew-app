@@ -372,3 +372,23 @@ describe('file harnesses: the boot window is never a recording gap', () => {
     tracker.disposeAll()
   })
 })
+
+describe('a named session: the id is chosen before boot and the same id comes back', () => {
+  it('opencode: no stored id → a minted one, launched with --session; a stored id → the same, never a new one', async () => {
+    const { namedLaunch } = await import('../src/main/harness')
+    const harness = harnessFor('opencode')!
+    expect(harness.bind.kind).toBe('named')
+    const fresh = namedLaunch(harness, 'opencode', null, { terminalId: 't1', cwd: '/w' })
+    expect(fresh?.key).toMatch(/^ses_[A-Za-z0-9]{26}$/)
+    expect(fresh?.minted).toBe(true)
+    expect(fresh?.line).toBe(`opencode --session ${fresh?.key}`)
+    const again = namedLaunch(harness, 'opencode', fresh!.key, { terminalId: 't1', cwd: '/w' })
+    expect(again).toEqual({ key: fresh!.key, minted: false, line: `opencode --session ${fresh!.key}` })
+    // A planted ref is never shelled: it is replaced by a minted id.
+    const planted = namedLaunch(harness, 'opencode', 'ses_a; rm -rf ~', { terminalId: 't1', cwd: '/w' })
+    expect(planted?.minted).toBe(true)
+    expect(planted?.line).not.toContain('rm -rf')
+    // An older line that still carries a session flag runs with ours alone.
+    expect(namedLaunch(harness, 'opencode --session ses_old', fresh!.key, { terminalId: 't1', cwd: '/w' })?.line).toBe(`opencode --session ${fresh!.key}`)
+  })
+})
