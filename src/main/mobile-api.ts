@@ -12,6 +12,7 @@ import type { PtyManager } from "./pty";
 import type { CloseOutcome } from "./terminal-close";
 import type { StrayPane } from "../shared/stray-pane";
 import type { LaunchFailure } from "../shared/launch-failure";
+import { readRtcOfferBody } from "../shared/rtc-offer-body";
 import type { TurnTracker } from "./turn-tracker";
 import type { DispatchService } from "./dispatch";
 import type { CableSignalBus } from "./cable-signal";
@@ -317,7 +318,8 @@ export interface MobileApiDeps {
    * write gate above refuses a POST without pairing.
    */
   rtc?: {
-    answer: (offerSdp: string) => Promise<string | null>;
+    /** `turn`: the console's word that this knock is off the LAN (shared/rtc-offer-body.ts). */
+    answer: (offerSdp: string, options?: { readonly turn?: boolean }) => Promise<string | null>;
     /** What binds the answer to this Mac against the relay (shared/rtc-bind.ts). */
     bind?: (offerSdp: string, answerSdp: string) => RtcBind | null;
   };
@@ -1173,13 +1175,17 @@ export async function handleMobileApi(
       respondJson(response, 403, { error: "sealed session required" });
       return true;
     }
-    const body = await readJson<{ sdp?: unknown }>(request);
-    if (typeof body.sdp !== "string" || body.sdp.length === 0 || body.sdp.length > 64_000) {
+    // `turn: true` is the console saying this knock is off the LAN
+    // (shared/rtc-offer-body.ts): only then may the answer hold a TURN
+    // allocation at this Mac's relay node.
+    const offer = readRtcOfferBody(await readJson<unknown>(request));
+    if (offer === null) {
       respondJson(response, 400, { error: "sdp is required" });
       return true;
     }
+    const body = offer;
     try {
-      const sdp = await deps.rtc.answer(body.sdp);
+      const sdp = await deps.rtc.answer(body.sdp, { turn: body.turn });
       if (sdp === null) {
         respondJson(response, 503, { error: "no direct link offered" });
         return true;

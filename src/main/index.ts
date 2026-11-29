@@ -117,6 +117,8 @@ import { createSecretsStore } from './secrets-store'
 import { electronSealer, excludeFromBackup } from './secrets-seal'
 import { noticeGate, secretNotice, withSecretActivity, type SecretActivityType, type SecretChange } from './secret-activity'
 import { createRtcHost } from './rtc-peer'
+import { createRtcTurn } from './rtc-turn'
+import { readRtcTurnSetting } from './rtc-turn-setting'
 import { createSocketBridge } from './socket-bridge'
 import { BUILD_CHECK_MS, readBuildId } from './build-id'
 import { secretAuditDetails, type SecretAudit } from './secret-cli'
@@ -802,6 +804,12 @@ const secrets = createSecretsStore({
  * Mac answers on exactly the addresses it publishes — the LAN first, then
  * the tailnet — and the link needs no name and no certificate authority.
  */
+/** The relay node's TURN credentials for the direct link; read at answer time, after boot set up the line. */
+const rtcTurn = createRtcTurn({
+  node: () => passLine?.nodes()[0] ?? null,
+  pass: (node) => accounts.relayCallerPass(node),
+  drop: (node, jti) => accounts.dropRelayCallerPass(node, jti)
+})
 const rtcHost = createRtcHost({
   hosts: () => {
     const endpoints = mobileEndpointList()
@@ -817,6 +825,11 @@ const rtcHost = createRtcHost({
     const account = accounts.account()
     return account ? { jwk: account.publicKeyJwk, sign: (message: string) => signWithDevice(account, message) } : null
   },
+  // OFF THE LAN, when the console says so and only while ~/.cookrew/rtc-turn.json
+  // turns it on (rtc-turn-setting.ts, off by default): the TURN server of the
+  // relay node this Mac holds its line at (rtc-turn.ts), asked on a caller
+  // pass. Off, no line, no pass: no TURN, the answer as before.
+  turn: () => (readRtcTurnSetting() ? rtcTurn.servers() : Promise.resolve(null)),
   log: (message) => console.error(`[cookrew] ${message}`)
 })
 /**

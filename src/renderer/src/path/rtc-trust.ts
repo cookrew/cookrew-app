@@ -74,6 +74,11 @@ const UNDECIDED: KnockVerdict = { verified: false, refused: null }
 export interface BoundKnockDeps extends RtcTrustInput {
   /** POST the offer over the current plane: the answer read off the body, or null. */
   readonly post: (offerSdp: string) => Promise<RtcAnswer | null>
+  /**
+   * ICE servers for this knock (path/rtc-turn.ts): the node's STUN when the
+   * machine's node is known, else null. Absent, null or failing: none, as before.
+   */
+  readonly ice?: () => Promise<readonly RTCIceServer[] | null>
   /** Test seams passed to connectRtcLink. */
   readonly link?: Pick<RtcLinkDeps, 'peer' | 'gatherMs' | 'openMs'>
 }
@@ -103,8 +108,10 @@ export const boundKnock = (deps: BoundKnockDeps): BoundKnock => {
     let timedOut: string | null = null
     if (deps.machineId === null) return refuseUnasked(RTC_NO_MACHINE)
     if (!(await ed25519Available())) return refuseUnasked(RTC_NO_ED25519)
+    const iceServers = (await deps.ice?.().catch(() => null)) ?? []
     const link = await connectRtcLink({
       ...deps.link,
+      iceServers,
       offer: deps.post,
       trust: async (offerSdp, answer) => {
         const verdict = await trust(offerSdp, answer)

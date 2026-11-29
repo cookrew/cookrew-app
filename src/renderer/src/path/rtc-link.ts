@@ -24,6 +24,8 @@ import { RtcWebSocket, type SocketChannel } from './rtc-socket'
 
 export const RTC_BRIDGE_LABEL = 'cookrew-bridge'
 export const RTC_GATHER_MS = 1_500
+/** With a STUN server: this phone's public address is one round trip to the relay node away. */
+export const RTC_STUN_GATHER_MS = 2_500
 /** From the answer to the Mac's first frame; past this the link is not there. */
 export const RTC_OPEN_MS = 6_000
 /**
@@ -85,7 +87,14 @@ export interface RtcLinkDeps {
   readonly refused?: (why: string) => void
   /** No answer, or an answer that never opened a link, and at which stage: for the path report. */
   readonly failed?: (why: string) => void
-  readonly peer?: () => RTCPeerConnection
+  /** The peer, built from the configuration given; a browser RTCPeerConnection by default. */
+  readonly peer?: (config: RTCConfiguration) => RTCPeerConnection
+  /**
+   * ICE servers for this link: the Mac's relay node's STUN server when the
+   * console knows the node (path/rtc-turn.ts), so this phone offers its public
+   * address and reaches the Mac's TURN relay candidate. None by default.
+   */
+  readonly iceServers?: readonly RTCIceServer[]
   readonly gatherMs?: number
   readonly openMs?: number
   readonly pingMs?: number
@@ -136,6 +145,12 @@ export interface RtcLink {
    * at a time: asked again while waiting, it is the same answer.
    */
   readonly probe: (reason: string) => Promise<boolean>
+  /**
+   * This link's own round trip: `count` pings `gapMs` apart, each waited for
+   * up to RTC_CHECK_MS, and the median of the pongs that came (null for
+   * none). Measures; never closes the link (path/turn-gate.ts).
+   */
+  readonly sampleRtt: (count: number, gapMs: number) => Promise<number | null>
 }
 
 const toBase64 = (bytes: Uint8Array): string => {
@@ -220,10 +235,10 @@ const checkAnswer = async (deps: RtcLinkDeps, offerSdp: string, answer: RtcAnswe
 
 /** Open a link, or null when the Mac offers none, its answer is not bound to it, or nothing connects in time. */
 export const connectRtcLink = async (deps: RtcLinkDeps): Promise<RtcLink | null> => {
-  const make = deps.peer ?? ((): RTCPeerConnection => new RTCPeerConnection({ iceServers: [] }))
+  const make = deps.peer ?? ((config: RTCConfiguration): RTCPeerConnection => new RTCPeerConnection(config))
   let pc: RTCPeerConnection
   try {
-    pc = make()
+    pc = make({ iceServers: (deps.iceServers ?? []).map((server) => ({ ...server })) })
   } catch {
     return null
   }
@@ -244,6 +259,8 @@ export const connectRtcLink = async (deps: RtcLinkDeps): Promise<RtcLink | null>
   let asking: Promise<boolean> | null = null
   let answered: ((alive: boolean) => void) | null = null
   const rtts: number[] = []
+  /** Pings sampleRtt is waiting on, by the `at` each carries. */
+  const pongWaiters = new Map<number, (ms: number) => void>()
   const channel = pc.createDataChannel(RTC_BRIDGE_LABEL, { ordered: true })
   channel.bufferedAmountLowThreshold = RTC_BODY_LOW
 
@@ -309,8 +326,10 @@ export const connectRtcLink = async (deps: RtcLinkDeps): Promise<RtcLink | null>
     if (!frame) return
     if (frame.t === 'ready') return via(frame.name)
     if (frame.t === 'pong') {
-      rtts.push(Math.max(0, Date.now() - frame.at))
+      const rtt = Math.max(0, Date.now() - frame.at)
+      rtts.push(rtt)
       if (rtts.length > RTTS_KEPT) rtts.shift()
+      pongWaiters.get(frame.at)?.(rtt)
       return
     }
     if (!('id' in frame)) return
@@ -369,7 +388,7 @@ export const connectRtcLink = async (deps: RtcLinkDeps): Promise<RtcLink | null>
   let early: { readonly refused: string } | { readonly failed: string } | null = null
   try {
     await pc.setLocalDescription(await pc.createOffer())
-    await gathered(pc, deps.gatherMs ?? RTC_GATHER_MS)
+    await gathered(pc, deps.gatherMs ?? ((deps.iceServers ?? []).length > 0 ? RTC_STUN_GATHER_MS : RTC_GATHER_MS))
     // The offer checked is the very one sent: its fingerprint is this page's own.
     offerSdp = pc.localDescription?.sdp ?? ''
     const got = await deps.offer(offerSdp)
@@ -443,6 +462,35 @@ export const connectRtcLink = async (deps: RtcLinkDeps): Promise<RtcLink | null>
     checking = setTimeout(verdict, checkMs)
     ping()
     return question
+  }
+
+  /** One ping, and its round trip; null when no pong came within RTC_CHECK_MS. */
+  const pingOnce = (): Promise<number | null> =>
+    new Promise<number | null>((resolve) => {
+      let at = Date.now()
+      while (pongWaiters.has(at)) at += 1
+      const settle = (ms: number | null): void => {
+        clearTimeout(timer)
+        pongWaiters.delete(at)
+        resolve(ms)
+      }
+      const timer = setTimeout(() => settle(null), deps.checkMs ?? RTC_CHECK_MS)
+      pongWaiters.set(at, settle)
+      try {
+        send({ t: 'ping', at })
+      } catch {
+        settle(null)
+      }
+    })
+
+  const sampleRtt = async (count: number, gapMs: number): Promise<number | null> => {
+    const got: number[] = []
+    for (let i = 0; i < count && !closed; i += 1) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, gapMs))
+      const ms = await pingOnce()
+      if (ms !== null) got.push(ms)
+    }
+    return summarise(got)?.p50 ?? null
   }
 
   const request = (input: RtcRequest): Promise<Response> =>
@@ -553,7 +601,8 @@ export const connectRtcLink = async (deps: RtcLinkDeps): Promise<RtcLink | null>
     close: (reason) => shut(reason ?? 'closed here'),
     ended: () => endedAs,
     check: () => void probe('silent after the page came back'),
-    probe
+    probe,
+    sampleRtt
   }
 }
 

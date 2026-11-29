@@ -83,7 +83,8 @@ describe('what the console loads before anyone opens a machine', () => {
     // 66 since relay nodes (2026-11-29): the node origin check, its caller pass and the node book,
     // which the relay access is built with before any machine opens.
     // 67 since sandbox sharing (S5): the allowlist reads its route patterns and sizes from shared/sandbox-share.ts, a leaf of constants.
-    expect(names.length).toBeLessThan(67)
+    // 68 since TURN through a relay node (2026-11-29): its off-by-default switch is read before a knock.
+    expect(names.length).toBeLessThan(69)
   })
 
   it('pulls in React and nothing else from outside', () => {
