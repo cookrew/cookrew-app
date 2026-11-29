@@ -25,14 +25,18 @@ import { addressFromTrustedName } from './reach-names'
  */
 export type LocalNetworkPermission = 'unsupported' | 'granted' | 'denied' | 'prompt'
 
-export type PathState = 'LAN' | 'TAILNET' | 'TURN' | 'RELAY' | 'OFFLINE' | 'PROBING'
+export type PathState = 'LAN' | 'TAILNET' | 'STUN' | 'TURN' | 'RELAY' | 'OFFLINE' | 'PROBING'
 
-/** Where the data plane runs, as a word: TURN is the direct link through the Mac's relay node (path/rtc-adopt.ts). */
-export type PlaneWord = 'LAN' | 'TAILNET' | 'TURN' | 'RELAY'
+/**
+ * Where the data plane runs, as a word: STUN is the direct link between public
+ * addresses, TURN the direct link through the Mac's relay node (path/rtc-adopt.ts).
+ */
+export type PlaneWord = 'LAN' | 'TAILNET' | 'STUN' | 'TURN' | 'RELAY'
+
+const PLANE_WORDS: Readonly<Record<string, PlaneWord>> = { lan: 'LAN', tailnet: 'TAILNET', stun: 'STUN', turn: 'TURN' }
 
 /** The one mapping from a data plane's kind (renderer/data-plane.ts) to its word. */
-export const planeWordOf = (kind: string): PlaneWord =>
-  kind === 'lan' ? 'LAN' : kind === 'tailnet' ? 'TAILNET' : kind === 'turn' ? 'TURN' : 'RELAY'
+export const planeWordOf = (kind: string): PlaneWord => (Object.hasOwn(PLANE_WORDS, kind) ? PLANE_WORDS[kind] : 'RELAY')
 
 /** What the companion's transport knows about itself. */
 export type PathLink = 'live' | 'reconnecting' | 'failed'
@@ -123,6 +127,8 @@ export const DEFAULT_REGISTRY_ORIGIN = 'https://api.cookrew.dev'
 const PATH_SENTENCES: Record<PathState, string> = {
   LAN: 'Direct over this Wi-Fi.',
   TAILNET: 'Via your tailnet.',
+  // No server carries the packets: the two ends found each other's public addresses.
+  STUN: 'Direct to your Mac over the public internet, encrypted end to end.',
   // The relay node forwards the link's packets and cannot read them: DTLS ends at the Mac.
   TURN: 'Direct to your Mac through its relay node, encrypted end to end.',
   // One sentence, and no reasons: the phone tries the direct link by itself

@@ -35,8 +35,23 @@ export const SEAL_DECIDE_MS = 4_000
 
 export interface RtcOfferOptions {
   readonly decideMs?: number
-  /** This knock is off the LAN: the Mac may answer with a TURN relay candidate (shared/rtc-offer-body.ts). */
+  /**
+   * The bounded second knock, after a proved direct link failed: the Mac may
+   * answer with a TURN relay candidate (shared/rtc-offer-body.ts). Wins over `stun`.
+   */
   readonly turn?: boolean
+  /** The first knock on a machine at the Hong Kong node: the Mac also offers its public address (path/rtc-stun.ts). */
+  readonly stun?: boolean
+}
+
+/**
+ * The body as the Mac reads it: `{ sdp }`, `{ sdp, stun: true }` or
+ * `{ sdp, turn: true }`, TURN taking precedence. Each field is one bit and no
+ * address; a Mac that predates `stun` ignores it.
+ */
+export const rtcOfferBodyFor = (sdp: string, options: Pick<RtcOfferOptions, 'turn' | 'stun'>): Record<string, unknown> => {
+  if (options.turn === true) return { ...rtcOfferBody(sdp, true) }
+  return options.stun === true ? { ...rtcOfferBody(sdp, false), stun: true } : { ...rtcOfferBody(sdp, false) }
 }
 
 /** The outcome of the last offer's seal check, for the badge's reason (path/companion.ts). */
@@ -79,7 +94,7 @@ export const postRtcOffer = async (sdp: string, options: RtcOfferOptions = {}): 
   const pending = sealedFetchFor(url, {
     method: 'POST',
     headers: { ...authHeaders(), 'content-type': 'application/json' },
-    body: JSON.stringify(rtcOfferBody(sdp, options.turn === true))
+    body: JSON.stringify(rtcOfferBodyFor(sdp, options))
   })
   if (pending === null) return null
   const response = await pending
