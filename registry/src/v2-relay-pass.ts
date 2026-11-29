@@ -3,7 +3,7 @@ import { isCanvasDeviceId, isCanvasName, canvasName } from '../../relay/src/canv
 import { PASS_SKEW_MS } from '../../relay/src/pass'
 import { KEYS_DOC_MAX_BYTES } from '../../relay/src/keys'
 import { Limiter } from './v2-limiter'
-import type { V2Account, V2Device } from './v2-accounts'
+import { isSandbox, type V2Account, type V2Device } from './v2-accounts'
 import type { V2Claims, V2RelayPassClaims } from './v2-tokens'
 
 /**
@@ -324,7 +324,8 @@ export function relayPassClaims(input: RelayPassInput): RelayPassBuilt {
       scope: 'relay',
       aud: `relay:${ask.node}`,
       role: ask.role,
-      mach: machinesOf(account),
+      // A sandbox reaches no other machine of the account (v2-canvas-relay.ts · callerOf): its pass names itself alone.
+      mach: isSandbox(device) ? [device.id] : machinesOf(account),
       sid: input.sitting,
       iat: now,
       exp,

@@ -208,6 +208,19 @@ describe('the claims: the account’s own machines, the sitting, a short life in
     expect(relayAudience('fra-1')).toBe('relay:fra-1')
   })
 
+  // Found at the 0.6.73 rebase: a sandbox is a desktop to this code, so its pass named every machine and
+  // the relay node would have let it reach the owner's others (the registry relay lets it reach only itself).
+  it('a sandbox’s pass names the sandbox alone, as a line or a caller; the owner’s passes still name it', () => {
+    const box = device('desktop', { sandbox: { by: desk.id, at: NOW } })
+    const withBox = { ...base, account: accountWith('drej', [desk, legacy, phone, box]) }
+    for (const role of ['line', 'caller'] as const) {
+      const out = relayPassClaims({ ...withBox, device: box, claims: session(box.id), ask: { node: 'fra-1', role } })
+      expect(out.ok && out.claims.mach, role).toEqual([box.id])
+    }
+    const owners = relayPassClaims({ ...withBox, device: desk, claims: session(desk.id), ask: { node: 'fra-1', role: 'caller' } })
+    expect(owners.ok && owners.claims.mach).toEqual([desk.id, legacy.id, box.id])
+  })
+
   it('mach lists machines only: no phone, watch, pending phone, or id the relay could not read', () => {
     const out = relayPassClaims({ ...base, device: phone, claims: session(phone.id), ask: { node: 'tyo-1', role: 'caller' } })
     expect(out.ok && out.claims.mach).toEqual([desk.id, legacy.id])
