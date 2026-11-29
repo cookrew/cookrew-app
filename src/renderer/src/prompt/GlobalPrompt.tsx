@@ -53,7 +53,7 @@ import { latestUser, usersInView } from './item-user'
 import { PromptFace, RemoteMark, type FaceAgent } from './PromptFace'
 import { promptPlaceholder, withItemRef, wordsStop, type WordsStop } from './prompt-words'
 import { ItemRefChip } from './ItemRefChip'
-import { InkAvatar } from '../zoom/InkAvatar'
+import { AgentFace } from '../zoom/AgentFace'
 import { WhoPicker } from './WhoPicker'
 import { WaitChoices } from './WaitChoices'
 import { useWaitAnswer, type WaitAnswering } from './wait-answer'
@@ -907,7 +907,7 @@ export function GlobalPrompt({ fullAgentId, agents, harnesses, nodes, orch = fal
             onClick={() => (who ? closeWho() : setWho(true))}
           >
             <span className="pf-chip-face" ref={chipFace}>
-              <InkAvatar id={to.id} preset={face?.preset ?? harness} orch={face?.orch ?? false} status={face?.status ?? 'idle'} weight="regular" />
+              <AgentFace id={to.id} preset={face?.preset ?? harness} orch={face?.orch ?? false} status={face?.status ?? 'idle'} weight="regular" />
               {to.remote && <RemoteMark />}
             </span>
             <b ref={chipName}>{to.name}</b>

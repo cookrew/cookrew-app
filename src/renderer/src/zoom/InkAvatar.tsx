@@ -4,7 +4,8 @@ import devinLogo from '../prompt/harness-logos/devin.png'
 import agyLogo from '../prompt/harness-logos/agy.png'
 import deepseekLogo from '../prompt/harness-logos/deepseek.svg'
 import { brushPathCached, CORNER, harnessMark, type HarnessMark, type MarkName } from './ink-marks'
-import { cornerOf, type CornerMark, type InkStatus } from './ink-status'
+import { cornerOf, isDelegating, type CornerMark, type InkStatus } from './ink-status'
+import type { SubagentState } from '../../../shared/subagents'
 
 /**
  * An agent: its harness's own logo on a light disc (owner 2026-11-13: "浅色底带点
@@ -209,8 +210,9 @@ export const InkAvatar = memo(function InkAvatar({
   preset,
   orch = false,
   size,
-  status = 'idle',
+  status: given = 'idle',
   weight = 'regular',
+  subagents,
   className
 }: {
   id: string
@@ -219,8 +221,15 @@ export const InkAvatar = memo(function InkAvatar({
   size?: number
   status?: InkStatus
   weight?: InkWeight
+  /** Its subagents' states this turn (AgentFace.tsx reads them); absent or empty draws none. */
+  subagents?: readonly SubagentState[]
   className?: string
 }): React.JSX.Element {
+  const running = subagents ? subagents.filter((s) => s === 'running').length : 0
+  const parked = subagents !== undefined && isDelegating(given, running)
+  // Parked, the face is the bare ink under its beads: no lap (it is not
+  // thinking) and no tick (the reply it ended on said it would wait).
+  const status: InkStatus = parked ? 'idle' : given
   const seed = seedOf(id)
   const mark = harnessMark(preset)
   const mini = weight === 'mini'
@@ -262,9 +271,61 @@ export const InkAvatar = memo(function InkAvatar({
         </g>
       )}
       {corner && <Stroke name={corner} width={CORNER_WIDTH[corner]} seed={seed} dry={CORNER_DRY[corner]} transform={cornerAt(k)} className={status === 'done' ? 'ink-corner ink-zhu' : 'ink-corner'} />}
+      {parked && subagents && <Beads states={subagents} weight={weight} />}
+      {running > 0 && status !== 'offline' && <Seal running={running} weight={weight} />}
     </svg>
   )
 })
+
+/*
+ * AN AGENT'S SUBAGENTS ON ITS FACE (owner 2026-11-29). While the agent is
+ * parked on them (ink-status.ts · isDelegating), each subagent is a short red
+ * bead on the ensō and the ring of beads turns slowly, so one, two, three are
+ * counted at a glance rather than read; one that returned stays as an ink
+ * bead until the turn ends, one that failed is a broken one. Six at most. The
+ * seal on the shoulder (where done's tick stands) is the running count, and it
+ * stays on a working or needs-you face too, so the count is never lost. Drawn
+ * here, not in a module of its own, for the console's first-load budget.
+ */
+const BEAD_R = 44.7
+const BEAD_DEG = 30
+const MAX_BEADS = 6
+const BEAD_W: Record<InkWeight, number> = { large: 6.2, regular: 7, small: 8.4, mini: 11 }
+const SEAL_R: Record<InkWeight, number> = { large: 13, regular: 15, small: 18, mini: 24 }
+
+const onDisc = (deg: number): string => {
+  const a = ((deg - 90) * Math.PI) / 180
+  return `${(DISC.cx + BEAD_R * Math.cos(a)).toFixed(2)} ${(DISC.cy + BEAD_R * Math.sin(a)).toFixed(2)}`
+}
+
+/** One bead's arc, centred on `mid` degrees clockwise from the top. */
+export const beadArc = (mid: number): string => `M ${onDisc(mid - BEAD_DEG / 2)} A ${BEAD_R} ${BEAD_R} 0 0 1 ${onDisc(mid + BEAD_DEG / 2)}`
+
+function Beads({ states, weight }: { states: readonly SubagentState[]; weight: InkWeight }): React.JSX.Element {
+  const beads = states.slice(0, MAX_BEADS)
+  const step = 360 / beads.length
+  return (
+    <g className="ink-beads">
+      {/* unpainted: centres the group's box on the ensō, so the ring of beads turns about it */}
+      <circle cx="50" cy="50.5" r="62" fill="none" stroke="none" />
+      {beads.map((state, i) => (
+        <path key={i} className={`ink-bead ${state}`} d={beadArc(i * step)} strokeWidth={BEAD_W[weight]} />
+      ))}
+    </g>
+  )
+}
+
+function Seal({ running, weight }: { running: number; weight: InkWeight }): React.JSX.Element {
+  const r = SEAL_R[weight]
+  return (
+    <g className="ink-seal">
+      <circle cx={CORNER.x} cy={CORNER.y} r={r} />
+      <text x={CORNER.x} y={CORNER.y} fontSize={r * 1.35} dominantBaseline="central" textAnchor="middle">
+        {Math.min(running, 99)}
+      </text>
+    </g>
+  )
+}
 
 /** A ring alone: a workspace's seal ring, or an empty mark. */
 export const InkRing = memo(function InkRing({ seed = 4, width = 3.2 }: { seed?: number; width?: number }): React.JSX.Element {

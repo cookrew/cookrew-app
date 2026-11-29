@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { sameProps } from './same-props'
 import { InkAvatar } from './InkAvatar'
+import { AgentFace, useAgentWord } from './AgentFace'
 import { CardBody } from './CardBody'
 import { QuickReply, useQuickReply } from './quick-reply'
 import { typingOf } from './typing-line'
@@ -133,6 +134,7 @@ export const AgentNode = memo(function AgentNode({ agent, card = true, bind, onO
   const typing = typingOf(reply.draft, agent.turn?.pendingInput, agent.name)
   // A click on the name opens, as the face does; a double-click renames it in place (NameEdit.tsx).
   const title = useNameEdit(agent.id, agent.name, { onPress: onOpen })
+  const shown = useAgentWord(agent.id, agent.status, agent.word)
   return (
     <div ref={bind(`agent:${agent.id}`)} className={`zv-m ${agent.phase}`} data-card-id={agent.id}>
       {/* A pointer resting on the face, or the keyboard's focus, folds the space round it (zoom-frame.ts · foldAt); a finger never does:
@@ -148,7 +150,7 @@ export const AgentNode = memo(function AgentNode({ agent, card = true, bind, onO
         onBlur={onHoverOut}
         {...press(onOpen, `${agent.name}, ${agent.word}`)}
       >
-        <InkAvatar id={agent.id} preset={agent.preset} orch={agent.orch} status={agent.status} weight="large" />
+        <AgentFace id={agent.id} preset={agent.preset} orch={agent.orch} status={agent.status} weight="large" />
       </div>
       <div ref={bind(`agent-nm:${agent.id}`)} className="zv-nm" {...press(onOpen, `${agent.name}, ${agent.word}`)} {...title.hostProps}>
         {title.view}
@@ -160,8 +162,8 @@ export const AgentNode = memo(function AgentNode({ agent, card = true, bind, onO
           ×
         </button>
       )}
-      <div ref={bind(`agent-st:${agent.id}`)} className={`zv-st ${agent.status}`}>
-        {agent.word}
+      <div ref={bind(`agent-st:${agent.id}`)} className={`zv-st ${shown.tone}`}>
+        {shown.word}
       </div>
       <div ref={bind(`agent-cnt:${agent.id}`)} className="zv-cnt">
         <Counts browsers={agent.browsers} notes={agent.notes} />

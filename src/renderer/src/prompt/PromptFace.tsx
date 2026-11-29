@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { InkAvatar } from '../zoom/InkAvatar'
+import { AgentFace } from '../zoom/AgentFace'
 import { CrIcon } from '../icons'
 import type { InkStatus } from '../zoom/ink-status'
 import { FaceTip } from './FaceTip'
@@ -199,7 +199,7 @@ export function PromptFace({
         }}
       >
         <span className="pf-disc">
-          <InkAvatar
+          <AgentFace
             id={agent?.id ?? `new:${harness}`}
             preset={agent?.preset ?? harness}
             orch={agent?.orch ?? false}

@@ -9,7 +9,7 @@
 import { registerScopeState } from './machine-scope'
 import { useCallback, useSyncExternalStore } from 'react'
 import { KeyedStore } from './keyed-store'
-import type { SubagentInfo } from '../../shared/subagents'
+import { runningCount, type SubagentInfo } from '../../shared/subagents'
 
 export const subagentStore = new KeyedStore<readonly SubagentInfo[]>()
 
@@ -30,4 +30,9 @@ export function useSubagents(id: string | null | undefined): readonly SubagentIn
   const subscribe = useCallback((cb: () => void) => subagentStore.subscribeKey(key, cb), [key])
   const read = useCallback(() => (key ? subagentStore.get(key) ?? NONE : NONE), [key])
   return useSyncExternalStore(subscribe, read, read)
+}
+
+/** How many of a card's subagents are still running. */
+export function useRunningSubagents(id: string | null | undefined): number {
+  return runningCount(useSubagents(id))
 }
