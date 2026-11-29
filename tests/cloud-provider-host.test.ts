@@ -25,7 +25,11 @@ function fakeSdk() {
   const handle = (box: Box): SandboxHandle => ({
     sandboxId: box.id,
     writeFile: async (file, data) => void box.files.set(file, data),
-    output: async () => box.files.get('/home/user/.cookrew-boot/state.json') ?? null,
+    readSmall: async (file, maxBytes) => {
+      if (file === '/opt/cookrew-boot/version') return '2\n'
+      const text = box.files.get(file) ?? null
+      return text !== null && Buffer.byteLength(text) <= maxBytes ? text : null
+    },
     run: async () => undefined,
     kill: async () => {
       box.killed = true
@@ -94,7 +98,7 @@ function provider(options: { ledger?: OrderLedger; refuse?: number; sdk?: Return
   const reg = options.reg ?? fakeRegistry(clock, { refuse: options.refuse })
   const host = createSandboxHost({ ledger: memoryLedger(), readTimeoutMs: 50, connection: () => ({ apiKey: 'e2b_k' }), sdk: async () => box.sdk, registry: { mintSandboxJoinCode: async () => ({ ok: true, value: { code: 'OWN' } }), removeSandboxDevice: async () => ({ ok: true, value: undefined }), devices: async () => [] }, self: () => ({ deviceId: 'provider-device', name: 'Solis-Core' }), routeDefault: () => null })
   const ledger = options.ledger ?? memoryOrderLedger()
-  const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: host.orders, ledger, account: () => 'cookrew-cloud', now: () => clock.at, sleep: async () => undefined })
+  const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: host.orders, ledger, account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => clock.at, sleep: async () => undefined })
   return { p, host, box, reg, ledger, clock }
 }
 
@@ -112,7 +116,7 @@ describe('offer', () => {
     const spy = createProviderHost({ registry: async (pathname, init) => {
       bodies.push(init?.body)
       return seen(pathname, init)
-    }, eligible: () => true, vms: provider().host.orders, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', now: () => 1, sleep: async () => undefined })
+    }, eligible: () => true, vms: provider().host.orders, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => 1, sleep: async () => undefined })
     expect(await spy.offer()).toBe('offered')
     expect(bodies[0]).toEqual({ sandboxes: { capacity: SANDBOX_CAPACITY, lifetimeMs: SANDBOX_LIFETIME_MS }, models: { origin: MODELS_ORIGIN, models: OFFICIAL_MODELS } })
     expect(await p.offer()).toBe('offered')
@@ -246,14 +250,14 @@ describe('after a restart', () => {
     const { p, reg } = provider()
     reg.add('ord-1', { state: 'starting' })
     await p.round()
-    expect(reg.orders.get('ord-1')).toMatchObject({ state: 'failed', error: PROVIDER_WORDS.lost })
+    expect(reg.orders.get('ord-1')).toMatchObject({ state: 'failed', error: PROVIDER_WORDS.restarted })
   })
 
   it('E2B not answering: nothing is failed or killed on its account', async () => {
     const clock = { at: 1 }
     const reg = fakeRegistry(clock)
     reg.add('ord-1', { state: 'ready', deviceId: 'd' })
-    const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: { capacityLeft: async () => null, list: async () => null, launch: async () => ({ ok: false, why: 'x' }), state: async () => null, kill: async () => false }, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', now: () => clock.at, sleep: async () => undefined })
+    const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: { capacityLeft: async () => null, list: async () => null, launch: async () => ({ ok: false, why: 'x' }), state: async () => null, kill: async () => false }, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => clock.at, sleep: async () => undefined })
     expect(await p.round()).toBe('failed')
     expect(reg.orders.get('ord-1')?.state).toBe('ready')
   })
@@ -264,11 +268,11 @@ describe('fileOrderLedger', () => {
     dir = mkdtempSync(path.join(tmpdir(), 'cloud-orders-'))
     const file = path.join(dir, 'cloud-orders.json')
     const one = fileOrderLedger(file)
-    one.put('ord-1', { sandboxId: 'isb-1', deviceId: null, at: 5 })
-    one.put('ord-1', { sandboxId: 'isb-1', deviceId: 'dev-ann', at: 5 })
-    one.put('ord-2', { sandboxId: null, deviceId: null, at: 6 })
+    one.put('ord-1', { sandboxId: 'isb-1', deviceId: null, at: 5, registry: 'r', provider: 'p', phase: 'booted' })
+    one.put('ord-1', { sandboxId: 'isb-1', deviceId: 'dev-ann', at: 5, registry: 'r', provider: 'p', phase: 'booted' })
+    one.put('ord-2', { sandboxId: null, deviceId: null, at: 6, registry: 'r', provider: 'p', phase: 'creating' })
     one.forget('ord-2')
-    expect(fileOrderLedger(file).all()).toEqual({ 'ord-1': { sandboxId: 'isb-1', deviceId: 'dev-ann', at: 5 } })
+    expect(fileOrderLedger(file).all()).toEqual({ 'ord-1': { sandboxId: 'isb-1', deviceId: 'dev-ann', at: 5, registry: 'r', provider: 'p', phase: 'booted' } })
     expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(readFileSync(file, 'utf8')).not.toContain('CODE')
   })

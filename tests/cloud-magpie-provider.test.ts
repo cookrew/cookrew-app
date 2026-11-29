@@ -62,13 +62,14 @@ function fakeMagpie(file: string, options: { failAdd?: string; addAs?: string; d
   return { run, calls, read }
 }
 
-function setup(options: Parameters<typeof fakeMagpie>[1] & { initial?: Entry[] } = {}) {
+function setup(options: Parameters<typeof fakeMagpie>[1] & { initial?: Entry[]; owned?: boolean } = {}) {
   dir = mkdtempSync(path.join(tmpdir(), 'cloud-magpie-'))
   const file = path.join(dir, 'magpie', 'providers.json')
   mkdirSync(path.dirname(file), { recursive: true })
   if (options.initial) writeFileSync(file, `${JSON.stringify({ providers: options.initial, groups: [{ id: 'g' }] }, null, 2)}\n`, { mode: 0o600 })
   const magpie = fakeMagpie(file, options)
-  const writer = cloudProviderWriter({ run: () => magpie.run, file: () => file })
+  let owned = options.owned ?? false
+  const writer = cloudProviderWriter({ run: () => magpie.run, file: () => file, owned: () => owned, claim: () => void (owned = true), release: () => void (owned = false) })
   return { file, magpie, writer }
 }
 
@@ -78,7 +79,8 @@ describe('cloudProviderWriter · write', () => {
     expect(await writer.write({ origin: ORIGIN, models: ['DeepSeek-V4.1-Flash-HS'], pass: PASS })).toEqual({ ok: true })
     expect(magpie.calls).toEqual([
       ['provider', 'add', MODELS_PROVIDER_NAME, `id=${MODELS_PROVIDER_ID}`, `url=${ORIGIN}/v1`, `anthropic=${ORIGIN}/anthropic`, 'models=DeepSeek-V4.1-Flash-HS', `key=${PASS_PLACEHOLDER}`],
-      ['provider', 'set', MODELS_PROVIDER_ID, `url=${ORIGIN}/v1`, `anthropic=${ORIGIN}/anthropic`, 'models=DeepSeek-V4.1-Flash-HS']
+      // After the key: no address on the command line, only the models (the endpoints were pinned with the key).
+      ['provider', 'set', MODELS_PROVIDER_ID, 'models=DeepSeek-V4.1-Flash-HS']
     ])
     const entry = magpie.read().providers.find((p) => p.id === 'cookrew')
     expect(entry?.key).toBe(PASS)
@@ -129,16 +131,15 @@ describe('cloudProviderWriter · write', () => {
 
   it('no Magpie here: says so, and writes nothing', async () => {
     dir = mkdtempSync(path.join(tmpdir(), 'cloud-magpie-'))
-    const writer = cloudProviderWriter({ run: () => null, file: () => path.join(dir, 'providers.json') })
+    const writer = cloudProviderWriter({ run: () => null, file: () => path.join(dir, 'providers.json'), owned: () => false, claim: () => undefined, release: () => undefined })
     expect(await writer.write({ origin: ORIGIN, models: ['m1'], pass: PASS })).toEqual({ ok: false, why: 'Magpie is not installed on this computer.' })
   })
 
-  it('refuses an origin that is not https (loopback aside) and a model id with a comma', async () => {
+  it('refuses any origin but the official one, and a model id with a comma', async () => {
     const { magpie, writer } = setup()
     expect((await writer.write({ origin: 'http://models.example', models: ['m1'], pass: PASS })).ok).toBe(false)
     expect((await writer.write({ origin: ORIGIN, models: ['a,b'], pass: PASS })).ok).toBe(false)
     expect(magpie.calls).toEqual([])
-    expect((await writer.write({ origin: 'http://127.0.0.1:8787', models: ['m1'], pass: PASS })).ok).toBe(true)
   })
 })
 
@@ -146,7 +147,7 @@ describe('cloudProviderWriter · read and remove', () => {
   it('reads nothing where there is no file or no entry, and a placeholder as no pass', async () => {
     const { writer } = setup()
     expect(writer.read()).toBeNull()
-    const placeholder = setup({ initial: [{ id: 'cookrew', name: 'Cookrew Cloud', key: PASS_PLACEHOLDER, chat: `${ORIGIN}/v1`, models: ['m1'] }] })
+    const placeholder = setup({ owned: true, initial: [{ id: 'cookrew', name: 'Cookrew Cloud', key: PASS_PLACEHOLDER, chat: `${ORIGIN}/v1`, anthropic: `${ORIGIN}/anthropic`, models: ['m1'] }] })
     expect(placeholder.writer.read()).toEqual({ origin: ORIGIN, models: ['m1'], pass: null })
   })
 

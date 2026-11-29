@@ -15,6 +15,14 @@ export const SANDBOX_BOOT_DIR = '/home/user/.cookrew-boot'
 export const BOOT_JOIN_CODE = 'join-code'
 export const BOOT_FILE = 'boot.json'
 export const BOOT_STATE = 'state.json'
+/**
+ * The template's version, one number on one line, written by
+ * sandbox/template/build.mjs. A host runs a Cookrew Cloud order only in a
+ * template at least CLOUD_BOOT_TEMPLATE_VERSION: an older one's Cookrew does
+ * not know boot.json `cloud`, and would boot as a self-hosted sandbox.
+ */
+export const TEMPLATE_VERSION_FILE = '/opt/cookrew-boot/version'
+export const CLOUD_BOOT_TEMPLATE_VERSION = 2
 
 export const SANDBOX_STEPS = ['joined', 'magpie', 'workspace', 'agent', 'ready', 'failed'] as const
 export type SandboxStep = (typeof SANDBOX_STEPS)[number]
@@ -92,7 +100,9 @@ export function parseBootFile(raw: unknown): SandboxBootFile | null {
   if (!name || !hostId || !hostName || !wsName || !dir || !dir.startsWith('/')) return null
   const model = line(raw.model)
   const agent = isRow(raw.agent) ? agentOf(raw.agent) : null
-  const cloud = isRow(raw.cloud) ? cloudOf(raw.cloud) : null
+  // Present but broken is no boot at all (security review M7): a cloud sandbox never falls back to the host's Magpie.
+  const cloud = raw.cloud === undefined ? null : isRow(raw.cloud) ? cloudOf(raw.cloud) : null
+  if (raw.cloud !== undefined && cloud === null) return null
   return {
     name,
     host: { deviceId: hostId, name: hostName },

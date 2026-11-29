@@ -16,6 +16,7 @@ const models: CloudModels = {
   disable: async () => ({ ok: false, why: 'disable' }),
   usage: async () => ({ ok: false, why: 'usage' }),
   renewIfDue: async () => 'off',
+  tick: async () => undefined,
   start: () => () => undefined
 }
 const sandboxes: CloudSandboxes = {

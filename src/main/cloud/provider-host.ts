@@ -1,6 +1,6 @@
 import { MODELS_ORIGIN, OFFICIAL_MODELS, parseSandboxOrder, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, shownSentence, type OrderState, type SandboxOrder } from '../../shared/cloud'
-import type { OrderVm, SandboxOrderVms } from '../sandbox-host/host'
-import type { JoinCodeSource } from '../sandbox-host/vm-boot'
+import type { OrderTags, OrderVm, SandboxOrderVms } from '../sandbox-host/host'
+import type { JoinCodeSource, LaunchPhase } from '../sandbox-host/vm-boot'
 import type { OrderLedger } from './order-ledger'
 import { saidNo, unreachedWords, type RegistryCall } from './registry-call'
 
@@ -26,6 +26,17 @@ import { saidNo, unreachedWords, type RegistryCall } from './registry-call'
  *
  * Capacity and the per-user rules are the registry's; the host still refuses
  * past SANDBOX_CAPACITY (host.ts · orders.launch shares the own sandboxes' cap).
+ *
+ * REVIEWED (security review H1, M6, M8). Every order microVM is tagged with
+ * the registry's origin, this provider device and its order (the ledger keeps
+ * the same), and only a microVM whose tags match is ever read or killed; an
+ * order of another provider device is never touched. A feed that cannot be read
+ * in full (a row that does not parse, more than FEED_MAX_ORDERS, past
+ * FEED_MAX_BYTES or its deadline) aborts the round: nothing is killed on it.
+ * Each launch's phase is kept as it is reached; after a restart, an order whose
+ * launch stopped short of `booted` has its microVM (found by its tags, if it
+ * was made at all) killed and is failed. Its join code, if one was minted, is
+ * never used again and expires on its own at the registry (10 minutes).
  */
 
 export const OFFER_EVERY_MS = 10 * 60_000
@@ -38,9 +49,14 @@ const WAIT_WATCHING_S = 5
 const NOT_ELIGIBLE_MS = 60_000
 const BACKOFF_FIRST_MS = 5_000
 const BACKOFF_MOST_MS = 60_000
+/** The order feed, read in full or not at all. */
+export const FEED_MAX_BYTES = 1024 * 1024
+export const FEED_MAX_ORDERS = 100
+/** A long-poll's deadline: its wait, and this. */
+const FEED_SLACK_MS = 10_000
 
 export const PROVIDER_WORDS = {
-  lost: 'The server restarted before this sandbox could start. Order a new one.',
+  restarted: 'The server restarted while your sandbox was starting; order again.',
   slow: 'The sandbox did not finish setting up in time.',
   stopped: 'The sandbox stopped on the server.',
   bootFailed: 'The sandbox could not finish setting up.',
@@ -49,12 +65,16 @@ export const PROVIDER_WORDS = {
 
 export interface ProviderHostDeps {
   readonly registry: RegistryCall
-  /** Official account, proved machine, sandbox-capable, and no sandbox itself: asked before every round. */
-  eligible(): boolean
+  /** Opted in, official registry and account, proved machine, sandbox-capable, no sandbox itself (provider-eligible.ts). */
+  eligible(): boolean | Promise<boolean>
   readonly vms: SandboxOrderVms
   readonly ledger: OrderLedger
   /** The account this host runs under: the boot file's `cloud.account`. */
   account(): string
+  /** The registry's origin: an order microVM's `registry` tag. */
+  origin(): string
+  /** This provider device; null when signed out (then nothing is read or killed). */
+  device(): string | null
   now(): number
   sleep(ms: number): Promise<void>
 }
@@ -91,103 +111,116 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
     return sent.status === 200 ? 'offered' : 'failed'
   }
 
-  /** The microVM an order runs in, if it still runs: the ledger's, else the one whose metadata names the order. */
-  const vmOf = (order: SandboxOrder, listed: readonly OrderVm[]): string | null => {
+  const tagsOf = (orderId: string, provider: string): OrderTags => ({ registry: deps.origin(), provider, orderId })
+  /** Made by this host, for this registry: the only microVMs ever read or killed here. */
+  const mine = (vm: OrderVm, provider: string): boolean => vm.registry === deps.origin() && vm.provider === provider
+
+  /** The microVM an order runs in, if it still runs: the ledger's, else the one whose tags name the order. */
+  const vmOf = (order: SandboxOrder, listed: readonly OrderVm[], provider: string): string | null => {
     const kept = deps.ledger.get(order.id)?.sandboxId
-    const running = listed.filter((vm) => vm.orderId === order.id)
+    const running = listed.filter((vm) => vm.orderId === order.id && mine(vm, provider))
     return running.find((vm) => vm.sandboxId === kept)?.sandboxId ?? running[0]?.sandboxId ?? null
   }
 
-  /** The order's record, the microVM and device it came to brought up to date (found again after a restart). */
-  const note = (order: SandboxOrder, sandboxId: string | null): number => {
+  /** The order's record, the microVM and device it came to brought up to date (found again after a restart: booted, as far as can be known). */
+  const note = (order: SandboxOrder, sandboxId: string | null, provider: string): number => {
     const held = deps.ledger.get(order.id)
     const at = held?.at ?? deps.now()
-    const next = { sandboxId: sandboxId ?? held?.sandboxId ?? null, deviceId: order.deviceId ?? held?.deviceId ?? null, at }
+    const next = { sandboxId: sandboxId ?? held?.sandboxId ?? null, deviceId: order.deviceId ?? held?.deviceId ?? null, at, registry: deps.origin(), provider, phase: held?.phase ?? ('booted' as const) }
     if (held === null || held.sandboxId !== next.sandboxId || held.deviceId !== next.deviceId) deps.ledger.put(order.id, next)
     return at
   }
 
-  const fail = async (order: SandboxOrder, sandboxId: string | null, why: string): Promise<void> => {
-    if (sandboxId !== null) await deps.vms.kill(sandboxId)
+  const kill = (order: SandboxOrder, sandboxId: string, provider: string): Promise<boolean> => deps.vms.kill(sandboxId, tagsOf(order.id, provider))
+
+  const fail = async (order: SandboxOrder, sandboxId: string | null, why: string, provider: string): Promise<void> => {
+    if (sandboxId !== null) await kill(order, sandboxId, provider)
     if (await post(order.id, 'failed', why)) deps.ledger.forget(order.id)
   }
 
-  const take = async (order: SandboxOrder): Promise<boolean> => {
+  const take = async (order: SandboxOrder, provider: string): Promise<boolean> => {
     const left = await deps.vms.capacityLeft()
     if (left === null || left < 1) return false
     if (!(await post(order.id, 'starting'))) return false
-    deps.ledger.put(order.id, { sandboxId: null, deviceId: null, at: deps.now() })
+    const at = deps.now()
+    // Every phase on disk as it is reached: a restart finds where it stopped.
+    const onPhase = (phase: LaunchPhase, sandboxId: string | null): void =>
+      deps.ledger.put(order.id, { sandboxId, deviceId: null, at, registry: deps.origin(), provider, phase })
     const timeoutMs = Math.min(Math.max(order.endsAt - deps.now(), 60_000), SANDBOX_LIFETIME_MS) + END_GRACE_MS
-    const made = await deps.vms.launch({ orderId: order.id, user: order.user, name: order.name, firstTask: order.firstTask, account: deps.account(), timeoutMs }, joinCodeFor(order.id))
-    if (!made.ok) {
-      await fail(order, null, made.why)
-      return true
-    }
-    deps.ledger.put(order.id, { sandboxId: made.value.sandboxId, deviceId: null, at: deps.now() })
+    const made = await deps.vms.launch({ orderId: order.id, user: order.user, name: order.name, firstTask: order.firstTask, account: deps.account(), registry: deps.origin(), timeoutMs }, joinCodeFor(order.id), onPhase)
+    if (!made.ok) await fail(order, null, made.why, provider)
     return true
   }
 
-  const watch = async (order: SandboxOrder, sandboxId: string | null): Promise<void> => {
-    if (sandboxId === null) return fail(order, null, PROVIDER_WORDS.lost)
-    const since = note(order, sandboxId)
+  const watch = async (order: SandboxOrder, sandboxId: string | null, provider: string): Promise<void> => {
+    // Its launch stopped short of booted (this process launches to the end in one round): a restart cut it off.
+    const held = deps.ledger.get(order.id)
+    if (sandboxId === null || (held !== null && held.phase !== 'booted')) return fail(order, sandboxId, PROVIDER_WORDS.restarted, provider)
+    const since = note(order, sandboxId, provider)
     const state = await deps.vms.state(sandboxId)
-    if (state !== null && state !== 'no-answer' && state.step === 'failed') return fail(order, sandboxId, state.error ?? PROVIDER_WORDS.bootFailed)
+    if (state !== null && state !== 'no-answer' && state.step === 'failed') return fail(order, sandboxId, state.error ?? PROVIDER_WORDS.bootFailed, provider)
     // Ready only once the registry saw the join: joined → ready is the one move it allows.
     if (state !== null && state !== 'no-answer' && state.step === 'ready' && order.state === 'joined') {
       await post(order.id, 'ready')
       return
     }
-    if (deps.now() - since > SETUP_FOR_MS) await fail(order, sandboxId, PROVIDER_WORDS.slow)
+    if (deps.now() - since > SETUP_FOR_MS) await fail(order, sandboxId, PROVIDER_WORDS.slow, provider)
   }
 
-  const finish = async (order: SandboxOrder, sandboxId: string | null): Promise<void> => {
-    if (sandboxId !== null && !(await deps.vms.kill(sandboxId))) return
+  const finish = async (order: SandboxOrder, sandboxId: string | null, provider: string): Promise<void> => {
+    if (sandboxId !== null && !(await kill(order, sandboxId, provider))) return
     if (await post(order.id, 'ended')) deps.ledger.forget(order.id)
   }
 
-  const step = async (order: SandboxOrder, listed: readonly OrderVm[]): Promise<boolean> => {
-    const sandboxId = vmOf(order, listed)
+  const step = async (order: SandboxOrder, listed: readonly OrderVm[], provider: string): Promise<boolean> => {
+    // Another provider device's order: never read, posted or killed from here.
+    if (order.provider.deviceId !== provider) return false
+    const sandboxId = vmOf(order, listed, provider)
     const state: OrderState = order.state
-    if (state === 'queued') return take(order)
+    if (state === 'queued') return take(order, provider)
     if (state === 'starting' || state === 'joined') {
-      await watch(order, sandboxId)
+      await watch(order, sandboxId, provider)
       return true
     }
     if (state === 'ready') {
-      if (sandboxId === null) await fail(order, null, PROVIDER_WORDS.stopped)
+      if (sandboxId === null) await fail(order, null, PROVIDER_WORDS.stopped, provider)
       // Past its end: killed now; the registry makes it ending, and the next round ends it.
-      else if (deps.now() >= order.endsAt) await finish(order, sandboxId)
-      else note(order, sandboxId)
+      else if (deps.now() >= order.endsAt) await finish(order, sandboxId, provider)
+      else note(order, sandboxId, provider)
       return false
     }
-    if (state === 'ending') await finish(order, sandboxId)
-    else if (sandboxId !== null) await deps.vms.kill(sandboxId)
+    if (state === 'ending') await finish(order, sandboxId, provider)
+    else if (sandboxId !== null) await kill(order, sandboxId, provider)
     return false
   }
 
-  /** Every order microVM whose order is not live goes, and so does its record. */
-  const reconcile = async (orders: readonly SandboxOrder[], listed: readonly OrderVm[]): Promise<void> => {
+  /** Every microVM of this registry and device whose order is not live goes, and so does its record. */
+  const reconcile = async (orders: readonly SandboxOrder[], listed: readonly OrderVm[], provider: string): Promise<void> => {
     const live = new Set(orders.map((order) => order.id))
     for (const vm of listed) {
-      if (live.has(vm.orderId)) continue
-      if (await deps.vms.kill(vm.sandboxId)) console.error(`[cookrew] cloud provider: a sandbox of order ${vm.orderId}, no longer live, was stopped`)
+      if (live.has(vm.orderId) || !mine(vm, provider)) continue
+      if (await deps.vms.kill(vm.sandboxId, tagsOf(vm.orderId, provider))) console.error(`[cookrew] cloud provider: a sandbox of order ${vm.orderId}, no longer live, was stopped`)
     }
     for (const id of Object.keys(deps.ledger.all())) if (!live.has(id)) deps.ledger.forget(id)
   }
 
   const round = async (): Promise<'ok' | 'refused' | 'failed'> => {
-    const sent = await deps.registry(`/v2/provider/orders?wait=${watching ? WAIT_WATCHING_S : WAIT_IDLE_S}`).catch(() => null)
+    const provider = deps.device()
+    if (provider === null) return 'failed'
+    const wait = watching ? WAIT_WATCHING_S : WAIT_IDLE_S
+    const sent = await deps.registry(`/v2/provider/orders?wait=${wait}`, { maxBytes: FEED_MAX_BYTES, timeoutMs: wait * 1000 + FEED_SLACK_MS }).catch(() => null)
     if (sent === null || !sent.ok) return 'failed'
     if (sent.status === 403) return 'refused'
     const raw = sent.status === 200 && typeof sent.body === 'object' && sent.body !== null ? (sent.body as { orders?: unknown }).orders : undefined
-    // No list is not an empty list: nothing is reconciled against an answer that could not be read.
-    if (!Array.isArray(raw)) return 'failed'
+    // No list is not an empty list, and a list read in part is not the list: nothing is done on either.
+    if (!Array.isArray(raw) || raw.length > FEED_MAX_ORDERS) return 'failed'
     const orders = raw.flatMap((one) => parseSandboxOrder(one) ?? [])
+    if (orders.length !== raw.length) return 'failed'
     const listed = await deps.vms.list()
     if (listed === null) return 'failed'
-    await reconcile(orders, listed)
+    await reconcile(orders, listed, provider)
     let busy = false
-    for (const order of orders) busy = (await step(order, listed).catch((error: unknown) => {
+    for (const order of orders) busy = (await step(order, listed, provider).catch((error: unknown) => {
       console.error(`[cookrew] cloud provider: order ${order.id} could not be handled:`, error instanceof Error ? error.message : 'unknown')
       return false
     })) || busy
@@ -200,7 +233,7 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
     let offeredAt = Number.NEGATIVE_INFINITY
     let backoff = BACKOFF_FIRST_MS
     while (running) {
-      if (!deps.eligible()) {
+      if (!(await Promise.resolve(deps.eligible()).catch(() => false))) {
         offeredAt = Number.NEGATIVE_INFINITY
         await deps.sleep(NOT_ELIGIBLE_MS)
         continue

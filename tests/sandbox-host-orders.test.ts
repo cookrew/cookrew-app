@@ -19,7 +19,11 @@ function fakeSdk(options: { failCreate?: boolean } = {}) {
   const handle = (box: Box): SandboxHandle => ({
     sandboxId: box.id,
     writeFile: async (file, data) => void box.files.set(file, data),
-    output: async () => box.files.get('/home/user/.cookrew-boot/state.json') ?? null,
+    readSmall: async (file, maxBytes) => {
+      if (file === '/opt/cookrew-boot/version') return '2\n'
+      const text = box.files.get(file) ?? null
+      return text !== null && Buffer.byteLength(text) <= maxBytes ? text : null
+    },
     run: async () => undefined,
     kill: async () => {
       box.killed = true
@@ -61,7 +65,8 @@ function hostOver(sdk: SandboxSdk) {
   })
 }
 
-const ORDER = { orderId: 'ord-1', user: 'ann', name: 'Ann’s box', firstTask: 'Fix the tests', account: 'cookrew-cloud', timeoutMs: 3_600_000 }
+const ORDER = { orderId: 'ord-1', user: 'ann', name: 'Ann’s box', firstTask: 'Fix the tests', account: 'cookrew-cloud', registry: 'https://api.cookrew.dev', timeoutMs: 3_600_000 }
+const TAGS = { registry: 'https://api.cookrew.dev', provider: 'provider-device', orderId: 'ord-1' }
 
 describe('host.orders · launch', () => {
   it('boots a microVM for the order, the code from the order’s source, the boot file naming the order', async () => {
@@ -75,7 +80,7 @@ describe('host.orders · launch', () => {
     expect(made).toEqual({ ok: true, value: { sandboxId: 'isb-1', name: 'Ann’s box' } })
     expect(codes).toEqual(['asked'])
     const box = boxes[0]
-    expect(box.metadata).toEqual({ cookrew: 'device', name: 'Ann’s box', order: 'ord-1', user: 'ann' })
+    expect(box.metadata).toEqual({ cookrew: 'device', name: 'Ann’s box', order: 'ord-1', user: 'ann', registry: 'https://api.cookrew.dev', provider: 'provider-device' })
     expect(box.timeoutMs).toBe(3_600_000)
     expect(box.files.get('/home/user/.cookrew-boot/join-code')).toBe('ORDER-CODE\n')
     expect(JSON.parse(box.files.get('/home/user/.cookrew-boot/boot.json') ?? '')).toEqual({
@@ -113,7 +118,7 @@ describe('host.orders · list, state, kill', () => {
     const host = hostOver(sdk)
     await host.create({ name: 'Mine' })
     await host.orders.launch(ORDER, async () => ({ ok: true, code: 'C' }))
-    expect(await host.orders.list()).toEqual([{ sandboxId: 'isb-2', orderId: 'ord-1', user: 'ann' }])
+    expect(await host.orders.list()).toEqual([{ sandboxId: 'isb-2', orderId: 'ord-1', user: 'ann', registry: 'https://api.cookrew.dev', provider: 'provider-device' }])
     const own = await host.list()
     expect(own.ok && own.value.map((row) => row.sandboxId)).toEqual(['isb-1'])
     expect(await host.destroy('isb-2')).toEqual({ ok: false, why: SANDBOX_WORDS.notOurs })
@@ -136,11 +141,11 @@ describe('host.orders · list, state, kill', () => {
     const host = hostOver(sdk)
     await host.create({ name: 'Mine' })
     await host.orders.launch(ORDER, async () => ({ ok: true, code: 'C' }))
-    expect(await host.orders.kill('isb-1')).toBe(false)
+    expect(await host.orders.kill('isb-1', TAGS)).toBe(false)
     expect(boxes[0].killed).toBe(false)
-    expect(await host.orders.kill('isb-2')).toBe(true)
+    expect(await host.orders.kill('isb-2', TAGS)).toBe(true)
     expect(boxes[1].killed).toBe(true)
-    expect(await host.orders.kill('../x')).toBe(false)
+    expect(await host.orders.kill('../x', TAGS)).toBe(false)
   })
 
   it('is no host without E2B', async () => {

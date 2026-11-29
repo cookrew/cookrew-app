@@ -3,6 +3,7 @@ import {
   BOOT_JOIN_CODE,
   BOOT_STATE,
   SANDBOX_BOOT_DIR,
+  TEMPLATE_VERSION_FILE,
   parseBootState,
   type SandboxAnswer,
   type SandboxBootFile,
@@ -28,7 +29,16 @@ export const STATE_READ_MS = 3_000
 /** A join code for the sandbox about to boot; asked only once its microVM is up. */
 export type JoinCodeSource = () => Promise<{ readonly ok: true; readonly code: string } | { readonly ok: false; readonly why: string }>
 
+/**
+ * How far a launch got, kept by whoever must find it again after a restart
+ * (main/cloud/provider-host.ts). A join code minted for a launch that never
+ * finished is never retried here: abandoned codes expire on their own at the
+ * registry (10 minutes).
+ */
+export type LaunchPhase = 'creating' | 'created' | 'code-written' | 'booting' | 'booted'
+
 export const LAUNCH_WORDS = {
+  templateOld: 'This server’s sandbox template is too old for cloud sandboxes. Its owner must rebuild it.',
   noCode: (why: string): string => `The account would not give a code for a sandbox: ${why}`,
   noVm: 'The sandbox could not be started on this computer’s E2B.',
   noBoot: 'The sandbox started, but its Cookrew could not be set going. It was removed again.'
@@ -41,13 +51,6 @@ export const textOf = (value: unknown, max: number): string | null =>
   // eslint-disable-next-line no-control-regex
   typeof value === 'string' && value.trim() !== '' ? value.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max) : null
 
-/**
- * The one read of a sandbox's state file: a regular file and no symlink, and no
- * more than one byte past the cap (so a longer one is seen, and refused). A FIFO
- * swapped in after the test blocks `head`, which the timeout ends.
- */
-const STATE_READ = `p=${bootPath(BOOT_STATE)}; if [ -L "$p" ] || [ ! -f "$p" ]; then exit 3; fi; head -c ${STATE_MAX_BYTES + 1} -- "$p"`
-
 export const TIMED_OUT = Symbol('timed out')
 
 /** The work's answer, or TIMED_OUT once `ms` have gone by; the work is not waited for after that. */
@@ -59,10 +62,13 @@ export function within<T>(ms: number, work: Promise<T>): Promise<T | typeof TIME
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
-/** Its state file, read; null when there is none, it is not a plain file, it is too long or it is not a state. */
+/**
+ * Its state file, read; null when there is none, it is not a plain file, it is too long or it is not a state.
+ * Through the files API, its size checked and the read cut at the cap (sdk.ts · readSmall).
+ */
 async function stateOf(handle: SandboxHandle, ms: number): Promise<SandboxBootState | null> {
   try {
-    const text = await handle.output(STATE_READ, ms)
+    const text = await handle.readSmall(bootPath(BOOT_STATE), STATE_MAX_BYTES, ms)
     if (text === null || Buffer.byteLength(text) > STATE_MAX_BYTES) return null
     return parseBootState(JSON.parse(text))
   } catch {
@@ -78,12 +84,21 @@ export const askState = async (sdk: SandboxSdk, sandboxId: string, ms: number): 
   })())
 
 /** The boot directory, the code last, then the template's boot script, in the background. */
-async function writeBoot(handle: SandboxHandle, file: SandboxBootFile, code: string): Promise<void> {
+async function writeBoot(handle: SandboxHandle, file: SandboxBootFile, code: string, phase: (step: LaunchPhase) => void): Promise<void> {
   await handle.run(`mkdir -p ${SANDBOX_BOOT_DIR} && chmod 700 ${SANDBOX_BOOT_DIR}`)
   await handle.writeFile(bootPath(BOOT_FILE), `${JSON.stringify(file, null, 2)}\n`)
   await handle.writeFile(bootPath(BOOT_JOIN_CODE), `${code}\n`)
   await handle.run(`chmod 600 ${bootPath(BOOT_JOIN_CODE)}`)
+  phase('code-written')
+  phase('booting')
   await handle.run(BOOT_SCRIPT, { background: true })
+}
+
+/** The template's version file, read like any file a sandbox holds; null when it has none or it is not a number. */
+export async function templateVersion(handle: SandboxHandle, ms: number): Promise<number | null> {
+  const text = await handle.readSmall(TEMPLATE_VERSION_FILE, 64, ms).catch(() => null)
+  const found = text?.trim().match(/^(\d{1,6})$/)
+  return found ? Number(found[1]) : null
 }
 
 export interface LaunchSpec {
@@ -91,6 +106,10 @@ export interface LaunchSpec {
   readonly metadata: Record<string, string>
   readonly timeoutMs: number
   readonly joinCode: JoinCodeSource
+  /** Asked once the microVM is up and before its code: a sentence refuses it (the VM is killed, no code minted). */
+  check?(handle: SandboxHandle): Promise<string | null>
+  /** Each phase as it is reached (LaunchPhase). */
+  onPhase?(phase: LaunchPhase, sandboxId: string | null): void
 }
 
 /**
@@ -100,11 +119,21 @@ export interface LaunchSpec {
  */
 export async function launchVm(sdk: SandboxSdk, spec: LaunchSpec, said: (error: unknown) => string): Promise<SandboxAnswer<{ sandboxId: string; name: string }>> {
   let handle: SandboxHandle
+  let sandboxId: string | null = null
+  const phase = (step: LaunchPhase): void => spec.onPhase?.(step, sandboxId)
+  phase('creating')
   try {
     handle = await sdk.create(SANDBOX_TEMPLATE, { timeoutMs: spec.timeoutMs, metadata: spec.metadata })
   } catch (error) {
     console.error('[cookrew] a sandbox could not be created:', said(error))
     return { ok: false, why: LAUNCH_WORDS.noVm }
+  }
+  sandboxId = handle.sandboxId
+  phase('created')
+  const refused = spec.check ? await spec.check(handle).catch(() => LAUNCH_WORDS.noVm) : null
+  if (refused !== null) {
+    await handle.kill().catch(() => undefined)
+    return { ok: false, why: refused }
   }
   const minted = await spec.joinCode().catch((): { ok: false; why: string } => ({ ok: false, why: 'cookrew.dev did not answer.' }))
   if (!minted.ok) {
@@ -112,11 +141,12 @@ export async function launchVm(sdk: SandboxSdk, spec: LaunchSpec, said: (error: 
     return { ok: false, why: LAUNCH_WORDS.noCode(minted.why) }
   }
   try {
-    await writeBoot(handle, spec.file, minted.code)
+    await writeBoot(handle, spec.file, minted.code, phase)
   } catch (error) {
     console.error('[cookrew] a sandbox could not be booted:', said(error))
     await handle.kill().catch(() => undefined)
     return { ok: false, why: LAUNCH_WORDS.noBoot }
   }
+  phase('booted')
   return { ok: true, value: { sandboxId: handle.sandboxId, name: spec.file.name } }
 }

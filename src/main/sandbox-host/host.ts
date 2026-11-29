@@ -1,10 +1,10 @@
 import type { AccountResult } from '../../shared/account-v2'
 import { SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS as CLOUD_LIFETIME_MS } from '../../shared/cloud'
-import { SANDBOX_NAME_MAX, SANDBOX_TASK_MAX, type SandboxAnswer, type SandboxBootFile, type SandboxBootState, type SandboxRow } from '../../shared/sandbox'
+import { CLOUD_BOOT_TEMPLATE_VERSION, SANDBOX_NAME_MAX, SANDBOX_TASK_MAX, type SandboxAnswer, type SandboxBootFile, type SandboxBootState, type SandboxRow } from '../../shared/sandbox'
 import type { E2bConnection } from './e2b-env'
 import type { SandboxLedger } from './ledger'
-import type { SandboxListing, SandboxSdk } from './sdk'
-import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, textOf, TIMED_OUT, type JoinCodeSource } from './vm-boot'
+import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
+import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, templateVersion, textOf, TIMED_OUT, type JoinCodeSource, type LaunchPhase } from './vm-boot'
 
 export { BOOT_SCRIPT, SANDBOX_TEMPLATE, STATE_MAX_BYTES, STATE_READ_MS } from './vm-boot'
 
@@ -95,24 +95,36 @@ export interface OrderLaunch {
   readonly firstTask: string | null
   /** The provider account hosting it: the boot file's `cloud.account`. */
   readonly account: string
+  /** The registry the order came from: tagged on the microVM with this host's device id and the order id. */
+  readonly registry: string
   readonly timeoutMs: number
+}
+
+/** The tags an order microVM carries, and that must match before it is read or killed (security review H1). */
+export interface OrderTags {
+  readonly registry: string
+  readonly provider: string
+  readonly orderId: string
 }
 
 export interface OrderVm {
   readonly sandboxId: string
   readonly orderId: string
   readonly user: string | null
+  /** Null on a microVM made before the tags: never killed by a reconcile. */
+  readonly registry: string | null
+  readonly provider: string | null
 }
 
 export interface SandboxOrderVms {
   /** How many more microVMs this host may start; null when E2B cannot be asked. */
   capacityLeft(): Promise<number | null>
   list(): Promise<OrderVm[] | null>
-  launch(order: OrderLaunch, joinCode: JoinCodeSource): Promise<SandboxAnswer<{ sandboxId: string; name: string }>>
+  launch(order: OrderLaunch, joinCode: JoinCodeSource, onPhase?: (phase: LaunchPhase, sandboxId: string | null) => void): Promise<SandboxAnswer<{ sandboxId: string; name: string }>>
   /** Its state.json, through the same hardened read as the own list; 'no-answer' when it did not answer in time. */
   state(sandboxId: string): Promise<SandboxBootState | null | 'no-answer'>
-  /** True once it is gone; only an order's microVM is ever killed here. */
-  kill(sandboxId: string): Promise<boolean>
+  /** True once it is gone; only an order's microVM whose tags are these is ever killed here. */
+  kill(sandboxId: string, tags: OrderTags): Promise<boolean>
 }
 
 export type SandboxHostWithOrders = SandboxHost & { readonly orders: SandboxOrderVms }
@@ -275,9 +287,11 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
     list: async () => {
       const sdk = await sdkNow()
       const running = sdk === null ? null : await all(sdk).catch(() => null)
-      return running === null ? null : running.filter(isOrderVm).map((one) => ({ sandboxId: one.sandboxId, orderId: one.metadata.order, user: one.metadata.user ?? null }))
+      return running === null
+        ? null
+        : running.filter(isOrderVm).map((one) => ({ sandboxId: one.sandboxId, orderId: one.metadata.order, user: one.metadata.user ?? null, registry: one.metadata.registry ?? null, provider: one.metadata.provider ?? null }))
     },
-    launch: (order, joinCode) =>
+    launch: (order, joinCode, onPhase) =>
       serial(async () => {
         const at = await ready()
         if ('why' in at) return { ok: false, why: at.why }
@@ -290,8 +304,13 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
           agent: { ...DEFAULT_AGENT, ...(firstTask ? { firstTask } : {}) },
           cloud: { orderId: order.orderId, account: order.account }
         }
-        const metadata = { ...SANDBOX_METADATA, name, order: order.orderId, user: order.user }
-        return launchVm(at.sdk, { file, metadata, timeoutMs: order.timeoutMs, joinCode }, said)
+        const metadata = { ...SANDBOX_METADATA, name, order: order.orderId, user: order.user, registry: order.registry, provider: at.self.deviceId }
+        // An older template's Cookrew does not know boot.json `cloud` and would boot as a self-hosted sandbox.
+        const check = async (handle: SandboxHandle): Promise<string | null> => {
+          const version = await templateVersion(handle, readMs)
+          return version !== null && version >= CLOUD_BOOT_TEMPLATE_VERSION ? null : SANDBOX_WORDS.templateOld
+        }
+        return launchVm(at.sdk, { file, metadata, timeoutMs: order.timeoutMs, joinCode, check, ...(onPhase ? { onPhase } : {}) }, said)
       }),
     state: async (sandboxId) => {
       const sdk = await sdkNow()
@@ -299,11 +318,13 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
       const state = await askState(sdk, sandboxId, readMs)
       return state === TIMED_OUT ? 'no-answer' : state
     },
-    kill: async (sandboxId) => {
+    kill: async (sandboxId, tags) => {
       if (!SANDBOX_ID.test(sandboxId)) return false
       const sdk = await sdkNow()
       const running = sdk === null ? null : await all(sdk).catch(() => null)
-      const listing = running?.find((one) => one.sandboxId === sandboxId && isOrderVm(one))
+      const listing = running?.find(
+        (one) => one.sandboxId === sandboxId && isOrderVm(one) && one.metadata.order === tags.orderId && one.metadata.registry === tags.registry && one.metadata.provider === tags.provider
+      )
       if (sdk === null || listing === undefined) return false
       try {
         const handle = await sdk.connect(sandboxId)

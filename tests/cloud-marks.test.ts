@@ -31,11 +31,10 @@ describe('a boot file’s cloud order', () => {
     expect(parsed && 'cloud' in parsed).toBe(false)
   })
 
-  it('a broken one is dropped, and the rest of the file still reads', () => {
-    for (const cloud of [{ orderId: '', account: 'x' }, { orderId: 'o' }, 'ord-1', { orderId: 'o'.repeat(65), account: 'x' }, { orderId: 'o\u0007', account: 'x\u0000' }]) {
-      const parsed = parseBootFile({ ...BOOT, cloud })
-      expect(parsed?.name, JSON.stringify(cloud)).toBe('Sandbox 1')
-      expect(parsed?.cloud, JSON.stringify(cloud)).toBeUndefined()
+  // Security review M7: a cloud boot never falls back to the self-hosted path (the host's Magpie).
+  it('a broken one fails the whole file, never read as a self-hosted boot', () => {
+    for (const cloud of [{ orderId: '', account: 'x' }, { orderId: 'o' }, 'ord-1', null, { orderId: 'o'.repeat(65), account: 'x' }, { orderId: 'o\u0007', account: 'x\u0000' }]) {
+      expect(parseBootFile({ ...BOOT, cloud }), JSON.stringify(cloud)).toBeNull()
     }
   })
 })

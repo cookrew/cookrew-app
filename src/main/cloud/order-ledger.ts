@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../atomic-file'
+import type { LaunchPhase } from '../sandbox-host/vm-boot'
 
 /**
  * WHICH MICROVM AND WHICH DEVICE EACH COOKREW CLOUD ORDER CAME TO, on the
@@ -19,7 +20,14 @@ export interface OrderRecord {
   readonly deviceId: string | null
   /** When this host took the order (moved it to starting, or found it after a restart). */
   readonly at: number
+  /** The registry and the provider device the order is of: the same tags its microVM carries. */
+  readonly registry: string
+  readonly provider: string
+  /** How far its launch got (vm-boot.ts · LaunchPhase): anything short of booted after a restart was interrupted. */
+  readonly phase: LaunchPhase
 }
+
+const PHASES: readonly LaunchPhase[] = ['creating', 'created', 'code-written', 'booting', 'booted']
 
 export interface OrderLedger {
   get(orderId: string): OrderRecord | null
@@ -38,7 +46,11 @@ const bookOf = (raw: unknown): Book => {
     Object.entries(raw).flatMap(([id, rec]): [string, OrderRecord][] => {
       if (typeof rec !== 'object' || rec === null) return []
       const r = rec as Record<string, unknown>
-      return typeof r.at === 'number' && Number.isFinite(r.at) ? [[id, { sandboxId: word(r.sandboxId), deviceId: word(r.deviceId), at: r.at }]] : []
+      const registry = word(r.registry)
+      const provider = word(r.provider)
+      const phase = PHASES.find((one) => one === r.phase)
+      if (typeof r.at !== 'number' || !Number.isFinite(r.at) || registry === null || provider === null || phase === undefined) return []
+      return [[id, { sandboxId: word(r.sandboxId), deviceId: word(r.deviceId), at: r.at, registry, provider, phase }]]
     })
   )
 }

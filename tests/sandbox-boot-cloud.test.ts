@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONNECT_FOR_MS, runSandboxBoot, type SandboxBootDeps } from '../src/main/sandbox-boot'
+import { BOOT_WORDS, CONNECT_FOR_MS, runSandboxBoot, type SandboxBootDeps } from '../src/main/sandbox-boot'
 import type { LiveValues } from '../src/shared/launch-settings'
 import type { SandboxBootFile, SandboxBootState } from '../src/shared/sandbox'
 import { OFFICIAL_MODELS } from '../src/shared/cloud'
@@ -63,6 +63,7 @@ function world(options: { official?: (n: number) => { ok: true; models: readonly
             return options.official ? options.official(asks) : { ok: true, models: [...OFFICIAL_MODELS] }
           }
         }),
+    hostedMark: async () => ({ ok: true, mark: { account: 'cookrew-cloud', orderId: 'ord-1' } }),
     models: async () => options.catalog ?? [DEFAULT, 'auto/DeepSeek-V4.1-Flash-HS'],
     setDefaultModel: (model) => void calls.push(`model ${model}`),
     workspaces: () => [],
@@ -113,5 +114,32 @@ describe('a cloud sandbox’s boot', () => {
     expect(outcome.step).toBe('failed')
     expect(outcome.error).toMatch(/Cookrew Cloud/)
     expect(w.calls.some((c) => c.startsWith('connect'))).toBe(false)
+  })
+})
+
+describe('a cloud sandbox confirms it is the one its account shows (security review M7)', () => {
+  it('mints nothing when its own row’s hostedBy is not boot.cloud, and never asks the host’s Magpie', async () => {
+    for (const mark of [null, { account: 'cookrew-cloud', orderId: 'ord-OTHER' }, { account: 'someone-else', orderId: 'ord-1' }]) {
+      const w = world()
+      w.deps.hostedMark = async () => ({ ok: true, mark })
+      const outcome = await runSandboxBoot(w.deps)
+      expect(outcome.step, JSON.stringify(mark)).toBe('failed')
+      expect(outcome.error).toBe(BOOT_WORDS.notHosted)
+      expect(w.calls.filter((c) => c === 'official models' || c.startsWith('connect'))).toEqual([])
+    }
+  })
+
+  it('asks again while its account cannot be read, then goes on once it matches', async () => {
+    const w = world()
+    let asks = 0
+    w.deps.hostedMark = async () => (++asks < 3 ? { ok: false, why: 'cookrew.dev did not answer.' } : { ok: true, mark: { account: 'cookrew-cloud', orderId: 'ord-1' } })
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(asks).toBe(3)
+  })
+
+  it('an app that cannot read its own row fails the cloud boot', async () => {
+    const w = world()
+    delete (w.deps as { hostedMark?: unknown }).hostedMark
+    expect((await runSandboxBoot(w.deps)).error).toBe(BOOT_WORDS.notHosted)
   })
 })

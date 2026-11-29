@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createCloudModels, passExpiresAt, RENEW_BEFORE_MS, type CloudModelsDeps } from '../src/main/cloud/models'
+import { createCloudModels, passRenewsAt, type CloudModelsDeps } from '../src/main/cloud/models'
+import { memoryCloudRecord } from '../src/main/cloud/cloud-record'
 import type { CloudProviderEntry, CloudProviderWriter } from '../src/main/cloud/magpie-provider'
 import type { RegistryAnswer } from '../src/main/cloud/registry-call'
 import { MODELS_WORDS } from '../src/shared/cloud-words'
@@ -13,7 +14,8 @@ import { MODELS_WORDS } from '../src/shared/cloud-words'
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 10, 29)
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
-const passFor = (expSeconds: number, jti = 'j1'): string => `${b64({ scope: 'models', aud: 'cookrew-models', sub: 'ann', dev: 'd1', jti, iat: 1, exp: expSeconds })}.c2lnbmF0dXJl`
+const passFor = (expSeconds: number, jti = 'j1'): string => `${b64({ scope: 'models', aud: 'cookrew-models', sub: 'ann', dev: 'd1', jti, iat: expSeconds - 30 * 24 * 60 * 60, exp: expSeconds })}.c2lnbmF0dXJl`
+const ANN = { registry: 'https://api.cookrew.dev', username: 'ann', deviceId: 'd1' }
 const PASS = passFor(Math.floor((NOW + 30 * DAY) / 1000))
 
 const answer = (pass = PASS) => ({ pass, exp: Math.floor((NOW + 30 * DAY) / 1000), origin: 'https://models.cookrew.dev', providerId: 'cookrew', models: ['DeepSeek-V4.1-Flash-HS'], dailyCredit: 14_000_000 })
@@ -23,6 +25,7 @@ function world(options: { post?: (n: number) => RegistryAnswer; del?: RegistryAn
   const written: { origin: string; models: readonly string[]; pass: string }[] = []
   let held: CloudProviderEntry | null = options.held ?? null
   let posts = 0
+  const record = memoryCloudRecord({ owner: options.held ? { ...ANN, at: 1 } : null, revoke: null })
   const writer: CloudProviderWriter = {
     read: () => held,
     write: async (input) => {
@@ -30,6 +33,7 @@ function world(options: { post?: (n: number) => RegistryAnswer; del?: RegistryAn
       written.push(input)
       if (options.write && !options.write.ok) return options.write
       held = { origin: input.origin, models: input.models, pass: input.pass }
+      record.write({ ...record.read(), owner: { ...ANN, at: NOW } })
       return { ok: true }
     },
     remove: async () => {
@@ -49,6 +53,8 @@ function world(options: { post?: (n: number) => RegistryAnswer; del?: RegistryAn
       return { ok: true, status: 200, body: null }
     },
     writer,
+    record,
+    identity: () => ANN,
     catalogChanged: () => void calls.push('catalog'),
     http: async (url, init = {}) => {
       gatewayCalls.push({ url: String(url), auth: new Headers(init.headers).get('authorization') })
@@ -73,7 +79,7 @@ describe('enable', () => {
   it('mints a pass, gives it to Magpie as the Cookrew Cloud provider, and refreshes the catalog', async () => {
     const w = world()
     const done = await w.models.enable()
-    expect(done).toEqual({ ok: true, value: { on: true, models: ['DeepSeek-V4.1-Flash-HS'], renewsAt: NOW + 29 * DAY } })
+    expect(done).toEqual({ ok: true, value: { on: true, models: ['DeepSeek-V4.1-Flash-HS'], renewsAt: passRenewsAt(PASS) } })
     expect(w.calls).toEqual(['POST /v2/me/official-models', 'write', 'catalog'])
     expect(w.written).toEqual([{ origin: 'https://models.cookrew.dev', models: ['DeepSeek-V4.1-Flash-HS'], pass: PASS }])
     expect(JSON.stringify(done)).not.toContain(PASS)
@@ -108,13 +114,13 @@ describe('disable', () => {
   it('takes the provider out of Magpie, revokes the pass, refreshes the catalog', async () => {
     const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass: PASS } })
     expect(await w.models.disable()).toEqual({ ok: true, value: { on: false, models: [], renewsAt: null } })
-    expect(w.calls).toEqual(['remove', 'DELETE /v2/me/official-models', 'catalog'])
+    expect(w.calls).toEqual(['remove', 'catalog', 'DELETE /v2/me/official-models'])
   })
 
-  it('off here even when cookrew.dev cannot be told, and the log never holds the pass', async () => {
+  it('off here even when cookrew.dev cannot be told (and says so), and the log never holds the pass', async () => {
     watchErrors()
     const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass: PASS }, del: { ok: false, reason: 'offline' } })
-    expect((await w.models.disable()).ok).toBe(true)
+    expect(await w.models.disable()).toEqual({ ok: false, why: MODELS_WORDS.revokeLater })
     expect(w.held()).toBeNull()
     expect(errors.some((line) => line.includes('could not be revoked'))).toBe(true)
     expect(errors.join('\n')).not.toContain(PASS)
@@ -122,32 +128,24 @@ describe('disable', () => {
 })
 
 describe('renewIfDue', () => {
-  it('leaves a pass with more than a day to go', async () => {
-    const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass: passFor(Math.floor((NOW + DAY + 60_000) / 1000)) } })
-    expect(await w.models.renewIfDue()).toBe('fresh')
-    expect(w.calls).toEqual([])
-  })
-
-  it('renews one a day from its end, or one it cannot read', async () => {
-    for (const pass of [passFor(Math.floor((NOW + DAY - 60_000) / 1000)), 'not-a-pass']) {
-      const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass } })
-      expect(await w.models.renewIfDue()).toBe('renewed')
-      expect(w.calls).toEqual(['POST /v2/me/official-models', 'write', 'catalog'])
-    }
+  it('renews one it cannot read', async () => {
+    const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass: 'not-a-pass' } })
+    expect(await w.models.renewIfDue()).toBe('renewed')
+    expect(w.calls).toEqual(['POST /v2/me/official-models', 'write', 'catalog'])
   })
 
   it('is off when no pass is held, and failed when the registry says no', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(await world().models.renewIfDue()).toBe('off')
     const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass: 'x' }, post: () => ({ ok: true, status: 503, body: { error: 'not_offered' } }) })
     expect(await w.models.renewIfDue()).toBe('failed')
     expect(w.held()?.pass).toBe('x')
   })
 
-  it('reads a pass’s end from its claims, in seconds', () => {
-    expect(passExpiresAt(passFor(1_800_000_000))).toBe(1_800_000_000_000)
-    expect(passExpiresAt('nope')).toBeNull()
-    expect(passExpiresAt(`${b64({ exp: 'soon' })}.x`)).toBeNull()
-    expect(RENEW_BEFORE_MS).toBe(DAY)
+  it('reads a pass’s renewal time from its claims, in seconds', () => {
+    expect(passRenewsAt(`${b64({ iat: 1_000, exp: 1_000 + 86_400 })}.x`)).toBe((1_000 + 86_400) * 1000 - (86_400 * 1000) / 4)
+    expect(passRenewsAt('nope')).toBeNull()
+    expect(passRenewsAt(`${b64({ iat: 1, exp: 'soon' })}.x`)).toBeNull()
   })
 })
 
@@ -185,7 +183,7 @@ describe('status', () => {
   it('is what Magpie holds here, the pass never in it', () => {
     const w = world({ held: { origin: 'https://models.cookrew.dev', models: ['m'], pass: PASS } })
     const status = w.models.status()
-    expect(status).toEqual({ on: true, models: ['m'], renewsAt: NOW + 29 * DAY })
+    expect(status).toEqual({ on: true, models: ['m'], renewsAt: passRenewsAt(PASS) })
     expect(world().models.status()).toEqual({ on: false, models: [], renewsAt: null })
   })
 })

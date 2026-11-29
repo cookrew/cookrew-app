@@ -37,7 +37,8 @@ export const MODELS_WORDS = {
   limit: 'You have used today’s allowance. It is back after midnight, China time.',
   gatewayDown: 'Cookrew Cloud’s models did not answer just now.',
   unreadable: 'Cookrew Cloud answered something this app could not read.',
-  revokeLater: 'Turned off here. cookrew.dev could not be told yet; the pass ends by itself.'
+  revokeLater: 'Turned off here, but cookrew.dev could not be told yet. It is told again later; the pass ends by itself within a day.',
+  switched: 'This computer’s account changed while Cookrew Cloud was turning on. Try again.'
 } as const
 
 /** What an order's state means to the person who ordered it. */

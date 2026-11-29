@@ -33,14 +33,14 @@ function fakeSdk(options: { failCreate?: boolean; failRun?: string; failKill?: b
       calls.push(`write ${file}`)
       box.files.set(file, data)
     },
-    output: async (command) => {
+    readSmall: async (file, maxBytes) => {
       calls.push(`read ${box.id}`)
-      // The host's one read: a regular file only, its first STATE_MAX_BYTES + 1 bytes.
-      if (!command.includes('/home/user/.cookrew-boot/state.json')) return null
+      // The host's one read: a regular file only, no more than the cap (sdk.ts · readSmall).
+      if (file !== '/home/user/.cookrew-boot/state.json' || maxBytes !== STATE_MAX_BYTES) return null
       if (box.special === 'slow') return new Promise<string | null>(() => undefined)
       if (box.special) return null
       const text = box.files.get('/home/user/.cookrew-boot/state.json')
-      return text === undefined ? null : text.slice(0, STATE_MAX_BYTES + 1)
+      return text === undefined || Buffer.byteLength(text) > maxBytes ? null : text
     },
     run: async (command, opts = {}) => {
       calls.push(`run ${command}${opts.background ? ' &' : ''}`)

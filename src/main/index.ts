@@ -360,7 +360,7 @@ import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
 import { createSandboxHost } from './sandbox-host/host'
 import { createCookrewCloud } from './cloud/setup'
 import { registerCloudIpc } from './cloud/cloud-ipc'
-import { OFFICIAL_PROVIDER_ACCOUNT } from '../shared/cloud'
+import { PROVIDER_HOST_VAR } from './cloud/provider-eligible'
 import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
@@ -2065,7 +2065,8 @@ const sandboxHost = createSandboxHost({
  * owner turns on (the pass is Magpie's `cookrew` provider key, never on a
  * command line), cloud sandboxes for this user, and, only on the official
  * server (its account, a proved machine, E2B set up, no sandbox itself),
- * provider host mode taking every user's orders onto this sandbox host.
+ * provider host mode taking every user's orders onto this sandbox host
+ * (opted into with COOKREW_PROVIDER_HOST=1, the official registry pinned).
  */
 const cookrewCloud = createCookrewCloud({
   base: path.join(homedir(), '.cookrew'),
@@ -2083,12 +2084,17 @@ const cookrewCloud = createCookrewCloud({
   providersFile: () => providersFile(defaultDiscoveryEnv()),
   catalogChanged: () => remoteCatalogRefresh.changed(),
   vms: sandboxHost.orders,
-  eligible: () =>
-    accounts.account()?.username === OFFICIAL_PROVIDER_ACCOUNT &&
-    machineTrust.state() === 'trusted' &&
-    sandboxHost.available() &&
-    !process.env[SANDBOX_BOOT_VAR],
-  account: () => accounts.account()?.username ?? OFFICIAL_PROVIDER_ACCOUNT
+  identity: () => {
+    const account = accounts.account()
+    return account ? { registry: account.registry, username: account.username, deviceId: account.deviceId } : null
+  },
+  appRegistry: () => registryOrigin(),
+  // Host mode is opted into on the official server alone; the registry, account and sandbox mark are checked in cloud/provider-eligible.ts.
+  host: {
+    optedIn: () => process.env[PROVIDER_HOST_VAR],
+    trusted: () => machineTrust.state() === 'trusted',
+    sandboxCapable: () => sandboxHost.available()
+  }
 })
 /**
  * A WORKSPACE SHARED INTO A SANDBOX DEVICE, AND ITS CHANGES BACK (sandbox-share/).
@@ -4019,6 +4025,8 @@ function startSandboxBoot(): void {
       const on = await cookrewCloud.models.enable()
       return on.ok ? { ok: true, models: on.value.models } : { ok: false, why: on.why }
     },
+    // Its own row at the registry must show it as the order's sandbox before any pass is minted.
+    hostedMark: () => cookrewCloud.hostedMark(),
     models: async () => (await routeService.refresh()).models.map((model) => model.id),
     setDefaultModel: (model) => void routeService.setDefault(model),
     workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
