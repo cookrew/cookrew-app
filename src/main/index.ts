@@ -9031,6 +9031,10 @@ app.whenReady().then(() => {
     ops: {
       useSources,
       checkLaunch,
+      trustCardFolder: (id) => {
+        const { outcome, failure } = trustCardFolder(id)
+        return { outcome, failure }
+      },
       listStrayPanes,
       endStrayPane,
       addNode,

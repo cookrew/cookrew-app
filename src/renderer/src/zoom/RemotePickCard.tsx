@@ -1,9 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { choiceSig, staysOpen, type MenuAct } from '../../../shared/wait-choice'
 import { AgentCardPlate, cardScaleStyle, useCardScale, type CardTitle } from './AgentCard'
 import { WaitBrief, WaitReviewList, WaitRows, WaitSteps } from '../prompt/WaitChoices'
-import { menuCall, remoteAgentView, replyCall, sendRefusal, stopCall, type RemoteCard } from './remote-machine'
+import { launchCheckRoute, launchFailureOf, menuCall, remoteAgentView, replyCall, sendRefusal, stopCall, trustCall, type RemoteCard } from './remote-machine'
+import { TrustFolderContext, type TrustCardFolder } from './AgentFailure'
+import type { LaunchFailure } from '../../../shared/launch-failure'
 import { remoteDraft, setRemoteDraft, type RemoteMachineRef } from './remote-machine-store'
 import { useFloatSpot, useOutsidePress } from './ShelfCard'
 import { callRemote, useRemoteCards } from './use-remote-machine'
@@ -110,6 +112,40 @@ function useRemoteReply(machine: RemoteMachineRef, agent: AgentView, card: Remot
 }
 
 /**
+ * WHY IT CANNOT START, as that machine says (its launch-check), for a card that
+ * is not running: the block this machine's own card draws, its fix and its
+ * Trust this folder (AgentFailure.tsx), answered there. Asked again after a
+ * trust, and whenever the card's state moves. Null while it can start, or
+ * while that machine has not said.
+ */
+function useRemoteLaunch(machine: RemoteMachineRef, agent: string, resting: boolean): { failure: LaunchFailure | null; trust: TrustCardFolder } {
+  const [failure, setFailure] = useState<LaunchFailure | null>(null)
+  const ask = useCallback(async (): Promise<LaunchFailure | null> => {
+    const answer = await callRemote(machine.id, 'GET', launchCheckRoute(agent))
+    const found = answer.status >= 200 && answer.status < 300 && 'body' in answer ? launchFailureOf(answer.body) : null
+    setFailure(found)
+    return found
+  }, [machine.id, agent])
+  useEffect(() => {
+    if (!resting) return setFailure(null)
+    void ask()
+    return undefined
+  }, [resting, ask])
+  const trust = useCallback<TrustCardFolder>(
+    async (id) => {
+      const call = trustCall({ id })
+      const answer = await callRemote(machine.id, 'POST', call.route, call.body)
+      const refusal = sendRefusal(answer, machine.name)
+      if (refusal) throw new Error(refusal)
+      const body = 'body' in answer && typeof answer.body === 'object' && answer.body !== null ? (answer.body as { outcome?: unknown }) : {}
+      return { outcome: typeof body.outcome === 'string' ? body.outcome : 'failed', failure: await ask() }
+    },
+    [machine.id, machine.name, ask]
+  )
+  return { failure, trust }
+}
+
+/**
  * What hangs under the card, answered on that machine: Stop while the agent works (Esc, as that
  * machine's own card sends it), the menu it waits on with the same rows as this machine's own.
  * Measured with the card where it floats (ShelfCard.tsx · useFloatSpot, `.zv-pick-under`).
@@ -191,7 +227,11 @@ export function RemotePickCard({ machine, workspace, agent, anchor, onOpen, onIt
   // Placed again when what hangs under it comes or goes: it is measured with the card.
   const under = card?.choice ? `menu:${card.choice.id.length}:${card.choice.options.length}` : card?.status === 'working' ? 'stop' : ''
   const spot = useFloatSpot(box, anchor, size.scale, `${machine.id}|${agent.id}|${under}`)
-  const shown = card ? remoteAgentView(card) : agent
+  // Not running: that machine says why, if anything stands in its way (a folder Claude has not been told to trust…).
+  const resting = (card?.status ?? agent.status) === 'offline'
+  const launch = useRemoteLaunch(machine, agent.id, resting)
+  const seen = card ? remoteAgentView(card) : agent
+  const shown = launch.failure ? { ...seen, failure: launch.failure } : seen
   const items = useMemo(() => itemsOf(card, agent.id), [card, agent.id])
   const reply = useRemoteReply(machine, agent, card, answering, refresh)
   // Words typed for it keep it up, as this machine's card keeps a draft.
@@ -215,7 +255,9 @@ export function RemotePickCard({ machine, workspace, agent, anchor, onOpen, onIt
       data-machine={machine.id}
       style={{ ...cardScaleStyle(size), ...(spot ? { left: spot.left, top: spot.top } : { left: 0, top: 0, visibility: 'hidden' }) }}
     >
-      <AgentCardPlate agent={shown} items={items} title={title} reply={reply} attach={false} onOpen={onOpen} onItem={onItem} />
+      <TrustFolderContext.Provider value={launch.trust}>
+        <AgentCardPlate agent={shown} items={items} title={title} reply={reply} attach={false} onOpen={onOpen} onItem={onItem} />
+      </TrustFolderContext.Provider>
       {card && <RemoteUnder machine={machine} card={card} onSent={refresh} />}
     </div>,
     document.body
