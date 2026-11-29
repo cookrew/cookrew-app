@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readRtcTurnSetting } from '../src/main/rtc-turn-setting'
-import { RTC_TURN_FLAG, rtcTurnEnabled } from '../src/renderer/src/path/rtc-turn-flag'
+import { RTC_TURN_FLAG, applyRtcTurnParam, rtcTurnEnabled } from '../src/renderer/src/path/rtc-turn-flag'
 import { readRtcOfferBody, rtcOfferBody } from '../src/shared/rtc-offer-body'
 import { createConsoleTurn } from '../src/renderer/src/path/rtc-turn'
 
@@ -77,5 +77,46 @@ describe('the offer body', () => {
     expect(readRtcOfferBody({ sdp: '' })).toBeNull()
     expect(readRtcOfferBody({ sdp: 'v'.repeat(64_001) })).toBeNull()
     expect(readRtcOfferBody(null)).toBeNull()
+  })
+})
+
+// A phone's Safari has no developer console, so the flag can also be set from
+// the address: ?rtc-turn=1 turns it on, ?rtc-turn=0 off (2026-11-29). The
+// parameter is taken off the address at once; nothing else in it changes.
+describe('the console flag from the address (?rtc-turn=1 / =0)', () => {
+  const memory = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { held: Map<string, string> } => {
+    const held = new Map<string, string>()
+    return {
+      held,
+      getItem: (key) => held.get(key) ?? null,
+      setItem: (key, value) => void held.set(key, value),
+      removeItem: (key) => void held.delete(key)
+    }
+  }
+
+  it('turns it on, and gives back the address without the parameter', () => {
+    const store = memory()
+    expect(applyRtcTurnParam('?a=1&rtc-turn=1&b=2', store)).toBe('?a=1&b=2')
+    expect(rtcTurnEnabled(store)).toBe(true)
+  })
+
+  it('turns it off', () => {
+    const store = memory()
+    store.setItem(RTC_TURN_FLAG, '1')
+    expect(applyRtcTurnParam('?rtc-turn=0', store)).toBe('')
+    expect(rtcTurnEnabled(store)).toBe(false)
+  })
+
+  it('changes nothing, and asks for no new address, without the parameter or with another value', () => {
+    const store = memory()
+    expect(applyRtcTurnParam('?a=1', store)).toBeNull()
+    expect(applyRtcTurnParam('', store)).toBeNull()
+    expect(applyRtcTurnParam('?rtc-turn=yes', store)).toBe('')
+    expect(store.held.size).toBe(0)
+  })
+
+  it('survives storage that throws', () => {
+    const throwing = { getItem: () => null, setItem: () => { throw new Error('denied') }, removeItem: () => { throw new Error('denied') } }
+    expect(applyRtcTurnParam('?rtc-turn=1', throwing)).toBe('')
   })
 })

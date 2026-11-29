@@ -84,7 +84,8 @@ describe('what the console loads before anyone opens a machine', () => {
     // which the relay access is built with before any machine opens.
     // 67 since sandbox sharing (S5): the allowlist reads its route patterns and sizes from shared/sandbox-share.ts, a leaf of constants.
     // 68 since TURN through a relay node (2026-11-29): its off-by-default switch is read before a knock.
-    expect(names.length).toBeLessThan(69)
+    // 69 since the TURN switch is also read from the address at boot (?rtc-turn=1): the flag, a leaf.
+    expect(names.length).toBeLessThan(70)
   })
 
   it('pulls in React and nothing else from outside', () => {
