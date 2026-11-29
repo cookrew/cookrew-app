@@ -68,10 +68,26 @@ describe('where the switches are drawn', () => {
 })
 
 describe('in Launch settings', () => {
-  it('wears the sheet’s own rows and buttons', () => {
+  it('wears the sheet’s own rows: switches on the right, the way into Magpie as a row', () => {
     const html = view({ variant: 'sheet' })
-    expect(html).toContain('class="ls-switch"')
-    expect(html).toContain('class="gs-ghost"')
+    expect(html.match(/class="ls-toggle" type="checkbox" role="switch"/g)).toHaveLength(2)
+    expect(html).toContain('Magpie settings')
+    expect(html).toMatch(/class="gs-ghost ls-small-btn"[^>]*>Open</)
     expect(html).not.toContain('fr-check')
+  })
+
+  it('says the state now in one line and folds the long note', () => {
+    expect(view({ variant: 'sheet' })).toContain('every subscription, key and routing group in one place')
+    expect(view({ variant: 'sheet', values: { magpie: false, magpieRemote: false } })).toContain('Every agent runs on its own sign-in.')
+    expect(view({ variant: 'sheet' })).toContain('<details class="ls-more')
+  })
+
+  it('keeps both switches named and held the same way as the guide', () => {
+    const html = view({ variant: 'sheet', values: { magpie: false, magpieRemote: true }, pinned: ['magpie'] })
+    expect(checked(html, 'magpieRemote')).toBe(false)
+    expect(disabled(html, 'magpieRemote')).toBe(true)
+    expect(disabled(html, 'magpie')).toBe(true)
+    expect(html).toContain('Set by COOKREW_MAGPIE when Cookrew started.')
+    expect(html).not.toContain('Magpie settings')
   })
 })

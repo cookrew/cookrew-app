@@ -129,7 +129,8 @@ export function createLaunchSettings({ file, boot, signedIn }: LaunchSettingsDep
     // A bearer token goes wherever the registry points: sign out first.
     if (signedIn() && asked.registry !== undefined && asked.registry !== status().values.registry) return { ok: false, reason: 'signed-in' }
     const changed = pick(asked, (key) => asked[key] !== LAUNCH_DEFAULTS[key])
-    const held = pick(readLaunchChoices(file), (key) => isPinned(boot, key))
+    // The live switches save themselves (setLive): a save that leaves one out keeps what the file says.
+    const held = pick(readLaunchChoices(file), (key) => isPinned(boot, key) || (LIVE_KEYS.includes(key) && asked[key] === undefined))
     try {
       mkdirSync(path.dirname(file), { recursive: true })
       writeFileAtomic(file, `${JSON.stringify({ ...held, ...changed })}\n`)
