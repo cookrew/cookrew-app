@@ -56,6 +56,8 @@ export async function deleteAccount(ctx: V2Context, signed: Signed): Promise<voi
     v2.seats.closeAccount(username)
     v2.events.forget(username)
     v2.pushSubscriptions.forget(username)
+    // Cookrew Cloud: every model pass revoked, live sandbox orders ended for their provider, finished ones forgotten.
+    v2.cloud.forget(username)
     ctx.accountGone?.(account)
     v2.accounts.close(username)
   } catch (error) {

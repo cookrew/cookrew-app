@@ -12,12 +12,21 @@
 // one-time code the host writes into it (src/main/sandbox-host).
 import { Template, defaultBuildLogger } from 'e2b'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+
+/**
+ * THE TEMPLATE'S VERSION, written to /opt/cookrew-boot/version. A host runs a
+ * Cookrew Cloud order only in a template at least shared/sandbox.ts ·
+ * CLOUD_BOOT_TEMPLATE_VERSION (2: its Cookrew boots boot.json `cloud`).
+ * Raised whenever the boot contract between host and template changes.
+ */
+export const TEMPLATE_VERSION = 2
+const VERSION_FILE = '/opt/cookrew-boot/version'
 const HOME = homedir()
 
 function args(argv) {
@@ -86,6 +95,7 @@ async function main() {
     tar(cookrew, path.join(ctx, 'cookrew.tgz'), ['.npmrc', '.env'], cookrewMembers(cookrew))
     copyFileSync(magpie, path.join(ctx, 'magpie'))
     copyFileSync(path.join(here, 'start.sh'), path.join(ctx, 'start.sh'))
+    writeFileSync(path.join(ctx, 'version'), `${TEMPLATE_VERSION}\n`)
     tar(path.join(here, 'home'), path.join(ctx, 'home.tgz'), [])
 
     const template = Template({ fileContextPath: ctx })
@@ -96,6 +106,7 @@ async function main() {
       .copy('cookrew.tgz', '/opt/')
       .copy('magpie', '/usr/local/bin/magpie', { mode: 0o755 })
       .copy('start.sh', '/opt/cookrew-boot/start.sh', { mode: 0o755 })
+      .copy('version', VERSION_FILE, { mode: 0o644 })
       .copy('home.tgz', '/opt/')
       .runCmd([
         'mkdir -p /opt/node /opt/cookrew',

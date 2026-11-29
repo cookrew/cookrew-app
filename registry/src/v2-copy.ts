@@ -56,6 +56,22 @@ export type V2Error =
   | 'not_guest'
   /** These usernames are already guests of as many sandboxes as one person may be (v2-accounts.ts · GUEST_ROOMS_MAX). */
   | 'guest_full'
+  /** COOKREW CLOUD (src/shared/cloud.ts): no official provider offers models right now. */
+  | 'not_offered'
+  /** A user holds as many live sandbox orders as one person may (USER_SANDBOXES_AT_ONCE). */
+  | 'limit'
+  /** The provider has no free sandbox right now. */
+  | 'full'
+  /** Only a proved machine of an account this registry names as a provider runs the provider routes. */
+  | 'not_provider'
+  /** That order is not in a state this move starts from. */
+  | 'bad_move'
+  /** That order already has its join code. */
+  | 'already'
+  | 'bad_offer'
+  /** Live and revoked model passes reached the published list's cap (MODEL_KEYS_MAX_ENTRIES). */
+  | 'passes_full'
+  | 'bad_order'
   | 'bad_csr'
   | 'in_flight'
   | 'names_disabled'
@@ -113,6 +129,16 @@ const SENTENCES: Record<V2Error, string> = {
   unknown_user: 'Nobody on cookrew.dev goes by one or more of those usernames. Check the spelling.',
   not_guest: 'You are not a guest of that sandbox. Ask its owner to invite you.',
   guest_full: 'One or more of those people are already guests in as many sandboxes as one person can be. They can leave one first.',
+  not_offered: 'Cookrew Cloud is not offering models right now. Try again later, or use your own provider.',
+  limit: 'You already have a Cookrew Cloud sandbox. End it before you order another.',
+  full: 'Every Cookrew Cloud sandbox is taken right now. Try again in a little while.',
+  not_provider: 'Only a proved machine of a provider account can offer sandboxes or take orders.',
+  bad_move: 'That sandbox order has moved on, so this step no longer applies to it.',
+  already: 'That sandbox order already has its join code.',
+  passes_full: 'Cookrew Cloud is handing out as many model passes as it can right now. Try again later today.',
+  bad_offer:
+    'An offer is sandboxes (a whole capacity up to 64, and a lifetime up to a day) or null, and models (an https origin and up to 64 model names) or null.',
+  bad_order: 'An order names its provider, and may name the sandbox (80 characters at most) and a first task (2,000 at most).',
   bad_csr:
     'That certificate request is not this Mac’s. It must ask for this Mac’s name and no other, with an EC P-256 or 2048-bit RSA key.',
   in_flight: 'This Mac already has a certificate on the way. Ask again in a moment.',

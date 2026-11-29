@@ -19,6 +19,9 @@ import { handleMigrateRoute, legacyHolds, refuseIfLegacy } from './v2-migrate-ro
 import type { V2Account, V2Desktop, V2Device } from './v2-accounts'
 import { refusedAsSandbox, removeSandbox } from './v2-sandbox'
 import { guestOf, handleGuestRoute, putSandboxGuests } from './v2-guests'
+import { handleCloudRoute } from './v2-cloud-routes'
+import { hostedView, isHosted } from './hosted-scope'
+import type { HostedMark } from '../../src/shared/cloud'
 import { readReach } from './v2-reach'
 import { fleetRow } from './v2-fleet'
 import { verifyHelloClaim } from './hello-verify'
@@ -111,8 +114,11 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handleRelayNodesRoute(ctx, rest)) return true
   // A guest's pass into somebody else's sandbox (v2-guests.ts).
   if (handleGuestRoute(ctx, rest)) return true
+  // Cookrew Cloud (v2-cloud-routes.ts): `/v2/me` below would swallow its `/v2/me/official-models` and `/v2/me/cloud-sandboxes`.
+  if (handleCloudRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
+    // The account's ids alone: model passes taken back are their own list (/v2/keys/models, v2-cloud-routes.ts).
     v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked: ctx.v2.accounts.revokedIds() })
     return true
   }
@@ -241,7 +247,8 @@ function lookUpAccount(ctx: V2Context, username: string): void {
       head(ctx.response, 410)
       return
     }
-    const free = profile === null && !legacyHolds(ctx, username)
+    // A provider's reserved name is never free either (v2-accounts.ts · isReserved).
+    const free = profile === null && !legacyHolds(ctx, username) && !ctx.v2.accounts.isReserved(username)
     head(ctx.response, free ? 404 : 200)
     return
   }
@@ -514,11 +521,20 @@ export const NO_FACTORS: FactorPosture = { passkeys: [], totp: false, mustChange
  * `{ sandbox: { by, at } }` for a sandbox of this account, else nothing: the
  * host that vouched for it and when, so a client can say "Sandbox on <host>".
  * Owner-only, like the rows it is spread into; `publicProfile` carries none.
+ * A sandbox a provider hosts (Cookrew Cloud) carries `hostedBy` too: `by` is
+ * then the provider's machine, so a client says "Sandbox on Cookrew Cloud".
  */
-function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at: number; guests?: readonly string[] } } {
+function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark } } {
   const mark = device?.sandbox
   if (mark === undefined) return {}
-  return { sandbox: { by: mark.by, at: mark.at, ...(mark.guests === undefined ? {} : { guests: mark.guests }) } }
+  return {
+    sandbox: {
+      by: mark.by,
+      at: mark.at,
+      ...(mark.guests === undefined ? {} : { guests: mark.guests }),
+      ...(mark.hostedBy === undefined ? {} : { hostedBy: { account: mark.hostedBy.account, orderId: mark.hostedBy.orderId } })
+    }
+  }
 }
 
 export function meBody(
@@ -589,7 +605,9 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
   if (rest.length === 0 && method === 'GET') {
     v2.accounts.touch(account.username, claims.dev)
     const fresh = v2.accounts.get(account.username) ?? account
-    v2Json(response, 200, meBody(fresh, claims.dev, v2.factors.store.summary(account.username), hasNames(ctx), v2.relayPasses?.origins))
+    // A hosted sandbox reads itself alone, and no factor of the account's (hosted-scope.ts).
+    const factors = isHosted(signed.device) ? NO_FACTORS : v2.factors.store.summary(account.username)
+    v2Json(response, 200, meBody(hostedView(fresh, signed.device), claims.dev, factors, hasNames(ctx), v2.relayPasses?.origins))
     return
   }
   /*
@@ -659,7 +677,7 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
     return
   }
   if (rest.length === 1 && rest[0] === 'devices' && method === 'GET') {
-    v2Json(response, 200, { devices: meBody(account, claims.dev).devices })
+    v2Json(response, 200, { devices: meBody(hostedView(account, signed.device), claims.dev).devices })
     return
   }
   // A host tearing a sandbox down (v2-sandbox.ts): no step-up, it only narrows the account.
@@ -804,12 +822,14 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
     // its gate (owner: workspace names too), and that rule is kept here rather
     // than left to the page, so what the page is never sent it cannot show.
     const outside = signed.claims.via === 'console'
+    // A hosted sandbox is shown its own desktop and nothing else of the account's (hosted-scope.ts).
+    const seen = hostedView(account, signed.device)
     v2Json(
       response,
       200,
-      account.desktops.map((desktop) => ({
+      seen.desktops.map((desktop) => ({
         ...(outside ? {} : desktopBody(desktop, hasNames(ctx)(desktop.deviceId), ctx.v2.relayPasses?.origins)),
-        ...fleetRow(desktop, presence.get(desktop.deviceId), now, account.sessions),
+        ...fleetRow(desktop, presence.get(desktop.deviceId), now, seen.sessions),
         // The relay node lines it holds are the operator's addresses, nothing
         // from inside the machine, so the console's outside view carries them
         // too: it is what sends a phone's sealed traffic through the node.

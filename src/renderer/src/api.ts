@@ -21,6 +21,8 @@ import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
 import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
+import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
+import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { GuestRoom, SandboxGuestsAnswer } from '../../shared/room';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
@@ -615,6 +617,17 @@ export interface CookrewApi {
   /** A new sandbox device here: a name and a first task, both optional. */
   sandboxCreate?: (input: { name?: string; firstTask?: string }) => Promise<SandboxAnswer<{ sandboxId: string; name: string }> | { ok: false; reason: string }>;
   sandboxDestroy?: (sandboxId: string) => Promise<SandboxAnswer<{ removedDevice: boolean }> | { ok: false; reason: string }>;
+  /** Cookrew Cloud models on this device (main/cloud/models.ts): on or off, never on by itself. Optional — feature-detect. */
+  cloudModelsStatus?: () => Promise<CloudModelsStatus | { ok: false; reason: string }>;
+  cloudModelsEnable?: () => Promise<CloudAnswer<CloudModelsStatus> | { ok: false; reason: string }>;
+  cloudModelsDisable?: () => Promise<CloudAnswer<CloudModelsStatus> | { ok: false; reason: string }>;
+  /** What the user's own allowance spent today, from the gateway. */
+  cloudModelsUsage?: () => Promise<CloudAnswer<ModelUsage> | { ok: false; reason: string }>;
+  /** Cloud sandboxes for this user (main/cloud/sandboxes.ts). Optional — feature-detect. */
+  cloudSandboxProviders?: () => Promise<CloudAnswer<CloudProviderOffer[]> | { ok: false; reason: string }>;
+  cloudSandboxOrder?: (input: { provider: string; name?: string; firstTask?: string }) => Promise<CloudAnswer<SandboxOrder> | { ok: false; reason: string }>;
+  cloudSandboxOrders?: () => Promise<CloudAnswer<SandboxOrder[]> | { ok: false; reason: string }>;
+  cloudSandboxEnd?: (id: string) => Promise<CloudAnswer<SandboxOrder | null> | { ok: false; reason: string }>;
   /** A workspace shared into a sandbox device of the account (main/sandbox-share). Optional — feature-detect. */
   shareStart?: (workspaceId: string, deviceId: string, options: { task?: string; replace?: boolean }) => Promise<ShareStartAnswer | { ok: false; reason: string }>;
   /** The sandbox devices this computer shared that workspace into. */

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import type { LiveValues } from '../shared/launch-settings'
 import { BOOT_FILE, BOOT_JOIN_CODE, BOOT_STATE, parseBootFile, parseBootState, type SandboxBootFile, type SandboxBootState, type SandboxStep } from '../shared/sandbox'
+import { MODELS_PROVIDER_ID, OFFICIAL_MODELS, type HostedMark } from '../shared/cloud'
 import { writeFileAtomic } from './atomic-file'
 
 /**
@@ -15,6 +16,13 @@ import { writeFileAtomic } from './atomic-file'
  *      may not answer at once; then the model, once the catalog shows it
  *   4. the workspace, in its folder (made, or found by name)
  *   5. the agent, unless one of that name is there already
+ *
+ * A COOKREW CLOUD SANDBOX (boot.json `cloud`, shared/cloud.ts) is hosted by a
+ * provider of ANOTHER account: step 3 never asks the host's Magpie. Magpie is
+ * switched on (not Magpie remote), the sandbox takes official models with its
+ * own session (POST /v2/me/official-models, main/cloud/models.ts), and the
+ * default model is `cookrew/<OFFICIAL_MODELS[0]>`. The step is still called
+ * `magpie`: for a cloud sandbox it means official models are ready.
  *
  * state.json says how far it got after every step, written atomically; a
  * sentence for a person on failure, never the code or any token. A restart
@@ -33,6 +41,12 @@ const MODEL_EVERY_MS = 3_000
 
 export type JoinAnswer = { ok: true } | { ok: false; why: string }
 export type ConnectResult = { readonly ok: true; readonly providerId: string } | { readonly ok: false; readonly why: string }
+export type OfficialModelsResult = { readonly ok: true; readonly models: readonly string[] } | { readonly ok: false; readonly why: string }
+export type HostedMarkResult = { readonly ok: true; readonly mark: HostedMark | null } | { readonly ok: false; readonly why: string }
+
+export const BOOT_WORDS = {
+  notHosted: 'This sandbox’s account does not show it as the cloud sandbox it was made for. It set nothing up.'
+} as const
 
 export interface BootDir {
   readBoot(): unknown
@@ -52,6 +66,10 @@ export interface SandboxBootDeps {
   live(): LiveValues | null
   setLive(values: LiveValues): boolean
   connect(peer: string, name: string): Promise<ConnectResult>
+  /** Official models on this sandbox's own session, its Magpie given the pass (cloud sandboxes only); absent where this app has none. */
+  officialModels?(): Promise<OfficialModelsResult>
+  /** This device's own row at the registry (GET /v2/me): its sandbox mark's hostedBy, null when it has none. */
+  hostedMark?(): Promise<HostedMarkResult>
   /** The catalog's model ids, asked afresh. */
   models(): Promise<readonly string[]>
   setDefaultModel(model: string): void
@@ -148,10 +166,35 @@ async function joinStep(deps: SandboxBootDeps, boot: SandboxBootFile): Promise<s
   return deviceId
 }
 
-function liveStep(deps: SandboxBootDeps): void {
+function liveStep(deps: SandboxBootDeps, cloud: boolean): void {
   const live = deps.live()
-  if (live?.magpie === true && live.magpieRemote === true) return
-  if (!deps.setLive({ magpie: true, magpieRemote: true })) throw new BootFailure('Magpie could not be switched on in this sandbox.')
+  // A cloud sandbox serves its Magpie to nobody: it needs Magpie, not Magpie remote.
+  const wanted = { magpie: true, magpieRemote: cloud ? live?.magpieRemote === true : true }
+  if (live?.magpie === true && live.magpieRemote === wanted.magpieRemote) return
+  if (!deps.setLive(wanted)) throw new BootFailure('Magpie could not be switched on in this sandbox.')
+}
+
+/** Official models on this sandbox's own session, asked again as the host's Magpie is: the registry may be slow at first. */
+async function officialStep(deps: SandboxBootDeps, cloud: NonNullable<SandboxBootFile['cloud']>): Promise<string> {
+  const ask = deps.officialModels
+  const marked = deps.hostedMark
+  if (!marked) throw new BootFailure(BOOT_WORDS.notHosted)
+  if (!ask) throw new BootFailure('This sandbox’s Cookrew cannot use Cookrew Cloud models. Update the template.')
+  const until = deps.now() + CONNECT_FOR_MS
+  let wait = CONNECT_FIRST_MS
+  let why = 'it did not answer.'
+  for (;;) {
+    // Its account must show it as the order's sandbox, hosted by that account, before any pass is minted.
+    const own = await marked().catch((error: unknown): HostedMarkResult => ({ ok: false, why: error instanceof Error ? error.message : 'it did not answer.' }))
+    if (own.ok && (own.mark === null || own.mark.account !== cloud.account || own.mark.orderId !== cloud.orderId)) throw new BootFailure(BOOT_WORDS.notHosted)
+    const answer = !own.ok ? own : await ask().catch((error: unknown): OfficialModelsResult => ({ ok: false, why: error instanceof Error ? error.message : 'it did not answer.' }))
+    if (answer.ok) return answer.models.includes(OFFICIAL_MODELS[0]) ? OFFICIAL_MODELS[0] : (answer.models[0] ?? OFFICIAL_MODELS[0])
+    why = answer.why
+    if (deps.now() + wait > until) break
+    await deps.sleep(wait)
+    wait = Math.min(wait * 2, CONNECT_MOST_MS)
+  }
+  throw new BootFailure(`Could not use Cookrew Cloud models: ${why}`)
 }
 
 async function connectStep(deps: SandboxBootDeps, boot: SandboxBootFile): Promise<string> {
@@ -221,10 +264,15 @@ export async function runSandboxBoot(deps: SandboxBootDeps): Promise<BootOutcome
   }
   try {
     mark('joined', { deviceId: await joinStep(deps, boot) })
-    liveStep(deps)
-    const providerId = await connectStep(deps, boot)
-    // The host's choice, or one of its own picked here: an agent card with no model is not routed at all.
-    if (boot.model || boot.agent) await modelStep(deps, boot.model || null, providerId, boot.agent?.preset ?? '')
+    liveStep(deps, boot.cloud !== undefined)
+    if (boot.cloud) {
+      // Hosted by another account: its Magpie is not this sandbox's to use; Cookrew Cloud's models are.
+      await modelStep(deps, await officialStep(deps, boot.cloud), MODELS_PROVIDER_ID, boot.agent?.preset ?? '')
+    } else {
+      const providerId = await connectStep(deps, boot)
+      // The host's choice, or one of its own picked here: an agent card with no model is not routed at all.
+      if (boot.model || boot.agent) await modelStep(deps, boot.model || null, providerId, boot.agent?.preset ?? '')
+    }
     mark('magpie')
     mark('workspace', { workspaceId: workspaceStep(deps, boot) })
     const cardId = agentStep(deps, boot, progress.workspaceId ?? '')

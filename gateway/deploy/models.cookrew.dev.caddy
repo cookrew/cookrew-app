@@ -1,0 +1,26 @@
+# models.cookrew.dev → the gateway on loopback. install.sh puts this file in
+# /etc/caddy/sites/ and has /etc/caddy/Caddyfile import that folder.
+#
+# TLS: automatic, by the TLS-ALPN challenge on :443 (port 80 is closed on this
+# host, so the HTTP challenge is off). DNS: A models.cookrew.dev → 32.186.60.180,
+# DNS-only.
+#
+# NO ACCESS LOG on purpose: Caddy's log redacts Authorization but not
+# x-api-key, and a model pass arrives in either.
+
+models.cookrew.dev {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+
+	request_body {
+		max_size 10MiB
+	}
+
+	reverse_proxy 127.0.0.1:8790 {
+		# SSE: every byte goes to the client as it arrives.
+		flush_interval -1
+	}
+}

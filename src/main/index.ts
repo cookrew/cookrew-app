@@ -350,7 +350,7 @@ import { registerShareIpc } from './share-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
 import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, openMagpieSheetSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
 import { guardMagpieSheetWebviews } from './magpie-sheet-install'
-import { configuredEndpointInventory, plainRemoteProviders, remoteLoopbackPorts, remoteLoopbackProviders } from './route/remote-ports'
+import { configuredEndpointInventory, plainRemoteProviders, providersFile, remoteLoopbackPorts, remoteLoopbackProviders } from './route/remote-ports'
 import type { LiveValues } from '../shared/launch-settings'
 import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
 import { fileIntentStore, INTENT_FILE } from './route/share-intents'
@@ -358,6 +358,9 @@ import { fileAuditLog, SHARE_AUDIT_FILE } from './route/share-audit'
 import { createMagpieRemote } from './magpie-remote/setup'
 import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
 import { createSandboxHost } from './sandbox-host/host'
+import { createCookrewCloud } from './cloud/setup'
+import { registerCloudIpc } from './cloud/cloud-ipc'
+import { PROVIDER_HOST_VAR } from './cloud/provider-eligible'
 import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
@@ -2056,6 +2059,42 @@ const sandboxHost = createSandboxHost({
     return account ? { deviceId: account.deviceId, name: account.name } : null
   },
   routeDefault: () => routeService.defaultModel()
+})
+/**
+ * COOKREW CLOUD (cloud/): official models on this device as an option the
+ * owner turns on (the pass is Magpie's `cookrew` provider key, never on a
+ * command line), cloud sandboxes for this user, and, only on the official
+ * server (its account, a proved machine, E2B set up, no sandbox itself),
+ * provider host mode taking every user's orders onto this sandbox host
+ * (opted into with COOKREW_PROVIDER_HOST=1, the official registry pinned).
+ */
+const cookrewCloud = createCookrewCloud({
+  base: path.join(homedir(), '.cookrew'),
+  // The Response only: the token authedResponse hands back stays in Accounts.
+  authedResponse: async (pathname, init) => {
+    const sent = await accounts.authedResponse(pathname, init)
+    return sent.ok ? { ok: true, response: sent.response } : sent
+  },
+  magpieRun: () => {
+    const bin = magpieBinary(defaultDiscoveryEnv())
+    if (bin === null) return null
+    const run = magpieRunner(bin, 30_000)
+    return (args) => run([...args])
+  },
+  providersFile: () => providersFile(defaultDiscoveryEnv()),
+  catalogChanged: () => remoteCatalogRefresh.changed(),
+  vms: sandboxHost.orders,
+  identity: () => {
+    const account = accounts.account()
+    return account ? { registry: account.registry, username: account.username, deviceId: account.deviceId } : null
+  },
+  appRegistry: () => registryOrigin(),
+  // Host mode is opted into on the official server alone; the registry, account and sandbox mark are checked in cloud/provider-eligible.ts.
+  host: {
+    optedIn: () => process.env[PROVIDER_HOST_VAR],
+    trusted: () => machineTrust.state() === 'trusted',
+    sandboxCapable: () => sandboxHost.available()
+  }
 })
 /**
  * A WORKSPACE SHARED INTO A SANDBOX DEVICE, AND ITS CHANGES BACK (sandbox-share/).
@@ -3981,6 +4020,13 @@ function startSandboxBoot(): void {
     live: () => launchLive?.() ?? null,
     setLive: (values) => launchSetLive?.(values) ?? false,
     connect: (peer, name) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name)),
+    // A cloud sandbox's own pass, on its own session (cloud/models.ts), into its own Magpie.
+    officialModels: async () => {
+      const on = await cookrewCloud.models.enable()
+      return on.ok ? { ok: true, models: on.value.models } : { ok: false, why: on.why }
+    },
+    // Its own row at the registry must show it as the order's sandbox before any pass is minted.
+    hostedMark: () => cookrewCloud.hostedMark(),
     models: async () => (await routeService.refresh()).models.map((model) => model.id),
     setDefaultModel: (model) => void routeService.setDefault(model),
     workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
@@ -8496,6 +8542,8 @@ app.whenReady().then(() => {
   // Hold the forwarder's port from the start (magpie-remote/forward.ts): while Cookrew runs,
   // nothing else can take the address this computer's Magpie sends other computers' requests to.
   void magpieRemote.start()
+  // Cookrew Cloud: the model pass renewed a day before it ends; provider host mode where this is the official server.
+  cookrewCloud.start()
   // Dock icon must be set at runtime in dev; packaged builds also bundle
   // resources/icon.icns via the packager config when one is added.
   if (process.platform === 'darwin' && app.dock) {
@@ -9617,6 +9665,7 @@ app.on('will-quit', () => {
   remoteCatalogRefresh.dispose()
   magpieWeb.stop()
   void magpieRemote.stop()
+  cookrewCloud.stop()
 })
 app.on('before-quit', (event) => {
   // The sizes panes last had, so their mirrors start at them next launch (pane-sizes.ts).
@@ -9809,6 +9858,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     return sandboxHost.create({ name: asked.name, firstTask: asked.firstTask })
   }))
   ipcMain.handle('sandbox:destroy', ownerOnly((sandboxId: unknown) => sandboxHost.destroy(sandboxId)))
+  // Cookrew Cloud (cloud/cloud-ipc.ts): official models here and this user's cloud sandboxes, owner's window only.
+  registerCloudIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), { models: cookrewCloud.models, sandboxes: cookrewCloud.sandboxes })
   // A workspace shared into a sandbox device, and its changes back (sandbox-share/sender.ts): owner's window only.
   ipcMain.handle('share:start', ownerOnly((workspaceId: unknown, deviceId: unknown, options: unknown) => shareSender.start(workspaceId, deviceId, options)))
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))

@@ -12,6 +12,7 @@
  * Mac, behind that Mac's own pairing token, which this one does not hold.
  */
 import { FLEET_LINE_MAX, type MachineKind, type MachineProfile } from './fleet'
+import type { HostedMark } from './cloud'
 
 /** One desktop of the signed-in account. */
 export interface AccountMachine {
@@ -34,17 +35,34 @@ export interface AccountMachine {
   sandbox?: SandboxMark
 }
 
-/** The registry's mark on a sandbox device: the device id of the machine that made it, and when. */
+/**
+ * The registry's mark on a sandbox device: the device id of the machine that made it, and when.
+ * A Cookrew Cloud sandbox (shared/cloud.ts) also says which account hosts it: `by` is then a
+ * device of THAT account, never one of this account's machines.
+ */
 export interface SandboxMark {
   by: string
   at: number
+  hostedBy?: HostedMark
+}
+
+const markWord = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' && value.length <= 64 ? value : null)
+
+/** Which account hosts it, whole; null for anything else. Parsed here, not in shared/cloud.ts: the console's first load takes only types from there. */
+function hostedOf(raw: unknown): HostedMark | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const account = markWord((raw as Record<string, unknown>).account)
+  const orderId = markWord((raw as Record<string, unknown>).orderId)
+  return account && orderId ? { account, orderId } : null
 }
 
 /** A sandbox mark, whole; null for anything else. */
 export function parseSandboxMark(raw: unknown): SandboxMark | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
-  const { by, at } = raw as Record<string, unknown>
-  return typeof by === 'string' && by.trim() !== '' && typeof at === 'number' && Number.isFinite(at) ? { by: by.slice(0, 128), at } : null
+  const { by, at, hostedBy } = raw as Record<string, unknown>
+  if (typeof by !== 'string' || by.trim() === '' || typeof at !== 'number' || !Number.isFinite(at)) return null
+  const hosted = hostedOf(hostedBy)
+  return { by: by.slice(0, 128), at, ...(hosted ? { hostedBy: hosted } : {}) }
 }
 
 /**
@@ -123,9 +141,15 @@ function parseRow(raw: unknown, currentId: string | null): AccountMachine | null
 
 /** The name of the machine that made a sandbox device, from the same list; null for a device that is no sandbox. */
 export function sandboxHostOf(machine: Pick<AccountMachine, 'sandbox'>, machines: readonly Pick<AccountMachine, 'id' | 'name'>[]): string | null {
-  if (!machine.sandbox) return null
+  // Hosted by another account: no machine of this one made it (sandboxCloudOf names who did).
+  if (!machine.sandbox || machine.sandbox.hostedBy) return null
   const by = machine.sandbox.by.toLowerCase()
   return machines.find((m) => m.id.toLowerCase() === by)?.name ?? 'another computer'
+}
+
+/** The account that hosts a Cookrew Cloud sandbox device; null for any other device. */
+export function sandboxCloudOf(machine: Pick<AccountMachine, 'sandbox'>): string | null {
+  return machine.sandbox?.hostedBy?.account ?? null
 }
 
 const sandboxOf = (raw: unknown): { sandbox?: SandboxMark } => {

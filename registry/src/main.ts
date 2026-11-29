@@ -41,6 +41,12 @@
 //                            renewal comes out of the same allowance.
 // Absent flags mean nothing listens and nothing changes.
 //
+// COOKREW CLOUD: --providers cookrew-cloud,<more>  the accounts whose proved machines may
+//                offer sandboxes and models (v2-cloud.ts). Default: cookrew-cloud alone.
+//                Every name is reserved: no sign-up may claim it.
+//   --provider-devices cookrew-cloud=<id>,<id>  the machines, by device id, each may use.
+//   --official-capacity 4                       the official provider's sandboxes at once.
+//
 // Flags: --port --data --seed --origin --chain --terms-ttl. The origin defaults to the port that is
 // bound; pass it only to serve a ceremony on a host other than localhost, and a
 // value that contradicts --port refuses at boot.
@@ -65,6 +71,8 @@ import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
 import { loadVapidKeys } from './v2-push-vapid'
 import { readHostOrigins } from './auth-origin'
+import { OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_CAPACITY } from '../../src/shared/cloud'
+import { readProviderDevices } from './v2-cloud'
 import { AcmeClient, LETSENCRYPT_STAGING } from './acme-client'
 import { createNames, type NamesFeature } from './names'
 import { ORDERS_PER_WEEK } from './cert-store'
@@ -238,6 +246,29 @@ if (!relayNodes.ok) {
   console.error(`refusing to start: ${relayNodes.reason}`)
   process.exit(1)
 }
+// COOKREW CLOUD (v2-cloud.ts): --providers a,b names the accounts whose proved
+// machines may offer sandboxes and models. Default: the official account alone.
+// A name that is no username refuses to start rather than naming nobody.
+const PROVIDERS = flag('providers', OFFICIAL_PROVIDER_ACCOUNT).split(',').map((name) => name.trim().toLowerCase()).filter(Boolean)
+if (PROVIDERS.length === 0 || PROVIDERS.some((name) => !/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(name))) {
+  console.error(`refusing to start: --providers ${flag('providers', '')} is not a comma list of usernames`)
+  process.exit(1)
+}
+// --provider-devices cookrew-cloud=<id>,<id>,acme=<id>: the machines each provider
+// account may run the provider routes from. A name alone is never enough; with
+// none listed, no machine is a provider. An entry for an account --providers does
+// not name, or an id that is no device id, refuses to start.
+const PROVIDER_DEVICES = readProviderDevices(flag('provider-devices', ''), PROVIDERS)
+if (!PROVIDER_DEVICES.ok) {
+  console.error(`refusing to start: --provider-devices ${PROVIDER_DEVICES.reason}`)
+  process.exit(1)
+}
+// --official-capacity 4: the most sandboxes the official provider runs at once, whatever its offer says.
+const OFFICIAL_CAPACITY = Number(flag('official-capacity', String(SANDBOX_CAPACITY)))
+if (!Number.isInteger(OFFICIAL_CAPACITY) || OFFICIAL_CAPACITY < 0 || OFFICIAL_CAPACITY > 64) {
+  console.error(`refusing to start: --official-capacity ${flag('official-capacity', '')} is not a whole number from 0 to 64`)
+  process.exit(1)
+}
 const v2 = createV2(DATA, {
   origin: resolved.config.origin,
   // Operational lines only (a seat cap reached, an auth request opened): never
@@ -254,7 +285,8 @@ const v2 = createV2(DATA, {
   oauth: readOAuthEnv(process.env, (message) => console.error(message)),
   // Phone push (HITL phase 4): the key is the data directory's own unless the environment names one.
   ...(vapid === undefined ? {} : { push: vapid }),
-  ...(relayNodes.nodes === null ? {} : { relay: { nodes: relayNodes.nodes } })
+  ...(relayNodes.nodes === null ? {} : { relay: { nodes: relayNodes.nodes } }),
+  cloud: { providers: PROVIDERS, providerDevices: PROVIDER_DEVICES.devices, officialCapacity: OFFICIAL_CAPACITY }
 })
 
 /**

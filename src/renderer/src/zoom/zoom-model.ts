@@ -104,6 +104,8 @@ export interface MachineView {
   os?: string | null
   /** A sandbox device: the name of the machine that made it (shared/zoom-fleet.ts · sandboxHostOf). */
   sandboxOn?: string | null
+  /** A Cookrew Cloud sandbox: the account that hosts it (shared/zoom-fleet.ts · sandboxCloudOf). */
+  sandboxCloud?: string | null
   workspaces: { id: string; name: string; presets: string[]; waiting: boolean }[]
   /** Its workspaces as tiles, in the same form as this machine's (WorkspaceTile): what its screen holds on the devices stop. */
   marks: MarkView[]
@@ -213,6 +215,8 @@ export interface ZoomInput {
     os?: string | null
     /** A sandbox device: the machine that made it, by name. */
     sandboxOn?: string | null
+    /** A Cookrew Cloud sandbox: the account that hosts it. */
+    sandboxCloud?: string | null
     /** Its display in points, as its own feed tells it: the screen it is drawn with. */
     display?: { w: number; h: number } | null
     workspaces: readonly { id: string; name: string; agents: readonly SeatedAgent[]; counts: { agents: number; waiting: number; browsers?: number; notes?: number } | null; deck?: readonly DeckSource[] }[]

@@ -6,6 +6,7 @@ import { magpieRemoteStoreFor, type MagpieRemoteState, type MagpieRemoteStore } 
 import { DEVICES_COPY as COPY, guideSteps, harnessLines, type GuideDesktop, type GuideStep } from '../../../shared/devices-guide'
 import type { LiveValues } from '../../../shared/launch-settings'
 import { SandboxesSection } from './SandboxesSection'
+import { CloudSandboxesSection } from './CloudSandboxesSection'
 import { Section } from '../launch-section'
 import { SharedWithMeSection } from '../room/SharedWithMe'
 import './devices-guide.css'
@@ -210,7 +211,8 @@ export function DevicesGuideBound({ store, modelHere, model, compact = false }: 
 
 /**
  * Absent where the bridge cannot list the account's computers: the phone and an older desktop.
- * `sandboxes`: the account's sandbox hosts under it (SandboxesSection.tsx), in Launch settings.
+ * `sandboxes`: the account's sandbox hosts under it (SandboxesSection.tsx), and Cookrew Cloud's
+ * sandboxes for this user (CloudSandboxesSection.tsx), in Launch settings.
  * `compact`: Launch settings' summary rows, the four steps folded.
  */
 export function DevicesGuide({ modelHere, model, sandboxes = false, compact = false }: { modelHere: boolean | null; model?: React.ReactNode; sandboxes?: boolean; compact?: boolean }): React.JSX.Element | null {
@@ -222,6 +224,7 @@ export function DevicesGuide({ modelHere, model, sandboxes = false, compact = fa
     <>
       <DevicesGuideBound store={magpieRemoteStoreFor(bridge)} modelHere={modelHere} model={model} compact={compact} />
       {sandboxes && <SandboxesSection variant={compact ? 'sheet' : 'guide'} />}
+      {sandboxes && <CloudSandboxesSection />}
       {sandboxes && <SharedWithMeSection />}
     </>
   )

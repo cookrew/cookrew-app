@@ -22,6 +22,7 @@ import { createFunnelRoute, type FunnelMount } from './funnel-routes'
 import { authHostOf, handleAuthHost } from './auth-host'
 import { apiHostOf, enterApiHost } from './api-host'
 import { consoleScopeRefuses } from './console-scope'
+import { hostedOutOfScope } from './v2-http'
 import { v2Error } from './v2-copy'
 import { completeWeb } from './v2-auth-routes'
 import type { V2Context } from './v2-http'
@@ -365,7 +366,7 @@ export function createRegistry(deps: RegistryDeps): Server {
   // The API origin's exact host, when this registry splits its hosts (0.6.0).
   const apiHost = apiHostOf(deps.v2)
 
-  return createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
+  const server = createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
     try {
       route(request, response)
     } catch (error) {
@@ -377,6 +378,11 @@ export function createRegistry(deps: RegistryDeps): Server {
       else response.end()
     }
   })
+  // COOKREW CLOUD'S CLOCK (v2-cloud.ts): sandbox lifetimes and the five-minute
+  // fallback run in this process, and stop when it stops serving.
+  const stopCloud = deps.v2?.cloud.start()
+  server.on('close', () => stopCloud?.())
+  return server
 
   /** The context every /v2 route reads, built the same way for both origins. */
   function v2Context(request: IncomingMessage, response: ServerResponse, parts: string[]): V2Context | null {
@@ -453,6 +459,17 @@ export function createRegistry(deps: RegistryDeps): Server {
     // open nothing a page was not given (console-scope.ts).
     if (deps.v2 && consoleScopeRefuses(request, method, url.pathname)) {
       json(response, 403, v2Error('console_scope'), { 'cache-control': 'private, no-store' })
+      return
+    }
+
+    // ── A HOSTED SANDBOX ASKS FOR ITS OWN BOOT AND NOTHING ELSE ──────────
+    //
+    // Here, AFTER the API host has set any cookie aside, so what is judged is
+    // what every route below reads; the auth host asks the same once it has
+    // set the bearer aside (auth-host.ts). The VM runs on a provider's machine:
+    // its session opens nothing of the user's (hosted-scope.ts).
+    if (deps.v2 && hostedOutOfScope(request, deps.v2)) {
+      json(response, 403, v2Error('sandbox_device'), { 'cache-control': 'private, no-store' })
       return
     }
 

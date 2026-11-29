@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { RECOVERY_ALPHABET, normaliseRecoveryCode } from './v2-secrets'
+import type { HostedMark } from '../../src/shared/cloud'
 
 /**
  * JOINING FROM A DEVICE YOU ALREADY HOLD.
@@ -71,6 +72,13 @@ export interface JoinCode {
    * that vouched for it.
    */
   by?: string
+  /**
+   * A HOSTED sandbox's code (Cookrew Cloud): minted by a provider's machine
+   * (`by`, a device of another account) for order `orderId`, joining the
+   * ordering user's account (`username`). Redeemed only while that order is
+   * starting (v2-join.ts).
+   */
+  hostedBy?: HostedMark
 }
 
 const isSandboxCode = (held: JoinCode): boolean => held.purpose === 'sandbox'
@@ -99,7 +107,8 @@ export class JoinCodes {
   }
 
   /** Mint one for this account, retiring whatever it had in the same lane (see the class). */
-  mint(username: string, purpose?: JoinPurpose, by?: string): JoinCode {
+  mint(username: string, purpose?: JoinPurpose, by?: string, hostedBy?: HostedMark): JoinCode {
+    if (hostedBy !== undefined && (purpose !== 'sandbox' || by === undefined)) throw new Error('a hosted code is a sandbox’s, minted by its provider’s machine')
     const at = this.now()
     this.sweep(at)
     const sandbox = purpose === 'sandbox'
@@ -114,7 +123,15 @@ export class JoinCodes {
     const block = (): string =>
       Array.from({ length: 4 }, () => RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length)]).join('')
     const code = `${block()}-${block()}`
-    const minted: JoinCode = { code, username, at, expiresAt: at + this.ttlMs, ...(purpose ? { purpose } : {}), ...(by ? { by } : {}) }
+    const minted: JoinCode = {
+      code,
+      username,
+      at,
+      expiresAt: at + this.ttlMs,
+      ...(purpose ? { purpose } : {}),
+      ...(by ? { by } : {}),
+      ...(hostedBy ? { hostedBy: { account: hostedBy.account, orderId: hostedBy.orderId } } : {})
+    }
     this.codes.set(normaliseRecoveryCode(code), minted)
     return minted
   }

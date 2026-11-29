@@ -180,16 +180,28 @@ async function redeemJoinCode(ctx: V2Context): Promise<void> {
     refuse(response, 401, 'bad_credentials')
     return
   }
+  /*
+   * A HOSTED SANDBOX'S CODE (Cookrew Cloud) joins the ordering user's account
+   * only while its order is starting, from the provider machine that took it,
+   * and makes no device the order already has. Spent either way.
+   */
+  const hosted = spent?.hostedBy
+  if (hosted !== undefined && !hostedOrderWaits(v2, hosted.orderId, username, spent?.by)) {
+    refuse(response, 409, 'bad_move')
+    return
+  }
   // A sandbox's code joins a desktop marked a sandbox of its host, and never re-marks a device the account knows otherwise.
   const attached = v2.accounts.attachDevice(username, body.value.device, {
     watch: spent?.purpose === 'watch',
     ...(spent?.purpose === 'phone' && spent.by !== undefined ? { phoneKeptBy: spent.by } : {}),
-    ...(spent?.purpose === 'sandbox' && spent.by !== undefined ? { sandboxBy: spent.by } : {})
+    ...(spent?.purpose === 'sandbox' && spent.by !== undefined ? { sandboxBy: spent.by } : {}),
+    ...(hosted === undefined ? {} : { hostedBy: hosted })
   })
   if (!attached.ok) {
     refuse(response, attached.reason === 'bad_device' ? 400 : 401, attached.reason)
     return
   }
+  if (hosted !== undefined) v2.cloud.orders.attach(hosted.orderId, attached.device.id)
   const session = v2.accounts.startSession(username, attached.device.id)
   if (session === null) {
     refuse(response, 500, 'malformed')
@@ -214,6 +226,12 @@ async function redeemJoinCode(ctx: V2Context): Promise<void> {
     },
     { 'set-cookie': cookie(minted.token) }
   )
+}
+
+/** Is this hosted code's order still waiting for its VM: this user's, this provider machine's, starting, with no device yet? */
+function hostedOrderWaits(v2: V2Context['v2'], orderId: string, username: string, by: string | undefined): boolean {
+  const order = v2.cloud.orders.get(orderId)
+  return order !== null && order.user === username && order.provider.deviceId === by && order.state === 'starting' && order.deviceId === null
 }
 
 /** The device's key signed `cookrew-join/1 <code> <deviceId>` (v2-phone-match.ts · phoneJoinMessage). */

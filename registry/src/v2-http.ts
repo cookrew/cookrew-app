@@ -24,6 +24,8 @@ import { AuthRequests, type AuthRequest } from './auth-requests'
 import { createPush, type PushFeature, type PushOptions } from './v2-push-vapid'
 import { V2PushSubscriptions } from './v2-push-store'
 import { createRelayPasses, type RelayPassFeature, type RelayPassOptions } from './v2-relay-pass'
+import { createCloud, providerNames, type CloudFeature, type CloudOptions } from './v2-cloud'
+import { hostedMayAsk, isHosted } from './hosted-scope'
 // How an answer is written, and the same-origin rule: the relay's own
 // (relay/src/answer.ts), re-exported so the registry depends on the relay and
 // never the reverse.
@@ -164,6 +166,12 @@ export interface V2Identity {
    * /v2/me/relay-pass answers 404.
    */
   relayPasses: RelayPassFeature | null
+  /**
+   * COOKREW CLOUD (v2-cloud.ts): model passes, provider offers and sandbox
+   * orders. Always present; with no provider offering, its routes answer
+   * not_offered and not_found.
+   */
+  cloud: CloudFeature
 }
 
 export interface V2Options {
@@ -212,6 +220,8 @@ export interface V2Options {
   push?: PushOptions
   /** The standalone relays to sign passes for (v2-relay-pass.ts). Absent or empty: off. A bad node id throws. */
   relay?: RelayPassOptions
+  /** Cookrew Cloud: which accounts are providers (--providers), its limits, its clock. */
+  cloud?: CloudOptions
 }
 
 /**
@@ -223,12 +233,21 @@ export interface V2Options {
 export function createV2(base: string, options: V2Options = {}): V2Identity {
   const pushSubscriptions = new V2PushSubscriptions(base, options.now)
   // A push subscription lives as long as the sign-in that filed it: it goes when that ends (v2-push-live.ts).
-  const accounts = new V2Accounts(base, options.now, (account) => pushSubscriptions.prune(account))
+  // Every provider this registry names is reserved: no sign-up may claim one (v2-cloud.ts).
+  const providers = providerNames(options.cloud)
+  const accounts = new V2Accounts(base, options.now, (account) => pushSubscriptions.prune(account), providers)
+  const events = new V2Events(options.now)
+  const cloud = createCloud(base, { accounts, events, now: options.now ?? Date.now, options: options.cloud, log: options.log })
+  // Every path that changes an account's devices, or deletes it, is seen by Cookrew Cloud.
+  accounts.watchStanding((username) => cloud.standing(username))
   const tokens = new V2Tokens(base, {
     revoked: () => new Set(accounts.revokedIds()),
+    // Model passes taken back are their own list (/v2/keys/models), never grown into /v2/keys.
+    modelRevoked: () => new Set(cloud.passes.revokedIds()),
     now: options.now
   })
   return {
+    cloud,
     accounts,
     tokens,
     seats: new V2Seats(base, options.now, options.log),
@@ -258,7 +277,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
     helloNonces: createHelloBurn(helloBurnTtlMs(HELLO_SKEW_MS)),
     trustedProxies: options.trustedProxies ?? [],
     factors: createFactorState(base, { now: options.now }),
-    events: new V2Events(options.now),
+    events,
     links: new V2Links(accounts, options.now),
     oauth: {
       providers: createProviders(options.oauth, { now: options.now }),
@@ -408,7 +427,28 @@ export function signedIn(
   // not the relay, not a Mac. Its session is good for one question, asked
   // where a route says so (the phone pass, which answers "not kept yet").
   if (found.device.phonePending !== undefined && allow.pending !== true) return null
+  // A HOSTED SANDBOX OPENS ITS OWN BOOT AND NOTHING ELSE (hosted-scope.ts), on
+  // whichever credential this host chose, on every page and route. The one
+  // request with no address is the relay asking who a caller is, and the
+  // relay holds a sandbox to itself on its own (v2-canvas-relay.ts · callerOf).
+  if (isHosted(found.device) && request.url !== undefined && !hostedMayAsk(request.method ?? 'GET', request.url, claims.dev)) return null
   return { claims, account: found.account, device: found.device }
+}
+
+/**
+ * IS THIS A HOSTED SANDBOX ASKING OUTSIDE ITS BOOT? Judged on the credential
+ * `mode` reads, which must be the one the routes that follow will read: each
+ * host asks after it has chosen (server.ts for the apex and the API host,
+ * auth-host.ts after it set the bearer aside). True means answer 403
+ * sandbox_device; signedIn refuses the same request again on its own.
+ */
+export function hostedOutOfScope(request: IncomingMessage, v2: V2Identity, mode: 'any' | 'bearer' = 'any'): boolean {
+  const path = request.url ?? ''
+  if (path === '/api/m' || path.startsWith('/api/m/') || path.startsWith('/api/m?')) return false
+  const claims = v2.tokens.verify(sessionTokenOf(request, mode), 'session')
+  if (claims === null) return false
+  const device = v2.accounts.get(claims.sub)?.devices.find((d) => d.id === claims.dev)
+  return isHosted(device) && !hostedMayAsk(request.method ?? 'GET', path, claims.dev)
 }
 
 /** For server.ts's `accountOf`: the username a v2 session names, or null. */
