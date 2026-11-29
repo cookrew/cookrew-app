@@ -458,8 +458,9 @@ export function useBrowserStream(
           meterRef.current?.decoded(decoded.seq, Date.now())
           onFrame({ kind: 'frame', seq: decoded.seq, ...decoded.meta }, { video: decoded.frame, width: decoded.width, height: decoded.height })
         },
-        askKey: () => line?.send({ t: 'vkey' }),
+        askKey: (backlog) => line?.send(backlog ? { t: 'vkey', backlog } : { t: 'vkey' }),
         ack: (n) => line?.send({ t: 'vack', n }),
+        onBacklog: (ms, frames) => meterRef.current?.decodeBacklog(ms, frames),
         // This browser's decoder keeps failing: JPEG again, which the Mac confirms.
         giveUp: () => {
           decoderRef.current = null

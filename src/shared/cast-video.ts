@@ -10,8 +10,8 @@
  *   phone → Mac  { t: 'codecs', h264: true }   its VideoDecoder takes CAST_CODEC
  *   Mac → phone  { t: 'video', codec, scaleMax } from the next frame on, chunks
  *   Mac → phone  { t: 'vframe', seq, n, key, codec, w, h, data, meta }
- *   phone → Mac  { t: 'vack', n }   this chunk is decoded and drawn or passed over
- *   phone → Mac  { t: 'vkey' }      the chain broke here: start again from a key frame
+ *   phone → Mac  { t: 'vack', n }   receipt of this chunk, whether accepted or discarded by the decoder
+ *   phone → Mac  { t: 'vkey', backlog? }  start again from a key frame; backlog means the decoder fell behind
  *
  * A chunk depends on the one before it, so nothing on the way may drop one
  * (socket-bridge-session.ts gives them their own ordered event). Pacing is the

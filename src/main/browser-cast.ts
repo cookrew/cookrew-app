@@ -14,6 +14,7 @@ import type { BrowserInstance } from './browser-instance'
 import { MAC_VIEWER, type ViewerWho } from '../shared/remote-access'
 import { CastViewer, type OutboundFrame, type ViewerSink } from './cast-viewer'
 import { RELAY_MARKER } from './canvas-bridge'
+import { CAST_ACK_POST_MARKER } from './cast-viewer'
 import type { CastEncoderHost } from './cast-encoder'
 import {
   acceptKey,
@@ -166,7 +167,9 @@ export function createBrowserCast(deps: BrowserCastDeps): BrowserCast {
     // The relay's bridge marks the socket it dials (socket-bridge.ts); a page's
     // WebSocket cannot set the header, and setting it only lowers one's own scale.
     const relayed = req.headers[RELAY_MARKER] === '1'
-    const client = new ClientConn(socket, () => clients.delete(client), browserId, who, relayed, deps.encoder)
+    // The RTC bridge is marked as a relay too, but acknowledges over the channel.
+    const ackPosts = relayed && req.headers[CAST_ACK_POST_MARKER] === '1'
+    const client = new ClientConn(socket, () => clients.delete(client), browserId, who, { relayed, ackPosts }, deps.encoder)
     clients.add(client)
     if (socket.destroyed) {
       client.close()
@@ -207,8 +210,8 @@ class ClientConn {
     private readonly socket: Duplex,
     onClosed: () => void,
     readonly browserId: string,
-    who?: ViewerWho,
-    relayed = false,
+    who: ViewerWho | undefined,
+    transport: { relayed: boolean; ackPosts: boolean },
     encoder?: CastEncoderHost
   ) {
     const sink: ViewerSink = {
@@ -218,7 +221,7 @@ class ClientConn {
       onceReady: (callback) => void this.socket.once('drain', callback),
       close: () => this.socket.destroy()
     }
-    this.viewer = new CastViewer(sink, onClosed, browserId, who, { relayed, ...(encoder ? { encoder } : {}) })
+    this.viewer = new CastViewer(sink, onClosed, browserId, who, { ...transport, ...(encoder ? { encoder } : {}) })
     socket.on('data', this.onData)
     socket.on('close', this.close)
     socket.on('error', this.close)

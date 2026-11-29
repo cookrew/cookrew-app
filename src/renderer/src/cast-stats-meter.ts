@@ -1,4 +1,4 @@
-import { CAST_STATS_TYPE, type CastLine, type CastStatsCodec } from '../../shared/cast-stats'
+import { CAST_STATS_TYPE, type CastStats } from '../../shared/cast-stats'
 
 /**
  * A LIVE VIEW'S NUMBERS, KEPT ON THE PHONE (cast-stats-meter.ts).
@@ -18,25 +18,8 @@ export const CAST_STATS_EVERY_MS = 5000
 /** Frames remembered between arrival and draw; a line never has more in flight. */
 const ARRIVALS_KEPT = 64
 
-export interface CastStatsReport {
+export interface CastStatsReport extends CastStats {
   readonly t: typeof CAST_STATS_TYPE
-  readonly line: CastLine
-  readonly codec: CastStatsCodec
-  readonly windowMs: number
-  readonly frames: number
-  readonly painted: number
-  readonly kbps: number
-  readonly frameKB: number
-  readonly paintP50: number
-  readonly paintP95: number
-  /** H.264 only: arrival to the decoder's picture; paint is then the rest. 0 for JPEG. */
-  readonly decodeP50: number
-  readonly decodeP95: number
-  readonly inputP50: number
-  readonly inputP95: number
-  readonly inputs: number
-  readonly dpr: number
-  readonly scale: number
 }
 
 export function percentile(values: readonly number[], p: number): number {
@@ -55,6 +38,7 @@ export class CastStatsMeter {
   /** When the decoder gave a chunk's picture (H.264), so its wait splits in two. */
   private readonly decodedAt = new Map<number, number>()
   private decodeWaits: number[] = []
+  private backlog = { ms: 0, frames: 0 }
   private paintWaits: number[] = []
   private inputWaits: number[] = []
   private inputs = 0
@@ -109,8 +93,12 @@ export class CastStatsMeter {
     if (this.pendingInputAt === null) this.pendingInputAt = at
   }
 
+  decodeBacklog(ms: number, frames: number): void {
+    this.backlog = { ms: Math.max(this.backlog.ms, ms), frames: Math.max(this.backlog.frames, frames) }
+  }
+
   /** The stretch since the last report, then a fresh one; null when nothing arrived in it. */
-  report(now: number, line: CastLine, dpr: number, scale: number, codec: CastStatsCodec = 'jpeg'): CastStatsReport | null {
+  report(now: number, line: CastStats['line'], dpr: number, scale: number, codec: CastStats['codec'] = 'jpeg'): CastStatsReport | null {
     const windowMs = Math.max(1, now - this.since)
     const result: CastStatsReport | null =
       this.frames === 0
@@ -128,6 +116,8 @@ export class CastStatsMeter {
             paintP95: percentile(this.paintWaits, 95),
             decodeP50: percentile(this.decodeWaits, 50),
             decodeP95: percentile(this.decodeWaits, 95),
+            decodeBacklogMs: this.backlog.ms,
+            decodeBacklogFrames: this.backlog.frames,
             inputP50: percentile(this.inputWaits, 50),
             inputP95: percentile(this.inputWaits, 95),
             inputs: this.inputs,
@@ -140,6 +130,7 @@ export class CastStatsMeter {
     this.painted = 0
     this.paintWaits = []
     this.decodeWaits = []
+    this.backlog = { ms: 0, frames: 0 }
     this.inputWaits = []
     this.inputs = 0
     return result

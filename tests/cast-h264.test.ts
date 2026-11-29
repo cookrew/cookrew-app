@@ -69,7 +69,7 @@ const picture = (seq: number, base64 = `pic${seq}`, revision = 1): OutboundFrame
 })
 const CTX = { displayScale: 2, viewportWidth: 390, viewportHeight: 700 }
 
-function videoOut() {
+function videoOut(relay = false) {
   const enc = fakeSession()
   const sent: Record<string, unknown>[] = []
   const delivered: number[] = []
@@ -77,6 +77,7 @@ function videoOut() {
   const out = new VideoOut({
     session: enc.session,
     codec: CAST_CODEC,
+    ...(relay ? { ackPosts: true } : {}),
     send: (message) => void sent.push(message),
     ready: () => true,
     onceReady: () => undefined,
@@ -102,28 +103,36 @@ describe('the Mac sends H.264 at the speed the phone takes it', () => {
 
   it('holds the newest picture, not the chunk, while the unacknowledged bytes fill the window', async () => {
     const { out, enc, sent } = videoOut()
-    // 40 KB chunks: three fill a 96 KB window.
+    // 40 KB chunks against the 16 KB cold credit: one in flight, one ready.
     const chunk40 = 'A'.repeat(Math.ceil((40 * 1024 * 4) / 3))
-    for (let i = 1; i <= 3; i++) {
-      out.offer(picture(i), CTX)
-      enc.calls[i - 1].answer({ data: chunk40, key: i === 1 })
-      await settle()
-    }
-    expect(out.windowBytes).toBe(VIDEO_WINDOW_START)
-    expect(sent.filter((m) => m.t === 'vframe')).toHaveLength(3)
+    out.offer(picture(1), CTX)
+    enc.calls[0].answer({ data: chunk40, key: true })
+    await settle()
+    expect(sent.filter((m) => m.t === 'vframe')).toHaveLength(1)
+    out.ack(1)
     out.offer(picture(10), CTX)
     out.offer(picture(11), CTX)
     out.offer(picture(12), CTX)
+    // The one waiting to encode is the newest; the rest were replaced.
+    expect(enc.calls).toHaveLength(2)
+    expect(enc.calls[1].base64).toBe('pic10')
+    enc.calls[1].answer({ data: chunk40, key: false })
+    await settle()
+    expect(out.windowBytes).toBe(VIDEO_WINDOW_MIN)
+    expect(sent.filter((m) => m.t === 'vframe').map((m) => m.seq)).toEqual([1, 10])
+    // 40 KB is in flight against 16 KB: pictures wait in the one pending slot.
+    out.offer(picture(20), CTX)
+    out.offer(picture(21), CTX)
+    expect(enc.calls).toHaveLength(2)
+    out.ack(2)
     expect(enc.calls).toHaveLength(3)
-    out.ack(1)
-    expect(enc.calls).toHaveLength(4)
-    expect(enc.calls.at(-1)?.base64).toBe('pic12')
-    expect(enc.calls.at(-1)?.key).toBe(false)
+    expect(enc.calls[2].base64).toBe('pic21')
+    expect(enc.calls[2].key).toBe(false)
   })
 
   it('budgets in-flight bytes by measured throughput, so a slow line still pipelines frames', async () => {
     vi.useFakeTimers()
-    const { out, enc } = videoOut()
+    const { out, enc } = videoOut(true)
     const chunk40 = 'A'.repeat(Math.ceil((40 * 1024 * 4) / 3))
     const send = async (seq: number): Promise<void> => {
       out.offer(picture(seq), CTX)
@@ -155,7 +164,8 @@ describe('the Mac sends H.264 at the speed the phone takes it', () => {
 
   it('keeps its floor on a line whose acknowledgements stop coming, and its ceiling on a fast one', async () => {
     vi.useFakeTimers()
-    const { out, enc } = videoOut()
+    // The relay's HTTP acknowledgements: its window may grow past the cold start for passive motion.
+    const { out, enc } = videoOut(true)
     const chunk = 'A'.repeat(Math.ceil((60 * 1024 * 4) / 3))
     for (let i = 1; i <= 80; i++) {
       out.offer(picture(i), CTX)
@@ -192,6 +202,7 @@ describe('the Mac sends H.264 at the speed the phone takes it', () => {
     enc.calls[0].answer({ data: 'AAAA', key: true })
     await settle()
     out.keyAsked()
+    out.ack(1)
     // A key frame went out a moment ago: the next waits out VIDEO_KEY_MIN_MS.
     expect(enc.calls).toHaveLength(1)
     vi.advanceTimersByTime(VIDEO_KEY_MIN_MS)
@@ -397,7 +408,7 @@ function viewerWith(options: { relayed?: boolean; supported?: boolean; ceiling?:
     onceReady: () => undefined,
     close: () => undefined
   }
-  const cast = new CastViewer(sink, () => undefined, 'b1', undefined, { relayed: options.relayed === true, encoder: host })
+  const cast = new CastViewer(sink, () => undefined, 'b1', undefined, { relayed: options.relayed === true, ackPosts: options.relayed === true, encoder: host })
   // A real JPEG header so the frame has a size: 0xFFD8, SOF0 at 780x1400.
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x05, 0x78, 0x03, 0x0c, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).toString('base64')
   const frame = (): void => {
@@ -636,9 +647,11 @@ describe('the phone decodes every chunk, in order, or asks to start again', () =
     d.push(chunk(4, false), { revision: 1 })
     expect(kit.made[0].chunks).toHaveLength(1)
     expect(keys()).toBe(1)
-    expect(acks).toEqual([3, 4])
+    expect(acks).toEqual([1, 3, 4])
+    expect(kit.made[0].state).toBe('closed')
     d.push(chunk(5, true), { revision: 1 })
-    expect(kit.made[0].chunks).toHaveLength(2)
+    expect(kit.made[1].chunks.map((c) => c.type)).toEqual(['key'])
+    expect(acks).toEqual([1, 3, 4, 5])
   })
 
   it('a decoder that fails gives up what it held and asks for a key frame', () => {

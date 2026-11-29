@@ -1,4 +1,5 @@
 // THE H.264 SENDER AGAINST A PHONE THAT BEHAVES LIKE THE REAL ONE (tests/support/cast-line-sim.ts):
+// acks through the relay's batched POSTs (VideoOut is told `relayed`),
 // acknowledgements newest-only, one POST per 120 ms, BRIDGE_UP_IN_FLIGHT out at once, jitter and stalls on the way up;
 // a person who scrolls, rests and lets a caret blink. Owner 2026-11-25: "帧率也很低" — the phone showed
 // 0-2 fps on a sealed relay with the window at its floor. A review of a first fix found it locked at the

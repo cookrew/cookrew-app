@@ -30,6 +30,7 @@ import { randomUUID } from 'node:crypto'
 import type http from 'node:http'
 import { startSse } from './mobile-http'
 import { RELAY_MARKER } from './canvas-bridge'
+import { CAST_ACK_POST_MARKER } from './cast-viewer'
 import {
   BridgeSession,
   SOCKET_BRIDGE_HIGH,
@@ -144,7 +145,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       (deps.dial ?? dialLoopbackSocket)({
         port: deps.port ?? 8639,
         path: withCredential(path, credential),
-        headers: { [RELAY_MARKER]: '1' },
+        headers: { [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1' },
         onOpen: () => session.opened(),
         onMessage: (text) => session.fromSocket(text),
         onClose: () => session.end()
@@ -193,7 +194,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     const upstream: LoopbackSocket = (deps.dial ?? dialLoopbackSocket)({
       port: deps.port ?? 8639,
       path: withCredential(path, credential),
-      headers: { [RELAY_MARKER]: '1' },
+      headers: { [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1' },
       onOpen: () => send('id', { id }),
       onMessage: (text) => {
         if (isBrowserFrame(text)) {

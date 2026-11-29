@@ -48,6 +48,9 @@ export interface CastVideoTimings {
   readonly writeOffs?: number
   /** Key asks plus the estimate's own new-network forgets (forgets alone = lineResets - keyAsks). */
   readonly lineResets?: number
+  /** Pictures dropped as stale, and key-frame resyncs started by the viewer's input (from 0.6.87). */
+  readonly staleDrops?: number
+  readonly inputResyncs?: number
   /** The line estimate at the report: KB/s, its own round trip, the startup/drain gain. */
   readonly speedKBps?: number
   readonly rttMs?: number
