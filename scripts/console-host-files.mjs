@@ -8,8 +8,9 @@
 // hand it what they read.
 //
 // THE POLICY. Only this origin's own scripts run, nothing inline. The page
-// talks to itself (its worker's install, its version file) and to the API host
-// it was built for, which carries the relay. The direct path to a machine is the
+// talks to itself (its worker's install, its version file), to the API host
+// it was built for, which carries the relay, and to the standalone relay nodes it
+// was built with (COOKREW_RELAY_ORIGINS, below). The direct path to a machine is the
 // WebRTC link, which connect-src does not govern; the per-machine names under
 // d.cookrew.dev are gone (2026-11-16). It cannot be framed, rebased or made to
 // post a form.
@@ -49,13 +50,30 @@ function apiOrigin(raw, local) {
   return url.origin
 }
 
-/** @param {{ api: string, local?: boolean }} input */
-export function consolePolicy({ api, local = false }) {
+/**
+ * THE STANDALONE RELAY NODES THE PAGE MAY REACH (relay-everywhere, 2026-11-29):
+ * a machine that holds a line at one is reached there, sealed, on a caller pass
+ * (src/renderer/src/path/relay-node-line.ts). Each must be a bare https origin by
+ * the API host's own rule; they are added to connect-src and written into the
+ * page as <meta name="cookrew-relays">, which the router holds every node to.
+ * COOKREW_RELAY_ORIGINS, comma-separated; unset is the Hong Kong node, empty is none.
+ */
+export const DEFAULT_RELAY_ORIGINS = 'https://relay-hkg.cookrew.dev'
+
+/** @param {string | undefined} raw @param {boolean} [local] @returns {string[]} */
+export function relayOriginsFrom(raw, local = false) {
+  const listed = (raw ?? DEFAULT_RELAY_ORIGINS).split(',').map((one) => one.trim()).filter((one) => one !== '')
+  return [...new Set(listed.map((one) => apiOrigin(one, local)))]
+}
+
+/** @param {{ api: string, local?: boolean, relays?: readonly string[] }} input */
+export function consolePolicy({ api, local = false, relays = [] }) {
+  const reach = [apiOrigin(api, local), ...relays.map((relay) => apiOrigin(relay, local))]
   return [
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    `connect-src 'self' ${apiOrigin(api, local)}`,
+    `connect-src 'self' ${[...new Set(reach)].join(' ')}`,
     "img-src 'self' data: blob:",
     "media-src 'self' blob: data:",
     "font-src 'self'",
@@ -71,7 +89,7 @@ export function consolePolicy({ api, local = false }) {
   ].join('; ')
 }
 
-/** @param {{ api: string, local?: boolean }} input */
+/** @param {{ api: string, local?: boolean, relays?: readonly string[] }} input */
 export function consoleHeaders(input) {
   return [
     CONSOLE_HOST_MARK,

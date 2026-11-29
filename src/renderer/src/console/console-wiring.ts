@@ -29,6 +29,7 @@ import { createConsoleRuntime, type ConsoleRuntime, type DoorAnswer } from './co
 import { createMachinePaths, type MachinePaths } from './machine-paths'
 import { forgetHandedCode, landHandedCode, takeHandedCode } from './handed-code'
 import { consoleLanding, createConsolePush, isIos, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
+import { wireRelayNodes } from './relay-node-wiring'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -242,6 +243,8 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
 
   // FROM HERE ON THE PAGE IS THE CONSOLE: machines are reached through the relay, with this session.
   configureMachineScope({ relay: { origin: config.apiOrigin, session: () => session.token(), refused: () => session.refused() } })
+  // A machine that holds a line at a standalone relay node is reached there, sealed, on a caller pass.
+  wireRelayNodes({ apiOrigin: config.apiOrigin, relayOrigins: config.relayOrigins ?? [], session })
 
   const signedIn = (): boolean => session.get().status === 'signed-in'
   const pair = browserPairDeps('', device)
