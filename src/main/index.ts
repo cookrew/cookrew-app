@@ -300,7 +300,8 @@ import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
-import { SubagentReader } from './subagents'
+import { SubagentReader, subagentFileOf } from './subagents'
+import { parseSubagentStreamId } from '../shared/subagents'
 import { SubagentSweep } from './subagent-sweep'
 import {
   liveSessionOfPane,
@@ -2952,8 +2953,18 @@ const streamService = createStreamService({
     return hit && hit.node.kind === 'terminal' ? hit.node : null
   },
   documentOf: (file, kind) => traces.documentOf(file, kind),
-  fileOf: (node) => traces.watchSpec(node.id)?.file ?? null
+  fileOf: (node) => traces.watchSpec(node.id)?.file ?? null,
+  subagentFile: (streamId) => subagentFileFor(streamId)
 })
+
+/** A subagent's transcript for its stream id, under its parent card's session (subagents.ts). */
+function subagentFileFor(streamId: string): string | null {
+  const sub = parseSubagentStreamId(streamId)
+  if (sub === null) return null
+  const node = store.nodeAcrossWorkspaces(sub.terminalId)?.node
+  if (node?.kind !== 'terminal' || !node.claudeSessionId) return null
+  return subagentFileOf(locateClaudeSessionFile(node.cwd, node.claudeSessionId), sub.agentId)
+}
 
 /**
  * WHERE A SOUS TITLE AND AN ACKNOWLEDGE-ON-VIEW GO NOW (one-stream T4).
@@ -3168,7 +3179,7 @@ const pinsFor = (terminalId: string) => (isDoorCard(terminalId) ? [] : pinStore.
 // waiting for its poll. Refcounted per file; the renderer keeps a slow poll as
 // the backstop for anything fs.watch coalesces or drops.
 const latestWatch = new LatestFileWatcher({
-  resolveFile: (terminalId) => traces.watchSpec(terminalId)?.file ?? null,
+  resolveFile: (terminalId) => subagentFileFor(terminalId) ?? traces.watchSpec(terminalId)?.file ?? null,
   onChange: (terminalId) => mainWindow?.webContents.send('trace:latest-changed', terminalId)
 })
 // The same nudge for a record that lives at somebody else's app: while a
