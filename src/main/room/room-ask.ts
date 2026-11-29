@@ -25,6 +25,18 @@ export interface RoomAskDeps {
 /** How long the room waits for the agent's reply. */
 export const ROOM_ASK_TIMEOUT_MS = 10 * 60_000
 
+/**
+ * WHAT THE AGENT ANSWERED: the completed turn's reply as the transcript holds
+ * it (the text CHAT shows), never the screen around it when there is one —
+ * the screen diff carries the previous turn and the room's own preamble
+ * (found end to end 2026-11-29). The screen is the fallback for a harness
+ * whose turns the tracker cannot read.
+ */
+export function roomReplyOf(last: { readonly reply: string } | undefined, screen: string, submitRetries: number): string {
+  const said = last?.reply.trim() ?? ''
+  return said.length > 0 ? said : replyText(screen, submitRetries)
+}
+
 export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, asker: RoomAuthor) => Promise<string> {
   return async (cardId, prompt, asker) => {
     const session = await deps.wake(cardId)
@@ -44,6 +56,6 @@ export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, ask
         console.error('[cookrew] room: who asked could not be marked:', error instanceof Error ? error.message : 'unknown')
       }
     }
-    return replyText(reply, submitRetries)
+    return roomReplyOf(last, reply, submitRetries)
   }
 }

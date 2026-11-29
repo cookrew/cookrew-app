@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoomHost, type RoomHostDeps } from '../src/main/room/room-host'
 import { BOOT_FILE, BOOT_STATE } from '../src/shared/sandbox'
+import { writeRoomTarget } from '../src/main/room/room-target'
 
 /**
  * THE ROOM EXISTS ON A SANDBOX DEVICE ONLY (S6): where the template started
@@ -26,6 +27,7 @@ const deps = (over: Partial<RoomHostDeps> = {}): RoomHostDeps => ({
   cardNamed: () => null,
   ask: async () => 'ok',
   cardStatus: () => 'idle',
+  cardExists: () => true,
   ...over
 })
 
@@ -50,5 +52,22 @@ describe('the room host', () => {
     await door?.service.agent.idle()
     expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@mira] @agent hi'), { username: 'mira', role: 'guest' })
     expect(door?.service.messages(0).at(-1)).toMatchObject({ author: { role: 'agent' }, text: 'Hello from the agent.' })
+  })
+
+  // Found end to end 2026-11-29: a guest asked about the shared code, and the boot's card (in another folder) answered.
+  it('talks to the newest shared workspace’s card once there is one, and back to the boot’s when that card is gone', async () => {
+    boot()
+    writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'ready', cardId: 'card-1', at: 1 }))
+    const live = new Set(['card-1', 'share-card'])
+    const ask = vi.fn(async () => 'ok')
+    const door = createRoomHost(deps({ ask, cardExists: (id) => live.has(id) }))
+    writeRoomTarget(path.join(dir, 'home', 'room', 'target.json'), { cardId: 'share-card', dir: path.join(dir, 'shared') })
+    door?.service.post({ username: 'mira', role: 'guest' }, '@agent one')
+    await door?.service.agent.idle()
+    expect(ask).toHaveBeenLastCalledWith('share-card', expect.any(String), expect.anything())
+    live.delete('share-card')
+    door?.service.post({ username: 'mira', role: 'guest' }, '@agent two')
+    await door?.service.agent.idle()
+    expect(ask).toHaveBeenLastCalledWith('card-1', expect.any(String), expect.anything())
   })
 })

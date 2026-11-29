@@ -361,6 +361,8 @@ import { createShareUploads } from './sandbox-share/uploads'
 import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createRoomHost } from './room/room-host'
+import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
+import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { registerRoomIpc } from './room/room-ipc'
@@ -2062,7 +2064,8 @@ const shareSink = (() => {
     workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name, dir: w.dir })),
     createWorkspace: (name, dir) => createWorkspace(name, dir, { stay: true }),
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
-    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) })
+    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    onShared: (shared) => writeRoomTarget(path.join(sessionsBase, ROOM_DIR_NAME, ROOM_TARGET_FILE), shared)
   })
 })()
 const sealTerminus = createSealTerminus({
@@ -3953,7 +3956,8 @@ function sandboxRoom(): RoomDoor | null {
       nameOf: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.name ?? cardId,
       writeMark: (cardId, patch) => streamService.writeMark(cardId, patch)
     }),
-    cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline'
+    cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
+    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal'
   })
   sandboxRoomMade = { door }
   return door

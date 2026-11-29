@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { readRoomTarget, ROOM_TARGET_FILE, roomTargetNow } from './room-target'
 import { parseBootFile } from '../../shared/sandbox'
 import type { RoomAuthor } from '../../shared/room'
 import { fsBootDir } from '../sandbox-boot'
@@ -36,6 +37,8 @@ export interface RoomHostDeps {
   readonly ask: (cardId: string, prompt: string, asker: RoomAuthor) => Promise<string>
   /** How the card is doing (its turn phase), or 'offline'. */
   readonly cardStatus: (cardId: string) => string
+  /** Is this a card of this machine still? A share's card that was closed gives the room back to the boot's. */
+  readonly cardExists: (cardId: string) => boolean
 }
 
 export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
@@ -44,7 +47,12 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
   const files = fsBootDir(dir)
   const boot = parseBootFile(files.readBoot())
   if (boot === null) return null
-  const cardId = (): string | null => files.readState()?.cardId ?? (boot.agent ? deps.cardNamed(boot.agent.name) : null)
+  const bootCard = (): string | null => files.readState()?.cardId ?? (boot.agent ? deps.cardNamed(boot.agent.name) : null)
+  const targetFile = path.join(deps.cookrewDir, ROOM_DIR_NAME, ROOM_TARGET_FILE)
+  // The newest shared workspace's card and folder, while that card exists; the boot's before any share.
+  const target = (): { readonly cardId: string | null; readonly dir: string } =>
+    roomTargetNow({ target: readRoomTarget(targetFile), cardExists: deps.cardExists, boot: { cardId: bootCard(), dir: boot.workspace.dir } })
+  const cardId = (): string | null => target().cardId
   const owner = (): string | null => deps.account()?.username ?? null
   const members = createRoomMembers({
     owner,
@@ -66,7 +74,7 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
       if (card === null) throw new Error('The room has no agent yet.')
       return deps.ask(card, prompt, asker)
     },
-    diff: () => roomDiff(boot.workspace.dir)
+    diff: () => roomDiff(target().dir)
   })
   const gate = createGuestGate({ verify: deps.verifyGuest, self: deps.account })
   return { service, gate }

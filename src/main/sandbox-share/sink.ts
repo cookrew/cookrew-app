@@ -27,6 +27,8 @@ export interface ShareSinkDeps {
   createWorkspace(name: string, dir: string): { readonly id: string }
   cards(workspaceId: string): readonly { readonly id: string; readonly name: string }[]
   createCard(input: { preset: string; name: string; cwd: string; prompt?: string }): { readonly id: string }
+  /** A share landed with its card: the room follows it (room/room-target.ts). Its failure fails nothing. */
+  onShared?(shared: { readonly cardId: string; readonly dir: string }): void
 }
 
 export interface ShareSink {
@@ -100,6 +102,13 @@ export function createShareSink(deps: ShareSinkDeps): ShareSink {
     try {
       const workspaceId = workspaceFor(ask.name, made.dir)
       const cardId = cardFor(workspaceId, made.dir, ask.task, fresh)
+      if (cardId !== null) {
+        try {
+          deps.onShared?.({ cardId, dir: made.dir })
+        } catch (error) {
+          console.error('[cookrew] share: the room could not follow the shared workspace:', error instanceof Error ? error.message : 'unknown')
+        }
+      }
       return reply(201, { ok: true, workspaceId, cardId, dir: made.dir, base: made.base })
     } catch (error) {
       console.error('[cookrew] share: the workspace or its card could not be made:', error instanceof Error ? error.message : 'unknown')
