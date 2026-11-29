@@ -10,6 +10,10 @@
 .cr-devices-line code { font-family: var(--font-mono); font-size: 11px; overflow-x: auto; white-space: nowrap; max-width: 52ch }
 .cr-devices-use { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between }
 .cr-devices-use .cr-routing-bad { flex-basis: 100% }
+/* Sandboxes under Your computers (SandboxesSection.tsx): the same steps' boxes and rows. */
+.cr-sandbox-host .cr-devices-use + .cr-devices-use { margin-top: 2px }
+.cr-sandbox-words { font-style: italic; overflow-wrap: anywhere }
+.cr-sandbox-task { flex: 1 1 18ch; min-width: 0; font: inherit; padding: 3px 6px; border: 1px solid var(--line, rgba(127, 127, 127, 0.25)); border-radius: 6px; background: transparent; color: inherit }
 @media (max-width: 700px) {
   .cr-devices-line code { max-width: 70vw }
 }

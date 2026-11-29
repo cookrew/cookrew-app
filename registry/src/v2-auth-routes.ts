@@ -24,6 +24,7 @@ import { cookie, refuse, signedIn, v2Json, asking, type V2Context, type V2Identi
 import { deviceShape } from './v2-factor-http'
 import { factorError } from './v2-factor-copy'
 import { stepUpHeld } from './v2-step-up'
+import { refusedAsSandbox } from './v2-sandbox'
 import { continueRequest } from './v2-oauth-routes'
 import { enrolmentOf, passkeyOnPage, passkeyOptionsOnPage, writeHeldPasskey } from './auth-passkey'
 import { openerForStepUp, spendStepUp, startLadder, stepOf } from './auth-step-up'
@@ -279,6 +280,8 @@ async function openRequest(ctx: V2Context): Promise<void> {
       refuse(response, 403, 'not_this_device')
       return
     }
+    // A way into the account is never a sandbox's to add (v2-sandbox.ts), asked before any proof.
+    if (refusedAsSandbox(response, signed.device)) return
     if (!(await stepUpHeld(ctx, signed, 'link-provider', body))) return
     opener = { username: signed.account.username, jti: signed.claims.jti, device: signed.claims.dev }
   }
@@ -298,6 +301,8 @@ async function openRequest(ctx: V2Context): Promise<void> {
       refuseAuth(response, 403, 'other_device', { error: 'not_this_device' })
       return
     }
+    // Nor a passkey, which is a way in as much as a provider is.
+    if (refusedAsSandbox(response, signed.device)) return
     if (v2.factors.store.mustChangePassword(signed.account.username)) {
       v2Json(response, 403, factorError('password_change_required'))
       return
@@ -497,6 +502,8 @@ function spendLink(ctx: V2Context, request: AuthRequest): void {
     refuse(response, 401, 'unauthenticated')
     return
   }
+  // Again where it is written, so no path into this function can link a sandbox's way in.
+  if (refusedAsSandbox(response, signed.device)) return
   const added = v2.links.add(signed.account.username, proof)
   if (!added.ok) {
     v2Json(response, 409, { error: added.reason, message: LINK_REFUSED[added.reason] })

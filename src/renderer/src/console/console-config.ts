@@ -12,9 +12,19 @@
  * registry in a test). Anything else and the page is not the console: it asks
  * nobody anything rather than sending a session to a host it cannot name.
  */
+import { readNodeOrigin } from '../path/relay-node-origin'
+
 export interface ConsoleConfig {
   readonly apiOrigin: string
   readonly authOrigin: string
+  /**
+   * The standalone relay nodes this page was built to reach, from
+   *   <meta name="cookrew-relays" content="https://relay-hkg.cookrew.dev,…">
+   * the same list its policy's connect-src names (scripts/console-host-files.mjs).
+   * A node not on it is never asked anything (path/relay-node-book.ts). Each an
+   * exact origin, anything else dropped; none on a page built before the list.
+   */
+  readonly relayOrigins?: readonly string[]
 }
 
 const LOOPBACK = /^(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1)$/
@@ -42,5 +52,11 @@ export function readConsoleConfig(doc: Pick<Document, 'querySelector'>): Console
   if (meta(doc, 'cookrew-mode') !== 'console') return null
   const apiOrigin = originOf(meta(doc, 'cookrew-api'))
   const authOrigin = originOf(meta(doc, 'cookrew-auth'))
-  return apiOrigin === null || authOrigin === null ? null : { apiOrigin, authOrigin }
+  return apiOrigin === null || authOrigin === null ? null : { apiOrigin, authOrigin, relayOrigins: relayOriginsOf(meta(doc, 'cookrew-relays')) }
+}
+
+/** The meta's comma-separated list: exact origins only (readNodeOrigin), each once. */
+function relayOriginsOf(raw: string | null): readonly string[] {
+  const listed = (raw ?? '').split(',').map((one) => one.trim())
+  return [...new Set(listed.flatMap((one) => (readNodeOrigin(one) === null ? [] : [one])))]
 }

@@ -16,7 +16,9 @@ import { handleCertRoute } from './v2-cert-routes'
 import { handleSeatRoute, mySeats } from './v2-seat-routes'
 import { listEvents, listRequests } from './v2-requests'
 import { handleMigrateRoute, legacyHolds, refuseIfLegacy } from './v2-migrate-routes'
-import type { V2Account, V2Desktop } from './v2-accounts'
+import type { V2Account, V2Desktop, V2Device } from './v2-accounts'
+import { refusedAsSandbox, removeSandbox } from './v2-sandbox'
+import { guestOf, handleGuestRoute, putSandboxGuests } from './v2-guests'
 import { readReach } from './v2-reach'
 import { fleetRow } from './v2-fleet'
 import { verifyHelloClaim } from './hello-verify'
@@ -34,6 +36,8 @@ import { linkedView } from './v2-links'
 import { deleteAccount } from './v2-delete'
 import { handlePushRoute } from './v2-push-routes'
 import { handleRelayPassRoute } from './v2-relay-pass-route'
+import { handleRelayNodesRoute } from './v2-relay-nodes-route'
+import { configuredNodes, readReachNodes, type ConfiguredOrigins } from './v2-reach-nodes'
 import { handleAuthRoute } from './v2-auth-routes'
 import { consoleMayAsk } from './console-scope'
 import { authorizeSession } from './auth-finish'
@@ -103,6 +107,10 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handlePushRoute(ctx, rest)) return true
   // A standalone relay's pass, for the same reason: `/v2/me` below would swallow `/v2/me/relay-pass`.
   if (handleRelayPassRoute(ctx, rest)) return true
+  // And the list of those relays, for the same reason.
+  if (handleRelayNodesRoute(ctx, rest)) return true
+  // A guest's pass into somebody else's sandbox (v2-guests.ts).
+  if (handleGuestRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
     v2Json(response, 200, { jwk: ctx.v2.tokens.publicKeyJwk(), revoked: ctx.v2.accounts.revokedIds() })
@@ -450,7 +458,7 @@ async function checkHello(ctx: V2Context): Promise<void> {
  * person who owns it may read. `publicProfile` never touches this shape, and
  * that is on purpose rather than by omission.
  */
-export function desktopBody(desktop: V2Desktop, names = false): Record<string, unknown> {
+export function desktopBody(desktop: V2Desktop, names = false, origins: ConfiguredOrigins = null): Record<string, unknown> {
   return {
     deviceId: desktop.deviceId,
     name: desktop.name,
@@ -474,6 +482,12 @@ export function desktopBody(desktop: V2Desktop, names = false): Record<string, u
      * ignore it.
      */
     names,
+    /**
+     * THE RELAY NODE LINES THIS MAC SAID IT HOLDS (v2-reach-nodes.ts), beside
+     * the card for the same reason `names` is. Always an array; only nodes
+     * this registry still lists, at the origin it lists them on.
+     */
+    nodes: configuredNodes(desktop.nodes, origins),
     updatedAt: desktop.updatedAt
   }
 }
@@ -496,11 +510,23 @@ export interface FactorPosture {
 
 export const NO_FACTORS: FactorPosture = { passkeys: [], totp: false, mustChangePassword: false }
 
+/**
+ * `{ sandbox: { by, at } }` for a sandbox of this account, else nothing: the
+ * host that vouched for it and when, so a client can say "Sandbox on <host>".
+ * Owner-only, like the rows it is spread into; `publicProfile` carries none.
+ */
+function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at: number; guests?: readonly string[] } } {
+  const mark = device?.sandbox
+  if (mark === undefined) return {}
+  return { sandbox: { by: mark.by, at: mark.at, ...(mark.guests === undefined ? {} : { guests: mark.guests }) } }
+}
+
 export function meBody(
   account: V2Account,
   currentDeviceId: string,
   factors: FactorPosture = NO_FACTORS,
-  names: (deviceId: string) => boolean = () => false
+  names: (deviceId: string) => boolean = () => false,
+  origins: ConfiguredOrigins = null
 ): Record<string, unknown> {
   return {
     username: account.username,
@@ -514,9 +540,10 @@ export function meBody(
       name: d.name,
       addedAt: d.addedAt,
       lastSeenAt: d.lastSeenAt,
-      current: d.id === currentDeviceId
+      current: d.id === currentDeviceId,
+      ...sandboxRow(d)
     })),
-    desktops: account.desktops.map((desktop) => desktopBody(desktop, names(desktop.deviceId))),
+    desktops: account.desktops.map((desktop) => desktopBody(desktop, names(desktop.deviceId), origins)),
     recoveryCodesLeft: account.recovery.length,
     factors,
     // Owner-only, like everything on this body. `publicProfile` carries none.
@@ -531,6 +558,12 @@ export function meBody(
  * A registry with no zone answers false for every one of them — which is the
  * truth, not a missing capability.
  */
+/** Would these door claims move a door off another desktop of the account? Unreadable claims are putDesktop's to refuse. */
+function takesHeldDoor(account: V2Account, deviceId: string, doors: unknown): boolean {
+  if (!Array.isArray(doors)) return false
+  return doors.some((team) => typeof team === 'string' && account.desktops.some((d) => d.deviceId !== deviceId && (d.doors ?? []).some((door) => door.team === team)))
+}
+
 const hasNames = (ctx: V2Context): ((deviceId: string) => boolean) =>
   ctx.names === undefined ? () => false : (deviceId) => ctx.names!.hasNames(deviceId)
 
@@ -556,9 +589,21 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
   if (rest.length === 0 && method === 'GET') {
     v2.accounts.touch(account.username, claims.dev)
     const fresh = v2.accounts.get(account.username) ?? account
-    v2Json(response, 200, meBody(fresh, claims.dev, v2.factors.store.summary(account.username), hasNames(ctx)))
+    v2Json(response, 200, meBody(fresh, claims.dev, v2.factors.store.summary(account.username), hasNames(ctx), v2.relayPasses?.origins))
     return
   }
+  /*
+   * A SANDBOX ACTS ON NOTHING BUT ITSELF (v2-sandbox.ts). Refused here, before
+   * any proof is asked for: deleting the account, revoking another device,
+   * keeping or removing a phone, the password, rescue codes. Leaving — its
+   * own row under /devices — is still its own to do.
+   */
+  const actsOnAccount =
+    (rest.length === 0 && method === 'DELETE') ||
+    (rest.length === 2 && rest[0] === 'devices' && method === 'DELETE' && (ctx.decode(rest[1]) ?? '').toLowerCase() !== claims.dev) ||
+    (rest.length === 3 && rest[0] === 'phones' && method === 'POST') ||
+    (rest.length === 1 && (rest[0] === 'password' || rest[0] === 'recovery-codes') && method === 'POST')
+  if (actsOnAccount && refusedAsSandbox(response, signed.device)) return
   if (rest.length === 0 && method === 'DELETE') {
     await deleteAccount(ctx, signed)
     return
@@ -585,7 +630,8 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
         v2.accounts.get(account.username) ?? account,
         claims.dev,
         v2.factors.store.summary(account.username),
-        hasNames(ctx)
+        hasNames(ctx),
+        v2.relayPasses?.origins
       )
     )
     return
@@ -614,6 +660,20 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
   }
   if (rest.length === 1 && rest[0] === 'devices' && method === 'GET') {
     v2Json(response, 200, { devices: meBody(account, claims.dev).devices })
+    return
+  }
+  // A host tearing a sandbox down (v2-sandbox.ts): no step-up, it only narrows the account.
+  if (rest.length === 2 && rest[0] === 'sandboxes' && method === 'DELETE') {
+    removeSandbox(ctx, signed, ctx.decode(rest[1]) ?? '')
+    return
+  }
+  // S6: who the owner lets into one sandbox, and the rooms a guest is invited to (v2-guests.ts).
+  if (rest.length === 3 && rest[0] === 'sandboxes' && rest[2] === 'guests' && method === 'PUT') {
+    await putSandboxGuests(ctx, signed, ctx.decode(rest[1]) ?? '')
+    return
+  }
+  if (rest.length === 1 && rest[0] === 'guest-of' && method === 'GET') {
+    guestOf(ctx, signed)
     return
   }
   if (rest.length === 2 && rest[0] === 'devices' && method === 'DELETE') {
@@ -748,8 +808,14 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
       response,
       200,
       account.desktops.map((desktop) => ({
-        ...(outside ? {} : desktopBody(desktop, hasNames(ctx)(desktop.deviceId))),
-        ...fleetRow(desktop, presence.get(desktop.deviceId), now, account.sessions)
+        ...(outside ? {} : desktopBody(desktop, hasNames(ctx)(desktop.deviceId), ctx.v2.relayPasses?.origins)),
+        ...fleetRow(desktop, presence.get(desktop.deviceId), now, account.sessions),
+        // The relay node lines it holds are the operator's addresses, nothing
+        // from inside the machine, so the console's outside view carries them
+        // too: it is what sends a phone's sealed traffic through the node.
+        nodes: configuredNodes(desktop.nodes, ctx.v2.relayPasses?.origins),
+        // The owner's own fact about the machine, not one from inside it: the console sees it too.
+        ...sandboxRow(account.devices.find((d) => d.id === desktop.deviceId))
       }))
     )
     return
@@ -789,6 +855,8 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
       refuse(response, body.reason === 'too_large' ? 413 : 400, 'malformed')
       return
     }
+    // A sandbox serves a door nobody holds, and takes none from a machine of the account (v2-sandbox.ts).
+    if (takesHeldDoor(account, deviceId, body.value.doors) && refusedAsSandbox(response, signed.device)) return
     // A card is REFUSED, not ignored: a desktop that signed the wrong bytes
     // would otherwise keep publishing workspaces and quietly stay unreachable.
     let reach: ReturnType<typeof readReach> | undefined
@@ -799,13 +867,16 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
         return
       }
     }
+    const nodes = readReachNodes(body.value.nodes, v2.relayPasses?.origins)
     const out = v2.accounts.putDesktop(account.username, deviceId, {
       name: body.value.name,
       workspaces: body.value.workspaces,
       profile: body.value.profile,
       appVersion: body.value.appVersion,
       ...(body.value.doors === undefined ? {} : { doors: body.value.doors }),
-      ...(reach === undefined ? {} : { reach })
+      ...(reach === undefined ? {} : { reach }),
+      // Beside the card, never signed by it, and only what this registry vouches for (v2-reach-nodes.ts).
+      ...(nodes === undefined ? {} : { nodes })
     })
     if (!out.ok) {
       refuse(response, out.reason === 'not_found' ? 404 : 400, out.reason)

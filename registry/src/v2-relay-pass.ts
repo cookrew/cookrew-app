@@ -3,7 +3,7 @@ import { isCanvasDeviceId, isCanvasName, canvasName } from '../../relay/src/canv
 import { PASS_SKEW_MS } from '../../relay/src/pass'
 import { KEYS_DOC_MAX_BYTES } from '../../relay/src/keys'
 import { Limiter } from './v2-limiter'
-import type { V2Account, V2Device } from './v2-accounts'
+import { isSandbox, type V2Account, type V2Device } from './v2-accounts'
 import type { V2Claims, V2RelayPassClaims } from './v2-tokens'
 
 /**
@@ -45,6 +45,7 @@ export const RELAY_NODES_ENV = 'COOKREW_RELAY_NODES'
 export const RELAY_NODES_MAX = 32
 /** The relay's own rule for `node.id` (relay/src/config-values.ts): its audience is relay:<id>. */
 const NODE_ID = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+export const isRelayNodeId = (value: unknown): value is string => typeof value === 'string' && NODE_ID.test(value)
 
 /**
  * THE RELAY'S REVOCATION FEED (GET /v2/relay/keys), AND HOW LONG AN ID STAYS IN IT.
@@ -323,7 +324,8 @@ export function relayPassClaims(input: RelayPassInput): RelayPassBuilt {
       scope: 'relay',
       aud: `relay:${ask.node}`,
       role: ask.role,
-      mach: machinesOf(account),
+      // A sandbox reaches no other machine of the account (v2-canvas-relay.ts · callerOf): its pass names itself alone.
+      mach: isSandbox(device) ? [device.id] : machinesOf(account),
       sid: input.sitting,
       iat: now,
       exp,

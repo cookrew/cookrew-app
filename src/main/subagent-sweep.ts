@@ -1,0 +1,99 @@
+// THE SWEEP THAT KEEPS EVERY CARD'S SUBAGENTS CURRENT (src/main/subagents.ts).
+//
+// Every few seconds it asks, for each Claude card, which subagents this turn
+// has, and tells the renderer and the phone only when a card's list changed.
+// It is a poll, not a watch: the subagents directory may not exist until the
+// first one starts, and a session can move to a new transcript on resume. With
+// the reader's caches a quiet fleet costs a readdir per card that ever had
+// subagents and an ENOENT per card that never did.
+
+import type { SubagentInfo } from '../shared/subagents'
+import { sameSubagents } from '../shared/subagents'
+import type { SessionHolder } from './claude-live-session'
+
+/** A card that may have subagents: a Claude card with a session. */
+export interface SweepCard {
+  readonly id: string
+  readonly cwd: string
+  readonly sessionId: string
+}
+
+export interface SubagentSweepDeps {
+  readonly cards: () => readonly SweepCard[]
+  readonly holders: () => readonly SessionHolder[]
+  /** The card's transcript file (claude-fork.ts · locateClaudeSessionFile). */
+  readonly locate: (cwd: string, sessionId: string) => string
+  readonly read: (transcript: string, processStartedAt: number | null) => Promise<SubagentInfo[]>
+  /** Let go of what the reader holds for a transcript no card reads any more. */
+  readonly forget?: (transcript: string) => void
+  /** One card's list changed (an empty list when its subagents are gone). */
+  readonly announce: (row: { terminalId: string; subagents: SubagentInfo[] }) => void
+}
+
+export class SubagentSweep {
+  private readonly shown = new Map<string, SubagentInfo[]>()
+  private readonly files = new Map<string, { key: string; file: string }>()
+  private running = false
+
+  constructor(private readonly deps: SubagentSweepDeps) {}
+
+  /** Every card's current list, for a renderer or a phone that just connected. */
+  snapshot(): Record<string, SubagentInfo[]> {
+    return Object.fromEntries(this.shown)
+  }
+
+  async tick(): Promise<void> {
+    if (this.running) return
+    this.running = true
+    try {
+      // A process that never said when it started cannot vouch that a
+      // subagent began under it: none of its unended subagents reads running.
+      const started = new Map<string, number>()
+      for (const h of this.deps.holders()) if (h.startedAt !== undefined) started.set(h.sessionId, h.startedAt)
+      const seen = new Set<string>()
+      for (const card of this.deps.cards()) {
+        seen.add(card.id)
+        const transcript = this.transcriptOf(card)
+        let subs: SubagentInfo[]
+        try {
+          subs = await this.deps.read(transcript, started.get(card.sessionId) ?? null)
+        } catch {
+          continue
+        }
+        this.set(card.id, subs)
+      }
+      for (const id of [...this.shown.keys()]) if (!seen.has(id)) this.set(id, [])
+      for (const [id, hit] of [...this.files]) {
+        if (seen.has(id)) continue
+        this.files.delete(id)
+        this.deps.forget?.(hit.file)
+      }
+    } finally {
+      this.running = false
+    }
+  }
+
+  /** The transcript the sweep last located for a card, so a stream read need not look again. */
+  transcriptFor(id: string): string | null {
+    return this.files.get(id)?.file ?? null
+  }
+
+  private transcriptOf(card: SweepCard): string {
+    const key = `${card.cwd}\n${card.sessionId}`
+    const hit = this.files.get(card.id)
+    if (hit && hit.key === key) return hit.file
+    // The card moved to another session (a resume, a fork): the old one's files are let go.
+    if (hit) this.deps.forget?.(hit.file)
+    const file = this.deps.locate(card.cwd, card.sessionId)
+    this.files.set(card.id, { key, file })
+    return file
+  }
+
+  private set(id: string, subs: SubagentInfo[]): void {
+    const before = this.shown.get(id) ?? []
+    if (sameSubagents(before, subs)) return
+    if (subs.length === 0) this.shown.delete(id)
+    else this.shown.set(id, subs)
+    this.deps.announce({ terminalId: id, subagents: subs })
+  }
+}

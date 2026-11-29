@@ -1,6 +1,7 @@
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
 import type http from "node:http";
+import type { SubagentInfo } from "../shared/subagents";
 import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
 import { appendFile } from "node:fs";
@@ -175,6 +176,12 @@ export interface MobileOps {
   useSources?: UseSourceService;
   /** Could this offline card start now? Null when nothing stands in its way. */
   checkLaunch: (id: string) => LaunchFailure | null;
+  /**
+   * The person's yes to Claude's trust question for a card's folder (the card's
+   * Trust this folder button, from a phone, the console or another machine of
+   * the account). Absent answers 501.
+   */
+  trustCardFolder?: (id: string) => { outcome: string; failure: LaunchFailure | null };
   /** Live panes no card reaches (orphan-reap.ts). */
   listStrayPanes: () => Promise<StrayPane[]>;
   endStrayPane: (session: string) => Promise<CloseOutcome>;
@@ -387,6 +394,16 @@ export interface MobileApiDeps {
     turn: (terminalId: string, knob: string, value: string) => { ok: boolean; reason?: string };
   };
   tuningBus?: EventEmitter;
+  /**
+   * Each card's subagents (subagent-sweep.ts): the lists as they stand, sent
+   * as the event stream's opening frames, and the same change-gated rows the
+   * desktop gets on `bus` ('subagents'), so a phone deals the same cards and
+   * never asks.
+   */
+  subagents?: {
+    list: () => Record<string, SubagentInfo[]>;
+    bus: EventEmitter;
+  };
   /**
    * Folders this computer shares beyond its workspace's own (shared-roots.ts):
    * a device lists them and reads their files the way a NAS would. Read on
@@ -2395,6 +2412,19 @@ export async function handleMobileApi(
     };
     deps.tuningBus?.on("tuning", onTuning);
     onClose(() => deps.tuningBus?.removeListener("tuning", onTuning));
+    // Each card's subagents: the opening frame is every list as it stands (so a
+    // phone never asks for them, one round trip fewer at boot, and a stream
+    // that comes back replaces what went stale while it was away), then each
+    // change, change-gated by the sweep like the dials.
+    const onSubagents = (row: { terminalId: string; subagents: unknown }): void => {
+      if (inScopedCanvas(row.terminalId)) send("subagents", row);
+    };
+    if (deps.subagents) {
+      const lists = Object.fromEntries(Object.entries(deps.subagents.list()).filter(([terminalId]) => inScopedCanvas(terminalId)));
+      send("subagents-all", { lists });
+    }
+    deps.subagents?.bus.on("subagents", onSubagents);
+    onClose(() => deps.subagents?.bus.removeListener("subagents", onSubagents));
     // The inbox rides the same stream, under the board's read gate; the
     // opening frame is the list as it stands, so a phone never polls for it.
     // The roster rides it too, one changed entry per frame, as /api/agents
@@ -2623,6 +2653,23 @@ export async function handleMobileApi(
   const launchMatch = p.match(/^\/api\/terminal\/([^/]+)\/launch-check$/);
   if (launchMatch && method === "GET") {
     respondJson(response, 200, { failure: deps.ops.checkLaunch(launchMatch[1]) });
+    return true;
+  }
+  // The card's Trust this folder, pressed away from this machine (owner 2026-11-29: every
+  // device's card works as this one's). A POST: only the owner's pairing or an admitted
+  // phone reaches it; never under a slug (a served caller), which is absent from NODE_ROUTES.
+  const trustMatch = p.match(/^\/api\/terminal\/([^/]+)\/trust$/);
+  if (trustMatch && method === "POST") {
+    if (!deps.ops.trustCardFolder) {
+      respondJson(response, 501, { error: "This build cannot answer Claude's trust question." });
+      return true;
+    }
+    try {
+      const { outcome, failure } = deps.ops.trustCardFolder(decodeURIComponent(trustMatch[1]));
+      respondJson(response, 200, { outcome, failure });
+    } catch (error) {
+      respondJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
     return true;
   }
   if (method === "GET" && p === "/api/strays") {

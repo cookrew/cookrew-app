@@ -85,6 +85,8 @@
 .zv-fv-who small { display: flex; flex-wrap: wrap; gap: 10px; font: 10.5px/1.2 var(--fv-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fv-muted); }
 .zv-fv-state { color: var(--fv-soft); }
 .zv-fv-state.waiting { color: var(--fv-wait); }
+/* Parked on its subagents (ink-status.ts · isDelegating): in ink, not red; red is for a person. */
+.zv-fv-state.delegating { color: var(--fv-ink); }
 .zv-fv-state.failed { color: #b3392f; }
 .zv-fv-used { margin-left: auto; display: flex; align-items: center; gap: 10px; font: 11px/1 var(--fv-mono); color: var(--fv-muted); }
 .zv-fv-used em { font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; }
@@ -119,13 +121,25 @@
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  overflow: hidden;
+}
+/* THE CARD IS THE SHEET (owner, 2026-11-29): the agent's head stands on its
+   own paper with its transcript under it, so paging sideways (stage/deck.css)
+   carries who it is with what it said. */
+.zv-fullview.agent .zv-fv-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   margin-bottom: 2px;
-  padding-top: 6px;
   overflow: hidden;
   border: 1px solid var(--fv-hair-2);
   border-radius: 16px;
   background: var(--fv-card);
   box-shadow: 0 14px 40px rgba(40, 30, 15, 0.12);
+}
+.zv-fullview.agent .zv-fv-card > .zv-fv-head {
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--fv-hair);
 }
 .zv-fullview.agent .zv-fv-body > .cr-stage-term {
   min-width: 0;
@@ -684,18 +698,14 @@ body.cr-docked-right .zv-fullview {
   body.cr-full-agent .zv-root[data-full='true'] .zv-controls {
     display: none;
   }
-  .zv-fullview.agent .zv-fv-ink,
-  .zv-fullview.agent .zv-fv-who {
-    display: none;
-  }
   body.cr-docked-left .zv-fullview.agent,
   body.cr-docked-right .zv-fullview.agent {
     --fv-strip: 0px;
   }
-  .zv-fullview.agent .zv-fv-head {
+  .zv-fullview.agent .zv-fv-card > .zv-fv-head {
     min-height: 40px;
     margin-bottom: 0;
-    padding: 5px 0;
+    padding: 8px 10px 7px;
   }
   .zv-fullview.agent .zv-fv-tools {
     align-self: center;

@@ -125,6 +125,12 @@ export interface AccountDoor {
   platform: string
   who: () => AccountWho
   signIn: (input: { username: string; password: string }) => Promise<SignInAnswer<unknown>>
+  /**
+   * Join the account with a code nobody typed here (a sandbox device's boot,
+   * sandbox-boot.ts): the sheet's own join, so it lands as one typed would.
+   * Absent on a door without it.
+   */
+  join?: (input: { code: string; name?: string }) => Promise<AccountResult<unknown>>
   resume: (password: string) => Promise<SignInAnswer<unknown>>
   climbCode: (pending: string, factor: TypedFactor, code: string) => Promise<SignInAnswer<unknown>>
   askApproval: (pending: string) => Promise<AccountResult<ApprovalAsked>>

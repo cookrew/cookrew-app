@@ -6,6 +6,8 @@ import type { AuthRequest, HeldPasskey } from './auth-requests'
 import { finishRequest } from './auth-finish'
 import { json, refuseFactor, spendChallenge, relyingParty } from './v2-factor-http'
 import { factorError } from './v2-factor-copy'
+import { isSandbox } from './v2-accounts'
+import { v2Error } from './v2-copy'
 import { parseRegistration } from './v2-passkeys'
 import { PASSKEYS_MAX } from './v2-factor-store'
 import { addRefusal, creationOptions, enrolLog } from './v2-enrol-routes'
@@ -294,6 +296,11 @@ export function writeHeldPasskey(ctx: Pick<V2Context, 'v2'>, request: AuthReques
   if (signed === null || opener === null || held === null || signed.claims.jti !== opener.jti || signed.account.username !== opener.username) {
     log('refused why=not_the_opener at=spend')
     return { ok: false, status: 401, body: { error: 'not_the_opener', message: SENTENCES.not_the_opener } }
+  }
+  // A sandbox adds no way in (v2-sandbox.ts), whichever page carried the passkey here.
+  if (isSandbox(signed.device)) {
+    log('refused why=sandbox_device at=spend')
+    return { ok: false, status: 403, body: v2Error('sandbox_device') }
   }
   if (v2.factors.store.mustChangePassword(opener.username)) {
     log('refused why=password_change_required at=spend')

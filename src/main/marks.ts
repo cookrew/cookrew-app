@@ -57,8 +57,11 @@ export const MARK_IDENTITY_MAX = 200
 /** A fork reference is a terminal id. */
 export const MARK_FORK_MAX = 200
 
+/** Who asked for the exchange from a sandbox room (S6): a cookrew.dev username. */
+export const MARK_AUTHOR = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
+
 /** What a mark can carry. Everything else is refused, by name. */
-export const MARK_FIELDS = ['title', 'seenAt', 'pin', 'anchor', 'fork'] as const
+export const MARK_FIELDS = ['title', 'seenAt', 'pin', 'anchor', 'fork', 'author'] as const
 export type MarkField = (typeof MARK_FIELDS)[number]
 
 /**
@@ -83,6 +86,8 @@ export interface Mark {
   anchor?: number
   /** Terminal id of an agent forked from this checkpoint. */
   fork?: string
+  /** The room member who asked for this exchange (S6, main/room): who, never what. */
+  author?: string
 }
 
 /**
@@ -99,6 +104,7 @@ export interface MarkPatch {
   pin?: number | null
   anchor?: number | null
   fork?: string | null
+  author?: string | null
 }
 
 export interface MarkOptions {
@@ -195,6 +201,8 @@ export function markLineOf(patch: MarkPatch, at: number): Record<string, unknown
     } else if (field === 'fork') {
       refuseUnless(typeof value === 'string', 'mark field fork must be a string')
       refuseUnless((value as string).length <= MARK_FORK_MAX, 'mark field fork is too long')
+    } else if (field === 'author') {
+      refuseUnless(typeof value === 'string' && MARK_AUTHOR.test(value), 'mark field author must be a username')
     } else {
       checkNumber(value, field)
     }
@@ -218,7 +226,7 @@ function applyLine(marks: Map<string, Mark>, line: Record<string, unknown>): voi
       delete next[field]
       continue
     }
-    if (field === 'title' || field === 'fork') {
+    if (field === 'title' || field === 'fork' || field === 'author') {
       if (typeof value === 'string') next[field] = value
     } else if (typeof value === 'number' && Number.isFinite(value)) {
       next[field] = value

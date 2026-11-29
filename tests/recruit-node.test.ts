@@ -60,7 +60,7 @@ describe('index.ts wiring — the recruit, the one injection path, and role boot
     expect(main).toContain('const role = opts.roleName ? roles.get(opts.roleName) : undefined')
     // The role's boot message leads; a first prompt from the global prompt box follows it, one injection.
     expect(main).toContain("const boot = [role ? buildRoleBootMessage(role.name, role.rolePrompt) : '', first]")
-    expect(main).toContain('injectWhenReady(session, boot)')
+    expect(main).toContain('injectWhenReady(session, boot, { gone: () => ptys.get(added.id) !== session })')
     // the respawn is a kill + spawnTracked, with no injection of its own
     // respawn delegates to respawnInPlace (tune-relaunch, 7a264264); the
     // respawned pane is a plain spawnTracked(node), never an injection.

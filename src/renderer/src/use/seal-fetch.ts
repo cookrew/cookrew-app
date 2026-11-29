@@ -8,13 +8,20 @@
  */
 import { CROSS_ORIGIN_NO_COOKIE, isAbsolute } from '../data-plane'
 import { relayRequestFor } from '../machine-scope'
+import { relayNodeLine } from '../path/relay-node-line'
 
+/**
+ * ONE FETCH PER SEALED SESSION: each call makes a new line (path/relay-node-line.ts),
+ * which sends the session through a standalone relay node when the machine holds
+ * a line there and the registry otherwise, and never splits it between the two.
+ */
 export function sealFetchFor(base: string): typeof fetch {
   if (!isAbsolute(base)) return (input, init) => fetch(input, init)
-  return (input, init) => {
+  const registry: typeof fetch = (input, init) => {
     // At the relay's one address, like every relayed call (machine-scope.ts · relayRequestFor).
     const sent = relayRequestFor(String(input), init?.headers)
     const headers = init?.headers !== undefined || Object.keys(sent.headers).length > 0 ? { headers: sent.headers } : {}
     return fetch(sent.url, { ...init, ...CROSS_ORIGIN_NO_COOKIE, ...headers })
   }
+  return relayNodeLine(registry)
 }

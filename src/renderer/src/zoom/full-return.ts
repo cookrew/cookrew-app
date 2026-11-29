@@ -90,6 +90,19 @@ export function backFrom(trail: readonly ZoomReturn[], here: ZoomSpot): BackStep
   return { to: { ...here, v }, trail: [], previous: false }
 }
 
+/**
+ * The trail after the full view at `here` was paged sideways to another agent
+ * (StageView's deck): the step that opened it now opens the new one, so back
+ * still goes where the view was opened from, and paging past ten agents adds
+ * no ten steps to walk back through.
+ */
+export function repointTrail(trail: readonly ZoomReturn[], here: ZoomSpot, agent: string): readonly ZoomReturn[] {
+  const full = fullOf(here)
+  const top = trail[trail.length - 1]
+  if (full === null || full.kind !== 'agent' || top === undefined || !sameFull(top.to, full)) return trail
+  return [...trail.slice(0, -1), { ...top, to: { kind: 'agent', id: agent } }]
+}
+
 /** Is this spot's focus a card that still exists? A spot with no focus of its own always is. */
 export type KnownCard = (kind: FullKind, id: string) => boolean
 

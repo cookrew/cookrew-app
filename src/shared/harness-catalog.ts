@@ -45,6 +45,17 @@ export interface HarnessCard {
    * pane labelled `qwen-pi` would get no detector at all.
    */
   herdrKind: string
+  /**
+   * Cookrew's own host runs it in the pane (cli/cookrew-acp.mjs). The host
+   * closes a turn the agent finishes, stops or fails with an `end` (a `reopen`
+   * when Alma goes on with it), and tells herdr its state itself, `idle`
+   * whenever it leaves a turn without one (back to the box, quitting). So a
+   * turn its transcript holds open while it says `working` is running, however
+   * long the screen stays quiet (turn-tracker · hostRunsTurn); the tracker
+   * still gives up after HOSTED_TRUST_MS of silence. Its screen draws no
+   * spinner, on purpose (cli/host/ui.mjs).
+   */
+  hosted: boolean
 }
 
 /** A line that runs Cookrew's ACP host on this agent: `cookrew-acp dsh …`, by name or by path. */
@@ -73,20 +84,20 @@ export function isPiLaunch(command: string): boolean {
 }
 
 export const HARNESS_CARDS: Readonly<Record<HarnessId, HarnessCard>> = {
-  claude: { id: 'claude', name: HARNESS_NAMES.claude, bin: 'claude', presetPattern: /claude/i, matches: leadingWord('claude'), herdrKind: 'claude' },
-  codex: { id: 'codex', name: HARNESS_NAMES.codex, bin: 'codex', presetPattern: /codex/i, matches: leadingWord('codex'), herdrKind: 'codex' },
-  opencode: { id: 'opencode', name: HARNESS_NAMES.opencode, bin: 'opencode', presetPattern: /opencode/i, matches: leadingWord('opencode'), herdrKind: 'opencode' },
-  pi: { id: 'pi', name: HARNESS_NAMES.pi, bin: 'pi', presetPattern: /^pi$|^pi |pi agent|^pi-agent$/i, matches: isPiLaunch, herdrKind: 'pi' },
+  claude: { id: 'claude', name: HARNESS_NAMES.claude, bin: 'claude', presetPattern: /claude/i, matches: leadingWord('claude'), herdrKind: 'claude', hosted: false },
+  codex: { id: 'codex', name: HARNESS_NAMES.codex, bin: 'codex', presetPattern: /codex/i, matches: leadingWord('codex'), herdrKind: 'codex', hosted: false },
+  opencode: { id: 'opencode', name: HARNESS_NAMES.opencode, bin: 'opencode', presetPattern: /opencode/i, matches: leadingWord('opencode'), herdrKind: 'opencode', hosted: false },
+  pi: { id: 'pi', name: HARNESS_NAMES.pi, bin: 'pi', presetPattern: /^pi$|^pi |pi agent|^pi-agent$/i, matches: isPiLaunch, herdrKind: 'pi', hosted: false },
   // herdr's own manifest id is `agy` (aliases antigravity, antigravity-cli), measured on herdr 0.9.5.
-  agy: { id: 'agy', name: HARNESS_NAMES.agy, bin: 'agy', presetPattern: /antigravity|^agy\b/i, matches: leadingWord('agy'), herdrKind: 'agy' },
+  agy: { id: 'agy', name: HARNESS_NAMES.agy, bin: 'agy', presetPattern: /antigravity|^agy\b/i, matches: leadingWord('agy'), herdrKind: 'agy', hosted: false },
   // herdr 0.9.5 ships a `devin` detector (agent-detection/remote/devin.toml).
-  devin: { id: 'devin', name: HARNESS_NAMES.devin, bin: 'devin', presetPattern: /devin/i, matches: leadingWord('devin'), herdrKind: 'devin' },
+  devin: { id: 'devin', name: HARNESS_NAMES.devin, bin: 'devin', presetPattern: /devin/i, matches: leadingWord('devin'), herdrKind: 'devin', hosted: false },
   // No terminal UI of its own: Cookrew's ACP host runs it in the pane (cli/cookrew-acp.mjs).
   // herdr has no detector for it; the host reports its state.
-  dsh: { id: 'dsh', name: HARNESS_NAMES.dsh, bin: 'dsh', presetPattern: /deepseek|^dsh\b/i, matches: hostedLaunch('dsh'), herdrKind: 'dsh' },
+  dsh: { id: 'dsh', name: HARNESS_NAMES.dsh, bin: 'dsh', presetPattern: /deepseek|^dsh\b/i, matches: hostedLaunch('dsh'), herdrKind: 'dsh', hosted: true },
   // A stateful server on this machine: Cookrew's host drives its API (cli/host/alma.mjs).
   // herdr has no detector for it; the host reports its state.
-  alma: { id: 'alma', name: HARNESS_NAMES.alma, bin: 'alma', presetPattern: /^alma\b/i, matches: hostedLaunch('alma'), herdrKind: 'alma' }
+  alma: { id: 'alma', name: HARNESS_NAMES.alma, bin: 'alma', presetPattern: /^alma\b/i, matches: hostedLaunch('alma'), herdrKind: 'alma', hosted: true }
 }
 
 /** The harness a launch command runs, or null (a plain shell, an unknown binary). Main and renderer alike. */

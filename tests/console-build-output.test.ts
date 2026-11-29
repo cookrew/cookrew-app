@@ -41,7 +41,8 @@ describe('the built console', () => {
   it('tells the host its policy, with the API host it was built for', () => {
     const headers = file('_headers')
     expect(headers).toContain("script-src 'self'")
-    expect(headers).toContain("connect-src 'self' https://api.cookrew.dev;")
+    // The relay node it may send sealed traffic through rides beside the API (2026-11-29).
+    expect(headers).toContain("connect-src 'self' https://api.cookrew.dev https://relay-hkg.cookrew.dev;")
     expect(headers).not.toContain('d.cookrew.dev')
     expect(headers).toMatch(/\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/)
   })

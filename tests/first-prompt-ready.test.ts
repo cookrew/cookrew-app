@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 const submitted: string[] = []
 vi.mock('../src/main/ask', () => ({ ownerSubmit: async (_s: unknown, bytes: string) => (submitted.push(bytes), { ok: true, submitted: true }) }))
 const { claudeComposerDrawn, codexComposerDrawn, injectWhenReady, piComposerDrawn } = await import('../src/main/fork')
+const { claudeEnterPage } = await import('../src/main/harness-input')
 
 const readFixture = (name: string): string => readFileSync(path.join(__dirname, 'fixtures/wait-choice', name), 'utf8')
 const BYPASS_CONSENT = [
@@ -30,11 +31,47 @@ const CODEX_COMPOSER = ['  >_ OpenAI Codex (v0.166.0)', '', '› Ask Codex to do
 
 const COMPOSER = ['', '────────────────────────────────', '❯ ', '────────────────────────────────', '  ⏵⏵ bypass permissions on (shift+tab to cycle)'].join('\n')
 
+/** Claude Code 2.1.332's first-run page, as a fresh sandbox drew it (2026-11-29). */
+const SECURITY_NOTES = [
+  ' ╭──────────────────────────────╮',
+  ' │ ✻ Welcome to Claude Code      │',
+  ' ╰──────────────────────────────╯',
+  '',
+  ' Security notes:',
+  '',
+  ' 1. Claude can make mistakes.',
+  '    You should always review Claude’s responses, especially when',
+  '    running code.',
+  '',
+  ' 2. Due to prompt injection risks, only use it with code you trust',
+  '',
+  ' Press Enter to continue'
+].join('\n')
+
 describe('claudeComposerDrawn', () => {
   it('sees the input box between its rules, or the hint line under it', () => {
     expect(claudeComposerDrawn(COMPOSER)).toBe(true)
     expect(claudeComposerDrawn('────────────────\n❯ \n────────────────')).toBe(true)
     expect(claudeComposerDrawn('  ? for shortcuts')).toBe(true)
+  })
+
+  it('Claude’s first-run Security notes page is not it, rules, welcome box and all', () => {
+    expect(claudeComposerDrawn(SECURITY_NOTES)).toBe(false)
+    expect(claudeComposerDrawn(['────────────────', '> Welcome', '────────────────', SECURITY_NOTES].join('\n'))).toBe(false)
+    expect(claudeEnterPage(SECURITY_NOTES)).toBe(true)
+  })
+
+  it('a reply that quotes the page’s words above the real composer is still the composer', () => {
+    const quoted = ['⏺ The installer said "Press Enter to continue" twice.', '', ...COMPOSER.split('\n')].join('\n')
+    expect(claudeEnterPage(quoted)).toBe(false)
+    expect(claudeComposerDrawn(quoted)).toBe(true)
+  })
+
+  // Review L8: only the first-run page holds a card, not any screen that ends on those words.
+  it('a reply ending on "Press Enter to continue" over a composer with no hint line is still the composer', () => {
+    const reply = ['⏺ Run the installer, then:', '', '  Press Enter to continue', '', '────────────────────────────────', '❯ ', '────────────────────────────────'].join('\n')
+    expect(claudeEnterPage(reply)).toBe(false)
+    expect(claudeComposerDrawn(reply)).toBe(true)
   })
 
   it('a shell prompt, a clear screen or the boot banner is not it', () => {
@@ -156,6 +193,49 @@ describe('injectWhenReady', () => {
     await vi.advanceTimersByTimeAsync(1_500)
     await failed
     expect(screens[0]).toBe('Select login method:')
+    vi.useRealTimers()
+  })
+
+  // Claude Code 2.1.332 in a fresh sandbox (2026-11-29): its first-run page took
+  // a card's first prompt at the boot ceiling, and its Enter only turned the page.
+  it('a card’s first prompt is never typed into Claude’s Press-Enter page, at the ceiling or past it', async () => {
+    vi.useFakeTimers()
+    submitted.length = 0
+    const screens = [...Array(400).fill(SECURITY_NOTES), COMPOSER]
+    const done = injectWhenReady(session('claude --dangerously-skip-permissions', screens), 'Say hello')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(submitted).toEqual([])
+    await vi.advanceTimersByTimeAsync(70_000)
+    await done
+    expect(submitted).toEqual(['Say hello\r'])
+    vi.useRealTimers()
+  })
+
+  it('a page that never turns gets nothing typed, and says so', async () => {
+    vi.useFakeTimers()
+    submitted.length = 0
+    let gone = false
+    const done = injectWhenReady(session('claude', [SECURITY_NOTES]), 'Say hello', { gone: () => gone })
+    const failed = expect(done).rejects.toThrow(/never took/)
+    await vi.advanceTimersByTimeAsync(30_000)
+    gone = true
+    await vi.advanceTimersByTimeAsync(400)
+    await failed
+    expect(submitted).toEqual([])
+    vi.useRealTimers()
+  })
+
+  // Review L6: an agent that went is typed nothing, whichever wait it was in.
+  it('a prompt whose agent went while it waited is not typed, and says so', async () => {
+    vi.useFakeTimers()
+    submitted.length = 0
+    let gone = false
+    const done = injectWhenReady(session('claude', ['still booting']), 'a fork preamble', { gone: () => gone })
+    const failed = expect(done).rejects.toThrow(/went|never took/)
+    gone = true
+    await vi.advanceTimersByTimeAsync(400)
+    await failed
+    expect(submitted).toEqual([])
     vi.useRealTimers()
   })
 

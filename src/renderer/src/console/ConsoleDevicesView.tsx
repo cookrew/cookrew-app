@@ -31,7 +31,7 @@ const blankView = (machine: ConsoleMachine): MachineView => ({ id: machine.id, n
 
 /** Under its name, as under the desktop's own (machine-view.ts · deviceCaption): what it holds once read, else its platform and line. */
 const captionOf = (machine: ConsoleMachine, read: boolean): string =>
-  deviceCaption({ workspaces: machine.workspaces.length, agents: machine.counts?.agents ?? null, online: machine.online, os: machine.os }, read && machine.counts !== null)
+  deviceCaption({ workspaces: machine.workspaces.length, agents: machine.counts?.agents ?? null, online: machine.online, os: machine.os, sandboxOn: machine.sandboxOn ?? null }, read && machine.counts !== null)
 
 /** Can it be gone into from here: a locked one can (its door asks for proof), one offline, outdated or blocked cannot. */
 const openable = (machine: ConsoleMachine): boolean => machine.standing === 'locked' || machine.standing === 'reading' || machine.standing === 'live'

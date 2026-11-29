@@ -1,4 +1,5 @@
 import { readJsonBody } from './http'
+import { isSandbox } from './v2-accounts'
 import { noContent, refuse, signedIn, v2Json, type Signed, type V2Context } from './v2-http'
 import { v2Error } from './v2-copy'
 import { pushEndpointOk, readSend, readSubscription, SUBSCRIPTION_ID, type PushSend } from './v2-push-check'
@@ -96,6 +97,8 @@ async function asDesktop(ctx: V2Context, route: { kind: 'list' } | { kind: 'send
   const isDesktop =
     signed.claims.via !== 'console' && signed.device.kind === 'desktop' && signed.account.desktops.some((d) => d.deviceId === signed.claims.dev)
   if (!isDesktop) return refuse(ctx.response, 403, 'desktop_only')
+  // A sandbox tells the owner's browsers nothing: a push is a voice on the owner's other devices (v2-sandbox.ts).
+  if (route.kind === 'send' && isSandbox(signed.device)) return refuse(ctx.response, 403, 'sandbox_device')
   const push = ctx.v2.push
   if (push === null) return refuse(ctx.response, 404, 'push_off')
   if (route.kind === 'list') return list(ctx, signed)
@@ -117,7 +120,9 @@ async function subscribe(ctx: V2Context, push: PushFeature, signed: Signed): Pro
 }
 
 function unsubscribe(ctx: V2Context, signed: Signed, id: string): void {
-  const removed = SUBSCRIPTION_ID.test(id) && ctx.v2.pushSubscriptions.remove(signed.account.username, id)
+  // A sandbox takes away only its own: another device's subscription reads as not there.
+  const theirs = isSandbox(signed.device) && !ctx.v2.pushSubscriptions.list(signed.account.username).some((row) => row.id === id && row.dev === signed.claims.dev)
+  const removed = !theirs && SUBSCRIPTION_ID.test(id) && ctx.v2.pushSubscriptions.remove(signed.account.username, id)
   if (!removed) return refuse(ctx.response, 404, 'not_found')
   noContent(ctx.response)
 }

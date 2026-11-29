@@ -102,6 +102,8 @@ export interface MachineView {
   signedIn?: boolean
   /** Its platform as its profile says it; null or absent when it publishes none. */
   os?: string | null
+  /** A sandbox device: the name of the machine that made it (shared/zoom-fleet.ts · sandboxHostOf). */
+  sandboxOn?: string | null
   workspaces: { id: string; name: string; presets: string[]; waiting: boolean }[]
   /** Its workspaces as tiles, in the same form as this machine's (WorkspaceTile): what its screen holds on the devices stop. */
   marks: MarkView[]
@@ -209,6 +211,8 @@ export interface ZoomInput {
     signedIn?: boolean
     /** Its platform (darwin, win32, linux…): what to call it. */
     os?: string | null
+    /** A sandbox device: the machine that made it, by name. */
+    sandboxOn?: string | null
     /** Its display in points, as its own feed tells it: the screen it is drawn with. */
     display?: { w: number; h: number } | null
     workspaces: readonly { id: string; name: string; agents: readonly SeatedAgent[]; counts: { agents: number; waiting: number; browsers?: number; notes?: number } | null; deck?: readonly DeckSource[] }[]

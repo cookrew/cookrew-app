@@ -69,7 +69,7 @@ describe('a real launch', () => {
 
   it('holds a first task instead of typing it, and only a first task', () => {
     expect(body('createTerminal')).toMatch(/if \(opts\.patient === true && first\) firstTasks\.hold\(/)
-    expect(body('createTerminal')).toMatch(/injectWhenReady\(session, boot\)/)
+    expect(body('createTerminal')).toMatch(/injectWhenReady\(session, boot, \{ gone: /)
   })
 
   it('keeps a stranger’s seat off the owner’s endpoint', () => {

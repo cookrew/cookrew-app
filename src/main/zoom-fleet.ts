@@ -203,7 +203,7 @@ export async function callMachine(deps: MachineCallDeps, machineId: unknown, met
   if (call.method === 'POST' && body !== undefined) {
     if (!plainObject(body)) return NO_ANSWER
     sent = JSON.stringify(body)
-    if (sent.length > BODY_MAX) return NO_ANSWER
+    if (sent.length > (call.bodyMax ?? BODY_MAX)) return NO_ANSWER
   }
   try {
     return await deps.callOf(machineId, call, sent)
@@ -249,7 +249,7 @@ export async function answerOf(call: RemoteMachineCall, response: Response): Pro
     if (bytes === null) return { status: response.status, body: null }
     return { status: response.status, picture: { type, data: bytes.toString('base64') } }
   }
-  const text = (await boundedBody(response, JSON_MAX).catch(() => null))?.toString('utf8') ?? ''
+  const text = (await boundedBody(response, call.answerMax ?? JSON_MAX).catch(() => null))?.toString('utf8') ?? ''
   try {
     return { status: response.status, body: text === '' ? null : (JSON.parse(text) as unknown) }
   } catch {

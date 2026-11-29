@@ -66,6 +66,13 @@ describe.skipIf(process.platform === 'win32')('liveSessionHolders', () => {
     expect(holders).toEqual([{ pid: 1774, sessionId: TINKER, kind: 'interactive', cwd: '/w', status: 'busy', statusSince: 1793535599233 }])
   })
 
+  it('carries when the process started, which no background subagent outlives', () => {
+    const holders = liveSessionHolders('/sessions', stubFs([1774], {
+      '1774.json': JSON.stringify({ pid: 1774, sessionId: TINKER, kind: 'interactive', startedAt: 1795921874029 })
+    }))
+    expect(holders[0]?.startedAt).toBe(1795921874029)
+  })
+
   it('ignores a file whose process has exited', () => {
     // These accumulate — 133 files, 8 live, on the machine this was found on.
     const holders = liveSessionHolders('/sessions', stubFs([92878]))

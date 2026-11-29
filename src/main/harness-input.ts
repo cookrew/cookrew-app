@@ -18,9 +18,29 @@ import { harnessFor } from './harness'
  * or the hint line under it.
  */
 export function claudeComposerDrawn(screen: string): boolean {
+  if (claudeEnterPage(screen)) return false
   const lines = screen.split('\n')
   if (lines.some((line) => /\? for shortcuts|bypass(?:ing)? permissions|shift\+tab to cycle/i.test(line))) return true
   return lines.some((line) => /^\s*[─━]{10,}\s*$/.test(line)) && lines.some((line) => /^\s*(?:│\s*)?[❯>]\s?/.test(line))
+}
+
+/** How far up from the foot of the screen a page's "Press Enter" line is looked for. */
+const ENTER_PAGE_TAIL = 6
+
+/**
+ * A CLAUDE PAGE THAT WAITS FOR ENTER, NOT ITS COMPOSER (2026-11-29, Claude Code
+ * 2.1.332 in a fresh sandbox: "Security notes: 1. Claude can make mistakes …
+ * Press Enter to continue"). Its welcome box can pass for a composer, and a
+ * prompt typed there is lost: its Enter only turns the page. Read at the foot of
+ * the screen, and never while the composer's own hint line is drawn, so a reply
+ * that quotes those words is not taken for the page.
+ */
+export function claudeEnterPage(screen: string): boolean {
+  const lines = screen.split('\n').filter((line) => line.trim() !== '')
+  if (lines.some((line) => /\? for shortcuts|bypass(?:ing)? permissions on|shift\+tab to cycle/i.test(line))) return false
+  if (!lines.slice(-ENTER_PAGE_TAIL).some((line) => /press enter to continue/i.test(line))) return false
+  // The page's own marks, not the words alone (review L8): its heading, or its first numbered note.
+  return lines.some((line) => /^\s*security notes:/i.test(line) || /^\s*1\.\s+claude can make mistakes/i.test(line))
 }
 
 /**
@@ -83,10 +103,16 @@ export interface HarnessInput {
    * confirmation (ask.ts): pi's editor under a raw pty took '\r' as a newline.
    */
   directSubmit: '\r' | '\n'
+  /**
+   * A page on its screen that takes Enter as its answer (a first-run page): no
+   * prompt is typed into it at any ceiling, since its Enter turns the page and
+   * the words are gone (fork.ts · injectWhenReady).
+   */
+  enterPage?: (screen: string) => boolean
 }
 
 export const HARNESS_INPUT: Readonly<Record<HarnessId, HarnessInput>> = {
-  claude: { drawn: claudeComposerDrawn, gatesEveryInput: true, directSubmit: '\r' },
+  claude: { drawn: claudeComposerDrawn, gatesEveryInput: true, directSubmit: '\r', enterPage: claudeEnterPage },
   codex: { drawn: codexComposerDrawn, gatesEveryInput: false, directSubmit: '\r' },
   opencode: { drawn: opencodeComposerDrawn, gatesEveryInput: false, directSubmit: '\r' },
   pi: { drawn: piComposerDrawn, gatesEveryInput: false, directSubmit: '\n' },

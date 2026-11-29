@@ -34,7 +34,8 @@ const matchAll = (src: string, re: RegExp): string[] =>
  */
 function mainSources(): string[] {
   const dir = path.join(root, 'src/main')
-  return readdirSync(dir)
+  // Every folder under main too: a feature folder (room/) registers its own channels.
+  return (readdirSync(dir, { recursive: true }) as string[])
     .filter((f) => f.endsWith('.ts'))
     .map((f) => readFileSync(path.join(dir, f), 'utf8'))
 }

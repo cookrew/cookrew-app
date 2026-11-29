@@ -9,6 +9,7 @@ import { recordLatency, setDesktopName, setPathLink, setRegistryOrigin } from '.
 import type { CompanionAccount } from '../../main/companion-account'
 import type { AccountStatus } from '../../shared/account-v2'
 import type { AgentTuning, AgentTuningState } from '../../shared/agent-tuning'
+import type { SubagentInfo } from '../../shared/subagents'
 import type { BoardSnapshotLike, CookrewApi } from './api'
 import type {
   LaneInfo,
@@ -875,6 +876,8 @@ export function createRemoteApi(): CookrewApi {
     // One fleet-wide GET for every card's tag, then the same change-gated push
     // the desktop renderer gets — so nothing here polls.
     listTuning: () => req<Record<string, AgentTuning>>(apiPath('/api/tuning')),
+    onTerminalSubagents: (cb) => subscribe<{ terminalId: string; subagents: SubagentInfo[] }>('subagents', cb),
+    onSubagentsSnapshot: (cb) => subscribe<{ lists: Record<string, SubagentInfo[]> }>('subagents-all', (frame) => cb(frame.lists)),
     // Magpie routing over the companion's API (LEDGER endpoints).
     routeState: () => req<RouteState>(apiPath(routeSchemaPath('/api/route'))),
     setupLineStart: (ask) => req<SetupStart>(apiPath('/api/setup-line'), 'POST', ask),
@@ -942,6 +945,8 @@ export function createRemoteApi(): CookrewApi {
       return result.agents
     },
     launchCheck: async (id) => (await req<{ failure: LaunchFailure | null }>(apiPath(`/api/terminal/${id}/launch-check`))).failure,
+    // The card's Trust this folder, answered on the machine this page is of (mobile-api.ts · /trust).
+    trustCardFolder: (id) => req<{ outcome: string; failure: LaunchFailure | null }>(apiPath(`/api/terminal/${encodeURIComponent(id)}/trust`), 'POST', {}),
     listStrayPanes: async () => (await req<{ strays: StrayPane[] }>(apiPath('/api/strays'))).strays,
     endStrayPane: (session) => req(apiPath(`/api/strays/${session}/end`), 'POST'),
     onAgentChanged: (cb) => subscribe('agent', cb),

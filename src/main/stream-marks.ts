@@ -31,6 +31,7 @@ export interface StreamCheckpoint extends StreamIndexEntry {
   pin?: number
   anchor?: number
   fork?: string
+  author?: string
 }
 
 export interface CheckpointsResult {
@@ -74,7 +75,8 @@ function attach(entry: StreamIndexEntry, mark: Mark | undefined): StreamCheckpoi
     ...(mark.seenAt !== undefined ? { seenAt: mark.seenAt } : {}),
     ...(mark.pin !== undefined ? { pin: mark.pin } : {}),
     ...(mark.anchor !== undefined ? { anchor: mark.anchor } : {}),
-    ...(mark.fork !== undefined ? { fork: mark.fork } : {})
+    ...(mark.fork !== undefined ? { fork: mark.fork } : {}),
+    ...(mark.author !== undefined ? { author: mark.author } : {})
   }
 }
 

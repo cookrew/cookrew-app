@@ -20,7 +20,11 @@ import type { AnsweredRow, QueueRow, RowAction } from '../../shared/account-requ
 import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
+import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
+import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
+import type { GuestRoom, SandboxGuestsAnswer } from '../../shared/room';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
+import type { SubagentInfo } from '../../shared/subagents'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
 import type { TranslateResult } from '../../shared/translate'
 import type { WorkspaceCheck, WorkspaceRemovePlan } from '../../shared/workspace-door'
@@ -514,6 +518,15 @@ export interface CookrewApi {
    * recorded are simply absent, so a card draws no tag rather than a blank.
    */
   listTuning?: () => Promise<Record<string, AgentTuning>>;
+  /**
+   * Every card's subagents this turn (src/shared/subagents.ts), then the same
+   * change-gated rows on each change; an empty list means a card's are gone.
+   * Optional: a bridge without them draws every agent as it always did.
+   */
+  listSubagents?: () => Promise<Record<string, SubagentInfo[]>>;
+  onTerminalSubagents?: (cb: (row: { terminalId: string; subagents: SubagentInfo[] }) => void) => () => void;
+  /** Every card's lists at once (a phone's stream opening, or coming back): they replace what is held. */
+  onSubagentsSnapshot?: (cb: (lists: Record<string, SubagentInfo[]>) => void) => () => void;
   onTerminalTuning?: (
     cb: (row: { terminalId: string; tuning: AgentTuning }) => void
   ) => () => void;
@@ -597,6 +610,33 @@ export interface CookrewApi {
   /** Ask that desktop for a key over the seal and add its Magpie here. */
   magpieRemoteConnect?: (peer: string, name: string) => Promise<{ ok: true; providerId: string } | { ok: false; why: string } | { ok: false; reason: string }>;
   magpieRemoteDisconnect?: (peer: string) => Promise<{ ok: true } | { ok: false; why: string } | { ok: false; reason: string }>;
+  /** This computer's sandbox devices (main/sandbox-host): null where it makes none. Optional — feature-detect. */
+  sandboxList?: () => Promise<SandboxAnswer<SandboxRow[]> | null | { ok: false; reason: string }>;
+  /** A new sandbox device here: a name and a first task, both optional. */
+  sandboxCreate?: (input: { name?: string; firstTask?: string }) => Promise<SandboxAnswer<{ sandboxId: string; name: string }> | { ok: false; reason: string }>;
+  sandboxDestroy?: (sandboxId: string) => Promise<SandboxAnswer<{ removedDevice: boolean }> | { ok: false; reason: string }>;
+  /** A workspace shared into a sandbox device of the account (main/sandbox-share). Optional — feature-detect. */
+  shareStart?: (workspaceId: string, deviceId: string, options: { task?: string; replace?: boolean }) => Promise<ShareStartAnswer | { ok: false; reason: string }>;
+  /** The sandbox devices this computer shared that workspace into. */
+  shareList?: (workspaceId: string) => Promise<readonly ShareRecordView[] | { ok: false; reason: string }>;
+  /** That sandbox's changes, checked, for review: applied only by its review id. */
+  sharePatch?: (workspaceId: string, deviceId: string) => Promise<ShareReviewAnswer | { ok: false; reason: string }>;
+  shareApply?: (workspaceId: string, deviceId: string, reviewId: string) => Promise<ShareApplyAnswer | { ok: false; reason: string }>;
+  /** A sandbox's room guests, as the registry lists them (main/room/room-ipc.ts). Optional — feature-detect. */
+  sandboxGuests?: (deviceId: string) => Promise<{ ok: true; guests: readonly string[] } | { ok: false; why?: string; reason?: string }>;
+  /** The whole guest list, as typed: usernames split on blanks and commas. */
+  sandboxSetGuests?: (deviceId: string, typed: string) => Promise<SandboxGuestsAnswer | { ok: false; reason: string }>;
+  /** The rooms of other accounts this person is a guest of. */
+  roomList?: () => Promise<{ ok: true; rooms: GuestRoom[] } | { ok: false; why?: string; reason?: string }>;
+  /** One call into a room as a guest: status 0 when nothing answered. Bodies are parsed by shared/room.ts. */
+  roomOpen?: (owner: string, deviceId: string) => Promise<{ status: number; body: unknown }>;
+  roomMessages?: (owner: string, deviceId: string, after: number) => Promise<{ status: number; body: unknown }>;
+  roomSend?: (owner: string, deviceId: string, text: string) => Promise<{ status: number; body: unknown }>;
+  roomDiff?: (owner: string, deviceId: string) => Promise<{ status: number; body: unknown }>;
+  roomWatch?: (owner: string, deviceId: string, after: number) => Promise<boolean>;
+  roomUnwatch?: (owner: string, deviceId: string) => Promise<boolean>;
+  /** New messages of a watched room, or its end (`ended`: 401/403/404). */
+  onRoomEvent?: (cb: (event: unknown) => void) => () => void;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

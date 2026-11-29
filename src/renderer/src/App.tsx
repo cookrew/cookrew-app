@@ -39,6 +39,7 @@ import { Header, type MainView } from './Header'
 import { BoardSearch } from './BoardSearch'
 import { Dock } from './Dock'
 import { tuningStore } from './tuning-store'
+import { replaceSubagents, setSubagents, subagentStore } from './subagent-store'
 import { CardMenu, type CardMenuAnchor } from './CardMenu'
 import { onCardMenuRequest } from './card-menu-request'
 import { LodOverlays } from './LodOverlays'
@@ -640,6 +641,23 @@ function Canvas(): React.JSX.Element {
         .catch(() => undefined)
     }
     return cookrew().onTerminalTuning?.((row) => tuningStore.set(row.terminalId, row.tuning))
+  }, [])
+
+  // Each card's subagents (subagent-store.ts): the snapshot, then the sweep's
+  // change-gated rows. Seeded under live rows, as the dials are.
+  useEffect(() => {
+    const snapshot = cookrew().listSubagents
+    if (snapshot) {
+      void snapshot()
+        .then((rows) => subagentStore.seed(Object.entries(rows).filter(([, subs]) => subs.length > 0), true))
+        .catch(() => undefined)
+    }
+    const offRows = cookrew().onTerminalSubagents?.((row) => setSubagents(row.terminalId, row.subagents))
+    const offAll = cookrew().onSubagentsSnapshot?.((lists) => replaceSubagents(lists))
+    return () => {
+      offRows?.()
+      offAll?.()
+    }
   }, [])
 
   // ⌘W from the main process, resolved against the latest layer state.
@@ -1741,7 +1759,9 @@ function Canvas(): React.JSX.Element {
         {/* The crew, and the browsers and notes, as pets over every page: hover
             for a card, click to open it (pets/). On the stage they ride at the
             full view only — the navigator draws the crew everywhere else. */}
-        {(zoomFull !== null || view !== 'stage') && (
+        {/* Not in an agent's full view: there the full view pages from agent to
+            agent itself (stage/deck.ts · owner, 2026-11-29). */}
+        {(zoomFull === 'item' || view !== 'stage') && (
           <WithCrew>
             {(crew) => (
               <AgentPets

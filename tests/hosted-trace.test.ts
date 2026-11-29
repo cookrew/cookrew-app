@@ -55,6 +55,25 @@ describe('a hosted transcript → trace blocks', () => {
     expect(parseHostedTrace(synced)).toEqual(parseHostedTrace(plain))
   })
 
+  it('a turn Alma goes on with after its end is open again until its next end', () => {
+    const ended = [JSON.stringify({ t: 'user', text: 'build it', at: 1 }), JSON.stringify({ t: 'end', stop: 'aborted', at: 2 })]
+    const reopened = [...ended, JSON.stringify({ t: 'reopen', alma: 'u-1', at: 3 })]
+    expect(parseHostedTrace(reopened)[0].final).toBeUndefined()
+    expect(parseHostedTrace(reopened)[0].outcome).toBeUndefined()
+    // A host that wrote no `reopen`: the agent's words after the end say the same.
+    const spoken = [...ended, JSON.stringify({ t: 'tool', id: 'c1', title: 'BashOutput', at: 3 })]
+    expect(parseHostedTrace(spoken)[0].final).toBeUndefined()
+    const closed = [...reopened, JSON.stringify({ t: 'end', stop: 'end_turn', at: 4 })]
+    expect(parseHostedTrace(closed)[0]).toMatchObject({ final: true })
+    expect(parseHostedTrace(closed)[0].outcome).toBeUndefined()
+    // Streaming hands the reopened tail out again, open.
+    const parser = hostedTurnParser().createAccumulator!()
+    parser.feed(ended)
+    parser.takeDelta?.()
+    parser.feed(reopened.slice(2))
+    expect(parser.records().at(-1)?.final).toBeUndefined()
+  })
+
   it('a turn waiting for approval has no end record yet: open', () => {
     const waiting = parseHostedTrace(fixture('dsh-approval.jsonl'))
     const before = waiting[0]

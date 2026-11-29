@@ -221,8 +221,10 @@ describe('the names that rename', () => {
     expect(readFileSync('src/renderer/src/zoom/AgentCard.tsx', 'utf8')).toContain('useNameEdit(agent.id, agent.name)')
     const stage = readFileSync('src/renderer/src/stage/StageView.tsx', 'utf8')
     // One field per card: keyed, so a head that shows another agent never carries the last one's draft.
-    expect(stage.match(/<NameHost key=\{shown\.id\} id=\{shown\.id\} name=\{shown\.name\}[^>]*\bmenu\b/g)?.length).toBe(2)
-    expect(stage).toMatch(/<NameHost key=\{shown\.id\} id=\{shown\.id\} name=\{shown\.name\} tap\b/)
+    // Since 2026-11-29 the head on the card is the only one (the bar names the
+    // workspace): one tap renames on a touch screen, as the phone's bar did.
+    expect(stage.match(/<NameHost key=\{shown\.id\} id=\{shown\.id\} name=\{shown\.name\}[^>]*\bmenu\b/g)?.length).toBe(1)
+    expect(stage).toMatch(/<NameHost key=\{shown\.id\} id=\{shown\.id\} name=\{shown\.name\} tap=\{TOUCH\}/)
     expect(stage).toMatch(/<NameHost key=\{pickedItem\.id\} id=\{pickedItem\.id\} name=\{pickedItem\.title\}/)
   })
   it('⋯ on an agent’s full view has a Rename row', () => {

@@ -16,6 +16,8 @@ import path from 'node:path'
 import { registryOrigin, siteOriginOf } from './registry-origin'
 import { joinLink } from '../shared/join-code'
 import { RELAY_SESSION_HEADER, machineRelayPath } from '../shared/machine-relay'
+import { CALLER_PASS_PATH } from './relay-caller-pass'
+import { accountCallerRoute, type AccountCallerRoute } from './relay-caller-route'
 import {
   DEFAULT_LOCK_AFTER_MS,
   MIN_PASSCODE,
@@ -63,6 +65,7 @@ import type { RegistryAccount } from './registry-account'
 import type { MachineProfile } from '../shared/fleet'
 import type { PasskeySummary } from '../shared/account-approvals'
 import { GRANT_PATHS } from '../shared/account-pair'
+import type { SandboxGuestsAnswer } from '../shared/room'
 
 export { DEFAULT_LOCK_AFTER_MS }
 
@@ -1328,6 +1331,69 @@ export class Accounts {
   }
 
   /**
+   * A JOIN CODE FOR A SANDBOX DEVICE this machine is about to start (2026-11-29,
+   * main/sandbox-host). No step-up: nobody is at a keyboard for it, and the
+   * registry gives one only to a proved machine (403 `not_sandbox_host` to
+   * anything else). The code goes into the sandbox and nowhere else; the device
+   * that redeems it is marked a sandbox and can never become a machine.
+   */
+  async mintSandboxJoinCode(): Promise<AccountResult<{ code: string; expiresAt: number }>> {
+    const result = await this.authed<{ code?: unknown; expiresAt?: unknown }>('/v2/me/join-codes', {
+      method: 'POST',
+      body: JSON.stringify({ purpose: 'sandbox' }),
+    })
+    if (!result.ok) return result
+    const { code, expiresAt } = result.value
+    if (typeof code !== 'string' || code === '' || typeof expiresAt !== 'number') {
+      return { ok: false, reason: 'unknown' }
+    }
+    return { ok: true, value: { code, expiresAt } }
+  }
+
+  /**
+   * A SANDBOX'S ROOM GUESTS (S6): the whole list, as the owner typed it. The
+   * registry answers the list it kept, or which names are nobody's
+   * (`unknown_user` with `usernames`), or `guest_full`.
+   */
+  async setSandboxGuests(deviceId: string, usernames: readonly string[]): Promise<SandboxGuestsAnswer> {
+    const sent = await this.authedResponse(`/v2/me/sandboxes/${encodeURIComponent(deviceId)}/guests`, {
+      method: 'PUT',
+      body: JSON.stringify({ usernames }),
+    })
+    if (!sent.ok) return { ok: false, error: sent.reason }
+    const body = (await sent.response.json().catch(() => null)) as { guests?: unknown; error?: unknown; usernames?: unknown; message?: unknown } | null
+    const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : [])
+    if (sent.response.ok) return { ok: true, guests: names(body?.guests) }
+    const error = typeof body?.error === 'string' ? body.error : `http_${sent.response.status}`
+    return { ok: false, error, ...(error === 'unknown_user' ? { unknown: names(body?.usernames) } : {}), ...(typeof body?.message === 'string' ? { message: body.message } : {}) }
+  }
+
+  /** The rooms other accounts made this person a guest of (S6). */
+  guestOf(): Promise<AccountResult<unknown>> {
+    return this.authed<unknown>('/v2/me/guest-of', { method: 'GET' })
+  }
+
+  /** A ten-minute pass into one room as a guest (S6). The pass stays in main, never reaches a renderer. */
+  async guestPass(owner: string, deviceId: string): Promise<AccountResult<{ pass: string; exp: number }>> {
+    const result = await this.authed<{ pass?: unknown; exp?: unknown }>('/v2/guest-pass', {
+      method: 'POST',
+      body: JSON.stringify({ owner, deviceId }),
+    })
+    if (!result.ok) return result
+    const { pass, exp } = result.value
+    if (typeof pass !== 'string' || pass === '' || typeof exp !== 'number') return { ok: false, reason: 'unknown' }
+    return { ok: true, value: { pass, exp } }
+  }
+
+  /** Take a sandbox device this account's machines made off the account, once its microVM is gone. */
+  removeSandboxDevice(deviceId: string): Promise<AccountResult<void>> {
+    return this.authed<void>(`/v2/me/sandboxes/${encodeURIComponent(deviceId)}`, {
+      method: 'DELETE',
+      parse: false,
+    })
+  }
+
+  /**
    * PHONES WAITING ON THIS MAC (owner 2026-11-17): joined with a phone's code
    * this Mac showed, not kept yet. Only this Mac is asked, and only it may
    * answer (registry v2-routes.ts · phones).
@@ -1826,6 +1892,11 @@ export class Accounts {
    * the other machine sees is its own key, if one is passed as
    * `Authorization`, and the relay's word for which device asked. The session
    * still never leaves this class, and never reaches the other machine.
+   *
+   * A SEALED route (`~seal/…`) to a machine that holds a line at a standalone
+   * relay node goes there first, on a caller pass (relay-caller-route.ts);
+   * whatever keeps the node from carrying it comes back here, to the registry
+   * relay, exactly as before. The session never reaches a node.
    */
   async relayed(
     desktopId: string,
@@ -1837,6 +1908,8 @@ export class Accounts {
     if (!this.sessionLive()) return { ok: false, reason: 'session-expired' }
     const path = machineRelayPath(desktopId, route)
     if (path === null) return { ok: false, reason: 'unknown' }
+    const viaNode = await this.callerRoute().viaNode(desktopId, route, init)
+    if (viaNode !== null) return { ok: true, response: viaNode }
     const token = account.session?.token ?? ''
     try {
       const response = await this.http(`${this.origin}${path}`, {
@@ -1852,6 +1925,37 @@ export class Accounts {
     } catch {
       return { ok: false, reason: 'offline' }
     }
+  }
+
+  /** Built on first use: the caller passes and the node directory, both under this Mac's sign-in. */
+  private callerRouteHeld: AccountCallerRoute | null = null
+
+  private callerRoute(): AccountCallerRoute {
+    this.callerRouteHeld ??= accountCallerRoute({
+      http: this.http,
+      now: this.now,
+      identity: () => (this.cached ? { username: this.cached.username, deviceId: this.cached.deviceId } : null),
+      // The Response only: the token authedResponse hands back stays in this class.
+      askPass: async (init) => {
+        const sent = await this.authedResponse(CALLER_PASS_PATH, init)
+        return sent.ok ? { ok: true, response: sent.response } : sent
+      },
+      desktops: async () => {
+        const answer = await this.authed<unknown>('/v2/me/desktops')
+        return answer.ok ? answer.value : null
+      },
+      log: (line) => console.error(`[cookrew] ${line}`),
+    })
+    return this.callerRouteHeld
+  }
+
+  /**
+   * A GET /v2/me/desktops answer fetched elsewhere (index.ts asks it on several
+   * clocks): the relay nodes it lists are then known with no ask of the
+   * caller route's own. Optional; the route asks for itself when it must.
+   */
+  learnDesktops(answer: unknown): void {
+    this.callerRoute().learnDesktops(answer)
   }
 
   /**
@@ -2162,7 +2266,7 @@ export class Accounts {
    */
   async registerDesktop(
     workspaces: readonly { id: string; name: string }[],
-    reach?: { reach: unknown; sig: string },
+    reach?: { reach: unknown; sig: string; nodes?: readonly { id: string; origin: string }[] },
     trusted?: readonly string[],
     doors?: readonly string[],
   ): Promise<AccountResult<void>> {
@@ -2183,6 +2287,10 @@ export class Accounts {
         // with reachability off must not overwrite yesterday's card with an
         // empty one, it must leave the registry with nothing new to say.
         ...(reach ? { reach: reach.reach, sig: reach.sig } : {}),
+        // The relay node lines held (reach.ts · PublishedReach), BESIDE the
+        // signed card for the reason `trusted` is, and only with a card: a PUT
+        // with no card says nothing of them, and the registry keeps what it has.
+        ...(reach?.nodes ? { nodes: reach.nodes.map((n) => ({ id: n.id, origin: n.origin })) } : {}),
         /**
          * THE DOORS THIS MAC HOLDS (V3-18) — a CLAIM, not a description.
          *

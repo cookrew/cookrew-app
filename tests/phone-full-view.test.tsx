@@ -2,8 +2,9 @@
 // second row and the bottom bar as recommended; the middle stays" —
 // docs/phone-full-view-2026-11-02.html).
 //
-//   row 1: the bar names the agent (‹ face name · state); the device and
-//          workspace steps fold into its ‹, and the head's own name goes.
+//   row 1: the bar names where you are (‹ workspace · N agents, since
+//          2026-11-29); the device and workspace steps fold into its ‹. The
+//          agent's own head stands on its card and pages with it.
 //   row 2: the troop, faces stacked, in the same row as CHAT ✎+ ⊕+.
 //   box:   words + Send on the first row, chips that shorten instead of
 //          wrapping, a placeholder without the name, and the agent's keys
@@ -11,7 +12,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { rowSpot } from '../src/renderer/src/pets/pet-dock'
-import { fullRouteWords } from '../src/renderer/src/stage/full-route'
 
 const css = (path: string): string => readFileSync(path, 'utf8')
 
@@ -39,16 +39,6 @@ describe('row 2: the troop stands in the head row, left of the tools', () => {
   })
 })
 
-describe('row 1: the bar says the state in one word', () => {
-  it('the state alone when nothing is open: no "nothing open"', () => {
-    expect(fullRouteWords('idle', { browsers: 0, notes: 0 })).toEqual(['resting'])
-  })
-
-  it('what is open after it, counted', () => {
-    expect(fullRouteWords('working', { browsers: 2, notes: 1 })).toEqual(['working', '2 browsers', '1 note'])
-  })
-})
-
 describe('row 1: the route folds on a phone, in an agent full view only', () => {
   const route = readFileSync('src/renderer/src/HeaderRoute.tsx', 'utf8')
   const header = css('src/renderer/src/header.css')
@@ -64,10 +54,20 @@ describe('row 1: the route folds on a phone, in an agent full view only', () => 
     expect(header).toMatch(/\.cr-route-back,\s*\.cr-route-full\s*\{\s*display: none;/)
   })
 
-  it('the round ‹ and the head\'s own name step aside in the agent full view', () => {
+  it('the round ‹ steps aside in the agent full view', () => {
     const full = css('src/renderer/src/zoom/full-views.css')
     expect(full).toMatch(/body\.cr-full-agent \.zv-root\[data-full='true'\] \.zv-controls/)
-    expect(full).toMatch(/\.zv-fullview\.agent \.zv-fv-who/)
+  })
+
+  // Owner, 2026-11-29: the agent's head stands on its card (where the agents
+  // row was) and travels with it when the full view is paged; the bar says
+  // where you are, the workspace, rather than repeating who.
+  it('keeps the head\'s face and name on the card, and names the workspace in the bar', () => {
+    const full = css('src/renderer/src/zoom/full-views.css')
+    expect(full).not.toMatch(/\.zv-fullview\.agent \.zv-fv-who\s*\{\s*display:\s*none/)
+    expect(full).not.toMatch(/\.zv-fullview\.agent \.zv-fv-ink,\s*\.zv-fullview\.agent \.zv-fv-who/)
+    const stage = readFileSync('src/renderer/src/stage/StageView.tsx', 'utf8')
+    expect(stage).toMatch(/createPortal\(<WorkspaceRoute /)
   })
 })
 
