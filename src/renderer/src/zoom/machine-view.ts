@@ -24,9 +24,10 @@ const PLATFORM: Record<string, string> = { darwin: 'Mac', linux: 'Linux', win32:
  * said how many). Not read: its platform and whether it holds its line; the
  * one thing to do about it is on its screen already, not said twice.
  */
-export function deviceCaption(machine: { readonly workspaces: number; readonly agents: number | null; readonly online: boolean; readonly os?: string | null; readonly sandboxOn?: string | null }, read: boolean): string {
-  // A sandbox device says whose it is first (shared/sandbox.ts): "Sandbox on Solis-Core".
-  const whose = machine.sandboxOn ? `Sandbox on ${machine.sandboxOn}` : null
+export function deviceCaption(machine: { readonly workspaces: number; readonly agents: number | null; readonly online: boolean; readonly os?: string | null; readonly sandboxOn?: string | null; readonly sandboxCloud?: string | null }, read: boolean): string {
+  // A sandbox device says whose it is first (shared/sandbox.ts): "Sandbox on Solis-Core",
+  // or, hosted by a provider of another account (shared/cloud.ts), "Cloud sandbox · cookrew-cloud".
+  const whose = machine.sandboxCloud ? `Cloud sandbox · ${machine.sandboxCloud}` : machine.sandboxOn ? `Sandbox on ${machine.sandboxOn}` : null
   if (read) return [whose, countOf(machine.workspaces, 'workspace'), machine.agents === null ? null : countOf(machine.agents, 'agent')].filter(Boolean).join(' · ')
   return [whose, whose ? null : (PLATFORM[machine.os ?? ''] ?? null), machine.online ? 'online' : 'offline'].filter(Boolean).join(' · ')
 }
@@ -92,6 +93,7 @@ export function machineViewOf(m: NonNullable<ZoomInput['machines']>[number]): Ma
     ...(m.signedIn === undefined ? {} : { signedIn: m.signedIn }),
     os: m.os ?? null,
     ...(m.sandboxOn ? { sandboxOn: m.sandboxOn } : {}),
+    ...(m.sandboxCloud ? { sandboxCloud: m.sandboxCloud } : {}),
     workspaces: m.workspaces.map((w) => ({ id: w.id, name: w.name, presets: w.agents.map((a) => a.harness), waiting: w.agents.some((a) => a.phase === 'waiting') })),
     marks: m.workspaces.map((w) => machineMarkOf(w)),
     display: m.display ?? null,

@@ -8,7 +8,7 @@
  */
 import type { WorkspaceList } from '../../../shared/model'
 import type { FleetAgent, FleetAttachment, FleetSnapshot, FleetWorkspace, MachineDisplay, MachineProfile, WorkspaceTrait } from '../../../shared/fleet'
-import { sandboxHostOf, type AccountMachine, type AccountMachines } from '../../../shared/zoom-fleet'
+import { sandboxCloudOf, sandboxHostOf, type AccountMachine, type AccountMachines } from '../../../shared/zoom-fleet'
 
 /** How many of a workspace's pages its tile's deck shows. */
 export const DECK_SHOWN = 3
@@ -68,6 +68,8 @@ export interface ZoomFleetMachine {
   display?: MachineDisplay | null
   /** A sandbox device: the name of the machine that made it (shared/zoom-fleet.ts · sandboxHostOf). */
   sandboxOn?: string | null
+  /** A Cookrew Cloud sandbox: the account that hosts it (shared/zoom-fleet.ts · sandboxCloudOf). */
+  sandboxCloud?: string | null
   detail: ZoomMachineDetail
   focusedWorkspaceId: string | null
   workspaces: ZoomFleetWorkspace[]
@@ -230,8 +232,10 @@ export function composeFleet(parts: FleetParts): ZoomFleetMachine[] {
       return machineOf(row)
     }
   })
-  // A sandbox device says which machine made it, under its name.
+  // A sandbox device says which machine made it, under its name; a cloud sandbox, which account hosts it.
   const whose = (machine: ZoomFleetMachine, row: AccountMachine | undefined): ZoomFleetMachine => {
+    const cloud = row ? sandboxCloudOf(row) : null
+    if (cloud) return { ...machine, sandboxCloud: cloud }
     const on = row ? sandboxHostOf(row, rows) : null
     return on ? { ...machine, sandboxOn: on } : machine
   }

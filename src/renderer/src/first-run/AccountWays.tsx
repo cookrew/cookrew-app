@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { cookrew } from '../api'
+import { MODELS_WORDS } from '../../../shared/cloud-words'
+import { CloudModelsRow } from '../routing/CloudModelsRow'
 import { ACCOUNT_COPY } from '../../../shared/account-guide-copy'
 import { accountKnowledge, defaultChoices, needsDefault, subscriptionLines } from '../../../shared/ai-account'
 import type { RouteState } from '../../../shared/route'
@@ -47,6 +50,9 @@ const SHOW_ALL: LiveValues = { magpie: true, magpieRemote: true }
 
 export function AccountWays({ route, endpointActive, endpoint, onRun, running, onSetDefault, switches, showSwitches = true }: AccountWaysProps): React.JSX.Element {
   const [remoteProblem, setRemoteProblem] = useState<string | null>(null)
+  // Cookrew Cloud's models, where this bridge has them: read after mount, never during a render.
+  const [cloudHere, setCloudHere] = useState(false)
+  useEffect(() => setCloudHere(typeof cookrew().cloudModelsStatus === 'function'), [])
   const read = useMagpieSwitches().values
   const on = switches ?? read ?? SHOW_ALL
   const installed = route !== null && (route.status !== 'absent' || route.switchedOff === true)
@@ -92,6 +98,12 @@ export function AccountWays({ route, endpointActive, endpoint, onRun, running, o
             {ACCOUNT_COPY.REMOTE_OPEN}
           </button>
         )}
+      </Way>
+      )}
+      {on.magpie && cloudHere && magpie !== 'absent' && route && (
+      // An option, one line: Cookrew Cloud's models on this device (routing/CloudModelsRow.tsx).
+      <Way title={MODELS_WORDS.head} does={MODELS_WORDS.offerShort}>
+        <CloudModelsRow compact />
       </Way>
       )}
       {on.magpie && on.magpieRemote && (
