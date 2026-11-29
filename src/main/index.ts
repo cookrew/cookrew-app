@@ -294,7 +294,8 @@ import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } fro
 import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { inputFor } from './harness-input'
-import { HARNESS_CARDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
+import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
+import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
 import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
@@ -4360,7 +4361,7 @@ function spawnTracked(t: {
   // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings.
   const launched = harnessLaunchLine(
     spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessFor(effective)?.id) : directClaudeLine(effective),
-    { cwd: t.cwd, terminalId: t.id }
+    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}) }
   )
   const fresh = !ptys.get(t.id)
   let session: PtySession
@@ -8719,11 +8720,11 @@ app.whenReady().then(() => {
       // Routability, read from the route service: a default route set means
       // a recruit should land on a harness the gateway can carry. `routable`
       // comes from HarnessRow when the service reports it (round 2 contract);
-      // until then the one harness route-env refuses is pi.
+      // until then, the one table route-env reads (shared/harness-route.ts).
       routing: () => {
         const state = routeService.state()
         const names: Record<string, Harness> = HARNESS_NAMES
-        const routable: Partial<Record<Harness, boolean>> = { Pi: false }
+        const routable: Partial<Record<Harness, boolean>> = Object.fromEntries(HARNESS_IDS.map((id) => [names[id], ROUTABLE[id]]))
         for (const row of state.harnesses) {
           const flag = (row as { routable?: boolean }).routable
           if (flag !== undefined) routable[names[row.id]] = flag

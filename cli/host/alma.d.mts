@@ -35,6 +35,8 @@ export interface AlmaEvents {
   permission?: (ask: { about: string; options: Array<{ id: string; name: string }> }) => Promise<number | null>
   answered?: (name: string) => void
   notice?: (message: string) => void
+  /** The host moved the thread's model for a route (to = null: back on its own); written to the transcript as `{t:'route', from, to}`. */
+  route?: (switched: { from: string | null; to: string | null }) => void
   /** The card's own send is this Alma user row. */
   bind?: (almaId: string) => void
   /** A turn the card did not send opens: from the Alma app (live) or history (a resume). */
@@ -50,6 +52,8 @@ export interface AlmaBackendOptions {
   baseUrl: string
   model?: string
   effort?: string
+  /** A routed card: `model` is the gateway's id, and the thread runs on Alma's provider whose base URL is this gateway. */
+  gateway?: string
   cwd: string
   events: AlmaEvents
   pollMs?: number
@@ -70,3 +74,12 @@ export class AlmaBackend {
   cancel(): Promise<boolean>
   close(): void
 }
+
+/** A base URL as one spelling (every loopback name the same machine, no trailing slash); null when it is no URL. */
+export function gatewayKey(url: string): string | null
+
+/** Alma's enabled provider whose base URL is the gateway's, or null when it has none. */
+export function gatewayProvider<P extends { id?: unknown; baseURL?: unknown; enabled?: unknown }>(providers: P[] | unknown, gateway: string): P | null
+
+/** The last route switch the host wrote in a card's transcript, or null. */
+export function lastRoute(history: unknown): { t: 'route'; from: string | null; to: string | null } | null

@@ -5,7 +5,7 @@
 import { createServer, type Server } from 'node:http'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AlmaBackend, AlmaApi } from '../cli/host/alma.mjs'
+import { AlmaBackend, AlmaApi, gatewayKey, gatewayProvider, lastRoute } from '../cli/host/alma.mjs'
 
 interface Fake {
   server: Server
@@ -22,7 +22,7 @@ interface Fake {
 }
 
 /** A fake Alma: one thread, one turn that streams a thought, a tool and a reply, then asks nothing. */
-async function fakeAlma({ askApproval = false, threadModel = 'p1:model-a', shape = null, endState = 'done' }: { askApproval?: boolean; threadModel?: string; shape?: 'rebuild' | 'parts' | 'blink' | null; endState?: 'done' | 'error' } = {}): Promise<Fake> {
+async function fakeAlma({ askApproval = false, threadModel = 'p1:model-a', shape = null, endState = 'done', providers = [] }: { askApproval?: boolean; threadModel?: string; shape?: 'rebuild' | 'parts' | 'blink' | null; endState?: 'done' | 'error'; providers?: unknown[] | null } = {}): Promise<Fake> {
   const state: Fake['state'] = { answers: [], stops: [], sends: [], creates: [], puts: [], approvals: askApproval ? [{ requestId: 'tool-approval-1', title: 'Bash', message: 'rm x', threadId: 't-1' }] : [], polls: 0 }
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x')
@@ -35,16 +35,19 @@ async function fakeAlma({ askApproval = false, threadModel = 'p1:model-a', shape
     req.on('end', () => {
       const parsed = body ? JSON.parse(body) : undefined
       if (req.method === 'GET' && url.pathname === '/api/workspaces') return json([{ id: 'w-1', path: process.cwd() }])
+      // Alma's provider list (0.4.1197 shape, trimmed): null = it fails to list.
+      if (req.method === 'GET' && url.pathname === '/api/providers') return providers === null ? json({ error: 'boom' }, 500) : json(providers)
       if (req.method === 'POST' && url.pathname === '/api/workspaces') return json({ id: 'w-2', path: parsed.path, name: parsed.name }, 201)
       if (req.method === 'POST' && url.pathname === '/api/threads') {
         state.creates.push(parsed)
-        return json({ id: 't-1', title: parsed.title, workspaceId: parsed.workspaceId, model: parsed.model ?? threadModel, reasoningEffort: 'medium' }, 201)
+        // Real Alma (0.4.1197): a thread opened with no model reads null — Alma's default.
+        return json({ id: 't-1', title: parsed.title, workspaceId: parsed.workspaceId, model: parsed.model ?? null, reasoningEffort: 'medium' }, 201)
       }
       if (req.method === 'GET' && url.pathname === '/api/threads/t-1') return json({ id: 't-1', model: threadModel, reasoningEffort: 'medium' })
       if (req.method === 'GET' && url.pathname === '/api/threads/missing') return json({ error: 'Thread not found' }, 404)
       if (req.method === 'PUT' && url.pathname === '/api/threads/t-1') {
         state.puts.push(parsed)
-        return json({ id: 't-1', model: parsed.model ?? threadModel, reasoningEffort: parsed.reasoningEffort ?? 'medium' })
+        return json({ id: 't-1', model: 'model' in parsed ? parsed.model : threadModel, reasoningEffort: parsed.reasoningEffort ?? 'medium' })
       }
       if (req.method === 'POST' && url.pathname === '/api/threads/t-1/send') {
         state.sends.push(parsed)
@@ -150,7 +153,8 @@ function events() {
       permissionRecord: () => seen.push('permission'),
       permission: async () => { seen.push('asked'); return 0 },
       answered: (name: string) => seen.push(`answered:${name}`),
-      notice: (m: string) => seen.push(`notice:${m}`)
+      notice: (m: string) => seen.push(`notice:${m}`),
+      route: (r: { from: string | null; to: string | null }) => seen.push(`route:${r.from}>${r.to}`)
     }
   }
 }
@@ -276,6 +280,124 @@ describe('Alma as a hosted agent', () => {
     expect(running.state.puts[0]).toMatchObject({ model: 'p2:model-b' })
     expect(running.state.puts[1]).toMatchObject({ reasoningEffort: 'high' })
     backend.close()
+  })
+
+  // A ROUTED card (route-env.ts alma): the gateway's model and --gateway; the
+  // thread runs on the provider Alma keeps for that gateway (measured
+  // 2026-11-29: `Magpie · …` at http://127.0.0.1:3425/v1).
+  const PROVIDERS = [
+    { id: 'p-own', name: 'OPC', enabled: true, baseURL: 'https://51kik.com/v1' },
+    { id: 'p-off', name: 'Magpie (old)', enabled: false, baseURL: 'http://127.0.0.1:3425/v1' },
+    { id: 'p-magpie', name: 'Magpie · OPC', enabled: true, baseURL: 'http://localhost:3425/v1/' }
+  ]
+
+  it("a routed card's thread runs on Alma's provider for the gateway", async () => {
+    running = await fakeAlma({ providers: PROVIDERS })
+    const { seen, events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, model: 'group/smart', gateway: 'http://127.0.0.1:3425/v1', cwd: process.cwd(), events: sink })
+    await backend.open({})
+    // Opened on Alma's own default first, then moved: the switch is written down for a later direct spawn.
+    expect(running.state.creates[0]).not.toHaveProperty('model')
+    expect(running.state.puts[0]).toEqual({ model: 'p-magpie:group/smart' })
+    expect(seen).toContain('route:null>p-magpie:group/smart')
+    expect(seen).toContain('model:p-magpie:group/smart:medium')
+    expect(seen.some((e) => e.startsWith('notice:'))).toBe(false)
+    await backend.prompt('hi')
+    expect(running.state.sends[0]).toMatchObject({ model: 'p-magpie:group/smart' })
+    backend.close()
+  })
+
+  it('a routed card resumes its thread onto the gateway provider', async () => {
+    running = await fakeAlma({ threadModel: 'p-own:DeepSeek', providers: PROVIDERS })
+    const { events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, model: 'auto/claude-opus-5-5', gateway: 'http://127.0.0.1:3425/v1', cwd: process.cwd(), events: sink })
+    await backend.open({ resume: 't-1' })
+    expect(running.state.puts[0]).toMatchObject({ model: 'p-magpie:auto/claude-opus-5-5' })
+    backend.close()
+  })
+
+  it("a routed card's next route keeps the thread's own model as the one to go back to", async () => {
+    running = await fakeAlma({ threadModel: 'p-magpie:group/smart', providers: PROVIDERS })
+    const { seen, events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, model: 'auto/claude-opus-5-5', gateway: 'http://127.0.0.1:3425/v1', cwd: process.cwd(), events: sink })
+    await backend.open({ resume: 't-1', history: [{ t: 'route', from: 'p-own:DeepSeek', to: 'p-magpie:group/smart' }] })
+    expect(running.state.puts[0]).toEqual({ model: 'p-magpie:auto/claude-opus-5-5' })
+    expect(seen).toContain('route:p-own:DeepSeek>p-magpie:auto/claude-opus-5-5')
+    backend.close()
+  })
+
+  it('a card set back to direct puts its thread back on the model it had before the route', async () => {
+    running = await fakeAlma({ threadModel: 'p-magpie:group/smart', providers: null })
+    const { seen, events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, cwd: process.cwd(), events: sink })
+    await backend.open({ resume: 't-1', history: [{ t: 'model', model: 'p-magpie:group/smart' }, { t: 'route', from: 'p-own:DeepSeek', to: 'p-magpie:group/smart' }] })
+    expect(running.state.puts[0]).toEqual({ model: 'p-own:DeepSeek' })
+    expect(seen).toContain('route:p-own:DeepSeek>null')
+    expect(seen.find((e) => e.startsWith("notice:back on the thread's own model (p-own:DeepSeek)"))).toBeDefined()
+    backend.close()
+  })
+
+  it("a thread that was on Alma's default goes back to it (model null)", async () => {
+    running = await fakeAlma({ threadModel: 'p-magpie:group/smart' })
+    const { seen, events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, cwd: process.cwd(), events: sink })
+    await backend.open({ resume: 't-1', history: [{ t: 'route', from: null, to: 'p-magpie:group/smart' }] })
+    expect(running.state.puts[0]).toEqual({ model: null })
+    expect(seen).toContain('route:null>null')
+    expect(seen.find((e) => e.startsWith("notice:back on the thread's own model (Alma's default)"))).toBeDefined()
+    backend.close()
+  })
+
+  it('a model picked in the Alma app since the route is the person’s, and a direct spawn leaves it', async () => {
+    for (const history of [[{ t: 'route', from: 'p-own:DeepSeek', to: 'p-magpie:group/smart' }], [{ t: 'route', from: 'p-own:DeepSeek', to: null }], []]) {
+      running = await fakeAlma({ threadModel: 'p-other:picked' })
+      const { seen, events: sink } = events()
+      const backend = new AlmaBackend({ baseUrl: running.url, cwd: process.cwd(), events: sink })
+      await backend.open({ resume: 't-1', history })
+      expect(running.state.puts).toEqual([])
+      expect(seen.some((e) => e.startsWith('route:'))).toBe(false)
+      backend.close()
+      running.server.close()
+      running = null
+    }
+    expect(lastRoute([{ t: 'route', from: 'a', to: 'b' }, { t: 'model' }, { t: 'route', from: 'a', to: null }])).toEqual({ t: 'route', from: 'a', to: null })
+    expect(lastRoute(undefined)).toBeNull()
+  })
+
+  it('with no provider for the gateway the card says so and runs on the thread’s own model, never a made-up id', async () => {
+    for (const providers of [[PROVIDERS[0], PROVIDERS[1]], null]) {
+      running = await fakeAlma({ providers })
+      const { seen, events: sink } = events()
+      const backend = new AlmaBackend({ baseUrl: running.url, model: 'group/smart', gateway: 'http://127.0.0.1:3425/v1', cwd: process.cwd(), events: sink })
+      await backend.open({})
+      expect(running.state.creates[0]).not.toHaveProperty('model')
+      expect(running.state.puts).toEqual([])
+      expect(seen.find((e) => e.startsWith('notice:not routed:'))).toBeDefined()
+      backend.close()
+      running.server.close()
+      running = null
+    }
+  })
+
+  it('a card that is not routed never asks for the providers', async () => {
+    running = await fakeAlma({ providers: null })
+    const { seen, events: sink } = events()
+    const backend = new AlmaBackend({ baseUrl: running.url, model: 'p1:model-a', cwd: process.cwd(), events: sink })
+    await backend.open({})
+    expect(running.state.creates[0]).toMatchObject({ model: 'p1:model-a' })
+    expect(seen.some((e) => e.startsWith('notice:'))).toBe(false)
+    backend.close()
+  })
+
+  it('the gateway matches by address: every loopback name, no trailing slash, the port kept', () => {
+    expect(gatewayKey('http://localhost:3425/v1/')).toBe(gatewayKey('http://127.0.0.1:3425/v1'))
+    expect(gatewayKey('http://[::1]:3425/v1')).toBe(gatewayKey('http://127.0.0.1:3425/v1'))
+    expect(gatewayKey('http://127.0.0.1:3426/v1')).not.toBe(gatewayKey('http://127.0.0.1:3425/v1'))
+    expect(gatewayKey('http://127.0.0.1:3425')).not.toBe(gatewayKey('http://127.0.0.1:3425/v1'))
+    expect(gatewayKey('not a url')).toBeNull()
+    expect(gatewayProvider(PROVIDERS, 'http://127.0.0.1:3425/v1')?.id).toBe('p-magpie')
+    expect(gatewayProvider(PROVIDERS, 'http://127.0.0.1:9999/v1')).toBeNull()
+    expect(gatewayProvider({ not: 'a list' }, 'http://127.0.0.1:3425/v1')).toBeNull()
   })
 
   it('an Alma that is not running says so, in the words a person can act on', async () => {

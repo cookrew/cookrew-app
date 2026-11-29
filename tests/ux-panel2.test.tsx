@@ -59,28 +59,38 @@ describe('a typed Setup line, watched', () => {
 })
 
 describe('the routes tick and the dial say the same thing', () => {
-  it('pi gets ✗ routes with the reason as the title; the others get ✓', () => {
+  it('devin gets ✗ routes with the reason as the title; the others get ✓', () => {
     const online = routeFixture('online')
-    // pi became routable in core2 (proven on the real binary); the ✗ case is a row main marked not routable.
-    const state = { ...online, harnesses: online.harnesses.map((r) => (r.id === 'pi' ? { ...r, routable: false } : r)) }
+    // Devin is the one harness the gateway cannot carry (harness-route.ts): its row is the ✗ case.
+    const devinRow = { id: 'devin' as const, name: 'Devin', installed: true, signedIn: true, inDock: false, installLine: 'brew install --cask devin-cli', loginLine: 'devin auth login', routable: false }
+    const state = { ...online, harnesses: [...online.harnesses, devinRow] }
     const html = renderToStaticMarkup(<Harnesses rows={state.harnesses} onRun={() => {}} />)
-    expect(html).toContain(`title="${NOT_ROUTABLE_REASON.pi}"`)
-    expect(html).toContain('✗ routes')
-    expect(html.match(/✓ routes/g)).toHaveLength(3)
-    const pi = state.harnesses.find((r) => r.id === 'pi')!
-    expect(harnessTicks(pi).map((t) => t.label)).toEqual(['installed', 'no sign-in', 'in dock', 'routes'])
-    expect(harnessTicks(pi)[3]).toMatchObject({ ok: false, why: NOT_ROUTABLE_REASON.pi })
+    expect(html).toContain(`title="${NOT_ROUTABLE_REASON.devin}"`)
+    expect(html.match(/✗ routes/g)).toHaveLength(1)
+    expect(html.match(/✓ routes/g)).toHaveLength(4)
+    expect(harnessTicks(devinRow).map((t) => t.label)).toEqual(['installed', 'signed in', 'in dock', 'routes'])
+    expect(harnessTicks(devinRow)[3]).toMatchObject({ ok: false, why: NOT_ROUTABLE_REASON.devin })
     // Forge's word wins over the table either way.
-    expect(harnessTicks({ ...pi, routable: true })[3].ok).toBe(true)
+    expect(harnessTicks({ ...devinRow, routable: true })[3].ok).toBe(true)
     expect(harnessTicks({ ...state.harnesses[0], routable: false })[3].ok).toBe(false)
   })
 
+  it('pi, agy and alma route now: the table gives no reason and the tick is ✓ without Forge’s word', () => {
+    for (const id of ['pi', 'agy', 'alma'] as const) {
+      expect(NOT_ROUTABLE_REASON[id]).toBeNull()
+      expect(notRoutableNote(id)).toBeNull()
+    }
+    const pi = routeFixture('online').harnesses.find((r) => r.id === 'pi')!
+    // A row from a main that sent no word of its own falls back to the table.
+    expect(harnessTicks({ ...pi, routable: undefined as unknown as boolean })[3]).toMatchObject({ ok: true, why: null })
+  })
+
   it('the dial line is "direct · <the same reason>", and a card main marked not routable reads its note', () => {
-    expect(notRoutableNote('pi')).toBe(`direct · ${NOT_ROUTABLE_REASON.pi}`)
+    expect(notRoutableNote('devin')).toBe(`direct · ${NOT_ROUTABLE_REASON.devin}`)
     expect(notRoutableNote('claude')).toBeNull()
-    const note = notRoutableNote('pi')!
+    const note = notRoutableNote('devin')!
     expect(routeDialInput({ allowed: true, routeChoices: ['direct', 'group/smart'], state: cardRouteFixture({ routable: false, note }) })).toEqual({ choices: [], notRoutable: note })
-    expect(note.endsWith(NOT_ROUTABLE_REASON.pi!)).toBe(true)
+    expect(note.endsWith(NOT_ROUTABLE_REASON.devin!)).toBe(true)
   })
 })
 

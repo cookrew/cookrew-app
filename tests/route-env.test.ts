@@ -92,6 +92,34 @@ describe('routeEnv', () => {
     expect(models.providers.magpie).toEqual({ baseUrl: 'http://127.0.0.1:3425/v1', api: 'openai-completions', apiKey: 'magpie-cookrew', headers: { 'X-Magpie-Session': 'cookrew:card-4' }, models: [{ id: 'ollama/qwen2.5:1.5b' }] })
   })
 
+  // The line `magpie agy run` hands agy (captured 2026-11-29), with the
+  // custom model in the card's session settings instead of a settings file.
+  it('agy: the Gemini API at the gateway, the model declared as a custom one and named on the line', () => {
+    const r = routeEnv({ harness: 'agy', gateway, model: 'group/smart', cardId: 'card-5' })
+    expect(r.routable).toBe(true)
+    expect(r.env).toEqual({ GEMINI_API_KEY: 'magpie-cookrew', GOOGLE_GEMINI_BASE_URL: 'http://127.0.0.1:3425' })
+    // Required: a settings `model` alone failed with MODEL_GOOGLE_GEMINI_INTERNAL_BYOM.
+    expect(r.args).toEqual(['--model', 'magpie/group/smart'])
+    expect(r.files).toEqual([])
+    expect(r.settings).toEqual({
+      modelProvider: 'gemini',
+      customModelsConfig: { customModels: { 'magpie/group/smart': { apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', modelName: 'group/smart' } } }
+    })
+  })
+
+  it("alma: the gateway's model and the gateway, for the host to find Alma's provider for it", () => {
+    const r = routeEnv({ harness: 'alma', gateway, model: 'group/smart', cardId: 'card-6' })
+    expect(r.routable).toBe(true)
+    expect(r.env).toEqual({})
+    expect(r.args).toEqual(['--model', 'group/smart', '--gateway', 'http://127.0.0.1:3425/v1'])
+    expect(r.files).toEqual([])
+    expect(r.settings).toBeUndefined()
+  })
+
+  it('devin: not routable, and handed nothing', () => {
+    expect(routeEnv({ harness: 'devin', gateway, model: 'group/smart', cardId: 'card-7' })).toEqual({ env: {}, args: [], files: [], routable: false })
+  })
+
   it('the one shell quote leaves plain tokens alone and single-quotes the inline table', () => {
     expect(shellQuote('model_provider=magpie')).toBe('model_provider=magpie')
     expect(shellQuote('model_providers.magpie.base_url=http://127.0.0.1:3425/v1')).toBe('model_providers.magpie.base_url=http://127.0.0.1:3425/v1')

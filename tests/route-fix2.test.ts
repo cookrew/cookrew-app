@@ -93,7 +93,7 @@ describe('2 · the notes on a card', () => {
     return { kind: 'terminal', id, name: id, preset: 'x', command, cwd: '/w', orch: false, role: null, position: { x: 0, y: 0 }, size: { width: 1, height: 1 }, ...extra }
   }
 
-  it('codex routed → the thinking-model note; pi → not routable yet; claude → none', async () => {
+  it('codex routed → the thinking-model note; pi, agy, alma route; devin says why not; claude → none', async () => {
     const server = http.createServer((req, res) => {
       if (req.url === '/api/hello') return res.end(JSON.stringify({ name: 'magpie' }))
       if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'group/smart', owned_by: 'magpie' }, { id: 'claude/claude-sonnet-5-5', owned_by: 'claude', context_window: 1000000 }] }))
@@ -105,7 +105,7 @@ describe('2 · the notes on a card', () => {
       const nodes = new Map<string, TerminalNodeData>()
       const svc = new RouteService({
         switches: () => ({ magpie: true, magpieRemote: false }),
-        monitor: new GatewayMonitor({ discovery: { home, env: { MAGPIE_ADDR: `:${port}` } }, hasBinary: () => true, watchDir: null, helloTimeoutMs: 300, schedule: () => () => {} }),
+        monitor: new GatewayMonitor({ discovery: { home, env: { MAGPIE_ADDR: `:${port}` } }, hasBinary: () => true, watchDir: null, helloTimeoutMs: 5000, schedule: () => () => {} }),
         fetch: (i, init) => fetch(i, init),
         home,
         pathEnv: '',
@@ -116,7 +116,7 @@ describe('2 · the notes on a card', () => {
           if (n) nodes.set(id, { ...n, ...patch })
         },
         isServed: () => false,
-        harnessOf: (c) => (/^claude/.test(c) ? 'claude' : /^codex/.test(c) ? 'codex' : /^pi\b/.test(c) ? 'pi' : null),
+        harnessOf: (c) => (/^claude/.test(c) ? 'claude' : /^codex/.test(c) ? 'codex' : /^pi\b/.test(c) ? 'pi' : /^agy\b/.test(c) ? 'agy' : /^devin\b/.test(c) ? 'devin' : /^cookrew-acp alma\b/.test(c) ? 'alma' : null),
         phaseOf: () => 'idle',
         canRestoreExact: () => true,
         respawn: async () => true,
@@ -140,6 +140,20 @@ describe('2 · the notes on a card', () => {
       expect(svc.cardState('pi').routable).toBe(true)
       expect(svc.cardState('cx').routable).toBe(true)
       expect(svc.cardState('cl').note).toBeNull()
+      // agy and alma route (2026-11-29); devin says why not, in R1's words.
+      nodes.set('ag', terminal('ag', 'agy'))
+      nodes.set('al', terminal('al', 'cookrew-acp alma'))
+      nodes.set('dv', terminal('dv', 'devin'))
+      expect(svc.cardState('ag')).toMatchObject({ routable: true, note: null })
+      expect(svc.cardState('al')).toMatchObject({ routable: true, note: null })
+      expect(svc.cardState('dv')).toMatchObject({ routable: false, note: 'direct · Devin runs on its own Cognition account: no gateway or own key reaches it' })
+      // agy's route reaches its launch line as settings; alma's as the host's --gateway.
+      const agy = svc.envFor(nodes.get('ag')!)
+      expect(agy).toMatchObject({ effective: 'group/smart', args: ['--model', 'magpie/group/smart'] })
+      expect(agy.settings).toMatchObject({ modelProvider: 'gemini' })
+      expect(svc.envFor(nodes.get('al')!)).toMatchObject({ effective: 'group/smart', args: ['--model', 'group/smart', '--gateway', `http://127.0.0.1:${port}/v1`] })
+      expect(svc.envFor(nodes.get('dv')!)).toEqual({ env: {}, args: [], effective: 'direct', offline: false })
+      expect(svc.envFor(nodes.get('cl')!)).not.toHaveProperty('settings')
       // The context window from the catalog reaches claude's env; a model without one leaves it unset.
       nodes.set('cw', terminal('cw', 'claude', { route: 'claude/claude-sonnet-5-5' }))
       expect(svc.envFor(nodes.get('cw')!).env.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe('1000000')

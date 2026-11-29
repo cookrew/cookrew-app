@@ -124,6 +124,19 @@ describe('agy session line', () => {
     expect(agySessionLine('agy', "/tmp/o'brien")).toBe(`agy --settings '{"trustedWorkspaces":["/tmp/o'\\''brien"],"altScreenMode":"never"}'`)
   })
 
+  it("a routed card's settings travel in the same --settings, and the card's own keys win", () => {
+    const route = {
+      modelProvider: 'gemini',
+      customModelsConfig: { customModels: { 'magpie/group/smart': { apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', modelName: 'group/smart' } } },
+      altScreenMode: 'always'
+    }
+    const line = agySessionLine('agy --model magpie/group/smart', '/w', route)
+    expect(line.match(/--settings/g)).toHaveLength(1)
+    const json = JSON.parse(line.slice(line.indexOf("'") + 1, line.lastIndexOf("'"))) as Record<string, unknown>
+    expect(json).toEqual({ ...route, trustedWorkspaces: ['/w'], altScreenMode: 'never' })
+    expect(stripAgySessionFlags(line)).toBe('agy --model magpie/group/smart')
+  })
+
   it('a line that sets its own --settings keeps them', () => {
     expect(agySessionLine(`agy --settings /x.json`, '/w')).toBe('agy --settings /x.json')
   })
