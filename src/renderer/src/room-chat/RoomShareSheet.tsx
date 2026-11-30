@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { InviteLinkRow } from '../room-invite/InviteLinkRow'
 import { typedMembers } from '../../../shared/rooms'
 import { chatErrorSentence, NO_ROOM_YET, ROOM_CHAT_COPY, type ChatRoomNow } from '../../../shared/room-chat'
 import type { CookrewApi } from '../api'
@@ -19,7 +20,7 @@ import './room-chat.css'
  * Every change is the whole member list, as the registry takes it (PUT members).
  */
 
-export type ShareSheetApi = Pick<CookrewApi, 'chatRoom' | 'chatShare' | 'chatLeave'>
+export type ShareSheetApi = Pick<CookrewApi, 'chatRoom' | 'chatShare' | 'chatLeave' | 'roomInvitesNew' | 'roomInvitesRevoke'>
 
 export interface RoomShareSheetProps {
   readonly api: ShareSheetApi
@@ -61,6 +62,41 @@ export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: Room
   const room = read.kind === 'ready' ? read.room : null
   const owner = room?.role === 'owner'
   const members = room ? room.members.filter((one) => one.username !== room.owner).map((one) => one.username) : []
+
+  const [link, setLink] = useState<{ url: string; expiresAt: number; token: string } | null>(null)
+  const [linkBusy, setLinkBusy] = useState(false)
+
+  // A link's token lives in the URL's fragment, and is kept only here while the sheet is open.
+  const tokenOf = (url: string): string => {
+    const at = url.indexOf('#')
+    return at === -1 ? '' : url.slice(at + 1)
+  }
+  const newLink = useCallback((): void => {
+    if (linkBusy || !api.roomInvitesNew || room === null || room.roomId === null) return
+    setLinkBusy(true)
+    const minted = api.roomInvitesNew(room.roomId)
+    // A NEW LINK retires the one on screen first; a revoke that fails changes nothing the person can see.
+    const replaced = link !== null && api.roomInvitesRevoke !== undefined ? api.roomInvitesRevoke(room.roomId, link.token).catch(() => null) : null
+    Promise.resolve(replaced)
+      .then(() => minted)
+      .then(
+        (answer) => {
+          if (answer.ok) setLink({ url: answer.value.url, expiresAt: answer.value.expiresAt, token: tokenOf(answer.value.url) })
+          else setSaid({ text: 'The link could not be made. Try again.', bad: true })
+        },
+        () => setSaid({ text: 'The link could not be made. Try again.', bad: true })
+      )
+      .finally(() => setLinkBusy(false))
+  }, [api, link, linkBusy, room])
+  const revokeLink = useCallback((): void => {
+    if (linkBusy || link === null || room === null || room.roomId === null || !api.roomInvitesRevoke) return
+    setLinkBusy(true)
+    api.roomInvitesRevoke(room.roomId, link.token).then(
+      () => setLink(null),
+      () => setSaid({ text: 'The link could not be revoked. Try again.', bad: true })
+    ).finally(() => setLinkBusy(false))
+  }, [api, link, linkBusy, room])
+
 
   const put = (next: readonly string[], done: string): void => {
     if (busy || !api.chatShare) return
@@ -130,10 +166,13 @@ export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: Room
                 INVITE
               </button>
             </div>
-            {/* The invite link's place: its lane (console Join page) wires COPY LINK and NEW LINK here. */}
-            <div className="cr-room-sheet-link" data-invite-link="">
-              {ROOM_CHAT_COPY.inviteSoon}
-            </div>
+            <InviteLinkRow
+              url={link?.url ?? null}
+              expiresAt={link?.expiresAt ?? null}
+              busy={linkBusy}
+              onCreate={newLink}
+              onRevoke={revokeLink}
+            />
           </>
         )}
         {room && (

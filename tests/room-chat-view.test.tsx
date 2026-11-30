@@ -85,7 +85,9 @@ describe('the share sheet', () => {
     expect(html.match(/REMOVE/g)?.length).toBe(2)
     expect(html).toContain('They can: chat · ask the agent · open the browser and notes here.')
     expect(html).toContain('They cannot: see your terminal, take files out, reach your other machines, or use your account.')
-    expect(html).toContain('data-invite-link=""')
+    // The link's row replaced the placeholder: a label and its create button while no link is minted.
+    expect(html).toContain('Invite link')
+    expect(html).toContain('CREATE A LINK')
     expect(html).not.toContain('>Leave<')
   })
 
