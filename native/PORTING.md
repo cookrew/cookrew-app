@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 3878, partial 11048, todo 28758 of 43684.
+Lines: done 4115, partial 11048, todo 28521 of 43684.
 
 
 ## (root)
@@ -102,7 +102,7 @@ Lines: done 3878, partial 11048, todo 28758 of 43684.
 - [ ] `account/LinkRows.tsx` (394)
 - [ ] `account/LockScreen.tsx` (203)
 - [ ] `account/NewPasswordCard.tsx` (111)
-- [ ] `account/PairPhoneSheet.tsx` (142)
+- [x] `account/PairPhoneSheet.tsx` (142)
 - [ ] `account/ProfileSheet.tsx` (755)
 - [ ] `account/ProviderButtons.tsx` (110)
 - [ ] `account/QrCode.tsx` (46)
@@ -133,7 +133,7 @@ Lines: done 3878, partial 11048, todo 28758 of 43684.
 - [ ] `first-run/AccessRows.tsx` (290)
 - [ ] `first-run/AccountNudge.tsx` (98)
 - [ ] `first-run/AccountWays.tsx` (148)
-- [ ] `first-run/FirstRunHints.tsx` (95)
+- [x] `first-run/FirstRunHints.tsx` (95)
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)

@@ -23,6 +23,12 @@ func (s *Store) View(c *ui.Context) {
 					s.workspaceRemoveSheet(c, k, ww, wh)
 				}
 			}
+			if s.hints != nil && s.hints.shown != "" {
+				s.hintCard(c, k, ww, wh)
+			}
+			if s.hints != nil && s.hints.pairing {
+				s.pairSheet(c, k, ww, wh)
+			}
 			if s.directories != nil {
 				s.workspaceDirectoriesView(c, k, ww, wh)
 			}

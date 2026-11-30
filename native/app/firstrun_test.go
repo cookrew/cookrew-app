@@ -129,3 +129,63 @@ func TestFirstRunFlow(t *testing.T) {
 		t.Fatalf("after: %q", tt.Texts())
 	}
 }
+
+func (f *firstSource) PairingURL(context.Context) (*source.PairingHandout, error) {
+	return &source.PairingHandout{URL: "https://console.cookrew.dev/d/0f3c9a1e", Via: "console", DesktopName: "Studio Mac", DeviceID: "0f3c9a1e77b2"}, nil
+}
+
+// The first task's turn ends well: after it settles, the card, then the QR.
+func TestFirstRunHints(t *testing.T) {
+	src := &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "task"}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopWorkspaces}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	tt := ui.NewTester(s.View, 1180, 760)
+	poll := func(what string, ready func() bool) {
+		t.Helper()
+		for {
+			tt.Frame()
+			if ready() {
+				return
+			}
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatalf("%s: %q", what, tt.Texts())
+			}
+		}
+	}
+	poll("the task", func() bool { return tt.HasText("What should your agent do?") })
+	s.applyFirstRun(json.RawMessage(`{"stage":"task","task":{"state":"sent","id":"new-agent","words":"x","harness":"Claude Code"}}`))
+	reply := "Done: the folder holds a Go app."
+	s.putActivity(Activity{TerminalID: "new-agent", Agent: true, Phase: "thinking", TurnCount: 0})
+	s.putActivity(Activity{TerminalID: "new-agent", Agent: true, Phase: "replied", TurnCount: 1, Reply: &reply})
+	poll("the card", func() bool { return tt.HasText("Your agent finished its first task") })
+	src.mu.Lock()
+	adv := append([]string(nil), src.advanced...)
+	src.mu.Unlock()
+	if len(adv) == 0 || adv[len(adv)-1] != "second" {
+		t.Fatalf("advanced %v", adv)
+	}
+	if err := tt.Click("Show the QR code"); err != nil {
+		t.Fatal(err)
+	}
+	poll("the QR", func() bool { _, ok := tt.Find("Pairing URL"); return ok })
+	if !tt.HasText("Studio Mac · id 0f3c9a1e…") {
+		t.Fatalf("sheet %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if s.hints.pairing {
+		t.Fatal("Esc left the sheet")
+	}
+	// A refused turn is not a done one.
+	bad := "API Error: 529 overloaded"
+	if !turnFailed(Activity{Reply: &bad}) || turnFailed(Activity{Reply: &reply}) {
+		t.Fatal("turnFailed")
+	}
+}

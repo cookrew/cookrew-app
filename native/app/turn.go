@@ -28,6 +28,7 @@ type Activity struct {
 	Reply        *string  `json:"reply"`
 	Glance       *Glance  `json:"glance"`
 	Title        *string  `json:"title"`
+	TurnCount    int      `json:"turnCount"`
 	// The rest of the wire (waitChoice, updatedAt…) is kept as it came, for mergeActivity.
 	Rest map[string]json.RawMessage `json:"-"`
 }

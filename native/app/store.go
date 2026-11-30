@@ -81,6 +81,7 @@ type Store struct {
 	moreOpen            bool
 	// first is the first run (firstrun.go); nil until main says its stage.
 	first         *firstRun
+	hints         *firstHints
 	firstAutoName string
 	directories   *workspaceDirs
 
@@ -489,6 +490,7 @@ func (s *Store) putActivity(a Activity) {
 		known = &k
 	}
 	s.Activity[a.TerminalID] = MergeActivity(known, a)
+	s.noteTurn(s.Activity[a.TerminalID])
 }
 
 type sentReply struct {
