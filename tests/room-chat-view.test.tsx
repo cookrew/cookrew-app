@@ -24,6 +24,7 @@ const room = (over: Partial<ChatRoomNow> = {}): ChatRoomNow => ({
   present: ['mira'],
   cardId: 'c1',
   agentName: 'Claude',
+  collab: false,
   ...over
 })
 const line = (id: number, username: string, text: string, role: 'guest' | 'agent' = 'guest'): RoomMessage => ({ id, at: id, author: { username, role }, text })

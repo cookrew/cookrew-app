@@ -26,7 +26,7 @@ import type { RoomView } from '../../shared/rooms'
 import type { RoomsWire } from '../../shared/rooms-answer'
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
-import type { ChatAnswer, ChatRoomRead, RoomRow } from '../../shared/room-chat';
+import type { ChatAnswer, ChatRoomRead, CollabNow, RoomRow } from '../../shared/room-chat';
 import type { MemberCards, MemberNote, MemberThumb } from '../../shared/room-cards';
 import type { RoomMessage } from '../../shared/room';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
@@ -679,6 +679,8 @@ export interface CookrewApi {
   chatShare?: (deviceId: string, usernames: readonly string[]) => Promise<ChatAnswer<readonly string[]>>;
   /** A member leaves the room. */
   chatLeave?: (deviceId: string) => Promise<ChatAnswer<true>>;
+  /** Room collaboration, the owner's switch: read it (no `on`), or turn it on (with the warning's `ack`) or off. */
+  chatCollab?: (deviceId: string, on?: boolean, ack?: string) => Promise<ChatAnswer<CollabNow>>;
   /** A room's cards as its member may use them (shared/room-cards.ts): the agent, notes, and a browser the owner opened. */
   chatCards?: (deviceId: string) => Promise<ChatAnswer<MemberCards>>;
   /** An opened browser card's picture (a picture only: members drive no browser); null while there is none. */

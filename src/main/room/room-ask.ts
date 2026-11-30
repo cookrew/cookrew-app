@@ -53,13 +53,15 @@ type Correlated = { readonly kind: 'found'; readonly turn: TurnRecord } | { read
  * parser saw nothing else reach (TurnRecord.inputs === 'single'), is this
  * submission's. The tail, the screen and a near match are never evidence.
  */
-function correlate(history: readonly TurnRecord[], submitted: string, before: ReadonlySet<string | undefined>): Correlated {
+function correlate(history: readonly TurnRecord[], submitted: string, before: ReadonlySet<string | undefined>, shared: boolean): Correlated {
   const matches = history.filter((turn) => turn.prompt === submitted)
   const turn = matches.length === 1 ? matches[0] : undefined
   if (turn === undefined || turn.uuid === undefined || turn.final !== true) return { kind: 'wait' }
   // Only a turn the parser saw nothing else reach: a reply to words queued into it (the owner's, a task notice,
   // another session's) is not the room's to show. Unknown (another harness, an older record) is not single.
-  if (turn.inputs !== 'single') return { kind: 'wait' }
+  // A collaborative room is the exception: the owner opened the card's whole history to it (room-collab.ts), so
+  // there is no private part of this high-powered session it claims to keep out — it only needs its own turn.
+  if (!shared && turn.inputs !== 'single') return { kind: 'wait' }
   if (turn.outcome !== undefined && turn.outcome !== 'done') return { kind: 'wait' }
   if (before.has(turn.uuid) || history.some((other) => other !== turn && other.uuid === turn.uuid)) return { kind: 'wait' }
   return { kind: 'found', turn }
@@ -107,8 +109,9 @@ async function settled(
   }
 }
 
-export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, asker: RoomAuthor) => Promise<string> {
-  return async (cardId, prompt, asker) => {
+export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, asker: RoomAuthor, options?: { readonly shared?: boolean }) => Promise<string> {
+  return async (cardId, prompt, asker, options) => {
+    const shared = options?.shared === true
     const session = await deps.wake(cardId)
     if (!session) throw new Error('The room’s agent is not running.')
     // A fresh exchange id goes into the actual submitted bytes, after the
@@ -129,7 +132,7 @@ export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, ask
     const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.()))
     const now = deps.now ?? Date.now
     const deadline = now() + ROOM_REPLY_WAIT_MS
-    const turn = await settled(() => correlate(deps.turns.history(cardId), submitted, before), { sleep, now, deadline })
+    const turn = await settled(() => correlate(deps.turns.history(cardId), submitted, before, shared), { sleep, now, deadline })
     if (turn === null) throw new Error(ROOM_REPLY_UNPROVEN)
     if (asker.role !== 'agent') {
       try {

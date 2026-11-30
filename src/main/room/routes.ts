@@ -157,8 +157,15 @@ const limitOf = (url: URL): number => {
   return Number.isSafeInteger(raw) && raw > 0 ? Math.min(raw, ROOM_PAGE_MAX) : ROOM_PAGE_MAX
 }
 
-type Route = 'info' | 'messages' | 'stream' | 'diff'
-const ROUTES: Record<string, Route> = { '/api/room': 'info', '/api/room/messages': 'messages', '/api/room/stream': 'stream', '/api/room/diff': 'diff' }
+type Route = 'info' | 'messages' | 'stream' | 'diff' | 'collab'
+const ROUTES: Record<string, Route> = {
+  '/api/room': 'info',
+  '/api/room/messages': 'messages',
+  '/api/room/stream': 'stream',
+  '/api/room/diff': 'diff',
+  // The owner's switch for room collaboration (room-collab.ts): the owner's pairing only. Not in the guest table.
+  '/api/room/collab': 'collab'
+}
 
 /** True when the request was a room route and has been answered. */
 export async function handleRoomRoutes(request: http.IncomingMessage, response: http.ServerResponse, url: URL, deps: RoomRouteDeps): Promise<boolean> {
@@ -175,7 +182,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     return true
   }
   const method = request.method ?? 'GET'
-  if (method !== 'GET' && !(method === 'POST' && route === 'messages')) {
+  if (method !== 'GET' && !(method === 'POST' && (route === 'messages' || route === 'collab'))) {
     respondJson(response, 405, { error: 'method not allowed' })
     return true
   }
@@ -184,6 +191,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
   if (refusedCaller(response, caller)) return true
   if (caller === null || caller === 'unchecked') return true
   const now = deps.now ?? Date.now
+  if (route === 'collab') return collabRoute(request, response, room, caller, method)
   // Who asked is the door's answer, never the body's: that is what `present` reports.
   room.seen(caller.username)
   if (method === 'POST') {
@@ -214,8 +222,9 @@ async function post(request: http.IncomingMessage, response: http.ServerResponse
   }
   // The text and nothing else: an `author` in the body is not read at all.
   const text = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as { text?: unknown }).text : undefined
-  // Only the owner asks the agent (room-agent.ts): a member's `@agent` is refused, not kept as if it might run.
-  if (author.role === 'guest' && typeof text === 'string' && mentionsAgent(text)) {
+  // A member's `@agent` is kept only while the owner's collaboration is on now (room-collab.ts); otherwise only the
+  // owner asks the agent, and the line is refused rather than kept as if it might run. It is checked again at its turn.
+  if (author.role === 'guest' && typeof text === 'string' && mentionsAgent(text) && (await room.collab())?.on !== true) {
     respondJson(response, 403, { error: 'agent_owner_only' })
     return true
   }
@@ -240,6 +249,40 @@ async function post(request: http.IncomingMessage, response: http.ServerResponse
   }
   const answer = room.post(author, text, { admitted: true })
   respondJson(response, answer.ok ? 201 : answer.status, answer.ok ? { message: answer.message } : { error: answer.error })
+  return true
+}
+
+/**
+ * THE OWNER'S SWITCH (room-collab.ts): GET is how it stands; POST `{ on, ack }`
+ * turns it on (the warning's version acknowledged, on a sandbox the registry
+ * says is hosted) or off. The owner's pairing only: a guest never reaches this
+ * route (it is not in the guest table), and is refused here as well.
+ */
+async function collabRoute(request: http.IncomingMessage, response: http.ServerResponse, room: RoomService, caller: RoomCaller, method: string): Promise<boolean> {
+  if (caller.role !== 'owner') {
+    respondJson(response, 403, { error: 'owner_only' })
+    return true
+  }
+  if (method === 'GET') {
+    const now = await room.collab()
+    if (now === null) respondJson(response, 404, { error: 'no_collaboration' })
+    else respondJson(response, 200, now)
+    return true
+  }
+  let body: unknown
+  try {
+    body = await readJson<unknown>(request, BODY_MAX)
+  } catch {
+    respondJson(response, 400, { error: 'The request could not be read.' })
+    return true
+  }
+  const asked = typeof body === 'object' && body !== null ? (body as { on?: unknown; ack?: unknown }) : {}
+  if (typeof asked.on !== 'boolean') {
+    respondJson(response, 400, { error: 'on_required' })
+    return true
+  }
+  const answer = await room.setCollab(asked.on, caller.username, asked.ack)
+  respondJson(response, answer.ok ? 200 : answer.status, answer.ok ? answer.state : { error: answer.error })
   return true
 }
 

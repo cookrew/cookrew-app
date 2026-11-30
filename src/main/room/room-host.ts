@@ -9,6 +9,7 @@ import { createGuestGate } from './guest-gate'
 import { roomDiff } from './room-diff'
 import { createRoomLog, ROOM_CHAT_FILE, ROOM_DIR_NAME } from './room-log'
 import { createRoomCards, type RoomCardsDeps } from './room-cards'
+import { createRoomCollab, ROOM_COLLAB_FILE, type HostedVerdict } from './room-collab'
 import { createRoomMembers } from './room-members'
 import { createRoomService, type RoomStateRead, type StateReadOptions } from './room-service'
 import type { RoomDoor } from './routes'
@@ -46,7 +47,13 @@ export interface RoomHostDeps {
    */
   readonly cardNamed: (name: string, workspaceId: string) => string | null
   /** Ask that card, the phone's /ask way; its reply. */
-  readonly ask: (cardId: string, prompt: string, asker: RoomAuthor) => Promise<string>
+  readonly ask: (cardId: string, prompt: string, asker: RoomAuthor, options?: { readonly shared?: boolean }) => Promise<string>
+  /**
+   * What the REGISTRY says of this device (room-collab.ts · HostedVerdict): a
+   * Cookrew Cloud hosted sandbox whose room is this owner's and open. Absent:
+   * not hosted (collaboration never turns on).
+   */
+  readonly hostedOf?: (signal: AbortSignal, order: { readonly orderId: string; readonly account: string }) => Promise<HostedVerdict>
   /** How the card is doing (its turn phase), or 'offline'. */
   readonly cardStatus: (cardId: string) => string
   /** Is this a card of this machine still? A share's card that was closed gives the room back to the boot's. */
@@ -171,12 +178,22 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
       const card = cardId()
       return { name: boot.name, agentName: boot.agent?.name ?? 'agent', agentStatus: card === null ? 'starting' : deps.cardStatus(card), cardId: card }
     },
-    ask: async (prompt, asker) => {
+    ask: async (prompt, asker, options) => {
       const card = cardId()
       if (card === null) throw new Error('The room has no agent yet.')
-      return deps.ask(card, prompt, asker)
+      return deps.ask(card, prompt, asker, options)
     },
-    diff: () => roomDiff(target().dir)
+    diff: () => roomDiff(target().dir),
+    // Collaboration: the owner's consent here, and the registry's word that this is a hosted sandbox. The boot file
+    // saying "cloud" is necessary, never enough: without it, or without the registry's yes, it is never on.
+    collab: createRoomCollab({
+      file: path.join(deps.cookrewDir, ROOM_DIR_NAME, ROOM_COLLAB_FILE),
+      hosted: async (signal) => {
+        const order = boot.cloud
+        if (order === undefined || deps.hostedOf === undefined) return 'not_hosted'
+        return deps.hostedOf(signal, { orderId: order.orderId, account: order.account })
+      }
+    })
   })
   const gate = createGuestGate({ verify: deps.verifyGuest, self: deps.account })
   // The member's cards are the room agent's canvas, wherever the newest share put it.

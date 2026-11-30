@@ -5,6 +5,7 @@ import { chatErrorSentence, NO_ROOM_YET, ROOM_CHAT_COPY, type ChatRoomNow } from
 import type { CookrewApi } from '../api'
 import { useSheetEscape } from '../workspace-sheet'
 import { RoomAvatar } from './RoomLines'
+import { RoomCollabPanel } from './RoomCollabPanel'
 import '../sandbox-share/sandbox-share.css'
 import './room-chat.css'
 
@@ -20,7 +21,7 @@ import './room-chat.css'
  * Every change is the whole member list, as the registry takes it (PUT members).
  */
 
-export type ShareSheetApi = Pick<CookrewApi, 'chatRoom' | 'chatShare' | 'chatLeave' | 'roomInvitesNew' | 'roomInvitesRevoke'>
+export type ShareSheetApi = Pick<CookrewApi, 'chatRoom' | 'chatShare' | 'chatLeave' | 'roomInvitesNew' | 'roomInvitesRevoke' | 'chatCollab'>
 
 export interface RoomShareSheetProps {
   readonly api: ShareSheetApi
@@ -198,9 +199,11 @@ export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: Room
             </ul>
             {owner && (
               <p className="cr-ws-say quiet">
-                {ROOM_CHAT_COPY.canDo} {ROOM_CHAT_COPY.cannotDo}
+                {room.collab ? ROOM_CHAT_COPY.collabOn : `${ROOM_CHAT_COPY.canDo} ${ROOM_CHAT_COPY.cannotDo}`}
               </p>
             )}
+            {/* The owner's switch for room collaboration: the owner's own device only (a member's sheet never draws it). */}
+            {owner && room.state !== 'ended' && <RoomCollabPanel api={api} deviceId={deviceId} />}
             {room.state === 'ended' && <p className="cr-ws-say refused">{ROOM_CHAT_COPY.ended}</p>}
           </>
         )}

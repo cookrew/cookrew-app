@@ -178,6 +178,6 @@ describe('its IPC', () => {
   it('registers exactly the chat channels', () => {
     const channels: string[] = []
     registerRoomChatIpc((channel) => channels.push(channel), chatAs('mira', [view()]).chat)
-    expect(channels).toEqual(['chat:rooms', 'chat:room', 'chat:post', 'chat:send', 'chat:watch', 'chat:share', 'chat:leave'])
+    expect(channels).toEqual(['chat:rooms', 'chat:room', 'chat:post', 'chat:send', 'chat:watch', 'chat:share', 'chat:leave', 'chat:collab'])
   })
 })

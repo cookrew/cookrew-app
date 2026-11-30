@@ -47,7 +47,7 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     const ask = vi.fn(async () => 'Hello from the agent.')
     const door = createRoomHost(deps({ ask }))
     expect(door).not.toBeNull()
-    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }], workspace: 'Lab', state: 'open', present: [], workingFor: null, last: null, cardId: null })
+    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }], workspace: 'Lab', state: 'open', present: [], workingFor: null, last: null, cardId: null, collab: { on: false, hosted: 'not_hosted' } })
     // The device row is where the registry says the room has ended.
     const endedDoor = createRoomHost(deps({ ask, stateOf: async () => 'ended' }))
     expect((await endedDoor?.service.info())?.state).toBe('ended')
@@ -60,7 +60,7 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     expect(ask).not.toHaveBeenCalled()
     door?.service.post({ username: 'drej', role: 'owner' }, '@agent hi')
     await door?.service.agent.idle()
-    expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@drej] @agent hi'), { username: 'drej', role: 'owner' })
+    expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@drej] @agent hi'), { username: 'drej', role: 'owner' }, { shared: false })
     expect(door?.service.messages(0).at(-1)).toMatchObject({ author: { role: 'agent' }, text: 'Hello from the agent.' })
   })
 
@@ -74,11 +74,11 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     writeRoomTarget(path.join(dir, 'home', 'room', 'target.json'), { cardId: 'share-card', dir: path.join(dir, 'shared') })
     door?.service.post({ username: 'drej', role: 'owner' }, '@agent one')
     await door?.service.agent.idle()
-    expect(ask).toHaveBeenLastCalledWith('share-card', expect.any(String), expect.anything())
+    expect(ask).toHaveBeenLastCalledWith('share-card', expect.any(String), expect.anything(), expect.anything())
     live.delete('share-card')
     door?.service.post({ username: 'drej', role: 'owner' }, '@agent two')
     await door?.service.agent.idle()
-    expect(ask).toHaveBeenLastCalledWith('card-1', expect.any(String), expect.anything())
+    expect(ask).toHaveBeenLastCalledWith('card-1', expect.any(String), expect.anything(), expect.anything())
   })
 
   it('finds the boot’s card by name only in the boot’s own workspace, and only when it is the one card of that name', async () => {

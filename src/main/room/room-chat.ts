@@ -3,6 +3,8 @@ import type { RoomView } from '../../shared/rooms'
 import { membersOf, type RoomsWire } from '../../shared/rooms-answer'
 import {
   chatErrorOf,
+  collabNowOf,
+  type CollabNow,
   chatMessagesOf,
   chatRoomOf,
   sentMessageOf,
@@ -73,6 +75,12 @@ export interface RoomChat {
    * (room-cards-client.ts asks its cards this way). Null: no such room for it.
    */
   reach(deviceId: string, method: 'GET' | 'POST', route: string, body?: Record<string, unknown>): Promise<RoomCallAnswer | null>
+  /**
+   * Room collaboration, the OWNER's switch (main/room/room-collab.ts), over the
+   * owner's own call line only: a member's place is refused here before any
+   * call, and the sandbox refuses a guest pass on this route anyway.
+   */
+  collab(deviceId: unknown, on: unknown, ack: unknown): Promise<ChatAnswer<CollabNow>>
   stopAll(): void
 }
 
@@ -282,6 +290,22 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       held = null
       return { ok: true, value: true }
     },
+    collab: async (deviceId, on, ack) => {
+      const device = deviceOf(deviceId)
+      if (device === null) return { ok: false, error: 'no_room' }
+      const place = await placeOf(device)
+      if (place === null || place.role !== 'owner') return { ok: false, error: 'removed' }
+      const answer =
+        on === undefined
+          ? await call(place, 'GET', 'api/room/collab')
+          : typeof on === 'boolean'
+            ? await call(place, 'POST', 'api/room/collab', { on, ...(typeof ack === 'string' ? { ack } : {}) })
+            : null
+      if (answer === null) return { ok: false, error: 'bad_text' }
+      if (answer.status !== 200) return { ok: false, error: chatErrorOf(answer.status, answer.body) }
+      const now = collabNowOf(answer.body)
+      return now === null ? { ok: false, error: 'failed' } : { ok: true, value: now }
+    },
     reach: async (deviceId, method, route, body) => {
       const device = deviceOf(deviceId)
       const place = device === null ? null : await placeOf(device)
@@ -306,4 +330,5 @@ export function registerRoomChatIpc(handle: (channel: string, handler: (...args:
   handle('chat:watch', (deviceId, after) => chat.watch(deviceId, after))
   handle('chat:share', (deviceId, typed) => chat.share(deviceId, typed))
   handle('chat:leave', (deviceId) => chat.leave(deviceId))
+  handle('chat:collab', (deviceId, on, ack) => chat.collab(deviceId, on, ack))
 }

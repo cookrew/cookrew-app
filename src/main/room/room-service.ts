@@ -1,7 +1,8 @@
 import { FixedWindowLimiter } from '../../shared/fixed-window-limiter'
 import { ROOM_RATE_PER_MIN, ROOM_TEXT_MAX, type RoomAuthor, type RoomInfo, type RoomMessage } from '../../shared/room'
 import type { RoomState } from '../../shared/rooms'
-import { createRoomAgent, type RoomAgent, type RoomAgentDeps } from './room-agent'
+import { createRoomAgent, type RoomAgent, type RoomAgentDeps, type RunVerdict } from './room-agent'
+import type { CollabSet, RoomCollab, RoomCollabState } from './room-collab'
 import type { RoomDiff } from './room-diff'
 import type { RoomLog } from './room-log'
 import type { RoomMembers } from './room-members'
@@ -25,6 +26,8 @@ export interface RoomServiceDeps {
   readonly stateKnown?: (options?: StateReadOptions) => Promise<RoomStateRead>
   readonly stateMark?: () => number
   readonly diff: () => Promise<RoomDiff>
+  /** Room collaboration (room-collab.ts); absent: never on. */
+  readonly collab?: RoomCollab
   readonly now?: () => number
 }
 
@@ -64,6 +67,10 @@ export interface RoomService {
   /** How many reads of the room's state have started so far: taken when a change's body arrives. */
   stateMark(): number
   diff(): Promise<RoomDiff>
+  /** Collaboration now: consent and hosted, read fresh; null where this room has none (never on). */
+  collab(): Promise<RoomCollabState | null>
+  /** The owner's switch (routes.ts checks it is the owner); no collaboration here: 404. */
+  setCollab(on: boolean, by: string, ack: unknown): Promise<CollabSet>
   readonly members: RoomMembers
   readonly agent: RoomAgent
 }
@@ -82,7 +89,29 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     const at = now()
     return [...seenAt].filter(([, when]) => at - when <= PRESENT_MS).map(([username]) => username)
   }
-  const agent = createRoomAgent({ log: deps.log, ask: deps.ask })
+  const collab = (): Promise<RoomCollabState | null> => (deps.collab ? deps.collab.state().catch(() => null) : Promise.resolve(null))
+  const stateKnown = (options?: StateReadOptions): Promise<RoomStateRead> =>
+    deps.stateKnown ? deps.stateKnown(options) : Promise.resolve({ unknown: 'missing' } as const)
+  /**
+   * EACH TASK, AT ITS TURN (room-agent.ts): the owner's run as before, with the
+   * room shared when collaboration is on; a member's only while collaboration
+   * is on now, the member is on a list read for this check, and the registry
+   * says now that the room is open. Any doubt: not run.
+   */
+  const mayRun = async (trigger: RoomMessage): Promise<RunVerdict> => {
+    const now = await collab()
+    if (trigger.author.role === 'owner') return { ok: true, shared: now?.on === true }
+    if (trigger.author.role !== 'guest' || now?.on !== true) return { ok: false, why: 'collaboration_off' }
+    const [standing, read] = await Promise.all([
+      deps.members.confirmWrite(trigger.author.username, deps.members.readMark()).catch(() => 'unknown' as const),
+      stateKnown({ refresh: true }).catch((): RoomStateRead => ({ unknown: 'unreachable' }))
+    ])
+    if (standing === 'out') return { ok: false, why: 'not_member' }
+    if (standing !== 'in' || 'unknown' in read) return { ok: false, why: 'unchecked' }
+    if (read.state === 'ended') return { ok: false, why: 'room_ended' }
+    return { ok: true, shared: true }
+  }
+  const agent = createRoomAgent({ log: deps.log, ask: deps.ask, mayRun })
   deps.log.subscribe((message) => agent.heard(message))
 
   return {
@@ -100,7 +129,8 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         workingFor: agent.workingFor(),
         last: deps.log.latest(1)[0] ?? null,
         // The card whose CHAT is this room's conversation (shared/room.ts · RoomInfo.cardId).
-        cardId: about.cardId ?? null
+        cardId: about.cardId ?? null,
+        ...(deps.collab ? { collab: await collab().then((now) => ({ on: now?.on === true, hosted: now?.hosted ?? 'unknown' })) } : {})
       }
     },
     messages: (after, limit) => deps.log.after(after, limit),
@@ -120,7 +150,9 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     state,
     // Fail closed: a room that cannot say its state lately lets a member do nothing that needs one.
     stateMark: () => deps.stateMark?.() ?? 0,
-    stateKnown: (options) => (deps.stateKnown ? deps.stateKnown(options) : Promise.resolve({ unknown: 'missing' } as const)),
+    stateKnown,
+    collab,
+    setCollab: (on, by, ack) => (deps.collab ? deps.collab.set(on, by, ack) : Promise.resolve({ ok: false, status: 404, error: 'no_collaboration' } as const)),
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

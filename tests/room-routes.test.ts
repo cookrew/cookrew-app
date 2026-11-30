@@ -7,6 +7,11 @@ import { createGuestGate } from '../src/main/room/guest-gate'
 import { createRoomLog } from '../src/main/room/room-log'
 import { createRoomMembers } from '../src/main/room/room-members'
 import { createRoomCards } from '../src/main/room/room-cards'
+import { createRoomCollab, ROOM_COLLAB_ACK, type HostedVerdict } from '../src/main/room/room-collab'
+import { notRunText } from '../src/main/room/room-agent'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import type { CanvasNode } from '../src/shared/model'
 import { createRoomService } from '../src/main/room/room-service'
 import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from '../src/main/room/routes'
@@ -74,7 +79,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; credentials?: 'none' | 'present' | 'unknown'; verify?: 'unreachable' } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; credentials?: 'none' | 'present' | 'unknown'; verify?: 'unreachable' } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -87,7 +92,10 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const members = createRoomMembers({ owner: () => OWNER, guests: async () => (registryReads(), registryDown ? null : guests), now })
   const ask = vi.fn(options.ask ?? (async () => 'Done.'))
   let stateUnknown: StateUnknown | null = options.stateUnknown ?? null
-  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, stateKnown: async (options) => (options?.refresh ? registryReads() : undefined, stateUnknown !== null ? { unknown: stateUnknown } : { state }), about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
+  // Collaboration's consent on disk, and what the registry says of this sandbox (room-collab.ts).
+  let hosted: HostedVerdict = options.hosted ?? 'verified'
+  const collab = createRoomCollab({ file: path.join(mkdtempSync(path.join(tmpdir(), 'room-routes-collab-')), 'collab.json'), hosted: async () => hosted })
+  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, collab, state: async () => state, stateKnown: async (options) => (options?.refresh ? registryReads() : undefined, stateUnknown !== null ? { unknown: stateUnknown } : { state }), about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
   let keysDown = options.verify === 'unreachable'
   const gate = createGuestGate({ verify: async (pass) => (keysDown ? 'unreachable' : verifyV2GuestPass(pass, reg.material, now())), self: () => ({ username: OWNER, deviceId: SANDBOX }), now })
   // The room agent's canvas (workspace w-main): its card, a plain shell, browsers and notes. Another workspace
@@ -157,6 +165,8 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     thumb,
     registryReads,
     setStateUnknown: (next: StateUnknown | null) => void (stateUnknown = next),
+    setHosted: (next: HostedVerdict) => void (hosted = next),
+    log,
     setKeysDown: (next: boolean) => void (keysDown = next),
     moveRoomTo: (card: string) => void (roomCard = card),
     setNoteGrants: (next: string[]) => void (noteGrants = new Set(next)),
@@ -262,7 +272,9 @@ describe('who reaches the room', () => {
       workingFor: null,
       last: null,
       // The card whose CHAT is the room (Room UX v5); none in this rig.
-      cardId: null
+      cardId: null,
+      // Room collaboration: off until the owner turns it on (room-collab.ts).
+      collab: { on: false, hosted: 'verified' }
     })
   })
 
@@ -734,5 +746,90 @@ describe('guest authorization over time', () => {
     await response
     expect(made.captured.status).toBe(change === 'revoked' || change === 'pass expired' ? 401 : change === 'ended' ? 409 : 503)
     expect(r.service.messages(0)).toEqual([])
+  })
+})
+
+describe('room collaboration, end to end (owner 2026-12-01)', () => {
+  const say = (r: ReturnType<typeof room>, text: string) => r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text })
+  const turnOn = (r: ReturnType<typeof room>, body: unknown = { on: true, ack: ROOM_COLLAB_ACK }) => r.send('POST', '/api/room/collab', r.owner, body)
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('is off by default: a member’s @agent is refused, and the room says so', async () => {
+    const r = room()
+    expect(json(await r.send('GET', '/api/room/collab', r.owner))).toMatchObject({ on: false, consent: false, hosted: 'verified' })
+    expect(json(await r.send('GET', '/api/room', r.owner)).collab).toEqual({ on: false, hosted: 'verified' })
+    expect((await say(r, '@agent fix it')).status).toBe(403)
+    expect(r.ask).not.toHaveBeenCalled()
+  })
+
+  it('only the owner turns it on, by pairing, with the warning acknowledged; a guest cannot reach the switch at all', async () => {
+    const r = room()
+    for (const method of ['GET', 'POST']) {
+      expect((await r.send(method, '/api/room/collab', r.asGuest(method, '/api/room/collab'), method === 'POST' ? { on: true, ack: ROOM_COLLAB_ACK } : undefined)).status, method).toBe(403)
+    }
+    expect((await r.send('POST', '/api/room/collab', {}, { on: true, ack: ROOM_COLLAB_ACK })).status).toBe(401)
+    expect((await turnOn(r, { on: true })).status).toBe(400)
+    expect((await turnOn(r)).status).toBe(200)
+    expect(json(await r.send('GET', '/api/room', r.asGuest('GET', '/api/room'))).collab).toEqual({ on: true, hosted: 'verified' })
+  })
+
+  it('is refused, and stays off, where the registry does not say this sandbox is hosted, or cannot say', async () => {
+    for (const verdict of ['not_hosted', 'unknown'] as const) {
+      const r = room({ hosted: verdict })
+      expect((await turnOn(r)).status, verdict).toBe(409)
+      expect((await say(r, '@agent fix it')).status, verdict).toBe(403)
+    }
+  })
+
+  it('on: a member drives the agent, which reads the whole room, signed, and asks as that member', async () => {
+    const r = room()
+    await turnOn(r)
+    expect((await r.send('POST', '/api/room/messages', r.owner, { text: 'we ship friday' })).status).toBe(201)
+    expect((await say(r, 'the login test is flaky')).status).toBe(201)
+    expect((await say(r, '@agent fix the login test')).status).toBe(201)
+    await r.service.agent.idle()
+    expect(r.ask).toHaveBeenCalledTimes(1)
+    const [prompt, asker, opts] = r.ask.mock.calls[0] as unknown as [string, { username: string }, { shared?: boolean } | undefined]
+    expect(prompt).toContain('[@drej] we ship friday')
+    expect(prompt).toContain('[@mira] the login test is flaky')
+    expect(prompt.split('\n').at(-1)).toBe('[@mira] @agent fix the login test')
+    expect(asker).toEqual({ username: GUEST, role: 'guest' })
+    expect(opts?.shared).toBe(true)
+  })
+
+  it('turned off: queued member tasks are not run, new ones are refused', async () => {
+    let release: (reply: string) => void = () => undefined
+    const r = room({ ask: (prompt) => (prompt.includes('long') ? new Promise((resolve) => (release = resolve)) : Promise.resolve('ran')) })
+    await turnOn(r)
+    expect((await say(r, '@agent a long job')).status).toBe(201)
+    await settle()
+    expect((await say(r, '@agent then this')).status).toBe(201)
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: false })).status).toBe(200)
+    release('done')
+    await r.service.agent.idle()
+    expect(r.ask).toHaveBeenCalledTimes(1)
+    expect(r.service.messages(0).map((one) => one.text)).toContain(notRunText('collaboration_off', GUEST))
+    expect((await say(r, '@agent again')).status).toBe(403)
+  })
+
+  it('a member removed, the room’s state unknown, or the registry no longer saying hosted, at the task’s turn: not run', async () => {
+    for (const change of ['removed', 'state unknown', 'not hosted'] as const) {
+      let release: (reply: string) => void = () => undefined
+      const r = room({ ask: (prompt) => (prompt.includes('long') ? new Promise((resolve) => (release = resolve)) : Promise.resolve('ran')) })
+      await turnOn(r)
+      expect((await r.send('POST', '/api/room/messages', r.owner, { text: '@agent a long owner job' })).status).toBe(201)
+      await settle()
+      expect((await say(r, '@agent member task')).status, change).toBe(201)
+      if (change === 'removed') {
+        r.setGuests([])
+        r.tick(2_001)
+      }
+      if (change === 'state unknown') r.setStateUnknown('unreachable')
+      if (change === 'not hosted') r.setHosted('unknown')
+      release('done')
+      await r.service.agent.idle()
+      expect(r.ask, change).toHaveBeenCalledTimes(1)
+      expect(r.service.messages(0).some((one) => one.author.role === 'agent' && one.text.startsWith('Not run')), change).toBe(true)
+    }
   })
 })

@@ -643,6 +643,8 @@ const api = {
   chatWatch: (deviceId: string, after: number | null) => ipcRenderer.invoke('chat:watch', deviceId, after),
   chatShare: (deviceId: string, usernames: readonly string[]) => ipcRenderer.invoke('chat:share', deviceId, usernames),
   chatLeave: (deviceId: string) => ipcRenderer.invoke('chat:leave', deviceId),
+  // Room collaboration, the owner's switch (main/room/room-collab.ts): on undefined reads it.
+  chatCollab: (deviceId: string, on?: boolean, ack?: string) => ipcRenderer.invoke('chat:collab', deviceId, on, ack),
   // A room's cards for its member (main/room/room-cards-client.ts): agent, browser and note, nothing else.
   chatCards: (deviceId: string) => ipcRenderer.invoke('chat:cards', deviceId),
   chatCardThumb: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-thumb', deviceId, cardId),

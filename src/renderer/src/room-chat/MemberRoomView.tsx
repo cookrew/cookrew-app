@@ -60,6 +60,8 @@ export function MemberCanvas(props: {
   deviceId: string
   cards: readonly MemberCard[] | null
   closed: boolean
+  /** The owner turned room collaboration on: members may `@agent`, and are told what that means. */
+  collab?: boolean
   chat: ReactNode
   api: MemberCardsApi
 }): React.JSX.Element {
@@ -68,7 +70,7 @@ export function MemberCanvas(props: {
   return (
     <>
       <p className="cr-room-view-lede cr-member-banner" role="note">
-        {ROOM_CHAT_COPY.memberLede(props.owner)}
+        {props.collab === true ? ROOM_CHAT_COPY.memberLedeCollab(props.owner) : ROOM_CHAT_COPY.memberLede(props.owner)}
       </p>
       <div className="cr-member-canvas">
         {showAgent && (
@@ -149,6 +151,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
         deviceId={row.deviceId}
         cards={cards?.cards ?? null}
         closed={closed}
+        collab={room?.collab === true}
         api={api}
         chat={
           <>
@@ -178,7 +181,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
                 type="text"
                 value={text}
                 maxLength={ROOM_TEXT_MAX}
-                placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : ROOM_CHAT_COPY.memberHint}
+                placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : room?.collab === true ? ROOM_CHAT_COPY.hint : ROOM_CHAT_COPY.memberHint}
                 aria-label="Message the room"
                 disabled={closed}
                 onChange={(e) => setText(e.target.value)}

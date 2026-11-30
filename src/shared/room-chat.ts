@@ -35,6 +35,25 @@ export interface ChatRoomNow {
   /** The card whose CHAT is the room's; null when the sandbox does not say (an older build) or has no agent yet. */
   readonly cardId: string | null
   readonly agentName: string
+  /** Room collaboration is on: members may `@agent` (main/room/room-collab.ts). False when the sandbox does not say. */
+  readonly collab: boolean
+}
+
+/** The warning's version: turning collaboration on must name it (main/room/room-collab.ts). */
+export const ROOM_COLLAB_ACK = 'room-collab/1'
+
+/** The owner's view of the collaboration switch (GET/POST api/room/collab). */
+export interface CollabNow {
+  readonly consent: boolean
+  readonly hosted: 'verified' | 'not_hosted' | 'unknown'
+  readonly on: boolean
+}
+
+export function collabNowOf(body: unknown): CollabNow | null {
+  if (!isRow(body) || typeof body.consent !== 'boolean' || typeof body.on !== 'boolean') return null
+  const hosted = body.hosted === 'verified' || body.hosted === 'not_hosted' ? body.hosted : 'unknown'
+  // `on` is never more than both of its halves say.
+  return { consent: body.consent, hosted, on: body.on && body.consent && hosted === 'verified' }
 }
 
 export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'agent_owner_only' | 'unchecked' | 'failed'
@@ -100,6 +119,22 @@ export const ROOM_CHAT_COPY = {
   /** A member's standing or the room's state could not be checked with cookrew.dev: not a removal, and nothing said. */
   unchecked: 'The sandbox cannot check this room with cookrew.dev just now. Try again in a moment.',
   memberHint: 'Message the room…',
+  /** A member's lede while the owner's collaboration is on (main/room/room-collab.ts). */
+  memberLedeCollab: (owner: string): string =>
+    `Shared with you by @${owner} — collaboration is on: @agent works for everyone here, with @${owner}'s sandbox, its files and its signed-in sessions. Everything on this card is shared with the room.`,
+  collabTitle: 'Room collaboration',
+  collabOff: 'Off: only you ask the agent; members chat.',
+  collabOn: 'On: every member can @agent on this card.',
+  /** Said, every line of it, before the owner can turn collaboration on. */
+  collabWarning: [
+    'Members can make the agent run any command this sandbox allows, read its files and any credentials on it, use the sessions it is signed in to, and spend its Cookrew Cloud credit.',
+    "This card's history, and everything after, is shown to the room's members.",
+    'Nothing here can stop what the agent reads from being repeated in the room or sent elsewhere.',
+    'Turning it off stops new tasks only: it cannot undo code that ran or take back credentials it saw. If that matters, end the sandbox.'
+  ],
+  collabConfirm: 'I understand, and I want every member of this room to be able to use this agent.',
+  collabNotHosted: 'Collaboration needs a Cookrew Cloud sandbox that cookrew.dev confirms as this room’s; this one is not, or cannot be checked just now.',
+  collabRevoke: 'Turning it off stops new tasks; it cannot undo code that ran or take back credentials it saw. If that matters, end the sandbox.',
   agentOwnerOnly: (owner: string): string => `Only @${owner} can ask the agent in this room.`,
   browserViewOnly: 'A picture only: browsers are not shared for use.',
   inviteSoon: 'Invite link: coming with the next update.'
@@ -180,7 +215,8 @@ export function chatRoomOf(raw: unknown, where: { readonly role: ChatRole; reado
     members: members.some((one) => one.username === owner) ? members : [{ username: owner, role: 'owner' }, ...members],
     present,
     cardId: typeof raw.cardId === 'string' && CARD_ID.test(raw.cardId) ? raw.cardId : null,
-    agentName: name(agent.name, 80) ?? 'agent'
+    agentName: name(agent.name, 80) ?? 'agent',
+    collab: isRow(raw.collab) && raw.collab.on === true
   }
 }
 

@@ -223,3 +223,8 @@
   gap: 6px;
 }
 .cr-room-shelf-room small { color: var(--muted) }
+
+/* The owner's room collaboration switch (RoomCollabPanel.tsx). */
+.cr-room-collab { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft) }
+.cr-room-collab-warning { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5 }
+.cr-room-collab-confirm { display: flex; gap: 8px; align-items: flex-start; font-size: 12px }

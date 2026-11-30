@@ -7,15 +7,20 @@ import type { RoomLog } from './room-log'
  * most 30 lines, `[@user] text` each), then the line that asked; its reply
  * comes back into the chat as the agent's message.
  *
- * ONLY THE OWNER ASKS IT, AND ONLY THE OWNER'S WORDS REACH IT (security review
- * of c0718e8c). The agent runs as the sandbox's own account with every tool
- * it has — a shell, the files, the account's keys, the logged-in browsers —
- * and nothing here can hold it to less. So a member's line never starts a
- * turn, and no member's line is put into the prompt of the owner's turn
- * either (a member could otherwise write the instructions an owner's
- * innocent `@agent` then runs). Members chat; the owner decides what the
- * agent does. The door refuses a member's `@agent` before it is kept
- * (routes.ts); this is the second lock behind it.
+ * BY DEFAULT, ONLY THE OWNER ASKS IT, AND ONLY THE OWNER'S WORDS REACH IT
+ * (security review of c0718e8c). The agent runs as the sandbox's own account
+ * with every tool it has — a shell, the files, the account's keys, the
+ * logged-in browsers — and nothing here can hold it to less. So a member's
+ * line starts no turn and is put into no prompt, and the door refuses a
+ * member's `@agent` before it is kept (routes.ts).
+ *
+ * UNLESS THE OWNER TURNED COLLABORATION ON (room-collab.ts, owner 2026-12-01):
+ * then a member's `@agent` is queued like the owner's, the WHOLE room's
+ * conversation goes into the prompt, each line signed by who said it, and the
+ * room is the trust domain — every member gets the agent's full power, as the
+ * owner was told before turning it on. Each task is checked again at its turn
+ * (mayRun: consent, the member's standing, the room's state, now); a task the
+ * check refuses is not run, and the room is told why.
  *
  * ONE AT A TIME. The delivery is the phone's /ask (index.ts · roomAsk: the
  * producer lease serializes every sender to that card); here a second ask
@@ -38,10 +43,38 @@ export const ROOM_EXCHANGE_LINE_MAX = 64
 const PROMPT_MAX = ROOM_SENT_PROMPT_MAX - ROOM_EXCHANGE_LINE_MAX
 const PROMPT_HEAD = ROOM_PROMPT_HEAD
 
+/** May this task run now, and is the room's conversation shared with the agent (collaboration on)? */
+export type RunVerdict = { readonly ok: true; readonly shared: boolean } | { readonly ok: false; readonly why: NotRunWhy }
+export type NotRunWhy = 'collaboration_off' | 'not_member' | 'unchecked' | 'room_ended'
+
 export interface RoomAgentDeps {
   readonly log: RoomLog
-  /** Deliver the prompt to the room's agent and answer its reply; throws when it could not. */
-  readonly ask: (prompt: string, asker: RoomAuthor) => Promise<string>
+  /**
+   * Deliver the prompt to the room's agent and answer its reply; throws when it
+   * could not. `shared`: the room's whole conversation is the trust domain
+   * (collaboration on), so its reply is the room's to read (room-ask.ts).
+   */
+  readonly ask: (prompt: string, asker: RoomAuthor, options?: { readonly shared?: boolean }) => Promise<string>
+  /**
+   * Asked at each task's turn, just before it runs (room-service.ts): the
+   * owner's consent now, the member's standing now, the room's state now.
+   * Absent: the owner's tasks run, owner-only; a member's never does.
+   */
+  readonly mayRun?: (trigger: RoomMessage) => Promise<RunVerdict>
+}
+
+/** What the room is told when a queued task is not run. */
+export function notRunText(why: NotRunWhy, username: string): string {
+  switch (why) {
+    case 'collaboration_off':
+      return `Not run: @${username}'s request came while collaboration is off in this room.`
+    case 'not_member':
+      return `Not run: @${username} is no longer a member of this room.`
+    case 'room_ended':
+      return 'Not run: this room has ended.'
+    default:
+      return 'Not run: the sandbox could not check this room with cookrew.dev just now. Ask again in a moment.'
+  }
 }
 
 export interface RoomAgent {
@@ -65,11 +98,17 @@ export function promptLine(message: RoomMessage): string {
  * trigger, newest 30, then the trigger. `notices` are the agent's own busy and
  * failure lines, which are not it speaking.
  */
-export function buildAgentPrompt(history: readonly RoomMessage[], trigger: RoomMessage, notices: ReadonlySet<number> = new Set()): string {
+export function buildAgentPrompt(
+  history: readonly RoomMessage[],
+  trigger: RoomMessage,
+  notices: ReadonlySet<number> = new Set(),
+  options: { readonly shared?: boolean } = {}
+): string {
   const before = history.filter((one) => one.id < trigger.id)
   const lastSpoke = before.reduce((at, one) => (one.author.role === 'agent' && !notices.has(one.id) ? one.id : at), 0)
-  // The owner's own lines only: a member's words are never instructions to the agent.
-  const since = before.filter((one) => one.id > lastSpoke && one.author.role === 'owner').slice(-AGENT_CONTEXT_LINES)
+  // Collaboration on: the whole room's conversation, each line signed. Off: the owner's own lines only.
+  const shared = options.shared === true
+  const since = before.filter((one) => one.id > lastSpoke && (shared ? one.author.role !== 'agent' : one.author.role === 'owner')).slice(-AGENT_CONTEXT_LINES)
   const last = promptLine(trigger)
   const lines = since.map(promptLine)
   // Over the whole bound, the oldest lines go first; the trigger always stays.
@@ -100,12 +139,24 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
     notices = new Set([...notices, said.id])
   }
 
+  /** The owner's tasks run as before; a member's only with a gate that says so now (fail closed). */
+  const verdict = async (trigger: RoomMessage): Promise<RunVerdict> => {
+    if (deps.mayRun === undefined) return trigger.author.role === 'owner' ? { ok: true, shared: false } : { ok: false, why: 'collaboration_off' }
+    return deps.mayRun(trigger).catch((): RunVerdict => (trigger.author.role === 'owner' ? { ok: true, shared: false } : { ok: false, why: 'unchecked' }))
+  }
+
   const run = async (trigger: RoomMessage): Promise<void> => {
+    // No gate: decided here and now, so the owner's ask goes out as it always did (no extra tick).
+    const allowed = deps.mayRun === undefined ? (trigger.author.role === 'owner' ? ({ ok: true, shared: false } as const) : ({ ok: false, why: 'collaboration_off' } as const)) : await verdict(trigger)
+    if (!allowed.ok) {
+      notice(notRunText(allowed.why, trigger.author.username))
+      return
+    }
     const history = deps.log.latest(AGENT_CONTEXT_LINES * 4 + 50)
-    const prompt = buildAgentPrompt(history, trigger, notices)
+    const prompt = buildAgentPrompt(history, trigger, notices, { shared: allowed.shared })
     let reply: string | null = null
     try {
-      reply = await deps.ask(prompt, trigger.author)
+      reply = await deps.ask(prompt, trigger.author, { shared: allowed.shared })
     } catch (error) {
       console.error('[cookrew] room: the agent did not answer:', error instanceof Error ? error.message : 'unknown')
     }
@@ -130,8 +181,8 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
 
   return {
     heard: (message) => {
-      // The owner alone starts a turn: a member's `@agent` is a line of chat, never a command.
-      if (message.author.role !== 'owner' || !mentionsAgent(message.text)) return
+      // The owner's `@agent`, or a member's: a member's is checked at its turn (mayRun), and runs only then.
+      if (message.author.role === 'agent' || !mentionsAgent(message.text)) return
       if (inFlight) {
         if (waiting.length >= AGENT_QUEUE_MAX) notice(AGENT_BUSY_TEXT)
         else waiting = [...waiting, message]

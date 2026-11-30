@@ -61,7 +61,13 @@ function rig(record: (submitted: string, polls: number) => TurnRecord[]) {
     now: () => clock
   } as unknown as RoomAskDeps
   const prompt = 'Room chat\n[@owner] @agent say hello'
-  return { ask: () => roomAsk(deps)('room-card', prompt, { username: 'owner', role: 'owner' }), writeMark, sleep, prompt, waited: () => clock }
+  return {
+    ask: (options?: { shared?: boolean }) => roomAsk(deps)('room-card', prompt, { username: 'owner', role: 'owner' }, options),
+    writeMark,
+    sleep,
+    prompt,
+    waited: () => clock
+  }
 }
 
 it('publishes and marks the submitted room turn even when a private turn overtakes it', async () => {
@@ -137,5 +143,25 @@ describe('a proved record must stay proved across a sync before it is published 
   it('a record that reopens (no longer final) while it settles is waited for again, not published from before', async () => {
     const r = rig((submitted, polls) => [turn({ prompt: submitted, final: polls !== 1, reply: polls === 0 ? 'stale' : 'The shared answer.' })])
     expect(await r.ask()).toBe('The shared answer.')
+  })
+})
+
+describe('a collaborative room (the whole room is the trust domain)', () => {
+  it('publishes its own turn even when the session cannot prove it single: the card is the room’s', async () => {
+    for (const inputs of ['mixed', undefined] as const) {
+      const r = rig((submitted) => [turn({ prompt: submitted, inputs })])
+      expect(await r.ask({ shared: true }), String(inputs)).toBe('The shared answer.')
+    }
+  })
+
+  it('still publishes only its own exact, unique, finished turn, after it held', async () => {
+    for (const make of [
+      (submitted: string) => [turn({ prompt: submitted.slice(0, -1) })],
+      (submitted: string) => [turn({ prompt: submitted }), turn({ index: 2, uuid: 'twin', prompt: submitted })],
+      (submitted: string) => [turn({ prompt: submitted, final: false })]
+    ]) {
+      const r = rig(make)
+      await expect(r.ask({ shared: true })).rejects.toThrow(ROOM_REPLY_UNPROVEN)
+    }
   })
 })

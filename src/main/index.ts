@@ -382,6 +382,7 @@ import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
+import { roomHostedVerdict } from './room/room-collab'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4083,6 +4084,9 @@ function sandboxRoom(): RoomDoor | null {
       return state === 'open' || state === 'ended' ? state : null
     },
     verifyGuest: async (pass) => v2CallTokens?.guest?.(pass) ?? null,
+    // Room collaboration's hosted check, from the REGISTRY's row only (room-collab.ts): Cookrew Cloud's mark naming this
+    // sandbox's own order, and the room on the row this owner's and open. Anything else, or no answer: not hosted / unknown.
+    hostedOf: async (signal, order) => roomHostedVerdict(await accounts.devices(signal), accounts.account(), order),
     // In the boot's own workspace only, and only when exactly one card answers to the name.
     cardNamed: (name, workspaceId) => {
       if (!store.list().workspaces.some((w) => w.id === workspaceId)) return null

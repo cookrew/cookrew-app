@@ -56,6 +56,12 @@ export interface RoomInfo {
    * built before the room moved into the card (2026-11-30).
    */
   readonly cardId?: string | null
+  /**
+   * Room collaboration (main/room/room-collab.ts): `on` only when the owner
+   * turned it on AND the registry says this sandbox is hosted; members may
+   * then `@agent`. Absent from a sandbox built before it: off.
+   */
+  readonly collab?: { readonly on: boolean; readonly hosted: string }
 }
 
 
