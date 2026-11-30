@@ -329,6 +329,8 @@ import type { PresetPricing } from '../shared/preset-manifest'
 import { carrySessionToCwd } from './session-move'
 import { moveTerminalCwd } from './terminal-cwd'
 import { createBrowserCast } from './browser-cast'
+import { createReplicaRoute, dispatchUpgrade } from './replica/replica-route'
+import { replicaEnabled } from './replica/replica-setting'
 import { createCastEncoder } from './cast-encoder'
 import { ElectronEncoderWindow } from './cast-encoder-window'
 import { createBrowserCastIpc } from './browser-cast-ipc'
@@ -8303,6 +8305,7 @@ const browserManager = new HeadlessBrowserManager({
     remoteDesk.cardGone(browserId)
     browserCast.drop(browserId)
     browserCastIpc.drop(browserId)
+    replicaRoute.drop(browserId)
   }
 })
 
@@ -8344,6 +8347,20 @@ const browserCast = createBrowserCast({
   // would hand it a write it does not have anywhere else.
   paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
   who: viewerWho
+})
+
+/**
+ * A card's page as a replica a phone renders itself (replica/replica-route.ts),
+ * beside the live view and let in by the same pairing. Off unless
+ * ~/.cookrew/replica.json says {"enabled": true}, read per viewer.
+ */
+const replicaRoute = createReplicaRoute({
+  getInstance: (browserId) => browserManager.get(browserId),
+  enabled: streamsCard,
+  allowedOrigins: () => allowedCompanionOrigins(consoleOrigin()),
+  paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
+  who: viewerWho,
+  replicaOn: () => replicaEnabled()
 })
 
 const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
@@ -9585,7 +9602,10 @@ app.whenReady().then(() => {
     interactiveBrowserEnabled,
     browserThumbRequested: noteBrowserViewed,
     browserTileWake: (ids) => tileWake.want(ids),
-    onUpgrade: (request, socket) => browserCast.upgrade(request, socket),
+    // The page replica's own path to it; every other socket to the cast exactly as before.
+    onUpgrade: dispatchUpgrade(replicaRoute, (request, socket) => browserCast.upgrade(request, socket)),
+    // A page replica's pictures and fonts, by ref, on the replica's own guards (replica/replica-res-route.ts).
+    replicaResource: (request, response) => replicaRoute.serveResource(request, response),
     // Built renderer bundle — served to phones so mobile gets the full
     // desktop canvas UI. Dev proxies Vite so LAN phones get live code; a
     // tailnet peer gets this bundle instead, because the unbundled graph is
@@ -9819,6 +9839,7 @@ app.on('before-quit', (event) => {
   defaultProducerLease().retireAll()
   browserCast.shutdown()
   browserCastIpc.shutdown()
+  replicaRoute.shutdown()
   // The line goes down BEFORE the app does, so the registry stops handing the
   // owner's phone a name whose Mac is quitting — a downlink the process drops
   // silently is a relay that claims this desktop for as long as it takes the

@@ -39,6 +39,7 @@ import {
   type BridgeUp
 } from './socket-bridge-session'
 import { dialLoopbackSocket, type LoopbackSocket, type LoopbackSocketDeps } from './ws-client'
+import { isReplicaSocketPath } from '../shared/replica-wire'
 
 export {
   SOCKET_BRIDGE_CREDIT,
@@ -67,8 +68,12 @@ export const SOCKET_BRIDGE_FRAME_BACKLOG = 256 * 1024
 export const SOCKET_BRIDGE_POST_MESSAGES = 64
 export const SOCKET_BRIDGE_MESSAGE_MAX = 64 * 1024
 
-/** The paths that may be bridged: the browser card's live stream and nothing else. */
-const BRIDGEABLE = /^\/api\/browser\/[^/?#]+\/stream(?:\?[^#]*)?$/
+/**
+ * The paths that may be bridged: the browser card's live stream, its page
+ * replica (replica/replica-route.ts; refused on the plain relay line by
+ * mobile-api.ts), and nothing else.
+ */
+const BRIDGEABLE = /^\/api\/browser\/[^/?#]+\/(?:stream|replica)(?:\?[^#]*)?$/
 
 export interface SocketBridgeDeps {
   readonly port?: number
@@ -80,7 +85,12 @@ export interface SocketBridgeDeps {
 export interface SocketBridgeOpenOptions {
   /** 2: the phone can resume and sends paint receipts. */
   readonly v?: number
+  /** This request came down the plain relay line (seal-proof.ts · cameOverRelayLine): no page replica on it. */
+  readonly plainLine?: boolean
 }
+
+/** A card's page replica: it travels sealed or direct, never on the plain relay line (replica/replica-route.ts). */
+const isReplicaPath = (path: string): boolean => isReplicaSocketPath(path.split('?')[0] ?? '')
 
 export interface SocketBridge {
   /**
@@ -95,7 +105,7 @@ export interface SocketBridge {
     options?: SocketBridgeOpenOptions
   ) => boolean
   /** The same session on a new stream; false when it is gone or not this phone's. */
-  readonly resume: (id: string, after: number, response: http.ServerResponse, credential?: string | null) => boolean
+  readonly resume: (id: string, after: number, response: http.ServerResponse, credential?: string | null, plainLine?: boolean) => boolean
   /** What the phone sent; false for a session that is not open, or not this phone's. */
   readonly post: (id: string, up: BridgeUp, credential?: string | null) => boolean
   /** End the sessions nobody came back for. */
@@ -114,6 +124,8 @@ const withCredential = (path: string, credential: string | null | undefined): st
 export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge => {
   const sessions = new Map<string, LoopbackSocket>()
   const resumable = new Map<string, BridgeSession>()
+  /** Resumable sessions that carry a page replica: never resumed onto the plain relay line. */
+  const replicas = new Set<string>()
   const max = deps.max ?? SOCKET_BRIDGE_MAX
   const now = deps.now ?? Date.now
   const size = (): number => sessions.size + resumable.size
@@ -136,10 +148,14 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     const session = new BridgeSession(
       credential ?? '',
       now,
-      (id) => void resumable.delete(id),
+      (id) => {
+        resumable.delete(id)
+        replicas.delete(id)
+      },
       () => void setTimeout(sweep, SOCKET_BRIDGE_RESUME_MS + 100).unref?.()
     )
     resumable.set(session.id, session)
+    if (isReplicaPath(path)) replicas.add(session.id)
     session.attach(response)
     session.bind(
       (deps.dial ?? dialLoopbackSocket)({
@@ -161,6 +177,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     options: SocketBridgeOpenOptions = {}
   ): boolean => {
     if (!bridgeablePath(path)) return false
+    if (options.plainLine === true && isReplicaPath(path)) return false
     makeRoom()
     if (size() >= max) return false
     if (options.v === 2) return openResumable(path, response, credential)
@@ -221,8 +238,10 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     return true
   }
 
-  const resume = (id: string, after: number, response: http.ServerResponse, credential?: string | null): boolean =>
-    resumable.get(id)?.resume(after, response, credential ?? '') ?? false
+  const resume = (id: string, after: number, response: http.ServerResponse, credential?: string | null, plainLine = false): boolean => {
+    if (plainLine && replicas.has(id)) return false
+    return resumable.get(id)?.resume(after, response, credential ?? '') ?? false
+  }
 
   const post = (id: string, up: BridgeUp, credential?: string | null): boolean => {
     const session = resumable.get(id)

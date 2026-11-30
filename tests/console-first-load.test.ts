@@ -94,7 +94,10 @@ describe('what the console loads before anyone opens a machine', () => {
     // 72 since room invite links (2026-11-30): the token is taken off the address at boot, before
     // the fragment is cleared (console-invite-token.ts), its shape read from the contract
     // (shared/room-invites.ts, a leaf). The Join page itself is a lazy chunk.
-    expect(names.length).toBeLessThan(73)
+    // 73 since the page replica's off-by-default switch is read from the address at boot (?replica=1,
+    // path/replica-flag.ts): the flag, a leaf, as ?rtc-turn's. The replica itself is not on this load.
+    expect(names.length).toBeLessThan(74)
+    expect(names.filter((name) => name.includes('/replica/'))).toEqual([])
   })
 
   it('carries no room: the room interface is gone (owner 2026-11-30), and no room module rides the first load', () => {

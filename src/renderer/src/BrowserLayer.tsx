@@ -14,6 +14,9 @@ import {
 } from './browser-engine'
 import { cookrew, hasNativeWebview, isRemoteMode } from './api'
 import { MobileBrowserFrame } from './MobileBrowserFrame'
+import { ReplicaFrame } from './replica/ReplicaFrame'
+import { replicaFaceFor } from './replica/replica-face'
+import { replicaEnabled } from './path/replica-flag'
 import { OpenExternal } from './nodes/OpenExternal'
 import {
   initialBackoff,
@@ -654,9 +657,12 @@ function BrowserTabView({
   switch (renderMode) {
     case 'pending':
       return visible ? <BrowserCapabilityLoading browserId={browserId} /> : null
-    case 'headless-stream':
+    case 'headless-stream': {
+      // The native page replica only with its flag on, and only for a web page on the phone/console;
+      // otherwise the picture, exactly as it was (replica/replica-face.ts).
+      const Face = replicaFaceFor({ client, vphone, enabled: replicaEnabled() }) === 'replica' ? ReplicaFrame : MobileBrowserFrame
       return visible ? (
-        <MobileBrowserFrame
+        <Face
           browserId={browserId}
           open={zoomed}
           streamEnabled
@@ -666,6 +672,7 @@ function BrowserTabView({
           actions={zoomed && !vphone ? <OpenExternal url={tab.url} className="browser-frame-btn" /> : null}
         />
       ) : null
+    }
     case 'vphone-off': {
       // The demo alone: it has no main process, so no stream to draw a use card
       // (main/pixel-instance.ts, main/vphone-instance.ts).
