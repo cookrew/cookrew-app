@@ -71,6 +71,7 @@ type Source interface {
 	Follow(ctx context.Context, fn func(Change))
 	Terminals
 	Transcripts
+	Casts
 }
 
 func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
@@ -82,6 +83,9 @@ type Owner struct {
 	mu        sync.Mutex
 	listeners []func(Change)
 	ptys      map[string]*ptyTap
+	// The browser casts' relayed ports (cast.go): asked for, by nonce, and open, by id.
+	portWaiters map[string]*ownerPort
+	portsOpen   map[float64]*ownerPort
 }
 
 // NewOwner wraps a link. Pass Owner.Dispatch as the link's event function.
@@ -90,7 +94,7 @@ func NewOwner() *Owner { return &Owner{} }
 // Dispatch routes the daemon's owner-window events to followers
 // (ownerlink.EventFunc).
 func (o *Owner) Dispatch(channel string, args []any) {
-	if o.dispatchPty(channel, args) {
+	if o.dispatchPty(channel, args) || o.dispatchPort(channel, args) {
 		return
 	}
 	var kind Kind

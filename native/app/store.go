@@ -30,6 +30,15 @@ type Card struct {
 	Role    *string `json:"role,omitempty"`
 	Orch    bool    `json:"orch,omitempty"`
 	Cwd     string  `json:"cwd,omitempty"`
+	// A browser's page and tabs, a note's words.
+	URL  string `json:"url,omitempty"`
+	Tabs []struct {
+		ID    string `json:"id"`
+		URL   string `json:"url"`
+		Title string `json:"title"`
+	} `json:"tabs,omitempty"`
+	Content string `json:"content,omitempty"`
+	Locked  bool   `json:"locked,omitempty"`
 }
 
 type Workspace struct {
@@ -86,9 +95,13 @@ type Store struct {
 	sent   map[string]sentReply
 	// full is the agent shown in full ("" = none); look is its body's look
 	// ("log", the terminal; "chat" the transcript, not ported yet).
-	full      string
-	look      string
-	term      *liveTerm
+	full string
+	look string
+	term *liveTerm
+	// item is the browser or note shown in full ("" = none).
+	item      string
+	cast      *castView
+	noteEdit  *noteEdit
 	chat      *chatModel
 	keys      chan termKeys
 	lastInput map[string]time.Time
@@ -405,6 +418,7 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 
 func (s *Store) goStop(stop Stop) {
 	s.openFull("")
+	s.openItem("")
 	s.stop = stop
 	s.card = ""
 	if stop == StopDevices || stop == StopWorkspaces {

@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 3418, partial 9613, todo 30653 of 43684.
+Lines: done 3576, partial 10789, todo 29319 of 43684.
 
 
 ## (root)
@@ -9,9 +9,9 @@ Lines: done 3418, partial 9613, todo 30653 of 43684.
 - [ ] `AgentRow.tsx` (181)
 - [~] `App.tsx` (1879)
 - [ ] `AttachButton.tsx` (34)
-- [ ] `AttachPanel.tsx` (260)
+- [~] `AttachPanel.tsx` (260)
 - [ ] `BoardSearch.tsx` (188)
-- [ ] `BrowserLayer.tsx` (780)
+- [~] `BrowserLayer.tsx` (780)
 - [ ] `BrowserRow.tsx` (149)
 - [ ] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
@@ -225,11 +225,11 @@ Lines: done 3418, partial 9613, todo 30653 of 43684.
 ## stage
 
 - [ ] `stage/AgentArtifacts.tsx` (240)
-- [ ] `stage/DeckParts.tsx` (136)
-- [ ] `stage/ItemDeck.tsx` (127)
+- [~] `stage/DeckParts.tsx` (136)
+- [x] `stage/ItemDeck.tsx` (127)
 - [ ] `stage/MonitorsPanel.tsx` (84)
 - [ ] `stage/SecretMaker.tsx` (90)
-- [ ] `stage/StageItemPane.tsx` (31)
+- [x] `stage/StageItemPane.tsx` (31)
 - [ ] `stage/StageTerminal.tsx` (90)
 - [~] `stage/StageView.tsx` (453)
 - [ ] `stage/SubagentSheet.tsx` (141)
@@ -292,3 +292,7 @@ Lines: done 3418, partial 9613, todo 30653 of 43684.
 - Workspaces: create (with templates and the folder check), the wall (keys, snapshots, the live map), rename and icon,
   directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox share, history, the wall's 3D
   tilt and swipe, and More's other items.
+- Artifacts in full: a note (read, double-click to edit, Esc saves through node:update) and a page (address strip, the
+  live cast over the owner link's relayed ports, input bound to the frame and revision), the pager, the ×. The console
+  shows the page's still (/api/browser/:id/thumb); its live socket through the relay is not carried yet. Tabs, new tab,
+  full screen, the agent's waiting card over it: not yet.

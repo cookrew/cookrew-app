@@ -198,7 +198,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 		if y+float64(ch)+K.S*60 < top || y > bottom {
 			continue // out of sight: not built
 		}
-		At(s.thumb(c, k, t, K, byID), x, y).Key("thumb-" + id)
+		At(s.thumb(c, k, t, K, byID), x, y).Key("thumb-" + id).Label(t.Kind + ": " + t.Title).OnClick(func() { s.openItem(id) })
 		owner := ""
 		for _, o := range t.owners {
 			owner = byID[o].Name

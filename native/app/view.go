@@ -55,6 +55,12 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				msg = s.Err
 			}
 			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case s.item != "":
+			s.stageItem(c, k, w, h)
+			if s.item != "" {
+				return
+			}
+			s.stopArtifacts(c, k, w, h)
 		case s.full != "":
 			s.stageFull(c, k, w, h)
 			if s.full != "" {

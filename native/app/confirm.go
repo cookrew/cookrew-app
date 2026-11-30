@@ -18,6 +18,22 @@ var harnessNames = map[string]string{
 
 type closePrompt struct{ title, subject, consequence, confirm string }
 
+// itemClosePrompt is closePrompt for a note or a browser (secret notes ask in their own words: not ported).
+func itemClosePrompt(n Card) closePrompt {
+	if n.Kind == "browser" {
+		tabs := len(n.Tabs)
+		if tabs == 0 {
+			tabs = 1
+		}
+		return closePrompt{"Close this browser?", n.Name, countOf(tabs, "tab") + " will close. Pages can be opened again.", "Close browser"}
+	}
+	line := firstLine(n.Content)
+	if line == "" {
+		return closePrompt{"Delete this note?", "Empty note", "Nothing is written in it yet.", "Delete note"}
+	}
+	return closePrompt{"Delete this note?", line, "Its text is not kept anywhere else.", "Delete note"}
+}
+
 // closePromptOf is closePrompt for an agent (a terminal card).
 func (s *Store) closePromptOf(a FleetAgent) closePrompt {
 	preset, role, orch := harnessNames[a.Harness], "", a.Orch
@@ -65,11 +81,17 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 			}
 		}
 	}
-	if agent == nil {
+	var p closePrompt
+	switch card := s.itemCard(s.closing); {
+	case agent != nil:
+		p = s.closePromptOf(*agent)
+	case card != nil && (card.Kind == "note" || card.Kind == "browser"):
+		p = itemClosePrompt(*card)
+	default:
 		s.closing = ""
 		return
 	}
-	p := s.closePromptOf(*agent)
+	closing := s.closing
 	cancel := func() {
 		if !s.closeBusy {
 			s.closing, s.closeErr = "", ""
@@ -108,7 +130,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 					}).Key("close-" + label).Label(label).OnClick(do)
 				}
 				button("Cancel", false, cancel)
-				button(p.confirm, true, func() { s.removeAgent(agent.ID) })
+				button(p.confirm, true, func() { s.removeAgent(closing) })
 			})
 		})
 	})
@@ -132,6 +154,9 @@ func (s *Store) removeAgent(id string) {
 				return
 			}
 			s.closing, s.card, s.focus = "", "", ""
+			if s.item == id {
+				s.openItem("")
+			}
 			s.dropAgent(id)
 		})
 	}()

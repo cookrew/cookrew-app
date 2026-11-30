@@ -17,6 +17,8 @@ const steps = {
   card: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]']],
   confirm: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]'], ['.zv-del[aria-label^="Remove Reviewer"]']],
   chat: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]'], ['button[aria-label="Open Reviewer in full"]']],
+  itemnote: [['button[aria-label="workspaces"]'], ['.zv-door.items', 'Release Room'], ['[aria-label="note: release-checklist"]']],
+  itembrowser: [['button[aria-label="workspaces"]'], ['.zv-door.items', 'Release Room'], ['[aria-label="browser: Release notes"]']],
   full: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]'], ['button[aria-label="Open Reviewer in full"]']]
 }[stop]
 const t = await tab()

@@ -1,9 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -17,12 +22,14 @@ import (
 // accountSource is a desktop whose account holds three other machines: one
 // that answers, one signed out, one online that never answers.
 type accountSource struct {
-	fx      Fixture
-	failing atomic.Bool
-	mu      sync.Mutex
-	typed   []string
-	removed []string
-	resized [][2]int
+	fx       Fixture
+	failing  atomic.Bool
+	mu       sync.Mutex
+	typed    []string
+	removed  []string
+	resized  [][2]int
+	sentCast []map[string]any
+	updated  []string
 }
 
 func (a *accountSource) Input(_ context.Context, id, data string) error {
@@ -177,4 +184,42 @@ func (a *accountSource) StreamBlocks(_ context.Context, id string, c source.Curs
 
 func (a *accountSource) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
 	<-ctx.Done()
+}
+
+// A cast that is ready at 800×600 (revision 3) and sends one frame of that size.
+type fakeCast struct {
+	a      *accountSource
+	h      source.CastHandlers
+	closed bool
+}
+
+func (a *accountSource) OpenCast(id string, h source.CastHandlers) source.CastLine {
+	c := &fakeCast{a: a, h: h}
+	go func() {
+		h.OnOpen()
+		h.OnMessage(map[string]any{"t": "ready", "w": 800.0, "h": 600.0, "revision": 3.0, "mobile": false})
+		h.OnMessage(map[string]any{"t": "viewport-state", "width": 800.0, "height": 600.0, "revision": 3.0, "mobile": false, "agentHeld": false, "transitioning": false, "owner": "self", "viewerCount": 1.0})
+		img := image.NewRGBA(image.Rect(0, 0, 800, 600))
+		draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{30, 90, 200, 255}), image.Point{}, draw.Src)
+		var b bytes.Buffer
+		jpeg.Encode(&b, img, nil)
+		h.OnMessage(map[string]any{"t": "frame", "seq": 1.0, "jpeg": b.Bytes(), "meta": map[string]any{"revision": 3.0}})
+	}()
+	return c
+}
+
+func (c *fakeCast) Send(m map[string]any) {
+	c.a.mu.Lock()
+	defer c.a.mu.Unlock()
+	c.a.sentCast = append(c.a.sentCast, m)
+}
+func (c *fakeCast) Close() { c.closed = true }
+
+func (a *accountSource) BrowserStill(context.Context, string) ([]byte, error) { return nil, nil }
+
+func (a *accountSource) UpdateNode(_ context.Context, id string, patch map[string]any) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.updated = append(a.updated, id)
+	return nil
 }

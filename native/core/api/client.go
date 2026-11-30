@@ -162,6 +162,24 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	return json.NewDecoder(res.Body).Decode(out)
 }
 
+// Bytes GETs path and answers its body as it came.
+func (c *Client) Bytes(ctx context.Context, path string) ([]byte, error) {
+	req, err := c.request(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return nil, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 16<<20))
+}
+
 // Get is Do with GET.
 func (c *Client) Get(ctx context.Context, path string, out any) error {
 	return c.Do(ctx, http.MethodGet, path, nil, out)
