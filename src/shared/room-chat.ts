@@ -35,9 +35,42 @@ export interface ChatRoomNow {
   /** The card whose CHAT is the room's; null when the sandbox does not say (an older build) or has no agent yet. */
   readonly cardId: string | null
   readonly agentName: string
+  /** Room collaboration is on: members may `@agent` (main/room/room-collab.ts). False when the sandbox does not say. */
+  readonly collab: boolean
 }
 
-export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'failed'
+/** The warning's version: turning collaboration on must name it (main/room/room-collab.ts). */
+export const ROOM_COLLAB_ACK = 'room-collab/1'
+
+/** The owner's view of the collaboration switch (GET/POST api/room/collab). */
+export interface CollabNow {
+  readonly consent: boolean
+  readonly hosted: 'verified' | 'not_hosted' | 'unknown'
+  readonly on: boolean
+}
+
+export function collabNowOf(body: unknown): CollabNow | null {
+  if (!isRow(body) || typeof body.consent !== 'boolean' || typeof body.on !== 'boolean') return null
+  const hosted = body.hosted === 'verified' || body.hosted === 'not_hosted' ? body.hosted : 'unknown'
+  // `on` is never more than both of its halves say.
+  return { consent: body.consent, hosted, on: body.on && body.consent && hosted === 'verified' }
+}
+
+export type ChatError =
+  | 'offline'
+  | 'room_ended'
+  | 'removed'
+  | 'no_room'
+  | 'busy'
+  | 'bad_text'
+  | 'full'
+  | 'agent_owner_only'
+  | 'unchecked'
+  | 'failed'
+  /** A browser card this member may watch but not operate: its creator has not granted them. */
+  | 'not_granted'
+  /** An address outside the room: not a plain public web page (shared/room-cards.ts · memberAddress). */
+  | 'bad_address'
 
 export type ChatAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ChatError }
 
@@ -89,10 +122,41 @@ export const ROOM_CHAT_COPY = {
   full: 'This room is full (20).',
   failed: 'That did not work. Try again.',
   hint: 'Message the room…  @agent asks the agent',
-  canDo: 'They can: chat · ask the agent · open the browser and notes here.',
-  cannotDo: 'They cannot: see your terminal, take files out, reach your other machines, or use your account.',
+  // THE TRUST BOUNDARY, as it is enforced (security reviews of c007389c and c0718e8c): only the owner asks the
+  // agent (room-agent.ts, routes.ts), because the agent can do anything the sandbox's account can. Members chat
+  // and use the notes; what the agent answers the owner in this room, they read.
+  canDo: 'They can: chat in the room, read and write its notes, and watch its browsers; use a browser you let them use.',
+  cannotDo:
+    'They cannot ask the agent (only you do), see your terminal or LIVE, or reach your other machines or your account. They read what the agent answers you here, and it can read every file in this sandbox: ask it only what they may see.',
   memberLede: (owner: string): string =>
-    `Shared with you by @${owner} · You can chat with the agent, use the browser and the notes. The terminal and files are not shared.`,
+    `Shared with you by @${owner} — chat, read and write the notes, and watch the browsers here. @${owner} can let you use a browser; only @${owner} asks the agent.`,
+  /** A member's standing or the room's state could not be checked with cookrew.dev: not a removal, and nothing said. */
+  unchecked: 'The sandbox cannot check this room with cookrew.dev just now. Try again in a moment.',
+  memberHint: 'Message the room…',
+  /** A member's lede while the owner's collaboration is on (main/room/room-collab.ts). */
+  memberLedeCollab: (owner: string): string =>
+    `Shared with you by @${owner} — collaboration is on: @agent works for everyone here, with @${owner}'s sandbox, its files and its signed-in sessions. Everything on this card is shared with the room.`,
+  collabTitle: 'Room collaboration',
+  collabOff: 'Off: only you ask the agent; members chat.',
+  collabOn: 'On: every member can @agent on this card.',
+  /** Said, every line of it, before the owner can turn collaboration on. */
+  collabWarning: [
+    'Members can make the agent run any command this sandbox allows, read its files and any credentials on it, use the sessions it is signed in to, and spend its Cookrew Cloud credit.',
+    "This card's history, and everything after, is shown to the room's members.",
+    'Nothing here can stop what the agent reads from being repeated in the room or sent elsewhere.',
+    'Turning it off stops new tasks only: it cannot undo code that ran or take back credentials it saw. If that matters, end the sandbox.'
+  ],
+  collabConfirm: 'I understand, and I want every member of this room to be able to use this agent.',
+  collabNotHosted: 'Collaboration needs a Cookrew Cloud sandbox that cookrew.dev confirms as this room’s; this one is not, or cannot be checked just now.',
+  collabRevoke: 'Turning it off stops new tasks; it cannot undo code that ran or take back credentials it saw. If that matters, end the sandbox.',
+  agentOwnerOnly: (owner: string): string => `Only @${owner} can ask the agent in this room.`,
+  browserViewOnly: (creator: string): string => `View only: @${creator} can let you use it.`,
+  browserYours: 'You can use this browser.',
+  notGranted: 'You can watch this browser, not use it: its maker has not let you.',
+  badAddress: 'That address is outside this room: only plain web pages open here.',
+  /** The owner's sheet: who may use each browser, one press per member. */
+  grantsTitle: 'Who can use each browser',
+  grantsNone: 'No browser here is shown to members yet.',
   inviteSoon: 'Invite link: coming with the next update.'
 } as const
 
@@ -112,6 +176,14 @@ export function chatErrorSentence(error: ChatError, owner: string): string {
       return ROOM_CHAT_COPY.badText
     case 'full':
       return ROOM_CHAT_COPY.full
+    case 'agent_owner_only':
+      return ROOM_CHAT_COPY.agentOwnerOnly(owner)
+    case 'unchecked':
+      return ROOM_CHAT_COPY.unchecked
+    case 'not_granted':
+      return ROOM_CHAT_COPY.notGranted
+    case 'bad_address':
+      return ROOM_CHAT_COPY.badAddress
     default:
       return ROOM_CHAT_COPY.failed
   }
@@ -122,7 +194,12 @@ export function chatErrorOf(status: number, body: unknown): ChatError {
   const said = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined
   if (status === 0) return 'offline'
   if (said === 'room_ended') return 'room_ended'
+  if (said === 'agent_owner_only') return 'agent_owner_only'
+  // cookrew.dev could not be asked about this member or this room: said as that, never as "removed".
+  if (said === 'members_unknown' || said === 'room_state_unknown') return 'unchecked'
   if (said === 'guest_full') return 'full'
+  if (said === 'not_granted') return 'not_granted'
+  if (said === 'bad_address') return 'bad_address'
   if (said === 'offline') return 'offline'
   if (status === 401 || status === 403 || said === 'not_member') return 'removed'
   if (status === 404) return 'no_room'
@@ -164,7 +241,8 @@ export function chatRoomOf(raw: unknown, where: { readonly role: ChatRole; reado
     members: members.some((one) => one.username === owner) ? members : [{ username: owner, role: 'owner' }, ...members],
     present,
     cardId: typeof raw.cardId === 'string' && CARD_ID.test(raw.cardId) ? raw.cardId : null,
-    agentName: name(agent.name, 80) ?? 'agent'
+    agentName: name(agent.name, 80) ?? 'agent',
+    collab: isRow(raw.collab) && raw.collab.on === true
   }
 }
 
@@ -227,11 +305,25 @@ export type CardKind = 'agent' | 'browser' | 'note' | 'terminal'
  * THE ONE DECISION OF WHICH CARDS A MEMBER MAY SEE in a sandbox it does not own
  * (design §3): the agent (its CHAT), the browser and the notes. A terminal is
  * absent, not disabled, and so is LIVE on the agent: nothing to press that
- * would fail. This lane draws only the agent; the browser and note routes for
- * members are the next lane's, and they ask here first.
+ * would fail. Every side asks here: the sandbox before it lists or touches a
+ * card for a member (main/room/room-cards.ts), the member's desktop before it
+ * keeps a card it was sent (shared/room-cards.ts · parseMemberCards), and the
+ * member's window before it draws one (room-chat/MemberRoomView.tsx).
  */
 export function memberMaySee(kind: CardKind): boolean {
   return kind === 'agent' || kind === 'browser' || kind === 'note'
+}
+
+/**
+ * A sandbox card's kind as a member would meet it. Every agent on a machine is
+ * a terminal card; the ROOM's agent (the one whose CHAT is the room) is the
+ * member's `agent`, and every other terminal stays a `terminal`: its turns and
+ * its screen are the owner's (Room UX v5 §3; the owner's turns reach members
+ * in a later lane, if ever).
+ */
+export function memberCardKind(card: { readonly kind: 'terminal' | 'browser' | 'note'; readonly id: string }, roomCardId: string | null): CardKind {
+  if (card.kind === 'terminal') return roomCardId !== null && card.id === roomCardId ? 'agent' : 'terminal'
+  return card.kind
 }
 
 /* ── the timeline ──────────────────────────────────────────────────────────── */

@@ -97,8 +97,8 @@ export interface V2CallTokenVerifier {
   verify(token: string, aud: string): Promise<V2CallIdentity | null>
   /** A device grant, or null: signature, scope, expiry and the revoked list. */
   grant(token: string): Promise<V2Grant | null>
-  /** A guest pass (S6), or null: signature, scope, expiry and the revoked list. Optional for test doubles. */
-  guest?(token: string): Promise<V2GuestClaims | null>
+  /** A verified guest pass, null for refusal, or 'unreachable' when keys could not be read. */
+  guest?(token: string): Promise<V2GuestClaims | null | 'unreachable'>
   /**
    * Ask the registry now, whatever the cache says, and answer whether it gave
    * anything. TRUE means the revoked list below is current as of this moment;
@@ -463,8 +463,11 @@ export function createV2CallTokenVerifier(options: {
       // The same two reasons to look again: an old key, or a cached revoked list that may be behind.
       const claims = v2GuestClaimsFor(token, now())
       const stale = first === null || !v2SignatureHolds(token, first.jwk) || (claims !== null && guestCut(claims, first.revoked))
-      const current = stale ? await material(true) : first
-      return current === null ? null : verifyV2GuestPass(token, current, now())
+      const checked = stale ? await material(true) : first
+      // The guest door previously refreshed once more for diagnostics. If
+      // that refresh succeeds, use its keys to check the *same* pass.
+      const current = checked ?? await material(true)
+      return current === null ? 'unreachable' : verifyV2GuestPass(token, current, now())
     },
     refresh: async () => (await material(true)) !== null
   }

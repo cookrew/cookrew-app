@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   chatErrorSentence,
   composerRoute,
@@ -11,7 +11,9 @@ import {
   type MemberRoomRow
 } from '../../../shared/room-chat'
 import { ROOM_TEXT_MAX, type RoomMessage } from '../../../shared/room'
+import type { MemberCard } from '../../../shared/room-cards'
 import { cookrew, type CookrewApi } from '../api'
+import { MemberCardsColumn, useMemberCards, type MemberCardsApi } from './MemberCards'
 import { useMemberRoom, roomChatStore } from './card-room'
 import { RoomMembers } from './CardRoomTools'
 import { RoomLines } from './RoomLines'
@@ -21,11 +23,15 @@ import './room-chat.css'
 
 /**
  * A MEMBER'S VIEW OF ANOTHER ACCOUNT'S SANDBOX (Room UX v5 §3): opened from the
- * devices stop, the room's agent card and nothing a member may not use. Its
- * CHAT is the room as the member can read it (the sandbox's api/room: the
- * members' lines and the agent's answers), its box says a line or, with
- * `@agent`, asks the agent. No LIVE, no terminal, no Share: absent, not
- * disabled (memberMaySee). The browser and notes come with the next lane.
+ * devices stop, the sandbox's canvas as a member may use it, under a banner
+ * that says so. The room's agent is its CHAT: the room as the member can read
+ * it (the sandbox's api/room: the members' lines and the agent's answers; the
+ * owner's own turns are not sent to members), and a box that says a line. Only
+ * the owner asks the agent: a member's `@agent` is refused by the sandbox and
+ * said so here (agent_owner_only). Beside it, each browser card (its picture;
+ * on one its maker let this member use, an address, the picture to press and a
+ * line to type) and each note (read and written).
+ * No LIVE, no terminal, no Share, no files: absent, not disabled (memberMaySee).
  */
 
 export type MemberSendApi = Pick<CookrewApi, 'chatPost' | 'chatSend'>
@@ -44,8 +50,47 @@ export function MemberRoomView(): React.JSX.Element | null {
   return <MemberRoom key={open.deviceId} row={open} />
 }
 
+/**
+ * THE MEMBER'S CANVAS, as drawn: the banner, the agent's CHAT, and the
+ * browser and note cards beside it. Whatever `cards` holds, only what
+ * memberMaySee allows is drawn (MemberCards.tsx · sideCards); the agent column
+ * is there while the room has an agent card, or before the list is read.
+ */
+export function MemberCanvas(props: {
+  owner: string
+  deviceId: string
+  cards: readonly MemberCard[] | null
+  closed: boolean
+  /** The owner turned room collaboration on: members may `@agent`, and are told what that means. */
+  collab?: boolean
+  chat: ReactNode
+  api: MemberCardsApi
+  /** A card was made here: read the list again. */
+  onChanged?: () => void
+}): React.JSX.Element {
+  const agent = props.cards?.find((card) => card.kind === 'agent') ?? null
+  const showAgent = memberMaySee('agent') && (props.cards === null || agent !== null)
+  return (
+    <>
+      <p className="cr-room-view-lede cr-member-banner" role="note">
+        {props.collab === true ? ROOM_CHAT_COPY.memberLedeCollab(props.owner) : ROOM_CHAT_COPY.memberLede(props.owner)}
+      </p>
+      <div className="cr-member-canvas">
+        {showAgent && (
+          <section className="cr-member-agent" data-card-kind="agent" aria-label={`${agent?.name ?? 'agent'}, agent`}>
+            {props.chat}
+          </section>
+        )}
+        <MemberCardsColumn api={props.api} deviceId={props.deviceId} owner={props.owner} cards={props.cards ?? []} closed={props.closed} onChanged={props.onChanged} />
+      </div>
+    </>
+  )
+}
+
 function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
   const { key, state } = useMemberRoom(row.deviceId)
+  const api = cookrew()
+  const { cards, error: cardsError, reread } = useMemberCards(api, row.deviceId)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<ChatError | null>(null)
@@ -55,7 +100,9 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
   const owner = room?.owner ?? row.owner
   // The member reads no transcript: every line of the room is shown as said, the agent's answers included.
   const entries = useMemo(() => timelineEntries([], roomTimeline([], messages, { owner, transcript: false })), [messages, owner])
-  const stopped: ChatError | null = state.kind === 'failed' ? state.error : state.kind === 'ready' ? (state.error ?? (row.state === 'ended' ? 'room_ended' : null)) : null
+  const roomStopped: ChatError | null = state.kind === 'failed' ? state.error : state.kind === 'ready' ? (state.error ?? (row.state === 'ended' ? 'room_ended' : null)) : null
+  // Taken off the list shows on whichever line hears it first: the cards' poll, or the room's stream.
+  const stopped: ChatError | null = roomStopped ?? (cardsError === 'removed' ? 'removed' : null)
   const closed = stopped === 'room_ended' || stopped === 'removed' || stopped === 'no_room'
 
   useEffect(() => {
@@ -102,42 +149,54 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
           </button>
         </span>
       </header>
-      <p className="cr-room-view-lede">{ROOM_CHAT_COPY.memberLede(owner)}</p>
-      <div className="lod-overlay cr-room-view-chat">
-        <div className="popout-main look-chat look-records">
-          <div className="ctx-transcript">
-            <div className="ctx-block">
-              {state.kind === 'loading' && <p className="cr-ws-say quiet">Reading the room…</p>}
-              <RoomLines lines={entries.flatMap((one) => (one.kind === 'line' ? [one.message] : []))} />
+      <MemberCanvas
+        owner={owner}
+        deviceId={row.deviceId}
+        cards={cards?.cards ?? null}
+        closed={closed}
+        collab={room?.collab === true}
+        api={api}
+        onChanged={reread}
+        chat={
+          <>
+            <div className="lod-overlay cr-room-view-chat">
+              <div className="popout-main look-chat look-records">
+                <div className="ctx-transcript">
+                  <div className="ctx-block">
+                    {state.kind === 'loading' && <p className="cr-ws-say quiet">Reading the room…</p>}
+                    <RoomLines lines={entries.flatMap((one) => (one.kind === 'line' ? [one.message] : []))} />
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
-      {sentence !== null && (
-        <p className="cr-room-view-say" role="status">
-          {chatErrorSentence(sentence, owner)}
-        </p>
-      )}
-      <form
-        className="cr-room-view-box"
-        onSubmit={(e) => {
-          e.preventDefault()
-          send()
-        }}>
-        <input
-          className="cr-ws-input"
-          type="text"
-          value={text}
-          maxLength={ROOM_TEXT_MAX}
-          placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : ROOM_CHAT_COPY.hint}
-          aria-label="Message the room"
-          disabled={closed}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button type="submit" className="cr-ws-cancel" disabled={closed || busy || text.trim() === ''}>
-          SEND
-        </button>
-      </form>
+            {sentence !== null && (
+              <p className="cr-room-view-say" role="status">
+                {chatErrorSentence(sentence, owner)}
+              </p>
+            )}
+            <form
+              className="cr-room-view-box"
+              onSubmit={(e) => {
+                e.preventDefault()
+                send()
+              }}>
+              <input
+                className="cr-ws-input"
+                type="text"
+                value={text}
+                maxLength={ROOM_TEXT_MAX}
+                placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : room?.collab === true ? ROOM_CHAT_COPY.hint : ROOM_CHAT_COPY.memberHint}
+                aria-label="Message the room"
+                disabled={closed}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button type="submit" className="cr-ws-cancel" disabled={closed || busy || text.trim() === ''}>
+                SEND
+              </button>
+            </form>
+          </>
+        }
+      />
       {sheet && <RoomShareSheet api={cookrew()} deviceId={row.deviceId} onClose={() => setSheet(false)} onLeft={() => memberRoomPlace.close()} />}
     </section>
   )

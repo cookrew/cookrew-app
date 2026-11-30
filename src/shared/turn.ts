@@ -178,6 +178,17 @@ export interface TurnRecord {
    */
   outcome?: 'done' | 'failed' | 'interrupted'
   /**
+   * WHAT REACHED THE AGENT INSIDE THIS TURN, PROVED (shared/turn-inputs.ts).
+   * `single`: its session lines show it is one prompt's own exchange, closed
+   * by Claude. `mixed`: something else reached or followed it (queued words,
+   * any attachment, a reopened turn, a merged resend, a line nobody can read).
+   * ABSENT: not known — not proved, not shown foreign, a parser that does not
+   * prove it (every harness but Claude), a scraped turn, a record from before
+   * this field. A reader that must not show an answer to someone else's words
+   * accepts `single` and nothing else.
+   */
+  inputs?: 'single' | 'mixed'
+  /**
    * Scrollback anchor where this checkpoint began (checkpoint-ux item 2,
    * re-stamped after the Magpie degenerate-offset finding): tmux history_size
    * at turn start — lines scrolled into scrollback so far. Rises with each
@@ -425,6 +436,20 @@ const TURN_PAGE_DEFAULT_LIMIT = 20
  * Slice a paged window out of a history. Pure: the transcript layer's only
  * fetch primitive — records carry FULL prompt/reply bodies, no excerpting.
  */
+/**
+ * A turn as a page or a caller receives it: without `inputs`, which is this
+ * machine's own safety fact (the room's reply correlation, room-ask.ts) and
+ * not something any page reads. The stream reader never carries it, so every
+ * route answers the same bytes whichever reader it is served from.
+ */
+export function wireTurns(history: readonly TurnRecord[]): TurnRecord[] {
+  return history.map((record) => {
+    if (record.inputs === undefined) return record
+    const { inputs: _inputs, ...wire } = record
+    return wire
+  })
+}
+
 export function pageTurns(history: TurnRecord[], request: TurnPageRequest = {}): TurnPage {
   const total = history.length
   const limit = Math.max(1, Math.min(request.limit ?? TURN_PAGE_DEFAULT_LIMIT, MAX_TURN_PAGE))

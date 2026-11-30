@@ -144,6 +144,7 @@ import {
   BrowserTab,
   browserTabs,
   CanvasNode,
+  NoteNodeData,
   CanvasPosition,
   DEFAULT_CANVAS_POSITION,
   DEFAULT_TERMINAL_SIZE,
@@ -378,11 +379,14 @@ import { createShareUploads } from './sandbox-share/uploads'
 import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createRoomHost } from './room/room-host'
+import { runMemberBrowse } from './room/room-browse'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
+import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
+import { roomHostedVerdict } from './room/room-collab'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4070,21 +4074,29 @@ function sandboxRoom(): RoomDoor | null {
       const account = accounts.account()
       return account ? { username: account.username, deviceId: account.deviceId } : null
     },
-    guestsOf: async (deviceId) => {
-      const devices = await accounts.devices()
+    guestsOf: async (deviceId, signal) => {
+      const devices = await accounts.devices(signal)
       if (!devices.ok) return null
       const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
       return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
     },
-    stateOf: async (deviceId) => {
-      const devices = await accounts.devices()
-      if (!devices.ok) return null
+    stateOf: async (deviceId, signal) => {
+      const devices = await accounts.devices(signal)
+      // Silence from cookrew.dev is not "no state": it is said as unreachable (room-host.ts).
+      if (!devices.ok) throw new Error('the registry could not be read')
       const state = devices.value.find((device) => device.id === deviceId)?.sandbox?.roomState
       return state === 'open' || state === 'ended' ? state : null
     },
-    verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
-    cardNamed: (name) =>
-      store.list().workspaces.flatMap((w) => store.workspaceState(w.id).nodes).find((node) => node.kind === 'terminal' && node.name === name)?.id ?? null,
+    verifyGuest: async (pass) => v2CallTokens?.guest?.(pass) ?? null,
+    // Room collaboration's hosted check, from the REGISTRY's row only (room-collab.ts): Cookrew Cloud's mark naming this
+    // sandbox's own order, and the room on the row this owner's and open. Anything else, or no answer: not hosted / unknown.
+    hostedOf: async (signal, order) => roomHostedVerdict(await accounts.devices(signal), accounts.account(), order),
+    // In the boot's own workspace only, and only when exactly one card answers to the name.
+    cardNamed: (name, workspaceId) => {
+      if (!store.list().workspaces.some((w) => w.id === workspaceId)) return null
+      const named = store.workspaceState(workspaceId).nodes.filter((node) => node.kind === 'terminal' && node.name === name)
+      return named.length === 1 ? named[0].id : null
+    },
     ask: roomAsk({
       wake: (cardId) => wakeAgent(cardId),
       turns,
@@ -4092,10 +4104,56 @@ function sandboxRoom(): RoomDoor | null {
       writeMark: (cardId, patch) => streamService.writeMark(cardId, patch)
     }),
     cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
-    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal'
+    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal',
+    // A room's cards (room/room-cards.ts): the room agent's own canvas, as a member may use it.
+    cards: {
+      canvasOf: (cardId) => {
+        const found = store.nodeAcrossWorkspaces(cardId)
+        if (!found) return null
+        const name = store.list().workspaces.find((w) => w.id === found.workspaceId)?.name ?? 'room'
+        return { workspaceId: found.workspaceId, workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
+      },
+      // The picture of a page already running (peek: a look never launches one), at most one capture per 3 s per card.
+      thumb: async (browserId) => {
+        await browserThumbs.refresh(browserId).catch(() => undefined)
+        return browserThumbs.frame(browserId) ?? null
+      },
+      // A note's words, whole, and who wrote them through the room.
+      writeNote: (cardId, content, author) => {
+        if (store.writeNote(cardId, content) === undefined) return null
+        const marked = store.updateNodeAcrossWorkspacesUnsafe(cardId, { author })
+        return marked?.kind === 'note' ? marked : null
+      },
+      createNote: (workspaceId, content, author, near) => roomNoteBeside(workspaceId, content, author, near),
+      // The card's own Chrome (started if cold), through the live viewer's input whitelist (room/room-browse.ts).
+      browse: async (card, action) => {
+        const page = await browserManager.syncNode(card).catch(() => null)
+        if (page === null) return 'unavailable'
+        const outcome = await runMemberBrowse(page, action)
+        // Something was just done to the page: the next look takes a new picture whatever the held one's age.
+        if (outcome === 'done') void browserThumbs.refresh(card.id, { force: true }).catch(() => undefined)
+        return outcome
+      }
+    }
   })
   sandboxRoomMade = { door }
   return door
+}
+
+/** A room member's new note, in the room's workspace, beside the room's agent card. */
+function roomNoteBeside(workspaceId: string, content: string, author: string, near: string): NoteNodeData | null {
+  const nodes = store.workspaceState(workspaceId).nodes
+  const anchor = nodes.find((node) => node.id === near)
+  const notes = nodes.filter((node) => node.kind === 'note').length
+  const position = anchor
+    ? { x: anchor.position.x + anchor.size.width + 80, y: anchor.position.y + notes * 40 }
+    : { x: 0, y: notes * 40 }
+  try {
+    return store.createNote({ customName: null, content, locked: false, author, position, size: { width: 360, height: 280 } }, workspaceId)
+  } catch (error) {
+    console.error('[cookrew] room: a member note could not be made:', error instanceof Error ? error.message : 'unknown')
+    return null
+  }
 }
 
 /**
@@ -6367,8 +6425,21 @@ function detachTerminalMirror(terminalId: string): void {
   void boardProbe.invalidate(terminalId) // detached now: the probe's to watch
 }
 
+/**
+ * A BROWSER CARD IS ITS CREATOR'S (owner 2026-12-01): the account that made it,
+ * written once as it is added, whatever the caller said. On a sandbox that is
+ * the sandbox's account (its owner, and its agents, which run as it); a room's
+ * member operates it only by that creator's grant (room/room-grants.ts).
+ */
+function withCreator<T extends CanvasNode>(node: T): T {
+  const account = accounts.account()?.username
+  if (node.kind !== 'browser') return node
+  const { createdBy: _said, ...rest } = node as BrowserNodeData
+  return (account ? { ...rest, createdBy: account } : rest) as T
+}
+
 function addNode(node: CanvasNode, workspaceId?: string): CanvasNode {
-  const added = store.addNode(node, workspaceId)
+  const added = store.addNode(withCreator(node), workspaceId)
   adoptLiveNode(added)
   return added
 }
@@ -8429,7 +8500,7 @@ function createBrowserInWorkspace(card: { url: string; name: string; terminalId:
     position: { x: (anchor?.position.x ?? 0) + (anchor?.size.width ?? 640) + 80, y: anchor?.position.y ?? 0 },
     size: { width: 720, height: 560 }
   }
-  const added = store.addNodeToWorkspace(card.workspaceId, node) as BrowserNodeData
+  const added = store.addNodeToWorkspace(card.workspaceId, withCreator(node)) as BrowserNodeData
   if (anchor) store.connect(card.terminalId, added.id)
   return { name: added.name, adopted: false }
 }
@@ -9987,6 +10058,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
   // A shared card's room (room/room-chat.ts): its messages, a line, an ask, a watch, its members, leaving it.
   registerRoomChatIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), roomChat)
+  registerRoomCardsIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), createRoomCardsClient(roomChat))
 
   // A room's invite links (room-invites-ipc.ts): the owner's window only, as whoever is signed in here.
   registerRoomInviteIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), accounts)

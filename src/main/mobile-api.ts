@@ -21,7 +21,7 @@ import type { CableSignal } from "../shared/cable-signal";
 import type { UseSignalBus } from "./use-signal-bus";
 import type { UseSignal } from "../shared/use-signal";
 import type { EventLog, CookrewEvent, EventQuery } from "./event-log";
-import { pageTurns, type TurnRecord } from "../shared/turn";
+import { pageTurns, wireTurns, type TurnRecord } from "../shared/turn";
 import type { VersionPinRecord } from "../shared/version-pin";
 import type { AgentTuning, AgentTuningState } from "../shared/agent-tuning";
 import { TRANSLATE_MAX_CHARS } from "../shared/translate";
@@ -1910,9 +1910,10 @@ export async function handleMobileApi(
       request.limit !== undefined ||
       request.aroundIndex !== undefined ||
       request.beforeIndex !== undefined;
-    const history = deps.turnHistory
+    // On the wire without `inputs` (shared/turn.ts · wireTurns): the same bytes the stream reader answers.
+    const history = wireTurns(deps.turnHistory
       ? await deps.turnHistory(turnsMatch[1])
-      : turns.history(turnsMatch[1]);
+      : turns.history(turnsMatch[1]));
     respondJson(
       response,
       200,

@@ -24,6 +24,7 @@ const room = (over: Partial<ChatRoomNow> = {}): ChatRoomNow => ({
   present: ['mira'],
   cardId: 'c1',
   agentName: 'Claude',
+  collab: false,
   ...over
 })
 const line = (id: number, username: string, text: string, role: 'guest' | 'agent' = 'guest'): RoomMessage => ({ id, at: id, author: { username, role }, text })
@@ -83,8 +84,13 @@ describe('the share sheet', () => {
     expect(html).toContain('aria-label="People"')
     expect(html).toContain('INVITE')
     expect(html.match(/REMOVE/g)?.length).toBe(2)
-    expect(html).toContain('They can: chat · ask the agent · open the browser and notes here.')
-    expect(html).toContain('They cannot: see your terminal, take files out, reach your other machines, or use your account.')
+    expect(html).toContain('They can: chat in the room, read and write its notes, and watch its browsers; use a browser you let them use.')
+    // Who may use each browser is the owner's, in the owner's sheet.
+    expect(html).toContain('aria-label="Who can use each browser"')
+    // The trust boundary as it is enforced: only the owner asks the agent, and members read its answers.
+    expect(html).toContain('They cannot ask the agent (only you do)')
+    expect(html).toContain('it can read every file in this sandbox')
+    expect(html).not.toContain('take files out')
     // The link's row replaced the placeholder: a label and its create button while no link is minted.
     expect(html).toContain('Invite link')
     expect(html).toContain('CREATE A LINK')
@@ -98,6 +104,8 @@ describe('the share sheet', () => {
     expect(html).not.toContain('REMOVE')
     expect(html).not.toContain('INVITE')
     expect(html).not.toContain('data-invite-link')
+    // A member grants nobody anything.
+    expect(html).not.toContain('Who can use each browser')
     expect(html).toContain('>Leave<')
   })
 

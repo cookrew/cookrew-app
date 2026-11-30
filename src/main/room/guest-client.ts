@@ -1,5 +1,6 @@
 import type { AccountResult } from '../../shared/account-v2'
-import { GUEST_PROOF_HEADER, guestProofMessage, isRoomRoute, parseRoomMessage, type RoomMessage } from '../../shared/room'
+import { GUEST_PROOF_HEADER, guestProofMessage, parseRoomMessage, type RoomMessage } from '../../shared/room'
+import { isGuestRoute } from '../../shared/room-guest-routes'
 
 /**
  * A GUEST IN ANOTHER ACCOUNT'S ROOM (S6), from this desktop's main process.
@@ -114,7 +115,8 @@ export function createGuestClient(deps: GuestClientDeps): GuestClient {
 
   /** Sent, and once more with a new pass when the room said 401. */
   const exchange = async (room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown): Promise<Response | null> => {
-    if (!isRoomRoute(route)) return null
+    // Only what a member may reach (shared/room-guest-routes.ts): the relay would refuse the rest anyway.
+    if (!isGuestRoute(method, route)) return null
     const text = body === undefined ? undefined : JSON.stringify(body)
     const first = await send(room, method, route, text, false)
     if (first === null || first.status !== 401) return first

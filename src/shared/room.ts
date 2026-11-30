@@ -56,6 +56,12 @@ export interface RoomInfo {
    * built before the room moved into the card (2026-11-30).
    */
   readonly cardId?: string | null
+  /**
+   * Room collaboration (main/room/room-collab.ts): `on` only when the owner
+   * turned it on AND the registry says this sandbox is hosted; members may
+   * then `@agent`. Absent from a sandbox built before it: off.
+   */
+  readonly collab?: { readonly on: boolean; readonly hosted: string }
 }
 
 
@@ -113,13 +119,13 @@ export const GUEST_PROOF_WINDOW_MS = 60_000
 /** What the guest's device signs: the method, the machine's own path with its query, and when. */
 export const guestProofMessage = (method: string, path: string, at: number): string => `cookrew-guest/1 ${method.toUpperCase()} ${path} ${at}`
 
-/** The routes a guest may reach on the sandbox, exactly the relay's pattern (without the leading slash). */
-export const ROOM_ROUTE = /^api\/room(\/[A-Za-z0-9_.-]+)*(\?[A-Za-z0-9_=&.-]*)?$/
+/*
+ * The routes a guest may reach on the sandbox are one table, read by the relay,
+ * the sandbox's door, the guest gate and the guest client alike:
+ * shared/room-guest-routes.ts (Room UX v5: the room's chat and the member's cards).
+ */
 
-/** A room route this client sends: the relay's pattern, and no `.` or `..` segment (which that pattern's characters allow). */
-export const isRoomRoute = (route: string): boolean => ROOM_ROUTE.test(route) && !route.split('?')[0].split('/').some((segment) => segment === '.' || segment === '..')
-
-/** A machine path (`/api/room/...`) the relay would carry to a guest. */
+/** A machine path under `/api/room`: the room's own mount on the sandbox (the owner's way in included). */
 export const isRoomPath = (pathname: string): boolean => pathname === '/api/room' || pathname.startsWith('/api/room/')
 
 /** A cookrew.dev username (v2-call-token.ts · V2_USERNAME, restated for the renderer). */

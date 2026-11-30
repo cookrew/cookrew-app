@@ -2067,15 +2067,15 @@ export class Accounts {
   }
 
   /** The whole profile: who, which devices, which desktops (D4). */
-  async profile(): Promise<AccountResult<AccountProfile>> {
-    const result = await this.authed<AccountProfile>('/v2/me')
+  async profile(signal?: AbortSignal): Promise<AccountResult<AccountProfile>> {
+    const result = await this.authed<AccountProfile>('/v2/me', signal ? { signal } : {})
     if (result.ok) this.learnFromProfile(result.value as unknown as { hasPassword?: unknown })
     return result
   }
 
   /** Just the devices — what the Devices tab redraws after a revoke. */
-  async devices(): Promise<AccountResult<readonly AccountDevice[]>> {
-    const result = await this.profile()
+  async devices(signal?: AbortSignal): Promise<AccountResult<readonly AccountDevice[]>> {
+    const result = await this.profile(signal)
     return result.ok ? { ok: true, value: result.value.devices } : result
   }
 

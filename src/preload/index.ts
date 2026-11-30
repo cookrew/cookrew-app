@@ -643,6 +643,16 @@ const api = {
   chatWatch: (deviceId: string, after: number | null) => ipcRenderer.invoke('chat:watch', deviceId, after),
   chatShare: (deviceId: string, usernames: readonly string[]) => ipcRenderer.invoke('chat:share', deviceId, usernames),
   chatLeave: (deviceId: string) => ipcRenderer.invoke('chat:leave', deviceId),
+  // Room collaboration, the owner's switch (main/room/room-collab.ts): on undefined reads it.
+  chatCollab: (deviceId: string, on?: boolean, ack?: string) => ipcRenderer.invoke('chat:collab', deviceId, on, ack),
+  // A room's cards (main/room/room-cards-client.ts): agent, browsers and notes, nothing else.
+  chatCards: (deviceId: string) => ipcRenderer.invoke('chat:cards', deviceId),
+  chatCardThumb: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-thumb', deviceId, cardId),
+  chatCardNote: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-note', deviceId, cardId),
+  chatCardWriteNote: (deviceId: string, cardId: string, content: string) => ipcRenderer.invoke('chat:card-note-write', deviceId, cardId, content),
+  chatCardNewNote: (deviceId: string, content: string) => ipcRenderer.invoke('chat:card-note-new', deviceId, content),
+  chatCardBrowse: (deviceId: string, cardId: string, action: unknown) => ipcRenderer.invoke('chat:card-browse', deviceId, cardId, action),
+  chatCardGrant: (deviceId: string, cardId: string, username: string, on: boolean) => ipcRenderer.invoke('chat:card-grant', deviceId, cardId, username, on),
   onChatEvent: (cb: (event: unknown) => void) => {
     const listener = (_e: unknown, event: unknown): void => cb(event)
     ipcRenderer.on('chat:event', listener)

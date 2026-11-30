@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url'
 
 /**
  * THE RELAY STANDS ON ITS OWN. Everything relay/src/ runs — every file it
- * imports, and every file THOSE import — is the relay's own or one of three
- * shared wire definitions. Never the registry: the registry imports the relay
+ * imports, and every file THOSE import — is the relay's own or one of four
+ * shared wire definitions (the fourth, room-guest-routes.ts, is the one table
+ * of routes a room's member may reach: the relay and the sandbox's door must
+ * read the same one, and it imports nothing). Never the registry: the registry imports the relay
  * (and re-exports what it needs), never the reverse, which is what lets the
  * relay become its own package later. No npm package either: only node's own
  * modules, so the registry's esbuild bundle needs nothing new.
@@ -19,7 +21,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const RELAY_SRC = path.join(ROOT, 'relay/src')
 
 /** The only files outside relay/src the relay may reach. */
-const SHARED = ['src/shared/relay-frame.ts', 'src/shared/rtc-pair-kinds.ts', 'src/shared/machine-relay.ts'].map((file) =>
+const SHARED = ['src/shared/relay-frame.ts', 'src/shared/rtc-pair-kinds.ts', 'src/shared/machine-relay.ts', 'src/shared/room-guest-routes.ts'].map((file) =>
   path.join(ROOT, file)
 )
 
@@ -92,7 +94,7 @@ describe('the relay’s boundary', () => {
     )
   })
 
-  it('reaches nothing outside relay/src but the three shared wire files', () => {
+  it('reaches nothing outside relay/src but the four shared wire files', () => {
     const outside = [...reach.files].filter((file) => !file.startsWith(RELAY_SRC + path.sep) && !SHARED.includes(file))
     expect(outside.map((file) => path.relative(ROOT, file))).toEqual([])
   })

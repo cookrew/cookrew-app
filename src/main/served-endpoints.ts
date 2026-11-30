@@ -6,7 +6,7 @@ import { ACCOUNT_SUB_PREFIX, type ServedCallers } from './served-callers'
 import type { RegistryTokenVerifier } from './registry-token'
 import type { V2CallIdentity, V2CallTokenVerifier } from './v2-call-token'
 import { noSeatSentence } from '../shared/seats'
-import { pageTurns, type TurnPageRequest, type TurnRecord } from '../shared/turn'
+import { pageTurns, wireTurns, type TurnPageRequest, type TurnRecord } from '../shared/turn'
 import type {
   TraceBoundaryMarker,
   TraceIndexEntry,
@@ -654,7 +654,8 @@ async function transcriptRoute(
     request.limit !== undefined ||
     request.aroundIndex !== undefined ||
     request.beforeIndex !== undefined
-  const history = deps.turns.history(terminalId)
+  // A caller is never sent this machine's `inputs` safety fact (shared/turn.ts · wireTurns).
+  const history = wireTurns(deps.turns.history(terminalId))
   const response: ServedTurnsWireResponse = paged ? pageTurns(history, request) : history
   return json(200, response)
 }

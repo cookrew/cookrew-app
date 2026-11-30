@@ -263,17 +263,24 @@ export const GUEST_ROOMS_PER_ACCOUNT = 4
 /** Exchanges one guest may hold on one room, so a guest cannot fill its owner's line (EXCHANGES_PER_LINK). */
 export const GUEST_EXCHANGES_PER_ROOM = 16
 /**
- * THE ONLY ROUTES A GUEST'S EXCHANGE MAY CARRY: the machine's room API,
- * plainly — `api/room`, then plain segments, then a plain query — by GET or
- * POST. Everything else of the machine, the sealed session (`~seal/…`)
- * included, is the owner's, and a guest asking for it is told it is not there
- * before the machine is asked. The guest pass the machine checks is what
- * authenticates a guest; this list is what keeps a guest off the rest.
+ * THE ONLY ROUTES A GUEST'S EXCHANGE MAY CARRY (src/shared/room-guest-routes.ts,
+ * Room UX v5; owner 2026-12-01), each by its one method: the room's chat
+ * (`api/room`, its messages, stream and diff), the cards list, a browser card's
+ * picture (`…/:id/thumb`), a note read (GET `…/:id/note`), written (POST
+ * `…/:id/note`) or made (POST `api/room/cards`), and one action on a browser
+ * card (POST `…/:id/browse`). The relay passes these by shape only: whether
+ * this member may operate that browser (its creator, or granted) is the
+ * sandbox's to decide on every call, and the owner's grant route
+ * (`…/:id/grants`) is not on the list. Everything else of the machine — every
+ * terminal and LIVE route, files, settings, secrets, the sealed session
+ * (`~seal/…`) — is the owner's, and a guest asking for it is told it is not
+ * there (404) before the machine is asked. The guest pass the machine checks
+ * is what authenticates a guest; this list is what keeps a guest off the rest.
+ * The sandbox's door holds a guest to the same table.
+ *
+ * `route` is the machine's path without its leading slash, query included.
  */
-const GUEST_ROUTE = /^api\/room(\/[A-Za-z0-9_.-]+)*(\?[A-Za-z0-9_=&.-]*)?$/
-const GUEST_METHODS = new Set(['GET', 'POST'])
-/** `route` is the machine's path without its leading slash, query included. */
-export const isGuestRoute = (method: string, route: string): boolean => GUEST_METHODS.has(method) && GUEST_ROUTE.test(route)
+export { isGuestRoute } from '../../src/shared/room-guest-routes'
 
 export function allowedRequestHeaders(headers: IncomingHttpHeaders): Record<string, string> {
   const out: Record<string, string> = {}

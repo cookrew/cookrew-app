@@ -26,7 +26,8 @@ import type { RoomView } from '../../shared/rooms'
 import type { RoomsWire } from '../../shared/rooms-answer'
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
-import type { ChatAnswer, ChatRoomRead, RoomRow } from '../../shared/room-chat';
+import type { ChatAnswer, ChatRoomRead, CollabNow, RoomRow } from '../../shared/room-chat';
+import type { MemberBrowse, MemberCards, MemberGrants, MemberNote, MemberThumb } from '../../shared/room-cards';
 import type { RoomMessage } from '../../shared/room';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
@@ -678,6 +679,21 @@ export interface CookrewApi {
   chatShare?: (deviceId: string, usernames: readonly string[]) => Promise<ChatAnswer<readonly string[]>>;
   /** A member leaves the room. */
   chatLeave?: (deviceId: string) => Promise<ChatAnswer<true>>;
+  /** Room collaboration, the owner's switch: read it (no `on`), or turn it on (with the warning's `ack`) or off. */
+  chatCollab?: (deviceId: string, on?: boolean, ack?: string) => Promise<ChatAnswer<CollabNow>>;
+  /** A room's cards as its member may use them (shared/room-cards.ts): the agent, notes, and plain-web browsers. */
+  chatCards?: (deviceId: string) => Promise<ChatAnswer<MemberCards>>;
+  /** A browser card's picture; null while there is none. */
+  chatCardThumb?: (deviceId: string, cardId: string) => Promise<ChatAnswer<MemberThumb | null>>;
+  chatCardNote?: (deviceId: string, cardId: string) => Promise<ChatAnswer<MemberNote>>;
+  /** A note's words, written whole; the writer is recorded as its author. */
+  chatCardWriteNote?: (deviceId: string, cardId: string, content: string) => Promise<ChatAnswer<MemberNote>>;
+  /** A new note in the room's workspace. */
+  chatCardNewNote?: (deviceId: string, content: string) => Promise<ChatAnswer<MemberNote>>;
+  /** One action on a browser card this member may operate (its creator's, or granted). */
+  chatCardBrowse?: (deviceId: string, cardId: string, action: MemberBrowse) => Promise<ChatAnswer<true>>;
+  /** The owner's: let one member use a browser card (on), or stop (off). */
+  chatCardGrant?: (deviceId: string, cardId: string, username: string, on: boolean) => Promise<ChatAnswer<MemberGrants>>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

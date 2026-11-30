@@ -108,8 +108,8 @@ const invite = async (owner: Signed, vm: Signed, usernames: string[]): Promise<v
 
 /**
  * THE SANDBOX'S LINE, as small as it can be: every request it is sent is
- * answered with the headers it arrived with, except `/api/room/hang`, which is
- * never answered (an exchange held open, as an SSE stream holds one).
+ * answered with the headers it arrived with, except `/api/room/stream`, which
+ * is never answered (an exchange held open, as the room's SSE stream holds one).
  */
 async function link(vm: Signed): Promise<void> {
   const address = `${origin}/v2/canvas/link/${vm.deviceId}`
@@ -139,7 +139,7 @@ async function link(vm: Signed): Promise<void> {
         else if (frame.t === 'body' && frame.done === true) {
           const opened = opens.get(frame.id)
           opens.delete(frame.id)
-          if (!opened || opened.path.startsWith('/api/room/hang')) continue
+          if (!opened || opened.path.startsWith('/api/room/stream')) continue
           const data = Buffer.from(JSON.stringify(opened)).toString('base64')
           send(encodeFrame({ t: 'head', id: frame.id, status: 200, headers: { 'content-type': 'application/json' } }))
           send(encodeFrame({ t: 'chunk', id: frame.id, data }))
@@ -158,7 +158,7 @@ async function link(vm: Signed): Promise<void> {
   await isReady
 }
 
-const relayed = (who: Signed, deviceId: string, route = 'api/room/echo', headers: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> =>
+const relayed = (who: Signed, deviceId: string, route = 'api/room', headers: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> =>
   fetch(`${origin}/api/m/${deviceId}/${route}`, { headers: { [RELAY_SESSION_HEADER]: who.token, ...headers }, ...(signal ? { signal } : {}) })
 
 const seen = async (res: Response): Promise<Record<string, string>> => {
@@ -173,7 +173,7 @@ describe('the relay admits a listed guest to one sandbox of another account', ()
     await link(vm)
     const ana = await host('rana')
     await invite(owner, vm, [ana.username])
-    const headers = await seen(await relayed(ana, vm.deviceId, 'api/room/echo', { [GUEST_HEADER]: 'someone-else', [CANVAS_DEVICE_NAME_HEADER]: 'Owner Mac' }))
+    const headers = await seen(await relayed(ana, vm.deviceId, 'api/room', { [GUEST_HEADER]: 'someone-else', [CANVAS_DEVICE_NAME_HEADER]: 'Owner Mac' }))
     expect(headers[GUEST_HEADER]).toBe(ana.username)
     // A guest is not a device of the account: no device header is said for it, and a forged one is dropped.
     expect(headers[CANVAS_DEVICE_HEADER]).toBeUndefined()
@@ -207,7 +207,7 @@ describe('the relay admits a listed guest to one sandbox of another account', ()
     const owner = await host()
     const vm = await sandboxOf(owner)
     await link(vm)
-    const headers = await seen(await relayed(owner, vm.deviceId, 'api/room/echo', { [GUEST_HEADER]: 'rana-forged' }))
+    const headers = await seen(await relayed(owner, vm.deviceId, 'api/room', { [GUEST_HEADER]: 'rana-forged' }))
     expect(headers[GUEST_HEADER]).toBeUndefined()
     expect(headers[CANVAS_DEVICE_HEADER]).toBe(owner.deviceId)
   })
@@ -227,7 +227,7 @@ describe('the relay admits a listed guest to one sandbox of another account', ()
       rooms.push(vm)
     }
     const stop = new AbortController()
-    const held = rooms.slice(0, GUEST_ROOMS_PER_ACCOUNT).map((vm) => relayed(ana, vm.deviceId, 'api/room/hang', {}, stop.signal).catch(() => null))
+    const held = rooms.slice(0, GUEST_ROOMS_PER_ACCOUNT).map((vm) => relayed(ana, vm.deviceId, 'api/room/stream?after=0', {}, stop.signal).catch(() => null))
     // Let the held exchanges reach their lines before the next room is asked for.
     await new Promise((resolve) => setTimeout(resolve, 200))
     const over = await relayed(ana, rooms[GUEST_ROOMS_PER_ACCOUNT].deviceId)
@@ -242,35 +242,114 @@ describe('the relay admits a listed guest to one sandbox of another account', ()
   })
 })
 
-describe('M3 · a guest speaks only the plain room API', () => {
-  it('passes GET and POST under api/room, and nothing else, before the machine is asked', async () => {
+describe('M3 · a guest speaks only the member’s routes (shared/room-guest-routes.ts)', () => {
+  const post = (who: Signed, deviceId: string, route: string, method = 'POST'): Promise<Response> =>
+    fetch(`${origin}/api/m/${deviceId}/${route}`, { method, headers: { [RELAY_SESSION_HEADER]: who.token }, body: '{}' })
+
+  it('passes the room’s chat and the card routes, each by its one method, before the machine is asked', async () => {
     const owner = await host()
     const vm = await sandboxOf(owner)
     await link(vm)
     const ana = await host('rana')
     await invite(owner, vm, [ana.username])
-    expect((await relayed(ana, vm.deviceId, 'api/room')).status).toBe(200)
-    expect((await relayed(ana, vm.deviceId, 'api/room/cards/one.json?since=2&w=a-b')).status).toBe(200)
-    const post = await fetch(`${origin}/api/m/${vm.deviceId}/api/room/say`, { method: 'POST', headers: { [RELAY_SESSION_HEADER]: ana.token }, body: '{}' })
-    expect(post.status).toBe(200)
-    for (const route of ['api/fleet', 'api/roomy', 'api/room/x?a=<b>', '~seal/hello', 'api/watch/cards']) {
-      expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(404)
+    for (const route of ['api/room', 'api/room/messages?after=2&limit=50', 'api/room/diff', 'api/room/cards', 'api/room/cards/b-1/thumb', 'api/room/cards/n_1/note']) {
+      expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(200)
     }
-    const put = await fetch(`${origin}/api/m/${vm.deviceId}/api/room/say`, { method: 'PUT', headers: { [RELAY_SESSION_HEADER]: ana.token }, body: '{}' })
-    expect(put.status).toBe(404)
+    // A line said, a note written or made, a browser card operated (whether this member may is the sandbox's call).
+    for (const route of ['api/room/messages', 'api/room/cards/n_1/note', 'api/room/cards', 'api/room/cards/b-1/browse']) {
+      expect((await post(ana, vm.deviceId, route)).status, `POST ${route}`).toBe(200)
+    }
     // The one-address form is held to the same list.
-    const one = await fetch(`${origin}/api/m`, { headers: { [RELAY_SESSION_HEADER]: ana.token, [RELAY_MACHINE_HEADER]: vm.deviceId, [RELAY_ROUTE_HEADER]: '/api/fleet' } })
-    expect(one.status).toBe(404)
-    const oneRoom = await fetch(`${origin}/api/m`, { headers: { [RELAY_SESSION_HEADER]: ana.token, [RELAY_MACHINE_HEADER]: vm.deviceId, [RELAY_ROUTE_HEADER]: '/api/room/echo' } })
+    const oneRoom = await fetch(`${origin}/api/m`, { headers: { [RELAY_SESSION_HEADER]: ana.token, [RELAY_MACHINE_HEADER]: vm.deviceId, [RELAY_ROUTE_HEADER]: '/api/room/cards' } })
     expect(oneRoom.status).toBe(200)
+  })
+
+  it('refuses every terminal, LIVE, file, setting and secret route, and anything off the table, as not there', async () => {
+    const owner = await host()
+    const vm = await sandboxOf(owner)
+    await link(vm)
+    const ana = await host('rana')
+    await invite(owner, vm, [ana.username])
+    const refused = [
+      // terminals and LIVE
+      'api/terminal/t1/output',
+      'api/terminal/t1/trace',
+      'api/terminal/t1/turns',
+      'api/terminal/t1/latest',
+      'api/terminal-session',
+      'api/events',
+      'api/state',
+      'api/workspace',
+      'api/watch/cards',
+      // files and other diffs
+      'api/files/raw?path=/etc/passwd',
+      'api/files/list',
+      'api/files/roots',
+      'api/artifact/a1',
+      'api/git',
+      'api/image',
+      // settings, secrets, the rest of the machine
+      'api/secrets',
+      'api/tuning',
+      'api/route',
+      'api/fleet',
+      'api/sandboxes',
+      'api/browser/b-1/thumb',
+      'api/browser/thumbs?ids=b-1',
+      '~seal/hello',
+      // off the table's shapes
+      'api/roomy',
+      'api/room/echo',
+      'api/room/x?a=<b>',
+      'api/room/cards/b.1/thumb',
+      'api/room/cards/b-1/thumb?x=1',
+      'api/room/cards/b-1/evaluate',
+      'api/room/cards/b-1/note/extra',
+      'api/room/cards/b-1/grants',
+      'api/room/cards/b-1/browse'
+    ]
+    for (const route of refused) expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(404)
+    for (const route of [
+      'api/terminal/t1/input',
+      'api/terminal/t1/ask',
+      'api/terminals',
+      'api/nodes',
+      'api/nodes/n_1',
+      'api/room/cards/b-1/thumb',
+      // A browser is operated through `browse` alone; the owner's grant route is never a guest's.
+      'api/room/cards/b-1/navigate',
+      'api/room/cards/b-1/click',
+      'api/room/cards/b-1/type',
+      'api/room/cards/b-1/grants',
+      'api/room/cards/b-1/browse?x=1'
+    ]) {
+      expect((await post(ana, vm.deviceId, route)).status, `POST ${route}`).toBe(404)
+    }
+    // A read route by a write method, and a write route by another one.
+    expect((await post(ana, vm.deviceId, 'api/room/cards/n_1/note', 'PUT')).status).toBe(404)
+    expect((await post(ana, vm.deviceId, 'api/room/messages', 'PUT')).status).toBe(404)
+    const one = await fetch(`${origin}/api/m`, { headers: { [RELAY_SESSION_HEADER]: ana.token, [RELAY_MACHINE_HEADER]: vm.deviceId, [RELAY_ROUTE_HEADER]: '/api/terminal/t1/output' } })
+    expect(one.status).toBe(404)
     // The owner is held to nothing of the kind.
-    expect((await relayed(owner, vm.deviceId, 'api/fleet')).status).toBe(200)
+    expect((await relayed(owner, vm.deviceId, 'api/terminal/t1/output')).status).toBe(200)
+  })
+
+  it('refuses a member the moment the owner removes them, card routes included', async () => {
+    const owner = await host()
+    const vm = await sandboxOf(owner)
+    await link(vm)
+    const ana = await host('rana')
+    await invite(owner, vm, [ana.username])
+    expect((await relayed(ana, vm.deviceId, 'api/room/cards')).status).toBe(200)
+    await invite(owner, vm, [])
+    expect((await relayed(ana, vm.deviceId, 'api/room/cards')).status).toBe(404)
+    expect((await relayed(ana, vm.deviceId, 'api/room/cards/n_1/note')).status).toBe(404)
   })
 })
 
 describe('M2 · a guest’s open exchanges end when the guest’s standing does', () => {
   const holdOpen = (who: Signed, vm: Signed): Promise<number> =>
-    relayed(who, vm.deviceId, 'api/room/hang').then(
+    relayed(who, vm.deviceId, 'api/room/stream?after=0').then(
       (res) => res.status,
       () => -1
     )

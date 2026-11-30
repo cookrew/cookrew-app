@@ -68,7 +68,7 @@ describe('the guest client', () => {
     for (const one of sent) {
       const pass = header(one.init, 'authorization').replace(/^Bearer /, '')
       const admitted = await gate.admit({ method: 'GET', path: '/api/room/messages?after=3', pass, proof: header(one.init, GUEST_PROOF_HEADER), bridgedDeviceId: null, hint: GUEST })
-      expect(admitted?.username).toBe(GUEST)
+      expect(admitted).toMatchObject({ username: GUEST })
     }
     expect(header(sent[0].init, GUEST_PROOF_HEADER)).not.toBe(header(sent[1].init, GUEST_PROOF_HEADER))
   })
