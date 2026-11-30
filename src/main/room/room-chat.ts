@@ -11,7 +11,7 @@ import {
   type ChatRole,
   type ChatRoomNow,
   type ChatRoomRead,
-  type MemberRoomRow
+  type RoomRow
 } from '../../shared/room-chat'
 import type { GuestAnswer, GuestClient } from './guest-client'
 
@@ -56,12 +56,10 @@ export interface RoomChatDeps {
   readonly sleep?: (ms: number) => Promise<void>
 }
 
-/** A room of another account's sandbox this account is a member of: what the devices stop lists. */
-export type MemberRoom = MemberRoomRow
 
 export interface RoomChat {
-  /** The rooms this account is a member of (not its own). */
-  memberRooms(): Promise<ChatAnswer<readonly MemberRoom[]>>
+  /** Every room this account is in, its own and others', each with its role (30 s fresh). */
+  rooms(): Promise<ChatAnswer<readonly RoomRow[]>>
   /** The room's info and its messages after `after` (all of them from 0). */
   room(deviceId: unknown, after?: unknown): Promise<ChatAnswer<ChatRoomRead>>
   post(deviceId: unknown, text: unknown): Promise<ChatAnswer<RoomMessage>>
@@ -91,6 +89,14 @@ const afterOf = (value: unknown): number | null => (typeof value === 'number' &&
 interface Place {
   readonly role: ChatRole
   readonly room: RoomView
+}
+
+/** A registry room as this account's row: its own (the owner alone included), a member's, or none. */
+export function rowOf(room: RoomView, self: string): RoomRow[] {
+  const role: ChatRole | null = room.account === self ? 'owner' : room.members.some((one) => one.username === self) ? 'member' : null
+  if (role === null) return []
+  const others = room.members.filter((one) => one.username !== room.account).map((one) => ({ username: one.username, role: 'member' as const }))
+  return [{ deviceId: room.deviceId, roomId: room.id, owner: room.account, workspace: room.workspace, state: room.state, role, members: [{ username: room.account, role: 'owner' }, ...others] }]
 }
 
 export function createRoomChat(deps: RoomChatDeps): RoomChat {
@@ -212,17 +218,12 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
   }
 
   return {
-    memberRooms: async () => {
+    rooms: async () => {
       const self = deps.self()
       if (self === null) return { ok: false, error: 'removed' }
-      const rooms = await roomsNow(true)
+      const rooms = await roomsNow()
       if (rooms === null) return { ok: false, error: 'offline' }
-      return {
-        ok: true,
-        value: rooms
-          .filter((one) => one.account !== self && one.members.some((m) => m.username === self))
-          .map((one) => ({ deviceId: one.deviceId, owner: one.account, workspace: one.workspace, state: one.state, members: one.members.length }))
-      }
+      return { ok: true, value: rooms.flatMap((one) => rowOf(one, self)) }
     },
     room: async (deviceId, after) => {
       const device = deviceOf(deviceId)
@@ -288,7 +289,7 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
  * ownerOnly). `chat:event` is pushed, never handled.
  */
 export function registerRoomChatIpc(handle: (channel: string, handler: (...args: unknown[]) => unknown) => void, chat: RoomChat): void {
-  handle('chat:rooms', () => chat.memberRooms())
+  handle('chat:rooms', () => chat.rooms())
   handle('chat:room', (deviceId, after) => chat.room(deviceId, after))
   handle('chat:post', (deviceId, text) => chat.post(deviceId, text))
   handle('chat:send', (deviceId, text) => chat.send(deviceId, text))

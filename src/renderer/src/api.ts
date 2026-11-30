@@ -26,7 +26,7 @@ import type { RoomView } from '../../shared/rooms'
 import type { RoomsWire } from '../../shared/rooms-answer'
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
-import type { ChatAnswer, ChatRoomRead, MemberRoomRow } from '../../shared/room-chat';
+import type { ChatAnswer, ChatRoomRead, RoomRow } from '../../shared/room-chat';
 import type { RoomMessage } from '../../shared/room';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
@@ -664,8 +664,8 @@ export interface CookrewApi {
    * that machine's own page (the console's, or the desktop's guest view) it is
    * null: the room is the machine's in scope. Optional — feature-detect.
    */
-  /** The rooms of other accounts' sandboxes this account is a member of (the devices stop's "Shared with you"). */
-  chatRooms?: () => Promise<ChatAnswer<readonly MemberRoomRow[]>>;
+  /** Every room this account is in, its own and others', each with its role (the devices stop's card rows and Shared with you). */
+  chatRooms?: () => Promise<ChatAnswer<readonly RoomRow[]>>;
   chatRoom?: (deviceId: string | null, after?: number) => Promise<ChatAnswer<ChatRoomRead>>;
   /** A chat line, no `@agent`: everyone in the room sees it. */
   chatPost?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;

@@ -145,3 +145,16 @@
   border-top: 1px solid var(--line-soft);
 }
 .cr-room-view-box input { flex: 1; min-width: 0 }
+
+/* A sandbox card's room row at the devices stop (MachineRoomRow.tsx), and the same row on Shared with you. */
+.cr-room-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cr-room-shelf-room {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cr-room-shelf-room small { color: var(--muted) }

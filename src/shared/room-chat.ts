@@ -47,14 +47,29 @@ export interface ChatRoomRead {
   readonly messages: readonly RoomMessage[]
 }
 
-/** A room of another account's sandbox this account is a member of. */
-export interface MemberRoomRow {
+/**
+ * A room this account is in, as the registry lists it (GET /v2/me/rooms): its
+ * own sandbox's (`owner`, the owner alone included) or another account's
+ * (`member`). The devices stop draws both: the owner's on its sandbox's card,
+ * a member's on the Shared with you row.
+ */
+export interface RoomRow {
   readonly deviceId: string
+  readonly roomId: string
+  /** The sandbox's account. */
   readonly owner: string
   readonly workspace: string
   readonly state: 'open' | 'ended'
-  readonly members: number
+  readonly role: ChatRole
+  /** The owner first, then the members. */
+  readonly members: readonly ChatMember[]
 }
+
+/** A member's room: the same row, `role: 'member'`. */
+export type MemberRoomRow = RoomRow
+
+/** No room on this sandbox yet: the registry opens it at the first workspace shared in. */
+export const NO_ROOM_YET = 'This sandbox has no room yet. Share a workspace into it (Share into sandbox… on a workspace) and its room opens here.'
 
 /** Pushed by main to a watching window (`chat:event`). */
 export interface ChatEvent {

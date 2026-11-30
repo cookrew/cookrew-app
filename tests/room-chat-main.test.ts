@@ -84,11 +84,30 @@ describe('whose room, and which line', () => {
     expect(await chat.room('../x')).toEqual({ ok: false, error: 'no_room' })
   })
 
-  it('lists the rooms of others this account is a member of, not its own', async () => {
-    expect(await chatAs('mira', [view(), view({ id: 'r2', deviceId: 'sand2', account: 'mira', members: [{ username: 'mira', role: 'owner' }] })]).chat.memberRooms()).toEqual({
-      ok: true,
-      value: [{ deviceId: 'sand1', owner: 'anvztor', workspace: 'main', state: 'open', members: 2 }]
+  it('reads every room this account is in, owned and member, each with its role', async () => {
+    const own = view({ id: 'r2', deviceId: 'sand2', account: 'mira', owner: 'mira', workspace: 'Room check', members: [{ username: 'mira', role: 'owner' }] })
+    const rooms = vi.fn(async () => ({ ok: true as const, value: [view(), own, view({ id: 'r3', deviceId: 'sand3', account: 'carol', members: [] })] }))
+    const chat = createRoomChat({
+      rooms,
+      share: async () => ({ ok: false, error: 'x' }),
+      leave: async () => ({ ok: true, value: true }),
+      self: () => 'mira',
+      ownerCall: async () => ({ status: 0, body: null }),
+      guest: guestOf(routed),
+      push: () => undefined,
+      now: () => 1_000
     })
+    expect(await chat.rooms()).toEqual({
+      ok: true,
+      value: [
+        { deviceId: 'sand1', roomId: 'room1', owner: 'anvztor', workspace: 'main', state: 'open', role: 'member', members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'member' }] },
+        // The owner alone: still its room, still its row (the owner's own sandbox card draws it).
+        { deviceId: 'sand2', roomId: 'r2', owner: 'mira', workspace: 'Room check', state: 'open', role: 'owner', members: [{ username: 'mira', role: 'owner' }] }
+      ]
+    })
+    // The 30 s freshness holds: a second read within it asks the registry nothing.
+    await chat.rooms()
+    expect(rooms).toHaveBeenCalledTimes(1)
   })
 })
 
