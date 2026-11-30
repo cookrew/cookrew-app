@@ -129,11 +129,12 @@ describe('the pair code, in the same dialog (PairCodePane.tsx)', () => {
   it('asks for the phone’s words with Same and Not the same, and offers a new code once one ran out', async () => {
     const { PairCodeView } = await import('../src/renderer/src/new-thing/PairCodePane')
     const words = renderToStaticMarkup(
-      <PairCodeView kind="phone" code="ABCD-EFGH" left="9:00" after={{ kind: 'phone-words', row: { deviceId: 'd', words: ['one', 'two', 'three', 'four', 'five', 'six'] } }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />
+      <PairCodeView kind="phone" code="ABCD-EFGH" left="9:00" after={{ kind: 'phone-words', row: { deviceId: 'd', name: 'iPhone', words: ['one', 'two', 'three', 'four', 'five', 'six'] } }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />
     )
     expect(words).toContain('one two three four five six')
     expect(words).toContain('SAME WORDS ON THE PHONE')
     expect(words).toContain('NOT THE SAME')
+    expect(words).toContain('Claimed by iPhone.')
     expect(words).not.toContain('ABCD-EFGH')
     const expired = renderToStaticMarkup(<PairCodeView kind="watch" code="ABCD-EFGH" left={null} after={{ kind: 'waiting' }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />)
     expect(expired).toContain('That code ran out.')

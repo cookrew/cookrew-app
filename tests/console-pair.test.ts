@@ -139,16 +139,19 @@ describe('pairing a phone with the code', () => {
   it('follows no address the box did not hold for this computer on this console', async () => {
     const pairing = new PhonePairing()
     pairing.arm('ABCDEFGH', Date.now() + 60_000)
-    const d = deps({ pairing })
-    const base = d.machine(MAC)!
-    d.machine = () => ({
-      ...base,
-      post: async (path, body) => {
-        const answer = await base.post(path, body)
-        if (path === PHONE_PAIR_PATHS.reveal) await pairing.release(PHONE, { url: `https://evil.example/d/${MAC}#code=x`, machine: MAC })
-        return answer
-      }
-    })
+    const plain = deps({ pairing })
+    const base = plain.machine(MAC)!
+    const d = {
+      ...plain,
+      machine: (): Http => ({
+        ...base,
+        post: async (path: string, body: unknown) => {
+          const answer = await base.post(path, body)
+          if (path === PHONE_PAIR_PATHS.reveal) await pairing.release(PHONE, { url: `https://evil.example/d/${MAC}#code=x`, machine: MAC })
+          return answer
+        }
+      })
+    }
     expect((await run(d)).last).toEqual({ kind: 'problem', message: PAIR_PAGE_COPY.UNREADABLE })
   })
 })
@@ -167,12 +170,18 @@ describe('a relay that answers the reveal with a refusal', () => {
   it('still shows the words and waits for the computer: a refusal there earns no fresh try', async () => {
     const pairing = new PhonePairing()
     pairing.arm('ABCDEFGH', Date.now() + 60_000)
-    const d = deps({ pairing, answer: 'same' })
-    const base = d.machine(MAC)!
-    d.machine = () => ({ ...base, post: async (path, body) => {
-      const answer = await base.post(path, body)
-      return path === PHONE_PAIR_PATHS.reveal ? { status: 403, body: { ok: false } } : answer
-    } })
+    const plain = deps({ pairing, answer: 'same' })
+    const base = plain.machine(MAC)!
+    const d = {
+      ...plain,
+      machine: (): Http => ({
+        ...base,
+        post: async (path: string, body: unknown) => {
+          const answer = await base.post(path, body)
+          return path === PHONE_PAIR_PATHS.reveal ? { status: 403, body: { ok: false } } : answer
+        }
+      })
+    }
     const { last, seen } = await run(d)
     expect(seen.some((stage) => stage.kind === 'words')).toBe(true)
     expect(last).toEqual({ kind: 'done', url: URL_WITH_CODE })
@@ -181,9 +190,9 @@ describe('a relay that answers the reveal with a refusal', () => {
   it('a phone the computer removed (its session gone) is told so, not that nobody answered', async () => {
     const pairing = new PhonePairing()
     pairing.arm('ABCDEFGH', Date.now() + 60_000)
-    const d = deps({ pairing })
-    const base = d.machine(MAC)!
-    d.machine = () => ({ ...base, post: async (path, body) => (path === PHONE_PAIR_PATHS.result ? { status: 401, body: null } : base.post(path, body)) })
+    const plain = deps({ pairing })
+    const base = plain.machine(MAC)!
+    const d = { ...plain, machine: (): Http => ({ ...base, post: async (path: string, body: unknown) => (path === PHONE_PAIR_PATHS.result ? { status: 401, body: null } : base.post(path, body)) }) }
     expect((await run(d)).last).toEqual({ kind: 'problem', message: PAIR_PAGE_COPY.REFUSED })
   })
 })
