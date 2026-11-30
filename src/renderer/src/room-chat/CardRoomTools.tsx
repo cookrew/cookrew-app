@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ChatRoomNow } from '../../../shared/room-chat'
+import { SheetPortal } from './sheet-portal'
 import { cookrew } from '../api'
 import { guestBridge } from '../guest/guest-bridge'
 import { useCardRoom } from './card-room'
@@ -19,7 +20,10 @@ import { RoomShareSheet } from './RoomShareSheet'
 /** The most avatars drawn before a count. */
 const AVATARS_MAX = 5
 
-export function RoomMembers({ room }: { room: ChatRoomNow }): React.JSX.Element {
+/** What the avatars need: a card's room now, or a row of the rooms read. */
+export type MembersOf = Pick<ChatRoomNow, 'owner' | 'members' | 'present'>
+
+export function RoomMembers({ room }: { room: MembersOf }): React.JSX.Element {
   const shown = room.members.slice(0, AVATARS_MAX)
   const more = room.members.length - shown.length
   return (
@@ -55,7 +59,11 @@ export function CardRoomTools({ card }: { card: { readonly id: string; readonly 
           SHARE
         </button>
       )}
-      {sheet && room.deviceId !== null && <RoomShareSheet api={cookrew()} deviceId={room.deviceId} onClose={() => setSheet(false)} />}
+      {sheet && room.deviceId !== null && (
+        <SheetPortal>
+          <RoomShareSheet api={cookrew()} deviceId={room.deviceId} onClose={() => setSheet(false)} />
+        </SheetPortal>
+      )}
     </>
   )
 }

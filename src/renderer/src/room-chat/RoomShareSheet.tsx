@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { typedMembers } from '../../../shared/rooms'
-import { chatErrorSentence, ROOM_CHAT_COPY, type ChatRoomNow } from '../../../shared/room-chat'
+import { chatErrorSentence, NO_ROOM_YET, ROOM_CHAT_COPY, type ChatRoomNow } from '../../../shared/room-chat'
 import type { CookrewApi } from '../api'
 import { useSheetEscape } from '../workspace-sheet'
 import { RoomAvatar } from './RoomLines'
@@ -46,7 +46,13 @@ export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: Room
     const asked = api.chatRoom?.(deviceId, 999_999_999_999_999)
     if (!asked) return setRead({ kind: 'failed', why: ROOM_CHAT_COPY.failed })
     asked.then(
-      (answer) => setRead(answer.ok ? { kind: 'ready', room: answer.value.room } : { kind: 'failed', why: chatErrorSentence(answer.error, '') }),
+      (answer) =>
+        setRead(
+          answer.ok
+            ? { kind: 'ready', room: answer.value.room }
+            : // A sandbox with no room yet: the sheet says how one opens.
+              { kind: 'failed', why: answer.error === 'no_room' ? NO_ROOM_YET : chatErrorSentence(answer.error, '') }
+        ),
       () => setRead({ kind: 'failed', why: ROOM_CHAT_COPY.offline })
     )
   }, [api, deviceId])
