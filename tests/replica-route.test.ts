@@ -96,7 +96,13 @@ function fakeInstance(overrides: Partial<BrowserInstance> = {}) {
 
 function setup(overrides: Partial<ReplicaRouteDeps> = {}, instance = fakeInstance()) {
   let emit: (payload: string) => void = () => undefined
-  const tap: ReplicaTap = { scroll: vi.fn(async () => undefined), checkpoint: vi.fn(async () => undefined), stop: vi.fn(async () => undefined) }
+  const tap: ReplicaTap = {
+    scroll: vi.fn(async () => undefined),
+    checkpoint: vi.fn(async () => undefined),
+    stop: vi.fn(async () => undefined),
+    control: vi.fn(async () => ({ x: 20, y: 30, inView: true })),
+    input: vi.fn(async () => undefined)
+  }
   const startTap = vi.fn(async (_cdp: ReplicaCdp, onPayload: (payload: string) => void) => {
     emit = onPayload
     return tap
@@ -203,7 +209,7 @@ describe('who may open it', () => {
     expect(route.activeCount()).toBe(0)
   })
 
-  it('while an agent holds the card, a phone’s scroll does not move it', async () => {
+  it('while an agent holds the card, a phone’s scroll does not move it and its tap is not pressed', async () => {
     const instance = fakeInstance()
     ;(instance.viewportState as { agentHeld: boolean }).agentHeld = true
     const { route, emit, tap } = setup({}, instance)
@@ -213,6 +219,22 @@ describe('who may open it', () => {
     emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
     socket.emit('data', maskedText(JSON.stringify({ t: 'rscroll', gen: 1, id: 0, x: 0, y: 640 })))
     expect(tap.scroll).not.toHaveBeenCalled()
+    socket.emit('data', maskedText(JSON.stringify({ t: 'rintent', gen: 1, aid: 1, kind: 'tap', id: 9 })))
+    await settle()
+    expect(tap.control).not.toHaveBeenCalled()
+    expect(tap.input).not.toHaveBeenCalled()
+  })
+
+  it('a phone’s tap on the replica is pressed on the card’s page', async () => {
+    const { route, emit, tap } = setup()
+    const socket = socketStub()
+    route.upgrade(request(PATH), socket as unknown as Duplex)
+    await settle()
+    emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
+    socket.emit('data', maskedText(JSON.stringify({ t: 'rintent', gen: 1, aid: 1, kind: 'tap', id: 9 })))
+    await settle()
+    expect(tap.control).toHaveBeenCalledWith('locate', [9])
+    expect(vi.mocked(tap.input).mock.calls.map(([, params]) => params.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased'])
   })
 
   it('a card that has no page to record tells the phone to use the picture', async () => {

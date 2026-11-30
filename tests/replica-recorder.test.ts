@@ -2,12 +2,15 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
+  CONTROL_FUNCTION,
   REPLICA_BINDING,
+  REPLICA_CONTROLS,
   REPLICA_RECORD_OPTIONS,
   REPLICA_WORLD,
   recorderScript,
   scrollExpression
 } from '../src/main/replica/recorder-script'
+import { SECRET_AUTOCOMPLETE } from '../src/shared/replica-sanitize'
 import { RRWEB_SHA256, RRWEB_SOURCE, RRWEB_VERSION } from '../src/main/replica/rrweb.vendor'
 import { startReplicaTap, type ReplicaCdp } from '../src/main/replica/replica-tap'
 
@@ -45,6 +48,26 @@ describe('the recorder', () => {
     expect(() => scrollExpression(0, Number.NaN, 1)).toThrow()
     expect(() => scrollExpression(1.5, 0, 1)).toThrow()
     expect(() => scrollExpression(0, '1);alert(1' as unknown as number, 1)).toThrow()
+  })
+
+  it('offers the intents’ controls, and the one function that calls them answers only those', () => {
+    const script = recorderScript()
+    for (const name of REPLICA_CONTROLS) expect(script).toContain(`${name}: function`)
+    const call = new Function(`return (${CONTROL_FUNCTION})`)() as (name: string, a?: unknown, b?: unknown) => unknown
+    const control = { locate: (id: number) => ({ id }), stop: () => 'stopped' }
+    const global = globalThis as Record<string, unknown>
+    global.__cookrewReplicaControl = control
+    try {
+      expect(call('locate', 7)).toEqual({ id: 7 })
+      expect(call('stop')).toBeNull()
+      expect(call('constructor')).toBeNull()
+    } finally {
+      delete global.__cookrewReplicaControl
+    }
+  })
+
+  it('knows a secret field by the sanitizer’s own rule, so a phone’s edit of a mask is mapped onto the real value', () => {
+    expect(recorderScript()).toContain(SECRET_AUTOCOMPLETE.source)
   })
 })
 
@@ -124,6 +147,50 @@ describe('putting the recorder into a card page', () => {
     fire('Runtime.executionContextCreated', { context: { id: 92, name: REPLICA_WORLD, auxData: { frameId: 'top', isDefault: false } } })
     await tap.scroll(0, 0, 20)
     expect(sent.at(-1)?.params).toMatchObject({ contextId: 92 })
+  })
+
+  it('calls a control in the recorder’s world with the phone’s values as arguments, never as code', async () => {
+    const { cdp, sent } = fakeCdp()
+    const tap = await startReplicaTap(cdp, () => undefined)
+    await tap.control('edit', [7, '"); alert(1); ("'])
+    const call = sent.at(-1)
+    expect(call?.method).toBe('Runtime.callFunctionOn')
+    expect(call?.params).toMatchObject({
+      functionDeclaration: CONTROL_FUNCTION,
+      executionContextId: 41,
+      arguments: [{ value: 'edit' }, { value: 7 }, { value: '"); alert(1); ("' }],
+      returnByValue: true
+    })
+    expect(String(call?.params.functionDeclaration)).not.toContain('alert')
+  })
+
+  it('a control’s answer is its value; a control that threw is an error, not an answer', async () => {
+    const { cdp } = fakeCdp()
+    const answers: unknown[] = [{ result: { value: { x: 1, y: 2, inView: true } } }, { exceptionDetails: { text: 'Uncaught' } }]
+    const tap = await startReplicaTap({ ...cdp, send: async (method, params) => (method === 'Runtime.callFunctionOn' ? answers.shift() : cdp.send(method, params)) }, () => undefined)
+    expect(await tap.control('locate', [7])).toEqual({ x: 1, y: 2, inView: true })
+    await expect(tap.control('locate', [7])).rejects.toThrow()
+  })
+
+  it('a trusted input command goes to the page; after stop, neither a control nor an input reaches it', async () => {
+    const { cdp, sent } = fakeCdp()
+    const tap = await startReplicaTap(cdp, () => undefined)
+    await tap.input('Input.insertText', { text: 'mira' })
+    expect(sent.at(-1)).toEqual({ method: 'Input.insertText', params: { text: 'mira' } })
+    await tap.stop()
+    const before = sent.length
+    expect(await tap.control('locate', [7])).toBeNull()
+    await tap.input('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 })
+    expect(sent).toHaveLength(before)
+  })
+
+  it('with no recorder world for the document on screen (it is loading), a control finds nothing', async () => {
+    const { cdp, sent, fire } = fakeCdp()
+    const tap = await startReplicaTap(cdp, () => undefined)
+    fire('Runtime.executionContextsCleared', {})
+    const before = sent.length
+    expect(await tap.control('locate', [7])).toBeNull()
+    expect(sent).toHaveLength(before)
   })
 
   it('stops: the script leaves new documents, the binding goes, and nothing more is heard', async () => {

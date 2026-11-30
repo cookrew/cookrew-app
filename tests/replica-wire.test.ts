@@ -57,3 +57,20 @@ describe('what the phone sends', () => {
     expect(readReplicaUp({ t: 'nonsense', gen: 1 })).toBeNull()
   })
 })
+
+describe('what the finger did on the phone', () => {
+  it('takes a tap, a focus, a typed value, a chosen option and a named key', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 3, kind: 'tap', id: 42 })).toEqual({ t: 'rintent', gen: 1, aid: 3, kind: 'tap', id: 42 })
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 4, kind: 'focus', id: 9 })).toMatchObject({ kind: 'focus' })
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 5, kind: 'input', id: 9, value: 'mira' })).toMatchObject({ kind: 'input', value: 'mira' })
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 6, kind: 'select', id: 9, value: 'cn-hongkong' })).toMatchObject({ kind: 'select' })
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 7, kind: 'key', id: 9, value: 'Enter' })).toMatchObject({ kind: 'key', value: 'Enter' })
+  })
+
+  it('refuses a key it does not allow, a value over the limit, an unknown kind, and a missing aid', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 1, kind: 'key', id: 9, value: 'F5' })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 1, kind: 'input', id: 9, value: 'x'.repeat(5000) })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 1, kind: 'paste', id: 9, value: 'x' })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, kind: 'tap', id: 9 })).toBeNull()
+  })
+})

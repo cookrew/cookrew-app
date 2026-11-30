@@ -1,0 +1,44 @@
+/**
+ * The phone's whole replica run on a real page (replica-resources-real-chrome.integration.test.ts):
+ * the real socket to the Mac's route, the real resource fetch on `…/replica/res`,
+ * the sandboxed host, rrweb. What the copy drew is read back through the frames.
+ */
+import { startReplicaRun, type ReplicaSocket } from '../../src/renderer/src/replica/replica-run'
+import { loadReplayer } from '../../src/renderer/src/replica/rrweb-replayer'
+import type { ReplicaPhase } from '../../src/renderer/src/replica/replica-apply'
+
+let phase: ReplicaPhase = { kind: 'loading' }
+
+/** The copy rrweb built: the host frame's document, then rrweb's own frame inside it. */
+const copy = (): Document | null => {
+  const host = document.querySelector<HTMLIFrameElement>('#stage iframe')?.contentDocument ?? null
+  return host?.querySelector('iframe')?.contentDocument ?? null
+}
+
+Object.assign(window, {
+  replica: {
+    start(browserId: string, token: string): void {
+      const wsBase = location.origin.replace(/^http/, 'ws')
+      startReplicaRun({
+        browserId,
+        container: document.getElementById('stage') as HTMLElement,
+        openSocket: (path) => new WebSocket(`${wsBase}${path}?token=${token}`) as unknown as ReplicaSocket,
+        fetchResource: (path, signal) => fetch(`${path}&token=${token}`, { signal }),
+        loadReplayer,
+        onPhase: (next) => (phase = next),
+        onLineClosed: () => undefined
+      })
+    },
+    phase: () => phase,
+    image: () => {
+      const img = copy()?.querySelector<HTMLImageElement>('#pic')
+      return img ? { src: img.getAttribute('src'), complete: img.complete, naturalWidth: img.naturalWidth } : null
+    },
+    background: () => {
+      const doc = copy()
+      const box = doc?.querySelector('.b')
+      return box && doc?.defaultView ? doc.defaultView.getComputedStyle(box).backgroundImage : null
+    },
+    link: () => copy()?.querySelector('#out')?.getAttribute('href') ?? null
+  }
+})

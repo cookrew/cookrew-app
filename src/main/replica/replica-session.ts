@@ -1,3 +1,4 @@
+import { tunnelEvent } from '../../shared/replica-resources'
 import { sanitizeRecordedEvent, type RecorderEvent } from '../../shared/replica-sanitize'
 import {
   REPLICA_HISTORY_MAX,
@@ -33,7 +34,11 @@ import { ReplicaControls } from './replica-controls'
  * phone falls back to the live view. The next document tries again.
  *
  * Every event is sanitized here before it is kept (replica-sanitize.ts), with
- * the controls index built from the same stream (replica-controls.ts).
+ * the controls index built from the same stream (replica-controls.ts), and then
+ * tunneled (shared/replica-resources.ts): every picture, font and stylesheet URL
+ * becomes an opaque `cookrewref:<id>`, salted per card, and the ref -> URL map
+ * stays here, one per gen (`urlFor`). A new gen starts an empty map, and a gen
+ * that became the picture answers no ref.
  */
 
 export const REPLICA_FLUSH_MS = 16
@@ -48,6 +53,8 @@ const CHANGES = new Set([3, 5, 6])
 export interface ReplicaSessionOptions {
   /** Ask the recorder for a fresh full snapshot (replica-tap.ts · checkpoint). */
   readonly checkpoint: () => void
+  /** This card's salt for its refs (shared/replica-resources.ts · refFor): another card's ref names nothing here. */
+  readonly salt?: string
   readonly flushMs?: number
   /** Run once after `ms`; the answer cancels it. setTimeout by default. */
   readonly schedule?: (run: () => void, ms: number) => () => void
@@ -97,6 +104,8 @@ export class ReplicaSession {
   private pending: string[] = []
   private cancelFlush: (() => void) | null = null
   private checkpointAsked = false
+  /** This gen's refs and the URLs they stand for; never sent. */
+  private refs = new Map<string, string>()
   private readonly controls = new ReplicaControls()
   private readonly listeners = new Set<(message: ReplicaDown) => void>()
 
@@ -113,6 +122,12 @@ export class ReplicaSession {
   subscribe(listener: (message: ReplicaDown) => void): () => void {
     this.listeners.add(listener)
     return () => void this.listeners.delete(listener)
+  }
+
+  /** The URL a ref of `gen` stands for; null for another gen, an unknown ref, or a gen shown as the picture. */
+  urlFor(gen: number, ref: string): string | null {
+    if (gen !== this.currentGen || this.hello === null || this.picture) return null
+    return this.refs.get(ref) ?? null
   }
 
   /** The latest gen from its start, for a phone that joins or asks again. */
@@ -171,6 +186,7 @@ export class ReplicaSession {
     this.seq = 0
     this.pending = []
     this.checkpointAsked = false
+    this.refs = new Map()
     this.controls.reset()
     this.broadcast(this.hello)
   }
@@ -188,7 +204,7 @@ export class ReplicaSession {
     if (this.chunks === null || !CHANGES.has(event.type)) return
     this.controls.update(event)
     if (this.controls.overflowed) return this.toPicture()
-    const text = JSON.stringify(sanitizeRecordedEvent(event, this.controls.lookup))
+    const text = JSON.stringify(this.tunnel(sanitizeRecordedEvent(event, this.controls.lookup)))
     if (text.length + 2 > REPLICA_MUTATION_MAX) return this.toPicture()
     this.pending.push(text)
     if (this.cancelFlush === null) {
@@ -199,11 +215,16 @@ export class ReplicaSession {
   private snapshot(event: RecorderEvent): void {
     this.controls.update(event)
     if (this.controls.overflowed) return this.toPicture()
-    const events = [...(this.meta ? [this.meta] : []), sanitizeRecordedEvent(event, this.controls.lookup)]
+    const events = [...(this.meta ? [this.meta] : []), sanitizeRecordedEvent(event, this.controls.lookup)].map((one) => this.tunnel(one))
     const data = JSON.stringify(events)
     if (data.length > REPLICA_SNAPSHOT_MAX) return this.toPicture()
     this.chunks = snapshotChunks(this.currentGen, data)
     for (const chunk of this.chunks) this.broadcast(chunk)
+  }
+
+  /** One sanitized event with its resource URLs replaced by this gen's refs. */
+  private tunnel(event: RecorderEvent): unknown {
+    return tunnelEvent(event, this.options.salt ?? '', this.refs).event
   }
 
   private record(message: ReplicaMutations): void {

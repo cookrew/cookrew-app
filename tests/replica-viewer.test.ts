@@ -77,8 +77,9 @@ function viewer(options: { maySteer?: () => boolean; gen?: number } = {}) {
   const line = fakeLine()
   const time = clock()
   const scroll = vi.fn()
-  const v = new ReplicaViewer(line.line, session, { scroll, maySteer: options.maySteer ?? (() => true), now: time.now, schedule: time.schedule })
-  return { v, session, line, time, scroll }
+  const act = vi.fn()
+  const v = new ReplicaViewer(line.line, session, { scroll, act, maySteer: options.maySteer ?? (() => true), now: time.now, schedule: time.schedule })
+  return { v, session, line, time, scroll, act }
 }
 
 describe('what a phone is sent', () => {
@@ -169,6 +170,39 @@ describe('the phone scrolling', () => {
     v.close()
     time.advance(REPLICA_SCROLL_MS)
     expect(scroll).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the phone acting on the page', () => {
+  it('hands an intent for the current document to the card, once per action id', () => {
+    const { v, act } = viewer()
+    v.start()
+    const tap = { t: 'rintent', gen: 3, aid: 1, kind: 'tap', id: 9 }
+    v.handle(tap)
+    v.handle(tap)
+    expect(act).toHaveBeenCalledTimes(1)
+    expect(act).toHaveBeenCalledWith(tap)
+  })
+
+  it('drops an intent for an older document and a malformed one', () => {
+    const { v, act } = viewer()
+    v.start()
+    v.handle({ t: 'rintent', gen: 2, aid: 1, kind: 'tap', id: 9 })
+    v.handle({ t: 'rintent', gen: 3, aid: 2, kind: 'key', id: 9, value: 'KeyA' })
+    v.handle({ t: 'rintent', gen: 3, aid: 3, kind: 'press', id: 9 })
+    expect(act).not.toHaveBeenCalled()
+  })
+
+  it('while the viewer may not steer the card (an agent holds it) no intent reaches it, and is not remembered as done', () => {
+    let steer = false
+    const { v, act } = viewer({ maySteer: () => steer })
+    v.start()
+    const tap = { t: 'rintent', gen: 3, aid: 1, kind: 'tap', id: 9 }
+    v.handle(tap)
+    expect(act).not.toHaveBeenCalled()
+    steer = true
+    v.handle(tap)
+    expect(act).toHaveBeenCalledTimes(1)
   })
 })
 

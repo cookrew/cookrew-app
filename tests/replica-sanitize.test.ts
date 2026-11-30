@@ -51,9 +51,9 @@ describe('a recorded change', () => {
 
   it('replaces the value typed into a password field with its mask, and a hidden field with nothing', () => {
     const typed = sanitizeRecordedEvent({ type: 3, data: { source: 5, id: 9, text: 'secret!' } }, controls)
-    expect(JSON.parse(String((typed.data as { text: string }).text))).toEqual({ masked: true, length: 7 })
+    expect(String((typed.data as { text: string }).text)).toBe('•••••••')
     const hidden = sanitizeRecordedEvent({ type: 3, data: { source: 5, id: 10, text: 'token' } }, controls)
-    expect(JSON.parse(String((hidden.data as { text: string }).text))).toEqual({ masked: true, length: null })
+    expect(String((hidden.data as { text: string }).text)).toBe('')
   })
 
   it('passes an ordinary field, a scroll, and a node it does not know straight through', () => {
