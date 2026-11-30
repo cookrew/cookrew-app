@@ -7,12 +7,13 @@ import { createGuestGate } from '../src/main/room/guest-gate'
 import { createRoomLog } from '../src/main/room/room-log'
 import { createRoomMembers } from '../src/main/room/room-members'
 import { createRoomCards } from '../src/main/room/room-cards'
+import { createRoomGrants } from '../src/main/room/room-grants'
 import { createRoomCollab, ROOM_COLLAB_ACK, type HostedVerdict } from '../src/main/room/room-collab'
 import { notRunText } from '../src/main/room/room-agent'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { CanvasNode } from '../src/shared/model'
+import type { CanvasNode, NoteNodeData } from '../src/shared/model'
 import { createRoomService } from '../src/main/room/room-service'
 import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from '../src/main/room/routes'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
@@ -79,7 +80,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; credentials?: 'none' | 'present' | 'unknown'; verify?: 'unreachable' } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable' } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -99,17 +100,23 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   let keysDown = options.verify === 'unreachable'
   const gate = createGuestGate({ verify: async (pass) => (keysDown ? 'unreachable' : verifyV2GuestPass(pass, reg.material, now())), self: () => ({ username: OWNER, deviceId: SANDBOX }), now })
   // The room agent's canvas (workspace w-main): its card, a plain shell, browsers and notes. Another workspace
-  // (w-other) holds its own agent, a note and a browser of the SAME NAME as the room's opened one, opened too.
+  // (w-other) holds its own agent, a note and a browser of the SAME NAME as the room's.
   const nodes: CanvasNode[] = canvasNodes()
   const elsewhere: CanvasNode[] = [
     { kind: 'terminal', id: 't-other', name: 'Claude', position: { x: 0, y: 0 }, size: { width: 600, height: 400 } } as unknown as CanvasNode,
     note('n-other', 'roadmap', 'next quarter'),
     browser('b-twin', 'Chrome', ['https://github.com/settings/tokens'])
   ]
-  // Browser grants name their workspace too: b-twin was opened in w-main, where it does not live.
-  const grantedBrowsers = new Set(['w-main b-1', 'w-main b-twin', 'w-main b-local', 'w-main b-screen', 'w-main b-mixed'])
-  // Note grants name the workspace they were given in: n-1 in w-main. n-other was opened only in w-main, which it is not in.
-  let noteGrants = new Set(['w-main n-1', 'w-main n-lock', 'w-main n-secrets', 'w-main n-slot', 'w-main n-other'])
+  // The owner's grants, kept where the sandbox keeps its room (room-grants.ts).
+  const grants = createRoomGrants({ file: path.join(mkdtempSync(path.join(tmpdir(), 'room-routes-grants-')), 'browser-grants.json') })
+  const browsed = vi.fn(async (_card: string, _action: unknown) => 'done' as const)
+  const writeNoteIn = (list: CanvasNode[], cardId: string, content: string, author: string): NoteNodeData | null => {
+    const at = list.findIndex((one) => one.id === cardId && one.kind === 'note')
+    if (at < 0) return null
+    const written = { ...(list[at] as NoteNodeData), content, author }
+    list.splice(at, 1, written)
+    return written
+  }
   let roomCard = 't-agent'
   const thumb = vi.fn(async (id: string) => ({ data: Buffer.from(`jpeg-of-${id}`), type: 'image/jpeg', at: 7 }))
   const cards = createRoomCards({
@@ -121,8 +128,15 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
         : elsewhere.some((one) => one.id === cardId)
           ? { workspaceId: 'w-other', workspace: 'other', nodes: elsewhere }
           : null,
-    browserFacts: (card, workspaceId) => ({ granted: grantedBrowsers.has(`${workspaceId} ${card.id}`), credentials: options.credentials ?? 'none' }),
-    noteGranted: (one, workspaceId) => noteGrants.has(`${workspaceId} ${one.id}`),
+    owner: () => OWNER,
+    grants,
+    writeNote: (cardId, content, author) => writeNoteIn(nodes, cardId, content, author) ?? writeNoteIn(elsewhere, cardId, content, author),
+    createNote: (workspaceId, content, author) => {
+      const made = { ...(note(`n-new-${nodes.length}`, content.split('\n')[0] || 'untitled', content) as NoteNodeData), author }
+      if (workspaceId === 'w-main') nodes.push(made)
+      return made
+    },
+    browse: (card, action) => browsed(card.id, action),
     thumb,
     now
   })
@@ -169,7 +183,8 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     log,
     setKeysDown: (next: boolean) => void (keysDown = next),
     moveRoomTo: (card: string) => void (roomCard = card),
-    setNoteGrants: (next: string[]) => void (noteGrants = new Set(next)),
+    grants,
+    browsed,
     nodes: () => nodes,
     asGuest,
     send,
@@ -198,11 +213,11 @@ function canvasNodes(): CanvasNode[] {
   const terminal = (id: string, name: string): CanvasNode => ({ kind: 'terminal', id, name, position: { x: 0, y: 0 }, size: { width: 600, height: 400 } }) as unknown as CanvasNode
   return [
     terminal('t-shell', 'zsh'),
-    // Opened by the owner, a plain public page: the one browser a member may see.
+    // Made by the sandbox's account (no creator written: the account's), a plain public page.
     browser('b-1', 'Chrome', ['https://github.com/cookrew/app/pull/128']),
-    // Never opened.
-    browser('b-closed', 'Docs', ['https://docs.cookrew.dev']),
-    // Opened, but a loopback page (Magpie), a device address, or one tab of a private console among public ones.
+    // Made by the member mira: hers to operate.
+    { ...browser('b-mine', 'Docs', ['https://docs.cookrew.dev']), createdBy: GUEST } as CanvasNode,
+    // A loopback page (Magpie), a device address, or one tab of a private console among public ones: never a member's.
     browser('b-local', 'Magpie', ['http://127.0.0.1:4310/']),
     browser('b-screen', 'Screen', ['screen://main']),
     browser('b-mixed', 'Mixed', ['https://example.com', 'http://192.168.1.1/admin']),
@@ -210,7 +225,7 @@ function canvasNodes(): CanvasNode[] {
     note('n-lock', 'locked', 'keep', true),
     note('n-secrets', 'Secrets', '# Secrets'),
     note('n-slot', 'deploy', 'steps\n🔒 aws-key\nmore'),
-    note('n-closed', 'scratch', 'never opened'),
+    note('n-2', 'scratch', 'just words'),
     terminal('t-agent', 'Claude')
   ]
 }
@@ -474,64 +489,90 @@ describe('a member’s cards (room-cards.ts, card-routes.ts)', () => {
   const listed = async (r: ReturnType<typeof room>): Promise<string[]> =>
     ((json(await get(r, '/api/room/cards')) as { cards: { kind: string; id: string }[] }).cards ?? []).map((one) => `${one.kind}:${one.id}`)
 
-  it('lists the agent, an opened plain note and the one opened plain-web browser; nothing else', async () => {
+  it('lists the agent, every plain-web browser and every note but a locked or secrets one; no terminal', async () => {
     const r = room()
-    expect(await listed(r)).toEqual(['agent:t-agent', 'browser:b-1', 'note:n-1'])
+    expect(await listed(r)).toEqual(['agent:t-agent', 'browser:b-1', 'browser:b-mine', 'note:n-1', 'note:n-2'])
     const body = (await get(r, '/api/room/cards')).body
-    for (const hidden of ['t-shell', 'zsh', 'b-closed', 'b-local', '127.0.0.1', 'b-screen', 'b-mixed', '192.168', 'b-twin', 'n-lock', 'n-secrets', 'n-slot', 'aws-key', 'n-closed', 'n-other']) {
+    for (const hidden of ['t-shell', 'zsh', 'b-local', '127.0.0.1', 'b-screen', 'b-mixed', '192.168', 'b-twin', 'n-lock', 'n-secrets', 'n-slot', 'aws-key', 'n-other']) {
       expect(body).not.toContain(hidden)
     }
   })
 
-  it('a locked note and a secrets note (by name, or by a sealed slot line) are never listed or read, whatever a grant says', async () => {
+  it('says on each browser who made it and whether this member may operate it', async () => {
     const r = room()
-    for (const id of ['n-lock', 'n-secrets', 'n-slot']) expect((await get(r, `/api/room/cards/${id}/note`)).status, id).toBe(404)
+    const cards = (json(await get(r, '/api/room/cards')) as { cards: Record<string, unknown>[] }).cards
+    expect(cards.find((one) => one.id === 'b-1')).toMatchObject({ creator: OWNER, operable: false })
+    expect(cards.find((one) => one.id === 'b-mine')).toMatchObject({ creator: GUEST, operable: true })
+    // Who else was granted is the owner's to know.
+    expect(cards.find((one) => one.id === 'b-1')).not.toHaveProperty('grantees')
   })
 
-  it('no note is opened by default: without a grant every note is closed', async () => {
+  it('a locked note and a secrets note (by name, or by a sealed slot line) are never listed, read or written', async () => {
     const r = room()
-    r.setNoteGrants([])
-    expect(await listed(r)).toEqual(['agent:t-agent', 'browser:b-1'])
-    expect((await get(r, '/api/room/cards/n-1/note')).status).toBe(404)
+    for (const id of ['n-lock', 'n-secrets', 'n-slot']) {
+      expect((await get(r, `/api/room/cards/${id}/note`)).status, id).toBe(404)
+      expect((await post(r, `/api/room/cards/${id}/note`, { content: 'mine now' })).status, id).toBe(404)
+    }
+    expect(r.nodes().find((one) => one.id === 'n-lock')).toMatchObject({ content: 'keep' })
   })
 
-  it('a share that moves the room to another workspace opens none of its notes or browsers: a grant names its workspace', async () => {
+  it('a member writes a note, and is recorded as its author', async () => {
+    const r = room()
+    const wrote = await post(r, '/api/room/cards/n-1/note', { content: 'one\ntwo\nthree\nfour' })
+    expect(wrote.status).toBe(200)
+    expect(json(wrote)).toMatchObject({ id: 'n-1', content: 'one\ntwo\nthree\nfour', author: GUEST })
+    expect(r.nodes().find((one) => one.id === 'n-1')).toMatchObject({ content: 'one\ntwo\nthree\nfour', author: GUEST })
+    const cards = (json(await get(r, '/api/room/cards')) as { cards: Record<string, unknown>[] }).cards
+    expect(cards.find((one) => one.id === 'n-1')).toMatchObject({ lines: 4, author: GUEST })
+  })
+
+  it('a member makes a new note in the room’s workspace, authored by them', async () => {
+    const r = room()
+    const made = await post(r, '/api/room/cards', { kind: 'note', content: 'ideas\nfrom mira' })
+    expect(made.status).toBe(201)
+    const id = (json(made) as { id: string }).id
+    expect(r.nodes().find((one) => one.id === id)).toMatchObject({ kind: 'note', content: 'ideas\nfrom mira', author: GUEST })
+    // A browser or a terminal is never made this way.
+    expect((await post(r, '/api/room/cards', { kind: 'browser', url: 'https://example.com' })).status).toBe(400)
+    expect((await post(r, '/api/room/cards', { kind: 'terminal' })).status).toBe(400)
+  })
+
+  it('a member cannot write a note into a secrets note: a sealed slot line is refused', async () => {
+    const r = room()
+    expect((await post(r, '/api/room/cards/n-1/note', { content: 'x\n🔒 aws-key' })).status).toBe(400)
+    expect((await post(r, '/api/room/cards', { kind: 'note', content: '🔒 token' })).status).toBe(400)
+    expect(r.nodes().find((one) => one.id === 'n-1')).toMatchObject({ content: 'one\ntwo\nthree' })
+  })
+
+  it('a removed member, a stranger, an ended room and an unknown state write nothing', async () => {
+    const removed = room()
+    removed.setGuests([])
+    expect((await post(removed, '/api/room/cards/n-1/note', { content: 'late' })).status).toBe(401)
+    const stranger = room()
+    expect((await post(stranger, '/api/room/cards/n-1/note', { content: 'hi' }, { sub: 'stranger', jti: 'jti-s' })).status).toBe(401)
+    const ended = room({ state: 'ended' })
+    expect((await post(ended, '/api/room/cards/n-1/note', { content: 'late' })).status).toBe(409)
+    const unknown = room({ stateUnknown: 'unreachable' })
+    expect((await post(unknown, '/api/room/cards/n-1/note', { content: 'late' })).status).toBe(503)
+    for (const one of [removed, stranger, ended, unknown]) expect(one.nodes().find((n) => n.id === 'n-1')).toMatchObject({ content: 'one\ntwo\nthree' })
+  })
+
+  it('a share that moves the room to another workspace reaches none of the old one’s cards', async () => {
     const r = room()
     r.moveRoomTo('t-other')
-    // n-other was opened in w-main, not in w-other where it lives; the old workspace's n-1 is no longer the room's.
-    expect(await listed(r)).toEqual(['agent:t-other'])
-    expect((await get(r, '/api/room/cards/n-other/note')).status).toBe(404)
+    expect(await listed(r)).toEqual(['agent:t-other', 'browser:b-twin', 'note:n-other'])
     expect((await get(r, '/api/room/cards/n-1/note')).status).toBe(404)
-    // Its browser of the same name as the old room's opened one was opened in w-main only: closed here.
-    expect((await get(r, '/api/room/cards/b-twin/thumb')).status).toBe(404)
+    expect((await post(r, '/api/room/cards/n-1/note', { content: 'x' })).status).toBe(404)
     expect((await get(r, '/api/room/cards/b-1/thumb')).status).toBe(404)
   })
 
-  it('no browser at all while its logins are not proven absent', async () => {
-    for (const credentials of ['unknown', 'present'] as const) {
-      const r = room({ credentials })
-      expect((await listed(r)).some((one) => one.startsWith('browser:')), credentials).toBe(false)
-      expect((await get(r, '/api/room/cards/b-1/thumb')).status, credentials).toBe(404)
-    }
-  })
-
-  it('addresses a card by its id in the room’s workspace only: a same-named opened browser elsewhere is never reached', async () => {
+  it('addresses a card by its id in the room’s workspace only', async () => {
     const r = room()
     expect(json(await get(r, '/api/room/cards/b-1/thumb'))).toEqual({ type: 'image/jpeg', data: Buffer.from('jpeg-of-b-1').toString('base64'), version: 7 })
-    for (const id of ['b-twin', 'b-closed', 'b-local', 'b-screen', 'b-mixed', 't-shell', 't-agent', 'n-1']) {
+    for (const id of ['b-twin', 'b-local', 'b-screen', 'b-mixed', 't-shell', 't-agent', 'n-1']) {
       expect((await get(r, `/api/room/cards/${id}/thumb`)).status, id).toBe(404)
     }
     expect(r.thumb.mock.calls.map(([id]) => id)).toEqual(['b-1'])
-  })
-
-  it('a member changes no card: note writes and browser verbs are refused at the door', async () => {
-    const r = room()
-    for (const path of ['/api/room/cards/n-1/note', '/api/room/cards/b-1/navigate', '/api/room/cards/b-1/click', '/api/room/cards/b-1/type']) {
-      expect((await post(r, path, { content: 'x', url: 'https://example.com' })).status, path).toBe(403)
-    }
-    // Not even the owner has a write route here.
-    expect((await r.send('POST', '/api/room/cards/n-1/note', r.owner, { content: 'x' })).status).toBe(404)
-    expect(r.nodes().find((one) => one.id === 'n-1')).toMatchObject({ content: 'one\ntwo\nthree' })
   })
 
   it('shows no live picture while the room’s state is unknown or ended; notes stay readable', async () => {
@@ -561,6 +602,92 @@ describe('a member’s cards (room-cards.ts, card-routes.ts)', () => {
     const r = room()
     expect((await r.send('GET', '/api/room/cards', r.owner)).status).toBe(200)
     expect((await r.send('GET', '/api/room/cards', {})).status).toBe(401)
+  })
+})
+
+describe('a browser card is operated by its creator, and by whom the creator granted', () => {
+  const ALLY = 'ally'
+  const asAlly = { sub: ALLY, jti: 'jti-ally' }
+  const browse = (r: ReturnType<typeof room>, card: string, body: unknown, over: Record<string, unknown> = {}) =>
+    r.send('POST', `/api/room/cards/${card}/browse`, r.asGuest('POST', `/api/room/cards/${card}/browse`, over), body)
+  const grant = (r: ReturnType<typeof room>, card: string, username: string, on: boolean, headers = r.owner) => r.send('POST', `/api/room/cards/${card}/grants`, headers, { username, on })
+  const click = { kind: 'click', x: 0.5, y: 0.5 }
+
+  it('the creator operates it; an ungranted member is refused (403 not_granted), and nothing is done', async () => {
+    const r = room({ guests: [GUEST, ALLY] })
+    expect((await browse(r, 'b-mine', click)).status).toBe(200)
+    const refused = await browse(r, 'b-mine', click, asAlly)
+    expect(refused.status).toBe(403)
+    expect(json(refused)).toEqual({ error: 'not_granted' })
+    expect((await browse(r, 'b-1', click)).status).toBe(403)
+    expect(r.browsed.mock.calls.map(([card, action]) => [card, action])).toEqual([['b-mine', click]])
+  })
+
+  it('one grant by the owner lets that member operate it; revoked, it is refused again', async () => {
+    const r = room({ guests: [GUEST, ALLY] })
+    const granted = await grant(r, 'b-1', GUEST, true)
+    expect(granted.status).toBe(200)
+    expect(json(granted)).toEqual({ cardId: 'b-1', creator: OWNER, grantees: [GUEST] })
+    expect((await browse(r, 'b-1', { kind: 'navigate', url: 'https://example.com/docs' })).status).toBe(200)
+    // Granted to mira, not to ally.
+    expect((await browse(r, 'b-1', click, asAlly)).status).toBe(403)
+    // Shown on the card, to the one it was granted to.
+    const listed = (json(await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards'))) as { cards: Record<string, unknown>[] }).cards
+    expect(listed.find((one) => one.id === 'b-1')).toMatchObject({ operable: true })
+    // The owner reads who holds it.
+    expect(json(await r.send('GET', '/api/room/cards/b-1/grants', r.owner))).toEqual({ cardId: 'b-1', creator: OWNER, grantees: [GUEST] })
+    const owners = (json(await r.send('GET', '/api/room/cards', r.owner)) as { cards: Record<string, unknown>[] }).cards
+    expect(owners.find((one) => one.id === 'b-1')).toMatchObject({ grantees: [GUEST], operable: true })
+    expect((await grant(r, 'b-1', GUEST, false)).status).toBe(200)
+    expect((await browse(r, 'b-1', click)).status).toBe(403)
+  })
+
+  it('a stranger and a removed member are refused, a grant notwithstanding', async () => {
+    const r = room()
+    await grant(r, 'b-1', GUEST, true)
+    expect((await browse(r, 'b-1', click, { sub: 'stranger', jti: 'jti-s' })).status).toBe(401)
+    r.setGuests([])
+    // A change is decided on a list read in the last 2 s (room-members.ts): past it, the removal is seen.
+    r.tick(2_001)
+    expect((await browse(r, 'b-1', click)).status).toBe(401)
+    expect((await browse(r, 'b-mine', click)).status).toBe(401)
+    expect(r.browsed).not.toHaveBeenCalled()
+  })
+
+  it('only the owner grants: a guest cannot reach the route, a grant names a member, and only a card a member can see', async () => {
+    const r = room()
+    const path = '/api/room/cards/b-1/grants'
+    expect((await r.send('POST', path, r.asGuest('POST', path), { username: GUEST, on: true })).status).toBe(403)
+    expect((await r.send('GET', path, r.asGuest('GET', path))).status).toBe(403)
+    expect((await grant(r, 'b-1', 'stranger', true)).status).toBe(400)
+    expect((await grant(r, 'b-1', OWNER, true)).status).toBe(400)
+    expect((await grant(r, 'b-local', GUEST, true)).status).toBe(404)
+    expect((await grant(r, 'n-1', GUEST, true)).status).toBe(404)
+    expect((await r.send('POST', path, r.owner, { username: GUEST })).status).toBe(400)
+    expect(r.grants.of('b-1')).toEqual([])
+  })
+
+  it('the sandbox’s own account (the owner, as the room’s agent runs) is never gated', async () => {
+    const r = room()
+    const made = await r.send('POST', '/api/room/cards/b-mine/browse', r.owner, click)
+    expect(made.status).toBe(200)
+    expect(r.browsed).toHaveBeenCalledWith('b-mine', click)
+  })
+
+  it('every call checks again: an ended room, an unknown state, an address outside the room, a card not shown', async () => {
+    const ended = room({ state: 'ended' })
+    expect((await browse(ended, 'b-mine', click)).status).toBe(409)
+    const unknown = room({ stateUnknown: 'missing' })
+    expect((await browse(unknown, 'b-mine', click)).status).toBe(503)
+    const r = room()
+    for (const url of ['http://localhost:8643/', 'http://169.254.169.254/latest/meta-data', 'file:///etc/passwd', 'screen://main']) {
+      const refused = await browse(r, 'b-mine', { kind: 'navigate', url })
+      expect(refused.status, url).toBe(400)
+      expect(json(refused), url).toMatchObject({ error: 'bad_address' })
+    }
+    expect((await browse(r, 'b-mine', { kind: 'evaluate', code: 'document.cookie' })).status).toBe(400)
+    for (const id of ['b-local', 'b-screen', 'b-twin', 'n-1', 't-shell']) expect((await browse(r, id, click)).status, id).toBe(404)
+    for (const one of [ended, unknown, r]) expect(one.browsed).not.toHaveBeenCalled()
   })
 })
 

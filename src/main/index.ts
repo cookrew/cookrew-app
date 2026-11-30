@@ -144,6 +144,7 @@ import {
   BrowserTab,
   browserTabs,
   CanvasNode,
+  NoteNodeData,
   CanvasPosition,
   DEFAULT_CANVAS_POSITION,
   DEFAULT_TERMINAL_SIZE,
@@ -378,6 +379,7 @@ import { createShareUploads } from './sandbox-share/uploads'
 import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createRoomHost } from './room/room-host'
+import { runMemberBrowse } from './room/room-browse'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
@@ -4103,7 +4105,7 @@ function sandboxRoom(): RoomDoor | null {
     }),
     cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
     cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal',
-    // A member's cards (room/room-cards.ts): what of the room agent's own canvas a member may see. Nothing is opened yet.
+    // A room's cards (room/room-cards.ts): the room agent's own canvas, as a member may use it.
     cards: {
       canvasOf: (cardId) => {
         const found = store.nodeAcrossWorkspaces(cardId)
@@ -4111,18 +4113,47 @@ function sandboxRoom(): RoomDoor | null {
         const name = store.list().workspaces.find((w) => w.id === found.workspaceId)?.name ?? 'room'
         return { workspaceId: found.workspaceId, workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
       },
-      // No card is opened to members yet: the owner's per-card grant and a proof that a card's browser holds no
-      // logins (its cookie vault is on for every card) do not exist, so every browser stays closed (fail closed).
-      browserFacts: () => ({ granted: false, credentials: 'unknown' }),
-      // The picture as held: a member's look never starts a capture or wakes a page.
-      thumb: async (browserId) => browserThumbs.frame(browserId) ?? null,
-      // No note is opened to members yet: the owner's per-note grant (named by workspace) does not exist, so every
-      // note stays closed to members (fail closed). Locked and secrets notes stay closed whatever a grant says.
-      noteGranted: () => false
+      // The picture of a page already running (peek: a look never launches one), at most one capture per 3 s per card.
+      thumb: async (browserId) => {
+        await browserThumbs.refresh(browserId).catch(() => undefined)
+        return browserThumbs.frame(browserId) ?? null
+      },
+      // A note's words, whole, and who wrote them through the room.
+      writeNote: (cardId, content, author) => {
+        if (store.writeNote(cardId, content) === undefined) return null
+        const marked = store.updateNodeAcrossWorkspacesUnsafe(cardId, { author })
+        return marked?.kind === 'note' ? marked : null
+      },
+      createNote: (workspaceId, content, author, near) => roomNoteBeside(workspaceId, content, author, near),
+      // The card's own Chrome (started if cold), through the live viewer's input whitelist (room/room-browse.ts).
+      browse: async (card, action) => {
+        const page = await browserManager.syncNode(card).catch(() => null)
+        if (page === null) return 'unavailable'
+        const outcome = await runMemberBrowse(page, action)
+        // Something was just done to the page: the next look takes a new picture whatever the held one's age.
+        if (outcome === 'done') void browserThumbs.refresh(card.id, { force: true }).catch(() => undefined)
+        return outcome
+      }
     }
   })
   sandboxRoomMade = { door }
   return door
+}
+
+/** A room member's new note, in the room's workspace, beside the room's agent card. */
+function roomNoteBeside(workspaceId: string, content: string, author: string, near: string): NoteNodeData | null {
+  const nodes = store.workspaceState(workspaceId).nodes
+  const anchor = nodes.find((node) => node.id === near)
+  const notes = nodes.filter((node) => node.kind === 'note').length
+  const position = anchor
+    ? { x: anchor.position.x + anchor.size.width + 80, y: anchor.position.y + notes * 40 }
+    : { x: 0, y: notes * 40 }
+  try {
+    return store.createNote({ customName: null, content, locked: false, author, position, size: { width: 360, height: 280 } }, workspaceId)
+  } catch (error) {
+    console.error('[cookrew] room: a member note could not be made:', error instanceof Error ? error.message : 'unknown')
+    return null
+  }
 }
 
 /**
@@ -6394,8 +6425,21 @@ function detachTerminalMirror(terminalId: string): void {
   void boardProbe.invalidate(terminalId) // detached now: the probe's to watch
 }
 
+/**
+ * A BROWSER CARD IS ITS CREATOR'S (owner 2026-12-01): the account that made it,
+ * written once as it is added, whatever the caller said. On a sandbox that is
+ * the sandbox's account (its owner, and its agents, which run as it); a room's
+ * member operates it only by that creator's grant (room/room-grants.ts).
+ */
+function withCreator<T extends CanvasNode>(node: T): T {
+  const account = accounts.account()?.username
+  if (node.kind !== 'browser') return node
+  const { createdBy: _said, ...rest } = node as BrowserNodeData
+  return (account ? { ...rest, createdBy: account } : rest) as T
+}
+
 function addNode(node: CanvasNode, workspaceId?: string): CanvasNode {
-  const added = store.addNode(node, workspaceId)
+  const added = store.addNode(withCreator(node), workspaceId)
   adoptLiveNode(added)
   return added
 }
@@ -8456,7 +8500,7 @@ function createBrowserInWorkspace(card: { url: string; name: string; terminalId:
     position: { x: (anchor?.position.x ?? 0) + (anchor?.size.width ?? 640) + 80, y: anchor?.position.y ?? 0 },
     size: { width: 720, height: 560 }
   }
-  const added = store.addNodeToWorkspace(card.workspaceId, node) as BrowserNodeData
+  const added = store.addNodeToWorkspace(card.workspaceId, withCreator(node)) as BrowserNodeData
   if (anchor) store.connect(card.terminalId, added.id)
   return { name: added.name, adopted: false }
 }

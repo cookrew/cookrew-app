@@ -206,6 +206,9 @@
   background: transparent;
   color: inherit;
 }
+.cr-member-note-edit { display: flex; flex-direction: column; gap: 6px }
+.cr-member-note-edit textarea { resize: vertical; min-height: 120px }
+.cr-member-note-edit button { align-self: flex-end }
 @media (max-width: 760px) {
   .cr-member-canvas { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr) }
   .cr-member-agent { border-right: 0; border-bottom: 1px solid var(--line-soft) }
@@ -228,3 +231,10 @@
 .cr-room-collab { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft) }
 .cr-room-collab-warning { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5 }
 .cr-room-collab-confirm { display: flex; gap: 8px; align-items: flex-start; font-size: 12px }
+
+/* Who may use each browser (RoomBrowserGrants.tsx): a tile per card, a press per member. */
+.cr-room-grants { display: flex; flex-direction: column; gap: 8px }
+.cr-room-grant { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 6px }
+.cr-room-grant small { color: var(--muted); font: 11px/1.3 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cr-room-grant-who { display: flex; flex-wrap: wrap; gap: 6px }
+.cr-room-grant-who .on { border-color: currentColor; font-weight: 600 }

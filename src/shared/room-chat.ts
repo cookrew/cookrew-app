@@ -56,7 +56,21 @@ export function collabNowOf(body: unknown): CollabNow | null {
   return { consent: body.consent, hosted, on: body.on && body.consent && hosted === 'verified' }
 }
 
-export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'agent_owner_only' | 'unchecked' | 'failed'
+export type ChatError =
+  | 'offline'
+  | 'room_ended'
+  | 'removed'
+  | 'no_room'
+  | 'busy'
+  | 'bad_text'
+  | 'full'
+  | 'agent_owner_only'
+  | 'unchecked'
+  | 'failed'
+  /** A browser card this member may watch but not operate: its creator has not granted them. */
+  | 'not_granted'
+  /** An address outside the room: not a plain public web page (shared/room-cards.ts · memberAddress). */
+  | 'bad_address'
 
 export type ChatAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ChatError }
 
@@ -111,11 +125,11 @@ export const ROOM_CHAT_COPY = {
   // THE TRUST BOUNDARY, as it is enforced (security reviews of c007389c and c0718e8c): only the owner asks the
   // agent (room-agent.ts, routes.ts), because the agent can do anything the sandbox's account can. Members chat
   // and use the notes; what the agent answers the owner in this room, they read.
-  canDo: 'They can: chat in the room.',
+  canDo: 'They can: chat in the room, read and write its notes, and watch its browsers; use a browser you let them use.',
   cannotDo:
     'They cannot ask the agent (only you do), see your terminal or LIVE, or reach your other machines or your account. They read what the agent answers you here, and it can read every file in this sandbox: ask it only what they may see.',
   memberLede: (owner: string): string =>
-    `Shared with you by @${owner} — you can chat here; only @${owner} asks the agent. The terminal, notes and browsers are not shared.`,
+    `Shared with you by @${owner} — chat, read and write the notes, and watch the browsers here. @${owner} can let you use a browser; only @${owner} asks the agent.`,
   /** A member's standing or the room's state could not be checked with cookrew.dev: not a removal, and nothing said. */
   unchecked: 'The sandbox cannot check this room with cookrew.dev just now. Try again in a moment.',
   memberHint: 'Message the room…',
@@ -136,7 +150,13 @@ export const ROOM_CHAT_COPY = {
   collabNotHosted: 'Collaboration needs a Cookrew Cloud sandbox that cookrew.dev confirms as this room’s; this one is not, or cannot be checked just now.',
   collabRevoke: 'Turning it off stops new tasks; it cannot undo code that ran or take back credentials it saw. If that matters, end the sandbox.',
   agentOwnerOnly: (owner: string): string => `Only @${owner} can ask the agent in this room.`,
-  browserViewOnly: 'A picture only: browsers are not shared for use.',
+  browserViewOnly: (creator: string): string => `View only: @${creator} can let you use it.`,
+  browserYours: 'You can use this browser.',
+  notGranted: 'You can watch this browser, not use it: its maker has not let you.',
+  badAddress: 'That address is outside this room: only plain web pages open here.',
+  /** The owner's sheet: who may use each browser, one press per member. */
+  grantsTitle: 'Who can use each browser',
+  grantsNone: 'No browser here is shown to members yet.',
   inviteSoon: 'Invite link: coming with the next update.'
 } as const
 
@@ -160,6 +180,10 @@ export function chatErrorSentence(error: ChatError, owner: string): string {
       return ROOM_CHAT_COPY.agentOwnerOnly(owner)
     case 'unchecked':
       return ROOM_CHAT_COPY.unchecked
+    case 'not_granted':
+      return ROOM_CHAT_COPY.notGranted
+    case 'bad_address':
+      return ROOM_CHAT_COPY.badAddress
     default:
       return ROOM_CHAT_COPY.failed
   }
@@ -174,6 +198,8 @@ export function chatErrorOf(status: number, body: unknown): ChatError {
   // cookrew.dev could not be asked about this member or this room: said as that, never as "removed".
   if (said === 'members_unknown' || said === 'room_state_unknown') return 'unchecked'
   if (said === 'guest_full') return 'full'
+  if (said === 'not_granted') return 'not_granted'
+  if (said === 'bad_address') return 'bad_address'
   if (said === 'offline') return 'offline'
   if (status === 401 || status === 403 || said === 'not_member') return 'removed'
   if (status === 404) return 'no_room'

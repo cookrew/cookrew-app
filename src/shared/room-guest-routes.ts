@@ -1,23 +1,14 @@
 /**
  * EVERY ROUTE A ROOM'S MEMBER MAY REACH ON THE ONE SANDBOX THEY WERE INVITED TO
- * (Room UX v5 §3, owner-approved 2026-11-30; narrowed by the security reviews
- * of c007389c, c0718e8c and 3cd47226): the room's chat, the cards list, a note
- * the owner opened to members (read only), and the picture of a browser card
- * the owner opened to members.
+ * (Room UX v5 §3; owner 2026-12-01: a Room is a shared sandbox where people and
+ * the agent get work done): the room's chat, the cards list, a note read and
+ * written (and a new one made), a browser card's picture, and a browser card
+ * OPERATED — by its creator, or a member the creator granted (the door checks
+ * that, shared/room-cards.ts · mayOperateBrowser; the route alone admits no one).
  *
- * NO NOTE WRITTEN BY A GUEST. A note sits on the canvas of an agent that runs
- * with every tool the sandbox's account has, and that agent reads notes: a
- * guest's words in one are instructions it may follow. Until the agent can be
- * held to less, there is no route for a guest to write one. Nothing else of the
- * machine: no terminal, no LIVE, no files, no diff but the room's, no
- * settings, no secrets, no sealed session.
- *
- * NO BROWSER ACTION FOR A GUEST. Going to an address, pressing or typing in a
- * card's page makes that page (a Chrome on the sandbox, with the owner's saved
- * logins) fetch whatever the page then asks for, and this app's browser has no
- * network boundary it could hold a guest to: Chrome resolves names itself (DNS
- * rebinding), and loopback, private and link-local addresses are all one hop
- * away. Until such a boundary exists, there is no route for it here at all.
+ * Nothing else of the machine: no terminal, no LIVE, no files, no diff but the
+ * room's, no settings, no secrets, no sealed session, no card deleted, no
+ * grant set (the owner's route, `api/room/cards/:id/grants`, is not here).
  *
  * ONE TABLE, FOUR READERS, so they can never disagree:
  *   the relay        (relay/src/canvas-policy.ts · isGuestRoute) refuses any
@@ -46,6 +37,9 @@ export type GuestRouteName =
   | 'cards'
   | 'thumb'
   | 'note'
+  | 'note-write'
+  | 'note-new'
+  | 'browse'
 
 export interface GuestRoute {
   readonly name: GuestRouteName
@@ -68,7 +62,12 @@ export const GUEST_ROUTES: readonly GuestRoute[] = [
   { name: 'diff', method: 'GET', pattern: /^api\/room\/diff$/ },
   { name: 'cards', method: 'GET', pattern: /^api\/room\/cards$/ },
   { name: 'thumb', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/thumb$`) },
-  { name: 'note', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) }
+  { name: 'note', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) },
+  // A note's words, replaced whole, and a new note made: { content }. Never a locked or secrets note.
+  { name: 'note-write', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) },
+  { name: 'note-new', method: 'POST', pattern: /^api\/room\/cards$/ },
+  // A browser card operated: one action in the body (shared/room-cards.ts · MemberBrowse). Creator or grantee only.
+  { name: 'browse', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/browse$`) }
 ]
 
 export interface GuestRouteHit {

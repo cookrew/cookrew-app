@@ -20,7 +20,8 @@ import type { RoomService } from './room-service'
  *   GET  /api/room/stream?after=<id>    SSE `message` events
  *   POST /api/room/messages {text}      said by whoever the door let in
  *   GET  /api/room/diff                 { text, truncated }: the workspace's git diff
- *   …    /api/room/cards…               the member's cards: agent, browser, note
+ *   …    /api/room/cards…               the room's cards: agent, browsers (seen; operated by
+ *                                       creator or grantee), notes (read and written)
  *                                       (card-routes.ts, room-cards.ts)
  *
  * A REQUEST THAT CARRIES A GUEST PASS IS ANSWERED HERE AND ONLY HERE
