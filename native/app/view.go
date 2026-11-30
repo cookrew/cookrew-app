@@ -11,6 +11,9 @@ func (s *Store) View(c *ui.Context) {
 	ww, wh := c.Size()
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		defer func() {
+			if s.creating != nil {
+				s.workspaceCreateSheet(c, k, ww, wh)
+			}
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
@@ -109,6 +112,6 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {
 			ui.Text(c, "+").Font(Mono).FontSize(12).TextColor(k.Ink)
 			ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink)
-		})
+		}).Label("New workspace").OnClick(s.startWorkspaceCreate)
 	}
 }

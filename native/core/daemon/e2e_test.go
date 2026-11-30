@@ -141,4 +141,31 @@ func TestRealCookrewd(t *testing.T) {
 	if store.List.ActiveID != before.ActiveID {
 		t.Fatalf("active workspace after back: %q", store.List.ActiveID)
 	}
+
+	if err := view.Click("workspaces"); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Click("New workspace"); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Click("Workspace name"); err != nil {
+		t.Fatal(err)
+	}
+	view.Type("Created from MyGo")
+	if err := view.Click("Folder path"); err != nil {
+		t.Fatal(err)
+	}
+	createdDir := filepath.Join(base, "created")
+	if err := os.Mkdir(createdDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	view.Type(createdDir)
+	view.Key(0, ui.KeyEnter)
+	wait(func() bool {
+		view.Frame()
+		return store.Workspace != nil && store.Workspace.Name == "Created from MyGo" && view.HasText("CREATED FROM MYGO")
+	})
+	if !view.HasText("CREATED FROM MYGO") || len(store.List.Workspaces) != 3 {
+		t.Fatalf("created workspace: %q, list %+v", view.Texts(), store.List)
+	}
 }

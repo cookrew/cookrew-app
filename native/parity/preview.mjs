@@ -14,11 +14,17 @@ const fx = JSON.parse(await readFile(new URL('../app/testdata/fleet.json', impor
 const transcript = JSON.parse(await readFile(new URL('./ref-fixture/transcript.json', import.meta.url), 'utf8'))
 const local = fx.machines.find((m) => m.local)
 const snap = local.snapshot
+const fleetListeners = new Set()
+const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png' }
 const list = (active, seat) => ({ activeId: active, ...(seat ? { seat } : {}), workspaces: snap.workspaces.map((w) => ({ id: w.id, name: w.name, icon: w.icon })) })
 const canvas = (seat) => (!seat || seat === snap.focusedWorkspaceId)
   ? fx.canvas
-  : { name: snap.workspaces.find((w) => w.id === seat)?.name ?? 'Workspace', dir: '~', dirs: ['~'], nodes: [], connections: [] }
+  : (() => {
+    const workspace = snap.workspaces.find((w) => w.id === seat)
+    const dir = workspace?.dir ?? '~'
+    return { name: workspace?.name ?? 'Workspace', dir, dirs: [dir], nodes: [], connections: [] }
+  })()
 const json = (res, value, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
 const sse = (res) => res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
 const hold = (res) => { const timer = setInterval(() => res.write(': keep-alive\n\n'), 15000); res.once('close', () => clearInterval(timer)) }
@@ -80,6 +86,25 @@ createServer(async (req, res) => {
     case 'GET /api/skin': return json(res, { skin: 'ink' })
     case 'GET /api/fleet/gauges': return json(res, local.gauges)
     case 'GET /api/activity': return json(res, fx.activity ?? [])
+    case 'GET /api/teams': return json(res, [])
+    case 'POST /api/workspaces/check':
+    case 'POST /api/workspaces': {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      let input
+      try { input = JSON.parse(body) } catch { return json(res, { error: 'Invalid request' }, 400) }
+      const name = String(input.name ?? '').trim()
+      const suggestedDir = '/demo/workspaces'
+      const dir = String(input.dir ?? '').trim() || suggestedDir
+      const reason = name ? undefined : 'Give it a name to create it.'
+      if (path.endsWith('/check')) return json(res, { ok: !reason, name, dir, reason, notes: [], suggestedDir })
+      if (reason) return json(res, { error: reason }, 400)
+      const id = `preview-${crypto.randomUUID()}`
+      snap.workspaces.push({ id, name, dir, icon: null, agents: [], counts: { agents: 0, browsers: 0, notes: 0, waiting: 0 } })
+      snap.rev++
+      for (const listener of fleetListeners) sendFleet(listener)
+      return json(res, { id, name, dir, seat: id })
+    }
     case 'POST /api/workspaces/switch': {
       let body = ''
       for await (const chunk of req) body += chunk
@@ -91,7 +116,9 @@ createServer(async (req, res) => {
     }
     case 'GET /api/fleet/stream':
       sse(res)
-      res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
+      sendFleet(res)
+      fleetListeners.add(res)
+      res.once('close', () => fleetListeners.delete(res))
       console.log('fleet stream')
       return hold(res)
     case 'GET /api/events':

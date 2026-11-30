@@ -54,6 +54,9 @@ type Store struct {
 	// Machines is the devices level: this machine first (its own feed), then the account's others.
 	Machines []Machine
 
+	PickWorkspaceFolder func() (string, error)
+	creating            *workspaceCreate
+
 	stop     Stop
 	open     string // the workspace the crew and the artifacts are of ("" = the one in front)
 	focus    string // the agent the keys stand on

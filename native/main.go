@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"log"
+	"runtime"
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/egoist/mygo"
@@ -35,6 +36,17 @@ func main() {
 			win.Update(func() { store.Err = err.Error() })
 			return
 		}
+		win.Update(func() {
+			if runtime.GOOS != "js" {
+				store.PickWorkspaceFolder = func() (string, error) {
+					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose a folder", Directory: true, CreateDirectories: true})
+					if err != nil || len(paths) == 0 {
+						return "", err
+					}
+					return paths[0], nil
+				}
+			}
+		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
 	})
 	runErr := mygo.App.Run()
