@@ -30,13 +30,9 @@ var (
 
 func connect(ctx context.Context) (source.Source, func(), error) {
 	flag.Parse()
-	repo := *repoFlag
-	if repo == "" {
-		wd, _ := os.Getwd()
-		repo = filepath.Dir(wd)
-	}
-	if _, err := os.Stat(filepath.Join(repo, "out", "daemon", "index.js")); err != nil {
-		return nil, nil, errors.New("cookrewd is not built: run `npm run daemon:build` in " + repo)
+	repo, err := repository(*repoFlag)
+	if err != nil {
+		return nil, nil, err
 	}
 	base := *baseFlag
 	if base == "" {
@@ -58,6 +54,37 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	owner.Link = d.Link
 	return owner, d.Stop, nil
+}
+
+func repository(explicit string) (string, error) {
+	if explicit != "" {
+		root, err := filepath.Abs(explicit)
+		if err != nil {
+			return "", err
+		}
+		if daemonBuilt(root) {
+			return root, nil
+		}
+		return "", fmt.Errorf("cookrewd is not built: run `npm run daemon:build` in %s", root)
+	}
+	wd, _ := os.Getwd()
+	exe, _ := os.Executable()
+	for _, start := range []string{filepath.Dir(exe), wd} {
+		for root := start; filepath.IsAbs(root); root = filepath.Dir(root) {
+			if daemonBuilt(root) {
+				return root, nil
+			}
+			if filepath.Dir(root) == root {
+				break
+			}
+		}
+	}
+	return "", errors.New("cookrewd is not built: run `npm run daemon:build` in the Cookrew repository, then pass -repo with its path")
+}
+
+func daemonBuilt(root string) bool {
+	_, err := os.Stat(filepath.Join(root, "out", "daemon", "index.js"))
+	return err == nil
 }
 
 // electronBinary runs the daemon's JavaScript: node-pty in node_modules is

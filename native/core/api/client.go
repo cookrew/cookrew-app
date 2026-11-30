@@ -187,6 +187,8 @@ type StreamOptions struct {
 	OnState func(StreamState)
 	// MaxDelay caps the reconnect backoff (default 10s).
 	MaxDelay time.Duration
+	// KeepInitialSnapshot asks for the initial snapshot on a newly scoped stream.
+	KeepInitialSnapshot bool
 }
 
 func bootNonce() string {
@@ -209,7 +211,7 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 		}
 	}
 	delay := 500 * time.Millisecond
-	first := true
+	first := !o.KeepInitialSnapshot
 	for ctx.Err() == nil {
 		path := o.Path
 		if first {
@@ -255,7 +257,14 @@ func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), 
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	// On js/wasm, net/http stops watching the request context once Fetch
+	// returns the headers. Close the body explicitly to release a pending read.
+	closeBody := sync.OnceFunc(func() { res.Body.Close() })
+	stop := context.AfterFunc(ctx, closeBody)
+	defer func() {
+		stop()
+		closeBody()
+	}()
 	if res.StatusCode/100 != 2 {
 		return &HTTPError{Status: res.StatusCode}
 	}

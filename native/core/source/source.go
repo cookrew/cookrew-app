@@ -9,7 +9,11 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
 	"sync"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/ownerlink"
@@ -25,6 +29,7 @@ const (
 	WorkspacesChanged Kind = "workspaces"
 	// LinkChanged carries an api.StreamState (Remote) or "live"/"failed" (Owner).
 	LinkChanged Kind = "link"
+	SkinChanged Kind = "skin"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -39,6 +44,8 @@ type Source interface {
 	Workspace(ctx context.Context) (json.RawMessage, error)
 	// Workspaces is the list of workspaces.
 	Workspaces(ctx context.Context) (json.RawMessage, error)
+	Skin(ctx context.Context) (string, error)
+	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
 }
@@ -65,6 +72,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = WorkspaceChanged
 	case "workspace:list":
 		kind = WorkspacesChanged
+	case "skin:changed":
+		kind = SkinChanged
 	default:
 		return
 	}
@@ -93,11 +102,33 @@ func (o *Owner) invoke(ctx context.Context, channel string, args ...any) (json.R
 }
 
 func (o *Owner) Workspace(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "workspace:get")
+	// The application can open before cookrewd has registered its handlers.
+	for {
+		state, err := o.invoke(ctx, "workspace:get")
+		var remote *ownerlink.RemoteError
+		if !errors.As(err, &remote) || remote.Message != "no handler for workspace:get" {
+			return state, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (o *Owner) Workspaces(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "workspace:list")
+}
+
+func (o *Owner) Skin(ctx context.Context) (string, error) {
+	v, err := o.Link.Invoke(ctx, "skin:get")
+	skin, _ := v.(string)
+	return skin, err
+}
+
+func (o *Owner) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "workspace:switch", id)
 }
 
 func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
@@ -119,36 +150,143 @@ func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
 }
 
 // Remote reads a machine over HTTP and its shared event stream.
-type Remote struct{ API *api.Client }
+type Remote struct {
+	API *api.Client
+
+	mu         sync.Mutex
+	seat       string
+	stopStream context.CancelFunc
+}
 
 func (r *Remote) get(ctx context.Context, path string) (json.RawMessage, error) {
 	var out json.RawMessage
+	r.mu.Lock()
+	path = seated(path, r.seat)
+	r.mu.Unlock()
 	err := r.API.Get(ctx, path, &out)
 	return out, err
 }
 
 func (r *Remote) Workspace(ctx context.Context) (json.RawMessage, error) {
-	return r.get(ctx, "/api/state")
+	return r.get(ctx, "/api/workspace")
 }
 
 func (r *Remote) Workspaces(ctx context.Context) (json.RawMessage, error) {
 	return r.get(ctx, "/api/workspaces")
 }
 
-func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
-	r.API.Events(ctx, api.StreamOptions{
-		Path: "/api/events",
-		OnEvent: func(e api.Event) {
-			switch e.Name {
-			case "workspace":
-				fn(Change{Kind: WorkspaceChanged, Payload: e.Data})
-			case "workspaces":
-				fn(Change{Kind: WorkspacesChanged, Payload: e.Data})
+func (r *Remote) Skin(ctx context.Context) (string, error) {
+	var skin struct{ Skin string }
+	err := r.API.Get(ctx, "/api/skin", &skin)
+	return skin.Skin, err
+}
+
+func seated(path, seat string) string {
+	if seat == "" {
+		return path
+	}
+	return path + "?seat=" + url.QueryEscape(seat)
+}
+
+func (r *Remote) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
+	var answer json.RawMessage
+	err := r.API.Do(ctx, http.MethodPost, "/api/workspaces/switch", map[string]string{"id": id}, &answer)
+	if err != nil {
+		return nil, err
+	}
+	var scope struct{ Seat string }
+	if err := json.Unmarshal(answer, &scope); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.setSeat(scope.Seat)
+	r.mu.Unlock()
+	return answer, nil
+}
+
+// setSeat invalidates the old stream under mu. Its replacement takes a snapshot.
+func (r *Remote) setSeat(seat string) {
+	if r.seat == seat {
+		return
+	}
+	r.seat = seat
+	if r.stopStream != nil {
+		r.stopStream()
+	}
+}
+
+func (r *Remote) streamList(raw json.RawMessage, seat string) json.RawMessage {
+	if seat == "" {
+		return raw
+	}
+	var list struct {
+		Workspaces []struct{ ID string }
+	}
+	if json.Unmarshal(raw, &list) != nil {
+		return raw
+	}
+	for _, ws := range list.Workspaces {
+		if ws.ID == seat {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) == nil {
+				fields["activeId"], _ = json.Marshal(seat)
+				data, _ := json.Marshal(fields)
+				return data
 			}
-		},
-		OnState: func(s api.StreamState) {
-			b, _ := raw(string(s))
-			fn(Change{Kind: LinkChanged, Payload: b})
-		},
-	})
+			return raw
+		}
+	}
+	// The seated workspace was removed. Go back to following desktop focus.
+	r.mu.Lock()
+	if r.seat == seat {
+		r.setSeat("")
+	}
+	r.mu.Unlock()
+	return raw
+}
+
+func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
+	first := true
+	for ctx.Err() == nil {
+		r.mu.Lock()
+		streamCtx, stop := context.WithCancel(ctx)
+		r.stopStream = stop
+		seat := r.seat
+		r.mu.Unlock()
+		r.API.Events(streamCtx, api.StreamOptions{
+			Path:                seated("/api/events", seat),
+			KeepInitialSnapshot: !first,
+			OnEvent: func(e api.Event) {
+				if streamCtx.Err() != nil {
+					return
+				}
+				switch e.Name {
+				case "workspace":
+					fn(Change{Kind: WorkspaceChanged, Payload: e.Data})
+				case "workspaces":
+					fn(Change{Kind: WorkspacesChanged, Payload: r.streamList(e.Data, seat)})
+				case "skin":
+					var payload struct{ Skin json.RawMessage }
+					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {
+						fn(Change{Kind: SkinChanged, Payload: payload.Skin})
+					}
+				}
+			},
+			OnState: func(s api.StreamState) {
+				if streamCtx.Err() == nil {
+					b, _ := raw(string(s))
+					fn(Change{Kind: LinkChanged, Payload: b})
+				}
+			},
+		})
+		r.mu.Lock()
+		reopen := streamCtx.Err() != nil && ctx.Err() == nil
+		r.stopStream = nil
+		r.mu.Unlock()
+		stop()
+		first = false
+		if !reopen {
+			return
+		}
+	}
 }

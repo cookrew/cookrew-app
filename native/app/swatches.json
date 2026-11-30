@@ -1,0 +1,282 @@
+{
+  "ink": {
+    "light": {
+      "paper": "#f4efe4",
+      "card": "#fbf8f1",
+      "ink": "#1d1a16",
+      "muted": "#6f675b",
+      "accent": "#e2b866",
+      "onAccent": "#1d1a16",
+      "display": "'Iowan Old Style', Palatino, Georgia, serif"
+    },
+    "dark": {
+      "paper": "#15130f",
+      "card": "#211e18",
+      "ink": "#ece4d2",
+      "muted": "#9a917f",
+      "accent": "#d6a24e",
+      "onAccent": "#15130f",
+      "display": "'Iowan Old Style', Palatino, Georgia, serif"
+    }
+  },
+  "broadsheet": {
+    "light": {
+      "paper": "#efe7d4",
+      "card": "#f5eedd",
+      "ink": "#1b1712",
+      "muted": "#6f6555",
+      "accent": "#B3261E",
+      "onAccent": "#efe7d4",
+      "display": "Georgia, 'Times New Roman', 'Songti SC', 'STSong', serif"
+    },
+    "dark": {
+      "paper": "#1a1814",
+      "card": "#24211b",
+      "ink": "#efe6d0",
+      "muted": "#9a917b",
+      "accent": "#B3261E",
+      "onAccent": "#efe6d0",
+      "display": "Georgia, 'Times New Roman', 'Songti SC', 'STSong', serif"
+    }
+  },
+  "phosphor": {
+    "light": {
+      "paper": "#050b07",
+      "card": "#0b170e",
+      "ink": "#a6ffbc",
+      "muted": "#4fa566",
+      "accent": "#46F08A",
+      "onAccent": "#050b07",
+      "display": "'JetBrains Mono', 'SF Mono', Menlo, 'PingFang SC', monospace"
+    },
+    "dark": {
+      "paper": "#050b07",
+      "card": "#0b170e",
+      "ink": "#a6ffbc",
+      "muted": "#4fa566",
+      "accent": "#46F08A",
+      "onAccent": "#050b07",
+      "display": "'JetBrains Mono', 'SF Mono', Menlo, 'PingFang SC', monospace"
+    }
+  },
+  "neon": {
+    "light": {
+      "paper": "#0d0a1f",
+      "card": "#171233",
+      "ink": "#f6f2ff",
+      "muted": "#9890c6",
+      "accent": "#FF3FA4",
+      "onAccent": "#0d0a1f",
+      "display": "Futura, 'Century Gothic', 'Avenir Next', 'PingFang SC', sans-serif"
+    },
+    "dark": {
+      "paper": "#0d0a1f",
+      "card": "#171233",
+      "ink": "#f6f2ff",
+      "muted": "#9890c6",
+      "accent": "#FF3FA4",
+      "onAccent": "#0d0a1f",
+      "display": "Futura, 'Century Gothic', 'Avenir Next', 'PingFang SC', sans-serif"
+    }
+  },
+  "blueprint": {
+    "light": {
+      "paper": "#0e3363",
+      "card": "#123e76",
+      "ink": "#f0f7ff",
+      "muted": "#9dbce0",
+      "accent": "#FFD166",
+      "onAccent": "#0e3363",
+      "display": "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
+    },
+    "dark": {
+      "paper": "#0e3363",
+      "card": "#123e76",
+      "ink": "#f0f7ff",
+      "muted": "#9dbce0",
+      "accent": "#FFD166",
+      "onAccent": "#0e3363",
+      "display": "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
+    }
+  },
+  "sakura": {
+    "light": {
+      "paper": "#fbf2f0",
+      "card": "#fff9f7",
+      "ink": "#2e1c23",
+      "muted": "#8a6c75",
+      "accent": "#E45A8A",
+      "onAccent": "#2e1c23",
+      "display": "'Arial Rounded MT Bold', 'SF Pro Rounded', Nunito, 'PingFang SC', sans-serif"
+    },
+    "dark": {
+      "paper": "#1e1419",
+      "card": "#2a1c23",
+      "ink": "#f8e9ee",
+      "muted": "#ad939e",
+      "accent": "#E45A8A",
+      "onAccent": "#1e1419",
+      "display": "'Arial Rounded MT Bold', 'SF Pro Rounded', Nunito, 'PingFang SC', sans-serif"
+    }
+  },
+  "shanshui": {
+    "light": {
+      "paper": "#f1eee4",
+      "card": "#f7f5ed",
+      "ink": "#1a1a18",
+      "muted": "#6f6d65",
+      "accent": "#C8372D",
+      "onAccent": "#f1eee4",
+      "display": "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, serif"
+    },
+    "dark": {
+      "paper": "#121413",
+      "card": "#1b1d1c",
+      "ink": "#ebe8de",
+      "muted": "#94938a",
+      "accent": "#C8372D",
+      "onAccent": "#ebe8de",
+      "display": "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, serif"
+    }
+  },
+  "celadon": {
+    "light": {
+      "paper": "#e8efe8",
+      "card": "#f1f6f0",
+      "ink": "#14231d",
+      "muted": "#5d7368",
+      "accent": "#3E9C82",
+      "onAccent": "#14231d",
+      "display": "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+    },
+    "dark": {
+      "paper": "#0f1a17",
+      "card": "#172621",
+      "ink": "#e4f0e9",
+      "muted": "#8aa396",
+      "accent": "#3E9C82",
+      "onAccent": "#0f1a17",
+      "display": "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+    }
+  },
+  "dunhuang": {
+    "light": {
+      "paper": "#ead9bb",
+      "card": "#f1e3c8",
+      "ink": "#2a1a12",
+      "muted": "#735a44",
+      "accent": "#1E8573",
+      "onAccent": "#2a1a12",
+      "display": "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+    },
+    "dark": {
+      "paper": "#1c1410",
+      "card": "#291d17",
+      "ink": "#f0dfc0",
+      "muted": "#a68f76",
+      "accent": "#1E8573",
+      "onAccent": "#1c1410",
+      "display": "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+    }
+  },
+  "dusk": {
+    "light": {
+      "paper": "#15132b",
+      "card": "#1f1b3a",
+      "ink": "#f7efe9",
+      "muted": "#a597b3",
+      "accent": "#FF9E7A",
+      "onAccent": "#15132b",
+      "display": "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+    },
+    "dark": {
+      "paper": "#15132b",
+      "card": "#1f1b3a",
+      "ink": "#f7efe9",
+      "muted": "#a597b3",
+      "accent": "#FF9E7A",
+      "onAccent": "#15132b",
+      "display": "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+    }
+  },
+  "aurora": {
+    "light": {
+      "paper": "#0a1220",
+      "card": "#111d30",
+      "ink": "#e8f1fb",
+      "muted": "#8399b5",
+      "accent": "#5FF0B0",
+      "onAccent": "#0a1220",
+      "display": "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
+    },
+    "dark": {
+      "paper": "#0a1220",
+      "card": "#111d30",
+      "ink": "#e8f1fb",
+      "muted": "#8399b5",
+      "accent": "#5FF0B0",
+      "onAccent": "#0a1220",
+      "display": "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
+    }
+  },
+  "obsidian": {
+    "light": {
+      "paper": "#050505",
+      "card": "#0f0f0e",
+      "ink": "#f5f5f2",
+      "muted": "#8f8f8a",
+      "accent": "#FF7A1A",
+      "onAccent": "#050505",
+      "display": "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
+    },
+    "dark": {
+      "paper": "#050505",
+      "card": "#0f0f0e",
+      "ink": "#f5f5f2",
+      "muted": "#8f8f8a",
+      "accent": "#FF7A1A",
+      "onAccent": "#050505",
+      "display": "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
+    }
+  },
+  "riso": {
+    "light": {
+      "paper": "#f4efe3",
+      "card": "#faf6ec",
+      "ink": "#1b2466",
+      "muted": "#5c6394",
+      "accent": "#FF48A0",
+      "onAccent": "#1b2466",
+      "display": "Futura, 'Century Gothic', 'Avenir Next', 'PingFang SC', sans-serif"
+    },
+    "dark": {
+      "paper": "#f4efe3",
+      "card": "#faf6ec",
+      "ink": "#1b2466",
+      "muted": "#5c6394",
+      "accent": "#FF48A0",
+      "onAccent": "#1b2466",
+      "display": "Futura, 'Century Gothic', 'Avenir Next', 'PingFang SC', sans-serif"
+    }
+  },
+  "root": {
+    "light": {
+      "paper": "#050706",
+      "card": "#0e1210",
+      "ink": "#dce1db",
+      "muted": "#8a948b",
+      "accent": "#ff3b3b",
+      "onAccent": "#050706",
+      "display": "'Helvetica Neue', Helvetica, Arial, sans-serif"
+    },
+    "dark": {
+      "paper": "#050706",
+      "card": "#0e1210",
+      "ink": "#dce1db",
+      "muted": "#8a948b",
+      "accent": "#ff3b3b",
+      "onAccent": "#050706",
+      "display": "'Helvetica Neue', Helvetica, Arial, sans-serif"
+    }
+  }
+}

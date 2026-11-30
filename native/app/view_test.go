@@ -2,69 +2,103 @@ package app
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
-// fakeSource answers like a daemon with one workspace.
-type fakeSource struct{ changes chan source.Change }
-
-func (f *fakeSource) Workspace(context.Context) (json.RawMessage, error) {
-	return json.RawMessage(`{"name":"cookrew-dev","dir":"/w","dirs":["/w"],"nodes":[{},{},{}],"connections":[]}`), nil
-}
-func (f *fakeSource) Workspaces(context.Context) (json.RawMessage, error) {
-	return json.RawMessage(`[]`), nil
-}
-func (f *fakeSource) Follow(ctx context.Context, fn func(source.Change)) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case c := <-f.changes:
-			fn(c)
+func TestConsoleWorkspaceFlow(t *testing.T) {
+	streams := make(chan string, 10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seat := r.URL.Query().Get("seat")
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/m/test/api/workspace":
+			if seat == "two" {
+				fmt.Fprint(w, `{"name":"Playground","nodes":[{"id":"note","name":"Notes","kind":"note"}]}`)
+				return
+			}
+			fmt.Fprint(w, `{"name":"Cookrew Dev","nodes":[]}`)
+		case "/api/m/test/api/workspaces":
+			fmt.Fprint(w, testList("one", ""))
+		case "/api/m/test/api/skin":
+			fmt.Fprint(w, `{"skin":"ink"}`)
+		case "/api/m/test/api/workspaces/switch":
+			body, _ := io.ReadAll(r.Body)
+			if r.Method != http.MethodPost || string(body) != `{"id":"two"}` {
+				t.Errorf("unexpected switch request: %s %s", r.Method, body)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fmt.Fprint(w, testList("two", "two"))
+		case "/api/m/test/api/events":
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, ": ready\n\n")
+			w.(http.Flusher).Flush()
+			streams <- seat
+			<-r.Context().Done()
+		default:
+			http.NotFound(w, r)
 		}
-	}
-}
-
-func TestStoreFollowsSource(t *testing.T) {
-	s := &Store{}
-	src := &fakeSource{changes: make(chan source.Change, 2)}
-	updates := make(chan func(), 8)
-	ctx, cancel := context.WithCancel(context.Background())
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s.Run(ctx, src, func(fn func()) { updates <- fn })
-	src.changes <- source.Change{Kind: source.LinkChanged, Payload: json.RawMessage(`"live"`)}
-
-	// Apply updates on "the main thread" (this goroutine), as Window.Update does.
-	deadline := time.After(2 * time.Second)
-	for s.Workspace == nil || s.Link != "live" {
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL + "/api/m/test"})
+	updates := make(chan func(), 16)
+	s := &Store{}
+	s.Run(ctx, &source.Remote{API: client}, func(fn func()) { updates <- fn })
+	wait := func(ready func() bool) {
+		t.Helper()
+		for !ready() {
+			select {
+			case fn := <-updates:
+				fn()
+			case <-ctx.Done():
+				t.Fatalf("waiting for view: %s", s.Err)
+			}
+		}
+	}
+	waitSeat := func(want string) {
+		t.Helper()
 		select {
-		case fn := <-updates:
-			fn()
-		case <-deadline:
-			t.Fatalf("store %+v", s)
+		case got := <-streams:
+			if got != want {
+				t.Fatalf("stream seat %q, want %q", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatalf("waiting for stream seat %q", want)
 		}
 	}
-	tt := ui.NewTester(s.View, 480, 360)
-	for _, want := range []string{"Cookrew", "link: live", "cookrew-dev", "3 cards · /w"} {
-		if !tt.HasText(want) {
-			t.Errorf("missing %q in %q", want, tt.Texts())
-		}
+	wait(func() bool { return s.Workspace != nil && len(s.List.Workspaces) == 2 && s.Link == "live" })
+	waitSeat("")
+	view := ui.NewTester(s.View, 720, 460)
+	if err := view.Click("Playground"); err != nil {
+		t.Fatal(err)
 	}
+	wait(func() bool { return s.inBoard })
+	waitSeat("two")
+	view = ui.NewTester(s.View, 720, 460)
+	if s.List.ActiveID != "two" || !view.HasText("Playground") || !view.HasText("Notes") {
+		t.Fatalf("workspace after switch: %v, active %q", view.Texts(), s.List.ActiveID)
+	}
+	if err := view.Click("Workspaces"); err != nil {
+		t.Fatal(err)
+	}
+	view = ui.NewTester(s.View, 720, 460)
+	if s.inBoard || !view.HasText("Current") || !view.HasText("Cookrew Dev") {
+		t.Fatalf("workspace list after back: %v", view.Texts())
+	}
+}
 
-	src.changes <- source.Change{Kind: source.WorkspaceChanged, Payload: json.RawMessage(`{"name":"renamed","dir":"/w","nodes":[]}`)}
-	select {
-	case fn := <-updates:
-		fn()
-	case <-time.After(2 * time.Second):
-		t.Fatal("no change")
-	}
-	tt = ui.NewTester(s.View, 480, 360)
-	if !tt.HasText("renamed") || !tt.HasText("0 cards · /w") {
-		t.Errorf("after change: %q", tt.Texts())
-	}
+func testList(active, seat string) string {
+	return fmt.Sprintf(`{"activeId":%q,"seat":%q,"workspaces":[{"id":"one","name":"Cookrew Dev"},{"id":"two","name":"Playground"}]}`, active, seat)
 }

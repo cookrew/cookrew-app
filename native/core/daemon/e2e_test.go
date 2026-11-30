@@ -11,6 +11,10 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 // TestRealCookrewd launches the repository's cookrewd, isolated, and reads
@@ -38,13 +42,8 @@ func TestRealCookrewd(t *testing.T) {
 	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
 	var logs bytes.Buffer
 	opts.Stdout, opts.Stderr = &logs, &logs
-	events := make(chan string, 64)
-	opts.OnEvent = func(ch string, _ []any) {
-		select {
-		case events <- ch:
-		default:
-		}
-	}
+	owner := source.NewOwner()
+	opts.OnEvent = owner.Dispatch
 	d, err := Launch(opts)
 	if err != nil {
 		t.Fatal(err)
@@ -64,37 +63,70 @@ func TestRealCookrewd(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	var ws any
-	for {
-		ws, err = d.Link.Invoke(ctx, "workspace:get")
-		if err == nil || ctx.Err() != nil {
-			break
+	owner.Link = d.Link
+	if _, err := owner.Workspace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	original, err := owner.Workspaces(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before app.WorkspaceList
+	if err := json.Unmarshal(original, &before); err != nil || len(before.Workspaces) != 1 {
+		t.Fatalf("initial list: %s (%v)", original, err)
+	}
+	name := before.Workspaces[0].Name
+	dir := filepath.Join(base, "sample")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Link.Invoke(ctx, "workspace:create", "Parity sample", dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.SwitchWorkspace(ctx, before.ActiveID); err != nil {
+		t.Fatal(err)
+	}
+
+	store := &app.Store{}
+	updates := make(chan func(), 32)
+	store.Run(ctx, owner, func(fn func()) {
+		select {
+		case updates <- fn:
+		case <-ctx.Done():
 		}
-		time.Sleep(300 * time.Millisecond) // handlers register as main boots
+	})
+	wait := func(ready func() bool) {
+		t.Helper()
+		for !ready() {
+			select {
+			case update := <-updates:
+				update()
+			case <-ctx.Done():
+				t.Fatalf("view did not settle: %s", store.Err)
+			}
+		}
 	}
-	if err != nil {
-		t.Fatalf("workspace:get: %v", err)
+	wait(func() bool { return store.Workspace != nil && len(store.List.Workspaces) == 2 })
+	if store.Workspace.Name != name {
+		t.Fatalf("opened on %q, want %q", store.Workspace.Name, name)
 	}
-	b, _ := json.Marshal(ws)
-	var w struct {
-		Name  string            `json:"name"`
-		Nodes []json.RawMessage `json:"nodes"`
+	view := ui.NewTester(store.View, 720, 460)
+	if err := view.Click("Parity sample"); err != nil {
+		t.Fatal(err)
 	}
-	if err := json.Unmarshal(b, &w); err != nil || w.Name == "" {
-		t.Fatalf("workspace %s (%v)", b, err)
+	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == "Parity sample" })
+	view = ui.NewTester(store.View, 720, 460)
+	if !view.HasText("No cards") {
+		t.Fatalf("workspace board did not open: %v", view.Texts())
 	}
-	list, err := d.Link.Invoke(ctx, "workspace:list")
-	if err != nil {
-		t.Fatalf("workspace:list: %v", err)
+	if err := view.Click("Workspaces"); err != nil {
+		t.Fatal(err)
 	}
-	lb, _ := json.Marshal(list)
-	t.Logf("workspace %q, %d cards; list %s", w.Name, len(w.Nodes), truncate(lb, 300))
+	if err := view.Click(name); err != nil {
+		t.Fatal(err)
+	}
+	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == name })
+	if store.List.ActiveID != before.ActiveID {
+		t.Fatalf("active workspace after back: %q", store.List.ActiveID)
+	}
 }
-
-func truncate(b []byte, n int) string {
-	if len(b) > n {
-		return string(b[:n]) + "…"
-	}
-	return string(b)
-}
-
