@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 3576, partial 10789, todo 29319 of 43684.
+Lines: done 3878, partial 11048, todo 28758 of 43684.
 
 
 ## (root)
@@ -134,10 +134,10 @@ Lines: done 3576, partial 10789, todo 29319 of 43684.
 - [ ] `first-run/AccountNudge.tsx` (98)
 - [ ] `first-run/AccountWays.tsx` (148)
 - [ ] `first-run/FirstRunHints.tsx` (95)
-- [ ] `first-run/FirstRunScreens.tsx` (99)
-- [ ] `first-run/FirstScreen.tsx` (131)
-- [ ] `first-run/FirstWait.tsx` (72)
-- [ ] `first-run/Preflight.tsx` (259)
+- [x] `first-run/FirstRunScreens.tsx` (99)
+- [x] `first-run/FirstScreen.tsx` (131)
+- [x] `first-run/FirstWait.tsx` (72)
+- [~] `first-run/Preflight.tsx` (259)
 - [ ] `first-run/RemoteRows.tsx` (144)
 
 ## guest
@@ -296,3 +296,7 @@ Lines: done 3576, partial 10789, todo 29319 of 43684.
   live cast over the owner link's relayed ports, input bound to the frame and revision), the pager, the ×. The console
   shows the page's still (/api/browser/:id/thumb); its live socket through the relay is not carried yet. Tabs, new tab,
   full screen, the agent's waiting card over it: not yet.
+- First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
+  Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
+  equal to the TS on 1500 prompts), the wait, Look around first. Not yet: the check's account, endpoint, devices and
+  remote-control rows (AccountWays, AccessRows, DevicesGuide, RemoteRows) and the hints after the first turn (FirstRunHints).

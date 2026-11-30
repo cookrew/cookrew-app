@@ -1,0 +1,131 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+type firstSource struct {
+	*accountSource
+	mu       sync.Mutex
+	stage    string
+	advanced []string
+	created  []map[string]any
+	lines    []string
+}
+
+func (f *firstSource) FirstRunRead(context.Context) (string, error) { return f.stage, nil }
+func (f *firstSource) FirstRunAdvance(_ context.Context, to string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.advanced = append(f.advanced, to)
+	return to, nil
+}
+func (f *firstSource) FirstRunPreflight(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`[
+	 {"id":"claude","name":"Claude Code","does":"Runs your agent. You need one of these.","state":"found","optional":false,"note":null,"fix":null},
+	 {"id":"codex","name":"Codex","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"npm i -g @openai/codex"}},
+	 {"id":"chrome","name":"Chrome","does":"Lets agents open and use web pages.","state":"found","optional":true,"note":null,"fix":null}]`), nil
+}
+func (f *firstSource) FirstRunTask(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`null`), nil
+}
+func (f *firstSource) FirstRunDiscard(context.Context) error { return nil }
+func (f *firstSource) FirstRunCanStart(context.Context, string) (string, error) {
+	return "", nil
+}
+func (f *firstSource) SetupLineStart(_ context.Context, id, line string, enter, fresh bool) (source.SetupStart, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lines = append(f.lines, id+" "+line)
+	run := "r1"
+	return source.SetupStart{OK: true, RunID: &run}, nil
+}
+func (f *firstSource) SetupLineNow(context.Context, string, string) (*source.SetupNow, error) {
+	code := 0
+	return &source.SetupNow{State: "ended", Code: &code}, nil
+}
+func (f *firstSource) CreateTerminal(_ context.Context, opts map[string]any) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.created = append(f.created, opts)
+	return json.RawMessage(`{"id":"new-agent"}`), nil
+}
+func (f *firstSource) AddNode(context.Context, map[string]any) (json.RawMessage, error) {
+	return json.RawMessage(`{}`), nil
+}
+
+func TestFirstRunFlow(t *testing.T) {
+	src := &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopWorkspaces}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	tt := ui.NewTester(s.View, 1180, 760)
+	poll := func(what string, ready func() bool) {
+		t.Helper()
+		for {
+			tt.Frame()
+			if ready() {
+				return
+			}
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatalf("%s: %q", what, tt.Texts())
+			}
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	poll("the check", func() bool { return tt.HasText("Let’s check this computer") && tt.HasText("Not found") })
+	must(tt.Click("Install: Codex"))
+	poll("the line", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.lines) == 1 })
+	src.mu.Lock()
+	if len(src.created) != 1 || src.created[0]["name"] != "Setup" || src.created[0]["preset"] != "Shell" {
+		t.Fatalf("setup card %v", src.created)
+	}
+	src.created = nil
+	src.mu.Unlock()
+	poll("the line ends", func() bool { return s.first.setup != nil && !s.first.setup.running })
+	must(tt.Click("Continue"))
+	poll("the task", func() bool { return tt.HasText("What should your agent do?") })
+	must(tt.Click(exampleTasks[0]))
+	tt.Frame()
+	must(tt.Click("Start"))
+	poll("the agent", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.created) == 1 })
+	src.mu.Lock()
+	got := src.created[0]
+	adv := append([]string(nil), src.advanced...)
+	src.mu.Unlock()
+	if got["name"] != "Folder Tour" || got["preset"] != "Claude Code" || got["prompt"] != exampleTasks[0] || got["patient"] != true || got["orch"] != true {
+		t.Fatalf("agent %v", got)
+	}
+	if len(adv) != 1 || adv[0] != "task" {
+		t.Fatalf("advanced %v", adv)
+	}
+	// main says the task is held: the wait.
+	s.applyFirstRun(json.RawMessage(`{"stage":"task","task":{"state":"holding","id":"new-agent","words":"x","harness":"Claude Code","wait":"starting"}}`))
+	tt.Frame()
+	if !tt.HasText("Claude Code is starting") {
+		t.Fatalf("wait: %q", tt.Texts())
+	}
+	s.applyFirstRun(json.RawMessage(`{"stage":"phone","task":null}`))
+	tt.Frame()
+	if tt.HasText("What should your agent do?") || !tt.HasText("RELEASE ROOM") && !tt.HasText("Release Room") {
+		t.Fatalf("after: %q", tt.Texts())
+	}
+}

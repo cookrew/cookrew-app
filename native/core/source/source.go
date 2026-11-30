@@ -38,6 +38,8 @@ const (
 	FleetChanged Kind = "fleet"
 	// ActivityChanged carries one terminal's TerminalActivity (shared/turn.ts).
 	ActivityChanged Kind = "activity"
+	// FirstRunChanged carries the first run's {stage, task} (first-run:changed).
+	FirstRunChanged Kind = "first-run"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -109,6 +111,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = FleetChanged
 	case "terminal:activity":
 		kind = ActivityChanged
+	case "first-run:changed":
+		kind = FirstRunChanged
 	default:
 		return
 	}

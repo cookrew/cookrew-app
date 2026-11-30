@@ -77,6 +77,19 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			s.stopWorkspaces(c, k, w, h)
 		}
 		s.viewTools(c, k)
+		if s.firstShowing() {
+			if !s.first.away {
+				s.firstRunView(c, k, float32(w), float32(h))
+				return
+			}
+			// first-run.css · .fr-back: centred under the bar.
+			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
+			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(999).Background(k.Card).
+				Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
+				OnClick(func() { s.first.away = false }).Children(func() {
+				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
+			})
+		}
 		if s.Err != "" && len(s.Machines) > 0 {
 			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
 		}

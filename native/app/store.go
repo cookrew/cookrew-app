@@ -79,7 +79,10 @@ type Store struct {
 	creating            *workspaceCreate
 	wall                *workspaceWall
 	moreOpen            bool
-	directories         *workspaceDirs
+	// first is the first run (firstrun.go); nil until main says its stage.
+	first         *firstRun
+	firstAutoName string
+	directories   *workspaceDirs
 
 	stop     Stop
 	open     string // the workspace the crew and the artifacts are of ("" = the one in front)
@@ -125,6 +128,7 @@ type Updater func(fn func())
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
 	go s.runAccount(ctx)
+	go s.runFirstRun(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
 			if ctx.Err() != nil {
@@ -147,6 +151,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Skin)
 			case source.FleetChanged:
 				s.applyFleet(c.Payload)
+			case source.FirstRunChanged:
+				s.applyFirstRun(c.Payload)
 			case source.ActivityChanged:
 				var a Activity
 				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {

@@ -111,6 +111,70 @@ func TestRealCookrewd(t *testing.T) {
 		return store.Workspace != nil && len(store.List.Workspaces) == 2 && store.Machines != nil &&
 			store.Machines[0].Snapshot != nil && len(store.Machines[0].Snapshot.Workspaces) == 2
 	})
+	// A fresh daemon opens on the first run: its check of this computer, then the first task.
+	stage, err := owner.FirstRunRead(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("first run opens at %q", stage)
+	if stage == "preflight" || stage == "task" {
+		fr := ui.NewTester(store.View, 1180, 1600) // the check is taller than a window: Continue is below its fold
+		look := func(text string) {
+			t.Helper()
+			deadline := time.After(30 * time.Second)
+			for !fr.HasText(text) {
+				select {
+				case update := <-updates:
+					update()
+				case <-time.After(50 * time.Millisecond):
+				case <-deadline:
+					t.Fatalf("first run: no %q in %q", text, fr.Texts())
+				}
+				fr.Frame()
+			}
+		}
+		gone := func(text string) {
+			t.Helper()
+			deadline := time.After(30 * time.Second)
+			for fr.HasText(text) {
+				select {
+				case update := <-updates:
+					update()
+				case <-time.After(50 * time.Millisecond):
+				case <-deadline:
+					t.Fatalf("first run: %q stays", text)
+				}
+				fr.Frame()
+			}
+		}
+		if stage == "preflight" {
+			look("Let’s check this computer")
+			look("Check again")
+			gone("Checking…")
+			if err := fr.Click("Continue"); err != nil {
+				t.Logf("continue: %v; texts %q", err, fr.Texts())
+			}
+			if fr.HasText("Skip for now") {
+				if err := fr.Click("Skip for now"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		look("What should your agent do?")
+		// Look around first: the canvas, with the way back to the first task.
+		if err := fr.Click("Look around first"); err != nil {
+			t.Fatal(err)
+		}
+		gone("What should your agent do?")
+		if err := fr.Click("Back to getting started"); err != nil {
+			t.Fatal(err)
+		}
+		look("What should your agent do?")
+		if err := fr.Click("Look around first"); err != nil {
+			t.Fatal(err)
+		}
+		gone("What should your agent do?")
+	}
 	if store.Workspace.Name != name {
 		t.Fatalf("opened on %q, want %q", store.Workspace.Name, name)
 	}
