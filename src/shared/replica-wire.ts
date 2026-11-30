@@ -70,8 +70,40 @@ export interface ReplicaScroll {
   readonly y: number
 }
 
+/**
+ * WHAT THE FINGER DID ON THE PHONE, for the Mac to do to the real page
+ * (design section 2: the phone collects the intent, the Mac performs it with
+ * trusted input, so a site only ever sees its one real Chrome).
+ *
+ * `id` is the recorded node's id (rrweb's id), never a coordinate: the two ends
+ * lay the page out with different fonts, and a control can sit off the phone's
+ * view while the Mac's own copy has it on screen.
+ */
+export interface ReplicaIntent {
+  readonly t: 'rintent'
+  readonly gen: number
+  /** The phone's own action id, so a repeat of one intent is done once. */
+  readonly aid: number
+  readonly kind: 'tap' | 'input' | 'key' | 'select' | 'focus'
+  readonly id: number
+  /** input: the field's whole new value; select: the option's value; key: the key's name. */
+  readonly value?: string
+}
+
+/** Keys an intent may press; anything else is refused (a phone cannot make the Mac type a shortcut). */
+export const REPLICA_KEYS = ['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'] as const
+export type ReplicaKey = (typeof REPLICA_KEYS)[number]
+
+/** The longest value an input intent may carry (a paste of a whole document is refused). */
+export const REPLICA_VALUE_MAX = 4096
+/** How many action ids a replica remembers, so a repeated intent is not done twice. */
+export const REPLICA_AID_MEMORY = 64
+
+export const isReplicaKey = (value: unknown): value is ReplicaKey =>
+  typeof value === 'string' && (REPLICA_KEYS as readonly string[]).includes(value)
+
 export type ReplicaDown = ReplicaHello | ReplicaSnapshot | ReplicaMutations
-export type ReplicaUp = ReplicaResync | ReplicaScroll
+export type ReplicaUp = ReplicaResync | ReplicaScroll | ReplicaIntent
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -125,6 +157,16 @@ export function readReplicaUp(raw: unknown): ReplicaUp | null {
     const y = typeof raw.y === 'number' && Number.isFinite(raw.y) ? Math.round(raw.y) : null
     if (id === null || x === null || y === null || Math.abs(x) > 10_000_000 || Math.abs(y) > 10_000_000) return null
     return { t: 'rscroll', gen, id, x, y }
+  }
+  if (raw.t === 'rintent') {
+    const aid = count(raw.aid, Number.MAX_SAFE_INTEGER)
+    const id = count(raw.id, Number.MAX_SAFE_INTEGER)
+    if (aid === null || id === null) return null
+    if (raw.kind === 'tap' || raw.kind === 'focus') return { t: 'rintent', gen, aid, kind: raw.kind, id }
+    if (raw.kind === 'key') return isReplicaKey(raw.value) ? { t: 'rintent', gen, aid, kind: 'key', id, value: raw.value } : null
+    const value = boundedText(raw.value, REPLICA_VALUE_MAX)
+    if (value === null) return null
+    return raw.kind === 'input' || raw.kind === 'select' ? { t: 'rintent', gen, aid, kind: raw.kind, id, value } : null
   }
   return null
 }

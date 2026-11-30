@@ -1,4 +1,4 @@
-import { readReplicaUp, REPLICA_QUEUE_MAX, type ReplicaDown, type ReplicaScroll } from '../../shared/replica-wire'
+import { readReplicaUp, REPLICA_AID_MEMORY, REPLICA_QUEUE_MAX, type ReplicaDown, type ReplicaIntent, type ReplicaScroll } from '../../shared/replica-wire'
 import type { ReplicaSession } from './replica-session'
 
 /**
@@ -31,6 +31,11 @@ export interface ReplicaLine {
 
 export interface ReplicaViewerOptions {
   readonly scroll: (id: number, x: number, y: number) => void
+  /**
+   * Do what the finger did, on the real page (replica-intents.ts): the Mac
+   * performs it with trusted input. Absent leaves the replica read-only.
+   */
+  readonly act?: (intent: ReplicaIntent) => void
   /** May this viewer move the card now? */
   readonly maySteer: () => boolean
   readonly now?: () => number
@@ -78,7 +83,10 @@ export class ReplicaViewer {
     const message = readReplicaUp(raw)
     if (message === null) return
     if (message.t === 'rresync') return this.restart()
-    if (message.gen !== this.session.gen || !this.options.maySteer()) return
+    if (message.gen !== this.session.gen) return
+    // An intent is the picture's owner acting on the page; scroll is the viewer steering it.
+    if (message.t === 'rintent') return this.act(message)
+    if (!this.options.maySteer()) return
     this.steer(clampScroll(message))
   }
 
@@ -102,7 +110,22 @@ export class ReplicaViewer {
     this.enqueue([message])
   }
 
+  /** Action ids already done for this gen: a repeated intent (a resend) must not be done twice. */
+  private readonly done = new Set<number>()
+
+  private act(intent: ReplicaIntent): void {
+    if (this.options.act === undefined || this.done.has(intent.aid)) return
+    this.done.add(intent.aid)
+    if (this.done.size > REPLICA_AID_MEMORY) this.done.delete(this.done.values().next().value as number)
+    try {
+      this.options.act(intent)
+    } catch {
+      // A page that refuses one intent keeps its replica: the next one may land.
+    }
+  }
+
   private restart(): void {
+    this.done.clear()
     this.queue = []
     this.behind = 0
     this.enqueue(this.session.replay())
