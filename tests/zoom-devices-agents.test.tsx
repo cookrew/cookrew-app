@@ -129,8 +129,8 @@ describe('the zoom view wires the keys where they work', () => {
   it('across machines at the devices stop, this machine only at the workspaces stop', () => {
     expect(view).toMatch(/stop === 'workspaces' \? groupsOf\(LOCAL_MACHINE, localMarks\) : \[\.\.\.groupsOf\(LOCAL_MACHINE, localMarks\), \.\.\.others\.filter\(\(o\) => o\.say === null\)/)
   })
-  it('on the crew, the open workspace own agents in the order the view draws them', () => {
-    expect(view).toMatch(/if \(stop === 'agents'\) return \[\{ machine: LOCAL_MACHINE, workspace: model\.frame\.active, agents: model\.agents\.map\(\(a\) => a\.id\) \}\]/)
+  it('on the crew, the open workspace own agents where they stand, the hand swaps included', () => {
+    expect(view).toMatch(/if \(stop === 'agents'\) return \[\{ machine: LOCAL_MACHINE, workspace: model\.frame\.active, agents: readingOrder\(model\.agents\.map\(\(a\) => a\.id\), withSlots\(layout\.crew\.at, slotsOf\(model\.frame\.active\)\)\) \}\]/)
   })
   it('on the crew it stands on the agent whose card a tap pops there, and the keys pop the same card', () => {
     expect(view).toMatch(/pick: \(spot\) => \{[^}]*if \(atCrew\(\)\) \{[^}]*setShelfCard\(\(now\) => \(now\?\.id === spot\.agent \? now : \{ id: spot\.agent, anchor: `agent-av:\$\{spot\.agent\}` \}\)\)/)

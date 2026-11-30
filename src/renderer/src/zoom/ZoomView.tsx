@@ -24,7 +24,8 @@ import { MachineTrustRow, useMachineTrust } from './MachineTrustRow'
 import { ShelfCard } from './ShelfCard'
 import { groupsOf } from './DevicesAgents'
 import { RemotePickCard } from './RemotePickCard'
-import { LOCAL_MACHINE, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
+import { slotsOf, withSlots } from './crew-slots'
+import { LOCAL_MACHINE, readingOrder, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
 import { focusPickBox, revealIn, useAgentKeys, type KeysStop } from './use-agent-keys'
 import { CardScaleContext } from './AgentCard'
 import { draftKey, getDraft } from '../prompt/prompt-draft'
@@ -811,7 +812,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
   const groupsAt = (stop: KeysStop): PickGroup[] => {
     // The crew is the open workspace's own, in the order the view draws its faces.
-    if (stop === 'agents') return [{ machine: LOCAL_MACHINE, workspace: model.frame.active, agents: model.agents.map((a) => a.id) }]
+    // Where each face stands (the ties' layout, then the hand's swaps, as the painter draws them: use-zoom-motion.ts).
+    if (stop === 'agents') return [{ machine: LOCAL_MACHINE, workspace: model.frame.active, agents: readingOrder(model.agents.map((a) => a.id), withSlots(layout.crew.at, slotsOf(model.frame.active))) }]
     return stop === 'workspaces' ? groupsOf(LOCAL_MACHINE, localMarks) : [...groupsOf(LOCAL_MACHINE, localMarks), ...others.filter((o) => o.say === null).flatMap((o) => groupsOf(o.m.id, o.m.marks))]
   }
   const ringSig = stopNow ? ringOf(groupsAt(stopNow)).map(pickKey).join(' ') : ''
