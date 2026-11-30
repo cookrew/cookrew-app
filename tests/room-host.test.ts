@@ -54,9 +54,13 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'ready', cardId: 'card-1', at: 1 }))
     // The room names its card once the boot made it: that card's CHAT is the room's (shared/room.ts · RoomInfo.cardId).
     expect((await door?.service.info())?.cardId).toBe('card-1')
+    // A member's @agent asks nothing (only the owner commands the agent); the owner's does.
     door?.service.post({ username: 'mira', role: 'guest' }, '@agent hi')
     await door?.service.agent.idle()
-    expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@mira] @agent hi'), { username: 'mira', role: 'guest' })
+    expect(ask).not.toHaveBeenCalled()
+    door?.service.post({ username: 'drej', role: 'owner' }, '@agent hi')
+    await door?.service.agent.idle()
+    expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@drej] @agent hi'), { username: 'drej', role: 'owner' })
     expect(door?.service.messages(0).at(-1)).toMatchObject({ author: { role: 'agent' }, text: 'Hello from the agent.' })
   })
 
@@ -68,12 +72,38 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     const ask = vi.fn(async () => 'ok')
     const door = createRoomHost(deps({ ask, cardExists: (id) => live.has(id) }))
     writeRoomTarget(path.join(dir, 'home', 'room', 'target.json'), { cardId: 'share-card', dir: path.join(dir, 'shared') })
-    door?.service.post({ username: 'mira', role: 'guest' }, '@agent one')
+    door?.service.post({ username: 'drej', role: 'owner' }, '@agent one')
     await door?.service.agent.idle()
     expect(ask).toHaveBeenLastCalledWith('share-card', expect.any(String), expect.anything())
     live.delete('share-card')
-    door?.service.post({ username: 'mira', role: 'guest' }, '@agent two')
+    door?.service.post({ username: 'drej', role: 'owner' }, '@agent two')
     await door?.service.agent.idle()
     expect(ask).toHaveBeenLastCalledWith('card-1', expect.any(String), expect.anything())
+  })
+
+  it('finds the boot’s card by name only in the boot’s own workspace, and only when it is the one card of that name', async () => {
+    boot()
+    const cardNamed = vi.fn((name: string, workspaceId: string) => (name === 'Claude' && workspaceId === 'ws-boot' ? 'card-in-boot-ws' : null))
+    const door = createRoomHost(deps({ cardNamed }))
+    // No workspace written down yet: no name is looked up anywhere.
+    expect((await door?.service.info())?.cardId).toBeNull()
+    expect(cardNamed).not.toHaveBeenCalled()
+    writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'workspace', workspaceId: 'ws-boot', at: 1 }))
+    expect((await door?.service.info())?.cardId).toBe('card-in-boot-ws')
+    expect(cardNamed).toHaveBeenLastCalledWith('Claude', 'ws-boot')
+    // The boot named its card: the id is the card, and no name is asked again.
+    cardNamed.mockClear()
+    writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'ready', workspaceId: 'ws-boot', cardId: 'card-1', at: 2 }))
+    expect((await door?.service.info())?.cardId).toBe('card-1')
+    expect(cardNamed).not.toHaveBeenCalled()
+  })
+
+  it('says the room’s state is known only while the registry has said it lately; unknown without one', async () => {
+    boot()
+    expect(await createRoomHost(deps())?.service.stateKnown()).toBeNull()
+    expect(await createRoomHost(deps({ stateOf: async () => null }))?.service.stateKnown()).toBeNull()
+    expect(await createRoomHost(deps({ stateOf: async () => { throw new Error('registry unreachable') } }))?.service.stateKnown()).toBeNull()
+    expect(await createRoomHost(deps({ stateOf: async () => 'open' }))?.service.stateKnown()).toBe('open')
+    expect(await createRoomHost(deps({ stateOf: async () => 'ended' }))?.service.stateKnown()).toBe('ended')
   })
 })

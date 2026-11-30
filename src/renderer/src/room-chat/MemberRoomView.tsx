@@ -26,8 +26,9 @@ import './room-chat.css'
  * devices stop, the sandbox's canvas as a member may use it, under a banner
  * that says so. The room's agent is its CHAT: the room as the member can read
  * it (the sandbox's api/room: the members' lines and the agent's answers; the
- * owner's own turns are not sent to members), and a box that says a line or,
- * with `@agent`, asks the agent. Beside it, each browser card (its own frame:
+ * owner's own turns are not sent to members), and a box that says a line. Only
+ * the owner asks the agent: a member's `@agent` is refused by the sandbox and
+ * said so here (agent_owner_only). Beside it, each browser card (its own frame:
  * address, picture to press, a line to type) and each note (read and written).
  * No LIVE, no terminal, no Share, no files: absent, not disabled (memberMaySee).
  */
@@ -177,7 +178,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
                 type="text"
                 value={text}
                 maxLength={ROOM_TEXT_MAX}
-                placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : ROOM_CHAT_COPY.hint}
+                placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : ROOM_CHAT_COPY.memberHint}
                 aria-label="Message the room"
                 disabled={closed}
                 onChange={(e) => setText(e.target.value)}

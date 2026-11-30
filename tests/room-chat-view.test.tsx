@@ -83,9 +83,10 @@ describe('the share sheet', () => {
     expect(html).toContain('aria-label="People"')
     expect(html).toContain('INVITE')
     expect(html.match(/REMOVE/g)?.length).toBe(2)
-    expect(html).toContain('They can: chat · ask the agent · read and write the notes here.')
-    // The trust boundary as it is: the agent reads the sandbox's files and answers anyone in the room.
-    expect(html).toContain('The agent can read every file in this sandbox and will answer anyone in the room')
+    expect(html).toContain('They can: chat in the room · read and write the notes here.')
+    // The trust boundary as it is enforced: only the owner asks the agent, and members read its answers.
+    expect(html).toContain('They cannot ask the agent (only you do)')
+    expect(html).toContain('it can read every file in this sandbox')
     expect(html).not.toContain('take files out')
     // The link's row replaced the placeholder: a label and its create button while no link is minted.
     expect(html).toContain('Invite link')

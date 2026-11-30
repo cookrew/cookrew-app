@@ -1,6 +1,6 @@
 import type http from 'node:http'
 import { bearerToken, readJson, respondJson, startSse } from '../mobile-http'
-import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, ROOM_PAGE_MAX, type RoomAuthor } from '../../shared/room'
+import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, mentionsAgent, ROOM_PAGE_MAX, type RoomAuthor } from '../../shared/room'
 import { isGuestPath } from '../../shared/room-guest-routes'
 import { handleCardRoute, isCardPath } from './card-routes'
 import type { GuestGate } from './guest-gate'
@@ -146,7 +146,8 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     respondJson(response, 405, { error: 'method not allowed' })
     return true
   }
-  const caller = await deps.caller()
+  // A word said is a change: a member's standing is read again unless the list was read in the last 2 s.
+  const caller = await deps.caller(method === 'POST' ? { fresh: true } : undefined)
   if (caller === null) {
     respondJson(response, 401, { error: 'This room is for its members.' })
     return true
@@ -155,8 +156,13 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
   // Who asked is the door's answer, never the body's: that is what `present` reports.
   room.seen(caller.username)
   if (method === 'POST') {
-    // Reads stay open on an ended room; a word said into it does not.
-    if ((await room.state()) === 'ended') {
+    // Reads stay open on an ended room; a word said into it does not, nor into one whose state is not known lately.
+    const state = await room.stateKnown().catch(() => null)
+    if (state === null) {
+      respondJson(response, 503, { error: 'room_state_unknown' })
+      return true
+    }
+    if (state === 'ended') {
       respondJson(response, 409, { error: 'room_ended' })
       return true
     }
@@ -179,6 +185,11 @@ async function post(request: http.IncomingMessage, response: http.ServerResponse
   }
   // The text and nothing else: an `author` in the body is not read at all.
   const text = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as { text?: unknown }).text : undefined
+  // Only the owner asks the agent (room-agent.ts): a member's `@agent` is refused, not kept as if it might run.
+  if (author.role === 'guest' && typeof text === 'string' && mentionsAgent(text)) {
+    respondJson(response, 403, { error: 'agent_owner_only' })
+    return true
+  }
   const answer = room.post(author, text)
   respondJson(response, answer.ok ? 201 : answer.status, answer.ok ? { message: answer.message } : { error: answer.error })
   return true

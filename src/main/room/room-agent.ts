@@ -7,6 +7,16 @@ import type { RoomLog } from './room-log'
  * most 30 lines, `[@user] text` each), then the line that asked; its reply
  * comes back into the chat as the agent's message.
  *
+ * ONLY THE OWNER ASKS IT, AND ONLY THE OWNER'S WORDS REACH IT (security review
+ * of c0718e8c). The agent runs as the sandbox's own account with every tool
+ * it has — a shell, the files, the account's keys, the logged-in browsers —
+ * and nothing here can hold it to less. So a member's line never starts a
+ * turn, and no member's line is put into the prompt of the owner's turn
+ * either (a member could otherwise write the instructions an owner's
+ * innocent `@agent` then runs). Members chat; the owner decides what the
+ * agent does. The door refuses a member's `@agent` before it is kept
+ * (routes.ts); this is the second lock behind it.
+ *
  * ONE AT A TIME. The delivery is the phone's /ask (index.ts · roomAsk: the
  * producer lease serializes every sender to that card); here a second ask
  * while one is out waits in a queue of three, and a fourth is answered at once
@@ -55,7 +65,8 @@ export function promptLine(message: RoomMessage): string {
 export function buildAgentPrompt(history: readonly RoomMessage[], trigger: RoomMessage, notices: ReadonlySet<number> = new Set()): string {
   const before = history.filter((one) => one.id < trigger.id)
   const lastSpoke = before.reduce((at, one) => (one.author.role === 'agent' && !notices.has(one.id) ? one.id : at), 0)
-  const since = before.filter((one) => one.id > lastSpoke && one.author.role !== 'agent').slice(-AGENT_CONTEXT_LINES)
+  // The owner's own lines only: a member's words are never instructions to the agent.
+  const since = before.filter((one) => one.id > lastSpoke && one.author.role === 'owner').slice(-AGENT_CONTEXT_LINES)
   const last = promptLine(trigger)
   const lines = since.map(promptLine)
   // Over the whole bound, the oldest lines go first; the trigger always stays.
@@ -116,7 +127,8 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
 
   return {
     heard: (message) => {
-      if (message.author.role === 'agent' || !mentionsAgent(message.text)) return
+      // The owner alone starts a turn: a member's `@agent` is a line of chat, never a command.
+      if (message.author.role !== 'owner' || !mentionsAgent(message.text)) return
       if (inFlight) {
         if (waiting.length >= AGENT_QUEUE_MAX) notice(AGENT_BUSY_TEXT)
         else waiting = [...waiting, message]

@@ -94,7 +94,8 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     },
     subscribe: (listener) => deps.log.subscribe(listener),
     state,
-    stateKnown: () => (deps.stateKnown ? deps.stateKnown() : state()),
+    // Fail closed: a room that cannot say its state lately changes nothing.
+    stateKnown: () => (deps.stateKnown ? deps.stateKnown() : Promise.resolve(null)),
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

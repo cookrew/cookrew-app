@@ -35,8 +35,11 @@ export interface RoomHostDeps {
   /** The room's state on the same row (`sandbox.roomState`); null when it does not say, or cannot be read. */
   readonly stateOf?: (deviceId: string) => Promise<RoomState | null>
   readonly verifyGuest: (pass: string) => Promise<V2GuestClaims | null>
-  /** The card by its name, when state.json does not name it yet. */
-  readonly cardNamed: (name: string) => string | null
+  /**
+   * The ONE terminal card of this name in that workspace, when state.json does
+   * not name the card yet; null when there is none, or more than one.
+   */
+  readonly cardNamed: (name: string, workspaceId: string) => string | null
   /** Ask that card, the phone's /ask way; its reply. */
   readonly ask: (cardId: string, prompt: string, asker: RoomAuthor) => Promise<string>
   /** How the card is doing (its turn phase), or 'offline'. */
@@ -53,7 +56,13 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
   const files = fsBootDir(dir)
   const boot = parseBootFile(files.readBoot())
   if (boot === null) return null
-  const bootCard = (): string | null => files.readState()?.cardId ?? (boot.agent ? deps.cardNamed(boot.agent.name) : null)
+  // The card the boot made, by id; before it is written down, the one card of the agent's name in the boot's own
+  // workspace and nowhere else (a card of that name in another workspace is never the room's).
+  const bootCard = (): string | null => {
+    const state = files.readState()
+    if (state?.cardId) return state.cardId
+    return boot.agent && state?.workspaceId ? deps.cardNamed(boot.agent.name, state.workspaceId) : null
+  }
   const targetFile = path.join(deps.cookrewDir, ROOM_DIR_NAME, ROOM_TARGET_FILE)
   // The newest shared workspace's card and folder, while that card exists; the boot's before any share.
   const target = (): { readonly cardId: string | null; readonly dir: string } =>

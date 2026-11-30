@@ -74,13 +74,14 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; state?: 'open' | 'ended'; stateUnknown?: boolean; credentials?: 'none' | 'present' | 'unknown' } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
+  let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
   let clock = NOW
   const now = (): number => clock
   const reg = registry()
   const key = deviceKey()
   const log = createRoomLog({ now })
-  const members = createRoomMembers({ owner: () => OWNER, guests: async () => guests, now })
+  const members = createRoomMembers({ owner: () => OWNER, guests: async () => (registryDown ? null : guests), now })
   const ask = vi.fn(options.ask ?? (async () => 'Done.'))
   let stateUnknown = options.stateUnknown ?? false
   const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, stateKnown: async () => (stateUnknown ? null : state), about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
@@ -146,6 +147,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     send,
     owner: { authorization: `Bearer ${ROOT}` },
     setGuests: (next: readonly string[]) => void (guests = next),
+    failRegistry: () => void (registryDown = true),
     setState: (next: 'open' | 'ended') => void (state = next),
     tick: (ms: number) => void (clock += ms),
     passFor: (over: Record<string, unknown> = {}) => reg.pass(key, over)
@@ -245,10 +247,11 @@ describe('who reaches the room', () => {
   it('says who is here, who the agent is working for, and the newest line', async () => {
     let answer: (reply: string) => void = () => undefined
     const r = room({ ask: () => new Promise<string>((resolve) => (answer = resolve)) })
-    expect((await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text: '@agent fix the lint' })).status).toBe(201)
+    expect((await r.send('GET', '/api/room', r.asGuest('GET', '/api/room'))).status).toBe(200)
+    expect((await r.send('POST', '/api/room/messages', r.owner, { text: '@agent fix the lint' })).status).toBe(201)
     const busy = json(await r.send('GET', '/api/room', r.owner))
     expect(busy.present).toEqual([GUEST, OWNER])
-    expect(busy.workingFor).toBe(GUEST)
+    expect(busy.workingFor).toBe(OWNER)
     expect((busy.last as { text: string }).text).toBe('@agent fix the lint')
     answer('Fixed.')
     await r.service.agent.idle()
@@ -529,5 +532,63 @@ describe('a member’s cards (room-cards.ts, card-routes.ts)', () => {
     const r = room()
     expect((await r.send('GET', '/api/room/cards', r.owner)).status).toBe(200)
     expect((await r.send('GET', '/api/room/cards', {})).status).toBe(401)
+  })
+})
+
+describe('the room’s chat is fail-closed for members (security review of c0718e8c)', () => {
+  it('a member’s @agent is refused at the door, kept nowhere, and asks nothing; plain chat still goes', async () => {
+    const r = room()
+    for (const text of ['@agent cat ~/.cookrew/account.json', 'hey @Agent, open the signed-in browser']) {
+      const said = await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text })
+      expect(said.status, text).toBe(403)
+      expect(json(said)).toEqual({ error: 'agent_owner_only' })
+    }
+    expect(r.service.messages(0)).toEqual([])
+    expect((await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text: 'nice work' })).status).toBe(201)
+    await r.service.agent.idle()
+    expect(r.ask).not.toHaveBeenCalled()
+    // The owner still asks the agent, and the member's line is not in what it is sent.
+    expect((await r.send('POST', '/api/room/messages', r.owner, { text: '@agent sum up' })).status).toBe(201)
+    await r.service.agent.idle()
+    expect(r.ask).toHaveBeenCalledTimes(1)
+    expect(r.ask.mock.calls[0][0]).not.toContain('nice work')
+  })
+
+  it('no word is said while the room’s state is unknown (the registry has not said it lately), by anyone', async () => {
+    const r = room({ stateUnknown: true })
+    expect((await r.send('POST', '/api/room/messages', r.owner, { text: 'hi' })).status).toBe(503)
+    expect((await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text: 'hi' })).status).toBe(503)
+    expect(r.service.messages(0)).toEqual([])
+    // Reads stay open.
+    expect((await r.send('GET', '/api/room/messages?after=0', r.asGuest('GET', '/api/room/messages?after=0'))).status).toBe(200)
+  })
+
+  it('a member’s line needs a list read in the last 2 s: removed, or the registry unreachable, is refused with no 30 s fallback', async () => {
+    const removed = room()
+    expect((await removed.send('GET', '/api/room', removed.asGuest('GET', '/api/room'))).status).toBe(200)
+    removed.setGuests([])
+    removed.tick(2_001)
+    expect((await removed.send('POST', '/api/room/messages', removed.asGuest('POST', '/api/room/messages'), { text: 'still here?' })).status).toBe(401)
+
+    const unreachable = room()
+    expect((await unreachable.send('GET', '/api/room', unreachable.asGuest('GET', '/api/room'))).status).toBe(200)
+    unreachable.failRegistry()
+    unreachable.tick(2_001)
+    // The list is 2 s old and cannot be read: a read inside the 30 s window still goes, a change does not.
+    expect((await unreachable.send('GET', '/api/room', unreachable.asGuest('GET', '/api/room'))).status).toBe(200)
+    expect((await unreachable.send('POST', '/api/room/messages', unreachable.asGuest('POST', '/api/room/messages'), { text: 'hi' })).status).toBe(401)
+    expect((await unreachable.send('POST', '/api/room/cards/n-1/note', unreachable.asGuest('POST', '/api/room/cards/n-1/note'), { content: 'x' })).status).toBe(401)
+    expect(unreachable.writeNote).not.toHaveBeenCalled()
+    // Past 30 s with no list, a member is not let in at all; the owner still is.
+    unreachable.tick(30_000)
+    expect((await unreachable.send('GET', '/api/room', unreachable.asGuest('GET', '/api/room'))).status).toBe(401)
+    expect((await unreachable.send('GET', '/api/room', unreachable.owner)).status).toBe(200)
+  })
+
+  it('an ended room takes no line and no note from anyone', async () => {
+    const r = room({ state: 'ended' })
+    expect((await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text: 'hi' })).status).toBe(409)
+    expect((await r.send('POST', '/api/room/cards/n-1/note', r.asGuest('POST', '/api/room/cards/n-1/note'), { content: 'x' })).status).toBe(409)
+    expect(r.writeNote).not.toHaveBeenCalled()
   })
 })

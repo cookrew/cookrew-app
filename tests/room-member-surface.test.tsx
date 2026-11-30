@@ -15,7 +15,7 @@ import { MemberCanvas } from '../src/renderer/src/room-chat/MemberRoomView'
 import { sideCards } from '../src/renderer/src/room-chat/MemberCards'
 import { GUEST_ROUTES, guestRouteOf, isGuestPath, isGuestRoute } from '../src/shared/room-guest-routes'
 import { memberBrowserAccess, parseMemberCards, type MemberCard } from '../src/shared/room-cards'
-import { memberCardKind, memberMaySee, ROOM_CHAT_COPY } from '../src/shared/room-chat'
+import { chatErrorOf, chatErrorSentence, memberCardKind, memberMaySee, ROOM_CHAT_COPY } from '../src/shared/room-chat'
 import { deviceKey, GUEST, GUEST_DEVICE, NOW, OWNER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
 
 const ALLOWED: [string, string][] = [
@@ -265,14 +265,15 @@ describe('the member’s view (MemberRoomView · MemberCanvas)', () => {
 
   it('says what is shared, and the trust boundary, without promising what the agent cannot keep', () => {
     const lede = ROOM_CHAT_COPY.memberLede('anvztor')
-    expect(lede).toContain('Shared with you by @anvztor — you can chat with the agent and use the notes; the terminal is not shared.')
-    expect(lede).toContain('the whole room sees')
+    expect(lede).toBe('Shared with you by @anvztor — you can chat here and use the notes; only @anvztor asks the agent, and the terminal is not shared.')
+    expect(ROOM_CHAT_COPY.memberHint).not.toContain('@agent')
     expect(html).toContain('Shared with you by @anvztor')
     // The agent reads the sandbox's files and answers anyone: nothing says files are kept from the room.
     for (const said of [lede, ROOM_CHAT_COPY.canDo, ROOM_CHAT_COPY.cannotDo]) {
       expect(said).not.toMatch(/files (are|is) not shared|take files out|cannot (see|read|take)[^.]*\bfiles?\b/i)
     }
-    expect(ROOM_CHAT_COPY.cannotDo).toContain('The agent can read every file in this sandbox')
+    expect(ROOM_CHAT_COPY.cannotDo).toContain('They cannot ask the agent (only you do)')
+    expect(ROOM_CHAT_COPY.cannotDo).toContain('it can read every file in this sandbox')
   })
 
   it('draws the agent’s CHAT, an opened browser as a picture only, and the note; no terminal and no LIVE', () => {
@@ -296,5 +297,13 @@ describe('the member’s view (MemberRoomView · MemberCanvas)', () => {
     const closed = renderToStaticMarkup(<MemberCanvas owner="anvztor" deviceId="sand-1" cards={cards} closed={true} api={{}} chat={null} />)
     expect(closed).toContain('No live picture: this room is closed.')
     expect(closed).toMatch(/aria-label="Notes text" disabled=""/)
+  })
+})
+
+describe('a member’s @agent, refused, is said as such', () => {
+  it('reads the sandbox’s 403 agent_owner_only as its own sentence, not as removed', () => {
+    expect(chatErrorOf(403, { error: 'agent_owner_only' })).toBe('agent_owner_only')
+    expect(chatErrorSentence('agent_owner_only', 'anvztor')).toBe('Only @anvztor can ask the agent in this room.')
+    expect(chatErrorOf(403, { error: 'This room is for its members.' })).toBe('removed')
   })
 })

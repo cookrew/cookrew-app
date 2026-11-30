@@ -4082,8 +4082,12 @@ function sandboxRoom(): RoomDoor | null {
       return state === 'open' || state === 'ended' ? state : null
     },
     verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
-    cardNamed: (name) =>
-      store.list().workspaces.flatMap((w) => store.workspaceState(w.id).nodes).find((node) => node.kind === 'terminal' && node.name === name)?.id ?? null,
+    // In the boot's own workspace only, and only when exactly one card answers to the name.
+    cardNamed: (name, workspaceId) => {
+      if (!store.list().workspaces.some((w) => w.id === workspaceId)) return null
+      const named = store.workspaceState(workspaceId).nodes.filter((node) => node.kind === 'terminal' && node.name === name)
+      return named.length === 1 ? named[0].id : null
+    },
     ask: roomAsk({
       wake: (cardId) => wakeAgent(cardId),
       turns,

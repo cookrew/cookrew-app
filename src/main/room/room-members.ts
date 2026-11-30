@@ -14,7 +14,8 @@ import type { RoomMember } from '../../shared/room'
  * HOW LONG A REMOVED MEMBER IS STILL LET IN HERE (the cache's bounds; the
  * relay in front refuses them on their next request, at once, because the
  * registry holds the list):
- *   · a write (a note) re-reads a list older than 2 s: at most ~2 s;
+ *   · a change (a chat line, a note) needs a list read in the last 2 s: a read
+ *     that fails, or a list older than that, refuses it (no 30 s fallback);
  *   · a new pass re-reads it (at most every 2 s): at most ~2 s;
  *   · a read on a pass already seen: at most 30 s;
  *   · an open stream: ended at the next read of the list, at most 30 s.
@@ -102,8 +103,9 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
       const old = held === null || now() - held.at > (options?.fresh === true ? MEMBERS_MIN_MS : MEMBERS_CHECK_MS)
       if ((old || fresh) && now() - tried >= MEMBERS_MIN_MS) await read()
       else if (reading !== null) await reading
-      // Admission is decided on the 30 s window: a list only just too old to admit is read again above.
-      const guests = current(MEMBERS_CHECK_MS)
+      // Admission is decided on the 30 s window: a list only just too old to admit is read again above. A change
+      // (`fresh`) is decided on a list read in the last 2 s, and nothing older: a failed read is no fallback.
+      const guests = current(options?.fresh === true ? MEMBERS_MIN_MS : MEMBERS_CHECK_MS)
       return guests !== null && guests.includes(username) && username !== deps.owner()
     },
     onRemoved: (listener) => {

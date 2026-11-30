@@ -37,7 +37,7 @@ export interface ChatRoomNow {
   readonly agentName: string
 }
 
-export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'failed'
+export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'agent_owner_only' | 'failed'
 
 export type ChatAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ChatError }
 
@@ -89,13 +89,16 @@ export const ROOM_CHAT_COPY = {
   full: 'This room is full (20).',
   failed: 'That did not work. Try again.',
   hint: 'Message the room…  @agent asks the agent',
-  // THE TRUST BOUNDARY, said as it is (security review of c007389c): the agent works inside the sandbox, so
-  // whatever it can read there, anyone who may ask it can have it say. Nothing here promises otherwise.
-  canDo: 'They can: chat · ask the agent · read and write the notes here.',
+  // THE TRUST BOUNDARY, as it is enforced (security reviews of c007389c and c0718e8c): only the owner asks the
+  // agent (room-agent.ts, routes.ts), because the agent can do anything the sandbox's account can. Members chat
+  // and use the notes; what the agent answers the owner in this room, they read.
+  canDo: 'They can: chat in the room · read and write the notes here.',
   cannotDo:
-    'They cannot see your terminal or LIVE, or reach your other machines or your account. The agent can read every file in this sandbox and will answer anyone in the room: share only a sandbox whose files they may see.',
+    'They cannot ask the agent (only you do), see your terminal or LIVE, or reach your other machines or your account. They read what the agent answers you here, and it can read every file in this sandbox: ask it only what they may see.',
   memberLede: (owner: string): string =>
-    `Shared with you by @${owner} — you can chat with the agent and use the notes; the terminal is not shared. The agent works inside @${owner}’s sandbox: what you ask it, and what it answers, the whole room sees.`,
+    `Shared with you by @${owner} — you can chat here and use the notes; only @${owner} asks the agent, and the terminal is not shared.`,
+  memberHint: 'Message the room…',
+  agentOwnerOnly: (owner: string): string => `Only @${owner} can ask the agent in this room.`,
   browserViewOnly: 'A picture only: browsers are not shared for use.',
   inviteSoon: 'Invite link: coming with the next update.'
 } as const
@@ -116,6 +119,8 @@ export function chatErrorSentence(error: ChatError, owner: string): string {
       return ROOM_CHAT_COPY.badText
     case 'full':
       return ROOM_CHAT_COPY.full
+    case 'agent_owner_only':
+      return ROOM_CHAT_COPY.agentOwnerOnly(owner)
     default:
       return ROOM_CHAT_COPY.failed
   }
@@ -126,6 +131,7 @@ export function chatErrorOf(status: number, body: unknown): ChatError {
   const said = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined
   if (status === 0) return 'offline'
   if (said === 'room_ended') return 'room_ended'
+  if (said === 'agent_owner_only') return 'agent_owner_only'
   if (said === 'guest_full') return 'full'
   if (said === 'offline') return 'offline'
   if (status === 401 || status === 403 || said === 'not_member') return 'removed'
