@@ -29,6 +29,7 @@ type Card struct {
 	Command string  `json:"command,omitempty"`
 	Role    *string `json:"role,omitempty"`
 	Orch    bool    `json:"orch,omitempty"`
+	Cwd     string  `json:"cwd,omitempty"`
 }
 
 type Workspace struct {
@@ -42,10 +43,12 @@ type Workspace struct {
 }
 
 type WorkspaceMeta struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Icon string `json:"icon"`
-	Dir  string `json:"dir"`
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Icon  string   `json:"icon"`
+	Dir   string   `json:"dir"`
+	Dirs  []string `json:"dirs"`
+	Brief string   `json:"brief"`
 }
 
 type WorkspaceList struct {
@@ -67,6 +70,7 @@ type Store struct {
 	creating            *workspaceCreate
 	wall                *workspaceWall
 	moreOpen            bool
+	directories         *workspaceDirs
 
 	stop     Stop
 	open     string // the workspace the crew and the artifacts are of ("" = the one in front)

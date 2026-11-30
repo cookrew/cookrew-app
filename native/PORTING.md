@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet.
-Lines: done 2845, partial 8457, todo 35438 of 46740.
+Lines: done 3418, partial 9613, todo 33709 of 46740.
 
 
 ## (root)
@@ -20,7 +20,7 @@ Lines: done 2845, partial 8457, todo 35438 of 46740.
 - [ ] `CheckpointTimeline.tsx` (764)
 - [x] `ConfirmClose.tsx` (167)
 - [ ] `CrLogoMark.tsx` (23)
-- [ ] `DirectoryManager.tsx` (296)
+- [x] `DirectoryManager.tsx` (296)
 - [~] `Dock.tsx` (330)
 - [ ] `DoorMovedNotice.tsx` (111)
 - [ ] `EnrolSheet.tsx` (206)
@@ -31,7 +31,7 @@ Lines: done 2845, partial 8457, todo 35438 of 46740.
 - [ ] `GitChip.tsx` (70)
 - [ ] `GrantPanel.tsx` (485)
 - [~] `Header.tsx` (152)
-- [ ] `HeaderMore.tsx` (273)
+- [~] `HeaderMore.tsx` (273)
 - [~] `HeaderRoute.tsx` (205)
 - [ ] `ImportGate.tsx` (636)
 - [ ] `ImportServedSheet.tsx` (401)
@@ -73,13 +73,13 @@ Lines: done 2845, partial 8457, todo 35438 of 46740.
 - [ ] `WatchPairRow.tsx` (59)
 - [ ] `WatchPairSheet.tsx` (290)
 - [ ] `WatchSealWords.tsx` (100)
-- [ ] `WorkspaceCreateSheet.tsx` (204)
-- [ ] `WorkspaceEditSheet.tsx` (73)
+- [x] `WorkspaceCreateSheet.tsx` (204)
+- [x] `WorkspaceEditSheet.tsx` (73)
 - [ ] `WorkspaceMapView.tsx` (45)
 - [ ] `WorkspaceRemoveSheet.tsx` (63)
 - [ ] `WorkspaceSwitcher.tsx` (34)
-- [ ] `WorkspaceWall.tsx` (605)
-- [ ] `WorkspaceWallHost.tsx` (278)
+- [~] `WorkspaceWall.tsx` (605)
+- [~] `WorkspaceWallHost.tsx` (278)
 - [ ] `console-main.tsx` (46)
 - [ ] `icons.tsx` (337)
 - [ ] `launch-section.tsx` (24)
@@ -289,3 +289,6 @@ Lines: done 2845, partial 8457, todo 35438 of 46740.
   transcript (stream:* / /stream*); older turns past the newest 30 do not page in yet, and the checkpoint rail,
   translations, pictures in prompts and pins are not drawn.
 - GlobalPrompt: its words and the terminal keys work; attach, speak, paste, more tools and dictate are drawn only.
+- Workspaces: create (with templates and the folder check), the wall (keys, snapshots, the live map), rename and icon,
+  directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox share, history, the wall's 3D
+  tilt and swipe, and More's other items.

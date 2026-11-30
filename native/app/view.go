@@ -20,6 +20,9 @@ func (s *Store) View(c *ui.Context) {
 					s.workspaceEditSheet(c, k, ww, wh)
 				}
 			}
+			if s.directories != nil {
+				s.workspaceDirectoriesView(c, k, ww, wh)
+			}
 			if s.creating != nil {
 				s.workspaceCreateSheet(c, k, ww, wh)
 			}

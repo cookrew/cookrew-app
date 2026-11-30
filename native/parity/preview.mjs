@@ -17,7 +17,7 @@ const snap = local.snapshot
 const fleetListeners = new Set()
 const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png' }
-const list = (active, seat) => ({ activeId: active, ...(seat ? { seat } : {}), workspaces: snap.workspaces.map((w) => ({ id: w.id, name: w.name, icon: w.icon })) })
+const list = (active, seat) => ({ activeId: active, ...(seat ? { seat } : {}), workspaces: snap.workspaces.map((w) => ({ id: w.id, name: w.name, icon: w.icon, dir: w.dir ?? "~", dirs: w.dirs ?? [w.dir ?? "~"], brief: w.brief })) })
 const canvas = (seat) => (!seat || seat === snap.focusedWorkspaceId)
   ? fx.canvas
   : (() => {
@@ -73,6 +73,31 @@ createServer(async (req, res) => {
     for await (const chunk of req) body += chunk
     console.log(`resize → ${resize[1]}: ${body}`)
     return json(res, { ok: true })
+  }
+  // A workspace's directories (mobile-api.ts · /api/workspaces/:id/dirs, /primary) and brief.
+  const dirs = /^\/api\/workspaces\/([^/]+)\/(dirs|primary)$/.exec(path)
+  if (dirs && (req.method === 'POST' || req.method === 'DELETE')) {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const p = String(JSON.parse(body || '{}').path ?? '').trim()
+    const w = snap.workspaces.find((x) => x.id === dirs[1])
+    if (!w || !p.startsWith('/')) return json(res, { error: 'An absolute path is needed' }, 400)
+    w.dirs = w.dirs ?? [w.dir ?? '~']
+    if (dirs[2] === 'primary') w.dirs = [p, ...w.dirs.filter((d) => d !== p)]
+    else if (req.method === 'POST') w.dirs = w.dirs.includes(p) ? w.dirs : [...w.dirs, p]
+    else if (w.dirs.length > 1) w.dirs = w.dirs.filter((d) => d !== p)
+    w.dir = w.dirs[0]
+    console.log(`dirs → ${w.name}: ${w.dirs.join(', ')}`)
+    return json(res, list(seat ?? snap.focusedWorkspaceId))
+  }
+  if (req.method === 'POST' && path === '/api/workspaces/brief') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const input = JSON.parse(body || '{}')
+    const w = snap.workspaces.find((x) => x.id === input.id)
+    if (!w) return json(res, { error: 'Workspace not found' }, 404)
+    w.brief = String(input.brief ?? '').trim()
+    return json(res, list(seat ?? snap.focusedWorkspaceId))
   }
   const node = /^\/api\/nodes\/([^/]+)$/.exec(path)
   if (req.method === 'DELETE' && node) {

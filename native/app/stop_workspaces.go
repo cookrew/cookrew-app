@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
@@ -157,6 +158,9 @@ func (s *Store) deck(c *ui.Context, k Ink, ws *FleetWorkspace) {
 func plural(n int, word string) string {
 	if n == 1 {
 		return fmt.Sprintf("1 %s", word)
+	}
+	if strings.HasSuffix(word, "y") {
+		return fmt.Sprintf("%d %sies", n, strings.TrimSuffix(word, "y")) // directory → directories
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }

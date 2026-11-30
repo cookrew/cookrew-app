@@ -190,4 +190,62 @@ func TestRealCookrewd(t *testing.T) {
 	if !view.HasText("RENAMED IN MYGO") {
 		t.Fatalf("renamed workspace: %q", view.Texts())
 	}
+
+	// The directories panel: a brief, and a second directory (the console's path field; no picker in tests).
+	for _, label := range []string{"More", "Workspaces…", "Directories", "Workspace brief"} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view.Type("Ports the app to MyGo")
+	view.Frame()
+	view.Key(0, ui.KeyEnter)
+	wait(func() bool {
+		view.Frame()
+		for _, ws := range store.List.Workspaces {
+			if ws.Brief == "Ports the app to MyGo" {
+				return true
+			}
+		}
+		return false
+	})
+	// The save is done when its own answer lands, after the feed's: let the updates go quiet.
+	for quiet := false; !quiet; {
+		select {
+		case update := <-updates:
+			update()
+		case <-time.After(500 * time.Millisecond):
+			quiet = true
+		}
+	}
+	extra := filepath.Join(base, "extra")
+	if err := os.Mkdir(extra, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame() // the field was drawn disabled while the brief saved
+	if err := view.Click("Directory path"); err != nil {
+		t.Fatal(err)
+	}
+	view.Type(extra)
+	view.Frame()
+	view.Key(0, ui.KeyEnter)
+	deadline := time.After(15 * time.Second)
+	for added := false; !added; {
+		select {
+		case update := <-updates:
+			update()
+		case <-time.After(50 * time.Millisecond):
+		case <-deadline:
+			t.Fatalf("directory add: list %+v texts %q", store.List.Workspaces, view.Texts())
+		}
+		view.Frame()
+		for _, ws := range store.List.Workspaces {
+			if ws.Name == "Renamed in MyGo" && ws.Brief == "Ports the app to MyGo" && len(ws.Dirs) == 2 && view.HasText("2 directories · 0 agents") {
+				added = true
+			}
+		}
+	}
+	if err := view.Click("Done"); err != nil {
+		t.Fatal(err)
+	}
 }

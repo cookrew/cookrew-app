@@ -216,6 +216,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, w, h float32) {
 			}
 			wallButton(c, k, label, true, func() { s.enterWallWorkspace(wall) })
 			wallButton(c, k, "New workspace…", false, func() { s.startWorkspaceCreate() })
+			wallButton(c, k, "Directories", false, func() { s.openWorkspaceDirectories(id) })
 			wallButton(c, k, "Rename…", false, func() {
 				ws := s.wallWorkspace(id)
 				if ws.ID != "" {
@@ -233,7 +234,7 @@ func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) 
 	if primary {
 		bg, fg = k.Gold, k.OnGold
 	}
-	ui.Box(c).Height(30).Padding(0, 12).Radius(3).Border(1, ui.RGB(92, 86, 70)).Background(bg).AlignItems(ui.Center).
+	ui.Box(c).Height(30).Padding(0, 12).Radius(3).Border(1, ui.RGB(92, 86, 70)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).OnClick(click).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(.9).TextColor(fg).NoWrap()
 	})
