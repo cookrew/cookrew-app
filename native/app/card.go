@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -64,6 +65,14 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 	L := func(v float64) float32 { return float32(v * cardS) }
 	status := InkStatus(a.Phase)
 	turn := TurnViewOf(s.activityOf(a))
+	if sent, ok := s.sent[a.ID]; ok {
+		if left := sentShown - time.Since(sent.at); left > 0 {
+			turn = TurnView{Ask: ptr(sent.text), Tools: []string{}, Latest: &Latest{Text: "", Tone: "sent"}}
+			c.After(left)
+		} else {
+			delete(s.sent, a.ID)
+		}
+	}
 	At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
 		ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
@@ -102,6 +111,8 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 				line("›_", k.Seal, turn.Tools[n-1], k.InkSoft, 400)
 			}
 			switch {
+			case turn.Latest != nil && turn.Latest.Tone == "sent":
+				// Only what was sent (quick-reply.tsx · CardWords).
 			case turn.Latest == nil && turn.Tail != nil:
 				line("", k.Ink, *turn.Tail, k.Ink, 400)
 			case turn.Latest == nil && turn.Title == nil && turn.Ask == nil:
@@ -124,19 +135,30 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 				ui.Text(c, body).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(5)
 			}
 		}), 17*cardS, 67*cardS)
-		// The reply box.
+		// The reply box: Enter or the arrow sends (quick-reply.tsx).
+		draft := s.draftOf(a.ID)
 		At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
 			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
-			ui.Text(c, "Reply to "+a.Name+"…").Font(Mono).FontSize(L(11)).TextColor(k.Muted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(k.Paper2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(k.Dim)
-			})
-		}), 17*cardS, 205*cardS).Key("card-reply").Label("Quick reply to " + a.Name)
+			in := ui.TextInputBase(c.Key("reply-"+a.ID), draft).Placeholder("Reply to " + a.Name + "…").Font(Mono).FontSize(L(11)).
+				TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4)).
+				Label("Quick reply to " + a.Name)
+			if in.Submitted() {
+				s.sendReply(a.ID)
+			}
+			ready := *draft != ""
+			bg, fg := k.Paper2, k.Dim
+			if ready {
+				bg, fg = k.Ink, k.Paper
+			}
+			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
+			}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
+		}), 17*cardS, 205*cardS)
 		// The × that removes the agent hangs off the corner (the app's confirm asks first).
 		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
-		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name)
+		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
 }
 

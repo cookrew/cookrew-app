@@ -1,0 +1,158 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Closing a card asks first (ConfirmClose.tsx, confirm-close.ts · closePrompt):
+// a sheet over the whole window, its title, what is closing and what that
+// costs, Cancel and the close itself. Escape or a press on the scrim cancels.
+
+var harnessNames = map[string]string{
+	"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "pi": "Pi",
+	"agy": "Antigravity CLI", "devin": "Devin", "dsh": "DeepSeek Harness", "alma": "Alma",
+}
+
+type closePrompt struct{ title, subject, consequence, confirm string }
+
+// closePromptOf is closePrompt for an agent (a terminal card).
+func (s *Store) closePromptOf(a FleetAgent) closePrompt {
+	preset, role, orch := harnessNames[a.Harness], "", a.Orch
+	if preset == "" {
+		preset = a.Harness
+	}
+	if s.Workspace != nil {
+		for _, n := range s.Workspace.Nodes {
+			if n.ID == a.ID && n.Kind == "terminal" {
+				if n.Preset != "" {
+					preset = n.Preset
+				}
+				if n.Role != nil {
+					role = " · " + *n.Role
+				}
+				orch = n.Orch
+			}
+		}
+	}
+	subject := a.Name + " · " + preset + role
+	if orch {
+		subject += " · ORCH"
+	}
+	phase := a.Phase
+	if act := s.activityOf(a); act != nil {
+		phase = act.Phase
+	}
+	consequence := "Ends its session. You can recover the agent from Agents."
+	switch phase {
+	case "thinking":
+		consequence = "It is working right now — that turn is lost. You can recover the agent from Agents."
+	case "waiting":
+		consequence = "It is waiting on you — that question goes unanswered. You can recover the agent from Agents."
+	}
+	return closePrompt{"Close this agent?", subject, consequence, "Close agent"}
+}
+
+// confirmClose draws the sheet for s.closing, over everything.
+func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
+	var agent *FleetAgent
+	if ws := s.openWorkspace(); ws != nil {
+		for i := range ws.Agents {
+			if ws.Agents[i].ID == s.closing {
+				agent = &ws.Agents[i]
+			}
+		}
+	}
+	if agent == nil {
+		s.closing = ""
+		return
+	}
+	p := s.closePromptOf(*agent)
+	cancel := func() {
+		if !s.closeBusy {
+			s.closing, s.closeErr = "", ""
+		}
+	}
+	if c.Shortcut(0, ui.KeyEscape) {
+		cancel()
+	}
+	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).ZIndex(100).Background(k.Scrim).Key("close-scrim").OnClick(cancel).Children(func() {
+		h := float32(152)
+		if s.closeErr != "" {
+			h += 26
+		}
+		ui.Column(c).Absolute().Left((ww-680)/2).Top((wh-h)/2).Width(680).Padding(14).Gap(10).
+			Background(k.Card).Radius(12).Border(1, k.Hair2).InsetShadow(3, 0, 0, 0, k.Ink).
+			Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).Key("close-panel").Label(p.title).
+			OnClick(func() {}).Children(func() {
+			ui.Row(c).Height(25).Gap(8).AlignItems(ui.Center).Padding(0, 1).Children(func() {
+				ui.Text(c, "✕").FontSize(14).FontWeight(600).TextColor(k.Ink)
+				ui.Text(c, p.title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
+			})
+			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(650)
+			ui.Text(c, p.consequence).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(650)
+			if s.closeErr != "" {
+				ui.Text(c, s.closeErr).Font(Sans).FontSize(12.5).TextColor(k.Wait).Width(650)
+			}
+			ui.Row(c).Width(650).Height(27).Gap(8).Justify(ui.End).Margin(4, 0, 0, 0).Children(func() {
+				button := func(label string, primary bool, do func()) {
+					bg, fg, border := k.Card, k.Ink, k.Rule
+					if primary {
+						bg, fg, border = k.Ink, k.Paper, k.Ink
+					}
+					ui.Box(c).Height(27).Padding(0, 10).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
+						Opacity(map[bool]float32{true: 0.6, false: 1}[s.closeBusy]).Children(func() {
+						ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
+					}).Key("close-" + label).Label(label).OnClick(do)
+				}
+				button("Cancel", false, cancel)
+				button(p.confirm, true, func() { s.removeAgent(agent.ID) })
+			})
+		})
+	})
+}
+
+// removeAgent closes the agent's card for good (node:remove; DELETE /api/nodes/:id).
+// The feed then drops it; until it does, the sheet stays, busy.
+func (s *Store) removeAgent(id string) {
+	if s.closeBusy || s.src == nil {
+		return
+	}
+	s.closeBusy, s.closeErr = true, ""
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		err := s.src.RemoveNode(ctx, id)
+		s.update(func() {
+			s.closeBusy = false
+			if err != nil {
+				s.closeErr = "Could not close it: " + err.Error()
+				return
+			}
+			s.closing, s.card, s.focus = "", "", ""
+			s.dropAgent(id)
+		})
+	}()
+}
+
+// dropAgent takes a closed agent off this machine's snapshot at once; the
+// feed's next workspace event says the same.
+func (s *Store) dropAgent(id string) {
+	m := s.localMachine()
+	if m == nil || m.Snapshot == nil {
+		return
+	}
+	for w := range m.Snapshot.Workspaces {
+		ws := &m.Snapshot.Workspaces[w]
+		out := ws.Agents[:0]
+		for _, a := range ws.Agents {
+			if a.ID != id {
+				out = append(out, a)
+			}
+		}
+		ws.Agents = out
+		ws.Counts.Agents = len(out)
+	}
+}

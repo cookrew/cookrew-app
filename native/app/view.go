@@ -10,6 +10,11 @@ func (s *Store) View(c *ui.Context) {
 	k := InkOf(s.Skin, c.Theme().Dark)
 	ww, wh := c.Size()
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
+		defer func() {
+			if s.closing != "" {
+				s.confirmClose(c, k, ww, wh)
+			}
+		}()
 		ui.Column(c).Fill().Children(func() {
 			s.header(c, k, ww)
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {

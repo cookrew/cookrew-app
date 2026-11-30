@@ -10,9 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -56,6 +59,10 @@ type Source interface {
 	// FleetOf and GaugesOf read another machine of the account: its FleetSnapshot and its load, or null.
 	FleetOf(ctx context.Context, machineID string) (json.RawMessage, error)
 	GaugesOf(ctx context.Context, machineID string) (json.RawMessage, error)
+	// Input types data into an agent's terminal, as keys (pty:input; /api/terminal/:id/raw).
+	Input(ctx context.Context, terminalID, data string) error
+	// RemoveNode closes a card: an agent ends its session, a browser closes, a note is deleted.
+	RemoveNode(ctx context.Context, id string) error
 	// Activities is every terminal's turn (an array of TerminalActivity).
 	Activities(ctx context.Context) (json.RawMessage, error)
 	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
@@ -160,6 +167,15 @@ func (o *Owner) GaugesOf(ctx context.Context, id string) (json.RawMessage, error
 	return o.invoke(ctx, "zoom-fleet:gauges-of", id)
 }
 
+func (o *Owner) Input(_ context.Context, id, data string) error {
+	return o.Link.Send("pty:input", id, data)
+}
+
+func (o *Owner) RemoveNode(ctx context.Context, id string) error {
+	_, err := o.Link.Invoke(ctx, "node:remove", id)
+	return err
+}
+
 func (o *Owner) Activities(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "activity:list")
 }
@@ -235,6 +251,22 @@ func (r *Remote) FleetOf(context.Context, string) (json.RawMessage, error) {
 
 func (r *Remote) GaugesOf(context.Context, string) (json.RawMessage, error) {
 	return nil, ErrNotSignedIn
+}
+
+// inputNonce names this client's keystroke batches, so the Mac types a batch
+// sent twice once (raw-input-queue.ts: nonce.serial).
+var (
+	inputNonce  = fmt.Sprintf("%x", time.Now().UnixNano())[:13]
+	inputSerial atomic.Int64
+)
+
+func (r *Remote) Input(ctx context.Context, id, data string) error {
+	batch := fmt.Sprintf("%s.%s", inputNonce, strconv.FormatInt(inputSerial.Add(1), 36))
+	return r.API.Do(ctx, http.MethodPost, "/api/terminal/"+url.PathEscape(id)+"/raw", map[string]string{"data": data, "id": batch}, nil)
+}
+
+func (r *Remote) RemoveNode(ctx context.Context, id string) error {
+	return r.API.Do(ctx, http.MethodDelete, "/api/nodes/"+url.PathEscape(id), nil, nil)
 }
 
 func (r *Remote) Activities(ctx context.Context) (json.RawMessage, error) {

@@ -26,6 +26,19 @@ createServer(async (req, res) => {
   const url = new URL(req.url, origin)
   const seat = url.searchParams.get('seat')
   const path = url.pathname.replace(/^\/api\/m\/preview/, '')
+  const raw = /^\/api\/terminal\/([^/]+)\/raw$/.exec(path)
+  if (req.method === 'POST' && raw) {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    console.log(`typed → ${raw[1]}: ${JSON.stringify(JSON.parse(body).data)}`)
+    return json(res, { ok: true })
+  }
+  const node = /^\/api\/nodes\/([^/]+)$/.exec(path)
+  if (req.method === 'DELETE' && node) {
+    console.log(`removed → ${node[1]}`)
+    for (const w of snap.workspaces) w.agents = w.agents.filter((a) => a.id !== node[1])
+    return json(res, { ok: true })
+  }
   switch (`${req.method} ${path}`) {
     case 'GET /api/workspace': return json(res, canvas(seat))
     case 'GET /api/workspaces': return json(res, list(seat ?? snap.focusedWorkspaceId))

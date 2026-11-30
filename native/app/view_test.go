@@ -128,7 +128,7 @@ func TestConsoleZoomFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	view = ui.NewTester(s.View, 1180, 760)
-	if s.card != "ds-writer" || !view.HasText("Reply to Writer…") || !view.HasText("NEEDS YOU") {
+	if s.card != "ds-writer" || !view.HasText("Quick reply to Writer") || !view.HasText("NEEDS YOU") {
 		t.Fatalf("card: %q open, texts %q", s.card, view.Texts())
 	}
 	view.ClickAt(1100, 400)

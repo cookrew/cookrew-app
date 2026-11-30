@@ -36,11 +36,15 @@ func TestParityStops(t *testing.T) {
 		{"agents", StopAgents, 4.0, 0.015, ""},
 		{"artifacts", StopArtifacts, 3.9, 0.02, ""},
 		{"card", StopAgents, 4.2, 0.02, "rr-reviewer"},
+		{"confirm", StopAgents, 3.2, 0.02, "rr-reviewer"},
 	}
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	for _, st := range stops {
 		s := &Store{Machines: fx.Machines, Skin: "ink", stop: st.stop, card: st.card}
+		if st.name == "confirm" {
+			s.closing = st.card
+		}
 		for _, a := range fx.Activity {
 			s.putActivity(a)
 		}

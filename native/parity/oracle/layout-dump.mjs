@@ -14,7 +14,8 @@ const steps = {
   workspaces: [['button[aria-label="workspaces"]']],
   agents: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop']],
   artifacts: [['button[aria-label="workspaces"]'], ['.zv-door.items', 'Release Room']],
-  card: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]']]
+  card: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]']],
+  confirm: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]'], ['.zv-del[aria-label^="Remove Reviewer"]']]
 }[stop]
 const t = await tab()
 await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })

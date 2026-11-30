@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/app/zoom"
@@ -13,9 +14,12 @@ import (
 )
 
 type Card struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	ID     string  `json:"id"`
+	Kind   string  `json:"kind"`
+	Name   string  `json:"name"`
+	Preset string  `json:"preset,omitempty"`
+	Role   *string `json:"role,omitempty"`
+	Orch   bool    `json:"orch,omitempty"`
 }
 
 type Workspace struct {
@@ -58,6 +62,13 @@ type Store struct {
 	Activity map[string]Activity
 	// card is the agent whose card is open on the crew ("" = none).
 	card string
+	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
+	drafts map[string]*string
+	sent   map[string]sentReply
+	// closing is the card the close sheet asks about ("" = none).
+	closing   string
+	closeBusy bool
+	closeErr  string
 	// thumbScroll is how far a tall artifacts grid is scrolled.
 	thumbScroll ui.ScrollState
 
@@ -409,4 +420,52 @@ func (s *Store) putActivity(a Activity) {
 		known = &k
 	}
 	s.Activity[a.TerminalID] = MergeActivity(known, a)
+}
+
+type sentReply struct {
+	text string
+	at   time.Time
+}
+
+// sentShown is how long the card shows what was sent, in place of its turn (quick-reply.tsx · SENT_MS).
+const sentShown = 4 * time.Second
+
+func (s *Store) draftOf(id string) *string {
+	if s.drafts == nil {
+		s.drafts = map[string]*string{}
+	}
+	if s.drafts[id] == nil {
+		s.drafts[id] = new(string)
+	}
+	return s.drafts[id]
+}
+
+// sendReply types the draft into the agent's terminal and presses Enter
+// (live-line.ts · submitLine): the card says what was sent for a moment.
+func (s *Store) sendReply(id string) {
+	d := s.draftOf(id)
+	text := strings.TrimSpace(*d)
+	if text == "" || s.src == nil {
+		return
+	}
+	*d = ""
+	if s.sent == nil {
+		s.sent = map[string]sentReply{}
+	}
+	s.sent[id] = sentReply{text, time.Now()}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		err := s.src.Input(ctx, id, text)
+		if err == nil {
+			err = s.src.Input(ctx, id, "\r")
+		}
+		if err != nil {
+			s.update(func() {
+				delete(s.sent, id)
+				*s.draftOf(id) = text // nothing typed: the words go back in the box
+				s.Err = "Could not send: " + err.Error()
+			})
+		}
+	}()
 }

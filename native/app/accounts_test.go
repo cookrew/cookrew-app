@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,23 @@ import (
 type accountSource struct {
 	fx      Fixture
 	failing atomic.Bool
+	mu      sync.Mutex
+	typed   []string
+	removed []string
+}
+
+func (a *accountSource) Input(_ context.Context, id, data string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.typed = append(a.typed, id+":"+data)
+	return nil
+}
+
+func (a *accountSource) RemoveNode(_ context.Context, id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.removed = append(a.removed, id)
+	return nil
 }
 
 func (a *accountSource) Workspace(context.Context) (json.RawMessage, error) { return a.fx.Canvas, nil }
@@ -28,7 +46,7 @@ func (a *accountSource) Gauges(context.Context) (json.RawMessage, error) {
 	return json.Marshal(a.fx.Machines[0].Gauges)
 }
 func (a *accountSource) Activities(context.Context) (json.RawMessage, error) {
-	return json.RawMessage(`[]`), nil
+	return json.Marshal(a.fx.Activity)
 }
 func (a *accountSource) SwitchWorkspace(context.Context, string) (json.RawMessage, error) {
 	return nil, errors.New("no")
