@@ -15,7 +15,7 @@
  * draws it in, and it cannot make a page whose body is secret safe to show.
  */
 
-const SECRET_AUTOCOMPLETE = /^(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)/i
+export const SECRET_AUTOCOMPLETE = /^(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)/i
 
 export interface RecorderNode {
   readonly tagName?: string
@@ -80,7 +80,10 @@ export function sanitizeRecordedEvent(event: RecorderEvent, controls: (id: numbe
     if (record.source === INCREMENTAL_SOURCE_INPUT && typeof record.id === 'number') {
       const control = controls(record.id)
       const masked = control === null ? null : maskFor(control, record.text)
-      return masked === null ? event : { ...event, data: { ...record, text: JSON.stringify(masked) } }
+      if (masked === null) return event
+      // The phone draws this text into the field, so it is the mask itself — '•' × its
+      // length, as an attribute carries it — never a JSON description of one.
+      return { ...event, data: { ...record, text: masked.length === null ? '' : '•'.repeat(masked.length) } }
     }
     if (record.source === INCREMENTAL_SOURCE_MUTATION) {
       const changes = record as { adds?: readonly { node: RecorderNode }[]; attributes?: readonly AttributeChange[] }

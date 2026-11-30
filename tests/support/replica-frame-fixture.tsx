@@ -61,6 +61,20 @@ Object.assign(window, {
       const element = stage()
       return element !== null && getComputedStyle(element).visibility === 'visible'
     },
+    hint: () => document.querySelector('.replica-hint')?.textContent ?? null,
+    /** Where a finger lands on a node of the copy, in this page's coordinates: two frames deep, through the stage's scale. */
+    point: (selector: string) => {
+      const host = stage()?.querySelector('iframe')
+      const inner = host?.contentDocument?.querySelector('iframe')
+      const node = inner?.contentDocument?.querySelector(selector)
+      if (!host || !inner || !node) return null
+      const h = host.getBoundingClientRect()
+      const scale = h.width / host.offsetWidth
+      const i = inner.getBoundingClientRect()
+      const n = node.getBoundingClientRect()
+      return { x: h.left + (i.left + n.left + n.width / 2) * scale, y: h.top + (i.top + n.top + n.height / 2) * scale }
+    },
+    value: (selector: string) => innerDoc()?.querySelector<HTMLInputElement>(selector)?.value ?? null,
     scrollTo: (y: number) => innerDoc()?.scrollingElement?.scrollTo(0, y),
     scrollY: () => innerDoc()?.scrollingElement?.scrollTop ?? null,
     text: (selector: string) => innerDoc()?.querySelector(selector)?.textContent ?? null

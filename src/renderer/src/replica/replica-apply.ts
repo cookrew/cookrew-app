@@ -8,8 +8,16 @@
  * cannot be copied, a snapshot or a backlog too big, gaps that keep coming, or
  * anything that cannot be drawn closes the copy: the card is the live picture
  * again, and the phase says why (the badge, ReplicaFrame.tsx).
+ *
+ * With a resource loader (replica-resources.ts), a snapshot or a batch that
+ * names refs the phone does not hold yet waits for them (a few seconds at
+ * most) before it is drawn, and every step behind it waits too: the copy is
+ * never drawn out of order. The copy says it is native only once it is
+ * mounted. Falling back, or the line moving to a newer gen, drops whatever was
+ * still waiting.
  */
 import { readReplicaDown, type ReplicaHello, type ReplicaUp } from '../../../shared/replica-wire'
+import type { ReplicaResourceLoader } from './replica-resources'
 import {
   REPLICA_START,
   endReplica,
@@ -48,6 +56,8 @@ export interface ReplicaApplyOptions {
   readonly surface: ReplicaSurface
   readonly send: (msg: ReplicaUp) => void
   readonly onPhase?: (phase: ReplicaPhase) => void
+  /** Turns the refs a step names into blob: URLs before it is drawn (replica-resources.ts); none: drawn as it came. */
+  readonly resources?: ReplicaResourceLoader
 }
 
 export interface ReplicaApply {
@@ -93,10 +103,23 @@ export function parseRecorded(json: string, kind: 'snapshot' | 'ops'): RecordedE
   return full === (kind === 'snapshot') ? parsed : null
 }
 
+/** A step on its way to the surface, with its JSON once its refs are blob: URLs (a promise while they are fetched). */
+interface Queued {
+  readonly step: Exclude<ReplicaStep, { kind: 'fallback' }>
+  readonly ready: string | Promise<string> | null
+}
+
+const genOf = (step: Queued['step']): number | null => (step.kind === 'mount' ? step.hello.gen : step.kind === 'apply' ? step.gen : null)
+
 export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
   let sequence: ReplicaSequence = REPLICA_START
   let phase: ReplicaPhase = { kind: 'loading' }
   let mounted: number | null = null
+  /** Steps not drawn yet, in the order they came; the first may be waiting for its resources. */
+  let queue: readonly Queued[] = []
+  /** Which wait is current: a fallback, or the gen moving on, makes an older one's answer nobody's. */
+  let epoch = 0
+  let waiting = false
 
   const become = (next: ReplicaPhase): void => {
     phase = next
@@ -106,6 +129,10 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
   const fallBack = (reason: ReplicaReason): void => {
     if (phase.kind === 'picture') return
     mounted = null
+    queue = []
+    epoch += 1
+    waiting = false
+    options.resources?.close()
     try {
       options.surface.close()
     } finally {
@@ -113,17 +140,27 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     }
   }
 
-  /** Draw one step; false when it could not be drawn (the replica is then over). */
-  const draw = (step: ReplicaStep): boolean => {
+  /** Is this step of the gen the line is on now? An older gen's copy will never be shown. */
+  const current = (step: Queued['step']): boolean => {
+    const gen = genOf(step)
+    return gen === null || gen === sequence.hello?.gen
+  }
+
+  /** The step's JSON as the replayer should see it: refs turned into blob: URLs where the phone has them. */
+  const prepare = (step: Queued['step']): Queued => {
+    if (step.kind === 'send') return { step, ready: null }
+    const text = step.kind === 'mount' ? step.events : step.ops
+    return { step, ready: options.resources ? options.resources.resolve(step.kind === 'mount' ? step.hello.gen : step.gen, text) : text }
+  }
+
+  /** Draw one step whose JSON is ready; false when it could not be drawn (the replica is then over). */
+  const draw = (step: Queued['step'], text: string | null): boolean => {
     if (step.kind === 'send') {
       options.send(step.msg)
       return true
     }
-    if (step.kind === 'fallback') {
-      fallBack(step.reason)
-      return false
-    }
-    const events = parseRecorded(step.kind === 'mount' ? step.events : step.ops, step.kind === 'mount' ? 'snapshot' : 'ops')
+    if (!current(step)) return true
+    const events = parseRecorded(text ?? '', step.kind === 'mount' ? 'snapshot' : 'ops')
     if (events === null) return false
     try {
       if (step.kind === 'mount') options.surface.mount(step.hello, events)
@@ -133,18 +170,48 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     }
     if (step.kind === 'mount') {
       mounted = step.hello.gen
+      options.resources?.mounted(step.hello.gen)
       become({ kind: 'native', gen: step.hello.gen, vw: step.hello.vw, vh: step.hello.vh, title: step.hello.title })
     }
     return true
   }
 
-  const run = (result: ReplicaStepResult): void => {
-    sequence = result.state
-    for (const step of result.steps) {
-      if (draw(step)) continue
+  /** Draw what is ready, in order; a step still fetching holds the ones behind it (never reordered). */
+  const pump = (): void => {
+    while (!waiting && queue.length > 0) {
+      const [next, ...rest] = queue as [Queued, ...Queued[]]
+      if (next.ready instanceof Promise) {
+        waiting = true
+        const at = epoch
+        void next.ready.then((text) => {
+          if (at !== epoch) return
+          waiting = false
+          queue = [{ step: next.step, ready: text }, ...queue.slice(1)]
+          pump()
+        })
+        return
+      }
+      queue = rest
+      if (draw(next.step, next.ready)) continue
       if (phase.kind !== 'picture') end('broken')
       return
     }
+  }
+
+  const run = (result: ReplicaStepResult): void => {
+    sequence = result.state
+    const fallback = result.steps.find((step): step is Extract<ReplicaStep, { kind: 'fallback' }> => step.kind === 'fallback')
+    if (fallback) return fallBack(fallback.reason)
+    // Steps of a gen the line has left are not drawn: a wait for one of them holds nothing up any more.
+    const kept = queue.filter((entry) => current(entry.step))
+    if (waiting && kept[0] !== queue[0]) {
+      epoch += 1
+      waiting = false
+    }
+    // Fetching starts as each step arrives; drawing keeps the order they came in.
+    const arrived = result.steps.map((step) => prepare(step as Queued['step']))
+    queue = [...kept, ...arrived]
+    pump()
   }
 
   const end = (reason: ReplicaReason): void => run(endReplica(sequence, reason))

@@ -297,7 +297,9 @@ describe('the rrweb surface', () => {
         addEvent: (event: unknown) => void log.push(`add ${(event as { type: number }).type}`),
         startLive: (baseline?: number) => void log.push(`live ${baseline}`),
         enableInteract: () => void log.push('interact'),
-        destroy: () => void log.push('destroy')
+        destroy: () => void log.push('destroy'),
+        // Each Replayer's own mirror: it answers which Replayer it belongs to.
+        getMirror: () => ({ getId: () => made.findIndex((one) => one.log === log) + 1 })
       }
     }
     return { make, made }
@@ -377,6 +379,21 @@ describe('the rrweb surface', () => {
     surface.close()
     await Promise.resolve()
     expect(said).toEqual(['mounted', 'applied', 'applied'])
+  })
+
+  it("hands the new copy's mirror (node -> recorded id) along with its frame, for the finger's intents", async () => {
+    const fake = fakeReplayer()
+    const mirrors: number[] = []
+    const surface = createRrwebSurface({
+      root: () => ({}) as HTMLElement,
+      make: fake.make,
+      onMounted: (_frame, mirror) => void mirrors.push(mirror.getId({} as Node))
+    })
+    surface.mount({ t: 'rhello', v: 1, gen: 1, title: '', vw: 390, vh: 700 }, [META, FULL])
+    await Promise.resolve()
+    surface.mount({ t: 'rhello', v: 1, gen: 2, title: '', vw: 390, vh: 700 }, [META, FULL])
+    await Promise.resolve()
+    expect(mirrors).toEqual([1, 2])
   })
 
   it('apply before any mount draws nothing', () => {

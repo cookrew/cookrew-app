@@ -1,3 +1,8 @@
+import { randomBytes } from 'node:crypto'
+import type { ReplicaIntent } from '../../shared/replica-wire'
+import { startReplicaFetcher, type Fetched, type ReplicaFetcher } from './replica-fetch'
+import { createReplicaIntents, type ReplicaIntents } from './replica-intents'
+import { ReplicaResources } from './replica-resources'
 import { ReplicaSession } from './replica-session'
 import { startReplicaTap, type ReplicaCdp, type ReplicaTap } from './replica-tap'
 
@@ -11,6 +16,17 @@ import { startReplicaTap, type ReplicaCdp, type ReplicaTap } from './replica-tap
  * The last viewer leaving takes the recorder out after REPLICA_LINGER_MS, so a
  * phone that redials (a network change, a card flipped past and back) finds it
  * still running instead of paying for a new snapshot.
+ *
+ * A phone's intents (replica-intents.ts) go to the running recorder's page, and
+ * only once that recorder has said hello: until then the session's gen is the
+ * previous page's, and a node id from it means nothing (or something else) in
+ * the page the card shows now.
+ *
+ * A ref's bytes (replica-resources.ts) come from the same page: a fetcher
+ * (replica-fetch.ts) goes in with each recorder and out with it, so a ref is
+ * read by the Chrome page that recorded it, or not at all. The refs are salted
+ * with a random value per hub: one card's refs open nothing on another, and a
+ * ref cannot be matched against a guessed URL.
  */
 
 export const REPLICA_LINGER_MS = 15_000
@@ -24,6 +40,8 @@ export interface ReplicaSource {
 
 export interface ReplicaHubOptions {
   readonly startTap?: (cdp: ReplicaCdp, onPayload: (payload: string) => void) => Promise<ReplicaTap>
+  readonly startFetcher?: (cdp: ReplicaCdp) => Promise<ReplicaFetcher>
+  readonly resourceCacheBytes?: number
   readonly lingerMs?: number
   readonly flushMs?: number
   readonly schedule?: (run: () => void, ms: number) => () => void
@@ -39,6 +57,9 @@ export class ReplicaHub {
   readonly session: ReplicaSession
   private viewers = 0
   private tap: ReplicaTap | null = null
+  private fetcher: ReplicaFetcher | null = null
+  private readonly resources: ReplicaResources
+  private intents: ReplicaIntents | null = null
   private starting: Promise<boolean> | null = null
   /** Which recorder may still speak: a replaced one's late payloads are dropped. */
   private epoch = 0
@@ -52,8 +73,19 @@ export class ReplicaHub {
   ) {
     this.session = new ReplicaSession({
       checkpoint: () => void this.tap?.checkpoint().catch((error: unknown) => console.error('A page replica checkpoint failed:', error)),
+      salt: randomBytes(16).toString('hex'),
       ...(options.flushMs === undefined ? {} : { flushMs: options.flushMs })
     })
+    this.resources = new ReplicaResources({
+      urlFor: (gen, ref) => this.session.urlFor(gen, ref),
+      fetcher: () => this.fetcher,
+      ...(options.resourceCacheBytes === undefined ? {} : { cacheBytes: options.resourceCacheBytes })
+    })
+  }
+
+  /** The bytes a ref of `gen` stands for, read by the card page now recorded. */
+  resource(gen: number, ref: string): Promise<Fetched> {
+    return this.resources.get(gen, ref)
   }
 
   /** A viewer arrives. False: this card cannot be recorded (no page, or the recorder would not go in). */
@@ -76,6 +108,11 @@ export class ReplicaHub {
       this.cancelLinger = null
       if (this.viewers === 0) void this.stopTap()
     }, this.options.lingerMs ?? REPLICA_LINGER_MS)
+  }
+
+  /** Do a phone's intent on the recorded page; `allowed` is asked again at each step (an agent may take the card). */
+  act(intent: ReplicaIntent, allowed: () => boolean = () => true): void {
+    void this.intents?.act(intent, allowed).catch((error: unknown) => console.error('A page replica intent failed:', error))
   }
 
   scroll(id: number, x: number, y: number): void {
@@ -108,6 +145,8 @@ export class ReplicaHub {
       const cdp = this.source.replicaTarget?.() ?? null
       if (cdp === null) return false
       const epoch = (this.epoch += 1)
+      // Read before the recorder goes in: on a loaded page it says hello before the tap is handed back.
+      const before = this.session.gen
       let tap: ReplicaTap
       try {
         tap = await (this.options.startTap ?? startReplicaTap)(cdp, (payload) => {
@@ -123,11 +162,25 @@ export class ReplicaHub {
       }
       if (epoch === this.epoch) {
         this.tap = tap
+        this.intents = this.intentsFor(tap, epoch, before)
+        await this.startFetcher(cdp, epoch)
         return true
       }
       await tap.stop()
     }
     return false
+  }
+
+  /**
+   * This recorder's page takes intents for the gens it starts: none before its
+   * first hello, none once replaced. `before` is the session's gen when it was
+   * started; only this recorder's payloads are taken since (the epoch), so any
+   * later gen is its own.
+   */
+  private intentsFor(tap: ReplicaTap, epoch: number, before: number): ReplicaIntents {
+    return createReplicaIntents(tap, {
+      current: () => (epoch === this.epoch && this.session.gen > before ? this.session.gen : null)
+    })
   }
 
   /** The card shows another tab: its page is the one recorded now. */
@@ -137,10 +190,29 @@ export class ReplicaHub {
     await this.ensureTap()
   }
 
+  /** The page's fetcher, beside its recorder; without one the replica runs and its refs give nothing. */
+  private async startFetcher(cdp: ReplicaCdp, epoch: number): Promise<void> {
+    let fetcher: ReplicaFetcher
+    try {
+      fetcher = await (this.options.startFetcher ?? startReplicaFetcher)(cdp)
+    } catch (error) {
+      console.error('The page replica cannot read the card page’s resources:', error)
+      return
+    }
+    // Replaced while it started: it belongs to a page no longer recorded.
+    if (epoch !== this.epoch) return void (await fetcher.stop())
+    this.fetcher = fetcher
+  }
+
   private async stopTap(): Promise<void> {
     this.epoch += 1
     const tap = this.tap
+    const fetcher = this.fetcher
     this.tap = null
+    this.fetcher = null
+    this.intents = null
+    this.resources.clear()
     if (tap) await tap.stop().catch((error: unknown) => console.error('Taking the page replica recorder out failed:', error))
+    if (fetcher) await fetcher.stop().catch((error: unknown) => console.error('Taking the page replica fetcher out failed:', error))
   }
 }

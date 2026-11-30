@@ -9577,6 +9577,8 @@ app.whenReady().then(() => {
     browserTileWake: (ids) => tileWake.want(ids),
     // The page replica's own path to it; every other socket to the cast exactly as before.
     onUpgrade: dispatchUpgrade(replicaRoute, (request, socket) => browserCast.upgrade(request, socket)),
+    // A page replica's pictures and fonts, by ref, on the replica's own guards (replica/replica-res-route.ts).
+    replicaResource: (request, response) => replicaRoute.serveResource(request, response),
     // Built renderer bundle — served to phones so mobile gets the full
     // desktop canvas UI. Dev proxies Vite so LAN phones get live code; a
     // tailnet peer gets this bundle instead, because the unbundled graph is

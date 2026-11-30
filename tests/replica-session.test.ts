@@ -327,3 +327,76 @@ describe('what the recorder says is read strictly', () => {
     expect(readReplicaDown(first)).not.toBeNull()
   })
 })
+
+describe('the resource tunnel: no site URL in what the session sends', () => {
+  const salted = (salt: string) => {
+    let pending: (() => void) | null = null
+    const session = new ReplicaSession({
+      checkpoint: vi.fn(),
+      salt,
+      schedule: (run) => {
+        pending = run
+        return () => {
+          pending = null
+        }
+      }
+    })
+    const said: ReplicaDown[] = []
+    session.subscribe((message) => said.push(message))
+    return { session, said, tick: () => pending?.() }
+  }
+  const refsOf = (text: string): string[] => [...text.matchAll(/cookrewref:([0-9a-f]{8})/g)].map((match) => match[1] as string)
+  const snapshotText = (said: readonly ReplicaDown[], gen: number): string => joinSnapshot(of(said, 'rsnap') as ReplicaSnapshot[], gen) ?? ''
+
+  it('a snapshot names its pictures by ref, and the session knows each ref’s URL for that gen only', () => {
+    const { session, said } = salted('salt-a')
+    session.accept(hello())
+    session.accept(ev(meta))
+    session.accept(ev(full([el('img', { src: 'https://cdn.example/hero.png' }), el('a', { href: 'https://site.example/logout' })])))
+    const data = snapshotText(said, 1)
+    expect(data).not.toContain('cdn.example')
+    expect(data).not.toContain('site.example')
+    const [ref] = refsOf(data)
+    expect(session.urlFor(1, ref as string)).toBe('https://cdn.example/hero.png')
+    expect(session.urlFor(2, ref as string)).toBeNull()
+    expect(session.urlFor(1, 'deadbeef')).toBeNull()
+  })
+
+  it('a change that adds a picture names it by ref too, before it is queued', () => {
+    const { session, said, tick } = salted('salt-a')
+    session.accept(hello())
+    session.accept(ev(full()))
+    session.accept(
+      ev({ type: 3, data: { source: 0, adds: [{ parentId: 1, nextId: null, node: el('img', { src: '/late.png' }) }], removes: [], texts: [], attributes: [] }, timestamp: 9 })
+    )
+    tick()
+    const ops = of(said, 'rmut')[0]?.ops ?? ''
+    expect(ops).not.toContain('/late.png')
+    const [ref] = refsOf(ops)
+    expect(session.urlFor(1, ref as string)).toBe('/late.png')
+  })
+
+  it('a new gen forgets the last gen’s refs; another card’s salt makes other refs', () => {
+    const { session, said } = salted('salt-a')
+    session.accept(hello())
+    session.accept(ev(full([el('img', { src: 'https://cdn.example/hero.png' })])))
+    const first = refsOf(snapshotText(said, 1))[0] as string
+    session.accept(hello())
+    expect(session.urlFor(1, first)).toBeNull()
+    expect(session.urlFor(2, first)).toBeNull()
+
+    const other = salted('salt-b')
+    other.session.accept(hello())
+    other.session.accept(ev(full([el('img', { src: 'https://cdn.example/hero.png' })])))
+    expect(refsOf(snapshotText(other.said, 1))[0]).not.toBe(first)
+  })
+
+  it('a gen that became the picture serves no ref', () => {
+    const { session, said } = salted('salt-a')
+    session.accept(hello())
+    session.accept(ev(full([el('img', { src: 'https://cdn.example/hero.png' })])))
+    const ref = refsOf(snapshotText(said, 1))[0] as string
+    session.accept(JSON.stringify({ k: 'over' }))
+    expect(session.urlFor(1, ref)).toBeNull()
+  })
+})
