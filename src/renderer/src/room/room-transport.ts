@@ -1,5 +1,6 @@
 import type { CookrewApi } from '../api'
-import { parseRoomInfo, parseRoomMessage, parseRoomMessages, type RoomInfo, type RoomMessage } from '../../../shared/room'
+import { parseRoomMessage, parseRoomMessages, type RoomMessage } from '../../../shared/room'
+import { roomNowOf, type RoomNow } from './room-here'
 
 /**
  * ONE ROOM VIEW, TWO WAYS IN (S6). The owner reaches the sandbox through the
@@ -15,7 +16,7 @@ export type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: 
 
 export interface RoomTransport {
   readonly key: string
-  info(): Promise<Read<RoomInfo>>
+  info(): Promise<Read<RoomNow>>
   messages(after: number): Promise<Read<readonly RoomMessage[]>>
   send(text: string): Promise<Read<RoomMessage | null>>
   diff(): Promise<Read<{ text: string; truncated: boolean }>>
@@ -31,7 +32,7 @@ export const ROOM_COPY = {
   failed: 'That did not work. Try again.'
 } as const
 
-type Answer = { status: number; body?: unknown } | null | undefined
+export type Answer = { status: number; body?: unknown } | null | undefined
 
 /** What a status means to the person looking at the room. */
 export function readOf<T>(answer: Answer, parse: (body: unknown) => T | null): Read<T> {
@@ -56,13 +57,25 @@ const diffOf = (body: unknown): { text: string; truncated: boolean } | null => {
 /** How often the owner's view asks for new messages. */
 export const OWNER_POLL_MS = 2_500
 
+/** One call into the sandbox's room routes, however this surface reaches it. Null or status 0: nothing answered. */
+export type RoomCall = (method: 'GET' | 'POST', route: string, body?: Record<string, unknown>) => Promise<Answer>
+
 export function ownerTransport(api: RoomApi, deviceId: string, every = OWNER_POLL_MS): RoomTransport {
-  const call = (method: 'GET' | 'POST', route: string, body?: Record<string, unknown>): Promise<Answer> =>
-    api.callMachine ? api.callMachine(deviceId, method, route, body).catch(() => null) : Promise.resolve(null)
+  const call: RoomCall = (method, route, body) => (api.callMachine ? api.callMachine(deviceId, method, route, body).catch(() => null) : Promise.resolve(null))
+  return callTransport(`owner/${deviceId}`, call, every)
+}
+
+/**
+ * A room reached by asking (no pushed stream): the owner's machine call path on
+ * both ends, and the console's guest calls through the relay. New messages are
+ * asked for every few seconds.
+ */
+export function callTransport(key: string, asked: RoomCall, every = OWNER_POLL_MS): RoomTransport {
+  const call: RoomCall = (method, route, body) => asked(method, route, body).catch(() => null)
   const messages = async (after: number): Promise<Read<readonly RoomMessage[]>> => readOf(await call('GET', `api/room/messages?after=${after}`), parseRoomMessages)
   return {
-    key: `owner/${deviceId}`,
-    info: async () => readOf(await call('GET', 'api/room'), parseRoomInfo),
+    key,
+    info: async () => readOf(await call('GET', 'api/room'), roomNowOf),
     messages,
     send: async (text) => readOf(await call('POST', 'api/room/messages', { text }), sentOf),
     diff: async () => readOf(await call('GET', 'api/room/diff'), diffOf),
@@ -94,7 +107,7 @@ export function guestTransport(api: RoomApi, owner: string, deviceId: string): R
   const none = Promise.resolve<Answer>(null)
   return {
     key: `guest/${owner}/${deviceId}`,
-    info: async () => readOf(await (api.roomOpen?.(owner, deviceId).catch(() => null) ?? none), parseRoomInfo),
+    info: async () => readOf(await (api.roomOpen?.(owner, deviceId).catch(() => null) ?? none), roomNowOf),
     messages: async (after) => readOf(await (api.roomMessages?.(owner, deviceId, after).catch(() => null) ?? none), parseRoomMessages),
     send: async (text) => readOf(await (api.roomSend?.(owner, deviceId, text).catch(() => null) ?? none), sentOf),
     diff: async () => readOf(await (api.roomDiff?.(owner, deviceId).catch(() => null) ?? none), diffOf),

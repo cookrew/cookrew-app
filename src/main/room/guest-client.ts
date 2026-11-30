@@ -1,11 +1,10 @@
 import type { AccountResult } from '../../shared/account-v2'
-import { GUEST_PROOF_HEADER, guestProofMessage, isRoomRoute, parseGuestRooms, parseRoomMessage, type GuestRoom, type RoomMessage } from '../../shared/room'
+import { GUEST_PROOF_HEADER, guestProofMessage, isRoomRoute, parseRoomMessage, type RoomMessage } from '../../shared/room'
 
 /**
  * A GUEST IN ANOTHER ACCOUNT'S ROOM (S6), from this desktop's main process.
  *
- * The rooms come from `GET /v2/me/guest-of`; each call into one goes down the
- * relay (`/api/m/<sandbox>/api/room/…`, this account's session in its own
+ * Each call into a room goes down the relay (`/api/m/<sandbox>/api/room/…`, this account's session in its own
  * header) carrying
  *
  *   authorization: Bearer <guest pass>     minted at `POST /v2/guest-pass`,
@@ -23,7 +22,6 @@ export interface GuestClientDeps {
   readonly publicJwk: () => Record<string, unknown> | null
   /** This device's signature over a line; null when signed out. */
   readonly sign: (message: string) => string | null
-  readonly guestOf: () => Promise<AccountResult<unknown>>
   readonly mintPass: (owner: string, deviceId: string) => Promise<AccountResult<{ pass: string; exp: number }>>
   readonly relayed: (deviceId: string, route: string, init: RequestInit) => Promise<{ ok: true; response: Response } | { ok: false; reason: string }>
   readonly now?: () => number
@@ -41,7 +39,6 @@ export interface GuestAnswer {
 }
 
 export interface GuestClient {
-  list(): Promise<{ ok: true; rooms: GuestRoom[] } | { ok: false; why: string }>
   call(room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown): Promise<GuestAnswer>
   /** New messages as said; `onEnd` once the stream is over, with its status (0 when nothing answered). */
   stream(room: RoomKey, after: number, onMessage: (message: RoomMessage) => void, onEnd: (status: number) => void): () => void
@@ -126,10 +123,6 @@ export function createGuestClient(deps: GuestClientDeps): GuestClient {
   }
 
   return {
-    list: async () => {
-      const answer = await deps.guestOf()
-      return answer.ok ? { ok: true, rooms: parseGuestRooms(answer.value) } : { ok: false, why: answer.message ?? answer.reason }
-    },
     call: async (room, method, route, body) => {
       const response = await exchange(room, method, route, body).catch(() => null)
       if (response === null) return { status: 0, body: null }
