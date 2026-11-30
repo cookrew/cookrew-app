@@ -220,16 +220,21 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
   }, 60_000)
 
   describe('the card face', () => {
+    // ONE LINE AT A TIME: a card with the replica on dials the replica only; the
+    // picture is mounted the moment the copy falls back. With the flag off the
+    // picture is the only line, as before.
     const openCard = async (tab: Tab, query = ''): Promise<void> => {
       await tab.goto(`${origin}/card${query}`)
-      await tab.until('card.stream() !== undefined', 'the picture line dialed')
+      await tab.until('card.replica() !== undefined || card.stream() !== undefined', 'a line dialed')
     }
 
     it('draws the copy over the picture, sends the finger\'s scroll, not the Mac\'s, resyncs a gap and falls back to the picture', async () => {
       const tab = await browser.open(PHONE)
       try {
         await openCard(tab)
-        await tab.until('card.replica() !== undefined', 'the replica line dialed beside the picture')
+        await tab.until('card.replica() !== undefined', 'the replica line dialed')
+        // The picture's line is not opened at all while the copy is the face.
+        expect(await tab.evaluate('card.stream() ?? null')).toBeNull()
         expect(await tab.evaluate('card.badge()')).toBe('画面 · 载入中')
         await tab.evaluate('card.replica().open()')
         const snapshot = snapshotChunks(1, JSON.stringify(syntheticSnapshot(null, Date.now())))
@@ -260,7 +265,8 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
         expect(await tab.evaluate('card.badge()')).toBe('画面 · 此页不支持原生')
         expect(await tab.evaluate('card.stageShown()')).toBe(false)
         expect(await tab.evaluate('card.replica().readyState')).toBe(3)
-        expect(await tab.evaluate('card.stream().readyState')).not.toBe(3)
+        // The picture's line is opened by the fallback itself, at that moment.
+        await tab.until('card.stream() !== undefined && card.stream().readyState !== 3', 'the picture line dialed on fallback')
         // The picture's own page calls (listAgents) have no API behind this fixture; only the replica's are judged.
         const thrown = tab.problems.filter((problem) => (problem.kind === 'exception' || problem.kind === 'rejection') && /replica|rrweb|Replayer/i.test(problem.text))
         expect(thrown).toEqual([])
@@ -273,6 +279,7 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
       const tab = await browser.open(PHONE)
       try {
         await openCard(tab, '?off')
+        await tab.until('card.stream() !== undefined', 'the picture line dialed')
         await new Promise((done) => setTimeout(done, 1000))
         expect(await tab.evaluate('card.sockets.map((s) => new URL(s.url).pathname)')).toEqual(['/api/browser/r1/stream'])
         expect(await tab.evaluate('card.badge()')).toBeNull()

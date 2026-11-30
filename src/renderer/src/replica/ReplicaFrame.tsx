@@ -111,7 +111,14 @@ export function ReplicaFrame(props: FrameProps): React.JSX.Element {
       data-replica-reason={view.kind === 'picture' ? view.reason : undefined}
       style={FACE}
     >
-      <MobileBrowserFrame {...props} />
+      {/*
+        ONE LINE AT A TIME (owner, 2026-11-30: 两路画面同时在加载). The picture is
+        mounted only once the replica has said it cannot be drawn: its own line
+        would otherwise stream pixels nobody looks at, and a card opening would
+        load two views at once. While the copy loads, the stage holds a plain
+        placeholder; the fallback mounts the picture at the moment it is needed.
+      */}
+      {view.kind === 'picture' || view.kind === 'off' ? <MobileBrowserFrame {...props} /> : null}
       <div ref={stageRef} className="replica-stage nodrag nowheel" aria-hidden={fit === null} style={stageStyle(fit)} />
       {said !== null && (
         <span className="replica-badge" role="status" aria-live="polite" style={BADGE}>

@@ -20,7 +20,7 @@
 import { replicaResourcePath } from '../../../shared/replica-resources'
 import type { ReplicaUp } from '../../../shared/replica-wire'
 import type { ReplicaHint } from './replica-acting'
-import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface } from './replica-apply'
+import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface, type RecordedEvent } from './replica-apply'
 import { createIntentCapture, type IntentCapture } from './replica-capture'
 import { createReplicaHost, type ReplicaHost } from './replica-host-doc'
 import { replicaPath } from './replica-line'
@@ -136,6 +136,35 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     options.onPhase(phase)
   }
 
+/**
+ * The Mac's echo of the finger's own scroll, dropped.
+ *
+ * The phone scrolls its copy natively and tells the Mac where it went; the Mac
+ * scrolls the real page, and that scroll comes back as a change. Drawing it back
+ * re-sets the copy's scrollTop a moment after the finger moved it — a jump under
+ * the finger (owner, 2026-11-30). While this copy has just sent a scroll of its
+ * own, incoming document scroll changes are its echo and are not drawn. An agent
+ * scrolling the Mac while nobody touches the phone still arrives, since then the
+ * copy has sent nothing recently.
+ */
+const ECHO_MS = 600
+const ECHO_PX = 2
+const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): readonly RecordedEvent[] => {
+  if (pump === null || !pump.ownRecently(ECHO_MS)) return events
+  const sent = pump.last()
+  if (sent === null) return events
+  // Only the Mac's echo of THIS position is dropped. A scroll the Mac makes
+  // somewhere else (an agent scrolling the card) still moves the copy.
+  return events.filter((event) => {
+    if (event.type !== 3) return true
+    const data = event.data as { source?: number; x?: number; y?: number } | undefined
+    if (data?.source !== 3) return true
+    const x = Math.abs((data.x ?? 0) - sent.x)
+    const y = Math.abs((data.y ?? 0) - sent.y)
+    return !(x <= ECHO_PX && y <= ECHO_PX)
+  })
+}
+
   const begin = (doc: Document, make: ReplayerMaker): void => {
     let frameDoc: Document | null = null
     const gen = (): number | null => apply?.mountedGen() ?? null
@@ -167,7 +196,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     })
     surface = {
       mount: drawn.mount,
-      apply: (events) => drawn.apply(capture ? capture.remote(events) : events),
+      apply: (events) => drawn.apply(capture ? capture.remote(scrollEcho(pump, events)) : scrollEcho(pump, events)),
       close: drawn.close
     }
     const fetchResource = options.fetchResource
