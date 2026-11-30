@@ -4,12 +4,13 @@
  * console.cookrew.dev is one static page; its host answers every path with the
  * same index.html and the page reads the level from the address:
  *
- *   /                              the account's machines
+ *   /                              the account's machines (?sandbox=<id>: selected shared sandbox)
  *   /d/<machine>                   that machine's workspaces
  *   /d/<machine>/w/<ws>            that workspace's agents (?side=items: its artifacts)
  *   /d/<machine>/w/<ws>/a/<agent>  that agent's card (?full=1: its full view)
  *   /d/<machine>/w/<ws>?side=items&item=<id>  that artifact's full view
  *   /auth/complete?code&state      where the sign-in page hands back
+ *   /invite#<token>                a room's invite link (also /invite/<token>): the Join page
  *
  * So a refresh, a shared link and the back key land on the level the address
  * names, and nothing about the level is kept in storage. An address is never
@@ -23,7 +24,7 @@ import { isMachineId } from '../../../shared/machine-relay'
 export type ConsoleSide = 'agents' | 'items'
 
 export type ConsoleRoute =
-  | { readonly kind: 'devices' }
+  | { readonly kind: 'devices'; readonly selectedSandbox?: string }
   | {
       readonly kind: 'machine'
       readonly machine: string
@@ -44,10 +45,18 @@ export type ConsoleRoute =
       readonly item?: string
     }
   | { readonly kind: 'auth-complete'; readonly code: string | null; readonly state: string | null; readonly error: string | null }
+  /**
+   * A room's invite link (shared/room-invites.ts). The token is NOT part of the
+   * route: the wiring takes it off the address at boot (console-invite-token.ts)
+   * and the address stays `/invite`, so no history entry, reload or return from
+   * sign-in ever carries it.
+   */
+  | { readonly kind: 'invite' }
 
 export type MachineRoute = Extract<ConsoleRoute, { kind: 'machine' }>
 
 export const DEVICES_ROUTE: ConsoleRoute = { kind: 'devices' }
+export const INVITE_ROUTE: ConsoleRoute = { kind: 'invite' }
 
 /** A workspace's or an agent's id as an app mints it: one path segment of plain characters, nothing to decode. */
 const PLAIN_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -60,6 +69,12 @@ export function parseConsoleRoute(pathname: string, search = ''): ConsoleRoute {
   if (parts.length === 2 && parts[0] === 'auth' && parts[1] === 'complete') {
     const query = new URLSearchParams(search)
     return { kind: 'auth-complete', code: query.get('code'), state: query.get('state'), error: query.get('error') }
+  }
+  // `/invite` and `/invite/<token>`: whatever follows is the token's, never the route's.
+  if (parts[0] === 'invite' && parts.length <= 2) return INVITE_ROUTE
+  if (parts.length === 0) {
+    const selectedSandbox = new URLSearchParams(search).get('sandbox')
+    return isMachineId(selectedSandbox) ? { kind: 'devices', selectedSandbox } : DEVICES_ROUTE
   }
   if (parts[0] !== 'd' || !isMachineId(parts[1]?.toLowerCase())) return DEVICES_ROUTE
   const machine = parts[1].toLowerCase()
@@ -79,6 +94,8 @@ export function parseConsoleRoute(pathname: string, search = ''): ConsoleRoute {
 
 /** The address of a route. The way back from sign-in has none: the page never goes there by itself. */
 export function consoleRoutePath(route: ConsoleRoute): string {
+  if (route.kind === 'devices' && route.selectedSandbox) return `/?sandbox=${route.selectedSandbox}`
+  if (route.kind === 'invite') return '/invite'
   if (route.kind !== 'machine') return '/'
   const base = `/d/${route.machine}`
   if (route.workspace === null) return base

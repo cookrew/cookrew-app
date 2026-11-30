@@ -69,6 +69,7 @@ export function canvasMachineOf(machine: ConsoleMachine): CanvasMachine {
 }
 
 const ConsoleDeviceCanvas = lazy(() => import('./ConsoleDeviceCanvas'))
+const SelectedSandbox = lazy(() => import('./SelectedSandbox'))
 
 // A machine's gauges under its name, as the desktop draws them: their own chunk, a moment after the frames.
 const RelayGaugeLine = lazy(() => import('../zoom/RelayGaugeLine').then((m) => ({ default: m.RelayGaugeLine })))
@@ -193,6 +194,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
   const enter = useCallback((id: string, workspace: string | null, side: 'agents' | 'items', agent?: string | null) => runtime.open(id, workspace, side, agent ?? null), [runtime])
 
   const wantsId = view.kind === 'devices' ? view.wants : null
+  const selectedSandbox = view.kind === 'devices' ? view.selectedSandbox : undefined
   const wantsName = wantsId ? (list.machines.find((machine) => machine.id === wantsId)?.name ?? null) : null
   const openingId = view.kind === 'entering' ? view.machine : null
 
@@ -210,12 +212,17 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
         </p>
       )}
       {gateState.status === 'closed' && <Gate gate={gate} state={gateState} wants={wantsName} returnTo={consoleRoutePath(router.get())} />}
+      {selectedSandbox && (
+        <Suspense fallback={null}>
+          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} />
+        </Suspense>
+      )}
       {list.error && (
         <p className="cd-line" role="status">
           {list.error}
         </p>
       )}
-      {list.status === 'ready' && list.machines.length === 0 && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
+      {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
       <div className="cd-canvas">
         <Suspense fallback={<DevicesCanvas {...canvas} />}>
           <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} />

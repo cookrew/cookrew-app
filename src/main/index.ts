@@ -350,6 +350,7 @@ import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, paintFailure } from './boot-failure'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
+import { registerRoomInviteIpc } from './room-invites-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
 import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, openMagpieSheetSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
 import { guardMagpieSheetWebviews } from './magpie-sheet-install'
@@ -9931,6 +9932,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
+
+  // A room's invite links (room-invites-ipc.ts): the owner's window only, as whoever is signed in here.
+  registerRoomInviteIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), accounts)
 
   // ---- the owner's account (identity v2) ----
   //

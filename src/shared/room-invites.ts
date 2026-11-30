@@ -84,8 +84,8 @@ export function parseRoomInvite(raw: unknown): RoomInvite | null {
   if (typeof raw !== 'object' || raw === null) return null
   const o = raw as Record<string, unknown>
   if (!isRoomInviteToken(o.token) || !isString(o.url, 512) || !isTime(o.expiresAt)) return null
-  // The link must carry this very token, in its fragment and nowhere else.
-  if (o.url.includes('?') || roomInviteTokenOf(o.url) !== o.token) return null
+  // Only the canonical console address may receive this token.
+  if (o.url !== roomInviteUrl(o.token)) return null
   return { token: o.token, url: o.url, expiresAt: o.expiresAt }
 }
 

@@ -21,6 +21,9 @@ import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
 import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
+import type { RoomInvite, RoomInvitePreview } from '../../shared/room-invites'
+import type { RoomView } from '../../shared/rooms'
+import type { RoomsWire } from '../../shared/rooms-answer'
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
@@ -626,6 +629,16 @@ export interface CookrewApi {
   /** A new sandbox device here: a name and a first task, both optional. */
   sandboxCreate?: (input: { name?: string; firstTask?: string }) => Promise<SandboxAnswer<{ sandboxId: string; name: string }> | { ok: false; reason: string }>;
   sandboxDestroy?: (sandboxId: string) => Promise<SandboxAnswer<{ removedDevice: boolean }> | { ok: false; reason: string }>;
+  /**
+   * A room's invite links (shared/room-invites.ts · main/room-invites-ipc.ts), as whoever is signed in
+   * here. The owner makes and takes back a link; any account looks one up and accepts it. A refusal keeps
+   * the registry's code (`not_owner`, `invite_expired`, `room_ended`…); `reason: 'not_owner'` is the
+   * sender guard (not the owner's window). Optional — feature-detect.
+   */
+  roomInvitesNew?: (roomId: string) => Promise<RoomsWire<RoomInvite> | { ok: false; reason: string }>;
+  roomInvitesRevoke?: (roomId: string, token: string) => Promise<RoomsWire<true> | { ok: false; reason: string }>;
+  roomInviteLookup?: (token: string) => Promise<RoomsWire<RoomInvitePreview> | { ok: false; reason: string }>;
+  roomInviteAccept?: (token: string) => Promise<RoomsWire<RoomView> | { ok: false; reason: string }>;
   /** Cookrew Cloud models on this device (main/cloud/models.ts): on or off, never on by itself. Optional — feature-detect. */
   cloudModelsStatus?: () => Promise<CloudModelsStatus | { ok: false; reason: string }>;
   cloudModelsEnable?: () => Promise<CloudAnswer<CloudModelsStatus> | { ok: false; reason: string }>;

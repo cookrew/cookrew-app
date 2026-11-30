@@ -3,7 +3,7 @@ import { createConsoleRuntime, type DoorAnswer, type RuntimeDeps } from '../src/
 import type { ConsoleDevicesState, ConsoleMachine } from '../src/renderer/src/console/console-devices'
 import type { GateState } from '../src/renderer/src/console/console-gate'
 import type { SessionState } from '../src/renderer/src/console/console-session'
-import type { ConsoleRoute } from '../src/renderer/src/console/console-route'
+import { consoleRoutePath, parseConsoleRoute, type ConsoleRoute } from '../src/renderer/src/console/console-route'
 import type { DeviceGrant } from '../src/shared/account-pair'
 
 /**
@@ -174,6 +174,29 @@ describe('opening the page', () => {
     await runtime.boot()
     await runtime.signIn()
     expect(w.log.at(-1)).toBe(`sign-in /d/${M}/w/${W}`)
+  })
+
+  it('after joining another account’s sandbox, selects it on Devices without asking its owner door', async () => {
+    const w = world({ route: { kind: 'invite' }, machines: [] })
+    const runtime = createConsoleRuntime(w.deps)
+    await runtime.boot()
+    runtime.selectRoom({ deviceId: N, account: 'mira' })
+    expect(runtime.get().view).toEqual({ kind: 'devices', wants: null, selectedSandbox: N })
+    expect(w.doors).toEqual([])
+    const url = new URL(consoleRoutePath(w.route.get()), 'https://console.invalid')
+    expect(url.pathname).toBe('/')
+    expect(parseConsoleRoute(url.pathname, url.search)).toEqual(w.route.get())
+    runtime.leave()
+    expect(runtime.get().view).toEqual({ kind: 'devices', wants: null })
+  })
+
+  it('after opening an invite to its own sandbox, uses its regular machine route', async () => {
+    const w = world({ route: { kind: 'invite' } })
+    const runtime = createConsoleRuntime(w.deps)
+    await runtime.boot()
+    runtime.selectRoom({ deviceId: M, account: 'drej' })
+    expect(w.route.get()).toEqual(at(M))
+    expect(w.doors.map((door) => door.machine)).toEqual([M])
   })
 
   it('back from the auth host signed in: goes where it was going', async () => {
