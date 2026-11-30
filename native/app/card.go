@@ -80,12 +80,16 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 		// The latest turn: its title, what was asked, the last tool, and where it is now.
 		At(ui.Column(c).Width(L(228)).Children(func() {
 			line := func(lead string, leadColor ui.Color, text string, color ui.Color, weight int) {
-				ui.Row(c).FillWidth().Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
+				// The line's room is the column's less its lead, given outright, so the
+				// text ends in an ellipsis rather than running past the card.
+				room := L(228)
+				ui.Row(c).Width(room).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
 					if lead != "" {
-						ui.Text(c, lead).Font(Mono).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap()
+						lw, _ := c.MeasureText(0, ui.Span{Text: lead, Font: Mono, Size: L(11.5), Weight: 600})
+						ui.Text(c, lead).Font(Mono).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap().Width(lw + 1)
+						room -= lw + 1 + L(5.5)
 					}
-					ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).
-						NoWrap().MaxLines(1).Grow(1).Shrink(1).MinWidth(0)
+					ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(room)
 				})
 			}
 			if turn.Title != nil {
@@ -137,9 +141,9 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 }
 
 func nowLine(c *ui.Context, k Ink, L func(float64) float32, text string, color ui.Color, weight int) {
-	ui.Row(c).FillWidth().Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Width(L(228)).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(L(6), L(6)).Radius(L(3)).Background(color)
-		ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(L(228) - L(6) - L(5.5))
 	})
 }
 

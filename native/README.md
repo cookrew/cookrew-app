@@ -97,6 +97,7 @@ native/
 | P0 | Scaffold, owner link, daemon launch, API/SSE client, both targets build | `go test ./...` green; desktop binary and `-platform web` build |
 | P1 | Look: skins × light/dark, CSS tokens, textures, fonts, icons | **done** (tokens.json, avatars.json, icons.json generated from the renderer) |
 | P2 | Shell: Header, Dock, the zoom's rest stops (devices, workspaces, agents, artifacts) | **done at rest** (TestParityStops: mean \|Δ\| 2.1–3.7/255 against the renderer on the demo cast; motion between stops not yet) |
+| P2a | An agent's card on the crew (ShelfCard), its turn (turnViewOf), each face's own brush (ink-marks) | **done** (card parity 3.7/255; turnViewOf 2000/2000 and brush 1196/1196 equal to the TS) |
 | P2b | The zoom's motion: the path value, blends between stops, the card stop | zoom-frame.ts · paint ported; stops reached by motion still diff under budget |
 | P3 | Canvas: cards, cables, selection, card menu, board search | flows: select, drag, connect, rename, close |
 | P4 | Terminal overlay + transcript view + global prompt | type into an agent, read transcript, prompt routing |

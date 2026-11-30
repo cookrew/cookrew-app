@@ -74,8 +74,11 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 3, 0, k.ShadowSm).Children(func() {
 		// Its name.
 		ui.Row(c).Height(30).Padding(9, 10, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, ws.Name).Font(Serif).FontSize(17).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).
-				NoWrap().MaxLines(1).Grow(1).Shrink(1).MinWidth(0)
+			room := w - 20
+			if waiting > 0 {
+				room -= 24
+			}
+			ui.Text(c, ws.Name).Font(Serif).FontSize(17).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
 			if waiting > 0 {
 				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
 					Size(18, 18).TextAlign(ui.Center).LineHeight(1.8).Radius(9).Background(k.Wait)

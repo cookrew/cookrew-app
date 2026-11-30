@@ -31,6 +31,7 @@ createServer(async (req, res) => {
     case 'GET /api/workspaces': return json(res, list(seat ?? snap.focusedWorkspaceId))
     case 'GET /api/skin': return json(res, { skin: 'ink' })
     case 'GET /api/fleet/gauges': return json(res, local.gauges)
+    case 'GET /api/activity': return json(res, fx.activity ?? [])
     case 'POST /api/workspaces/switch': {
       let body = ''
       for await (const chunk of req) body += chunk
