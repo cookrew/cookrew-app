@@ -1,5 +1,8 @@
-// Serve the built Console against a local, two-workspace relay fixture.
-// Run from any directory after `go tool mygo build -platform web`.
+// Serve the built console against a local relay that answers with the demo
+// cast (app/testdata/fleet.json, the cast the parity pictures are of).
+// Run after `go tool mygo build -platform web`:
+//
+//   node parity/preview.mjs   →  http://127.0.0.1:18680/?machine=preview
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname } from 'node:path'
@@ -7,42 +10,47 @@ import { extname } from 'node:path'
 const port = 18680
 const origin = `http://127.0.0.1:${port}`
 const output = new URL('../build/web/', import.meta.url)
+const fx = JSON.parse(await readFile(new URL('../app/testdata/fleet.json', import.meta.url), 'utf8'))
+const local = fx.machines.find((m) => m.local)
+const snap = local.snapshot
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png' }
-const workspaces = [
-  { id: 'one', name: 'Cookrew Dev', icon: '🗂' },
-  { id: 'two', name: 'Playground', icon: '🗂' }
-]
-const list = { activeId: 'one', workspaces }
-const board = (seat) => seat === 'two'
-  ? { name: 'Playground', nodes: [{ id: 'note', name: 'Notes', kind: 'note' }] }
-  : { name: 'Cookrew Dev', nodes: [{ id: 'agent', name: 'Relay', kind: 'terminal' }] }
+const list = (active, seat) => ({ activeId: active, ...(seat ? { seat } : {}), workspaces: snap.workspaces.map((w) => ({ id: w.id, name: w.name, icon: w.icon })) })
+const canvas = (seat) => (!seat || seat === snap.focusedWorkspaceId)
+  ? fx.canvas
+  : { name: snap.workspaces.find((w) => w.id === seat)?.name ?? 'Workspace', dir: '~', dirs: ['~'], nodes: [], connections: [] }
 const json = (res, value, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
+const sse = (res) => res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
+const hold = (res) => { const timer = setInterval(() => res.write(': keep-alive\n\n'), 15000); res.once('close', () => clearInterval(timer)) }
 
 createServer(async (req, res) => {
   const url = new URL(req.url, origin)
   const seat = url.searchParams.get('seat')
-  switch (`${req.method} ${url.pathname}`) {
-    case 'GET /api/m/preview/api/workspace': return json(res, board(seat))
-    case 'GET /api/m/preview/api/workspaces': return json(res, list)
-    case 'GET /api/m/preview/api/skin': return json(res, { skin: 'ink' })
-    case 'POST /api/m/preview/api/workspaces/switch': {
+  const path = url.pathname.replace(/^\/api\/m\/preview/, '')
+  switch (`${req.method} ${path}`) {
+    case 'GET /api/workspace': return json(res, canvas(seat))
+    case 'GET /api/workspaces': return json(res, list(seat ?? snap.focusedWorkspaceId))
+    case 'GET /api/skin': return json(res, { skin: 'ink' })
+    case 'GET /api/fleet/gauges': return json(res, local.gauges)
+    case 'POST /api/workspaces/switch': {
       let body = ''
       for await (const chunk of req) body += chunk
       let id
       try { id = JSON.parse(body).id } catch { return json(res, { error: 'Invalid request' }, 400) }
-      if (!workspaces.some((ws) => ws.id === id)) return json(res, { error: 'Workspace not found' }, 404)
+      if (!snap.workspaces.some((w) => w.id === id)) return json(res, { error: 'Workspace not found' }, 404)
       console.log(`switch → ${id}`)
-      return json(res, { ...list, activeId: id, seat: id })
+      return json(res, list(id, id))
     }
-    case 'GET /api/m/preview/api/events': {
-      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
-      if (!url.searchParams.has('boot')) res.write(`event: workspace\ndata: ${JSON.stringify(board(seat))}\n\n`)
-      res.write(`event: workspaces\ndata: ${JSON.stringify(list)}\n\n`)
+    case 'GET /api/fleet/stream':
+      sse(res)
+      res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
+      console.log('fleet stream')
+      return hold(res)
+    case 'GET /api/events':
+      sse(res)
+      if (!url.searchParams.has('boot')) res.write(`event: workspace\ndata: ${JSON.stringify(canvas(seat))}\n\n`)
+      res.write(`event: workspaces\ndata: ${JSON.stringify(list(seat ?? snap.focusedWorkspaceId))}\n\n`)
       console.log(`stream → ${seat ?? 'desktop focus'}`)
-      const timer = setInterval(() => res.write(': keep-alive\n\n'), 15000)
-      res.once('close', () => clearInterval(timer))
-      return
-    }
+      return hold(res)
   }
   const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
   // Read the folder on each request: a rebuild renames the hashed .wasm.

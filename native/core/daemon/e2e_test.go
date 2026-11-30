@@ -106,23 +106,35 @@ func TestRealCookrewd(t *testing.T) {
 			}
 		}
 	}
-	wait(func() bool { return store.Workspace != nil && len(store.List.Workspaces) == 2 })
+	// The fleet feed seats both workspaces; the view opens on the tiles.
+	wait(func() bool {
+		return store.Workspace != nil && len(store.List.Workspaces) == 2 && store.Machines != nil &&
+			store.Machines[0].Snapshot != nil && len(store.Machines[0].Snapshot.Workspaces) == 2
+	})
 	if store.Workspace.Name != name {
 		t.Fatalf("opened on %q, want %q", store.Workspace.Name, name)
 	}
-	view := ui.NewTester(store.View, 720, 460)
-	if err := view.Click("Parity sample"); err != nil {
+	view := ui.NewTester(store.View, 1180, 760)
+	if !view.HasText("Parity sample") || !view.HasText(name) {
+		t.Fatalf("tiles: %q", view.Texts())
+	}
+	// A tile's agents door brings its workspace to the front (the desktop's focus) and opens its crew.
+	if err := view.Click("Open Parity sample agents"); err != nil {
 		t.Fatal(err)
 	}
-	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == "Parity sample" })
-	view = ui.NewTester(store.View, 720, 460)
-	if !view.HasText("No cards") {
-		t.Fatalf("workspace board did not open: %v", view.Texts())
+	wait(func() bool {
+		return store.Workspace != nil && store.Workspace.Name == "Parity sample" && store.List.ActiveID != before.ActiveID
+	})
+	view = ui.NewTester(store.View, 1180, 760)
+	if !view.HasText("PARITY SAMPLE") {
+		t.Fatalf("crew: %q", view.Texts())
 	}
-	if err := view.Click("Workspaces"); err != nil {
+	// Back to the tiles from the dock, and into the first workspace's artifacts.
+	if err := view.Click("workspaces"); err != nil {
 		t.Fatal(err)
 	}
-	if err := view.Click(name); err != nil {
+	view = ui.NewTester(store.View, 1180, 760)
+	if err := view.Click("Open " + name + " artifacts"); err != nil {
 		t.Fatal(err)
 	}
 	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == name })

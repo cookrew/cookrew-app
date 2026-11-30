@@ -39,28 +39,39 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 				s.goStop(StopWorkspaces)
 			}
 		})
-		At(s.machineCaption(c, k, m), x, y+float64(K.L(fh))+K.S*34)
+		At(s.machineCaption(c, k, m, K), x+1, y+float64(K.L(fh))+K.S*44.4)
 	}
 }
 
-// machineFrame is a laptop: the lid with its screen, the base under it.
+// machineFrame is a laptop (zoom.css · .zv-machine, .zv-machine-deck,
+// DevicesAgents.tsx on its screen). The lid and the deck are in scene units;
+// the screen's words and faces were measured at the reference camera
+// (S = 0.7193 at 1180×711) and scale with it.
 func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S float64) ui.Element {
-	return ui.Box(c).Size(w, h+16).Children(func() {
-		ui.Box(c).Size(w, h).Radius(9).Border(1.5, k.Ink).Background(k.Card).Padding(8).Children(func() {
-			ui.Column(c).Fill().Radius(2).Background(k.Paper).Padding(20).Gap(10).Clip().Children(func() {
+	L := func(v float64) float32 { return float32(v * S) }
+	u := func(px float64) float32 { return float32(px * S / 0.71929) }
+	return ui.Box(c).Size(w, h).Children(func() {
+		// The deck under the lid: wider, its thumb notch in the middle.
+		ui.Box(c).Absolute().Left(-L(54)).Top(h+L(7.9)).Size(w+L(108), L(16)).Radius(L(3), L(3), L(12), L(12)).
+			Border(L(2), k.Ink).Background(k.Paper).Children(func() {
+			ui.Box(c).Absolute().Left(w/2+L(54)-u(43)).Top(0).Size(u(86), u(4)).Radius(0, 0, u(3), u(3)).Border(L(1.4), k.Ink).Background(k.Paper)
+		})
+		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Padding(u(8.7)).Children(func() {
+			ui.Column(c).Fill().Radius(u(6)).Background(k.Paper).Padding(u(12), u(14)).Gap(u(10.4)).Clip().
+				InsetShadow(0, 0, u(2), 0, k.Hair2).Children(func() {
 				if m.Snapshot == nil {
-					ui.Text(c, "offline").Font(Mono).FontSize(11).Italic().TextColor(k.Muted)
+					ui.Text(c, "offline").Font(Mono).FontSize(u(11)).Italic().TextColor(k.Muted)
 					return
 				}
-				ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(17).FontWeight(600).TextColor(k.Ink).NoWrap()
-					ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				ui.Row(c).Height(u(20.4)).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
+					ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
+					ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
 				})
-				ui.Row(c).Gap(24).Children(func() {
+				ui.Row(c).Gap(u(18)).Children(func() {
 					for _, ws := range m.Snapshot.Workspaces {
-						ui.Column(c).Gap(6).Children(func() {
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, ws.Name).Font(Serif).FontSize(15).FontWeight(600).TextColor(k.Ink).NoWrap()
+						ui.Column(c).Gap(u(6)).Children(func() {
+							ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 								waiting := 0
 								for _, a := range ws.Agents {
 									if a.Phase == "waiting" {
@@ -68,13 +79,13 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S f
 									}
 								}
 								if waiting > 0 {
-									ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(9).FontWeight(700).TextColor(k.Card).
-										Size(16, 16).TextAlign(ui.Center).LineHeight(1.7).Radius(8).Background(k.Wait)
+									ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
+										Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
 								}
 							})
-							ui.Row(c).Gap(8).Children(func() {
-								for _, a := range ws.Agents {
-									Avatar(c, FaceOf(a.Harness, InkStatus(a.Phase), a.Orch), 34)
+							ui.Row(c).Gap(u(6)).Children(func() {
+								for _, a := range ByStatus(ws.Agents) {
+									Avatar(c, FaceOf(a.Harness, InkStatus(a.Phase), a.Orch), u(36))
 								}
 							})
 						})
@@ -82,15 +93,14 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S f
 				})
 			})
 		})
-		// The base: a slab wider than the lid, with the thumb notch.
-		ui.Box(c).Absolute().Left(-w*0.085).Top(h+6).Size(w*1.17, 9).Radius(0, 0, 5, 5).Border(1.5, k.Ink).Background(k.Card)
-		ui.Box(c).Absolute().Left(w/2-43).Top(h+6).Size(86, 4).Radius(0, 0, 3, 3).Border(1, k.Ink)
 	})
 }
 
-// machineCaption is a machine's name, what it holds and its gauges.
-func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine) ui.Element {
-	return ui.Column(c).Gap(3).Children(func() {
+// machineCaption is a machine's name, what it holds and its gauges
+// (zoom.css · .zv-machine-label, .zv-gauge), in scene units through the camera.
+func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Element {
+	L := func(v float64) float32 { return K.L(v) }
+	return ui.Column(c).Children(func() {
 		name, nws, nag := m.ID, 0, 0
 		if m.Snapshot != nil {
 			name = m.Snapshot.Machine.Name
@@ -99,27 +109,28 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine) ui.Element {
 				nag += len(ws.Agents)
 			}
 		}
-		ui.Text(c, name).Font(Serif).FontSize(13).FontWeight(600).TextColor(k.Ink).NoWrap()
-		ui.Text(c, plural(nws, "workspace")+" · "+plural(nag, "agent")).Font(Mono).FontSize(8).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, name).Font(Serif).FontSize(L(18)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
+		ui.Text(c, plural(nws, "workspace")+" · "+plural(nag, "agent")).Font(Mono).FontSize(L(11)).LetterSpacing(L(0.44)).
+			LineHeight(1.2).TextColor(k.InkSoft).NoWrap().MarginY(L(5))
 		g := m.Gauges
 		if g == nil {
 			return
 		}
 		gauge := func(label, value, sub string, frac float64, none bool) {
-			ui.Column(c).Gap(2).Width(52).Children(func() {
-				ui.Text(c, label).Font(Mono).FontSize(6.5).TextColor(k.InkSoft)
-				ui.Text(c, value).Font(Mono).FontSize(8).TextColor(k.Ink).NoWrap()
+			ui.Column(c).Children(func() {
+				ui.Text(c, label).Font(Mono).FontSize(L(10)).LetterSpacing(L(0.8)).LineHeight(1.25).TextColor(k.Muted).NoWrap()
+				ui.Text(c, value).Font(Mono).FontSize(L(12)).LineHeight(1.25).TextColor(k.Ink).NoWrap()
 				if sub != "" {
-					ui.Text(c, sub).Font(Mono).FontSize(8).TextColor(k.Ink).NoWrap()
+					ui.Text(c, sub).Font(Mono).FontSize(L(12)).LineHeight(1.25).TextColor(k.InkSoft).NoWrap()
 				}
 				if !none {
-					ui.Box(c).Size(52, 2).Background(k.Hair2).Children(func() {
-						ui.Box(c).Size(52*f32(min(1, max(0, frac))), 2).Background(k.InkSoft)
+					ui.Box(c).FillWidth().Height(L(3)).Background(k.Hair2).MarginY(L(2)).Children(func() {
+						ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, frac)))).Background(k.InkSoft)
 					})
 				}
 			})
 		}
-		ui.Row(c).Gap(14).MarginY(6).Children(func() {
+		ui.Row(c).Gap(L(18)).AlignItems(ui.Start).Children(func() {
 			if g.CPUPercent != nil {
 				gauge("CPU", fmt.Sprintf("%.0f%%", *g.CPUPercent), "", *g.CPUPercent/100, false)
 			}
@@ -129,10 +140,9 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine) ui.Element {
 			if disk := g.Disk; disk != nil {
 				gauge("DISK", sizeFree(disk.FreeBytes), "", 1-disk.FreeBytes/disk.TotalBytes, false)
 			}
-			switch {
-			case g.GPUAbsent || g.GPUPercent == nil:
+			if g.GPUAbsent || g.GPUPercent == nil {
 				gauge("GPU", "none", "", 0, true)
-			default:
+			} else {
 				gauge("GPU", fmt.Sprintf("%.0f%%", *g.GPUPercent), "", *g.GPUPercent/100, false)
 			}
 		})

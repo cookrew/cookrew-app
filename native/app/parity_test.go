@@ -18,15 +18,23 @@ import (
 // compares it with the current renderer's picture of the same cast
 // (parity/ref/d-<stop>.png, scripts/site-demo at ×1). It writes
 // parity/out/<stop>.png and <stop>-diff.png and reports how far apart they
-// are; it fails only where a stop got worse than its recorded budget.
+// are; it fails where a stop is further from the renderer than its budget.
 //
 //	go test ./app -run Parity -v
 func TestParityStops(t *testing.T) {
 	fx := loadFixture(t)
+	// Budgets: what each stop measured when it was last brought closer
+	// (2026-11-30), with a little room. Lower them as the stops get closer.
 	stops := []struct {
-		name string
-		stop Stop
-	}{{"devices", StopDevices}, {"workspaces", StopWorkspaces}, {"agents", StopAgents}, {"artifacts", StopArtifacts}}
+		name      string
+		stop      Stop
+		mean, off float64
+	}{
+		{"devices", StopDevices, 4.0, 0.034},
+		{"workspaces", StopWorkspaces, 2.5, 0.022},
+		{"agents", StopAgents, 4.0, 0.015},
+		{"artifacts", StopArtifacts, 3.9, 0.02},
+	}
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	for _, st := range stops {
@@ -44,6 +52,10 @@ func TestParityStops(t *testing.T) {
 		mean, off, diff := compare(got, ref)
 		writePNG(t, filepath.Join(out, st.name+"-diff.png"), diff)
 		t.Logf("%-10s mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", st.name, mean, off*100)
+		if mean > st.mean || off > st.off {
+			t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
+				st.name, mean, st.mean, off*100, st.off*100, st.name)
+		}
 	}
 }
 

@@ -43,7 +43,8 @@ const harnessOf = (preset) => {
 const turn = new Map(d.activity.map((a) => [a.terminalId, a]))
 const nodes = new Map(d.workspace.nodes.map((n) => [n.id, n]))
 const wires = d.workspace.connections ?? []
-const hostOf = (url) => { try { return new URL(url).host || null } catch { return null } }
+// shared/item-look.ts · hostOf: the host and the path's first part.
+const hostOf = (url) => { try { const u = new URL(url); return `${u.host}${u.pathname === '/' ? '' : u.pathname.split('/').slice(0, 2).join('/')}` } catch { return url } }
 const attachment = (n, owners) => n.kind === 'note'
   ? { id: n.id, kind: 'note', title: n.name, shared: owners > 1 }
   : { id: n.id, kind: 'browser', title: n.name, host: hostOf(n.url), tabs: 1, shared: owners > 1 }

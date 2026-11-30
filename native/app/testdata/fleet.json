@@ -7,7 +7,7 @@
    "snapshot": {
     "v": 1,
     "rev": 1,
-    "at": 1796027911601,
+    "at": 1796028904184,
     "machine": {
      "name": "Studio Mac",
      "appVersion": "0.6.15",
@@ -87,7 +87,7 @@
           "id": "rr-browser",
           "kind": "browser",
           "title": "Release notes",
-          "host": "notes.example",
+          "host": "notes.example/release-notes.html",
           "tabs": 1,
           "shared": false
          },
@@ -141,7 +141,7 @@
       }
      },
      {
-      "id": "demo-ws-1796027911602-1",
+      "id": "demo-ws-1796028904187-1",
       "name": "Docs Site",
       "icon": "🗂",
       "state": "background",
@@ -187,7 +187,7 @@
     ]
    },
    "gauges": {
-    "at": 1796027920329,
+    "at": 1796028912861,
     "cpuPercent": 23,
     "memory": {
      "usedBytes": 22978075033.6,
@@ -210,7 +210,7 @@
    "snapshot": {
     "v": 1,
     "rev": 1,
-    "at": 1796027911601,
+    "at": 1796028904184,
     "machine": {
      "name": "Build Server",
      "appVersion": "0.6.15",
@@ -243,7 +243,7 @@
         "orch": true,
         "phase": "thinking",
         "phaseSource": "live",
-        "phaseSince": 1796027671601,
+        "phaseSince": 1796028664184,
         "task": "Run the nightly build and the test suite",
         "reply": null,
         "status": null,
@@ -258,7 +258,7 @@
         "orch": false,
         "phase": "idle",
         "phaseSource": "live",
-        "phaseSince": 1796027671601,
+        "phaseSince": 1796028664184,
         "task": "Sort last night’s failures",
         "reply": "Two flaky tests, both in the upload path; notes in the issue.",
         "status": null,
@@ -293,7 +293,7 @@
     ]
    },
    "gauges": {
-    "at": 1796027920329,
+    "at": 1796028912861,
     "cpuPercent": 64,
     "memory": {
      "usedBytes": 40802189312,
@@ -450,42 +450,42 @@
   ],
   "connections": [
    {
-    "id": "demo-1796027911602-1",
+    "id": "demo-1796028904187-1",
     "a": "rr-planner",
     "b": "rr-reviewer"
    },
    {
-    "id": "demo-1796027911602-2",
+    "id": "demo-1796028904187-2",
     "a": "rr-planner",
     "b": "rr-checker"
    },
    {
-    "id": "demo-1796027911602-3",
+    "id": "demo-1796028904187-3",
     "a": "rr-planner",
     "b": "rr-notes"
    },
    {
-    "id": "demo-1796027911602-4",
+    "id": "demo-1796028904187-4",
     "a": "rr-reviewer",
     "b": "rr-checker"
    },
    {
-    "id": "demo-1796027911602-5",
+    "id": "demo-1796028904187-5",
     "a": "rr-planner",
     "b": "rr-note"
    },
    {
-    "id": "demo-1796027911602-6",
+    "id": "demo-1796028904187-6",
     "a": "rr-checker",
     "b": "rr-browser"
    },
    {
-    "id": "demo-1796027911602-7",
+    "id": "demo-1796028904187-7",
     "a": "rr-checker",
     "b": "rr-screen"
    },
    {
-    "id": "demo-1796027911602-8",
+    "id": "demo-1796028904187-8",
     "a": "rr-checker",
     "b": "rr-phone"
    }

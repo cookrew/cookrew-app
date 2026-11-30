@@ -59,6 +59,23 @@ renderer pixel for pixel (the renderer is the reference, not a suggestion).
 
 Owner live-data screenshots stay out of git (`parity/ref/` is ignored).
 
+## Run the parity loop
+
+```
+node scripts/site-demo/serve.mjs                        # the renderer on the demo cast, :5397
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --remote-debugging-port=9334 --user-data-dir=/tmp/crn-ref-chrome --no-proxy-server   # never the app's
+node native/parity/oracle/{skins,avatars,icons,fleet}.mjs   # regenerate what the views read
+go test ./app -run Parity -v                             # parity/out/<stop>.png and -diff.png
+node parity/preview.mjs                                  # the console (wasm) on the demo cast, :18680
+```
+
+What is lighter than the renderer by construction: the paper's grain and the
+workspace's wash are bitmaps made once per size (the renderer repaints a
+gradient grain and a double-masked layer), and a workspace's artifacts beyond
+four rows scroll with only the rows in sight built (27 of 300 on the owner's
+size; BenchmarkStops: 0.1–0.7 ms of CPU per frame).
+
 ## Layout
 
 ```
@@ -78,8 +95,9 @@ native/
 | # | Scope | Done when |
 |---|---|---|
 | P0 | Scaffold, owner link, daemon launch, API/SSE client, both targets build | `go test ./...` green; desktop binary and `-platform web` build |
-| P1 | Look: skins × light/dark, CSS tokens, textures, fonts, icons | oracle-equal palettes; swatch screen diff under budget |
-| P2 | Shell: Header, Dock, zoom frame (Devices → Workspaces → Agents → card) | first-screen pixel diff under budget on fixture data |
+| P1 | Look: skins × light/dark, CSS tokens, textures, fonts, icons | **done** (tokens.json, avatars.json, icons.json generated from the renderer) |
+| P2 | Shell: Header, Dock, the zoom's rest stops (devices, workspaces, agents, artifacts) | **done at rest** (TestParityStops: mean \|Δ\| 2.1–3.7/255 against the renderer on the demo cast; motion between stops not yet) |
+| P2b | The zoom's motion: the path value, blends between stops, the card stop | zoom-frame.ts · paint ported; stops reached by motion still diff under budget |
 | P3 | Canvas: cards, cables, selection, card menu, board search | flows: select, drag, connect, rename, close |
 | P4 | Terminal overlay + transcript view + global prompt | type into an agent, read transcript, prompt routing |
 | P5 | Browser layer, artifacts, attachments, checkpoints timeline | open/cast a browser card, attach files, rewind |

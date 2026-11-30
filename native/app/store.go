@@ -9,6 +9,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 type Card struct {
@@ -53,6 +54,8 @@ type Store struct {
 	focus    string // the agent the keys stand on
 	crewCols int    // the crew's columns the owner picked (0 = the default)
 	fleetRev int
+	// thumbScroll is how far a tall artifacts grid is scrolled.
+	thumbScroll ui.ScrollState
 
 	ctx      context.Context
 	src      source.Source

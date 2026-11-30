@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"math"
+	"slices"
+	"sort"
 	"strings"
 	"unicode/utf16"
 
@@ -110,17 +112,55 @@ func tintOf(id string) ui.Color {
 	return tints[h%uint32(len(tints))]
 }
 
+// deskThumbs is zoom-camera.ts · deskThumbs at pan 0: four rows at most are
+// fitted, and a taller grid scrolls under them (panMax > 0).
+func deskThumbs(T zoom.Thumbs, w, h float64) (cam, float64) {
+	viewH := 520 + 3*T.RowH
+	b := T.Box
+	S := zoom.FitScale(zoom.Box{W: b.W, H: min(b.H, viewH), CY: b.CY}, w, h)
+	panMax := 0.0
+	if b.H > viewH {
+		panMax = max(0, 16+b.H*S-(h-deskBar))
+	}
+	if panMax == 0 {
+		return cam{S, w / 2, h/2 - b.CY*S}, 0
+	}
+	return cam{S, w / 2, 16 - (b.CY-b.H/2)*S}, panMax
+}
+
 // stopArtifacts is the thumbs (items, v = 0): the shelf of faces over the
-// workspace's browsers and notes, the most shared first.
+// workspace's browsers and notes, the most shared first. A grid taller than
+// four rows scrolls, and only the rows in sight are built: the owner's
+// workspace holds 300 (zoom-model.ts), and a frame should not pay for them.
 func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 	ws := s.openWorkspace()
 	if ws == nil {
 		return
 	}
-	items, things := itemsOf(ws)
+	items, things := itemsOf(ws, s.canvasOrder(ws))
 	th := zoom.ThumbsOf(items, agentsOf(ws), false)
-	K := fitCam(th.Box, w, h)
-	ground(c, k, K, th.Box, 0.6)
+	K, panMax := deskThumbs(th, w, h)
+	draw := func(top, bottom float64) {
+		if panMax > 0 {
+			// The ground under a scrolling grid is the screenful (zoom-frame.ts · tb).
+			ground(c, k, K, zoom.Box{W: th.Box.W, H: (h + panMax) / K.S, CY: (h/2 + panMax/2 - K.Oy) / K.S}, 0.6)
+		} else {
+			ground(c, k, K, th.Box, 0.6)
+		}
+		s.artifactsAt(c, k, ws, th, things, K, top, bottom)
+	}
+	if panMax == 0 {
+		draw(-1e9, 1e9)
+		return
+	}
+	y := float64(s.thumbScroll.Y)
+	ui.Scroll(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).TrackScroll(&s.thumbScroll).Children(func() {
+		ui.Box(c).Size(float32(w), float32(h+panMax)).Children(func() { draw(y-K.S*th.RowH, y+h+K.S*th.RowH) })
+	})
+}
+
+// artifactsAt draws the head, the shelf and the cards whose row is between top and bottom (stage px).
+func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Thumbs, things map[string]thing, K cam, top, bottom float64) {
 	At(s.seatHead(c, k, ws), K.X(-th.Box.W/2+50), K.Y(-240))
 
 	// The shelf: every agent, those carrying something first.
@@ -130,6 +170,9 @@ func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 		byID[a.ID] = a
 	}
 	for _, id := range th.Shelf.Order {
+		if row.O[id] <= 0 {
+			continue
+		}
 		a := byID[id]
 		At(Avatar(c, FaceOf(a.Harness, InkStatus(a.Phase), a.Orch), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
@@ -139,9 +182,12 @@ func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 	for _, id := range th.Order {
 		t := things[id]
 		p := th.At[id]
-		cw, ch := K.L(168), K.L(109)
+		cw, ch := K.L(168), K.L(108)
 		x, y := K.X(p.X)-float64(cw)/2, K.Y(p.Y)-float64(ch)/2
-		At(s.thumb(c, k, t, cw, ch, byID), x, y).Key("thumb-" + id)
+		if y+float64(ch)+K.S*60 < top || y > bottom {
+			continue // out of sight: not built
+		}
+		At(s.thumb(c, k, t, K, byID), x, y).Key("thumb-" + id)
 		owner := ""
 		for _, o := range t.owners {
 			owner = byID[o].Name
@@ -153,13 +199,13 @@ func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 				kind = *t.Host
 			}
 		}
-		At(ui.Column(c).Width(cw).Gap(1).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(13).FontWeight(600).TextColor(k.Ink).NoWrap().MaxLines(1)
-			ui.Text(c, kind).Font(Mono).FontSize(9.5).TextColor(k.Muted).NoWrap().MaxLines(1)
+		At(ui.Column(c).Width(cw).Children(func() {
+			ui.Text(c, t.Title).Font(Serif).FontSize(K.L(13.6)).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).NoWrap().MaxLines(1).Margin(0, 0, K.L(2), 0)
+			ui.Text(c, kind).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.InkSoft).NoWrap().MaxLines(1).Margin(0, 0, K.L(2), 0)
 			if owner != "" {
-				ui.Text(c, owner).Font(Mono).FontSize(9.5).TextColor(k.Ink).NoWrap()
+				ui.Text(c, owner).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.Ink).NoWrap()
 			}
-		}), x, y+float64(ch)+5)
+		}), x, y+float64(ch)+K.S*6)
 	}
 }
 
@@ -168,8 +214,10 @@ type thing struct {
 	owners []string
 }
 
-// itemsOf is a workspace's browsers and notes with who holds each.
-func itemsOf(ws *FleetWorkspace) ([]zoom.Item, map[string]thing) {
+// itemsOf is a workspace's browsers and notes with who holds each, in the
+// thumbs' order (zoom-model.ts): the carried first, newest first within each.
+// canvas is the workspace's cards in the canvas's order when it is in memory.
+func itemsOf(ws *FleetWorkspace, canvas []string) ([]zoom.Item, map[string]thing) {
 	things := map[string]thing{}
 	var order []string
 	add := func(t FleetAttachment, owner string) {
@@ -191,6 +239,28 @@ func itemsOf(ws *FleetWorkspace) ([]zoom.Item, map[string]thing) {
 	for _, t := range ws.Loose {
 		add(t, "")
 	}
+	if len(canvas) > 0 {
+		// The canvas's order when it is known; things it lacks keep the feed's.
+		at := map[string]int{}
+		for i, id := range canvas {
+			at[id] = i
+		}
+		sort.SliceStable(order, func(i, j int) bool {
+			ai, aok := at[order[i]]
+			aj, bok := at[order[j]]
+			return aok && bok && ai < aj
+		})
+	}
+	slices.Reverse(order)
+	var carried, loose []string
+	for _, id := range order {
+		if len(things[id].owners) > 0 {
+			carried = append(carried, id)
+		} else {
+			loose = append(loose, id)
+		}
+	}
+	order = append(carried, loose...)
 	items := make([]zoom.Item, len(order))
 	for i, id := range order {
 		items[i] = zoom.Item{ID: id, Owners: things[id].owners}
@@ -198,43 +268,60 @@ func itemsOf(ws *FleetWorkspace) ([]zoom.Item, map[string]thing) {
 	return items, things
 }
 
-// thumb is a thing's card: a browser's frame (its bar, a page sketched in its
-// tint) or a note's page with its corner turned, the holder's face on it.
-func (s *Store) thumb(c *ui.Context, k Ink, t thing, w, h float32, byID map[string]FleetAgent) ui.Element {
+// canvasOrder is the workspace's card ids in the canvas's order, when it is the one in memory.
+func (s *Store) canvasOrder(ws *FleetWorkspace) []string {
+	front := s.frontWorkspace()
+	if s.Workspace == nil || front == nil || front.ID != ws.ID {
+		return nil
+	}
+	ids := make([]string, len(s.Workspace.Nodes))
+	for i, n := range s.Workspace.Nodes {
+		ids[i] = n.ID
+	}
+	return ids
+}
+
+// thumb is a thing's card (zoom.css · .zv-th): a browser's frame, its bar
+// with its initial on its tint, a page sketched in the tint; or a note's page
+// with its corner turned. The holder's face sits on its corner.
+func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]FleetAgent) ui.Element {
+	L := K.L
+	w, h := L(168), L(108)
 	return ui.Box(c).Size(w, h).Children(func() {
 		if t.Kind == "note" {
-			ui.Column(c).Size(w, h).Padding(10).Gap(4).Background(k.Card).Radius(4).Shadow(0, 1, 3, 0, k.Shadow).Children(func() {
-				ui.Text(c, "▤").FontSize(12).TextColor(k.Ink)
-				ui.Text(c, t.Title).Font(Serif).FontSize(12).FontWeight(600).TextColor(k.Ink).NoWrap().MaxLines(1)
-				ui.Text(c, t.Title).Font(Mono).FontSize(9).TextColor(k.Muted).NoWrap().MaxLines(1)
-				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).MarginY(4)
+			ui.Column(c).Size(w, h).Padding(L(10)).Gap(L(4)).Background(k.Card).Radius(L(4)).Shadow(0, L(6), L(18), 0, k.Shadow).Children(func() {
+				ui.Icon(c, IconOf("note")).Size(L(12), L(12)).TextColor(k.Ink)
+				ui.Text(c, t.Title).Font(Serif).FontSize(L(12.5)).FontWeight(600).TextColor(k.Ink).NoWrap().MaxLines(1)
+				ui.Text(c, t.Title).Font(Mono).FontSize(L(9.5)).TextColor(k.Muted).NoWrap().MaxLines(1)
+				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).MarginY(L(4))
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2)
 			})
-			ui.Box(c).Absolute().Right(0).Top(0).Size(14, 14).Background(k.Paper3)
+			ui.Box(c).Absolute().Right(0).Top(0).Size(L(14), L(14)).Background(k.Paper3)
 		} else {
 			tint := tintOf(t.ID)
-			ui.Column(c).Size(w, h).Background(k.Card).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 3, 0, k.ShadowSm).Clip().Children(func() {
-				ui.Row(c).Height(16).Padding(0, 7).Gap(5).AlignItems(ui.Center).Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(6).FontWeight(700).TextColor(k.Card).
-						Size(9, 9).TextAlign(ui.Center).Radius(4.5).Background(tint)
+			ui.Column(c).Size(w, h).Background(k.Paper).Radius(L(8)).Shadow(0, L(6), L(18), 0, k.Shadow).Clip().Children(func() {
+				ui.Row(c).Height(L(20)).Padding(0, L(8)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
+					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.Card).
+						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(L(6)).Background(tint)
 					host := t.Title
 					if t.Host != nil && *t.Host != "" {
 						host = *t.Host
 					}
-					ui.Text(c, host).Font(Mono).FontSize(9).TextColor(k.InkSoft).NoWrap().MaxLines(1)
+					ui.Text(c, host).Font(Mono).FontSize(L(9.9)).TextColor(k.InkSoft).NoWrap().MaxLines(1)
 				})
-				ui.Column(c).Padding(10, 9).Gap(7).Children(func() {
-					ui.Box(c).Height(22).FillWidth().Radius(2).Background(tint)
-					ui.Box(c).Height(4).FillWidth().Radius(2).Background(k.Hair2)
-					ui.Box(c).Height(4).Width(w * 0.6).Radius(2).Background(k.Hair2)
+				ui.Column(c).Padding(L(9), L(10)).Children(func() {
+					ui.Box(c).Height(L(24)).FillWidth().Radius(L(2)).Background(tint).Opacity(0.85)
+					ui.Box(c).Height(L(5)).FillWidth().Radius(L(2)).Background(k.Hair2).Margin(L(7), 0, 0, 0)
+					ui.Box(c).Height(L(5)).WidthPercent(70).Radius(L(2)).Background(k.Hair2).Margin(L(7), 0, 0, 0)
 				})
 			})
 		}
 		if len(t.owners) > 0 {
 			a := byID[t.owners[0]]
-			ui.Box(c).Absolute().Right(-4).Bottom(-4).Size(24, 24).Radius(12).Background(k.Paper).Border(1, k.Hair2).
-				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				Avatar(c, FaceOf(a.Harness, "idle", a.Orch), 20)
+			d := L(26)
+			ui.Box(c).Absolute().Left(w-L(29)).Top(h-L(21)).Size(d, d).Radius(d/2).Background(k.Paper).
+				Shadow(0, 0, 0, L(2), k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+				Avatar(c, FaceOf(a.Harness, "idle", a.Orch), d)
 			})
 		}
 	})

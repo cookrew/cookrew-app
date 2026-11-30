@@ -36,7 +36,24 @@ for (const [sel, text] of [['.zv-door.agents', 'Release Room'], ['.zv-group.agen
 }
 Object.assign(icons, await t.value(`(() => {
   const out = {}
-  const take = (name, el) => { if (!el) return; const svg = el.cloneNode(true); svg.removeAttribute('class'); svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); out[name] = svg.outerHTML }
+  const take = (name, el) => {
+    if (!el) return
+    // The glyphs are painted by the stylesheet (fill: none; stroke: currentColor): resolve it onto the copy.
+    const svg = el.cloneNode(true)
+    const live = [el, ...el.querySelectorAll('*')]
+    ;[svg, ...svg.querySelectorAll('*')].forEach((node, i) => {
+      const cs = getComputedStyle(live[i])
+      for (const p of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) {
+        let v = cs.getPropertyValue(p)
+        if (!v) continue
+        if (v === cs.color) v = 'currentColor'
+        node.setAttribute(p, v.replace(/px$/, ''))
+      }
+      node.removeAttribute('class')
+    })
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    out[name] = svg.outerHTML
+  }
   take('note', document.querySelector('.zv-face-item svg.zv-glyph'))
   const head = [...document.querySelectorAll('svg.zv-glyph')].filter((g) => !g.closest('.zv-face-item'))
   take('browsers', head[0])
