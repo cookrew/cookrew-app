@@ -378,7 +378,9 @@
   display: none;
 }
 
-.lod-overlay .look-chat .ctx-chat-tools > :is(.ctx-block-said, .ctx-block-tool, .ctx-block-thought) {
+.lod-overlay .look-chat .ctx-chat-tools > .ctx-block-said,
+.lod-overlay .look-chat .ctx-chat-tools > .ctx-block-tool,
+.lod-overlay .look-chat .ctx-chat-tools > .ctx-block-thought {
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;

@@ -140,7 +140,7 @@ export function chatLegsOf(block: Foldable & Pick<TraceBlock, 'added'>): ChatLeg
     return {
       words: said === undefined ? null : said.text,
       ...(said?.command === true ? { command: said.output !== undefined ? { output: said.output } : {} } : {}),
-      fold: chatFoldOf({ ...stretchOf(block, from, added[i] ?? end), final: i < starts.length - 1 ? true : block.final })
+      fold: chatFoldOf({ ...stretchOf(block, from, added[i] ?? end), final: i < starts.length - 1 ? false : block.final })
     }
   })
 }
