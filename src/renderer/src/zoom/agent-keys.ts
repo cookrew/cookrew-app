@@ -101,3 +101,18 @@ export function nearestToward(from: { x: number; y: number }, spots: readonly Sp
   const row = ahead.filter((s) => Math.abs(s.y - rowY) <= ROW_SLACK)
   return row.reduce((best, s) => (Math.abs(s.x - from.x) < Math.abs(best.x - from.x) ? s : best), row[0]).key
 }
+
+/**
+ * Agents in the order they stand on screen (owner, 2026-11-30: the crew's order jumped about, not as the
+ * agents had been moved): row by row from the top, each row from the left. `at` is where each is drawn,
+ * after the hand's swaps (crew-slots.ts · withSlots); one not placed goes last, in the order given.
+ */
+export function readingOrder(ids: readonly string[], at: Readonly<Record<string, { x: number; y: number }>>): string[] {
+  const placed = ids.filter((id) => at[id] !== undefined)
+  const rest = ids.filter((id) => at[id] === undefined)
+  const sorted = [...placed].sort((a, b) => {
+    const dy = at[a].y - at[b].y
+    return Math.abs(dy) > ROW_SLACK ? dy : at[a].x - at[b].x
+  })
+  return [...sorted, ...rest]
+}
