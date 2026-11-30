@@ -70,8 +70,9 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
   return { request, response, captured }
 }
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string> } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; state?: 'open' | 'ended' } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
+  let state: 'open' | 'ended' = options.state ?? 'open'
   let clock = NOW
   const now = (): number => clock
   const reg = registry()
@@ -79,7 +80,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const log = createRoomLog({ now })
   const members = createRoomMembers({ owner: () => OWNER, guests: async () => guests, now })
   const ask = vi.fn(options.ask ?? (async () => 'Done.'))
-  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
+  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
   const gate = createGuestGate({ verify: async (pass) => verifyV2GuestPass(pass, reg.material, now()), self: () => ({ username: OWNER, deviceId: SANDBOX }), now })
   const door: RoomDoor = { service, gate }
   const deps = {
@@ -119,12 +120,53 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     send,
     owner: { authorization: `Bearer ${ROOT}` },
     setGuests: (next: readonly string[]) => void (guests = next),
+    setState: (next: 'open' | 'ended') => void (state = next),
     tick: (ms: number) => void (clock += ms),
     passFor: (over: Record<string, unknown> = {}) => reg.pass(key, over)
   }
 }
 
 const json = (captured: Captured): Record<string, unknown> => JSON.parse(captured.body) as Record<string, unknown>
+
+describe('a room whose sandbox has ended', () => {
+  it('says ended, keeps every read, and refuses a message with 409', async () => {
+    const r = room({ state: 'ended' })
+    const info = json(await r.send('GET', '/api/room', r.owner))
+    expect(info.state).toBe('ended')
+    expect((await r.send('GET', '/api/room/messages?after=0', r.owner)).status).toBe(200)
+    const post = await r.send('POST', '/api/room/messages', r.owner, { text: 'anyone here?' })
+    expect(post.status).toBe(409)
+    expect(json(post)).toEqual({ error: 'room_ended' })
+    expect(r.ask).not.toHaveBeenCalled()
+    // A guest is refused the same way.
+    expect((await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text: 'hi' })).status).toBe(409)
+  })
+
+  it('closes an open stream with an ended event', async () => {
+    const r = room({ state: 'ended' })
+    const stream = await r.send('GET', '/api/room/stream?after=0', r.owner)
+    expect(stream.status).toBe(200)
+    expect(stream.body).toContain('event: ended')
+  })
+
+  it('a room that ends while its stream is open is ended by the stream’s own check', async () => {
+    vi.useFakeTimers()
+    try {
+      const r = room()
+      const answered = new Promise<Captured>((resolve) => {
+        const made = exchange('GET', '/api/room/stream?after=0', r.owner)
+        made.response.once('close', () => resolve(made.captured))
+        void handle(made.request, made.response, r.deps)
+      })
+      r.setState('ended')
+      await vi.advanceTimersByTimeAsync(30_000)
+      const captured = await answered
+      expect(captured.body).toContain('event: ended')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('who reaches the room', () => {
   it('the owner, by the owner’s pairing', async () => {

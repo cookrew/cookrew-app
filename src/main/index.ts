@@ -4067,6 +4067,12 @@ function sandboxRoom(): RoomDoor | null {
       const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
       return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
     },
+    stateOf: async (deviceId) => {
+      const devices = await accounts.devices()
+      if (!devices.ok) return null
+      const state = devices.value.find((device) => device.id === deviceId)?.sandbox?.roomState
+      return state === 'open' || state === 'ended' ? state : null
+    },
     verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
     cardNamed: (name) =>
       store.list().workspaces.flatMap((w) => store.workspaceState(w.id).nodes).find((node) => node.kind === 'terminal' && node.name === name)?.id ?? null,

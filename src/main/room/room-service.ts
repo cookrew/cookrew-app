@@ -1,5 +1,6 @@
 import { FixedWindowLimiter } from '../../shared/fixed-window-limiter'
 import { ROOM_RATE_PER_MIN, ROOM_TEXT_MAX, type RoomAuthor, type RoomInfo, type RoomMessage } from '../../shared/room'
+import type { RoomState } from '../../shared/rooms'
 import { createRoomAgent, type RoomAgent, type RoomAgentDeps } from './room-agent'
 import type { RoomDiff } from './room-diff'
 import type { RoomLog } from './room-log'
@@ -18,6 +19,8 @@ export interface RoomServiceDeps {
   /** The room's name, the agent's name and how it is doing just now. */
   readonly about: () => { readonly name: string; readonly agentName: string; readonly agentStatus: string }
   readonly owner: () => string | null
+  /** The room's state as its device row says: the registry ends it with the sandbox. */
+  readonly state?: () => Promise<RoomState>
   readonly diff: () => Promise<RoomDiff>
   readonly now?: () => number
 }
@@ -31,6 +34,8 @@ export interface RoomService {
   subscribe(listener: (message: RoomMessage) => void): () => void
   /** A member asked for something just now: they are in the room (`present` for 60 s). */
   seen(username: string): void
+  /** Open, or ended with its sandbox: a POST is refused 409 `room_ended`, a stream closes. */
+  state(): Promise<RoomState>
   diff(): Promise<RoomDiff>
   readonly members: RoomMembers
   readonly agent: RoomAgent
@@ -43,6 +48,7 @@ const SEEN_MAX = 256
 
 export function createRoomService(deps: RoomServiceDeps): RoomService {
   const now = deps.now ?? Date.now
+  const state = (): Promise<RoomState> => (deps.state ? deps.state() : Promise.resolve('open'))
   const limiter = new FixedWindowLimiter(ROOM_RATE_PER_MIN, 60_000, now)
   let seenAt = new Map<string, number>()
   const presentNow = (): string[] => {
@@ -62,7 +68,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         agent: { name: about.agentName, status: busy ? 'answering' : about.agentStatus },
         members: await deps.members.members(),
         workspace: about.name,
-        state: 'open' as const,
+        state: await state(),
         present: presentNow(),
         workingFor: agent.workingFor(),
         last: deps.log.latest(1)[0] ?? null
@@ -81,6 +87,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
       }
     },
     subscribe: (listener) => deps.log.subscribe(listener),
+    state,
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

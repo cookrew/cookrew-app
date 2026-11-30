@@ -11,11 +11,12 @@ describe('roomReplyOf', () => {
   it('takes the turn’s own reply from the transcript', () => {
     expect(roomReplyOf({ reply: 'There is no calc module here.' }, screen, 0)).toBe('There is no calc module here.')
   })
-  it('falls back to the screen only when the turn holds no reply', () => {
-    expect(roomReplyOf({ reply: '   ' }, screen, 0)).toBe(screen)
-    expect(roomReplyOf(undefined, screen, 0)).toBe(screen)
+  it('never falls back to the screen: a terminal screen is not a room’s to show', () => {
+    expect(roomReplyOf({ reply: '   ' }, screen, 0)).toBe('(the agent ran but said nothing a room can show)')
+    expect(roomReplyOf(undefined, screen, 0)).toBe('(the agent ran but said nothing a room can show)')
+    expect(roomReplyOf(undefined, screen, 0)).not.toContain('HELLO-SANDBOX')
   })
-  it('says the turn ran when neither holds anything', () => {
-    expect(roomReplyOf(undefined, '', 1)).toMatch(/delivered/)
+  it('says the same when neither holds anything', () => {
+    expect(roomReplyOf(undefined, '', 1)).toBe('(the agent ran but said nothing a room can show)')
   })
 })

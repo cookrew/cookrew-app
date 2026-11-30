@@ -23,7 +23,8 @@ export const SHARE_COPY = {
   canHead: 'They can',
   can: 'Chat · ask the agent to change this workspace · see changes',
   cannotHead: 'They cannot',
-  cannot: 'Take files out · reach your other machines · manage members',
+  cannot: 'Open your terminals, reach your other machines, or use your account',
+  agentFiles: 'The agent works with the sandbox’s files, so only invite people you would show this workspace.',
   ends: (until: string): string => `The sandbox ends in ${until}; the room ends with it.`,
   endsWith: 'The room ends with the sandbox.',
   invite: 'INVITE',
@@ -101,6 +102,7 @@ export function ShareSheetBody({ room, workspace, me, now, busy = false, problem
           <dt>{SHARE_COPY.cannotHead}</dt>
           <dd>{SHARE_COPY.cannot}</dd>
           <dd className="cr-rooms-quiet">{until ? SHARE_COPY.ends(until) : SHARE_COPY.endsWith}</dd>
+          <dd className="cr-rooms-quiet">{SHARE_COPY.agentFiles}</dd>
         </dl>
       }
       problem={refusal ?? said ?? problem}
