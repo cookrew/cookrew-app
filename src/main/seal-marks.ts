@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { writeFileAtomic } from './atomic-file'
+import { isPhonePairPath } from '../shared/phone-pair'
 
 /**
  * WHO IS REFUSED IN THE CLEAR ON THE RELAY LINE (cookrew-seal/2 enforcement).
@@ -106,9 +107,13 @@ export function createSealMarks(file: string, now: () => number = Date.now): Sea
  *   the key       believed only once the owner sees the same six words on the watch and here, so a
  *                 key swapped on its way gives other words and is dropped.
  * Every other route stays refused; a GET, or any other path, is not the claim.
+ *
+ * A PHONE'S CLAIM is let through on the same terms (phone-pairing.ts): its code is single use and
+ * minted here, its answer is a fresh key and nonce, and the connect code leaves only in a box sealed
+ * to the phone's key after the owner saw the same six words on both screens.
  */
 export function passesSealedOnly(method: string | undefined, pathname: string): boolean {
-  return method === 'POST' && pathname === '/api/watch/claim'
+  return (method === 'POST' && pathname === '/api/watch/claim') || isPhonePairPath(method, pathname)
 }
 
 /** What the page reads in a refusal: the registry passes back no header of ours, so it is in the body. */

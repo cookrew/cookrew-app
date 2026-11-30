@@ -44,6 +44,8 @@ export interface ConsoleParts {
   readonly paths: MachinePaths
   /** This browser's notifications (HITL phase 4). */
   readonly push: ConsolePush
+  /** This browser's own key (device-key.ts): the pair page signs its join with it. */
+  readonly device: () => Promise<ConsoleDevice>
 }
 
 const TOKEN_PREFIX = 'cr_token:'
@@ -405,7 +407,7 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (win.document.visibilityState === 'visible') void session.fresh()
   })
 
-  return { config, registry, session, gate, devices, router, runtime, paths, push }
+  return { config, registry, session, gate, devices, router, runtime, paths, push, device }
 }
 
 const config = typeof document === 'undefined' ? null : readConsoleConfig(document)

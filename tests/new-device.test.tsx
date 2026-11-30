@@ -41,7 +41,11 @@ it('offers desktop pairing and console instructions with a cloud option on both'
   expect(desktopSources.map((source) => source.id)).toEqual(['cloud', 'computer', 'phone', 'watch'])
   expect(consoleSources[1].consequence).toContain('@test')
   expect(consoleSources[2].consequence).toContain('console.cookrew.dev')
-  expect(desktopSources.map((source) => source.primary)).toEqual(['START CLOUD SANDBOX', 'SHOW A JOIN CODE', 'PAIR THIS PHONE', 'PAIR THIS WATCH'])
+  // One pair code for every device (pair-code.ts): the same verb, the same meta, on all three.
+  expect(desktopSources.map((source) => source.primary)).toEqual(['START CLOUD SANDBOX', 'SHOW A PAIR CODE', 'SHOW A PAIR CODE', 'SHOW A PAIR CODE'])
+  expect(desktopSources.slice(1).map((source) => source.meta)).toEqual(['With a pair code', 'With a pair code', 'With a pair code'])
+  expect(desktopSources[2].consequence).toContain('same six words')
+  expect(JSON.stringify(desktopSources)).not.toMatch(/QR/)
   expect(consoleSources[0].meta).toContain('2 of 4 free')
 })
 
@@ -53,7 +57,7 @@ it('renders the selected source, its consequence and the disabled primary with a
   expect(cloud).toContain('server can read what runs in it')
   expect(cloud).toContain(COPY.full)
   expect(cloud).toMatch(/<button[^>]*disabled[^>]*>START CLOUD SANDBOX/)
-  expect(render('computer')).toMatch(/<button[^>]*>SHOW A JOIN CODE/)
+  expect(render('computer')).toMatch(/<button[^>]*>SHOW A PAIR CODE/)
 })
 
 describe('cloud sandbox order progress', () => {
@@ -103,6 +107,49 @@ it('draws every card with the app’s own icons and says what each choice does',
   const html = renderToStaticMarkup(<NewSheet title="New device" sources={deviceSources({ surface: 'console', username: 'test', watch: false }, host)} selected="cloud" onSelect={noop} onCancel={noop} onPrimary={noop} />)
   expect(html).not.toContain('☁')
   expect(html.match(/class="cr-icon/g)?.length).toBe(3)
-  expect(html).toContain('Sign in on it, or a code from a desktop')
-  expect(html).toContain('Sign in on the phone')
+  expect(html).toContain('Sign in on it, or a pair code from a desktop')
+  expect(html).toContain('Sign in on the phone, or a pair code')
+})
+
+describe('the pair code, in the same dialog (PairCodePane.tsx)', () => {
+  it('shows the code and where to type it, the same way for each device', async () => {
+    const { PairCodeView } = await import('../src/renderer/src/new-thing/PairCodePane')
+    for (const kind of ['computer', 'phone', 'watch'] as const) {
+      const html = renderToStaticMarkup(<PairCodeView kind={kind} code="abcdefgh" left="9:58" after={{ kind: 'waiting' }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />)
+      expect(html).toContain('ABCD-EFGH')
+      expect(html).toContain('9:58 left · works once')
+      expect(html).toContain(`data-pair="${kind}"`)
+    }
+    const phone = renderToStaticMarkup(<PairCodeView kind="phone" code="ABCD-EFGH" left="9:58" after={{ kind: 'waiting' }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />)
+    expect(phone).toContain('console.cookrew.dev/pair')
+  })
+
+  it('asks for the phone’s words with Same and Not the same, and offers a new code once one ran out', async () => {
+    const { PairCodeView } = await import('../src/renderer/src/new-thing/PairCodePane')
+    const words = renderToStaticMarkup(
+      <PairCodeView kind="phone" code="ABCD-EFGH" left="9:00" after={{ kind: 'phone-words', row: { deviceId: 'd', words: ['one', 'two', 'three', 'four', 'five', 'six'] } }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />
+    )
+    expect(words).toContain('one two three four five six')
+    expect(words).toContain('SAME WORDS ON THE PHONE')
+    expect(words).toContain('NOT THE SAME')
+    expect(words).not.toContain('ABCD-EFGH')
+    const expired = renderToStaticMarkup(<PairCodeView kind="watch" code="ABCD-EFGH" left={null} after={{ kind: 'waiting' }} busy={false} onSame={noop} onNotSame={noop} onAgain={noop} onClose={noop} />)
+    expect(expired).toContain('That code ran out.')
+    expect(expired).toContain('GET A NEW CODE')
+  })
+
+  it('mints the account code for the kind asked, under the password typed', async () => {
+    const { mintPairCode } = await import('../src/renderer/src/new-thing/pair-code')
+    const calls: string[] = []
+    const api = {
+      accountJoinCode: async (current: string) => (calls.push(`computer:${current}`), ok({ code: 'AAAA-BBBB', expiresAt: 1, url: 'u' })),
+      phoneInvite: async (current: string) => (calls.push(`phone:${current}`), { ok: true as const, code: 'CCCC-DDDD', expiresAt: 2, url: 'u' }),
+      watchInvite: async (current: string) => (calls.push(`watch:${current}`), { ok: true as const, code: 'EEEE-FFFF', expiresAt: 3, claims: 4 })
+    }
+    expect(await mintPairCode(api, 'computer', 'pw')).toEqual({ ok: true, code: 'AAAA-BBBB', expiresAt: 1, seen: 0 })
+    expect(await mintPairCode(api, 'phone', 'pw')).toEqual({ ok: true, code: 'CCCC-DDDD', expiresAt: 2, seen: 0 })
+    expect(await mintPairCode(api, 'watch', 'pw')).toEqual({ ok: true, code: 'EEEE-FFFF', expiresAt: 3, seen: 4 })
+    expect(calls).toEqual(['computer:pw', 'phone:pw', 'watch:pw'])
+    expect(await mintPairCode({ phoneInvite: async () => ({ ok: false as const, reason: 'bad_credentials' }) }, 'phone', 'x')).toEqual({ ok: false, message: "That password isn't right." })
+  })
 })

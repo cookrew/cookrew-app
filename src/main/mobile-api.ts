@@ -62,6 +62,7 @@ import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from "../sha
 import { readBytes, readJson, respondJson, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
 import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
+import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
 import { bridgeablePath, SOCKET_BRIDGE_MESSAGE_MAX, SOCKET_BRIDGE_PATH, SOCKET_BRIDGE_POST_MESSAGES, type SocketBridge } from "./socket-bridge";
 import { dynamicCompressionStats } from "./http-compress";
 import type { SetupLines } from "./setup-line";
@@ -515,6 +516,8 @@ export interface MobileApiDeps {
   wallToken?: string;
   /** The device the relay's bridge named for this request (relay-device.ts); never one a body claims. */
   bridgedDeviceId?: string | null;
+  /** The relay's name for that device, shown beside a phone's words (phone-pairing.ts). */
+  bridgedDeviceName?: string | null;
   ops: MobileOps;
   presets: readonly { name: string; command: string }[];
   /** Persist a phone-uploaded attachment; returns its absolute path. */
@@ -826,6 +829,8 @@ export async function handleMobileApi(
 
   // Six digits for a watch's token: open, as this route must be, and bounded.
   if (await handleWatchClaim(request, response, method, p, deps.bridgedDeviceId ?? null)) return true;
+  // A phone's claim on the code this Mac showed: open, as the watch's is, and answered only to the device the relay named.
+  if (await handlePhonePairRoutes({ request, response, method, path: p, deviceId: deps.bridgedDeviceId ?? null, deviceName: deps.bridgedDeviceName ?? null, ...phonePairHost() })) return true;
   if (handleWatchHello(response, url, method, p)) return true;
   if (handleWatchRekey(response, method, p, sealedPeerOf(request), presentedToken(request, url))) return true;
   const watchRefusal = watchCleared ? watchWriteRefusal(p) : null;
