@@ -121,11 +121,22 @@ describe('what holds the focus, for the keys', () => {
 
 describe('the zoom view wires the keys where they work', () => {
   const view = readFileSync('src/renderer/src/zoom/ZoomView.tsx', 'utf8')
-  it('at rest on the devices or workspaces stop, never in a full view or inside another machine', () => {
+  it('at rest on the devices, the workspaces or the agents stop, never in a full view or inside another machine', () => {
     expect(view).toMatch(/if \(z\.full !== null \|\| remotePlace\.get\(\)\.machine\) return null/)
-    expect(view).toMatch(/Math\.abs\(z\.v \+ 2\) < 0\.1 \? 'devices' : Math\.abs\(z\.v \+ 1\) < 0\.1 \? 'workspaces' : null/)
+    expect(view).toMatch(/Math\.abs\(z\.v \+ 2\) < 0\.1 \? 'devices' : Math\.abs\(z\.v \+ 1\) < 0\.1 \? 'workspaces' : Math\.abs\(z\.v - 1\) < 0\.1 \? 'agents' : null/)
+    expect(view).toMatch(/Math\.abs\(zoom\.v - 1\) < 0\.1 \? 'agents'/)
   })
   it('across machines at the devices stop, this machine only at the workspaces stop', () => {
     expect(view).toMatch(/stop === 'workspaces' \? groupsOf\(LOCAL_MACHINE, localMarks\) : \[\.\.\.groupsOf\(LOCAL_MACHINE, localMarks\), \.\.\.others\.filter\(\(o\) => o\.say === null\)/)
+  })
+  it('on the crew, the open workspace own agents in the order the view draws them', () => {
+    expect(view).toMatch(/if \(stop === 'agents'\) return \[\{ machine: LOCAL_MACHINE, workspace: model\.frame\.active, agents: model\.agents\.map\(\(a\) => a\.id\) \}\]/)
+  })
+  it('on the crew it stands on the agent whose card a tap pops there, and the keys pop the same card', () => {
+    expect(view).toMatch(/pick: \(spot\) => \{[^}]*if \(atCrew\(\)\) \{[^}]*setShelfCard\(\(now\) => \(now\?\.id === spot\.agent \? now : \{ id: spot\.agent, anchor: `agent-av:\$\{spot\.agent\}` \}\)\)/)
+    expect(view).toMatch(/picked: \(\) => \(atCrew\(\) && shelfCard !== null \?/)
+  })
+  it('up and down on the crew go to the nearest face that way', () => {
+    expect(readFileSync('src/renderer/src/zoom/use-agent-keys.ts', 'utf8')).toMatch(/\.zv-scene \.zv-m\[data-card-id\]/)
   })
 })
