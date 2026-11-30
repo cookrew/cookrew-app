@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { UseSource, UseSourceCard } from '../../../shared/use-sources'
 import { cookrew } from '../api'
 import { closeSourcePicker, useSourceAsk } from './source-picker-store'
-import { autoStep, firstTab, type SourceLoad, type SourceTab } from './source-sheet'
+import { autoUnlock, firstTab, type SourceLoad, type SourceTab } from './source-sheet'
 import { remoteWhere, useRemoteActs } from './remote-acts'
 import { RemoteConfirmView } from './RemotePanel'
 import { SourceSheet } from './SourceSheet'
 import { unlockReach } from './unlock-reach'
+import { modalOpen } from '../modal-open'
 import './source-picker.css'
 
 /**
@@ -60,7 +61,7 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
   useEffect(() => {
     // Capture: another handler swallows Escape before a bubbling listener sees it.
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || modalOpen()) return
       event.stopPropagation()
       closeSourcePicker()
     }
@@ -87,24 +88,18 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
     }
   }
 
+  const where = remoteWhere()
+  const reach = unlockReach(where)
   const acts = useRemoteActs({ state: load.status === 'ready' ? load.list.remote : null, onCheck: read, onOpened: read })
 
-  // Each answer is acted on once: a pick that fails, or an unlock sheet that is
-  // cancelled, leaves the sheet as it is, for the reader to choose. The unlock
-  // sheet opens by itself once per opening: a list read just after unlocking
-  // may still be the cached locked one.
-  const stepped = useRef<SourceLoad | null>(null)
+  // Offer unlock once. Cancel returns to the picker, where the user can retry.
   const unlockOffered = useRef(false)
   useEffect(() => {
-    if (stepped.current === load) return
-    const step = autoStep(load, remoteDesktop, remoteWhere(), unlockReach(remoteWhere()))
-    if (!step) return
-    stepped.current = load
-    if (step.kind === 'pick') void pick(step.source)
-    else if (!unlockOffered.current) {
-      unlockOffered.current = true
-      acts.act(step.action)
-    }
+    if (unlockOffered.current) return
+    const action = autoUnlock(load, remoteDesktop, where, reach)
+    if (!action) return
+    unlockOffered.current = true
+    acts.act(action)
   })
 
   return (
@@ -116,8 +111,8 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
       busy={busy}
       error={error}
       remoteDesktop={remoteDesktop}
-      where={remoteWhere()}
-      reach={unlockReach(remoteWhere())}
+      where={where}
+      reach={reach}
       actNote={acts.note}
       actBusy={acts.busy}
       onTab={(next) => {

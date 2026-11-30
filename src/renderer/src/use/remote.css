@@ -440,7 +440,21 @@
   }
 }
 
-/* The unlock sheet: the Mac's key in words, and the password. */
+/* The unlock sheet sits in the browser's modal layer over the source picker. */
+.rp-unlock-dialog {
+  position: fixed;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+}
+
+.rp-unlock-dialog::backdrop {
+  background: rgb(10 10 12 / 0.6);
+}
+
 .rp-unlock-words {
   font-family: var(--font-mono);
   font-size: 13px;

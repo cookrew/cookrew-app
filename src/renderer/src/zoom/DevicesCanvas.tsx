@@ -1,3 +1,4 @@
+import { modalOpen } from '../modal-open'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CrIcon } from '../icons'
 import { MachineFrame } from './MachineFrame'
@@ -162,7 +163,7 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
   useEffect(() => {
     if (!picked) return undefined
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.isComposing) return
+      if (e.key !== 'Escape' || e.isComposing || modalOpen()) return
       e.preventDefault()
       setPicked(null)
       if ((e.target as Element | null)?.closest?.('.zv-pick-card')) (e.target as HTMLElement).blur?.()

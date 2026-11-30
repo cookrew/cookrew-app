@@ -710,7 +710,10 @@ function BrowserTabView({
           src={browserUrlForLoad(tab.url)}
           className={visible ? 'browser-body' : 'browser-body browser-body-hidden'}
           partition={`persist:browser-${browserId}`}
-          allowpopups="true"
+          // Electron reads allowpopups as a STRING attribute and React drops a
+          // boolean on a name it does not know; React's own typing says boolean,
+          // so it goes in by spread rather than as a checked prop.
+          {...({ allowpopups: 'true' } as unknown as React.HTMLAttributes<HTMLElement>)}
         />
       )
   }

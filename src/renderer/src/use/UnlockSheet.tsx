@@ -4,7 +4,7 @@
 // does and does not stop). The first time it shows the Mac's key in six words to
 // compare with the ⋯ menu there; after that the key is pinned, and a changed one
 // stops with nothing sent.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { UNLOCK_PASSWORD_MAX } from '../../../shared/remote-unlock'
 import { cookrew } from '../api'
 import { clientBase } from '../api-base'
@@ -24,6 +24,7 @@ import { wordsOfKey } from './unlock-seal'
 import { sealedUnlockApi } from './unlock-sealed'
 import { browserVaultStore, createUnlockVault, type KeyTrust } from './unlock-vault'
 import { onTheMacsOwnPage } from './unlock-reach'
+import { UnlockDialog } from './UnlockDialog'
 
 export interface UnlockSheetViewProps {
   /** This device has no connect code, or one the Mac no longer knows. */
@@ -52,8 +53,6 @@ export interface UnlockSheetViewProps {
   onClose: () => void
 }
 
-const hold = (event: React.PointerEvent): void => event.stopPropagation()
-
 function ChangedKey({ words, onTrustNew, onClose }: Pick<UnlockSheetViewProps, 'words' | 'onTrustNew' | 'onClose'>): React.JSX.Element {
   return (
     <>
@@ -70,6 +69,11 @@ function ChangedKey({ words, onTrustNew, onClose }: Pick<UnlockSheetViewProps, '
 
 function PasswordForm(props: UnlockSheetViewProps): React.JSX.Element {
   const { trust, words, saved, busy, password, remember, onPassword, onRemember, onUnlock, onForget, onClose } = props
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!busy && !saved) input.current?.focus()
+  }, [busy, saved])
+
   return (
     <>
       <h3>Unlock this Mac</h3>
@@ -83,7 +87,7 @@ function PasswordForm(props: UnlockSheetViewProps): React.JSX.Element {
         <p>This device remembers the password.</p>
       ) : (
         <>
-          <input className="rp-unlock-input" type="password" aria-label="Mac password" autoComplete="off" maxLength={UNLOCK_PASSWORD_MAX} value={password} disabled={busy} onChange={(event) => onPassword(event.target.value)} />
+          <input ref={input} className="rp-unlock-input" type="password" aria-label="Mac password" autoComplete="off" maxLength={UNLOCK_PASSWORD_MAX} value={password} disabled={busy} onChange={(event) => onPassword(event.target.value)} />
           {props.canRemember && (
             <label className="rp-unlock-remember">
               <input type="checkbox" checked={remember} disabled={busy} onChange={(event) => onRemember(event.target.checked)} />
@@ -138,12 +142,10 @@ function SheetBody(props: UnlockSheetViewProps): React.JSX.Element {
 
 export function UnlockSheetView(props: UnlockSheetViewProps): React.JSX.Element {
   return (
-    <div className="rp-confirm-scrim" role="dialog" aria-modal="true" aria-label="Unlock this Mac" onPointerDown={hold}>
-      <div className="rp-confirm">
-        <SheetBody {...props} />
-        {props.error && <p className="rp-unlock-error" role="alert">{props.error}</p>}
-      </div>
-    </div>
+    <UnlockDialog label="Unlock this Mac" busy={props.busy} onCancel={props.onClose}>
+      <SheetBody {...props} />
+      {props.error && <p className="rp-unlock-error" role="alert">{props.error}</p>}
+    </UnlockDialog>
   )
 }
 
@@ -229,7 +231,8 @@ function useUnlockWay(attempt: number): Way {
   return way
 }
 
-const messageOf = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure))
+// A WebCrypto DOMException can have an empty message; its name still says what failed.
+const messageOf = (failure: unknown): string => (failure instanceof Error ? failure.message || failure.name : String(failure))
 
 export type AfterRefusal =
   | { readonly kind: 'try'; readonly code: string }

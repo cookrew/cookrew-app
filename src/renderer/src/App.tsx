@@ -230,6 +230,7 @@ function Canvas(): React.JSX.Element {
   const interactiveCapability = useInteractiveBrowserCapability()
   const interactiveBrowser = interactiveCapability?.enabled ?? null
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null)
+  const [pendingSourceCard, setPendingSourceCard] = useState<{ id: string; workspaceId: string | null } | null>(null)
   const zoomFull = useZoomFull()
   /** The stage's pick: in a browser's or note's full view, which one it is (the side groups attach around it). */
   const stagePick = useStageSelection()
@@ -888,6 +889,27 @@ function Canvas(): React.JSX.Element {
     },
     []
   )
+
+  // The open response can arrive before the workspace update. StageView
+  // clears a selection whose card is absent, so wait for the actual node.
+  useEffect(() => {
+    if (!pendingSourceCard) return
+    if (pendingSourceCard.workspaceId !== null && pendingSourceCard.workspaceId !== activeWsId) {
+      setPendingSourceCard(null)
+      return
+    }
+    const card = workspace?.nodes.find((node) => node.id === pendingSourceCard.id && node.kind === 'browser')
+    if (!card) return
+    setPendingSourceCard(null)
+    zoomToNode(card.id, undefined, false, card.kind)
+  }, [activeWsId, pendingSourceCard, workspace, zoomToNode])
+  // A card that arrives long after the pick (a resync after the phone woke)
+  // must not pull the user away from wherever they went since.
+  useEffect(() => {
+    if (!pendingSourceCard) return
+    const timer = setTimeout(() => setPendingSourceCard(null), SOURCE_CARD_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [pendingSourceCard])
 
   const zoomBack = useCallback(() => {
     const previous = prevViewportRef.current
@@ -1637,13 +1659,11 @@ function Canvas(): React.JSX.Element {
             <MetricsPanel onClose={() => setMetricsOpen(false)} />
           </Suspense>
         )}
-        {/* A new card goes on the stage at once; a re-pointed one is already there. */}
         <SourcePicker
           onOpened={(card, made) => {
-            if (!made) return
-            stageSelect.set({ kind: 'item', id: card.id })
-            zoomStore.jumpTo('item', card.id)
-            if (viewRef.current !== 'stage') setView('stage')
+            if (!made || activeWsId !== knownWsIdRef.current) return
+            setPendingSourceCard({ id: card.id, workspaceId: activeWsId })
+            if (!workspaceRef.current?.nodes.some((node) => node.id === card.id)) void loadWorkspace()
           }}
         />
         {importServedOpen && (
@@ -1817,6 +1837,9 @@ function Canvas(): React.JSX.Element {
     </DesktopDeviceCreation>
   )
 }
+
+/** How long a picked source's card is waited for before the open is dropped. */
+const SOURCE_CARD_WAIT_MS = 8_000
 
 /** One empty list, so a missing workspace does not hand the dock a new array every render. */
 const NO_NODES: readonly CanvasNode[] = []
