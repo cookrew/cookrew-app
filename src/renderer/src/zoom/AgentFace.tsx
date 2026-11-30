@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { InkAvatar } from './InkAvatar'
 import { useRunningSubagents, useSubagents } from '../subagent-store'
-import { isDelegating, shownWordOf, type InkStatus } from './ink-status'
+import { useMonitors } from '../monitor-store'
+import { waitingWordOf, type InkStatus, type Tone } from './ink-status'
 
 /**
  * AN AGENT'S FACE WITH ITS SUBAGENTS: InkAvatar, given the states of the
@@ -12,7 +13,8 @@ import { isDelegating, shownWordOf, type InkStatus } from './ink-status'
 export function AgentFace(props: React.ComponentProps<typeof InkAvatar>): React.JSX.Element {
   const subs = useSubagents(props.id)
   const states = useMemo(() => (subs.length > 0 ? subs.map((s) => s.state) : undefined), [subs])
-  return <InkAvatar {...props} subagents={states} />
+  const monitors = useMonitors(props.id)
+  return <InkAvatar {...props} subagents={states} monitoring={monitors.length} />
 }
 
 /**
@@ -20,7 +22,8 @@ export function AgentFace(props: React.ComponentProps<typeof InkAvatar>): React.
  * "waiting for 2 subagents" in ink while it is parked on them (ink-status.ts ·
  * shownWordOf), otherwise `word`, the word it says today.
  */
-export function useAgentWord(id: string, status: InkStatus, word: string): { word: string; tone: InkStatus | 'delegating' } {
+export function useAgentWord(id: string, status: InkStatus, word: string): { word: string; tone: Tone } {
   const running = useRunningSubagents(id)
-  return isDelegating(status, running) ? { word: shownWordOf(status, running, word), tone: 'delegating' } : { word, tone: status }
+  const watching = useMonitors(id).length
+  return waitingWordOf(status, running, watching, word)
 }

@@ -10,6 +10,7 @@ import type { CompanionAccount } from '../../main/companion-account'
 import type { AccountStatus } from '../../shared/account-v2'
 import type { AgentTuning, AgentTuningState } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
+import type { MonitorInfo } from '../../shared/monitors'
 import type { BoardSnapshotLike, CookrewApi } from './api'
 import type {
   LaneInfo,
@@ -878,6 +879,8 @@ export function createRemoteApi(): CookrewApi {
     listTuning: () => req<Record<string, AgentTuning>>(apiPath('/api/tuning')),
     onTerminalSubagents: (cb) => subscribe<{ terminalId: string; subagents: SubagentInfo[] }>('subagents', cb),
     onSubagentsSnapshot: (cb) => subscribe<{ lists: Record<string, SubagentInfo[]> }>('subagents-all', (frame) => cb(frame.lists)),
+    onTerminalMonitors: (cb) => subscribe<{ terminalId: string; monitors: MonitorInfo[] }>('monitors', cb),
+    onMonitorsSnapshot: (cb) => subscribe<{ lists: Record<string, MonitorInfo[]> }>('monitors-all', (frame) => cb(frame.lists)),
     // Magpie routing over the companion's API (LEDGER endpoints).
     routeState: () => req<RouteState>(apiPath(routeSchemaPath('/api/route'))),
     setupLineStart: (ask) => req<SetupStart>(apiPath('/api/setup-line'), 'POST', ask),

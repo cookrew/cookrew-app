@@ -252,6 +252,7 @@ describe('a note or a browser is made inside an agent (owner, 2026-11-01)', () =
     const stage = readFileSync('src/renderer/src/stage/StageView.tsx', 'utf8')
     expect(stage).toMatch(/<AgentArtifacts/)
     const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
-    expect(app).toMatch(/\(zoomFull === 'item' \|\| view !== 'stage'\) && <ItemPets/)
+    // Since 2026-11-29 no full view has the rows: a browser's or note's pages through them itself (ItemDeck.tsx).
+    expect(app).toMatch(/\{view !== 'stage' && <ItemPets/)
   })
 })

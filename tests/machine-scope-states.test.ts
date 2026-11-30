@@ -47,6 +47,8 @@ const REGISTERED: Record<string, readonly string[]> = {
   'stage/stage-select.ts': ['stage selection'],
   // Each card's subagents this turn: one machine's agents'.
   'subagent-store.ts': ['agent subagents'],
+  // Each card's live monitors this turn: one machine's agents'.
+  'monitor-store.ts': ['agent monitors'],
   // Each card's last tail and its tag (bytes 0.6.2): one machine's, let go of on a change of machine.
   'stream/stream-http.ts': ['stream tails held'],
   'tuning-store.ts': ['agent tuning'],

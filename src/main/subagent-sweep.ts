@@ -8,6 +8,8 @@
 // subagents and an ENOENT per card that never did.
 
 import type { SubagentInfo } from '../shared/subagents'
+import type { MonitorInfo } from '../shared/monitors'
+import { liveMonitors, sameMonitors } from '../shared/monitors'
 import { sameSubagents } from '../shared/subagents'
 import type { SessionHolder } from './claude-live-session'
 
@@ -33,12 +35,17 @@ export interface SubagentSweepDeps {
   readonly readOther?: (card: SweepCard) => Promise<SubagentInfo[]>
   /** Let go of what the reader holds for a transcript no card reads any more. */
   readonly forget?: (transcript: string) => void
+  /** The session's monitors (subagents.ts · monitors), read beside its subagents. */
+  readonly monitors?: (transcript: string) => Promise<MonitorInfo[]>
   /** One card's list changed (an empty list when its subagents are gone). */
   readonly announce: (row: { terminalId: string; subagents: SubagentInfo[] }) => void
+  /** One card's live monitors changed. */
+  readonly announceMonitors?: (row: { terminalId: string; monitors: MonitorInfo[] }) => void
 }
 
 export class SubagentSweep {
   private readonly shown = new Map<string, SubagentInfo[]>()
+  private readonly watching = new Map<string, MonitorInfo[]>()
   private readonly files = new Map<string, { key: string; file: string }>()
   private running = false
 
@@ -47,6 +54,11 @@ export class SubagentSweep {
   /** Every card's current list, for a renderer or a phone that just connected. */
   snapshot(): Record<string, SubagentInfo[]> {
     return Object.fromEntries(this.shown)
+  }
+
+  /** Every card's live monitors, for a renderer or a phone that just connected. */
+  monitorsSnapshot(): Record<string, MonitorInfo[]> {
+    return Object.fromEntries(this.watching)
   }
 
   async tick(): Promise<void> {
@@ -66,7 +78,10 @@ export class SubagentSweep {
             if (!this.deps.readOther) continue
             subs = await this.deps.readOther(card)
           } else {
-            subs = await this.deps.read(this.transcriptOf(card), started.get(card.sessionId) ?? null)
+            const transcript = this.transcriptOf(card)
+            const processStartedAt = started.get(card.sessionId) ?? null
+            subs = await this.deps.read(transcript, processStartedAt)
+            if (this.deps.monitors) this.setMonitors(card.id, liveMonitors(await this.deps.monitors(transcript), processStartedAt))
           }
         } catch {
           continue
@@ -74,6 +89,7 @@ export class SubagentSweep {
         this.set(card.id, subs)
       }
       for (const id of [...this.shown.keys()]) if (!seen.has(id)) this.set(id, [])
+      for (const id of [...this.watching.keys()]) if (!seen.has(id)) this.setMonitors(id, [])
       for (const [id, hit] of [...this.files]) {
         if (seen.has(id)) continue
         this.files.delete(id)
@@ -98,6 +114,14 @@ export class SubagentSweep {
     const file = this.deps.locate(card.cwd, card.sessionId)
     this.files.set(card.id, { key, file })
     return file
+  }
+
+  private setMonitors(id: string, monitors: MonitorInfo[]): void {
+    const before = this.watching.get(id) ?? []
+    if (sameMonitors(before, monitors)) return
+    if (monitors.length === 0) this.watching.delete(id)
+    else this.watching.set(id, monitors)
+    this.deps.announceMonitors?.({ terminalId: id, monitors })
   }
 
   private set(id: string, subs: SubagentInfo[]): void {

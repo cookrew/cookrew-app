@@ -27,23 +27,19 @@ import { AgentAvatar } from '../nodes/AgentAvatar'
 import { inkStatusOfRow, statusWord } from '../zoom/ink-status'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
 import { useSubagentsOf } from '../subagent-store'
+import { monitorStore, useMonitors } from '../monitor-store'
+import { MonitorsPanel } from './MonitorsPanel'
 import type { SubagentInfo } from '../../../shared/subagents'
 import { deckIndexOf, deckOf, neighbourAfterRemoval, sheetPose } from './deck'
 import { useDeckSwipe } from './use-deck-swipe'
 import { SubagentSheet } from './SubagentSheet'
-import { DeckPager, DeckPreview, WorkspaceRoute } from './DeckParts'
+import { DeckPager, DeckPreview, PHONE, WorkspaceRoute } from './DeckParts'
+import { ItemHead, ItemPager, ItemPreview, ItemStill } from './ItemDeck'
 import './deck.css'
-import { itemInitial } from '../zoom/zoom-model'
 import '../zoom/full-views.css'
 import { RemoteDeskButton } from '../zoom/ViewTools'
 import { useFullRouteSlot } from '../route-slot'
 import { NameHost } from '../zoom/NameEdit'
-
-/** How many of each kind an agent carries, for the head. */
-const tally = (list: readonly { kind: string }[]): { browsers: number; notes: number } => ({
-  browsers: list.filter((a) => a.kind === 'browser').length,
-  notes: list.filter((a) => a.kind === 'note').length
-})
 
 const NO_NODES: readonly CanvasNode[] = []
 const NO_SUBS: readonly SubagentInfo[] = []
@@ -111,10 +107,43 @@ export function StageView({
   const pin = selection.kind === 'agent' ? { terminalId: selection.id, item: null } : null
   const target = useMemo(() => (selection.kind === 'item' ? null : pickBackground(agents, fresh, pin)), [selection, agents, fresh, pin?.terminalId])
   const pickedItem = selection.kind === 'item' ? (items.find((i) => i.id === selection.id) ?? null) : null
-  // The selection outlived its card (deleted, or another workspace loaded): follow again.
+  // The selection outlived its card. Removed from its own card's corner, the
+  // next artifact comes forward, as a page turn would; gone any other way
+  // (another workspace loaded), the stage follows again.
+  const itemIds = useMemo(() => items.map((i) => i.id), [items])
+  const itemsBefore = useRef(itemIds)
   useEffect(() => {
-    if (selection.kind === 'item' && pickedItem === null) stageSelect.clear()
-  }, [selection, pickedItem])
+    const before = itemsBefore.current
+    itemsBefore.current = itemIds
+    if (selection.kind !== 'item' || pickedItem !== null) return
+    const next = neighbourAfterRemoval(before, itemIds, selection.id)
+    if (next === null) return stageSelect.clear()
+    stageSelect.set({ kind: 'item', id: next })
+    zoomStore.pageItem(next)
+  }, [selection, pickedItem, itemIds])
+
+  // THE ARTIFACTS' DECK (owner, 2026-11-29): a browser's or a note's full view
+  // pages sideways through the workspace's browsers and notes, newest first,
+  // as an agent's pages through the crew.
+  const itemAt = pickedItem ? itemIds.indexOf(pickedItem.id) : -1
+  const latestItems = useRef(items)
+  latestItems.current = items
+  const goItem = useCallback((i: number) => {
+    const next = latestItems.current[i]
+    if (!next) return
+    stageSelect.set({ kind: 'item', id: next.id })
+    zoomStore.pageItem(next.id)
+  }, [])
+  const onItemSettle = useCallback(
+    (fromKey: string, step: -1 | 1) => {
+      const from = latestItems.current.findIndex((i) => i.id === fromKey)
+      if (from >= 0) goItem(from + step)
+    },
+    [goItem]
+  )
+  const itemSwipe = useDeckSwipe(pickedItem?.id ?? '', Math.max(0, itemAt), itemAt >= 0 ? items.length : 1, onItemSettle)
+  /** A browser's live page is a layer of its own: while its card slides, the card shows its last picture instead. */
+  const itemMoving = itemSwipe.dragging || itemSwipe.drag !== 0
 
   const view = useAttachView()
   // The head's tools (head-tools.ts): the transcript's toggle, then NOTE+ and BROWSER+.
@@ -126,6 +155,11 @@ export function StageView({
   // "waiting for N subagents" while it is parked on them (AgentFace.tsx).
   const shownStatus = shown ? inkStatusOfRow(shown.phase, shown.unread) : 'idle'
   const shownWord = useAgentWord(shown?.id ?? '', shownStatus, statusWord(shownStatus))
+  const watching = useMonitors(shown?.id ?? null)
+  const [watchOpen, setWatchOpen] = useState(false)
+  useEffect(() => {
+    if (watching.length === 0) setWatchOpen(false)
+  }, [watching.length])
 
   // THE DECK (deck.ts · owner, 2026-11-29): every agent in the crew's own
   // order, each one's subagents this turn dealt after it, paged sideways. The
@@ -167,9 +201,12 @@ export function StageView({
     [goCard]
   )
   const swipe = useDeckSwipe(deck[at]?.key ?? '', at, paged ? deck.length : 1, onSettle)
+  // A pager dot wears the agent's own state, monitors included (a teal ring while it watches).
   const statusOf = useCallback((id: string) => {
     const row = rowOf.get(id)
-    return row ? inkStatusOfRow(row.phase, row.unread) : 'idle'
+    if (!row) return 'idle'
+    const status = inkStatusOfRow(row.phase, row.unread)
+    return monitorStore.get(id)?.length ? (status === 'idle' || status === 'done' ? 'monitoring' : status) : status
   }, [rowOf])
   // THE ONE IN FRONT WAS DELETED (its card's ×, owner 2026-11-29): the next
   // agent in the crew comes forward, as a page turn would, rather than the
@@ -210,9 +247,6 @@ export function StageView({
     if (selection.kind === 'auto' && target) stageSelect.set({ kind: 'agent', id: target.terminalId })
   }
 
-  // The full view wears the navigator's frame (zoom/full-views.css): a paper
-  // panel with the agent's head on it, or the browser's or note's.
-  const counts = tally(target ? (attachIndex.get(target.terminalId) ?? []) : [])
   // AN AGENT'S FULL VIEW ON A PHONE (owner, 2026-11-02): who it is goes up to
   // the bar (route-slot.ts), and the round ‹ steps aside for the bar's own ‹
   // (full-views.css reads the body's class). Above a phone CSS hides the copy.
@@ -220,12 +254,19 @@ export function StageView({
   const agentFull = !pickedItem && target !== null
   // ⌥[ ⌥] turn a card; Esc from a subagent's card goes back to its agent.
   // Never from a field or the live terminal, where those keys are typing.
-  const { step } = swipe
+  const itemFull = pickedItem !== null
+  /** A "used by" face pressed: that agent's full view, as a jump across (zoom-store.ts · jumpTo). */
+  const openAgent = useCallback((id: string) => {
+    stageSelect.set({ kind: 'agent', id })
+    zoomStore.jumpTo('agent', id)
+  }, [])
+  const step = agentFull ? swipe.step : itemSwipe.step
+  const pages = agentFull ? paged : itemFull && items.length > 1
   useEffect(() => {
-    if (!agentFull || !paged) return
+    if (!pages) return
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], .xterm')) return
-      if (e.key === 'Escape' && viewing !== null && subAt >= 0 && !modalOpen()) {
+      if (agentFull && e.key === 'Escape' && viewing !== null && subAt >= 0 && !modalOpen()) {
         e.preventDefault()
         e.stopPropagation()
         setSubPick(null)
@@ -239,46 +280,43 @@ export function StageView({
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [agentFull, paged, viewing, subAt, step])
+  }, [agentFull, pages, viewing, subAt, step])
+  // The body says which full view stands (full-views.css): on a phone the bar's ‹ is its way back.
+  const fullClass = agentFull ? 'cr-full-agent' : itemFull ? 'cr-full-item' : null
   useEffect(() => {
-    if (!agentFull) return
-    document.body.classList.add('cr-full-agent')
-    return () => document.body.classList.remove('cr-full-agent')
-  }, [agentFull])
+    if (!fullClass) return
+    document.body.classList.add(fullClass)
+    return () => document.body.classList.remove(fullClass)
+  }, [fullClass])
   return (
     <div className="cr-stage-view bedded" data-why={pickedItem ? 'item' : (target?.why ?? 'none')}>
       <div className="cr-stage-main" onPointerDownCapture={hold} onKeyDownCapture={hold}>
         {pickedItem ? (
           <div className="zv-fullview item">
-            <header className="zv-fv-head">
-              <span className={`zv-fv-face ${pickedItem.kind}`} aria-hidden="true">
-                {itemFaceLetter(pickedItem)}
-              </span>
-              <span className="zv-fv-who">
-                {/* A note's title is its name: a double-click renames it. A browser's is its page's. */}
-                {pickedItem.kind === 'note' ? <NameHost key={pickedItem.id} id={pickedItem.id} name={pickedItem.title} /> : <b>{pickedItem.title}</b>}
-                <small>{pickedItem.kind} · {pickedItem.sub}</small>
-              </span>
-              <span className="zv-fv-used">
-                <em>used by</em>
-                {pickedItem.owners.length === 0 && <i>no agent</i>}
-                {pickedItem.owners.slice(0, 4).map((id) => {
-                  const row = faces.get(id)
-                  return row ? (
-                    <i key={id} title={row.name}>
-                      <AgentAvatar id={row.id} orch={row.orch} preset={row.preset} status={inkStatusOfRow(row.phase, row.unread)} />
-                      {row.name}
-                    </i>
-                  ) : null
-                })}
-              </span>
-            </header>
-            <StageItemPane key={pickedItem.id} item={pickedItem} onClose={back} />
+            {/* The bar says where you are; what it is stands on the card, as an agent's does (owner, 2026-11-29). */}
+            {routeSlot && createPortal(<WorkspaceRoute name={workspace?.name ?? ''} count={items.length} what="artifact" />, routeSlot)}
+            <div className={`cr-deck${itemSwipe.dragging ? ' dragging' : ''}`} {...(items.length > 1 ? itemSwipe.handlers : {})}>
+              <section key={pickedItem.id} className="cr-deck-sheet zv-fv-card" style={sheetPose(itemSwipe.drag)}>
+                <ItemHead item={pickedItem} faces={faces} onAgent={openAgent} onDelete={onDelete} />
+                <div className={`zv-fv-body cr-item-body${itemMoving ? ' moving' : ''}`}>
+                  <StageItemPane key={pickedItem.id} item={pickedItem} still={itemMoving} onClose={back} />
+                  {itemMoving && pickedItem.kind === 'browser' && <ItemStill id={pickedItem.id} />}
+                </div>
+              </section>
+              {[itemAt - 1, itemAt + 1]
+                .filter((i) => i >= 0 && i < items.length)
+                .map((i) => (
+                  <section key={items[i].id} className="cr-deck-sheet zv-fv-card cr-deck-preview" style={sheetPose(i - itemAt + itemSwipe.drag)} aria-hidden="true">
+                    <ItemPreview item={items[i]} faces={faces} />
+                  </section>
+                ))}
+            </div>
+            {items.length > 1 && <ItemPager items={items} at={itemAt} onGo={goItem} onStep={itemSwipe.step} phone={PHONE} />}
           </div>
         ) : target ? (
           <div className="zv-fullview agent">
             {/* The bar says where you are; who it is stands on the card (owner, 2026-11-29). */}
-            {routeSlot && createPortal(<WorkspaceRoute name={shown?.workspaceName ?? ''} agents={crew.crew.length} />, routeSlot)}
+            {routeSlot && createPortal(<WorkspaceRoute name={shown?.workspaceName ?? ''} count={crew.crew.length} what="agent" />, routeSlot)}
             <div className={`cr-deck${swipe.dragging ? ' dragging' : ''}`} {...(paged ? swipe.handlers : {})}>
             {/* One element per agent (keyed): when a page turn hands the front to the next
                 agent, its real card mounts where the slide left it, in the middle. A single
@@ -296,10 +334,15 @@ export function StageView({
                     {/* A double-click on the name renames it in place; ⋯ → Rename opens the same field. */}
                     <NameHost key={shown.id} id={shown.id} name={shown.name} tap={TOUCH} menu />
                     <small>
-                      <span className={`zv-fv-state ${shownWord.tone}`}>{shownWord.word}</span>
-                      {counts.browsers > 0 && <span>{counts.browsers} browser{counts.browsers === 1 ? '' : 's'}</span>}
-                      {counts.notes > 0 && <span>{counts.notes} note{counts.notes === 1 ? '' : 's'}</span>}
-                      {counts.browsers + counts.notes === 0 && <span>nothing open</span>}
+                      {/* Its state only (owner, 2026-11-29): how many browsers and notes it has is the artifacts row's count, below.
+                          While it watches, the state opens what it is watching (MonitorsPanel.tsx). */}
+                      {watching.length > 0 ? (
+                        <button type="button" className={`zv-fv-state ${shownWord.tone} cr-fv-watch`} onClick={() => setWatchOpen((open) => !open)} aria-expanded={watchOpen} title="What is it watching?">
+                          {shownWord.word}
+                        </button>
+                      ) : (
+                        <span className={`zv-fv-state ${shownWord.tone}`}>{shownWord.word}</span>
+                      )}
                     </small>
                   </span>
                 </>
@@ -319,6 +362,14 @@ export function StageView({
                 </button>
               )}
             </header>
+            {watchOpen && watching.length > 0 && (
+              <MonitorsPanel
+                monitors={watching}
+                subagents={(shown ? crewSubs[shown.id] ?? NO_SUBS : NO_SUBS).filter((s) => s.state === 'running')}
+                now={now}
+                onClose={() => setWatchOpen(false)}
+              />
+            )}
             {/* The terminal, and beside it on the same paper the agent's browsers
                 and notes (AgentArtifacts.tsx): its own side tabs stay off. */}
             <div className="zv-fv-body">
@@ -376,13 +427,7 @@ export function StageView({
   )
 }
 
-/**
- * The letter on a browser's full-view head: its title's, as its card and its
- * coin draw it (zoom-model.ts · itemInitial). It once took the address's, so a
- * file:// page read "U" (for /Users) on the head and "D" on its card.
- */
-export const itemFaceLetter = (item: { readonly kind: 'browser' | 'note'; readonly title: string }): string =>
-  item.kind === 'note' ? '¶' : itemInitial(item.title)
+export { itemFaceLetter } from './ItemDeck'
 
 /** The browsers and notes that appeared on the loaded canvas while the window was open. */
 function usePopped(workspace: WorkspaceState | null, workspaceId: string | null, attachIndex: AttachmentIndex): readonly PoppedItem[] {

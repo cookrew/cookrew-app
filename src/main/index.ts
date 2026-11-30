@@ -723,6 +723,8 @@ const tuningAnnounced = new Map<string, string>()
 const tuningBus = new EventEmitter()
 /** Each card's subagents when they change (subagent-sweep.ts), for phone streams. */
 const subagentBus = new EventEmitter()
+/** Each card's live monitors when they change (subagents.ts · Monitor), for phone streams. */
+const monitorBus = new EventEmitter()
 /**
  * 'changed' when the registry has taken a reach card that differs from the
  * last one it took: this Mac's addresses moved and the zone answers the new
@@ -6919,6 +6921,11 @@ const subagentSweep = new SubagentSweep({
   read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
   readOther: (card) => harnessSubagents.read(card.harness as ChildHarness, card.sessionId),
   forget: (transcript) => subagentReader.forget(transcript),
+  monitors: (transcript) => subagentReader.monitors(transcript),
+  announceMonitors: (row) => {
+    if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:monitors', row)
+    monitorBus.emit('monitors', row)
+  },
   announce: (row) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:subagents', row)
     subagentBus.emit('subagents', row)
@@ -9274,8 +9281,9 @@ app.whenReady().then(() => {
         applyTuning(tuneDeps(), terminalId, knob as TuneKnob, value)
     },
     tuningBus,
-    // Each card's subagents, the same change-gated rows the desktop gets.
+    // Each card's subagents and live monitors, the same change-gated rows the desktop gets.
     subagents: { list: () => subagentSweep.snapshot(), bus: subagentBus },
+    monitors: { list: () => subagentSweep.monitorsSnapshot(), bus: monitorBus },
     // The same cable signals the desktop gets, filtered to the stream's canvas.
     signalBus: cableSignals,
     useBus: useSignals,
@@ -10380,6 +10388,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // ref), so nothing has to be resident to be readable.
   ipcMain.handle('tuning:list', () => tuningFleet())
   ipcMain.handle('subagents:list', () => subagentSweep.snapshot())
+  ipcMain.handle('monitors:list', () => subagentSweep.monitorsSnapshot())
   // The route (route program): read on demand, pushed on change (routeService).
   ipcMain.handle('route:state', () => routeService.refresh())
   // The Agents page (shared/agents-page.ts): the scan's rows, a cached version each, the dock line.

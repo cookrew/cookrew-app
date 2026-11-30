@@ -96,11 +96,11 @@ export function backFrom(trail: readonly ZoomReturn[], here: ZoomSpot): BackStep
  * still goes where the view was opened from, and paging past ten agents adds
  * no ten steps to walk back through.
  */
-export function repointTrail(trail: readonly ZoomReturn[], here: ZoomSpot, agent: string): readonly ZoomReturn[] {
+export function repointTrail(trail: readonly ZoomReturn[], here: ZoomSpot, id: string, kind: FullKind = 'agent'): readonly ZoomReturn[] {
   const full = fullOf(here)
   const top = trail[trail.length - 1]
-  if (full === null || full.kind !== 'agent' || top === undefined || !sameFull(top.to, full)) return trail
-  return [...trail.slice(0, -1), { ...top, to: { kind: 'agent', id: agent } }]
+  if (full === null || full.kind !== kind || top === undefined || !sameFull(top.to, full)) return trail
+  return [...trail.slice(0, -1), { ...top, to: { kind, id } }]
 }
 
 /** Is this spot's focus a card that still exists? A spot with no focus of its own always is. */
