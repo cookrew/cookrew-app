@@ -35,7 +35,7 @@ export interface RuntimeDeps {
     subscribe(listener: () => void): () => void
     boot(): Promise<void>
     complete(back: { code: string | null; state: string | null; error: string | null }): Promise<CompleteResult>
-    signIn(returnTo: string): Promise<StartResult>
+    signIn(returnTo: string, mode?: 'create'): Promise<StartResult>
     signOut(): Promise<SignOutResult>
   }
   readonly gate: {
@@ -85,12 +85,14 @@ export interface ConsoleRuntime {
   get(): RuntimeState
   subscribe(listener: () => void): () => void
   boot(): Promise<void>
-  signIn(): Promise<StartResult>
+  signIn(mode?: 'create'): Promise<StartResult>
   signOut(): Promise<void>
   /** Go to a machine (the Devices level's tile), optionally straight to one of its workspaces. */
   /** Into a machine: its workspaces, or a workspace's agents or artifacts (`side`). */
   /** With an agent (and its workspace): that agent's full view, as a face pressed twice opens it on the desktop. */
   open(machineId: string, workspaceId?: string | null, side?: 'agents' | 'items', agentId?: string | null): void
+  /** Select a newly joined sandbox on Devices, or open it through the machine gate if it is ours. */
+  selectRoom(room: { readonly deviceId: string; readonly account: string }): void
   /** Back to the machines. */
   leave(): void
   /** The machine in scope no longer takes this browser's key. */
@@ -239,7 +241,7 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       retried = null
       deps.gate.forget()
       deps.forgetMachines()
-      if (wasIn) deps.router.go(DEVICES_ROUTE)
+      if (wasIn && deps.router.get().kind !== 'invite') deps.router.go(DEVICES_ROUTE)
     }
     evaluate()
   }
@@ -272,7 +274,7 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       // Said even when nothing else changed (a notice from the way back).
       for (const listener of listeners) listener()
     },
-    signIn: () => deps.session.signIn(consoleRoutePath(deps.router.get())),
+    signIn: (mode) => deps.session.signIn(consoleRoutePath(deps.router.get()), mode),
     signOut: async () => {
       const done = await deps.session.signOut()
       if (!done.ended) tell(state.view, UNTOLD_SIGN_OUT)
@@ -286,6 +288,13 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       tell(state.view, null)
       const agent = workspaceId === null ? null : agentId
       deps.router.go({ kind: 'machine', machine: machineId, workspace: workspaceId, agent, side: workspaceId === null || agent !== null ? 'agents' : side, ...(agent !== null ? { full: true } : {}) })
+    },
+    selectRoom: ({ deviceId, account }) => {
+      const session = deps.session.get()
+      if (session.status !== 'signed-in') return
+      const route = { kind: 'machine', machine: deviceId, workspace: null, agent: null, side: 'agents' } as const
+      tell(state.view, null)
+      deps.router.go(session.username === account ? route : { kind: 'devices', selectedSandbox: deviceId })
     },
     leave: () => deps.router.go(DEVICES_ROUTE),
     keyRefused: (machineId) => {

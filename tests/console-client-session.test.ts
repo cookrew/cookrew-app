@@ -55,6 +55,24 @@ describe('a page nobody has signed in on', () => {
   })
 })
 
+describe('creating an account from a room invitation', () => {
+  it('opens account creation and comes back signed in to the invite route', async () => {
+    const page = openConsolePage(site, now)
+    await page.session.boot()
+    expect(await page.session.signIn('/invite', 'create')).toEqual({ ok: true })
+    const target = new URL(page.went[0])
+    const request = target.searchParams.get('request') ?? ''
+    const auth = new Client(site, 'invite-signup')
+    const claimed = await auth.page('POST', '/auth/api/claim', null, { request })
+    expect(claimed.body.intent).toBe('create')
+    const made = await auth.page('POST', '/v2/accounts', request, { username: 'invited-guest', password: PASSWORD })
+    expect(made.status, made.text).toBe(200)
+    const back = String((made.body.handoff as { url: string }).url)
+    expect(await page.session.complete(backFrom(back))).toEqual({ ok: true, intent: 'sign-in', returnTo: '/invite' })
+    expect(page.session.get()).toEqual({ status: 'signed-in', username: 'invited-guest' })
+  })
+})
+
 describe('signing in', () => {
   it('sends the browser to the auth host and nowhere else, and comes back signed in to where it was going', async () => {
     const page = openConsolePage(site, now)

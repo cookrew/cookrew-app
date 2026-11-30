@@ -41,6 +41,8 @@ import { relayAccountMachines, ZOOM_ACCOUNT_MAX_AGE_MS } from './relay-machines'
 import { deviceSeat, seated, settleSeat, takeSeat } from './device-seat'
 import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from '../../shared/workspace-door'
 import type { SousCommandResult } from '../../main/sous-control'
+import { mentionsAgent, ROOM_TEXT_MAX, type RoomMessage } from '../../shared/room'
+import { chatErrorOf, chatMessagesOf, chatRoomOf, sentMessageOf, type ChatAnswer, type ChatRoomRead } from '../../shared/room-chat'
 import type { WorkspaceMeta } from '../../shared/model'
 import { fetchGauges } from './relay-gauges'
 import { relayMachines, relayMachineWhy } from './relay-machine-call'
@@ -717,6 +719,44 @@ function pullWorkspace(): Promise<WorkspaceState> {
   return req<WorkspaceState>(apiPath('/api/workspace')).then((state) => (deviceSeat() === seat ? state : pullWorkspace()))
 }
 
+/**
+ * A SHARED CARD'S ROOM ON THIS MACHINE (shared/room-chat.ts): the page is the
+ * machine's own (the console, or the desktop's guest view), entered with the
+ * owner's pairing, so its api/room answers this page as the room's owner. 404
+ * off a sandbox: no room, and the card is a card like any other.
+ */
+const roomFailure = (error: unknown): ChatAnswer<never> =>
+  error instanceof HttpStatusError ? { ok: false, error: chatErrorOf(error.status, error.detail) } : { ok: false, error: 'offline' }
+
+async function roomRead(from = 0): Promise<ChatAnswer<ChatRoomRead>> {
+  try {
+    const info = await req<unknown>(apiPath('/api/room'), 'GET', undefined, { passive: true })
+    const room = chatRoomOf(info, { role: 'owner', roomId: null, deviceId: null })
+    if (room === null) return { ok: false, error: 'no_room' }
+    let messages: readonly RoomMessage[] = []
+    let after = Number.isSafeInteger(from) && from > 0 ? from : 0
+    for (let page = 0; page < 5; page++) {
+      const got = chatMessagesOf(await req<unknown>(apiPath(`/api/room/messages?after=${after}`), 'GET', undefined, { passive: true })).filter((one) => one.id > after)
+      messages = [...messages, ...got]
+      if (got.length < 200) break
+      after = got[got.length - 1].id
+    }
+    return { ok: true, value: { room, messages } }
+  } catch (error) {
+    return roomFailure(error)
+  }
+}
+
+async function roomSay(text: string, wantsAgent: boolean): Promise<ChatAnswer<RoomMessage>> {
+  if (typeof text !== 'string' || text.trim() === '' || text.length > ROOM_TEXT_MAX || mentionsAgent(text) !== wantsAgent) return { ok: false, error: 'bad_text' }
+  try {
+    const message = sentMessageOf(await req<unknown>(apiPath('/api/room/messages'), 'POST', { text }, { passive: true }))
+    return message ? { ok: true, value: message } : { ok: false, error: 'failed' }
+  } catch (error) {
+    return roomFailure(error)
+  }
+}
+
 export function createRemoteApi(): CookrewApi {
   // Asked of the machine in scope. On the console with none (its Devices
   // level) there is nobody to ask; the question is put when one is entered.
@@ -1008,6 +1048,10 @@ export function createRemoteApi(): CookrewApi {
     machineGaugesOf: async (machineId) => parseMachineGauges(await (await relayMachines()).gaugesOf(machineId)),
     machineFleetOf: async (machineId) => (await relayMachines()).fleetOf(machineId),
     callMachine: async (machineId, method, route, body) => (await relayMachines()).call(machineId, method, route, body),
+    // A shared card's room: always this machine's own (the device id is the desktop window's word).
+    chatRoom: (_deviceId, after) => roomRead(after),
+    chatPost: (_deviceId, text) => roomSay(text, false),
+    chatSend: (_deviceId, text) => roomSay(text, true),
     machineWhy: (machineId) => relayMachineWhy(machineId),
     recoverAgent: (id) => req(apiPath(`/api/agents/${id}/recover`), 'POST'),
     restoreCheckpoint: (id, checkpointIndex, targetSessionId) =>

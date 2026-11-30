@@ -33,6 +33,7 @@ import { COPY_BINDING, PAGE_COPY_SCRIPT, PASTE_FUNCTION, copyText } from './page
 import { FIELDS_BINDING, FIELDS_WATCH, PAGE_FIELDS_SCRIPT, sanitizeFieldReport, type FieldReport } from './page-fields'
 import { restoreCardCookies } from './card-cookie-restore'
 import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
+import type { ReplicaCdp } from './replica/replica-tap'
 
 function httpJson<T>(url: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -375,6 +376,8 @@ export class HeadlessInstance {
   /** Viewers watching where the page's text fields are (page-fields.ts); the page reports only while this is non-empty. */
   private readonly fieldListeners = new Set<(report: FieldReport) => void>()
   private lastFields: FieldReport | null = null
+  /** Told when another tab becomes the one on screen (replica/replica-hub.ts follows it). */
+  private readonly activeTabListeners = new Set<() => void>()
   onExit: () => void = () => undefined
   onPageState: (tabId: string, state: HeadlessPageState) => void = () => undefined
   onTabOpened: (tab: BrowserTab) => void = () => undefined
@@ -751,9 +754,25 @@ export class HeadlessInstance {
     this.lastHash = ''
     this.lastFields = null
     if (this.fieldListeners.size > 0) this.setFieldWatch(next, true)
+    if (previous !== next) for (const listener of [...this.activeTabListeners]) listener()
     await this.browserCdp?.send('Target.activateTarget', { targetId: next.targetId })
     await this.ensureScreencast(next)
     await this.refreshPageState(next)
+  }
+
+  /**
+   * The active tab's own CDP connection, for the page replica's recorder
+   * (replica/replica-tap.ts), which goes into an isolated world of that page.
+   * Null before a page is attached.
+   */
+  replicaTarget(): ReplicaCdp | null {
+    return this.pages.get(this.activeTabId)?.cdp ?? null
+  }
+
+  /** Hear when another tab becomes the active one; the answer stops listening. */
+  onActiveTab(listener: () => void): () => void {
+    this.activeTabListeners.add(listener)
+    return () => void this.activeTabListeners.delete(listener)
   }
 
   /** The quality and size the active screencast must run with now. */

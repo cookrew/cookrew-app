@@ -17,9 +17,11 @@ export type ConsoleView =
   | { readonly kind: 'starting' }
   | { readonly kind: 'sign-in' }
   /** `wants`: the machine the address names, entered once the gate opens. */
-  | { readonly kind: 'devices'; readonly wants: string | null }
+  | { readonly kind: 'devices'; readonly wants: string | null; readonly selectedSandbox?: string }
   | { readonly kind: 'entering'; readonly machine: string }
   | { readonly kind: 'machine'; readonly machine: string }
+  /** A room's invite link (ConsoleInvite.tsx): signed in or not, the page says which room it opens. */
+  | { readonly kind: 'invite' }
 
 export type NavigatorAct =
   | { readonly kind: 'none' }
@@ -55,9 +57,14 @@ const NONE: NavigatorAct = { kind: 'none' }
 export function decideView(input: NavigatorInput): { view: ConsoleView; act: NavigatorAct } {
   const leaveOr = (act: NavigatorAct): NavigatorAct => (input.entered !== null ? { kind: 'leave' } : act)
   if (input.session.status === 'starting') return { view: { kind: 'starting' }, act: NONE }
+  // An invite link is its own page, before and after signing in: no machine is in scope on it.
+  if (input.route.kind === 'invite') return { view: { kind: 'invite' }, act: leaveOr(NONE) }
   if (input.session.status === 'signed-out') return { view: { kind: 'sign-in' }, act: leaveOr(NONE) }
   // The Devices level enters no machine (owner 2026-11-12): every machine a peer on the console's own canvas.
-  if (input.route.kind !== 'machine') return { view: { kind: 'devices', wants: null }, act: leaveOr(NONE) }
+  if (input.route.kind !== 'machine') {
+    const selectedSandbox = input.route.kind === 'devices' ? input.route.selectedSandbox : undefined
+    return { view: { kind: 'devices', wants: null, ...(selectedSandbox ? { selectedSandbox } : {}) }, act: leaveOr(NONE) }
+  }
   const wanted = input.route.machine
   if (input.gate !== 'open') return { view: { kind: 'devices', wants: wanted }, act: leaveOr(NONE) }
   if (input.devices.status === 'failed') return { view: { kind: 'devices', wants: wanted }, act: leaveOr(NONE) }

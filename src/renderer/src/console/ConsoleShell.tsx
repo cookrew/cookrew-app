@@ -14,13 +14,15 @@ import './console.css'
 // Asked for when the page knows it will be wanted (signed in), not when a machine is first opened.
 const loadMachine = (): Promise<typeof import('./ConsoleMachine')> => import('./ConsoleMachine')
 const ConsoleMachine = lazy(loadMachine)
+// A room's invite link (ConsoleInvite.tsx): its own chunk, asked for only on /invite.
+const ConsoleInvite = lazy(() => import('./ConsoleInvite'))
 
 /**
  * The machine level is a chunk fetched when it is wanted. One that will not come (the network,
  * or a build replaced since this page loaded) must not take the whole page down with it: it is
  * said, with the one thing to do.
  */
-class ChunkBoundary extends Component<{ onBack: () => void; children: React.ReactNode }, { failed: boolean }> {
+class ChunkBoundary extends Component<{ onBack: () => void; say?: string; children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true }
@@ -30,7 +32,7 @@ class ChunkBoundary extends Component<{ onBack: () => void; children: React.Reac
     return (
       <main className="cd-page">
         <p className="cd-line" role="alert">
-          This machine’s view could not be loaded. Cookrew may have been updated since this page was opened.
+          {this.props.say ?? 'This machine’s view could not be loaded.'} Cookrew may have been updated since this page was opened.
         </p>
         <p className="cd-gate-ways">
           <button type="button" className="cd-primary" onClick={() => window.location.reload()}>
@@ -51,8 +53,8 @@ export function ConsoleShell({ parts }: { parts: ConsoleParts }): React.JSX.Elem
   const who = useSyncExternalStore(session.subscribe, session.get, session.get)
 
   useEffect(() => {
-    if (who.status === 'signed-in') void loadMachine().catch(() => undefined)
-  }, [who.status])
+    if (who.status === 'signed-in' && state.view.kind !== 'invite') void loadMachine().catch(() => undefined)
+  }, [who.status, state.view.kind])
 
   const { view } = state
   // Finding out who is signed in: the page is there, and says nothing it does not know yet.
@@ -64,6 +66,21 @@ export function ConsoleShell({ parts }: { parts: ConsoleParts }): React.JSX.Elem
     )
   }
   if (view.kind === 'sign-in') return <SignIn parts={parts} notice={state.notice} />
+  if (view.kind === 'invite') {
+    return (
+      <ChunkBoundary onBack={() => runtime.leave()} say="This invite page could not be loaded.">
+        <Suspense
+          fallback={
+            <main className="cd-page cd-signin" aria-busy="true">
+              <h1 className="cd-mark">Cookrew</h1>
+            </main>
+          }
+        >
+          <ConsoleInvite parts={parts} notice={state.notice} />
+        </Suspense>
+      </ChunkBoundary>
+    )
+  }
   if (view.kind === 'machine') {
     return (
       <ChunkBoundary key={view.machine} onBack={() => runtime.leave()}>

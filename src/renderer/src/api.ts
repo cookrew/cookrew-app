@@ -21,8 +21,13 @@ import type { CardRoute, CardRouteState, RouteState } from '../../shared/route';
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../../shared/share-devices';
 import type { MagpieRemoteList } from '../../shared/remote-magpie';
 import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
+import type { RoomInvite, RoomInvitePreview } from '../../shared/room-invites'
+import type { RoomView } from '../../shared/rooms'
+import type { RoomsWire } from '../../shared/rooms-answer'
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
+import type { ChatAnswer, ChatRoomRead, RoomRow } from '../../shared/room-chat';
+import type { RoomMessage } from '../../shared/room';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
@@ -626,6 +631,16 @@ export interface CookrewApi {
   /** A new sandbox device here: a name and a first task, both optional. */
   sandboxCreate?: (input: { name?: string; firstTask?: string }) => Promise<SandboxAnswer<{ sandboxId: string; name: string }> | { ok: false; reason: string }>;
   sandboxDestroy?: (sandboxId: string) => Promise<SandboxAnswer<{ removedDevice: boolean }> | { ok: false; reason: string }>;
+  /**
+   * A room's invite links (shared/room-invites.ts · main/room-invites-ipc.ts), as whoever is signed in
+   * here. The owner makes and takes back a link; any account looks one up and accepts it. A refusal keeps
+   * the registry's code (`not_owner`, `invite_expired`, `room_ended`…); `reason: 'not_owner'` is the
+   * sender guard (not the owner's window). Optional — feature-detect.
+   */
+  roomInvitesNew?: (roomId: string) => Promise<RoomsWire<RoomInvite> | { ok: false; reason: string }>;
+  roomInvitesRevoke?: (roomId: string, token: string) => Promise<RoomsWire<true> | { ok: false; reason: string }>;
+  roomInviteLookup?: (token: string) => Promise<RoomsWire<RoomInvitePreview> | { ok: false; reason: string }>;
+  roomInviteAccept?: (token: string) => Promise<RoomsWire<RoomView> | { ok: false; reason: string }>;
   /** Cookrew Cloud models on this device (main/cloud/models.ts): on or off, never on by itself. Optional — feature-detect. */
   cloudModelsStatus?: () => Promise<CloudModelsStatus | { ok: false; reason: string }>;
   cloudModelsEnable?: () => Promise<CloudAnswer<CloudModelsStatus> | { ok: false; reason: string }>;
@@ -644,6 +659,25 @@ export interface CookrewApi {
   /** That sandbox's changes, checked, for review: applied only by its review id. */
   sharePatch?: (workspaceId: string, deviceId: string) => Promise<ShareReviewAnswer | { ok: false; reason: string }>;
   shareApply?: (workspaceId: string, deviceId: string, reviewId: string) => Promise<ShareApplyAnswer | { ok: false; reason: string }>;
+  /**
+   * A SHARED CARD'S ROOM (shared/room-chat.ts). `deviceId` names the sandbox; on
+   * that machine's own page (the console's, or the desktop's guest view) it is
+   * null: the room is the machine's in scope. Optional — feature-detect.
+   */
+  /** Every room this account is in, its own and others', each with its role (the devices stop's card rows and Shared with you). */
+  chatRooms?: () => Promise<ChatAnswer<readonly RoomRow[]>>;
+  chatRoom?: (deviceId: string | null, after?: number) => Promise<ChatAnswer<ChatRoomRead>>;
+  /** A chat line, no `@agent`: everyone in the room sees it. */
+  chatPost?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;
+  /** An ask (`@agent`): the room's agent answers it as a turn of the card. */
+  chatSend?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;
+  /** New messages after `after` pushed as onChatEvent; null stops. */
+  chatWatch?: (deviceId: string, after: number | null) => Promise<boolean>;
+  onChatEvent?: (cb: (event: unknown) => void) => () => void;
+  /** The owner's member list for the sandbox's room: the members it holds after. */
+  chatShare?: (deviceId: string, usernames: readonly string[]) => Promise<ChatAnswer<readonly string[]>>;
+  /** A member leaves the room. */
+  chatLeave?: (deviceId: string) => Promise<ChatAnswer<true>>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

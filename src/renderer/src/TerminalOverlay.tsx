@@ -24,6 +24,8 @@ import { TranscriptView, type ActiveBlock, type TranscriptHandle } from './Trans
 import { tailClipRows } from './transcript'
 import { recordedTail, streamPagerOf } from './stream/stream-pager'
 import { useStream } from './stream/use-stream'
+import { useCardRoom } from './room-chat/card-room'
+import { roomRowsOf } from './room-chat/room-rows'
 import { useTitleMode } from './checkpoint-sync'
 import { attachFilesToTerminal, pasteClipboardImages } from './AttachButton'
 import { handleTerminalPaste } from './terminal-paste'
@@ -247,6 +249,16 @@ function TerminalOverlay({
   )
 
   const liveTail = useMemo(() => recordedTail(stream.tail), [stream.tail])
+
+  // A SHARED CARD (Room UX v5): its CHAT is the room's conversation, the
+  // members' lines laid between the turns (room-chat/room-rows.ts).
+  const cardRoom = useCardRoom({ id: node.id, name: node.name })
+  const roomMessages = cardRoom?.messages
+  const roomOwner = cardRoom?.room.owner
+  const roomLaid = useMemo(
+    () => (roomMessages !== undefined && roomOwner !== undefined ? roomRowsOf(stream.index, roomMessages, roomOwner) : null),
+    [stream.index, roomMessages, roomOwner]
+  )
 
   // WHY the rail is empty or stale, for a remote card — a named state from
   // the door, rendered as a sentence in the session strip (P10). Re-read
@@ -1496,6 +1508,8 @@ function TerminalOverlay({
           onTailLoaded={() => setTailReady(true)}
           refreshToken={0}
           liveTail={liveTail}
+          roomRows={roomLaid?.rows ?? null}
+          roomBefore={roomLaid?.before}
 >
           {/* PTY-direct for every card (owner ruling 2026-08-30). */}
           <div ref={containerRef} className="popout-terminal" />
@@ -1507,7 +1521,7 @@ function TerminalOverlay({
             <AgentFailure failure={failure} agentId={node.id} />
           </div>
         )}
-        {!failure && isRecordLook(look) && noConversation && phase !== 'thinking' && (
+        {!failure && isRecordLook(look) && noConversation && !(roomLaid && roomLaid.before.length > 0) && phase !== 'thinking' && (
           <div className="chat-empty">
             <span>No conversation yet.</span>
             <button type="button" className="cr-btn sm" onClick={() => switchLook('live')}>
