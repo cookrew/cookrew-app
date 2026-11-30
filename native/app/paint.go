@@ -1,0 +1,172 @@
+package app
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"image"
+	"image/color"
+	"strings"
+	"sync"
+
+	"github.com/cookrew/cookrew-app/native/app/zoom"
+	"github.com/egoist/mygo/ui"
+)
+
+//go:embed icons.json
+var iconData []byte
+
+//go:embed brand/co-mark.svg
+var markData []byte
+
+var (
+	iconsOnce sync.Once
+	icons     map[string]*ui.SVG
+)
+
+// IconOf is one of the renderer's icons (parity/oracle/icons.mjs), drawn in
+// the text colour; "mark" is the Co.
+func IconOf(name string) *ui.SVG {
+	iconsOnce.Do(func() {
+		var raw map[string]string
+		json.Unmarshal(iconData, &raw)
+		icons = map[string]*ui.SVG{}
+		for k, v := range raw {
+			icons[k] = ui.MustParseSVG([]byte(v))
+		}
+		// The header masks the Co in the ink (header.css · .cr-mark): its black becomes the text colour.
+		icons["mark"] = ui.MustParseSVG(bytes.ReplaceAll(markData, []byte(`fill="#000"`), []byte(`fill="currentColor"`)))
+	})
+	return icons[name]
+}
+
+// ── the paper's grain ───────────────────────────────────────────────────
+//
+// zoom.css paints the overview with radial-gradient(grain 1px, transparent
+// 1px) at 3 px: a dot in every 3×3 cell, which the browser rasterizes again
+// whenever the layer under the scene is repainted (a hundred thousand dots
+// at 1180×711). Here it is one bitmap per size and colour, made once and kept
+// on the GPU: a frame draws it as one quad.
+
+type grainKey struct {
+	w, h  int
+	paper color.NRGBA
+	grain color.NRGBA
+}
+
+var (
+	grainMu    sync.Mutex
+	grainCache = map[grainKey]*ui.Bitmap{}
+)
+
+func nrgba(c ui.Color) color.NRGBA { return color.NRGBA{c.R, c.G, c.B, c.A} }
+
+// Grain is the paper with its dots, w×h DIPs at scale.
+func Grain(w, h int, scale float32, paper, grain ui.Color) *ui.Bitmap {
+	pw, ph := int(float32(w)*scale+0.5), int(float32(h)*scale+0.5)
+	key := grainKey{pw, ph, nrgba(paper), nrgba(grain)}
+	grainMu.Lock()
+	defer grainMu.Unlock()
+	if b, ok := grainCache[key]; ok {
+		return b
+	}
+	img := image.NewRGBA(image.Rect(0, 0, pw, ph))
+	p, g := key.paper, key.grain
+	a := float32(g.A) / 255
+	dot := color.RGBA{
+		uint8(float32(g.R)*a + float32(p.R)*(1-a)),
+		uint8(float32(g.G)*a + float32(p.G)*(1-a)),
+		uint8(float32(g.B)*a + float32(p.B)*(1-a)), 255,
+	}
+	base := color.RGBA{p.R, p.G, p.B, 255}
+	cell := 3 * scale
+	for y := 0; y < ph; y++ {
+		for x := 0; x < pw; x++ {
+			// The gradient's 1px disc at the centre of each 3px cell: at ×1 the
+			// cell's middle pixel only (as Chrome draws it), a disc at ×2 and up.
+			fx := float32(x) + 0.5 - (float32(int(float32(x)/cell))+0.5)*cell
+			fy := float32(y) + 0.5 - (float32(int(float32(y)/cell))+0.5)*cell
+			if fx*fx+fy*fy < scale*scale {
+				img.SetRGBA(x, y, dot)
+			} else {
+				img.SetRGBA(x, y, base)
+			}
+		}
+	}
+	b := ui.NewBitmap(img)
+	grainCache[key] = b
+	return b
+}
+
+// ── the workspace's ground ──────────────────────────────────────────────
+//
+// zoom.css · .zv-wash: a sheet of --zv-wash under a workspace's crew or its
+// artifacts, as large as the level's box, fading out over 96 of its 1352×692
+// px at every edge (two masks, intersected). One bitmap per size and colour.
+
+type washKey struct {
+	w, h   int
+	fx, fy float32
+	c      color.NRGBA
+}
+
+var washCache = map[washKey]*ui.Bitmap{}
+
+// washFade is the mask's ramp: 0, .16, .5, .84, 1 at 0, 24, 48, 72, 96 px.
+func washFade(d float32) float32 {
+	stops := []float32{0, 0.16, 0.5, 0.84, 1}
+	if d <= 0 {
+		return 0
+	}
+	if d >= 96 {
+		return 1
+	}
+	i := int(d / 24)
+	t := (d - float32(i)*24) / 24
+	return stops[i] + (stops[i+1]-stops[i])*t
+}
+
+// Wash is the ground w×h px, its edges' fades fx and fy px wide (96 of the
+// sheet's own px, as it is scaled), in wash at opacity.
+func Wash(w, h int, fx, fy float32, wash ui.Color, opacity float32) *ui.Bitmap {
+	c := nrgba(wash)
+	c.A = uint8(float32(c.A)*opacity + 0.5)
+	key := washKey{w, h, fx, fy, c}
+	grainMu.Lock()
+	defer grainMu.Unlock()
+	if b, ok := washCache[key]; ok {
+		return b
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		my := washFade(min(float32(y)+0.5, float32(h)-float32(y)-0.5) * 96 / fy)
+		for x := 0; x < w; x++ {
+			mx := washFade(min(float32(x)+0.5, float32(w)-float32(x)-0.5) * 96 / fx)
+			img.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, uint8(float32(c.A)*mx*my + 0.5)})
+		}
+	}
+	b := ui.NewBitmap(img)
+	washCache[key] = b
+	return b
+}
+
+// ground lays the wash under a level's box (scene units) through a camera.
+func ground(c *ui.Context, k Ink, K cam, b zoom.Box, opacity float32) {
+	w, h := K.L(b.W), K.L(b.H)
+	fx, fy := K.L(96*b.W/1352), K.L(96*b.H/692)
+	At(ui.Box(c).Size(w, h).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Image(Wash(int(r.W*p.Scale()+0.5), int(r.H*p.Scale()+0.5), fx*p.Scale(), fy*p.Scale(), k.Wash, opacity), r, ui.FillBox)
+	}), K.X(-b.W/2), K.Y(b.CY-b.H/2))
+}
+
+// ── small helpers ───────────────────────────────────────────────────────
+
+// At places an element at a point of its parent (top left), in DIPs.
+func At(e ui.Element, x, y float64) ui.Element {
+	return e.Absolute().Left(float32(x)).Top(float32(y))
+}
+
+// Caps is the renderer's text-transform: uppercase.
+func Caps(s string) string { return strings.ToUpper(s) }
+
+func f32(v float64) float32 { return float32(v) }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
@@ -17,9 +18,13 @@ type Card struct {
 }
 
 type Workspace struct {
-	Name  string `json:"name"`
-	Dir   string `json:"dir"`
-	Nodes []Card `json:"nodes"`
+	Name        string `json:"name"`
+	Dir         string `json:"dir"`
+	Nodes       []Card `json:"nodes"`
+	Connections []struct {
+		A string `json:"a"`
+		B string `json:"b"`
+	} `json:"connections"`
 }
 
 type WorkspaceMeta struct {
@@ -40,12 +45,19 @@ type Store struct {
 	List      WorkspaceList
 	Err       string
 	Skin      string
+	// Machines is the devices level: this machine first (its own feed), then the account's others.
+	Machines []Machine
+
+	stop     Stop
+	open     string // the workspace the crew and the artifacts are of ("" = the one in front)
+	focus    string // the agent the keys stand on
+	crewCols int    // the crew's columns the owner picked (0 = the default)
+	fleetRev int
 
 	ctx      context.Context
 	src      source.Source
 	update   Updater
 	pending  bool
-	inBoard  bool
 	stateRev uint64
 	listRev  uint64
 }
@@ -74,6 +86,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Link)
 			case source.SkinChanged:
 				json.Unmarshal(c.Payload, &s.Skin)
+			case source.FleetChanged:
+				s.applyFleet(c.Payload)
 			}
 		})
 	})
@@ -106,6 +120,12 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			}
 			s.applyList(list)
 		})
+		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {
+			var gauges Gauges
+			if json.Unmarshal(g, &gauges) == nil {
+				update(func() { s.localGauges(&gauges) })
+			}
+		}
 		if skin, err := src.Skin(load); err == nil && skin != "" {
 			update(func() {
 				if ctx.Err() == nil && s.Skin == "" {
@@ -116,12 +136,13 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	}()
 }
 
-func (s *Store) openWorkspace(id string) {
+// switchFront brings a workspace to the front: the desktop's focus, or the
+// console's seat (source.SwitchWorkspace), and reads its canvas.
+func (s *Store) switchFront(id string) {
 	if s.pending || s.src == nil {
 		return
 	}
 	if s.List.ActiveID == id && s.Workspace != nil {
-		s.inBoard = true
 		return
 	}
 	s.pending = true
@@ -151,7 +172,7 @@ func (s *Store) openWorkspace(id string) {
 				s.Err = fmt.Sprintf("Cannot open workspace: %v", err)
 				return
 			}
-			s.inBoard = s.applyWorkspace(state)
+			s.applyWorkspace(state)
 		})
 	}()
 }
@@ -173,4 +194,175 @@ func (s *Store) applyList(raw json.RawMessage) {
 		return
 	}
 	s.List = list
+}
+
+// ── the zoom's data and where it stands ─────────────────────────────────
+
+// Stop is a level the zoom rests at (zoom-path.ts · BAR_STOPS).
+type Stop int
+
+const (
+	StopWorkspaces Stop = iota // the device: this machine's tiles (the app opens here)
+	StopDevices                // every machine
+	StopAgents                 // the open workspace's crew
+	StopArtifacts              // the open workspace's browsers and notes
+)
+
+// applyFleet folds one event of this machine's feed in; a gap drops the
+// snapshot until the next one (fleet.ts: a rev not previous + 1).
+func (s *Store) applyFleet(raw json.RawMessage) {
+	var e FleetEvent
+	if json.Unmarshal(raw, &e) != nil {
+		return
+	}
+	if len(s.Machines) == 0 || !s.Machines[0].Local {
+		s.Machines = append([]Machine{{ID: "this-desktop", Local: true, Online: true}}, s.Machines...)
+	}
+	m := &s.Machines[0]
+	if m.Snapshot == nil {
+		if e.Type != "snapshot" {
+			return
+		}
+		m.Snapshot = &FleetSnapshot{}
+	}
+	if !m.Snapshot.Apply(e) {
+		m.Snapshot = nil // a gap: the feed sends a snapshot when it is read again
+	}
+}
+
+func (s *Store) localGauges(g *Gauges) {
+	if len(s.Machines) == 0 {
+		s.Machines = []Machine{{ID: "this-desktop", Local: true, Online: true}}
+	}
+	s.Machines[0].Gauges = g
+}
+
+func (s *Store) localMachine() *Machine {
+	for i := range s.Machines {
+		if s.Machines[i].Local {
+			return &s.Machines[i]
+		}
+	}
+	return nil
+}
+
+func (s *Store) machineName() string {
+	if m := s.localMachine(); m != nil && m.Snapshot != nil {
+		return m.Snapshot.Machine.Name
+	}
+	return "This Mac"
+}
+
+func (s *Store) localWorkspaces() []FleetWorkspace {
+	if m := s.localMachine(); m != nil && m.Snapshot != nil {
+		return m.Snapshot.Workspaces
+	}
+	return nil
+}
+
+// frontWorkspace is the one the desktop shows (the feed's focused one).
+func (s *Store) frontWorkspace() *FleetWorkspace {
+	wss := s.localWorkspaces()
+	m := s.localMachine()
+	// The switch's answer first: on the console it is this page's seat, not the desktop's focus.
+	for i := range wss {
+		if s.List.ActiveID != "" && wss[i].ID == s.List.ActiveID {
+			return &wss[i]
+		}
+	}
+	for i := range wss {
+		if m.Snapshot.FocusedWorkspaceID != nil && wss[i].ID == *m.Snapshot.FocusedWorkspaceID || wss[i].State == "focused" {
+			return &wss[i]
+		}
+	}
+	if len(wss) > 0 {
+		return &wss[0]
+	}
+	return nil
+}
+
+// openWorkspace is the one the crew and the artifacts levels show.
+func (s *Store) openWorkspace() *FleetWorkspace {
+	wss := s.localWorkspaces()
+	for i := range wss {
+		if wss[i].ID == s.open {
+			return &wss[i]
+		}
+	}
+	return s.frontWorkspace()
+}
+
+// needsYou counts the agents waiting on the owner, on this machine.
+func (s *Store) needsYou() int {
+	n := 0
+	for _, ws := range s.localWorkspaces() {
+		for _, a := range ws.Agents {
+			if a.Phase == "waiting" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// tiesOf is the wires between a workspace's agents, from its canvas when it
+// is the one in memory (the crew's tree; zoom-layout.ts · crewRows).
+func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
+	front := s.frontWorkspace()
+	if s.Workspace == nil || front == nil || ws.ID != front.ID {
+		return nil
+	}
+	var out []zoom.Tie
+	for _, c := range s.Workspace.Connections {
+		out = append(out, zoom.Tie{A: c.A, B: c.B})
+	}
+	return out
+}
+
+func (s *Store) goStop(stop Stop) {
+	s.stop = stop
+	if stop == StopDevices || stop == StopWorkspaces {
+		s.focus = ""
+	}
+}
+
+// zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).
+func (s *Store) zoomOut() {
+	switch s.stop {
+	case StopAgents, StopArtifacts:
+		s.goStop(StopWorkspaces)
+	default:
+		s.goStop(StopDevices)
+	}
+}
+
+// openCrew and openArtifacts are a tile's two doors. Another workspace is
+// switched to first, as the renderer does (ZoomView · switchWorkspace).
+func (s *Store) openCrew(id string) {
+	s.open = id
+	s.switchFront(id)
+	s.goStop(StopAgents)
+}
+
+func (s *Store) openArtifacts(id string) {
+	s.open = id
+	s.switchFront(id)
+	s.goStop(StopArtifacts)
+}
+
+func (s *Store) focusAgent(id string) { s.focus = id }
+
+// needsYouHere counts the agents of the workspace in front waiting on the owner (the board badge).
+func (s *Store) needsYouHere() int {
+	ws := s.frontWorkspace()
+	if ws == nil {
+		return 0
+	}
+	n := 0
+	for _, a := range ws.Agents {
+		if a.Phase == "waiting" {
+			n++
+		}
+	}
+	return n
 }

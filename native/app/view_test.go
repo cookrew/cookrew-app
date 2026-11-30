@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,31 +17,56 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestConsoleWorkspaceFlow(t *testing.T) {
-	streams := make(chan string, 10)
+func loadFixture(t *testing.T) Fixture {
+	t.Helper()
+	b, err := os.ReadFile("testdata/fleet.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f Fixture
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// The console's flow over the relay, on the demo cast: the tiles, a tile's
+// agents door (the page takes a seat; the desktop's focus does not move),
+// the crew, and back to the tiles from the dock.
+func TestConsoleZoomFlow(t *testing.T) {
+	fx := loadFixture(t)
+	snap := fx.Machines[0].Snapshot
+	docs := snap.Workspaces[1]
+	streams := make(chan string, 16)
+	switched := make(chan string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seat := r.URL.Query().Get("seat")
+		path := strings.TrimPrefix(r.URL.Path, "/api/m/test")
 		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/api/m/test/api/workspace":
-			if seat == "two" {
-				fmt.Fprint(w, `{"name":"Playground","nodes":[{"id":"note","name":"Notes","kind":"note"}]}`)
+		switch path {
+		case "/api/workspace":
+			if seat == docs.ID {
+				fmt.Fprint(w, `{"name":"Docs Site","dir":"~/docs-site","nodes":[],"connections":[]}`)
 				return
 			}
-			fmt.Fprint(w, `{"name":"Cookrew Dev","nodes":[]}`)
-		case "/api/m/test/api/workspaces":
-			fmt.Fprint(w, testList("one", ""))
-		case "/api/m/test/api/skin":
+			w.Write(fx.Canvas)
+		case "/api/workspaces":
+			fmt.Fprintf(w, `{"activeId":%q,"workspaces":[{"id":%q,"name":"Release Room"},{"id":%q,"name":"Docs Site"}]}`, snap.Workspaces[0].ID, snap.Workspaces[0].ID, docs.ID)
+		case "/api/skin":
 			fmt.Fprint(w, `{"skin":"ink"}`)
-		case "/api/m/test/api/workspaces/switch":
+		case "/api/fleet/gauges":
+			json.NewEncoder(w).Encode(fx.Machines[0].Gauges)
+		case "/api/workspaces/switch":
 			body, _ := io.ReadAll(r.Body)
-			if r.Method != http.MethodPost || string(body) != `{"id":"two"}` {
-				t.Errorf("unexpected switch request: %s %s", r.Method, body)
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			fmt.Fprint(w, testList("two", "two"))
-		case "/api/m/test/api/events":
+			switched <- string(body)
+			fmt.Fprintf(w, `{"activeId":%q,"seat":%q,"workspaces":[{"id":%q,"name":"Release Room"},{"id":%q,"name":"Docs Site"}]}`, docs.ID, docs.ID, snap.Workspaces[0].ID, docs.ID)
+		case "/api/fleet/stream":
+			w.Header().Set("Content-Type", "text/event-stream")
+			b, _ := json.Marshal(map[string]any{"type": "snapshot", "snapshot": snap})
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		case "/api/events":
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, ": ready\n\n")
 			w.(http.Flusher).Flush()
@@ -49,56 +77,56 @@ func TestConsoleWorkspaceFlow(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	client := api.NewConsole(nil)
 	client.Enter(api.Scope{Base: server.URL + "/api/m/test"})
-	updates := make(chan func(), 16)
+	updates := make(chan func(), 64)
 	s := &Store{}
 	s.Run(ctx, &source.Remote{API: client}, func(fn func()) { updates <- fn })
-	wait := func(ready func() bool) {
+	wait := func(what string, ready func() bool) {
 		t.Helper()
 		for !ready() {
 			select {
 			case fn := <-updates:
 				fn()
 			case <-ctx.Done():
-				t.Fatalf("waiting for view: %s", s.Err)
+				t.Fatalf("waiting for %s (err %q)", what, s.Err)
 			}
 		}
 	}
-	waitSeat := func(want string) {
-		t.Helper()
-		select {
-		case got := <-streams:
-			if got != want {
-				t.Fatalf("stream seat %q, want %q", got, want)
-			}
-		case <-ctx.Done():
-			t.Fatalf("waiting for stream seat %q", want)
-		}
-	}
-	wait(func() bool { return s.Workspace != nil && len(s.List.Workspaces) == 2 && s.Link == "live" })
-	waitSeat("")
-	view := ui.NewTester(s.View, 720, 460)
-	if err := view.Click("Playground"); err != nil {
-		t.Fatal(err)
-	}
-	wait(func() bool { return s.inBoard })
-	waitSeat("two")
-	view = ui.NewTester(s.View, 720, 460)
-	if s.List.ActiveID != "two" || !view.HasText("Playground") || !view.HasText("Notes") {
-		t.Fatalf("workspace after switch: %v, active %q", view.Texts(), s.List.ActiveID)
-	}
-	if err := view.Click("Workspaces"); err != nil {
-		t.Fatal(err)
-	}
-	view = ui.NewTester(s.View, 720, 460)
-	if s.inBoard || !view.HasText("Current") || !view.HasText("Cookrew Dev") {
-		t.Fatalf("workspace list after back: %v", view.Texts())
-	}
-}
+	wait("the fleet", func() bool { return s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil })
 
-func testList(active, seat string) string {
-	return fmt.Sprintf(`{"activeId":%q,"seat":%q,"workspaces":[{"id":"one","name":"Cookrew Dev"},{"id":"two","name":"Playground"}]}`, active, seat)
+	view := ui.NewTester(s.View, 1180, 760)
+	for _, want := range []string{"Studio Mac", "Release Room", "Docs Site", "iPhone 17 Pro", "no artifacts", "WORKSPACES"} {
+		if !view.HasText(want) {
+			t.Errorf("tiles: missing %q in %q", want, view.Texts())
+		}
+	}
+	if err := view.Click("Open Docs Site agents"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case body := <-switched:
+		if body != fmt.Sprintf(`{"id":%q}`, docs.ID) {
+			t.Fatalf("switch %s", body)
+		}
+	case <-ctx.Done():
+		t.Fatal("no switch")
+	}
+	wait("the seat", func() bool { return s.List.ActiveID == docs.ID && !s.pending })
+	view = ui.NewTester(s.View, 1180, 760)
+	if s.stop != StopAgents || !view.HasText("Writer") || !view.HasText("Editor") || !view.HasText("DOCS SITE") {
+		t.Fatalf("crew: stop %d, texts %q", s.stop, view.Texts())
+	}
+	if f := s.frontWorkspace(); f == nil || f.ID != docs.ID {
+		t.Fatalf("front %+v", f)
+	}
+	if err := view.Click("workspaces"); err != nil {
+		t.Fatal(err)
+	}
+	if s.stop != StopWorkspaces {
+		t.Fatalf("stop %d after the dock", s.stop)
+	}
 }

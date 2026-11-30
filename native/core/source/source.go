@@ -30,6 +30,8 @@ const (
 	// LinkChanged carries an api.StreamState (Remote) or "live"/"failed" (Owner).
 	LinkChanged Kind = "link"
 	SkinChanged Kind = "skin"
+	// FleetChanged carries one FleetEvent of this machine's feed (shared/fleet.ts).
+	FleetChanged Kind = "fleet"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -45,6 +47,8 @@ type Source interface {
 	// Workspaces is the list of workspaces.
 	Workspaces(ctx context.Context) (json.RawMessage, error)
 	Skin(ctx context.Context) (string, error)
+	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
+	Gauges(ctx context.Context) (json.RawMessage, error)
 	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
@@ -74,6 +78,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = WorkspacesChanged
 	case "skin:changed":
 		kind = SkinChanged
+	case "zoom-fleet:event":
+		kind = FleetChanged
 	default:
 		return
 	}
@@ -127,6 +133,10 @@ func (o *Owner) Skin(ctx context.Context) (string, error) {
 	return skin, err
 }
 
+func (o *Owner) Gauges(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:gauges")
+}
+
 func (o *Owner) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
 	return o.invoke(ctx, "workspace:switch", id)
 }
@@ -138,6 +148,8 @@ func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
 	o.mu.Unlock()
 	link, _ := raw(string(api.Live))
 	fn(Change{Kind: LinkChanged, Payload: link})
+	// The fleet feed is held per window (main/zoom-fleet.ts · holds): a snapshot, then deltas.
+	go o.Link.Invoke(ctx, "zoom-fleet:subscribe")
 	select {
 	case <-ctx.Done():
 	case <-o.Link.Done():
@@ -179,6 +191,25 @@ func (r *Remote) Skin(ctx context.Context) (string, error) {
 	var skin struct{ Skin string }
 	err := r.API.Get(ctx, "/api/skin", &skin)
 	return skin.Skin, err
+}
+
+func (r *Remote) Gauges(ctx context.Context) (json.RawMessage, error) {
+	return r.get(ctx, "/api/fleet/gauges")
+}
+
+// followFleet holds the machine's fleet feed: unnamed events, each a
+// FleetEvent, the first a snapshot (remote-api.ts · subscribeZoomFleet).
+func (r *Remote) followFleet(ctx context.Context, fn func(Change)) {
+	r.API.Events(ctx, api.StreamOptions{
+		Path:                "/api/fleet/stream",
+		KeepInitialSnapshot: true,
+		MaxDelay:            8 * time.Second,
+		OnEvent: func(e api.Event) {
+			if e.Name == "message" && json.Valid(e.Data) {
+				fn(Change{Kind: FleetChanged, Payload: e.Data})
+			}
+		},
+	})
 }
 
 func seated(path, seat string) string {
@@ -246,6 +277,7 @@ func (r *Remote) streamList(raw json.RawMessage, seat string) json.RawMessage {
 }
 
 func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
+	go r.followFleet(ctx, fn)
 	first := true
 	for ctx.Err() == nil {
 		r.mu.Lock()

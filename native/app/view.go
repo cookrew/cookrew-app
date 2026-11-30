@@ -2,61 +2,102 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
+// View is the window: the top bar, and under it the zoom's stage at one of
+// its rest stops, with the dock at its foot. Motion between the stops is not
+// drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
-	p := colors(s.Skin, c.Theme().Dark)
-	ui.Column(c).Fill().Background(p.ground).Children(func() {
-		ui.Row(c).FillWidth().Gap(14).Padding(12, 20).AlignItems(ui.Center).Background(p.card).Children(func() {
-			ui.Text(c, "Cookrew").Font("Georgia").FontSize(23).Bold().TextColor(p.ink)
-			if s.inBoard {
-				ui.Button(c, "Workspaces").OnClick(func() { s.inBoard = false })
-			}
-		})
-		ui.Scroll(c).FillWidth().Grow(1).Gap(12).Padding(20).Children(func() {
-			if s.Err != "" {
-				ui.Text(c, s.Err).TextColor(p.ink)
-			} else if s.Link == "failed" || s.Link == "reconnecting" {
-				ui.Text(c, "Connection interrupted").TextColor(p.muted)
-			}
-			if s.inBoard && s.Workspace != nil {
-				s.board(c, p)
-				return
-			}
-			s.workspaces(c, p)
+	RegisterFonts()
+	k := InkOf(s.Skin, c.Theme().Dark)
+	ww, wh := c.Size()
+	ui.Box(c).Fill().Background(k.Paper).Children(func() {
+		ui.Column(c).Fill().Children(func() {
+			s.header(c, k, ww)
+			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
+				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
+				})
+				s.stage(c, k, float64(ww), float64(wh)-HeaderH)
+			})
 		})
 	})
 }
 
-func (s *Store) workspaces(c *ui.Context, p palette) {
-	ui.Text(c, "Workspaces").Font("Georgia").FontSize(25).TextColor(p.ink)
-	if s.pending {
-		ui.Text(c, "Opening workspace…").TextColor(p.muted)
-	}
-	if len(s.List.Workspaces) == 0 && s.Err == "" {
-		ui.Text(c, "Loading workspaces…").TextColor(p.muted)
-	}
-	for _, ws := range s.List.Workspaces {
-		ui.Row(c).Key(ws.ID).MinHeight(52).FillWidth().Gap(12).Padding(4, 12).AlignItems(ui.Center).Background(p.card).Radius(12).Children(func() {
-			if ws.Icon != "" {
-				ui.Text(c, ws.Icon).TextColor(p.ink)
+// stage draws the stop, in the stage's own coordinates.
+func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
+		switch {
+		case len(s.Machines) == 0 || s.localMachine() == nil || s.localMachine().Snapshot == nil:
+			msg := "Reading this machine…"
+			if s.Err != "" {
+				msg = s.Err
 			}
-			ui.Button(c, ws.Name).Height(44).Disabled(s.pending).OnClick(func() { s.openWorkspace(ws.ID) })
-			if ws.ID == s.List.ActiveID {
-				ui.Text(c, "Current").Padding(3, 8).Radius(6).Background(p.accent).TextColor(p.onAccent)
-			}
-		})
-	}
+			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case s.stop == StopDevices:
+			s.stopDevices(c, k, w, h)
+		case s.stop == StopAgents:
+			s.stopAgents(c, k, w, h)
+		case s.stop == StopArtifacts:
+			s.stopArtifacts(c, k, w, h)
+		default:
+			s.stopWorkspaces(c, k, w, h)
+		}
+		s.viewTools(c, k)
+		if s.Err != "" && len(s.Machines) > 0 {
+			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
+		}
+		s.dock(c, k, float32(w), float32(h))
+	})
 }
 
-func (s *Store) board(c *ui.Context, p palette) {
-	ui.Text(c, s.Workspace.Name).Font("Georgia").FontSize(25).TextColor(p.ink)
-	if len(s.Workspace.Nodes) == 0 {
-		ui.Text(c, "No cards").TextColor(p.muted)
-		return
+// viewTools is the stop's own toolbar at the top right (ViewTools.tsx): the
+// crew's columns at the agents, the tiles' text size at the workspaces, and
+// the pop-out everywhere.
+func (s *Store) viewTools(c *ui.Context, k Ink) {
+	popout := func() {
+		ui.Box(c).Size(28, 28).Radius(6).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Icon(c, IconOf("popout")).Size(15, 15).TextColor(k.Ink)
+		})
 	}
-	for _, card := range s.Workspace.Nodes {
-		ui.Row(c).FillWidth().Gap(10).Padding(12).Background(p.card).Radius(12).Children(func() {
-			ui.Text(c, card.Name).TextColor(p.ink)
-			ui.Text(c, card.Kind).TextColor(p.muted)
+	seg := func(labels []string, on int, pick func(int)) {
+		for i, l := range labels {
+			bg, fg := ui.Transparent, k.Ink
+			if i == on {
+				bg, fg = k.Ink, k.Paper
+			}
+			ui.Box(c).Size(30, 28).Radius(6).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				if l == "grid" {
+					ui.Icon(c, IconOf("grid")).Size(12, 12).TextColor(fg)
+					return
+				}
+				size := float32(11)
+				if l == "A" {
+					size = []float32{11, 13.5, 16}[i]
+				}
+				ui.Text(c, l).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg)
+			}).Key("tool-" + l + string(rune('0'+i))).OnClick(func() { pick(i) })
+		}
+		ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
+	}
+	ui.Row(c).Absolute().Right(12).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
+		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.ShadowSm).Children(func() {
+		switch s.stop {
+		case StopAgents:
+			on := map[int]int{3: 1, 4: 2, 5: 3, 0: 3}[s.crewCols]
+			seg([]string{"grid", "3", "4", "5"}, on, func(i int) {
+				if i > 0 {
+					s.crewCols = i + 2
+				}
+			})
+		case StopWorkspaces:
+			seg([]string{"A", "A", "A"}, 0, func(int) {})
+		}
+		popout()
+	})
+	if s.stop == StopWorkspaces {
+		ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).
+			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {
+			ui.Text(c, "+").Font(Mono).FontSize(12).TextColor(k.Ink)
+			ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink)
 		})
 	}
 }

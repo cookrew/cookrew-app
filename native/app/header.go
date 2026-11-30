@@ -1,0 +1,62 @@
+package app
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// HeaderH is the top bar's height (header.css · .cr-header, its rule included).
+const HeaderH = 49
+
+// header is src/renderer/src/Header.tsx at rest: the Co, the route (this
+// machine / the workspace in front), the board search and the More button.
+func (s *Store) header(c *ui.Context, k Ink, w float32) {
+	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
+		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
+		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink), 16, 11.5)
+
+		// The route: a step for the device, a "/", a step for the workspace.
+		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).
+				Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
+				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(ui.RGB(0, 0, 0))
+				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(ui.RGB(0, 0, 0)).NoWrap()
+			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
+			if ws := s.frontWorkspace(); ws != nil {
+				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+				ui.Row(c).Height(28).Padding(0, 9).Gap(6).AlignItems(ui.Center).
+					Background(k.Paper2).Radius(6).Border(1, k.Hair2).Children(func() {
+					ui.Text(c, iconOf(ws)).FontSize(12)
+					ui.Text(c, ws.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
+				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
+			}
+		}), 48, 10)
+
+		// Right: the board search (with what needs you) and More.
+		ui.Row(c).Absolute().Right(54).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
+			Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
+			ui.Icon(c, IconOf("search")).Size(14, 14).TextColor(k.Muted)
+			ui.Box(c).Size(128, 26).Clip().Children(func() {
+				ui.Text(c, "Search agents, browsers, notes").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
+			})
+			ui.Spacer(c)
+			if n := s.needsYouHere(); n > 0 {
+				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
+					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(8)
+			}
+			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
+				LineHeight(1.6).Background(k.Paper2).Radius(3).Border(1, k.Hair2)
+		})
+		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
+			At(ui.Icon(c, IconOf("more")).Size(14, 14).TextColor(k.Ink), 7, 6)
+		})
+	})
+}
+
+func iconOf(ws *FleetWorkspace) string {
+	if ws.Icon != nil && *ws.Icon != "" {
+		return *ws.Icon
+	}
+	return "🗂"
+}
