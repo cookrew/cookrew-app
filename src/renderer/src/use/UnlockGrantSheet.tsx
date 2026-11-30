@@ -5,6 +5,7 @@ import { authStore } from '../auth-gate'
 import { keepGrant, pollGrant, startGrant, type GrantApi } from './unlock-grant-flow'
 import { closeUnlockGrantSheet, subscribeUnlockGrantSheet, unlockGrantSheetOpen } from './unlock-grant-store'
 import { browserVaultStore, createUnlockVault } from './unlock-vault'
+import { UnlockDialog } from './UnlockDialog'
 
 /**
  * SET UP UNLOCK FROM HERE: the words this browser and the Mac both worked out,
@@ -20,29 +21,25 @@ export type GrantPhase =
 
 const POLL_MS = 2_000
 
-const hold = (event: React.PointerEvent): void => event.stopPropagation()
-
 export function UnlockGrantSheetView({ phase, onRetry, onClose }: { phase: GrantPhase; onRetry: () => void; onClose: () => void }): React.JSX.Element {
   return (
-    <div className="rp-confirm-scrim" role="dialog" aria-modal="true" aria-label="Set up unlock" onPointerDown={hold}>
-      <div className="rp-confirm">
-        <h3>Set up unlock from here</h3>
-        {phase.kind === 'starting' && <p role="status">Asking this Mac…</p>}
-        {phase.kind === 'waiting' && (
-          <>
-            <p>Approve this browser on the Mac, or on a device that can already unlock it. Approve only if it shows these words:</p>
-            <p className="rp-unlock-words">{phase.words.join(' ')}</p>
-            <p className="rp-note">Nothing secret travels until then, and the words prove nothing stands between this browser and the Mac.</p>
-          </>
-        )}
-        {phase.kind === 'done' && <p role="status">This browser can now unlock this Mac with its password{phase.by ? `, allowed by ${phase.by}` : ''}.</p>}
-        {phase.kind === 'failed' && <p className="rp-unlock-error" role="alert">{phase.message}</p>}
-        <div className="rp-actions">
-          {phase.kind === 'failed' && <button type="button" className="rp-action rp-primary" onClick={onRetry}>Try again</button>}
-          <button type="button" className={phase.kind === 'done' ? 'rp-action rp-primary' : 'rp-action'} onClick={onClose}>{phase.kind === 'done' ? 'Done' : 'Cancel'}</button>
-        </div>
+    <UnlockDialog label="Set up unlock" onCancel={onClose}>
+      <h3>Set up unlock from here</h3>
+      {phase.kind === 'starting' && <p role="status">Asking this Mac…</p>}
+      {phase.kind === 'waiting' && (
+        <>
+          <p>Approve this browser on the Mac, or on a device that can already unlock it. Approve only if it shows these words:</p>
+          <p className="rp-unlock-words">{phase.words.join(' ')}</p>
+          <p className="rp-note">Nothing secret travels until then, and the words prove nothing stands between this browser and the Mac.</p>
+        </>
+      )}
+      {phase.kind === 'done' && <p role="status">This browser can now unlock this Mac with its password{phase.by ? `, allowed by ${phase.by}` : ''}.</p>}
+      {phase.kind === 'failed' && <p className="rp-unlock-error" role="alert">{phase.message}</p>}
+      <div className="rp-actions">
+        {phase.kind === 'failed' && <button type="button" className="rp-action rp-primary" onClick={onRetry}>Try again</button>}
+        <button type="button" className={phase.kind === 'done' ? 'rp-action rp-primary' : 'rp-action'} onClick={onClose}>{phase.kind === 'done' ? 'Done' : 'Cancel'}</button>
       </div>
-    </div>
+    </UnlockDialog>
   )
 }
 

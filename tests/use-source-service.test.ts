@@ -7,7 +7,8 @@ import { MAC_VIEWER } from '../src/shared/remote-access'
 import { cleanAgentName } from '../src/shared/agent-name'
 import { createUseSourceService, USE_SOURCES_FRESH_MS, USE_SOURCES_LIST_MS, type UseSourceProvider, type UseSourceServiceDeps } from '../src/main/use-source-service'
 import type { BrowserNodeData } from '../src/shared/model'
-import type { UseSourceList } from '../src/shared/use-sources'
+import { blockedSourceList, type UseSourceList } from '../src/shared/use-sources'
+import type { UnlockDoor } from '../src/main/remote-unlock'
 
 const list: UseSourceList = {
   state: 'ready',
@@ -239,6 +240,40 @@ describe('a served workspace', () => {
 })
 
 describe('the remote desktop on the same service', () => {
+  const lockedList = blockedSourceList({
+    id: 'locked', platform: 'darwin', then: null, detail: null, lastSeenAt: null, until: null, waiting: false,
+    build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' }
+  })
+  const viewer = { key: 'phone', name: 'Phone', here: false }
+  const unlockedDoor = (): UnlockDoor => ({
+    begin: async () => ({ ok: false, outcome: 'not-locked', error: 'This Mac is not locked.' }),
+    unlock: async () => ({ ok: true, outcome: 'unlocked' }),
+    forget: () => false,
+    reopen: () => undefined
+  })
+
+  it('offers sources and opens the chosen card immediately after the Mac unlocks', async () => {
+    const { service, provider } = bed({ unlock: unlockedDoor() })
+    vi.mocked(provider.list).mockResolvedValueOnce(lockedList)
+    expect(await service.list('ws', viewer)).toEqual({ ok: true, value: lockedList })
+    await service.unlock('ws', 'sealed', viewer)
+    expect(await service.list('ws', viewer)).toEqual({ ok: true, value: list })
+    expect(await service.open('ws', { source: 'screen:main' }, viewer)).toMatchObject({ ok: true, value: { card: { url: 'screen://main' } } })
+  })
+
+  it('keeps a pre-unlock capture in flight from replacing the fresh source list', async () => {
+    const { service, provider } = bed({ unlock: unlockedDoor() })
+    let finishLocked = (_value: UseSourceList): void => undefined
+    vi.mocked(provider.list).mockImplementationOnce(() => new Promise((resolve) => { finishLocked = resolve }))
+    const before = service.list('ws', viewer)
+    await service.unlockBegin('ws', viewer)
+    const after = service.list('ws', viewer)
+    finishLocked(lockedList)
+    await before
+    expect(await after).toEqual({ ok: true, value: list })
+    expect(await service.list('ws', viewer)).toEqual({ ok: true, value: list })
+  })
+
   it('one tap on a screen already open reopens that card, not another copy', async () => {
     const open: BrowserNodeData = { ...useCard, id: 'screen-card', url: 'screen://main' }
     const { service, added } = bed({ cardAt: (_ws, url) => (url === 'screen://main' ? open : null) })

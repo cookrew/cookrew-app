@@ -146,13 +146,20 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
     const provider = deps.provider()
     if (!provider) return Promise.resolve(emptySourceList('unavailable', NO_SOURCE))
     const reading = withDeadline(provider.list(), USE_SOURCES_LIST_MS, "this machine's screen").then((list) => {
-      last = { at: now(), list }
+      if (inFlight === reading) last = { at: now(), list }
       return list
     }).finally(() => {
-      inFlight = null
+      if (inFlight === reading) inFlight = null
     })
     inFlight = reading
     return reading
+  }
+
+  // The picker re-reads as soon as unlock finishes. Discard any capture that
+  // started before the session was available, including one still in flight.
+  const invalidateSources = (): void => {
+    last = null
+    inFlight = null
   }
 
   /** The card a pick points at, or the reason it may not be touched. */
@@ -273,7 +280,9 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
         const refusal = gate(workspaceId)
         if (refusal) return refused(403, refusal)
         if (!deps.unlock) return refused(503, NO_DESK)
-        return { ok: true, value: await deps.unlock.begin(who, road) }
+        const value = await deps.unlock.begin(who, road)
+        if (!value.ok && value.outcome === 'not-locked') invalidateSources()
+        return { ok: true, value }
       }),
 
     unlock: (workspaceId, wire, who, road = { sealedV2: false }) =>
@@ -282,7 +291,9 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
         if (refusal) return refused(403, refusal)
         if (!deps.unlock) return refused(503, NO_DESK)
         if (typeof wire !== 'string' || wire.length > UNLOCK_WIRE_MAX) return refused(400, 'That request could not be read.')
-        return { ok: true, value: await deps.unlock.unlock(who, wire, road) }
+        const value = await deps.unlock.unlock(who, wire, road)
+        if (value.ok || value.outcome === 'not-locked') invalidateSources()
+        return { ok: true, value }
       }),
 
     unlockForget: (workspaceId, id, who, road = { sealedV2: false }) =>

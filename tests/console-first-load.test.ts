@@ -85,7 +85,9 @@ describe('what the console loads before anyone opens a machine', () => {
     // 67 since sandbox sharing (S5): the allowlist reads its route patterns and sizes from shared/sandbox-share.ts, a leaf of constants.
     // 68 since TURN through a relay node (2026-11-29): its off-by-default switch is read before a knock.
     // 69 since the TURN switch is also read from the address at boot (?rtc-turn=1): the flag, a leaf.
-    expect(names.length).toBeLessThan(70)
+    // 70 since the remote desktop (2026-11-30): the device picker's Escape asks whether a native
+    // unlock dialog is up (modal-open.ts), a leaf every sheet's Escape reads the same way.
+    expect(names.length).toBeLessThan(71)
   })
 
   it('carries no room: the rooms surface, its sheet and the room are the devices canvas’s own chunks (redesign 2026-11-30)', () => {

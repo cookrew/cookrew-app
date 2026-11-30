@@ -8,6 +8,7 @@
 // and the browsers and notes ride over every page as pets instead (pets/),
 // on the bed this view keeps clear along its bottom. There is no canvas under
 // it any more either: it is not rendered, so it costs nothing.
+import { modalOpen } from '../modal-open'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { activeBrowserTab, type CanvasNode, type TerminalNodeData, type WorkspaceState } from '../../../shared/model'
@@ -224,7 +225,7 @@ export function StageView({
     if (!agentFull || !paged) return
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], .xterm')) return
-      if (e.key === 'Escape' && viewing !== null && subAt >= 0) {
+      if (e.key === 'Escape' && viewing !== null && subAt >= 0 && !modalOpen()) {
         e.preventDefault()
         e.stopPropagation()
         setSubPick(null)
