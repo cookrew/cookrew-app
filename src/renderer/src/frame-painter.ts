@@ -190,19 +190,24 @@ export class FramePainter {
   /**
    * The size to draw at. While a page scrolls, Chrome sends frames at 1x to a
    * 2x viewer (measured 2026-11-09: 1600x640 at rest, 800x320 mid-scroll, one
-   * viewport revision). Sized by each frame, the picture jumped between two
-   * sizes. Within one revision a smaller frame of the same shape is stretched
-   * over the largest one seen; a new revision or a new shape starts over.
+   * viewport revision), and a page whose height follows the dynamic viewport
+   * sends a little less of it while scrolling (768x1150 against 768x1586 on a
+   * phone, 2026-11-30: the canvas shrank with it and the rest of the view went
+   * blank). Within one revision the largest box seen is kept: a smaller frame is
+   * stretched over it, and only a different WIDTH (a real new shape) starts over.
    */
   private drawSize(revision: number, size: { width: number; height: number }): { width: number; height: number } {
     const kept = this.kept
+    const sameWidth = kept !== null && kept.width === size.width
     const sameShape =
       kept !== null && Math.abs(kept.width * size.height - size.width * kept.height) <= 0.02 * kept.width * size.height
-    if (kept === null || kept.revision !== revision || !sameShape || size.width > kept.width) {
+    if (kept === null || kept.revision !== revision || !(sameWidth || sameShape)) {
       this.kept = { revision, ...size }
       return size
     }
-    return { width: kept.width, height: kept.height }
+    const box = { width: Math.max(kept.width, size.width), height: Math.max(kept.height, size.height) }
+    this.kept = { revision, ...box }
+    return box
   }
 
   private kept: { revision: number; width: number; height: number } | null = null
