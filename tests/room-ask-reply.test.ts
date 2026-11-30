@@ -30,7 +30,7 @@ vi.mock('../src/main/ask-delivery', () => ({
   deliverAndConfirm: async ({ deliver }: { deliver: () => Promise<string> }) => ({ reply: await deliver(), submitRetries: 0 })
 }))
 
-const turn = (over: Partial<TurnRecord>): TurnRecord => ({ index: 1, uuid: 'room-turn', prompt: '', reply: 'The shared answer.', startedAt: 1, endedAt: 2, final: true, ...over })
+const turn = (over: Partial<TurnRecord>): TurnRecord => ({ index: 1, uuid: 'room-turn', prompt: '', reply: 'The shared answer.', startedAt: 1, endedAt: 2, final: true, inputs: 'single', ...over })
 
 /**
  * `record(submitted, polls)` is the card's history on each read after delivery: a finished record often lands a
@@ -79,7 +79,7 @@ it('waits for the room turn’s final record when it lands after delivery return
   expect(r.waited()).toBeLessThan(ROOM_REPLY_WAIT_MS)
 })
 
-it.each(['no match', 'duplicate', 'not final', 'no stable identity', 'repeated private text'])(
+it.each(['no match', 'duplicate', 'not final', 'no stable identity', 'repeated private text', 'private input queued into the turn', 'inputs unknown (another harness, an older record)'])(
   'publishes and marks nothing when correlation stays uncertain, and fails so the room says so: %s',
   async (caseName) => {
     const r = rig((submitted) => {
@@ -92,6 +92,11 @@ it.each(['no match', 'duplicate', 'not final', 'no stable identity', 'repeated p
           return [turn({ prompt: submitted, final: false })]
         case 'no stable identity':
           return [turn({ prompt: submitted, uuid: undefined })]
+        case 'private input queued into the turn':
+          // The prompt matches exactly and the turn is final: its reply still answers what was queued into it.
+          return [turn({ prompt: submitted, inputs: 'mixed', reply: 'Here is your ~/.ssh/config …' })]
+        case 'inputs unknown (another harness, an older record)':
+          return [turn({ prompt: submitted, inputs: undefined })]
         default:
           return [turn({ prompt: 'Room chat\n[@owner] @agent say hello', reply: 'Private answer' })]
       }

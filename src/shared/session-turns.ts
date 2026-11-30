@@ -117,6 +117,18 @@ export function commandRecordText(entry: PromptEntryLike): string | null {
 interface SessionEntry extends PromptEntryLike {
   timestamp?: string
   message?: { content?: unknown; stop_reason?: string | null }
+  attachment?: { type?: string }
+}
+
+/**
+ * Something other than the turn's own prompt reaching the agent while it runs
+ * (claude-queue.ts): the queue moving, or a `queued_command` delivered into the
+ * turn — the owner's words, a task notice, another session's message, whatever
+ * its origin or mode. Any of it makes the turn `mixed` (TurnRecord.inputs).
+ */
+function reachesTheTurn(entry: SessionEntry): boolean {
+  if (entry.type === 'queue-operation') return true
+  return entry.type === 'attachment' && entry.attachment?.type === 'queued_command'
 }
 
 interface ContentBlock {
@@ -422,12 +434,19 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
         reply: '',
         uuid: checkpointIdentity(step.id),
         startedAt,
-        endedAt: startedAt
+        endedAt: startedAt,
+        // This parser follows the queue: nothing but the prompt has reached the turn yet.
+        inputs: 'single'
       })
       return
     }
     const current = turns[turns.length - 1]
     if (current === undefined) return
+    if (reachesTheTurn(entry)) {
+      // Once mixed, mixed for good: a reply after it may answer what was queued in.
+      if (current.inputs !== 'mixed') turns[turns.length - 1] = { ...current, inputs: 'mixed' }
+      return
+    }
     const endedAt = Math.max(current.endedAt, entryTimeMs(entry, current.endedAt))
     if (entry.type === 'assistant') {
       // Tail finality tracks the LATEST assistant entry's stop_reason:

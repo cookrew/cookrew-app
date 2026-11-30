@@ -42,13 +42,17 @@ type Correlated = { readonly kind: 'found'; readonly turn: TurnRecord } | { read
 /**
  * THE ONE RECORD THAT ANSWERS THIS SUBMISSION, or wait. Only a unique, final,
  * successful record whose prompt is these exact bytes (they carry a fresh
- * exchange id), with a durable uuid no earlier record held, is this
+ * exchange id), with a durable uuid no earlier record held, and that its
+ * parser saw nothing else reach (TurnRecord.inputs === 'single'), is this
  * submission's. The tail, the screen and a near match are never evidence.
  */
 function correlate(history: readonly TurnRecord[], submitted: string, before: ReadonlySet<string | undefined>): Correlated {
   const matches = history.filter((turn) => turn.prompt === submitted)
   const turn = matches.length === 1 ? matches[0] : undefined
   if (turn === undefined || turn.uuid === undefined || turn.final !== true) return { kind: 'wait' }
+  // Only a turn the parser saw nothing else reach: a reply to words queued into it (the owner's, a task notice,
+  // another session's) is not the room's to show. Unknown (another harness, an older record) is not single.
+  if (turn.inputs !== 'single') return { kind: 'wait' }
   if (turn.outcome !== undefined && turn.outcome !== 'done') return { kind: 'wait' }
   if (before.has(turn.uuid) || history.some((other) => other !== turn && other.uuid === turn.uuid)) return { kind: 'wait' }
   return { kind: 'found', turn }

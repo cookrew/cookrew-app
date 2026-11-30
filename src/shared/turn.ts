@@ -178,6 +178,18 @@ export interface TurnRecord {
    */
   outcome?: 'done' | 'failed' | 'interrupted'
   /**
+   * WHAT REACHED THE AGENT INSIDE THIS TURN, as far as the parser can tell
+   * (independent review of 0d7fa9f3). `single`: the parser follows the queue
+   * and saw nothing reach the turn but its own prompt. `mixed`: something else
+   * did — words queued in while it ran, a background task's notice, another
+   * session's message (Claude: a `queued_command` attachment, or any
+   * `queue-operation` inside the turn) — so its reply may answer those too.
+   * ABSENT: not known (a parser that does not follow its harness's queue, a
+   * scraped turn, a record from before this field). A reader that must not
+   * show an answer to someone else's words treats absent as mixed.
+   */
+  inputs?: 'single' | 'mixed'
+  /**
    * Scrollback anchor where this checkpoint began (checkpoint-ux item 2,
    * re-stamped after the Magpie degenerate-offset finding): tmux history_size
    * at turn start — lines scrolled into scrollback so far. Rises with each
@@ -425,6 +437,20 @@ const TURN_PAGE_DEFAULT_LIMIT = 20
  * Slice a paged window out of a history. Pure: the transcript layer's only
  * fetch primitive — records carry FULL prompt/reply bodies, no excerpting.
  */
+/**
+ * A turn as a page or a caller receives it: without `inputs`, which is this
+ * machine's own safety fact (the room's reply correlation, room-ask.ts) and
+ * not something any page reads. The stream reader never carries it, so every
+ * route answers the same bytes whichever reader it is served from.
+ */
+export function wireTurns(history: readonly TurnRecord[]): TurnRecord[] {
+  return history.map((record) => {
+    if (record.inputs === undefined) return record
+    const { inputs: _inputs, ...wire } = record
+    return wire
+  })
+}
+
 export function pageTurns(history: TurnRecord[], request: TurnPageRequest = {}): TurnPage {
   const total = history.length
   const limit = Math.max(1, Math.min(request.limit ?? TURN_PAGE_DEFAULT_LIMIT, MAX_TURN_PAGE))
