@@ -16,10 +16,11 @@ import { handleCertRoute } from './v2-cert-routes'
 import { handleSeatRoute, mySeats } from './v2-seat-routes'
 import { listEvents, listRequests } from './v2-requests'
 import { handleMigrateRoute, legacyHolds, refuseIfLegacy } from './v2-migrate-routes'
-import type { V2Account, V2Desktop, V2Device } from './v2-accounts'
+import { isSandbox, type V2Account, type V2Desktop, type V2Device } from './v2-accounts'
 import { refusedAsSandbox, removeSandbox } from './v2-sandbox'
 import { guestOf, handleGuestRoute, putSandboxGuests } from './v2-guests'
 import { handleCloudRoute } from './v2-cloud-routes'
+import { handleRoomRoute } from './v2-rooms-routes'
 import { hostedView, isHosted } from './hosted-scope'
 import type { HostedMark } from '../../src/shared/cloud'
 import { readReach } from './v2-reach'
@@ -116,6 +117,8 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handleGuestRoute(ctx, rest)) return true
   // Cookrew Cloud (v2-cloud-routes.ts): `/v2/me` below would swallow its `/v2/me/official-models` and `/v2/me/cloud-sandboxes`.
   if (handleCloudRoute(ctx, rest)) return true
+  // Rooms (v2-rooms-routes.ts): `/v2/me` below would swallow `/v2/me/rooms`.
+  if (handleRoomRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
     // The account's ids alone: model passes taken back are their own list (/v2/keys/models, v2-cloud-routes.ts).
@@ -524,7 +527,9 @@ export const NO_FACTORS: FactorPosture = { passkeys: [], totp: false, mustChange
  * A sandbox a provider hosts (Cookrew Cloud) carries `hostedBy` too: `by` is
  * then the provider's machine, so a client says "Sandbox on Cookrew Cloud".
  */
-function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark } } {
+function sandboxRow(device: V2Device | undefined): {
+  sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark; roomId?: string; roomOwner?: string; roomState?: 'open' | 'ended' }
+} {
   const mark = device?.sandbox
   if (mark === undefined) return {}
   return {
@@ -532,7 +537,10 @@ function sandboxRow(device: V2Device | undefined): { sandbox?: { by: string; at:
       by: mark.by,
       at: mark.at,
       ...(mark.guests === undefined ? {} : { guests: mark.guests }),
-      ...(mark.hostedBy === undefined ? {} : { hostedBy: { account: mark.hostedBy.account, orderId: mark.hostedBy.orderId } })
+      ...(mark.hostedBy === undefined ? {} : { hostedBy: { account: mark.hostedBy.account, orderId: mark.hostedBy.orderId } }),
+      // The room on it and who manages its members (v2-rooms.ts): the sandbox reads them beside its guests.
+      ...(mark.roomId === undefined || mark.roomOwner === undefined ? {} : { roomId: mark.roomId, roomOwner: mark.roomOwner }),
+      ...(mark.roomState === undefined ? {} : { roomState: mark.roomState })
     }
   }
 }
@@ -918,6 +926,8 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
     for (const _gone of out.moved) {
       v2.events.append(account.username, { kind: 'door-moved', device: signed.device.name })
     }
+    // A sandbox's workspaces are what was shared into it: its room is named for them, and made at the first (v2-rooms.ts).
+    if (isSandbox(signed.device)) v2.rooms.desktopFiled(account.username, deviceId)
     noContent(response)
     return
   }

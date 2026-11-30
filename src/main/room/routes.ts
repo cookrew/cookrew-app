@@ -140,7 +140,16 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     return true
   }
   const author: RoomAuthor = { username: caller.username, role: caller.role }
-  if (method === 'POST') return post(request, response, room, author)
+  // Who asked is the door's answer, never the body's: that is what `present` reports.
+  room.seen(caller.username)
+  if (method === 'POST') {
+    // Reads stay open on an ended room; a word said into it does not.
+    if ((await room.state()) === 'ended') {
+      respondJson(response, 409, { error: 'room_ended' })
+      return true
+    }
+    return post(request, response, room, author)
+  }
   if (route === 'info') respondJson(response, 200, await room.info())
   else if (route === 'messages') respondJson(response, 200, { messages: room.messages(afterOf(url), limitOf(url)) })
   else if (route === 'diff') respondJson(response, 200, await room.diff())
@@ -185,6 +194,22 @@ function stream(request: http.IncomingMessage, response: http.ServerResponse, ur
     response.end()
   }
   stops.push(room.subscribe((message) => send('message', message)))
+  // An ended room keeps its last page and says so; the stream closes.
+  const endedIfOver = (): void => {
+    void room
+      .state()
+      .then((state) => {
+        if (state === 'ended' && open) {
+          send('ended', { error: 'room_ended' })
+          end()
+        }
+      })
+      .catch(() => undefined)
+  }
+  endedIfOver()
+  const stateCheck = setInterval(endedIfOver, STREAM_CHECK_MS)
+  stateCheck.unref?.()
+  stops.push(() => clearInterval(stateCheck))
   if (caller.role === 'guest') {
     stops.push(room.members.onRemoved((gone) => {
       if (gone.includes(caller.username)) end()

@@ -14,6 +14,10 @@ export interface NewSource {
 
 interface NewSheetProps {
   readonly title: string
+  /** The heading as drawn, when the title's words must keep their case (a workspace's name); else the title in capitals. */
+  readonly head?: ReactNode
+  /** The primary verb when no source names one. */
+  readonly primary?: string
   readonly inDialog?: boolean
   readonly fields?: ReactNode
   readonly sources: readonly NewSource[]
@@ -28,13 +32,13 @@ interface NewSheetProps {
   readonly onPrimary: () => void
 }
 
-export function NewSheet({ title, inDialog, fields, sources, sourceLabel = 'FROM', selected, consequence, problem, disabled, busy, onSelect, onCancel, onPrimary }: NewSheetProps): React.JSX.Element {
+export function NewSheet({ title, head, primary, inDialog, fields, sources, sourceLabel = 'FROM', selected, consequence, problem, disabled, busy, onSelect, onCancel, onPrimary }: NewSheetProps): React.JSX.Element {
   const choice = sources.find((source) => source.id === selected)
   const reason = problem ?? choice?.refusal
   useSheetEscape(onCancel, !inDialog && !busy)
   return (
     <div className="cr-ws-new cr-new-sheet" role={inDialog ? undefined : 'dialog'} aria-label={inDialog ? undefined : title}>
-      <h2 className="cr-ws-new-head">{title.toUpperCase()}</h2>
+      <h2 className="cr-ws-new-head">{head ?? title.toUpperCase()}</h2>
       {fields}
       {sources.length > 0 && (
         <div className="cr-ws-template" role="group" aria-label={sourceLabel}>
@@ -61,7 +65,7 @@ export function NewSheet({ title, inDialog, fields, sources, sourceLabel = 'FROM
       <div className="cr-ws-new-foot">
         <button type="button" className="cr-ws-cancel" disabled={busy} onClick={onCancel}>CANCEL</button>
         <button type="button" className="cr-ws-create" disabled={disabled || busy || Boolean(choice?.refusal)} onClick={onPrimary}>
-          {choice?.primary ?? 'CREATE'}
+          {choice?.primary ?? primary ?? 'CREATE'}
         </button>
       </div>
     </div>

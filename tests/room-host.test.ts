@@ -47,7 +47,10 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     const ask = vi.fn(async () => 'Hello from the agent.')
     const door = createRoomHost(deps({ ask }))
     expect(door).not.toBeNull()
-    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }] })
+    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }], workspace: 'Lab', state: 'open', present: [], workingFor: null, last: null })
+    // The device row is where the registry says the room has ended.
+    const endedDoor = createRoomHost(deps({ ask, stateOf: async () => 'ended' }))
+    expect((await endedDoor?.service.info())?.state).toBe('ended')
     writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'ready', cardId: 'card-1', at: 1 }))
     door?.service.post({ username: 'mira', role: 'guest' }, '@agent hi')
     await door?.service.agent.idle()

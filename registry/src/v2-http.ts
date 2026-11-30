@@ -25,6 +25,7 @@ import { createPush, type PushFeature, type PushOptions } from './v2-push-vapid'
 import { V2PushSubscriptions } from './v2-push-store'
 import { createRelayPasses, type RelayPassFeature, type RelayPassOptions } from './v2-relay-pass'
 import { createCloud, providerNames, type CloudFeature, type CloudOptions } from './v2-cloud'
+import { Rooms } from './v2-rooms'
 import { hostedMayAsk, isHosted } from './hosted-scope'
 // How an answer is written, and the same-origin rule: the relay's own
 // (relay/src/answer.ts), re-exported so the registry depends on the relay and
@@ -102,6 +103,8 @@ export interface V2Identity {
     sandboxRevokes: Limiter
     /** A host replacing a sandbox's guest list, per account. */
     sandboxGuests: Limiter
+    /** Changing a room's members or owner, or leaving one, per account (src/shared/rooms.ts: ten an hour). */
+    rooms: Limiter
     /** Renewing a session, per DEVICE — see v2-renew for why not per address. */
     renew: Limiter
     /** Starting and redeeming a provider trip, per address. */
@@ -172,6 +175,8 @@ export interface V2Identity {
    * not_offered and not_found.
    */
   cloud: CloudFeature
+  /** ROOMS (v2-rooms.ts): the shared workspace on a sandbox, its owner and members. */
+  rooms: Rooms
 }
 
 export interface V2Options {
@@ -187,6 +192,7 @@ export interface V2Options {
     sandboxCodesPerHour?: number
     sandboxRevokesPerHour?: number
     sandboxGuestsPerHour?: number
+    roomChangesPerHour?: number
     renewPerMinute?: number
     oauthPerMinute?: number
   }
@@ -237,9 +243,31 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
   const providers = providerNames(options.cloud)
   const accounts = new V2Accounts(base, options.now, (account) => pushSubscriptions.prune(account), providers)
   const events = new V2Events(options.now)
-  const cloud = createCloud(base, { accounts, events, now: options.now ?? Date.now, options: options.cloud, log: options.log })
+  // Rooms are made after the cloud (a room reads its order's end), and the cloud may settle an order while it starts.
+  let rooms: Rooms | null = null
+  const cloud = createCloud(base, {
+    accounts,
+    events,
+    now: options.now ?? Date.now,
+    options: options.cloud,
+    log: options.log,
+    settled: (order) => rooms?.orderSettled(order.user, order.deviceId, order.orderId)
+  })
   // Every path that changes an account's devices, or deletes it, is seen by Cookrew Cloud.
   accounts.watchStanding((username) => cloud.standing(username))
+  const roomsFeature = new Rooms(base, options.now ?? Date.now, {
+    accounts,
+    endsAtOf: (orderId) => cloud.orders.get(orderId)?.endsAt,
+    orderOver: (orderId) => {
+      const state = cloud.orders.get(orderId)?.state
+      return state === 'ended' || state === 'failed'
+    },
+    log: options.log
+  })
+  rooms = roomsFeature
+  // And by the rooms: a room ends with its sandbox, and follows its guest list (v2-rooms.ts).
+  accounts.watchStanding((username) => roomsFeature.standing(username))
+  roomsFeature.migrate()
   const tokens = new V2Tokens(base, {
     revoked: () => new Set(accounts.revokedIds()),
     // Model passes taken back are their own list (/v2/keys/models), never grown into /v2/keys.
@@ -248,6 +276,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
   })
   return {
     cloud,
+    rooms: roomsFeature,
     accounts,
     tokens,
     seats: new V2Seats(base, options.now, options.log),
@@ -269,6 +298,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
       sandboxCodes: new Limiter(options.limits?.sandboxCodesPerHour ?? 30, 60 * 60_000, options.now),
       sandboxRevokes: new Limiter(options.limits?.sandboxRevokesPerHour ?? 120, 60 * 60_000, options.now),
       sandboxGuests: new Limiter(options.limits?.sandboxGuestsPerHour ?? 60, 60 * 60_000, options.now),
+      rooms: new Limiter(options.limits?.roomChangesPerHour ?? 10, 60 * 60_000, options.now),
       renew: new Limiter(options.limits?.renewPerMinute ?? 5, 60_000, options.now),
       oauth: new Limiter(options.limits?.oauthPerMinute ?? 20, 60_000, options.now)
     },

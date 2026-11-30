@@ -624,10 +624,11 @@ const api = {
   shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
   sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
   shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
-  // Sandbox rooms (main/room/room-ipc.ts): the owner's guest lists, and this person's rooms as a guest.
-  sandboxGuests: (deviceId: string) => ipcRenderer.invoke('sandbox:guests', deviceId),
-  sandboxSetGuests: (deviceId: string, typed: string) => ipcRenderer.invoke('sandbox:set-guests', deviceId, typed),
-  roomList: () => ipcRenderer.invoke('room:list'),
+  // Rooms (main/room/room-ipc.ts): the account's rooms and their members, and one room's calls as a guest.
+  roomsList: () => ipcRenderer.invoke('rooms:list'),
+  roomsShare: (roomId: string, usernames: readonly string[]) => ipcRenderer.invoke('rooms:share', roomId, usernames),
+  roomsTransfer: (roomId: string, username: string) => ipcRenderer.invoke('rooms:transfer', roomId, username),
+  roomsLeave: (roomId: string) => ipcRenderer.invoke('rooms:leave', roomId),
   roomOpen: (owner: string, deviceId: string) => ipcRenderer.invoke('room:open', owner, deviceId),
   roomMessages: (owner: string, deviceId: string, after: number) => ipcRenderer.invoke('room:messages', owner, deviceId, after),
   roomSend: (owner: string, deviceId: string, text: string) => ipcRenderer.invoke('room:send', owner, deviceId, text),

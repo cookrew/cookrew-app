@@ -8,7 +8,6 @@ import type { LiveValues } from '../../../shared/launch-settings'
 import { SandboxesSection } from './SandboxesSection'
 import { CloudSandboxesSection } from './CloudSandboxesSection'
 import { Section } from '../launch-section'
-import { SharedWithMeSection } from '../room/SharedWithMe'
 import './devices-guide.css'
 
 /**
@@ -225,7 +224,6 @@ export function DevicesGuide({ modelHere, model, sandboxes = false, compact = fa
       <DevicesGuideBound store={magpieRemoteStoreFor(bridge)} modelHere={modelHere} model={model} compact={compact} />
       {sandboxes && <SandboxesSection variant={compact ? 'sheet' : 'guide'} />}
       {sandboxes && <CloudSandboxesSection />}
-      {sandboxes && <SharedWithMeSection />}
     </>
   )
 }

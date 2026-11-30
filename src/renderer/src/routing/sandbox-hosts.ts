@@ -9,7 +9,7 @@ import { parseSandboxRows, type SandboxRow } from '../../../shared/sandbox'
  * not shown.
  */
 
-export type SandboxApi = Pick<CookrewApi, 'zoomFleetMachines' | 'sandboxList' | 'sandboxCreate' | 'sandboxDestroy' | 'callMachine' | 'sandboxGuests' | 'sandboxSetGuests'>
+export type SandboxApi = Pick<CookrewApi, 'zoomFleetMachines' | 'sandboxList' | 'sandboxCreate' | 'sandboxDestroy' | 'callMachine'>
 
 export interface SandboxHostView {
   /** The registry's id, or LOCAL_HOST for this computer when no account names it. */

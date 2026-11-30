@@ -38,6 +38,8 @@ export interface RoomMembers {
 
 export const MEMBERS_SHOW_MS = 60_000
 export const MEMBERS_CHECK_MS = 30_000
+/** A read that has not answered by now is no list: a room must not hang on cookrew.dev. */
+export const MEMBERS_DEADLINE_MS = 3_000
 /** However many new passes arrive, the list is read at most this often. */
 const MEMBERS_MIN_MS = 2_000
 /** Passes remembered, to know a new one: far past a room's guests × an hour of passes. */
@@ -54,9 +56,12 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
   const read = (): Promise<void> => {
     if (reading !== null) return reading
     tried = now()
-    reading = deps
-      .guests()
-      .catch(() => null)
+    // The registry may take its time; after MEMBERS_DEADLINE_MS the answer is "no list" (fail closed).
+    const deadline = new Promise<null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), MEMBERS_DEADLINE_MS)
+      timer.unref?.()
+    })
+    reading = Promise.race([deps.guests().catch(() => null), deadline])
       .then((guests) => {
         if (guests === null) return
         const before = held?.guests ?? []
@@ -71,7 +76,7 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
   }
 
   /** The list, if it is fresh enough to say who may come in; else null (fail closed). */
-  const current = (): readonly string[] | null => (held !== null && now() - held.at <= MEMBERS_SHOW_MS ? held.guests : null)
+  const current = (within = MEMBERS_SHOW_MS): readonly string[] | null => (held !== null && now() - held.at <= within ? held.guests : null)
 
   return {
     members: async () => {
@@ -86,7 +91,8 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
       const old = held === null || now() - held.at > MEMBERS_CHECK_MS
       if ((old || fresh) && now() - tried >= MEMBERS_MIN_MS) await read()
       else if (reading !== null) await reading
-      const guests = current()
+      // Admission is decided on the 30 s window: a list only just too old to admit is read again above.
+      const guests = current(MEMBERS_CHECK_MS)
       return guests !== null && guests.includes(username) && username !== deps.owner()
     },
     onRemoved: (listener) => {

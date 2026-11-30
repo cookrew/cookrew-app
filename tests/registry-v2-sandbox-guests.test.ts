@@ -159,9 +159,17 @@ describe('PUT /v2/me/sandboxes/:id/guests — the owner names who may come in', 
     expect((await putGuests(owner, vm.deviceId, [bo.username])).status).toBe(200)
 
     expect((await call('PUT', `/v2/me/desktops/${vm.deviceId}`, { name: 'Sandbox', workspaces: [] }, bearer(vm.token))).status).toBe(204)
-    type Row = { id: string; sandbox?: { by: string; at: number; guests?: string[] } }
+    type Row = { id: string; sandbox?: { by: string; at: number; guests?: string[]; roomId?: string; roomOwner?: string } }
     const me = await bodyOf<{ devices: Row[] }>(await call('GET', '/v2/me', undefined, bearer(owner.token)))
-    expect(me.devices.find((d) => d.id === vm.deviceId)?.sandbox).toEqual({ by: owner.deviceId, at: expect.any(Number), guests: [bo.username] })
+    // A guest list makes the sandbox's room (v2-rooms.ts), and its row names it and who manages it.
+    expect(me.devices.find((d) => d.id === vm.deviceId)?.sandbox).toEqual({
+      by: owner.deviceId,
+      at: expect.any(Number),
+      guests: [bo.username],
+      roomId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+      roomOwner: owner.username,
+      roomState: 'open'
+    })
     const desks = await bodyOf<{ deviceId: string; sandbox?: { guests?: string[] } }[]>(await call('GET', '/v2/me/desktops', undefined, bearer(owner.token)))
     expect(desks.find((d) => d.deviceId === vm.deviceId)?.sandbox?.guests).toEqual([bo.username])
 

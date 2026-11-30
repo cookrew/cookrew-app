@@ -76,6 +76,8 @@ export interface CloudDeps {
   readonly now: () => number
   readonly options?: CloudOptions
   readonly log?: (message: string) => void
+  /** Told once an order's sandbox was settled, whether its device left or was ended in place (v2-rooms.ts ends its room). */
+  readonly settled?: (order: SettleTarget & { orderId: string }) => void
 }
 
 export function createCloud(base: string, deps: CloudDeps): CloudFeature {
@@ -85,6 +87,7 @@ export function createCloud(base: string, deps: CloudDeps): CloudFeature {
     const out = accounts.removeHostedSandbox(order.user, order.deviceId, order.id)
     // §06: every device is told when one leaves, as a host's teardown tells them.
     if (out.ok) events.append(order.user, { kind: 'revoked', device: out.name })
+    deps.settled?.({ ...order, orderId: order.id })
   }
   const passes = new ModelPasses(base, now, options.modelPassesMax)
   const orders = new CloudOrders(base, now, { settled: settle, log })

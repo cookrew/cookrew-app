@@ -27,7 +27,21 @@ import { PushMenuItem } from './ConsolePushItem'
  */
 
 /** A machine with nothing read from it: its frame, blank, with the one thing to do on its screen. */
-const blankView = (machine: ConsoleMachine): MachineView => ({ id: machine.id, name: machine.name, local: false, online: machine.online, detail: 'listed', os: machine.os, workspaces: [], marks: [], agents: null, waiting: null })
+const blankView = (machine: ConsoleMachine): MachineView => ({
+  id: machine.id,
+  name: machine.name,
+  local: false,
+  online: machine.online,
+  detail: 'listed',
+  os: machine.os,
+  // A sandbox stays one with its screen blank: its card carries its room (room/RoomsSurface.tsx).
+  ...(machine.sandboxOn ? { sandboxOn: machine.sandboxOn } : {}),
+  ...(machine.sandboxCloud ? { sandboxCloud: machine.sandboxCloud } : {}),
+  workspaces: [],
+  marks: [],
+  agents: null,
+  waiting: null
+})
 
 /** Under its name, as under the desktop's own (machine-view.ts · deviceCaption): what it holds once read, else its platform and line. */
 const captionOf = (machine: ConsoleMachine, read: boolean): string =>
