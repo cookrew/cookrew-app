@@ -1209,7 +1209,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
           <span aria-hidden="true">＋</span> New device
         </button>
       )}
-      {addingDevice && deviceCreation.problem && <p className="zv-sandbox-problem" role="alert">{deviceCreation.problem}</p>}
+      {addingDevice && deviceCreation.line}
       {addingDevice && rooms?.row}
       {newHere === 'workspace' && onNewWorkspace && (
         <button type="button" className="zv-new-workspace" onClick={onNewWorkspace}>

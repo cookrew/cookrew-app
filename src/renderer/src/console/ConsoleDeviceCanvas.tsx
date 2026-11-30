@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { DevicesCanvas } from '../zoom/DevicesCanvas'
-import { NewDeviceTile, PendingSandboxTile, SandboxOrderAction } from '../new-thing/DeviceTiles'
+import { NewDeviceTile, PendingSandboxTile, SandboxOrderAction, SandboxPanelLine } from '../new-thing/DeviceTiles'
 import { NewDeviceSheet } from '../new-thing/NewDeviceSheet'
-import { createSandboxPanel, pendingSandboxes } from '../new-thing/sandbox-panel'
+import { createSandboxPanel, pendingSandboxes, removingOf } from '../new-thing/sandbox-panel'
 import { RoomsProvider, useRoomsSurface } from '../room/RoomsSurface'
 import { accountDevice } from '../account-device'
 import { machineBaseOf, relayFetch, relayHeadersFor } from '../machine-scope'
@@ -46,7 +46,7 @@ function Canvas({ parts, username, ...canvas }: CanvasProps): React.JSX.Element 
   useEffect(() => panel.watch(), [panel])
   const add = (): void => setOpen(true)
   const tiles = pendingSandboxes(state, canvas.machines.map((machine) => machine.view.id)).map((order) => (
-    <PendingSandboxTile key={order.id} order={order} busy={state.busy !== null} onRemove={(id) => void panel.end(id)} onDismiss={panel.dismiss} />
+    <PendingSandboxTile key={order.id} order={order} busy={state.busy !== null} removing={removingOf(state, order.id)} onRemove={(id) => void panel.end(id)} onDismiss={panel.dismiss} />
   ))
 
   return (
@@ -63,13 +63,13 @@ function Canvas({ parts, username, ...canvas }: CanvasProps): React.JSX.Element 
           return (
             <>
               {room}
-              {order && <SandboxOrderAction order={order} busy={state.busy !== null} onRemove={(id) => void panel.end(id)} />}
+              {order && <SandboxOrderAction order={order} busy={state.busy !== null} removing={removingOf(state, order.id)} onRemove={(id) => void panel.end(id)} />}
             </>
           )
         }}
       />
       {open && <NewDeviceSheet panel={panel} options={{ surface: 'console', username, watch: false }} onClose={() => setOpen(false)} onPair={() => undefined} />}
-      {!open && state.problem && <p className="zv-sandbox-problem" role="alert">{state.problem}</p>}
+      {!open && <SandboxPanelLine problem={state.problem} slow={state.slow} notice={state.notice} />}
     </>
   )
 }
