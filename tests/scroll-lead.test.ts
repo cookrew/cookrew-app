@@ -4,6 +4,7 @@ import {
   flingStep,
   flingVelocity,
   leadAnswered,
+  leadCover,
   leadFrame,
   leadMoved,
   leadOffset,
@@ -73,6 +74,31 @@ describe('the picture follows the finger before the Mac answers', () => {
   it('does nothing for a page that does not say where it is', () => {
     const lead = leadMoved(startLead({ scrollY: null, at: 0 }), -100, 10)
     expect(leadOffset(lead, k, 10) === 0).toBe(true)
+  })
+})
+
+// CMHK, 2026-11-30: the picture was moved by the finger but nothing covered what
+// it left behind, so at 3-4 fps a scroll showed large blank blocks. A lead is now
+// walked with a zoom that covers exactly what it uncovers, up to a share of the
+// view; past that it holds (rubber band).
+describe('the lead covers what it uncovers', () => {
+  it('a small lead is kept, covered by the smallest zoom that hides the gap', () => {
+    const out = leadCover(-40, 800)
+    expect(out.offset).toBe(-40)
+    expect((800 * (out.scale - 1)) / 2).toBeCloseTo(40, 6)
+    expect(out.scale).toBeLessThan(1.2)
+  })
+
+  it('past a quarter of the view the offset holds, and so does the zoom', () => {
+    const out = leadCover(-1000, 800)
+    expect(out.offset).toBe(-200)
+    expect(out.scale).toBeCloseTo(1.5, 6)
+    expect(leadCover(-5000, 800)).toEqual(out)
+  })
+
+  it('leaves an unmoved picture alone, and copes with a view of no height', () => {
+    expect(leadCover(0, 800)).toEqual({ offset: 0, scale: 1 })
+    expect(leadCover(-30, 0)).toEqual({ offset: -30, scale: 1 })
   })
 })
 

@@ -4,6 +4,7 @@ import {
   flingStep,
   flingVelocity,
   leadAnswered,
+  leadCover,
   leadFrame,
   leadMoved,
   leadOffset,
@@ -90,8 +91,10 @@ export function useGestureLead(
     const s = state.current
     const now = Date.now()
     const offset = s.lead ? leadOffset(s.lead, perCss(), now) : 0
-    const scale = s.pinch ? pinchLeadScale(s.pinch.asked, s.pinch.startScale, s.pageScale) : 1
-    write(offset + s.fade, scale)
+    const pinch = s.pinch ? pinchLeadScale(s.pinch.asked, s.pinch.startScale, s.pageScale) : 1
+    // The picture is zoomed by what covers the lead's own gap, so a scroll never shows blank (scroll-lead.ts · leadCover).
+    const cover = leadCover(offset + s.fade, canvas.current?.clientHeight ?? 0)
+    write(cover.offset, cover.scale * pinch)
   }, [perCss, write])
 
   const tick = useCallback((): void => {
