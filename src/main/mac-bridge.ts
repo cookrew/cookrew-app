@@ -32,6 +32,8 @@ export interface MacDisplay {
   /** 1-based, main first — the numbering `screencapture -D` uses. */
   readonly index: number
   readonly id: number
+  /** A display set aside for a Cookrew phone session, not a normal picker source. */
+  readonly phoneScreen?: true
   readonly x: number
   readonly y: number
   readonly width: number
@@ -61,7 +63,8 @@ ObjC.import('CoreGraphics'); ObjC.import('AppKit')
 const displays = $.NSScreen.screens.js.map((s, i) => {
   const id = s.deviceDescription.objectForKey('NSScreenNumber').js
   const b = $.CGDisplayBounds(id)
-  return { index: i + 1, id, x: b.origin.x, y: b.origin.y, width: b.size.width, height: b.size.height }
+  const owned = s.localizedName.js === 'Cookrew Phone'
+  return { index: i + 1, id, x: b.origin.x, y: b.origin.y, width: b.size.width, height: b.size.height, ...(owned ? { phoneScreen: true } : {}) }
 })
 const raw = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0))) || []
 const windows = raw.filter((w) => w.kCGWindowLayer === 0 && w.kCGWindowBounds && w.kCGWindowBounds.Width > 40 && w.kCGWindowBounds.Height > 40).map((w) => ({

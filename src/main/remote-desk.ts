@@ -1,3 +1,4 @@
+import type { PhoneWindowSession } from './phone-window-session'
 import { machineCopy } from '../shared/machine-words'
 import {
   CONTROL_MS,
@@ -102,6 +103,7 @@ export interface RemoteDeskDeps {
   refreshCards(): void
   /** Close the viewers of these cards that are not at the Mac. */
   dropViewers(cards: readonly string[]): void
+  phoneScreen?: { readonly isCard: (card: string) => boolean; readonly session: PhoneWindowSession | null }
   openSettings(pane: SettingsPane): Promise<void>
   relaunch(): void
   wakeDisplay?(): Promise<void>
@@ -179,6 +181,8 @@ export interface RemoteDesk {
   workspaceServed(workspaceId: string): void
   /** Why this viewer may not watch this card, and the state to leave it with; null when it may. */
   admit(card: string, who: ViewerWho): { readonly message: string; readonly state: RemoteState } | null
+  /** A phone-screen card whose session has ended stays closed after restart. */
+  phoneScreenClosed?(card: string): RemoteState | null
   /** A viewer arrived; the answer is its leaving. */
   enter(card: string, viewerId: string, who: ViewerWho): () => void
   noteAgent(card: string, agent: string, verb: string): void
@@ -196,7 +200,7 @@ export interface RemoteDesk {
 /** The desk bound to one card: what that card's device holds, and all it can reach. */
 export function remoteGate(desk: RemoteDesk, card: string): RemoteGate {
   return {
-    blocked: (options) => desk.blocked(options),
+    blocked: async (options) => desk.phoneScreenClosed?.(card) ?? desk.blocked(options),
     inputRefusal: () => desk.inputRefusal(),
     agentRefusal: () => desk.agentRefusal(),
     mayDrive: (who) => desk.mayDrive(card, who),
@@ -259,6 +263,12 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     waiting: settings.waiting !== null,
     ...more
   })
+
+  const isPhoneCard = (card: string): boolean => deps.phoneScreen?.isCard(card) === true
+  const phoneSession = deps.phoneScreen?.session
+  const phoneClosed = (card: string): RemoteState | null => isPhoneCard(card) && !phoneSession?.active(card)
+    ? stateOf('unsupported', { detail: 'This phone screen has ended. Open Remote desktop to start a new one.' }) : null
+  const mayUsePhoneCard = (card: string, who: ViewerWho): boolean => !isPhoneCard(card) || phoneSession?.owns(card, who) === true
 
   const permission = (session: RemoteSession, afterFailure: boolean): RemoteStateId | null => {
     if (!mac) return null
@@ -367,6 +377,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
 
   const standing = (card: string, who: ViewerWho): RemoteRefusal | null => {
     if (!drivable()) return refuse(viewOnly())
+    if (!mayUsePhoneCard(card, who)) return refuse('This phone screen belongs to another device or has ended.')
     if (servedCard(card)) return refuse(SERVED_USE_REFUSED)
     if (!switchOn) return refuse(switchOff())
     if (held() && !who.here) return refuse(stopped())
@@ -439,7 +450,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     agentRefusal: () => (held() ? stopped() : inputRefusal()),
     picturesRefused: (who) => (held() && !who.here ? stopped() : null),
     mayDrive(card, who) {
-      if (!drivable() || !switchOn || servedCard(card)) return false
+      if (!drivable() || !switchOn || servedCard(card) || !mayUsePhoneCard(card, who)) return false
       if (held() && !who.here) return false
       return liveGrant(card)?.who.key === who.key
     },
@@ -477,7 +488,10 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
         switchOn = on
         if (on) deps.stayUp?.start()
         else deps.stayUp?.stop()
-        if (!on) endAllGrants(word('remote control was turned off at the Mac'))
+        if (!on) {
+          endAllGrants(word('remote control was turned off at the Mac'))
+          void phoneSession?.end()
+        }
         deps.record(on ? 'remote.switch-on' : 'remote.switch-off', MACHINE, word('this Mac'), how)
         deps.refreshCards()
         syncHost()
@@ -509,17 +523,25 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     },
     cardGone(card) {
       ended(card, 'the card changed')
+      void phoneSession?.end({ card })
     },
     forgetDevice(key) {
+      void phoneSession?.end({ who: { key, name: '', here: false } })
       for (const [card, holder] of [...grants]) if (holder.who.key === key) ended(card, 'the device was forgotten')
       deps.dropViewers(cardsWatchedBy((viewer) => viewer.who.key === key))
     },
     workspaceServed(workspaceId) {
+      void phoneSession?.end({ workspace: workspaceId })
       const inside = (card: string): boolean => deps.workspaceOfCard(card) === workspaceId
       for (const card of [...grants.keys()]) if (inside(card)) ended(card, 'a served session started here')
       deps.dropViewers(cardsWatchedBy((viewer) => !viewer.who.here && inside(viewer.card)))
     },
+    phoneScreenClosed: phoneClosed,
     admit(card, who) {
+      if (!mayUsePhoneCard(card, who)) {
+        const state = phoneClosed(card) ?? stateOf('unsupported', { detail: 'This phone screen belongs to the device that opened it.' })
+        return { message: state.detail ?? 'Phone screen is not available.', state }
+      }
       if (who.here) return null
       if (servedCard(card)) return { message: SERVED_USE_REFUSED, state: stateOf('unsupported', { detail: SERVED_USE_REFUSED }) }
       return held() ? { message: stopped(), state: stateOf('stopped', { until: settings.holdUntil }) } : null
@@ -527,6 +549,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     enter(card, viewerId, who) {
       const since = now()
       viewers.set(viewerId, { card, who, since })
+      const leavePhoneScreen = phoneSession?.enter(card, who)
       const holder = grants.get(card)
       if (holder?.who.key === who.key) {
         holder.grace?.()
@@ -536,6 +559,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
       syncHost()
       return () => {
         if (!viewers.delete(viewerId)) return
+        leavePhoneScreen?.()
         if (!who.here) deps.record('remote.view-ended', card, deps.cardName(card), `${who.name} · ${Math.max(1, Math.round((now() - since) / 60_000))} min`)
         const left = ![...viewers.values()].some((viewer) => viewer.card === card && viewer.who.key === who.key)
         const mine = grants.get(card)
@@ -565,6 +589,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     },
     hostView,
     stopAll() {
+      void phoneSession?.end()
       remember({ holdUntil: now() + STOP_HOLD_MS })
       schedule(() => deps.refreshCards(), STOP_HOLD_MS)
       endAllGrants('stopped at the Mac')

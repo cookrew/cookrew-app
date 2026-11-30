@@ -452,7 +452,7 @@ export interface CookrewApi {
   /** The grant's page on the Mac. From a phone this opens it there, for later. */
   openScreenSettings?: (pane?: 'screen' | 'accessibility') => Promise<UseSourceSettings>;
   remoteAccess?: () => Promise<RemoteAccess | { ok: false; error: string }>;
-  remoteControl?: (ask: { card: string; on: boolean }) => Promise<RemoteAnswer>;
+  remoteControl?: (ask: { card: string; on: boolean; endSession?: true }) => Promise<RemoteAnswer>;
   remoteRestart?: () => Promise<RemoteAnswer>;
   remoteWake?: () => Promise<RemoteAnswer>;
   /** A phone's way to a locked Mac (use/unlock-flow.ts). The desktop has neither. */

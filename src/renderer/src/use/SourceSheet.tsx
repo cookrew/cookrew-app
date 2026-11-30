@@ -18,6 +18,7 @@ export interface SourceSheetProps {
   readonly tab: SourceTab
   /** A closed window's card is being pointed at something else. */
   readonly replacing: boolean
+  readonly phoneScreen?: boolean
   /** A pick is on its way: the tiles hold still, so one press makes one card. */
   readonly busy: boolean
   readonly error: string | null
@@ -38,7 +39,8 @@ export interface SourceSheetProps {
 
 const TABS: ReadonlyArray<{ readonly id: SourceTab; readonly label: string }> = [
   { id: 'windows', label: 'Windows' },
-  { id: 'screens', label: 'Entire screen' }
+  { id: 'screens', label: 'Entire screen' },
+  { id: 'phone', label: 'Phone screen' }
 ]
 
 function Tile({ source, busy, onPick }: { source: UseSource; busy: boolean; onPick: (source: UseSource) => void }): React.JSX.Element {
@@ -90,6 +92,7 @@ function Body({ body, props }: { body: SheetBody; props: SourceSheetProps }): Re
 
 export function SourceSheet(props: SourceSheetProps): React.JSX.Element {
   const { load, tab, replacing, error, onTab, onRefresh, onClose } = props
+  const tabs = TABS.filter((item) => item.id !== 'phone' || props.phoneScreen === true)
   const heading = replacing ? 'Pick another window' : props.remoteDesktop ? 'Remote desktop' : 'Share a window or screen'
   return (
     <div className="gs-scrim cr-sheet sp-scrim" role="dialog" aria-modal="true" aria-label={heading} onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -103,7 +106,7 @@ export function SourceSheet(props: SourceSheetProps): React.JSX.Element {
         </header>
         <p className="gs-sub">{replacing ? 'This card will show what you pick.' : 'Opens as a card in this workspace’s artifacts.'}</p>
         <div className="sp-tabs" role="tablist" aria-label="What to share">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button key={t.id} type="button" role="tab" className="sp-tab" aria-selected={t.id === tab} onClick={() => onTab(t.id)}>
               {t.label}
             </button>
@@ -111,6 +114,7 @@ export function SourceSheet(props: SourceSheetProps): React.JSX.Element {
         </div>
         {error && <p className="sp-error" role="alert">{error}</p>}
         <div className="sp-body" role="tabpanel">
+          {tab === 'phone' && <p className="sp-note">Choose a window to fit to your phone. Other windows are not shared in this mode.</p>}
           <Body body={sheetBody(load, tab)} props={props} />
         </div>
       </div>

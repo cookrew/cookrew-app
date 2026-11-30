@@ -658,6 +658,7 @@ function BrowserTabView({
           browserId={browserId}
           open={zoomed}
           streamEnabled
+          phoneScreen={parseUseUrl(tab.url)?.phoneScreen === true}
           desktopStreamToken={client === 'desktop' ? desktopStreamToken : null}
           fallback="loading"
           actions={zoomed && !vphone ? <OpenExternal url={tab.url} className="browser-frame-btn" /> : null}

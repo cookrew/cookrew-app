@@ -1,3 +1,4 @@
+import { cookrew } from './api'
 import { remoteBarControl, UseOverlay } from './use/UseOverlay'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CrIcon } from './icons'
@@ -73,6 +74,7 @@ export function MobileBrowserFrame({
   streamEnabled,
   desktopStreamToken,
   fallback = 'thumb',
+  phoneScreen = false,
   actions
 }: {
   browserId: string
@@ -84,6 +86,7 @@ export function MobileBrowserFrame({
   desktopStreamToken: string | null
   /** Flag-off phone uses /thumb; headless clients use a neutral fallback. */
   fallback?: 'thumb' | 'loading'
+  phoneScreen?: boolean
   /**
    * Page-level actions (open in browser) joined to the frame's own controls in
    * one floating cluster — the parent owns them because it knows the active
@@ -356,6 +359,11 @@ export function MobileBrowserFrame({
   zoomRef.current = { fit: baseFit, view: area, origin, control: interactive }
   /** Leaving the card is what ends a viewer: the stream closes as it goes. */
   const endSession = (): void => {
+    if (phoneScreen) {
+      // End now, rather than waiting out the disconnect grace. If transport
+      // is already gone, the server's viewer lease still handles cleanup.
+      void cookrew().remoteControl?.({ card: browserId, on: false, endSession: true }).catch(() => undefined)
+    }
     zoomStore.back('pane')
   }
   // A screen that went blind leaves nothing behind to become the card's picture.

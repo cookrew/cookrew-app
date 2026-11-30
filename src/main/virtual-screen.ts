@@ -1,4 +1,5 @@
 import { spawn as spawnProcess } from 'node:child_process'
+import type { PhoneViewport } from '../shared/phone-screen'
 
 /**
  * THE PHONE-SHAPED SCREEN: a display the size of the phone that asked for it.
@@ -32,13 +33,6 @@ export interface VirtualDisplay {
   readonly y: number
   readonly width: number
   readonly height: number
-}
-
-/** A phone's viewport, as the page reports it. */
-export interface PhoneViewport {
-  readonly width: number
-  readonly height: number
-  readonly dpr: number
 }
 
 /** Below this a display is not useful; above it the window server refuses it. */
@@ -108,113 +102,113 @@ delay(0.5)
 const id = display.displayID
 const b = $.CGDisplayBounds(id)
 console.log(JSON.stringify({ id, x: b.origin.x, y: b.origin.y, width: b.size.width, height: b.size.height }))
-for (;;) delay(1)
+// The pipe closes on parent exit, even if Electron could not run its quit hook.
+while ($.NSFileHandle.fileHandleWithStandardInput.availableData.length > 0) delay(0.01)
 `
 }
 
-/** What a holder is, as this module needs it: a process with a voice. */
+/** What a holder is, as this module needs it. */
 interface Holder {
   readonly stdout: { on(event: 'data', listener: (chunk: Buffer) => void): unknown }
   readonly stderr: { on(event: 'data', listener: (chunk: Buffer) => void): unknown }
   on(event: 'exit', listener: (code: number | null) => void): unknown
-  kill(signal?: string): boolean
+  on(event: 'error', listener: (error: Error) => void): unknown
+  kill(): boolean
 }
 
-const sameSize = (a: VirtualScreenSize | null, b: VirtualScreenSize): boolean =>
-  a !== null && a.width === b.width && a.height === b.height && a.scale === b.scale
+const START_MS = 5_000
+const MAX_REPLY = 8192
+const sameSize = (a: VirtualScreenSize, b: VirtualScreenSize): boolean =>
+  a.width === b.width && a.height === b.height && a.scale === b.scale
 
-/** How a holder is made; the default is osascript running the script above. */
+function displayOf(line: string): VirtualDisplay | null {
+  try {
+    const { id, x, y, width, height } = JSON.parse(line) as Partial<VirtualDisplay>
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 ||
+      typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y) ||
+      typeof width !== 'number' || !Number.isFinite(width) || width <= 0 ||
+      typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return null
+    return { id, x, y, width, height }
+  } catch {
+    return null
+  }
+}
+
 export type HolderSpawner = (size: VirtualScreenSize, name: string) => Holder
 
+interface Held {
+  readonly holder: Holder
+  readonly size: VirtualScreenSize
+  readonly promise: Promise<VirtualDisplay | null>
+  readonly finish: (display: VirtualDisplay | null) => void
+  display: VirtualDisplay | null
+}
+
+const spawnHolder: HolderSpawner = (size, name) =>
+  spawnProcess('/usr/bin/osascript', ['-l', 'JavaScript', '-e', holdScript(size, name)], { stdio: ['pipe', 'pipe', 'pipe'] })
+
 export class VirtualScreen {
-  private holder: Holder | null = null
-  private size: VirtualScreenSize | null = null
-  private display: VirtualDisplay | null = null
-  private readonly spawn: HolderSpawner
+  private current: Held | null = null
 
-  constructor(deps: { spawn?: HolderSpawner } = {}) {
-    this.spawn =
-      deps.spawn ??
-      ((size, name) =>
-        spawnProcess('/usr/bin/osascript', ['-l', 'JavaScript', '-e', holdScript(size, name)], { stdio: ['ignore', 'pipe', 'pipe'] }) as unknown as Holder)
-  }
+  constructor(private readonly deps: { spawn?: HolderSpawner; onExit?: () => void } = {}) {}
 
-  /** The display this Mac is holding for a phone, if any. */
   held(): VirtualDisplay | null {
-    return this.holder === null ? null : this.display
+    return this.current?.display ?? null
   }
 
-  /**
-   * Make the screen, or answer the one already up when it is the same size.
-   * Null when the display server would not have it (or the script failed).
-   */
   start(size: VirtualScreenSize, name = 'Cookrew Phone'): Promise<VirtualDisplay | null> {
-    if (this.holder !== null && sameSize(this.size, size) && this.display !== null) return Promise.resolve(this.display)
+    if (this.current && sameSize(this.current.size, size)) return this.current.promise
     this.stop()
-    return new Promise<VirtualDisplay | null>((resolve) => {
-      let settled = false
-      const settle = (value: VirtualDisplay | null): void => {
-        if (settled) return
-        settled = true
-        resolve(value)
-      }
-      let holder: Holder
-      try {
-        holder = this.spawn(size, name)
-      } catch {
-        return settle(null)
-      }
-      this.holder = holder
-      this.size = size
-      this.display = null
-      let answered = false
-      let said = ''
-      // JavaScript for Automation's console.log writes to stderr; a holder built
-      // elsewhere may write to stdout. Either line is the answer.
-      const read = (chunk: Buffer, diagnostic: boolean): void => {
-        const text = chunk.toString()
-        if (diagnostic) said = said || text.trim()
-        if (answered) return
-        for (const line of text.split('\n')) {
-          if (!line.startsWith('{')) continue
-          try {
-            const display = JSON.parse(line) as VirtualDisplay
-            if (typeof display.id !== 'number' || display.id <= 0) continue
-            answered = true
-            this.display = display
-            settle(display)
-            return
-          } catch {
-            // Not the line (a partial write): the rest carries it.
-          }
-        }
-      }
-      holder.stdout.on('data', (chunk: Buffer) => read(chunk, false))
-      holder.stderr.on('data', (chunk: Buffer) => read(chunk, true))
-      holder.on('exit', () => {
-        if (this.holder === holder) {
-          this.holder = null
-          this.display = null
-          this.size = null
-        }
-        if (!answered) settle(null)
-        void said
-      })
-    })
+    let holder: Holder
+    try {
+      holder = (this.deps.spawn ?? spawnHolder)(size, name)
+    } catch {
+      return Promise.resolve(null)
+    }
+    let resolve = (_display: VirtualDisplay | null): void => undefined
+    const promise = new Promise<VirtualDisplay | null>((done) => { resolve = done })
+    const timer = setTimeout(() => this.stop(), START_MS)
+    timer.unref()
+    const finish = (display: VirtualDisplay | null): void => { clearTimeout(timer); resolve(display) }
+    const held: Held = { holder, size, promise, finish, display: null }
+    this.current = held
+    this.watch(held)
+    return promise
   }
 
-  /** The display goes with the process that made it. */
+  private watch(held: Held): void {
+    const ended = (): void => {
+      if (this.current !== held) return
+      this.stop()
+      if (held.display) this.deps.onExit?.()
+    }
+    held.holder.on('exit', ended)
+    held.holder.on('error', ended)
+    // JXA's console.log writes to stderr. Assemble lines independently on each pipe.
+    for (const stream of [held.holder.stdout, held.holder.stderr]) {
+      let rest = ''
+      stream.on('data', (chunk) => {
+        if (this.current !== held || held.display) return
+        const lines = (rest + chunk.toString()).split('\n')
+        rest = (lines.pop() ?? '').slice(-MAX_REPLY)
+        const display = lines.map(displayOf).find((line) => line !== null)
+        if (display) {
+          held.display = display
+          held.finish(display)
+        }
+      })
+    }
+  }
+
   stop(): void {
-    const holder = this.holder
-    this.holder = null
-    this.display = null
-    this.size = null
-    if (holder !== null) {
-      try {
-        holder.kill()
-      } catch {
-        // Already gone: the display went with it.
-      }
+    const held = this.current
+    this.current = null
+    if (!held) return
+    held.finish(null)
+    try {
+      held.holder.kill()
+    } catch {
+      // Already gone: the display went with it.
     }
   }
 }

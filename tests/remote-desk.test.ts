@@ -73,6 +73,43 @@ function rig(over: Partial<RemoteDeskDeps> = {}, facts: Partial<RemoteSession> =
   return { desk, session, access, records, awake, host, refresh, drop, openSettings, relaunch, tick, flush, types: () => records.map((r) => r.type) }
 }
 
+describe('a phone-screen card', () => {
+  const phoneBed = () => {
+    const end = vi.fn(async () => undefined)
+    const leave = vi.fn()
+    const session = {
+      active: vi.fn(() => true),
+      owns: (_card: string, who: ViewerWho) => who.key === phone.key,
+      end,
+      enter: () => leave
+    }
+    return { ...rig({ phoneScreen: { isCard: (id) => id === 'portrait', session: session as never } }), session, end, leave }
+  }
+
+  it('admits only the phone session owner and still requires Take control for input', async () => {
+    const { desk } = phoneBed()
+    desk.setSwitch(true)
+    expect(desk.admit('portrait', tablet)).not.toBeNull()
+    expect(desk.admit('portrait', MAC_VIEWER)).not.toBeNull()
+    expect(desk.admit('ordinary', tablet)).toBeNull()
+    expect(desk.admit('portrait', phone)).toBeNull()
+    expect(desk.mayDrive('portrait', phone)).toBe(false)
+    expect(await desk.takeControl('portrait', tablet)).toMatchObject({ ok: false })
+    expect(await desk.takeControl('portrait', phone)).toEqual({ ok: true })
+    expect(desk.mayDrive('portrait', phone)).toBe(true)
+  })
+
+  it('closes a saved phone card after its lease and releases when the host stops', async () => {
+    const { desk, session, leave, end } = phoneBed()
+    desk.enter('portrait', 'view', phone)()
+    expect(leave).toHaveBeenCalledOnce()
+    desk.stopAll()
+    expect(end).toHaveBeenCalledOnce()
+    session.active.mockReturnValue(false)
+    expect((await remoteGate(desk, 'portrait').blocked())?.detail).toContain('has ended')
+  })
+})
+
 describe('state', () => {
   it('reads ready when nothing stands in the way', async () => {
     const { desk } = rig()
