@@ -8,6 +8,7 @@ import {
   scrollExpression,
   type ReplicaControlName
 } from './recorder-script'
+import { REPLICA_TILE_QUALITY, type TileClip } from './replica-tiles'
 
 /**
  * PUTTING THE RECORDER INTO ONE CARD PAGE, AND TAKING IT OUT (recorder-script.ts).
@@ -49,6 +50,12 @@ export interface ReplicaTap {
   control(name: ReplicaControlName, args: readonly (string | number)[]): Promise<unknown>
   /** One trusted input command on the page. */
   input(method: ReplicaInputMethod, params: Record<string, unknown>): Promise<void>
+  /**
+   * The card page's own pixels in `clip` (page CSS pixels), a JPEG as base64,
+   * for a tile (replica-tiles.ts); null once stopped or when the page gave none.
+   * Never beyond the viewport: that would resize the page under its scripts.
+   */
+  capture(clip: TileClip): Promise<string | null>
 }
 
 /** The input a phone's intent may become: a mouse press, text, a key. */
@@ -132,6 +139,17 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
     control,
     input: async (method, params) => {
       if (!stopped) await cdp.send(method, params)
+    },
+    capture: async (clip) => {
+      if (stopped) return null
+      const shot = (await cdp.send('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: REPLICA_TILE_QUALITY,
+        clip,
+        captureBeyondViewport: false,
+        fromSurface: true
+      })) as { data?: unknown } | undefined
+      return !stopped && typeof shot?.data === 'string' ? shot.data : null
     },
     scroll: (id, x, y) => (stopped ? Promise.resolve() : inWorld(scrollExpression(id, x, y))),
     checkpoint: () => (stopped ? Promise.resolve() : inWorld(CHECKPOINT_EXPRESSION)),

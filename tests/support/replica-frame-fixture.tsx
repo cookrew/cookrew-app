@@ -38,8 +38,8 @@ class TestSocket {
   }
 }
 
-if (!location.search.includes('off')) localStorage.setItem(REPLICA_FLAG, '1')
-else localStorage.removeItem(REPLICA_FLAG)
+// Default on now: the fixture keeps an explicit choice either way.
+localStorage.setItem(REPLICA_FLAG, location.search.includes('off') ? '0' : '1')
 
 Object.assign(window, { COOKREW_MOBILE: 1, WebSocket: TestSocket })
 

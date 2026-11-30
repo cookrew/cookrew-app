@@ -119,6 +119,11 @@ export class ReplicaSession {
     return this.hello?.picture === true
   }
 
+  /** The gen has a copy to draw on (its snapshot is out, and it is not the picture): tiles may paint on it. */
+  get live(): boolean {
+    return this.hello !== null && !this.picture && this.chunks !== null
+  }
+
   subscribe(listener: (message: ReplicaDown) => void): () => void {
     this.listeners.add(listener)
     return () => void this.listeners.delete(listener)

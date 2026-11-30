@@ -21,7 +21,8 @@ function setup(answer: (url: string) => Fetched = () => ({ kind: 'ok', body: BYT
     checkpoint: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
     control: vi.fn(async () => null),
-    input: vi.fn(async () => undefined)
+    input: vi.fn(async () => undefined),
+    capture: vi.fn(async () => null)
   }
   const fetcher: ReplicaFetcher & { fetch: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> } = {
     fetch: vi.fn(async (url: string) => answer(url)),

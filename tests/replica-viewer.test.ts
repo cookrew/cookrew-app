@@ -212,3 +212,46 @@ describe('clampScroll', () => {
     expect(clampScroll({ t: 'rscroll', gen: 1, id: 0, x: 12, y: 9_999_999 })).toEqual({ id: 0, x: 12, y: 9_999_999 })
   })
 })
+
+describe('tiles: the newest picture of each node, beside the gen and never queued behind it', () => {
+  const tile = (id: number, seq: number, gen = 3) => ({ t: 'rtile' as const, gen, id, seq, w: 10, h: 10, data: '/9j/AAAA' })
+
+  it('goes at once on a line that is free', () => {
+    const { v, line } = viewer()
+    v.start()
+    v.tile(tile(7, 1))
+    expect(line.sent.at(-1)).toEqual(tile(7, 1))
+  })
+
+  it('on a busy line only the newest of each node waits, and goes after the gen’s own messages once it drains', () => {
+    const { v, session, line } = viewer()
+    line.block()
+    v.start()
+    v.tile(tile(7, 1))
+    v.tile(tile(7, 2))
+    v.tile(tile(9, 3))
+    session.push({ t: 'rmut', gen: 3, seq: 2, ops: '[]' })
+    line.drain()
+    expect(line.sent.map((m) => (m.t === 'rtile' ? `tile ${m.id}/${m.seq}` : m.t))).toEqual(['rhello', 'rsnap', 'rmut', 'rmut', 'tile 7/2', 'tile 9/3'])
+  })
+
+  it('a tile of another gen is not sent, nor one still waiting when the gen moves on', () => {
+    const { v, line, session } = viewer()
+    v.start()
+    v.tile(tile(7, 1, 2))
+    expect(line.sent.some((m) => m.t === 'rtile')).toBe(false)
+    line.block()
+    v.tile(tile(7, 1, 3))
+    session.gen = 4
+    line.drain()
+    expect(line.sent.some((m) => m.t === 'rtile')).toBe(false)
+  })
+
+  it('nothing after the viewer closes', () => {
+    const { v, line } = viewer()
+    v.start()
+    v.close()
+    v.tile(tile(7, 1))
+    expect(line.sent.some((m) => m.t === 'rtile')).toBe(false)
+  })
+})

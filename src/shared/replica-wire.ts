@@ -84,11 +84,51 @@ export interface ReplicaIntent {
   readonly gen: number
   /** The phone's own action id, so a repeat of one intent is done once. */
   readonly aid: number
-  readonly kind: 'tap' | 'input' | 'key' | 'select' | 'focus'
+  readonly kind: 'tap' | 'input' | 'key' | 'select' | 'focus' | 'drag'
   readonly id: number
   /** input: the field's whole new value; select: the option's value; key: the key's name. */
   readonly value?: string
+  /**
+   * A point of the element's own box, as fractions of its width and height in
+   * [0, 1] (a tile, replica-tiles.ts): where in a cross-origin frame the finger
+   * was. A tap may carry one (both or neither); a drag starts there.
+   */
+  readonly fx?: number
+  readonly fy?: number
+  /** drag: where it ends, as fractions of the same box. */
+  readonly tx?: number
+  readonly ty?: number
 }
+
+/**
+ * THE PIXELS OF ONE ELEMENT'S BOX (design section 4): what the replica cannot
+ * copy (a cross-origin frame: a login form, a captcha) is captured on the Mac
+ * and painted by the phone INSIDE the copied element's own box, stretched to
+ * it, so it moves and scales with the element. Never part of a gen's history:
+ * only the newest tile of a node matters, and an old gen's tile is nobody's.
+ *
+ * `id` is the recorded node; `seq` rises per gen so a late tile cannot paint
+ * over a newer one; `w`/`h` the image's size in pixels (the box's CSS size);
+ * `data` a JPEG, base64.
+ */
+export interface ReplicaTile {
+  readonly t: 'rtile'
+  readonly gen: number
+  readonly id: number
+  readonly seq: number
+  readonly w: number
+  readonly h: number
+  readonly data: string
+}
+
+/** One tile's base64 is at most this many characters (about 384 KB of JPEG). */
+export const REPLICA_TILE_MAX = 512 * 1024
+/** A tile's side is at most this many pixels. */
+export const REPLICA_TILE_SIDE_MAX = 4096
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+/** Every JPEG starts FF D8 FF: "/9j/" in base64. */
+const JPEG_START = '/9j/'
 
 /** Keys an intent may press; anything else is refused (a phone cannot make the Mac type a shortcut). */
 export const REPLICA_KEYS = ['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'] as const
@@ -102,7 +142,7 @@ export const REPLICA_AID_MEMORY = 64
 export const isReplicaKey = (value: unknown): value is ReplicaKey =>
   typeof value === 'string' && (REPLICA_KEYS as readonly string[]).includes(value)
 
-export type ReplicaDown = ReplicaHello | ReplicaSnapshot | ReplicaMutations
+export type ReplicaDown = ReplicaHello | ReplicaSnapshot | ReplicaMutations | ReplicaTile
 export type ReplicaUp = ReplicaResync | ReplicaScroll | ReplicaIntent
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -113,6 +153,40 @@ const boundedText = (value: unknown, max: number): string | null =>
 
 const count = (value: unknown, max: number): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : null
+
+/** A fraction of a box: a finite number in [0, 1], edges included. */
+export const isFraction = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
+
+/** A JPEG as base64, within the tile limit; null for anything else. */
+const jpegData = (value: unknown): string | null => {
+  const text = boundedText(value, REPLICA_TILE_MAX)
+  return text !== null && text.startsWith(JPEG_START) && text.length % 4 === 0 && BASE64.test(text) ? text : null
+}
+
+function readTile(raw: Record<string, unknown>, gen: number): ReplicaTile | null {
+  const id = count(raw.id, Number.MAX_SAFE_INTEGER)
+  const seq = count(raw.seq, Number.MAX_SAFE_INTEGER)
+  const w = count(raw.w, REPLICA_TILE_SIDE_MAX)
+  const h = count(raw.h, REPLICA_TILE_SIDE_MAX)
+  const data = jpegData(raw.data)
+  if (id === null || id === 0 || seq === null || w === null || w === 0 || h === null || h === 0 || data === null) return null
+  return { t: 'rtile', gen, id, seq, w, h, data }
+}
+
+type IntentHead = Pick<ReplicaIntent, 't' | 'gen' | 'aid' | 'id'>
+
+/** A tap, with a point of the box when it names one: both fractions, or neither. */
+function readTap(raw: Record<string, unknown>, head: IntentHead): ReplicaIntent | null {
+  if (raw.fx === undefined && raw.fy === undefined) return { ...head, kind: 'tap' }
+  return isFraction(raw.fx) && isFraction(raw.fy) ? { ...head, kind: 'tap', fx: raw.fx, fy: raw.fy } : null
+}
+
+function readDrag(raw: Record<string, unknown>, head: IntentHead): ReplicaIntent | null {
+  const { fx, fy, tx, ty } = raw
+  if (!isFraction(fx) || !isFraction(fy) || !isFraction(tx) || !isFraction(ty)) return null
+  return { ...head, kind: 'drag', fx, fy, tx, ty }
+}
 
 /** Read one message from the Mac, or null for anything that is not one, or is too big. */
 export function readReplicaDown(raw: unknown): ReplicaDown | null {
@@ -139,6 +213,7 @@ export function readReplicaDown(raw: unknown): ReplicaDown | null {
     if (seq === null || ops === null) return null
     return { t: 'rmut', gen, seq, ops }
   }
+  if (raw.t === 'rtile') return readTile(raw, gen)
   return null
 }
 
@@ -162,7 +237,10 @@ export function readReplicaUp(raw: unknown): ReplicaUp | null {
     const aid = count(raw.aid, Number.MAX_SAFE_INTEGER)
     const id = count(raw.id, Number.MAX_SAFE_INTEGER)
     if (aid === null || id === null) return null
-    if (raw.kind === 'tap' || raw.kind === 'focus') return { t: 'rintent', gen, aid, kind: raw.kind, id }
+    const head: IntentHead = { t: 'rintent', gen, aid, id }
+    if (raw.kind === 'tap') return readTap(raw, head)
+    if (raw.kind === 'drag') return readDrag(raw, head)
+    if (raw.kind === 'focus') return { ...head, kind: 'focus' }
     if (raw.kind === 'key') return isReplicaKey(raw.value) ? { t: 'rintent', gen, aid, kind: 'key', id, value: raw.value } : null
     const value = boundedText(raw.value, REPLICA_VALUE_MAX)
     if (value === null) return null

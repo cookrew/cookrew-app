@@ -38,6 +38,14 @@ export interface ScrollPump {
   poke(): void
   /** The Mac put the copy here. */
   noteRemote(x: number, y: number): void
+  /**
+   * Did this copy send a scroll of its own within `ms`? While it did, an incoming
+   * scroll change is the Mac's echo of the finger: drawing it back would move the
+   * page under the finger a moment after it was dragged (owner, 2026-11-30).
+   */
+  ownRecently(ms: number): boolean
+  /** The position this copy last sent, if it sent one. */
+  last(): ScrollPoint | null
   dispose(): void
 }
 
@@ -88,6 +96,8 @@ export function createScrollPump(deps: ScrollPumpDeps): ScrollPump {
     noteRemote: (x, y) => {
       remote = { x, y }
     },
+    ownRecently: (ms) => deps.now() - lastSentAt < ms,
+    last: () => lastSent,
     dispose: () => {
       disposed = true
       if (frame !== null) deps.cancelFrame(frame)

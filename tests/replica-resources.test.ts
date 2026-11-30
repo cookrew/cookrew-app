@@ -125,6 +125,19 @@ describe('what is a resource and what is only a place to go', () => {
     expect(frame.text).not.toContain('ads.example')
   })
 
+  it("a cross-origin frame's address, which rrweb keeps as rr_src, never leaves: inert, not a ref, in a snapshot or a change", () => {
+    const snapshot = tunnel(node('iframe', { rr_src: 'https://passport.example/login?token=s3cret' }))
+    expect(snapshot.into.size).toBe(0)
+    expect(snapshot.text).not.toContain('passport.example')
+    expect(snapshot.text).toContain(REPLICA_INERT_LINK)
+    const changed = tunnel({
+      type: 3,
+      data: { source: 0, adds: [], removes: [], texts: [], attributes: [{ id: 4, attributes: { rr_src: 'https://passport.example/login?token=s3cret' } }] }
+    })
+    expect(changed.into.size).toBe(0)
+    expect(changed.text).not.toContain('passport.example')
+  })
+
   it('an attribute change, whose element is not named, carries a picture but never a link', () => {
     const changed = tunnel({
       type: 3,

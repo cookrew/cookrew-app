@@ -1,8 +1,10 @@
 import { REPLICA_MUTATION_MAX, REPLICA_SNAPSHOT_MAX } from '../../shared/replica-wire'
 import { intentControlsSource, REPLICA_CONTROLS } from './intent-script'
 import { RRWEB_SOURCE } from './rrweb.vendor'
+import { tileControlsSource } from './tile-script'
 
 export { REPLICA_CONTROLS, type ReplicaControlName } from './intent-script'
+export { ROI_SELECTOR } from './tile-script'
 
 /**
  * THE RECORDER A CARD'S CHROME RUNS FOR A PAGE REPLICA (design: docs/browser-native-view-design-2026-11-30.html).
@@ -104,7 +106,8 @@ ${RRWEB_SOURCE}
   };
   var clamp = function (value, max) { return Math.min(Math.max(0, value), Math.max(0, max)); };
 ${intentControlsSource()}
-  Object.defineProperty(globalThis, '${REPLICA_CONTROL}', { configurable: true, value: Object.assign(intentControls, {
+${tileControlsSource()}
+  Object.defineProperty(globalThis, '${REPLICA_CONTROL}', { configurable: true, value: Object.assign(intentControls, tileControls, {
     scroll: function (id, x, y) {
       var node = scrollOf(id);
       if (node === undefined) return null;
@@ -129,11 +132,11 @@ ${intentControlsSource()}
  * recorder's control by name, from REPLICA_CONTROLS only, with the call's
  * arguments. Any other name (`stop`, `scroll`, `constructor`) answers null.
  */
-export const CONTROL_FUNCTION = `function (name, a, b) {
+export const CONTROL_FUNCTION = `function (name, a, b, c, d, e) {
   var allowed = ${JSON.stringify(REPLICA_CONTROLS)};
   var control = globalThis.${REPLICA_CONTROL};
   if (!control || allowed.indexOf(name) < 0 || typeof control[name] !== 'function') return null;
-  return control[name](a, b);
+  return control[name](a, b, c, d, e);
 }`
 
 const whole = (value: number, name: string): number => {

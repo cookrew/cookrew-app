@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ReplicaHub, REPLICA_LINGER_MS } from '../src/main/replica/replica-hub'
 import type { ReplicaCdp, ReplicaTap } from '../src/main/replica/replica-tap'
+import type { TilePumpOptions } from '../src/main/replica/replica-tiles'
 
 function timers() {
   const pending: { at: number; run: () => void }[] = []
@@ -39,7 +40,8 @@ function setup(targets: (ReplicaCdp | null)[] = [{ send: vi.fn(), on: vi.fn(), o
       checkpoint: vi.fn(async () => undefined),
       stop: vi.fn(async () => undefined),
       control: vi.fn(async () => ({ x: 20, y: 30, inView: true })),
-      input: vi.fn(async () => undefined)
+      input: vi.fn(async () => undefined),
+      capture: vi.fn(async () => null)
     }
     taps.push({ cdp, emit, tap })
     return tap
@@ -137,7 +139,7 @@ describe('the card’s recorder', () => {
     const control = vi.fn(async () => ({ x: 1, y: 1, inView: true }))
     startTap.mockImplementationOnce(async (_cdp, emit) => {
       emit(HELLO)
-      return { scroll: vi.fn(), checkpoint: vi.fn(), stop: vi.fn(async () => undefined), control, input: vi.fn(async () => undefined) }
+      return { scroll: vi.fn(), checkpoint: vi.fn(), stop: vi.fn(async () => undefined), control, input: vi.fn(async () => undefined), capture: vi.fn(async () => null) }
     })
     await hub.enter()
     expect(hub.session.gen).toBe(1)
@@ -187,5 +189,113 @@ describe('the card’s recorder', () => {
     await hub.close()
     expect(taps[0].tap.stop).toHaveBeenCalledTimes(1)
     expect(tabListeners.size).toBe(0)
+  })
+})
+
+describe('the card’s tiles (replica-tiles.ts)', () => {
+  const SNAPSHOT = JSON.stringify({ k: 'ev', e: { type: 2, timestamp: 1, data: { node: { type: 0, id: 1, childNodes: [] }, initialOffset: { top: 0, left: 0 } } } })
+
+  function withPumps() {
+    const pumps: { options: TilePumpOptions; pump: { refresh: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> } }[] = []
+    const startTiles = vi.fn((options: TilePumpOptions) => {
+      const pump = { refresh: vi.fn(), stop: vi.fn() }
+      pumps.push({ options, pump })
+      return pump
+    })
+    const made = setup()
+    const time = timers()
+    const hub = new ReplicaHub(made.source, { startTap: made.startTap, schedule: time.schedule, startTiles })
+    return { ...made, hub, time, pumps, startTiles }
+  }
+
+  it('a pump runs with the recorder while a viewer watches, and reads the recorder’s page', async () => {
+    const { hub, pumps, taps } = withPumps()
+    await hub.enter()
+    expect(pumps).toHaveLength(1)
+    await pumps[0].options.page.rois()
+    expect(taps[0].tap.control).toHaveBeenCalledWith('rois', [])
+    await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 })
+    expect(taps[0].tap.capture).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4, scale: 1 })
+  })
+
+  it('tiles are for a gen with a copy to paint on: none before its snapshot, none once it is the picture', async () => {
+    const { hub, pumps, taps } = withPumps()
+    await hub.enter()
+    const gen = pumps[0].options.gen
+    expect(gen()).toBeNull()
+    taps[0].emit(HELLO)
+    expect(gen()).toBeNull()
+    taps[0].emit(SNAPSHOT)
+    expect(gen()).toBe(1)
+    taps[0].emit(JSON.stringify({ k: 'over' }))
+    expect(gen()).toBeNull()
+  })
+
+  it('a tile reaches every viewer listening, and none after it stops listening', async () => {
+    const { hub, pumps } = withPumps()
+    await hub.enter()
+    const heard: unknown[] = []
+    const stop = hub.onTile((tile) => heard.push(tile))
+    const tile = { t: 'rtile' as const, gen: 1, id: 7, seq: 1, w: 1, h: 1, data: '/9j/AAAA' }
+    pumps[0].options.send(tile)
+    stop()
+    pumps[0].options.send(tile)
+    expect(heard).toEqual([tile])
+  })
+
+  it('stops the moment the last viewer leaves, not after the recorder’s linger, and starts again with the next', async () => {
+    const { hub, pumps } = withPumps()
+    await hub.enter()
+    await hub.enter()
+    hub.leave()
+    expect(pumps[0].pump.stop).not.toHaveBeenCalled()
+    hub.leave()
+    expect(pumps[0].pump.stop).toHaveBeenCalledTimes(1)
+    await hub.enter()
+    expect(pumps).toHaveLength(2)
+  })
+
+  it('takes no screenshot while a phone’s intent is pressing the page (replica-lane.ts): the press is never lost to a capture', async () => {
+    const { hub, pumps, taps } = withPumps()
+    await hub.enter()
+    taps[0].emit(HELLO)
+    let release: () => void = () => undefined
+    vi.mocked(taps[0].tap.input).mockImplementationOnce(() => new Promise<void>((done) => (release = done)))
+    hub.act({ t: 'rintent', gen: 1, aid: 1, kind: 'tap', id: 9 })
+    await flush()
+    expect(await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 })).toBeNull()
+    expect(taps[0].tap.capture).not.toHaveBeenCalled()
+    release()
+  })
+
+  it('a viewer joining a running pump has it send every tile again', async () => {
+    const { hub, pumps } = withPumps()
+    await hub.enter()
+    await hub.enter()
+    expect(pumps).toHaveLength(1)
+    expect(pumps[0].pump.refresh).toHaveBeenCalled()
+  })
+
+  it('the card showing another tab stops the old page’s pump and starts the new one’s', async () => {
+    const a: ReplicaCdp = { send: vi.fn(), on: vi.fn(), off: vi.fn() }
+    const b: ReplicaCdp = { send: vi.fn(), on: vi.fn(), off: vi.fn() }
+    const made = setup([a, b])
+    const pumps: { stop: ReturnType<typeof vi.fn> }[] = []
+    const hub = new ReplicaHub(made.source, {
+      startTap: made.startTap,
+      startTiles: () => {
+        const pump = { refresh: vi.fn(), stop: vi.fn() }
+        pumps.push(pump)
+        return pump
+      }
+    })
+    await hub.enter()
+    made.switchTab(1)
+    await flush()
+    expect(pumps).toHaveLength(2)
+    expect(pumps[0].stop).toHaveBeenCalled()
+    expect(pumps[1].stop).not.toHaveBeenCalled()
+    await hub.close()
+    expect(pumps[1].stop).toHaveBeenCalled()
   })
 })

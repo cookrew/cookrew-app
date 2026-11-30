@@ -7,12 +7,14 @@ import {
   REPLICA_CONTROLS,
   REPLICA_RECORD_OPTIONS,
   REPLICA_WORLD,
+  ROI_SELECTOR,
   recorderScript,
   scrollExpression
 } from '../src/main/replica/recorder-script'
 import { SECRET_AUTOCOMPLETE } from '../src/shared/replica-sanitize'
 import { RRWEB_SHA256, RRWEB_SOURCE, RRWEB_VERSION } from '../src/main/replica/rrweb.vendor'
 import { startReplicaTap, type ReplicaCdp } from '../src/main/replica/replica-tap'
+import { REPLICA_TILE_QUALITY } from '../src/main/replica/replica-tiles'
 
 describe('the vendored rrweb', () => {
   it('is rrweb 2.2.2 exactly as published', () => {
@@ -64,6 +66,24 @@ describe('the recorder', () => {
     } finally {
       delete global.__cookrewReplicaControl
     }
+  })
+
+  it('offers the tiles’ controls too, and passes a point’s five values (an id and two fractions twice) as arguments', () => {
+    expect(REPLICA_CONTROLS).toEqual(expect.arrayContaining(['rois', 'spot']))
+    const call = new Function(`return (${CONTROL_FUNCTION})`)() as (name: string, ...args: unknown[]) => unknown
+    const global = globalThis as Record<string, unknown>
+    global.__cookrewReplicaControl = { spot: (...args: unknown[]) => args }
+    try {
+      expect(call('spot', 7, 0.1, 0.2, 0.9, 0.8)).toEqual([7, 0.1, 0.2, 0.9, 0.8])
+    } finally {
+      delete global.__cookrewReplicaControl
+    }
+  })
+
+  it('finds the ROI nodes by what cannot be copied: a cross-origin frame, a canvas, a video, or the marker', () => {
+    const script = recorderScript()
+    expect(script).toContain(JSON.stringify(ROI_SELECTOR))
+    expect(ROI_SELECTOR).toBe('iframe, frame, canvas, video, [data-cookrew-roi="1"]')
   })
 
   it('knows a secret field by the sanitizer’s own rule, so a phone’s edit of a mask is mapped onto the real value', () => {
@@ -182,6 +202,25 @@ describe('putting the recorder into a card page', () => {
     expect(await tap.control('locate', [7])).toBeNull()
     await tap.input('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 })
     expect(sent).toHaveLength(before)
+  })
+
+  it('captures a box of the card page as a JPEG, by the page’s own screenshot and never beyond its viewport; nothing once stopped', async () => {
+    const { cdp } = fakeCdp()
+    const tap = await startReplicaTap({ ...cdp, send: async (method, params) => (method === 'Page.captureScreenshot' ? { data: '/9j/AAAA' } : cdp.send(method, params)) }, () => undefined)
+    const clip = { x: 20, y: 400, width: 300, height: 200, scale: 0.5 }
+    expect(await tap.capture(clip)).toBe('/9j/AAAA')
+    await tap.stop()
+    expect(await tap.capture(clip)).toBeNull()
+  })
+
+  it('a capture asks for JPEG at the tile quality, from the surface, inside the viewport', async () => {
+    const { cdp, sent } = fakeCdp()
+    const tap = await startReplicaTap(cdp, () => undefined)
+    await tap.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 })
+    expect(sent.at(-1)).toEqual({
+      method: 'Page.captureScreenshot',
+      params: { format: 'jpeg', quality: REPLICA_TILE_QUALITY, clip: { x: 1, y: 2, width: 3, height: 4, scale: 1 }, captureBeyondViewport: false, fromSurface: true }
+    })
   })
 
   it('with no recorder world for the document on screen (it is loading), a control finds nothing', async () => {

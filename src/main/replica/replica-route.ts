@@ -151,7 +151,11 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
         maySteer
       }
     )
-    conn.serve(viewer, () => hub.leave())
+    const unhearTiles = hub.onTile((tile) => viewer.tile(tile))
+    conn.serve(viewer, () => {
+      unhearTiles()
+      hub.leave()
+    })
     viewer.start()
   }
 

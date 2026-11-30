@@ -15,6 +15,8 @@ import { isSecretControl } from '../../../shared/replica-sanitize'
 /** The part of rrweb's replay mirror this uses. */
 export interface ReplicaMirror {
   getId(node: Node): number
+  /** Recorded id -> the copy's node (rrweb's Mirror has it): where a tile is painted (replica-tiles.ts). */
+  getNode?(id: number): Node | null
 }
 
 /** The part of a copied node this reads. */

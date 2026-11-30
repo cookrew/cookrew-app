@@ -6,6 +6,8 @@ import {
   readReplicaUp,
   REPLICA_MUTATION_MAX,
   REPLICA_SNAPSHOT_CHUNK,
+  REPLICA_TILE_MAX,
+  REPLICA_TILE_SIDE_MAX,
   snapshotChunks
 } from '../src/shared/replica-wire'
 
@@ -72,5 +74,68 @@ describe('what the finger did on the phone', () => {
     expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 1, kind: 'input', id: 9, value: 'x'.repeat(5000) })).toBeNull()
     expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 1, kind: 'paste', id: 9, value: 'x' })).toBeNull()
     expect(readReplicaUp({ t: 'rintent', gen: 1, kind: 'tap', id: 9 })).toBeNull()
+  })
+})
+
+describe('a finger on a tile: fractions of the element’s box', () => {
+  it('takes a tap at a point of the box, both fractions in [0, 1], edges included', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: 0.5, fy: 0.25 })).toEqual({
+      t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: 0.5, fy: 0.25
+    })
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: 0, fy: 1 })).toMatchObject({ fx: 0, fy: 1 })
+  })
+
+  it('refuses a tap with a fraction outside the box, not finite, or only one of the two', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: 1.01, fy: 0.5 })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: -0.01, fy: 0.5 })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: Number.NaN, fy: 0.5 })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: '0.5', fy: 0.5 })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 2, kind: 'tap', id: 9, fx: 0.5 })).toBeNull()
+  })
+
+  it('takes a drag from one point of the box to another', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 3, kind: 'drag', id: 9, fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5 })).toEqual({
+      t: 'rintent', gen: 1, aid: 3, kind: 'drag', id: 9, fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5
+    })
+  })
+
+  it('refuses a drag missing an end, or with any end outside the box', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 3, kind: 'drag', id: 9, fx: 0.1, fy: 0.5 })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 3, kind: 'drag', id: 9, fx: 0.1, fy: 0.5, tx: 1.5, ty: 0.5 })).toBeNull()
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 3, kind: 'drag', id: 9, fx: 0.1, fy: 0.5, tx: 0.9, ty: Infinity })).toBeNull()
+  })
+
+  it('a focus ignores fractions it has no use for', () => {
+    expect(readReplicaUp({ t: 'rintent', gen: 1, aid: 4, kind: 'focus', id: 9, fx: 0.5, fy: 0.5 })).toEqual({ t: 'rintent', gen: 1, aid: 4, kind: 'focus', id: 9 })
+  })
+})
+
+describe('a tile: the pixels of one element’s box', () => {
+  const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA=='
+  const tile = { t: 'rtile', gen: 2, id: 41, seq: 3, w: 300, h: 200, data: JPEG }
+
+  it('takes a JPEG of a recorded node, its size and its count', () => {
+    expect(readReplicaDown(tile)).toEqual(tile)
+  })
+
+  it('refuses one over the limit, one that is not base64, and one that is not a JPEG', () => {
+    expect(readReplicaDown({ ...tile, data: `/9j/${'A'.repeat(REPLICA_TILE_MAX)}` })).toBeNull()
+    expect(readReplicaDown({ ...tile, data: '/9j/<svg onload=x>' })).toBeNull()
+    expect(readReplicaDown({ ...tile, data: 'iVBORw0KGgoAAAANSUhEUgAA' })).toBeNull()
+    expect(readReplicaDown({ ...tile, data: '' })).toBeNull()
+  })
+
+  it('refuses a node id that is not a recorded one, an empty or absurd size, and a missing count', () => {
+    expect(readReplicaDown({ ...tile, id: 0 })).toBeNull()
+    expect(readReplicaDown({ ...tile, id: 1.5 })).toBeNull()
+    expect(readReplicaDown({ ...tile, w: 0 })).toBeNull()
+    expect(readReplicaDown({ ...tile, h: REPLICA_TILE_SIDE_MAX + 1 })).toBeNull()
+    expect(readReplicaDown({ ...tile, seq: undefined })).toBeNull()
+  })
+
+  it('a base64 string within the limit fits: 512 KB of characters', () => {
+    expect(REPLICA_TILE_MAX).toBe(512 * 1024)
+    const body = 'A'.repeat(REPLICA_TILE_MAX - 4)
+    expect(readReplicaDown({ ...tile, data: `/9j/${body}` })).not.toBeNull()
   })
 })

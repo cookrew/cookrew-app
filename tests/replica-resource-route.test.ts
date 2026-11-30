@@ -42,7 +42,8 @@ const tap = (): ReplicaTap => ({
   checkpoint: vi.fn(async () => undefined),
   stop: vi.fn(async () => undefined),
   control: vi.fn(async () => null),
-  input: vi.fn(async () => undefined)
+  input: vi.fn(async () => undefined),
+  capture: vi.fn(async () => null)
 })
 
 function setup(cards: Record<string, BrowserInstance>, overrides: Partial<ReplicaRouteDeps> = {}) {

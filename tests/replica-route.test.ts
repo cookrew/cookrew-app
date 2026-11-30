@@ -6,7 +6,7 @@ import { createReplicaRoute, dispatchUpgrade, replicaLineRefused, type ReplicaRo
 import type { ReplicaCdp, ReplicaTap } from '../src/main/replica/replica-tap'
 import { bridgeablePath } from '../src/main/socket-bridge'
 import { relayLineHeaders } from '../src/main/seal-proof'
-import { isReplicaSocketPath, replicaSocketPath, type ReplicaDown } from '../src/shared/replica-wire'
+import { isReplicaSocketPath, replicaSocketPath, type ReplicaDown, type ReplicaTile } from '../src/shared/replica-wire'
 import type { BrowserInstance } from '../src/main/browser-instance'
 
 /** A client frame, masked as a browser sends it. */
@@ -101,7 +101,8 @@ function setup(overrides: Partial<ReplicaRouteDeps> = {}, instance = fakeInstanc
     checkpoint: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
     control: vi.fn(async () => ({ x: 20, y: 30, inView: true })),
-    input: vi.fn(async () => undefined)
+    input: vi.fn(async () => undefined),
+    capture: vi.fn(async () => null)
   }
   const startTap = vi.fn(async (_cdp: ReplicaCdp, onPayload: (payload: string) => void) => {
     emit = onPayload
@@ -235,6 +236,52 @@ describe('who may open it', () => {
     await settle()
     expect(tap.control).toHaveBeenCalledWith('locate', [9])
     expect(vi.mocked(tap.input).mock.calls.map(([, params]) => params.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased'])
+  })
+
+  it('a tile the card’s pump makes reaches the phone; once the phone leaves, the pump stops and nothing reaches it', async () => {
+    const pumps: { send: (tile: ReplicaTile) => void; stop: ReturnType<typeof vi.fn> }[] = []
+    const made = setup()
+    const route = createReplicaRoute({
+      ...made.deps,
+      hub: {
+        ...made.deps.hub,
+        startTiles: (options) => {
+          const pump = { send: options.send, stop: vi.fn(), refresh: vi.fn() }
+          pumps.push(pump)
+          return pump
+        }
+      }
+    })
+    const socket = socketStub()
+    route.upgrade(request(PATH), socket as unknown as Duplex)
+    await settle()
+    made.emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
+    const tile: ReplicaTile = { t: 'rtile', gen: 1, id: 9, seq: 1, w: 300, h: 200, data: '/9j/AAAA' }
+    pumps[0].send(tile)
+    expect(serverTexts(socket.writes).map((text) => JSON.parse(text) as ReplicaDown)).toContainEqual(tile)
+    socket.destroy()
+    await settle()
+    expect(pumps[0].stop).toHaveBeenCalled()
+    const before = socket.writes.length
+    pumps[0].send(tile)
+    expect(socket.writes).toHaveLength(before)
+  })
+
+  it('a phone’s tap at a point of a tile, and its drag, are pressed inside that box on the card’s page', async () => {
+    const { route, emit, tap } = setup()
+    vi.mocked(tap.control).mockImplementation(async (name) => (name === 'spot' ? { x: 170, y: 500, tx: 300, ty: 500, inView: true } : null))
+    const socket = socketStub()
+    route.upgrade(request(PATH), socket as unknown as Duplex)
+    await settle()
+    emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
+    socket.emit('data', maskedText(JSON.stringify({ t: 'rintent', gen: 1, aid: 1, kind: 'tap', id: 9, fx: 0.5, fy: 0.5 })))
+    await settle()
+    expect(tap.control).toHaveBeenCalledWith('spot', [9, 0.5, 0.5, 0.5, 0.5])
+    expect(vi.mocked(tap.input).mock.calls.map(([, params]) => [params.type, params.x, params.y])).toEqual([
+      ['mouseMoved', 170, 500],
+      ['mousePressed', 170, 500],
+      ['mouseReleased', 170, 500]
+    ])
   })
 
   it('a card that has no page to record tells the phone to use the picture', async () => {
