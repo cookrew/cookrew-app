@@ -59,10 +59,10 @@ describe('input freshness on the H.264 sender', () => {
     s.offer(2)
     vi.advanceTimersByTime(250)
     s.video.ack(1)
-    // Two 8 KB deltas fill the learned 16 KB window.
-    await s.answer()
+    // Two 16 KB deltas fill the learned window: 64 KB/s x 250 ms, doubled while the line is being found.
+    await s.answer(16)
     s.offer(3)
-    await s.answer()
+    await s.answer(16)
     s.offer(4)
     s.offer(5)
     vi.advanceTimersByTime(1001)
@@ -141,7 +141,9 @@ describe('input freshness on the H.264 sender', () => {
     s.video.close()
   })
 
-  it('caps flight at one measured round trip of bytes and admits an oversized chunk alone', async () => {
+  // Speed x round trip, times the line's startup gain while it is found (TIGHT_CWND_GAIN after): exactly one
+  // round trip of bytes locked the direct link at its floor (CMHK, 2026-11-30).
+  it('caps flight at the measured round trip of bytes with headroom, and admits an oversized chunk alone', async () => {
     const s = sender()
     expect(s.video.windowBytes).toBe(VIDEO_WINDOW_MIN)
     s.offer(1)
@@ -149,11 +151,10 @@ describe('input freshness on the H.264 sender', () => {
     s.offer(2)
     vi.advanceTimersByTime(250)
     s.video.ack(1)
-    expect(s.video.windowBytes).toBe(40 * 1024)
-    expect(s.video.windowBytes).toBeGreaterThanOrEqual(VIDEO_WINDOW_MIN)
-    await s.answer(24)
+    expect(s.video.windowBytes).toBe(80 * 1024)
+    await s.answer(64)
     s.offer(3)
-    await s.answer(60)
+    await s.answer(100)
     expect(s.sent.map((frame) => frame.seq)).toEqual([1, 2])
     s.video.ack(2)
     expect(s.sent.map((frame) => frame.seq)).toEqual([1, 2, 3])

@@ -21,6 +21,11 @@ const blink = (seconds: number): Phase => ({ kind: 'blink', seconds, frameKB: 2 
 
 /** The cases, with what each must reach. Exported so a script can print them for any sender. */
 export const LINE_CASES = [
+  // The direct link on CMHK (owner, 2026-11-30): ~250 ms round trip, a line of several hundred KB/s, a finger
+  // scrolling. 0.6.87-0.6.90 held the window to speed x round trip, the speed itself measured under that window:
+  // it locked at 16-22 KB and drew 1-3 fps, slower than the relay. A window must find the line.
+  { name: 'the direct link, 250 ms, 500 KB/s, a finger scrolling', sim: { kbps: 500, rttMs: 250, direct: true, phases: [scroll(5, 15), scroll(15, 15)] }, fps: 15, queueMs: 250 },
+  { name: 'the direct link, 250 ms, 150 KB/s, a finger scrolling', sim: { kbps: 150, rttMs: 250, direct: true, phases: [scroll(5, 15), scroll(15, 15)] }, fps: 7, queueMs: 300 },
   // Measured once startup is over: what a scroll feels like then. Under half the round trip of queue
   // (the 0.6.41 sender: 0.93 fps, with the line idle most of the time).
   { name: 'a 2 s round trip, 100 KB/s, once started', sim: { kbps: 100, rttMs: 2000, phases: [scroll(15), scroll(30)] }, fps: 3.5, queueMs: 900 },

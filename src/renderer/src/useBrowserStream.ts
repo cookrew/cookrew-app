@@ -147,7 +147,7 @@ export interface BrowserStream {
   /** The newest frame not yet superseded, for a painter that subscribes late. */
   latestFrame: () => StreamFrame | null
   /** A frame was painted or skipped: over the port, that is what lets main send the next. */
-  receipt: (seq: number) => void
+  receipt: (seq: number, painted?: boolean) => void
   /** Where the page's text fields are (only while watched), and every new report. */
   latestFields: () => StreamFieldsAt | null
   subscribeFields: (listener: (fields: StreamFieldsAt) => void) => () => void
@@ -228,6 +228,7 @@ export function useBrowserStream(
   const portUnansweredRef = useRef(false)
   /** Set while a reconnect run is being prepared: it keeps the last picture instead of blanking the card. */
   const keepFrameRef = useRef(false)
+  const awaitingReplacementPaintRef = useRef(false)
 
   const lineRef = useRef<StreamLine | null>(null)
   /**
@@ -297,9 +298,13 @@ export function useBrowserStream(
   const claim = useCallback((): void => sendViewportControl('claim'), [sendViewportControl])
   const release = useCallback((): void => sendViewportControl('release'), [sendViewportControl])
 
-  const receipt = useCallback((seq: number): void => {
+  const receipt = useCallback((seq: number, painted = false): void => {
     meterRef.current?.paint(seq, Date.now())
     lineRef.current?.receipt(seq)
+    if (painted) {
+      awaitingReplacementPaintRef.current = false
+      setReconnecting(false)
+    }
   }, [])
 
   const subscribeFrames = useCallback((listener: (frame: StreamFrame) => void): (() => void) => {
@@ -372,6 +377,7 @@ export function useBrowserStream(
       setReconnecting(false)
       attemptRef.current = 0
       keepFrameRef.current = false
+      awaitingReplacementPaintRef.current = false
       viewportRevisionRef.current = null
       liveRef.current = false
       agentHeldRef.current = false
@@ -383,7 +389,7 @@ export function useBrowserStream(
     routeRef.current = planeRoute
     const keepFrame = keepFrameRef.current || (moved && hasFrameRef.current)
     keepFrameRef.current = false
-    if (moved && keepFrame) setReconnecting(true)
+    if (keepFrame) setReconnecting(true)
 
     warnedRef.current = false
     gotFrameRef.current = false
@@ -520,6 +526,9 @@ export function useBrowserStream(
       }, client === 'remote' ? remoteReconnectDelayMs(attempt) : reconnectDelayMs(attempt))
     }
 
+    // A replacement's ready/control arrives before its first picture. Keep the
+    // old canvas visible, but invalidate the old revision for input.
+    awaitingReplacementPaintRef.current = keepFrame
     const adoptViewportRevision = (revision: number): void => {
       if (viewportRevisionRef.current === revision) return
       viewportRevisionRef.current = revision
@@ -529,8 +538,10 @@ export function useBrowserStream(
       lastFrameAtRef.current = 0
       liveRef.current = false
       latestFrameRef.current = null
-      hasFrameRef.current = false
-      setHasFrame(false)
+      if (!awaitingReplacementPaintRef.current) {
+        hasFrameRef.current = false
+        setHasFrame(false)
+      }
       setFrameRevision(null)
       setLive(false)
     }
@@ -574,6 +585,7 @@ export function useBrowserStream(
         seq: msg.seq,
         revision,
         receivedAt,
+        isCurrent: () => !disposed && !failed && viewportRevisionRef.current === revision,
         ...(msg.bytes ? { bytes: msg.bytes } : {}),
         ...(msg.src ? { src: msg.src } : {}),
         ...(picture ? { video: picture.video, width: picture.width, height: picture.height } : {}),
@@ -597,7 +609,12 @@ export function useBrowserStream(
       if (!gotFrameRef.current) {
         gotFrameRef.current = true
         attemptRef.current = 0
-        setReconnecting(false)
+        // The painter clears reconnecting only after drawing. Until then a
+        // JPEG can still be decoding and the old canvas is all we have.
+        if (!keepFrame || listeners.length === 0) {
+          awaitingReplacementPaintRef.current = false
+          setReconnecting(false)
+        }
         if (deadline) {
           clearTimeout(deadline)
           deadline = null
@@ -682,7 +699,7 @@ export function useBrowserStream(
         }
         // A refusal comes with a shut door: the backoff has to keep growing through it.
         if (!(msg.status.state === 'offline' && msg.status.remote)) attemptRef.current = 0
-        setReconnecting(false)
+        if (!awaitingReplacementPaintRef.current) setReconnecting(false)
         setDeviceStatus(msg.status)
         restingRef.current = msg.status.state === 'resting'
         return
@@ -748,7 +765,7 @@ export function useBrowserStream(
         onClose: () => fail('close'),
         onResuming: (on) => {
           if (disposed || failed) return
-          setReconnecting(on)
+          if (on || !awaitingReplacementPaintRef.current) setReconnecting(on)
           // The Mac let the viewport go if this took a while; offering it back any
           // sooner is a viewport change for nothing.
           if (on) resumingSince = Date.now()
