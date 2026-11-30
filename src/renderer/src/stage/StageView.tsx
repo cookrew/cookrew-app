@@ -38,6 +38,7 @@ import '../zoom/full-views.css'
 import { RemoteDeskButton } from '../zoom/ViewTools'
 import { useFullRouteSlot } from '../route-slot'
 import { NameHost } from '../zoom/NameEdit'
+import { CardRoomTools } from '../room-chat/CardRoomTools'
 
 /** How many of each kind an agent carries, for the head. */
 const tally = (list: readonly { kind: string }[]): { browsers: number; notes: number } => ({
@@ -306,6 +307,8 @@ export function StageView({
               )}
               {/* Over the sheet's top-right corner (owner, 2026-11-01). */}
               <span className="zv-fv-tools">
+                {/* A shared card: its members and SHARE (room-chat/CardRoomTools.tsx); nothing on any other card. */}
+                <CardRoomTools card={shown ? { id: shown.id, name: shown.name } : null} />
                 <span className="zv-fv-tool-look" ref={setLookSlot} />
                 <span className="zv-fv-tool-make" ref={setMakeSlot} />
                 {/* This machine's remote desktop, as the view's toolbar has it at every stop (ViewTools.tsx). */}

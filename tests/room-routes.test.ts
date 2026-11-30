@@ -183,7 +183,9 @@ describe('who reaches the room', () => {
       state: 'open',
       present: [OWNER],
       workingFor: null,
-      last: null
+      last: null,
+      // The card whose CHAT is the room (Room UX v5); none in this rig.
+      cardId: null
     })
   })
 

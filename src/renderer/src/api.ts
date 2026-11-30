@@ -23,6 +23,8 @@ import type { MagpieRemoteList } from '../../shared/remote-magpie';
 import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
+import type { ChatAnswer, ChatRoomRead, MemberRoomRow } from '../../shared/room-chat';
+import type { RoomMessage } from '../../shared/room';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
@@ -634,6 +636,25 @@ export interface CookrewApi {
   /** That sandbox's changes, checked, for review: applied only by its review id. */
   sharePatch?: (workspaceId: string, deviceId: string) => Promise<ShareReviewAnswer | { ok: false; reason: string }>;
   shareApply?: (workspaceId: string, deviceId: string, reviewId: string) => Promise<ShareApplyAnswer | { ok: false; reason: string }>;
+  /**
+   * A SHARED CARD'S ROOM (shared/room-chat.ts). `deviceId` names the sandbox; on
+   * that machine's own page (the console's, or the desktop's guest view) it is
+   * null: the room is the machine's in scope. Optional — feature-detect.
+   */
+  /** The rooms of other accounts' sandboxes this account is a member of (the devices stop's "Shared with you"). */
+  chatRooms?: () => Promise<ChatAnswer<readonly MemberRoomRow[]>>;
+  chatRoom?: (deviceId: string | null, after?: number) => Promise<ChatAnswer<ChatRoomRead>>;
+  /** A chat line, no `@agent`: everyone in the room sees it. */
+  chatPost?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;
+  /** An ask (`@agent`): the room's agent answers it as a turn of the card. */
+  chatSend?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;
+  /** New messages after `after` pushed as onChatEvent; null stops. */
+  chatWatch?: (deviceId: string, after: number | null) => Promise<boolean>;
+  onChatEvent?: (cb: (event: unknown) => void) => () => void;
+  /** The owner's member list for the sandbox's room: the members it holds after. */
+  chatShare?: (deviceId: string, usernames: readonly string[]) => Promise<ChatAnswer<readonly string[]>>;
+  /** A member leaves the room. */
+  chatLeave?: (deviceId: string) => Promise<ChatAnswer<true>>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

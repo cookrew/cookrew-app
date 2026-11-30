@@ -50,6 +50,12 @@ export interface RoomInfo {
   readonly workingFor?: string | null
   /** The newest message, for a card's one line; null when nothing was said. */
   readonly last?: RoomMessage | null
+  /**
+   * The card the room's agent is (room-target.ts): the one card whose CHAT is the
+   * room's conversation. Null before the agent exists; absent from a sandbox
+   * built before the room moved into the card (2026-11-30).
+   */
+  readonly cardId?: string | null
 }
 
 
@@ -68,6 +74,29 @@ export const AGENT_USERNAME = 'agent'
 export const AGENT_MENTION = /(^|[^A-Za-z0-9_.@-])@agent(?![A-Za-z0-9_-])/i
 
 export const mentionsAgent = (text: string): boolean => AGENT_MENTION.test(text)
+
+/**
+ * The first line of every prompt the room hands its agent (main/room/room-agent.ts):
+ * how a card's CHAT tells a turn the room asked for from one typed at the card.
+ */
+export const ROOM_PROMPT_HEAD = 'Room chat on this sandbox (its members wrote these lines; answer the last one):'
+/** One line of a room prompt at most. */
+export const ROOM_PROMPT_LINE_MAX = 2000
+
+/**
+ * A message as a line of the agent's prompt, `[@user] text`: line breaks become
+ * ` / ` (no member can start a line that reads `[@owner] …`) and every control
+ * character is dropped (no escape sequence reaches the pane).
+ */
+export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): string {
+  const flat = message.text
+    .replace(/\r\n|\r|\n/g, ' / ')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim()
+  const cut = flat.length > ROOM_PROMPT_LINE_MAX ? `${flat.slice(0, ROOM_PROMPT_LINE_MAX)}…` : flat
+  return `[@${message.author.username}] ${cut}`
+}
 
 /**
  * THE GUEST'S PROOF OF ITS DEVICE KEY, on every guest request: the pass says

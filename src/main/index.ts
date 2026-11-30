@@ -374,6 +374,8 @@ import { createRoomHost } from './room/room-host'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
+import { createGuestClient } from './room/guest-client'
+import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4086,6 +4088,35 @@ function sandboxRoom(): RoomDoor | null {
   sandboxRoomMade = { door }
   return door
 }
+
+/**
+ * THIS DESKTOP IN A SHARED CARD'S ROOM (room/room-chat.ts, Room UX v5): its own
+ * sandbox's room over the machine call line, another account's as a guest
+ * (room/guest-client.ts: the pass and this device's key stay here).
+ */
+const roomGuest = createGuestClient({
+  publicJwk: () => accounts.account()?.publicKeyJwk ?? null,
+  sign: (message) => {
+    const account = accounts.account()
+    return account ? signWithDevice(account, message) : null
+  },
+  mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
+  relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
+})
+const roomChat = createRoomChat({
+  rooms: () => accounts.rooms(),
+  share: (roomId, usernames) => accounts.shareRoom(roomId, usernames),
+  leave: (roomId) => accounts.leaveRoom(roomId),
+  self: () => accounts.account()?.username ?? null,
+  ownerCall: async (deviceId, method, route, body) => {
+    if (ownerLock.locked) return { status: 0, body: null }
+    const answer = await callMachine({ callOf: callAccountMachine }, deviceId, method, route, body)
+    // A room route answers JSON, never a picture.
+    return 'body' in answer ? { status: answer.status, body: answer.body } : { status: 0, body: null }
+  },
+  guest: roomGuest,
+  push: (event) => mainWindow?.webContents.send('chat:event', event)
+})
 
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
 function trustChosenWorkspaceFolder(dir: string): void {
@@ -9871,6 +9902,8 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
+  // A shared card's room (room/room-chat.ts): its messages, a line, an ask, a watch, its members, leaving it.
+  registerRoomChatIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), roomChat)
 
   // ---- the owner's account (identity v2) ----
   //

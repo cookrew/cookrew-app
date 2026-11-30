@@ -56,6 +56,8 @@ import { useZoomFleetView } from './use-zoom-fleet'
 import { MachineGaugeLine } from './MachineGauges'
 import { gaugedMachines } from './gauged-machines'
 import { MachineGuestView } from './MachineGuestView'
+import { MemberRoomView } from '../room-chat/MemberRoomView'
+import { MemberRoomsShelf } from '../room-chat/MemberRoomsShelf'
 import { openMachine } from './machine-opener'
 import { leftWords } from './machine-guest-words'
 import type { TilePick } from './WorkspaceTile'
@@ -1274,6 +1276,9 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       )}
       {pickCard()}
       <MachineGuestView />
+      {/* Another account's sandbox this account is a member of (room-chat/): listed at the devices stop, opened as its agent's room. */}
+      <MemberRoomsShelf api={cookrew()} showing={whyShows} />
+      <MemberRoomView />
       {/* Why the last machine was left, when it was not by a step out (machine-guest-words.ts). */}
       {visit.left && !error && <div role="status" className="zv-error">{leftWords(visit.left.name, visit.left.why)}<button type="button" onClick={() => remotePlace.dismiss()} aria-label="Dismiss">×</button></div>}
       {error && <div role="alert" className="zv-error">{error}<button type="button" onClick={() => setError(null)} aria-label="Dismiss error">×</button></div>}

@@ -624,6 +624,19 @@ const api = {
   shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
   sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
   shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
+  // A shared card's room (main/room/room-chat.ts): by the sandbox's device id.
+  chatRooms: () => ipcRenderer.invoke('chat:rooms'),
+  chatRoom: (deviceId: string, after?: number) => ipcRenderer.invoke('chat:room', deviceId, after),
+  chatPost: (deviceId: string, text: string) => ipcRenderer.invoke('chat:post', deviceId, text),
+  chatSend: (deviceId: string, text: string) => ipcRenderer.invoke('chat:send', deviceId, text),
+  chatWatch: (deviceId: string, after: number | null) => ipcRenderer.invoke('chat:watch', deviceId, after),
+  chatShare: (deviceId: string, usernames: readonly string[]) => ipcRenderer.invoke('chat:share', deviceId, usernames),
+  chatLeave: (deviceId: string) => ipcRenderer.invoke('chat:leave', deviceId),
+  onChatEvent: (cb: (event: unknown) => void) => {
+    const listener = (_e: unknown, event: unknown): void => cb(event)
+    ipcRenderer.on('chat:event', listener)
+    return () => ipcRenderer.removeListener('chat:event', listener)
+  },
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {
