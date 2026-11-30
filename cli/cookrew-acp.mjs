@@ -642,13 +642,54 @@ async function chooseAfter(error, resume) {
   }
 }
 
+/**
+ * A resume puts the conversation back on the screen. A hosted agent's LIVE
+ * view IS its pane, and a pane that has just started holds none of the
+ * conversation it resumed (owner, 2026-11-30: after Ctrl-D the card came back
+ * but "LIVE 里什么记录都没了"). CHAT and LOG read the transcript and were
+ * intact; only LIVE lost it. The turns are drawn, never written again.
+ */
+const REPLAY_TURNS = 40
+const REPLAY_CHARS = 120_000
+
+function replayHistory(sessionId) {
+  if (spec.kind !== 'alma' || !ID_RE.test(sessionId)) return 0
+  const items = []
+  for (const rec of readTranscript(sessionId)) {
+    if (rec?.t === 'user' && typeof rec.text === 'string') items.push({ kind: 'user', text: rec.text })
+    else if (rec?.t === 'text' && typeof rec.text === 'string') items.push({ kind: 'text', text: rec.text })
+    else if (rec?.t === 'tool' && typeof rec.title === 'string') items.push({ kind: 'tool', title: rec.title, input: typeof rec.input === 'string' ? rec.input : '' })
+  }
+  // The tail that fits: a replay is the end of the conversation, never all of it.
+  let chars = 0
+  let turns = 0
+  let from = items.length
+  for (let at = items.length - 1; at >= 0 && chars < REPLAY_CHARS && turns < REPLAY_TURNS; at -= 1) {
+    chars += (items[at].text ?? items[at].input ?? '').length
+    if (items[at].kind === 'user') turns += 1
+    from = at
+  }
+  if (turns === 0) return 0
+  screen.print(`\x1b[2m  ── history · ${turns} turn${turns === 1 ? '' : 's'} ──\x1b[22m\n`)
+  for (const item of items.slice(from)) {
+    if (item.kind === 'user') screen.print(`\n❯ ${item.text.replace(/\n/g, '\n  ')}\n`)
+    else if (item.kind === 'tool') screen.print(`⏺ ${item.title}${item.input ? ` \x1b[2m${item.input}\x1b[22m` : ''}\n`)
+    else screen.print(item.text.endsWith('\n') ? item.text : `${item.text}\n`)
+  }
+  screen.print(`\x1b[2m  ── now ──\x1b[22m\n`)
+  return turns
+}
+
 /** Open the card's session, asking the person each time it would not. */
 async function openFirst() {
   let resume = opts.resume ?? null
   for (;;) {
     try {
       await openSession(resume ? { resume } : {})
-      if (resume) screen.print(`\x1b[2mresumed ${resume}\x1b[22m\n`)
+      if (resume) {
+        replayHistory(resume)
+        screen.print(`\x1b[2mresumed ${resume}\x1b[22m\n`)
+      }
       return
     } catch (error) {
       // A fresh agent that would not start (not installed, a bad flag) has nothing to try again.
