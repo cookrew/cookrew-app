@@ -1,3 +1,4 @@
+import { cookrew } from './api'
 import { remoteBarControl, UseOverlay } from './use/UseOverlay'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CrIcon } from './icons'
@@ -38,7 +39,7 @@ import { useSteadyAsk } from './use-steady-ask'
 import { askMode } from './viewport-steady'
 import { NO_ZOOM, panZoom, pinchZoom, type FrameZoom } from './frame-zoom'
 import { hitArea, pictureFit, remoteLayout, ROW_HEIGHT_GUESS } from './use/remote-layout'
-import { FRAME_CONTROLS } from './use/RemotePanel'
+import { onFrameControl } from './use/RemotePanel'
 import { thumbStore, useThumb } from './activity-thumb-store'
 import { zoomStore } from './zoom/zoom-store'
 import { handOffPicture, shouldHandOff } from './browser-poster'
@@ -73,6 +74,7 @@ export function MobileBrowserFrame({
   streamEnabled,
   desktopStreamToken,
   fallback = 'thumb',
+  phoneScreen = false,
   actions
 }: {
   browserId: string
@@ -84,6 +86,7 @@ export function MobileBrowserFrame({
   desktopStreamToken: string | null
   /** Flag-off phone uses /thumb; headless clients use a neutral fallback. */
   fallback?: 'thumb' | 'loading'
+  phoneScreen?: boolean
   /**
    * Page-level actions (open in browser) joined to the frame's own controls in
    * one floating cluster — the parent owns them because it knows the active
@@ -355,6 +358,11 @@ export function MobileBrowserFrame({
   zoomRef.current = { fit: baseFit, view: area, origin, control: interactive }
   /** Leaving the card is what ends a viewer: the stream closes as it goes. */
   const endSession = (): void => {
+    if (phoneScreen) {
+      // End now, rather than waiting out the disconnect grace. If transport
+      // is already gone, the server's viewer lease still handles cleanup.
+      void cookrew().remoteControl?.({ card: browserId, on: false, endSession: true }).catch(() => undefined)
+    }
     zoomStore.back('pane')
   }
   // A screen that went blind leaves nothing behind to become the card's picture.
@@ -480,7 +488,7 @@ export function MobileBrowserFrame({
    */
   /** A touch on the frame's own controls (or the bar, portaled but still a React child) is not a tap on the page. */
   const onControl = (e: React.TouchEvent): boolean =>
-    e.target instanceof Element && e.target.closest(FRAME_CONTROLS) !== null
+    onFrameControl(e.target)
   const onTouchStart = (e: React.TouchEvent): void => {
     if (onControl(e)) {
       tapStart.current = null
@@ -632,6 +640,9 @@ export function MobileBrowserFrame({
   }
   const onPointerDown = (e: React.PointerEvent): void => {
     if (!interactive) return
+    // A press on the frame's own controls is theirs: captured here, its click
+    // would land on the frame (and the page under it), never on the control.
+    if (onFrameControl(e.target)) return
     if (e.pointerType === 'touch') {
       if (mousePointerId.current !== null) return
       const point = touchPoint(e)
@@ -778,7 +789,7 @@ export function MobileBrowserFrame({
   const onWheelRef = useRef<(e: WheelEvent) => void>(() => {})
   onWheelRef.current = (e: WheelEvent): void => {
     // Native, so the bar's own stopPropagation never reaches here: a wheel on Cookrew's controls is theirs.
-    if (e.target instanceof Element && e.target.closest(FRAME_CONTROLS)) {
+    if (onFrameControl(e.target)) {
       // A pinch on the bar would zoom the whole app instead.
       if (e.ctrlKey) e.preventDefault()
       return
@@ -809,7 +820,7 @@ export function MobileBrowserFrame({
     if (!box || !computerCard) return
     let pinch: { distance: number; x: number; y: number } | null = null
     let drag: { x: number; y: number } | null = null
-    const onControl = (e: TouchEvent): boolean => e.target instanceof Element && e.target.closest(FRAME_CONTROLS) !== null
+    const onControl = (e: TouchEvent): boolean => onFrameControl(e.target)
     const pairOf = (e: TouchEvent): { distance: number; x: number; y: number } => {
       const [a, b] = [e.touches[0], e.touches[1]]
       const r = box.getBoundingClientRect()

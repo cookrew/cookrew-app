@@ -251,6 +251,29 @@
   stroke-linecap: butt;
 }
 
+.ink-avatar .ink-watch path {
+  fill: none;
+  stroke: var(--sumi-watch, #2f6b6f);
+  stroke-linecap: round;
+}
+
+.ink-avatar .ink-watch circle {
+  fill: var(--sumi-watch, #2f6b6f);
+  animation: ink-watch 2s ease-in-out infinite;
+}
+
+@keyframes ink-watch {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-avatar .ink-watch circle {
+    animation: none;
+  }
+}
+
 .ink-avatar .ink-seal circle {
   fill: var(--sumi-wait, #c0392b);
   stroke: var(--sumi-card, #fbf8f1);
@@ -713,6 +736,11 @@
 .zv-st.working,
 .zv-st.delegating {
   color: var(--zv-ink);
+}
+
+/* Watching through a monitor: its own colour, never the red that means a person. */
+.zv-st.monitoring {
+  color: var(--sumi-watch, #2f6b6f);
 }
 
 .zv-st.done {

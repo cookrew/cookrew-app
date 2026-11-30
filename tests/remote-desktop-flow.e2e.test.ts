@@ -75,6 +75,24 @@ describe.skipIf(!chrome)('remote desktop in the browser', () => {
     }
   }, 30_000)
 
+  it('offers a phone-shaped screen only when advertised, and sends the chosen window and viewport', async () => {
+    const page = await connectPage(browser.port)
+    try {
+      await openDesktop(page, '?phone-screen')
+      await click(page, `${picker} [role="tab"]:last-child`)
+      await waitFor(page, `document.querySelector('${picker} [aria-selected="true"]')?.textContent === 'Phone screen'`)
+      expect(await page.evaluate<number>('window.remoteDesktopPicks()')).toBe(0)
+      await click(page, screen)
+      expect(await page.evaluate('window.remoteDesktopLastPick()')).toEqual({
+        source: 'window:101',
+        phoneScreen: await page.evaluate('({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})')
+      })
+      await expect.poll(() => selectedTitle(page)).toBe('Safari — Release notes')
+    } finally {
+      page.close()
+    }
+  }, 30_000)
+
   it('focuses the topmost password field, then opens the chosen screen after unlock', async () => {
     const page = await connectPage(browser.port)
     try {

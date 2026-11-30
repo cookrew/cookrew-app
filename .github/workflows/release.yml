@@ -20,6 +20,8 @@ on:
       - '.github/workflows/release.yml'
       - 'package.json'
       - 'resources/entitlements.mac*.plist'
+      - 'resources/cr-phone-window/**'
+      - 'scripts/build-cr-phone-window.mjs'
       - 'scripts/mac-signing-plan.mjs'
       - 'scripts/verify-mac-release.sh'
 
@@ -139,6 +141,13 @@ jobs:
         run: |
           node scripts/build-cr-listen.mjs
           node scripts/build-cr-disclaim.mjs
+          node scripts/build-cr-phone-window.mjs
+
+      - name: Verify and test the macOS window placement helper
+        if: runner.os == 'macOS'
+        run: |
+          node scripts/build-cr-phone-window.mjs --require
+          node scripts/build-cr-phone-window.mjs --test
 
       # build-cr-listen.mjs exits 0 when clang fails, so the app still runs on a
       # broken dev machine, and a missing extraResource is only a warning. A
@@ -250,6 +259,19 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Require the bundled window placement helper
+        if: runner.os == 'macOS'
+        env:
+          SIGNED: ${{ steps.signing.outputs.sign }}
+        run: |
+          for app in release/mac*/Cookrew.app; do
+            helper="$app/Contents/Resources/cr-phone-window"
+            test -x "$helper"
+            xcrun lipo "$helper" -verify_arch arm64
+            xcrun lipo "$helper" -verify_arch x86_64
+            if [ "$SIGNED" = true ]; then codesign --verify --strict "$helper"; fi
+          done
 
       # Checks the dmg people download, not the tree it was built from.
       - name: Verify the notarized download

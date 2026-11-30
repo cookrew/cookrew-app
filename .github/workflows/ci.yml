@@ -75,6 +75,13 @@ jobs:
         run: |
           node scripts/build-cr-listen.mjs
           node scripts/build-cr-disclaim.mjs
+          node scripts/build-cr-phone-window.mjs
+
+      - name: Verify and test the macOS window placement helper
+        if: runner.os == 'macOS'
+        run: |
+          node scripts/build-cr-phone-window.mjs --require
+          node scripts/build-cr-phone-window.mjs --test
 
       # tsc over both projects outgrew Node's default heap on the macOS runner (2 GB): out of memory 2026-11-29.
       - run: npm run typecheck

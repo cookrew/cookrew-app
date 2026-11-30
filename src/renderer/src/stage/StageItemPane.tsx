@@ -10,7 +10,7 @@ import type { StageItemCard } from './stage-select'
 export const STAGE_HOST = 'stage'
 const NO_RECT = { x: 0, y: 0, width: 0, height: 0 }
 
-export function StageItemPane({ item, onClose }: { item: StageItemCard; onClose: () => void }): React.JSX.Element {
+export function StageItemPane({ item, still = false, onClose }: { item: StageItemCard; /** Its card is sliding: a browser's live page steps aside for its picture. */ still?: boolean; onClose: () => void }): React.JSX.Element {
   const view = useAttachView()
   useEffect(() => {
     attachView.open(STAGE_HOST, item.id, item.kind)
@@ -25,7 +25,7 @@ export function StageItemPane({ item, onClose }: { item: StageItemCard; onClose:
   }, [mine, onClose])
   return (
     <div className="stg-item-pane">
-      {mine && view && <AttachPanel item={item.attachment} view={view} cardRect={NO_RECT} />}
+      {mine && view && <AttachPanel item={item.attachment} view={view} cardRect={NO_RECT} still={still} />}
     </div>
   )
 }

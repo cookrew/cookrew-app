@@ -181,7 +181,40 @@ function AgentLeg({ fold, answer, translated }: { fold: ChatFold; answer: string
             <MarkdownText source={answer} />
           </div>
         )}
+        {/* The work that came after the words (chat-fold.ts · ChatFold.after):
+            a hosted agent's turn can end with calls no prose followed, and the
+            words it did say must still read. */}
+        {fold.after && fold.after.length > 0 && <AfterFold steps={fold.after} />}
       </div>
+    </div>
+  )
+}
+
+/**
+ * THE STEPS AFTER THE ANSWER (chat-fold.ts · ChatFold.after). Same closed line
+ * as the fold above it, so a turn that ends in calls reads as words, then a
+ * quiet "Thought · 2 tool calls" that opens in order — never a line with the
+ * answer missing under it.
+ */
+function AfterFold({ steps }: { steps: readonly ChatStep[] }): React.JSX.Element | null {
+  const look = useContext(TranscriptLookContext)
+  const [open, setOpen] = useState(false)
+  const unfolded = look === 'log' || open
+  if (steps.length === 0) return null
+  const thoughts = steps.filter((step) => step.kind === 'thought').length
+  const tools = steps.filter((step) => step.kind === 'tool').length
+  return (
+    <div className={`ctx-chat-process ctx-chat-after${unfolded ? ' open' : ''}`}>
+      <button type="button" className="ctx-process-toggle" aria-expanded={unfolded} onClick={() => setOpen((o) => !o)}>
+        <span className="ctx-process-label">{chatFoldLabel({ thoughts, tools })}</span>
+      </button>
+      {unfolded && (
+        <div className="ctx-chat-tools">
+          {steps.map((step, i) => (
+            <StepRow key={i} step={step} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
