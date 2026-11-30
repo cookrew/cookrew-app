@@ -528,7 +528,7 @@ export const NO_FACTORS: FactorPosture = { passkeys: [], totp: false, mustChange
  * then the provider's machine, so a client says "Sandbox on Cookrew Cloud".
  */
 function sandboxRow(device: V2Device | undefined): {
-  sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark; roomId?: string; roomOwner?: string }
+  sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark; roomId?: string; roomOwner?: string; roomState?: 'open' | 'ended' }
 } {
   const mark = device?.sandbox
   if (mark === undefined) return {}
@@ -539,7 +539,8 @@ function sandboxRow(device: V2Device | undefined): {
       ...(mark.guests === undefined ? {} : { guests: mark.guests }),
       ...(mark.hostedBy === undefined ? {} : { hostedBy: { account: mark.hostedBy.account, orderId: mark.hostedBy.orderId } }),
       // The room on it and who manages its members (v2-rooms.ts): the sandbox reads them beside its guests.
-      ...(mark.roomId === undefined || mark.roomOwner === undefined ? {} : { roomId: mark.roomId, roomOwner: mark.roomOwner })
+      ...(mark.roomId === undefined || mark.roomOwner === undefined ? {} : { roomId: mark.roomId, roomOwner: mark.roomOwner }),
+      ...(mark.roomState === undefined ? {} : { roomState: mark.roomState })
     }
   }
 }

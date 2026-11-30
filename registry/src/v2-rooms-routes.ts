@@ -54,8 +54,8 @@ function refuseRoom(ctx: V2Context, out: RoomRefusal): void {
 
 function listRooms(ctx: V2Context, signed: Signed): void {
   const username = signed.account.username
-  // A sandbox of this account that has no room yet gets one now: the registry cannot see a share, but it sees this.
-  ctx.v2.rooms.openAll(username)
+  // A HEAD READS AND NOTHING MORE: a probe must not make rooms (a sandbox's first GET does).
+  if (ctx.method !== 'HEAD') ctx.v2.rooms.openAll(username)
   v2Json(ctx.response, 200, { rooms: ctx.v2.rooms.viewsFor(username) })
 }
 
