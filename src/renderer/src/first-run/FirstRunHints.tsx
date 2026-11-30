@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { activityStore } from '../activity-thumb-store'
 import { PairPhoneSheet } from '../account/PairPhoneSheet'
+import { useDesktopDeviceCreation } from '../new-thing/DesktopDeviceCreation'
 import { HINT_COPY } from '../../../shared/first-run-copy'
 import { sentTurnDone, stepTurns, stillFinished, type TurnMemory } from './first-run-rules'
 import { firstRun, useFirstRunStage, useFirstTask } from './first-run-state'
@@ -45,6 +46,8 @@ export function FirstRunHints(): React.JSX.Element | null {
   const sent = task?.state === 'sent' ? task : null
   const [shown, setShown] = useState<HintKind | null>(null)
   const [pairing, setPairing] = useState(false)
+  // A phone pairs with the code in New device (pair-code.ts); the QR sheet is left only where that dialog is not.
+  const creation = useDesktopDeviceCreation()
   useEffect(() => {
     if ((stage !== 'phone' && stage !== 'second' && sent === null) || shown !== null) return
     const kind: HintKind = sent !== null || stage === 'phone' ? 'phone' : 'second'
@@ -84,7 +87,10 @@ export function FirstRunHints(): React.JSX.Element | null {
           kind={shown}
           onClose={() => setShown(null)}
           onGo={() => {
-            if (shown === 'phone') setPairing(true)
+            if (shown === 'phone') {
+              if (creation) creation.open('phone')
+              else setPairing(true)
+            }
             setShown(null)
           }}
         />

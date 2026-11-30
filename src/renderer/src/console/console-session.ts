@@ -100,6 +100,11 @@ export interface ConsoleSession {
   /** Back from the auth host with a code. */
   complete(back: { code: string | null; state: string | null; error: string | null }): Promise<CompleteResult>
   /**
+   * Signed in by a pair code (console-pair.ts): the registry's answer to POST /v2/join, for this
+   * browser's own device. Kept as a sign-in is, and renewed the same way.
+   */
+  joined(next: { readonly token: string; readonly exp: number; readonly username: string; readonly deviceId: string }): void
+  /**
    * End the sign-in. `ended` is whether the REGISTRY ended it. When it could not be told, this
    * browser's key is erased instead: the key is what could have renewed the sign-in later.
    */
@@ -412,6 +417,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
   }
 
   return {
+    joined: (next) => keep({ token: next.token, exp: next.exp, username: next.username, deviceId: next.deviceId }),
     get: () => state,
     subscribe: (listener) => {
       listeners.add(listener)

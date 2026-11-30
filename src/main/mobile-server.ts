@@ -1507,7 +1507,8 @@ export async function handle(
         !perDeviceOnlyFor(deps)
       ),
     wallToken: activeWallToken ?? deps.wallToken,
-    bridgedDeviceId: bridgeDevice?.deviceId ?? null
+    bridgedDeviceId: bridgeDevice?.deviceId ?? null,
+    bridgedDeviceName: bridgeDevice?.name ?? null
   }
   recordBridgeDevice(request, url, deps, bridgeDevice)
   if (await handleMobileApi(request, response, url, authed as MobileApiDeps)) return

@@ -298,3 +298,29 @@
   white-space: nowrap;
   transform: translateX(-50%);
 }
+
+/* console.cookrew.dev/pair (ConsolePairPage.tsx): one field for the code, then the six words.
+   Its sentences are longer than the sign-in's, so the one column may not grow past the page. */
+.cd-signin.cd-pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cd-pair .cd-pair-code {
+  box-sizing: border-box;
+  width: min(280px, 100%);
+  padding: 10px 12px;
+  text-align: center;
+  font: 600 24px/1.2 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: inherit;
+  background: transparent;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+}
+.cd-pair .cd-pair-words {
+  max-width: 100%;
+  margin: 4px 0;
+  text-align: center;
+  font: 600 22px/1.5 var(--font-mono, ui-monospace, monospace);
+  word-spacing: 0.3em;
+}

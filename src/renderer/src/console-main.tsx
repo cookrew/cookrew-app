@@ -2,7 +2,7 @@
 // page the console (console/console-wiring.ts). Every module after it that
 // asks which kind of page it is on gets that answer.
 import { consoleParts } from './console/console-wiring'
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
 import './styles.css'
 import './night.css'
@@ -29,6 +29,11 @@ document.body.classList.add('cr-ink')
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
+// console.cookrew.dev/pair: a phone typing the code a computer showed (console/console-pair.ts). A page of
+// its own, a chunk of its own: it ends by opening the computer's page, where the console starts as usual.
+const ConsolePairPage = lazy(() => import('./console/ConsolePairPage').then((module) => ({ default: module.ConsolePairPage })))
+const pairing = window.location.pathname.replace(/\/+$/, '') === '/pair'
+
 if (consoleParts === null) {
   // Built without the hosts it talks to: it asks nobody anything.
   root.render(<p className="cd-page">This page was not built to reach Cookrew. Open console.cookrew.dev.</p>)
@@ -37,10 +42,17 @@ if (consoleParts === null) {
   const version = browserVersionWatch()
   root.render(
     <React.StrictMode>
-      <ConsoleShell parts={consoleParts} />
+      {pairing ? (
+        <Suspense fallback={null}>
+          <ConsolePairPage parts={consoleParts} />
+        </Suspense>
+      ) : (
+        <ConsoleShell parts={consoleParts} />
+      )}
       <NewerBuild watch={version} />
     </React.StrictMode>
   )
-  void consoleParts.runtime.boot()
+  // The pair page moves the address itself; the levels would take /pair for the machines and replace it.
+  if (!pairing) void consoleParts.runtime.boot()
   registerConsoleWorker()
 }

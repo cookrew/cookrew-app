@@ -790,6 +790,9 @@ const api = {
   phoneInvite: (current: string) => ipcRenderer.invoke('phone:invite', current),
   phonePending: () => ipcRenderer.invoke('phone:pending'),
   phoneAnswer: (deviceId: string, answer: 'keep' | 'remove') => ipcRenderer.invoke('phone:answer', deviceId, answer),
+  phonePairWaiting: () => ipcRenderer.invoke('phone-pair:waiting'),
+  phonePairAnswer: (deviceId: string, same: boolean) => ipcRenderer.invoke('phone-pair:answer', deviceId, same),
+  phonePairClear: () => ipcRenderer.invoke('phone-pair:clear'),
   watchForget: () => ipcRenderer.invoke('watch:forget'),
   openBrowserStream,
   onCmdW: (cb: () => void) => {
