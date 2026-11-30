@@ -16,7 +16,12 @@ export interface PhoneWords {
   readonly words: readonly string[]
 }
 
-type After = { readonly kind: 'waiting' } | { readonly kind: 'phone-words'; readonly row: PhoneWords } | { readonly kind: 'done'; readonly line: string } | { readonly kind: 'problem'; readonly line: string }
+type After =
+  | { readonly kind: 'waiting' }
+  | { readonly kind: 'phone-words'; readonly row: PhoneWords }
+  | { readonly kind: 'done'; readonly line: string }
+  /** `stranger`: the device that took the code joined the account; it can be removed right here. */
+  | { readonly kind: 'problem'; readonly line: string; readonly stranger?: { readonly deviceId: string; readonly name: string } }
 
 /** What the pane draws, apart from any polling: tested as markup. */
 export function PairCodeView({ kind, code, left, after, busy, onSame, onNotSame, onAgain, onClose }: {
@@ -153,8 +158,8 @@ export function PairCodePane({ kind, code, expiresAt, seen, onAgain, onClose }: 
 
   const answer = (row: PhoneWords, same: boolean): void => {
     setBusy(true)
-    void (api.phonePairAnswer?.(row.deviceId, same) ?? Promise.resolve({ ok: false }))
-      .then((said) => setAfter(!same ? { kind: 'problem', line: PAIR_COPY.PHONE_DROPPED } : said.ok ? { kind: 'done', line: PAIR_COPY.PHONE_PAIRED } : { kind: 'problem', line: PAIR_COPY.KEEP_FAILED }))
+    void (api.phonePairAnswer?.(row.deviceId, same) ?? Promise.resolve<{ ok: boolean; joined?: string }>({ ok: false }))
+      .then((said) => setAfter(!same ? (said.joined ? { kind: 'problem', line: PAIR_COPY.PHONE_DROPPED_JOINED(said.joined), stranger: { deviceId: row.deviceId, name: said.joined } } : { kind: 'problem', line: PAIR_COPY.PHONE_DROPPED }) : said.ok ? { kind: 'done', line: PAIR_COPY.PHONE_PAIRED } : { kind: 'problem', line: PAIR_COPY.KEEP_FAILED }))
       .catch(() => setAfter({ kind: 'problem', line: PAIR_COPY.KEEP_FAILED }))
       .finally(() => setBusy(false))
   }
@@ -162,8 +167,40 @@ export function PairCodePane({ kind, code, expiresAt, seen, onAgain, onClose }: 
   return (
     <>
       <PairCodeView kind={kind} code={code} left={left} after={after} busy={busy} onSame={(row) => answer(row, true)} onNotSame={(row) => answer(row, false)} onAgain={onAgain} onClose={onClose} />
+      {after.kind === 'problem' && after.stranger && <RemoveStranger deviceId={after.stranger.deviceId} name={after.stranger.name} />}
       {/* A watch's words, as before: compared once it has claimed (WatchSealWords.tsx). */}
       {kind === 'watch' && after.kind === 'done' && <WatchSealWords />}
     </>
+  )
+}
+
+/** The device that took the code, removed under the password, as Devices does it. */
+export function RemoveStranger({ deviceId, name }: { readonly deviceId: string; readonly name: string }): React.JSX.Element {
+  const api = cookrew()
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<{ ok: boolean; line: string } | null>(null)
+  if (said?.ok) return <p className="cr-ws-say">{said.line}</p>
+  const remove = (): void => {
+    if (busy || password === '') return
+    setBusy(true)
+    void (api.phonePairRemove?.(deviceId, password) ?? Promise.resolve({ ok: false, message: undefined }))
+      .then((answer) => setSaid(answer.ok ? { ok: true, line: PAIR_COPY.REMOVED(name) } : { ok: false, line: answer.message ?? PAIR_COPY.REMOVE_FAILED }))
+      .catch(() => setSaid({ ok: false, line: PAIR_COPY.REMOVE_FAILED }))
+      .finally(() => {
+        setBusy(false)
+        setPassword('')
+      })
+  }
+  return (
+    <div className="cr-ws-new cr-new-sheet cr-pair-remove">
+      <input className="cr-ws-input" type="password" autoComplete="current-password" value={password} placeholder={PAIR_COPY.PASSWORD} aria-label={PAIR_COPY.PASSWORD} onChange={(event) => setPassword(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') remove() }} />
+      {said && <p className="cr-ws-say refused" role="alert">{said.line}</p>}
+      <div className="cr-ws-new-foot">
+        <button type="button" className="cr-ws-create" disabled={busy || password === ''} onClick={remove}>
+          {busy ? PAIR_COPY.REMOVING : PAIR_COPY.REMOVE}
+        </button>
+      </div>
+    </div>
   )
 }

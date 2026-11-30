@@ -1008,11 +1008,15 @@ export interface CookrewApi {
   phonePending?: () => Promise<PhonePendingResult>;
   /** Keep a waiting phone, or remove it everywhere. */
   phoneAnswer?: (deviceId: string, answer: 'keep' | 'remove') => Promise<{ ok: boolean; reason?: string }>;
+  /** New device → A phone: the account's plain code, armed on this Mac as the phone's claim (main/phone-pairing.ts). */
+  phonePairInvite?: (current: string) => Promise<PhoneInvite>;
   /** The phone that claimed this Mac's code, and the six words it shows (main/phone-pairing.ts). */
   phonePairWaiting?: () => Promise<{ deviceId: string; name: string | null; words: readonly string[] } | null>;
   /** Same words: keep the phone and hand it the connect code, sealed to its key. Not the same: drop it. */
-  phonePairAnswer?: (deviceId: string, same: boolean) => Promise<{ ok: boolean; reason?: string }>;
+  phonePairAnswer?: (deviceId: string, same: boolean) => Promise<{ ok: boolean; reason?: string; joined?: string }>;
   phonePairClear?: () => Promise<void>;
+  /** Remove the device that took this Mac's code when its words were not the same; the account password is the proof. */
+  phonePairRemove?: (deviceId: string, current: string) => Promise<{ ok: boolean; reason?: string; message?: string }>;
   /**
    * The desktop's own line to a browser card's Chrome: a MessagePort from
    * main (browser-cast-ipc.ts). Absent on the phone and the demo, and on a

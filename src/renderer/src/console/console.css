@@ -324,3 +324,10 @@
   font: 600 22px/1.5 var(--font-mono, ui-monospace, monospace);
   word-spacing: 0.3em;
 }
+.cd-pair .cd-pair-who {
+  margin: 0;
+  color: var(--sumi-ink-soft);
+}
+.cd-pair .cd-pair-problem {
+  max-width: 100%;
+}
