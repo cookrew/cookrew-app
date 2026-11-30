@@ -95,7 +95,6 @@ export const isRoomPath = (pathname: string): boolean => pathname === '/api/room
 
 /** A cookrew.dev username (v2-call-token.ts · V2_USERNAME, restated for the renderer). */
 export const ROOM_USERNAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
-const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 type Row = Record<string, unknown>
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -113,16 +112,6 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
   return { id, at, author: { username, role: role as RoomRole }, text }
 }
 
-export const parseRoomMessages = (raw: unknown): RoomMessage[] => {
-  const list = isRow(raw) && Array.isArray(raw.messages) ? raw.messages : []
-  // A page is at most ROOM_PAGE_MAX: anything larger is not a page this app asked for.
-  if (list.length > ROOM_PAGE_MAX) return []
-  return list.flatMap((one) => {
-    const message = parseRoomMessage(one)
-    return message ? [message] : []
-  })
-}
-
 export function parseRoomInfo(raw: unknown): RoomInfo | null {
   if (!isRow(raw) || !isRow(raw.agent) || !Array.isArray(raw.members)) return null
   if (typeof raw.name !== 'string' || typeof raw.owner !== 'string') return null
@@ -135,11 +124,4 @@ export function parseRoomInfo(raw: unknown): RoomInfo | null {
     agent: { name: typeof raw.agent.name === 'string' ? raw.agent.name : AGENT_USERNAME, status: typeof raw.agent.status === 'string' ? raw.agent.status : 'unknown' },
     members
   }
-}
-
-/** A room as the IPC names it: whose, and which sandbox. Null for anything else. */
-export function roomKeyOf(owner: unknown, deviceId: unknown): { owner: string; deviceId: string } | null {
-  if (typeof owner !== 'string' || !ROOM_USERNAME.test(owner)) return null
-  if (typeof deviceId !== 'string' || !DEVICE_ID.test(deviceId.toLowerCase())) return null
-  return { owner, deviceId: deviceId.toLowerCase() }
 }

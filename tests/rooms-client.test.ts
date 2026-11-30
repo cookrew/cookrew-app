@@ -1,18 +1,15 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Accounts } from '../src/main/account-v2'
-import { registerRoomIpc, type RoomsClient } from '../src/main/room/room-ipc'
-import { createGuestClient } from '../src/main/room/guest-client'
 import { membersOf, roomsWireOf } from '../src/shared/rooms-answer'
 import { parseRoomView } from '../src/shared/rooms'
 
 /**
  * ROOMS AT THE REGISTRY, FROM THE DESKTOP (redesign 2026-11-30): the account
  * client's four calls (account-v2.ts · rooms, shareRoom, transferRoom,
- * leaveRoom) against a scripted registry, every refusal keeping its own code,
- * and the rooms:* IPC refusing what it cannot send before it asks anybody.
+ * leaveRoom) against a scripted registry, every refusal keeping its own code.
  */
 
 const ORIGIN = 'https://registry.test'
@@ -142,52 +139,5 @@ describe('the account client’s room calls', () => {
     const { it } = await signedIn([{ status: 401, body: { error: 'unauthenticated' } }])
     expect(await it.rooms()).toEqual({ ok: false, error: 'session-expired' })
     expect(it.sessionLive()).toBe(false)
-  })
-})
-
-describe('the rooms IPC', () => {
-  const table = (rooms: RoomsClient): Map<string, (...args: unknown[]) => unknown> => {
-    const handlers = new Map<string, (...args: unknown[]) => unknown>()
-    const client = createGuestClient({ publicJwk: () => null, sign: () => null, mintPass: async () => ({ ok: false, reason: 'denied' }), relayed: async () => ({ ok: false, reason: 'offline' }) })
-    registerRoomIpc({ handle: (channel, handler) => void handlers.set(channel, handler), client, push: () => undefined, rooms })
-    return handlers
-  }
-  const fake = (): RoomsClient & { [K in keyof RoomsClient]: ReturnType<typeof vi.fn> } => ({
-    list: vi.fn(async () => ({ ok: true as const, value: [] })),
-    share: vi.fn(async () => ({ ok: true as const, value: parseRoomView(ROOM)! })),
-    transfer: vi.fn(async () => ({ ok: true as const, value: parseRoomView(ROOM)! })),
-    leave: vi.fn(async () => ({ ok: true as const, value: true as const }))
-  })
-
-  it('registers the four rooms channels, and the guest-list channels are gone', () => {
-    const handlers = table(fake())
-    expect([...handlers.keys()].filter((one) => one.startsWith('rooms:')).sort()).toEqual(['rooms:leave', 'rooms:list', 'rooms:share', 'rooms:transfer'])
-    expect(handlers.has('sandbox:guests')).toBe(false)
-    expect(handlers.has('sandbox:set-guests')).toBe(false)
-  })
-
-  it('refuses a room id that is no id before any call', async () => {
-    const rooms = fake()
-    const handlers = table(rooms)
-    for (const id of ['../x', 'a/b', '', 'x'.repeat(65), 42, undefined]) {
-      expect(await handlers.get('rooms:share')?.(id, ['mira'])).toEqual({ ok: false, error: 'not_found' })
-      expect(await handlers.get('rooms:transfer')?.(id, 'mira')).toEqual({ ok: false, error: 'not_found' })
-      expect(await handlers.get('rooms:leave')?.(id)).toEqual({ ok: false, error: 'not_found' })
-    }
-    expect(rooms.share).not.toHaveBeenCalled()
-    expect(rooms.transfer).not.toHaveBeenCalled()
-    expect(rooms.leave).not.toHaveBeenCalled()
-  })
-
-  it('sends typed members as usernames, and refuses names that cannot be any', async () => {
-    const rooms = fake()
-    const handlers = table(rooms)
-    await handlers.get('rooms:share')?.('room_1', '@Mira, bob bob')
-    expect(rooms.share).toHaveBeenCalledWith('room_1', ['mira', 'bob'])
-    expect(await handlers.get('rooms:share')?.('room_1', 'mira bad_name!')).toEqual({ ok: false, error: 'bad_members' })
-    expect(await handlers.get('rooms:share')?.('room_1', { usernames: ['x'] })).toEqual({ ok: false, error: 'bad_members' })
-    expect(await handlers.get('rooms:transfer')?.('room_1', 'Not A Name')).toEqual({ ok: false, error: 'not_member' })
-    await handlers.get('rooms:transfer')?.('room_1', '@Mira')
-    expect(rooms.transfer).toHaveBeenCalledWith('room_1', 'mira')
   })
 })

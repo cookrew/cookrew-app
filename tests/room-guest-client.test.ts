@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createGuestClient, PASS_REFRESH_MS, readEvents, type GuestClientDeps } from '../src/main/room/guest-client'
 import { createGuestGate } from '../src/main/room/guest-gate'
-import { registerRoomIpc } from '../src/main/room/room-ipc'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { GUEST_PROOF_HEADER } from '../src/shared/room'
 import { deviceKey, GUEST, NOW, OWNER, registry, SANDBOX } from './support/room-fixtures'
@@ -104,32 +103,5 @@ describe('the guest client', () => {
     const seen: [string, unknown][] = []
     await readEvents(body.getReader(), (event, data) => seen.push([event, data]))
     expect(seen.map(([event]) => event)).toEqual(['hb', 'message'])
-  })
-})
-
-describe('the room IPC', () => {
-  const handlers = (): Map<string, (...args: unknown[]) => unknown> => {
-    const table = new Map<string, (...args: unknown[]) => unknown>()
-    const c = createGuestClient({ publicJwk: () => null, sign: () => null, mintPass: async () => ({ ok: false, reason: 'denied' }), relayed: async () => ({ ok: false, reason: 'offline' }) })
-    registerRoomIpc({
-      handle: (channel, handler) => void table.set(channel, handler),
-      client: c,
-      push: () => undefined,
-      rooms: {
-        list: async () => ({ ok: true, value: [] }),
-        share: async () => ({ ok: false, error: 'not_found' }),
-        transfer: async () => ({ ok: false, error: 'not_found' }),
-        leave: async () => ({ ok: true, value: true })
-      }
-    })
-    return table
-  }
-
-  it('checks every room it is asked for', async () => {
-    const table = handlers()
-    expect(await table.get('room:open')?.('Not A Name', SANDBOX)).toEqual({ status: 0, body: null })
-    expect(await table.get('room:open')?.(OWNER, '../x')).toEqual({ status: 0, body: null })
-    expect(await table.get('room:send')?.(OWNER, SANDBOX, 'x'.repeat(4001))).toEqual({ status: 0, body: null })
-    expect(table.get('room:watch')?.(OWNER, 'nope', 0)).toBe(false)
   })
 })

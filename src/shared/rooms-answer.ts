@@ -3,10 +3,9 @@ import { typedMembers } from './rooms'
 
 /**
  * THE REGISTRY'S ROOM ROUTES, AS AN ANSWER BOTH SURFACES READ (shared/rooms.ts
- * describes the routes). The desktop's main process (account-v2.ts) and the
- * console (console/console-rooms.ts) each send the request their own way, then
- * turn its status and body into this one shape here, so a refusal is the same
- * word on both ends and the renderer says the same sentence for it.
+ * describes the routes). The desktop's main process (account-v2.ts) turns a
+ * route's status and body into this one shape, and the registry checks the same
+ * ids and member lists with it, so a refusal is one word wherever it is read.
  *
  * `error` is the registry's code (`not_owner`, `room_ended`…) or one of this
  * client's own (`offline`, `session-expired`, `bad_answer`); `usernames` are

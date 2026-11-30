@@ -374,8 +374,6 @@ import { createRoomHost } from './room/room-host'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
-import { createGuestClient } from './room/guest-client'
-import { registerRoomIpc } from './room/room-ipc'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4088,20 +4086,6 @@ function sandboxRoom(): RoomDoor | null {
   sandboxRoomMade = { door }
   return door
 }
-
-/**
- * THIS DESKTOP AS A GUEST IN OTHER ACCOUNTS' ROOMS (room/guest-client.ts): the
- * pass and this device's key stay here, the window is answered messages.
- */
-const roomGuest = createGuestClient({
-  publicJwk: () => accounts.account()?.publicKeyJwk ?? null,
-  sign: (message) => {
-    const account = accounts.account()
-    return account ? signWithDevice(account, message) : null
-  },
-  mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
-  relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
-})
 
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
 function trustChosenWorkspaceFolder(dir: string): void {
@@ -9887,18 +9871,6 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
-  // Rooms (room/room-ipc.ts): the account's rooms and their members at the registry, and a guest's calls into another account's room.
-  registerRoomIpc({
-    handle: (channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))),
-    client: roomGuest,
-    push: (event) => mainWindow?.webContents.send('room:event', event),
-    rooms: {
-      list: () => accounts.rooms(),
-      share: (roomId, usernames) => accounts.shareRoom(roomId, usernames),
-      transfer: (roomId, username) => accounts.transferRoom(roomId, username),
-      leave: (roomId) => accounts.leaveRoom(roomId)
-    }
-  })
 
   // ---- the owner's account (identity v2) ----
   //
