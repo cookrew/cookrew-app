@@ -1,0 +1,48 @@
+// Command native is Cookrew's UI on MyGo: the desktop app (macOS, Windows,
+// Linux) and, compiled to WebAssembly, the console (console.cookrew.dev).
+// One view tree; connect_desktop.go and connect_web.go decide where its data
+// comes from. See README.md.
+//
+//	go tool mygo dev                      # desktop, live reload
+//	go tool mygo dev -web                 # console in a browser
+//	go test ./...                         # views without a window
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func main() {
+	store := &app.Store{}
+	ctx, cancel := context.WithCancel(context.Background())
+	src, stop, err := connect(ctx)
+	mygo.App.WhenReady(func() {
+		win := mygo.NewWindow(mygo.WindowOptions{
+			Title:     "Cookrew",
+			Width:     1180,
+			Height:    760,
+			MinWidth:  720,
+			MinHeight: 460,
+			StateKey:  "main",
+			Content:   ui.View(store.View),
+		})
+		if err != nil {
+			win.Update(func() { store.Err = err.Error() })
+			return
+		}
+		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
+	})
+	runErr := mygo.App.Run()
+	cancel()
+	if stop != nil {
+		stop()
+	}
+	if runErr != nil {
+		log.Fatal(runErr)
+	}
+}
