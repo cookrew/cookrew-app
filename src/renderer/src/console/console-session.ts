@@ -94,7 +94,7 @@ export interface ConsoleSession {
    * the one this tab held), and be signed out if it signed out.
    */
   reread(): void
-  signIn(returnTo: string): Promise<StartResult>
+  signIn(returnTo: string, mode?: 'create'): Promise<StartResult>
   /** The device pass by password: typed on the auth host, never here. */
   passByPassword(returnTo: string): Promise<StartResult>
   /** Back from the auth host with a code. */
@@ -357,7 +357,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
   const usable = (): string | null => (held !== null && held.exp - now() > DEAD_ON_ARRIVAL_MS ? held.token : null)
 
   /** Open a request on the auth host for this device, prove the key, and go there. */
-  const start = async (intent: AuthIntent, returnTo: string): Promise<StartResult> => {
+  const start = async (intent: AuthIntent, returnTo: string, mode?: 'create'): Promise<StartResult> => {
     const fallback = intent === 'grant' ? 'Confirming it is you could not start. Try again in a moment.' : 'Sign-in could not start. Try again in a moment.'
     let device: ConsoleDevice
     try {
@@ -377,7 +377,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     const opened = await deps.registry(
       'POST',
       '/v2/auth/requests',
-      { client: 'console', ...(intent === 'grant' ? { intent } : {}), device: device.payload, challenge, state: stateToken },
+      { client: 'console', ...(intent === 'grant' ? { intent } : mode === 'create' ? { intent: mode } : {}), device: device.payload, challenge, state: stateToken },
       session === null ? {} : bearer(session)
     )
     const body = isRecord(opened.body) ? opened.body : {}
@@ -456,7 +456,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
       await renew()
       if (held !== null) tell({ status: 'signed-in', username: held.username })
     },
-    signIn: (returnTo) => start('sign-in', returnTo),
+    signIn: (returnTo, mode) => start('sign-in', returnTo, mode),
     passByPassword: (returnTo) => start('grant', returnTo),
     complete: async (back) => {
       let waiting: Pending | null = null

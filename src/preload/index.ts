@@ -610,6 +610,11 @@ const api = {
   sandboxList: () => ipcRenderer.invoke('sandbox:list'),
   sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
   sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
+  // A room's invite links (main/room-invites-ipc.ts), as whoever is signed in here: owner's window only.
+  roomInvitesNew: (roomId: string) => ipcRenderer.invoke('room-invites:new', roomId),
+  roomInvitesRevoke: (roomId: string, token: string) => ipcRenderer.invoke('room-invites:revoke', roomId, token),
+  roomInviteLookup: (token: string) => ipcRenderer.invoke('room-invite:lookup', token),
+  roomInviteAccept: (token: string) => ipcRenderer.invoke('room-invite:accept', token),
   // Cookrew Cloud (main/cloud/cloud-ipc.ts): official models on this device, cloud sandboxes for this user. Owner's window only.
   cloudModelsStatus: () => ipcRenderer.invoke('cloud:models-status'),
   cloudModelsEnable: () => ipcRenderer.invoke('cloud:models-enable'),
