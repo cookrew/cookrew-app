@@ -1,8 +1,8 @@
 /**
- * MAY THIS PHONE DRAW A BROWSER CARD AS A NATIVE PAGE REPLICA? OFF BY DEFAULT.
+ * MAY THIS PHONE DRAW A BROWSER CARD AS A NATIVE PAGE REPLICA? ON BY DEFAULT.
  *
- * On only while localStorage `cookrew.replica` is "1" on the console's origin,
- * which `?replica=1` writes and `?replica=0` overwrites. Off, the card is the
+ * Off only while localStorage `cookrew.replica` is "0" on the console's origin,
+ * which `?replica=1` overwrites and `?replica=0` writes. Off, the card is the
  * live picture exactly as 0.6.97 drew it: the browser layer renders
  * MobileBrowserFrame itself and no replica code runs (replica/replica-face.ts).
  * Read at each render of a card.
@@ -38,11 +38,16 @@ export const forgetPageReplicaChoice = (): void => {
 
 export function replicaEnabled(storage: Pick<Storage, 'getItem'> | null = pageStorage()): boolean {
   if (pageChoice !== null) return pageChoice
-  if (storage === null) return false
+  // ON BY DEFAULT (owner 2026-11-30: "manus按这一版本开发" — the replica is the
+  // browsing experience now, not an experiment): only an explicit '0' turns it
+  // off. Storage a page cannot read still means on, so a phone in a private
+  // window gets the replica; the host switch and the picture fallback still
+  // decide what it can actually draw.
+  if (storage === null) return true
   try {
-    return storage.getItem(REPLICA_FLAG) === '1'
+    return storage.getItem(REPLICA_FLAG) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
