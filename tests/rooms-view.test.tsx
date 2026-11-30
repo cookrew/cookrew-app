@@ -8,7 +8,7 @@ import type { RoomMessage } from '../src/shared/room'
 import { SandboxRoomLine } from '../src/renderer/src/room/SandboxRoomLine'
 import { invitedList, ShareSheetBody } from '../src/renderer/src/room/ShareSheet'
 import { RoomsYoureIn } from '../src/renderer/src/room/RoomsYoureIn'
-import { MembersPanel } from '../src/renderer/src/room/MembersPanel'
+import { leaveProblemOf, MEMBERS_COPY, MembersPanel } from '../src/renderer/src/room/MembersPanel'
 import { ChangesList, RoomHead, RoomMessageRow } from '../src/renderer/src/room/RoomView'
 import { RoomsProvider } from '../src/renderer/src/room/RoomsSurface'
 import { ageOf, diffFiles, roomNowOf, untilOf } from '../src/renderer/src/room/room-here'
@@ -201,6 +201,37 @@ describe('the Members panel, by who is looking', () => {
     expect(out).toContain('LEAVE ROOM')
     expect(out).not.toContain('MAKE OWNER')
     expect(out).not.toContain('>REMOVE<')
+  })
+
+  it('the sandbox’s account, once the room is handed over: no LEAVE, and why', () => {
+    const handed = room({ owner: 'mira' })
+    const out = panel('anvztor', { room: handed })
+    expect(out).not.toContain('LEAVE ROOM')
+    expect(out).not.toContain('MAKE OWNER')
+    expect(out).toContain('This is your sandbox’s room — end the sandbox instead of leaving.')
+    expect(out).not.toContain('hand the room over to a member')
+  })
+
+  it('the new owner, who is not the sandbox’s account: hands over instead of leaving', () => {
+    const out = panel('mira', { room: room({ owner: 'mira' }) })
+    expect(out).not.toContain('LEAVE ROOM')
+    expect(out.match(/MAKE OWNER/g)).toHaveLength(2)
+    expect(out).toContain('hand the room over to a member')
+    expect(out).not.toContain('end the sandbox instead of leaving')
+  })
+
+  it('an ordinary member of a handed-over room may still leave', () => {
+    const out = panel('carol', { room: room({ owner: 'mira' }) })
+    expect(out).toContain('LEAVE ROOM')
+    expect(out).not.toContain('end the sandbox instead of leaving')
+  })
+
+  it('a leave refused owner_must_transfer says why for the sandbox’s account, and keeps other refusals', () => {
+    const handed = room({ owner: 'mira' })
+    expect(leaveProblemOf(handed, 'anvztor', ROOMS_COPY.owner_must_transfer)).toBe(MEMBERS_COPY.sandboxStays)
+    expect(leaveProblemOf(room(), 'anvztor', ROOMS_COPY.owner_must_transfer)).toBe(ROOMS_COPY.owner_must_transfer)
+    expect(leaveProblemOf(handed, 'anvztor', ROOMS_COPY.offline)).toBe(ROOMS_COPY.offline)
+    expect(leaveProblemOf(handed, 'carol', null)).toBeNull()
   })
 
   it('asks before a hand-over and before a removal', () => {
