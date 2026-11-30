@@ -491,6 +491,12 @@ describe('streamSurfaceState (stable real-UI probe contract)', () => {
     expect(streamSurfaceState({ ...base, frameLoaded: false })).toBe('loading')
   })
 
+  it('reports a held picture as stalled rather than loading during a reconnect', () => {
+    expect(streamSurfaceState({ ...base, status: 'connecting', frameLoaded: false, live: false, reconnecting: true, hasPicture: true })).toBe('stalled')
+    expect(streamSurfaceState({ ...base, status: 'fallback', frameLoaded: false, live: false, reconnecting: true, hasPicture: true })).toBe('stalled')
+    expect(streamSurfaceState({ ...base, status: 'connecting', frameLoaded: false, reconnecting: true, hasPicture: false })).toBe('loading')
+  })
+
   it('distinguishes a neutral headless failure from the phone thumbnail fallback', () => {
     expect(streamSurfaceState({ ...base, status: 'fallback' })).toBe('unavailable')
     expect(streamSurfaceState({ ...base, status: 'fallback', fallback: 'thumb' })).toBe('fallback')

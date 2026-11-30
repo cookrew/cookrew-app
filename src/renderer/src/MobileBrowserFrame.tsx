@@ -93,7 +93,7 @@ export function MobileBrowserFrame({
 }): React.JSX.Element {
   const [seq, setSeq] = useState(0) // /thumb cache-buster (fallback mode)
   const [loaded, setLoaded] = useState(false)
-  const [streamFrameLoaded, setStreamFrameLoaded] = useState(false)
+  const [paintedRevision, setPaintedRevision] = useState<number | null>(null)
   const [view, setView] = useState({ w: 0, h: 0 })
   const [natural, setNatural] = useState({ w: 0, h: 0 })
   const [frameZoom, setFrameZoom] = useState<FrameZoom>(NO_ZOOM)
@@ -163,10 +163,11 @@ export function MobileBrowserFrame({
 
   // Observers still see and drive the shared frame. The viewport owner controls
   // layout fit only; input requires a decoded, live frame at the current revision.
+  const streamFrameLoaded = paintedRevision !== null && paintedRevision === stream.frameRevision
   const frameReady = streaming && stream.live && stream.hasFrame && streamFrameLoaded
   // A use card whose device refuses input (a Mac nobody may drive, a camera)
   // is watched only: no pointer handlers that would send into a void.
-  const interactive = frameReady && stream.canDrive && (stream.deviceStatus?.input ?? true)
+  const interactive = frameReady && !stream.reconnecting && stream.canDrive && (stream.deviceStatus?.input ?? true)
   const sendFrameInput = useCallback((msg: CastInputMsg): void => {
     const frameSeq = paintedFrameSeq.current
     if (frameSeq !== null) stream.send(inputWithFrameSeq(msg, frameSeq))
@@ -208,7 +209,7 @@ export function MobileBrowserFrame({
     lastPaintedRef.current = null
     paintedFrameSeq.current = null
     paintedSize.current = { w: 0, h: 0 }
-    setStreamFrameLoaded(false)
+    setPaintedRevision(null)
     setHasPicture(false)
     setFrameZoom(NO_ZOOM)
     if (!open) {
@@ -228,10 +229,8 @@ export function MobileBrowserFrame({
     [browserId]
   )
 
-  useEffect(() => {
-    paintedFrameSeq.current = null
-    setStreamFrameLoaded(false)
-  }, [streaming, stream.frameRevision])
+  // The canvas keeps its picture across line changes. Input is separately
+  // gated on the revision that actually reached the painter, not on receipt.
 
   // THE PAINTER: frames go from the stream to the canvas without React.
   // Only the frame's size and "painted at this revision" ever re-render.
@@ -250,7 +249,7 @@ export function MobileBrowserFrame({
     if (!open || !canvas) return
     const painter = new FramePainter(canvas, {
       onPainted: (frame) => {
-        receipt(frame.seq)
+        receipt(frame.seq, true)
         paintedFrameSeq.current = frame.seq
         paintedSize.current = { w: frame.width, h: frame.height }
         lastPaintedRef.current = frame.blob ?? canvas
@@ -264,10 +263,10 @@ export function MobileBrowserFrame({
         setNatural((current) =>
           current.w === frame.width && current.h === frame.height ? current : { w: frame.width, h: frame.height }
         )
-        setStreamFrameLoaded(true)
+        setPaintedRevision(frame.revision)
         setHasPicture(true)
       },
-      onSkipped: receipt
+      onSkipped: (seq) => receipt(seq)
     })
     const pending = latestFrame()
     if (pending) painter.push(pending)
@@ -393,7 +392,9 @@ export function MobileBrowserFrame({
     status: stream.status,
     frameLoaded: streamFrameLoaded,
     live: stream.live,
-    fallback
+    fallback,
+    reconnecting: stream.reconnecting,
+    hasPicture
   })
   // A use card's device that is offline on purpose is not "loading": say what it is.
   const statusText =

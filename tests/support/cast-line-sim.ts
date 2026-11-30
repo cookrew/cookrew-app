@@ -38,6 +38,11 @@ export interface LineSim {
   readonly keyAsksAt?: readonly number[]
   /** A key frame is this many times a delta. */
   readonly keyTimes?: number
+  /**
+   * The direct link (WebRTC): every chunk acknowledged as it is decoded, no batched POSTs
+   * (VideoOut is not told `ackPosts`), and a scroll is a finger on the screen (input before each picture).
+   */
+  readonly direct?: boolean
 }
 
 export interface LineResult {
@@ -101,6 +106,13 @@ export async function runLine(sim: LineSim): Promise<LineResult> {
     return delay
   }
   const sendAck = (): void => {
+    if (sim.direct) {
+      const n = newestDecoded
+      if (n <= told) return
+      told = n
+      setTimeout(() => out?.ack(n), upDelay())
+      return
+    }
     if (ackTimer !== null || newestDecoded <= told) return
     const wait = Math.max(0, lastAckSent + BRIDGE_ACK_MIN_MS - at())
     if (wait > 0 || acksOut >= (sim.ackPostsInFlight ?? BRIDGE_UP_IN_FLIGHT)) {
@@ -126,7 +138,7 @@ export async function runLine(sim: LineSim): Promise<LineResult> {
   out = new VideoOut({
     session,
     codec: CAST_CODEC,
-    ackPosts: true,
+    ackPosts: sim.direct !== true,
     send: (message) => {
       if (message.t !== 'vframe') return
       const n = message.n as number
@@ -159,6 +171,7 @@ export async function runLine(sim: LineSim): Promise<LineResult> {
       if (phase.kind !== 'rest' && at() >= nextPicture) {
         frameKB = phase.frameKB
         seq += 1
+        if (sim.direct && phase.kind === 'scroll') out.input()
         out.offer(picture(seq), CTX)
         nextPicture += phase.kind === 'scroll' ? 33 : 500
       }

@@ -34,6 +34,8 @@ export interface PaintableFrame {
   /** Where the page is scrolled to in this picture, in CSS pixels. */
   scrollY?: number
   pageScale?: number
+  /** The line still owns this picture, checked after asynchronous JPEG decoding. */
+  isCurrent?: () => boolean
 }
 
 export interface PaintedFrame {
@@ -162,7 +164,7 @@ export class FramePainter {
         }
         size = pictureSize(picture)
       }
-      if (this.disposed) {
+      if (this.disposed || (frame.isCurrent && !frame.isCurrent())) {
         if ('close' in picture) picture.close()
         return this.events.onSkipped(frame.seq)
       }
