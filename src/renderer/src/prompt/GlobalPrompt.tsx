@@ -62,6 +62,8 @@ import { firstFolder } from '../first-run/first-folder'
 import { useFirstRunStage, useFirstTask } from '../first-run/first-run-state'
 import { FIRST_SCREEN_COPY, exampleName } from '../../../shared/first-run-copy'
 import './global-prompt.css'
+import { useCardRoom } from '../room-chat/card-room'
+import { chatErrorSentence, ROOM_CHAT_COPY } from '../../../shared/room-chat'
 
 /**
  * THE GLOBAL PROMPT (owner, 2026-11-01): one prompt box at the foot of the
@@ -274,6 +276,10 @@ export function GlobalPrompt({ fullAgentId, agents, harnesses, nodes, orch = fal
   }
   const targetId = boxTargetId({ viewed, pin: boxPin(aim, held, heldWords), released: release, known, picked: pickedAgent })
   const to = agents.find((a) => a.id === targetId) ?? null
+  // A SHARED CARD (Room UX v5): the box says it is the room's. The owner's words are a turn as on any card
+  // (composerRoute: only a member's become a line or an ask, in the member's own view, room-chat/MemberRoomView.tsx).
+  const toRoom = useCardRoom(to ? { id: to.id, name: to.name } : null)
+  const roomHint = toRoom === null ? null : toRoom.error !== null ? chatErrorSentence(toRoom.error, toRoom.room.owner) : ROOM_CHAT_COPY.hint
   // An empty box's hold moves with it, so the words typed next stay put.
   useEffect(() => {
     const next = heldAfter(held, { boxId: to?.id ?? null, heldWords, known })
@@ -964,7 +970,7 @@ export function GlobalPrompt({ fullAgentId, agents, harnesses, nodes, orch = fal
         type="text"
         value={hearing ? withHeard(shown, dictation.heard) : shown}
         readOnly={hearing}
-        placeholder={earSays(dictation.ear, dictation.phase, dictation.heard, dictation.throughPauses) ?? promptPlaceholder({ agent: to && face, stop, workspace: workspaceName, item: attachedItem, asks: waitingOnYou && !wait.menu, answers: wait.wordsRow, first: firstTask })}
+        placeholder={earSays(dictation.ear, dictation.phase, dictation.heard, dictation.throughPauses) ?? roomHint ?? promptPlaceholder({ agent: to && face, stop, workspace: workspaceName, item: attachedItem, asks: waitingOnYou && !wait.menu, answers: wait.wordsRow, first: firstTask })}
         aria-label={to ? `Prompt ${to.name}` : 'Prompt for a new agent'}
         title="Paste or drop a screenshot: it goes into the prompt"
         autoComplete="off"

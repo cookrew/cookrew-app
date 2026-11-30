@@ -81,7 +81,7 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     state: stateNow,
     about: () => {
       const card = cardId()
-      return { name: boot.name, agentName: boot.agent?.name ?? 'agent', agentStatus: card === null ? 'starting' : deps.cardStatus(card) }
+      return { name: boot.name, agentName: boot.agent?.name ?? 'agent', agentStatus: card === null ? 'starting' : deps.cardStatus(card), cardId: card }
     },
     ask: async (prompt, asker) => {
       const card = cardId()

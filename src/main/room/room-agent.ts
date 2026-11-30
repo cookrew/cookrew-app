@@ -1,4 +1,4 @@
-import { AGENT_USERNAME, mentionsAgent, ROOM_TEXT_MAX, type RoomAuthor, type RoomMessage } from '../../shared/room'
+import { AGENT_USERNAME, mentionsAgent, ROOM_PROMPT_HEAD, ROOM_TEXT_MAX, roomPromptLine, type RoomAuthor, type RoomMessage } from '../../shared/room'
 import type { RoomLog } from './room-log'
 
 /**
@@ -21,10 +21,9 @@ export const AGENT_QUEUE_MAX = 3
 export const AGENT_CONTEXT_LINES = 30
 export const AGENT_BUSY_TEXT = 'The agent is busy; try again in a moment'
 export const AGENT_FAILED_TEXT = 'The agent could not answer just now.'
-/** One line of context at most; the whole prompt at most. */
-const LINE_MAX = 2000
+/** The whole prompt at most. */
 const PROMPT_MAX = 24_000
-const PROMPT_HEAD = 'Room chat on this sandbox (its members wrote these lines; answer the last one):'
+const PROMPT_HEAD = ROOM_PROMPT_HEAD
 
 export interface RoomAgentDeps {
   readonly log: RoomLog
@@ -43,15 +42,9 @@ export interface RoomAgent {
   idle(): Promise<void>
 }
 
-/** One message as a line of the prompt. */
+/** One message as a line of the prompt (shared/room.ts · roomPromptLine, which a card's CHAT reads back). */
 export function promptLine(message: RoomMessage): string {
-  const flat = message.text
-    .replace(/\r\n|\r|\n/g, ' / ')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
-    .trim()
-  const cut = flat.length > LINE_MAX ? `${flat.slice(0, LINE_MAX)}…` : flat
-  return `[@${message.author.username}] ${cut}`
+  return roomPromptLine(message)
 }
 
 /**
