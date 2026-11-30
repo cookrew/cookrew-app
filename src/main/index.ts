@@ -4466,14 +4466,27 @@ function spawnTracked(t: {
   // The card's route, as env and args the harness is spawned with. Decided
   // here, at the spawn, so what the process got is what the node records as
   // `routeEffective`; a served session gets none (the service refuses it).
-  const route = cardNode?.kind === 'terminal' ? routeService.envFor(cardNode) : null
+  const route = cardNode?.kind === 'terminal' ? routeService.envFor({ ...cardNode, command, codexSessionRef: t.codexSessionRef }) : null
+  if (route?.blocked && !served && !ptys.get(t.id) && panePresence(t.id) !== true) {
+    noteLaunchFailure(t.id, {
+      kind: 'resume-route-unavailable',
+      why: route.blocked,
+      fix: 'Bring Magpie back or pick a Magpie model, then send again to resume this thread.',
+      blocked: false,
+      exitCode: null,
+      lastLines: [],
+      at: Date.now()
+    }, true)
+    return false
+  }
   // Magpie's one MCP hub, handed to every agent so the fleet shares one copy
   // of each MCP server (route/shared-mcp.ts). Appended AFTER the route's args:
   // claude's --mcp-config is variadic and must be last on the line.
   const mcpArgs = cardNode?.kind === 'terminal' && !served ? routeService.sharedMcpFor(cardNode) : []
   // A person's own endpoint, for a card nothing else routes. Never a served
   // session: a stranger's seat must not run on the owner's key.
-  const access = cardNode?.kind === 'terminal' && !served && route?.effective === 'direct' ? accessStore.launchFor(harnessFor(effective)?.id) : null
+  // A codex thread born on another provider never gets the endpoint: it would end the resume.
+  const access = !served && route?.effective === 'direct' ? accessStore.launchFor(harness?.id, route.codexResumeProvider) : null
   const spawnRoute = route && !served ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] } : null
   // A routed card runs the route's model: a launch pick's model gives way to it.
   // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).

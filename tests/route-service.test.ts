@@ -5,7 +5,7 @@
 // named, even online; PUT route on an idle, exactly-restorable card respawns
 // it in place; health carries the four facts.
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -327,6 +327,104 @@ describe('envFor', () => {
       expect(svc.envFor(oc).effective).toBe('direct')
       svc.dispose()
     } finally {
+      await fake.close()
+    }
+  })
+})
+
+describe('routing a saved Codex thread', () => {
+  function savedThread(provider: string): string {
+    const sessions = path.join(w.home, '.codex', 'sessions')
+    mkdirSync(sessions, { recursive: true })
+    const file = path.join(sessions, 'rollout-2026-11-19T16-08-07-01a1f2d9-4367-7483-a12b-66016b3e2102.jsonl')
+    writeFileSync(file, `${JSON.stringify({ type: 'session_meta', payload: { model_provider: provider } })}\n`)
+    return file
+  }
+
+  it('resumes an OpenAI thread with its original provider when the fleet picks a Magpie model', async () => {
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      svc.setDefault('group/smart')
+      const node = terminal('codex-openai', 'codex -c model_provider=magpie', { codexSessionRef: savedThread('openai') })
+      expect(svc.envFor(node)).toMatchObject({ effective: 'direct', env: {}, args: ['-c', 'model_provider="openai"'] })
+      expect(svc.envFor(terminal('fresh', 'codex')).effective).toBe('group/smart')
+    } finally {
+      svc.dispose()
+      await fake.close()
+    }
+  })
+
+  it('defers an incompatible model pick even before the thread has ever been resumed by Cookrew', async () => {
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      const id = 'codex-openai'
+      w.nodes.set(id, terminal(id, 'codex', { codexSessionRef: savedThread('openai'), routeEffective: 'direct' }))
+      const state = await svc.setCardRoute(id, 'group/smart')
+      expect(state).toMatchObject({ route: 'group/smart', effective: 'direct', appliesOn: 'new-thread', note: expect.stringContaining('openai') })
+      expect(w.respawned).toEqual([])
+    } finally {
+      svc.dispose()
+      await fake.close()
+    }
+  })
+
+  it('pins the rollout when the card or its explicit resume command only has the thread UUID', async () => {
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      svc.setDefault('group/smart')
+      savedThread('openai')
+      const id = '01a1f2d9-4367-7483-a12b-66016b3e2102'
+      const fromRef = terminal('ref', 'codex', { codexSessionRef: id })
+      const fromCommand = terminal('command', `codex resume ${id}`)
+      expect(svc.envFor(fromRef).args).toEqual(['-c', 'model_provider="openai"'])
+      expect(svc.envFor(fromCommand).args).toEqual(['-c', 'model_provider="openai"'])
+    } finally {
+      svc.dispose()
+      await fake.close()
+    }
+  })
+
+  it('keeps the saved Magpie route when an outage temporarily blocks the resume', async () => {
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      const node = terminal('offline', 'codex', { codexSessionRef: savedThread('magpie'), route: 'direct', routeEffective: 'group/smart' })
+      fake.answer = false
+      await svc.refresh()
+      expect(svc.envFor(node)).toMatchObject({ blocked: expect.stringContaining('Magpie'), effective: 'group/smart', offline: true })
+      fake.answer = true
+      await svc.refresh()
+      expect(svc.envFor(node)).toMatchObject({ effective: 'group/smart', offline: false })
+    } finally {
+      svc.dispose()
+      await fake.close()
+    }
+  })
+
+  it('keeps the previous Magpie model on a direct pick and restarts on a compatible new model', async () => {
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      const id = 'codex-magpie'
+      const codexSessionRef = savedThread('magpie')
+      w.nodes.set(id, terminal(id, 'codex', { codexSessionRef, routeEffective: 'group/smart' }))
+      expect(await svc.setCardRoute(id, 'direct')).toMatchObject({ effective: 'group/smart', appliesOn: 'new-thread' })
+      expect(w.respawned).toEqual([])
+      expect(svc.envFor(w.nodes.get(id)!).args).toContain('model=group/smart')
+      expect(await svc.setCardRoute(id, 'deepseek/deepseek-chat')).toMatchObject({ effective: 'deepseek/deepseek-chat', appliesOn: 'now' })
+      expect(w.respawned).toEqual([id])
+      expect(svc.envFor(w.nodes.get(id)!).args).toContain('model=deepseek/deepseek-chat')
+      expect(w.nodes.get(id)!.codexSessionRef).toBe(codexSessionRef)
+    } finally {
+      svc.dispose()
       await fake.close()
     }
   })
