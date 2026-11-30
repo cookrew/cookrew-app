@@ -1,8 +1,14 @@
 /**
  * EVERY ROUTE A ROOM'S MEMBER MAY REACH ON THE ONE SANDBOX THEY WERE INVITED TO
- * (Room UX v5 §3, owner-approved 2026-11-30; narrowed by the security review of
- * c007389c): the room's chat, the cards list, a note read and written, and the
- * picture of a browser card the owner opened to members. Nothing else of the
+ * (Room UX v5 §3, owner-approved 2026-11-30; narrowed by the security reviews
+ * of c007389c, c0718e8c and 3cd47226): the room's chat, the cards list, a note
+ * the owner opened to members (read only), and the picture of a browser card
+ * the owner opened to members.
+ *
+ * NO NOTE WRITTEN BY A GUEST. A note sits on the canvas of an agent that runs
+ * with every tool the sandbox's account has, and that agent reads notes: a
+ * guest's words in one are instructions it may follow. Until the agent can be
+ * held to less, there is no route for a guest to write one. Nothing else of the
  * machine: no terminal, no LIVE, no files, no diff but the room's, no
  * settings, no secrets, no sealed session.
  *
@@ -40,7 +46,6 @@ export type GuestRouteName =
   | 'cards'
   | 'thumb'
   | 'note'
-  | 'note-write'
 
 export interface GuestRoute {
   readonly name: GuestRouteName
@@ -63,8 +68,7 @@ export const GUEST_ROUTES: readonly GuestRoute[] = [
   { name: 'diff', method: 'GET', pattern: /^api\/room\/diff$/ },
   { name: 'cards', method: 'GET', pattern: /^api\/room\/cards$/ },
   { name: 'thumb', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/thumb$`) },
-  { name: 'note', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) },
-  { name: 'note-write', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) }
+  { name: 'note', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) }
 ]
 
 export interface GuestRouteHit {

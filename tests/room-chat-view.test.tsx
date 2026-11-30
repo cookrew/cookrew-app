@@ -83,7 +83,7 @@ describe('the share sheet', () => {
     expect(html).toContain('aria-label="People"')
     expect(html).toContain('INVITE')
     expect(html.match(/REMOVE/g)?.length).toBe(2)
-    expect(html).toContain('They can: chat in the room · read and write the notes here.')
+    expect(html).toContain('They can: chat in the room.')
     // The trust boundary as it is enforced: only the owner asks the agent, and members read its answers.
     expect(html).toContain('They cannot ask the agent (only you do)')
     expect(html).toContain('it can read every file in this sandbox')

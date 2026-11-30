@@ -4077,11 +4077,18 @@ function sandboxRoom(): RoomDoor | null {
     },
     stateOf: async (deviceId) => {
       const devices = await accounts.devices()
-      if (!devices.ok) return null
+      // Silence from cookrew.dev is not "no state": it is said as unreachable (room-host.ts).
+      if (!devices.ok) throw new Error('the registry could not be read')
       const state = devices.value.find((device) => device.id === deviceId)?.sandbox?.roomState
       return state === 'open' || state === 'ended' ? state : null
     },
-    verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
+    verifyGuest: async (pass) => {
+      if (!v2CallTokens?.guest) return null
+      const claims = await v2CallTokens.guest(pass)
+      if (claims !== null) return claims
+      // A pass that fails, or no keys to check it with: only the second is cookrew.dev's silence (the gate says so).
+      return (await v2CallTokens.refresh?.().catch(() => false)) === false ? 'unreachable' : null
+    },
     // In the boot's own workspace only, and only when exactly one card answers to the name.
     cardNamed: (name, workspaceId) => {
       if (!store.list().workspaces.some((w) => w.id === workspaceId)) return null
@@ -4096,25 +4103,22 @@ function sandboxRoom(): RoomDoor | null {
     }),
     cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
     cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal',
-    // A member's cards (room/room-cards.ts): the room agent's own canvas, driven and written the owner's way.
+    // A member's cards (room/room-cards.ts): what of the room agent's own canvas a member may see. Nothing is opened yet.
     cards: {
       canvasOf: (cardId) => {
         const found = store.nodeAcrossWorkspaces(cardId)
         if (!found) return null
         const name = store.list().workspaces.find((w) => w.id === found.workspaceId)?.name ?? 'room'
-        return { workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
+        return { workspaceId: found.workspaceId, workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
       },
       // No card is opened to members yet: the owner's per-card grant and a proof that a card's browser holds no
       // logins (its cookie vault is on for every card) do not exist, so every browser stays closed (fail closed).
       browserFacts: () => ({ granted: false, credentials: 'unknown' }),
       // The picture as held: a member's look never starts a capture or wakes a page.
       thumb: async (browserId) => browserThumbs.frame(browserId) ?? null,
-      // Under the member's own name: `note.updated` carries `member` (event-log.ts).
-      writeNote: (noteId, content, member) => {
-        const written = store.withOpContext({ member }, () => updateNode(noteId, { content }))
-        if (written?.kind === 'note') console.error(`[cookrew] room: @${member} wrote the note ${written.id}`)
-        return written?.kind === 'note' ? { name: written.name, content: written.content } : null
-      }
+      // No note is opened to members yet: the owner's per-note grant (named by workspace) does not exist, so every
+      // note stays closed to members (fail closed). Locked and secrets notes stay closed whatever a grant says.
+      noteGranted: () => false
     }
   })
   sandboxRoomMade = { door }

@@ -36,8 +36,11 @@ export interface GuestIdentity {
 }
 
 export interface GuestGateDeps {
-  /** Signature, scope, expiry, revoked list (v2-call-token.ts · verifier.guest). */
-  readonly verify: (pass: string) => Promise<V2GuestClaims | null>
+  /**
+   * Signature, scope, expiry, revoked list (v2-call-token.ts · verifier.guest);
+   * 'unreachable' when cookrew.dev's keys could not be read to check it with.
+   */
+  readonly verify: (pass: string) => Promise<V2GuestClaims | null | 'unreachable'>
   /** This sandbox as the account knows it; null when it is signed out. */
   readonly self: () => { readonly username: string; readonly deviceId: string } | null
   readonly now?: () => number
@@ -56,7 +59,8 @@ export interface GuestAsk {
 }
 
 export interface GuestGate {
-  admit(ask: GuestAsk): Promise<GuestIdentity | null>
+  /** The guest, null for a refusal, or 'unchecked': a pass that could not be checked just now (cookrew.dev silent). */
+  admit(ask: GuestAsk): Promise<GuestIdentity | null | 'unchecked'>
 }
 
 /** Proofs remembered at most: one per request in a ±60 s window is far under this for a room. */
@@ -88,7 +92,7 @@ export function createGuestGate(deps: GuestGateDeps): GuestGate {
     for (const [key, until] of seen) if (until < at) seen.delete(key)
   }
 
-  const check = async (ask: GuestAsk): Promise<GuestIdentity | null> => {
+  const check = async (ask: GuestAsk): Promise<GuestIdentity | null | 'unchecked'> => {
     // A pass opens the member's routes and nothing else (shared/room-guest-routes.ts), whoever mounts this gate.
     if (!isGuestPath(ask.method, ask.path)) return null
     const self = deps.self()
@@ -109,6 +113,8 @@ export function createGuestGate(deps: GuestGateDeps): GuestGate {
     if (!deviceSignatureValid(proof.jwk, message, proof.sig)) return null
     // Now signed: the very claims checked above, now cookrew.dev's own words and not cut off.
     const claims = await deps.verify(ask.pass)
+    // Not a refusal of this person: the registry could not be asked. Still no way in; said as what it is.
+    if (claims === 'unreachable') return 'unchecked'
     if (claims === null || claims.jti !== unsigned.jti || claims.jkt !== unsigned.jkt) return null
     if (claims.dev !== self.deviceId || claims.owner !== self.username) return null
     if (ask.hint !== null && ask.hint !== claims.username) return null

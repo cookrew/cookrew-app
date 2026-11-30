@@ -8,9 +8,10 @@ import { memberMaySee, type CardKind } from './room-chat'
  * them (main/room/room-cards-client.ts), the member's window draws them
  * (renderer room-chat/MemberCards.tsx).
  *
- * A note is read and written whole. A browser card is a PICTURE and nothing
- * more, and only of a card that passes memberBrowserAccess; a member never
- * drives one (no route for it: room-guest-routes.ts says why). Pure: no I/O.
+ * A note is READ, whole, and only one that passes memberNoteAccess; a member
+ * writes none. A browser card is a PICTURE and nothing more, and only of a
+ * card that passes memberBrowserAccess; a member never drives one (no route
+ * for either: room-guest-routes.ts says why). Pure: no I/O.
  */
 
 export type MemberCard =
@@ -38,7 +39,7 @@ export interface MemberNote {
   readonly content: string
 }
 
-/** The most a note written by a member may hold, in characters. */
+/** The most of a note a member is sent, in characters. */
 export const MEMBER_NOTE_MAX = 200_000
 /** The most cards one answer lists. */
 const CARDS_MAX = 200
@@ -106,6 +107,41 @@ function plainPublicWeb(raw: string): BrowserRefusal | null {
   return null
 }
 
+/* ── which note a member may read ─────────────────────────────────────────── */
+
+/** What the sandbox knows of one note, for memberNoteAccess. */
+export interface NoteCardFacts {
+  /**
+   * The owner opened THIS note, in THIS workspace, to members, by hand. A
+   * grant names the workspace it was given in, so a share that moves the room
+   * to another workspace opens none of that workspace's notes.
+   */
+  readonly granted: boolean
+  readonly locked: boolean
+  readonly name: string
+  readonly customName: string | null
+  readonly content: string
+}
+
+export type NoteRefusal = 'not_granted' | 'locked' | 'secrets'
+
+/** The secrets note (main/secret-note.ts · SECRETS_NOTE_NAME), or any note carrying a sealed slot line (`🔒 name`). */
+const SECRETS_NAME = 'secrets'
+const SLOT_LINE = /^\s*🔒\s*\S/mu
+
+/**
+ * MAY A MEMBER READ THIS NOTE? Only when the owner opened it, it is not
+ * locked, and it is no secrets note (by its name, or by any sealed-slot line
+ * in it); no otherwise (fail closed). Reading is all it allows.
+ */
+export function memberNoteAccess(facts: NoteCardFacts): { readonly ok: true } | { readonly ok: false; readonly why: NoteRefusal } {
+  if (facts.locked !== false) return { ok: false, why: 'locked' }
+  const names = [facts.name, facts.customName ?? ''].map((one) => one.trim().toLowerCase())
+  if (names.includes(SECRETS_NAME) || SLOT_LINE.test(facts.content)) return { ok: false, why: 'secrets' }
+  if (facts.granted !== true) return { ok: false, why: 'not_granted' }
+  return { ok: true }
+}
+
 /* ── parsers ──────────────────────────────────────────────────────────────── */
 
 type Row = Record<string, unknown>
@@ -113,11 +149,6 @@ const isRow = (value: unknown): value is Row => typeof value === 'object' && val
 const CARD_ID = /^[A-Za-z0-9_-]{1,128}$/
 const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length <= max ? value : null)
 const named = (value: unknown, max = 200): string | null => (typeof value === 'string' && value.length > 0 && value.length <= max ? value : null)
-
-/** A note's new body from a member, or null. */
-export function memberNoteBody(raw: unknown): string | null {
-  return isRow(raw) ? text(raw.content, MEMBER_NOTE_MAX) : null
-}
 
 const parseCard = (raw: unknown): MemberCard | null => {
   if (!isRow(raw) || typeof raw.id !== 'string' || !CARD_ID.test(raw.id)) return null

@@ -10,7 +10,7 @@ import { roomDiff } from './room-diff'
 import { createRoomLog, ROOM_CHAT_FILE, ROOM_DIR_NAME } from './room-log'
 import { createRoomCards, type RoomCardsDeps } from './room-cards'
 import { createRoomMembers } from './room-members'
-import { createRoomService } from './room-service'
+import { createRoomService, type RoomStateRead } from './room-service'
 import type { RoomDoor } from './routes'
 
 /**
@@ -32,9 +32,14 @@ export interface RoomHostDeps {
   readonly account: () => { readonly username: string; readonly deviceId: string } | null
   /** The guest list on this device's registry row; null when it cannot be read. */
   readonly guestsOf: (deviceId: string) => Promise<readonly string[] | null>
-  /** The room's state on the same row (`sandbox.roomState`); null when it does not say, or cannot be read. */
+  /**
+   * The room's state on the same row (`sandbox.roomState`): null when the row
+   * was read and does not say (a registry or row from before the room had a
+   * state); THROWS when the registry could not be read at all.
+   */
   readonly stateOf?: (deviceId: string) => Promise<RoomState | null>
-  readonly verifyGuest: (pass: string) => Promise<V2GuestClaims | null>
+  /** The pass checked; 'unreachable' when cookrew.dev's keys could not be read to check it (guest-gate.ts). */
+  readonly verifyGuest: (pass: string) => Promise<V2GuestClaims | null | 'unreachable'>
   /**
    * The ONE terminal card of this name in that workspace, when state.json does
    * not name the card yet; null when there is none, or more than one.
@@ -69,20 +74,35 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     roomTargetNow({ target: readRoomTarget(targetFile), cardExists: deps.cardExists, boot: { cardId: bootCard(), dir: boot.workspace.dir } })
   const cardId = (): string | null => target().cardId
   const owner = (): string | null => deps.account()?.username ?? null
-  // The row's state, read at most every 30 s; a row with no word on it is an open room.
+  /*
+   * THE ROW'S STATE, three ways (security review of 3cd47226): a state the
+   * registry said; `missing`, a row read that says none (compatibility: a
+   * registry or row from before rooms had one); `unreachable`, cookrew.dev did
+   * not answer. A definite answer is kept 30 s; a definite state still counts
+   * through an outage of up to 60 s after it was read. A member acts only on a
+   * state (stateKnown); the owner and the room's own answers read `missing`
+   * and `unreachable` as open, as they always have (stateNow).
+   */
+  let lastRead: { readonly read: RoomStateRead; readonly at: number } | null = null
   let stateHeld: { readonly value: RoomState; readonly at: number } | null = null
-  const stateNow = async (): Promise<RoomState> => {
+  const stateKnown = async (): Promise<RoomStateRead> => {
     const self = deps.account()
     const at = Date.now()
-    if (stateHeld !== null && at - stateHeld.at <= 30_000) return stateHeld.value
-    const read = self !== null && deps.stateOf ? await deps.stateOf(self.deviceId).catch(() => null) : null
-    if (read !== null) stateHeld = { value: read, at }
-    return stateHeld?.value ?? 'open'
+    if (lastRead !== null && at - lastRead.at <= 30_000) return lastRead.read
+    if (self === null || !deps.stateOf) return { unknown: self === null ? 'unreachable' : 'missing' }
+    try {
+      const value = await deps.stateOf(self.deviceId)
+      const read: RoomStateRead = value === null ? { unknown: 'missing' } : { state: value }
+      lastRead = { read, at }
+      if (value !== null) stateHeld = { value, at }
+      return read
+    } catch {
+      return stateHeld !== null && at - stateHeld.at <= 60_000 ? { state: stateHeld.value } : { unknown: 'unreachable' }
+    }
   }
-  /** As the row said it within the last 60 s, or null: a row unread for longer is no answer a member may act on. */
-  const stateKnown = async (): Promise<RoomState | null> => {
-    const value = await stateNow()
-    return stateHeld !== null && Date.now() - stateHeld.at <= 60_000 ? value : null
+  const stateNow = async (): Promise<RoomState> => {
+    const read = await stateKnown()
+    return 'state' in read ? read.state : (stateHeld?.value ?? 'open')
   }
   const members = createRoomMembers({
     owner,

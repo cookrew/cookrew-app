@@ -42,13 +42,16 @@ export interface RoomDoor {
   readonly cards?: RoomCards | null
 }
 
+/** Who asked: the owner, a member, null for nobody (401), or 'unchecked' (503): cookrew.dev could not be asked. */
+export type RoomCallerAnswer = RoomCaller | 'unchecked' | null
+
 export interface RoomRouteDeps {
   /** Null on a computer that is no sandbox device. */
   readonly room: RoomService | null
   /** The room's cards; absent or null: every card route is 404. */
   readonly cards?: RoomCards | null
   /** Who asked; `fresh` asks the member list again unless it was read in the last 2 s (a change is about to be made). */
-  readonly caller: (options?: { readonly fresh?: boolean }) => Promise<RoomCaller | null>
+  readonly caller: (options?: { readonly fresh?: boolean }) => Promise<RoomCallerAnswer>
   readonly now?: () => number
 }
 
@@ -96,7 +99,7 @@ export async function handleGuestRequest(
     return true
   }
   const door = deps.door
-  const caller = async (options?: { readonly fresh?: boolean }): Promise<RoomCaller | null> => {
+  const caller = async (options?: { readonly fresh?: boolean }): Promise<RoomCallerAnswer> => {
     if (door === null) return null
     const identity = await door.gate.admit({
       method: request.method ?? 'GET',
@@ -106,11 +109,40 @@ export async function handleGuestRequest(
       bridgedDeviceId: deps.bridgedDeviceId,
       hint: single(request.headers[GUEST_HINT_HEADER])
     })
-    if (identity === null) return null
-    return (await door.service.members.admits(identity.username, identity.jti, options)) ? { role: 'guest', username: identity.username, exp: identity.exp } : null
+    if (identity === 'unchecked' || identity === null) return identity
+    // Not on the list is a refusal (401); a list that could not be read is said as such (503), never as "removed".
+    const standing = await door.service.members.admission(identity.username, identity.jti, options)
+    if (standing === 'unknown') return 'unchecked'
+    return standing === 'in' ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
   await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, ...(deps.now ? { now: deps.now } : {}) })
   return true
+}
+
+/** 401 for nobody, 503 for a standing that could not be checked; true when answered. */
+export function refusedCaller(response: http.ServerResponse, caller: RoomCallerAnswer): boolean {
+  if (caller === null) {
+    respondJson(response, 401, { error: 'This room is for its members.' })
+    return true
+  }
+  if (caller === 'unchecked') {
+    respondJson(response, 503, { error: 'members_unknown' })
+    return true
+  }
+  return false
+}
+
+/**
+ * MAY THIS CALLER CHANGE THE ROOM NOW? Ended: 409 for anyone. For a member,
+ * only a state the registry said lately counts: `missing` and `unreachable`
+ * are 503 `room_state_unknown`, each said as itself. The owner reads them as
+ * open, as before: the owner's own pairing is the authority on its sandbox.
+ */
+export async function stateRefusal(room: RoomService, role: RoomCaller['role']): Promise<{ readonly status: number; readonly body: unknown } | null> {
+  if (role === 'owner') return (await room.state().catch(() => 'open' as const)) === 'ended' ? { status: 409, body: { error: 'room_ended' } } : null
+  const read = await room.stateKnown().catch(() => ({ unknown: 'unreachable' as const }))
+  if ('unknown' in read) return { status: 503, body: { error: 'room_state_unknown', why: read.unknown } }
+  return read.state === 'ended' ? { status: 409, body: { error: 'room_ended' } } : null
 }
 
 const afterOf = (url: URL): number => {
@@ -148,22 +180,17 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
   }
   // A word said is a change: a member's standing is read again unless the list was read in the last 2 s.
   const caller = await deps.caller(method === 'POST' ? { fresh: true } : undefined)
-  if (caller === null) {
-    respondJson(response, 401, { error: 'This room is for its members.' })
-    return true
-  }
+  if (refusedCaller(response, caller)) return true
+  if (caller === null || caller === 'unchecked') return true
   const author: RoomAuthor = { username: caller.username, role: caller.role }
   // Who asked is the door's answer, never the body's: that is what `present` reports.
   room.seen(caller.username)
   if (method === 'POST') {
-    // Reads stay open on an ended room; a word said into it does not, nor into one whose state is not known lately.
-    const state = await room.stateKnown().catch(() => null)
-    if (state === null) {
-      respondJson(response, 503, { error: 'room_state_unknown' })
-      return true
-    }
-    if (state === 'ended') {
-      respondJson(response, 409, { error: 'room_ended' })
+    // Reads stay open on an ended room; a word said into it does not. A member speaks only into a room the registry
+    // said lately is open; the owner, whose pairing is the authority here, as before (an unknown state reads open).
+    const refused = await stateRefusal(room, caller.role)
+    if (refused !== null) {
+      respondJson(response, refused.status, refused.body)
       return true
     }
     return post(request, response, room, author)

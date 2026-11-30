@@ -34,12 +34,6 @@ export interface CookrewEvent {
   /** Brief metadata (preset, target names) — never conversation content. */
   details?: string
   /**
-   * A ROOM MEMBER WHO DID THIS (main/room/room-cards.ts): their cookrew.dev
-   * username, as the sandbox's door admitted them. Absent for everything the
-   * owner, an agent or the orchestrator did; `actor` stays what it was.
-   */
-  member?: string
-  /**
    * How long the thing this event reports on TOOK, in milliseconds. Optional
    * and absent — not null, not zero — on every untimed event, which is most
    * of them: the log records that a note was created, not how long creating

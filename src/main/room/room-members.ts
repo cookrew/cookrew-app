@@ -42,6 +42,12 @@ export interface RoomMembers {
    * before; with `fresh` (a member about to change something), past 2 s.
    */
   admits(username: string, jti: string, options?: { readonly fresh?: boolean }): Promise<boolean>
+  /**
+   * The same question with the third answer said: 'in', 'out' (the list was
+   * read and does not hold them), or 'unknown' (no list fresh enough to say,
+   * because cookrew.dev did not answer). Only 'in' lets anyone in.
+   */
+  admission(username: string, jti: string, options?: { readonly fresh?: boolean }): Promise<'in' | 'out' | 'unknown'>
   /** Told the usernames that left the list each time it is read. */
   onRemoved(listener: (gone: readonly string[]) => void): () => void
   /** Read the list now (a stream's clock calls this). */
@@ -90,6 +96,21 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
   /** The list, if it is fresh enough to say who may come in; else null (fail closed). */
   const current = (within = MEMBERS_SHOW_MS): readonly string[] | null => (held !== null && now() - held.at <= within ? held.guests : null)
 
+  const admission = async (username: string, jti: string, options?: { readonly fresh?: boolean }): Promise<'in' | 'out' | 'unknown'> => {
+    // A pass this room has not seen before: the list is read again for it.
+    const unseen = !jtis.has(jti)
+    if (unseen) jtis = new Set([...[...jtis].slice(-(JTIS_MAX - 1)), jti])
+    // A change (`fresh`) is decided on a list read in the last 2 s, and nothing older: a failed read is no fallback.
+    // Anything else on the 30 s window: a list only just too old to admit is read again here.
+    const window = options?.fresh === true ? MEMBERS_MIN_MS : MEMBERS_CHECK_MS
+    const old = held === null || now() - held.at > window
+    if ((old || unseen) && now() - tried >= MEMBERS_MIN_MS) await read()
+    else if (reading !== null) await reading
+    const guests = current(window)
+    if (guests === null) return 'unknown'
+    return guests.includes(username) && username !== deps.owner() ? 'in' : 'out'
+  }
+
   return {
     members: async () => {
       if (held === null || now() - held.at > MEMBERS_SHOW_MS) await read()
@@ -97,17 +118,8 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
       const guests = held?.guests ?? []
       return [...(owner ? [{ username: owner, role: 'owner' as const }] : []), ...guests.filter((one) => one !== owner).map((username) => ({ username, role: 'guest' as const }))]
     },
-    admits: async (username, jti, options) => {
-      const fresh = !jtis.has(jti)
-      if (fresh) jtis = new Set([...[...jtis].slice(-(JTIS_MAX - 1)), jti])
-      const old = held === null || now() - held.at > (options?.fresh === true ? MEMBERS_MIN_MS : MEMBERS_CHECK_MS)
-      if ((old || fresh) && now() - tried >= MEMBERS_MIN_MS) await read()
-      else if (reading !== null) await reading
-      // Admission is decided on the 30 s window: a list only just too old to admit is read again above. A change
-      // (`fresh`) is decided on a list read in the last 2 s, and nothing older: a failed read is no fallback.
-      const guests = current(options?.fresh === true ? MEMBERS_MIN_MS : MEMBERS_CHECK_MS)
-      return guests !== null && guests.includes(username) && username !== deps.owner()
-    },
+    admits: async (username, jti, options) => (await admission(username, jti, options)) === 'in',
+    admission: (username, jti, options) => admission(username, jti, options),
     onRemoved: (listener) => {
       listeners = [...listeners, listener]
       return () => {

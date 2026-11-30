@@ -647,7 +647,6 @@ const api = {
   chatCards: (deviceId: string) => ipcRenderer.invoke('chat:cards', deviceId),
   chatCardThumb: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-thumb', deviceId, cardId),
   chatCardNote: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-note', deviceId, cardId),
-  chatCardNoteWrite: (deviceId: string, cardId: string, content: string) => ipcRenderer.invoke('chat:card-note-write', deviceId, cardId, content),
   onChatEvent: (cb: (event: unknown) => void) => {
     const listener = (_e: unknown, event: unknown): void => cb(event)
     ipcRenderer.on('chat:event', listener)

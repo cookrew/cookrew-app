@@ -37,7 +37,7 @@ export interface ChatRoomNow {
   readonly agentName: string
 }
 
-export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'agent_owner_only' | 'failed'
+export type ChatError = 'offline' | 'room_ended' | 'removed' | 'no_room' | 'busy' | 'bad_text' | 'full' | 'agent_owner_only' | 'unchecked' | 'failed'
 
 export type ChatAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ChatError }
 
@@ -92,11 +92,13 @@ export const ROOM_CHAT_COPY = {
   // THE TRUST BOUNDARY, as it is enforced (security reviews of c007389c and c0718e8c): only the owner asks the
   // agent (room-agent.ts, routes.ts), because the agent can do anything the sandbox's account can. Members chat
   // and use the notes; what the agent answers the owner in this room, they read.
-  canDo: 'They can: chat in the room · read and write the notes here.',
+  canDo: 'They can: chat in the room.',
   cannotDo:
     'They cannot ask the agent (only you do), see your terminal or LIVE, or reach your other machines or your account. They read what the agent answers you here, and it can read every file in this sandbox: ask it only what they may see.',
   memberLede: (owner: string): string =>
-    `Shared with you by @${owner} — you can chat here and use the notes; only @${owner} asks the agent, and the terminal is not shared.`,
+    `Shared with you by @${owner} — you can chat here; only @${owner} asks the agent. The terminal, notes and browsers are not shared.`,
+  /** A member's standing or the room's state could not be checked with cookrew.dev: not a removal, and nothing said. */
+  unchecked: 'The sandbox cannot check this room with cookrew.dev just now. Try again in a moment.',
   memberHint: 'Message the room…',
   agentOwnerOnly: (owner: string): string => `Only @${owner} can ask the agent in this room.`,
   browserViewOnly: 'A picture only: browsers are not shared for use.',
@@ -121,6 +123,8 @@ export function chatErrorSentence(error: ChatError, owner: string): string {
       return ROOM_CHAT_COPY.full
     case 'agent_owner_only':
       return ROOM_CHAT_COPY.agentOwnerOnly(owner)
+    case 'unchecked':
+      return ROOM_CHAT_COPY.unchecked
     default:
       return ROOM_CHAT_COPY.failed
   }
@@ -132,6 +136,8 @@ export function chatErrorOf(status: number, body: unknown): ChatError {
   if (status === 0) return 'offline'
   if (said === 'room_ended') return 'room_ended'
   if (said === 'agent_owner_only') return 'agent_owner_only'
+  // cookrew.dev could not be asked about this member or this room: said as that, never as "removed".
+  if (said === 'members_unknown' || said === 'room_state_unknown') return 'unchecked'
   if (said === 'guest_full') return 'full'
   if (said === 'offline') return 'offline'
   if (status === 401 || status === 403 || said === 'not_member') return 'removed'

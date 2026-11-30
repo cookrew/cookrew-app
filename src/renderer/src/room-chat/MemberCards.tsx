@@ -5,13 +5,13 @@ import type { CookrewApi } from '../api'
 
 /**
  * A MEMBER'S CARDS ON ANOTHER ACCOUNT'S SANDBOX (Room UX v5 §3), beside the
- * room agent's CHAT (MemberRoomView.tsx): each note, read and written whole,
- * and the picture of any browser card the owner opened to members. What is
+ * room agent's CHAT (MemberRoomView.tsx): each note the owner opened to members,
+ * read only, and the picture of any browser card the owner opened. What is
  * drawn is what the sandbox listed and memberMaySee allows; the agent is the
  * CHAT beside these, and a terminal is never drawn at all.
  */
 
-export type MemberCardsApi = Pick<CookrewApi, 'chatCards' | 'chatCardThumb' | 'chatCardNote' | 'chatCardNoteWrite'>
+export type MemberCardsApi = Pick<CookrewApi, 'chatCards' | 'chatCardThumb' | 'chatCardNote'>
 
 /** How often the list of cards is read again while the view is open. */
 const CARDS_EVERY_MS = 10_000
@@ -55,7 +55,7 @@ export function MemberCardsColumn(props: { api: MemberCardsApi; deviceId: string
   const shown = sideCards(props.cards)
   return (
     <aside className="cr-member-cards" aria-label="Shared cards">
-      {shown.length === 0 && <p className="cr-ws-say quiet">No note here yet.</p>}
+      {shown.length === 0 && <p className="cr-ws-say quiet">Nothing else here is shared with you.</p>}
       {shown.map((card) =>
         card.kind === 'browser' ? (
           <MemberBrowserCard key={card.id} {...props} card={card} />
@@ -113,11 +113,14 @@ export function MemberBrowserCard({ api, deviceId, card, closed }: { api: Member
   )
 }
 
-export function MemberNoteCard({ api, deviceId, owner, card, closed }: { api: MemberCardsApi; deviceId: string; owner: string; card: NoteCard; closed: boolean }): React.JSX.Element {
-  const [held, setHeld] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+/**
+ * A NOTE THE OWNER OPENED TO MEMBERS, READ ONLY (security review of 3cd47226):
+ * a member writes no note, because the agent beside it reads notes and has
+ * every tool the sandbox's account has.
+ */
+export function MemberNoteCard({ api, deviceId, owner, card }: { api: MemberCardsApi; deviceId: string; owner: string; card: NoteCard; closed: boolean }): React.JSX.Element {
+  const [content, setContent] = useState<string | null>(null)
   const [said, setSaid] = useState<ChatError | null>(null)
-  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -126,42 +129,20 @@ export function MemberNoteCard({ api, deviceId, owner, card, closed }: { api: Me
       .then((answer) => {
         if (!live) return
         if (!answer.ok) return setSaid(answer.error)
-        setHeld(answer.value.content)
-        setDraft(answer.value.content)
+        setContent(answer.value.content)
       })
     return () => {
       live = false
     }
   }, [api, deviceId, card.id])
 
-  const save = (): void => {
-    if (closed || busy || held === null || draft === held) return
-    setBusy(true)
-    setSaid(null)
-    void (api.chatCardNoteWrite?.(deviceId, card.id, draft) ?? Promise.resolve(offline<MemberNote>()))
-      .catch(() => offline<MemberNote>())
-      .then((answer) => {
-        if (!answer.ok) return setSaid(answer.error)
-        setHeld(answer.value.content)
-        setDraft(answer.value.content)
-      })
-      .finally(() => setBusy(false))
-  }
-
-  const changed = held !== null && draft !== held
   return (
     <section className="cr-member-card cr-member-note" data-card-kind="note" aria-label={`${card.name}, note`}>
       <header className="cr-member-card-head">
         <b>{card.name}</b>
-        <small>note · {card.lines} {card.lines === 1 ? 'line' : 'lines'}</small>
+        <small>note · {card.lines} {card.lines === 1 ? 'line' : 'lines'} · read only</small>
       </header>
-      <textarea className="cr-member-note-text" value={held === null ? '' : draft} placeholder={held === null ? 'Reading the note…' : ''} aria-label={`${card.name} text`} disabled={closed || held === null} onChange={(e) => setDraft(e.target.value)} />
-      <div className="cr-member-row">
-        <small className="cr-member-note-state">{held === null ? '' : changed ? 'Not saved' : 'Saved'}</small>
-        <button type="button" className="cr-ws-cancel" disabled={closed || busy || !changed} onClick={save}>
-          SAVE
-        </button>
-      </div>
+      <pre className="cr-member-note-text">{content ?? 'Reading the note…'}</pre>
       {said !== null && (
         <p className="cr-room-view-say" role="status">
           {chatErrorSentence(said, owner)}

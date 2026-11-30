@@ -194,8 +194,11 @@
 .cr-member-frame img { display: block; width: 100%; height: auto; cursor: crosshair; user-select: none }
 .cr-member-frame .cr-ws-say { padding: 12px }
 .cr-member-note-text {
-  min-height: 140px;
-  resize: vertical;
+  min-height: 60px;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  margin: 0;
   font: 12px/1.5 var(--font-mono);
   padding: 8px;
   border: 1px solid var(--line-soft);
@@ -203,7 +206,6 @@
   background: transparent;
   color: inherit;
 }
-.cr-member-note-state { flex: 1; color: var(--muted); font: 11px/1.3 var(--font-mono) }
 @media (max-width: 760px) {
   .cr-member-canvas { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr) }
   .cr-member-agent { border-right: 0; border-bottom: 1px solid var(--line-soft) }

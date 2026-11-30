@@ -98,12 +98,32 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     expect(cardNamed).not.toHaveBeenCalled()
   })
 
-  it('says the room’s state is known only while the registry has said it lately; unknown without one', async () => {
+  it('says the room’s state as the registry said it, or why not: missing (a row with none) or unreachable', async () => {
     boot()
-    expect(await createRoomHost(deps())?.service.stateKnown()).toBeNull()
-    expect(await createRoomHost(deps({ stateOf: async () => null }))?.service.stateKnown()).toBeNull()
-    expect(await createRoomHost(deps({ stateOf: async () => { throw new Error('registry unreachable') } }))?.service.stateKnown()).toBeNull()
-    expect(await createRoomHost(deps({ stateOf: async () => 'open' }))?.service.stateKnown()).toBe('open')
-    expect(await createRoomHost(deps({ stateOf: async () => 'ended' }))?.service.stateKnown()).toBe('ended')
+    expect(await createRoomHost(deps())?.service.stateKnown()).toEqual({ unknown: 'missing' })
+    expect(await createRoomHost(deps({ stateOf: async () => null }))?.service.stateKnown()).toEqual({ unknown: 'missing' })
+    const down = createRoomHost(deps({ stateOf: async () => { throw new Error('registry unreachable') } }))
+    expect(await down?.service.stateKnown()).toEqual({ unknown: 'unreachable' })
+    // The owner's own reading of an unknown state is open, as it always was (an older registry has no state).
+    expect(await down?.service.state()).toBe('open')
+    expect(await createRoomHost(deps({ stateOf: async () => 'open' }))?.service.stateKnown()).toEqual({ state: 'open' })
+    expect(await createRoomHost(deps({ stateOf: async () => 'ended' }))?.service.stateKnown()).toEqual({ state: 'ended' })
+  })
+
+  it('keeps a definite state through a short outage (60 s), and then says unreachable', async () => {
+    boot()
+    vi.useFakeTimers()
+    try {
+      let up = true
+      const door = createRoomHost(deps({ stateOf: async () => { if (!up) throw new Error('down'); return 'open' } }))
+      expect(await door?.service.stateKnown()).toEqual({ state: 'open' })
+      up = false
+      vi.advanceTimersByTime(31_000)
+      expect(await door?.service.stateKnown()).toEqual({ state: 'open' })
+      vi.advanceTimersByTime(30_000)
+      expect(await door?.service.stateKnown()).toEqual({ unknown: 'unreachable' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

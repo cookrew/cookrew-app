@@ -14,7 +14,7 @@ import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { MemberCanvas } from '../src/renderer/src/room-chat/MemberRoomView'
 import { sideCards } from '../src/renderer/src/room-chat/MemberCards'
 import { GUEST_ROUTES, guestRouteOf, isGuestPath, isGuestRoute } from '../src/shared/room-guest-routes'
-import { memberBrowserAccess, parseMemberCards, type MemberCard } from '../src/shared/room-cards'
+import { memberBrowserAccess, memberNoteAccess, parseMemberCards, type MemberCard } from '../src/shared/room-cards'
 import { chatErrorOf, chatErrorSentence, memberCardKind, memberMaySee, ROOM_CHAT_COPY } from '../src/shared/room-chat'
 import { deviceKey, GUEST, GUEST_DEVICE, NOW, OWNER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
 
@@ -27,11 +27,12 @@ const ALLOWED: [string, string][] = [
   ['GET', 'api/room/diff'],
   ['GET', 'api/room/cards'],
   ['GET', 'api/room/cards/0b1c2d3e-aaaa-4bbb-8ccc-123456789abc/thumb'],
-  ['GET', 'api/room/cards/n_1/note'],
-  ['POST', 'api/room/cards/n_1/note']
+  ['GET', 'api/room/cards/n_1/note']
 ]
 
 const REFUSED: [string, string][] = [
+  // no note written by a guest
+  ['POST', 'api/room/cards/n_1/note'],
   // no browser action at all
   ['POST', 'api/room/cards/b-1/navigate'],
   ['POST', 'api/room/cards/b-1/click'],
@@ -98,7 +99,8 @@ describe('the member’s route table (shared/room-guest-routes.ts)', () => {
   })
 
   it('names the card a route is for, and reads a request line the same way', () => {
-    expect(guestRouteOf('post', 'api/room/cards/n-1/note')).toEqual({ name: 'note-write', cardId: 'n-1' })
+    expect(guestRouteOf('get', 'api/room/cards/n-1/note')).toEqual({ name: 'note', cardId: 'n-1' })
+    expect(guestRouteOf('post', 'api/room/cards/n-1/note')).toBeNull()
     expect(guestRouteOf('post', 'api/room/cards/b-1/click')).toBeNull()
     expect(guestRouteOf('GET', 'api/room/cards')).toEqual({ name: 'cards', cardId: null })
     expect(isGuestPath('GET', '/api/room/cards/n_1/note')).toBe(true)
@@ -125,7 +127,7 @@ describe('the guest gate holds a pass to the table', () => {
     for (const [method, path] of [
       ['GET', '/api/room/cards'],
       ['GET', '/api/room/cards/b-1/thumb'],
-      ['POST', '/api/room/cards/n_1/note']
+      ['GET', '/api/room/cards/n_1/note']
     ]) {
       expect(await gate.admit(ask(method, path)), `${method} ${path}`).toMatchObject({ username: GUEST })
     }
@@ -141,7 +143,8 @@ describe('the guest gate holds a pass to the table', () => {
       ['GET', '/api/state'],
       ['GET', '/api/secrets'],
       ['POST', '/api/room/cards/b-1/navigate'],
-      ['POST', '/api/room/cards/b-1/click']
+      ['POST', '/api/room/cards/b-1/click'],
+      ['POST', '/api/room/cards/n_1/note']
     ]) {
       expect(await gate.admit(ask(method, path)), `${method} ${path}`).toBeNull()
     }
@@ -226,26 +229,25 @@ describe('the member’s desktop asks only its routes (room-cards-client.ts)', (
     return { reach, cards: createRoomCardsClient({ reach }) }
   }
 
-  it('reads cards, a picture and a note, and writes a note, on the room’s card routes only', async () => {
+  it('reads cards, a picture and a note on the room’s card routes only, and writes nothing', async () => {
     const { reach, cards } = client({ status: 200, body: { workspace: 'main', cards: [] } })
     expect(await cards.cards('sand-1')).toEqual({ ok: true, value: { workspace: 'main', cards: [] } })
     await cards.thumb('sand-1', 'b-1')
     await cards.note('sand-1', 'n-1')
-    await cards.writeNote('sand-1', 'n-1', 'new body')
     expect(reach.mock.calls.map(([device, method, route, body]) => [device, method, route, body])).toEqual([
       ['sand-1', 'GET', 'api/room/cards', undefined],
       ['sand-1', 'GET', 'api/room/cards/b-1/thumb', undefined],
-      ['sand-1', 'GET', 'api/room/cards/n-1/note', undefined],
-      ['sand-1', 'POST', 'api/room/cards/n-1/note', { content: 'new body' }]
+      ['sand-1', 'GET', 'api/room/cards/n-1/note', undefined]
     ])
     for (const [method, route] of reach.mock.calls.map(([, m, r]) => [m, r])) expect(isGuestRoute(method, route)).toBe(true)
     expect('browse' in cards).toBe(false)
+    expect('writeNote' in cards).toBe(false)
   })
 
   it('sends nothing for a bad id; a member taken off the list reads as removed', async () => {
     const { reach, cards } = client(null)
     expect(await cards.note('sand-1', '../x')).toEqual({ ok: false, error: 'no_room' })
-    expect(await cards.writeNote('sand-1', 'n/1', 'x')).toEqual({ ok: false, error: 'no_room' })
+    expect(await cards.thumb('sand-1', 'b/1')).toEqual({ ok: false, error: 'no_room' })
     expect(reach).not.toHaveBeenCalled()
     expect(await cards.cards('sand-1')).toEqual({ ok: false, error: 'removed' })
     const refused = client({ status: 401, body: { error: 'This room is for its members.' } })
@@ -265,7 +267,7 @@ describe('the member’s view (MemberRoomView · MemberCanvas)', () => {
 
   it('says what is shared, and the trust boundary, without promising what the agent cannot keep', () => {
     const lede = ROOM_CHAT_COPY.memberLede('anvztor')
-    expect(lede).toBe('Shared with you by @anvztor — you can chat here and use the notes; only @anvztor asks the agent, and the terminal is not shared.')
+    expect(lede).toBe('Shared with you by @anvztor — you can chat here; only @anvztor asks the agent. The terminal, notes and browsers are not shared.')
     expect(ROOM_CHAT_COPY.memberHint).not.toContain('@agent')
     expect(html).toContain('Shared with you by @anvztor')
     // The agent reads the sandbox's files and answers anyone: nothing says files are kept from the room.
@@ -293,10 +295,14 @@ describe('the member’s view (MemberRoomView · MemberCanvas)', () => {
     expect(sideCards(cards).map((one) => one.id)).toEqual(['b-1', 'n-1'])
   })
 
-  it('an ended or removed view keeps the cards, shows no live picture, and disables the note', () => {
+  it('an ended or removed view keeps the cards and shows no live picture; a note is read only, always', () => {
     const closed = renderToStaticMarkup(<MemberCanvas owner="anvztor" deviceId="sand-1" cards={cards} closed={true} api={{}} chat={null} />)
     expect(closed).toContain('No live picture: this room is closed.')
-    expect(closed).toMatch(/aria-label="Notes text" disabled=""/)
+    for (const markup of [html, closed]) {
+      expect(markup).toContain('read only')
+      expect(markup).not.toContain('<textarea')
+      expect(markup).not.toContain('SAVE')
+    }
   })
 })
 
@@ -305,5 +311,30 @@ describe('a member’s @agent, refused, is said as such', () => {
     expect(chatErrorOf(403, { error: 'agent_owner_only' })).toBe('agent_owner_only')
     expect(chatErrorSentence('agent_owner_only', 'anvztor')).toBe('Only @anvztor can ask the agent in this room.')
     expect(chatErrorOf(403, { error: 'This room is for its members.' })).toBe('removed')
+  })
+})
+
+describe('which note a member may read (memberNoteAccess): fail closed', () => {
+  const facts = (over: Partial<Parameters<typeof memberNoteAccess>[0]> = {}) => memberNoteAccess({ granted: true, locked: false, name: 'plan', customName: null, content: 'steps', ...over })
+
+  it('only a note the owner opened, not locked, no secrets note', () => {
+    expect(facts()).toEqual({ ok: true })
+    expect(facts({ granted: false })).toEqual({ ok: false, why: 'not_granted' })
+    expect(facts({ locked: true })).toEqual({ ok: false, why: 'locked' })
+    for (const over of [{ name: 'Secrets' }, { name: 'secrets ' }, { customName: 'SECRETS' }, { content: 'deploy\n🔒 aws-key\nthen' }, { content: '  🔒 github-token' }]) {
+      expect(facts(over), JSON.stringify(over)).toEqual({ ok: false, why: 'secrets' })
+    }
+    // A locked or secrets note stays closed whatever a grant says.
+    expect(facts({ locked: true, granted: true }).ok).toBe(false)
+    expect(facts({ name: 'Secrets', granted: true }).ok).toBe(false)
+  })
+})
+
+describe('an outage is said as one', () => {
+  it('reads members_unknown and room_state_unknown as unchecked, never as removed', () => {
+    expect(chatErrorOf(503, { error: 'members_unknown' })).toBe('unchecked')
+    expect(chatErrorOf(503, { error: 'room_state_unknown', why: 'unreachable' })).toBe('unchecked')
+    expect(chatErrorSentence('unchecked', 'anvztor')).toContain('cannot check this room with cookrew.dev')
+    expect(chatErrorOf(401, { error: 'This room is for its members.' })).toBe('removed')
   })
 })

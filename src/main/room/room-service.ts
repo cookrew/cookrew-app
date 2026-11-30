@@ -21,11 +21,18 @@ export interface RoomServiceDeps {
   readonly owner: () => string | null
   /** The room's state as its device row says: the registry ends it with the sandbox. */
   readonly state?: () => Promise<RoomState>
-  /** The same, or null when the row has not been read lately: a member changes nothing then (fail closed). */
-  readonly stateKnown?: () => Promise<RoomState | null>
+  /** The state the registry said, or why it is not known; absent: not known (`missing`), so a member acts on nothing. */
+  readonly stateKnown?: () => Promise<RoomStateRead>
   readonly diff: () => Promise<RoomDiff>
   readonly now?: () => number
 }
+
+/**
+ * The room's state as a member may act on it: one the registry said, or why
+ * it is not known (`missing`: the row says none; `unreachable`: cookrew.dev
+ * did not answer). Either unknown is a refusal for a member, said as itself.
+ */
+export type RoomStateRead = { readonly state: RoomState } | { readonly unknown: 'missing' | 'unreachable' }
 
 export type PostAnswer = { readonly ok: true; readonly message: RoomMessage } | { readonly ok: false; readonly status: number; readonly error: string }
 
@@ -38,8 +45,8 @@ export interface RoomService {
   seen(username: string): void
   /** Open, or ended with its sandbox: a POST is refused 409 `room_ended`, a stream closes. */
   state(): Promise<RoomState>
-  /** The state only as far as the registry said it lately; null: not known (a member's change is refused). */
-  stateKnown(): Promise<RoomState | null>
+  /** The state only as the registry said it lately, or why it is not known: a member acts only on a state. */
+  stateKnown(): Promise<RoomStateRead>
   diff(): Promise<RoomDiff>
   readonly members: RoomMembers
   readonly agent: RoomAgent
@@ -94,8 +101,8 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     },
     subscribe: (listener) => deps.log.subscribe(listener),
     state,
-    // Fail closed: a room that cannot say its state lately changes nothing.
-    stateKnown: () => (deps.stateKnown ? deps.stateKnown() : Promise.resolve(null)),
+    // Fail closed: a room that cannot say its state lately lets a member do nothing that needs one.
+    stateKnown: () => (deps.stateKnown ? deps.stateKnown() : Promise.resolve({ unknown: 'missing' } as const)),
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

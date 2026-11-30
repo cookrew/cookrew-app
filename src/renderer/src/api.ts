@@ -684,7 +684,6 @@ export interface CookrewApi {
   /** An opened browser card's picture (a picture only: members drive no browser); null while there is none. */
   chatCardThumb?: (deviceId: string, cardId: string) => Promise<ChatAnswer<MemberThumb | null>>;
   chatCardNote?: (deviceId: string, cardId: string) => Promise<ChatAnswer<MemberNote>>;
-  chatCardNoteWrite?: (deviceId: string, cardId: string, content: string) => Promise<ChatAnswer<MemberNote>>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;
