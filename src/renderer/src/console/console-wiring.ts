@@ -33,6 +33,7 @@ import { heldInviteToken, inviteTokenHold, takeInviteToken, type InviteTokenHold
 import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
+import { applyReplicaParam } from '../path/replica-flag'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -330,15 +331,19 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (machineId !== null) paths.note(machineId, RELAY_PLANE)
   }
 
-  // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
-  const turnSearch = applyRtcTurnParam(win.location.search, (() => {
+  const pageStorage = (() => {
     try {
       return win.localStorage
     } catch {
       return null
     }
-  })())
-  if (turnSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${turnSearch}${win.location.hash}`)
+  })()
+  // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
+  const turnSearch = applyRtcTurnParam(win.location.search, pageStorage)
+  // ?replica=1 / =0: browser cards drawn as a native page replica, off by default, kept (path/replica-flag.ts).
+  const replicaSearch = applyReplicaParam(turnSearch ?? win.location.search, pageStorage)
+  const keptSearch = replicaSearch ?? turnSearch
+  if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)
   const router = createConsoleRouter(browserHistoryPort(win))
   // A ROOM'S INVITE LINK: its token (fragment, or /invite/<token>) is kept for this tab and the
   // address becomes plain /invite before anything else reads it. Never logged.

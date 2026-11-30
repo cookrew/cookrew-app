@@ -129,6 +129,17 @@ export function readReplicaUp(raw: unknown): ReplicaUp | null {
   return null
 }
 
+const REPLICA_SOCKET = /^\/api\/browser\/[^/?#]+\/replica$/
+
+/**
+ * Where a phone opens one card's replica: a socket beside the live view's
+ * (`/stream`), owner-paired the same way, and carried by the same bridges.
+ */
+export const replicaSocketPath = (browserId: string): string => `/api/browser/${encodeURIComponent(browserId)}/replica`
+
+/** Is this pathname (no query) a card's replica socket? */
+export const isReplicaSocketPath = (pathname: string): boolean => REPLICA_SOCKET.test(pathname)
+
 /** Split a snapshot's JSON into chunks the wire accepts. */
 export function snapshotChunks(gen: number, data: string): ReplicaSnapshot[] {
   const parts = Math.max(1, Math.ceil(data.length / REPLICA_SNAPSHOT_CHUNK))

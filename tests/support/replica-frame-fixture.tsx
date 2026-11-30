@@ -1,0 +1,72 @@
+/**
+ * The console's browser card with the replica on (?off leaves the flag off):
+ * ReplicaFrame over the untouched picture, every socket a test socket that
+ * says which path it was opened on (replica-render.integration.test.ts).
+ */
+import { createRoot } from 'react-dom/client'
+import { ReplicaFrame } from '../../src/renderer/src/replica/ReplicaFrame'
+import { REPLICA_FLAG } from '../../src/renderer/src/path/replica-flag'
+
+const sockets: TestSocket[] = []
+
+class TestSocket {
+  static readonly OPEN = 1
+  readyState = 0
+  readonly sent: Record<string, unknown>[] = []
+  onopen: (() => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: (() => void) | null = null
+  onmessage: ((event: { data: string }) => void) | null = null
+
+  constructor(readonly url: string) {
+    sockets.push(this)
+  }
+  open(): void {
+    this.readyState = TestSocket.OPEN
+    this.onopen?.()
+  }
+  close(): void {
+    if (this.readyState === 3) return
+    this.readyState = 3
+    this.onclose?.()
+  }
+  send(json: string): void {
+    this.sent.push(JSON.parse(json))
+  }
+  receive(message: object): void {
+    this.onmessage?.({ data: JSON.stringify(message) })
+  }
+}
+
+if (!location.search.includes('off')) localStorage.setItem(REPLICA_FLAG, '1')
+else localStorage.removeItem(REPLICA_FLAG)
+
+Object.assign(window, { COOKREW_MOBILE: 1, WebSocket: TestSocket })
+
+const byPath = (part: string): TestSocket | undefined => sockets.find((socket) => socket.url.includes(part))
+const stage = (): HTMLElement | null => document.querySelector('.replica-stage')
+const innerDoc = (): Document | null => {
+  const host = stage()?.querySelector('iframe')?.contentDocument
+  return host?.querySelector('iframe')?.contentDocument ?? null
+}
+
+Object.assign(window, {
+  card: {
+    sockets,
+    replica: () => byPath('/replica'),
+    stream: () => byPath('/stream'),
+    face: () => document.querySelector<HTMLElement>('.replica-face')?.dataset.replica ?? null,
+    badge: () => document.querySelector('.replica-badge')?.textContent ?? null,
+    stageShown: () => {
+      const element = stage()
+      return element !== null && getComputedStyle(element).visibility === 'visible'
+    },
+    scrollTo: (y: number) => innerDoc()?.scrollingElement?.scrollTo(0, y),
+    scrollY: () => innerDoc()?.scrollingElement?.scrollTop ?? null,
+    text: (selector: string) => innerDoc()?.querySelector(selector)?.textContent ?? null
+  }
+})
+
+createRoot(document.getElementById('root')!).render(
+  <ReplicaFrame browserId="r1" open streamEnabled desktopStreamToken={null} fallback="loading" />
+)

@@ -67,4 +67,28 @@ describe('a recorded change', () => {
     const added = sanitizeRecordedEvent({ type: 3, data: { source: 0, adds: [{ node: input({ type: 'password', value: 'abc' }) }] } }, controls)
     expect(JSON.stringify(added)).not.toContain('"abc"')
   })
+
+  it('masks a value a script writes into a secret control as an attribute, and leaves other attributes alone', () => {
+    const event = {
+      type: 3,
+      data: {
+        source: 0,
+        adds: [],
+        removes: [],
+        texts: [],
+        attributes: [
+          { id: 9, attributes: { value: 'hunter22', class: 'filled' } },
+          { id: 10, attributes: { value: 'csrf-9f2' } },
+          { id: 11, attributes: { value: 'mira' } }
+        ]
+      }
+    }
+    const out = sanitizeRecordedEvent(event, controls)
+    const changes = (out.data as { attributes: { id: number; attributes: Record<string, unknown> }[] }).attributes
+    expect(changes[0].attributes).toEqual({ value: '••••••••', class: 'filled' })
+    expect(changes[1].attributes).toEqual({ value: '' })
+    expect(changes[2].attributes).toEqual({ value: 'mira' })
+    expect(JSON.stringify(out)).not.toContain('hunter22')
+    expect(JSON.stringify(out)).not.toContain('csrf-9f2')
+  })
 })

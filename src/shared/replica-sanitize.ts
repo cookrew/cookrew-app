@@ -82,11 +82,36 @@ export function sanitizeRecordedEvent(event: RecorderEvent, controls: (id: numbe
       const masked = control === null ? null : maskFor(control, record.text)
       return masked === null ? event : { ...event, data: { ...record, text: JSON.stringify(masked) } }
     }
-    if (record.source === INCREMENTAL_SOURCE_MUTATION && Array.isArray(record.adds)) {
-      return { ...event, data: { ...record, adds: record.adds.map((add) => ({ ...add, node: maskTree(add.node) })) } }
+    if (record.source === INCREMENTAL_SOURCE_MUTATION) {
+      const changes = record as { adds?: readonly { node: RecorderNode }[]; attributes?: readonly AttributeChange[] }
+      return {
+        ...event,
+        data: {
+          ...record,
+          ...(Array.isArray(changes.adds) ? { adds: changes.adds.map((add) => ({ ...add, node: maskTree(add.node) })) } : {}),
+          ...(Array.isArray(changes.attributes) ? { attributes: changes.attributes.map((change) => maskAttributeChange(change, controls)) } : {})
+        }
+      }
     }
   }
   return event
+}
+
+interface AttributeChange {
+  readonly id: number
+  readonly attributes: Record<string, unknown>
+}
+
+/** A script writing `value` into a secret control's attribute: the same mask a typed value gets. */
+const maskAttributeChange = (change: AttributeChange, controls: (id: number) => RecorderNode | null): AttributeChange => {
+  const attributes = change.attributes
+  if (typeof attributes !== 'object' || attributes === null || !('value' in attributes)) return change
+  const control = controls(change.id)
+  if (control === null || !isSecretControl(control)) return change
+  const hidden = attribute(control, 'type').toLowerCase() === 'hidden'
+  const value = attributes.value
+  const masked = hidden || typeof value !== 'string' ? '' : '•'.repeat(value.length)
+  return { ...change, attributes: { ...attributes, value: masked } }
 }
 
 /** A snapshot node and everything under it, with secret controls' values masked. */
