@@ -34,7 +34,7 @@ const blankView = (machine: ConsoleMachine): MachineView => ({
   online: machine.online,
   detail: 'listed',
   os: machine.os,
-  // A sandbox stays one with its screen blank: its card carries its room (room/RoomsSurface.tsx).
+  // A sandbox stays one with its screen blank: its caption still says sandbox (machine-view.ts · deviceCaption).
   ...(machine.sandboxOn ? { sandboxOn: machine.sandboxOn } : {}),
   ...(machine.sandboxCloud ? { sandboxCloud: machine.sandboxCloud } : {}),
   workspaces: [],

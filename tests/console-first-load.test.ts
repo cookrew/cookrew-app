@@ -90,10 +90,8 @@ describe('what the console loads before anyone opens a machine', () => {
     expect(names.length).toBeLessThan(71)
   })
 
-  it('carries no room: the rooms surface, its sheet and the room are the devices canvas’s own chunks (redesign 2026-11-30)', () => {
-    for (const part of ['shared/rooms.ts', 'shared/rooms-answer.ts', 'room/RoomsSurface.tsx', 'room/RoomView.tsx', 'room/ShareSheet.tsx', 'console/console-rooms.ts']) {
-      expect(names.find((name) => name.endsWith(part)), part).toBeUndefined()
-    }
+  it('carries no room: the room interface is gone (owner 2026-11-30), and no room module rides the first load', () => {
+    expect(names.filter((name) => /(^|\/)room\/|^shared\/rooms(-answer)?\.ts$|console-rooms/.test(name))).toEqual([])
   })
 
   it('pulls in React and nothing else from outside', () => {
