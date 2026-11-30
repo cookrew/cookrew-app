@@ -60,9 +60,13 @@ describe('the crew face', () => {
     expect(html).toContain('<div class="zv-cnt"></div>')
   })
 
-  it('still counts the browsers and notes an agent carries', () => {
-    const html = renderToStaticMarkup(<AgentNode agent={agent({ browsers: 2 })} card={false} bind={bind} onOpen={() => undefined} />)
-    expect(html).toContain('2 browsers')
+  // Since 2026-11-30 the count of browsers and notes is not on the face: the
+  // artifacts' own count below says it. The slot stays, the painter measures it.
+  it('no longer counts the browsers and notes it carries, but keeps their slot', () => {
+    const html = renderToStaticMarkup(<AgentNode agent={agent({ browsers: 2, notes: 1 })} card={false} bind={bind} onOpen={() => undefined} />)
+    expect(html).not.toContain('2 browsers')
+    expect(html).not.toContain('1 note')
+    expect(html).toContain('<div class="zv-cnt"></div>')
   })
 
   // Static markup reads the draft store's server snapshot (always empty), so

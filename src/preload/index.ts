@@ -445,6 +445,12 @@ const api = {
   terminalTuning: (terminalId: string) => ipcRenderer.invoke('terminal:tuning', terminalId),
   listTuning: () => ipcRenderer.invoke('tuning:list'),
   listSubagents: () => ipcRenderer.invoke('subagents:list'),
+  listMonitors: () => ipcRenderer.invoke('monitors:list'),
+  onTerminalMonitors: (cb: (row: { terminalId: string; monitors: unknown }) => void) => {
+    const listener = (_e: unknown, row: { terminalId: string; monitors: unknown }): void => cb(row)
+    ipcRenderer.on('terminal:monitors', listener)
+    return () => ipcRenderer.removeListener('terminal:monitors', listener)
+  },
   onTerminalSubagents: (cb: (row: { terminalId: string; subagents: unknown }) => void) => {
     const listener = (_e: unknown, row: { terminalId: string; subagents: unknown }): void => cb(row)
     ipcRenderer.on('terminal:subagents', listener)

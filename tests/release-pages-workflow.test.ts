@@ -80,6 +80,14 @@ describe('the job that uploads them', () => {
     for (const tool of tools) expect(tool).toMatch(/^wrangler@\d+\.\d+\.\d+$/)
   })
 
+  // 2026-11-30: v0.6.94's slower run uploaded after v0.6.95's, and the console went back to 0.6.94.
+  it('never puts an older release over a newer one: it reads what the console serves first', () => {
+    expect(deploy).toContain('/version.json')
+    expect(deploy).toContain('sort -V')
+    expect(deploy.indexOf('/version.json')).toBeLessThan(deploy.indexOf('pages deploy console'))
+    expect(deploy).toMatch(/exit 0/)
+  })
+
   it('uploads files only: a directory holding code the host would run is refused', () => {
     for (const name of ['_worker.js', '_routes.json', 'functions']) expect(deploy).toContain(`test ! -e "$dir/${name}"`)
   })

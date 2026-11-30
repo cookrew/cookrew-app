@@ -98,6 +98,8 @@ export function HeaderRoute({ view, workspaceName, dir, path, zoomedAgent, stage
   const device = deviceLabel(remote ? path.desktopName : machine)
   const full = useZoomFull()
   const agent = full === 'agent' ? routeAgent(view, zoomedAgent) : null
+  /** Any full view (an agent's, a browser's, a note's): on a phone the bar is "‹ where you are" (owner, 2026-11-29). */
+  const card = full !== null
   const inside = remoteRoute(useSyncExternalStore(remotePlace.subscribe, readPlace, readPlace))
 
   const toWorkspace = (): void => {
@@ -152,12 +154,12 @@ export function HeaderRoute({ view, workspaceName, dir, path, zoomedAgent, stage
   }
 
   return (
-    <nav className={`cr-route${agent !== null ? ' has-full' : ''}`} aria-label="Route">
+    <nav className={`cr-route${card ? ' has-full' : ''}`} aria-label="Route">
       {/* AN AGENT'S FULL VIEW ON A PHONE (owner, 2026-11-02): the bar is
           "‹ face name · state" — the device and workspace steps fold into ‹,
           and the full view draws who it is into the slot (route-slot.ts).
           CSS shows these two at phone width only. */}
-      {agent !== null && (
+      {card && (
         <>
           <button type="button" className="cr-route-back" aria-label={backTitle} title={backTitle} onClick={back}>
             ‹

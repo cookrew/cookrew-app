@@ -3,7 +3,7 @@ import { AgentFace, useAgentWord } from './AgentFace'
 import { useNameEdit } from './NameEdit'
 import { CardBody } from './CardBody'
 import { QuickReply, useQuickReply, type QuickReplyState } from './quick-reply'
-import { Counts, NOTE_GLYPH, Page } from './ZoomParts'
+import { NOTE_GLYPH, Page } from './ZoomParts'
 import type { AgentView, ItemView } from './zoom-model'
 import './agent-card.css'
 
@@ -132,9 +132,8 @@ export function AgentCardPlate({
       </div>
       <div className="ag-meta cr-pet-card-meta" style={at(meta)}>
         <span className={`zv-st ${shown.tone}`}>{shown.word}</span>
-        <span className="zv-cnt">
-          <Counts browsers={agent.browsers} notes={agent.notes} />
-        </span>
+        {/* No count of browsers and notes: the artifacts' own count below says it (owner, 2026-11-30). */}
+        <span className="zv-cnt" />
       </div>
       {onDelete && (
         <button type="button" className="zv-del" title={`Remove ${agent.name}`} aria-label={`Remove ${agent.name}`} onClick={onDelete}>

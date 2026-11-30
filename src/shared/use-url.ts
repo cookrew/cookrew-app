@@ -56,6 +56,8 @@ export interface UseTarget {
   readonly roi: Roi | null
   /** The one window this card is bound to; absent for an address that finds a window by name. */
   readonly windowId?: number
+  /** The address works only while main holds a lease for this card. */
+  readonly phoneScreen?: true
 }
 
 const USE_OF: Record<UseKind, UseTarget['use']> = {
@@ -117,22 +119,25 @@ export const parseUseUrl = (url: string): UseTarget | null => {
   const detailRaw = match[3] === undefined || match[3] === '' ? null : decode(match[3])
   const query = new URLSearchParams(match[4] ?? '')
   const windowId = parseWindowId(query.get('id'))
+  const phoneScreen = query.get('phone')
+  if (phoneScreen !== null && (phoneScreen !== '1' || kind !== 'window' || windowId == null)) return null
   if (windowId === undefined || (windowId !== null && kind !== 'window')) return null
   if (name === null || !(windowId !== null ? DETAIL : NAME).test(name)) return null
   if (detailRaw !== null && (kind !== 'window' || !DETAIL.test(detailRaw))) return null
   const roi = parseRoi(query.get('roi'))
   if (roi === undefined) return null
   if (roi !== null && kind !== 'screen' && kind !== 'window') return null
-  return { kind, use: USE_OF[kind], name, detail: detailRaw, roi, ...(windowId !== null ? { windowId } : {}) }
+  return { kind, use: USE_OF[kind], name, detail: detailRaw, roi, ...(windowId !== null ? { windowId } : {}), ...(phoneScreen ? { phoneScreen: true as const } : {}) }
 }
 
 export const isUseUrl = (url: string): boolean => parseUseUrl(url) !== null
 
 /** The address for a target — the inverse of parseUseUrl. */
-export const useUrl = (target: Pick<UseTarget, 'kind' | 'name' | 'detail' | 'roi' | 'windowId'>): string => {
+export const useUrl = (target: Pick<UseTarget, 'kind' | 'name' | 'detail' | 'roi' | 'windowId' | 'phoneScreen'>): string => {
   const detail = target.detail ? `/${encodeURIComponent(target.detail)}` : ''
   const query = [
     ...(target.windowId ? [`id=${target.windowId}`] : []),
+    ...(target.phoneScreen ? ['phone=1'] : []),
     ...(target.roi ? [`roi=${target.roi.x},${target.roi.y},${target.roi.width},${target.roi.height}`] : [])
   ]
   return `${target.kind}://${encodeURIComponent(target.name)}${detail}${query.length > 0 ? `?${query.join('&')}` : ''}`

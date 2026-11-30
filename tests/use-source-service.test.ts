@@ -239,6 +239,40 @@ describe('a served workspace', () => {
   })
 })
 
+describe('phone-shaped window picks', () => {
+  const who = { key: 'device:phone', name: 'Phone', here: false }
+  const phoneScreen = { width: 393, height: 852, dpr: 3 }
+  const setup = () => {
+    const open = vi.fn(async (_ask, allowed, create) => {
+      if (!(await allowed())) throw new Error('Remote control is off')
+      return create()
+    })
+    const desk = { picturesRefused: () => null, blocked: async () => null, inputRefusal: () => null }
+    return { ...bed({ phoneScreen: { open }, desk, phoneViewerActive: () => true } as unknown as Partial<UseSourceServiceDeps>), open, desk }
+  }
+
+  it('advertises the option only to an individually paired viewer and creates a dedicated leased window', async () => {
+    const { service, open } = setup()
+    expect(await service.list('ws', who)).toMatchObject({ value: { phoneScreen: true } })
+    expect(await service.list('ws', MAC_VIEWER)).toEqual({ ok: true, value: list })
+    const result = await service.open('ws', { source: 'window:41', phoneScreen }, who)
+    expect(result).toMatchObject({ ok: true, value: { card: { url: 'window://Safari?id=41&phone=1' } } })
+    expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('rejects invalid dimensions, displays, and shared credentials without creating a display or fallback card', async () => {
+    const { service, open, added } = setup()
+    for (const request of [
+      { source: 'window:41', phoneScreen: { ...phoneScreen, width: -1 } },
+      { source: 'screen:main', phoneScreen },
+      { source: 'window:41', phoneScreen, card: 'use' }
+    ]) expect(await service.open('ws', request, who)).toMatchObject({ ok: false })
+    expect(await service.open('ws', { source: 'window:41', phoneScreen }, { ...who, key: 'root' })).toMatchObject({ ok: false })
+    expect(open).not.toHaveBeenCalled()
+    expect(added).toHaveLength(0)
+  })
+})
+
 describe('the remote desktop on the same service', () => {
   const lockedList = blockedSourceList({
     id: 'locked', platform: 'darwin', then: null, detail: null, lastSeenAt: null, until: null, waiting: false,

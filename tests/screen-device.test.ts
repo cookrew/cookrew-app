@@ -433,3 +433,42 @@ describe('a card bound to one window', () => {
     await expect(denied.device.open()).rejects.toBeInstanceOf(DeviceBlockedError)
   })
 })
+
+describe('a window staged on a phone screen', () => {
+  const tap = { method: 'input.tap', params: { x: 10, y: 10 } } as never
+
+  it('an ordinary card neither shows nor drives it while it is reserved', async () => {
+    const { device, captured, ops } = bed('window://Safari?id=42', { reserved: (id) => id === 42 })
+    await expect(device.capture()).rejects.toThrow('phone screen')
+    await expect(device.perform(tap)).rejects.toThrow('phone screen')
+    expect(captured).toEqual([])
+    expect(ops).toEqual([])
+  })
+
+  it('the phone card shows only the leased window, and stops sending input once the lease ends', async () => {
+    let leased = true
+    const { device, captured, ops } = bed('window://Simulator?id=41&phone=1', { phoneWindow: (w) => leased && w?.id === 41 })
+    await device.capture()
+    expect(captured).toHaveLength(1)
+    await device.perform(tap)
+    expect(ops).toHaveLength(1)
+    leased = false
+    await expect(device.perform(tap)).rejects.toThrow()
+    await expect(device.capture()).rejects.toThrow()
+    expect(ops).toHaveLength(1)
+  })
+
+  it('input refused after the last wait sends nothing', async () => {
+    let refusal: string | null = null
+    const remote = gate({ inputRefusal: () => refusal })
+    const { device, ops } = bed('window://Simulator?id=41', {
+      remote,
+      list: async () => {
+        refusal = 'Stopped at the Mac'
+        return screens
+      }
+    })
+    await expect(device.perform(tap)).rejects.toThrow('Stopped at the Mac')
+    expect(ops).toEqual([])
+  })
+})

@@ -23,6 +23,7 @@
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { SubagentInfo, SubagentState, WorkflowAgentInfo } from '../shared/subagents'
+import type { MonitorEnd, MonitorInfo } from '../shared/monitors'
 
 export type Rec = Record<string, unknown>
 
@@ -226,22 +227,59 @@ export interface MainSignals {
    * A background launch's immediate result ('async_launched') says nothing.
    */
   readonly returned: ReadonlyMap<string, Notified>
+  /** Every Monitor this session launched, oldest first, with what it has reported. */
+  readonly monitors: ReadonlyMap<string, MonitorInfo>
 }
 
-const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map() }
+const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map() }
 
 /** What these main-transcript lines say: where this turn began, and which subagents reported back. */
 export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO_SIGNALS): MainSignals {
   let turnStart = before.turnStart
   const notified = new Map(before.notified)
   const returned = new Map(before.returned)
+  const monitors = new Map(before.monitors)
+  // A Monitor names itself in its tool_use; its result gives the task id the events carry.
+  const watching = new Map<string, string>()
   for (const rec of parseLines(lines)) {
+    if (rec.type === 'assistant') {
+      for (const part of contentOf(rec)) {
+        const call = asRec(part)
+        if (call?.type === 'tool_use' && call.name === 'Monitor' && typeof call.id === 'string') {
+          const said = asRec(call.input)?.description
+          watching.set(call.id, typeof said === 'string' && said.trim().length > 0 ? oneLine(said, 160) : 'a monitor')
+        }
+      }
+    }
     if (rec.type !== 'user') continue
     if (isHumanPrompt(rec)) {
       turnStart = timeOf(rec) ?? turnStart
       continue
     }
-    if (asRec(rec.toolUseResult)?.status !== 'async_launched') {
+    // A Monitor's launch result carries its task id; the events and the end come by that id.
+    const launched = asRec(rec.toolUseResult)
+    if (launched && typeof launched.taskId === 'string' && launched.timeoutMs !== undefined) {
+      const said = contentOf(rec).flatMap((part) => {
+        const result = asRec(part)
+        const toolUseId = result?.type === 'tool_result' && typeof result.tool_use_id === 'string' ? result.tool_use_id : null
+        const description = toolUseId ? watching.get(toolUseId) : undefined
+        return description ? [description] : []
+      })[0]
+      if (said !== undefined) {
+        monitors.set(launched.taskId, {
+          id: launched.taskId,
+          description: said,
+          startedAt: timeOf(rec) ?? 0,
+          timeoutMs: typeof launched.timeoutMs === 'number' ? launched.timeoutMs : null,
+          events: 0,
+          lastEvent: null,
+          lastAt: timeOf(rec) ?? 0,
+          ended: null
+        })
+        continue
+      }
+    }
+    if (launched?.status !== 'async_launched') {
       for (const part of contentOf(rec)) {
         const result = asRec(part)
         if (result?.type === 'tool_result' && typeof result.tool_use_id === 'string') returned.set(result.tool_use_id, result.is_error === true ? 'failed' : 'completed')
@@ -250,11 +288,26 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
     const text = textOf(rec)
     if (!text.includes('<task-notification>')) continue
     const id = /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1]
+    if (!id) continue
+    const watched = monitors.get(id)
+    if (watched) {
+      // A Monitor's event is news (it starts a turn); its end notice is the only one without one.
+      const event = /<event>([\s\S]*?)<\/event>/.exec(text)?.[1]
+      const at = timeOf(rec) ?? watched.lastAt
+      monitors.set(id, event !== undefined
+        ? { ...watched, events: watched.events + 1, lastEvent: oneLine(event, 200), lastAt: at }
+        : { ...watched, ended: (monitorEndOf(/<status>([^<]+)<\/status>/.exec(text)?.[1]) ?? 'stopped'), lastAt: at })
+      continue
+    }
     const status = /<status>([^<]+)<\/status>/.exec(text)?.[1]
-    if (id && (status === 'completed' || status === 'failed' || status === 'killed')) notified.set(id, status)
+    if (status === 'completed' || status === 'failed' || status === 'killed') notified.set(id, status)
   }
-  return { turnStart, notified, returned }
+  return { turnStart, notified, returned, monitors }
 }
+
+/** A Monitor's end notice: completed, stopped, failed or killed. Anything else is an end we cannot name. */
+const monitorEndOf = (status: string | undefined): MonitorEnd | null =>
+  status === 'completed' || status === 'stopped' || status === 'failed' || status === 'killed' ? status : null
 
 /** This turn's subagents, oldest first: every one still running, and the ones started since the last prompt. */
 export function turnSubagents(all: readonly SubagentInfo[], turnStart: number | null): SubagentInfo[] {
@@ -509,6 +562,12 @@ export class SubagentReader {
     } catch {
       return { name: null, description: null, phases: [] }
     }
+  }
+
+  /** Every Monitor the session launched (live ones first picked by the caller), oldest first. */
+  async monitors(transcript: string): Promise<MonitorInfo[]> {
+    const main = await this.mainSignals(transcript)
+    return [...main.monitors.values()].sort((a, b) => a.startedAt - b.startedAt)
   }
 
   /** Forget a session's files, when its card goes or moves to another session. */

@@ -13,7 +13,7 @@ import { LinuxScreenDevice, linuxScreenRefusal, linuxSources } from './linux-scr
 import { LinuxWindowDevice, windowStack } from './linux-window-device'
 import { machineX11 } from './linux-windows'
 import { linuxHandFor, type LinuxHand } from './linux-input'
-import { listMacScreens, MacInput, macWindowAlive, macUnlockOp } from './mac-bridge'
+import { listMacScreens, MacInput, macWindowAlive, macUnlockOp, type MacWindow } from './mac-bridge'
 import { PixelInstance, type PixelDevice, type RemoteGate } from './pixel-instance'
 import type { SettingsPane } from './remote-desk'
 import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, screenCaptureRunner, screenFiles } from './screen-device'
@@ -79,6 +79,10 @@ export interface UseInstancesOptions {
   readonly remote: (card: string) => RemoteGate
   /** What stands in the way of reading this machine's screen. */
   readonly blocked: () => Promise<RemoteState | null>
+  readonly phoneDisplayId?: () => number | undefined
+  readonly phoneWindow?: (card: string, window: MacWindow | undefined) => boolean
+  /** A window staged for another card's phone screen: no ordinary card may show or drive it. */
+  readonly phoneWindowReserved?: (card: string, windowId: number) => boolean
   /** A card went blind: its held picture must go too. */
   readonly onBlocked?: (card: string) => void
   /** A card's session ended: nothing of it may stay on the board. */
@@ -125,6 +129,15 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
     if ([...live.values()].every((instance) => instance.stopped || !instance.rests || instance.resting)) hand?.closeWhenIdle()
   }
 
+  const physicalScreens = async () => {
+    const screens = await listMacScreens()
+    const virtual = options.phoneDisplayId?.()
+    if (virtual === undefined && !screens.displays.some((display) => display.phoneScreen)) return screens
+    const displays = screens.displays.filter((display) => display.id !== virtual && !display.phoneScreen)
+      .map((display, i) => ({ ...display, index: i + 1 }))
+    return { ...screens, displays }
+  }
+
   const deviceFor = (target: UseTarget, card: string): PixelDevice | null => {
     switch (target.kind) {
       case 'adb': {
@@ -158,7 +171,8 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
         }
         if (platform !== 'darwin') return null
         return new ScreenDevice(target, {
-          list: () => listMacScreens(),
+          list: physicalScreens,
+          ...(target.phoneScreen ? { phoneWindow: (window: MacWindow | undefined) => options.phoneWindow?.(card, window) === true } : {}),
           windowAlive: (id) => macWindowAlive(id),
           capture: screenCaptureRunner,
           read: screenFiles.read,
@@ -166,10 +180,11 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
           encode: encodeJpeg,
           remote: options.remote(card),
           hand: handOf,
-          readClipboard: readMachineClipboard,
+          ...(target.phoneScreen ? {} : { readClipboard: readMachineClipboard }),
+          ...(options.phoneWindowReserved ? { reserved: (id: number) => options.phoneWindowReserved?.(card, id) === true } : {}),
           tmp: options.captureDir,
           rebound: () => options.onRebound?.(card),
-          ...(options.windowsFile ? { memory: fileWindowMemory(options.windowsFile, card) } : {})
+          ...(!target.phoneScreen && options.windowsFile ? { memory: fileWindowMemory(options.windowsFile, card) } : {})
         })
       case 'cam':
         return new CamDevice(target, { host: hostOf, cameraAccess })
@@ -194,7 +209,7 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
       if (platform !== 'darwin') return null
       return macSources({
         blocked: options.blocked,
-        screens: () => listMacScreens(),
+        screens: physicalScreens,
         grab: grabSources,
         selfPid: process.pid,
         openSettings: (pane: SettingsPane) =>

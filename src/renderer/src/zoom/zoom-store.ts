@@ -129,6 +129,11 @@ export const zoomStore = {
     if (state.agent === id) return
     commit({ ...state, agent: id, trail: repointTrail(state.trail, spotOf(state), id) }, null, false)
   },
+  /** The same for a browser's or a note's full view, paged to the next artifact. */
+  pageItem(id: string): void {
+    if (state.item === id) return
+    commit({ ...state, item: id, trail: repointTrail(state.trail, spotOf(state), id, 'item') }, null, false)
+  },
   /** Straight across to the other side's full view, or an agent's card (a crossfade, not a zoom). */
   jumpTo(kind: 'agent' | 'item' | 'card', id: string): void {
     const next: ZoomState = kind === 'agent'

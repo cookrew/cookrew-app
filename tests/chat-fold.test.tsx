@@ -177,3 +177,53 @@ describe('the row', () => {
     expect(html).toContain('ctx-process-now')
   })
 })
+
+// A HOSTED TURN THAT ENDS IN CALLS (owner, 2026-11-28: "alma 回复全部变成 thought 和
+// toolcall"). Alma runs its housekeeping inside the same turn: the record of a
+// real card ended text, tool, tool, end — so the words sat before the last
+// marks, chatFoldOf took the empty stretch after them as the answer, and the
+// card printed a fold line with nothing under it. The words are the answer.
+describe('a turn that keeps working after it spoke', () => {
+  const answer = '修好了。两处都是折叠的锅。'
+  const spokeThenWorked: TraceBlock = {
+    id: 'u9',
+    index: 9,
+    prompt: 'fix it',
+    reply: answer,
+    activity: [
+      { tool: 'Bash', args: 'ls', result: 'a', at: 0 },
+      { tool: 'Bash', args: 'grep', result: 'b', at: 0 },
+      { tool: 'Bash', args: 'rm', result: 'c', at: answer.length }
+    ],
+    thoughts: [{ at: 0, calls: 0, text: '先看看' }],
+    final: true,
+    startedAt: T0,
+    endedAt: T0 + 1000
+  }
+
+  it('keeps the words as the answer, and the calls after them in their own fold', () => {
+    const fold = chatFoldOf(spokeThenWorked)
+    expect(fold.answer).toBe(answer)
+    expect(fold.steps.map((s) => s.kind)).toEqual(['thought', 'tool', 'tool'])
+    expect(fold.after?.map((s) => s.kind)).toEqual(['tool'])
+    expect(fold.tools).toBe(3)
+  })
+
+  it('prints the answer in the chat, with a second closed line under it', () => {
+    const html = renderToStaticMarkup(
+      <TranscriptLookContext.Provider value={'chat' as TranscriptLook}>
+        <TranscriptRow id={9} block={spokeThenWorked} active={false} placeholderHeight={undefined} titleMode="precise" translated={null} />
+      </TranscriptLookContext.Provider>
+    )
+    expect(html).toContain('修好了')
+    expect(html).toContain('ctx-chat-after')
+    expect(html).toContain(chatFoldLabel({ thoughts: 0, tools: 1 }))
+  })
+
+  it('a turn that never spoke keeps its fold and no answer', () => {
+    const fold = chatFoldOf({ ...spokeThenWorked, reply: '' })
+    expect(fold.answer).toBe('')
+    expect(fold.steps).toHaveLength(4)
+    expect(fold.after).toBeUndefined()
+  })
+})

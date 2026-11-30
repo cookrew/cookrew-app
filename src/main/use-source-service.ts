@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { activeBrowserTab, type BrowserNodeData } from '../shared/model'
-import { parseUseUrl } from '../shared/use-url'
+import { parseUseUrl, useUrl } from '../shared/use-url'
 import { MAC_VIEWER, type RemoteAccess, type RemoteState, type RemoteWhere, type ViewerWho } from '../shared/remote-access'
 import { cardNameOf, emptySourceList, isUseSourceId, type UseSource, type UseSourceCard, type UseSourceList } from '../shared/use-sources'
 import { withDeadline } from './pixel-instance'
 import type { RemoteDesk, SettingsPane } from './remote-desk'
 import type { UnlockDoor } from './remote-unlock'
 import type { UnlockAnswer, UnlockBegin, UnlockRoad } from '../shared/remote-unlock'
+import { parsePhoneViewport, type PhoneViewport } from '../shared/phone-screen'
+import type { PhoneWindowSession } from './phone-window-session'
 import { servedUseRefusal } from './use-commands'
 
 /**
@@ -57,6 +59,9 @@ export interface UseSourceServiceDeps {
   /** Absent: this machine has no desk, and everything asked of it is refused. */
   desk?: RemoteDesk
   unlock?: UnlockDoor
+  phoneScreen?: Pick<PhoneWindowSession, 'open' | 'end'>
+  phoneViewerActive?(who: ViewerWho): boolean
+  phoneWindowReserved?(id: number): boolean
   /** Who a presented credential is. */
   who?(credential: string | null): ViewerWho
   now?: () => number
@@ -106,18 +111,21 @@ const cardOf = (source: UseSource, id: string, tabId: string): BrowserNodeData =
 
 const parsePane = (pane: unknown): SettingsPane | null => (pane === undefined || pane === 'screen' ? 'screen' : pane === 'accessibility' ? 'accessibility' : null)
 
-const parseControl = (ask: unknown): { card: string; on: boolean } | null => {
+const parseControl = (ask: unknown): { card: string; on: boolean; endSession: boolean } | null => {
   if (typeof ask !== 'object' || ask === null) return null
-  const { card, on } = ask as { card?: unknown; on?: unknown }
-  return typeof card === 'string' && card.length > 0 && card.length <= 128 && typeof on === 'boolean' ? { card, on } : null
+  const { card, on, endSession } = ask as { card?: unknown; on?: unknown; endSession?: unknown }
+  if (endSession !== undefined && (endSession !== true || on !== false)) return null
+  return typeof card === 'string' && card.length > 0 && card.length <= 128 && typeof on === 'boolean' ? { card, on, endSession: endSession === true } : null
 }
 
-const parsePick = (pick: unknown): { source: string; card: string | null } | null => {
+const parsePick = (pick: unknown): { source: string; card: string | null; phoneScreen: PhoneViewport | null } | null => {
   if (typeof pick !== 'object' || pick === null) return null
-  const { source, card } = pick as { source?: unknown; card?: unknown }
+  const { source, card, phoneScreen } = pick as { source?: unknown; card?: unknown; phoneScreen?: unknown }
   if (!isUseSourceId(source)) return null
   if (card !== undefined && (typeof card !== 'string' || card.length === 0 || card.length > 128)) return null
-  return { source, card: card ?? null }
+  const viewport = phoneScreen === undefined ? null : parsePhoneViewport(phoneScreen)
+  if (phoneScreen !== undefined && (!viewport || card !== undefined || !source.startsWith('window:'))) return null
+  return { source, card: card ?? null, phoneScreen: viewport }
 }
 
 const summary = (card: BrowserNodeData): UseSourceCard => ({ id: card.id, name: card.name, url: card.url })
@@ -182,6 +190,35 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
     return 'error' in card ? card : { card }
   }
 
+  const supportsPhoneScreen = (who: ViewerWho): boolean => Boolean(deps.phoneScreen && !who.here &&
+    who.key.startsWith('device:') && deps.phoneViewerActive?.(who))
+
+  const reserved = (source: UseSource): boolean => source.kind === 'window' &&
+    deps.phoneWindowReserved?.(Number(source.id.slice('window:'.length))) === true
+
+  const openPhoneScreen = async (workspaceId: string, source: UseSource, viewport: PhoneViewport, who: ViewerWho): Promise<UseSourceAnswer<{ card: UseSourceCard }>> => {
+    const target = parseUseUrl(source.address)
+    if (!deps.phoneScreen || !supportsPhoneScreen(who) || target?.kind !== 'window' || !target.windowId) {
+      return refused(403, 'Phone screen requires a Mac, an individually paired device, and a window.')
+    }
+    const desk = deps.desk
+    if (!desk) return refused(503, NO_DESK)
+    const blocked = desk.inputRefusal()
+    if (blocked) return refused(409, blocked)
+    const card = cardOf({ ...source, address: useUrl({ ...target, phoneScreen: true }) }, newId(), newId())
+    const mayMove = (): boolean => supportsPhoneScreen(who) && !gate(workspaceId) &&
+      !desk.picturesRefused(who) && !desk.inputRefusal()
+    const allowed = async (): Promise<boolean> => mayMove() && !(await desk.blocked()) && mayMove()
+    try {
+      const added = await deps.phoneScreen.open({ workspace: workspaceId, card: card.id, who, windowId: target.windowId, app: target.name, viewport },
+        allowed, () => deps.addCard(workspaceId, card))
+      invalidateSources()
+      return { ok: true, value: { card: summary(added) } }
+    } catch (error) {
+      return refused(409, error instanceof Error ? error.message : 'Could not fit this window to your phone.')
+    }
+  }
+
   return {
     list: (workspaceId, who) =>
       answering(async () => {
@@ -189,7 +226,10 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
         if (refusal) return refused(403, refusal)
         const held = deps.desk?.picturesRefused(who) ?? null
         if (held) return refused(409, held)
-        return { ok: true, value: await read(USE_SOURCES_FRESH_MS) }
+        const readList = await read(USE_SOURCES_FRESH_MS)
+        const windows = readList.windows.filter((row) => !reserved(row))
+        const list = windows.length === readList.windows.length ? readList : { ...readList, windows }
+        return { ok: true, value: supportsPhoneScreen(who) && list.state === 'ready' ? { ...list, phoneScreen: true } : list }
       }),
 
     open: (workspaceId, raw, who) =>
@@ -207,7 +247,8 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
         if ('error' in now) return refused(now.status, now.error)
         if (list.state !== 'ready') return refused(409, list.message ?? NO_SOURCE)
         const source = [...list.windows, ...list.screens].find((s) => s.id === pick.source)
-        if (!source) return refused(404, NOT_LISTED)
+        if (!source || reserved(source)) return refused(404, NOT_LISTED)
+        if (pick.phoneScreen) return openPhoneScreen(workspaceId, source, pick.phoneScreen, who)
         if (now.card) {
           // What control was given over is not what this card will show.
           deps.desk?.endControl(now.card.id, MAC_VIEWER)
@@ -251,6 +292,7 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
         if (!deps.desk) return refused(503, NO_DESK)
         if (!ask.on) {
           deps.desk.endControl(ask.card, who)
+          if (ask.endSession) await deps.phoneScreen?.end({ card: ask.card, who })
           return { ok: true, value: null }
         }
         const answer = await deps.desk.takeControl(ask.card, who)
