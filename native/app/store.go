@@ -82,6 +82,7 @@ type Store struct {
 	// first is the first run (firstrun.go); nil until main says its stage.
 	first         *firstRun
 	hints         *firstHints
+	remote        *remoteRows
 	firstAutoName string
 	directories   *workspaceDirs
 

@@ -283,6 +283,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			})
 		}
 	}
+	s.remoteRowsView(c, k, w)
 	open := f.rows != nil && mayContinue(f.rows)
 	ui.Row(c).Width(w).Gap(10).Margin(20, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 		frButton(c, k, "Continue", true, !open, s.onward)

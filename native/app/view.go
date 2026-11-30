@@ -29,6 +29,9 @@ func (s *Store) View(c *ui.Context) {
 			if s.hints != nil && s.hints.pairing {
 				s.pairSheet(c, k, ww, wh)
 			}
+			if s.remote != nil && s.remote.confirm && s.remote.access != nil {
+				s.restartAsk(c, k, ww, wh)
+			}
 			if s.directories != nil {
 				s.workspaceDirectoriesView(c, k, ww, wh)
 			}

@@ -189,3 +189,87 @@ func TestFirstRunHints(t *testing.T) {
 		t.Fatal("turnFailed")
 	}
 }
+
+type remoteFirst struct {
+	*firstSource
+	switched []bool
+	opened   []string
+	restarts int
+}
+
+func (r *remoteFirst) RemoteAccess(context.Context) (*source.RemoteAccess, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a := &source.RemoteAccess{State: source.RemoteState{ID: "needs-restart", Platform: "darwin", Build: source.RemoteBuild{SettingsName: "Cookrew", Restart: "self", Agents: "keep"}}}
+	a.Control.Available = true
+	a.Control.SwitchOn = len(r.switched) > 0 && r.switched[len(r.switched)-1]
+	return a, nil
+}
+func (r *remoteFirst) SetRemoteSwitch(_ context.Context, on bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.switched = append(r.switched, on)
+	return nil
+}
+func (r *remoteFirst) OpenScreenSettings(_ context.Context, pane string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.opened = append(r.opened, pane)
+	return nil
+}
+func (r *remoteFirst) RemoteRestart(context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.restarts++
+	return nil
+}
+
+func TestFirstRunRemoteRows(t *testing.T) {
+	src := &remoteFirst{firstSource: &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopWorkspaces}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	tt := ui.NewTester(s.View, 1180, 1600)
+	poll := func(what string, ready func() bool) {
+		t.Helper()
+		for {
+			tt.Frame()
+			if ready() {
+				return
+			}
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatalf("%s: %q", what, tt.Texts())
+			}
+		}
+	}
+	poll("the rows", func() bool { return tt.HasText("Use this computer from your phone?") && tt.HasText("Restart needed") })
+	if err := tt.Click("Allow: Accessibility"); err != nil {
+		t.Fatal(err)
+	}
+	poll("settings", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.opened) == 1 && src.opened[0] == "accessibility" })
+	poll("idle", func() bool { return !s.remote.busy })
+	if err := tt.Click("Turn on: Allow remote desktop"); err != nil {
+		t.Fatal(err)
+	}
+	poll("the switch", func() bool { return tt.HasText("Turn off") })
+	if err := tt.Click("Restart Cookrew: Screen & System Audio Recording"); err != nil {
+		t.Fatal(err)
+	}
+	poll("the question", func() bool { return tt.HasText("Restart Cookrew?") })
+	if !tt.HasText(agentsStay) {
+		t.Fatalf("restart words %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	if src.restarts != 0 || s.remote.confirm {
+		t.Fatal("Esc restarted")
+	}
+}

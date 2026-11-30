@@ -187,6 +187,7 @@ func (s *Store) checkComputer() {
 			json.Unmarshal(raw, &rows)
 		}
 		s.update(func() {
+			s.readRemote()
 			f.checking = false
 			if err == nil {
 				f.rows = rows
