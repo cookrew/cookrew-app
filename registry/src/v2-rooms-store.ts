@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { writeAtomically } from './v2-cloud-file'
+import { boundInvites, isLive, parseStoredInvites, revokeLive, type StoredInvite } from './v2-room-invites-held'
 import type { RoomState } from '../../src/shared/rooms'
 
 /**
@@ -22,6 +23,12 @@ import type { RoomState } from '../../src/shared/rooms'
  * THE FILE IS WRITTEN AT MOST EVERY SAVE_EVERY_MS, and a batch of changes (a
  * reconcile over every room of an account) writes it once when the batch
  * ends: a store of fifty thousand rooms is not rewritten once per room.
+ *
+ * INVITE LINKS (v2-room-invites-held.ts) are kept on their room's record,
+ * hashed, bounded per room, and indexed by hash. They go wherever the room
+ * goes: forgotten with it, kept (and answered as ended) while an ended one is
+ * kept. A CHANGE OF OWNER REVOKES THE LIVE ONES: an invite is the owner's,
+ * and the next owner never held those tokens, so could not revoke them.
  */
 
 export const ROOMS_FILE = 'rooms-v2.json'
@@ -45,6 +52,8 @@ export interface StoredRoom {
   readonly endsAt: number
   readonly endedAt?: number
   readonly lastMessageAt: number
+  /** Invite links, hashed (v2-room-invites-held.ts). Absent when the room has none. */
+  readonly invites?: readonly StoredInvite[]
 }
 
 export interface NewRoom {
@@ -90,7 +99,7 @@ const isName = (v: unknown, max: number): v is string => typeof v === 'string' &
  * state, and whole non-negative times. Any field out of bounds drops the
  * record, rather than letting a tampered one reach a door.
  */
-const parseStored = (raw: unknown): StoredRoom | null => {
+const parseStored = (raw: unknown, at: number): StoredRoom | null => {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
   if (typeof r.id !== 'string' || !ROOM_ID.test(r.id)) return null
@@ -100,6 +109,8 @@ const parseStored = (raw: unknown): StoredRoom | null => {
   if (!Array.isArray(r.guests) || r.guests.length > ROOM_MEMBERS_MAX || !r.guests.every((g) => isName(g, USERNAME_MAX))) return null
   if (!isCount(r.createdAt) || !isCount(r.updatedAt) || !isCount(r.endsAt) || !isCount(r.lastMessageAt)) return null
   if (r.endedAt !== undefined && !isCount(r.endedAt)) return null
+  // Bad invites drop only themselves (v2-room-invites-held.ts · parseStoredInvites): one that cannot be read admits nobody.
+  const invites = parseStoredInvites(r.invites, at)
   return {
     id: r.id,
     deviceId: r.deviceId,
@@ -112,8 +123,15 @@ const parseStored = (raw: unknown): StoredRoom | null => {
     updatedAt: r.updatedAt,
     endsAt: r.endsAt,
     ...(r.endedAt === undefined ? {} : { endedAt: r.endedAt }),
-    lastMessageAt: r.lastMessageAt
+    lastMessageAt: r.lastMessageAt,
+    ...(invites === undefined ? {} : { invites })
   }
+}
+
+/** A room with its invites replaced: the field left out when there are none. */
+const withInvites = (room: StoredRoom, invites: readonly StoredInvite[] | undefined): StoredRoom => {
+  const { invites: _before, ...rest } = room
+  return invites === undefined ? rest : { ...rest, invites }
 }
 
 /** How often the file is written at most, however fast rooms change. */
@@ -140,6 +158,8 @@ export class RoomStore {
   private byId = new Map<string, StoredRoom>()
   /** username → device ids of the rooms it is in (as the account or a guest): the cross-account read. */
   private byUser = new Map<string, ReadonlySet<string>>()
+  /** sha256 of an invite's token → the device id of its room. */
+  private byInvite = new Map<string, string>()
   /** Inside batch(): saves wait for its end, so a reconcile of many rooms writes the file once. */
   private depth = 0
   private dirty = false
@@ -172,7 +192,7 @@ export class RoomStore {
     }
     const at = this.now()
     for (const raw of held.rooms) {
-      const room = parseStored(raw)
+      const room = parseStored(raw, at)
       if (room !== null && !this.expired(room, at)) this.index(room)
     }
   }
@@ -285,11 +305,13 @@ export class RoomStore {
     this.byDevice.set(room.deviceId, room)
     this.byId.set(room.id, room)
     for (const user of this.usersOf(room)) this.byUser.set(user, new Set([...(this.byUser.get(user) ?? []), room.deviceId]))
+    for (const invite of room.invites ?? []) this.byInvite.set(invite.hash, room.deviceId)
   }
 
   private unindex(room: StoredRoom): void {
     this.byDevice.delete(room.deviceId)
     this.byId.delete(room.id)
+    for (const invite of room.invites ?? []) if (this.byInvite.get(invite.hash) === room.deviceId) this.byInvite.delete(invite.hash)
     for (const user of this.usersOf(room)) {
       const kept = new Set([...(this.byUser.get(user) ?? [])].filter((id) => id !== room.deviceId))
       if (kept.size === 0) this.byUser.delete(user)
@@ -318,6 +340,14 @@ export class RoomStore {
 
   byRoomId(id: string): StoredRoom | null {
     return this.byId.get(id) ?? null
+  }
+
+  /** The room an invite belongs to, by the hash of its token, and the invite itself. */
+  byInviteHash(hash: string): { room: StoredRoom; invite: StoredInvite } | null {
+    const deviceId = this.byInvite.get(hash)
+    const room = deviceId === undefined ? undefined : this.byDevice.get(deviceId)
+    const invite = room?.invites?.find((i) => i.hash === hash)
+    return room === undefined || invite === undefined ? null : { room, invite }
   }
 
   /** Every room this username is in, as the sandbox's account or a guest. */
@@ -379,11 +409,13 @@ export class RoomStore {
     return true
   }
 
-  /** An open room's owner, guests or workspace, changed. Ended rooms change no more: null. */
+  /** An open room's owner, guests or workspace, changed. Ended rooms change no more: null. A new owner revokes the live invites. */
   change(deviceId: string, patch: Partial<Pick<StoredRoom, 'owner' | 'guests' | 'workspace'>>): StoredRoom | null {
     const room = this.byDevice.get(deviceId)
     if (room === undefined || room.state !== 'open') return null
-    const next: StoredRoom = { ...room, ...patch, updatedAt: this.now() }
+    const at = this.now()
+    const handed = patch.owner !== undefined && patch.owner !== room.owner
+    const next: StoredRoom = withInvites({ ...room, ...patch, updatedAt: at }, handed ? revokeLive(room.invites, at) : room.invites)
     this.unindex(room)
     this.index(next)
     this.save()
@@ -402,6 +434,36 @@ export class RoomStore {
     return true
   }
 
+  // ── invites (v2-room-invites-held.ts) ───────────────────────────────────
+
+  /**
+   * AN INVITE ADDED to an open room, the bounds applied (the oldest live one
+   * dropped past ROOM_INVITES_LIVE_MAX). Not activity: the room's updatedAt
+   * stands. Null when the room is not open.
+   */
+  addInvite(deviceId: string, invite: StoredInvite): StoredRoom | null {
+    const room = this.byDevice.get(deviceId)
+    if (room === undefined || room.state !== 'open' || this.byInvite.has(invite.hash)) return null
+    return this.replaceInvites(room, boundInvites([...(room.invites ?? []), invite], this.now()))
+  }
+
+  /** An invite revoked, if it is live in this room. True when one was. */
+  revokeInvite(deviceId: string, hash: string): boolean {
+    const room = this.byDevice.get(deviceId)
+    const at = this.now()
+    if (room === undefined || !(room.invites ?? []).some((i) => i.hash === hash && isLive(i, at))) return false
+    this.replaceInvites(room, boundInvites((room.invites ?? []).map((i) => (i.hash === hash ? { ...i, revokedAt: at } : i)), at))
+    return true
+  }
+
+  private replaceInvites(room: StoredRoom, invites: readonly StoredInvite[] | undefined): StoredRoom {
+    const next = withInvites(room, invites)
+    this.unindex(room)
+    this.index(next)
+    this.save()
+    return next
+  }
+
   /** Rooms on a deleted account's sandboxes: gone whole, as their record names the account. */
   forgetAccount(username: string): void {
     const own = this.of(username).filter((room) => room.account === username)
@@ -418,12 +480,17 @@ export class RoomStore {
     const left = this.of(username).filter((room) => room.account !== username)
     if (left.length === 0) return []
     for (const room of left) {
-      const next: StoredRoom = {
-        ...room,
-        guests: room.guests.filter((g) => g !== username),
-        owner: room.owner === username ? room.account : room.owner,
-        ...(room.state === 'open' ? { updatedAt: this.now() } : {})
-      }
+      const handedBack = room.owner === username
+      const next: StoredRoom = withInvites(
+        {
+          ...room,
+          guests: room.guests.filter((g) => g !== username),
+          owner: handedBack ? room.account : room.owner,
+          ...(room.state === 'open' ? { updatedAt: this.now() } : {})
+        },
+        // The invites of an owner that is gone go with them: revoked, as a change of owner revokes them.
+        handedBack ? revokeLive(room.invites, this.now()) : room.invites
+      )
       this.unindex(room)
       this.index(next)
     }

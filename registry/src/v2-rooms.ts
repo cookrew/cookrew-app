@@ -291,15 +291,30 @@ export class Rooms {
   gate(caller: string, id: string, need: 'member' | 'owner'): Out<{ room: StoredRoom }> {
     const room = this.store.byRoomId(id)
     if (room === null || (room.account !== caller && !room.guests.includes(caller))) return { ok: false, reason: 'not_found' }
-    if (room.state !== 'open') return { ok: false, reason: 'room_ended' }
-    // Its time is up, or its order is over and neither the settle nor a reconcile has caught up yet: over all the same.
+    if (!this.stillOpen(room)) return { ok: false, reason: 'room_ended' }
+    if (need === 'owner' && room.owner !== caller) return { ok: false, reason: 'not_owner' }
+    return { ok: true, room }
+  }
+
+  /**
+   * THE ROOM BY ID, WHOEVER ASKS: only for a caller who holds an invite to it
+   * (v2-room-invites.ts), the one case where not being in a room is the point.
+   */
+  openById(id: string): Out<{ room: StoredRoom }> {
+    const room = this.store.byRoomId(id)
+    if (room === null) return { ok: false, reason: 'not_found' }
+    return this.stillOpen(room) ? { ok: true, room } : { ok: false, reason: 'room_ended' }
+  }
+
+  /** Open, and not over in fact: its time is up, or its order is over and neither the settle nor a reconcile has caught up yet. */
+  private stillOpen(room: StoredRoom): boolean {
+    if (room.state !== 'open') return false
     const orderId = this.accounts.get(room.account)?.devices.find((d) => d.id === room.deviceId)?.sandbox?.hostedBy?.orderId
     if ((room.endsAt > 0 && this.now() >= room.endsAt) || (orderId !== undefined && this.orderOver(orderId))) {
       this.endWith(room.deviceId)
-      return { ok: false, reason: 'room_ended' }
+      return false
     }
-    if (need === 'owner' && room.owner !== caller) return { ok: false, reason: 'not_owner' }
-    return { ok: true, room }
+    return true
   }
 
   // ── what a person changes ──────────────────────────────────────────────
@@ -347,6 +362,20 @@ export class Rooms {
     if (caller === room.owner || caller === room.account) return { ok: false, reason: 'owner_must_transfer' }
     const out = this.writeGuests(room, room.guests.filter((g) => g !== caller))
     return out.ok ? { ok: true } : out
+  }
+
+  /**
+   * THE CALLER JOINS, by an invite (v2-room-invites.ts): added to the members
+   * by the same rule a list the owner writes is judged by (writeGuests), so
+   * the room's bound and each person's bound hold. Nothing for a member.
+   */
+  join(caller: string, id: string): Out<{ room: StoredRoom }> {
+    const found = this.openById(id)
+    if (!found.ok) return found
+    const { room } = found
+    if (caller === room.account || room.guests.includes(caller)) return { ok: true, room }
+    if (room.guests.length >= ROOM_MEMBERS_MAX) return { ok: false, reason: 'guest_full', usernames: [] }
+    return this.writeGuests(room, [...room.guests, caller])
   }
 
   /** The row first (where every list is judged), then the room follows it. */
