@@ -5,10 +5,12 @@ import { groupIndexOf, keyMove, nearestToward, ownsKey, pickKey, ringOf, samePic
  * THE KEYS ON THE PAGE (agent-keys.ts decides; this reads the page). At the
  * devices stop the faces are DevicesAgents' (`.da-face[data-pick]`), a row up or
  * down within the machine's screen; at the workspaces stop they are the tiles'
- * (WorkspaceTile.tsx), a row up or down being the tile above or below.
+ * (WorkspaceTile.tsx), a row up or down being the tile above or below; on the
+ * crew they are the agents' own (ZoomParts · AgentNode, `.zv-scene .zv-m`),
+ * a row up or down being the nearest face that way.
  */
 
-export type KeysStop = 'devices' | 'workspaces'
+export type KeysStop = 'devices' | 'workspaces' | 'agents'
 
 /** The popped card's reply box: a floating card's (QuickReply, RemotePickCard) or a workspace card's. */
 export const REPLY_BOX = '.zv-pick-card .zv-reply input, .dm-ov-layer .zv-reply input'
@@ -46,6 +48,14 @@ function moveFrom(stop: KeysStop, move: KeyMove, groups: readonly PickGroup[], a
     const spots = [...screen.querySelectorAll<HTMLElement>('.da-face[data-pick]')].map((el) => ({ key: el.dataset.pick ?? '', ...centre(el) }))
     const key = nearestToward(centre(face), spots, move)
     return key ? (ring.find((s) => pickKey(s) === key) ?? null) : null
+  }
+  if (stop === 'agents') {
+    // The crew's faces stand where the view draws them: the nearest one up or down.
+    const node = root.querySelector<HTMLElement>(`.zv-scene .zv-m[data-card-id="${CSS.escape(here.agent)}"]`)
+    if (!node) return null
+    const spots = [...root.querySelectorAll<HTMLElement>('.zv-scene .zv-m[data-card-id]')].map((el) => ({ key: el.dataset.cardId ?? '', ...centre(el) }))
+    const id = nearestToward(centre(node), spots, move)
+    return id ? (ring.find((s) => s.agent === id) ?? null) : null
   }
   // A tile is a point (zv-mark): the one above or below, at the same place in its row of faces.
   const tiles = [...root.querySelectorAll<HTMLElement>('.zv-device .zv-mark[data-ws]')]
