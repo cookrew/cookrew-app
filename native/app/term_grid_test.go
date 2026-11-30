@@ -35,8 +35,11 @@ func TestGridTerminal(t *testing.T) {
 	}
 	// Claude's cursor cell on paper is ink: reversed to the theme's ink background.
 	g := lt.Scr.(*grid)
-	if r := g.runs(1, 100); len(r) == 0 || !r[0].hasBG || r[0].bg != ui.RGB(45, 42, 32) {
-		t.Errorf("the cursor cell: %+v", r[0])
+	g.cells.RLock()
+	r := g.runs(1, 100)
+	g.cells.RUnlock()
+	if len(r) == 0 || !r[0].hasBG || r[0].bg != ui.RGB(45, 42, 32) {
+		t.Errorf("the cursor cell: %+v", r)
 	}
 
 	view := ui.NewTester(func(c *ui.Context) { lt.Scr.View(c, "term") }, 900, 500)

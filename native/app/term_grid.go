@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -32,6 +33,10 @@ type grid struct {
 	theme *terminal.Theme
 	wake  func()
 
+	// cells guards the emulator's buffer: CellAt hands out pointers into it.
+	cells   sync.RWMutex
+	closing atomic.Bool
+
 	mu     sync.Mutex
 	scroll int // rows scrolled back from the bottom
 	fit    gridSize
@@ -46,8 +51,10 @@ func newGrid(conn *termConn, theme *terminal.Theme, wake func()) *grid {
 		buf := make([]byte, 32*1024)
 		for {
 			n, err := conn.Read(buf)
-			if n > 0 {
+			if n > 0 && !g.closing.Load() {
+				g.cells.Lock()
 				g.emu.Write(buf[:n])
+				g.cells.Unlock()
 				if wake != nil {
 					wake()
 				}
@@ -62,6 +69,11 @@ func newGrid(conn *termConn, theme *terminal.Theme, wake func()) *grid {
 		buf := make([]byte, 4096)
 		for {
 			n, err := g.emu.Read(buf)
+			if g.closing.Load() {
+				// Closed from here: vt's Close and a blocked Read race on its flag.
+				g.emu.Emulator.Close()
+				return
+			}
 			if n > 0 {
 				conn.Write(append([]byte(nil), buf[:n]...))
 			}
@@ -73,14 +85,32 @@ func newGrid(conn *termConn, theme *terminal.Theme, wake func()) *grid {
 	return g
 }
 
-func (g *grid) Resize(cols, rows int) { g.emu.Resize(cols, rows) }
-func (g *grid) Size() (int, int)      { return g.emu.Width(), g.emu.Height() }
-func (g *grid) Close()                { g.emu.Close() }
+func (g *grid) Resize(cols, rows int) {
+	g.cells.Lock()
+	defer g.cells.Unlock()
+	g.emu.Resize(cols, rows)
+}
+
+func (g *grid) Size() (int, int) {
+	g.cells.RLock()
+	defer g.cells.RUnlock()
+	return g.emu.Width(), g.emu.Height()
+}
+
+// Close wakes the reader of the emulator's input, which closes it.
+func (g *grid) Close() {
+	if g.closing.Swap(true) {
+		return
+	}
+	g.emu.SendText(" ")
+}
 
 // Text is the screen's text, a line a row, without trailing spaces.
 func (g *grid) Text() string {
 	var b strings.Builder
 	w, h := g.Size()
+	g.cells.RLock()
+	defer g.cells.RUnlock()
 	for y := 0; y < h; y++ {
 		var line strings.Builder
 		for x := 0; x < w; x++ {
@@ -196,12 +226,20 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 	cw /= 10
 	rh := float32(gridFont * gridLine)
 	cols, rows := g.Size()
-	g.mu.Lock()
+	// One read of the screen for the frame: its rows' runs and the cursor.
+	g.cells.RLock()
 	sb := g.emu.ScrollbackLen()
+	g.mu.Lock()
 	g.scroll = min(max(g.scroll, 0), sb)
 	scroll := g.scroll
 	g.mu.Unlock()
 	cur := g.emu.CursorPosition()
+	hidden := g.emu.CursorHidden()
+	screen := make([][]gridRun, rows)
+	for row := range screen {
+		screen[row] = g.runs(row-scroll, cols)
+	}
+	g.cells.RUnlock()
 	return ui.Box(c).Fill().Background(g.theme.Background).Clip().Focusable().Label(label).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			// The size this view fits, for the pane (it takes it while this viewer owns it).
@@ -218,9 +256,9 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 		Children(func() {
 			for row := 0; row < rows; row++ {
 				y := row - scroll
-				runs := g.runs(y, cols)
+				runs := screen[row]
 				top := float32(gridPadY) + float32(row)*rh
-				showCursor := scroll == 0 && y == cur.Y && !g.emu.CursorHidden()
+				showCursor := scroll == 0 && y == cur.Y && !hidden
 				ui.Box(c).Absolute().Left(gridPadX).Top(top).Size(float32(cols)*cw, rh).Draw(func(p *ui.Painter, r ui.Rect) {
 					for _, run := range runs {
 						if run.hasBG {
