@@ -7,6 +7,8 @@
  * goes back as rscroll intents for the gen on screen (replica-scroll.ts), and
  * what the finger does in it (a tap, a focus, typing, a choice, a key) as
  * rintent (replica-capture.ts), attached to each copy with that copy's mirror;
+ * the pictures and fonts it names by ref are fetched on the card's own route
+ * and drawn as blob: URLs (replica-resources.ts), and let go when the run ends;
  * a field being typed in has its own echo taken out of the Mac's changes before
  * rrweb draws them. Whether the Mac acts is said in a hint (replica-acting.ts).
  *
@@ -15,12 +17,14 @@
  * closes under it (onLineClosed, so the hook can dial again). Nothing here
  * touches the picture's own line (useBrowserStream.ts).
  */
+import { replicaResourcePath } from '../../../shared/replica-resources'
 import type { ReplicaUp } from '../../../shared/replica-wire'
 import type { ReplicaHint } from './replica-acting'
 import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface } from './replica-apply'
 import { createIntentCapture, type IntentCapture } from './replica-capture'
 import { createReplicaHost, type ReplicaHost } from './replica-host-doc'
 import { replicaPath } from './replica-line'
+import { blobOf, createResourceLoader, type ReplicaResourceLoader } from './replica-resources'
 import { createScrollPump, documentScroll, type ScrollPump } from './replica-scroll'
 import { createRrwebSurface, type ReplayerMaker } from './replica-surface'
 
@@ -47,6 +51,12 @@ export interface ReplicaRunOptions {
   readonly onLineClosed: () => void
   /** The hint over the copy (read-only, a value too long), or null to take it away. */
   readonly onHint?: (hint: ReplicaHint | null) => void
+  /**
+   * GET a Mac path on the replica's own line (the plane's fetch, with the
+   * pairing): how a ref's bytes are asked for (replica-resources.ts). Absent,
+   * refs are drawn as they came, which loads nothing.
+   */
+  readonly fetchResource?: (path: string, signal: AbortSignal) => Promise<Response>
   readonly createHost?: (container: HTMLElement) => ReplicaHost
   /** Clocks and frames; the browser's unless a test brings its own. */
   readonly timing?: RunTiming
@@ -81,6 +91,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
   let surface: ReplicaSurface | null = null
   let pump: ScrollPump | null = null
   let capture: IntentCapture | null = null
+  let resources: ReplicaResourceLoader | null = null
   let unwatch: (() => void) | null = null
 
   const send = (msg: ReplicaUp): void => {
@@ -159,7 +170,13 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
       apply: (events) => drawn.apply(capture ? capture.remote(events) : events),
       close: drawn.close
     }
-    apply = createReplicaApply({ surface, send, onPhase })
+    const fetchResource = options.fetchResource
+    resources = fetchResource
+      ? createResourceLoader({
+          fetch: async (gen, ref, signal) => blobOf(await fetchResource(replicaResourcePath(options.browserId, gen, ref), signal))
+        })
+      : null
+    apply = createReplicaApply({ surface, send, onPhase, ...(resources ? { resources } : {}) })
     const line = options.openSocket(replicaPath(options.browserId))
     socket = line
     line.onmessage = (event) => {
@@ -203,6 +220,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
       closeLine()
       quiet()
       surface?.close()
+      resources?.close()
       host.dispose()
     }
   }

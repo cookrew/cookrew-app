@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { originAllowed } from '../browser-cast'
 import type { BrowserInstance } from '../browser-instance'
@@ -9,6 +9,7 @@ import { acceptKey } from '../ws-frame'
 import type { ViewerWho } from '../../shared/remote-access'
 import { isReplicaSocketPath } from '../../shared/replica-wire'
 import { ReplicaHub, type ReplicaHubOptions } from './replica-hub'
+import { serveReplicaResource } from './replica-res-route'
 import { ReplicaSocket } from './replica-socket'
 import { ReplicaViewer } from './replica-viewer'
 
@@ -35,6 +36,9 @@ import { ReplicaViewer } from './replica-viewer'
  *
  * The live view is untouched: `dispatchUpgrade` hands every other path to the
  * cast exactly as before, switch on or off.
+ *
+ * Beside the socket, `…/replica/res` serves a ref's bytes (replica-res-route.ts)
+ * by the same rules, from the hub the socket started.
  */
 
 export interface ReplicaRouteDeps {
@@ -51,6 +55,10 @@ export interface ReplicaRouteDeps {
 export interface ReplicaRoute {
   handles(request: Pick<IncomingMessage, 'url'>): boolean
   upgrade(request: IncomingMessage, socket: Duplex): void
+  /** GET …/replica/res: a ref's bytes (replica-res-route.ts); false for any other request. */
+  serveResource(request: IncomingMessage, response: ServerResponse): Promise<boolean>
+  /** The card's replica, if a phone has started one. */
+  hubOf(browserId: string): ReplicaHub | null
   drop(browserId: string): void
   shutdown(): void
   activeCount(): number
@@ -150,6 +158,16 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
   return {
     handles: (request) => isReplicaSocketPath(pathnameOf(request.url)),
     upgrade,
+    serveResource: (request, response) =>
+      serveReplicaResource(request, response, {
+        replicaOn: deps.replicaOn,
+        paired: deps.paired,
+        enabled: deps.enabled,
+        ...(deps.who ? { who: deps.who } : {}),
+        getInstance: deps.getInstance,
+        resource: (browserId, gen, ref) => hubs.get(browserId)?.resource(gen, ref) ?? null
+      }),
+    hubOf: (browserId) => hubs.get(browserId) ?? null,
     drop: (browserId) => {
       for (const conn of [...sockets]) if (conn.browserId === browserId) conn.close()
       const hub = hubs.get(browserId)

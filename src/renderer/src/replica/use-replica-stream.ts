@@ -18,6 +18,8 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { apiPath } from '../api-base'
+import { authHeaders } from '../auth-gate'
+import { planeFetch } from '../plane-fetch'
 import { replicaEnabled } from '../path/replica-flag'
 import { openWebSocket } from '../rtc-plane'
 import { useDataPlaneRoute } from '../use-data-plane'
@@ -61,6 +63,8 @@ export function useReplicaStream(browserId: string, open: boolean, stage: RefObj
       browserId,
       container,
       openSocket: (path) => openWebSocket(apiPath(path)) as unknown as ReplicaSocket,
+      // A ref's bytes ride the plane the socket does: the direct link, the Mac's own address, or the sealed relay.
+      fetchResource: (path, signal) => planeFetch(apiPath(path), { headers: authHeaders(), signal }),
       loadReplayer,
       onPhase: (phase) => {
         if (phase.kind === 'native') redials.current = 0
