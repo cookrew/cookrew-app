@@ -10,6 +10,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseHostedTrace } from '../src/shared/hosted-trace'
 import { hostedComposerDrawn } from '../src/main/harness-input'
+import { menuHeldOnScreen, waitChoiceOfScreen } from '../src/shared/wait-choice'
 import { ago, startFakeAlma, type FakeAlma } from './fixtures/hosted/alma-fake'
 
 const HOST = path.join(__dirname, '..', 'cli', 'cookrew-acp.mjs')
@@ -29,8 +30,9 @@ interface Host {
   exited: Promise<number | null>
 }
 
-function host(home: string, cwd: string, extra: string[] = []): Host {
-  const child = spawn(process.execPath, [HOST, 'alma', '--base-url', (fake as FakeAlma).url, ...extra], {
+/** `url`: where the card looks for Alma (default: the running fake). */
+function host(home: string, cwd: string, extra: string[] = [], url: string = (fake as FakeAlma).url): Host {
+  const child = spawn(process.execPath, [HOST, 'alma', '--base-url', url, ...extra], {
     cwd,
     env: { ...process.env, HOME: home, COOKREW_TERMINAL_ID: 'card-1', HERDR_ENV: '' }
   })
@@ -150,4 +152,72 @@ describe('the host running Alma: the Alma app and the card share one thread', ()
     expect(records(home).filter((r) => r.t === 'user')).toHaveLength(2)
     expect(blocks(home)).toHaveLength(2)
   })
+})
+
+describe('the host when Alma is not running: it says so and the person chooses', () => {
+  /** A fake Alma that answered once and then quit: its address, with nothing behind it. */
+  async function quitAlma(): Promise<{ url: string; port: number }> {
+    const first = await startFakeAlma()
+    const url = first.url
+    await first.close()
+    return { url, port: Number(new URL(url).port) }
+  }
+
+  it('a resume says Alma is not running and offers a menu; Try again after Alma is back resumes the same thread', async () => {
+    const { url, port } = await quitAlma()
+    const { home, cwd } = dirs()
+    const h = host(home, cwd, ['--resume', 't-1', '--model', 'group/smart', '--gateway', 'http://127.0.0.1:9/v1'], url)
+    await h.until(() => h.screen().includes('Try again'), 'the choice')
+    expect(h.screen()).toContain('Alma is not running')
+    expect(h.screen()).not.toContain('fetch failed')
+    // Alma being down is not a route problem: no "not routed" line to mislead.
+    expect(h.screen()).not.toContain('not routed')
+    expect(menuHeldOnScreen(h.screen())).toBe(true)
+    expect(waitChoiceOfScreen(h.screen())?.options.map((o) => o.label)).toEqual(['Try again', 'Start a new session', 'Quit'])
+    // Nothing is started on the person's behalf, and nothing new is opened.
+    expect(existsSync(file(home))).toBe(false)
+    fake = await startFakeAlma({ port })
+    h.type('1')
+    await h.until(() => h.screen().includes('resumed t-1'), 'resumed after Try again')
+    await h.until(() => hostedComposerDrawn(h.screen()), 'box after the resume')
+    expect(fake.requests.some((r) => r.startsWith('POST /api/threads'))).toBe(false)
+    expect(records(home).some((r) => r.t === 'resume')).toBe(true)
+  }, 15_000)
+
+  it('Try again while Alma is still down asks again; Quit leaves the session for the next wake', async () => {
+    const { url } = await quitAlma()
+    const { home, cwd } = dirs()
+    const h = host(home, cwd, ['--resume', 't-1'], url)
+    await h.until(() => h.screen().includes('Try again'), 'the choice')
+    h.type('1')
+    await h.until(() => (h.screen().match(/Alma is not running/g) ?? []).length >= 2, 'asked again')
+    h.type('3')
+    expect(await h.exited).toBe(1)
+    expect(existsSync(file(home))).toBe(false)
+  }, 15_000)
+
+  it('a fresh card with Alma down offers Try again or Quit, not a crash', async () => {
+    const { url, port } = await quitAlma()
+    const { home, cwd } = dirs()
+    const h = host(home, cwd, [], url)
+    await h.until(() => h.screen().includes('Try again'), 'the choice')
+    expect(h.screen()).toContain('Alma is not running')
+    expect(waitChoiceOfScreen(h.screen())?.options.map((o) => o.label)).toEqual(['Try again', 'Quit'])
+    fake = await startFakeAlma({ port })
+    h.type('1')
+    await h.until(() => hostedComposerDrawn(h.screen()), 'box once Alma is up')
+    expect(fake.requests).toContain('POST /api/threads')
+  }, 15_000)
+
+  it('a thread Alma no longer has offers a new session or Quit, never Try again', async () => {
+    fake = await startFakeAlma()
+    const { home, cwd } = dirs()
+    const h = host(home, cwd, ['--resume', 'gone-thread'])
+    await h.until(() => h.screen().includes('Start a new session'), 'the choice')
+    expect(h.screen()).toContain('Alma has no thread gone-thread')
+    expect(waitChoiceOfScreen(h.screen())?.options.map((o) => o.label)).toEqual(['Start a new session', 'Quit'])
+    h.type('1')
+    await h.until(() => hostedComposerDrawn(h.screen()), 'new session box')
+    expect(existsSync(file(home))).toBe(true)
+  }, 15_000)
 })

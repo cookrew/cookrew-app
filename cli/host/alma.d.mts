@@ -5,6 +5,18 @@ export interface AlmaResult<T = unknown> {
   body: T
 }
 
+/** Alma's server did not answer at all (the app is closed, or it hung): the person may open Alma and try again. */
+export class AlmaUnreachable extends Error {
+  constructor(baseUrl: string, cause?: unknown)
+  readonly unreachable: true
+}
+
+/** Alma does not have the thread (404): trying again cannot bring it back. */
+export class AlmaThreadGone extends Error {
+  constructor(threadId: string)
+  readonly gone: true
+}
+
 export class AlmaApi {
   constructor(baseUrl: string)
   request<T = unknown>(path: string, options?: { method?: string; body?: unknown; timeoutMs?: number }): Promise<AlmaResult<T>>

@@ -166,9 +166,11 @@ describe('the ACP host', () => {
     const { home, cwd } = dirs()
     const h = host(home, cwd, ['--resume', 'no-such-session'])
     await h.until(() => h.screen().includes('could not be resumed'), 'refusal')
+    await h.until(() => h.screen().includes('Start a new session'), 'the choice')
+    expect(waitChoiceOfScreen(h.screen())?.options.map((o) => o.label)).toEqual(['Try again', 'Start a new session', 'Quit'])
     expect(transcripts(home)).toEqual([])
-    h.type('\r')
-    await h.until(() => transcripts(home).length === 1, 'a new session only on Enter')
+    h.type('2')
+    await h.until(() => transcripts(home).length === 1, 'a new session only when chosen')
   })
 
   it('/new closes one transcript and opens the next', async () => {

@@ -46,6 +46,8 @@ export interface FakeAlmaOptions {
   steer?: boolean
   /** Hold every run-status answer this long: a wedged Alma, whose card must still boot. */
   statusDelayMs?: number
+  /** Listen on this port (0: any free one): an Alma that quit and came back is at the same address. */
+  port?: number
 }
 
 export interface FakeAlma {
@@ -232,7 +234,7 @@ export async function startFakeAlma(options: FakeAlmaOptions = {}): Promise<Fake
     socket.on('close', () => sockets.delete(socket))
     socket.on('error', () => sockets.delete(socket))
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve))
   fake.url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
   return fake
 }

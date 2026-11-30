@@ -292,6 +292,23 @@ const syncEvents = {
   }
 }
 
+/**
+ * A numbered menu Cookrew reads (shared/wait-choice.ts) and answers from the
+ * card's box or the phone: the agent's approvals, and the choice when a
+ * session would not open. Resolves with the row picked (null: Esc) and the
+ * menu as drawn, so the caller can clear it.
+ */
+function askMenu({ about = '', question, options }) {
+  return new Promise((resolve) => {
+    screen.newline()
+    state = 'menu'
+    const asked = { options, cursor: 0, about, question, drawn: 0, resolve: (index) => resolve({ index, asked }) }
+    menu = asked
+    screen.drawMenu(asked)
+    report('blocked')
+  })
+}
+
 const events = {
   ...syncEvents,
   // The session is known and its transcript opens before its first record.
@@ -327,14 +344,7 @@ const events = {
     flushText()
     record({ t: 'permission', about, options })
   },
-  permission: ({ about, options }) =>
-    new Promise((resolve) => {
-      screen.newline()
-      state = 'menu'
-      menu = { options, cursor: 0, about, question: 'Allow this?', drawn: 0, resolve }
-      screen.drawMenu(menu)
-      report('blocked')
-    }),
+  permission: ({ about, options }) => askMenu({ about, question: 'Allow this?', options }).then(({ index }) => index),
   answered: (name) => {
     record({ t: 'answer', option: name })
     screen.clearMenu(menu)
@@ -598,35 +608,65 @@ process.stdin.on('data', onKeys)
 out('\x1b[?2004h')
 screen.print(`\x1b[2mCookrew ·\x1b[22m ${spec.name} \x1b[2m(${spec.kind === 'alma' ? 'Alma API' : 'ACP'}) · ${cwd}\x1b[22m\n`)
 
-try {
-  if (opts.resume) {
-    try {
-      await openSession({ resume: opts.resume })
-      screen.print(`\x1b[2mresumed ${opts.resume}\x1b[22m\n`)
-    } catch (error) {
-      // Never a silent fresh start in its place: the card would lose its
-      // conversation without a word. The person decides.
-      screen.print(`✗ Session ${opts.resume} could not be resumed: ${error.message}\n  Press Enter for a new session, or Ctrl-D to quit.\n`)
-      state = 'stuck'
-      await new Promise((resolve) => {
-        const onStuckKey = (data) => {
-          if (data.includes('\x04')) return quit(1)
-          if (data.includes('\r')) { process.stdin.off('data', onStuckKey); resolve() }
-        }
-        process.stdin.off('data', onKeys)
-        process.stdin.on('data', onStuckKey)
-      })
-      process.stdin.on('data', onKeys)
-      buffer = ''
-      await newSession()
-    }
-  } else {
-    await openSession({})
+// ---- a session that would not open ----
+//
+// Never a silent fresh start in its place (the card would lose its
+// conversation without a word), and never Alma started on the person's behalf
+// (owner, 2026-11-30): the host says why, and the person picks from a menu.
+// "Try again" is there because the cause is often outside the card — the
+// Alma app was closed — and once it is open again the same session opens.
+
+const RETRY = { id: 'retry', name: 'Try again' }
+const FRESH = { id: 'fresh', name: 'Start a new session' }
+const QUIT = { id: 'quit', name: 'Quit' }
+
+/** What the person may do: a thread that is gone cannot come back; a fresh open has nothing to start fresh from. */
+function choicesAfter(error, resume) {
+  if (error?.gone) return [FRESH, QUIT]
+  return resume ? [RETRY, FRESH, QUIT] : [RETRY, QUIT]
+}
+
+async function chooseAfter(error, resume) {
+  screen.newline()
+  screen.print(`✗ ${resume ? `Session ${resume} could not be resumed` : `${spec.name} did not open a session`}: ${error.message}\n`)
+  if (error?.unreachable) screen.print(`\x1b[2m  Open the Alma app, then Try again.${resume ? ' The session is kept in Alma.' : ''}\x1b[22m\n`)
+  const options = choicesAfter(error, resume)
+  for (;;) {
+    const { index, asked } = await askMenu({ question: 'What now?', options })
+    screen.clearMenu(asked)
+    // Esc picks nothing: the choice stays up.
+    if (index === null || index === undefined) continue
+    screen.print(`\x1b[2m  ${options[index].name}\x1b[22m\n`)
+    state = 'boot'
+    return options[index].id
   }
+}
+
+/** Open the card's session, asking the person each time it would not. */
+async function openFirst() {
+  let resume = opts.resume ?? null
+  for (;;) {
+    try {
+      await openSession(resume ? { resume } : {})
+      if (resume) screen.print(`\x1b[2mresumed ${resume}\x1b[22m\n`)
+      return
+    } catch (error) {
+      // A fresh agent that would not start (not installed, a bad flag) has nothing to try again.
+      if (!resume && !error?.unreachable) throw error
+      const choice = await chooseAfter(error, resume)
+      if (choice === QUIT.id) return quit(1)
+      if (choice === FRESH.id) resume = null
+      backend.close()
+      backend = makeBackend()
+    }
+  }
+}
+
+try {
+  await openFirst()
 } catch (error) {
   restoreTerminal()
-  const refused = /ECONNREFUSED/.test(String(error.cause ?? error)) ? `Alma is not running at ${opts.baseUrl ?? spec.baseUrl}. Open Alma once.` : error.message
-  process.stderr.write(`cookrew-acp: ${spec.name} did not open a session: ${refused}\n${(childErr ?? '').trim().split('\n').slice(-5).join('\n')}\n`)
+  process.stderr.write(`cookrew-acp: ${spec.name} did not open a session: ${error.message}\n${(childErr ?? '').trim().split('\n').slice(-5).join('\n')}\n`)
   state = 'closing'
   backend.close()
   process.exit(1)
