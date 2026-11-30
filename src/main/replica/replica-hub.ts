@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import type { ReplicaIntent } from '../../shared/replica-wire'
+import type { ReplicaIntent, ReplicaTile } from '../../shared/replica-wire'
 import { startReplicaFetcher, type Fetched, type ReplicaFetcher } from './replica-fetch'
 import { createReplicaIntents, type ReplicaIntents } from './replica-intents'
+import { createPageLane } from './replica-lane'
 import { ReplicaResources } from './replica-resources'
 import { ReplicaSession } from './replica-session'
 import { startReplicaTap, type ReplicaCdp, type ReplicaTap } from './replica-tap'
+import { startTilePump, type TilePump, type TilePumpOptions } from './replica-tiles'
 
 /**
  * ONE RECORDER PER CARD, HOWEVER MANY PHONES WATCH IT.
@@ -27,6 +29,15 @@ import { startReplicaTap, type ReplicaCdp, type ReplicaTap } from './replica-tap
  * read by the Chrome page that recorded it, or not at all. The refs are salted
  * with a random value per hub: one card's refs open nothing on another, and a
  * ref cannot be matched against a guessed URL.
+ *
+ * The pixels a replica cannot copy (replica-tiles.ts) come from the same page:
+ * a tile pump runs beside the recorder while at least one viewer watches, for
+ * the recorder's own gens that have a copy to paint on (`session.live`), and
+ * stops the moment the last viewer leaves, not after the linger: a screenshot
+ * nobody sees is not taken. A viewer arriving has every tile sent again.
+ * Captures and a phone's intents share one lane (replica-lane.ts): a
+ * screenshot taken during trusted input into another site's frame loses that
+ * input, so no capture is taken while an intent is pressing the page.
  */
 
 export const REPLICA_LINGER_MS = 15_000
@@ -45,6 +56,7 @@ export interface ReplicaHubOptions {
   readonly lingerMs?: number
   readonly flushMs?: number
   readonly schedule?: (run: () => void, ms: number) => () => void
+  readonly startTiles?: (options: TilePumpOptions) => TilePump
 }
 
 const defaultSchedule = (run: () => void, ms: number): (() => void) => {
@@ -60,6 +72,12 @@ export class ReplicaHub {
   private fetcher: ReplicaFetcher | null = null
   private readonly resources: ReplicaResources
   private intents: ReplicaIntents | null = null
+  private tiles: TilePump | null = null
+  /** The running recorder's tile pump settings: a pump starts from these whenever viewers come. */
+  private tileSource: Omit<TilePumpOptions, 'send' | 'schedule'> | null = null
+  private readonly tileListeners = new Set<(tile: ReplicaTile) => void>()
+  /** The card page's hands (intents) and eyes (tile captures), never at once. */
+  private readonly lane = createPageLane()
   private starting: Promise<boolean> | null = null
   /** Which recorder may still speak: a replaced one's late payloads are dropped. */
   private epoch = 0
@@ -95,14 +113,26 @@ export class ReplicaHub {
     this.cancelLinger?.()
     this.cancelLinger = null
     const running = await this.ensureTap()
-    if (!running) this.leave()
-    return running
+    if (!running) {
+      this.leave()
+      return false
+    }
+    this.tiles?.refresh()
+    this.startTiles()
+    return true
+  }
+
+  /** Hear every tile the card's pump makes; the answer stops listening. */
+  onTile(listener: (tile: ReplicaTile) => void): () => void {
+    this.tileListeners.add(listener)
+    return () => void this.tileListeners.delete(listener)
   }
 
   /** A viewer leaves; the last one starts the linger. */
   leave(): void {
     if (this.viewers === 0) return
     this.viewers -= 1
+    if (this.viewers === 0) this.stopTiles()
     if (this.viewers > 0 || this.closed || this.cancelLinger) return
     this.cancelLinger = (this.options.schedule ?? defaultSchedule)(() => {
       this.cancelLinger = null
@@ -112,7 +142,9 @@ export class ReplicaHub {
 
   /** Do a phone's intent on the recorded page; `allowed` is asked again at each step (an agent may take the card). */
   act(intent: ReplicaIntent, allowed: () => boolean = () => true): void {
-    void this.intents?.act(intent, allowed).catch((error: unknown) => console.error('A page replica intent failed:', error))
+    const intents = this.intents
+    if (!intents) return
+    void this.lane.input(() => intents.act(intent, allowed)).catch((error: unknown) => console.error('A page replica intent failed:', error))
   }
 
   scroll(id: number, x: number, y: number): void {
@@ -163,6 +195,8 @@ export class ReplicaHub {
       if (epoch === this.epoch) {
         this.tap = tap
         this.intents = this.intentsFor(tap, epoch, before)
+        this.tileSource = this.tilesFor(tap, epoch, before)
+        this.startTiles()
         await this.startFetcher(cdp, epoch)
         return true
       }
@@ -181,6 +215,31 @@ export class ReplicaHub {
     return createReplicaIntents(tap, {
       current: () => (epoch === this.epoch && this.session.gen > before ? this.session.gen : null)
     })
+  }
+
+  /** The pump's view of this recorder's page: tiles only for its own gens that have a copy to paint on. */
+  private tilesFor(tap: ReplicaTap, epoch: number, before: number): Omit<TilePumpOptions, 'send' | 'schedule'> {
+    return {
+      page: { rois: () => tap.control('rois', []), capture: async (clip) => (await this.lane.capture(() => tap.capture(clip))) ?? null },
+      gen: () => (epoch === this.epoch && this.session.gen > before && this.session.live ? this.session.gen : null)
+    }
+  }
+
+  /** A pump for the running recorder, once, while someone watches. */
+  private startTiles(): void {
+    if (this.tiles || !this.tileSource || this.viewers === 0 || this.closed) return
+    this.tiles = (this.options.startTiles ?? startTilePump)({
+      ...this.tileSource,
+      send: (tile) => {
+        for (const listener of [...this.tileListeners]) listener(tile)
+      },
+      ...(this.options.schedule ? { schedule: this.options.schedule } : {})
+    })
+  }
+
+  private stopTiles(): void {
+    this.tiles?.stop()
+    this.tiles = null
   }
 
   /** The card shows another tab: its page is the one recorded now. */
@@ -211,6 +270,8 @@ export class ReplicaHub {
     this.tap = null
     this.fetcher = null
     this.intents = null
+    this.tileSource = null
+    this.stopTiles()
     this.resources.clear()
     if (tap) await tap.stop().catch((error: unknown) => console.error('Taking the page replica recorder out failed:', error))
     if (fetcher) await fetcher.stop().catch((error: unknown) => console.error('Taking the page replica fetcher out failed:', error))

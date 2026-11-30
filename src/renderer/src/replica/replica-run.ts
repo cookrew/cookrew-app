@@ -11,6 +11,10 @@
  * and drawn as blob: URLs (replica-resources.ts), and let go when the run ends;
  * a field being typed in has its own echo taken out of the Mac's changes before
  * rrweb draws them. Whether the Mac acts is said in a hint (replica-acting.ts).
+ * What the copy cannot hold (a cross-origin frame, a canvas, a video) is
+ * painted from the Mac's tiles inside its own element (replica-tiles.ts), and
+ * the finger on one goes back as fractions of that box (replica-tile-touch.ts),
+ * through the same capture so its action ids follow the others.
  *
  * The run ends three ways: the card closes (stop), the copy falls back to the
  * picture (the line is closed: the Mac stops recording for it), or the line
@@ -27,6 +31,8 @@ import { replicaPath } from './replica-line'
 import { blobOf, createResourceLoader, type ReplicaResourceLoader } from './replica-resources'
 import { createScrollPump, documentScroll, type ScrollPump } from './replica-scroll'
 import { createRrwebSurface, type ReplayerMaker } from './replica-surface'
+import { createTileTouch, type TileTouch } from './replica-tile-touch'
+import { createTilePainter, type TilePainter, type TileUrls } from './replica-tiles'
 
 const OPEN = 1
 
@@ -58,6 +64,8 @@ export interface ReplicaRunOptions {
    */
   readonly fetchResource?: (path: string, signal: AbortSignal) => Promise<Response>
   readonly createHost?: (container: HTMLElement) => ReplicaHost
+  /** How a tile becomes a URL; the browser's blob: URLs unless a test brings its own. */
+  readonly tileUrls?: TileUrls
   /** Clocks and frames; the browser's unless a test brings its own. */
   readonly timing?: RunTiming
 }
@@ -92,6 +100,8 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
   let pump: ScrollPump | null = null
   let capture: IntentCapture | null = null
   let resources: ReplicaResourceLoader | null = null
+  let painter: TilePainter | null = null
+  let touch: TileTouch | null = null
   let unwatch: (() => void) | null = null
 
   const send = (msg: ReplicaUp): void => {
@@ -115,6 +125,10 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     pump = null
     capture?.dispose()
     capture = null
+    touch?.dispose()
+    touch = null
+    painter?.dispose()
+    painter = null
   }
 
   /** Scroll events of the copy now on screen; the last copy's listener goes with it. */
@@ -172,6 +186,9 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
       if (!stopped) options.onHint?.(hint)
     }
     capture = createIntentCapture({ gen, send, timing, onHint })
+    const tiles = createTilePainter(options.tileUrls ? { urls: options.tileUrls } : {})
+    painter = tiles
+    touch = createTileTouch({ targets: () => tiles.targets(), send: (gesture) => void capture?.point(gesture) })
     pump = createScrollPump({
       ...timing,
       read: () => documentScroll(frameDoc),
@@ -187,11 +204,15 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
         frameDoc = frame.contentDocument
         watch(frame)
         if (frameDoc) capture?.attach(frameDoc, mirror)
+        const mountedGen = apply?.mountedGen()
+        if (frameDoc && mountedGen !== null && mountedGen !== undefined) painter?.attach(frameDoc, mirror, mountedGen)
+        if (frame.contentWindow) touch?.attach(frame.contentWindow)
       },
       // Where the Mac's changes left the copy is the Mac's position, not the finger's.
       onApplied: (frame) => {
         const at = documentScroll(frame.contentDocument)
         if (at) pump?.noteRemote(at.x, at.y)
+        painter?.repaint()
       }
     })
     surface = {
@@ -205,7 +226,7 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
           fetch: async (gen, ref, signal) => blobOf(await fetchResource(replicaResourcePath(options.browserId, gen, ref), signal))
         })
       : null
-    apply = createReplicaApply({ surface, send, onPhase, ...(resources ? { resources } : {}) })
+    apply = createReplicaApply({ surface, send, onPhase, onTile: (tile) => painter?.take(tile), ...(resources ? { resources } : {}) })
     const line = options.openSocket(replicaPath(options.browserId))
     socket = line
     line.onmessage = (event) => {

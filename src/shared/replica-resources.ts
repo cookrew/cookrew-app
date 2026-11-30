@@ -104,6 +104,8 @@ const linkLoads = (attributes: AttributeBag): boolean =>
  * still a resource, an href is a link.
  */
 function treatmentOf(name: string, tag: string | null, attributes: AttributeBag): Treatment {
+  // rrweb's name for a cross-origin frame's src: a document's address, never a resource, whatever names it.
+  if (name === 'rr_src') return 'link'
   if (tag !== null && LINK_TAGS.has(tag)) return name === 'style' ? 'keep' : 'link'
   if (name === 'href' || name === 'xlink:href') {
     if (tag === 'link') return linkLoads(attributes) ? 'resource' : 'link'
@@ -112,7 +114,7 @@ function treatmentOf(name: string, tag: string | null, attributes: AttributeBag)
   return 'resource'
 }
 
-const URL_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'data-src'] as const
+const URL_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'data-src', 'rr_src'] as const
 
 function rewriteAttributes(attributes: AttributeBag, tag: string | null, ref: (url: string) => string): AttributeBag {
   const out: AttributeBag = { ...attributes }

@@ -106,6 +106,8 @@ const end = (state: ReplicaSequence, reason: ReplicaReason): ReplicaStepResult =
 export function stepReplica(state: ReplicaSequence, msg: ReplicaDown): ReplicaStepResult {
   if (state.ended !== null) return nothing(state)
   if (msg.t === 'rhello') return onHello(state, msg)
+  // A tile is not part of the gen's order: it paints beside the copy (replica-tiles.ts), never in sequence.
+  if (msg.t === 'rtile') return nothing(state)
   if (state.hello === null || msg.gen !== state.hello.gen) return nothing(state)
   return msg.t === 'rsnap' ? onSnapshot(state, msg) : onBatch(state, msg)
 }

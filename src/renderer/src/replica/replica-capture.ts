@@ -57,6 +57,7 @@ import {
   type CopyNode,
   type ReplicaMirror
 } from './replica-node'
+import type { TileGesture } from './replica-tile-touch'
 import { createTypingPump, type TypingPump } from './replica-typing'
 
 export interface CaptureTiming {
@@ -78,6 +79,11 @@ export interface IntentCapture {
   attach(doc: Document, mirror: ReplicaMirror): void
   /** The Mac's events about to be drawn: noted, and a typed-in field's own echoes taken out. */
   remote(events: readonly RecordedEvent[]): readonly RecordedEvent[]
+  /**
+   * The finger on a tile (replica-tile-touch.ts): sent with the next action id,
+   * after any held typing, like every other intent. False when no copy is on screen.
+   */
+  point(gesture: TileGesture): boolean
   dispose(): void
 }
 
@@ -104,7 +110,7 @@ const inputChange = (event: RecordedEvent): { id: number; text: string } | null 
   return { id: data.id, text: data.text }
 }
 
-type IntentBody = Pick<ReplicaIntent, 'kind' | 'id' | 'value'>
+type IntentBody = Pick<ReplicaIntent, 'kind' | 'id' | 'value' | 'fx' | 'fy' | 'tx' | 'ty'>
 type Writable = CopyNode & { value: string }
 
 export function createIntentCapture(options: IntentCaptureOptions): IntentCapture {
@@ -266,6 +272,10 @@ export function createIntentCapture(options: IntentCaptureOptions): IntentCaptur
       })
       acting.changed(echoed)
       return kept
+    },
+    point: (gesture) => {
+      typing.flush()
+      return emit(gesture)
     },
     dispose: () => {
       detach()

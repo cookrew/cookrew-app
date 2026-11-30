@@ -3,7 +3,7 @@
 // A fake page answers the recorder's controls and records every trusted input
 // command; the real-Chrome proof is replica-intents-real-chrome.integration.test.ts.
 import { describe, expect, it, vi } from 'vitest'
-import { createReplicaIntents, REPLICA_INTENTS_PENDING_MAX, type ReplicaPage } from '../src/main/replica/replica-intents'
+import { createReplicaIntents, REPLICA_DRAG_MS, REPLICA_DRAG_STEPS, REPLICA_INTENTS_PENDING_MAX, type ReplicaPage } from '../src/main/replica/replica-intents'
 import type { ReplicaControlName } from '../src/main/replica/recorder-script'
 import type { ReplicaIntent } from '../src/shared/replica-wire'
 
@@ -32,8 +32,12 @@ function fakePage(answers: Partial<Record<ReplicaControlName, Answer>> = {}) {
 const intent = (kind: ReplicaIntent['kind'], fields: Partial<ReplicaIntent> = {}): ReplicaIntent =>
   ({ t: 'rintent', gen: 3, aid: 1, kind, id: 7, ...fields }) as ReplicaIntent
 
-const runner = (page: ReplicaPage, options: { gen?: () => number | null; platform?: NodeJS.Platform } = {}) =>
-  createReplicaIntents(page, { current: options.gen ?? (() => 3), platform: options.platform ?? 'linux' })
+const runner = (page: ReplicaPage, options: { gen?: () => number | null; platform?: NodeJS.Platform; wait?: (ms: number) => Promise<void> } = {}) =>
+  createReplicaIntents(page, {
+    current: options.gen ?? (() => 3),
+    platform: options.platform ?? 'linux',
+    ...(options.wait ? { wait: options.wait } : {})
+  })
 
 describe('a tap', () => {
   it('inside the viewport is a trusted press at the element’s centre: moved, pressed, released', async () => {
@@ -274,5 +278,82 @@ describe('order', () => {
     const intents = runner(page)
     for (let aid = 0; aid < REPLICA_INTENTS_PENDING_MAX; aid += 1) void intents.act(intent('focus', { aid }))
     expect(await intents.act(intent('focus', { aid: 999 }))).toBe('busy')
+  })
+})
+
+describe('a finger on a tile: a point of the element’s box (replica-tiles.ts)', () => {
+  const mouse = (inputs: { method: string; params: Record<string, unknown> }[]) =>
+    inputs.filter((one) => one.method === 'Input.dispatchMouseEvent').map((one) => one.params)
+
+  it('a tap at fractions is a trusted press at that point of the box, found by the page in viewport points', async () => {
+    const { page, inputs, calls } = fakePage({ spot: { x: 170, y: 500, tx: 170, ty: 500, inView: true } })
+    expect(await runner(page).act(intent('tap', { fx: 0.5, fy: 0.5 }))).toBe('done')
+    expect(calls[0]).toEqual({ via: 'control', name: 'spot', args: [7, 0.5, 0.5, 0.5, 0.5] })
+    expect(mouse(inputs())).toEqual([
+      { type: 'mouseMoved', x: 170, y: 500 },
+      { type: 'mousePressed', x: 170, y: 500, button: 'left', buttons: 1, clickCount: 1 },
+      { type: 'mouseReleased', x: 170, y: 500, button: 'left', buttons: 0, clickCount: 1 }
+    ])
+  })
+
+  it('a point that cannot be brought on screen is not pressed: a frame of another site has no DOM click to fall back on', async () => {
+    const { page, inputs, controls } = fakePage({ spot: { x: 10, y: 9000, tx: 10, ty: 9000, inView: false }, press: true })
+    expect(await runner(page).act(intent('tap', { fx: 0.5, fy: 0.5 }))).toBe('gone')
+    expect(controls()).toEqual(['spot'])
+    expect(inputs()).toEqual([])
+  })
+
+  it('refuses fractions outside the box, whatever let them through', async () => {
+    const { page, inputs, controls } = fakePage({ spot: { x: 1, y: 1, tx: 1, ty: 1, inView: true } })
+    expect(await runner(page).act(intent('tap', { fx: 1.2, fy: 0.5 }))).toBe('refused')
+    expect(await runner(page).act(intent('drag', { fx: 0.1, fy: 0.5, tx: -0.1, ty: 0.5 }))).toBe('refused')
+    expect(await runner(page).act(intent('drag', { fx: 0.1, fy: 0.5 }))).toBe('refused')
+    expect(controls()).toEqual([])
+    expect(inputs()).toEqual([])
+  })
+
+  it('a drag is pressed at its start, moved in steps over about 350 ms with the button held, and released at its end, all trusted', async () => {
+    const waits: number[] = []
+    const { page, inputs, calls } = fakePage({ spot: { x: 40, y: 500, tx: 300, ty: 500, inView: true } })
+    const outcome = await runner(page, { wait: async (ms) => void waits.push(ms) }).act(intent('drag', { fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5 }))
+    expect(outcome).toBe('done')
+    expect(calls[0]).toEqual({ via: 'control', name: 'spot', args: [7, 0.05, 0.5, 0.95, 0.5] })
+    const events = mouse(inputs())
+    expect(events[0]).toEqual({ type: 'mouseMoved', x: 40, y: 500 })
+    expect(events[1]).toEqual({ type: 'mousePressed', x: 40, y: 500, button: 'left', buttons: 1, clickCount: 1 })
+    const moves = events.slice(2, -1)
+    expect(REPLICA_DRAG_STEPS).toBe(12)
+    expect(moves).toHaveLength(REPLICA_DRAG_STEPS)
+    expect(moves.every((move) => move.type === 'mouseMoved' && move.button === 'left' && move.buttons === 1)).toBe(true)
+    const xs = moves.map((move) => move.x as number)
+    expect(xs.every((x, i) => i === 0 || x >= (xs[i - 1] as number))).toBe(true)
+    expect(xs.at(-1)).toBe(300)
+    expect(events.at(-1)).toEqual({ type: 'mouseReleased', x: 300, y: 500, button: 'left', buttons: 0, clickCount: 1 })
+    expect(waits).toHaveLength(REPLICA_DRAG_STEPS)
+    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeCloseTo(REPLICA_DRAG_MS, 0)
+    expect(REPLICA_DRAG_MS).toBeGreaterThanOrEqual(300)
+    expect(REPLICA_DRAG_MS).toBeLessThanOrEqual(400)
+  })
+
+  it('a drag whose card is taken mid-way lets the button go where it is, so no press is left held', async () => {
+    let allowed = true
+    const { page, inputs } = fakePage({ spot: { x: 40, y: 500, tx: 300, ty: 500, inView: true } })
+    let steps = 0
+    const wait = async (): Promise<void> => {
+      steps += 1
+      if (steps === 3) allowed = false
+    }
+    const outcome = await runner(page, { wait }).act(intent('drag', { fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5 }), () => allowed)
+    expect(outcome).toBe('held')
+    const events = mouse(inputs())
+    expect(events.at(-1)).toMatchObject({ type: 'mouseReleased', buttons: 0 })
+    expect(events.filter((event) => event.type === 'mouseMoved').length).toBeLessThan(REPLICA_DRAG_STEPS + 1)
+  })
+
+  it('a drag of a gen that is gone presses nothing', async () => {
+    const { page, inputs, controls } = fakePage({ spot: { x: 40, y: 500, tx: 300, ty: 500, inView: true } })
+    expect(await runner(page, { gen: () => 4 }).act(intent('drag', { fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5 }))).toBe('stale')
+    expect(controls()).toEqual([])
+    expect(inputs()).toEqual([])
   })
 })

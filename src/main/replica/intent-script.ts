@@ -37,7 +37,8 @@ import { SECRET_AUTOCOMPLETE } from '../../shared/replica-sanitize'
  * appends one letter, it does not replace the password with dots.
  */
 
-export const REPLICA_CONTROLS = ['locate', 'press', 'focus', 'aim', 'edit', 'choose'] as const
+/** The intents' controls, and the tiles' (tile-script.ts): the only names a control call may run. */
+export const REPLICA_CONTROLS = ['locate', 'press', 'focus', 'aim', 'edit', 'choose', 'rois', 'spot'] as const
 export type ReplicaControlName = (typeof REPLICA_CONTROLS)[number]
 
 /** The page source of the controls, inside the recorder's scope (`rrweb` is defined there). */

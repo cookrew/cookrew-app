@@ -1,4 +1,4 @@
-import { readReplicaUp, REPLICA_AID_MEMORY, REPLICA_QUEUE_MAX, type ReplicaDown, type ReplicaIntent, type ReplicaScroll } from '../../shared/replica-wire'
+import { readReplicaUp, REPLICA_AID_MEMORY, REPLICA_QUEUE_MAX, type ReplicaDown, type ReplicaIntent, type ReplicaScroll, type ReplicaTile } from '../../shared/replica-wire'
 import type { ReplicaSession } from './replica-session'
 
 /**
@@ -19,6 +19,11 @@ import type { ReplicaSession } from './replica-session'
  * applied at most once per REPLICA_SCROLL_MS, always the newest, which is the
  * design's 20 Hz. Positions are page-relative and never negative here; the
  * page clamps them to what it can scroll (recorder-script.ts).
+ *
+ * TILES (replica-tiles.ts) go beside the gen, never in its queue: only the
+ * newest of each node matters. On a free line one goes at once; on a busy one
+ * the newest per node waits and goes after the gen's own messages, once the
+ * line drains. A tile of a gen the session has left is never sent.
  */
 
 export const REPLICA_SCROLL_MS = 50
@@ -66,6 +71,8 @@ export class ReplicaViewer {
   private lastScrollAt = Number.NEGATIVE_INFINITY
   private heldScroll: { id: number; x: number; y: number } | null = null
   private cancelScroll: (() => void) | null = null
+  /** The newest tile per node, waiting for the line. */
+  private heldTiles = new Map<number, ReplicaTile>()
 
   constructor(
     private readonly line: ReplicaLine,
@@ -92,9 +99,17 @@ export class ReplicaViewer {
     this.steer(clampScroll(message))
   }
 
+  /** The newest picture of one node (replica-tiles.ts), for the gen on screen. */
+  tile(tile: ReplicaTile): void {
+    if (this.closed || tile.gen !== this.session.gen) return
+    this.heldTiles = new Map(this.heldTiles).set(tile.id, tile)
+    if (this.queue.length === 0 && !this.waiting) this.pump()
+  }
+
   close(): void {
     if (this.closed) return
     this.closed = true
+    this.heldTiles = new Map()
     this.unsubscribe?.()
     this.unsubscribe = null
     this.cancelScroll?.()
@@ -148,12 +163,22 @@ export class ReplicaViewer {
     // A send can close the viewer (a dead socket) or restart it: only what this pass took leaves the queue.
     if (this.queue === queue) this.queue = queue.slice(sent)
     if (this.queue.length === 0) this.behind = 0
-    if (this.closed || this.queue.length === 0 || this.waiting) return
+    if (this.queue.length === 0) this.sendTiles()
+    if (this.closed || (this.queue.length === 0 && this.heldTiles.size === 0) || this.waiting) return
     this.waiting = true
     this.line.onceReady(() => {
       this.waiting = false
       this.pump()
     })
+  }
+
+  /** The waiting tiles of the current gen, while the line takes them; the rest wait for the next drain. */
+  private sendTiles(): void {
+    for (const [id, tile] of this.heldTiles) {
+      if (this.closed || !this.line.ready()) return
+      this.heldTiles = new Map([...this.heldTiles].filter(([key]) => key !== id))
+      if (tile.gen === this.session.gen) this.line.send(JSON.stringify(tile))
+    }
   }
 
   private steer(intent: { id: number; x: number; y: number }): void {

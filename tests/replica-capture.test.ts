@@ -415,3 +415,23 @@ describe('a new copy, and the end', () => {
     expect(r.said()).toEqual(['input 20 a'])
   })
 })
+
+describe('a finger on a tile (replica-tile-touch.ts)', () => {
+  it('goes as the next action id, after the field typed in has sent its final value', () => {
+    r.type(r.p.field, 'a')
+    r.type(r.p.field, 'ab')
+    expect(r.capture.point({ kind: 'drag', id: 9, fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5 })).toBe(true)
+    expect(r.capture.point({ kind: 'tap', id: 9, fx: 0.5, fy: 0.25 })).toBe(true)
+    expect(r.sent.slice(-3)).toEqual([
+      { t: 'rintent', gen: 1, aid: 2, kind: 'input', id: 20, value: 'ab' },
+      { t: 'rintent', gen: 1, aid: 3, kind: 'drag', id: 9, fx: 0.05, fy: 0.5, tx: 0.95, ty: 0.5 },
+      { t: 'rintent', gen: 1, aid: 4, kind: 'tap', id: 9, fx: 0.5, fy: 0.25 }
+    ])
+  })
+
+  it('sends nothing while no copy is on screen', () => {
+    r.gen.value = null
+    expect(r.capture.point({ kind: 'tap', id: 9, fx: 0.5, fy: 0.5 })).toBe(false)
+    expect(r.sent).toEqual([])
+  })
+})

@@ -403,3 +403,28 @@ describe('the rrweb surface', () => {
     expect(fake.made).toHaveLength(0)
   })
 })
+
+describe('a tile', () => {
+  it('goes to the painter as it came, beside the copy, and never into its order', () => {
+    const tiles: unknown[] = []
+    const log: string[] = []
+    const surface = { mount: () => void log.push('mount'), apply: () => void log.push('apply'), close: () => void log.push('close') }
+    const sent: ReplicaUp[] = []
+    const apply = createReplicaApply({ surface, send: (msg) => sent.push(msg), onTile: (tile) => tiles.push(tile) })
+    const tile = { t: 'rtile', gen: 1, id: 9, seq: 1, w: 3, h: 2, data: '/9j/AAAA' }
+    apply.take(tile)
+    for (const message of [hello(1), ...snapshot(1)]) apply.take(message)
+    apply.take({ ...tile, seq: 2 })
+    apply.take(mut(1, 1))
+    expect(tiles).toEqual([tile, { ...tile, seq: 2 }])
+    expect(log).toEqual(['mount', 'apply'])
+    expect(sent).toEqual([])
+  })
+
+  it('one the wire does not take is no tile at all', () => {
+    const tiles: unknown[] = []
+    const apply = createReplicaApply({ surface: { mount: () => undefined, apply: () => undefined, close: () => undefined }, send: () => undefined, onTile: (tile) => tiles.push(tile) })
+    apply.take({ t: 'rtile', gen: 1, id: 9, seq: 1, w: 3, h: 2, data: 'not a jpeg' })
+    expect(tiles).toEqual([])
+  })
+})

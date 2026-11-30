@@ -1,4 +1,5 @@
-import { isReplicaKey, type ReplicaIntent, type ReplicaKey } from '../../shared/replica-wire'
+import { isFraction, isReplicaKey, type ReplicaIntent, type ReplicaKey } from '../../shared/replica-wire'
+import { dragPath, spotOf, type Spot } from './replica-drag'
 import type { ReplicaTap } from './replica-tap'
 
 /**
@@ -35,6 +36,19 @@ import type { ReplicaTap } from './replica-tap'
  *   select   the option set by value in the page with input + change: a
  *            native select's popup cannot be opened and driven from CDP, so
  *            this is the closest a person's choice can be made.
+ *   tap at fractions (fx, fy)
+ *            a point of the element's own box, for a tile (replica-tiles.ts):
+ *            a cross-origin frame or a canvas, whose inside the phone only has
+ *            as pixels. The recorder finds the point in viewport points
+ *            (tile-script.ts · spot), bringing it on screen first, and it is
+ *            pressed for real there; Chrome routes the press into the frame.
+ *            A point that cannot be on screen is not pressed: a frame of
+ *            another site has no DOM click to fall back on.
+ *   drag     pressed at (fx, fy), moved in REPLICA_DRAG_STEPS steps over
+ *            REPLICA_DRAG_MS with the button held, released at (tx, ty): a
+ *            slider captcha. Should the card be taken or the document change
+ *            mid-way, the button is let go where it is: never left held.
+ *            Fractions outside [0, 1] are refused, whatever let them through.
  *
  * WHO AND WHEN. Only for the gen the card shows now (`current`), checked when
  * the intent's turn comes and again before anything is pressed or typed, so an
@@ -53,11 +67,15 @@ export type ReplicaPage = Pick<ReplicaTap, 'control' | 'input'>
 /** What became of one intent. */
 export type IntentOutcome = 'done' | 'same' | 'gone' | 'stale' | 'held' | 'refused' | 'busy'
 
+export { REPLICA_DRAG_MS, REPLICA_DRAG_STEPS } from './replica-drag'
+
 export interface ReplicaIntentsOptions {
   /** The gen this page's intents may act on now; null while it has none. */
   readonly current: () => number | null
   /** Where the card's Chrome runs (its editing keys differ on macOS). */
   readonly platform?: NodeJS.Platform
+  /** Waits between a drag's steps; setTimeout unless a test brings its own. */
+  readonly wait?: (ms: number) => Promise<void>
 }
 
 export interface ReplicaIntents {
@@ -126,6 +144,38 @@ export function createReplicaIntents(page: ReplicaPage, options: ReplicaIntentsO
     await page.input('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
   }
 
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  const mouse = (params: Record<string, unknown>): Promise<void> => page.input('Input.dispatchMouseEvent', params)
+
+  /** The point of the box the intent names, or why there is none. */
+  const spotFor = async (intent: ReplicaIntent, to: { tx: number; ty: number }): Promise<Spot | IntentOutcome> => {
+    const { fx, fy } = intent
+    if (!isFraction(fx) || !isFraction(fy) || !isFraction(to.tx) || !isFraction(to.ty)) return 'refused'
+    const at = spotOf(await page.control('spot', [intent.id, fx, fy, to.tx, to.ty]))
+    return at === null || !at.inView ? 'gone' : at
+  }
+
+  const drag = async (at: Spot, blocked: () => IntentOutcome | null): Promise<IntentOutcome> => {
+    const held = { button: 'left', buttons: 1 }
+    await mouse({ type: 'mouseMoved', x: at.x, y: at.y })
+    await mouse({ type: 'mousePressed', x: at.x, y: at.y, ...held, clickCount: 1 })
+    let where = { x: at.x, y: at.y }
+    let outcome: IntentOutcome = 'done'
+    for (const step of dragPath(at)) {
+      await wait(step.wait)
+      const now = blocked()
+      if (now !== null) {
+        outcome = now
+        break
+      }
+      where = { x: step.x, y: step.y }
+      await mouse({ type: 'mouseMoved', ...where, ...held })
+    }
+    // Always let go: a button left held would drag whatever the page shows next.
+    await mouse({ type: 'mouseReleased', ...where, button: 'left', buttons: 0, clickCount: 1 })
+    return outcome
+  }
+
   const press = async ({ x, y }: Point): Promise<void> => {
     await page.input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
     await page.input('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
@@ -140,6 +190,14 @@ export function createReplicaIntents(page: ReplicaPage, options: ReplicaIntentsO
     const value = intent.value ?? ''
     switch (intent.kind) {
       case 'tap': {
+        if (intent.fx !== undefined || intent.fy !== undefined) {
+          const at = await spotFor(intent, { tx: intent.fx ?? -1, ty: intent.fy ?? -1 })
+          if (typeof at === 'string') return at
+          const now = blocked()
+          if (now !== null) return now
+          await press({ x: at.x, y: at.y, inView: true })
+          return 'done'
+        }
         const at = pointOf(await page.control('locate', [intent.id]))
         if (at === null) return 'gone'
         const now = blocked()
@@ -175,6 +233,13 @@ export function createReplicaIntents(page: ReplicaPage, options: ReplicaIntentsO
       case 'select': {
         const answer = await page.control('choose', [intent.id, value])
         return answer === 'done' || answer === 'same' || answer === 'refused' ? answer : 'gone'
+      }
+      case 'drag': {
+        const at = await spotFor(intent, { tx: intent.tx ?? -1, ty: intent.ty ?? -1 })
+        if (typeof at === 'string') return at
+        const now = blocked()
+        if (now !== null) return now
+        return drag(at, blocked)
       }
     }
   }

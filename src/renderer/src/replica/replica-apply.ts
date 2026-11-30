@@ -16,7 +16,7 @@
  * mounted. Falling back, or the line moving to a newer gen, drops whatever was
  * still waiting.
  */
-import { readReplicaDown, type ReplicaHello, type ReplicaUp } from '../../../shared/replica-wire'
+import { readReplicaDown, type ReplicaHello, type ReplicaTile, type ReplicaUp } from '../../../shared/replica-wire'
 import type { ReplicaResourceLoader } from './replica-resources'
 import {
   REPLICA_START,
@@ -58,6 +58,8 @@ export interface ReplicaApplyOptions {
   readonly onPhase?: (phase: ReplicaPhase) => void
   /** Turns the refs a step names into blob: URLs before it is drawn (replica-resources.ts); none: drawn as it came. */
   readonly resources?: ReplicaResourceLoader
+  /** A tile (replica-tiles.ts): painted beside the copy, never part of its order. */
+  readonly onTile?: (tile: ReplicaTile) => void
 }
 
 export interface ReplicaApply {
@@ -220,7 +222,9 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     take: (raw) => {
       if (sequence.ended !== null) return
       const msg = readReplicaDown(raw)
-      if (msg !== null) run(stepReplica(sequence, msg))
+      if (msg === null) return
+      if (msg.t === 'rtile') return options.onTile?.(msg)
+      run(stepReplica(sequence, msg))
     },
     end,
     phase: () => phase,
