@@ -11,9 +11,11 @@ import type { ReplicaSession } from './replica-session'
  * is bounded (one snapshot plus at most a history), the backlog of a stalled
  * line is not.
  *
- * UP: `rresync` (send the gen from its start again) and `rscroll` (scroll the
- * card). A scroll for another gen is stale and dropped; a viewer that may not
- * steer the card right now (an agent holds it) is not obeyed; scrolls are
+ * UP: `rresync` (send the gen from its start again), `rscroll` (scroll the
+ * card) and `rintent` (do what the finger did, replica-intents.ts). A scroll or
+ * an intent for another gen is stale and dropped; a viewer that may not steer
+ * the card right now (an agent holds it) is obeyed in neither, and a refused
+ * intent is not remembered as done; scrolls are
  * applied at most once per REPLICA_SCROLL_MS, always the newest, which is the
  * design's 20 Hz. Positions are page-relative and never negative here; the
  * page clamps them to what it can scroll (recorder-script.ts).
@@ -84,9 +86,9 @@ export class ReplicaViewer {
     if (message === null) return
     if (message.t === 'rresync') return this.restart()
     if (message.gen !== this.session.gen) return
-    // An intent is the picture's owner acting on the page; scroll is the viewer steering it.
-    if (message.t === 'rintent') return this.act(message)
+    // While an agent holds the card nothing from the phone moves or presses it.
     if (!this.options.maySteer()) return
+    if (message.t === 'rintent') return this.act(message)
     this.steer(clampScroll(message))
   }
 

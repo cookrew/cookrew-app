@@ -26,6 +26,7 @@
  */
 import type { ReplicaHello } from '../../../shared/replica-wire'
 import type { RecordedEvent, ReplicaSurface } from './replica-apply'
+import type { ReplicaMirror } from './replica-node'
 
 /** The part of rrweb's Replayer this uses. */
 export interface ReplayerLike {
@@ -34,6 +35,8 @@ export interface ReplayerLike {
   startLive(baselineTime?: number): void
   enableInteract(): void
   destroy(): void
+  /** Node -> recorded id for the copy it built (replica-node.ts): what an intent names. */
+  getMirror(): ReplicaMirror
 }
 
 export type ReplayerMaker = (events: [], config: Record<string, unknown>) => ReplayerLike
@@ -73,10 +76,11 @@ export interface RrwebSurfaceOptions {
   readonly root: () => HTMLElement
   readonly make: ReplayerMaker
   /**
-   * A new copy is built in this frame. Called after rrweb's rebuild, which
-   * reopens the frame's document and so drops any listener added before it.
+   * A new copy is built in this frame, its nodes' recorded ids in `mirror`.
+   * Called after rrweb's rebuild, which reopens the frame's document and so
+   * drops any listener added before it.
    */
-  readonly onMounted?: (frame: HTMLIFrameElement) => void
+  readonly onMounted?: (frame: HTMLIFrameElement, mirror: ReplicaMirror) => void
   /** Events handed to rrweb are applied (after a mount, after onMounted). */
   readonly onApplied?: (frame: HTMLIFrameElement) => void
 }
@@ -89,7 +93,7 @@ export function createRrwebSurface(options: RrwebSurfaceOptions): ReplicaSurface
     // rrweb applies each event in a microtask of its own; one queued after them runs after all of them.
     void Promise.resolve().then(() => {
       if (replayer !== target) return
-      if (mounted) options.onMounted?.(target.iframe)
+      if (mounted) options.onMounted?.(target.iframe, target.getMirror())
       options.onApplied?.(target.iframe)
     })
   }

@@ -1,3 +1,5 @@
+import type { ReplicaIntent } from '../../shared/replica-wire'
+import { createReplicaIntents, type ReplicaIntents } from './replica-intents'
 import { ReplicaSession } from './replica-session'
 import { startReplicaTap, type ReplicaCdp, type ReplicaTap } from './replica-tap'
 
@@ -11,6 +13,11 @@ import { startReplicaTap, type ReplicaCdp, type ReplicaTap } from './replica-tap
  * The last viewer leaving takes the recorder out after REPLICA_LINGER_MS, so a
  * phone that redials (a network change, a card flipped past and back) finds it
  * still running instead of paying for a new snapshot.
+ *
+ * A phone's intents (replica-intents.ts) go to the running recorder's page, and
+ * only once that recorder has said hello: until then the session's gen is the
+ * previous page's, and a node id from it means nothing (or something else) in
+ * the page the card shows now.
  */
 
 export const REPLICA_LINGER_MS = 15_000
@@ -39,6 +46,7 @@ export class ReplicaHub {
   readonly session: ReplicaSession
   private viewers = 0
   private tap: ReplicaTap | null = null
+  private intents: ReplicaIntents | null = null
   private starting: Promise<boolean> | null = null
   /** Which recorder may still speak: a replaced one's late payloads are dropped. */
   private epoch = 0
@@ -78,6 +86,11 @@ export class ReplicaHub {
     }, this.options.lingerMs ?? REPLICA_LINGER_MS)
   }
 
+  /** Do a phone's intent on the recorded page; `allowed` is asked again at each step (an agent may take the card). */
+  act(intent: ReplicaIntent, allowed: () => boolean = () => true): void {
+    void this.intents?.act(intent, allowed).catch((error: unknown) => console.error('A page replica intent failed:', error))
+  }
+
   scroll(id: number, x: number, y: number): void {
     void this.tap?.scroll(id, x, y).catch((error: unknown) => console.error('A page replica scroll failed:', error))
   }
@@ -108,6 +121,8 @@ export class ReplicaHub {
       const cdp = this.source.replicaTarget?.() ?? null
       if (cdp === null) return false
       const epoch = (this.epoch += 1)
+      // Read before the recorder goes in: on a loaded page it says hello before the tap is handed back.
+      const before = this.session.gen
       let tap: ReplicaTap
       try {
         tap = await (this.options.startTap ?? startReplicaTap)(cdp, (payload) => {
@@ -123,11 +138,24 @@ export class ReplicaHub {
       }
       if (epoch === this.epoch) {
         this.tap = tap
+        this.intents = this.intentsFor(tap, epoch, before)
         return true
       }
       await tap.stop()
     }
     return false
+  }
+
+  /**
+   * This recorder's page takes intents for the gens it starts: none before its
+   * first hello, none once replaced. `before` is the session's gen when it was
+   * started; only this recorder's payloads are taken since (the epoch), so any
+   * later gen is its own.
+   */
+  private intentsFor(tap: ReplicaTap, epoch: number, before: number): ReplicaIntents {
+    return createReplicaIntents(tap, {
+      current: () => (epoch === this.epoch && this.session.gen > before ? this.session.gen : null)
+    })
   }
 
   /** The card shows another tab: its page is the one recorded now. */
@@ -141,6 +169,7 @@ export class ReplicaHub {
     this.epoch += 1
     const tap = this.tap
     this.tap = null
+    this.intents = null
     if (tap) await tap.stop().catch((error: unknown) => console.error('Taking the page replica recorder out failed:', error))
   }
 }

@@ -128,6 +128,8 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     const hub = hubFor(browserId, instance)
     if (!(await hub.enter())) return conn.picture()
     if (conn.closed) return hub.leave()
+    // One rule for a phone's scroll and its intents, asked when each arrives and again as an intent runs.
+    const maySteer = (): boolean => !instance.viewportState.agentHeld && (instance.mayDrive?.(who) ?? true)
     const viewer = new ReplicaViewer(
       {
         send: (text) => conn.send(text),
@@ -137,7 +139,8 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
       hub.session,
       {
         scroll: (id, x, y) => hub.scroll(id, x, y),
-        maySteer: () => !instance.viewportState.agentHeld && (instance.mayDrive?.(who) ?? true)
+        act: (intent) => hub.act(intent, maySteer),
+        maySteer
       }
     )
     conn.serve(viewer, () => hub.leave())

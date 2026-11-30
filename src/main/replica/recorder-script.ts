@@ -1,5 +1,8 @@
 import { REPLICA_MUTATION_MAX, REPLICA_SNAPSHOT_MAX } from '../../shared/replica-wire'
+import { intentControlsSource, REPLICA_CONTROLS } from './intent-script'
 import { RRWEB_SOURCE } from './rrweb.vendor'
+
+export { REPLICA_CONTROLS, type ReplicaControlName } from './intent-script'
 
 /**
  * THE RECORDER A CARD'S CHROME RUNS FOR A PAGE REPLICA (design: docs/browser-native-view-design-2026-11-30.html).
@@ -39,7 +42,7 @@ import { RRWEB_SOURCE } from './rrweb.vendor'
 
 export const REPLICA_WORLD = 'cookrew-replica'
 export const REPLICA_BINDING = '__cookrewReplica'
-/** The recorder's handle in its world: scroll, checkpoint, stop. */
+/** The recorder's handle in its world: scroll, checkpoint, stop, and the intents' controls (intent-script.ts). */
 export const REPLICA_CONTROL = '__cookrewReplicaControl'
 
 /**
@@ -100,7 +103,8 @@ ${RRWEB_SOURCE}
     return node.nodeType === 1 ? node : undefined;
   };
   var clamp = function (value, max) { return Math.min(Math.max(0, value), Math.max(0, max)); };
-  Object.defineProperty(globalThis, '${REPLICA_CONTROL}', { configurable: true, value: {
+${intentControlsSource()}
+  Object.defineProperty(globalThis, '${REPLICA_CONTROL}', { configurable: true, value: Object.assign(intentControls, {
     scroll: function (id, x, y) {
       var node = scrollOf(id);
       if (node === undefined) return null;
@@ -116,9 +120,21 @@ ${RRWEB_SOURCE}
     },
     checkpoint: function () { rrweb.record.takeFullSnapshot(true); },
     stop: function () { if (stop) stop(); stop = null; delete globalThis.${REPLICA_CONTROL}; }
-  } });
+  }) });
 })();`
 }
+
+/**
+ * The one function a control call runs (replica-tap.ts · control): the
+ * recorder's control by name, from REPLICA_CONTROLS only, with the call's
+ * arguments. Any other name (`stop`, `scroll`, `constructor`) answers null.
+ */
+export const CONTROL_FUNCTION = `function (name, a, b) {
+  var allowed = ${JSON.stringify(REPLICA_CONTROLS)};
+  var control = globalThis.${REPLICA_CONTROL};
+  if (!control || allowed.indexOf(name) < 0 || typeof control[name] !== 'function') return null;
+  return control[name](a, b);
+}`
 
 const whole = (value: number, name: string): number => {
   if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`${name} must be a whole number`)

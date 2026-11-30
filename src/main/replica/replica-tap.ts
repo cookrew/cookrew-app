@@ -1,4 +1,13 @@
-import { CHECKPOINT_EXPRESSION, REPLICA_BINDING, REPLICA_WORLD, STOP_EXPRESSION, recorderScript, scrollExpression } from './recorder-script'
+import {
+  CHECKPOINT_EXPRESSION,
+  CONTROL_FUNCTION,
+  REPLICA_BINDING,
+  REPLICA_WORLD,
+  STOP_EXPRESSION,
+  recorderScript,
+  scrollExpression,
+  type ReplicaControlName
+} from './recorder-script'
 
 /**
  * PUTTING THE RECORDER INTO ONE CARD PAGE, AND TAKING IT OUT (recorder-script.ts).
@@ -13,6 +22,14 @@ import { CHECKPOINT_EXPRESSION, REPLICA_BINDING, REPLICA_WORLD, STOP_EXPRESSION,
  * The world's context changes with every top document; it is followed from
  * `Runtime.executionContextCreated` (the top frame's, by name), so a scroll goes
  * to the recorder of the page on screen and not to a child frame's.
+ *
+ * A phone's intent (replica-intents.ts) goes through the same tap: `control`
+ * calls one of the recorder's controls in that world with
+ * `Runtime.callFunctionOn`, the phone's values passed as call ARGUMENTS, so
+ * nothing a phone wrote is ever parsed as code; `input` sends one trusted
+ * `Input.*` command to the page, as a person's mouse and keyboard would. A
+ * stopped tap does neither, so an intent queued for a page the card has left
+ * reaches no page at all.
  */
 
 /** The part of a page's CDP connection this needs (cdp-client.ts). */
@@ -28,6 +45,18 @@ export interface ReplicaTap {
   /** Ask the recorder for a fresh full snapshot: a new gen. */
   checkpoint(): Promise<void>
   stop(): Promise<void>
+  /** One of the recorder's controls (intent-script.ts), its answer by value; null with no recorder world. */
+  control(name: ReplicaControlName, args: readonly (string | number)[]): Promise<unknown>
+  /** One trusted input command on the page. */
+  input(method: ReplicaInputMethod, params: Record<string, unknown>): Promise<void>
+}
+
+/** The input a phone's intent may become: a mouse press, text, a key. */
+export type ReplicaInputMethod = 'Input.dispatchMouseEvent' | 'Input.insertText' | 'Input.dispatchKeyEvent'
+
+interface CallAnswer {
+  readonly result?: { readonly value?: unknown }
+  readonly exceptionDetails?: unknown
 }
 
 interface ContextDescription {
@@ -85,7 +114,25 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
     throw error
   }
 
+  const control = async (name: ReplicaControlName, args: readonly (string | number)[]): Promise<unknown> => {
+    if (stopped || context === null) return null
+    const answer = (await cdp.send('Runtime.callFunctionOn', {
+      functionDeclaration: CONTROL_FUNCTION,
+      executionContextId: context,
+      arguments: [name, ...args].map((value) => ({ value })),
+      returnByValue: true,
+      // On behalf of a person's tap: the page may do what a tap lets it (open a popup, play).
+      userGesture: true
+    })) as CallAnswer | undefined
+    if (answer?.exceptionDetails) throw new Error(`the replica's ${name} control failed in the page`)
+    return answer?.result?.value ?? null
+  }
+
   return {
+    control,
+    input: async (method, params) => {
+      if (!stopped) await cdp.send(method, params)
+    },
     scroll: (id, x, y) => (stopped ? Promise.resolve() : inWorld(scrollExpression(id, x, y))),
     checkpoint: () => (stopped ? Promise.resolve() : inWorld(CHECKPOINT_EXPRESSION)),
     stop: async () => {

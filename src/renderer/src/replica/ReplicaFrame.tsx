@@ -11,9 +11,13 @@
  * The stage sits above the picture's canvas but under its live dot, its
  * buttons and its notes, so "open in browser" and the rest stay in reach.
  * The badge in the corner says which face is drawn, native or picture, and why (replica-face.ts).
+ * A hint at the foot says when the finger's tap or typing was not done by the
+ * Mac (read-only) or could not be sent (replica-acting.ts); like the badge it
+ * takes no touch.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { MobileBrowserFrame } from '../MobileBrowserFrame'
+import { REPLICA_HINT_TEXT } from './replica-acting'
 import { replicaBadge, replicaFit, type ReplicaFit } from './replica-face'
 import { useReplicaStream } from './use-replica-stream'
 
@@ -54,6 +58,22 @@ const BADGE: CSSProperties = {
   whiteSpace: 'nowrap'
 }
 
+const HINT: CSSProperties = {
+  position: 'absolute',
+  left: '50%',
+  bottom: 16,
+  transform: 'translateX(-50%)',
+  zIndex: 4,
+  maxWidth: 'calc(100% - 32px)',
+  padding: '6px 12px',
+  borderRadius: 999,
+  font: '500 12px/18px system-ui, sans-serif',
+  color: '#fff',
+  background: 'rgba(20, 17, 10, 0.78)',
+  pointerEvents: 'none',
+  textAlign: 'center'
+}
+
 /** The face's content box, kept as it resizes. */
 function useBoxSize(ref: React.RefObject<HTMLElement | null>): { w: number; h: number } {
   const [box, setBox] = useState({ w: 0, h: 0 })
@@ -77,7 +97,7 @@ function useBoxSize(ref: React.RefObject<HTMLElement | null>): { w: number; h: n
 export function ReplicaFrame(props: FrameProps): React.JSX.Element {
   const faceRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const view = useReplicaStream(props.browserId, props.open, stageRef)
+  const { view, hint } = useReplicaStream(props.browserId, props.open, stageRef)
   const box = useBoxSize(faceRef)
   const fit = view.kind === 'native' ? replicaFit(box, view.vw, view.vh) : null
   const badge = props.open ? replicaBadge(view) : null
@@ -96,6 +116,11 @@ export function ReplicaFrame(props: FrameProps): React.JSX.Element {
       {said !== null && (
         <span className="replica-badge" role="status" aria-live="polite" style={BADGE}>
           {said}
+        </span>
+      )}
+      {fit !== null && hint !== null && (
+        <span className="replica-hint" role="status" aria-live="polite" data-hint={hint} style={HINT}>
+          {REPLICA_HINT_TEXT[hint]}
         </span>
       )}
     </div>
