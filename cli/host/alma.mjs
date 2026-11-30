@@ -95,18 +95,53 @@ export function lastRoute(history) {
   return null
 }
 
+/** Node's word for "nothing listens there": the Alma app is closed (its server runs inside it). */
+const NOT_LISTENING = new Set(['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENOTFOUND', 'EADDRNOTAVAIL'])
+
+/**
+ * Alma's server did not answer at all. Node says only "fetch failed" (owner's
+ * card, 2026-11-30: the Alma app was closed and the card printed that, and
+ * offered a NEW session as the only way on). The host says what it is and
+ * lets the person open Alma and try again.
+ */
+export class AlmaUnreachable extends Error {
+  constructor(baseUrl, cause) {
+    // `localhost` tries ::1 and 127.0.0.1: an AggregateError, its code on it or on its first error.
+    const code = cause?.cause?.code ?? cause?.cause?.errors?.[0]?.code ?? cause?.code
+    const timedOut = cause?.name === 'TimeoutError'
+    super(timedOut ? `Alma did not answer at ${baseUrl}` : NOT_LISTENING.has(code) ? `Alma is not running (nothing answers at ${baseUrl})` : `Alma could not be reached at ${baseUrl} (${code ?? cause?.message ?? 'no answer'})`)
+    this.name = 'AlmaUnreachable'
+    this.unreachable = true
+    this.cause = cause
+  }
+}
+
+/** The thread is not Alma's any more (deleted, or another Alma): trying again cannot bring it back. */
+export class AlmaThreadGone extends Error {
+  constructor(threadId) {
+    super(`Alma has no thread ${threadId}`)
+    this.name = 'AlmaThreadGone'
+    this.gone = true
+  }
+}
+
 export class AlmaApi {
   constructor(baseUrl) {
     this.baseUrl = baseUrl.replace(/\/+$/, '')
   }
 
   async request(path, { method = 'GET', body, timeoutMs = 20_000 } = {}) {
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(timeoutMs)
-    })
+    let response
+    try {
+      response = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(timeoutMs)
+      })
+    } catch (error) {
+      throw new AlmaUnreachable(this.baseUrl, error)
+    }
     const text = await response.text()
     let value = null
     try {
@@ -188,6 +223,8 @@ export class AlmaBackend {
       const provider = gatewayProvider(rowsOf(listed.body), this.gateway)
       return provider ? `${provider.id}:${this.wantModel}` : why(`Alma has no provider at ${this.gateway}`)
     } catch (error) {
+      // Alma down is not a route problem: the open fails and says so, no "not routed" line.
+      if (error?.unreachable) throw error
       return why(`Alma did not list its providers (${error.message})`)
     }
   }
@@ -226,7 +263,8 @@ export class AlmaBackend {
     let thread
     if (resume) {
       const found = await this.api.request(`/api/threads/${encodeURIComponent(resume)}`)
-      if (found.status !== 200 || !found.body?.id) throw new Error(`Alma has no thread ${resume}`)
+      if (found.status === 404) throw new AlmaThreadGone(resume)
+      if (found.status !== 200 || !found.body?.id) throw new Error(`Alma did not open thread ${resume} (${found.status})`)
       thread = found.body
     } else {
       const space = await this.workspace()

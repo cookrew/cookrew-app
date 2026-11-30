@@ -24,6 +24,8 @@ export const VIDEO_WINDOW_MAX = 512 * 1024
 const MAX_INFLIGHT_MS = 4000
 const RELAY_MIN_INFLIGHT_MS = 800
 const UNKNOWN_RTT_MS = 250
+/** Headroom over speed x round trip in the tight budget, so it can find a faster line (BBR's probe gain). */
+const TIGHT_CWND_GAIN = 1.25
 const MAX_REPORTED_COUNT = 100_000
 /** An unacknowledged chunk stops counting after this many of the fastest round trips lately, within [VIDEO_ACK_TIMEOUT_MS, 2x that]. */
 const LOST_AFTER_RTTS = 2.5
@@ -305,10 +307,18 @@ export class VideoOut {
     if (list.length > MEASURED_MAX) list.splice(0, list.length - MEASURED_MAX)
   }
 
-  /** The window now, in bytes (for tests and the viewer's report). */
+  /**
+   * The window now, in bytes (for tests and the viewer's report). The tight budget is the line's speed x round
+   * trip times the line's startup gain while it is still being found, and TIGHT_CWND_GAIN after: the speed is
+   * measured from acknowledgements this window paces, so a window of exactly speed x round trip can never
+   * measure more than it already allows. It locked the direct link at its 16 KB floor and 1-3 fps on CMHK
+   * (owner, 2026-11-30), slower than the relay. 1.25 (BBR's probe gain) finds the line with ~0.1 s of queue
+   * in the line simulator; 2 drew no more frames there and kept ~0.3 s queued.
+   */
   get windowBytes(): number {
     if (!this.tightBudget(this.now())) return this.relayWindow
-    const bytes = Math.floor(this.line.bytesPerSecond * this.freshnessMs() / 1000)
+    const gain = Math.max(TIGHT_CWND_GAIN, this.line.gain)
+    const bytes = Math.floor(this.line.bytesPerSecond * gain * this.freshnessMs() / 1000)
     return Math.min(VIDEO_WINDOW_MAX, Math.max(VIDEO_WINDOW_MIN, bytes))
   }
 

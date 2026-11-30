@@ -115,6 +115,19 @@ describe('FramePainter', () => {
     expect(painted.map((p) => p.seq)).toEqual([2])
   })
 
+  it('does not draw a JPEG whose line was replaced while decoding', async () => {
+    const { instance, painted, skipped } = painter()
+    let active = true
+    instance.push({ ...frame(1), isCurrent: () => active })
+    active = false
+    decodes[0].resolve(bitmap(100))
+    await flush()
+    expect(drawn).toEqual([])
+    expect(closed).toBe(1)
+    expect(painted).toEqual([])
+    expect(skipped).toEqual([1])
+  })
+
   it('after dispose nothing is drawn, and what was waiting is accounted for', async () => {
     const { instance, painted, skipped } = painter()
     instance.push(frame(1))
