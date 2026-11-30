@@ -24,7 +24,8 @@ import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
-import type { GuestRoom, SandboxGuestsAnswer } from '../../shared/room';
+import type { RoomView as RoomViewData } from '../../shared/rooms';
+import type { RoomsWire } from '../../shared/rooms-answer';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
@@ -635,12 +636,11 @@ export interface CookrewApi {
   /** That sandbox's changes, checked, for review: applied only by its review id. */
   sharePatch?: (workspaceId: string, deviceId: string) => Promise<ShareReviewAnswer | { ok: false; reason: string }>;
   shareApply?: (workspaceId: string, deviceId: string, reviewId: string) => Promise<ShareApplyAnswer | { ok: false; reason: string }>;
-  /** A sandbox's room guests, as the registry lists them (main/room/room-ipc.ts). Optional — feature-detect. */
-  sandboxGuests?: (deviceId: string) => Promise<{ ok: true; guests: readonly string[] } | { ok: false; why?: string; reason?: string }>;
-  /** The whole guest list, as typed: usernames split on blanks and commas. */
-  sandboxSetGuests?: (deviceId: string, typed: string) => Promise<SandboxGuestsAnswer | { ok: false; reason: string }>;
-  /** The rooms of other accounts this person is a guest of. */
-  roomList?: () => Promise<{ ok: true; rooms: GuestRoom[] } | { ok: false; why?: string; reason?: string }>;
+  /** Every room this account owns or is a member of, and the owner's changes to one (main/room/room-ipc.ts). Optional — feature-detect. */
+  roomsList?: () => Promise<RoomsWire<RoomViewData[]> | { ok: false; reason: string }>;
+  roomsShare?: (roomId: string, usernames: readonly string[]) => Promise<RoomsWire<RoomViewData> | { ok: false; reason: string }>;
+  roomsTransfer?: (roomId: string, username: string) => Promise<RoomsWire<RoomViewData> | { ok: false; reason: string }>;
+  roomsLeave?: (roomId: string) => Promise<RoomsWire<true> | { ok: false; reason: string }>;
   /** One call into a room as a guest: status 0 when nothing answered. Bodies are parsed by shared/room.ts. */
   roomOpen?: (owner: string, deviceId: string) => Promise<{ status: number; body: unknown }>;
   roomMessages?: (owner: string, deviceId: string, after: number) => Promise<{ status: number; body: unknown }>;

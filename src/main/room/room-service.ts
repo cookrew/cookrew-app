@@ -29,13 +29,26 @@ export interface RoomService {
   messages(after: number, limit?: number): readonly RoomMessage[]
   post(author: RoomAuthor, text: unknown): PostAnswer
   subscribe(listener: (message: RoomMessage) => void): () => void
+  /** A member asked for something just now: they are in the room (`present` for 60 s). */
+  seen(username: string): void
   diff(): Promise<RoomDiff>
   readonly members: RoomMembers
   readonly agent: RoomAgent
 }
 
+/** How long a member counts as present after their last request. */
+export const PRESENT_MS = 60_000
+/** The most people remembered as seen: far past a room's members. */
+const SEEN_MAX = 256
+
 export function createRoomService(deps: RoomServiceDeps): RoomService {
-  const limiter = new FixedWindowLimiter(ROOM_RATE_PER_MIN, 60_000, deps.now ?? Date.now)
+  const now = deps.now ?? Date.now
+  const limiter = new FixedWindowLimiter(ROOM_RATE_PER_MIN, 60_000, now)
+  let seenAt = new Map<string, number>()
+  const presentNow = (): string[] => {
+    const at = now()
+    return [...seenAt].filter(([, when]) => at - when <= PRESENT_MS).map(([username]) => username)
+  }
   const agent = createRoomAgent({ log: deps.log, ask: deps.ask })
   deps.log.subscribe((message) => agent.heard(message))
 
@@ -47,7 +60,12 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         name: about.name,
         owner: deps.owner() ?? '',
         agent: { name: about.agentName, status: busy ? 'answering' : about.agentStatus },
-        members: await deps.members.members()
+        members: await deps.members.members(),
+        workspace: about.name,
+        state: 'open' as const,
+        present: presentNow(),
+        workingFor: agent.workingFor(),
+        last: deps.log.latest(1)[0] ?? null
       }
     },
     messages: (after, limit) => deps.log.after(after, limit),
@@ -63,6 +81,11 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
       }
     },
     subscribe: (listener) => deps.log.subscribe(listener),
+    seen: (username) => {
+      const at = now()
+      const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))
+      seenAt = new Map([...kept, [username, at]])
+    },
     diff: () => deps.diff(),
     members: deps.members,
     agent

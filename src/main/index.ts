@@ -4093,7 +4093,6 @@ const roomGuest = createGuestClient({
     const account = accounts.account()
     return account ? signWithDevice(account, message) : null
   },
-  guestOf: () => accounts.guestOf(),
   mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
   relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
 })
@@ -9869,18 +9868,17 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
-  // Sandbox rooms (room/room-ipc.ts): a guest's calls into another account's room, and the owner's guest lists.
+  // Rooms (room/room-ipc.ts): the account's rooms and their members at the registry, and a guest's calls into another account's room.
   registerRoomIpc({
     handle: (channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))),
     client: roomGuest,
     push: (event) => mainWindow?.webContents.send('room:event', event),
-    guestsOf: async (deviceId) => {
-      const devices = await accounts.devices()
-      if (!devices.ok) return { ok: false, why: devices.message ?? 'cookrew.dev could not be asked just now.' }
-      const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
-      return { ok: true, guests: Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : [] }
-    },
-    setGuests: (deviceId, usernames) => accounts.setSandboxGuests(deviceId, usernames)
+    rooms: {
+      list: () => accounts.rooms(),
+      share: (roomId, usernames) => accounts.shareRoom(roomId, usernames),
+      transfer: (roomId, username) => accounts.transferRoom(roomId, username),
+      leave: (roomId) => accounts.leaveRoom(roomId)
+    }
   })
 
   // ---- the owner's account (identity v2) ----

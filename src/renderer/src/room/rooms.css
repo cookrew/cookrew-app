@@ -1,0 +1,67 @@
+/* Rooms (redesign 2026-11-30): the sandbox card's line, Rooms you're in, the Share sheet, the room. One sheet for both ends. */
+.cr-rooms-avatars { display: inline-flex; align-items: center; gap: 2px }
+.cr-rooms-avatar { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 9px; font-weight: 700; line-height: 1; background: var(--chip, rgba(127, 127, 127, 0.2)); color: var(--ink, inherit); flex: none }
+.cr-rooms-avatar[data-owner] { box-shadow: inset 0 0 0 1.5px var(--accent, #b4540a) }
+.cr-rooms-avatar[data-agent] { border-radius: 4px; color: var(--accent, #b4540a); background: var(--accent-soft, rgba(180, 84, 10, 0.12)) }
+.cr-rooms-avatar[data-present]::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #1f7a4d); box-shadow: 0 0 0 1.5px var(--cream-hi, #fff) }
+.cr-rooms-more { font-size: 10px; color: var(--muted) }
+.cr-rooms-row { display: flex; align-items: center; gap: 6px; min-width: 0 }
+.cr-rooms-row > small { color: var(--muted); white-space: nowrap }
+.cr-rooms-acts { display: inline-flex; gap: 6px; margin-left: auto; align-items: center; flex: none }
+.cr-rooms-btn { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--accent, #b4540a); color: var(--accent, #b4540a); background: transparent; cursor: pointer; white-space: nowrap }
+.cr-rooms-btn.solid { background: var(--accent, #b4540a); color: var(--cream-hi, #fff) }
+.cr-rooms-btn:disabled { opacity: 0.5; cursor: default }
+.cr-rooms-quiet { color: var(--muted); font-size: 12px; margin: 0 }
+.cr-rooms-problem { color: var(--bad, #b3261e); font-size: 12px; margin: 0 }
+.cr-rooms-said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted) }
+.cr-rooms-said b { color: var(--ink, inherit); font-weight: 600 }
+.cr-rooms-chip { display: inline-block; padding: 0 7px; border-radius: 99px; background: var(--chip, rgba(127, 127, 127, 0.15)); font-size: 11px }
+
+/* On the sandbox's card, under its name (MachineFrame · action). */
+/* Above the frame's own invisible control (.zv-machine-open, z-index 1), or a press on Share opens the machine. */
+.cr-rooms-line { position: relative; z-index: 2; display: grid; gap: 3px; margin-top: 4px; text-align: left; font-size: 12px; cursor: default; pointer-events: auto; width: max-content; max-width: 260px }
+.cr-rooms-line[data-room='none'] { display: flex; gap: 8px; align-items: center }
+.cr-rooms-empty { color: var(--muted) }
+
+/* Rooms you're in, at the top of the devices view. */
+.cr-rooms-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; width: min(520px, calc(100% - 24px)) }
+.cr-rooms-in { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--cream-hi, var(--bg, #fff)); font-size: 12.5px; box-shadow: 2px 2px 0 rgba(45, 42, 32, 0.12) }
+.cr-rooms-entry { display: grid; gap: 2px; padding-top: 6px; border-top: 1px dashed var(--line) }
+.cr-rooms-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cr-rooms-name small { color: var(--muted) }
+
+/* The Share sheet (ShareSheet.tsx), in the New device sheet's shell. */
+.cr-rooms-field { display: grid; gap: 4px }
+.cr-rooms-field > span { color: var(--muted); font-size: 12px }
+.cr-rooms-terms { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 12.5px }
+.cr-rooms-terms dt { font-weight: 600 }
+.cr-rooms-terms dd { margin: 0 }
+.cr-rooms-terms dd.cr-rooms-quiet { grid-column: 1 / -1 }
+
+/* The room (RoomView.tsx). */
+.cr-rooms-room { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 8px; width: min(960px, 96vw); height: min(680px, 90vh); padding: 12px 14px; border-radius: 10px; background: var(--cream-hi, var(--bg, #fff)); color: inherit; border: 1px solid var(--line, rgba(127, 127, 127, 0.25)) }
+.cr-rooms-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+.cr-rooms-head > small { color: var(--muted) }
+.cr-rooms-working { flex-basis: 100%; color: var(--accent, #b4540a) }
+.cr-rooms-body { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 12px; min-height: 0 }
+.cr-rooms-chat { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 8px; min-height: 0 }
+.cr-rooms-message { grid-template-columns: auto auto 1fr }
+.cr-rooms-message .cr-room-text { grid-column: 2 / -1 }
+.cr-rooms-message[data-role='agent'] .cr-rooms-who { color: var(--accent, #b4540a) }
+.cr-rooms-message[data-role='agent'] .cr-room-text { padding: 6px 8px; border-radius: 6px; background: var(--accent-soft, rgba(180, 84, 10, 0.08)) }
+.cr-rooms-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-left: 12px; border-left: 1px solid var(--line) }
+.cr-rooms-changes, .cr-rooms-members { display: grid; gap: 4px; font-size: 12.5px }
+.cr-rooms-file summary { display: flex; gap: 6px; cursor: pointer; list-style: none }
+.cr-rooms-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px }
+.cr-rooms-add { color: var(--ok, #1f7a4d) }
+.cr-rooms-del { color: var(--bad, #b3261e) }
+.cr-rooms-members ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
+.cr-rooms-member { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.cr-rooms-confirm { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--accent, #b4540a); border-radius: 8px }
+.cr-rooms-confirm p { margin: 0 }
+
+@media (max-width: 700px) {
+  .cr-rooms-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) }
+  .cr-rooms-side { display: none; border-left: 0; padding-left: 0 }
+    .cr-rooms-body:has(.cr-rooms-side[data-panel='members']) .cr-rooms-chat { display: none }
+}

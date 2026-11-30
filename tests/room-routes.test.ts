@@ -131,7 +131,36 @@ describe('who reaches the room', () => {
     const r = room()
     const info = await r.send('GET', '/api/room', r.owner)
     expect(info.status).toBe(200)
-    expect(json(info)).toEqual({ name: 'Lab', owner: OWNER, agent: { name: 'Claude', status: 'idle' }, members: [{ username: OWNER, role: 'owner' }, { username: GUEST, role: 'guest' }] })
+    expect(json(info)).toEqual({
+      name: 'Lab',
+      owner: OWNER,
+      agent: { name: 'Claude', status: 'idle' },
+      members: [{ username: OWNER, role: 'owner' }, { username: GUEST, role: 'guest' }],
+      // The redesign's fields (shared/rooms.ts · RoomHere), beside the ones released clients read.
+      workspace: 'Lab',
+      state: 'open',
+      present: [OWNER],
+      workingFor: null,
+      last: null
+    })
+  })
+
+  it('says who is here, who the agent is working for, and the newest line', async () => {
+    let answer: (reply: string) => void = () => undefined
+    const r = room({ ask: () => new Promise<string>((resolve) => (answer = resolve)) })
+    expect((await r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), { text: '@agent fix the lint' })).status).toBe(201)
+    const busy = json(await r.send('GET', '/api/room', r.owner))
+    expect(busy.present).toEqual([GUEST, OWNER])
+    expect(busy.workingFor).toBe(GUEST)
+    expect((busy.last as { text: string }).text).toBe('@agent fix the lint')
+    answer('Fixed.')
+    await r.service.agent.idle()
+    r.tick(61_000)
+    const idle = json(await r.send('GET', '/api/room', r.owner))
+    // Past a minute only the one who just asked is here; the agent is idle again.
+    expect(idle.present).toEqual([OWNER])
+    expect(idle.workingFor).toBeNull()
+    expect((idle.last as { author: { role: string } }).author.role).toBe('agent')
   })
 
   it('a listed guest, by pass and proof, on every room route', async () => {

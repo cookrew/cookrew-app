@@ -140,6 +140,8 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     return true
   }
   const author: RoomAuthor = { username: caller.username, role: caller.role }
+  // Who asked is the door's answer, never the body's: that is what `present` reports.
+  room.seen(caller.username)
   if (method === 'POST') return post(request, response, room, author)
   if (route === 'info') respondJson(response, 200, await room.info())
   else if (route === 'messages') respondJson(response, 200, { messages: room.messages(afterOf(url), limitOf(url)) })

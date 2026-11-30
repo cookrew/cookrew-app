@@ -37,6 +37,8 @@ export interface RoomAgent {
   heard(message: RoomMessage): void
   /** True while a prompt is with the agent. */
   busy(): boolean
+  /** Whose line the agent is answering right now; null when idle. */
+  workingFor(): string | null
   /** Settles once nothing is in flight or waiting (tests, shutdown). */
   idle(): Promise<void>
 }
@@ -79,6 +81,7 @@ const cutReply = (reply: string): string => (reply.length > ROOM_TEXT_MAX ? `${r
 
 export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
   let inFlight = false
+  let asker: string | null = null
   let waiting: readonly RoomMessage[] = []
   /** The agent's busy and failure lines: they are not the agent speaking. */
   let notices: ReadonlySet<number> = new Set()
@@ -107,11 +110,13 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
     inFlight = true
     let next: RoomMessage | undefined = first
     while (next !== undefined) {
+      asker = next.author.username
       await run(next)
       next = waiting[0]
       waiting = waiting.slice(1)
     }
     inFlight = false
+    asker = null
     release?.()
     release = null
   }
@@ -130,6 +135,7 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
       void pump(message)
     },
     busy: () => inFlight,
+    workingFor: () => asker,
     idle: () => (inFlight ? settled : Promise.resolve())
   }
 }

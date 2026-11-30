@@ -1,88 +1,166 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ROOM_TEXT_MAX, type RoomInfo, type RoomMessage } from '../../../shared/room'
-import { initialsOf, mergeMessages, type RoomTransport } from './room-transport'
+import { ROOM_TEXT_MAX, type RoomMessage } from '../../../shared/room'
+import type { RoomHere, RoomView as RoomViewData } from '../../../shared/rooms'
+import { MembersPanel } from './MembersPanel'
+import { RoomAvatar, RoomAvatars } from './RoomAvatars'
+import { diffFiles, type DiffFile } from './room-here'
+import { mergeMessages, type RoomTransport } from './room-transport'
 import './room.css'
+import './rooms.css'
 
 /**
- * A SANDBOX'S ROOM (S6), the same view for its owner and for a guest: the
- * chat with who said each line, a box to say one (`@agent` asks the agent),
- * and the workspace's diff. Inside a room the members are shown (owner
- * ruling: rooms show presence; nowhere else on the canvas does).
+ * A ROOM (redesign 2026-11-30, §4), the same view on the desktop and on the
+ * console, for its owner and its members: the workspace, its sandbox and
+ * whose it is, who is in it (a dot on whoever is here) and who the agent is
+ * working for; the chat with each line's author (the agent drawn as itself);
+ * a box to say one (`@agent` asks the agent); the Changes, file by file; and
+ * the Members panel.
  *
- * EVERYTHING IS TEXT. Messages and the diff are drawn as React text nodes in
+ * EVERYTHING IS TEXT. Messages, names and the diff are React text nodes in
  * pre-wrapped blocks: no markdown, no HTML, no link is made or followed.
  */
 
 export const ROOM_VIEW_COPY = {
-  chat: 'Chat',
-  diff: 'Diff',
-  hint: '@agent to ask the agent',
-  send: 'Send',
+  hint: 'Message the room…  @agent asks the agent',
+  send: 'SEND',
   sending: 'Sending…',
   close: 'Close',
-  notice: 'Everything said here is visible to the room’s members: its owner, its guests and its agent.',
+  members: 'Members',
+  changesTab: 'Changes',
+  changes: 'Changes',
+  noChanges: 'Nothing has changed in the workspace yet.',
   empty: 'Nobody has said anything yet.',
   loading: 'Opening the room…',
-  diffLoading: 'Reading the diff…',
-  truncated: 'The diff is longer than 1 MB; the rest is not shown.',
-  refresh: 'Read again'
+  diffLoading: 'Reading the changes…',
+  truncated: 'The changes are longer than 1 MB; the rest is not shown.',
+  refresh: 'Read again',
+  working: (username: string): string => `agent is working for @${username}`,
+  ended: 'This sandbox has ended. The room keeps its last page, and nothing more can be said.',
+  where: (sandbox: string, account: string): string => `${sandbox} · @${account}`
 } as const
 
 /** Pages read on opening, oldest first: the first 5,000 messages at most, then everything new as it is said. */
 const OPEN_PAGES = 25
-
-function Chip({ username, role }: { username: string; role: string }): React.JSX.Element {
-  return (
-    <span className="cr-room-chip" data-role={role} title={`@${username}`}>
-      <span className="cr-room-initials" aria-hidden="true">
-        {initialsOf(username)}
-      </span>
-      <span className="cr-room-name">@{username}</span>
-    </span>
-  )
-}
+/** How often who is here and who the agent works for are asked again. */
+export const HERE_EVERY_MS = 10_000
 
 export function RoomMessageRow({ message }: { message: RoomMessage }): React.JSX.Element {
+  const agent = message.author.role === 'agent'
   return (
-    <li className="cr-room-message" data-role={message.author.role} data-id={message.id}>
-      <Chip username={message.author.username} role={message.author.role} />
+    <li className="cr-room-message cr-rooms-message" data-role={agent ? 'agent' : 'person'} data-id={message.id}>
+      <RoomAvatar username={message.author.username} agent={agent} />
+      <b className="cr-rooms-who">{message.author.username}</b>
       <time dateTime={new Date(message.at).toISOString()}>{new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
       <p className="cr-room-text">{message.text}</p>
     </li>
   )
 }
 
-function DiffTab({ transport }: { transport: RoomTransport }): React.JSX.Element {
-  const [diff, setDiff] = useState<{ text: string; truncated: boolean } | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const read = useCallback((): void => {
-    setProblem(null)
-    void transport.diff().then((answer) => (answer.ok ? setDiff(answer.value) : setProblem(answer.why)))
-  }, [transport])
-  useEffect(read, [read])
+function FileRow({ file }: { file: DiffFile }): React.JSX.Element {
   return (
-    <div className="cr-room-diff">
-      <button type="button" className="cr-routing-btn" onClick={read}>
-        {ROOM_VIEW_COPY.refresh}
-      </button>
-      {problem && <small className="cr-routing-bad">{problem}</small>}
-      {diff === null && !problem && <small>{ROOM_VIEW_COPY.diffLoading}</small>}
-      {diff?.truncated && <small>{ROOM_VIEW_COPY.truncated}</small>}
-      {diff && <pre className="cr-room-diff-text">{diff.text}</pre>}
-    </div>
+    <details className="cr-rooms-file">
+      <summary>
+        <span className="cr-rooms-path">{file.path}</span>
+        <span className="cr-rooms-count">
+          {file.added > 0 && <span className="cr-rooms-add">+{file.added}</span>}
+          {file.removed > 0 && <span className="cr-rooms-del">{` −${file.removed}`}</span>}
+        </span>
+      </summary>
+      <pre className="cr-room-diff-text">{file.lines.join('\n')}</pre>
+    </details>
   )
 }
 
-export function RoomView({ title, transport, onClose }: { title: string; transport: RoomTransport; onClose: () => void }): React.JSX.Element {
-  const [info, setInfo] = useState<RoomInfo | null>(null)
+export function ChangesList({ files, truncated }: { files: readonly DiffFile[]; truncated: boolean }): React.JSX.Element {
+  return (
+    <>
+      {files.length === 0 && <small className="cr-rooms-quiet">{ROOM_VIEW_COPY.noChanges}</small>}
+      {files.map((file) => (
+        <FileRow key={file.path} file={file} />
+      ))}
+      {truncated && <small className="cr-rooms-quiet">{ROOM_VIEW_COPY.truncated}</small>}
+    </>
+  )
+}
+
+function ChangesPanel({ transport, said }: { transport: RoomTransport; said: number }): React.JSX.Element {
+  const [diff, setDiff] = useState<{ files: DiffFile[]; truncated: boolean } | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const read = useCallback((): void => {
+    setProblem(null)
+    void transport.diff().then((answer) => (answer.ok ? setDiff({ files: diffFiles(answer.value.text), truncated: answer.value.truncated }) : setProblem(answer.why)))
+  }, [transport])
+  // Read again whenever the room says something: the agent's changes come with its replies.
+  useEffect(read, [read, said])
+  return (
+    <section className="cr-rooms-changes" aria-label={ROOM_VIEW_COPY.changes}>
+      <span className="cr-rooms-row">
+        <b>{ROOM_VIEW_COPY.changes}</b>
+        <button type="button" className="cr-rooms-btn" onClick={read}>
+          {ROOM_VIEW_COPY.refresh}
+        </button>
+      </span>
+      {problem && <small className="cr-rooms-problem">{problem}</small>}
+      {diff === null && !problem && <small className="cr-rooms-quiet">{ROOM_VIEW_COPY.diffLoading}</small>}
+      {diff && <ChangesList files={diff.files} truncated={diff.truncated} />}
+    </section>
+  )
+}
+
+export function RoomHead({ room, sandbox, here, members = false, onMembers, onClose }: { room: RoomViewData; sandbox: string; here: RoomHere | null; members?: boolean; onMembers: () => void; onClose: () => void }): React.JSX.Element {
+  return (
+    <header className="cr-rooms-head">
+      <b>{room.workspace}</b>
+      <small>{ROOM_VIEW_COPY.where(sandbox, room.account)}</small>
+      <span className="cr-rooms-acts">
+        <RoomAvatars members={room.members} owner={room.owner} present={here?.present ?? []} />
+        <button type="button" className="cr-rooms-btn" aria-pressed={members} onClick={onMembers}>
+          {ROOM_VIEW_COPY.members}
+        </button>
+        <button type="button" className="cr-rooms-btn" onClick={onClose}>
+          {ROOM_VIEW_COPY.close}
+        </button>
+      </span>
+      {here?.workingFor && (
+        <small className="cr-rooms-working" role="status">
+          {ROOM_VIEW_COPY.working(here.workingFor)}
+        </small>
+      )}
+    </header>
+  )
+}
+
+export interface RoomActions {
+  readonly busy: boolean
+  readonly problem: string | null
+  readonly onTransfer: (username: string) => void
+  readonly onRemove: (username: string) => void
+  readonly onLeave: () => void
+}
+
+export interface RoomViewProps {
+  room: RoomViewData
+  me: string
+  /** The sandbox's name, as its card says it. */
+  sandbox: string
+  transport: RoomTransport
+  actions: RoomActions
+  onClose: () => void
+  /** The side panel it opens on; Members for a room opened to manage them. */
+  initialSide?: 'changes' | 'members'
+}
+
+export function RoomView({ room, me, sandbox, transport, actions, onClose, initialSide = 'changes' }: RoomViewProps): React.JSX.Element {
+  const [here, setHere] = useState<RoomHere | null>(null)
   const [messages, setMessages] = useState<readonly RoomMessage[]>([])
-  const [tab, setTab] = useState<'chat' | 'diff'>('chat')
+  const [side, setSide] = useState<'changes' | 'members'>(initialSide)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [gone, setGone] = useState<string | null>(null)
   const [opened, setOpened] = useState(false)
   const list = useRef<HTMLOListElement | null>(null)
+  const ended = room.state === 'ended' || here?.state === 'ended'
 
   useEffect(() => {
     let stop: (() => void) | null = null
@@ -94,7 +172,7 @@ export function RoomView({ title, transport, onClose }: { title: string; transpo
         setOpened(true)
         return about.gone ? setGone(about.why) : setProblem(about.why)
       }
-      setInfo(about.value)
+      setHere(about.value.here)
       let held: readonly RoomMessage[] = []
       for (let page = 0; page < OPEN_PAGES; page += 1) {
         const read = await transport.messages(held.length > 0 ? held[held.length - 1].id : 0)
@@ -116,6 +194,16 @@ export function RoomView({ title, transport, onClose }: { title: string; transpo
     }
   }, [transport])
 
+  // Who is here and who the agent works for change without a word said: asked again while open.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void transport.info().then((about) => {
+        if (about.ok) setHere(about.value.here)
+      })
+    }, HERE_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [transport])
+
   useEffect(() => {
     const at = list.current
     if (at) at.scrollTop = at.scrollHeight
@@ -123,7 +211,7 @@ export function RoomView({ title, transport, onClose }: { title: string; transpo
 
   const send = async (): Promise<void> => {
     const text = draft.trim()
-    if (text === '' || sending) return
+    if (text === '' || sending || ended) return
     setSending(true)
     setProblem(null)
     const answer = await transport.send(text)
@@ -136,40 +224,20 @@ export function RoomView({ title, transport, onClose }: { title: string; transpo
     setDraft('')
     if (answer.value) setMessages((now) => mergeMessages(now, [answer.value as RoomMessage]))
   }
+  const closed = gone !== null || ended
 
   return (
-    <div className="cr-room-veil" role="dialog" aria-modal="true" aria-label={title}>
-      <section className="cr-room">
-        <header className="cr-room-head">
-          <b>{info?.name ?? title}</b>
-          {info && <small>{`${info.agent.name} · ${info.agent.status}`}</small>}
-          <button type="button" className="cr-routing-btn" onClick={onClose}>
-            {ROOM_VIEW_COPY.close}
-          </button>
-        </header>
-        {info && (
-          <div className="cr-room-members" aria-label="Members">
-            {info.members.map((member) => (
-              <Chip key={member.username} username={member.username} role={member.role} />
-            ))}
-          </div>
-        )}
-        <p className="cr-room-notice">{ROOM_VIEW_COPY.notice}</p>
-        <div className="cr-room-tabs" role="tablist">
-          {(['chat', 'diff'] as const).map((one) => (
-            <button key={one} type="button" role="tab" aria-selected={tab === one} className="cr-routing-btn" onClick={() => setTab(one)}>
-              {ROOM_VIEW_COPY[one]}
-            </button>
-          ))}
-        </div>
+    <div className="cr-room-veil" role="dialog" aria-modal="true" aria-label={room.workspace}>
+      <section className="cr-rooms-room">
+        <RoomHead room={room} sandbox={sandbox} here={here} members={side === 'members'} onMembers={() => setSide((was) => (was === 'members' ? 'changes' : 'members'))} onClose={onClose} />
         {gone && (
-          <p className="cr-routing-bad" role="alert">
+          <p className="cr-rooms-problem" role="alert">
             {gone}
           </p>
         )}
-        {tab === 'diff' && !gone && <DiffTab transport={transport} />}
-        {tab === 'chat' && (
-          <>
+        {ended && <p className="cr-rooms-quiet">{ROOM_VIEW_COPY.ended}</p>}
+        <div className="cr-rooms-body">
+          <div className="cr-rooms-chat">
             <ol className="cr-room-list" ref={list}>
               {!opened && <li className="cr-room-empty">{ROOM_VIEW_COPY.loading}</li>}
               {opened && messages.length === 0 && !gone && <li className="cr-room-empty">{ROOM_VIEW_COPY.empty}</li>}
@@ -189,7 +257,7 @@ export function RoomView({ title, transport, onClose }: { title: string; transpo
                 maxLength={ROOM_TEXT_MAX}
                 placeholder={ROOM_VIEW_COPY.hint}
                 aria-label={ROOM_VIEW_COPY.hint}
-                disabled={gone !== null}
+                disabled={closed}
                 rows={2}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
@@ -199,18 +267,38 @@ export function RoomView({ title, transport, onClose }: { title: string; transpo
                   }
                 }}
               />
-              <button type="submit" className="cr-routing-btn primary" disabled={sending || gone !== null || draft.trim() === ''}>
+              <button type="submit" className="cr-rooms-btn solid" disabled={sending || closed || draft.trim() === ''}>
                 {sending ? ROOM_VIEW_COPY.sending : ROOM_VIEW_COPY.send}
               </button>
             </form>
             {problem && (
-              <small className="cr-routing-bad" role="alert">
+              <small className="cr-rooms-problem" role="alert">
                 {problem}
               </small>
             )}
-          </>
-        )}
+          </div>
+          <aside className="cr-rooms-side" data-panel={side}>
+            {side === 'changes' && !gone && <ChangesPanel transport={transport} said={messages.length} />}
+            {side === 'members' && (
+              <MembersPanel
+                room={room}
+                me={me}
+                present={here?.present ?? []}
+                busy={actions.busy}
+                problem={actions.problem}
+                onTransfer={actions.onTransfer}
+                onRemove={actions.onRemove}
+                onLeave={actions.onLeave}
+              />
+            )}
+            <button type="button" className="cr-rooms-btn cr-rooms-side-switch" onClick={() => setSide((was) => (was === 'members' ? 'changes' : 'members'))}>
+              {side === 'members' ? ROOM_VIEW_COPY.changesTab : ROOM_VIEW_COPY.members}
+            </button>
+          </aside>
+        </div>
       </section>
     </div>
   )
 }
+
+export default RoomView
