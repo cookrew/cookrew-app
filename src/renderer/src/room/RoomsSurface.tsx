@@ -1,5 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { RoomView } from '../../../shared/rooms'
+import { leaveProblemOf } from './MembersPanel'
 import { SandboxRoomLine } from './SandboxRoomLine'
 import { RoomsYoureIn, roomsYoureIn } from './RoomsYoureIn'
 import { createRoomsStore, type RoomsStore } from './rooms-store'
@@ -106,7 +107,7 @@ function RoomsOverlays({ store, transport, me, sheet, openId, now, onSheet, onOp
             problem,
             onTransfer: (username) => void act(() => store.transfer(open.id, username)),
             onRemove: (username) => void act(() => store.share(open.id, memberNames(open).filter((one) => one !== username))),
-            onLeave: () => void act(() => store.leave(open.id), () => onOpen(null))
+            onLeave: () => void act(async () => leaveProblemOf(open, me, await store.leave(open.id)), () => onOpen(null))
           }}
           onClose={() => onOpen(null)}
         />

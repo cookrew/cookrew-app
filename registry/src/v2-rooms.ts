@@ -171,9 +171,15 @@ export class Rooms {
     }
   }
 
-  /** The account went: rooms on its sandboxes end, and it leaves every other room it was in. */
+  /**
+   * THE ACCOUNT WENT. Rooms on its own sandboxes are FORGOTTEN, not kept ended:
+   * their record names the account, and a deleted name stays in no file (its
+   * devices went with it anyway). In every other room it leaves the members,
+   * and a room it was handed goes back to the sandbox's account, still open.
+   * Written at once: a delete is durable when it answers.
+   */
   private gone(username: string): void {
-    for (const room of this.store.of(username)) if (room.account === username) this.store.end(room.deviceId)
+    this.store.forgetAccount(username)
     for (const left of this.store.forgetGuest(username)) {
       // Its name leaves the row too (the store dropped it already): the next reconcile must not adopt it back.
       const kept = (this.accounts.get(left.account)?.devices.find((d) => d.id === left.deviceId)?.sandbox?.guests ?? []).filter((g) => g !== username)
@@ -181,6 +187,12 @@ export class Rooms {
       const fresh = this.store.forDevice(left.deviceId)
       if (fresh !== null) this.accounts.setRoomMark(fresh.account, fresh.deviceId, { id: fresh.id, owner: fresh.owner, state: fresh.state })
     }
+    this.store.flush()
+  }
+
+  /** The registry is shutting down: what the store holds is written, and its timer cleared. */
+  close(): void {
+    this.store.close()
   }
 
   /**

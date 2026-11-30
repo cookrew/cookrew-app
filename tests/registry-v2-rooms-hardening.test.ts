@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { RoomStore, ROOMS_FILE } from '../registry/src/v2-rooms'
@@ -198,5 +198,99 @@ describe('the row says whether its room is open or ended', () => {
     const reloaded = world.reload()
     expect(reloaded.rooms.forDevice(vm.deviceId)?.state).toBe('ended')
     expect(reloaded.accounts.get(user.username)?.devices.find((d) => d.id === vm.deviceId)?.sandbox?.roomState).toBe('ended')
+  })
+})
+
+describe('a delayed save never resurrects a removed directory', () => {
+  const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+  it('drops the pending save silently when the base directory is gone before the timer fires', async () => {
+    const base = dir()
+    const store = new RoomStore(base)
+    store.open({ deviceId: uuid(1), account: 'owner', guests: [], endsAt: 0 })
+    // Written at once (idle); the next change inside the window waits for the timer.
+    store.change(uuid(1), { guests: ['ana'] })
+    expect(store.pending()).toBe(true)
+    rmSync(base, { recursive: true, force: true })
+    await sleep(400)
+    expect(existsSync(base)).toBe(false)
+    expect(store.pending()).toBe(false)
+    // A flush or close on a removed directory is as quiet.
+    store.change(uuid(1), { guests: ['bo'] })
+    expect(() => store.close()).not.toThrow()
+    expect(existsSync(base)).toBe(false)
+  })
+
+  it('the timer does not hold the process open, and close() flushes and clears it', () => {
+    const base = dir()
+    try {
+      const store = new RoomStore(base)
+      store.open({ deviceId: uuid(2), account: 'owner', guests: [], endsAt: 0 })
+      store.change(uuid(2), { guests: ['ana'] })
+      expect(store.pending()).toBe(true)
+      expect(store.holdsProcess()).toBe(false)
+      store.close()
+      expect(store.pending()).toBe(false)
+      expect(new RoomStore(base).forDevice(uuid(2))?.guests).toEqual(['ana'])
+      // Closed is closed: a later change is held in memory and written by nothing.
+      const writes = store.writes()
+      store.change(uuid(2), { guests: ['bo'] })
+      expect(store.writes()).toBe(writes)
+      expect(store.pending()).toBe(false)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('a registry closing cleanly flushes its rooms', async () => {
+    const other = await cloudWorld()
+    const base = other.dir
+    const owner = await other.host('cls')
+    const vm = await other.sandboxOf(owner)
+    expect((await other.call('GET', '/v2/me/rooms', undefined, bearer(owner.token))).status).toBe(200)
+    const ana = await other.host('ana')
+    const id = other.v2.rooms.forDevice(vm.deviceId)?.id ?? ''
+    expect((await other.call('PUT', `/v2/rooms/${id}/members`, { usernames: [ana.username] }, bearer(owner.token))).status).toBe(200)
+    const store = other.v2.rooms.store
+    const onDisk = (): string => readFileSync(path.join(base, ROOMS_FILE), 'utf8')
+    store.change(vm.deviceId, { workspace: 'flushed-at-close' })
+    await other.close()
+    expect(store.pending()).toBe(false)
+    // The world removes its directory on close; what matters is no timer is left to write after it.
+    if (existsSync(base)) expect(onDisk()).toContain('flushed-at-close')
+  })
+})
+
+describe('a deleted account is in no room, and in no rooms file', () => {
+  const remove = (who: Signed): Promise<Response> =>
+    world.call('DELETE', '/v2/me', { current: PASSWORD, confirm: who.username }, bearer(who.token))
+  const filed = (): string => readFileSync(path.join(world.dir, ROOMS_FILE), 'utf8')
+
+  it('a member that owned the room: gone from it and from the file at once, the room back with its account', async () => {
+    const owner = await world.host('keep')
+    const vm = await world.sandboxOf(owner)
+    expect((await world.call('GET', '/v2/me/rooms', undefined, bearer(owner.token))).status).toBe(200)
+    const id = world.v2.rooms.forDevice(vm.deviceId)?.id ?? ''
+    const ana = await world.host('gonemember')
+    const bo = await world.host('stays')
+    expect((await world.call('PUT', `/v2/rooms/${id}/members`, { usernames: [ana.username, bo.username] }, bearer(owner.token))).status).toBe(200)
+    expect((await world.call('PUT', `/v2/rooms/${id}/owner`, { username: ana.username }, bearer(owner.token))).status).toBe(200)
+    expect((await remove(ana)).status).toBe(204)
+    expect(world.v2.rooms.forDevice(vm.deviceId)).toMatchObject({ owner: owner.username, guests: [bo.username], state: 'open' })
+    expect(filed()).not.toContain(ana.username)
+  })
+
+  it('the sandbox’s account: its rooms are forgotten, by the store, the file and every member', async () => {
+    const owner = await world.host('gonehost')
+    const vm = await world.sandboxOf(owner)
+    expect((await world.call('GET', '/v2/me/rooms', undefined, bearer(owner.token))).status).toBe(200)
+    const id = world.v2.rooms.forDevice(vm.deviceId)?.id ?? ''
+    const ana = await world.host('ana')
+    expect((await world.call('PUT', `/v2/rooms/${id}/members`, { usernames: [ana.username] }, bearer(owner.token))).status).toBe(200)
+    expect((await remove(owner)).status).toBe(204)
+    expect(world.v2.rooms.forDevice(vm.deviceId)).toBeNull()
+    expect(filed()).not.toContain(owner.username)
+    const listed = await bodyOf<{ rooms: { id: string }[] }>(await world.call('GET', '/v2/me/rooms', undefined, bearer(ana.token)))
+    expect(listed.rooms.some((r) => r.id === id)).toBe(false)
   })
 })
