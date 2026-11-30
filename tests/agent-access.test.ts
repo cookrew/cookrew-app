@@ -185,6 +185,15 @@ describe('the key is in no command line and in no process’s environment', () =
     expect(spawnSync('sh', ['-c', bootScript({ ...(spec as object), args: [] } as never)], { encoding: 'utf8' }).stdout).not.toContain('fake$key')
   })
 
+  it('a Codex thread born on another provider never gets the endpoint, and no key is put out for it', () => {
+    const root = dir()
+    const store = storeIn(root)
+    store.save({ ...source, protocol: 'openai', wire: 'responses' }, awkward)
+    expect(store.launchFor('codex', 'openai')).toBeNull()
+    expect(existsSync(path.join(root, 'keys'))).toBe(false)
+    expect(store.launchFor('codex', 'cookrew')?.args).toContain('model_provider=cookrew')
+  })
+
   it('Claude’s helper hands back the key exactly, shell characters and all', () => {
     const { launch } = launched('claude')
     const helper = (JSON.parse(launch?.args[1] ?? '{}') as { apiKeyHelper: string }).apiKeyHelper

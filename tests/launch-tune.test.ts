@@ -133,6 +133,7 @@ describe('the chip reads the pick', () => {
 describe('a routed card gives the pick way to its route', () => {
   it("drops codex's, opencode's and claude's model, pi's model and thinking, and keeps claude's effort", () => {
     expect(withoutRoutedPick('codex -m gpt-6-luna -c model_reasoning_effort=high resume abc', 'codex')).toBe('codex -c model_reasoning_effort=high resume abc')
+    expect(withoutRoutedPick('codex -mgpt-6-luna resume abc', 'codex')).toBe('codex resume abc')
     expect(withoutRoutedPick('opencode --model gemini/gemini-2.5-pro --session ses_1', 'opencode')).toBe('opencode --session ses_1')
     expect(withoutRoutedPick('pi --model ifunk/k3 --thinking high', 'pi')).toBe('pi')
     expect(withoutRoutedPick('claude --model opus --effort high', 'claude')).toBe('claude --effort high')

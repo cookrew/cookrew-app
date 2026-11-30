@@ -109,7 +109,7 @@ const SPELLING: Readonly<Record<LaunchHarness, Partial<Record<LaunchKnob, FlagSp
     effort: { flag: (v) => `--effort ${v}`, strip: flagForm('--effort') }
   },
   codex: {
-    model: { flag: (v) => `-m ${v}`, strip: flagForm('-m|--model') },
+    model: { flag: (v) => `-m ${v}`, strip: /\s(?:-m(?:=|\s+)?|--model(?:=|\s+))\S+/g },
     // Codex has no effort flag: the level is a config override, which applies
     // to this session only and leaves ~/.codex/config.toml as it was.
     effort: {
