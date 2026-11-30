@@ -90,6 +90,22 @@ createServer(async (req, res) => {
     console.log(`dirs → ${w.name}: ${w.dirs.join(', ')}`)
     return json(res, list(seat ?? snap.focusedWorkspaceId))
   }
+  const plan = /^\/api\/workspaces\/([^/]+)\/plan$/.exec(path)
+  if (req.method === 'GET' && plan) {
+    const w = snap.workspaces.find((x) => x.id === plan[1])
+    if (!w) return json(res, { error: 'Workspace not found' }, 404)
+    return json(res, { id: w.id, name: w.name, stops: w.agents.map((a) => a.name), notes: w.counts?.notes ?? 0, browsers: w.counts?.browsers ?? 0, keeps: w.dirs ?? [w.dir ?? '~'], forks: [] })
+  }
+  const gone = /^\/api\/workspaces\/([^/]+)$/.exec(path)
+  if (req.method === 'DELETE' && gone) {
+    if (snap.workspaces.length <= 1) return json(res, { error: 'The last workspace stays.' }, 400)
+    snap.workspaces = snap.workspaces.filter((x) => x.id !== gone[1])
+    if (snap.focusedWorkspaceId === gone[1]) snap.focusedWorkspaceId = snap.workspaces[0].id
+    snap.rev++
+    for (const listener of fleetListeners) sendFleet(listener)
+    console.log(`removed workspace → ${gone[1]}`)
+    return json(res, list(snap.focusedWorkspaceId))
+  }
   if (req.method === 'POST' && path === '/api/workspaces/brief') {
     let body = ''
     for await (const chunk of req) body += chunk

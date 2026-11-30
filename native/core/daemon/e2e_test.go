@@ -245,7 +245,38 @@ func TestRealCookrewd(t *testing.T) {
 			}
 		}
 	}
-	if err := view.Click("Done"); err != nil {
+
+	// poll is wait that also looks again on a timer: a frame can change the view with no update.
+	poll := func(what string, ready func() bool) {
+		t.Helper()
+		deadline := time.After(20 * time.Second)
+		for {
+			view.Frame()
+			if ready() {
+				return
+			}
+			select {
+			case update := <-updates:
+				update()
+			case <-time.After(50 * time.Millisecond):
+			case <-deadline:
+				t.Fatalf("%s: %q", what, view.Texts())
+			}
+		}
+	}
+	// Removing the live workspace: the sheet says what goes, the app leaves it for another first.
+	// Done is disabled until the add's own answer lands, which can come after the list's event.
+	poll("the panel closes", func() bool { view.Click("Done"); view.Frame(); return !view.HasText("DONE") })
+	for _, label := range []string{"More", "Workspaces…", "Remove…"} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poll("the plan", func() bool { return view.HasText("No agents to stop.") })
+	if err := view.Click("Remove"); err != nil {
 		t.Fatal(err)
 	}
+	poll("the removal", func() bool {
+		return len(store.List.Workspaces) == 2 && store.Workspace != nil && store.Workspace.Name != "Renamed in MyGo"
+	})
 }

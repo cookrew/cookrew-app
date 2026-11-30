@@ -17,6 +17,7 @@ type workspaceWall struct {
 	ids    []string
 	shots  map[string]ui.ImageSource
 	edit   *workspaceEdit
+	remove *workspaceRemove
 	cancel context.CancelFunc
 }
 
@@ -107,7 +108,7 @@ func (s *Store) enterWallWorkspace(wall *workspaceWall) {
 
 func (s *Store) workspaceWallView(c *ui.Context, k Ink, w, h float32) {
 	wall := s.wall
-	if s.creating == nil && wall.edit == nil {
+	if s.creating == nil && wall.edit == nil && wall.remove == nil {
 		switch {
 		case c.Shortcut(0, ui.KeyEscape):
 			s.closeWorkspaceWall()
@@ -223,6 +224,11 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, w, h float32) {
 					wall.edit = &workspaceEdit{original: ws, name: ws.Name, icon: ws.Icon}
 				}
 			})
+			if len(s.List.Workspaces) > 1 {
+				wallButton(c, k, "Remove…", false, func() { s.askRemoveWorkspace(wall, id) })
+			} else {
+				ui.Text(c, "The last workspace stays.").Font(Mono).FontSize(11).TextColor(ui.RGB(255, 255, 255).Alpha(.7)).AlignSelf(ui.Center)
+			}
 		})
 		ui.Text(c, "← → PICK · ENTER OPEN · ESC CANCEL").Absolute().Left(8).Right(8).Bottom(14).TextAlign(ui.Center).Font(Mono).FontSize(9).
 			LetterSpacing(1).TextColor(ui.RGB(141, 132, 113))
