@@ -2,7 +2,7 @@
 // so the MyGo views place and paint the same things (parity spec, not a guess).
 //
 //   node native/parity/oracle/layout-dump.mjs <stop> > native/parity/spec/<stop>.json
-//   stop: devices | workspaces | agents | artifacts
+//   stop: devices | workspaces | agents | artifacts | card
 //
 // Needs scripts/site-demo/serve.mjs (:5397) and a headless Chrome on :9334
 // with its own profile, as scripts/site-demo/README.md says. 1180×760, ×1, light.
@@ -13,7 +13,8 @@ const steps = {
   devices: [['button[aria-label="devices"]']],
   workspaces: [['button[aria-label="workspaces"]']],
   agents: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop']],
-  artifacts: [['button[aria-label="workspaces"]'], ['.zv-door.items', 'Release Room']]
+  artifacts: [['button[aria-label="workspaces"]'], ['.zv-door.items', 'Release Room']],
+  card: [['button[aria-label="workspaces"]'], ['.zv-door.agents', 'Release Room'], ['.zv-group.agents .zv-group-stop'], ['.zv-av[aria-label^="Reviewer"]']]
 }[stop]
 const t = await tab()
 await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })

@@ -56,8 +56,11 @@ Object.assign(icons, await t.value(`(() => {
   }
   take('note', document.querySelector('.zv-face-item svg.zv-glyph'))
   const head = [...document.querySelectorAll('svg.zv-glyph')].filter((g) => !g.closest('.zv-face-item'))
-  take('browsers', head[0])
-  take('notes', head[1])
+  // The head's counts: the browsers' glyph is the frame (a rect), the notes' the page.
+  const page = head.find((g) => g.querySelector('path') && !g.querySelector('rect'))
+  const frame = head.find((g) => g.querySelector('rect'))
+  take('browsers', frame)
+  take('notes', page)
   take('grid', document.querySelector('svg.zv-cols-glyph'))
   return out
 })()`))

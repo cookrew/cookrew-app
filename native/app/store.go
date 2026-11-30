@@ -54,6 +54,10 @@ type Store struct {
 	focus    string // the agent the keys stand on
 	crewCols int    // the crew's columns the owner picked (0 = the default)
 	fleetRev int
+	// Activity is each terminal's turn, by terminal id (the card's words).
+	Activity map[string]Activity
+	// card is the agent whose card is open on the crew ("" = none).
+	card string
 	// thumbScroll is how far a tall artifacts grid is scrolled.
 	thumbScroll ui.ScrollState
 
@@ -91,6 +95,11 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Skin)
 			case source.FleetChanged:
 				s.applyFleet(c.Payload)
+			case source.ActivityChanged:
+				var a Activity
+				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
+					s.putActivity(a)
+				}
 			}
 		})
 	})
@@ -127,6 +136,18 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			var gauges Gauges
 			if json.Unmarshal(g, &gauges) == nil {
 				update(func() { s.localGauges(&gauges) })
+			}
+		}
+		if raw, err := src.Activities(load); err == nil {
+			var all []Activity
+			if json.Unmarshal(raw, &all) == nil {
+				update(func() {
+					for _, a := range all {
+						if _, known := s.Activity[a.TerminalID]; !known {
+							s.putActivity(a)
+						}
+					}
+				})
 			}
 		}
 		if skin, err := src.Skin(load); err == nil && skin != "" {
@@ -324,6 +345,7 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 
 func (s *Store) goStop(stop Stop) {
 	s.stop = stop
+	s.card = ""
 	if stop == StopDevices || stop == StopWorkspaces {
 		s.focus = ""
 	}
@@ -353,7 +375,14 @@ func (s *Store) openArtifacts(id string) {
 	s.goStop(StopArtifacts)
 }
 
-func (s *Store) focusAgent(id string) { s.focus = id }
+// focusAgent opens an agent's card where its face is, or closes it (a second press).
+func (s *Store) focusAgent(id string) {
+	if s.card == id {
+		s.card, s.focus = "", ""
+		return
+	}
+	s.card, s.focus = id, id
+}
 
 // needsYouHere counts the agents of the workspace in front waiting on the owner (the board badge).
 func (s *Store) needsYouHere() int {
@@ -368,4 +397,15 @@ func (s *Store) needsYouHere() int {
 		}
 	}
 	return n
+}
+
+func (s *Store) putActivity(a Activity) {
+	if s.Activity == nil {
+		s.Activity = map[string]Activity{}
+	}
+	var known *Activity
+	if k, ok := s.Activity[a.TerminalID]; ok {
+		known = &k
+	}
+	s.Activity[a.TerminalID] = MergeActivity(known, a)
 }

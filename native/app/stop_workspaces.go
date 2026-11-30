@@ -110,7 +110,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				if ws.Newest != nil {
 					title = ws.Newest.Title
 				}
-				ui.Text(c, title).Font(Serif).FontSize(12.5).TextColor(k.Ink).NoWrap().MaxLines(1).Grow(1).Shrink(1).MinWidth(0)
+				ui.Text(c, title).Font(Serif).FontSize(12.5).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				if n := ws.Counts.Browsers + ws.Counts.Notes; n > 0 {
 					ui.Text(c, fmt.Sprintf("1/%d", n)).Font(Mono).FontSize(11).TextColor(k.InkSoft).NoWrap()
 					counts(c, k, ws.Counts, 10)

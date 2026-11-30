@@ -61,7 +61,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		face := K.L(64)
 		At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
 			Avatar(c, FaceOf(a.Harness, status, a.Orch), face)
-		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).OnClick(func() { s.focusAgent(a.ID) })
+		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + StatusWord(status)).OnClick(func() { s.focusAgent(a.ID) })
 		if status == "waiting" {
 			d := K.L(12)
 			At(ui.Box(c).Size(d, d).Radius(d/2).Background(k.Wait).Shadow(0, 0, 0, 3, k.Paper),
@@ -84,6 +84,17 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 				Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 		}), cx-100*K.S, cy+42*K.S)
 	}
+	// An open card: a press anywhere else only closes it (ShelfCard.tsx · useOutsidePress).
+	for _, a := range ws.Agents {
+		if a.ID != s.card {
+			continue
+		}
+		p := crew.At[a.ID]
+		face := 64 * K.S
+		ui.Box(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(40).Key("card-outside").
+			OnClick(func() { s.card = "" })
+		s.agentCard(c, k, a, rect{K.X(p.X) - face/2, K.Y(p.Y) - face/2, face, face}, w, h)
+	}
 }
 
 // coin is an attached thing on an agent's shoulder: a note's page, or a
@@ -91,7 +102,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Element {
 	if t.Kind == "note" {
 		return ui.Box(c).Size(d, d).Radius(d/2).Background(k.Card).Shadow(0, 1, 3, 0, k.Shadow).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "▤").FontSize(d * 0.5).TextColor(k.Ink)
+			Glyph(c, "note", k.Ink, d*0.5)
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
@@ -200,8 +211,8 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			}
 		}
 		At(ui.Column(c).Width(cw).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(K.L(13.6)).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).NoWrap().MaxLines(1).Margin(0, 0, K.L(2), 0)
-			ui.Text(c, kind).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.InkSoft).NoWrap().MaxLines(1).Margin(0, 0, K.L(2), 0)
+			ui.Text(c, t.Title).Font(Serif).FontSize(K.L(13.6)).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
+			ui.Text(c, kind).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
 			if owner != "" {
 				ui.Text(c, owner).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.Ink).NoWrap()
 			}
@@ -290,9 +301,9 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 	return ui.Box(c).Size(w, h).Children(func() {
 		if t.Kind == "note" {
 			ui.Column(c).Size(w, h).Padding(L(10)).Gap(L(4)).Background(k.Card).Radius(L(4)).Shadow(0, L(6), L(18), 0, k.Shadow).Children(func() {
-				ui.Icon(c, IconOf("note")).Size(L(12), L(12)).TextColor(k.Ink)
-				ui.Text(c, t.Title).Font(Serif).FontSize(L(12.5)).FontWeight(600).TextColor(k.Ink).NoWrap().MaxLines(1)
-				ui.Text(c, t.Title).Font(Mono).FontSize(L(9.5)).TextColor(k.Muted).NoWrap().MaxLines(1)
+				Glyph(c, "note", k.Ink, L(12))
+				ui.Text(c, t.Title).Font(Serif).FontSize(L(12.5)).FontWeight(600).TextColor(k.Ink).SingleLine()
+				ui.Text(c, t.Title).Font(Mono).FontSize(L(9.5)).TextColor(k.Muted).SingleLine()
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).MarginY(L(4))
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2)
 			})
@@ -307,7 +318,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 					if t.Host != nil && *t.Host != "" {
 						host = *t.Host
 					}
-					ui.Text(c, host).Font(Mono).FontSize(L(9.9)).TextColor(k.InkSoft).NoWrap().MaxLines(1)
+					ui.Text(c, host).Font(Mono).FontSize(L(9.9)).TextColor(k.InkSoft).SingleLine()
 				})
 				ui.Column(c).Padding(L(9), L(10)).Children(func() {
 					ui.Box(c).Height(L(24)).FillWidth().Radius(L(2)).Background(tint).Opacity(0.85)
@@ -335,7 +346,7 @@ func counts(c *ui.Context, k Ink, n FleetCounts, size float32) {
 			n    int
 		}{{"browsers", n.Browsers}, {"notes", n.Notes}} {
 			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, IconOf(part.icon)).Size(size, size).TextColor(k.InkSoft)
+				Glyph(c, part.icon, k.InkSoft, size)
 				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).TextColor(k.InkSoft)
 			})
 		}

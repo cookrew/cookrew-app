@@ -32,6 +32,8 @@ const (
 	SkinChanged Kind = "skin"
 	// FleetChanged carries one FleetEvent of this machine's feed (shared/fleet.ts).
 	FleetChanged Kind = "fleet"
+	// ActivityChanged carries one terminal's TerminalActivity (shared/turn.ts).
+	ActivityChanged Kind = "activity"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -49,6 +51,8 @@ type Source interface {
 	Skin(ctx context.Context) (string, error)
 	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
 	Gauges(ctx context.Context) (json.RawMessage, error)
+	// Activities is every terminal's turn (an array of TerminalActivity).
+	Activities(ctx context.Context) (json.RawMessage, error)
 	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
@@ -80,6 +84,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = SkinChanged
 	case "zoom-fleet:event":
 		kind = FleetChanged
+	case "terminal:activity":
+		kind = ActivityChanged
 	default:
 		return
 	}
@@ -137,6 +143,10 @@ func (o *Owner) Gauges(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "zoom-fleet:gauges")
 }
 
+func (o *Owner) Activities(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "activity:list")
+}
+
 func (o *Owner) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
 	return o.invoke(ctx, "workspace:switch", id)
 }
@@ -191,6 +201,10 @@ func (r *Remote) Skin(ctx context.Context) (string, error) {
 	var skin struct{ Skin string }
 	err := r.API.Get(ctx, "/api/skin", &skin)
 	return skin.Skin, err
+}
+
+func (r *Remote) Activities(ctx context.Context) (json.RawMessage, error) {
+	return r.get(ctx, "/api/activity")
 }
 
 func (r *Remote) Gauges(ctx context.Context) (json.RawMessage, error) {
@@ -297,6 +311,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					fn(Change{Kind: WorkspaceChanged, Payload: e.Data})
 				case "workspaces":
 					fn(Change{Kind: WorkspacesChanged, Payload: r.streamList(e.Data, seat)})
+				case "activity":
+					fn(Change{Kind: ActivityChanged, Payload: e.Data})
 				case "skin":
 					var payload struct{ Skin json.RawMessage }
 					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {

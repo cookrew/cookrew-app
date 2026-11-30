@@ -29,16 +29,21 @@ func TestParityStops(t *testing.T) {
 		name      string
 		stop      Stop
 		mean, off float64
+		card      string
 	}{
-		{"devices", StopDevices, 4.0, 0.034},
-		{"workspaces", StopWorkspaces, 2.5, 0.022},
-		{"agents", StopAgents, 4.0, 0.015},
-		{"artifacts", StopArtifacts, 3.9, 0.02},
+		{"devices", StopDevices, 4.0, 0.034, ""},
+		{"workspaces", StopWorkspaces, 2.5, 0.022, ""},
+		{"agents", StopAgents, 4.0, 0.015, ""},
+		{"artifacts", StopArtifacts, 3.9, 0.02, ""},
+		{"card", StopAgents, 4.2, 0.02, "rr-reviewer"},
 	}
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	for _, st := range stops {
-		s := &Store{Machines: fx.Machines, Skin: "ink", stop: st.stop}
+		s := &Store{Machines: fx.Machines, Skin: "ink", stop: st.stop, card: st.card}
+		for _, a := range fx.Activity {
+			s.putActivity(a)
+		}
 		var canvas Workspace
 		json.Unmarshal(fx.Canvas, &canvas)
 		s.Workspace = &canvas

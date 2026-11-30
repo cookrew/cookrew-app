@@ -123,6 +123,19 @@ func TestConsoleZoomFlow(t *testing.T) {
 	if f := s.frontWorkspace(); f == nil || f.ID != docs.ID {
 		t.Fatalf("front %+v", f)
 	}
+	// A face opens its card where it is; a press elsewhere only closes it.
+	if err := view.Click("Writer, needs you"); err != nil {
+		t.Fatal(err)
+	}
+	view = ui.NewTester(s.View, 1180, 760)
+	if s.card != "ds-writer" || !view.HasText("Reply to Writer…") || !view.HasText("NEEDS YOU") {
+		t.Fatalf("card: %q open, texts %q", s.card, view.Texts())
+	}
+	view.ClickAt(1100, 400)
+	if s.card != "" || s.stop != StopAgents {
+		t.Fatalf("a press outside: card %q, stop %d", s.card, s.stop)
+	}
+	view = ui.NewTester(s.View, 1180, 760)
 	if err := view.Click("workspaces"); err != nil {
 		t.Fatal(err)
 	}

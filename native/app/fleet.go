@@ -157,6 +157,7 @@ type Machine struct {
 type Fixture struct {
 	Machines []Machine       `json:"machines"`
 	Canvas   json.RawMessage `json:"canvas"`
+	Activity []Activity      `json:"activity"`
 }
 
 // InkStatus is the face a feed phase draws (ink-status.ts · OF_TURN).

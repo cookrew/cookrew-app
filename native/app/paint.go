@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"strings"
@@ -38,6 +39,34 @@ func IconOf(name string) *ui.SVG {
 		icons["mark"] = ui.MustParseSVG(bytes.ReplaceAll(markData, []byte(`fill="#000"`), []byte(`fill="currentColor"`)))
 	})
 	return icons[name]
+}
+
+// Glyph draws a stroked icon in one colour as an image: ui.Icon paints an
+// icon as a mask of its shapes, which fills a glyph made of strokes only.
+func Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
+	return ui.Image(c, glyphSVG(name, col)).Size(size, size)
+}
+
+var glyphCache = map[string]*ui.SVG{}
+
+func glyphSVG(name string, col ui.Color) *ui.SVG {
+	key := fmt.Sprintf("%s/%02x%02x%02x%02x", name, col.R, col.G, col.B, col.A)
+	grainMu.Lock()
+	defer grainMu.Unlock()
+	if g, ok := glyphCache[key]; ok {
+		return g
+	}
+	iconsOnce.Do(func() {})
+	var raw map[string]string
+	json.Unmarshal(iconData, &raw)
+	hex := fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
+	src := strings.ReplaceAll(raw[name], "currentColor", hex)
+	if col.A < 255 {
+		src = strings.Replace(src, "<svg ", fmt.Sprintf(`<svg opacity="%.3f" `, float32(col.A)/255), 1)
+	}
+	g := ui.MustParseSVG([]byte(src))
+	glyphCache[key] = g
+	return g
 }
 
 // ── the paper's grain ───────────────────────────────────────────────────

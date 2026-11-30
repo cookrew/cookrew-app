@@ -80,7 +80,8 @@ const out = {
     { id: studio.id, local: true, online: true, snapshot: local, gauges: d.gauges['demo-studio'] },
     ...d.machines.machines.filter((m) => !m.current).map((m) => ({ id: m.id, local: false, online: m.online, snapshot: m.id === 'demo-build' ? d.build : null, gauges: d.gauges[m.id] ?? null }))
   ],
-  canvas: d.workspace
+  canvas: d.workspace,
+  activity: d.activity
 }
 mkdirSync(dir, { recursive: true })
 writeFileSync(dir + 'fleet.json', JSON.stringify(out, null, 1) + '\n')
