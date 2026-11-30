@@ -46,6 +46,16 @@ func TestFullViewTerminal(t *testing.T) {
 	if s.full != "rr-reviewer" {
 		t.Fatalf("full %q", s.full)
 	}
+	// It opens on the chat; the toggle goes to the log, then the agent's own terminal.
+	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	tt.Frame()
+	for _, want := range []string{"Read the v1.3 changelog and list what touches the public API", "2 tool calls", "CHAT"} {
+		if !tt.HasText(want) {
+			t.Errorf("chat: missing %q in %q", want, tt.Texts())
+		}
+	}
+	must(tt.Click("Showing chat — switch to log"))
+	must(tt.Click("Showing log — switch to live"))
 	tt.Frame()
 	for _, want := range []string{"WORKING", "agents", "Reviewer", "Release Room"} {
 		if !tt.HasText(want) {
@@ -99,6 +109,7 @@ func TestFullParity(t *testing.T) {
 		s.putActivity(a)
 	}
 	s.openFull("rr-reviewer")
+	s.look = LookLive
 	ui.Render(s.View, 1180, 760, 1)
 	time.Sleep(200 * time.Millisecond)
 	got := ui.Render(s.View, 1180, 760, 1)
@@ -107,6 +118,7 @@ func TestFullParity(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
+	// The chat look is its own test (TestChatParity): this one is the live look.
 	// Mask the body (21,129)-(1159,653) in both.
 	mask := func(img image.Image) *image.RGBA {
 		m := image.NewRGBA(img.Bounds())
@@ -117,6 +129,35 @@ func TestFullParity(t *testing.T) {
 	mean, off, _ := compare(mask(got), mask(want))
 	t.Logf("full       mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", mean, off*100)
 	if mean > 4.5 || off > 0.03 {
+		t.Errorf("drift: mean %.2f off %.3f", mean, off)
+	}
+}
+
+// The chat look against the renderer's, on the same transcript.
+func TestChatParity(t *testing.T) {
+	fx := loadFixture(t)
+	src := &accountSource{fx: fx}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { fn() }}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	s.openFull("rr-reviewer")
+	ui.Render(s.View, 1180, 760, 1)
+	for i := 0; i < 50 && (s.chat == nil || !s.chat.loaded); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	ui.Render(s.View, 1180, 760, 1)
+	got := ui.Render(s.View, 1180, 760, 1)
+	writePNG(t, "../parity/out/chat.png", got)
+	want, err := readPNG("../parity/ref/d-chat.png")
+	if err != nil {
+		t.Skip(err)
+	}
+	mean, off, _ := compare(got, want)
+	t.Logf("chat       mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", mean, off*100)
+	if mean > 5.6 || off > 0.052 {
 		t.Errorf("drift: mean %.2f off %.3f", mean, off)
 	}
 }

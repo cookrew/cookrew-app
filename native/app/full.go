@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -20,6 +21,10 @@ func (s *Store) openFull(id string) {
 	if s.term != nil {
 		s.term.Close()
 		s.term = nil
+	}
+	if s.chat != nil {
+		s.chat.cancel()
+		s.chat = nil
 	}
 	s.full, s.card = id, ""
 	if id != "" {
@@ -83,15 +88,24 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 		}), 15, 11)
 		At(ui.Column(c).Children(func() {
 			ui.Text(c, a.Name).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
-			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(10.5).LetterSpacing(1.05).TextColor(k.InkSoft).NoWrap().Margin(3, 0, 0, 0)
-		}), 73, 13)
+			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.InkSoft).NoWrap()
+		}), 73, 10)
 		s.fullTools(c, k, a, sw)
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
 		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
-		// Its body: the terminal (the log look; the chat look reads the transcript).
+		// Its body: the transcript (chat, log) or the agent's own terminal (live).
+		look := s.lookOf(a)
 		At(ui.Box(c).Size(f(sw-14), f(sh-69)).Radius(12).Clip().Children(func() {
+			if look != LookLive {
+				if s.term != nil {
+					s.term.Close()
+					s.term = nil
+				}
+				s.chatBody(c, k, a, f(sw-14), f(sh-69))
+				return
+			}
 			t := s.termOf(a, k)
 			if t.Err != nil {
 				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
@@ -121,13 +135,13 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 // this agent's, and its remote desktop.
 func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 	At(ui.Row(c).Height(28).Gap(6).Children(func() {
-		look := "LOG"
-		if s.look == "chat" {
-			look = "CHAT"
+		// The look's toggle (transcript-look.ts); a plain shell keeps no record, and has none.
+		if !s.recordless(a) {
+			look := s.lookOf(a)
+			ui.Box(c).Size(48, 28).Radius(6).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(k.Ink)
+			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
-		ui.Box(c).Size(48, 28).Radius(6).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, look).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(k.Ink)
-		}).Key("full-look").Label("Switch the look")
 		tool := func(icon, label string, plus bool) {
 			ui.Box(c).Size(30, 28).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				Glyph(c, icon, k.Ink, 13)
@@ -288,4 +302,28 @@ func (s *Store) noteInput(id string) {
 		s.lastInput = map[string]time.Time{}
 	}
 	s.lastInput[id] = time.Now()
+}
+
+// recordless is a plain shell's card: no command, so no transcript (TerminalOverlay.tsx).
+func (s *Store) recordless(a *FleetAgent) bool {
+	if s.Workspace == nil {
+		return false
+	}
+	for _, n := range s.Workspace.Nodes {
+		if n.ID == a.ID {
+			return strings.TrimSpace(n.Command) == "" && n.Kind == "terminal"
+		}
+	}
+	return false
+}
+
+// lookOf is the full view's look for a: the chosen one, chat at first; live for a shell.
+func (s *Store) lookOf(a *FleetAgent) string {
+	if s.recordless(a) {
+		return LookLive
+	}
+	if s.look == "" {
+		return LookChat
+	}
+	return s.look
 }

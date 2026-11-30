@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -137,4 +138,43 @@ func TestAccountMachinesPicture(t *testing.T) {
 	s.applyRemote("demo-build", f, true, g)
 	s.applyRemote("quiet", nil, false, nil)
 	writePNG(t, "../parity/out/devices-account.png", ui.Render(s.View, 1400, 900, 1))
+}
+
+// The transcript is the reference page's (parity/ref-fixture/transcript.json).
+type transcriptFile struct {
+	Terminals map[string]struct {
+		Blocks []json.RawMessage `json:"blocks"`
+		Final  bool              `json:"final"`
+	} `json:"terminals"`
+}
+
+func (a *accountSource) transcript(id string) ([]json.RawMessage, bool) {
+	raw, err := os.ReadFile("../parity/ref-fixture/transcript.json")
+	if err != nil {
+		return nil, false
+	}
+	var f transcriptFile
+	json.Unmarshal(raw, &f)
+	t := f.Terminals[id]
+	return t.Blocks, t.Final
+}
+
+func (a *accountSource) StreamOpen(_ context.Context, id string) (json.RawMessage, error) {
+	blocks, final := a.transcript(id)
+	if len(blocks) == 0 {
+		return json.RawMessage(`{"index":[],"tail":null}`), nil
+	}
+	return json.Marshal(map[string]any{"index": []any{}, "tail": map[string]any{"block": blocks[len(blocks)-1], "final": final}})
+}
+
+func (a *accountSource) StreamBlocks(_ context.Context, id string, c source.Cursor) (json.RawMessage, error) {
+	blocks, _ := a.transcript(id)
+	if c.Limit > 0 && len(blocks) > c.Limit {
+		blocks = blocks[len(blocks)-c.Limit:]
+	}
+	return json.Marshal(map[string]any{"blocks": blocks})
+}
+
+func (a *accountSource) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
+	<-ctx.Done()
 }

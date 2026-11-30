@@ -11,6 +11,7 @@ const port = 18680
 const origin = `http://127.0.0.1:${port}`
 const output = new URL('../build/web/', import.meta.url)
 const fx = JSON.parse(await readFile(new URL('../app/testdata/fleet.json', import.meta.url), 'utf8'))
+const transcript = JSON.parse(await readFile(new URL('./ref-fixture/transcript.json', import.meta.url), 'utf8'))
 const local = fx.machines.find((m) => m.local)
 const snap = local.snapshot
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png' }
@@ -32,6 +33,21 @@ createServer(async (req, res) => {
     for await (const chunk of req) body += chunk
     console.log(`typed → ${raw[1]}: ${JSON.stringify(JSON.parse(body).data)}`)
     return json(res, { ok: true })
+  }
+  // An agent's transcript: the reference page's (ref-fixture/transcript.json).
+  const stream = /^\/api\/terminal\/([^/]+)\/stream(\/open|\/live)?$/.exec(path)
+  if (req.method === 'GET' && stream && (stream[2] || url.searchParams.has('limit'))) {
+    const t = transcript.terminals[stream[1]] ?? { blocks: [], final: true }
+    const last = t.blocks[t.blocks.length - 1]
+    const tail = last ? { block: last, final: t.final, ordinal: last.ordinal, total: t.blocks.length } : null
+    if (stream[2] === '/open') return json(res, { index: [], tail, backwardsCursor: null, source: 'file', anomalies: {}, rolledBack: [] })
+    if (stream[2] === '/live') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' })
+      res.write(`event: hello\ndata: {}\n\n`)
+      req.on('close', () => {})
+      return
+    }
+    return json(res, { blocks: t.blocks.slice(-Number(url.searchParams.get('limit') || 20)), total: t.blocks.length, source: 'file' })
   }
   // An agent's pane: a hello, a whole frame, then a line every 1.5 s.
   const pty = /^\/api\/terminal\/([^/]+)\/stream$/.exec(path)

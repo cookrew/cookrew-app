@@ -14,12 +14,13 @@ import (
 )
 
 type Card struct {
-	ID     string  `json:"id"`
-	Kind   string  `json:"kind"`
-	Name   string  `json:"name"`
-	Preset string  `json:"preset,omitempty"`
-	Role   *string `json:"role,omitempty"`
-	Orch   bool    `json:"orch,omitempty"`
+	ID      string  `json:"id"`
+	Kind    string  `json:"kind"`
+	Name    string  `json:"name"`
+	Preset  string  `json:"preset,omitempty"`
+	Command string  `json:"command,omitempty"`
+	Role    *string `json:"role,omitempty"`
+	Orch    bool    `json:"orch,omitempty"`
 }
 
 type Workspace struct {
@@ -70,6 +71,7 @@ type Store struct {
 	full      string
 	look      string
 	term      *liveTerm
+	chat      *chatModel
 	keys      chan termKeys
 	lastInput map[string]time.Time
 	// closing is the card the close sheet asks about ("" = none).

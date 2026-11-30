@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -69,6 +70,7 @@ type Source interface {
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
 	Terminals
+	Transcripts
 }
 
 func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
@@ -301,7 +303,11 @@ func seated(path, seat string) string {
 	if seat == "" {
 		return path
 	}
-	return path + "?seat=" + url.QueryEscape(seat)
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + "seat=" + url.QueryEscape(seat)
 }
 
 func (r *Remote) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
