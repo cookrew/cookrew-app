@@ -21,6 +21,7 @@ import { refusedAsSandbox, removeSandbox } from './v2-sandbox'
 import { guestOf, handleGuestRoute, putSandboxGuests } from './v2-guests'
 import { handleCloudRoute } from './v2-cloud-routes'
 import { handleRoomRoute } from './v2-rooms-routes'
+import { handleRoomInviteRoute } from './v2-room-invites-routes'
 import { hostedView, isHosted } from './hosted-scope'
 import type { HostedMark } from '../../src/shared/cloud'
 import { readReach } from './v2-reach'
@@ -119,6 +120,8 @@ export function handleV2Route(ctx: V2Context): boolean {
   if (handleCloudRoute(ctx, rest)) return true
   // Rooms (v2-rooms-routes.ts): `/v2/me` below would swallow `/v2/me/rooms`.
   if (handleRoomRoute(ctx, rest)) return true
+  // A room's invite links (v2-room-invites-routes.ts): /v2/rooms/:id/invites… and /v2/room-invites/:token.
+  if (handleRoomInviteRoute(ctx, rest)) return true
 
   if (rest.length === 1 && rest[0] === 'keys' && method === 'GET') {
     // The account's ids alone: model passes taken back are their own list (/v2/keys/models, v2-cloud-routes.ts).

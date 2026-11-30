@@ -64,6 +64,10 @@ export type V2Error =
   | 'room_ended'
   /** The room's owner, or the account its sandbox is on, does not leave it: hand it on, or end the sandbox. */
   | 'owner_must_transfer'
+  /** ROOM INVITE LINKS (src/shared/room-invites.ts): a link lasts a whole number of hours, 1 to 168. */
+  | 'bad_invite'
+  /** The link's time ran out; the room's owner can make another. */
+  | 'invite_expired'
   /** COOKREW CLOUD (src/shared/cloud.ts): no official provider offers models right now. */
   | 'not_offered'
   /** A user holds as many live sandbox orders as one person may (USER_SANDBOXES_AT_ONCE). */
@@ -141,6 +145,8 @@ const SENTENCES: Record<V2Error, string> = {
   not_member: 'A room can only be handed to one of its members. Invite them first.',
   room_ended: 'This room ended with its sandbox. Nothing in it can change now.',
   owner_must_transfer: 'You manage this room, so you cannot leave it. Hand it to someone first, or end the sandbox.',
+  bad_invite: 'An invite link lasts a whole number of hours, from 1 to 168 (a week).',
+  invite_expired: 'This invite link has expired. Ask the room’s owner for a new one.',
   not_offered: 'Cookrew Cloud is not offering models right now. Try again later, or use your own provider.',
   limit: 'You already have a Cookrew Cloud sandbox. End it before you order another.',
   full: 'Every Cookrew Cloud sandbox is taken right now. Try again in a little while.',

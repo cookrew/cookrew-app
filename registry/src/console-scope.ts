@@ -51,9 +51,25 @@ const CONSOLE_ROOM_ROUTES: readonly [method: string, path: RegExp][] = [
 export const consoleMayAskRooms = (method: string, pathname: string): boolean =>
   CONSOLE_ROOM_ROUTES.some(([allowed, path]) => allowed === method && path.test(pathname))
 
+/**
+ * ROOM INVITE LINKS (src/shared/room-invites.ts): the console is where a link
+ * opens, so it reads and accepts one; and where an owner makes and revokes
+ * one. A token is 32–64 base64url characters (ROOM_INVITE_TOKEN).
+ */
+const CONSOLE_ROOM_INVITE_ROUTES: readonly [method: string, path: RegExp][] = [
+  ['POST', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/invites$/],
+  ['DELETE', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/invites\/[A-Za-z0-9_-]{32,64}$/],
+  ['GET', /^\/v2\/room-invites\/[A-Za-z0-9_-]{32,64}$/],
+  ['POST', /^\/v2\/room-invites\/[A-Za-z0-9_-]{32,64}$/]
+]
+
+export const consoleMayAskRoomInvites = (method: string, pathname: string): boolean =>
+  CONSOLE_ROOM_INVITE_ROUTES.some(([allowed, path]) => allowed === method && path.test(pathname))
+
 const CONSOLE_ROUTES: readonly [method: string, path: RegExp][] = [
   ...CONSOLE_CLOUD_ROUTES,
   ...CONSOLE_ROOM_ROUTES,
+  ...CONSOLE_ROOM_INVITE_ROUTES,
   ['GET', /^\/v2\/me$/],
   ['GET', /^\/v2\/me\/desktops$/],
   ['GET', /^\/v2\/me\/presence$/],
