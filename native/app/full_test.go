@@ -104,7 +104,8 @@ func TestFullParity(t *testing.T) {
 	src := &accountSource{fx: fx}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { fn() }}
+	updates := make(chan func(), 256)
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { updates <- fn }}
 	for _, a := range fx.Activity {
 		s.putActivity(a)
 	}
@@ -112,6 +113,9 @@ func TestFullParity(t *testing.T) {
 	s.look = LookLive
 	ui.Render(s.View, 1180, 760, 1)
 	time.Sleep(200 * time.Millisecond)
+	for len(updates) > 0 {
+		(<-updates)()
+	}
 	got := ui.Render(s.View, 1180, 760, 1)
 	writePNG(t, "../parity/out/full.png", got)
 	want, err := readPNG("../parity/ref/d-full.png")
@@ -139,14 +143,21 @@ func TestChatParity(t *testing.T) {
 	src := &accountSource{fx: fx}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { fn() }}
+	// As the window does: what the loaders find is applied on this thread, between frames.
+	updates := make(chan func(), 16)
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { updates <- fn }}
 	for _, a := range fx.Activity {
 		s.putActivity(a)
 	}
 	s.openFull("rr-reviewer")
 	ui.Render(s.View, 1180, 760, 1)
-	for i := 0; i < 50 && (s.chat == nil || !s.chat.loaded); i++ {
-		time.Sleep(10 * time.Millisecond)
+	for s.chat == nil || !s.chat.loaded {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(3 * time.Second):
+			t.Fatal("the transcript did not load")
+		}
 	}
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
