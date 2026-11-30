@@ -1,6 +1,6 @@
 # Porting ledger
 
-Every component of src/renderer/src, and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet.
+Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet.
 Lines: done 2422, partial 4465, todo 39853 of 46740.
 
 
@@ -63,7 +63,7 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 - [ ] `TeamSaveBar.tsx` (56)
 - [ ] `TeamTurnChooser.tsx` (139)
 - [ ] `TelemetryRow.tsx` (58)
-- [ ] `TerminalOverlay.tsx` (1602)
+- [~] `TerminalOverlay.tsx` (1602)
 - [ ] `TerminalSessionNotice.tsx` (97)
 - [ ] `TranscriptRow.tsx` (242)
 - [ ] `TranscriptView.tsx` (779)
@@ -189,7 +189,7 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 ## prompt
 
 - [ ] `prompt/FaceTip.tsx` (98)
-- [ ] `prompt/GlobalPrompt.tsx` (1158)
+- [~] `prompt/GlobalPrompt.tsx` (1158)
 - [ ] `prompt/HarnessGlyph.tsx` (34)
 - [ ] `prompt/ItemRefChip.tsx` (20)
 - [ ] `prompt/NewAgentTune.tsx` (155)
@@ -231,7 +231,7 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 - [ ] `stage/SecretMaker.tsx` (90)
 - [ ] `stage/StageItemPane.tsx` (31)
 - [ ] `stage/StageTerminal.tsx` (90)
-- [ ] `stage/StageView.tsx` (453)
+- [~] `stage/StageView.tsx` (453)
 - [ ] `stage/SubagentSheet.tsx` (141)
 
 ## use
@@ -281,3 +281,10 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 - [x] `zoom/gauge-row.tsx` (51)
 - [ ] `zoom/page-parts.tsx` (96)
 - [x] `zoom/quick-reply.tsx` (180)
+
+## Notes
+
+- The full view (StageView, the deck) is drawn with its terminal: libghostty-vt on the desktop, the cell grid
+  of app/term_grid.go in the browser (MyGo's terminal does not run on js/wasm). Its chat look (TranscriptView and
+  src/renderer/src/stream/*, ~3.6k lines) is not ported: the full view opens on the log.
+- GlobalPrompt: its words and the terminal keys work; attach, speak, paste, more tools and dictate are drawn only.

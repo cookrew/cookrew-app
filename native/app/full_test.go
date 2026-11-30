@@ -55,8 +55,8 @@ func TestFullViewTerminal(t *testing.T) {
 	if s.term == nil || s.term.Err != nil {
 		t.Fatalf("terminal: %+v", s.term)
 	}
-	pump("the pane's frame", func() bool { tt.Frame(); return strings.Contains(s.term.Term.Text(), "rr-reviewer is ready") })
-	if cols, rows := s.term.Term.Size(); cols != 100 || rows != 30 {
+	pump("the pane's frame", func() bool { tt.Frame(); return strings.Contains(s.term.Scr.Text(), "rr-reviewer is ready") })
+	if cols, rows := s.term.Scr.Size(); cols != 100 || rows != 30 {
 		t.Errorf("the screen is %d×%d, not the pane's 100×30", cols, rows)
 	}
 

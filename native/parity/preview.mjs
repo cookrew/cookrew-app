@@ -33,6 +33,25 @@ createServer(async (req, res) => {
     console.log(`typed → ${raw[1]}: ${JSON.stringify(JSON.parse(body).data)}`)
     return json(res, { ok: true })
   }
+  // An agent's pane: a hello, a whole frame, then a line every 1.5 s.
+  const pty = /^\/api\/terminal\/([^/]+)\/stream$/.exec(path)
+  if (req.method === 'GET' && pty) {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' })
+    const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+    send('hello', { cols: 96, rows: 28, stream: 'preview' })
+    send('data', `\x1b[2J\x1b[H\x1b[1;38;2;168;105;43m${pty[1]}\x1b[0m in the preview relay\r\n\r\n\x1b[2m$\x1b[0m git diff --stat\r\n src/api/routes.ts | 12 \x1b[32m+++++++\x1b[31m-----\x1b[0m\r\n 1 file changed\r\n\r\n`)
+    let n = 0
+    const tick = setInterval(() => send('data', `\x1b[2m[${new Date().toISOString().slice(11, 19)}]\x1b[0m tick ${++n}\r\n`), 1500)
+    req.on('close', () => clearInterval(tick))
+    return
+  }
+  const resize = /^\/api\/terminal\/([^/]+)\/resize$/.exec(path)
+  if (req.method === 'POST' && resize) {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    console.log(`resize → ${resize[1]}: ${body}`)
+    return json(res, { ok: true })
+  }
   const node = /^\/api\/nodes\/([^/]+)$/.exec(path)
   if (req.method === 'DELETE' && node) {
     console.log(`removed → ${node[1]}`)

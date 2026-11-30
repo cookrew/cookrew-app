@@ -18,10 +18,15 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
+			// A <button>'s own text colour: black by day, the ink at night.
+			btn := ui.RGB(0, 0, 0)
+			if k.Dark {
+				btn = k.Ink
+			}
 			ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).
 				Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
-				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(ui.RGB(0, 0, 0))
-				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(ui.RGB(0, 0, 0)).NoWrap()
+				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
+				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
 			if ws := s.frontWorkspace(); ws != nil {
 				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)

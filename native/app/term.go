@@ -108,7 +108,7 @@ type liveTerm struct {
 	night  bool
 	src    source.Terminals
 	input  func(string) // to the agent's terminal, in order
-	Term   *terminal.Terminal
+	Scr    screen
 	Err    error
 	cancel context.CancelFunc
 
@@ -125,7 +125,15 @@ type liveTerm struct {
 
 // openTerm starts showing agent id's terminal. lastInput is when this window
 // last typed into it: a view opened just after typing claims the size.
-func openTerm(ctx context.Context, src source.Source, id string, k Ink, skin string, lastInput time.Time, typed chan<- termKeys) *liveTerm {
+// TermThemeT is a terminal's colours.
+type TermThemeT = terminal.Theme
+
+func openTerm(ctx context.Context, src source.Source, id string, k Ink, skin string, lastInput time.Time, typed chan<- termKeys, wake func()) *liveTerm {
+	return openTermWith(ctx, src, id, k, skin, lastInput, typed, wake, newScreen)
+}
+
+func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin string, lastInput time.Time, typed chan<- termKeys, wake func(),
+	mk func(*termConn, *terminal.Theme, func()) (screen, error)) *liveTerm {
 	ctx, cancel := context.WithCancel(ctx)
 	pr, pw := io.Pipe()
 	t := &liveTerm{id: id, night: k.Dark, src: src, cancel: cancel, pr: pr, pw: pw}
@@ -133,14 +141,7 @@ func openTerm(ctx context.Context, src source.Source, id string, k Ink, skin str
 		t.usedAt = time.Now()
 	}
 	t.input = func(data string) { typed <- termKeys{id, data} }
-	t.Term, t.Err = terminal.New(terminal.Options{
-		Conn:            (*termConn)(t),
-		ResizeByConn:    true,
-		Font:            terminal.Font{Family: Mono, Size: 13},
-		Theme:           TermTheme(skin, k.Dark),
-		MinimumContrast: 4.5,
-		Padding:         terminal.Padding{X: 10, Y: 8},
-	})
+	t.Scr, t.Err = mk((*termConn)(t), TermTheme(skin, k.Dark), wake)
 	if t.Err != nil {
 		cancel()
 		return t
@@ -152,8 +153,8 @@ func openTerm(ctx context.Context, src source.Source, id string, k Ink, skin str
 func (t *liveTerm) Close() {
 	t.cancel()
 	t.pw.Close()
-	if t.Term != nil {
-		t.Term.Close()
+	if t.Scr != nil {
+		t.Scr.Close()
 	}
 }
 
@@ -176,8 +177,8 @@ func (t *liveTerm) hello(h source.Hello) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.pane = gridSize{h.Cols, h.Rows}
-	if t.Term != nil {
-		t.Term.Resize(h.Cols, h.Rows)
+	if t.Scr != nil {
+		t.Scr.Resize(h.Cols, h.Rows)
 	}
 	if t.settle != nil {
 		t.settle.Stop()
@@ -207,6 +208,16 @@ func (t *liveTerm) claim() {
 	if mine.cols > 0 && mine != pane {
 		t.src.Resize(context.Background(), t.id, mine.cols, mine.rows)
 	}
+}
+
+// screen draws a terminal: MyGo's (libghostty-vt) where it runs, the cell
+// grid of term_grid.go in a browser. The pane sizes it (ResizeByConn).
+type screen interface {
+	View(c *ui.Context, label string) ui.Element
+	Resize(cols, rows int)
+	Size() (cols, rows int)
+	Text() string
+	Close()
 }
 
 // termConn is the terminal's Conn: it reads the pane's screen and writes keys.

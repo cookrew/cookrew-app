@@ -3,7 +3,6 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -55,7 +54,7 @@ func (s *Store) termOf(a *FleetAgent, k Ink) *liveTerm {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
 	}
-	s.term = openTerm(s.ctx, s.src, a.ID, k, s.Skin, s.lastInput[a.ID], s.keys)
+	s.term = openTerm(s.ctx, s.src, a.ID, k, s.Skin, s.lastInput[a.ID], s.keys, func() { s.update(func() {}) })
 	return s.term
 }
 
@@ -98,7 +97,7 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
 				return
 			}
-			terminal.View(c.Key("term-"+a.ID), t.Term).Fill().Label(a.Name + "'s terminal")
+			t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
 		}), 7, 66)
 	}), deckInset, deckInset).Key("full-sheet")
 
