@@ -128,6 +128,7 @@ func (s *Store) submitWorkspace(f *workspaceCreate) {
 			}
 			f.cancel()
 			s.creating = nil
+			s.closeWorkspaceWall()
 			if listErr == nil {
 				s.applyList(list)
 			}

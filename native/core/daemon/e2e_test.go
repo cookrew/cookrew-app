@@ -165,7 +165,29 @@ func TestRealCookrewd(t *testing.T) {
 		view.Frame()
 		return store.Workspace != nil && store.Workspace.Name == "Created from MyGo" && view.HasText("CREATED FROM MYGO")
 	})
-	if !view.HasText("CREATED FROM MYGO") || len(store.List.Workspaces) != 3 {
-		t.Fatalf("created workspace: %q, list %+v", view.Texts(), store.List)
+	if len(store.List.Workspaces) != 3 {
+		t.Fatalf("created workspace list: %+v", store.List)
+	}
+	for _, label := range []string{"More", "Workspaces…", "Rename…", "Workspace name"} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view.Key(ui.Super, ui.KeyA)
+	view.Type("Renamed in MyGo")
+	for _, label := range []string{"Icon 🚀", "Save"} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait(func() bool {
+		view.Frame()
+		return view.HasText("🚀 RENAMED IN MYGO") && !view.HasText("RENAME WORKSPACE")
+	})
+	if err := view.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText("RENAMED IN MYGO") {
+		t.Fatalf("renamed workspace: %q", view.Texts())
 	}
 }

@@ -11,6 +11,15 @@ func (s *Store) View(c *ui.Context) {
 	ww, wh := c.Size()
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		defer func() {
+			if s.moreOpen {
+				s.workspaceMoreMenu(c, k, ww, wh)
+			}
+			if s.wall != nil {
+				s.workspaceWallView(c, k, ww, wh)
+				if s.wall != nil && s.wall.edit != nil {
+					s.workspaceEditSheet(c, k, ww, wh)
+				}
+			}
 			if s.creating != nil {
 				s.workspaceCreateSheet(c, k, ww, wh)
 			}

@@ -14,6 +14,14 @@ import (
 )
 
 type Card struct {
+	Position struct {
+		X float32 `json:"x"`
+		Y float32 `json:"y"`
+	} `json:"position"`
+	Size struct {
+		Width  float32 `json:"width"`
+		Height float32 `json:"height"`
+	} `json:"size"`
 	ID      string  `json:"id"`
 	Kind    string  `json:"kind"`
 	Name    string  `json:"name"`
@@ -37,6 +45,7 @@ type WorkspaceMeta struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Icon string `json:"icon"`
+	Dir  string `json:"dir"`
 }
 
 type WorkspaceList struct {
@@ -56,6 +65,8 @@ type Store struct {
 
 	PickWorkspaceFolder func() (string, error)
 	creating            *workspaceCreate
+	wall                *workspaceWall
+	moreOpen            bool
 
 	stop     Stop
 	open     string // the workspace the crew and the artifacts are of ("" = the one in front)
@@ -242,6 +253,23 @@ func (s *Store) applyList(raw json.RawMessage) {
 		return
 	}
 	s.List = list
+	s.applyWorkspaceNames()
+}
+
+// Workspace names and icons can change without a new fleet snapshot.
+func (s *Store) applyWorkspaceNames() {
+	workspaces := s.localWorkspaces()
+	for i := range workspaces {
+		workspace := &workspaces[i]
+		meta := s.wallWorkspace(workspace.ID)
+		if meta.ID == "" {
+			continue
+		}
+		workspace.Name = meta.Name
+		if meta.Icon != "" {
+			workspace.Icon = &meta.Icon
+		}
+	}
 }
 
 // ── the zoom's data and where it stands ─────────────────────────────────
@@ -275,6 +303,10 @@ func (s *Store) applyFleet(raw json.RawMessage) {
 	}
 	if !m.Snapshot.Apply(e) {
 		m.Snapshot = nil // a gap: the feed sends a snapshot when it is read again
+		return
+	}
+	if e.Type == "snapshot" || e.Type == "workspace" {
+		s.applyWorkspaceNames()
 	}
 }
 

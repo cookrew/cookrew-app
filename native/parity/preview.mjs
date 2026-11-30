@@ -87,6 +87,28 @@ createServer(async (req, res) => {
     case 'GET /api/fleet/gauges': return json(res, local.gauges)
     case 'GET /api/activity': return json(res, fx.activity ?? [])
     case 'GET /api/teams': return json(res, [])
+    case 'GET /api/workspaces/shots': return json(res, {})
+    case 'POST /api/workspaces/rename':
+    case 'POST /api/workspaces/icon': {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      let input
+      try { input = JSON.parse(body) } catch { return json(res, { error: 'Invalid request' }, 400) }
+      const workspace = snap.workspaces.find((w) => w.id === input.id)
+      if (!workspace) return json(res, { error: 'Workspace not found' }, 404)
+      if (path.endsWith('/rename')) {
+        const name = String(input.name ?? '').trim()
+        if (!name) return json(res, { error: 'Give it a name.' }, 400)
+        if (snap.workspaces.some((w) => w !== workspace && w.name === name)) return json(res, { error: 'That name is already taken.' }, 400)
+        workspace.name = name
+        if (workspace.id === snap.focusedWorkspaceId) fx.canvas.name = name
+      } else {
+        workspace.icon = input.icon
+      }
+      snap.rev++
+      for (const listener of fleetListeners) sendFleet(listener)
+      return json(res, list(seat ?? snap.focusedWorkspaceId))
+    }
     case 'POST /api/workspaces/check':
     case 'POST /api/workspaces': {
       let body = ''
