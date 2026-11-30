@@ -1,7 +1,10 @@
 import type http from 'node:http'
 import { bearerToken, readJson, respondJson, startSse } from '../mobile-http'
 import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, ROOM_PAGE_MAX, type RoomAuthor } from '../../shared/room'
+import { isGuestPath } from '../../shared/room-guest-routes'
+import { handleCardRoute, isCardPath } from './card-routes'
 import type { GuestGate } from './guest-gate'
+import type { RoomCards } from './room-cards'
 import type { RoomService } from './room-service'
 
 /**
@@ -16,12 +19,14 @@ import type { RoomService } from './room-service'
  *   GET  /api/room/stream?after=<id>    SSE `message` events
  *   POST /api/room/messages {text}      said by whoever the door let in
  *   GET  /api/room/diff                 { text, truncated }: the workspace's git diff
+ *   …    /api/room/cards…               the member's cards: agent, browser, note
+ *                                       (card-routes.ts, room-cards.ts)
  *
  * A REQUEST THAT CARRIES A GUEST PASS IS ANSWERED HERE AND ONLY HERE
  * (`handleGuestRequest`, mounted in mobile-server ahead of every other route):
- * a room path is served to an admitted guest, anything else is 403 before any
- * other route is consulted. No other route reads a guest pass, so no other
- * route can be opened with one.
+ * a route of the member's table (shared/room-guest-routes.ts) is served to an
+ * admitted guest, anything else is 403 before any other route is consulted. No
+ * other route reads a guest pass, so no other route can be opened with one.
  *
  * Not a sandbox device: every room route is 404.
  */
@@ -33,11 +38,15 @@ export type RoomCaller =
 export interface RoomDoor {
   readonly service: RoomService
   readonly gate: GuestGate
+  /** The cards a member may use (room-cards.ts); absent where the room has none to offer. */
+  readonly cards?: RoomCards | null
 }
 
 export interface RoomRouteDeps {
   /** Null on a computer that is no sandbox device. */
   readonly room: RoomService | null
+  /** The room's cards; absent or null: every card route is 404. */
+  readonly cards?: RoomCards | null
   readonly caller: () => Promise<RoomCaller | null>
   readonly now?: () => number
 }
@@ -80,7 +89,8 @@ export async function handleGuestRequest(
   deps: { readonly door: RoomDoor | null; readonly bridgedDeviceId: string | null; readonly now?: () => number }
 ): Promise<boolean> {
   if (!isGuestRequest(request)) return false
-  if (!isRoomPath(url.pathname)) {
+  // The member's table, by method and path: a terminal, LIVE, a file or a setting is never one of them.
+  if (!isGuestPath(request.method ?? 'GET', `${url.pathname}${url.search}`)) {
     respondJson(response, 403, { error: 'A guest pass opens this computer’s room and nothing else.' })
     return true
   }
@@ -98,7 +108,7 @@ export async function handleGuestRequest(
     if (identity === null) return null
     return (await door.service.members.admits(identity.username, identity.jti)) ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
-  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, caller, ...(deps.now ? { now: deps.now } : {}) })
+  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, ...(deps.now ? { now: deps.now } : {}) })
   return true
 }
 
@@ -124,6 +134,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     respondJson(response, 404, NO_ROOM)
     return true
   }
+  if (isCardPath(url.pathname)) return handleCardRoute(request, response, url, { room, cards: deps.cards ?? null, caller: deps.caller })
   const route = ROUTES[url.pathname]
   if (route === undefined) {
     respondJson(response, 404, { error: 'Not found' })

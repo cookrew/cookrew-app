@@ -68,6 +68,11 @@ export interface RoomChat {
   watch(deviceId: unknown, after: unknown): Promise<boolean>
   share(deviceId: unknown, typed: unknown): Promise<ChatAnswer<readonly string[]>>
   leave(deviceId: unknown): Promise<ChatAnswer<true>>
+  /**
+   * One call into a room this account is in, the owner's way or a member's
+   * (room-cards-client.ts asks its cards this way). Null: no such room for it.
+   */
+  reach(deviceId: string, method: 'GET' | 'POST', route: string, body?: Record<string, unknown>): Promise<RoomCallAnswer | null>
   stopAll(): void
 }
 
@@ -276,6 +281,11 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       unwatch(device)
       held = null
       return { ok: true, value: true }
+    },
+    reach: async (deviceId, method, route, body) => {
+      const device = deviceOf(deviceId)
+      const place = device === null ? null : await placeOf(device)
+      return place === null ? null : call(place, method, route, body)
     },
     stopAll: () => {
       for (const stop of watching.values()) stop()

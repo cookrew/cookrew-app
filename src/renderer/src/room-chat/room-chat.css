@@ -146,6 +146,69 @@
 }
 .cr-room-view-box input { flex: 1; min-width: 0 }
 
+/* A member's canvas (MemberRoomView · MemberCanvas): the agent's CHAT, then the browsers and notes beside it. */
+.cr-member-banner {
+  color: var(--ink, inherit);
+  background: var(--paper-2, rgba(0, 0, 0, 0.03));
+}
+.cr-member-canvas {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(300px, 1fr);
+}
+.cr-member-agent {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line-soft);
+}
+.cr-member-cards {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 24px;
+}
+.cr-member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--card, rgba(255, 255, 255, 0.6));
+}
+.cr-member-card-head { display: flex; align-items: baseline; gap: 8px }
+.cr-member-card-head small { color: var(--muted); font: 11px/1.3 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cr-member-row { display: flex; align-items: center; gap: 8px }
+.cr-member-row input { flex: 1; min-width: 0 }
+.cr-member-frame {
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fff;
+  min-height: 120px;
+}
+.cr-member-frame img { display: block; width: 100%; height: auto; cursor: crosshair; user-select: none }
+.cr-member-frame .cr-ws-say { padding: 12px }
+.cr-member-note-text {
+  min-height: 140px;
+  resize: vertical;
+  font: 12px/1.5 var(--font-mono);
+  padding: 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+.cr-member-note-state { flex: 1; color: var(--muted); font: 11px/1.3 var(--font-mono) }
+@media (max-width: 760px) {
+  .cr-member-canvas { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr) }
+  .cr-member-agent { border-right: 0; border-bottom: 1px solid var(--line-soft) }
+}
+
 /* A sandbox card's room row at the devices stop (MachineRoomRow.tsx), and the same row on Shared with you. */
 .cr-room-row {
   display: inline-flex;

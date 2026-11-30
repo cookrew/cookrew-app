@@ -6,6 +6,8 @@ import { handle, type MobileServerDeps } from '../src/main/mobile-server'
 import { createGuestGate } from '../src/main/room/guest-gate'
 import { createRoomLog } from '../src/main/room/room-log'
 import { createRoomMembers } from '../src/main/room/room-members'
+import { createRoomCards } from '../src/main/room/room-cards'
+import type { CanvasNode } from '../src/shared/model'
 import { createRoomService } from '../src/main/room/room-service'
 import { handleRoomRoutes, type RoomDoor } from '../src/main/room/routes'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
@@ -82,7 +84,24 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const ask = vi.fn(options.ask ?? (async () => 'Done.'))
   const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
   const gate = createGuestGate({ verify: async (pass) => verifyV2GuestPass(pass, reg.material, now()), self: () => ({ username: OWNER, deviceId: SANDBOX }), now })
-  const door: RoomDoor = { service, gate }
+  // The room agent's canvas: its card, a plain shell, a browser, a note and a locked note. Another workspace holds a secret note.
+  let nodes: CanvasNode[] = canvasNodes()
+  const elsewhere: CanvasNode[] = [note('n-other', 'secrets', 'aws key')]
+  const browse = vi.fn(async (args: readonly string[]) => (args[0] === 'evaluate' ? '1000x500' : 'OK'))
+  const writeNote = vi.fn((id: string, content: string) => {
+    nodes = nodes.map((one) => (one.id === id && one.kind === 'note' ? { ...one, content } : one))
+    return { name: 'plan', content }
+  })
+  const cards = createRoomCards({
+    roomCard: () => 't-agent',
+    cardStatus: () => 'idle',
+    canvasOf: (cardId) => (nodes.some((one) => one.id === cardId) ? { workspace: 'main', nodes } : elsewhere.some((one) => one.id === cardId) ? { workspace: 'other', nodes: elsewhere } : null),
+    thumb: async (id) => (id === 'b-1' ? { data: Buffer.from('jpeg-bytes'), type: 'image/jpeg', at: 7 } : null),
+    browse,
+    writeNote,
+    now
+  })
+  const door: RoomDoor = { service, gate, cards }
   const deps = {
     multiInstance: () => false,
     store: { focusedId: 'w1', focusedState: { nodes: [], edges: [] }, workspaceState: () => ({ nodes: [], edges: [] }), list: () => ({ workspaces: [] }), bySlug: () => undefined, on: () => () => undefined, node: () => undefined },
@@ -116,6 +135,9 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     members,
     ask,
     deps,
+    browse,
+    writeNote,
+    nodes: () => nodes,
     asGuest,
     send,
     owner: { authorization: `Bearer ${ROOT}` },
@@ -127,6 +149,21 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
 }
 
 const json = (captured: Captured): Record<string, unknown> => JSON.parse(captured.body) as Record<string, unknown>
+
+function note(id: string, name: string, content: string, locked = false): CanvasNode {
+  return { kind: 'note', id, name, customName: null, content, locked, position: { x: 0, y: 0 }, size: { width: 300, height: 200 } } as CanvasNode
+}
+
+function canvasNodes(): CanvasNode[] {
+  const terminal = (id: string, name: string): CanvasNode => ({ kind: 'terminal', id, name, position: { x: 0, y: 0 }, size: { width: 600, height: 400 } }) as unknown as CanvasNode
+  return [
+    terminal('t-shell', 'zsh'),
+    { kind: 'browser', id: 'b-1', name: 'Chrome', url: 'https://github.com', tabs: [{ id: 'tab', url: 'https://github.com/cookrew/app/pull/128', title: 'PR 128' }], activeTabId: 'tab', position: { x: 0, y: 0 }, size: { width: 700, height: 500 } },
+    note('n-1', 'plan', 'one\ntwo\nthree'),
+    note('n-lock', 'locked', 'keep', true),
+    terminal('t-agent', 'Claude')
+  ]
+}
 
 describe('a room whose sandbox has ended', () => {
   it('says ended, keeps every read, and refuses a message with 409', async () => {
@@ -238,6 +275,20 @@ describe('who reaches the room', () => {
       ['POST', '/api/sandboxes'],
       ['GET', '/api/watch/cards'],
       ['GET', '/api/roomy'],
+      // Terminals and LIVE, files, the owner's own browser and note routes, settings and secrets.
+      ['GET', '/api/terminal/t1/output'],
+      ['GET', '/api/terminal/t1/trace'],
+      ['GET', '/api/state'],
+      ['GET', '/api/files/raw?path=/etc/passwd'],
+      ['GET', '/api/files/list'],
+      ['GET', '/api/git'],
+      ['GET', '/api/secrets'],
+      ['GET', '/api/tuning'],
+      ['GET', '/api/browser/b-1/thumb'],
+      ['POST', '/api/nodes/n-1'],
+      ['GET', '/api/room/cards/b-1/evaluate'],
+      ['PUT', '/api/room/cards/n-1/note'],
+      ['GET', '/api/room/cards/b-1/navigate'],
       ['GET', '/'],
       ['GET', '/w1/api/room']
     ]
@@ -363,3 +414,85 @@ describe('the route table', () => {
   })
 })
 
+
+describe('a member’s cards (room-cards.ts, card-routes.ts)', () => {
+  it('lists the agent, the browser and the notes, and never a terminal or another workspace’s card', async () => {
+    const r = room()
+    const answer = await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards'))
+    expect(answer.status).toBe(200)
+    const body = json(answer) as { workspace: string; cards: { kind: string; id: string; name: string }[] }
+    expect(body.workspace).toBe('main')
+    expect(body.cards.map((one) => `${one.kind}:${one.id}`)).toEqual(['agent:t-agent', 'browser:b-1', 'note:n-1', 'note:n-lock'])
+    expect(answer.body).not.toContain('t-shell')
+    expect(answer.body).not.toContain('zsh')
+    expect(answer.body).toContain('PR 128')
+  })
+
+  it('reads a browser’s picture and a note, and a terminal’s or another workspace’s card is not there', async () => {
+    const r = room()
+    const thumb = json(await r.send('GET', '/api/room/cards/b-1/thumb', r.asGuest('GET', '/api/room/cards/b-1/thumb')))
+    expect(thumb).toEqual({ type: 'image/jpeg', data: Buffer.from('jpeg-bytes').toString('base64'), version: 7 })
+    const read = json(await r.send('GET', '/api/room/cards/n-1/note', r.asGuest('GET', '/api/room/cards/n-1/note')))
+    expect(read).toEqual({ id: 'n-1', name: 'plan', content: 'one\ntwo\nthree' })
+    for (const path of ['/api/room/cards/t-shell/note', '/api/room/cards/t-agent/thumb', '/api/room/cards/t-shell/thumb', '/api/room/cards/n-other/note', '/api/room/cards/n-1/thumb', '/api/room/cards/b-1/note']) {
+      expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(404)
+    }
+  })
+
+  it('a note written by a member reaches the sandbox’s note', async () => {
+    const r = room()
+    const path = '/api/room/cards/n-1/note'
+    const wrote = await r.send('POST', path, r.asGuest('POST', path), { content: 'one\ntwo\nthree\nfour from rana' })
+    expect(wrote.status).toBe(200)
+    expect(r.writeNote).toHaveBeenCalledWith('n-1', 'one\ntwo\nthree\nfour from rana')
+    expect(r.nodes().find((one) => one.id === 'n-1')).toMatchObject({ content: 'one\ntwo\nthree\nfour from rana' })
+    // A locked note, a terminal and a note of another workspace are not written.
+    expect((await r.send('POST', '/api/room/cards/n-lock/note', r.asGuest('POST', '/api/room/cards/n-lock/note'), { content: 'x' })).status).toBe(409)
+    expect((await r.send('POST', '/api/room/cards/t-shell/note', r.asGuest('POST', '/api/room/cards/t-shell/note'), { content: 'x' })).status).toBe(404)
+    expect((await r.send('POST', '/api/room/cards/n-other/note', r.asGuest('POST', '/api/room/cards/n-other/note'), { content: 'x' })).status).toBe(404)
+    expect(r.writeNote).toHaveBeenCalledTimes(1)
+  })
+
+  it('drives a browser the agent’s way: an http address, a point placed in the page, typing then Enter', async () => {
+    const r = room()
+    const go = '/api/room/cards/b-1/navigate'
+    expect((await r.send('POST', go, r.asGuest('POST', go), { url: 'example.com/docs' })).status).toBe(200)
+    expect(r.browse).toHaveBeenCalledWith(['navigate', 'Chrome', 'https://example.com/docs'], 't-agent')
+    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'screen://main', 'data:text/html,hi']) {
+      expect((await r.send('POST', go, r.asGuest('POST', go), { url })).status, url).toBe(400)
+    }
+    const press = '/api/room/cards/b-1/click'
+    expect((await r.send('POST', press, r.asGuest('POST', press), { fx: 0.5, fy: 0.25 })).status).toBe(200)
+    expect(r.browse).toHaveBeenCalledWith(['click', 'Chrome', '500,125'], 't-agent')
+    const type = '/api/room/cards/b-1/type'
+    expect((await r.send('POST', type, r.asGuest('POST', type), { text: 'hello', enter: true })).status).toBe(200)
+    expect(r.browse).toHaveBeenCalledWith(['type', 'Chrome', 'hello'], 't-agent')
+    expect(r.browse).toHaveBeenCalledWith(['key', 'Chrome', 'Enter'], 't-agent')
+    // A terminal is no browser to drive.
+    const shell = '/api/room/cards/t-shell/navigate'
+    expect((await r.send('POST', shell, r.asGuest('POST', shell), { url: 'https://example.com' })).status).toBe(404)
+  })
+
+  it('a removed member is refused the moment the list is read again, and an ended room does nothing', async () => {
+    const r = room()
+    expect((await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards'))).status).toBe(200)
+    r.setGuests([])
+    // A pass this room has not seen has the list read again (at most every 2 s; the relay refuses at once):
+    // the member is gone. A held pass is asked again past 30 s, and an open stream ends on the read (above).
+    r.tick(2_001)
+    expect((await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards', { jti: 'jti-new' }))).status).toBe(401)
+    const path = '/api/room/cards/n-1/note'
+    expect((await r.send('POST', path, r.asGuest('POST', path, { jti: 'jti-newer' }), { content: 'x' })).status).toBe(401)
+    expect(r.writeNote).not.toHaveBeenCalled()
+
+    const ended = room({ state: 'ended' })
+    expect((await ended.send('GET', '/api/room/cards', ended.owner)).status).toBe(200)
+    expect((await ended.send('POST', path, ended.owner, { content: 'x' })).status).toBe(409)
+  })
+
+  it('the owner reaches the same cards by pairing', async () => {
+    const r = room()
+    expect((await r.send('GET', '/api/room/cards', r.owner)).status).toBe(200)
+    expect((await r.send('GET', '/api/room/cards', {})).status).toBe(401)
+  })
+})

@@ -263,17 +263,19 @@ export const GUEST_ROOMS_PER_ACCOUNT = 4
 /** Exchanges one guest may hold on one room, so a guest cannot fill its owner's line (EXCHANGES_PER_LINK). */
 export const GUEST_EXCHANGES_PER_ROOM = 16
 /**
- * THE ONLY ROUTES A GUEST'S EXCHANGE MAY CARRY: the machine's room API,
- * plainly — `api/room`, then plain segments, then a plain query — by GET or
- * POST. Everything else of the machine, the sealed session (`~seal/…`)
- * included, is the owner's, and a guest asking for it is told it is not there
- * before the machine is asked. The guest pass the machine checks is what
- * authenticates a guest; this list is what keeps a guest off the rest.
+ * THE ONLY ROUTES A GUEST'S EXCHANGE MAY CARRY (src/shared/room-guest-routes.ts,
+ * Room UX v5): the room's chat, and the member's card routes on that one
+ * sandbox (its cards, a browser card's picture, address, press and typing, a
+ * note read and written), each by its one method. Everything else of the
+ * machine — every terminal and LIVE route, files, settings, secrets, the
+ * sealed session (`~seal/…`) — is the owner's, and a guest asking for it is
+ * told it is not there before the machine is asked. The guest pass the
+ * machine checks is what authenticates a guest; this list is what keeps a
+ * guest off the rest. The sandbox's door holds a guest to the same table.
+ *
+ * `route` is the machine's path without its leading slash, query included.
  */
-const GUEST_ROUTE = /^api\/room(\/[A-Za-z0-9_.-]+)*(\?[A-Za-z0-9_=&.-]*)?$/
-const GUEST_METHODS = new Set(['GET', 'POST'])
-/** `route` is the machine's path without its leading slash, query included. */
-export const isGuestRoute = (method: string, route: string): boolean => GUEST_METHODS.has(method) && GUEST_ROUTE.test(route)
+export { isGuestRoute } from '../../src/shared/room-guest-routes'
 
 export function allowedRequestHeaders(headers: IncomingHttpHeaders): Record<string, string> {
   const out: Record<string, string> = {}

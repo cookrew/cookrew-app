@@ -8,6 +8,7 @@ import type { V2GuestClaims } from '../v2-call-token'
 import { createGuestGate } from './guest-gate'
 import { roomDiff } from './room-diff'
 import { createRoomLog, ROOM_CHAT_FILE, ROOM_DIR_NAME } from './room-log'
+import { createRoomCards, type RoomCardsDeps } from './room-cards'
 import { createRoomMembers } from './room-members'
 import { createRoomService } from './room-service'
 import type { RoomDoor } from './routes'
@@ -42,6 +43,8 @@ export interface RoomHostDeps {
   readonly cardStatus: (cardId: string) => string
   /** Is this a card of this machine still? A share's card that was closed gives the room back to the boot's. */
   readonly cardExists: (cardId: string) => boolean
+  /** The canvas a member may use (room-cards.ts), around the room's card; absent: a member sees the agent alone. */
+  readonly cards?: Omit<RoomCardsDeps, 'roomCard' | 'cardStatus' | 'now'>
 }
 
 export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
@@ -91,5 +94,7 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     diff: () => roomDiff(target().dir)
   })
   const gate = createGuestGate({ verify: deps.verifyGuest, self: deps.account })
-  return { service, gate }
+  // The member's cards are the room agent's canvas, wherever the newest share put it.
+  const cards = deps.cards ? createRoomCards({ ...deps.cards, roomCard: cardId, cardStatus: deps.cardStatus }) : null
+  return { service, gate, cards }
 }

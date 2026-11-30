@@ -27,6 +27,7 @@ import type { RoomsWire } from '../../shared/rooms-answer'
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
 import type { ChatAnswer, ChatRoomRead, RoomRow } from '../../shared/room-chat';
+import type { BrowserVerb, MemberCards, MemberNote, MemberThumb } from '../../shared/room-cards';
 import type { RoomMessage } from '../../shared/room';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
@@ -678,6 +679,14 @@ export interface CookrewApi {
   chatShare?: (deviceId: string, usernames: readonly string[]) => Promise<ChatAnswer<readonly string[]>>;
   /** A member leaves the room. */
   chatLeave?: (deviceId: string) => Promise<ChatAnswer<true>>;
+  /** A room's cards as its member may use them (shared/room-cards.ts): agent, browsers, notes. */
+  chatCards?: (deviceId: string) => Promise<ChatAnswer<MemberCards>>;
+  /** A browser card's picture; null while the page is still opening. */
+  chatCardThumb?: (deviceId: string, cardId: string) => Promise<ChatAnswer<MemberThumb | null>>;
+  /** Go to an address (`{ url }`), press a point (`{ fx, fy }`), or type (`{ text, enter }`). */
+  chatCardBrowse?: (deviceId: string, cardId: string, verb: BrowserVerb, input: unknown) => Promise<ChatAnswer<true>>;
+  chatCardNote?: (deviceId: string, cardId: string) => Promise<ChatAnswer<MemberNote>>;
+  chatCardNoteWrite?: (deviceId: string, cardId: string, content: string) => Promise<ChatAnswer<MemberNote>>;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

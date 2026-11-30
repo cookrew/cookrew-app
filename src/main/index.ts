@@ -381,6 +381,7 @@ import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
+import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4090,7 +4091,25 @@ function sandboxRoom(): RoomDoor | null {
       writeMark: (cardId, patch) => streamService.writeMark(cardId, patch)
     }),
     cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
-    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal'
+    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal',
+    // A member's cards (room/room-cards.ts): the room agent's own canvas, driven and written the owner's way.
+    cards: {
+      canvasOf: (cardId) => {
+        const found = store.nodeAcrossWorkspaces(cardId)
+        if (!found) return null
+        const name = store.list().workspaces.find((w) => w.id === found.workspaceId)?.name ?? 'room'
+        return { workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
+      },
+      thumb: async (browserId) => {
+        await noteBrowserViewed(browserId)
+        return browserThumbs.frame(browserId) ?? null
+      },
+      browse: (args, callerCardId) => browserCommand([...args], callerCardId),
+      writeNote: (noteId, content) => {
+        const written = updateNode(noteId, { content })
+        return written?.kind === 'note' ? { name: written.name, content: written.content } : null
+      }
+    }
   })
   sandboxRoomMade = { door }
   return door
@@ -9966,6 +9985,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
   // A shared card's room (room/room-chat.ts): its messages, a line, an ask, a watch, its members, leaving it.
   registerRoomChatIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), roomChat)
+  registerRoomCardsIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), createRoomCardsClient(roomChat))
 
   // A room's invite links (room-invites-ipc.ts): the owner's window only, as whoever is signed in here.
   registerRoomInviteIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), accounts)

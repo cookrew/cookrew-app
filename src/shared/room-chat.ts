@@ -92,7 +92,7 @@ export const ROOM_CHAT_COPY = {
   canDo: 'They can: chat · ask the agent · open the browser and notes here.',
   cannotDo: 'They cannot: see your terminal, take files out, reach your other machines, or use your account.',
   memberLede: (owner: string): string =>
-    `Shared with you by @${owner} · You can chat with the agent, use the browser and the notes. The terminal and files are not shared.`,
+    `Shared with you by @${owner} — you can chat with the agent, use the browser and the notes; the terminal and files are not shared.`,
   inviteSoon: 'Invite link: coming with the next update.'
 } as const
 
@@ -227,11 +227,25 @@ export type CardKind = 'agent' | 'browser' | 'note' | 'terminal'
  * THE ONE DECISION OF WHICH CARDS A MEMBER MAY SEE in a sandbox it does not own
  * (design §3): the agent (its CHAT), the browser and the notes. A terminal is
  * absent, not disabled, and so is LIVE on the agent: nothing to press that
- * would fail. This lane draws only the agent; the browser and note routes for
- * members are the next lane's, and they ask here first.
+ * would fail. Every side asks here: the sandbox before it lists or touches a
+ * card for a member (main/room/room-cards.ts), the member's desktop before it
+ * keeps a card it was sent (shared/room-cards.ts · parseMemberCards), and the
+ * member's window before it draws one (room-chat/MemberRoomView.tsx).
  */
 export function memberMaySee(kind: CardKind): boolean {
   return kind === 'agent' || kind === 'browser' || kind === 'note'
+}
+
+/**
+ * A sandbox card's kind as a member would meet it. Every agent on a machine is
+ * a terminal card; the ROOM's agent (the one whose CHAT is the room) is the
+ * member's `agent`, and every other terminal stays a `terminal`: its turns and
+ * its screen are the owner's (Room UX v5 §3; the owner's turns reach members
+ * in a later lane, if ever).
+ */
+export function memberCardKind(card: { readonly kind: 'terminal' | 'browser' | 'note'; readonly id: string }, roomCardId: string | null): CardKind {
+  if (card.kind === 'terminal') return roomCardId !== null && card.id === roomCardId ? 'agent' : 'terminal'
+  return card.kind
 }
 
 /* ── the timeline ──────────────────────────────────────────────────────────── */

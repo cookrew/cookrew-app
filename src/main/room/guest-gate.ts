@@ -2,6 +2,7 @@ import { deviceSignatureValid } from '../device-signature'
 import { v2GuestClaimsFor, type V2GuestClaims } from '../v2-call-token'
 import { jwkThumbprint } from '../../shared/jwk-thumbprint'
 import { GUEST_PROOF_WINDOW_MS, guestProofMessage } from '../../shared/room'
+import { isGuestPath } from '../../shared/room-guest-routes'
 
 /**
  * A GUEST AT THE ROOM'S DOOR (S6). Two facts, and the door needs both:
@@ -88,6 +89,8 @@ export function createGuestGate(deps: GuestGateDeps): GuestGate {
   }
 
   const check = async (ask: GuestAsk): Promise<GuestIdentity | null> => {
+    // A pass opens the member's routes and nothing else (shared/room-guest-routes.ts), whoever mounts this gate.
+    if (!isGuestPath(ask.method, ask.path)) return null
     const self = deps.self()
     const proof = parseGuestProof(ask.proof)
     if (self === null || ask.pass === null || proof === null) return null
