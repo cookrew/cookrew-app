@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps
 import { DevicesCanvas } from '../zoom/DevicesCanvas'
 import { NewDeviceTile, PendingSandboxTile, SandboxOrderAction, SandboxPanelLine } from '../new-thing/DeviceTiles'
 import { NewDeviceSheet } from '../new-thing/NewDeviceSheet'
-import { createSandboxPanel, pendingSandboxes } from '../new-thing/sandbox-panel'
+import { createSandboxPanel, pendingSandboxes, removingOf } from '../new-thing/sandbox-panel'
 import { consoleCloudSandboxes } from './console-cloud-sandboxes'
 import type { ConsoleParts } from './console-wiring'
 
