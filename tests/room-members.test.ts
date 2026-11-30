@@ -56,3 +56,36 @@ describe('the windows', () => {
     expect(await members.admits('mira', 'jti-1')).toBe(false)
   })
 })
+
+describe('a change’s fresh read (confirmWrite) is shared, never stale', () => {
+  it('reuses a read that started at or after the body arrived, and shares one in flight', async () => {
+    let clock = 10_000
+    const guests = vi.fn(async () => ['mira'] as readonly string[])
+    const members = createRoomMembers({ owner, guests, now: () => clock })
+    const after = members.readMark()
+    const [a, b] = await Promise.all([members.confirmWrite('mira', after), members.confirmWrite('mira', after)])
+    expect([a, b]).toEqual(['in', 'in'])
+    expect(guests).toHaveBeenCalledTimes(1)
+    clock += 500
+    // A POST whose body arrived before that read started may use it; one whose body arrived after it may not.
+    expect(await members.confirmWrite('mira', after)).toBe('in')
+    expect(guests).toHaveBeenCalledTimes(1)
+    expect(await members.confirmWrite('mira', members.readMark())).toBe('in')
+    expect(guests).toHaveBeenCalledTimes(2)
+  })
+
+  it('never answers from a read that started before the body arrived', async () => {
+    let clock = 10_000
+    let release: (list: readonly string[]) => void = () => undefined
+    const guests = vi.fn().mockImplementationOnce(() => new Promise<readonly string[]>((resolve) => (release = resolve))).mockResolvedValue([])
+    const members = createRoomMembers({ owner, guests, now: () => clock })
+    // A read already in flight (started for another request) says mira is in...
+    void members.refresh()
+    clock += 100
+    const confirmed = members.confirmWrite('mira', members.readMark())
+    release(['mira'])
+    // ...but she was removed before this body arrived: only a read started after it counts.
+    expect(await confirmed).toBe('out')
+    expect(guests).toHaveBeenCalledTimes(2)
+  })
+})

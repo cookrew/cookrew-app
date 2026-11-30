@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { askTerminal } from '../ask'
 import { deliverAndConfirm, terminalDeliveryDeps } from '../ask-delivery'
 import { migrationIdentityOf } from '../mark-migration'
@@ -5,6 +6,7 @@ import type { MarkPatch, MarkResult } from '../marks'
 import type { PtySession } from '../pty'
 import type { TurnTracker } from '../turn-tracker'
 import type { RoomAuthor } from '../../shared/room'
+import type { TurnRecord } from '../../shared/turn'
 
 /**
  * THE ROOM ASKS ITS AGENT THE WAY THE PHONE DOES (mobile-server ·
@@ -20,6 +22,36 @@ export interface RoomAskDeps {
   readonly turns: TurnTracker
   readonly nameOf: (cardId: string) => string
   readonly writeMark: (cardId: string, patch: MarkPatch) => MarkResult
+  /** Test seams for the bounded wait for the turn's final record. */
+  readonly sleep?: (ms: number) => Promise<void>
+  readonly now?: () => number
+}
+
+/**
+ * How long the room waits, after delivery is confirmed, for THIS submission's
+ * final record: a session file is synced every 2 s, so the record that says
+ * the turn ended often lands a moment after the turn count rose.
+ */
+export const ROOM_REPLY_WAIT_MS = 15_000
+export const ROOM_REPLY_POLL_MS = 500
+/** Why no reply was published: room-agent.ts turns the throw into its failure notice, never into the agent's words. */
+export const ROOM_REPLY_UNPROVEN = 'The room could not tell which reply was its own.'
+
+type Correlated = { readonly kind: 'found'; readonly turn: TurnRecord } | { readonly kind: 'wait' }
+
+/**
+ * THE ONE RECORD THAT ANSWERS THIS SUBMISSION, or wait. Only a unique, final,
+ * successful record whose prompt is these exact bytes (they carry a fresh
+ * exchange id), with a durable uuid no earlier record held, is this
+ * submission's. The tail, the screen and a near match are never evidence.
+ */
+function correlate(history: readonly TurnRecord[], submitted: string, before: ReadonlySet<string | undefined>): Correlated {
+  const matches = history.filter((turn) => turn.prompt === submitted)
+  const turn = matches.length === 1 ? matches[0] : undefined
+  if (turn === undefined || turn.uuid === undefined || turn.final !== true) return { kind: 'wait' }
+  if (turn.outcome !== undefined && turn.outcome !== 'done') return { kind: 'wait' }
+  if (before.has(turn.uuid) || history.some((other) => other !== turn && other.uuid === turn.uuid)) return { kind: 'wait' }
+  return { kind: 'found', turn }
 }
 
 /** How long the room waits for the agent's reply. */
@@ -44,21 +76,38 @@ export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, ask
   return async (cardId, prompt, asker) => {
     const session = await deps.wake(cardId)
     if (!session) throw new Error('The room’s agent is not running.')
-    const { reply, submitRetries } = await deliverAndConfirm({
+    // A fresh exchange id goes into the actual submitted bytes, after the
+    // room header and before the conversation. Prompt text alone may repeat.
+    const [head, ...lines] = prompt.split('\n')
+    const submitted = [head, `Room exchange: ${randomUUID()}`, ...lines].join('\n')
+    const before = new Set(deps.turns.history(cardId).map((turn) => turn.uuid))
+    await deliverAndConfirm({
       terminalId: cardId,
       agentName: deps.nameOf(cardId),
-      prompt,
-      deliver: () => askTerminal(session, prompt, { timeoutMs: ROOM_ASK_TIMEOUT_MS }),
+      prompt: submitted,
+      deliver: () => askTerminal(session, submitted, { timeoutMs: ROOM_ASK_TIMEOUT_MS }),
       observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data))
     })
-    const last = deps.turns.history(cardId).at(-1)
-    if (last !== undefined && asker.role !== 'agent') {
+    // Delivery confirms that *some* turn advanced, not which reply belongs to
+    // this submission. Wait, bounded, for this submission's own final record;
+    // none proven by the deadline is a failure (a notice), never a reply.
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.()))
+    const now = deps.now ?? Date.now
+    const deadline = now() + ROOM_REPLY_WAIT_MS
+    let found = correlate(deps.turns.history(cardId), submitted, before)
+    while (found.kind === 'wait' && now() < deadline) {
+      await sleep(Math.min(ROOM_REPLY_POLL_MS, Math.max(1, deadline - now())))
+      found = correlate(deps.turns.history(cardId), submitted, before)
+    }
+    if (found.kind !== 'found') throw new Error(ROOM_REPLY_UNPROVEN)
+    const turn = found.turn
+    if (asker.role !== 'agent') {
       try {
-        deps.writeMark(cardId, { identity: migrationIdentityOf(last), author: asker.username })
+        deps.writeMark(cardId, { identity: migrationIdentityOf(turn), author: asker.username })
       } catch (error) {
         console.error('[cookrew] room: who asked could not be marked:', error instanceof Error ? error.message : 'unknown')
       }
     }
-    return roomReplyOf(last, reply, submitRetries)
+    return roomReplyOf(turn)
   }
 }

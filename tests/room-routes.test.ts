@@ -1,6 +1,6 @@
 import type http from 'node:http'
 import { EventEmitter } from 'node:events'
-import { Readable } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { handle, type MobileServerDeps } from '../src/main/mobile-server'
 import { createGuestGate } from '../src/main/room/guest-gate'
@@ -9,7 +9,7 @@ import { createRoomMembers } from '../src/main/room/room-members'
 import { createRoomCards } from '../src/main/room/room-cards'
 import type { CanvasNode } from '../src/shared/model'
 import { createRoomService } from '../src/main/room/room-service'
-import { handleRoomRoutes, type RoomDoor } from '../src/main/room/routes'
+import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from '../src/main/room/routes'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { ROOM_RATE_PER_MIN } from '../src/shared/room'
 import { deviceKey, GUEST, NOW, OWNER, PROOF_HEADER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
@@ -30,8 +30,8 @@ interface Captured {
   ended: boolean
 }
 
-function exchange(method: string, url: string, headers: Record<string, string>, body?: string): { request: http.IncomingMessage; response: http.ServerResponse; captured: Captured } {
-  const request = Readable.from(body ? [body] : []) as unknown as http.IncomingMessage
+function exchange(method: string, url: string, headers: Record<string, string>, body?: string | Readable): { request: http.IncomingMessage; response: http.ServerResponse; captured: Captured } {
+  const request = (body instanceof Readable ? body : Readable.from(body ? [body] : [])) as unknown as http.IncomingMessage
   request.method = method
   request.url = url
   request.headers = { host: HOST, ...headers }
@@ -78,15 +78,16 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
-  let clock = NOW
+  let clock = Date.now()
   const now = (): number => clock
   const reg = registry()
   const key = deviceKey()
   const log = createRoomLog({ now })
-  const members = createRoomMembers({ owner: () => OWNER, guests: async () => (registryDown ? null : guests), now })
+  const registryReads = vi.fn()
+  const members = createRoomMembers({ owner: () => OWNER, guests: async () => (registryReads(), registryDown ? null : guests), now })
   const ask = vi.fn(options.ask ?? (async () => 'Done.'))
   let stateUnknown: StateUnknown | null = options.stateUnknown ?? null
-  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, stateKnown: async () => (stateUnknown !== null ? { unknown: stateUnknown } : { state }), about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
+  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, stateKnown: async (options) => (options?.refresh ? registryReads() : undefined, stateUnknown !== null ? { unknown: stateUnknown } : { state }), about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
   let keysDown = options.verify === 'unreachable'
   const gate = createGuestGate({ verify: async (pass) => (keysDown ? 'unreachable' : verifyV2GuestPass(pass, reg.material, now())), self: () => ({ username: OWNER, deviceId: SANDBOX }), now })
   // The room agent's canvas (workspace w-main): its card, a plain shell, browsers and notes. Another workspace
@@ -136,10 +137,10 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     room: () => door,
     identity: { account: () => ({ username: OWNER, deviceId: SANDBOX, name: 'Lab' }), registryOrigin: () => 'https://cookrew.dev', admitted: { deviceFor: () => null, accepts: () => false, record: () => undefined, live: () => [] } }
   } as unknown as MobileServerDeps
-  let at = NOW
+  let at = clock
   const asGuest = (method: string, path: string, over: Record<string, unknown> = {}): Record<string, string> => {
     at += 1
-    return { authorization: `Bearer ${reg.pass(key, over)}`, [PROOF_HEADER]: proofHeader(key, method, path, at) }
+    return { authorization: `Bearer ${reg.pass(key, { exp: clock + 600_000, ...over })}`, [PROOF_HEADER]: proofHeader(key, method, path, at) }
   }
   const send = async (method: string, path: string, headers: Record<string, string>, body?: unknown) => {
     const made = exchange(method, path, body === undefined ? headers : { ...headers, 'content-type': 'application/json' }, body === undefined ? undefined : JSON.stringify(body))
@@ -148,10 +149,13 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   }
   return {
     service,
+    door,
+    now,
     members,
     ask,
     deps,
     thumb,
+    registryReads,
     setStateUnknown: (next: StateUnknown | null) => void (stateUnknown = next),
     setKeysDown: (next: boolean) => void (keysDown = next),
     moveRoomTo: (card: string) => void (roomCard = card),
@@ -162,9 +166,10 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     owner: { authorization: `Bearer ${ROOT}` },
     setGuests: (next: readonly string[]) => void (guests = next),
     failRegistry: () => void (registryDown = true),
+    restoreRegistry: () => void (registryDown = false),
     setState: (next: 'open' | 'ended') => void (state = next),
     tick: (ms: number) => void (clock += ms),
-    passFor: (over: Record<string, unknown> = {}) => reg.pass(key, over)
+    passFor: (over: Record<string, unknown> = {}) => reg.pass(key, { exp: clock + 600_000, ...over })
   }
 }
 
@@ -622,5 +627,112 @@ describe('the room’s chat is fail-closed for members, and says why (security r
     expect((await say(r, 'hi')).status).toBe(503)
     r.setKeysDown(false)
     expect((await r.send('GET', '/api/room', r.asGuest('GET', '/api/room'))).status).toBe(200)
+  })
+})
+
+
+describe('guest authorization over time', () => {
+  it('cuts an open guest stream at the membership freshness deadline when the registry goes down', async () => {
+    vi.useFakeTimers()
+    try {
+      const r = room()
+      const path = '/api/room/stream?after=0'
+      // The stream opens on a cached list, not on a new 30-second lease.
+      expect((await r.send('GET', '/api/room', r.asGuest('GET', '/api/room'))).status).toBe(200)
+      r.tick(6_000)
+      const stream = exchange('GET', path, r.asGuest('GET', path))
+      await handleGuestRequest(stream.request, stream.response, new URL(path, 'http://test'), { door: r.door, bridgedDeviceId: null, now: r.now })
+      expect(stream.captured.status).toBe(200)
+      r.failRegistry()
+      r.tick(23_999)
+      await vi.advanceTimersByTimeAsync(23_999)
+      expect(stream.captured.ended).toBe(false)
+      r.tick(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(stream.captured.ended).toBe(true)
+      r.service.post({ role: 'owner', username: OWNER }, 'After the freshness deadline')
+      expect(stream.captured.body).not.toContain('After the freshness deadline')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps an open guest stream past the first deadline when a successful refresh renewed it', async () => {
+    vi.useFakeTimers()
+    try {
+      const r = room()
+      const path = '/api/room/stream?after=0'
+      const stream = exchange('GET', path, r.asGuest('GET', path))
+      await handleGuestRequest(stream.request, stream.response, new URL(path, 'http://test'), { door: r.door, bridgedDeviceId: null, now: r.now })
+      r.tick(26_000)
+      await vi.advanceTimersByTimeAsync(26_000)
+      r.tick(5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(stream.captured.ended).toBe(false)
+      r.service.post({ role: 'owner', username: OWNER }, 'On a renewed membership list')
+      expect(stream.captured.body).toContain('On a renewed membership list')
+      stream.request.emit('close')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('holds a member to the room’s rate before any registry read is spent on them', async () => {
+    const r = room()
+    const path = '/api/room/messages'
+    for (let n = 0; n < ROOM_RATE_PER_MIN; n++) expect((await r.send('POST', path, r.asGuest('POST', path), { text: `line ${n}` })).status).toBe(201)
+    const spent = r.registryReads.mock.calls.length
+    // Over the rate: refused 429 before the member list or the room's state is asked again.
+    expect((await r.send('POST', path, r.asGuest('POST', path), { text: 'one too many' })).status).toBe(429)
+    expect(r.registryReads.mock.calls.length).toBe(spent)
+  })
+
+  it('keeps an open guest stream when one refresh fails and a retry succeeds before the deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const r = room()
+      const path = '/api/room/stream?after=0'
+      const stream = exchange('GET', path, r.asGuest('GET', path))
+      await handleGuestRequest(stream.request, stream.response, new URL(path, 'http://test'), { door: r.door, bridgedDeviceId: null, now: r.now })
+      // The list was read as the stream opened; its refresh runs ahead of the 30 s deadline. The registry is down
+      // exactly then, and back two seconds later, still before the deadline.
+      const step = async (seconds: number): Promise<void> => {
+        for (let n = 0; n < seconds; n++) {
+          r.tick(1_000)
+          await vi.advanceTimersByTimeAsync(1_000)
+        }
+      }
+      r.failRegistry()
+      await step(24)
+      r.restoreRegistry()
+      await step(9)
+      expect(stream.captured.ended).toBe(false)
+      r.service.post({ role: 'owner', username: OWNER }, 'Still here after a hiccup')
+      expect(stream.captured.body).toContain('Still here after a hiccup')
+      stream.request.emit('close')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['revoked', 'ended', 'registry down', 'pass expired'] as const)('does not append a slow POST if standing changes while reading its body: %s', async (change) => {
+    const r = room()
+    const path = '/api/room/messages'
+    const body = new PassThrough()
+    const ready = new Promise<void>((resolve) => body.on('newListener', (event) => { if (event === 'data') resolve() }))
+    const proof = r.asGuest('POST', path, change === 'pass expired' ? { exp: r.now() + 500 } : {})
+    const made = exchange('POST', path, proof, body)
+    const response = handleGuestRequest(made.request, made.response, new URL(path, 'http://test'), { door: r.door, bridgedDeviceId: null, now: r.now })
+    await ready
+    body.write('{"text":"')
+    if (change === 'revoked') r.setGuests([])
+    if (change === 'ended') r.setState('ended')
+    if (change === 'registry down') r.failRegistry()
+    // The original check would still fit inside the two-second write cache.
+    r.tick(1_000)
+    body.end('too late"}')
+    await response
+    expect(made.captured.status).toBe(change === 'revoked' || change === 'pass expired' ? 401 : change === 'ended' ? 409 : 503)
+    expect(r.service.messages(0)).toEqual([])
   })
 })

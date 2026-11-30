@@ -22,7 +22,8 @@ export interface RoomServiceDeps {
   /** The room's state as its device row says: the registry ends it with the sandbox. */
   readonly state?: () => Promise<RoomState>
   /** The state the registry said, or why it is not known; absent: not known (`missing`), so a member acts on nothing. */
-  readonly stateKnown?: () => Promise<RoomStateRead>
+  readonly stateKnown?: (options?: StateReadOptions) => Promise<RoomStateRead>
+  readonly stateMark?: () => number
   readonly diff: () => Promise<RoomDiff>
   readonly now?: () => number
 }
@@ -32,6 +33,13 @@ export interface RoomServiceDeps {
  * it is not known (`missing`: the row says none; `unreachable`: cookrew.dev
  * did not answer). Either unknown is a refusal for a member, said as itself.
  */
+/** A commit check must use a registry read started after the request body arrived. */
+export type StateReadOptions = {
+  readonly refresh?: boolean
+  /** With `refresh`: a read that started after this mark (stateMark, taken when the body arrived) answers too. */
+  readonly after?: number
+}
+
 export type RoomStateRead = { readonly state: RoomState } | { readonly unknown: 'missing' | 'unreachable' }
 
 export type PostAnswer = { readonly ok: true; readonly message: RoomMessage } | { readonly ok: false; readonly status: number; readonly error: string }
@@ -39,14 +47,22 @@ export type PostAnswer = { readonly ok: true; readonly message: RoomMessage } | 
 export interface RoomService {
   info(): Promise<RoomInfo>
   messages(after: number, limit?: number): readonly RoomMessage[]
-  post(author: RoomAuthor, text: unknown): PostAnswer
+  /**
+   * Take one of this author's messages for the minute, before anything costly
+   * is done for it (routes.ts asks the registry after this); false: over the rate.
+   */
+  admitPost(author: RoomAuthor): boolean
+  /** `admitted`: admitPost already counted this message. */
+  post(author: RoomAuthor, text: unknown, options?: { readonly admitted?: boolean }): PostAnswer
   subscribe(listener: (message: RoomMessage) => void): () => void
   /** A member asked for something just now: they are in the room (`present` for 60 s). */
   seen(username: string): void
   /** Open, or ended with its sandbox: a POST is refused 409 `room_ended`, a stream closes. */
   state(): Promise<RoomState>
   /** The state only as the registry said it lately, or why it is not known: a member acts only on a state. */
-  stateKnown(): Promise<RoomStateRead>
+  stateKnown(options?: StateReadOptions): Promise<RoomStateRead>
+  /** How many reads of the room's state have started so far: taken when a change's body arrives. */
+  stateMark(): number
   diff(): Promise<RoomDiff>
   readonly members: RoomMembers
   readonly agent: RoomAgent
@@ -88,10 +104,11 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
       }
     },
     messages: (after, limit) => deps.log.after(after, limit),
-    post: (author, text) => {
+    admitPost: (author) => limiter.take(`${author.role}:${author.username}`),
+    post: (author, text, options) => {
       if (typeof text !== 'string' || text.trim() === '') return { ok: false, status: 400, error: 'A message needs words.' }
       if (text.length > ROOM_TEXT_MAX) return { ok: false, status: 413, error: `A message holds at most ${ROOM_TEXT_MAX} characters.` }
-      if (!limiter.take(`${author.role}:${author.username}`)) return { ok: false, status: 429, error: 'Too many messages. Wait a minute.' }
+      if (options?.admitted !== true && !limiter.take(`${author.role}:${author.username}`)) return { ok: false, status: 429, error: 'Too many messages. Wait a minute.' }
       try {
         return { ok: true, message: deps.log.append(author, text.trim()) }
       } catch (error) {
@@ -102,7 +119,8 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     subscribe: (listener) => deps.log.subscribe(listener),
     state,
     // Fail closed: a room that cannot say its state lately lets a member do nothing that needs one.
-    stateKnown: () => (deps.stateKnown ? deps.stateKnown() : Promise.resolve({ unknown: 'missing' } as const)),
+    stateMark: () => deps.stateMark?.() ?? 0,
+    stateKnown: (options) => (deps.stateKnown ? deps.stateKnown(options) : Promise.resolve({ unknown: 'missing' } as const)),
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

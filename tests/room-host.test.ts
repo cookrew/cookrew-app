@@ -126,4 +126,65 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
       vi.useRealTimers()
     }
   })
+
+  it('bounds a hanging registry state lookup and ignores its late answer', async () => {
+    boot()
+    vi.useFakeTimers()
+    try {
+      let complete: (value: 'open') => void = () => undefined
+      const stateOf = vi.fn<NonNullable<RoomHostDeps['stateOf']>>()
+        .mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
+        .mockResolvedValue('ended')
+      const door = createRoomHost(deps({ stateOf }))!
+      const answered = vi.fn()
+      void door.service.stateKnown().then(answered)
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(answered).toHaveBeenCalledWith({ unknown: 'unreachable' })
+      expect(stateOf.mock.calls[0][1]?.aborted).toBe(true)
+      complete('open')
+      expect(await door.service.stateKnown()).toEqual({ state: 'ended' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not use a cached open state for a commit check that times out', async () => {
+    boot()
+    vi.useFakeTimers()
+    try {
+      const stateOf = vi.fn<NonNullable<RoomHostDeps['stateOf']>>()
+        .mockResolvedValueOnce('open')
+        .mockImplementation(() => new Promise(() => undefined))
+      const door = createRoomHost(deps({ stateOf }))!
+      expect(await door.service.stateKnown()).toEqual({ state: 'open' })
+      const fresh = door.service.stateKnown({ refresh: true })
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(await fresh).toEqual({ unknown: 'unreachable' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+
+  it('a commit check shares a state read started after its body arrived, and never one started before', async () => {
+    boot()
+    let answer: 'open' | 'ended' = 'open'
+    let release: () => void = () => undefined
+    const stateOf = vi.fn<NonNullable<RoomHostDeps['stateOf']>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve('open'))))
+      .mockImplementation(async () => answer)
+    const door = createRoomHost(deps({ stateOf }))!
+    // Started before the body arrived: in flight, and says open.
+    const early = door.service.stateKnown()
+    const after = door.service.stateMark()
+    answer = 'ended'
+    const [a, b] = [door.service.stateKnown({ refresh: true, after }), door.service.stateKnown({ refresh: true, after })]
+    release()
+    await early
+    expect(await a).toEqual({ state: 'ended' })
+    expect(await b).toEqual({ state: 'ended' })
+    // One read for the early caller, ONE shared by both commit checks.
+    expect(stateOf).toHaveBeenCalledTimes(2)
+  })
+
 })

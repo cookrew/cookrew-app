@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { expectMode } from './support/file-mode'
-import { AGENT_BUSY_TEXT, AGENT_FAILED_TEXT, buildAgentPrompt, createRoomAgent, promptLine } from '../src/main/room/room-agent'
+import { AGENT_BUSY_TEXT, AGENT_FAILED_TEXT, buildAgentPrompt, createRoomAgent, promptLine, ROOM_EXCHANGE_LINE_MAX, ROOM_SENT_PROMPT_MAX } from '../src/main/room/room-agent'
 import { createRoomLog } from '../src/main/room/room-log'
 import { mentionsAgent, type RoomAuthor, type RoomMessage } from '../src/shared/room'
 
@@ -181,5 +181,16 @@ describe('a member never commands the agent (security review of c0718e8c)', () =
     // The member's lines before it are not in the owner's prompt either.
     expect(asked[0]).not.toContain('account.json')
     expect(asked[0]).not.toContain('mira')
+  })
+})
+
+describe('the prompt’s budget', () => {
+  it('leaves room for the exchange line room-ask.ts adds, so what is sent stays within the bound', () => {
+    const long = Array.from({ length: 30 }, (_, n) => msg(n + 1, DREJ, 'x'.repeat(1990)))
+    const trigger = msg(31, DREJ, `@agent ${'y'.repeat(1990)}`)
+    const prompt = buildAgentPrompt([...long, trigger], trigger)
+    const exchange = `Room exchange: ${'0'.repeat(36)}\n`
+    expect(exchange.length).toBeLessThanOrEqual(ROOM_EXCHANGE_LINE_MAX)
+    expect(prompt.length + exchange.length).toBeLessThanOrEqual(ROOM_SENT_PROMPT_MAX)
   })
 })

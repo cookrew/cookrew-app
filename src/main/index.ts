@@ -4069,26 +4069,20 @@ function sandboxRoom(): RoomDoor | null {
       const account = accounts.account()
       return account ? { username: account.username, deviceId: account.deviceId } : null
     },
-    guestsOf: async (deviceId) => {
-      const devices = await accounts.devices()
+    guestsOf: async (deviceId, signal) => {
+      const devices = await accounts.devices(signal)
       if (!devices.ok) return null
       const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
       return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
     },
-    stateOf: async (deviceId) => {
-      const devices = await accounts.devices()
+    stateOf: async (deviceId, signal) => {
+      const devices = await accounts.devices(signal)
       // Silence from cookrew.dev is not "no state": it is said as unreachable (room-host.ts).
       if (!devices.ok) throw new Error('the registry could not be read')
       const state = devices.value.find((device) => device.id === deviceId)?.sandbox?.roomState
       return state === 'open' || state === 'ended' ? state : null
     },
-    verifyGuest: async (pass) => {
-      if (!v2CallTokens?.guest) return null
-      const claims = await v2CallTokens.guest(pass)
-      if (claims !== null) return claims
-      // A pass that fails, or no keys to check it with: only the second is cookrew.dev's silence (the gate says so).
-      return (await v2CallTokens.refresh?.().catch(() => false)) === false ? 'unreachable' : null
-    },
+    verifyGuest: async (pass) => v2CallTokens?.guest?.(pass) ?? null,
     // In the boot's own workspace only, and only when exactly one card answers to the name.
     cardNamed: (name, workspaceId) => {
       if (!store.list().workspaces.some((w) => w.id === workspaceId)) return null

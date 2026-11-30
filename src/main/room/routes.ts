@@ -1,10 +1,11 @@
 import type http from 'node:http'
 import { bearerToken, readJson, respondJson, startSse } from '../mobile-http'
-import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, mentionsAgent, ROOM_PAGE_MAX, type RoomAuthor } from '../../shared/room'
+import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, mentionsAgent, ROOM_PAGE_MAX, type RoomAuthor, type RoomMessage } from '../../shared/room'
 import { isGuestPath } from '../../shared/room-guest-routes'
 import { handleCardRoute, isCardPath } from './card-routes'
 import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
+import { MEMBERS_DEADLINE_MS, type MemberStanding, type RoomMembers } from './room-members'
 import type { RoomService } from './room-service'
 
 /**
@@ -57,7 +58,7 @@ export interface RoomRouteDeps {
 
 /** A body holding one message: far under this. */
 const BODY_MAX = 32 * 1024
-/** How often an open guest stream has the list read again. */
+/** How often an open stream checks whether the room ended. */
 const STREAM_CHECK_MS = 30_000
 
 export const NO_ROOM = { error: 'There is no room on this computer.' } as const
@@ -138,9 +139,9 @@ export function refusedCaller(response: http.ServerResponse, caller: RoomCallerA
  * are 503 `room_state_unknown`, each said as itself. The owner reads them as
  * open, as before: the owner's own pairing is the authority on its sandbox.
  */
-export async function stateRefusal(room: RoomService, role: RoomCaller['role']): Promise<{ readonly status: number; readonly body: unknown } | null> {
+export async function stateRefusal(room: RoomService, role: RoomCaller['role'], options?: { readonly refresh?: boolean; readonly after?: number }): Promise<{ readonly status: number; readonly body: unknown } | null> {
   if (role === 'owner') return (await room.state().catch(() => 'open' as const)) === 'ended' ? { status: 409, body: { error: 'room_ended' } } : null
-  const read = await room.stateKnown().catch(() => ({ unknown: 'unreachable' as const }))
+  const read = await room.stateKnown(options).catch(() => ({ unknown: 'unreachable' as const }))
   if ('unknown' in read) return { status: 503, body: { error: 'room_state_unknown', why: read.unknown } }
   return read.state === 'ended' ? { status: 409, body: { error: 'room_ended' } } : null
 }
@@ -182,7 +183,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
   const caller = await deps.caller(method === 'POST' ? { fresh: true } : undefined)
   if (refusedCaller(response, caller)) return true
   if (caller === null || caller === 'unchecked') return true
-  const author: RoomAuthor = { username: caller.username, role: caller.role }
+  const now = deps.now ?? Date.now
   // Who asked is the door's answer, never the body's: that is what `present` reports.
   room.seen(caller.username)
   if (method === 'POST') {
@@ -193,16 +194,17 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
       respondJson(response, refused.status, refused.body)
       return true
     }
-    return post(request, response, room, author)
+    return post(request, response, room, caller, now)
   }
   if (route === 'info') respondJson(response, 200, await room.info())
   else if (route === 'messages') respondJson(response, 200, { messages: room.messages(afterOf(url), limitOf(url)) })
   else if (route === 'diff') respondJson(response, 200, await room.diff())
-  else stream(request, response, url, room, caller, deps.now ?? Date.now)
+  else stream(request, response, url, room, caller, now)
   return true
 }
 
-async function post(request: http.IncomingMessage, response: http.ServerResponse, room: RoomService, author: RoomAuthor): Promise<boolean> {
+async function post(request: http.IncomingMessage, response: http.ServerResponse, room: RoomService, caller: RoomCaller, now: () => number): Promise<boolean> {
+  const author: RoomAuthor = { username: caller.username, role: caller.role }
   let body: unknown
   try {
     body = await readJson<unknown>(request, BODY_MAX)
@@ -217,44 +219,120 @@ async function post(request: http.IncomingMessage, response: http.ServerResponse
     respondJson(response, 403, { error: 'agent_owner_only' })
     return true
   }
-  const answer = room.post(author, text)
+  // The rate first: a member over it costs the owner's registry nothing.
+  if (!room.admitPost(author)) {
+    respondJson(response, 429, { error: 'Too many messages. Wait a minute.' })
+    return true
+  }
+  // Both facts from reads started after the body arrived (marked here), each shared with any check whose read also did.
+  const stateAfter = room.stateMark()
+  const membersAfter = room.members.readMark()
+  const [state, membership] = await Promise.all([
+    stateRefusal(room, caller.role, { refresh: true, after: stateAfter }),
+    caller.role === 'guest' && caller.exp > now() ? room.members.confirmWrite(caller.username, membersAfter) : Promise.resolve<MemberStanding>('out')
+  ])
+  if (response.destroyed || response.writableEnded) return true
+  const standing = caller.role === 'guest' ? appendStanding(room, caller, membership, now()) : caller
+  if (refusedCaller(response, standing)) return true
+  if (state !== null) {
+    respondJson(response, state.status, state.body)
+    return true
+  }
+  const answer = room.post(author, text, { admitted: true })
   respondJson(response, answer.ok ? 201 : answer.status, answer.ok ? { message: answer.message } : { error: answer.error })
   return true
 }
 
+/** Recheck local membership and expiry after both registry reads, with no yield before append. */
+function appendStanding(room: RoomService, caller: Extract<RoomCaller, { role: 'guest' }>, membership: MemberStanding, now: number): RoomCallerAnswer {
+  if (caller.exp <= now) return null
+  const standing = membership === 'in' ? room.members.writeStanding(caller.username) : membership
+  return standing === 'in' ? caller : standing === 'out' ? null : 'unchecked'
+}
+
+/** How long before a stream's deadline its list is read again: room for two reads that time out, and a margin. */
+const STREAM_REFRESH_LEAD_MS = 2 * MEMBERS_DEADLINE_MS + 2_000
+/** A failed refresh is tried again this soon, until there is no time left for one before the deadline. */
+const STREAM_RETRY_MS = 1_000
+
 /**
- * New messages as they are said. A guest's stream ends the moment the owner's
- * list loses them (read again every 30 s while it is open), and when their
- * pass runs out: the client opens a new one with a new pass, and is asked again.
+ * Start refreshing ahead of the deadline, retrying a failed read until it
+ * would no longer finish in time; never extend a stream because a read is in flight.
  */
-function stream(request: http.IncomingMessage, response: http.ServerResponse, url: URL, room: RoomService, caller: RoomCaller, now: () => number): void {
-  const send = startSse(response)
-  // What was said since `after`, every page of it, then what is said from now on.
-  let page = room.messages(afterOf(url))
-  while (page.length > 0) {
-    for (const message of page) send('message', message)
-    page = page.length < ROOM_PAGE_MAX ? [] : room.messages(page[page.length - 1].id)
+function watchGuestFreshness(members: RoomMembers, username: string, now: () => number, end: () => void): () => void {
+  let stopped = false
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  let refresh: ReturnType<typeof setTimeout> | undefined
+  const arm = (): void => {
+    if (stopped) return
+    const deadline = members.freshUntil(username)
+    if (deadline === null || deadline <= now()) return end()
+    clearTimeout(expiry)
+    clearTimeout(refresh)
+    expiry = setTimeout(arm, deadline - now())
+    expiry.unref?.()
+    const attempt = (): void => {
+      if (stopped) return
+      void members.refresh().then(() => {
+        if (stopped) return
+        const current = members.freshUntil(username)
+        if (current !== null && current > deadline) return arm()
+        // Still on the old list: try again while a read could still finish before the deadline.
+        if (deadline - now() > MEMBERS_DEADLINE_MS + STREAM_RETRY_MS) {
+          refresh = setTimeout(attempt, STREAM_RETRY_MS)
+          refresh.unref?.()
+        }
+      })
+    }
+    refresh = setTimeout(attempt, Math.max(0, deadline - now() - STREAM_REFRESH_LEAD_MS))
+    refresh.unref?.()
   }
+  arm()
+  return () => {
+    stopped = true
+    clearTimeout(expiry)
+    clearTimeout(refresh)
+  }
+}
+
+/** New messages as they are said; membership freshness and pass expiry bound guest streams. */
+function stream(request: http.IncomingMessage, response: http.ServerResponse, url: URL, room: RoomService, caller: RoomCaller, now: () => number): void {
+  const fresh = (): boolean => caller.role === 'owner' || Math.min(room.members.freshUntil(caller.username) ?? 0, caller.exp) > now()
+  if (!fresh()) {
+    refusedCaller(response, 'unchecked')
+    return
+  }
+  const send = startSse(response)
   const stops: (() => void)[] = []
   let open = true
   const end = (): void => {
     if (!open) return
     open = false
     for (const stop of stops) stop()
-    response.end()
+    if (!response.writableEnded && !response.destroyed) response.end()
   }
-  stops.push(room.subscribe((message) => send('message', message)))
+  const push = (message: RoomMessage): void => {
+    // Check at emission as well as on the timer: a busy event loop may run
+    // a message callback before a timer that is already due.
+    if (!fresh()) return end()
+    if (open) send('message', message)
+  }
+  // What was said since `after`, every page of it, then what is said from now on.
+  let page = room.messages(afterOf(url))
+  while (open && page.length > 0) {
+    for (const message of page) push(message)
+    page = page.length < ROOM_PAGE_MAX ? [] : room.messages(page[page.length - 1].id)
+  }
+  if (!open) return
+  stops.push(room.subscribe(push))
   // An ended room keeps its last page and says so; the stream closes.
   const endedIfOver = (): void => {
-    void room
-      .state()
-      .then((state) => {
-        if (state === 'ended' && open) {
-          send('ended', { error: 'room_ended' })
-          end()
-        }
-      })
-      .catch(() => undefined)
+    void room.state().then((state) => {
+      if (state === 'ended' && open) {
+        send('ended', { error: 'room_ended' })
+        end()
+      }
+    }).catch(() => undefined)
   }
   endedIfOver()
   const stateCheck = setInterval(endedIfOver, STREAM_CHECK_MS)
@@ -264,13 +342,12 @@ function stream(request: http.IncomingMessage, response: http.ServerResponse, ur
     stops.push(room.members.onRemoved((gone) => {
       if (gone.includes(caller.username)) end()
     }))
-    const check = setInterval(() => void room.members.refresh(), STREAM_CHECK_MS)
-    check.unref?.()
-    stops.push(() => clearInterval(check))
+    stops.push(watchGuestFreshness(room.members, caller.username, now, end))
     // A pass lives ten minutes; the bound keeps a timer sane whatever a claim says.
     const expiry = setTimeout(end, Math.min(Math.max(0, caller.exp - now()), 15 * 60_000))
     expiry.unref?.()
     stops.push(() => clearTimeout(expiry))
   }
-  request.on('close', end)
+  request.once('close', end)
+  response.once('close', end)
 }

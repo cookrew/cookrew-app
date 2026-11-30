@@ -31,8 +31,11 @@ export const AGENT_QUEUE_MAX = 3
 export const AGENT_CONTEXT_LINES = 30
 export const AGENT_BUSY_TEXT = 'The agent is busy; try again in a moment'
 export const AGENT_FAILED_TEXT = 'The agent could not answer just now.'
-/** The whole prompt at most. */
-const PROMPT_MAX = 24_000
+/** The whole prompt as sent at most, the exchange line room-ask.ts adds included (ROOM_EXCHANGE_LINE_MAX). */
+export const ROOM_SENT_PROMPT_MAX = 24_000
+/** `Room exchange: <uuid>` and its line break (room-ask.ts), reserved out of the prompt's budget. */
+export const ROOM_EXCHANGE_LINE_MAX = 64
+const PROMPT_MAX = ROOM_SENT_PROMPT_MAX - ROOM_EXCHANGE_LINE_MAX
 const PROMPT_HEAD = ROOM_PROMPT_HEAD
 
 export interface RoomAgentDeps {
