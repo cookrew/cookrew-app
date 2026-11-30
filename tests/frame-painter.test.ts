@@ -203,5 +203,22 @@ describe('FramePainter', () => {
       await paint(instance, 2, 1, 390, 700)
       expect([canvas.width, canvas.height]).toEqual([390, 700])
     })
+
+    // CMHK, 2026-11-30: while a phone scrolled, the Mac sent frames a little
+    // shorter (768x1150 against 768x1586, the page's dynamic viewport), and the
+    // canvas shrank with them: the picture sat in a smaller box and the rest of
+    // the view was blank. A height change within one revision is stretched over
+    // the box already drawn, as a smaller frame of the same picture always was.
+    it('keeps the box when a scrolling page changes only its height', async () => {
+      const { instance, painted } = painter()
+      await paint(instance, 1, 1, 768, 1586)
+      await paint(instance, 2, 1, 768, 1150)
+      expect([canvas.width, canvas.height]).toEqual([768, 1586])
+      expect(draws[1]).toEqual([0, 0, 768, 1586])
+      expect(painted.at(-1)).toMatchObject({ width: 768, height: 1586 })
+      // A wider or narrower frame is still a new shape.
+      await paint(instance, 3, 1, 390, 700)
+      expect([canvas.width, canvas.height]).toEqual([390, 700])
+    })
   })
 })
