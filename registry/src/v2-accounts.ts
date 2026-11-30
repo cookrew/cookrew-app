@@ -139,7 +139,16 @@ export interface V2Device {
    * them where it reads its guests. Written from the room store (v2-rooms.ts),
    * which is their truth; absent until the sandbox has a room.
    */
-  sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark; roomId?: string; roomOwner?: string }
+  sandbox?: {
+    by: string
+    at: number
+    guests?: readonly string[]
+    hostedBy?: HostedMark
+    roomId?: string
+    roomOwner?: string
+    /** 'ended' once the room is over; absent reads as open, for clients older than the field. */
+    roomState?: 'open' | 'ended'
+  }
 }
 
 /** At most this many guests in one sandbox: a room, not a broadcast. */
@@ -969,8 +978,8 @@ export class V2Accounts {
     const guests = updated.sandbox?.guests
     const hosted = as.hostedBy === undefined ? {} : { hostedBy: { account: as.hostedBy.account, orderId: as.hostedBy.orderId } }
     // And keeps its room (v2-rooms.ts): the record is the room store's, and a rejoin is not a new room.
-    const { roomId, roomOwner } = updated.sandbox ?? {}
-    const room = roomId === undefined || roomOwner === undefined ? {} : { roomId, roomOwner }
+    const { roomId, roomOwner, roomState } = updated.sandbox ?? {}
+    const room = roomId === undefined || roomOwner === undefined ? {} : { roomId, roomOwner, ...(roomState === undefined ? {} : { roomState }) }
     const marked: V2Device = sandbox
       ? { ...updated, sandbox: { by: as.sandboxBy ?? '', at: this.now(), ...(guests === undefined ? {} : { guests }), ...hosted, ...room } }
       : updated
@@ -1437,12 +1446,12 @@ export class V2Accounts {
    * so a reconcile that finds things in step writes nothing. False when the
    * device is not a sandbox of this account.
    */
-  setRoomMark(username: string, deviceId: string, room: { id: string; owner: string }): boolean {
+  setRoomMark(username: string, deviceId: string, room: { id: string; owner: string; state: 'open' | 'ended' }): boolean {
     const account = this.get(username)
     const device = account?.devices.find((d) => d.id === deviceId)
     if (!account || !device || device.sandbox === undefined) return false
-    if (device.sandbox.roomId === room.id && device.sandbox.roomOwner === room.owner) return true
-    const marked: V2Device = { ...device, sandbox: { ...device.sandbox, roomId: room.id, roomOwner: room.owner } }
+    if (device.sandbox.roomId === room.id && device.sandbox.roomOwner === room.owner && device.sandbox.roomState === room.state) return true
+    const marked: V2Device = { ...device, sandbox: { ...device.sandbox, roomId: room.id, roomOwner: room.owner, roomState: room.state } }
     this.replace({ ...account, devices: account.devices.map((d) => (d.id === deviceId ? marked : d)) })
     return true
   }

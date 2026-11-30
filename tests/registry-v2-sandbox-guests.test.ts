@@ -167,7 +167,8 @@ describe('PUT /v2/me/sandboxes/:id/guests — the owner names who may come in', 
       at: expect.any(Number),
       guests: [bo.username],
       roomId: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
-      roomOwner: owner.username
+      roomOwner: owner.username,
+      roomState: 'open'
     })
     const desks = await bodyOf<{ deviceId: string; sandbox?: { guests?: string[] } }[]>(await call('GET', '/v2/me/desktops', undefined, bearer(owner.token)))
     expect(desks.find((d) => d.deviceId === vm.deviceId)?.sandbox?.guests).toEqual([bo.username])

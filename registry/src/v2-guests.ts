@@ -40,6 +40,11 @@ export async function putSandboxGuests(ctx: V2Context, signed: Signed, rawId: st
     refuse(response, 403, 'not_sandbox_host')
     return
   }
+  // The same gate the room routes keep: an account under "Not me" lets nobody in anywhere until its password changes.
+  if (v2.factors.store.mustChangePassword(username)) {
+    v2Json(response, 403, factorError('password_change_required'))
+    return
+  }
   if (!v2.limits.sandboxGuests.take(`sandbox-guests|${username}`)) {
     refuse(response, 429, 'rate_limited', undefined, { 'retry-after': '3600' })
     return

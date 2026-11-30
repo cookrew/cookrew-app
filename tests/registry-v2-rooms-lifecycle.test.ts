@@ -204,6 +204,9 @@ describe('an older file: today’s guest lists become rooms as it is read', () =
     const room = roomOn(await roomsAt(booted.served.origin, owner), legacy.vm)
     expect(room).toMatchObject({ deviceId: legacy.vm, account: legacy.owner, owner: legacy.owner, state: 'open', lastMessageAt: 0 })
     expectMembers(room, legacy.owner, [legacy.ana, legacy.bo])
+    // The migrated room is on the row too, so the sandbox reads it where it reads its guests.
+    const mark = booted.v2.accounts.get(legacy.owner)?.devices.find((d) => d.id === legacy.vm)?.sandbox
+    expect(mark).toMatchObject({ roomId: room?.id, roomOwner: legacy.owner, roomState: 'open' })
   })
 
   it('a guest sees the same room from their side, under the same id', async () => {

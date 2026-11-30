@@ -1,8 +1,8 @@
 import { isSandbox, type V2Accounts, type V2Device } from './v2-accounts'
-import { RoomStore, type StoredRoom } from './v2-rooms-store'
+import { ROOM_MEMBERS_MAX, RoomStore, type StoredRoom } from './v2-rooms-store'
 import type { RoomMember, RoomView } from '../../src/shared/rooms'
 
-export { ROOM_ENDED_KEEP_MS, ROOMS_FILE, ROOMS_MAX, RoomStore, isRoomId, roomIdFor, type StoredRoom } from './v2-rooms-store'
+export { ROOM_ENDED_KEEP_MS, ROOM_MEMBERS_MAX, ROOMS_FILE, ROOMS_MAX, RoomStore, isRoomId, roomIdFor, type StoredRoom } from './v2-rooms-store'
 
 /**
  * ROOMS — THE REGISTRY'S HALF (src/shared/rooms.ts is the contract).
@@ -33,8 +33,6 @@ export { ROOM_ENDED_KEEP_MS, ROOMS_FILE, ROOMS_MAX, RoomStore, isRoomId, roomIdF
 /** How often a read drops the rooms whose keep ran out. */
 const ROOM_SWEEP_EVERY_MS = 60 * 60 * 1000
 
-/** Members besides the sandbox's own account, at most: the guest list's own bound. */
-export const ROOM_MEMBERS_MAX = 20
 /** What GET /v2/me/rooms lists at most (src/shared/rooms.ts · parseRoomViews). */
 export const ROOMS_LISTED_MAX = 200
 
@@ -108,7 +106,10 @@ export class Rooms {
   migrate(): void {
     const owners = new Set(this.accounts.allSandboxes().map((s) => s.username))
     for (const account of this.store.openAccounts()) owners.add(account)
-    for (const username of owners) this.standing(username)
+    // One write for the whole migration, not one per room (v2-rooms-store.ts · batch).
+    this.store.batch(() => {
+      for (const username of owners) this.standing(username)
+    })
   }
 
   /**
@@ -118,14 +119,24 @@ export class Rooms {
    * it is cheap on the hot path (a /v2/me read touches the account).
    */
   standing(username: string): void {
+    // A reconcile touches many rooms and writes once (v2-rooms-store.ts · batch); nested ones join the same batch.
+    this.store.batch(() => this.reconcile(username))
+  }
+
+  private reconcile(username: string): void {
     const account = this.accounts.get(username)
     if (account === null) {
       this.gone(username)
       return
     }
     for (const room of this.store.of(username)) {
-      if (room.account !== username || room.state !== 'open') continue
+      if (room.account !== username) continue
       const device = account.devices.find((d) => d.id === room.deviceId)
+      // An ended room's row says so, including one an earlier process ended and this one is reading back.
+      if (room.state === 'ended') {
+        if (device !== undefined) this.accounts.setRoomMark(username, room.deviceId, { id: room.id, owner: room.owner, state: 'ended' })
+        continue
+      }
       const orderId = device?.sandbox?.hostedBy?.orderId
       // A VM is over when its row is gone, REVOKED (v2-accounts.ts · removeHostedSandbox ends the last one in place),
       // or its order ended: a restart must not bring such a room back open.
@@ -154,6 +165,7 @@ export class Rooms {
     const room = this.store.forDevice(deviceId)
     if (room === null || room.state !== 'open') return
     this.store.end(deviceId)
+    this.accounts.setRoomMark(room.account, deviceId, { id: room.id, owner: room.owner, state: 'ended' })
     if ((this.accounts.get(room.account)?.devices.find((d) => d.id === deviceId)?.sandbox?.guests?.length ?? 0) > 0) {
       this.accounts.setSandboxGuests(room.account, deviceId, [])
     }
@@ -167,7 +179,7 @@ export class Rooms {
       const kept = (this.accounts.get(left.account)?.devices.find((d) => d.id === left.deviceId)?.sandbox?.guests ?? []).filter((g) => g !== username)
       this.accounts.setSandboxGuests(left.account, left.deviceId, kept)
       const fresh = this.store.forDevice(left.deviceId)
-      if (fresh !== null) this.accounts.setRoomMark(fresh.account, fresh.deviceId, { id: fresh.id, owner: fresh.owner })
+      if (fresh !== null) this.accounts.setRoomMark(fresh.account, fresh.deviceId, { id: fresh.id, owner: fresh.owner, state: fresh.state })
     }
   }
 
@@ -180,7 +192,7 @@ export class Rooms {
     const guests = device.sandbox?.guests ?? []
     const owner = room.owner === room.account || guests.includes(room.owner) ? room.owner : room.account
     const current = sameList(room.guests, guests) && owner === room.owner ? room : (this.store.change(room.deviceId, { guests, owner }) ?? room)
-    this.accounts.setRoomMark(room.account, room.deviceId, { id: current.id, owner: current.owner })
+    this.accounts.setRoomMark(room.account, room.deviceId, { id: current.id, owner: current.owner, state: 'open' })
   }
 
   /**
@@ -214,7 +226,7 @@ export class Rooms {
       return null
     }
     this.full.delete(deviceId)
-    this.accounts.setRoomMark(username, deviceId, { id: room.id, owner: room.owner })
+    this.accounts.setRoomMark(username, deviceId, { id: room.id, owner: room.owner, state: 'open' })
     return room
   }
 
@@ -268,6 +280,12 @@ export class Rooms {
     const room = this.store.byRoomId(id)
     if (room === null || (room.account !== caller && !room.guests.includes(caller))) return { ok: false, reason: 'not_found' }
     if (room.state !== 'open') return { ok: false, reason: 'room_ended' }
+    // Its time is up, or its order is over and neither the settle nor a reconcile has caught up yet: over all the same.
+    const orderId = this.accounts.get(room.account)?.devices.find((d) => d.id === room.deviceId)?.sandbox?.hostedBy?.orderId
+    if ((room.endsAt > 0 && this.now() >= room.endsAt) || (orderId !== undefined && this.orderOver(orderId))) {
+      this.endWith(room.deviceId)
+      return { ok: false, reason: 'room_ended' }
+    }
     if (need === 'owner' && room.owner !== caller) return { ok: false, reason: 'not_owner' }
     return { ok: true, room }
   }
@@ -301,7 +319,7 @@ export class Rooms {
     if (target === room.owner) return { ok: true, room }
     const handed = this.store.change(room.deviceId, { owner: target })
     if (handed === null) return { ok: false, reason: 'room_ended' }
-    this.accounts.setRoomMark(handed.account, handed.deviceId, { id: handed.id, owner: handed.owner })
+    this.accounts.setRoomMark(handed.account, handed.deviceId, { id: handed.id, owner: handed.owner, state: handed.state })
     return { ok: true, room: handed }
   }
 

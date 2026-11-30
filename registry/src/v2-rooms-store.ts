@@ -18,6 +18,10 @@ import type { RoomState } from '../../src/shared/rooms'
  *
  * `guests` are the members other than the sandbox's own account, which is
  * always one; `owner` is the account or one of the guests.
+ *
+ * THE FILE IS WRITTEN AT MOST EVERY SAVE_EVERY_MS, and a batch of changes (a
+ * reconcile over every room of an account) writes it once when the batch
+ * ends: a store of fifty thousand rooms is not rewritten once per room.
  */
 
 export const ROOMS_FILE = 'rooms-v2.json'
@@ -25,6 +29,8 @@ export const ROOMS_MAX = 50_000
 export const ROOM_ENDED_KEEP_MS = 30 * 24 * 60 * 60 * 1000
 /** The workspace a room is called by until its sandbox files one. */
 export const ROOM_DEFAULT_WORKSPACE = 'main'
+/** Members besides the sandbox's own account, at most: the guest list's own bound. */
+export const ROOM_MEMBERS_MAX = 20
 
 export interface StoredRoom {
   readonly id: string
@@ -57,6 +63,10 @@ interface Persisted {
 }
 
 const ROOM_ID = /^[A-Za-z0-9_-]{22}$/
+const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** src/shared/rooms.ts bounds a username at 64 in a room; a workspace name at 80. */
+const USERNAME_MAX = 64
+const WORKSPACE_MAX = 80
 
 /** A room id, 22 base64url characters, the shape order ids have. */
 export const isRoomId = (value: string): boolean => ROOM_ID.test(value)
@@ -70,24 +80,56 @@ export const isRoomId = (value: string): boolean => ROOM_ID.test(value)
 export const roomIdFor = (deviceId: string): string =>
   createHash('sha256').update(`cookrew-room:${deviceId}`).digest('base64url').slice(0, 22)
 
-const isStored = (raw: unknown): raw is StoredRoom => {
-  if (typeof raw !== 'object' || raw === null) return false
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+const isName = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
+
+/**
+ * A ROOM AS READ FROM DISK, validated field by field (a file is not trusted
+ * because it is ours): an id of exactly 22 base64url characters, a device id,
+ * names within their limits, at most 20 members each 1–64 characters, a known
+ * state, and whole non-negative times. Any field out of bounds drops the
+ * record, rather than letting a tampered one reach a door.
+ */
+const parseStored = (raw: unknown): StoredRoom | null => {
+  if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
-  return (
-    typeof r.id === 'string' &&
-    typeof r.deviceId === 'string' &&
-    typeof r.account === 'string' &&
-    typeof r.owner === 'string' &&
-    Array.isArray(r.guests) &&
-    r.guests.every((g) => typeof g === 'string') &&
-    (r.state === 'open' || r.state === 'ended') &&
-    typeof r.workspace === 'string' &&
-    typeof r.createdAt === 'number' &&
-    typeof r.updatedAt === 'number' &&
-    typeof r.endsAt === 'number' &&
-    typeof r.lastMessageAt === 'number'
-  )
+  if (typeof r.id !== 'string' || !ROOM_ID.test(r.id)) return null
+  if (typeof r.deviceId !== 'string' || !DEVICE_ID.test(r.deviceId)) return null
+  if (!isName(r.account, USERNAME_MAX) || !isName(r.owner, USERNAME_MAX) || !isName(r.workspace, WORKSPACE_MAX)) return null
+  if (r.state !== 'open' && r.state !== 'ended') return null
+  if (!Array.isArray(r.guests) || r.guests.length > ROOM_MEMBERS_MAX || !r.guests.every((g) => isName(g, USERNAME_MAX))) return null
+  if (!isCount(r.createdAt) || !isCount(r.updatedAt) || !isCount(r.endsAt) || !isCount(r.lastMessageAt)) return null
+  if (r.endedAt !== undefined && !isCount(r.endedAt)) return null
+  return {
+    id: r.id,
+    deviceId: r.deviceId,
+    account: r.account,
+    owner: r.owner,
+    guests: [...(r.guests as string[])],
+    state: r.state,
+    workspace: r.workspace,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    endsAt: r.endsAt,
+    ...(r.endedAt === undefined ? {} : { endedAt: r.endedAt }),
+    lastMessageAt: r.lastMessageAt
+  }
 }
+
+/** How often the file is written at most, however fast rooms change. */
+const SAVE_EVERY_MS = 250
+
+/** Stores whose latest state is not on disk yet, flushed when the process ends: a debounce must never lose a change. */
+const unsaved = new Set<RoomStore>()
+process.once('exit', () => {
+  for (const store of unsaved) {
+    try {
+      store.flush()
+    } catch {
+      // Nothing can be done for it at exit; the last write on disk stands.
+    }
+  }
+})
 
 export class RoomStore {
   private readonly file: string
@@ -97,6 +139,12 @@ export class RoomStore {
   private byId = new Map<string, StoredRoom>()
   /** username → device ids of the rooms it is in (as the account or a guest): the cross-account read. */
   private byUser = new Map<string, ReadonlySet<string>>()
+  /** Inside batch(): saves wait for its end, so a reconcile of many rooms writes the file once. */
+  private depth = 0
+  private dirty = false
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private lastWrite = 0
+  private written = 0
 
   constructor(base: string, now: () => number = Date.now, max = ROOMS_MAX) {
     mkdirSync(base, { recursive: true })
@@ -119,14 +167,73 @@ export class RoomStore {
       throw new Error(`refusing to start: ${this.file} is not a room file. Restore it from a backup.`)
     }
     const at = this.now()
-    for (const room of held.rooms.filter(isStored)) {
-      if (!this.expired(room, at)) this.index(room)
+    for (const raw of held.rooms) {
+      const room = parseStored(raw)
+      if (room !== null && !this.expired(room, at)) this.index(room)
     }
   }
 
+  // ── writing the file ───────────────────────────────────────────────────
+
+  /**
+   * SAVE, COALESCED. A batch of changes (a reconcile over many rooms) writes
+   * once when it ends; outside one, the file is written immediately when it
+   * has been idle, and otherwise at most every SAVE_EVERY_MS. The clock here
+   * is the wall clock, not the store's: the file's pace is not a fact any
+   * caller tests with a fake now.
+   */
   private save(): void {
+    if (this.depth > 0) {
+      this.dirty = true
+      return
+    }
+    const wait = SAVE_EVERY_MS - (Date.now() - this.lastWrite)
+    if (wait <= 0) {
+      this.writeNow()
+      return
+    }
+    this.dirty = true
+    unsaved.add(this)
+    if (this.timer !== null) return
+    this.timer = setTimeout(() => {
+      this.timer = null
+      if (this.dirty) this.writeNow()
+    }, wait)
+    this.timer.unref?.()
+  }
+
+  private writeNow(): void {
+    this.dirty = false
+    this.lastWrite = Date.now()
+    this.written += 1
     const body: Persisted = { version: 1, rooms: [...this.byDevice.values()] }
     writeAtomically(this.file, JSON.stringify(body))
+    unsaved.delete(this)
+  }
+
+  /** Many changes, one write: what a standing or migration pass over rooms uses. */
+  batch<T>(fn: () => T): T {
+    this.depth += 1
+    try {
+      return fn()
+    } finally {
+      this.depth -= 1
+      if (this.depth === 0 && this.dirty) this.writeNow()
+    }
+  }
+
+  /** Write now whatever a batch or a debounce still holds. */
+  flush(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    if (this.dirty) this.writeNow()
+  }
+
+  /** Files written so far: what a coalescing test asks. */
+  writes(): number {
+    return this.written
   }
 
   private expired(room: StoredRoom, at: number): boolean {
