@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { RoomView } from '../../../shared/rooms'
 import { RoomAvatar } from './RoomAvatars'
-import { ownsRoom } from './rooms-transport'
+import { ownsRoom, ROOMS_COPY } from './rooms-transport'
 import './rooms.css'
 
 /**
@@ -9,7 +9,9 @@ import './rooms.css'
  * 2026-11-30, §4). Everyone sees the members, the owner marked. The OWNER sees
  * MAKE OWNER and REMOVE on each other member, each asked again before it is
  * done, and a sentence that an owner hands the room over instead of leaving.
- * A MEMBER sees LEAVE ROOM. An ended room changes no more.
+ * A MEMBER sees LEAVE ROOM. The SANDBOX'S ACCOUNT never leaves, owner or not
+ * (the registry refuses it: the room lives on its sandbox), and is told to
+ * end the sandbox instead. An ended room changes no more.
  */
 
 export const MEMBERS_COPY = {
@@ -25,8 +27,18 @@ export const MEMBERS_COPY = {
   confirmRemove: (username: string): string => `Remove @${username}? They leave the room at once.`,
   confirmLeave: 'Leave this room? You can come back only if its owner invites you again.',
   ownerStays: 'You own this room, so you cannot leave it: hand the room over to a member with Make owner first, or end the sandbox.',
+  sandboxStays: 'This is your sandbox’s room — end the sandbox instead of leaving.',
   ended: 'This sandbox has ended. Who was in the room is kept for the record.'
 } as const
+
+/** May this person leave: a member who is neither the room's owner nor the account its sandbox is on. */
+export const mayLeave = (room: RoomView, me: string): boolean => room.owner !== me && room.account !== me
+
+/** A leave's refusal as this person should read it: the sandbox's account is told why it cannot leave. */
+export function leaveProblemOf(room: RoomView, me: string, why: string | null): string | null {
+  if (why === ROOMS_COPY.owner_must_transfer && room.account === me && room.owner !== me) return MEMBERS_COPY.sandboxStays
+  return why
+}
 
 export type Asked = { readonly kind: 'owner' | 'remove'; readonly username: string } | { readonly kind: 'leave' } | null
 
@@ -82,7 +94,8 @@ export function MembersPanel({ room, me, present = [], busy = false, problem = n
       </ul>
       {!open && <p className="cr-rooms-quiet">{MEMBERS_COPY.ended}</p>}
       {open && owner && <p className="cr-rooms-quiet">{MEMBERS_COPY.ownerStays}</p>}
-      {open && !owner && (
+      {open && !owner && room.account === me && <p className="cr-rooms-quiet">{MEMBERS_COPY.sandboxStays}</p>}
+      {open && mayLeave(room, me) && (
         <button type="button" className="cr-rooms-btn" disabled={busy} onClick={() => setAsked({ kind: 'leave' })}>
           {MEMBERS_COPY.leave}
         </button>

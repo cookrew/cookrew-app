@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 // THE MAC'S INPUT HAND (main/mac-bridge.ts), DRY: the real osascript helper
 // builds every event and posts none, so this never moves the owner's mouse.
 // It proves the JSON-line protocol, the closed vocabulary, and that one bad
@@ -12,6 +12,8 @@ import { readFileSync } from 'node:fs'
 // must never do.
 import { describe, expect, it } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { MAC_INPUT_SCRIPT, MacInput, macKeyCode, readMacListedApp } from '../src/main/mac-bridge'
 
 describe.skipIf(process.platform !== 'darwin' || process.env.COOKREW_MAC_INPUT_TEST !== '1')('MacInput (dry)', () => {
@@ -149,13 +151,33 @@ describe.skipIf(process.platform !== 'darwin')('readMacListedApp', () => {
     expect(answer === null || answer.endsWith('.app')).toBe(true)
   })
 
-  // It reads the bundle of the process ASKED ABOUT. A pane's own answer proves nothing about the app:
-  // herdr's server outlived the Cookrew that launched it, so its panes answer for launchd (2026-11-29).
-  it('finds the running app’s bundle from that app’s pid', async () => {
+  // Deterministic: a fake osascript answering like the real one, so the wrapper is tested without asking
+  // macOS (whose answer follows how a process was LAUNCHED, not what it is: two Cookrew instances on this Mac
+  // resolve differently, and a gate must not depend on that, 2026-11-30).
+  it('reads the bundle out of what osascript answers', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'osascript-fake-'))
+    const fake = path.join(dir, 'osascript')
+    writeFileSync(fake, '#!/bin/sh\nprintf "/Applications/Fake.app/Contents/MacOS/Fake\\n"\n', { mode: 0o755 })
+    const before = process.env.COOKREW_OSASCRIPT
+    process.env.COOKREW_OSASCRIPT = fake
+    try {
+      expect(await readMacListedApp(4000, 1)).toBe('/Applications/Fake.app/Contents/MacOS/Fake')
+      writeFileSync(fake, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      expect(await readMacListedApp(4000, 1)).toBeNull()
+    } finally {
+      if (before === undefined) delete process.env.COOKREW_OSASCRIPT
+      else process.env.COOKREW_OSASCRIPT = before
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  // Advisory, never a gate: asked of the running app, it answers a bundle when macOS can attribute that launch.
+  it('on the running app, answers a .app path or nothing', async () => {
     const listed = execFileSync('/usr/bin/pgrep', ['-f', '^/Applications/Cookrew.app/Contents/MacOS/Cookrew'], { encoding: 'utf8' }).trim().split('\n')[0]
     const pid = Number(listed)
     if (!Number.isSafeInteger(pid) || pid <= 0) return
-    expect(await readMacListedApp(4000, pid)).toMatch(/^\/.+\.app$/)
+    const answer = await readMacListedApp(4000, pid)
+    if (answer !== null) expect(answer).toMatch(/^\/.+\.app$/)
   })
 
   it('reads the path macOS keeps, not the pid: once the launcher has gone the pid names this process, and TCC still asks about the launcher', () => {
