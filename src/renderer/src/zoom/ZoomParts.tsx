@@ -9,7 +9,7 @@ import './agent-card.css'
 import type { AgentView, ItemView } from './zoom-model'
 import { NEW_POSE } from './zoom-layout'
 import { useNameEdit } from './NameEdit'
-import { Counts, NOTE_GLYPH, Page, type Bind } from './page-parts'
+import { NOTE_GLYPH, Page, type Bind } from './page-parts'
 
 export { Counts, NOTE_GLYPH, PAGE_GLYPH, Page, type Bind } from './page-parts'
 
@@ -165,9 +165,9 @@ export const AgentNode = memo(function AgentNode({ agent, card = true, bind, onO
       <div ref={bind(`agent-st:${agent.id}`)} className={`zv-st ${shown.tone}`}>
         {shown.word}
       </div>
-      <div ref={bind(`agent-cnt:${agent.id}`)} className="zv-cnt">
-        <Counts browsers={agent.browsers} notes={agent.notes} />
-      </div>
+      {/* The count of browsers and notes stood here; the artifacts' own count says it now (owner, 2026-11-30).
+          The slot stays: the painter measures it (0 wide) to place the parts beside it. */}
+      <div ref={bind(`agent-cnt:${agent.id}`)} className="zv-cnt" />
       {/* Always mounted, so the painter holds it; empty when nothing is typed. */}
       <div ref={bind(`agent-dft:${agent.id}`)} className="zv-dft" style={HIDDEN}>
         {typing && <span>{typing}</span>}

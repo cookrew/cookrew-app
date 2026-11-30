@@ -69,6 +69,10 @@ export interface ScreenDeps {
   memory?: WindowMemory
   /** The card now shows a window it found again: control was given over the old one. */
   rebound?: () => void
+  /** A phone session captures only the exact window while it is on that display. */
+  phoneWindow?: (window: MacWindow | undefined) => boolean
+  /** This window is staged for a phone screen this card is not. */
+  reserved?: (windowId: number) => boolean
 }
 
 export const SCREEN_FRAME_MAX_SIDE = 1920
@@ -145,7 +149,9 @@ export class ScreenDevice implements PixelDevice {
     let area: { x: number; y: number; width: number; height: number }
     let window: MacWindow | null = null
     if (this.target.kind === 'window') {
-      window = this.boundId ? await this.boundWindow(screens, this.boundId) : this.namedWindow(screens)
+      window = this.target.phoneScreen
+        ? this.leasedWindow(screens)
+        : this.boundId ? await this.boundWindow(screens, this.boundId) : this.namedWindow(screens)
       area = window
     } else {
       const index = this.target.name === 'main' ? 1 : Number(this.target.name)
@@ -153,10 +159,19 @@ export class ScreenDevice implements PixelDevice {
       if (!display) throw new Error(`Display ${this.target.name} is not connected (${machineCopy('this Mac', process.platform)} has ${screens.displays.length})`)
       area = display
     }
+    if (window && !this.target.phoneScreen && this.deps.reserved?.(window.id)) {
+      throw new Error('This window is on a phone screen right now. It comes back when that session ends.')
+    }
     const roi = clipRoi(area, this.target.roi)
     if (!roi) throw new Error(`The region ${JSON.stringify(this.target.roi)} lies outside the ${this.target.kind}`)
     this.region = { x: area.x + roi.x, y: area.y + roi.y, width: roi.width, height: roi.height, window }
     return this.region
+  }
+
+  private leasedWindow(screens: MacScreens): MacWindow {
+    const window = screens.windows.find((one) => one.id === this.target.windowId)
+    if (this.deps.phoneWindow?.(window) && window) return window
+    throw new Error('The selected window is no longer on the phone screen.')
   }
 
   private namedWindow(screens: MacScreens): MacWindow {
@@ -234,13 +249,14 @@ export class ScreenDevice implements PixelDevice {
 
   async capture(): Promise<PixelFrame> {
     await this.mustBeReadable()
-    const region = await this.resolve()
+    const region = await this.resolve(this.target.phoneScreen === true)
     const args = region.window
       ? ['-x', '-o', '-t', 'jpg', `-l${region.window.id}`, this.file]
       : ['-x', '-t', 'jpg', `-R${region.x},${region.y},${region.width},${region.height}`, this.file]
     try {
       await this.deps.capture(args)
       const raw = await this.deps.read(this.file)
+      if (this.target.phoneScreen && !this.deps.phoneWindow?.(region.window ?? undefined)) throw new Error('This phone screen has ended.')
       // A window image is the whole window; its roi is cut out as a fraction
       // of it, which needs no knowledge of the display's pixel scale.
       const w = region.window
@@ -311,6 +327,10 @@ export class ScreenDevice implements PixelDevice {
         break
     }
     if (region.window) this.confine(region.window, op)
+    // The waits above can outlast Stop or the end of a phone screen.
+    const late = this.inputRefusal()
+    if (late) throw new Error(late)
+    if (this.target.phoneScreen && !this.deps.phoneWindow?.(region.window ?? undefined)) throw new Error('This phone screen has ended.')
     await this.deps.hand().send(op)
   }
 

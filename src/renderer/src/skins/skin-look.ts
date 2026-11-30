@@ -561,6 +561,7 @@ export const sumiTokens = (p: Pal, accent: string): Record<string, string> => {
     '--sumi-gold-soft': mix(p.paper, accent, p.dark ? 0.2 : 0.18),
     '--sumi-on-gold': onFill(accent, p),
     '--sumi-wait': legible(p.signal, p.paper),
+    '--sumi-watch': legible(mix(p.good, p.ai, 0.5), p.paper, 4.6),
     '--sumi-moss': p.good,
     '--sumi-violet': p.ai,
     '--sumi-violet-soft': mix(p.paper, p.ai, 0.22),

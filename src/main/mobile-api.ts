@@ -2,6 +2,7 @@ import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
 import type http from "node:http";
 import type { SubagentInfo } from "../shared/subagents";
+import type { MonitorInfo } from "../shared/monitors";
 import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
 import { appendFile } from "node:fs";
@@ -405,6 +406,11 @@ export interface MobileApiDeps {
    */
   subagents?: {
     list: () => Record<string, SubagentInfo[]>;
+    bus: EventEmitter;
+  };
+  /** Each card's live monitors (Claude's Monitor tool), sent the same way as the subagents. */
+  monitors?: {
+    list: () => Record<string, MonitorInfo[]>;
     bus: EventEmitter;
   };
   /**
@@ -2435,6 +2441,16 @@ export async function handleMobileApi(
       const lists = Object.fromEntries(Object.entries(deps.subagents.list()).filter(([terminalId]) => inScopedCanvas(terminalId)));
       send("subagents-all", { lists });
     }
+    // A card's live monitors: the same opening frame, then each change.
+    const onMonitors = (row: { terminalId: string; monitors: unknown }): void => {
+      if (inScopedCanvas(row.terminalId)) send("monitors", row);
+    };
+    if (deps.monitors) {
+      const live = Object.fromEntries(Object.entries(deps.monitors.list()).filter(([terminalId]) => inScopedCanvas(terminalId)));
+      send("monitors-all", { lists: live });
+    }
+    deps.monitors?.bus.on("monitors", onMonitors);
+    onClose(() => deps.monitors?.bus.removeListener("monitors", onMonitors));
     deps.subagents?.bus.on("subagents", onSubagents);
     onClose(() => deps.subagents?.bus.removeListener("subagents", onSubagents));
     // The inbox rides the same stream, under the board's read gate; the

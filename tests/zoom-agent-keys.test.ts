@@ -2,7 +2,8 @@
 // workspaces, Tab and the arrows walk agent by agent, across workspaces and
 // machines, and the agent stood on pops its card for a quick reply.
 import { describe, expect, it } from 'vitest'
-import { groupIndexOf, keyMove, nearestToward, ownsKey, ringOf, spotAt, stepRing, type PickGroup } from '../src/renderer/src/zoom/agent-keys'
+import { groupIndexOf, keyMove, nearestToward, ownsKey, readingOrder, ringOf, spotAt, stepRing, type PickGroup } from '../src/renderer/src/zoom/agent-keys'
+import { withSlots } from '../src/renderer/src/zoom/crew-slots'
 
 const groups: PickGroup[] = [
   { machine: 'local', workspace: 'a', agents: ['a1', 'a2'] },
@@ -100,5 +101,22 @@ describe('up and down go to the nearest row that way', () => {
   it('none past the last row', () => {
     expect(nearestToward({ x: 50, y: 120 }, spots, 'down')).toBeNull()
     expect(nearestToward({ x: 0, y: 0 }, spots, 'up')).toBeNull()
+  })
+})
+
+describe('the crew walks as it stands (owner, 2026-11-30)', () => {
+  // A lead over two rows, as the ties lay it out: the list order is not the order on screen.
+  const at = { lead: { x: 0, y: 0 }, b: { x: 200, y: 175 }, a: { x: -200, y: 175 }, c: { x: 0, y: 350 } }
+  it('row by row from the top, each row from the left, whatever order the list is in', () => {
+    expect(readingOrder(['c', 'b', 'lead', 'a'], at)).toEqual(['lead', 'a', 'b', 'c'])
+  })
+  it('a face a pixel or two off its row is still in it', () => {
+    expect(readingOrder(['b', 'a'], { a: { x: -200, y: 176 }, b: { x: 200, y: 174 } })).toEqual(['a', 'b'])
+  })
+  it('follows the hand: two faces swapped by a drag swap in the walk', () => {
+    expect(readingOrder(['lead', 'a', 'b', 'c'], withSlots(at, { a: 'b', b: 'a' }))).toEqual(['lead', 'b', 'a', 'c'])
+  })
+  it('one not yet placed goes last', () => {
+    expect(readingOrder(['new', 'a', 'lead'], at)).toEqual(['lead', 'a', 'new'])
   })
 })

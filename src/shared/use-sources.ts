@@ -1,4 +1,5 @@
 import { cleanAgentName } from './agent-name'
+import type { PhoneViewport } from './phone-screen'
 import { remoteView, type RemoteState } from './remote-access'
 
 /**
@@ -38,12 +39,15 @@ export interface UseSourceList {
   readonly remote: RemoteState | null
   /** Why the Windows tab is empty on purpose (Linux). */
   readonly windowsNote: string | null
+  readonly phoneScreen?: true
 }
 
 export interface UseSourcePick {
   readonly source: string
   /** Point this use card at the source instead of making a new one. */
   readonly card?: string
+  /** Fit the selected window onto this phone; never a display selection. */
+  readonly phoneScreen?: PhoneViewport
 }
 
 export interface UseSourceCard {

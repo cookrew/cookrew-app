@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { parsePhoneViewport } from '../../../shared/phone-screen'
 import type { UseSource, UseSourceCard } from '../../../shared/use-sources'
 import { cookrew } from '../api'
-import { closeSourcePicker, useSourceAsk } from './source-picker-store'
+import { closeSourcePicker, currentSourceAsk, useSourceAsk } from './source-picker-store'
 import { autoUnlock, firstTab, type SourceLoad, type SourceTab } from './source-sheet'
 import { remoteWhere, useRemoteActs } from './remote-acts'
 import { RemoteConfirmView } from './RemotePanel'
@@ -26,6 +27,8 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
   const [error, setError] = useState<string | null>(null)
   const tabChosen = useRef(remoteDesktop)
   const asked = useRef(0)
+  const [phoneScreen, setPhoneScreen] = useState(false)
+  const placing = useRef(false)
 
   const read = useCallback(async (): Promise<void> => {
     const mine = (asked.current += 1)
@@ -35,12 +38,15 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
       const list = await cookrew().useSources?.()
       if (mine !== asked.current) return
       if (!list) return setLoad({ status: 'failed', error: 'This client cannot list windows' })
+      const supportsPhoneScreen = remoteDesktop && card === null && list.phoneScreen === true
+      setPhoneScreen(supportsPhoneScreen)
+      if (list.state === 'ready' && !supportsPhoneScreen) setTab((value) => value === 'phone' ? 'windows' : value)
       if (!tabChosen.current) setTab(firstTab(list))
       setLoad({ status: 'ready', list })
     } catch (failure) {
       if (mine === asked.current) setLoad({ status: 'failed', error: messageOf(failure) })
     }
-  }, [])
+  }, [card, remoteDesktop])
 
   useEffect(() => {
     void read()
@@ -63,7 +69,7 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || modalOpen()) return
       event.stopPropagation()
-      closeSourcePicker()
+      if (!placing.current) closeSourcePicker()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -71,10 +77,15 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
 
   const pick = async (source: UseSource): Promise<void> => {
     if (busy) return
+    const ask = currentSourceAsk()
+    placing.current = tab === 'phone'
     setBusy(true)
     setError(null)
     try {
-      const opened = await cookrew().openUseSource?.({ source: source.id, ...(card ? { card } : {}) })
+      const viewport = tab === 'phone' ? parsePhoneViewport({ width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio }) : null
+      if (tab === 'phone' && (!viewport || !phoneScreen)) return setError('This viewport cannot be used for a phone screen. You can still share the window at its current size.')
+      const opened = await cookrew().openUseSource?.({ source: source.id, ...(card ? { card } : {}), ...(viewport ? { phoneScreen: viewport } : {}) })
+      if (currentSourceAsk() !== ask) return
       if (opened?.ok) {
         closeSourcePicker()
         onOpened(opened.card)
@@ -84,6 +95,7 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
     } catch (failure) {
       setError(messageOf(failure))
     } finally {
+      placing.current = false
       setBusy(false)
     }
   }
@@ -108,6 +120,7 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
       load={load}
       tab={tab}
       replacing={card !== null}
+      phoneScreen={phoneScreen || tab === 'phone'}
       busy={busy}
       error={error}
       remoteDesktop={remoteDesktop}
@@ -122,7 +135,7 @@ function OpenPicker({ card, remoteDesktop, onOpened }: { card: string | null; re
       onPick={(source) => void pick(source)}
       onRefresh={() => void read()}
       onAct={acts.act}
-      onClose={closeSourcePicker}
+      onClose={() => { if (!placing.current) closeSourcePicker() }}
     />
     {acts.confirm && <div className="sp-confirm"><RemoteConfirmView confirm={acts.confirm} onYes={() => acts.answerConfirm(true)} onNo={() => acts.answerConfirm(false)} /></div>}
     </>

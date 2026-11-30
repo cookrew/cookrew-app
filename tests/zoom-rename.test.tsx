@@ -225,7 +225,8 @@ describe('the names that rename', () => {
     // workspace): one tap renames on a touch screen, as the phone's bar did.
     expect(stage.match(/<NameHost key=\{shown\.id\} id=\{shown\.id\} name=\{shown\.name\}[^>]*\bmenu\b/g)?.length).toBe(1)
     expect(stage).toMatch(/<NameHost key=\{shown\.id\} id=\{shown\.id\} name=\{shown\.name\} tap=\{TOUCH\}/)
-    expect(stage).toMatch(/<NameHost key=\{pickedItem\.id\} id=\{pickedItem\.id\} name=\{pickedItem\.title\}/)
+    // A note's name on its own card's head (stage/ItemDeck.tsx since 2026-11-29), keyed by the note.
+    expect(readFileSync('src/renderer/src/stage/ItemDeck.tsx', 'utf8')).toMatch(/<NameHost key=\{item\.id\} id=\{item\.id\} name=\{item\.title\}/)
   })
   it('⋯ on an agent’s full view has a Rename row', () => {
     const overlay = readFileSync('src/renderer/src/TerminalOverlay.tsx', 'utf8')

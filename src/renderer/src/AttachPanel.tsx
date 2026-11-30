@@ -102,16 +102,19 @@ export function AttachTabs({
 export function AttachPanel({
   item,
   view,
-  cardRect
+  cardRect,
+  still = false
 }: {
   item: TerminalAttachment
   view: AttachView
   /** The zoomed card's own rect: when it moves, the slot moves with it. */
   cardRect: ScreenRect
+  /** The card is sliding (a full view paged sideways): the live page steps aside, it cannot follow a transform. */
+  still?: boolean
 }): React.JSX.Element {
   return (
     <div className={`attach-panel ${item.kind}`}>
-      {item.kind === 'browser' ? <BrowserSlot full={view.full} cardRect={cardRect} /> : <NoteView item={item} />}
+      {item.kind === 'browser' ? <BrowserSlot full={view.full} cardRect={cardRect} still={still} /> : <NoteView item={item} />}
     </div>
   )
 }
@@ -121,11 +124,15 @@ export function AttachPanel({
  * slot and every move of the card; the page itself stays where it always
  * lives (BrowserLayer), only drawn here.
  */
-function BrowserSlot({ full, cardRect }: { full: boolean; cardRect: ScreenRect }): React.JSX.Element {
+function BrowserSlot({ full, cardRect, still }: { full: boolean; cardRect: ScreenRect; still: boolean }): React.JSX.Element {
   const ref = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (el === null) return
+    if (still) {
+      attachView.place(null)
+      return
+    }
     const measure = (): void => {
       const r = el.getBoundingClientRect()
       attachView.place(r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null)
@@ -138,7 +145,7 @@ function BrowserSlot({ full, cardRect }: { full: boolean; cardRect: ScreenRect }
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [cardRect.x, cardRect.y, cardRect.width, cardRect.height])
+  }, [cardRect.x, cardRect.y, cardRect.width, cardRect.height, still])
   // Esc leaves full window first; it must not also zoom the terminal out.
   useEffect(() => {
     if (!full) return
@@ -210,6 +217,10 @@ function NoteView({ item }: { item: Extract<TerminalAttachment, { kind: 'note' }
         <CrIcon name="note" />
         <b>{note.name}</b>
         {note.locked ? <span className="lock-badge">locked</span> : <span className="attach-hint">{editing ? 'Esc to save' : 'Double-click to edit'}</span>}
+        {/* Minimize, as the browser's chrome has it (owner, 2026-11-29): the note folds away, it is not deleted. */}
+        <button type="button" className="cr-btn sm attach-note-min" title="Minimize" aria-label="Minimize" onClick={() => attachView.close()}>
+          <CrIcon name="minimize" />
+        </button>
       </div>
       {editing ? (
         <textarea

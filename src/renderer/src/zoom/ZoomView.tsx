@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useCanvasUi } from '../canvas-ui'
 import { useDesktopDeviceTiles } from '../new-thing/DesktopDeviceCreation'
-import { useRoomsSurface } from '../room/RoomsSurface'
 import type { WorkspaceFace } from './bar-reach'
 import type { WorkspaceList, WorkspaceState } from '../../../shared/model'
 import { countOf } from '../../../shared/workspace-door'
@@ -24,7 +23,8 @@ import { MachineTrustRow, useMachineTrust } from './MachineTrustRow'
 import { ShelfCard } from './ShelfCard'
 import { groupsOf } from './DevicesAgents'
 import { RemotePickCard } from './RemotePickCard'
-import { LOCAL_MACHINE, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
+import { slotsOf, withSlots } from './crew-slots'
+import { LOCAL_MACHINE, readingOrder, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
 import { focusPickBox, revealIn, useAgentKeys, type KeysStop } from './use-agent-keys'
 import { CardScaleContext } from './AgentCard'
 import { draftKey, getDraft } from '../prompt/prompt-draft'
@@ -285,8 +285,6 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const device = useMemo(() => deviceOfModel(frame, narrow), [frame, narrow])
   const motion = useZoomMotion(frame, collect, root, pan)
   const deviceCreation = useDesktopDeviceTiles(model.machines.map((machine) => machine.id))
-  // A sandbox's room on its card, and the rooms of others at the top (room/RoomsSurface.tsx).
-  const rooms = useRoomsSurface()
   const extraDeviceCount = deviceCreation.tiles.length
   const layout = useMemo(() => layoutOf(frame, narrow, extraDeviceCount), [frame, narrow, extraDeviceCount])
   // THE PHONE'S WORDS (scene-words.ts): each stop's scale at rest, for the words seen at
@@ -811,7 +809,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
   const groupsAt = (stop: KeysStop): PickGroup[] => {
     // The crew is the open workspace's own, in the order the view draws its faces.
-    if (stop === 'agents') return [{ machine: LOCAL_MACHINE, workspace: model.frame.active, agents: model.agents.map((a) => a.id) }]
+    // Where each face stands (the ties' layout, then the hand's swaps, as the painter draws them: use-zoom-motion.ts).
+    if (stop === 'agents') return [{ machine: LOCAL_MACHINE, workspace: model.frame.active, agents: readingOrder(model.agents.map((a) => a.id), withSlots(layout.crew.at, slotsOf(model.frame.active))) }]
     return stop === 'workspaces' ? groupsOf(LOCAL_MACHINE, localMarks) : [...groupsOf(LOCAL_MACHINE, localMarks), ...others.filter((o) => o.say === null).flatMap((o) => groupsOf(o.m.id, o.m.marks))]
   }
   const ringSig = stopNow ? ringOf(groupsAt(stopNow)).map(pickKey).join(' ') : ''
@@ -1106,7 +1105,6 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               say={say}
               caption={deviceCaption({ workspaces: m.workspaces.length, agents: m.agents, online: m.online, os: m.os, sandboxOn: m.sandboxOn, sandboxCloud: m.sandboxCloud }, say === null)}
               gauge={gauged.has(m.id) && say === null ? <MachineGaugeLine machineId={m.id} online={m.online} /> : null}
-              action={rooms?.actionOf(m)}
               picked={picked && picked.spot.machine === m.id ? pickKey(picked.spot) : null}
               onPick={stable('pick-face', pickFace)}
               bind={bind}
@@ -1209,8 +1207,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
           <span aria-hidden="true">＋</span> New device
         </button>
       )}
-      {addingDevice && deviceCreation.problem && <p className="zv-sandbox-problem" role="alert">{deviceCreation.problem}</p>}
-      {addingDevice && rooms?.row}
+      {addingDevice && deviceCreation.line}
       {newHere === 'workspace' && onNewWorkspace && (
         <button type="button" className="zv-new-workspace" onClick={onNewWorkspace}>
           <span aria-hidden="true">＋</span> New workspace

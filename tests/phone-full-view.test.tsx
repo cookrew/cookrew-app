@@ -54,9 +54,11 @@ describe('row 1: the route folds on a phone, in an agent full view only', () => 
     expect(header).toMatch(/\.cr-route-back,\s*\.cr-route-full\s*\{\s*display: none;/)
   })
 
-  it('the round ‹ steps aside in the agent full view', () => {
+  it('the round ‹ steps aside in an agent\'s full view, and since 2026-11-29 in a browser\'s or a note\'s', () => {
     const full = css('src/renderer/src/zoom/full-views.css')
-    expect(full).toMatch(/body\.cr-full-agent \.zv-root\[data-full='true'\] \.zv-controls/)
+    expect(full).toMatch(/body:is\(\.cr-full-agent, \.cr-full-item\) \.zv-root\[data-full='true'\] \.zv-controls/)
+    const route = readFileSync('src/renderer/src/HeaderRoute.tsx', 'utf8')
+    expect(route).toContain('const card = full !== null')
   })
 
   // Owner, 2026-11-29: the agent's head stands on its card (where the agents

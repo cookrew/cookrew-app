@@ -213,6 +213,7 @@ export const InkAvatar = memo(function InkAvatar({
   status: given = 'idle',
   weight = 'regular',
   subagents,
+  monitoring = 0,
   className
 }: {
   id: string
@@ -223,6 +224,8 @@ export const InkAvatar = memo(function InkAvatar({
   weight?: InkWeight
   /** Its subagents' states this turn (AgentFace.tsx reads them); absent or empty draws none. */
   subagents?: readonly SubagentState[]
+  /** How many monitors are watching for it (Claude's Monitor tool): a teal arc under the ensō says so. */
+  monitoring?: number
   className?: string
 }): React.JSX.Element {
   const running = subagents ? subagents.filter((s) => s === 'running').length : 0
@@ -273,6 +276,7 @@ export const InkAvatar = memo(function InkAvatar({
       {corner && <Stroke name={corner} width={CORNER_WIDTH[corner]} seed={seed} dry={CORNER_DRY[corner]} transform={cornerAt(k)} className={status === 'done' ? 'ink-corner ink-zhu' : 'ink-corner'} />}
       {parked && subagents && <Beads states={subagents} weight={weight} />}
       {running > 0 && status !== 'offline' && <Seal running={running} weight={weight} />}
+      {monitoring > 0 && status !== 'offline' && <Watch weight={weight} />}
     </svg>
   )
 })
@@ -311,6 +315,22 @@ function Beads({ states, weight }: { states: readonly SubagentState[]; weight: I
       {beads.map((state, i) => (
         <path key={i} className={`ink-bead ${state}`} d={beadArc(i * step)} strokeWidth={BEAD_W[weight]} />
       ))}
+    </g>
+  )
+}
+
+/**
+ * A MONITOR WATCHING (owner, 2026-11-30): a short teal arc under the ensō and a
+ * teal eye-dot in the middle of it, in its own colour so it is never taken for
+ * the red that means a person. It breathes, once every two seconds: waiting for
+ * news, not working.
+ */
+function Watch({ weight }: { weight: InkWeight }): React.JSX.Element {
+  const d = WEIGHT[weight]
+  return (
+    <g className="ink-watch">
+      <path d={beadArc(180)} strokeWidth={BEAD_W[weight] * 0.9} />
+      <circle cx={DISC.cx} cy={DISC.cy + BEAD_R - 8.5 * d} r={3.1 * d} />
     </g>
   )
 }

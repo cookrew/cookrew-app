@@ -209,6 +209,8 @@ export interface MobileServerDeps {
   tuningBus?: MobileApiDeps['tuningBus']
   /** Each card's subagents — passed straight through to the /api/events stream. */
   subagents?: MobileApiDeps['subagents']
+  /** Each card's live monitors — passed straight through to the /api/events stream. */
+  monitors?: MobileApiDeps['monitors']
   /** Signals on the cables (cable-signal.ts) — passed straight through to the /api/events stream. */
   signalBus?: MobileApiDeps['signalBus']
   /** Agents acting on cards (use-signal-bus.ts) — passed straight through to /api/events. */

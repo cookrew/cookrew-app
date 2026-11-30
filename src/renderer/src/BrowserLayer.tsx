@@ -404,13 +404,15 @@ function BrowserHost({
               >
                 <CrIcon name={embedded === 'full' ? 'collapse' : 'expand'} />
               </button>
+              {/* Minimize, not delete (owner, 2026-11-29): the page folds away and is
+                  still there. Removing it is the small round x on its card. */}
               <button
                 className="cr-btn sm popout-close"
-                title="Close"
-                aria-label="Close"
+                title="Minimize"
+                aria-label="Minimize"
                 onClick={() => attachView.close()}
               >
-                <CrIcon name="close" />
+                <CrIcon name="minimize" />
               </button>
             </>
           ) : (
@@ -658,6 +660,7 @@ function BrowserTabView({
           browserId={browserId}
           open={zoomed}
           streamEnabled
+          phoneScreen={parseUseUrl(tab.url)?.phoneScreen === true}
           desktopStreamToken={client === 'desktop' ? desktopStreamToken : null}
           fallback="loading"
           actions={zoomed && !vphone ? <OpenExternal url={tab.url} className="browser-frame-btn" /> : null}
