@@ -866,8 +866,11 @@ export function streamSurfaceState(opts: {
   frameLoaded: boolean
   live: boolean
   fallback: 'thumb' | 'loading'
+  reconnecting?: boolean
+  hasPicture?: boolean
 }): StreamSurfaceState {
   if (!opts.open) return 'idle'
+  if (opts.reconnecting && opts.hasPicture) return 'stalled'
   if (opts.status === 'streaming') {
     if (!opts.frameLoaded) return 'loading'
     return opts.live ? 'live' : 'stalled'
