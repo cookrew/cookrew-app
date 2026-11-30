@@ -381,7 +381,11 @@ export function createRegistry(deps: RegistryDeps): Server {
   // COOKREW CLOUD'S CLOCK (v2-cloud.ts): sandbox lifetimes and the five-minute
   // fallback run in this process, and stop when it stops serving.
   const stopCloud = deps.v2?.cloud.start()
-  server.on('close', () => stopCloud?.())
+  server.on('close', () => {
+    stopCloud?.()
+    // Rooms write on a short timer (v2-rooms-store.ts): flushed now, and nothing left to fire after.
+    deps.v2?.rooms.close()
+  })
   return server
 
   /** The context every /v2 route reads, built the same way for both origins. */
