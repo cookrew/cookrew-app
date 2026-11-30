@@ -32,8 +32,13 @@ type Options struct {
 	Entry string
 	// UserData is the daemon's own folder (COOKREWD_USER_DATA).
 	UserData string
-	// Env adds to the inherited environment, as "KEY=value".
+	// Env adds to the environment, as "KEY=value".
 	Env []string
+	// Clean starts the environment empty instead of inheriting the app's
+	// (Isolated sets it). Dir is the daemon's working directory (default:
+	// the entry's folder).
+	Clean bool
+	Dir   string
 	// Stdout and Stderr receive the daemon's logs; nil inherits the app's.
 	Stdout, Stderr io.Writer
 	// OnEvent receives the daemon's owner-window events.
@@ -66,8 +71,15 @@ func Launch(o Options) (*Daemon, error) {
 	defer theirs.Close()
 
 	cmd := exec.Command(o.Runtime, o.Entry)
-	cmd.Dir = filepath.Dir(o.Entry)
-	cmd.Env = append(os.Environ(),
+	cmd.Dir = o.Dir
+	if cmd.Dir == "" {
+		cmd.Dir = filepath.Dir(o.Entry)
+	}
+	var base []string
+	if !o.Clean {
+		base = os.Environ()
+	}
+	cmd.Env = append(base,
 		"ELECTRON_RUN_AS_NODE=1",
 		"COOKREWD=1",
 		"COOKREWD_OWNER_FD=3",
