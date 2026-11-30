@@ -21,6 +21,8 @@ export interface RoomServiceDeps {
   readonly owner: () => string | null
   /** The room's state as its device row says: the registry ends it with the sandbox. */
   readonly state?: () => Promise<RoomState>
+  /** The same, or null when the row has not been read lately: a member changes nothing then (fail closed). */
+  readonly stateKnown?: () => Promise<RoomState | null>
   readonly diff: () => Promise<RoomDiff>
   readonly now?: () => number
 }
@@ -36,6 +38,8 @@ export interface RoomService {
   seen(username: string): void
   /** Open, or ended with its sandbox: a POST is refused 409 `room_ended`, a stream closes. */
   state(): Promise<RoomState>
+  /** The state only as far as the registry said it lately; null: not known (a member's change is refused). */
+  stateKnown(): Promise<RoomState | null>
   diff(): Promise<RoomDiff>
   readonly members: RoomMembers
   readonly agent: RoomAgent
@@ -90,6 +94,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     },
     subscribe: (listener) => deps.log.subscribe(listener),
     state,
+    stateKnown: () => (deps.stateKnown ? deps.stateKnown() : state()),
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

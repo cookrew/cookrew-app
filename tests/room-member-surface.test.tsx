@@ -1,7 +1,8 @@
 // THE MEMBER SURFACE (Room UX v5 §3): the one table of routes a room's member
-// may reach (relay, gate, door and client alike), the guest gate holding a pass
-// to it, the member's desktop asking only its routes, and the member's view
-// drawing agent, browser and note and never a terminal. House pattern for the
+// may reach (relay, gate, door and client alike) with no browser action on it,
+// the guest gate holding a pass to it, which browser card a member may see
+// (fail closed), the member's desktop asking only its routes, and the member's
+// view drawing agent, note and an opened browser's picture, never a terminal. House pattern for the
 // view: renderToStaticMarkup, no jsdom.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -13,7 +14,7 @@ import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { MemberCanvas } from '../src/renderer/src/room-chat/MemberRoomView'
 import { sideCards } from '../src/renderer/src/room-chat/MemberCards'
 import { GUEST_ROUTES, guestRouteOf, isGuestPath, isGuestRoute } from '../src/shared/room-guest-routes'
-import { memberUrl, parseMemberCards, type MemberCard } from '../src/shared/room-cards'
+import { memberBrowserAccess, parseMemberCards, type MemberCard } from '../src/shared/room-cards'
 import { memberCardKind, memberMaySee, ROOM_CHAT_COPY } from '../src/shared/room-chat'
 import { deviceKey, GUEST, GUEST_DEVICE, NOW, OWNER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
 
@@ -26,14 +27,16 @@ const ALLOWED: [string, string][] = [
   ['GET', 'api/room/diff'],
   ['GET', 'api/room/cards'],
   ['GET', 'api/room/cards/0b1c2d3e-aaaa-4bbb-8ccc-123456789abc/thumb'],
-  ['POST', 'api/room/cards/b-1/navigate'],
-  ['POST', 'api/room/cards/b-1/click'],
-  ['POST', 'api/room/cards/b-1/type'],
   ['GET', 'api/room/cards/n_1/note'],
   ['POST', 'api/room/cards/n_1/note']
 ]
 
 const REFUSED: [string, string][] = [
+  // no browser action at all
+  ['POST', 'api/room/cards/b-1/navigate'],
+  ['POST', 'api/room/cards/b-1/click'],
+  ['POST', 'api/room/cards/b-1/type'],
+  ['POST', 'api/room/cards/b-1/key'],
   // every terminal and LIVE route
   ['GET', 'api/terminal/t1/output'],
   ['POST', 'api/terminal/t1/input'],
@@ -95,7 +98,8 @@ describe('the member’s route table (shared/room-guest-routes.ts)', () => {
   })
 
   it('names the card a route is for, and reads a request line the same way', () => {
-    expect(guestRouteOf('post', 'api/room/cards/b-1/click')).toEqual({ name: 'click', cardId: 'b-1' })
+    expect(guestRouteOf('post', 'api/room/cards/n-1/note')).toEqual({ name: 'note-write', cardId: 'n-1' })
+    expect(guestRouteOf('post', 'api/room/cards/b-1/click')).toBeNull()
     expect(guestRouteOf('GET', 'api/room/cards')).toEqual({ name: 'cards', cardId: null })
     expect(isGuestPath('GET', '/api/room/cards/n_1/note')).toBe(true)
     expect(isGuestPath('GET', 'api/room/cards/n_1/note')).toBe(false)
@@ -121,7 +125,6 @@ describe('the guest gate holds a pass to the table', () => {
     for (const [method, path] of [
       ['GET', '/api/room/cards'],
       ['GET', '/api/room/cards/b-1/thumb'],
-      ['POST', '/api/room/cards/b-1/navigate'],
       ['POST', '/api/room/cards/n_1/note']
     ]) {
       expect(await gate.admit(ask(method, path)), `${method} ${path}`).toMatchObject({ username: GUEST })
@@ -136,7 +139,9 @@ describe('the guest gate holds a pass to the table', () => {
       ['GET', '/api/events'],
       ['GET', '/api/files/raw?path=/etc/passwd'],
       ['GET', '/api/state'],
-      ['GET', '/api/secrets']
+      ['GET', '/api/secrets'],
+      ['POST', '/api/room/cards/b-1/navigate'],
+      ['POST', '/api/room/cards/b-1/click']
     ]) {
       expect(await gate.admit(ask(method, path)), `${method} ${path}`).toBeNull()
     }
@@ -165,11 +170,52 @@ describe('what a member may see', () => {
     expect(read?.cards.map((one) => one.kind)).toEqual(['agent', 'browser', 'note'])
   })
 
-  it('a member sends a browser only to http and https', () => {
-    expect(memberUrl('github.com/cookrew')).toBe('https://github.com/cookrew')
-    expect(memberUrl('http://localhost:3000/')).toBe('http://localhost:3000/')
-    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'screen://1', 'window://2', 'data:text/html,x', 'https://user:pw@x.dev', '', 'x'.repeat(3000)]) {
-      expect(memberUrl(url), url).toBeNull()
+})
+
+describe('which browser card a member may see (memberBrowserAccess): fail closed', () => {
+  const open = (urls: string[], over: { granted?: boolean; credentials?: 'none' | 'present' | 'unknown' } = {}) =>
+    memberBrowserAccess({ urls, granted: over.granted ?? true, credentials: over.credentials ?? 'none' })
+
+  it('only a card the owner opened, every tab a plain public page, no logins', () => {
+    expect(open(['https://github.com/cookrew/app/pull/128', 'http://example.com/docs'])).toEqual({ ok: true })
+    expect(open(['https://github.com'], { granted: false })).toEqual({ ok: false, why: 'not_granted' })
+    expect(open(['https://github.com'], { credentials: 'unknown' })).toEqual({ ok: false, why: 'credentials' })
+    expect(open(['https://github.com'], { credentials: 'present' })).toEqual({ ok: false, why: 'credentials' })
+    expect(open([])).toEqual({ ok: false, why: 'not_plain_web' })
+  })
+
+  it('no device address in any tab: screen, window, adb, vphone, cam, and every other scheme', () => {
+    for (const url of ['screen://main', 'window://42', 'adb://pixel', 'vphone://1', 'cam://front', 'file:///etc/passwd', 'chrome://settings', 'javascript:alert(1)', 'data:text/html,x', 'about:blank', 'ws://example.com']) {
+      expect(open(['https://github.com', url]), url).toEqual({ ok: false, why: 'not_plain_web' })
+    }
+    expect(open(['https://user:pw@example.com'])).toEqual({ ok: false, why: 'not_plain_web' })
+  })
+
+  it('no loopback, private, link-local or local name, in any spelling', () => {
+    for (const url of [
+      'http://127.0.0.1:4310/',
+      'http://localhost:8643/',
+      'http://app.localhost/',
+      'http://2130706433/',
+      'http://0x7f.1/',
+      'http://017700000001/',
+      'http://10.0.0.1/',
+      'http://192.168.1.1/admin',
+      'http://172.16.0.1/',
+      'http://169.254.169.254/latest/meta-data',
+      'http://100.64.0.1/',
+      'http://0.0.0.0/',
+      'http://[::1]/',
+      'http://[::ffff:127.0.0.1]/',
+      'http://[fe80::1]/',
+      'http://[fd00::1]/',
+      'http://8.8.8.8/',
+      'http://router/',
+      'http://nas.local/',
+      'http://admin.internal/',
+      'http://printer.home.arpa/'
+    ]) {
+      expect(open([url]), url).toEqual({ ok: false, why: 'private_address' })
     }
   })
 })
@@ -180,28 +226,26 @@ describe('the member’s desktop asks only its routes (room-cards-client.ts)', (
     return { reach, cards: createRoomCardsClient({ reach }) }
   }
 
-  it('reads cards, drives a browser and writes a note on the room’s card routes', async () => {
+  it('reads cards, a picture and a note, and writes a note, on the room’s card routes only', async () => {
     const { reach, cards } = client({ status: 200, body: { workspace: 'main', cards: [] } })
     expect(await cards.cards('sand-1')).toEqual({ ok: true, value: { workspace: 'main', cards: [] } })
-    await cards.browse('sand-1', 'b-1', 'navigate', 'example.com')
-    await cards.browse('sand-1', 'b-1', 'click', { fx: 0.2, fy: 0.9 })
-    await cards.browse('sand-1', 'b-1', 'type', { text: 'hi', enter: true })
+    await cards.thumb('sand-1', 'b-1')
+    await cards.note('sand-1', 'n-1')
     await cards.writeNote('sand-1', 'n-1', 'new body')
     expect(reach.mock.calls.map(([device, method, route, body]) => [device, method, route, body])).toEqual([
       ['sand-1', 'GET', 'api/room/cards', undefined],
-      ['sand-1', 'POST', 'api/room/cards/b-1/navigate', { url: 'https://example.com/' }],
-      ['sand-1', 'POST', 'api/room/cards/b-1/click', { fx: 0.2, fy: 0.9 }],
-      ['sand-1', 'POST', 'api/room/cards/b-1/type', { text: 'hi', enter: true }],
+      ['sand-1', 'GET', 'api/room/cards/b-1/thumb', undefined],
+      ['sand-1', 'GET', 'api/room/cards/n-1/note', undefined],
       ['sand-1', 'POST', 'api/room/cards/n-1/note', { content: 'new body' }]
     ])
     for (const [method, route] of reach.mock.calls.map(([, m, r]) => [m, r])) expect(isGuestRoute(method, route)).toBe(true)
+    expect('browse' in cards).toBe(false)
   })
 
-  it('sends nothing for a bad id, verb or address; a member taken off the list reads as removed', async () => {
+  it('sends nothing for a bad id; a member taken off the list reads as removed', async () => {
     const { reach, cards } = client(null)
-    expect(await cards.browse('sand-1', '../x', 'navigate', 'https://a.dev')).toEqual({ ok: false, error: 'bad_text' })
-    expect(await cards.browse('sand-1', 'b-1', 'evaluate', 'document.cookie')).toEqual({ ok: false, error: 'bad_text' })
-    expect(await cards.browse('sand-1', 'b-1', 'navigate', 'file:///etc/passwd')).toEqual({ ok: false, error: 'bad_text' })
+    expect(await cards.note('sand-1', '../x')).toEqual({ ok: false, error: 'no_room' })
+    expect(await cards.writeNote('sand-1', 'n/1', 'x')).toEqual({ ok: false, error: 'no_room' })
     expect(reach).not.toHaveBeenCalled()
     expect(await cards.cards('sand-1')).toEqual({ ok: false, error: 'removed' })
     const refused = client({ status: 401, body: { error: 'This room is for its members.' } })
@@ -219,19 +263,27 @@ describe('the member’s view (MemberRoomView · MemberCanvas)', () => {
   ] as unknown as MemberCard[]
   const html = renderToStaticMarkup(<MemberCanvas owner="anvztor" deviceId="sand-1" cards={cards} closed={false} api={{}} chat={<p>the room’s CHAT</p>} />)
 
-  it('says what is shared, in one banner', () => {
-    expect(ROOM_CHAT_COPY.memberLede('anvztor')).toBe(
-      'Shared with you by @anvztor — you can chat with the agent, use the browser and the notes; the terminal and files are not shared.'
-    )
-    expect(html).toContain('Shared with you by @anvztor — you can chat with the agent, use the browser and the notes; the terminal and files are not shared.')
+  it('says what is shared, and the trust boundary, without promising what the agent cannot keep', () => {
+    const lede = ROOM_CHAT_COPY.memberLede('anvztor')
+    expect(lede).toContain('Shared with you by @anvztor — you can chat with the agent and use the notes; the terminal is not shared.')
+    expect(lede).toContain('the whole room sees')
+    expect(html).toContain('Shared with you by @anvztor')
+    // The agent reads the sandbox's files and answers anyone: nothing says files are kept from the room.
+    for (const said of [lede, ROOM_CHAT_COPY.canDo, ROOM_CHAT_COPY.cannotDo]) {
+      expect(said).not.toMatch(/files (are|is) not shared|take files out|cannot (see|read|take)[^.]*\bfiles?\b/i)
+    }
+    expect(ROOM_CHAT_COPY.cannotDo).toContain('The agent can read every file in this sandbox')
   })
 
-  it('draws the agent’s CHAT, the browser in its own frame and the note, and no terminal and no LIVE', () => {
+  it('draws the agent’s CHAT, an opened browser as a picture only, and the note; no terminal and no LIVE', () => {
     expect(html).toContain('data-card-kind="agent"')
     expect(html).toContain('the room’s CHAT')
     expect(html).toContain('data-card-kind="browser"')
-    expect(html).toContain('aria-label="Chrome address"')
-    expect(html).toContain('Type into Chrome')
+    expect(html).toContain(ROOM_CHAT_COPY.browserViewOnly)
+    // Nothing to drive a browser with.
+    expect(html).not.toContain('Chrome address')
+    expect(html).not.toContain('Type into')
+    expect(html).not.toContain('>GO<')
     expect(html).toContain('data-card-kind="note"')
     expect(html).toContain('note · 3 lines')
     expect(html).not.toContain('data-card-kind="terminal"')
@@ -240,8 +292,9 @@ describe('the member’s view (MemberRoomView · MemberCanvas)', () => {
     expect(sideCards(cards).map((one) => one.id)).toEqual(['b-1', 'n-1'])
   })
 
-  it('an ended or removed view keeps the cards but disables what would act', () => {
+  it('an ended or removed view keeps the cards, shows no live picture, and disables the note', () => {
     const closed = renderToStaticMarkup(<MemberCanvas owner="anvztor" deviceId="sand-1" cards={cards} closed={true} api={{}} chat={null} />)
-    expect(closed).toMatch(/aria-label="Chrome address" disabled=""/)
+    expect(closed).toContain('No live picture: this room is closed.')
+    expect(closed).toMatch(/aria-label="Notes text" disabled=""/)
   })
 })

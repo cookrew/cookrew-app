@@ -89,10 +89,14 @@ export const ROOM_CHAT_COPY = {
   full: 'This room is full (20).',
   failed: 'That did not work. Try again.',
   hint: 'Message the room…  @agent asks the agent',
-  canDo: 'They can: chat · ask the agent · open the browser and notes here.',
-  cannotDo: 'They cannot: see your terminal, take files out, reach your other machines, or use your account.',
+  // THE TRUST BOUNDARY, said as it is (security review of c007389c): the agent works inside the sandbox, so
+  // whatever it can read there, anyone who may ask it can have it say. Nothing here promises otherwise.
+  canDo: 'They can: chat · ask the agent · read and write the notes here.',
+  cannotDo:
+    'They cannot see your terminal or LIVE, or reach your other machines or your account. The agent can read every file in this sandbox and will answer anyone in the room: share only a sandbox whose files they may see.',
   memberLede: (owner: string): string =>
-    `Shared with you by @${owner} — you can chat with the agent, use the browser and the notes; the terminal and files are not shared.`,
+    `Shared with you by @${owner} — you can chat with the agent and use the notes; the terminal is not shared. The agent works inside @${owner}’s sandbox: what you ask it, and what it answers, the whole room sees.`,
+  browserViewOnly: 'A picture only: browsers are not shared for use.',
   inviteSoon: 'Invite link: coming with the next update.'
 } as const
 

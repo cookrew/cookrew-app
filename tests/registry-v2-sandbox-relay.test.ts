@@ -246,7 +246,7 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
   const post = (who: Signed, deviceId: string, route: string, method = 'POST'): Promise<Response> =>
     fetch(`${origin}/api/m/${deviceId}/${route}`, { method, headers: { [RELAY_SESSION_HEADER]: who.token }, body: '{}' })
 
-  it('passes the room’s chat and the card routes, each by its one method, before the machine is asked', async () => {
+  it('passes the room’s chat and the card routes (no browser action), each by its one method, before the machine is asked', async () => {
     const owner = await host()
     const vm = await sandboxOf(owner)
     await link(vm)
@@ -255,7 +255,7 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
     for (const route of ['api/room', 'api/room/messages?after=2&limit=50', 'api/room/diff', 'api/room/cards', 'api/room/cards/b-1/thumb', 'api/room/cards/n_1/note']) {
       expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(200)
     }
-    for (const route of ['api/room/messages', 'api/room/cards/b-1/navigate', 'api/room/cards/b-1/click', 'api/room/cards/b-1/type', 'api/room/cards/n_1/note']) {
+    for (const route of ['api/room/messages', 'api/room/cards/n_1/note']) {
       expect((await post(ana, vm.deviceId, route)).status, `POST ${route}`).toBe(200)
     }
     // The one-address form is held to the same list.
@@ -306,11 +306,22 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/room/cards/b-1/note/extra'
     ]
     for (const route of refused) expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(404)
-    for (const route of ['api/terminal/t1/input', 'api/terminal/t1/ask', 'api/terminals', 'api/nodes', 'api/nodes/n_1', 'api/room/cards', 'api/room/cards/b-1/thumb']) {
+    for (const route of [
+      'api/terminal/t1/input',
+      'api/terminal/t1/ask',
+      'api/terminals',
+      'api/nodes',
+      'api/nodes/n_1',
+      'api/room/cards',
+      'api/room/cards/b-1/thumb',
+      // No browser is driven by a guest, by any verb.
+      'api/room/cards/b-1/navigate',
+      'api/room/cards/b-1/click',
+      'api/room/cards/b-1/type'
+    ]) {
       expect((await post(ana, vm.deviceId, route)).status, `POST ${route}`).toBe(404)
     }
     // A read route by a write method, and a write route by another one.
-    expect((await relayed(ana, vm.deviceId, 'api/room/cards/b-1/navigate')).status).toBe(404)
     expect((await post(ana, vm.deviceId, 'api/room/cards/n_1/note', 'PUT')).status).toBe(404)
     expect((await post(ana, vm.deviceId, 'api/room/messages', 'PUT')).status).toBe(404)
     const one = await fetch(`${origin}/api/m`, { headers: { [RELAY_SESSION_HEADER]: ana.token, [RELAY_MACHINE_HEADER]: vm.deviceId, [RELAY_ROUTE_HEADER]: '/api/terminal/t1/output' } })

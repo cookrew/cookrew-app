@@ -1,10 +1,17 @@
 /**
  * EVERY ROUTE A ROOM'S MEMBER MAY REACH ON THE ONE SANDBOX THEY WERE INVITED TO
- * (Room UX v5 §3, owner-approved 2026-11-30): the room's chat, and the cards a
- * member may see and use (shared/room-chat.ts · memberMaySee): the agent's
- * CHAT, the browser cards, the note cards. Nothing else of the machine:
- * no terminal, no LIVE, no files, no diff but the room's, no settings, no
- * secrets, no sealed session.
+ * (Room UX v5 §3, owner-approved 2026-11-30; narrowed by the security review of
+ * c007389c): the room's chat, the cards list, a note read and written, and the
+ * picture of a browser card the owner opened to members. Nothing else of the
+ * machine: no terminal, no LIVE, no files, no diff but the room's, no
+ * settings, no secrets, no sealed session.
+ *
+ * NO BROWSER ACTION FOR A GUEST. Going to an address, pressing or typing in a
+ * card's page makes that page (a Chrome on the sandbox, with the owner's saved
+ * logins) fetch whatever the page then asks for, and this app's browser has no
+ * network boundary it could hold a guest to: Chrome resolves names itself (DNS
+ * rebinding), and loopback, private and link-local addresses are all one hop
+ * away. Until such a boundary exists, there is no route for it here at all.
  *
  * ONE TABLE, FOUR READERS, so they can never disagree:
  *   the relay        (relay/src/canvas-policy.ts · isGuestRoute) refuses any
@@ -32,9 +39,6 @@ export type GuestRouteName =
   | 'diff'
   | 'cards'
   | 'thumb'
-  | 'navigate'
-  | 'click'
-  | 'type'
   | 'note'
   | 'note-write'
 
@@ -59,9 +63,6 @@ export const GUEST_ROUTES: readonly GuestRoute[] = [
   { name: 'diff', method: 'GET', pattern: /^api\/room\/diff$/ },
   { name: 'cards', method: 'GET', pattern: /^api\/room\/cards$/ },
   { name: 'thumb', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/thumb$`) },
-  { name: 'navigate', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/navigate$`) },
-  { name: 'click', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/click$`) },
-  { name: 'type', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/type$`) },
   { name: 'note', method: 'GET', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) },
   { name: 'note-write', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) }
 ]

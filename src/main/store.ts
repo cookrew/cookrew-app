@@ -784,14 +784,14 @@ export class WorkspaceStore extends EventEmitter {
   // can never diverge from state. index.ts appends the stream to the durable
   // EventLog and broadcasts it (renderer + mobile SSE). Metadata only.
 
-  private opContext: { actor: EventActor; via: string | null } = { actor: 'user', via: null }
+  private opContext: { actor: EventActor; via: string | null; member?: string } = { actor: 'user', via: null }
 
   /**
    * Scope actor/via labels around SYNCHRONOUS store calls (all mutations are
    * sync): the CLI wraps orch verbs (recruit/dismiss/fork) so their events
    * carry the acting party and a semantic type refinement.
    */
-  withOpContext<T>(ctx: { actor?: EventActor; via?: string | null }, fn: () => T): T {
+  withOpContext<T>(ctx: { actor?: EventActor; via?: string | null; member?: string }, fn: () => T): T {
     const previous = this.opContext
     this.opContext = { ...previous, ...ctx }
     try {
@@ -817,6 +817,7 @@ export class WorkspaceStore extends EventEmitter {
       workspaceId,
       workspaceName: ws?.name ?? workspaceId,
       actor: this.opContext.actor,
+      ...(this.opContext.member !== undefined ? { member: this.opContext.member } : {}),
       timestamp: Date.now(),
       ...(details !== undefined ? { details } : {}),
       ...(isDuration(durationMs) ? { durationMs } : {})

@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import { chatErrorSentence, memberMaySee, type ChatAnswer, type ChatError } from '../../../shared/room-chat'
-import { thumbSrc, MEMBER_TYPE_MAX, MEMBER_URL_MAX, type MemberCard, type MemberCards, type MemberNote, type MemberThumb } from '../../../shared/room-cards'
+import { chatErrorSentence, memberMaySee, ROOM_CHAT_COPY, type ChatAnswer, type ChatError } from '../../../shared/room-chat'
+import { thumbSrc, type MemberCard, type MemberCards, type MemberNote, type MemberThumb } from '../../../shared/room-cards'
 import type { CookrewApi } from '../api'
 
 /**
  * A MEMBER'S CARDS ON ANOTHER ACCOUNT'S SANDBOX (Room UX v5 §3), beside the
- * room agent's CHAT (MemberRoomView.tsx): each browser card in a frame of its
- * own — its address, its picture to press, a line to type — and each note,
- * read and written whole. What is drawn is what memberMaySee allows; the agent
- * is the CHAT beside these, and a terminal is never drawn at all.
+ * room agent's CHAT (MemberRoomView.tsx): each note, read and written whole,
+ * and the picture of any browser card the owner opened to members. What is
+ * drawn is what the sandbox listed and memberMaySee allows; the agent is the
+ * CHAT beside these, and a terminal is never drawn at all.
  */
 
-export type MemberCardsApi = Pick<CookrewApi, 'chatCards' | 'chatCardThumb' | 'chatCardBrowse' | 'chatCardNote' | 'chatCardNoteWrite'>
+export type MemberCardsApi = Pick<CookrewApi, 'chatCards' | 'chatCardThumb' | 'chatCardNote' | 'chatCardNoteWrite'>
 
 /** How often the list of cards is read again while the view is open. */
 const CARDS_EVERY_MS = 10_000
-/** How often an open browser's picture is asked for. */
-const THUMB_EVERY_MS = 1_500
+/** How often an opened browser's picture is asked for (the sandbox allows 20 a minute per card). */
+const THUMB_EVERY_MS = 4_000
 
 const offline = <T,>(): ChatAnswer<T> => ({ ok: false, error: 'offline' })
 
@@ -55,7 +55,7 @@ export function MemberCardsColumn(props: { api: MemberCardsApi; deviceId: string
   const shown = sideCards(props.cards)
   return (
     <aside className="cr-member-cards" aria-label="Shared cards">
-      {shown.length === 0 && <p className="cr-ws-say quiet">No browser or note on this sandbox yet.</p>}
+      {shown.length === 0 && <p className="cr-ws-say quiet">No note here yet.</p>}
       {shown.map((card) =>
         card.kind === 'browser' ? (
           <MemberBrowserCard key={card.id} {...props} card={card} />
@@ -70,12 +70,15 @@ export function MemberCardsColumn(props: { api: MemberCardsApi; deviceId: string
 type BrowserCard = Extract<MemberCard, { kind: 'browser' }>
 type NoteCard = Extract<MemberCard, { kind: 'note' }>
 
-export function MemberBrowserCard({ api, deviceId, owner, card, closed }: { api: MemberCardsApi; deviceId: string; owner: string; card: BrowserCard; closed: boolean }): React.JSX.Element {
+/**
+ * AN OPENED BROWSER CARD, AS A PICTURE (the security review of c007389c): no
+ * address bar, no press, no typing — a member drives no browser, because the
+ * sandbox's browser has no network boundary to hold a guest to. The picture is
+ * asked for every few seconds while the room is open, and not at all once it
+ * is closed (ended, or this member removed).
+ */
+export function MemberBrowserCard({ api, deviceId, card, closed }: { api: MemberCardsApi; deviceId: string; owner: string; card: BrowserCard; closed: boolean }): React.JSX.Element {
   const [thumb, setThumb] = useState<MemberThumb | null>(null)
-  const [address, setAddress] = useState(card.url)
-  const [typed, setTyped] = useState('')
-  const [said, setSaid] = useState<ChatError | null>(null)
-  const [busy, setBusy] = useState(false)
 
   const look = useCallback((): void => {
     void (api.chatCardThumb?.(deviceId, card.id) ?? Promise.resolve(offline<MemberThumb | null>()))
@@ -86,82 +89,26 @@ export function MemberBrowserCard({ api, deviceId, owner, card, closed }: { api:
   }, [api, deviceId, card.id])
 
   useEffect(() => {
+    if (closed) return undefined
     look()
     const timer = setInterval(look, THUMB_EVERY_MS)
     return () => clearInterval(timer)
-  }, [look])
-
-  const act = (verb: 'navigate' | 'click' | 'type', input: unknown, after?: () => void): void => {
-    if (closed || busy) return
-    setBusy(true)
-    setSaid(null)
-    void (api.chatCardBrowse?.(deviceId, card.id, verb, input) ?? Promise.resolve(offline<true>()))
-      .catch(() => offline<true>())
-      .then((answer) => {
-        if (!answer.ok) setSaid(answer.error)
-        else after?.()
-        look()
-      })
-      .finally(() => setBusy(false))
-  }
-
-  const press = (event: React.MouseEvent<HTMLImageElement>): void => {
-    const box = event.currentTarget.getBoundingClientRect()
-    if (box.width <= 0 || box.height <= 0) return
-    const fx = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))
-    const fy = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height))
-    act('click', { fx, fy })
-  }
+  }, [look, closed])
 
   return (
     <section className="cr-member-card cr-member-browser" data-card-kind="browser" aria-label={`${card.name}, browser`}>
       <header className="cr-member-card-head">
         <b>{card.name}</b>
-        <small>browser{card.title ? ` · ${card.title}` : ''}</small>
+        <small>browser · {card.title || card.url}</small>
       </header>
-      <form
-        className="cr-member-row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          act('navigate', address)
-        }}>
-        <input className="cr-ws-input" type="text" value={address} maxLength={MEMBER_URL_MAX} aria-label={`${card.name} address`} disabled={closed} onChange={(e) => setAddress(e.target.value)} />
-        <button type="submit" className="cr-ws-cancel" disabled={closed || busy || address.trim() === ''}>
-          GO
-        </button>
-      </form>
       <div className="cr-member-frame">
-        {thumb ? (
-          <img src={thumbSrc(thumb)} alt={`${card.name}: ${card.title || card.url}`} draggable={false} onClick={press} title="Press to click here" />
+        {thumb && !closed ? (
+          <img src={thumbSrc(thumb)} alt={`${card.name}: ${card.title || card.url}`} draggable={false} />
         ) : (
-          <p className="cr-ws-say quiet">Opening the page…</p>
+          <p className="cr-ws-say quiet">{closed ? 'No live picture: this room is closed.' : 'Waiting for a picture…'}</p>
         )}
       </div>
-      <form
-        className="cr-member-row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          act('type', { text: typed, enter: true }, () => setTyped(''))
-        }}>
-        <input
-          className="cr-ws-input"
-          type="text"
-          value={typed}
-          maxLength={MEMBER_TYPE_MAX}
-          placeholder="Type into the page (press a field first)…"
-          aria-label={`Type into ${card.name}`}
-          disabled={closed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-        <button type="submit" className="cr-ws-cancel" disabled={closed || busy}>
-          TYPE ⏎
-        </button>
-      </form>
-      {said !== null && (
-        <p className="cr-room-view-say" role="status">
-          {chatErrorSentence(said, owner)}
-        </p>
-      )}
+      <p className="cr-ws-say quiet">{ROOM_CHAT_COPY.browserViewOnly}</p>
     </section>
   )
 }

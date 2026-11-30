@@ -70,6 +70,11 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     if (read !== null) stateHeld = { value: read, at }
     return stateHeld?.value ?? 'open'
   }
+  /** As the row said it within the last 60 s, or null: a row unread for longer is no answer a member may act on. */
+  const stateKnown = async (): Promise<RoomState | null> => {
+    const value = await stateNow()
+    return stateHeld !== null && Date.now() - stateHeld.at <= 60_000 ? value : null
+  }
   const members = createRoomMembers({
     owner,
     guests: async () => {
@@ -82,6 +87,7 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     members,
     owner,
     state: stateNow,
+    stateKnown,
     about: () => {
       const card = cardId()
       return { name: boot.name, agentName: boot.agent?.name ?? 'agent', agentStatus: card === null ? 'starting' : deps.cardStatus(card), cardId: card }

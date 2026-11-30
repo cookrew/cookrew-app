@@ -72,7 +72,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
   return { request, response, captured }
 }
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; state?: 'open' | 'ended' } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; state?: 'open' | 'ended'; stateUnknown?: boolean; credentials?: 'none' | 'present' | 'unknown' } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let state: 'open' | 'ended' = options.state ?? 'open'
   let clock = NOW
@@ -82,22 +82,25 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const log = createRoomLog({ now })
   const members = createRoomMembers({ owner: () => OWNER, guests: async () => guests, now })
   const ask = vi.fn(options.ask ?? (async () => 'Done.'))
-  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
+  let stateUnknown = options.stateUnknown ?? false
+  const service = createRoomService({ log, members, owner: () => OWNER, ask, now, state: async () => state, stateKnown: async () => (stateUnknown ? null : state), about: () => ({ name: 'Lab', agentName: 'Claude', agentStatus: 'idle' }), diff: async () => ({ text: 'diff --git a/x b/x', truncated: false }) })
   const gate = createGuestGate({ verify: async (pass) => verifyV2GuestPass(pass, reg.material, now()), self: () => ({ username: OWNER, deviceId: SANDBOX }), now })
-  // The room agent's canvas: its card, a plain shell, a browser, a note and a locked note. Another workspace holds a secret note.
+  // The room agent's canvas: its card, a plain shell, browsers, a note and a locked note. Another workspace holds a
+  // secret note and a browser of the SAME NAME as the room's opened one, opened too.
   let nodes: CanvasNode[] = canvasNodes()
-  const elsewhere: CanvasNode[] = [note('n-other', 'secrets', 'aws key')]
-  const browse = vi.fn(async (args: readonly string[]) => (args[0] === 'evaluate' ? '1000x500' : 'OK'))
-  const writeNote = vi.fn((id: string, content: string) => {
+  const elsewhere: CanvasNode[] = [note('n-other', 'secrets', 'aws key'), browser('b-twin', 'Chrome', ['https://github.com/settings/tokens'])]
+  const granted = new Set(['b-1', 'b-twin', 'b-local', 'b-screen', 'b-mixed'])
+  const writeNote = vi.fn((id: string, content: string, _member: string) => {
     nodes = nodes.map((one) => (one.id === id && one.kind === 'note' ? { ...one, content } : one))
     return { name: 'plan', content }
   })
+  const thumb = vi.fn(async (id: string) => ({ data: Buffer.from(`jpeg-of-${id}`), type: 'image/jpeg', at: 7 }))
   const cards = createRoomCards({
     roomCard: () => 't-agent',
     cardStatus: () => 'idle',
     canvasOf: (cardId) => (nodes.some((one) => one.id === cardId) ? { workspace: 'main', nodes } : elsewhere.some((one) => one.id === cardId) ? { workspace: 'other', nodes: elsewhere } : null),
-    thumb: async (id) => (id === 'b-1' ? { data: Buffer.from('jpeg-bytes'), type: 'image/jpeg', at: 7 } : null),
-    browse,
+    browserFacts: (card) => ({ granted: granted.has(card.id), credentials: options.credentials ?? 'none' }),
+    thumb,
     writeNote,
     now
   })
@@ -135,8 +138,9 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     members,
     ask,
     deps,
-    browse,
+    thumb,
     writeNote,
+    setStateUnknown: (next: boolean) => void (stateUnknown = next),
     nodes: () => nodes,
     asGuest,
     send,
@@ -154,11 +158,23 @@ function note(id: string, name: string, content: string, locked = false): Canvas
   return { kind: 'note', id, name, customName: null, content, locked, position: { x: 0, y: 0 }, size: { width: 300, height: 200 } } as CanvasNode
 }
 
+function browser(id: string, name: string, urls: string[]): CanvasNode {
+  const tabs = urls.map((url, n) => ({ id: `${id}-tab${n}`, url, title: n === 0 ? `${name} page` : '' }))
+  return { kind: 'browser', id, name, url: urls[0], tabs, activeTabId: tabs[0].id, position: { x: 0, y: 0 }, size: { width: 700, height: 500 } }
+}
+
 function canvasNodes(): CanvasNode[] {
   const terminal = (id: string, name: string): CanvasNode => ({ kind: 'terminal', id, name, position: { x: 0, y: 0 }, size: { width: 600, height: 400 } }) as unknown as CanvasNode
   return [
     terminal('t-shell', 'zsh'),
-    { kind: 'browser', id: 'b-1', name: 'Chrome', url: 'https://github.com', tabs: [{ id: 'tab', url: 'https://github.com/cookrew/app/pull/128', title: 'PR 128' }], activeTabId: 'tab', position: { x: 0, y: 0 }, size: { width: 700, height: 500 } },
+    // Opened by the owner, a plain public page: the one browser a member may see.
+    browser('b-1', 'Chrome', ['https://github.com/cookrew/app/pull/128']),
+    // Never opened.
+    browser('b-closed', 'Docs', ['https://docs.cookrew.dev']),
+    // Opened, but a loopback page (Magpie), a device address, or one tab of a private console among public ones.
+    browser('b-local', 'Magpie', ['http://127.0.0.1:4310/']),
+    browser('b-screen', 'Screen', ['screen://main']),
+    browser('b-mixed', 'Mixed', ['https://example.com', 'http://192.168.1.1/admin']),
     note('n-1', 'plan', 'one\ntwo\nthree'),
     note('n-lock', 'locked', 'keep', true),
     terminal('t-agent', 'Claude')
@@ -416,81 +432,100 @@ describe('the route table', () => {
 
 
 describe('a member’s cards (room-cards.ts, card-routes.ts)', () => {
-  it('lists the agent, the browser and the notes, and never a terminal or another workspace’s card', async () => {
+  const get = (r: ReturnType<typeof room>, path: string, over: Record<string, unknown> = {}) => r.send('GET', path, r.asGuest('GET', path, over))
+  const post = (r: ReturnType<typeof room>, path: string, body: unknown, over: Record<string, unknown> = {}) => r.send('POST', path, r.asGuest('POST', path, over), body)
+
+  it('lists the agent, the notes and the one opened plain-web browser; never a terminal, another workspace’s card or a closed browser', async () => {
     const r = room()
-    const answer = await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards'))
+    const answer = await get(r, '/api/room/cards')
     expect(answer.status).toBe(200)
-    const body = json(answer) as { workspace: string; cards: { kind: string; id: string; name: string }[] }
+    const body = json(answer) as { workspace: string; cards: { kind: string; id: string }[] }
     expect(body.workspace).toBe('main')
     expect(body.cards.map((one) => `${one.kind}:${one.id}`)).toEqual(['agent:t-agent', 'browser:b-1', 'note:n-1', 'note:n-lock'])
-    expect(answer.body).not.toContain('t-shell')
-    expect(answer.body).not.toContain('zsh')
-    expect(answer.body).toContain('PR 128')
+    for (const hidden of ['t-shell', 'zsh', 'b-closed', 'b-local', '127.0.0.1', 'b-screen', 'b-mixed', '192.168', 'b-twin', 'n-other']) expect(answer.body).not.toContain(hidden)
   })
 
-  it('reads a browser’s picture and a note, and a terminal’s or another workspace’s card is not there', async () => {
-    const r = room()
-    const thumb = json(await r.send('GET', '/api/room/cards/b-1/thumb', r.asGuest('GET', '/api/room/cards/b-1/thumb')))
-    expect(thumb).toEqual({ type: 'image/jpeg', data: Buffer.from('jpeg-bytes').toString('base64'), version: 7 })
-    const read = json(await r.send('GET', '/api/room/cards/n-1/note', r.asGuest('GET', '/api/room/cards/n-1/note')))
-    expect(read).toEqual({ id: 'n-1', name: 'plan', content: 'one\ntwo\nthree' })
-    for (const path of ['/api/room/cards/t-shell/note', '/api/room/cards/t-agent/thumb', '/api/room/cards/t-shell/thumb', '/api/room/cards/n-other/note', '/api/room/cards/n-1/thumb', '/api/room/cards/b-1/note']) {
-      expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(404)
+  it('no browser at all while its logins are not proven absent, and none by default (no grant)', async () => {
+    for (const credentials of ['unknown', 'present'] as const) {
+      const r = room({ credentials })
+      const body = json(await get(r, '/api/room/cards')) as { cards: { kind: string }[] }
+      expect(body.cards.some((one) => one.kind === 'browser'), credentials).toBe(false)
+      expect((await get(r, '/api/room/cards/b-1/thumb')).status, credentials).toBe(404)
     }
   })
 
-  it('a note written by a member reaches the sandbox’s note', async () => {
+  it('addresses a card by its id in the room’s workspace only: a same-named opened browser elsewhere is never reached', async () => {
     const r = room()
-    const path = '/api/room/cards/n-1/note'
-    const wrote = await r.send('POST', path, r.asGuest('POST', path), { content: 'one\ntwo\nthree\nfour from rana' })
+    const own = json(await get(r, '/api/room/cards/b-1/thumb'))
+    expect(own).toEqual({ type: 'image/jpeg', data: Buffer.from('jpeg-of-b-1').toString('base64'), version: 7 })
+    expect((await get(r, '/api/room/cards/b-twin/thumb')).status).toBe(404)
+    for (const id of ['b-closed', 'b-local', 'b-screen', 'b-mixed', 't-shell', 't-agent', 'n-1']) {
+      expect((await get(r, `/api/room/cards/${id}/thumb`)).status, id).toBe(404)
+    }
+    expect(r.thumb.mock.calls.map(([id]) => id)).toEqual(['b-1'])
+  })
+
+  it('no browser is driven: navigate, click and type are refused at the door', async () => {
+    const r = room()
+    for (const verb of ['navigate', 'click', 'type', 'evaluate']) {
+      expect((await post(r, `/api/room/cards/b-1/${verb}`, { url: 'https://example.com' })).status, verb).toBe(403)
+    }
+  })
+
+  it('reads a note, and a terminal’s or another workspace’s card is not there', async () => {
+    const r = room()
+    expect(json(await get(r, '/api/room/cards/n-1/note'))).toEqual({ id: 'n-1', name: 'plan', content: 'one\ntwo\nthree' })
+    for (const path of ['/api/room/cards/t-shell/note', '/api/room/cards/n-other/note', '/api/room/cards/b-1/note']) expect((await get(r, path)).status, path).toBe(404)
+  })
+
+  it('a note written by a member reaches the sandbox’s note, under the member’s own name', async () => {
+    const r = room()
+    const wrote = await post(r, '/api/room/cards/n-1/note', { content: 'one\ntwo\nthree\nfour from rana' })
     expect(wrote.status).toBe(200)
-    expect(r.writeNote).toHaveBeenCalledWith('n-1', 'one\ntwo\nthree\nfour from rana')
+    expect(r.writeNote).toHaveBeenCalledWith('n-1', 'one\ntwo\nthree\nfour from rana', GUEST)
     expect(r.nodes().find((one) => one.id === 'n-1')).toMatchObject({ content: 'one\ntwo\nthree\nfour from rana' })
-    // A locked note, a terminal and a note of another workspace are not written.
-    expect((await r.send('POST', '/api/room/cards/n-lock/note', r.asGuest('POST', '/api/room/cards/n-lock/note'), { content: 'x' })).status).toBe(409)
-    expect((await r.send('POST', '/api/room/cards/t-shell/note', r.asGuest('POST', '/api/room/cards/t-shell/note'), { content: 'x' })).status).toBe(404)
-    expect((await r.send('POST', '/api/room/cards/n-other/note', r.asGuest('POST', '/api/room/cards/n-other/note'), { content: 'x' })).status).toBe(404)
+    expect((await post(r, '/api/room/cards/n-lock/note', { content: 'x' })).status).toBe(409)
+    expect((await post(r, '/api/room/cards/t-shell/note', { content: 'x' })).status).toBe(404)
+    expect((await post(r, '/api/room/cards/n-other/note', { content: 'x' })).status).toBe(404)
     expect(r.writeNote).toHaveBeenCalledTimes(1)
   })
 
-  it('drives a browser the agent’s way: an http address, a point placed in the page, typing then Enter', async () => {
-    const r = room()
-    const go = '/api/room/cards/b-1/navigate'
-    expect((await r.send('POST', go, r.asGuest('POST', go), { url: 'example.com/docs' })).status).toBe(200)
-    expect(r.browse).toHaveBeenCalledWith(['navigate', 'Chrome', 'https://example.com/docs'], 't-agent')
-    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'screen://main', 'data:text/html,hi']) {
-      expect((await r.send('POST', go, r.asGuest('POST', go), { url })).status, url).toBe(400)
-    }
-    const press = '/api/room/cards/b-1/click'
-    expect((await r.send('POST', press, r.asGuest('POST', press), { fx: 0.5, fy: 0.25 })).status).toBe(200)
-    expect(r.browse).toHaveBeenCalledWith(['click', 'Chrome', '500,125'], 't-agent')
-    const type = '/api/room/cards/b-1/type'
-    expect((await r.send('POST', type, r.asGuest('POST', type), { text: 'hello', enter: true })).status).toBe(200)
-    expect(r.browse).toHaveBeenCalledWith(['type', 'Chrome', 'hello'], 't-agent')
-    expect(r.browse).toHaveBeenCalledWith(['key', 'Chrome', 'Enter'], 't-agent')
-    // A terminal is no browser to drive.
-    const shell = '/api/room/cards/t-shell/navigate'
-    expect((await r.send('POST', shell, r.asGuest('POST', shell), { url: 'https://example.com' })).status).toBe(404)
-  })
-
-  it('a removed member is refused the moment the list is read again, and an ended room does nothing', async () => {
-    const r = room()
-    expect((await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards'))).status).toBe(200)
-    r.setGuests([])
-    // A pass this room has not seen has the list read again (at most every 2 s; the relay refuses at once):
-    // the member is gone. A held pass is asked again past 30 s, and an open stream ends on the read (above).
-    r.tick(2_001)
-    expect((await r.send('GET', '/api/room/cards', r.asGuest('GET', '/api/room/cards', { jti: 'jti-new' }))).status).toBe(401)
-    const path = '/api/room/cards/n-1/note'
-    expect((await r.send('POST', path, r.asGuest('POST', path, { jti: 'jti-newer' }), { content: 'x' })).status).toBe(401)
-    expect(r.writeNote).not.toHaveBeenCalled()
+  it('changes nothing and shows no live picture when the room’s state is unknown or ended', async () => {
+    const unknown = room({ stateUnknown: true })
+    expect((await post(unknown, '/api/room/cards/n-1/note', { content: 'x' })).status).toBe(503)
+    expect((await get(unknown, '/api/room/cards/b-1/thumb')).status).toBe(503)
+    expect((await get(unknown, '/api/room/cards/n-1/note')).status).toBe(200)
+    expect(unknown.writeNote).not.toHaveBeenCalled()
 
     const ended = room({ state: 'ended' })
     expect((await ended.send('GET', '/api/room/cards', ended.owner)).status).toBe(200)
-    expect((await ended.send('POST', path, ended.owner, { content: 'x' })).status).toBe(409)
+    expect((await post(ended, '/api/room/cards/n-1/note', { content: 'x' })).status).toBe(409)
+    expect((await get(ended, '/api/room/cards/b-1/thumb')).status).toBe(409)
+    expect(ended.thumb).not.toHaveBeenCalled()
   })
 
-  it('the owner reaches the same cards by pairing', async () => {
+  it('holds a member to 20 pictures a minute per card and 60 reads a minute', async () => {
+    const r = room()
+    for (let n = 0; n < 20; n++) expect((await get(r, '/api/room/cards/b-1/thumb')).status).toBe(200)
+    expect((await get(r, '/api/room/cards/b-1/thumb')).status).toBe(429)
+    for (let n = 0; n < 60; n++) expect((await get(r, '/api/room/cards')).status).toBe(200)
+    expect((await get(r, '/api/room/cards/n-1/note')).status).toBe(429)
+    r.tick(60_001)
+    expect((await get(r, '/api/room/cards/b-1/thumb')).status).toBe(200)
+  })
+
+  it('a removed member is refused: a note write re-reads a list older than 2 s, a new pass re-reads it', async () => {
+    const r = room()
+    expect((await get(r, '/api/room/cards')).status).toBe(200)
+    r.setGuests([])
+    r.tick(2_001)
+    // The same pass, still inside the 30 s a read trusts: a write asks the list again and is refused.
+    expect((await post(r, '/api/room/cards/n-1/note', { content: 'x' })).status).toBe(401)
+    expect((await get(r, '/api/room/cards', { jti: 'jti-new' })).status).toBe(401)
+    expect(r.writeNote).not.toHaveBeenCalled()
+  })
+
+  it('the owner reaches the same cards by pairing, and nobody without a credential', async () => {
     const r = room()
     expect((await r.send('GET', '/api/room/cards', r.owner)).status).toBe(200)
     expect((await r.send('GET', '/api/room/cards', {})).status).toBe(401)

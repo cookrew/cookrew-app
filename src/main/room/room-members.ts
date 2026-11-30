@@ -11,7 +11,15 @@ import type { RoomMember } from '../../shared/room'
  *   · read again when a pass this room has not seen before arrives (a new jti);
  *   · shown (GET api/room) from a copy at most 60 s old.
  *
- * FAIL CLOSED. A list that could not be read for longer than 60 s admits no
+ * HOW LONG A REMOVED MEMBER IS STILL LET IN HERE (the cache's bounds; the
+ * relay in front refuses them on their next request, at once, because the
+ * registry holds the list):
+ *   · a write (a note) re-reads a list older than 2 s: at most ~2 s;
+ *   · a new pass re-reads it (at most every 2 s): at most ~2 s;
+ *   · a read on a pass already seen: at most 30 s;
+ *   · an open stream: ended at the next read of the list, at most 30 s.
+ *
+ * FAIL CLOSED. A list that could not be read for longer than 30 s admits no
  * guest at all: silence from the registry is not a guest list. The owner is
  * never refused for it. Every time the list is read, a guest no longer on it
  * is told to `onRemoved`, which ends that guest's open streams at once.
@@ -28,8 +36,11 @@ export interface RoomMembersDeps {
 export interface RoomMembers {
   /** Owner first, then the guests, from a list at most 60 s old. */
   members(): Promise<readonly RoomMember[]>
-  /** Is this person a guest right now? Re-read past 30 s, or for a pass not seen before. */
-  admits(username: string, jti: string): Promise<boolean>
+  /**
+   * Is this person a guest right now? Re-read past 30 s, or for a pass not seen
+   * before; with `fresh` (a member about to change something), past 2 s.
+   */
+  admits(username: string, jti: string, options?: { readonly fresh?: boolean }): Promise<boolean>
   /** Told the usernames that left the list each time it is read. */
   onRemoved(listener: (gone: readonly string[]) => void): () => void
   /** Read the list now (a stream's clock calls this). */
@@ -85,10 +96,10 @@ export function createRoomMembers(deps: RoomMembersDeps): RoomMembers {
       const guests = held?.guests ?? []
       return [...(owner ? [{ username: owner, role: 'owner' as const }] : []), ...guests.filter((one) => one !== owner).map((username) => ({ username, role: 'guest' as const }))]
     },
-    admits: async (username, jti) => {
+    admits: async (username, jti, options) => {
       const fresh = !jtis.has(jti)
       if (fresh) jtis = new Set([...[...jtis].slice(-(JTIS_MAX - 1)), jti])
-      const old = held === null || now() - held.at > MEMBERS_CHECK_MS
+      const old = held === null || now() - held.at > (options?.fresh === true ? MEMBERS_MIN_MS : MEMBERS_CHECK_MS)
       if ((old || fresh) && now() - tried >= MEMBERS_MIN_MS) await read()
       else if (reading !== null) await reading
       // Admission is decided on the 30 s window: a list only just too old to admit is read again above.

@@ -4100,13 +4100,15 @@ function sandboxRoom(): RoomDoor | null {
         const name = store.list().workspaces.find((w) => w.id === found.workspaceId)?.name ?? 'room'
         return { workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
       },
-      thumb: async (browserId) => {
-        await noteBrowserViewed(browserId)
-        return browserThumbs.frame(browserId) ?? null
-      },
-      browse: (args, callerCardId) => browserCommand([...args], callerCardId),
-      writeNote: (noteId, content) => {
-        const written = updateNode(noteId, { content })
+      // No card is opened to members yet: the owner's per-card grant and a proof that a card's browser holds no
+      // logins (its cookie vault is on for every card) do not exist, so every browser stays closed (fail closed).
+      browserFacts: () => ({ granted: false, credentials: 'unknown' }),
+      // The picture as held: a member's look never starts a capture or wakes a page.
+      thumb: async (browserId) => browserThumbs.frame(browserId) ?? null,
+      // Under the member's own name: `note.updated` carries `member` (event-log.ts).
+      writeNote: (noteId, content, member) => {
+        const written = store.withOpContext({ member }, () => updateNode(noteId, { content }))
+        if (written?.kind === 'note') console.error(`[cookrew] room: @${member} wrote the note ${written.id}`)
         return written?.kind === 'note' ? { name: written.name, content: written.content } : null
       }
     }

@@ -1,15 +1,16 @@
 import { memberMaySee, type CardKind } from './room-chat'
 
 /**
- * THE CARDS A ROOM'S MEMBER SEES ON THE SANDBOX (Room UX v5 §3): the answers
- * of the card routes (shared/room-guest-routes.ts), and the checks every side
- * makes of what is sent. The sandbox builds them (main/room/room-cards.ts), the
- * member's desktop reads them (main/room/room-cards-client.ts) and the member's
- * window draws them (renderer room-chat/MemberCards.tsx).
+ * THE CARDS A ROOM'S MEMBER SEES ON THE SANDBOX (Room UX v5 §3, narrowed by the
+ * security review of c007389c): the answers of the card routes
+ * (shared/room-guest-routes.ts), and the checks every side makes of them. The
+ * sandbox builds them (main/room/room-cards.ts), the member's desktop reads
+ * them (main/room/room-cards-client.ts), the member's window draws them
+ * (renderer room-chat/MemberCards.tsx).
  *
- * A member's browser is a picture of the page and three things to do with it:
- * go to an address, press a point of the picture, type into what has focus.
- * A note is read and written whole. Pure: no I/O.
+ * A note is read and written whole. A browser card is a PICTURE and nothing
+ * more, and only of a card that passes memberBrowserAccess; a member never
+ * drives one (no route for it: room-guest-routes.ts says why). Pure: no I/O.
  */
 
 export type MemberCard =
@@ -37,73 +38,81 @@ export interface MemberNote {
   readonly content: string
 }
 
-export type BrowserVerb = 'navigate' | 'click' | 'type'
-export const BROWSER_VERBS: readonly BrowserVerb[] = ['navigate', 'click', 'type']
-
-/** The most a member's address may hold. */
-export const MEMBER_URL_MAX = 2048
-/** The most one typing may carry. */
-export const MEMBER_TYPE_MAX = 2000
 /** The most a note written by a member may hold, in characters. */
 export const MEMBER_NOTE_MAX = 200_000
 /** The most cards one answer lists. */
 const CARDS_MAX = 200
+const URL_MAX = 2048
+
+/* ── which browser card a member may see ──────────────────────────────────── */
+
+/**
+ * What the sandbox knows of one browser card, for memberBrowserAccess. Every
+ * fact a side cannot establish is given as its doubtful value, and doubt is a no.
+ */
+export interface BrowserCardFacts {
+  /** Every tab's address, the active one included. */
+  readonly urls: readonly string[]
+  /** The owner opened this one card to the room's members, by hand. */
+  readonly granted: boolean
+  /** Whether the card's browser holds logins (cookies, a vault, a bearer): `unknown` unless proven `none`. */
+  readonly credentials: 'none' | 'present' | 'unknown'
+}
+
+export type BrowserRefusal = 'not_granted' | 'not_plain_web' | 'private_address' | 'credentials'
+
+/**
+ * MAY A MEMBER SEE THIS BROWSER CARD (its name, address and picture)? Only when
+ * every one of these holds, and NO otherwise (fail closed):
+ *   · the owner opened this card to members, by hand (never by default);
+ *   · every tab is a plain public web page: http or https, no user:password,
+ *     not a device address (screen://, window://, adb, vphone, cam… any
+ *     scheme that is not http(s)), not an IP literal, not a local name
+ *     (localhost, *.local, *.internal, a name with no dot) — so no Magpie
+ *     page, no loopback admin, no private-network console;
+ *   · the card's browser is known to hold no logins.
+ * Seeing is all it ever allows: a member drives no browser.
+ */
+export function memberBrowserAccess(facts: BrowserCardFacts): { readonly ok: true } | { readonly ok: false; readonly why: BrowserRefusal } {
+  if (facts.granted !== true) return { ok: false, why: 'not_granted' }
+  if (facts.urls.length === 0) return { ok: false, why: 'not_plain_web' }
+  for (const url of facts.urls) {
+    const verdict = plainPublicWeb(url)
+    if (verdict !== null) return { ok: false, why: verdict }
+  }
+  if (facts.credentials !== 'none') return { ok: false, why: 'credentials' }
+  return { ok: true }
+}
+
+const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.intranet', '.lan', '.home', '.home.arpa', '.corp', '.private', '.test', '.invalid']
+
+/** Null for a plain public web address; else why not. */
+function plainPublicWeb(raw: string): BrowserRefusal | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > URL_MAX) return 'not_plain_web'
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return 'not_plain_web'
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'not_plain_web'
+  if (url.username !== '' || url.password !== '') return 'not_plain_web'
+  const host = url.hostname.toLowerCase().replace(/\.$/, '')
+  // Any IP literal at all (v4 in every spelling the URL parser normalises, v6 in brackets): no public page needs one,
+  // and telling a public address from a private one by its digits is the guess this refuses to make.
+  if (host.startsWith('[') || /^[0-9.]+$/.test(host) || /^0x/i.test(host)) return 'private_address'
+  if (host === '' || host === 'localhost' || !host.includes('.')) return 'private_address'
+  if (LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) return 'private_address'
+  return null
+}
+
+/* ── parsers ──────────────────────────────────────────────────────────────── */
 
 type Row = Record<string, unknown>
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
 const CARD_ID = /^[A-Za-z0-9_-]{1,128}$/
 const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length <= max ? value : null)
 const named = (value: unknown, max = 200): string | null => (typeof value === 'string' && value.length > 0 && value.length <= max ? value : null)
-
-/**
- * A web address a member may send a browser card to: http or https and
- * nothing else. Not `file:`, `javascript:`, `data:`, and not the device
- * addresses a card can be pointed at (`screen://`, `window://`, …), which
- * would hand the sandbox's own screen to a guest.
- */
-export function memberUrl(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const typed = raw.trim()
-  if (typed === '' || typed.length > MEMBER_URL_MAX) return null
-  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`
-  try {
-    const url = new URL(withScheme)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-    if (url.username !== '' || url.password !== '') return null
-    return url.toString()
-  } catch {
-    return null
-  }
-}
-
-/** Where on the picture a member pressed, as fractions of its width and height. */
-export interface MemberPoint {
-  readonly fx: number
-  readonly fy: number
-}
-
-export function memberPoint(raw: unknown): MemberPoint | null {
-  if (!isRow(raw)) return null
-  const { fx, fy } = raw
-  const fraction = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
-  return fraction(fx) && fraction(fy) ? { fx, fy } : null
-}
-
-/** What a member typed, and whether Enter follows it. Control characters are dropped; at least one of the two. */
-export interface MemberTyping {
-  readonly text: string
-  readonly enter: boolean
-}
-
-export function memberTyping(raw: unknown): MemberTyping | null {
-  if (!isRow(raw)) return null
-  const said = text(raw.text ?? '', MEMBER_TYPE_MAX)
-  if (said === null) return null
-  // eslint-disable-next-line no-control-regex
-  const clean = said.replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
-  const enter = raw.enter === true
-  return clean === '' && !enter ? null : { text: clean, enter }
-}
 
 /** A note's new body from a member, or null. */
 export function memberNoteBody(raw: unknown): string | null {
@@ -115,7 +124,7 @@ const parseCard = (raw: unknown): MemberCard | null => {
   const name = named(raw.name)
   if (name === null) return null
   if (raw.kind === 'agent') return { kind: 'agent', id: raw.id, name, status: named(raw.status, 40) ?? 'unknown' }
-  if (raw.kind === 'browser') return { kind: 'browser', id: raw.id, name, url: text(raw.url, MEMBER_URL_MAX) ?? '', title: text(raw.title, 300) ?? '' }
+  if (raw.kind === 'browser') return { kind: 'browser', id: raw.id, name, url: text(raw.url, URL_MAX) ?? '', title: text(raw.title, 300) ?? '' }
   if (raw.kind === 'note') return { kind: 'note', id: raw.id, name, lines: typeof raw.lines === 'number' && Number.isSafeInteger(raw.lines) && raw.lines >= 0 ? raw.lines : 0 }
   // A terminal, or any kind this build does not know: never drawn for a member.
   return null

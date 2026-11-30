@@ -47,7 +47,8 @@ export interface RoomRouteDeps {
   readonly room: RoomService | null
   /** The room's cards; absent or null: every card route is 404. */
   readonly cards?: RoomCards | null
-  readonly caller: () => Promise<RoomCaller | null>
+  /** Who asked; `fresh` asks the member list again unless it was read in the last 2 s (a change is about to be made). */
+  readonly caller: (options?: { readonly fresh?: boolean }) => Promise<RoomCaller | null>
   readonly now?: () => number
 }
 
@@ -95,7 +96,7 @@ export async function handleGuestRequest(
     return true
   }
   const door = deps.door
-  const caller = async (): Promise<RoomCaller | null> => {
+  const caller = async (options?: { readonly fresh?: boolean }): Promise<RoomCaller | null> => {
     if (door === null) return null
     const identity = await door.gate.admit({
       method: request.method ?? 'GET',
@@ -106,7 +107,7 @@ export async function handleGuestRequest(
       hint: single(request.headers[GUEST_HINT_HEADER])
     })
     if (identity === null) return null
-    return (await door.service.members.admits(identity.username, identity.jti)) ? { role: 'guest', username: identity.username, exp: identity.exp } : null
+    return (await door.service.members.admits(identity.username, identity.jti, options)) ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
   await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, ...(deps.now ? { now: deps.now } : {}) })
   return true
