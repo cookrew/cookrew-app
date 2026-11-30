@@ -51,6 +51,11 @@ type Source interface {
 	Skin(ctx context.Context) (string, error)
 	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
 	Gauges(ctx context.Context) (json.RawMessage, error)
+	// AccountMachines is the account's desktops (shared/zoom-fleet.ts · AccountMachines).
+	AccountMachines(ctx context.Context) (json.RawMessage, error)
+	// FleetOf and GaugesOf read another machine of the account: its FleetSnapshot and its load, or null.
+	FleetOf(ctx context.Context, machineID string) (json.RawMessage, error)
+	GaugesOf(ctx context.Context, machineID string) (json.RawMessage, error)
 	// Activities is every terminal's turn (an array of TerminalActivity).
 	Activities(ctx context.Context) (json.RawMessage, error)
 	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
@@ -143,6 +148,18 @@ func (o *Owner) Gauges(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "zoom-fleet:gauges")
 }
 
+func (o *Owner) AccountMachines(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:machines")
+}
+
+func (o *Owner) FleetOf(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:fleet-of", id)
+}
+
+func (o *Owner) GaugesOf(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:gauges-of", id)
+}
+
 func (o *Owner) Activities(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "activity:list")
 }
@@ -201,6 +218,23 @@ func (r *Remote) Skin(ctx context.Context) (string, error) {
 	var skin struct{ Skin string }
 	err := r.API.Get(ctx, "/api/skin", &skin)
 	return skin.Skin, err
+}
+
+// ErrNotSignedIn is the console before its sign-in (P7): the account's other
+// machines are read through the registry with the console's session, sealed
+// end to end (relay-machine-call.ts), which this client does not carry yet.
+var ErrNotSignedIn = errors.New("source: the console is not signed in")
+
+func (r *Remote) AccountMachines(context.Context) (json.RawMessage, error) {
+	return nil, ErrNotSignedIn
+}
+
+func (r *Remote) FleetOf(context.Context, string) (json.RawMessage, error) {
+	return nil, ErrNotSignedIn
+}
+
+func (r *Remote) GaugesOf(context.Context, string) (json.RawMessage, error) {
+	return nil, ErrNotSignedIn
 }
 
 func (r *Remote) Activities(ctx context.Context) (json.RawMessage, error) {

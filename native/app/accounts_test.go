@@ -1,0 +1,106 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// accountSource is a desktop whose account holds three other machines: one
+// that answers, one signed out, one online that never answers.
+type accountSource struct {
+	fx      Fixture
+	failing atomic.Bool
+}
+
+func (a *accountSource) Workspace(context.Context) (json.RawMessage, error) { return a.fx.Canvas, nil }
+func (a *accountSource) Workspaces(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`{"activeId":"demo-ws","workspaces":[]}`), nil
+}
+func (a *accountSource) Skin(context.Context) (string, error) { return "ink", nil }
+func (a *accountSource) Gauges(context.Context) (json.RawMessage, error) {
+	return json.Marshal(a.fx.Machines[0].Gauges)
+}
+func (a *accountSource) Activities(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`[]`), nil
+}
+func (a *accountSource) SwitchWorkspace(context.Context, string) (json.RawMessage, error) {
+	return nil, errors.New("no")
+}
+func (a *accountSource) AccountMachines(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`{"ok":true,"machines":[
+	 {"id":"demo-studio","name":"Studio Mac","online":true,"current":true,"workspaces":[]},
+	 {"id":"demo-build","name":"Build Server","online":true,"current":false,"profile":{"kind":"server","os":"linux"},"workspaces":[{"id":"demo-nightly","name":"Nightly Builds"}]},
+	 {"id":"old-laptop","name":"Old Laptop","online":false,"signedIn":false,"current":false,"profile":{"kind":"laptop","os":"darwin"},"workspaces":[{"id":"w","name":"Side"}]},
+	 {"id":"quiet","name":"Quiet Box","online":true,"current":false,"workspaces":[]}]}`), nil
+}
+func (a *accountSource) FleetOf(_ context.Context, id string) (json.RawMessage, error) {
+	if id != "demo-build" || a.failing.Load() {
+		return nil, errors.New("no answer")
+	}
+	return json.Marshal(a.fx.Machines[1].Snapshot)
+}
+func (a *accountSource) GaugesOf(_ context.Context, id string) (json.RawMessage, error) {
+	if id != "demo-build" {
+		return json.RawMessage(`null`), nil
+	}
+	return json.Marshal(a.fx.Machines[1].Gauges)
+}
+func (a *accountSource) Follow(ctx context.Context, fn func(source.Change)) {
+	b, _ := json.Marshal(map[string]any{"type": "snapshot", "snapshot": a.fx.Machines[0].Snapshot})
+	fn(source.Change{Kind: source.FleetChanged, Payload: b})
+	<-ctx.Done()
+}
+
+func TestAccountMachinesOnDevices(t *testing.T) {
+	src := &accountSource{fx: loadFixture(t)}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopDevices}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	for len(s.Machines) < 4 || s.Machines[0].Snapshot == nil || s.Machines[1].Snapshot == nil || s.Machines[3].Reading {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatalf("machines %+v", s.Machines)
+		}
+	}
+	if !s.Machines[0].Local || s.Machines[0].ID != "demo-studio" || s.Machines[1].ID != "demo-build" {
+		t.Fatalf("order %s %s", s.Machines[0].ID, s.Machines[1].ID)
+	}
+	view := ui.NewTester(s.View, 1400, 900)
+	for _, want := range []string{"Studio Mac", "Build Server", "Nightly Builds", "Old Laptop is signed out. Open Cookrew on it and sign in.", "Not answering yet.", "1 workspace"} {
+		if !view.HasText(want) {
+			t.Errorf("missing %q in %q", want, view.Texts())
+		}
+	}
+	// A failed read keeps what was read before.
+	src.failing.Store(true)
+	s.applyRemote("demo-build", nil, false, nil)
+	if s.Machines[1].Snapshot == nil {
+		t.Fatal("a failed read dropped Build Server's snapshot")
+	}
+}
+
+func TestAccountMachinesPicture(t *testing.T) {
+	src := &accountSource{fx: loadFixture(t)}
+	s := &Store{stop: StopDevices, Skin: "ink", src: src}
+	s.Machines = []Machine{src.fx.Machines[0]}
+	var a accountAnswer
+	raw, _ := src.AccountMachines(context.Background())
+	json.Unmarshal(raw, &a)
+	s.applyAccount(a.Machines)
+	f, _ := src.FleetOf(context.Background(), "demo-build")
+	g, _ := src.GaugesOf(context.Background(), "demo-build")
+	s.applyRemote("demo-build", f, true, g)
+	s.applyRemote("quiet", nil, false, nil)
+	writePNG(t, "../parity/out/devices-account.png", ui.Render(s.View, 1400, 900, 1))
+}

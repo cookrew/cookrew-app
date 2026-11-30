@@ -34,7 +34,11 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 			p = place.At[i-1]
 		}
 		x, y := K.X(p.X-fw/2), K.Y(p.Y-fh/2)
-		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S), x, y).Key("machine-" + m.ID).OnClick(func() {
+		dim := float32(1)
+		if !m.Local && !m.Online {
+			dim = 0.55 // zoom.css · .zv-other.off
+		}
+		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S).Opacity(dim), x, y).Key("machine-" + m.ID).OnClick(func() {
 			if m.Local {
 				s.goStop(StopWorkspaces)
 			}
@@ -59,8 +63,12 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S f
 		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Padding(u(8.7)).Children(func() {
 			ui.Column(c).Fill().Radius(u(6)).Background(k.Paper).Padding(u(12), u(14)).Gap(u(10.4)).Clip().
 				InsetShadow(0, 0, u(2), 0, k.Hair2).Children(func() {
-				if m.Snapshot == nil {
-					ui.Text(c, "offline").Font(Mono).FontSize(u(11)).Italic().TextColor(k.Muted)
+				if say := m.Says(); say != "" || m.Snapshot == nil {
+					// A machine not read: its name and what stands in the way (zoom.css · .zv-om-say).
+					ui.Text(c, m.nameOf()).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).SingleLine()
+					ui.Box(c).FillWidth().Grow(1).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						ui.Text(c, say).Font(Mono).FontSize(u(12)).TextColor(k.Muted).TextAlign(ui.Center).Wrap().MaxLines(3)
+					})
 					return
 				}
 				ui.Row(c).Height(u(20.4)).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
@@ -101,16 +109,19 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S f
 func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Element {
 	L := func(v float64) float32 { return K.L(v) }
 	return ui.Column(c).Children(func() {
-		name, nws, nag := m.ID, 0, 0
+		name, nws, nag := m.nameOf(), len(m.Listed), 0
 		if m.Snapshot != nil {
-			name = m.Snapshot.Machine.Name
 			nws = len(m.Snapshot.Workspaces)
 			for _, ws := range m.Snapshot.Workspaces {
 				nag += len(ws.Agents)
 			}
 		}
 		ui.Text(c, name).Font(Serif).FontSize(L(18)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
-		ui.Text(c, plural(nws, "workspace")+" · "+plural(nag, "agent")).Font(Mono).FontSize(L(11)).LetterSpacing(L(0.44)).
+		words := plural(nws, "workspace")
+		if m.Snapshot != nil {
+			words += " · " + plural(nag, "agent")
+		}
+		ui.Text(c, words).Font(Mono).FontSize(L(11)).LetterSpacing(L(0.44)).
 			LineHeight(1.2).TextColor(k.InkSoft).NoWrap().MarginY(L(5))
 		g := m.Gauges
 		if g == nil {

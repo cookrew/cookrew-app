@@ -147,10 +147,68 @@ type Gauges struct {
 // Machine is one row of the devices level.
 type Machine struct {
 	ID       string         `json:"id"`
+	Name     string         `json:"name,omitempty"`
+	OS       string         `json:"os,omitempty"`
 	Local    bool           `json:"local"`
 	Online   bool           `json:"online"`
+	SignedIn *bool          `json:"signedIn,omitempty"`
 	Snapshot *FleetSnapshot `json:"snapshot"`
 	Gauges   *Gauges        `json:"gauges"`
+	// Listed is the workspaces the registry knows by name, for a machine not read.
+	Listed []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"listed,omitempty"`
+	// Reading: a read of it is under way and none has answered yet.
+	Reading bool `json:"-"`
+}
+
+// AccountMachine is a row of the account's desktops (shared/zoom-fleet.ts).
+type AccountMachine struct {
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Online     bool            `json:"online"`
+	SignedIn   *bool           `json:"signedIn"`
+	Profile    *MachineProfile `json:"profile"`
+	Current    bool            `json:"current"`
+	Workspaces []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"workspaces"`
+}
+
+// nameOf is a machine's name: its own feed's, else the registry's, else its id.
+func (m *Machine) nameOf() string {
+	if m.Snapshot != nil && m.Snapshot.Machine.Name != "" {
+		return m.Snapshot.Machine.Name
+	}
+	if m.Name != "" {
+		return m.Name
+	}
+	return m.ID
+}
+
+// Says is what a machine's screen says where it shows no workspaces
+// (machine-why.ts · machineSays, on the desktop), or "" when it is read.
+func (m *Machine) Says() string {
+	name := m.nameOf()
+	if !m.Online && m.SignedIn != nil && !*m.SignedIn {
+		step := "Run cookrew login on it"
+		if m.OS == "darwin" || m.OS == "win32" {
+			step = "Open Cookrew on it and sign in"
+		}
+		return name + " is signed out. " + step + "."
+	}
+	if !m.Online {
+		return "Open Cookrew on " + name + "."
+	}
+	if m.Snapshot != nil {
+		return ""
+	}
+	if m.Reading {
+		return "Reading…"
+	}
+	return "Not answering yet."
 }
 
 // Fixture is parity/oracle/fleet.mjs's answer: the demo cast.

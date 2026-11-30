@@ -73,6 +73,7 @@ type Updater func(fn func())
 
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
+	go s.runAccount(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
 			if ctx.Err() != nil {
