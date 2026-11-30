@@ -2,8 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { createPortal } from 'react-dom'
 import { cookrew, type CookrewApi } from '../api'
 import { requestAccountSheet } from '../account/open-request'
-import { PairPhoneSheet } from '../account/PairPhoneSheet'
-import { WatchPairSheet } from '../WatchPairSheet'
 import { sharedZoomFleet } from '../zoom/use-zoom-fleet'
 import { NewDeviceSheet, type DeviceChoice } from './NewDeviceSheet'
 import { NewDeviceTile, PendingSandboxTile, SandboxPanelLine } from './DeviceTiles'
@@ -26,7 +24,8 @@ function desktopSandboxes(api: CookrewApi): SandboxTransport | null {
 
 interface DesktopCreation {
   readonly panel: SandboxPanel
-  readonly open: () => void
+  /** The New device dialog, on a tile when one is named (⋯ → Apple Watch opens it on the watch). */
+  readonly open: (choice?: DeviceChoice | unknown) => void
   readonly pairRevision: number
 }
 
@@ -44,7 +43,7 @@ export function useDesktopDeviceTiles(machineIds: readonly string[]) {
     ...pendingSandboxes(state, machineIds).map((order) => (
       <PendingSandboxTile key={order.id} order={order} busy={state.busy !== null} removing={removingOf(state, order.id)} onRemove={(id) => void panel.end(id)} onDismiss={panel.dismiss} />
     )),
-    <NewDeviceTile key="new-device" onClick={creation.open} />
+    <NewDeviceTile key="new-device" onClick={() => creation.open()} />
   ]
   // The one line where the list is: a refusal, a slow end, or what a Remove did (DeviceTiles.tsx).
   const line = state ? <SandboxPanelLine problem={state.problem} slow={state.slow} notice={state.notice} /> : null
@@ -56,11 +55,16 @@ export function DesktopDeviceCreation({ username, children }: { readonly usernam
   const transport = useMemo(() => desktopSandboxes(api), [api])
   const panel = useMemo(() => transport && createSandboxPanel(transport, () => sharedZoomFleet().resume()), [transport, username])
   const [owner, setOwner] = useState<SandboxPanel | null>(null)
-  const [pairing, setPairing] = useState<Extract<DeviceChoice, 'phone' | 'watch'> | null>(null)
+  const [initial, setInitial] = useState<DeviceChoice | undefined>(undefined)
   const [pairRevision, setPairRevision] = useState(0)
-  const open = useCallback(() => setOwner(panel), [panel])
-  const closePairing = (): void => {
-    setPairing(null)
+  // Handed straight to an onClick by some callers: anything but a tile's name opens on the default.
+  const open = useCallback((choice?: unknown) => {
+    setInitial(choice === 'cloud' || choice === 'computer' || choice === 'phone' || choice === 'watch' ? choice : undefined)
+    setOwner(panel)
+  }, [panel])
+  // A device paired in the dialog joins the account a moment later: the lists read again.
+  const close = (): void => {
+    setOwner(null)
     setPairRevision((previous) => previous + 1)
   }
   useEffect(() => {
@@ -74,15 +78,13 @@ export function DesktopDeviceCreation({ username, children }: { readonly usernam
       {panel && owner === panel && (
         <NewDeviceSheet
           panel={panel}
+          initial={initial}
           options={{ surface: 'desktop', username, watch: typeof api.watchCode === 'function' }}
-          onClose={() => setOwner(null)}
-          onPair={(choice) => {
-            if (choice === 'computer') requestAccountSheet('join-code')
-            else setPairing(choice)
-          }}
+          onClose={close}
+          // Reached only signed out: every pair code is the account's, so signing in comes first.
+          onPair={() => requestAccountSheet('profile')}
         />
       )}
-      {pairing !== null && createPortal(pairing === 'phone' ? <PairPhoneSheet onClose={closePairing} /> : <WatchPairSheet over onClose={closePairing} />, document.body)}
     </DesktopCreationContext.Provider>
   )
 }

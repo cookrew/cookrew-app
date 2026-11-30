@@ -27,6 +27,7 @@ import { LaunchSettingsRow, LaunchSettingsSheet } from './LaunchSettingsSheet'
 import { WatchPairRow } from './WatchPairRow'
 import { RemoteSwitchRow } from './use/RemoteSwitch'
 import { WatchPairSheet } from './WatchPairSheet'
+import { useDesktopDeviceCreation } from './new-thing/DesktopDeviceCreation'
 import { cookrew, isRemoteMode } from './api'
 import { accountPageOf, readConsoleConfig } from './console/console-config'
 import type { RouteStatus } from '../../shared/route'
@@ -61,6 +62,8 @@ export function HeaderMore({
 }: HeaderMoreProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [pairingWatch, setPairingWatch] = useState(false)
+  // The desktop pairs every device in New device, with one code; only a page without it (a phone's) keeps the watch's own sheet.
+  const creation = useDesktopDeviceCreation()
   const [launchSheet, setLaunchSheet] = useState(false)
   const [skinSheet, setSkinSheet] = useState(false)
   const closeSkinSheet = useCallback(() => setSkinSheet(false), [])
@@ -232,7 +235,8 @@ export function HeaderMore({
           <WatchPairRow
             onPair={() => {
               close()
-              setPairingWatch(true)
+              if (creation) creation.open('watch')
+              else setPairingWatch(true)
             }}
           />
           <RemoteSwitchRow />

@@ -126,7 +126,7 @@ export function createAccountPairDoor(deps: PairDoorDeps): AccountPairDoor {
       return refuse(403, 'refused', word('This Mac was told to forget that machine, and keeps it out.'))
     }
     if (grant.phone === true && deps.refusedPhone?.(asking.deviceId, grant.since ?? 0) === true) {
-      return refuse(403, 'refused', word('This Mac was told to forget this phone. Scan a new code from ⋯ → Phone app to come back.'))
+      return refuse(403, 'refused', word('This Mac was told to forget this phone. Pair it again with a code from New device → A phone.'))
     }
     if (grant.username !== account.username) return refuse(403, 'refused', word('This Mac is on another account.'))
     if (grant.dev !== asking.deviceId || grant.jkt !== asking.jkt) {

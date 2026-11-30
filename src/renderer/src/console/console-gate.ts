@@ -15,7 +15,7 @@
  * leaves nothing to steal, so it is used in place.
  */
 import { GRANT_MARGIN_MS, type DeviceGrant, type GrantOptions } from '../../../shared/account-pair'
-import { grantOptions, heldGrant, proveForGrant, type GrantStore, type Http } from '../account-pair-client'
+import { grantOptions, heldGrant, proveForGrant, readGrant, type GrantStore, type Http } from '../account-pair-client'
 import type { StartResult } from './console-session'
 
 export const GATE_COPY = {
@@ -69,6 +69,20 @@ export function createConsoleGate(deps: GateDeps): ConsoleGate {
 
   /** Bumped by `forget`: a check or a proof that was out when the person signed out opens nothing. */
   let generation = 0
+  /**
+   * A PHONE PAIRED WITH A CODE (console-pair.ts) needs no proof: the computer that showed the code kept
+   * it, and the registry hands it a pass whenever it asks (v2-device-grant.ts · issuePhoneGrant).
+   * Asked first; once refused (any other browser) it is not asked again until a sign-out.
+   */
+  let notPairedPhone = false
+  const pairedPass = async (): Promise<DeviceGrant | null> => {
+    if (notPairedPhone) return null
+    const answer = await deps.registry.post('/v2/me/device-grant/phone', {}).catch(() => null)
+    if (answer === null) return null
+    const grant = answer.status === 201 ? readGrant(answer.body) : null
+    if (grant === null && answer.status === 403) notPairedPhone = true
+    return grant
+  }
 
   const set = (next: GateState): void => {
     if (JSON.stringify(next) === JSON.stringify(state)) return
@@ -110,6 +124,12 @@ export function createConsoleGate(deps: GateDeps): ConsoleGate {
     if (held !== null) return open(held)
     if (closing !== null) clearTimeout(closing)
     closing = null
+    const paired = await pairedPass()
+    if (mine !== generation) return
+    if (paired !== null && paired.deviceId === deviceId) {
+      deps.grants.write(paired)
+      return open(paired)
+    }
     await askWays(mine)
   }
 
@@ -161,6 +181,7 @@ export function createConsoleGate(deps: GateDeps): ConsoleGate {
     },
     forget: () => {
       generation += 1
+      notPairedPhone = false
       if (closing !== null) clearTimeout(closing)
       closing = null
       options = null

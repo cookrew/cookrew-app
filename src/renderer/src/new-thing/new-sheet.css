@@ -77,3 +77,34 @@
   background: transparent;
   cursor: pointer;
 }
+
+/* ONE PAIR CODE (PairCodePane.tsx): the code is read off this screen and typed on another,
+   so it is large, monospace and dashed; the six words are read aloud. */
+.cr-pair-pane .cr-pair-code {
+  margin: 4px 0 0;
+  text-align: center;
+  color: var(--ink);
+  font: 600 30px/1.2 var(--font-mono);
+  letter-spacing: 0.14em;
+  user-select: all;
+}
+.cr-pair-pane .cr-pair-left {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.cr-pair-pane .cr-pair-words {
+  display: grid;
+  gap: 8px;
+}
+.cr-pair-pane .cr-pair-word-list {
+  margin: 0;
+  padding: 10px 12px;
+  text-align: center;
+  color: var(--ink);
+  background: var(--cream);
+  border: 1.5px solid var(--line-soft);
+  font: 600 18px/1.5 var(--font-mono);
+  word-spacing: 0.3em;
+}

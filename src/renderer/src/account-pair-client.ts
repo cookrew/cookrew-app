@@ -333,7 +333,7 @@ export async function grantOptions(registry: Http): Promise<GrantOptions | null>
   }
 }
 
-const readGrant = (body: unknown): DeviceGrant | null =>
+export const readGrant = (body: unknown): DeviceGrant | null =>
   isRecord(body) && typeof body.grant === 'string' && typeof body.exp === 'number' && typeof body.deviceId === 'string'
     ? { grant: body.grant, exp: body.exp, deviceId: body.deviceId }
     : null
