@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { deviceCam, deviceWords, SWS } from '../src/renderer/src/zoom/zoom-frame'
 import { BENCH, deviceOf, DECK_POSE, fanOf, stackOf, TILE, TILE_DRAWN_W, tileOf, TILE_SPLIT } from '../src/renderer/src/zoom/zoom-layout'
 import { deckOf } from '../src/renderer/src/zoom/use-zoom-fleet'
-import { deckDepth, sameTile, WorkspaceTile } from '../src/renderer/src/zoom/WorkspaceTile'
+import { deckDepth, faceTapOpensAgent, sameTile, WorkspaceTile } from '../src/renderer/src/zoom/WorkspaceTile'
 import { buildZoomModel, type AgentView, type MarkView } from '../src/renderer/src/zoom/zoom-model'
 import { byStatus, type InkStatus } from '../src/renderer/src/zoom/ink-status'
 import { machineViewOf } from '../src/renderer/src/zoom/machine-view'
@@ -359,5 +359,65 @@ describe('a tile through a rebuild', () => {
     const nodes = Array.from({ length: 5 }, (_, index) => ({ ...(node as object), id: `n${index}` }) as typeof node)
     const model = buildZoomModel({ ...input, nodes })
     expect(model.openMark.deck.map((item) => item.id)).toEqual(['n4', 'n3', 'n2', 'n1', 'n0'])
+  })
+})
+
+// ONE SPOT, ONE MEANING (owner, 2026-11-28: "继续优化 workspace card 触控点位"). Two
+// places in the shipped tile changed meaning under the finger: the name opened the
+// selected agent's card in agent mode and the crew in bag mode, and a stray tap in
+// the empty half of the faces row switched the tile into agent mode. The name is
+// the workspace; the empty row is not a control.
+describe('the tile\'s touch points mean one thing each', () => {
+  const source = (): string => readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
+
+  it('the name always opens the crew', () => {
+    expect(source()).toContain('<header onClick={() => onOpen()}>')
+    expect(source()).not.toContain('onOpen(mode === \'agent\'')
+  })
+
+  it('empty space beside the faces is not a mode switch', () => {
+    expect(source()).not.toContain("onClick={() => setMode('agent')}")
+  })
+})
+
+// THE FACE, TWICE (owner, 2026-11-29): the first tap brings the agent's card up, the
+// same face (or its name) tapped again goes to the agent's full view. A rule, not a
+// state machine hidden in a handler.
+describe('a face, tapped twice', () => {
+  it('opens the card first and the agent second', () => {
+    expect(faceTapOpensAgent('bag', null, 'a1')).toBe(false)
+    expect(faceTapOpensAgent('agent', 'a1', 'a1')).toBe(true)
+    expect(faceTapOpensAgent('agent', 'a2', 'a1')).toBe(false)
+  })
+
+  it('the name beside the face is the same door, and the band is the crew\'s', () => {
+    const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
+    expect(source).toContain('className="dm-card-head" role="button"')
+    expect(source).toMatch(/stopPropagation\(\); onOpen\(selected\.id\)/)
+    expect(source).toMatch(/className=\{`dm-row[^`]*`\} \{\.\.\.row\.handlers\}[^>]*onClick=\{\(\) => onOpen\(\)\}/)
+  })
+
+  it('each half of the card is ONE region, hovered or open, never a box per part', () => {
+    const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
+    const source = readFileSync('src/renderer/src/zoom/WorkspaceTile.tsx', 'utf8')
+    // two veils, one per view, and the halves own their hover through them
+    expect(source).toContain('dm-veil dm-veil-agents')
+    expect(source).toContain('dm-veil dm-veil-arts')
+    expect(css).toMatch(/\.dm-tile:has\(header:hover, \.dm-row:hover\) \.dm-veil-agents \{/)
+    expect(css).toMatch(/\.dm-veil-agents\[data-on\] \{/)
+    expect(css).toMatch(/\.dm-tile:has\(\.dm-fan:hover, \.dm-pocket:hover\) \.dm-veil-arts \{/)
+    expect(css).toMatch(/\.dm-veil-arts\[data-on\] \{/)
+    // colour depth only: no outline anywhere inside the card
+    expect(css).not.toMatch(/\.dm-veil[^{]*\{[^}]*box-shadow:/)
+    // and nothing draws a ring per header / band / pocket any more
+    expect(css).not.toMatch(/\.dm-row:hover \{/)
+    expect(css).not.toMatch(/\.dm-fan:hover \{/)
+    expect(css).not.toMatch(/\.dm-pocket\[data-on\]/)
+  })
+
+  it('the two bands are taller than their content: 52 and 34 in the tile\'s units', () => {
+    const css = readFileSync('src/renderer/src/zoom/workspace-tile.css', 'utf8')
+    expect(css).toMatch(/\.dm-row \{[^}]*height: 52px;/)
+    expect(css).toMatch(/\.dm-pocket \{[^}]*height: 34px;/)
   })
 })

@@ -27,6 +27,16 @@ export interface ChatFold {
   steps: ChatStep[]
   /** The words after the last step: what the chat shows unfolded. */
   answer: string
+  /**
+   * WORK THAT FELL AFTER THE WORDS. A hosted agent's turn can end with calls
+   * that were never followed by prose (Alma runs its housekeeping in the same
+   * turn: 22 calls, the answer, then two more). Read by position, the answer
+   * would be the empty stretch after the last call and the chat would print a
+   * fold line with nothing under it — the owner's words gone (2026-11-28).
+   * So the last run of words IS the answer, and what came after it reads under
+   * it in its own fold: the words are never swallowed by the work.
+   */
+  after?: ChatStep[]
   thoughts: number
   tools: number
 }
@@ -39,7 +49,7 @@ export interface ChatLeg {
   fold: ChatFold
 }
 
-type Foldable = Pick<TraceBlock, 'reply' | 'activity' | 'thoughts'>
+type Foldable = Pick<TraceBlock, 'reply' | 'activity' | 'thoughts'> & Pick<Partial<TraceBlock>, 'final'>
 type Place = Pick<TraceAddedPrompt, 'at' | 'calls' | 'thoughts'>
 
 type Marked = { at: number; step: ChatStep }
@@ -76,7 +86,34 @@ export function chatFoldOf(block: Foldable): ChatFold {
     }
     steps.push(m.step)
   }
-  return { steps, answer: reply.slice(cursor).trim(), thoughts: thoughts.length, tools: activity.length }
+  const answer = reply.slice(cursor).trim()
+  if (answer) return { steps, answer, thoughts: thoughts.length, tools: activity.length }
+  // A mark PAST the reply means the reply was cut, not that the turn spoke and
+  // went on working: nothing here can say the words were its answer, so they
+  // stay in the fold where the file put them (pinned by "a mark past a cut
+  // reply stays inside it").
+  const cut =
+    activity.some((call) => typeof call.at === 'number' && call.at > reply.length) ||
+    thoughts.some((thought) => thought.at > reply.length)
+  // A LIVE turn has no answer yet: its words are a step ("Checking.") and the
+  // closed line names what it is doing now (pinned by "a turn still working has
+  // no answer yet"). Only a turn the harness has ended can have spoken last.
+  if (cut || !block.final) return { steps, answer, thoughts: thoughts.length, tools: activity.length }
+  // No words after the last step: the turn spoke and then kept working. Its
+  // last run of words is the answer (see ChatFold.after); with no words at all
+  // the fold line is the whole truth and nothing moves.
+  let lastWords = -1
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i].kind === 'said') { lastWords = i; break }
+  if (lastWords < 0) return { steps, answer, thoughts: thoughts.length, tools: activity.length }
+  const said = steps[lastWords]
+  const after = steps.slice(lastWords + 1)
+  return {
+    steps: steps.slice(0, lastWords),
+    answer: said.kind === 'said' ? said.text : '',
+    ...(after.length > 0 ? { after } : {}),
+    thoughts: thoughts.length,
+    tools: activity.length
+  }
 }
 
 /** What happened between two places in a turn, with its marks counted from the first. */
@@ -103,7 +140,7 @@ export function chatLegsOf(block: Foldable & Pick<TraceBlock, 'added'>): ChatLeg
     return {
       words: said === undefined ? null : said.text,
       ...(said?.command === true ? { command: said.output !== undefined ? { output: said.output } : {} } : {}),
-      fold: chatFoldOf(stretchOf(block, from, added[i] ?? end))
+      fold: chatFoldOf({ ...stretchOf(block, from, added[i] ?? end), final: i < starts.length - 1 ? true : block.final })
     }
   })
 }

@@ -168,6 +168,15 @@ const sameDeck = (a: readonly ItemView[], b: readonly ItemView[]): boolean => a.
   return item.id === other.id && item.kind === other.kind && item.title === other.title && item.host === other.host && item.owners.length === other.owners.length && item.owners.every((owner, ownerIndex) => owner === other.owners[ownerIndex])
 })
 
+/**
+ * A FACE'S SECOND TAP OPENS THE AGENT (owner, 2026-11-29). The first tap brings the
+ * agent's card up in the tile; tapping the same face again — or its name, beside it
+ * — goes to the agent's full view. One face, two steps, and the step is visible:
+ * the card is already open when the second tap can mean "open".
+ */
+export const faceTapOpensAgent = (mode: string, selectedId: string | null, agentId: string): boolean =>
+  mode === 'agent' && selectedId === agentId
+
 export const sameTile = (a: TileProps, b: TileProps): boolean =>
   sameDeck(a.mark.deck, b.mark.deck) && JSON.stringify(a.mark.agents) === JSON.stringify(b.mark.agents) &&
   sameProps({ ...a, mark: { ...a.mark, deck: [], agents: undefined } }, { ...b, mark: { ...b.mark, deck: [], agents: undefined } })
@@ -251,21 +260,23 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
     <div ref={bind(open ? 'openMark' : `mark:${mark.id}`)} className="zv-mark" data-ws={mark.id} data-open={open || undefined} data-waiting={mark.waitingCount > 0 || undefined}>
       <div className="zv-tile" />
       <section ref={tile} className={`dm-tile ${mode}${openFan ? ' peeking' : ''}`} data-mode={mode} data-front={artifacts.index} data-open={openFan || undefined} onPointerDownCapture={(event) => { pointer.current = event.pointerType === 'mouse' ? 'mouse' : 'touch' }}>
-        <header onClick={() => onOpen(mode === 'agent' ? selected?.id : undefined)}><h3>{mark.name}</h3>{mark.waitingCount > 0 && <i className="dm-wait">{mark.waitingCount}</i>}</header>
-        <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={() => setMode('agent')}>
+        {/* THE NAME IS THE WORKSPACE (owner, 2026-11-28). It used to open the selected agent's card in
+            agent mode and the crew in bag mode: one spot, two meanings. Tapping the name always opens the crew. */}
+        <header onClick={() => onOpen()}><h3>{mark.name}</h3>{mark.waitingCount > 0 && <i className="dm-wait">{mark.waitingCount}</i>}</header>
+        <div className={`dm-row${row.dragging ? ' dragging' : ''}`} {...row.handlers} data-on={mode === 'agent' || undefined} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={() => onOpen()}>
           <div className="dm-crew">
-            {selected && <div className="dm-card-head"><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span></div></div>}
+            {selected && <div className="dm-card-head" role="button" tabIndex={0} aria-label={`Open ${selected.name}`} onClick={(event) => { event.stopPropagation(); onOpen(selected.id) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(selected.id) } }}><div className="zv-nm">{selected.name}</div><div className="ag-meta"><span className={`zv-st ${selected.status}`}>{selected.word}</span></div></div>}
             {mark.presets.map((preset, index) => {
               const distance = index - row.pos
               if (distance < -1.5 || distance > 14) return null
               const agent = agents[index]
-              return <button key={agent?.id ?? `${mark.id}:${index}`} type="button" className="dm-head" aria-current={mode === 'agent' && picked !== null && agent?.id === picked.id ? 'true' : undefined} style={{ transform: `translate(${(12 + distance * GROUP_STEP + (mode === 'agent' ? Math.max(0, Math.min(1, distance)) * 176 : 0)).toFixed(1)}px, -50%)`, opacity: groupFade(distance) }} aria-label={agent?.name ?? `Agent ${index + 1}`} onClick={(event) => { event.stopPropagation(); if (agent) selectAgent(agent); else onOpen() }}><GroupFace id={agent?.id ?? `${mark.id}:${index}`} preset={agent?.preset ?? preset} status={agent?.status} /></button>
+              return <button key={agent?.id ?? `${mark.id}:${index}`} type="button" className="dm-head" aria-current={mode === 'agent' && agent !== undefined && selected?.id === agent.id ? 'true' : undefined} style={{ transform: `translate(${(12 + distance * GROUP_STEP + (mode === 'agent' ? Math.max(0, Math.min(1, distance)) * 176 : 0)).toFixed(1)}px, -50%)`, opacity: groupFade(distance) }} aria-label={agent?.name ?? `Agent ${index + 1}`} onClick={(event) => { event.stopPropagation(); if (!agent) { onOpen(); return } if (faceTapOpensAgent(mode, selected?.id ?? null, agent.id)) { onOpen(agent.id); return } selectAgent(agent) }}><GroupFace id={agent?.id ?? `${mark.id}:${index}`} preset={agent?.preset ?? preset} status={agent?.status} /></button>
             })}
             <span className="dm-count agents"><GroupSeal count={mark.presets.length} /></span>
           </div>
         </div>
-        <div className="dm-folder"><div className="dm-folder-view" /><div className={`dm-ov-layer${mode === 'agent' ? ' on' : ''}`} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={(event) => { if ((event.target as Element).closest('button, input, textarea, form, a')) return; if (selected) onOpen(selected.id, true) }}>{mode === 'agent' && selected && <EmbeddedCard agent={selected} items={cardItems} onOpen={() => onOpen(selected.id, true)} onItem={showItem} />}</div><div className="dm-pocket" onClick={() => { if (itemsDoor) onOpenItems?.(front?.id, false) }}><span className="dm-title">{front?.title ?? ''}</span><span className="dm-count items">{items.length > 0 && <em>{artifacts.index + 1}/{items.length}</em>}{(mark.browsers ?? 0) > 0 && <span>▭{mark.browsers}</span>}{(mark.notes ?? 0) > 0 && <span>▤{mark.notes}</span>}</span></div></div>
-        <div className={`dm-fan${artifacts.dragging ? ' dragging' : ''}${openFan ? ' open' : ''}`}
+        <div className="dm-folder"><div className="dm-folder-view" /><div className={`dm-ov-layer${mode === 'agent' ? ' on' : ''}`} onPointerEnter={holdCard} onPointerLeave={leaveCard} onClick={(event) => { if ((event.target as Element).closest('button, input, textarea, form, a')) return; if (selected) onOpen(selected.id, true) }}>{mode === 'agent' && selected && <EmbeddedCard agent={selected} items={cardItems} onOpen={() => onOpen(selected.id, true)} onItem={showItem} />}</div><div className="dm-pocket" data-on={openFan || undefined} onClick={() => { if (itemsDoor) onOpenItems?.(front?.id, false) }}><span className="dm-title">{front?.title ?? ''}</span><span className="dm-count items">{items.length > 0 && <em>{artifacts.index + 1}/{items.length}</em>}{(mark.browsers ?? 0) > 0 && <span>▭{mark.browsers}</span>}{(mark.notes ?? 0) > 0 && <span>▤{mark.notes}</span>}</span></div></div>
+        <div className={`dm-fan${artifacts.dragging ? ' dragging' : ''}${openFan ? ' open' : ''}`} data-on={openFan || undefined}
           onPointerEnter={(event) => { if (event.pointerType !== 'mouse') return; clearTimer(linger); openedBy.current = 'mouse' }}
           onPointerLeave={(event) => { if (event.pointerType !== 'mouse') return; if (openFan && openedBy.current === 'mouse') closeSoon() }}
           onPointerDown={(event) => { if (event.pointerType !== 'mouse') { touching.current = true; clearTimer(linger) }; artifacts.handlers.onPointerDown(event) }}
@@ -275,6 +286,13 @@ export const WorkspaceTile = memo(function WorkspaceTile({ mark, open = false, b
           onWheel={artifacts.handlers.onWheel} onClickCapture={artifacts.handlers.onClickCapture}
           onClick={() => { if (!openFan) showFan(pointer.current); else if (itemsDoor && front) onOpenItems?.(front.id, true) }}
         ><Fan items={items} total={known ? total : items.length} position={artifacts.pos} owner={`tile:${mark.id}`} /><div className="dm-fan-tied">{tied.map((agent) => <button key={agent.id} type="button" tabIndex={openFan ? 0 : -1} aria-label={`${agent.name}, ${agent.word}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); selectAgent(agent) }}><AgentFace id={agent.id} preset={agent.preset} status={agent.status} size={30} weight="mini" /></button>)}</div></div>
+        {/* ONE REGION PER VIEW (owner, 2026-11-29: "所有 agents 相连区域连起来,所有
+            artifacts 相连区域连起来,不要分好几块"). The name and the faces are one
+            agents region; the deck and the pocket are one artifacts region. They
+            are drawn, hovered and lit as two halves — the faces and the sheets
+            inside them only lift as objects, never as extra boxes. */}
+        <i className="dm-veil dm-veil-agents" aria-hidden="true" data-on={mode === 'agent' || undefined} />
+        <i className="dm-veil dm-veil-arts" aria-hidden="true" data-on={openFan || undefined} />
       </section>
       <button type="button" className={`zv-door agents${itemsDoor ? '' : ' whole'}`} aria-current={open ? 'true' : undefined} aria-label={`Open ${mark.name} agents, ${plural(mark.presets.length, 'agent')}`} title={`${mark.name} · ${plural(mark.presets.length, 'agent')}`} onClick={() => onOpen()} />
       {itemsDoor && <button type="button" className="zv-door items" aria-label={`Open ${mark.name} artifacts, ${plural(mark.browsers ?? 0, 'browser')}, ${plural(mark.notes ?? 0, 'note')}`} title={`${mark.name} artifacts`} onClick={() => onOpenItems?.()} />}
