@@ -82,35 +82,3 @@ describe('the devices guide', () => {
     expect(modelHereForRoute(null)).toBe(false)
   })
 })
-
-describe('the devices guide in Launch settings (compact)', () => {
-  const compact = (s: MagpieRemoteState): string =>
-    renderToStaticMarkup(<DevicesGuideView compact state={s} switches={{ magpie: true, magpieRemote: true }} modelHere={false} onUse={() => {}} onStop={() => {}} onAccount={() => {}} />)
-  const inUse = (): MagpieRemoteState => {
-    const s = state()
-    const list = s.list as NonNullable<typeof s.list>
-    return { ...s, list: { ...list, desktops: [{ ...list.desktops[0], providerId: 'solis-core' }, list.desktops[1]] } }
-  }
-
-  it('is one row per computer with its one action, and an Add a computer row', () => {
-    const html = compact(state())
-    expect(html).toMatch(/data-peer="aaaaaaaaaaaa"[\s\S]*?>Use its Magpie</)
-    expect(html).toMatch(/data-peer="bbbbbbbbbbbb"[\s\S]*?disabled=""[^>]*>Use its Magpie</)
-    expect(html).toContain('Add a computer')
-  })
-
-  it('keeps the steps open until a computer’s Magpie is in use, then folds them', () => {
-    expect(compact(state())).toMatch(/<details class="ls-fold" open="">/)
-    const html = compact(inUse())
-    expect(html).toMatch(/<details class="ls-fold">/)
-    expect(html).toContain('models as solis-core/…')
-    expect(html).toContain('Stop using')
-    // Folded, not gone: all four steps are still there to open.
-    for (const step of ['computers', 'agents', 'model', 'use']) expect(html).toContain(`data-step="${step}"`)
-  })
-
-  it('says why Use is held back while Magpie remote is off', () => {
-    const html = renderToStaticMarkup(<DevicesGuideView compact state={state()} switches={{ magpie: true, magpieRemote: false }} modelHere={false} onUse={() => {}} onStop={() => {}} onAccount={() => {}} />)
-    expect(html).toContain('Turn on Magpie and Magpie remote')
-  })
-})

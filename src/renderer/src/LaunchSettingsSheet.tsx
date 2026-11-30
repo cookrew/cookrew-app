@@ -5,12 +5,12 @@
 // THE SHEET IS GROUPED BY WHEN A CHANGE TAKES EFFECT (2026-11-29 UX audit): the
 // restart-time choices wear "On next start" and are kept by the Save in the sticky
 // footer, which only appears once something changed; the Magpie switches wear
-// "Right away" and save themselves; Your computers and Sandboxes are summaries
-// with their full steps folded. Each row is a label, one line about the current
-// state, and its control on the right; the long On/Off text sits under Details.
+// "Right away" and save themselves. Each row is a label, one line about the
+// current state, and its control on the right; the long On/Off text sits under
+// Details. Devices is the account's computers only, with the New device sheet as
+// the one way to add one (routing/SheetDevices.tsx).
 import { MagpieSwitches } from './routing/MagpieSwitches'
-import { DevicesGuide } from './routing/DevicesGuide'
-import { DEVICES_COPY } from '../../shared/devices-guide'
+import { SheetDevices } from './routing/SheetDevices'
 import { SWITCH_COPY } from '../../shared/account-guide-copy'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -261,7 +261,7 @@ export function LaunchSettingsView({ draft, status, saved, error, busy, onDraft,
         <Advanced {...field} busy={busy} onReset={onReset} open={advanced} onOpen={setAdvanced} />
         <Section title={SWITCH_COPY.HEAD} when="right-away" />
         <MagpieSwitches installed variant="sheet" />
-        <DevicesGuide compact modelHere={false} model={<small>{DEVICES_COPY.MODEL_ROUTING}</small>} sandboxes />
+        <SheetDevices />
         <Foot draft={draft} status={status} saved={saved} error={error} busy={busy} onSave={onSave} onDiscard={onDiscard} />
       </div>
     </div>
