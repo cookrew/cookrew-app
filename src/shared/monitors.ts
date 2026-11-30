@@ -32,12 +32,19 @@ export interface MonitorInfo {
   readonly ended: MonitorEnd | null
 }
 
-/** A monitor still watching: not ended, and started under the process now running the session. */
-export const monitorLive = (m: MonitorInfo, processStartedAt: number | null): boolean =>
-  m.ended === null && (processStartedAt === null || m.startedAt >= processStartedAt)
+/**
+ * A monitor still watching: not ended, started under the process now running
+ * the session, and inside its own timeout (plus a minute's grace for the
+ * expiry notice to arrive). A watcher that outlived its timeout without a
+ * notice is over, whatever the record says.
+ */
+export const monitorLive = (m: MonitorInfo, processStartedAt: number | null, now: number = Date.now()): boolean =>
+  m.ended === null &&
+  (processStartedAt === null || m.startedAt >= processStartedAt) &&
+  (m.timeoutMs === null || now - m.startedAt < m.timeoutMs + 60_000)
 
-export const liveMonitors = (all: readonly MonitorInfo[], processStartedAt: number | null): MonitorInfo[] =>
-  all.filter((m) => monitorLive(m, processStartedAt))
+export const liveMonitors = (all: readonly MonitorInfo[], processStartedAt: number | null, now: number = Date.now()): MonitorInfo[] =>
+  all.filter((m) => monitorLive(m, processStartedAt, now))
 
 /** Two lists say the same thing: the push is skipped when nothing a reader sees has moved. */
 export function sameMonitors(a: readonly MonitorInfo[], b: readonly MonitorInfo[]): boolean {
