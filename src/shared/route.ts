@@ -245,7 +245,7 @@ export interface CardRouteState {
   route: CardRoute
   /** What the running process actually got; null before the first spawn. */
   effective: CardRoute | null
-  appliesOn: 'now' | 'restart'
+  appliesOn: 'now' | 'restart' | 'new-thread'
   live: RouteDecision | null
   turn: RouteTurnFacts | null
   /** The gateway was offline when the card spawned, so it went direct. */

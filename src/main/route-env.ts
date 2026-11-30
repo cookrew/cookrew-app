@@ -57,6 +57,7 @@ export interface RouteEnv {
 }
 
 export const SESSION_HEADER = 'X-Magpie-Session'
+export const CODEX_ROUTE_PROVIDER = 'magpie'
 export const ROUTE_DIR = path.join(process.env.HOME ?? '', '.cookrew', 'route')
 /** Which harnesses can be pointed at the gateway per process (shared/harness-route.ts, the one table). */
 export { ROUTABLE }
@@ -97,12 +98,12 @@ export function routeEnv(input: RouteEnvInput): RouteEnv {
       return {
         env: { MAGPIE_GATEWAY_KEY: gateway.key },
         args: [
-          '-c', 'model_provider=magpie',
-          '-c', 'model_providers.magpie.name=Magpie',
-          '-c', `model_providers.magpie.base_url=${gateway.v1}`,
-          '-c', 'model_providers.magpie.env_key=MAGPIE_GATEWAY_KEY',
-          '-c', 'model_providers.magpie.wire_api=responses',
-          '-c', `model_providers.magpie.http_headers={"${SESSION_HEADER}"="${session}"}`,
+          '-c', `model_provider=${CODEX_ROUTE_PROVIDER}`,
+          '-c', `model_providers.${CODEX_ROUTE_PROVIDER}.name=Magpie`,
+          '-c', `model_providers.${CODEX_ROUTE_PROVIDER}.base_url=${gateway.v1}`,
+          '-c', `model_providers.${CODEX_ROUTE_PROVIDER}.env_key=MAGPIE_GATEWAY_KEY`,
+          '-c', `model_providers.${CODEX_ROUTE_PROVIDER}.wire_api=responses`,
+          '-c', `model_providers.${CODEX_ROUTE_PROVIDER}.http_headers={"${SESSION_HEADER}"="${session}"}`,
           '-c', `model=${model}`
         ],
         files: [],

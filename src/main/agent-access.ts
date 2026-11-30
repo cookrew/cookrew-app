@@ -243,7 +243,8 @@ export class AccessStore {
   }
 
   /** The launch for a harness, its key put out for it to read; null when no source applies. */
-  launchFor(harness: HarnessId | undefined): AccessLaunch | null {
+  launchFor(harness: HarnessId | undefined, codexResumeProvider?: string): AccessLaunch | null {
+    if (harness === 'codex' && codexResumeProvider !== undefined && codexResumeProvider !== PROVIDER) return null
     const { source } = this
     if (source === null) return null
     const key = this.deps.secrets.read(secretNameOf(source.id))?.value
