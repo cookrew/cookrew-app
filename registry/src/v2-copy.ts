@@ -56,6 +56,14 @@ export type V2Error =
   | 'not_guest'
   /** These usernames are already guests of as many sandboxes as one person may be (v2-accounts.ts · GUEST_ROOMS_MAX). */
   | 'guest_full'
+  /** ROOMS (src/shared/rooms.ts): a room's members are a list of usernames. */
+  | 'bad_members'
+  /** A room is handed only to one of its members. */
+  | 'not_member'
+  /** A room ends with its sandbox and changes no more. */
+  | 'room_ended'
+  /** The room's owner, or the account its sandbox is on, does not leave it: hand it on, or end the sandbox. */
+  | 'owner_must_transfer'
   /** COOKREW CLOUD (src/shared/cloud.ts): no official provider offers models right now. */
   | 'not_offered'
   /** A user holds as many live sandbox orders as one person may (USER_SANDBOXES_AT_ONCE). */
@@ -129,6 +137,10 @@ const SENTENCES: Record<V2Error, string> = {
   unknown_user: 'Nobody on cookrew.dev goes by one or more of those usernames. Check the spelling.',
   not_guest: 'You are not a guest of that sandbox. Ask its owner to invite you.',
   guest_full: 'One or more of those people are already guests in as many sandboxes as one person can be. They can leave one first.',
+  bad_members: 'A room’s members are a list of usernames.',
+  not_member: 'A room can only be handed to one of its members. Invite them first.',
+  room_ended: 'This room ended with its sandbox. Nothing in it can change now.',
+  owner_must_transfer: 'You manage this room, so you cannot leave it. Hand it to someone first, or end the sandbox.',
   not_offered: 'Cookrew Cloud is not offering models right now. Try again later, or use your own provider.',
   limit: 'You already have a Cookrew Cloud sandbox. End it before you order another.',
   full: 'Every Cookrew Cloud sandbox is taken right now. Try again in a little while.',

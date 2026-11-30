@@ -50,6 +50,16 @@ export async function putSandboxGuests(ctx: V2Context, signed: Signed, rawId: st
     return
   }
   const deviceId = rawId.toLowerCase()
+  // A room handed to a member is that member's to fill (v2-rooms.ts): the host's machine no longer names its guests.
+  const room = v2.rooms.forDevice(deviceId)
+  if (room !== null && room.account === username && room.state !== 'open') {
+    refuse(response, 409, 'room_ended')
+    return
+  }
+  if (room !== null && room.account === username && room.owner !== username) {
+    v2Json(response, 403, { error: 'not_owner', message: 'This room was handed to someone else: they choose who is in it now.' })
+    return
+  }
   const out = v2.accounts.setSandboxGuests(username, deviceId, body.value.usernames)
   if (out.ok) {
     v2Json(response, 200, { deviceId, guests: out.guests })

@@ -201,7 +201,11 @@ async function redeemJoinCode(ctx: V2Context): Promise<void> {
     refuse(response, attached.reason === 'bad_device' ? 400 : 401, attached.reason)
     return
   }
-  if (hosted !== undefined) v2.cloud.orders.attach(hosted.orderId, attached.device.id)
+  if (hosted !== undefined) {
+    v2.cloud.orders.attach(hosted.orderId, attached.device.id)
+    // A hosted VM is joined to be worked on: its room is there from the start (v2-rooms.ts).
+    v2.rooms.open(username, attached.device.id)
+  }
   const session = v2.accounts.startSession(username, attached.device.id)
   if (session === null) {
     refuse(response, 500, 'malformed')
