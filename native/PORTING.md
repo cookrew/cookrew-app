@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet.
-Lines: done 2422, partial 4465, todo 39853 of 46740.
+Lines: done 2845, partial 8457, todo 35438 of 46740.
 
 
 ## (root)
@@ -39,7 +39,7 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 - [ ] `LaunchSettingsSheet.tsx` (367)
 - [ ] `LineagePanel.tsx` (189)
 - [ ] `LodOverlays.tsx` (159)
-- [ ] `MarkdownText.tsx` (181)
+- [x] `MarkdownText.tsx` (181)
 - [ ] `MatchLine.tsx` (18)
 - [ ] `MetricsPanel.tsx` (299)
 - [ ] `MobileBrowserFrame.tsx` (1114)
@@ -65,8 +65,8 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 - [ ] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
 - [ ] `TerminalSessionNotice.tsx` (97)
-- [ ] `TranscriptRow.tsx` (242)
-- [ ] `TranscriptView.tsx` (779)
+- [x] `TranscriptRow.tsx` (242)
+- [~] `TranscriptView.tsx` (779)
 - [ ] `TranslateButton.tsx` (138)
 - [ ] `UpdateRow.tsx` (92)
 - [ ] `VoiceBar.tsx` (202)
@@ -285,6 +285,7 @@ Lines: done 2422, partial 4465, todo 39853 of 46740.
 ## Notes
 
 - The full view (StageView, the deck) is drawn with its terminal: libghostty-vt on the desktop, the cell grid
-  of app/term_grid.go in the browser (MyGo's terminal does not run on js/wasm). Its chat look (TranscriptView and
-  src/renderer/src/stream/*, ~3.6k lines) is not ported: the full view opens on the log.
+  of app/term_grid.go in the browser (MyGo's terminal does not run on js/wasm). Its chat and log looks read the
+  transcript (stream:* / /stream*); older turns past the newest 30 do not page in yet, and the checkpoint rail,
+  translations, pictures in prompts and pins are not drawn.
 - GlobalPrompt: its words and the terminal keys work; attach, speak, paste, more tools and dictate are drawn only.
