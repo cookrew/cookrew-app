@@ -40,6 +40,8 @@ const (
 	ActivityChanged Kind = "activity"
 	// FirstRunChanged carries the first run's {stage, task} (first-run:changed).
 	FirstRunChanged Kind = "first-run"
+	// RouteChanged carries the whole RouteState (route).
+	RouteChanged Kind = "route"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -113,6 +115,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = ActivityChanged
 	case "first-run:changed":
 		kind = FirstRunChanged
+	case "route":
+		kind = RouteChanged
 	default:
 		return
 	}
@@ -398,6 +402,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					fn(Change{Kind: WorkspacesChanged, Payload: r.streamList(e.Data, seat)})
 				case "activity":
 					fn(Change{Kind: ActivityChanged, Payload: e.Data})
+				case "route":
+					fn(Change{Kind: RouteChanged, Payload: e.Data})
 				case "skin":
 					var payload struct{ Skin json.RawMessage }
 					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {

@@ -85,7 +85,6 @@ type firstRun struct {
 	problem  string
 	harness  string
 	busy     bool
-	setup    *setupRun
 }
 
 // setupRun is a Setup card's line as it runs (use-setup-terminal.ts).

@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 4259, partial 11048, todo 28377 of 43684.
+Lines: done 4495, partial 11533, todo 27656 of 43684.
 
 
 ## (root)
@@ -201,14 +201,14 @@ Lines: done 4259, partial 11048, todo 28377 of 43684.
 
 ## routing
 
-- [ ] `routing/AccountCard.tsx` (63)
+- [x] `routing/AccountCard.tsx` (63)
 - [ ] `routing/AgentsSheet.tsx` (147)
 - [ ] `routing/CloudModelsRow.tsx` (102)
 - [ ] `routing/DevicesGuide.tsx` (161)
 - [ ] `routing/MagpieSheet.tsx` (176)
 - [ ] `routing/MagpieSwitches.tsx` (201)
-- [ ] `routing/RoutingPanel.tsx` (173)
-- [ ] `routing/RoutingSections.tsx` (485)
+- [x] `routing/RoutingPanel.tsx` (173)
+- [~] `routing/RoutingSections.tsx` (485)
 - [ ] `routing/SetupScreen.tsx` (193)
 - [ ] `routing/ShareDevices.tsx` (192)
 - [ ] `routing/SheetDevices.tsx` (199)
@@ -300,3 +300,7 @@ Lines: done 4259, partial 11048, todo 28377 of 43684.
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
   equal to the TS on 1500 prompts), the wait, Look around first. Not yet: the check's account, endpoint, devices and
   remote-control rows (AccountWays, AccessRows, DevicesGuide, RemoteRows) and the hints after the first turn (FirstRunHints).
+- Routing panel (More → Routing): status, harness ticks with their install/sign-in lines, Add (subscription, local,
+  groups), account quotas, default model and shared MCP, catalogue, live routes, risks, the Setup terminal. route-view.ts
+  and quota-view.ts equal to the TS on 800 random states. Not yet: AgentsSheet, the Magpie sheet, API-key/remote items
+  (they open Magpie's own page), ShareDevices, the sign-in link while an OAuth line runs.

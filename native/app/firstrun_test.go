@@ -100,7 +100,7 @@ func TestFirstRunFlow(t *testing.T) {
 	}
 	src.created = nil
 	src.mu.Unlock()
-	poll("the line ends", func() bool { return s.first.setup != nil && !s.first.setup.running })
+	poll("the line ends", func() bool { return s.setupRun != nil && !s.setupRun.running })
 	must(tt.Click("Continue"))
 	poll("the task", func() bool { return tt.HasText("What should your agent do?") })
 	must(tt.Click(exampleTasks[0]))
@@ -252,7 +252,11 @@ func TestFirstRunRemoteRows(t *testing.T) {
 	if err := tt.Click("Allow: Accessibility"); err != nil {
 		t.Fatal(err)
 	}
-	poll("settings", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.opened) == 1 && src.opened[0] == "accessibility" })
+	poll("settings", func() bool {
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		return len(src.opened) == 1 && src.opened[0] == "accessibility"
+	})
 	poll("idle", func() bool { return !s.remote.busy })
 	if err := tt.Click("Turn on: Allow remote desktop"); err != nil {
 		t.Fatal(err)

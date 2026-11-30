@@ -80,9 +80,12 @@ type Store struct {
 	wall                *workspaceWall
 	moreOpen            bool
 	// first is the first run (firstrun.go); nil until main says its stage.
-	first         *firstRun
-	hints         *firstHints
-	remote        *remoteRows
+	first  *firstRun
+	hints  *firstHints
+	remote *remoteRows
+	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
+	setupRun      *setupRun
+	routing       *routing
 	firstAutoName string
 	directories   *workspaceDirs
 
@@ -153,6 +156,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Skin)
 			case source.FleetChanged:
 				s.applyFleet(c.Payload)
+			case source.RouteChanged:
+				s.applyRoute(c.Payload)
 			case source.FirstRunChanged:
 				s.applyFirstRun(c.Payload)
 			case source.ActivityChanged:

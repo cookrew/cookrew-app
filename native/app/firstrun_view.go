@@ -35,14 +35,13 @@ func setupCardOf(raw json.RawMessage) string {
 // runSetupLine types a fix's line into the Setup card (made when there is
 // none, right of the canvas on the 110 grid) and watches it to its end.
 func (s *Store) runSetupLine(line string) {
-	f := s.first
 	fr, ok1 := s.src.(source.FirstRun)
 	makers, ok2 := s.src.(source.Makers)
-	if f == nil || !ok1 || !ok2 || (f.setup != nil && f.setup.running) {
+	if !ok1 || !ok2 || (s.setupRun != nil && s.setupRun.running) {
 		return
 	}
 	run := &setupRun{line: line, running: true}
-	f.setup = run
+	s.setupRun = run
 	var cards []Card
 	if s.Workspace != nil {
 		cards = s.Workspace.Nodes
@@ -207,7 +206,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 	if f.rows == nil {
 		ui.Text(c, "Checking…").Font(Sans).FontSize(13).TextColor(k.Muted)
 	} else {
-		held := f.setup != nil && f.setup.running
+		held := s.setupRun != nil && s.setupRun.running
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 		for _, r := range f.rows {
 			ui.Row(c).Width(w).Padding(9, 0).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -236,7 +235,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 				ui.Text(c, word).Font(Sans).FontSize(11.5).TextColor(k.Muted).NoWrap()
 				if r.Fix != nil {
 					line, label := r.Fix.Line, r.Fix.Label
-					if f.setup != nil && f.setup.running && f.setup.line == line {
+					if s.setupRun != nil && s.setupRun.running && s.setupRun.line == line {
 						label = "Working…"
 					}
 					b := ui.Box(c).Height(32).Padding(0, 12).Radius(999).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
@@ -253,7 +252,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 		}
 	}
-	if run := f.setup; run != nil {
+	if run := s.setupRun; run != nil {
 		if run.running {
 			say := "Running below. The other buttons come back when it ends."
 			if run.asking == "password" {

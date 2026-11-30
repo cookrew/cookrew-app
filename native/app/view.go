@@ -32,6 +32,9 @@ func (s *Store) View(c *ui.Context) {
 			if s.remote != nil && s.remote.confirm && s.remote.access != nil {
 				s.restartAsk(c, k, ww, wh)
 			}
+			if s.routing != nil && s.routing.open {
+				s.routingPanel(c, k, ww, wh)
+			}
 			if s.directories != nil {
 				s.workspaceDirectoriesView(c, k, ww, wh)
 			}
