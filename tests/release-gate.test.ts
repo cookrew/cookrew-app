@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { branchProblem, isPrerelease, missingAssets, tagProblem } from '../scripts/release-gate.mjs'
+import { branchProblem, isPrerelease, missingAssets, newerRelease, tagProblem } from '../scripts/release-gate.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 
@@ -65,8 +65,29 @@ describe('branchProblem', () => {
   })
 })
 
+// 2026-11-30: v0.6.94's run finished two minutes after v0.6.95's, marked itself
+// Latest and redeployed the console, so every app was offered 0.6.94 again.
+describe('newerRelease', () => {
+  it('nothing newer is published: this tag becomes Latest', () => {
+    expect(newerRelease('v0.6.95', ['v0.6.94', 'v0.6.93', 'v0.6.95'])).toBeNull()
+  })
+
+  it('names the newer release a slow run must not cover', () => {
+    expect(newerRelease('v0.6.94', ['v0.6.95', 'v0.6.94', 'v0.6.93'])).toBe('v0.6.95')
+  })
+
+  it('compares numbers, not text', () => {
+    expect(newerRelease('v0.6.99', ['v0.6.100'])).toBe('v0.6.100')
+    expect(newerRelease('v0.6.100', ['v0.6.99'])).toBeNull()
+  })
+
+  it('ignores prereleases and names that are no version', () => {
+    expect(newerRelease('v0.6.95', ['v0.6.96-preview.1', 'nightly'])).toBeNull()
+  })
+})
+
 describe('release.yml', () => {
-  type Job = { if?: string; needs?: string | string[]; steps: Array<{ run?: string; name?: string; uses?: string; with?: Record<string, unknown> }> }
+  type Job = { if?: string; needs?: string | string[]; concurrency?: { group?: string; 'cancel-in-progress'?: boolean }; steps: Array<{ run?: string; name?: string; uses?: string; with?: Record<string, unknown> }> }
   const { jobs } = yaml.load(readFileSync('.github/workflows/release.yml', 'utf8')) as { jobs: Record<string, Job> }
   const runs = (job: Job): string => job.steps.map((step) => step.run ?? '').join('\n')
 
@@ -109,6 +130,14 @@ describe('release.yml', () => {
     const script = runs(jobs.publish)
     expect(script.indexOf('scripts/release-gate.mjs assets')).toBeGreaterThanOrEqual(0)
     expect(script.indexOf('scripts/release-gate.mjs assets')).toBeLessThan(script.indexOf('gh release edit'))
+  })
+
+  it('Latest only moves forward: publishes run one at a time, and a slow older tag does not take Latest', () => {
+    expect(jobs.publish.concurrency).toEqual({ group: 'release-publish', 'cancel-in-progress': false })
+    const script = runs(jobs.publish)
+    expect(script).toContain('scripts/release-gate.mjs latest')
+    expect(script).toContain('--latest=false')
+    expect(script.indexOf('scripts/release-gate.mjs latest')).toBeLessThan(script.indexOf('--draft=false --latest\n'))
   })
 })
 

@@ -40,7 +40,8 @@ const STATUS: Record<RoomRefusal['reason'], number> = {
 /** `not_owner` is a seat's word too (v2-copy.ts): a room's sentence is its own. */
 const NOT_ROOM_OWNER = 'Only the room’s owner can change who is in it, or hand it on.'
 
-function refuseRoom(ctx: V2Context, out: RoomRefusal): void {
+/** A room's refusal, said as every room route says it (the invite routes too, v2-room-invites-routes.ts). */
+export function refuseRoom(ctx: V2Context, out: RoomRefusal): void {
   if (out.reason === 'unknown_user' || out.reason === 'guest_full') {
     v2Json(ctx.response, 400, { ...v2Error(out.reason), usernames: out.usernames })
     return

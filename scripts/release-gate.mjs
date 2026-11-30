@@ -4,6 +4,7 @@
 //   node scripts/release-gate.mjs branch <tag>      the tag is a merge of dev into main
 //   node scripts/release-gate.mjs assets <tag>      the draft holds everything an app needs
 //   node scripts/release-gate.mjs prerelease <tag>  exits 0 for a tag with a suffix
+//   node scripts/release-gate.mjs latest <tag>      exits 0 when no newer release is published
 //
 // Publishing puts a build in front of every running app, so a wrong version or a
 // missing feed file has to stop here rather than be found by users.
@@ -68,6 +69,26 @@ const required = (version) => [
 
 export const missingAssets = (names, version) => required(version).filter((name) => !names.includes(name))
 
+const PLAIN = /^v(\d+)\.(\d+)\.(\d+)$/
+
+/**
+ * The newest published plain release newer than `tag`, or null when `tag` may
+ * be Latest. Runs finish out of order when releases are minutes apart: on
+ * 2026-11-30 v0.6.94 finished after v0.6.95 and took Latest back.
+ */
+export function newerRelease(tag, published) {
+  const parts = (name) => PLAIN.exec(name)?.slice(1).map(Number) ?? null
+  const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+  const own = parts(tag)
+  if (own === null) return null
+  let best = null
+  for (const name of published) {
+    const p = parts(name)
+    if (p !== null && cmp(p, own) > 0 && (best === null || cmp(p, parts(best)) > 0)) best = name
+  }
+  return best
+}
+
 function fail(message) {
   console.error(`::error::${message}`)
   process.exit(1)
@@ -75,6 +96,12 @@ function fail(message) {
 
 function main([command, tag = '']) {
   if (command === 'prerelease') process.exit(isPrerelease(tag) ? 0 : 1)
+  if (command === 'latest') {
+    const raw = execFileSync('gh', ['release', 'list', '--exclude-drafts', '--exclude-pre-releases', '--limit', '100', '--json', 'tagName'], { encoding: 'utf8' })
+    const newer = newerRelease(tag, JSON.parse(raw).map((release) => release.tagName))
+    if (newer !== null) console.log(`::notice::${newer} is already published, so ${tag} does not become Latest`)
+    process.exit(newer === null ? 0 : 1)
+  }
   if (command === 'branch') {
     const problem = branchProblem(branchFacts(tag))
     if (problem !== null) fail(problem)

@@ -26,6 +26,7 @@ import { V2PushSubscriptions } from './v2-push-store'
 import { createRelayPasses, type RelayPassFeature, type RelayPassOptions } from './v2-relay-pass'
 import { createCloud, providerNames, type CloudFeature, type CloudOptions } from './v2-cloud'
 import { Rooms } from './v2-rooms'
+import { RoomInvites } from './v2-room-invites'
 import { hostedMayAsk, isHosted } from './hosted-scope'
 // How an answer is written, and the same-origin rule: the relay's own
 // (relay/src/answer.ts), re-exported so the registry depends on the relay and
@@ -105,6 +106,10 @@ export interface V2Identity {
     sandboxGuests: Limiter
     /** Changing a room's members or owner, or leaving one, per account (src/shared/rooms.ts: ten an hour). */
     rooms: Limiter
+    /** Minting a room's invite link, per account (src/shared/room-invites.ts: thirty an hour). */
+    roomInvites: Limiter
+    /** Joining a room by an invite link, per account (sixty an hour). */
+    roomInviteAccepts: Limiter
     /** Renewing a session, per DEVICE — see v2-renew for why not per address. */
     renew: Limiter
     /** Starting and redeeming a provider trip, per address. */
@@ -177,6 +182,8 @@ export interface V2Identity {
   cloud: CloudFeature
   /** ROOMS (v2-rooms.ts): the shared workspace on a sandbox, its owner and members. */
   rooms: Rooms
+  /** ROOM INVITE LINKS (v2-room-invites.ts): minted by a room's owner, opened by anyone signed in. */
+  roomInvites: RoomInvites
 }
 
 export interface V2Options {
@@ -193,6 +200,8 @@ export interface V2Options {
     sandboxRevokesPerHour?: number
     sandboxGuestsPerHour?: number
     roomChangesPerHour?: number
+    roomInvitesPerHour?: number
+    roomInviteAcceptsPerHour?: number
     renewPerMinute?: number
     oauthPerMinute?: number
   }
@@ -268,6 +277,12 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
   // And by the rooms: a room ends with its sandbox, and follows its guest list (v2-rooms.ts).
   accounts.watchStanding((username) => roomsFeature.standing(username))
   roomsFeature.migrate()
+  const factors = createFactorState(base, { now: options.now })
+  const roomInvites = new RoomInvites({
+    rooms: roomsFeature,
+    now: options.now ?? Date.now,
+    standsDown: (username) => factors.store.mustChangePassword(username)
+  })
   const tokens = new V2Tokens(base, {
     revoked: () => new Set(accounts.revokedIds()),
     // Model passes taken back are their own list (/v2/keys/models), never grown into /v2/keys.
@@ -277,6 +292,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
   return {
     cloud,
     rooms: roomsFeature,
+    roomInvites,
     accounts,
     tokens,
     seats: new V2Seats(base, options.now, options.log),
@@ -299,6 +315,8 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
       sandboxRevokes: new Limiter(options.limits?.sandboxRevokesPerHour ?? 120, 60 * 60_000, options.now),
       sandboxGuests: new Limiter(options.limits?.sandboxGuestsPerHour ?? 60, 60 * 60_000, options.now),
       rooms: new Limiter(options.limits?.roomChangesPerHour ?? 10, 60 * 60_000, options.now),
+      roomInvites: new Limiter(options.limits?.roomInvitesPerHour ?? 30, 60 * 60_000, options.now),
+      roomInviteAccepts: new Limiter(options.limits?.roomInviteAcceptsPerHour ?? 60, 60 * 60_000, options.now),
       renew: new Limiter(options.limits?.renewPerMinute ?? 5, 60_000, options.now),
       oauth: new Limiter(options.limits?.oauthPerMinute ?? 20, 60_000, options.now)
     },
@@ -306,7 +324,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
     renewNonces: createRenewNonces(options.now),
     helloNonces: createHelloBurn(helloBurnTtlMs(HELLO_SKEW_MS)),
     trustedProxies: options.trustedProxies ?? [],
-    factors: createFactorState(base, { now: options.now }),
+    factors,
     events,
     links: new V2Links(accounts, options.now),
     oauth: {
