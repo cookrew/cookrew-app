@@ -45,6 +45,8 @@ import { openNoticed, useRemoteNotices } from './remote-notes'
 import { remoteKey } from './remote-hitl'
 import { artifactSheet } from '../artifact/open-artifact'
 import { filesSheet } from '../artifact/open-files'
+import { currentSourceAsk } from '../use/source-picker-store'
+import { modalOpen } from '../modal-open'
 import { setFaceSlot } from '../prompt/face-slot'
 import { CrIcon } from '../icons'
 import { promptFold, takeBack } from '../prompt/prompt-fold'
@@ -596,8 +598,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
-      // The artifact and Files sheets handle their own Escape.
-      if (artifactSheet.get() || filesSheet.get()) return
+      // Sheets handle their own Escape, including native modal dialogs.
+      if (artifactSheet.get() || filesSheet.get() || currentSourceAsk() || modalOpen()) return
       // A bar group's card (BarGroups.tsx) closes first, before the box or the view.
       if (barCard.get() && !e.isComposing && !(e.target as Element | null)?.closest?.('.cr-board-search, .cr-board-pop, .cr-name-input, .pf-who')) {
         e.preventDefault()
