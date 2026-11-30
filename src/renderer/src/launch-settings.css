@@ -236,6 +236,16 @@
   color: var(--ink-soft);
 }
 
+/* ── Devices (routing/SheetDevices.tsx) ── */
+.ls-sheet .ls-devices-problem {
+  margin: 0 0 6px;
+}
+.ls-sheet .ls-devices .ls-row-label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
 /* ── a computer's dot ── */
 .ls-dot {
   display: inline-block;
