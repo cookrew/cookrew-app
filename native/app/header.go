@@ -25,11 +25,21 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
 			if ws := s.frontWorkspace(); ws != nil {
 				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-				ui.Row(c).Height(28).Padding(0, 9).Gap(6).AlignItems(ui.Center).
-					Background(k.Paper2).Radius(6).Border(1, k.Hair2).Children(func() {
+				agent, _ := s.fullAgent()
+				wsStep := ui.Row(c).Height(28).Padding(0, 9).Gap(6).AlignItems(ui.Center).Radius(6).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(12)
 					ui.Text(c, ws.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
+				if agent == nil {
+					wsStep.Background(k.Paper2).Border(1, k.Hair2)
+				} else {
+					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
+					ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+					ui.Row(c).Height(28).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
+						Glyph(c, "agent", k.Ink, 13)
+						ui.Text(c, agent.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
+					}).Key("route-agent")
+				}
 			}
 		}), 48, 10)
 

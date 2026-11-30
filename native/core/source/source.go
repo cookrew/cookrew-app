@@ -68,6 +68,7 @@ type Source interface {
 	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
+	Terminals
 }
 
 func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
@@ -78,6 +79,7 @@ type Owner struct {
 
 	mu        sync.Mutex
 	listeners []func(Change)
+	ptys      map[string]*ptyTap
 }
 
 // NewOwner wraps a link. Pass Owner.Dispatch as the link's event function.
@@ -86,6 +88,9 @@ func NewOwner() *Owner { return &Owner{} }
 // Dispatch routes the daemon's owner-window events to followers
 // (ownerlink.EventFunc).
 func (o *Owner) Dispatch(channel string, args []any) {
+	if o.dispatchPty(channel, args) {
+		return
+	}
 	var kind Kind
 	switch channel {
 	case "workspace:state":

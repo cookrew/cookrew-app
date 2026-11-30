@@ -65,6 +65,13 @@ type Store struct {
 	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
 	drafts map[string]*string
 	sent   map[string]sentReply
+	// full is the agent shown in full ("" = none); look is its body's look
+	// ("log", the terminal; "chat" the transcript, not ported yet).
+	full      string
+	look      string
+	term      *liveTerm
+	keys      chan termKeys
+	lastInput map[string]time.Time
 	// closing is the card the close sheet asks about ("" = none).
 	closing   string
 	closeBusy bool
@@ -356,6 +363,7 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 }
 
 func (s *Store) goStop(stop Stop) {
+	s.openFull("")
 	s.stop = stop
 	s.card = ""
 	if stop == StopDevices || stop == StopWorkspaces {
@@ -449,6 +457,7 @@ func (s *Store) sendReply(id string) {
 		return
 	}
 	*d = ""
+	s.noteInput(id)
 	if s.sent == nil {
 		s.sent = map[string]sentReply{}
 	}

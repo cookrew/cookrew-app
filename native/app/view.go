@@ -37,6 +37,12 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				msg = s.Err
 			}
 			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case s.full != "":
+			s.stageFull(c, k, w, h)
+			if s.full != "" {
+				return
+			}
+			s.stopAgents(c, k, w, h)
 		case s.stop == StopDevices:
 			s.stopDevices(c, k, w, h)
 		case s.stop == StopAgents:

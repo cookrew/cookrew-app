@@ -64,6 +64,40 @@ Object.assign(icons, await t.value(`(() => {
   take('grid', document.querySelector('svg.zv-cols-glyph'))
   return out
 })()`))
+// The full view's: an agent's own tools, the deck's, the prompt's keys and trays (keyed by their button's label).
+for (const sel of ['.zv-av[aria-label^="Reviewer"]', 'button[aria-label="Open Reviewer in full"]']) {
+  await t.value(`document.querySelector(${JSON.stringify(sel)})?.click()`)
+  await sleep(2500)
+}
+Object.assign(icons, await t.value(`(() => {
+  const out = {}
+  const take = (name, el) => {
+    if (!el || out[name]) return
+    const svg = el.cloneNode(true)
+    const live = [el, ...el.querySelectorAll('*')]
+    ;[svg, ...svg.querySelectorAll('*')].forEach((node, i) => {
+      const cs = getComputedStyle(live[i])
+      for (const p of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) {
+        let v = cs.getPropertyValue(p)
+        if (!v) continue
+        if (v === cs.color) v = 'currentColor'
+        node.setAttribute(p, v.replace(/px$/, ''))
+      }
+      node.removeAttribute('class')
+    })
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    out[name] = svg.outerHTML
+  }
+  const named = { 'New note for Reviewer': 'fv-note', 'New browser for Reviewer': 'fv-browser', 'New secret for Reviewer': 'fv-secret', 'Remote desktop': 'fv-desk',
+    'Attach files': 'attach', 'Speak replies aloud': 'speak', 'Arrow left': 'key-left', 'Arrow down': 'key-down', 'Arrow up': 'key-up', 'Arrow right': 'key-right',
+    'Paste from the clipboard': 'paste', 'More tools': 'more-tools', 'Dictate': 'mic', 'Send': 'send' }
+  for (const b of document.querySelectorAll('button[aria-label]')) {
+    const name = named[b.getAttribute('aria-label')]
+    if (name) take(name, b.querySelector('svg'))
+  }
+  take('agent', document.querySelector('.cr-route-agent svg'))
+  return out
+})()`))
 writeFileSync(target, JSON.stringify(icons, null, 1) + '\n')
 console.log(Object.keys(icons).join(' '), '→', target)
 await t.close()

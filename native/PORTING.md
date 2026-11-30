@@ -1,0 +1,283 @@
+# Porting ledger
+
+Every component of src/renderer/src, and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet.
+Lines: done 2422, partial 4465, todo 39853 of 46740.
+
+
+## (root)
+
+- [ ] `AgentRow.tsx` (181)
+- [~] `App.tsx` (1879)
+- [ ] `AttachButton.tsx` (34)
+- [ ] `AttachPanel.tsx` (260)
+- [ ] `BoardSearch.tsx` (188)
+- [ ] `BrowserLayer.tsx` (780)
+- [ ] `BrowserRow.tsx` (149)
+- [ ] `CableEdge.tsx` (38)
+- [ ] `CableHarness.tsx` (382)
+- [ ] `CardMenu.tsx` (419)
+- [ ] `CheckpointRowView.tsx` (108)
+- [ ] `CheckpointTimeline.tsx` (764)
+- [x] `ConfirmClose.tsx` (167)
+- [ ] `CrLogoMark.tsx` (23)
+- [ ] `DirectoryManager.tsx` (296)
+- [~] `Dock.tsx` (330)
+- [ ] `DoorMovedNotice.tsx` (111)
+- [ ] `EnrolSheet.tsx` (206)
+- [ ] `ErrorBoundary.tsx` (61)
+- [ ] `EventToast.tsx` (181)
+- [ ] `ExportToggle.tsx` (152)
+- [ ] `GateSheet.tsx` (411)
+- [ ] `GitChip.tsx` (70)
+- [ ] `GrantPanel.tsx` (485)
+- [~] `Header.tsx` (152)
+- [ ] `HeaderMore.tsx` (273)
+- [~] `HeaderRoute.tsx` (205)
+- [ ] `ImportGate.tsx` (636)
+- [ ] `ImportServedSheet.tsx` (401)
+- [ ] `LanePane.tsx` (171)
+- [ ] `LaunchSettingsSheet.tsx` (367)
+- [ ] `LineagePanel.tsx` (189)
+- [ ] `LodOverlays.tsx` (159)
+- [ ] `MarkdownText.tsx` (181)
+- [ ] `MatchLine.tsx` (18)
+- [ ] `MetricsPanel.tsx` (299)
+- [ ] `MobileBrowserFrame.tsx` (1114)
+- [ ] `NoteRow.tsx` (72)
+- [ ] `PathBadge.tsx` (177)
+- [ ] `PaymentSettingsSheet.tsx` (152)
+- [ ] `ReauthAccountEntry.tsx` (149)
+- [ ] `ReauthOverlay.tsx` (212)
+- [ ] `RemoteKeyBar.tsx` (93)
+- [ ] `RosterPanel.tsx` (877)
+- [ ] `SaveRoleInline.tsx` (59)
+- [ ] `SealPeerWords.tsx` (148)
+- [ ] `SealedOnlyRow.tsx` (49)
+- [ ] `SelectionBar.tsx` (792)
+- [ ] `ServedTeamCard.tsx` (226)
+- [ ] `ShareOnSave.tsx` (380)
+- [ ] `SnapGuides.tsx` (40)
+- [ ] `StrayPanes.tsx` (89)
+- [ ] `TeamForkPicker.tsx` (456)
+- [ ] `TeamGraphThumb.tsx` (130)
+- [ ] `TeamSaveBar.tsx` (56)
+- [ ] `TeamTurnChooser.tsx` (139)
+- [ ] `TelemetryRow.tsx` (58)
+- [ ] `TerminalOverlay.tsx` (1602)
+- [ ] `TerminalSessionNotice.tsx` (97)
+- [ ] `TranscriptRow.tsx` (242)
+- [ ] `TranscriptView.tsx` (779)
+- [ ] `TranslateButton.tsx` (138)
+- [ ] `UpdateRow.tsx` (92)
+- [ ] `VoiceBar.tsx` (202)
+- [ ] `WatchPairRow.tsx` (59)
+- [ ] `WatchPairSheet.tsx` (290)
+- [ ] `WatchSealWords.tsx` (100)
+- [ ] `WorkspaceCreateSheet.tsx` (204)
+- [ ] `WorkspaceEditSheet.tsx` (73)
+- [ ] `WorkspaceMapView.tsx` (45)
+- [ ] `WorkspaceRemoveSheet.tsx` (63)
+- [ ] `WorkspaceSwitcher.tsx` (34)
+- [ ] `WorkspaceWall.tsx` (605)
+- [ ] `WorkspaceWallHost.tsx` (278)
+- [ ] `console-main.tsx` (46)
+- [ ] `icons.tsx` (337)
+- [ ] `launch-section.tsx` (24)
+- [ ] `main.tsx` (99)
+
+## account
+
+- [ ] `account/AccountPasswordCard.tsx` (112)
+- [ ] `account/AccountSheet.tsx` (506)
+- [ ] `account/AccountSurface.tsx` (338)
+- [ ] `account/AccountToasts.tsx` (70)
+- [ ] `account/Avatar.tsx` (55)
+- [ ] `account/BrowserPane.tsx` (26)
+- [ ] `account/DeleteAccountRow.tsx` (125)
+- [ ] `account/DevicePairing.tsx` (51)
+- [ ] `account/FactorRows.tsx` (144)
+- [ ] `account/FirstRunCard.tsx` (84)
+- [ ] `account/HandleCard.tsx` (124)
+- [ ] `account/JoinCard.tsx` (92)
+- [ ] `account/LinkRows.tsx` (394)
+- [ ] `account/LockScreen.tsx` (203)
+- [ ] `account/NewPasswordCard.tsx` (111)
+- [ ] `account/PairPhoneSheet.tsx` (142)
+- [ ] `account/ProfileSheet.tsx` (755)
+- [ ] `account/ProviderButtons.tsx` (110)
+- [ ] `account/QrCode.tsx` (46)
+- [ ] `account/RequestsTab.tsx` (217)
+- [ ] `account/ResumeLadder.tsx` (243)
+- [ ] `account/ResumeSession.tsx` (215)
+- [ ] `account/SeatsTab.tsx` (279)
+- [ ] `account/SecurityCard.tsx` (430)
+- [ ] `account/SheetPanes.tsx` (238)
+- [ ] `account/TotpSheet.tsx` (143)
+
+## artifact
+
+- [ ] `artifact/ArtifactSheet.tsx` (246)
+- [ ] `artifact/FilesSheet.tsx` (162)
+
+## console
+
+- [ ] `console/ConsoleDeviceCanvas.tsx` (38)
+- [ ] `console/ConsoleDevicesView.tsx` (231)
+- [ ] `console/ConsoleMachine.tsx` (88)
+- [ ] `console/ConsolePushItem.tsx` (47)
+- [ ] `console/ConsoleShell.tsx` (106)
+- [ ] `console/NewerBuild.tsx` (35)
+
+## first-run
+
+- [ ] `first-run/AccessRows.tsx` (290)
+- [ ] `first-run/AccountNudge.tsx` (98)
+- [ ] `first-run/AccountWays.tsx` (148)
+- [ ] `first-run/FirstRunHints.tsx` (95)
+- [ ] `first-run/FirstRunScreens.tsx` (99)
+- [ ] `first-run/FirstScreen.tsx` (131)
+- [ ] `first-run/FirstWait.tsx` (72)
+- [ ] `first-run/Preflight.tsx` (259)
+- [ ] `first-run/RemoteRows.tsx` (144)
+
+## guest
+
+- [ ] `guest/GuestMachine.tsx` (71)
+
+## new-thing
+
+- [ ] `new-thing/DesktopDeviceCreation.tsx` (88)
+- [ ] `new-thing/DeviceTiles.tsx` (74)
+- [ ] `new-thing/NewDeviceSheet.tsx` (73)
+- [ ] `new-thing/NewSheet.tsx` (73)
+- [ ] `new-thing/device-sources.tsx` (44)
+
+## nodes
+
+- [ ] `nodes/AgentAvatar.tsx` (31)
+- [ ] `nodes/AgentSprite.tsx` (139)
+- [ ] `nodes/BrowserNode.tsx` (123)
+- [ ] `nodes/CallerAvatars.tsx` (170)
+- [ ] `nodes/CardClose.tsx` (23)
+- [ ] `nodes/CardPick.tsx` (49)
+- [ ] `nodes/CardTune.tsx` (95)
+- [ ] `nodes/DialTag.tsx` (50)
+- [ ] `nodes/ModelDial.tsx` (190)
+- [ ] `nodes/NodeHandles.tsx` (14)
+- [ ] `nodes/NoteNode.tsx` (203)
+- [ ] `nodes/OpenExternal.tsx` (82)
+- [ ] `nodes/RoleAvatar.tsx` (104)
+- [ ] `nodes/SecretSlot.tsx` (124)
+- [ ] `nodes/SecretVault.tsx` (292)
+- [ ] `nodes/TerminalNode.tsx` (275)
+- [ ] `nodes/TuneMenu.tsx` (98)
+- [ ] `nodes/TuneRail.tsx` (241)
+- [ ] `nodes/TurnPager.tsx` (214)
+- [ ] `nodes/TurnView.tsx` (100)
+
+## pets
+
+- [ ] `pets/AgentPetCard.tsx` (24)
+- [ ] `pets/AgentPets.tsx` (136)
+- [ ] `pets/ItemPets.tsx` (249)
+- [ ] `pets/PetTroop.tsx` (753)
+
+## pictures
+
+- [ ] `pictures/PictureStrip.tsx` (108)
+
+## prompt
+
+- [ ] `prompt/FaceTip.tsx` (98)
+- [ ] `prompt/GlobalPrompt.tsx` (1158)
+- [ ] `prompt/HarnessGlyph.tsx` (34)
+- [ ] `prompt/ItemRefChip.tsx` (20)
+- [ ] `prompt/NewAgentTune.tsx` (155)
+- [ ] `prompt/PromptExtras.tsx` (108)
+- [ ] `prompt/PromptFace.tsx` (227)
+- [ ] `prompt/SentToast.tsx` (65)
+- [ ] `prompt/WaitChoices.tsx` (208)
+- [ ] `prompt/WhoPicker.tsx` (263)
+
+## routing
+
+- [ ] `routing/AccountCard.tsx` (63)
+- [ ] `routing/AgentsSheet.tsx` (147)
+- [ ] `routing/CloudModelsRow.tsx` (102)
+- [ ] `routing/DevicesGuide.tsx` (161)
+- [ ] `routing/MagpieSheet.tsx` (176)
+- [ ] `routing/MagpieSwitches.tsx` (201)
+- [ ] `routing/RoutingPanel.tsx` (173)
+- [ ] `routing/RoutingSections.tsx` (485)
+- [ ] `routing/SetupScreen.tsx` (193)
+- [ ] `routing/ShareDevices.tsx` (192)
+- [ ] `routing/SheetDevices.tsx` (199)
+
+## sandbox-share
+
+- [ ] `sandbox-share/SandboxChangesPanel.tsx` (107)
+- [ ] `sandbox-share/SandboxShareSheet.tsx` (126)
+
+## skins
+
+- [ ] `skins/SkinSheet.tsx` (87)
+
+## stage
+
+- [ ] `stage/AgentArtifacts.tsx` (240)
+- [ ] `stage/DeckParts.tsx` (136)
+- [ ] `stage/ItemDeck.tsx` (127)
+- [ ] `stage/MonitorsPanel.tsx` (84)
+- [ ] `stage/SecretMaker.tsx` (90)
+- [ ] `stage/StageItemPane.tsx` (31)
+- [ ] `stage/StageTerminal.tsx` (90)
+- [ ] `stage/StageView.tsx` (453)
+- [ ] `stage/SubagentSheet.tsx` (141)
+
+## use
+
+- [ ] `use/RemoteHostBanner.tsx` (11)
+- [ ] `use/RemotePanel.tsx` (276)
+- [ ] `use/RemoteSwitch.tsx` (68)
+- [ ] `use/SourcePicker.tsx` (149)
+- [ ] `use/SourceSheet.tsx` (123)
+- [ ] `use/UnlockDialog.tsx` (46)
+- [ ] `use/UnlockGrantPrompt.tsx` (97)
+- [ ] `use/UnlockGrantSheet.tsx` (102)
+- [ ] `use/UnlockSheet.tsx` (360)
+- [ ] `use/UseOverlay.tsx` (317)
+
+## zoom
+
+- [x] `zoom/AgentCard.tsx` (185)
+- [x] `zoom/AgentFace.tsx` (29)
+- [ ] `zoom/AgentFailure.tsx` (55)
+- [x] `zoom/AgentLatest.tsx` (61)
+- [ ] `zoom/BarCards.tsx` (246)
+- [~] `zoom/BarGroups.tsx` (498)
+- [ ] `zoom/BarRemote.tsx` (92)
+- [ ] `zoom/BarWaitCard.tsx` (69)
+- [~] `zoom/CardBody.tsx` (87)
+- [x] `zoom/DevicesAgents.tsx` (104)
+- [x] `zoom/DevicesCanvas.tsx` (274)
+- [ ] `zoom/DevicesPickCard.tsx` (20)
+- [x] `zoom/InkAvatar.tsx` (366)
+- [x] `zoom/MachineFrame.tsx` (90)
+- [x] `zoom/MachineGauges.tsx` (91)
+- [ ] `zoom/MachineGuestView.tsx` (138)
+- [ ] `zoom/MachineTrustRow.tsx` (69)
+- [ ] `zoom/NameEdit.tsx` (268)
+- [ ] `zoom/RelayGaugeLine.tsx` (46)
+- [ ] `zoom/RemotePickCard.tsx` (265)
+- [x] `zoom/ShelfCard.tsx` (196)
+- [ ] `zoom/TurnRefused.tsx` (63)
+- [x] `zoom/ViewTools.tsx` (89)
+- [x] `zoom/WorkspaceTile.tsx` (301)
+- [x] `zoom/WorkspaceTileCard.tsx` (14)
+- [ ] `zoom/WorkspaceTileShot.tsx` (15)
+- [x] `zoom/ZoomParts.tsx` (186)
+- [~] `zoom/ZoomView.tsx` (1314)
+- [x] `zoom/agents-group.tsx` (38)
+- [x] `zoom/gauge-row.tsx` (51)
+- [ ] `zoom/page-parts.tsx` (96)
+- [x] `zoom/quick-reply.tsx` (180)

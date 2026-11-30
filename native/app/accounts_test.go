@@ -21,12 +21,28 @@ type accountSource struct {
 	mu      sync.Mutex
 	typed   []string
 	removed []string
+	resized [][2]int
 }
 
 func (a *accountSource) Input(_ context.Context, id, data string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.typed = append(a.typed, id+":"+data)
+	return nil
+}
+
+// Attach shows a pane at 100×30: a whole frame, then a line of output.
+func (a *accountSource) Attach(ctx context.Context, id string, s source.PtyStream) {
+	s.OnHello(source.Hello{Cols: 100, Rows: 30})
+	s.OnData("\x1b[2J\x1b[H\x1b[1m" + id + "\x1b[0m is ready\r\n")
+	s.OnData("\x1b[38;2;0;0;0;48;2;255;255;255m \x1b[0m\r\n")
+	<-ctx.Done()
+}
+
+func (a *accountSource) Resize(_ context.Context, id string, cols, rows int) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.resized = append(a.resized, [2]int{cols, rows})
 	return nil
 }
 

@@ -1,0 +1,122 @@
+package app
+
+import (
+	"context"
+	"image"
+	"image/color"
+	"image/draw"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// An agent in full: its terminal shows the pane, the prompt's keys and words
+// reach it, the pager steps through the crew, and back is the crew.
+func TestFullViewTerminal(t *testing.T) {
+	src := &accountSource{fx: loadFixture(t)}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopAgents}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	pump := func(what string, ready func() bool) {
+		t.Helper()
+		for !ready() {
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatalf("waiting for %s", what)
+			}
+		}
+	}
+	pump("the crew", func() bool { return s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil })
+	tt := ui.NewTester(s.View, 1180, 760)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(tt.Click("Reviewer, working"))
+	must(tt.Click("Open Reviewer in full"))
+	if s.full != "rr-reviewer" {
+		t.Fatalf("full %q", s.full)
+	}
+	tt.Frame()
+	for _, want := range []string{"WORKING", "agents", "Reviewer", "Release Room"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	if s.term == nil || s.term.Err != nil {
+		t.Fatalf("terminal: %+v", s.term)
+	}
+	pump("the pane's frame", func() bool { tt.Frame(); return strings.Contains(s.term.Term.Text(), "rr-reviewer is ready") })
+	if cols, rows := s.term.Term.Size(); cols != 100 || rows != 30 {
+		t.Errorf("the screen is %d×%d, not the pane's 100×30", cols, rows)
+	}
+
+	must(tt.Click("Escape"))
+	must(tt.Click("Prompt Reviewer"))
+	tt.Type("ship it")
+	tt.Key(0, ui.KeyEnter)
+	pump("the keys", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.typed) >= 3 })
+	src.mu.Lock()
+	got := strings.Join(src.typed, "|")
+	src.mu.Unlock()
+	if !strings.Contains(got, "rr-reviewer:\x1b") || !strings.Contains(got, "rr-reviewer:ship it|rr-reviewer:\r") {
+		t.Fatalf("typed %q", got)
+	}
+
+	must(tt.Click("Next"))
+	if s.full != "rr-checker" {
+		t.Fatalf("next: %q", s.full)
+	}
+	must(tt.Click("Planner"))
+	if s.full != "rr-planner" {
+		t.Fatalf("pip: %q", s.full)
+	}
+	must(tt.Click("Back to agents"))
+	if s.full != "" || s.stop != StopAgents || s.term != nil {
+		t.Fatalf("back: full %q stop %d", s.full, s.stop)
+	}
+}
+
+// The full view's frame against the renderer's: the sheet, its head and
+// tools, the pager, the prompt. The body is masked: the reference's demo
+// pane has no terminal behind it.
+func TestFullParity(t *testing.T) {
+	fx := loadFixture(t)
+	src := &accountSource{fx: fx}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { fn() }}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	s.openFull("rr-reviewer")
+	ui.Render(s.View, 1180, 760, 1)
+	time.Sleep(200 * time.Millisecond)
+	got := ui.Render(s.View, 1180, 760, 1)
+	writePNG(t, "../parity/out/full.png", got)
+	want, err := readPNG("../parity/ref/d-full.png")
+	if err != nil {
+		t.Skip(err)
+	}
+	// Mask the body (21,129)-(1159,653) in both.
+	mask := func(img image.Image) *image.RGBA {
+		m := image.NewRGBA(img.Bounds())
+		draw.Draw(m, m.Bounds(), img, image.Point{}, draw.Src)
+		draw.Draw(m, image.Rect(21, 129, 1159, 653), image.NewUniform(color.RGBA{251, 248, 241, 255}), image.Point{}, draw.Src)
+		return m
+	}
+	mean, off, _ := compare(mask(got), mask(want))
+	t.Logf("full       mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", mean, off*100)
+	if mean > 4.5 || off > 0.03 {
+		t.Errorf("drift: mean %.2f off %.3f", mean, off)
+	}
+}
