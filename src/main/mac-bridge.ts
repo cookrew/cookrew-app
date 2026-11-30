@@ -232,9 +232,11 @@ export function readMacSession(timeoutMs = 4000): Promise<MacSessionFacts> {
  * `pid` asks about another process instead (a test asks about the running app, not about the pane that hosts it).
  */
 export function readMacListedApp(timeoutMs = 4000, pid?: number): Promise<string | null> {
+  // Read at call time, so a test can point it at a fake script that answers like the real one.
+  const bin = process.env.COOKREW_OSASCRIPT ?? OSASCRIPT
   const named = pid !== undefined && Number.isSafeInteger(pid) && pid > 0 ? { ...process.env, COOKREW_LISTED_APP_PID: String(pid) } : process.env
   return new Promise((resolve) => {
-    execFile(OSASCRIPT, ['-l', 'JavaScript', '-e', LISTED_APP_SCRIPT], { timeout: timeoutMs, env: named }, (error, stdout) => {
+    execFile(bin, ['-l', 'JavaScript', '-e', LISTED_APP_SCRIPT], { timeout: timeoutMs, env: named }, (error, stdout) => {
       resolve(error ? null : String(stdout).trim() || null)
     })
   })
