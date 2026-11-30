@@ -53,6 +53,15 @@ import { LONG_PRESS_MS, stillHolding, type HoldStart } from './touch-select'
 import { readClipboardText, writeClipboardLater, writeClipboardText } from './clipboard'
 
 /** A touch that moved less than this (view px), and let go sooner than TAP_MS, is a tap. */
+/**
+ * DOES THE PICTURE MOVE BEFORE THE PAGE DOES? No (owner, 2026-11-30: "想要画面完全不动
+ * 的老行为"). The gesture lead (use-gesture-lead.ts) slides the last picture with the
+ * finger, which reads as responsive only when frames come fast; at 3-4 fps it moved
+ * the page ahead of what had arrived. With this off the picture changes only when a
+ * frame does, as it did before 11-06, and a scroll never shows moved-blank content.
+ */
+const LEAD_MOVES_THE_PICTURE = false
+
 const TAP_SLOP_PX = 12
 const TAP_MS = 650
 /** The page's own focus may raise the keyboard this long after a tap (Android allows it; iOS ignores it). */
@@ -548,7 +557,7 @@ export function MobileBrowserFrame({
     deviceWidth: stream.effectiveViewport?.width ?? natural.w
   })
   const flingPoint = useRef<{ x: number; y: number } | null>(null)
-  const gestureLead = useGestureLead(canvasRef, interactive && !desktopInput && !stream.direct && stream.deviceStatus === null, leadView, (viewDelta) => {
+  const gestureLead = useGestureLead(canvasRef, LEAD_MOVES_THE_PICTURE && interactive && !desktopInput && !stream.direct && stream.deviceStatus === null, leadView, (viewDelta) => {
     const point = flingPoint.current
     const { fitWidth, deviceWidth } = leadView()
     if (point && fitWidth > 0) pump.wheel(point, 0, (-viewDelta * deviceWidth) / fitWidth, 0)
