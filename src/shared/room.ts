@@ -115,6 +115,8 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
 
 export const parseRoomMessages = (raw: unknown): RoomMessage[] => {
   const list = isRow(raw) && Array.isArray(raw.messages) ? raw.messages : []
+  // A page is at most ROOM_PAGE_MAX: anything larger is not a page this app asked for.
+  if (list.length > ROOM_PAGE_MAX) return []
   return list.flatMap((one) => {
     const message = parseRoomMessage(one)
     return message ? [message] : []

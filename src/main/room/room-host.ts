@@ -2,6 +2,7 @@ import path from 'node:path'
 import { readRoomTarget, ROOM_TARGET_FILE, roomTargetNow } from './room-target'
 import { parseBootFile } from '../../shared/sandbox'
 import type { RoomAuthor } from '../../shared/room'
+import type { RoomState } from '../../shared/rooms'
 import { fsBootDir } from '../sandbox-boot'
 import type { V2GuestClaims } from '../v2-call-token'
 import { createGuestGate } from './guest-gate'
@@ -30,6 +31,8 @@ export interface RoomHostDeps {
   readonly account: () => { readonly username: string; readonly deviceId: string } | null
   /** The guest list on this device's registry row; null when it cannot be read. */
   readonly guestsOf: (deviceId: string) => Promise<readonly string[] | null>
+  /** The room's state on the same row (`sandbox.roomState`); null when it does not say, or cannot be read. */
+  readonly stateOf?: (deviceId: string) => Promise<RoomState | null>
   readonly verifyGuest: (pass: string) => Promise<V2GuestClaims | null>
   /** The card by its name, when state.json does not name it yet. */
   readonly cardNamed: (name: string) => string | null
@@ -54,6 +57,16 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     roomTargetNow({ target: readRoomTarget(targetFile), cardExists: deps.cardExists, boot: { cardId: bootCard(), dir: boot.workspace.dir } })
   const cardId = (): string | null => target().cardId
   const owner = (): string | null => deps.account()?.username ?? null
+  // The row's state, read at most every 30 s; a row with no word on it is an open room.
+  let stateHeld: { readonly value: RoomState; readonly at: number } | null = null
+  const stateNow = async (): Promise<RoomState> => {
+    const self = deps.account()
+    const at = Date.now()
+    if (stateHeld !== null && at - stateHeld.at <= 30_000) return stateHeld.value
+    const read = self !== null && deps.stateOf ? await deps.stateOf(self.deviceId).catch(() => null) : null
+    if (read !== null) stateHeld = { value: read, at }
+    return stateHeld?.value ?? 'open'
+  }
   const members = createRoomMembers({
     owner,
     guests: async () => {
@@ -65,6 +78,7 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     log: createRoomLog({ file: path.join(deps.cookrewDir, ROOM_DIR_NAME, ROOM_CHAT_FILE) }),
     members,
     owner,
+    state: stateNow,
     about: () => {
       const card = cardId()
       return { name: boot.name, agentName: boot.agent?.name ?? 'agent', agentStatus: card === null ? 'starting' : deps.cardStatus(card) }

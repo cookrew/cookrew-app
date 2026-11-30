@@ -17,6 +17,14 @@ export interface RoomNow {
 
 type Row = Record<string, unknown>
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** The most names a room's presence list is allowed to carry here (the contract caps at 64 members; a build may send more). */
+export const PRESENT_MAX = 256
+
+/** Presence as this client keeps it: strings only, de-duplicated, at most PRESENT_MAX. */
+function presentOf(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return [...new Set(raw.filter((one): one is string => typeof one === 'string' && one.length > 0 && one.length <= 64))].slice(0, PRESENT_MAX)
+}
 
 export function roomNowOf(raw: unknown): RoomNow | null {
   if (!isRow(raw)) return null
@@ -27,7 +35,8 @@ export function roomNowOf(raw: unknown): RoomNow | null {
     id: typeof raw.id === 'string' && raw.id !== '' ? raw.id : 'room',
     workspace: typeof raw.workspace === 'string' && raw.workspace !== '' ? raw.workspace : raw.name,
     state: raw.state ?? 'open',
-    members
+    members,
+    present: presentOf(raw.present) ?? []
   })
   if (here === null) return null
   return { here, last: parseRoomMessage(raw.last) }
@@ -43,6 +52,14 @@ export interface DiffFile {
 
 const HEADER = /^diff --git a\/(.+?) b\/(.+)$/
 
+/**
+ * A file path as it is drawn: control characters (including the escapes a
+ * terminal would obey) and bidi overrides (which reorder what is shown) are
+ * removed. The diff body stays as text, drawn in a pre block.
+ */
+const UNSAFE_DISPLAY = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+export const displayPath = (filePath: string): string => filePath.replace(UNSAFE_DISPLAY, '')
+
 /** The diff as files, in the order it lists them. Lines before the first file header belong to none. */
 export function diffFiles(text: string): DiffFile[] {
   const files: DiffFile[] = []
@@ -54,7 +71,7 @@ export function diffFiles(text: string): DiffFile[] {
     const header = HEADER.exec(line)
     if (header) {
       close()
-      open = { path: header[2], added: 0, removed: 0, lines: [line] }
+      open = { path: displayPath(header[2]), added: 0, removed: 0, lines: [line] }
       continue
     }
     if (open === null) continue

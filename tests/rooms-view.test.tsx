@@ -93,7 +93,8 @@ describe('the Share sheet', () => {
     expect(out).toContain('SHARE “main”')
     expect(out).toContain('People (usernames, spaces or commas)')
     expect(out).toMatch(/<dt>They can<\/dt><dd>Chat · ask the agent to change this workspace · see changes<\/dd>/)
-    expect(out).toMatch(/<dt>They cannot<\/dt><dd>Take files out · reach your other machines · manage members<\/dd>/)
+    expect(out).toMatch(/<dt>They cannot<\/dt><dd>Open your terminals, reach your other machines, or use your account<\/dd>/)
+    expect(out).toContain('The agent works with the sandbox’s files, so only invite people you would show this workspace.')
     expect(out).toContain('The sandbox ends in 21 h; the room ends with it.')
     expect(out).toMatch(/class="cr-ws-create"[^>]*>INVITE</)
     expect(out.match(/<input/g)).toHaveLength(1)
@@ -159,6 +160,18 @@ describe('inside a room', () => {
     expect(out).toMatch(/aria-label="@carol, here"/)
   })
 
+  it('draws a file path without control or bidi characters, keeping the diff body as text', () => {
+    const files = diffFiles('diff --git a/\u001b[31mevil\u202egnp.exe b/safe.py\ndiff --git a/x b/\u202eevil.py\n+<img src=x onerror=alert(1)>')
+    expect(files[0].path).toBe('safe.py')
+    expect(files[1].path).toBe('evil.py')
+    for (const file of files) expect(file.path).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/)
+    expect(files[1].lines.join('\n')).toContain('<img src=x onerror=alert(1)>')
+    const shown = html(createElement(ChangesList, { files: diffFiles('diff --git a/a b/\u202eevil.py\n+x'), truncated: false }))
+    // The path it is filed under is clean; the body stays the diff's own text.
+    expect(shown).toContain('<span class="cr-rooms-path">evil.py</span>')
+    expect(shown).not.toMatch(/cr-rooms-path">[^<]*[\u202a-\u202e\u2066-\u2069]/)
+  })
+
   it('shows the changes file by file with lines added and taken away', () => {
     const text = ['diff --git a/calc.py b/calc.py', '--- a/calc.py', '+++ b/calc.py', '@@ -1 +1,2 @@', '-x = 1', '+x = 2', '+y = 3', 'diff --git a/test_calc.py b/test_calc.py', '+++ b/test_calc.py', '+def test(): pass'].join('\n')
     const files = diffFiles(text)
@@ -213,6 +226,21 @@ describe('what a sandbox says of its room, from either build', () => {
     expect(now?.here).toMatchObject({ workspace: 'Lab', state: 'open', present: [], workingFor: null, members: [{ username: 'a', role: 'owner' }, { username: 'b', role: 'member' }] })
     expect(now?.last).toBeNull()
     expect(roomNowOf('nope')).toBeNull()
+  })
+
+  it('caps who is here at 256, and reads it without duplicates', () => {
+    const names = [...Array.from({ length: 300 }, (_, i) => `u${i}`), 'u0', 'u1']
+    const now = roomNowOf({ id: 'r', workspace: 'main', owner: 'a', state: 'open', members: [{ username: 'a', role: 'owner' }], present: names, agent: {} })
+    expect(now?.here.present).toHaveLength(256)
+    expect(new Set(now?.here.present).size).toBe(256)
+    expect(now?.here.present).toEqual(Array.from({ length: 256 }, (_, i) => `u${i}`))
+  })
+
+  it('a page of messages longer than the page size is no page', async () => {
+    const { parseRoomMessages, ROOM_PAGE_MAX } = await import('../src/shared/room')
+    const one = (id: number): object => ({ id, at: 1, author: { username: 'a', role: 'guest' }, text: 'x' })
+    expect(parseRoomMessages({ messages: Array.from({ length: ROOM_PAGE_MAX }, (_, i) => one(i + 1)) })).toHaveLength(ROOM_PAGE_MAX)
+    expect(parseRoomMessages({ messages: Array.from({ length: ROOM_PAGE_MAX + 1 }, (_, i) => one(i + 1)) })).toEqual([])
   })
 
   it('says ages and ends as a card does', () => {
