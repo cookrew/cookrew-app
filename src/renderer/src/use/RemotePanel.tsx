@@ -21,8 +21,13 @@ const keep = (event: { stopPropagation(): void }): void => event.stopPropagation
  * What the frame's own listeners treat as Cookrew's controls, not the picture.
  * MobileBrowserFrame attaches some listeners natively (wheel, touch), and a
  * React stopPropagation does not reach those: they ask this instead.
+ * A link is one too: on the console "open in a new tab" is a real anchor.
  */
-export const FRAME_CONTROLS = 'button, textarea, .rp-bar, .rp-cover, .remote-keybar'
+export const FRAME_CONTROLS = 'button, a[href], textarea, .rp-bar, .rp-cover, .remote-keybar'
+
+/** Did this press land on one of Cookrew's controls over the frame, not the picture? */
+export const onFrameControl = (target: EventTarget | null): boolean =>
+  typeof (target as Element | null)?.closest === 'function' && (target as Element).closest(FRAME_CONTROLS) !== null
 
 export function RemotePanel({
   state,

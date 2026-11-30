@@ -98,6 +98,10 @@ extraResources:
 mac:
   category: public.app-category.developer-tools
   icon: resources/icon.icns
+  extraResources:
+    # Exact-ID Accessibility window placement for a phone-shaped display.
+    - from: resources/cr-phone-window/cr-phone-window
+      to: cr-phone-window
   target:
     - dmg
     - zip

@@ -3,7 +3,7 @@ import type { UseSource, UseSourceList } from '../../../shared/use-sources'
 
 /** What the picker sheet draws, from what main answered: never an empty grid. */
 
-export type SourceTab = 'windows' | 'screens'
+export type SourceTab = 'windows' | 'screens' | 'phone'
 
 export type SourceLoad =
   | { readonly status: 'loading' }
@@ -19,7 +19,8 @@ export type SheetBody =
 
 const NOTHING: Record<SourceTab, string> = {
   windows: 'No windows are open on this screen',
-  screens: 'No displays were found'
+  screens: 'No displays were found',
+  phone: 'No windows are available for the phone screen'
 }
 
 export function sheetBody(load: SourceLoad, tab: SourceTab): SheetBody {
@@ -28,9 +29,9 @@ export function sheetBody(load: SourceLoad, tab: SourceTab): SheetBody {
   const { list } = load
   if (list.remote) return { kind: 'remote', state: list.remote }
   if (list.state === 'unavailable') return { kind: 'note', text: list.message ?? NOTHING[tab] }
-  const sources = tab === 'windows' ? list.windows : list.screens
+  const sources = tab === 'screens' ? list.screens : list.windows
   if (sources.length > 0) return { kind: 'grid', sources }
-  return { kind: 'note', text: (tab === 'windows' ? list.windowsNote : null) ?? NOTHING[tab] }
+  return { kind: 'note', text: (tab !== 'screens' ? list.windowsNote : null) ?? NOTHING[tab] }
 }
 
 /** Where the sheet opens: Windows, unless only displays can be shared here. */

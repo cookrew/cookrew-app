@@ -1,6 +1,6 @@
 import type { AgentRow } from '../agent-rows'
 import { AgentFace, useAgentWord } from '../zoom/AgentFace'
-import { inkStatusOfRow, statusWord, type InkStatus } from '../zoom/ink-status'
+import { inkStatusOfRow, statusWord, type Tone } from '../zoom/ink-status'
 import { pagerEdge, pagerWindow, type DeckCard } from './deck'
 import { SubagentHead } from './SubagentSheet'
 
@@ -70,7 +70,7 @@ export function DeckPager({
   deck: readonly DeckCard[]
   at: number
   names: ReadonlyMap<string, string>
-  statusOf: (id: string) => InkStatus
+  statusOf: (id: string) => Tone
   onGo: (i: number) => void
   onStep: (by: -1 | 1) => void
 }): React.JSX.Element {
@@ -118,16 +118,17 @@ export function DeckPager({
 }
 
 /** A phone shows fewer dots; read once, as the deck's other touch rules are. */
-const PHONE = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 700px)').matches
+export const PHONE = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 700px)').matches
 
 /** The bar's slot in an agent's full view: where you are, now that the agent stands on its own card. */
-export function WorkspaceRoute({ name, agents }: { name: string; agents: number }): React.JSX.Element {
+export function WorkspaceRoute({ name, count, what }: { name: string; count: number; what: 'agent' | 'artifact' }): React.JSX.Element {
   return (
     <span className="cr-route-who cr-route-ws" title={name}>
       <b>{name}</b>
       <small>
         <span>
-          {agents} agent{agents === 1 ? '' : 's'}
+          {count} {what}
+          {count === 1 ? '' : 's'}
         </span>
       </small>
     </span>

@@ -47,6 +47,36 @@ export const delegatingWord = (running: number): string => `waiting for ${runnin
 export const shownWordOf = (status: InkStatus, running: number, fallback: string = statusWord(status)): string =>
   isDelegating(status, running) ? delegatingWord(running) : fallback
 
+/**
+ * WATCHING, NOT WORKING, NOT RESTING (owner, 2026-11-30): a live Monitor (Claude's
+ * Monitor tool) woke the agent on each event and the turn ended on "1 monitor still
+ * running". The agent is neither thinking nor at rest: it waits for the next event.
+ * A person still comes first, and a working agent is already saying so; being
+ * parked on subagents says that first too, since the turn is not over there.
+ */
+export type Tone = InkStatus | 'delegating' | 'monitoring'
+
+export const isMonitoring = (status: InkStatus, live: number): boolean => live > 0 && (status === 'idle' || status === 'done')
+
+/** How an agent watching through monitors says it: `monitoring · 2`. */
+export const monitoringWord = (n: number): string => `monitoring · ${n}`
+
+/**
+ * THE WORD, WITH BOTH KINDS OF WAITING (owner, 2026-11-30): parked on running
+ * subagents, watching through monitors, or both, since an agent can wait on its
+ * helpers while a monitor watches a gate. A person, a fault or its own work
+ * still come first. `tone` picks the colour: the subagents' ink, or the
+ * monitors' own teal.
+ */
+export const waitingWordOf = (status: InkStatus, running: number, live: number, fallback: string = statusWord(status)): { word: string; tone: Tone } => {
+  if (status === 'working' || status === 'waiting' || status === 'failed' || status === 'offline') return { word: fallback, tone: status }
+  const monitors = `${live} monitor${live === 1 ? '' : 's'}`
+  if (running > 0 && live > 0) return { word: `${delegatingWord(running)} · ${monitors}`, tone: 'delegating' }
+  if (running > 0) return { word: delegatingWord(running), tone: 'delegating' }
+  if (live > 0) return { word: monitoringWord(live), tone: 'monitoring' }
+  return { word: fallback, tone: status }
+}
+
 export const cornerOf = (status: InkStatus): CornerMark | null => (status === 'done' ? 'tick' : status === 'offline' ? 'zee' : null)
 
 /**

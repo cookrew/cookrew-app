@@ -10,6 +10,7 @@ export type CrIconName =
   | 'fork'
   | 'expand'
   | 'collapse'
+  | 'minimize'
   | 'close'
   | 'mic'
   | 'speaker'
@@ -142,6 +143,8 @@ const ICONS: Record<CrIconName, React.JSX.Element> = {
   close: (
     <path {...STROKE} strokeWidth={2.1} strokeLinecap="square" d="M3.6 3.6 L12.4 12.4 M12.4 3.6 L3.6 12.4" />
   ),
+  // Fold a page or a note away; it is still there (deleting is the card's round ×).
+  minimize: <path {...STROKE} strokeWidth={2.1} strokeLinecap="square" d="M3.6 12.2 H12.4" />,
   mic: (
     <g {...STROKE}>
       <rect x="6" y="1.9" width="4" height="7" rx="2" />

@@ -14,21 +14,40 @@ export function SandboxOrderDetails({ order }: { readonly order: SandboxOrder })
   )
 }
 
-export function SandboxOrderAction({ order, busy, onRemove }: {
+/** Remove, Removing… while it is sent, then the order's Ending until a read of the list drops it. */
+export function SandboxOrderAction({ order, busy, removing = false, onRemove }: {
   readonly order: SandboxOrder
   readonly busy?: boolean
+  /** This order's own Remove is on its way. */
+  readonly removing?: boolean
   readonly onRemove: (id: string) => void
 }): React.JSX.Element {
+  const ending = order.state === 'ending'
   return (
-    <button type="button" className="cr-sandbox-remove" disabled={busy || order.state === 'ending'} onClick={() => onRemove(order.id)}>
-      {order.state === 'ending' ? ORDER_STATE_WORDS.ending : COPY.remove}
+    <button type="button" className="cr-sandbox-remove" disabled={busy || removing || ending} aria-busy={removing || undefined} onClick={() => onRemove(order.id)}>
+      {removing ? COPY.removing : ending ? ORDER_STATE_WORDS.ending : COPY.remove}
     </button>
   )
 }
 
-export function PendingSandboxTile({ order, busy, onRemove, onDismiss }: {
+/**
+ * The one line where the list is (owner 2026-11-30): a refusal first, then a
+ * slow end, then what a Remove did. Plain text, no modal.
+ */
+export function SandboxPanelLine({ problem, slow, notice }: {
+  readonly problem: string | null
+  readonly slow: string | null
+  readonly notice: string | null
+}): React.JSX.Element | null {
+  if (problem) return <p className="zv-sandbox-problem" role="alert">{problem}</p>
+  const said = slow ?? notice
+  return said ? <p className="zv-sandbox-problem zv-sandbox-notice" role="status">{said}</p> : null
+}
+
+export function PendingSandboxTile({ order, busy, removing, onRemove, onDismiss }: {
   readonly order: SandboxOrder
   readonly busy?: boolean
+  readonly removing?: boolean
   readonly onRemove: (id: string) => void
   readonly onDismiss: (id: string) => void
 }): React.JSX.Element {
@@ -40,7 +59,7 @@ export function PendingSandboxTile({ order, busy, onRemove, onDismiss }: {
       {failed ? (
         <button type="button" onClick={() => onDismiss(order.id)}>Dismiss</button>
       ) : (
-        <SandboxOrderAction order={order} busy={busy} onRemove={onRemove} />
+        <SandboxOrderAction order={order} busy={busy} removing={removing} onRemove={onRemove} />
       )}
     </article>
   )

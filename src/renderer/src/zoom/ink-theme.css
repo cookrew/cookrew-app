@@ -45,6 +45,8 @@
   --sumi-on-gold: #1d1a16;
   /* Red: an agent waiting on you, and nothing else (4.7:1 on paper). */
   --sumi-wait: #c0392b;
+  /* Teal: an agent watching through a monitor, and nothing else (4.6:1 on paper). */
+  --sumi-watch: #2f6b6f;
   --sumi-moss: #5f8a4c;
   --sumi-violet: #7d6a9a;
   --sumi-violet-soft: #d9d0e8;
@@ -81,6 +83,7 @@
     --sumi-gold-soft: #3a2f1c;
     --sumi-on-gold: #15130f;
     --sumi-wait: #e06a55;
+    --sumi-watch: #6fb7bb;
     --sumi-moss: #7fae6a;
     --sumi-violet: #a593c9;
     --sumi-violet-soft: #3e3558;

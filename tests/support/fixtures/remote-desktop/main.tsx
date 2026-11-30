@@ -8,9 +8,11 @@ import '../../../../src/renderer/src/styles.css'
 
 const demo = createDemoApi()
 const allSources = demoSources()
-const sources = { ...allSources, screens: allSources.screens.slice(0, 1) }
+const sources = { ...allSources, screens: allSources.screens.slice(0, 1),
+  ...(new URLSearchParams(location.search).has('phone-screen') ? { phoneScreen: true as const } : {}) }
 let locked = new URLSearchParams(location.search).has('locked')
 let picks = 0
+let lastPick: Parameters<NonNullable<CookrewApi['openUseSource']>>[0] | null = null
 // ?hold keeps the password in flight until the test lets it go.
 let release: () => void = () => undefined
 const held = new URLSearchParams(location.search).has('hold')
@@ -21,7 +23,7 @@ const fixtureKey = crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveB
   .then((pair) => crypto.subtle.exportKey('spki', (pair as CryptoKeyPair).publicKey))
   .then((raw) => btoa(String.fromCharCode(...new Uint8Array(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))
 
-Object.assign(window, { COOKREW_MOBILE: 1, remoteDesktopPicks: () => picks, releaseUnlock: () => release() })
+Object.assign(window, { COOKREW_MOBILE: 1, remoteDesktopPicks: () => picks, remoteDesktopLastPick: () => lastPick, releaseUnlock: () => release() })
 const overrides: Partial<CookrewApi> = {
   useSources: async () => locked ? blockedSourceList({
     id: 'locked', platform: 'darwin', then: null, detail: null, lastSeenAt: null, until: null, waiting: false,
@@ -35,6 +37,7 @@ const overrides: Partial<CookrewApi> = {
   },
   openUseSource: async (pick) => {
     picks += 1
+    lastPick = pick
     beforePick = await demo.getWorkspace()
     return demo.openUseSource!(pick)
   },

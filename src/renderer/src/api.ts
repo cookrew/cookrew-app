@@ -24,10 +24,9 @@ import type { SandboxAnswer, SandboxRow } from '../../shared/sandbox';
 import type { ModelUsage, ProviderOffer as CloudProviderOffer, SandboxOrder } from '../../shared/cloud';
 import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
-import type { RoomView as RoomViewData } from '../../shared/rooms';
-import type { RoomsWire } from '../../shared/rooms-answer';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
+import type { MonitorInfo } from '../../shared/monitors'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
 import type { TranslateResult } from '../../shared/translate'
 import type { WorkspaceCheck, WorkspaceRemovePlan } from '../../shared/workspace-door'
@@ -452,7 +451,7 @@ export interface CookrewApi {
   /** The grant's page on the Mac. From a phone this opens it there, for later. */
   openScreenSettings?: (pane?: 'screen' | 'accessibility') => Promise<UseSourceSettings>;
   remoteAccess?: () => Promise<RemoteAccess | { ok: false; error: string }>;
-  remoteControl?: (ask: { card: string; on: boolean }) => Promise<RemoteAnswer>;
+  remoteControl?: (ask: { card: string; on: boolean; endSession?: true }) => Promise<RemoteAnswer>;
   remoteRestart?: () => Promise<RemoteAnswer>;
   remoteWake?: () => Promise<RemoteAnswer>;
   /** A phone's way to a locked Mac (use/unlock-flow.ts). The desktop has neither. */
@@ -530,6 +529,15 @@ export interface CookrewApi {
   onTerminalSubagents?: (cb: (row: { terminalId: string; subagents: SubagentInfo[] }) => void) => () => void;
   /** Every card's lists at once (a phone's stream opening, or coming back): they replace what is held. */
   onSubagentsSnapshot?: (cb: (lists: Record<string, SubagentInfo[]>) => void) => () => void;
+  /**
+   * Every card's LIVE monitors (Claude's Monitor tool: Claude's own records,
+   * subagents.ts · mainSignalsOf), then the same change-gated rows. A card with
+   * one is watching, not resting. Optional: a bridge without them draws none.
+   */
+  listMonitors?: () => Promise<Record<string, MonitorInfo[]>>;
+  onTerminalMonitors?: (cb: (row: { terminalId: string; monitors: MonitorInfo[] }) => void) => () => void;
+  /** Every card's live monitors at once (a phone's stream opening, or coming back): they replace what is held. */
+  onMonitorsSnapshot?: (cb: (lists: Record<string, MonitorInfo[]>) => void) => () => void;
   onTerminalTuning?: (
     cb: (row: { terminalId: string; tuning: AgentTuning }) => void
   ) => () => void;
@@ -636,20 +644,6 @@ export interface CookrewApi {
   /** That sandbox's changes, checked, for review: applied only by its review id. */
   sharePatch?: (workspaceId: string, deviceId: string) => Promise<ShareReviewAnswer | { ok: false; reason: string }>;
   shareApply?: (workspaceId: string, deviceId: string, reviewId: string) => Promise<ShareApplyAnswer | { ok: false; reason: string }>;
-  /** Every room this account owns or is a member of, and the owner's changes to one (main/room/room-ipc.ts). Optional — feature-detect. */
-  roomsList?: () => Promise<RoomsWire<RoomViewData[]> | { ok: false; reason: string }>;
-  roomsShare?: (roomId: string, usernames: readonly string[]) => Promise<RoomsWire<RoomViewData> | { ok: false; reason: string }>;
-  roomsTransfer?: (roomId: string, username: string) => Promise<RoomsWire<RoomViewData> | { ok: false; reason: string }>;
-  roomsLeave?: (roomId: string) => Promise<RoomsWire<true> | { ok: false; reason: string }>;
-  /** One call into a room as a guest: status 0 when nothing answered. Bodies are parsed by shared/room.ts. */
-  roomOpen?: (owner: string, deviceId: string) => Promise<{ status: number; body: unknown }>;
-  roomMessages?: (owner: string, deviceId: string, after: number) => Promise<{ status: number; body: unknown }>;
-  roomSend?: (owner: string, deviceId: string, text: string) => Promise<{ status: number; body: unknown }>;
-  roomDiff?: (owner: string, deviceId: string) => Promise<{ status: number; body: unknown }>;
-  roomWatch?: (owner: string, deviceId: string, after: number) => Promise<boolean>;
-  roomUnwatch?: (owner: string, deviceId: string) => Promise<boolean>;
-  /** New messages of a watched room, or its end (`ended`: 401/403/404). */
-  onRoomEvent?: (cb: (event: unknown) => void) => () => void;
   terminalRoute?: (terminalId: string) => Promise<CardRouteState>;
   terminalRouteSet?: (terminalId: string, route: CardRoute) => Promise<CardRouteState | { error: string }>;
   onRoute?: (cb: (state: RouteState) => void) => () => void;

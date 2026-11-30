@@ -130,6 +130,9 @@ import { VphoneInstance } from './vphone-instance'
 import { createSocketGuest, vphoneSocketPath } from './vphone-socket'
 import { createUseInstances } from './use-instances'
 import { createUseSourceService } from './use-source-service'
+import { VirtualScreen } from './virtual-screen'
+import { PhoneWindowSession } from './phone-window-session'
+import { macPhoneWindow } from './mac-phone-window'
 import { emptySourceList } from '../shared/use-sources'
 import { UseSignalBus } from './use-signal-bus'
 import { DEFAULT_NAME_ZONE } from '../shared/reach-names'
@@ -280,7 +283,7 @@ import type { AgentTuning, TuneKnob } from '../shared/agent-tuning'
 import { relaunchInPlace, type RelaunchDeps } from './agent-relaunch'
 import { MAC_VIEWER, restartConfirm, type RemoteBuild, type ViewerWho } from '../shared/remote-access'
 import { parseUseUrl } from '../shared/use-url'
-import { macKeystrokes, readMacListedApp, readMacSession } from './mac-bridge'
+import { listMacScreens, macKeystrokes, readMacListedApp, readMacSession } from './mac-bridge'
 import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
 import { createRemoteDesk, remoteGate } from './remote-desk'
@@ -374,8 +377,6 @@ import { createRoomHost } from './room/room-host'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
-import { createGuestClient } from './room/guest-client'
-import { registerRoomIpc } from './room/room-ipc'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -722,6 +723,8 @@ const tuningAnnounced = new Map<string, string>()
 const tuningBus = new EventEmitter()
 /** Each card's subagents when they change (subagent-sweep.ts), for phone streams. */
 const subagentBus = new EventEmitter()
+/** Each card's live monitors when they change (subagents.ts · Monitor), for phone streams. */
+const monitorBus = new EventEmitter()
 /**
  * 'changed' when the registry has taken a reach card that differs from the
  * last one it took: this Mac's addresses moved and the zone answers the new
@@ -4089,20 +4092,6 @@ function sandboxRoom(): RoomDoor | null {
   return door
 }
 
-/**
- * THIS DESKTOP AS A GUEST IN OTHER ACCOUNTS' ROOMS (room/guest-client.ts): the
- * pass and this device's key stay here, the window is answered messages.
- */
-const roomGuest = createGuestClient({
-  publicJwk: () => accounts.account()?.publicKeyJwk ?? null,
-  sign: (message) => {
-    const account = accounts.account()
-    return account ? signWithDevice(account, message) : null
-  },
-  mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
-  relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
-})
-
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
 function trustChosenWorkspaceFolder(dir: string): void {
   try {
@@ -6932,6 +6921,11 @@ const subagentSweep = new SubagentSweep({
   read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
   readOther: (card) => harnessSubagents.read(card.harness as ChildHarness, card.sessionId),
   forget: (transcript) => subagentReader.forget(transcript),
+  monitors: (transcript) => subagentReader.monitors(transcript),
+  announceMonitors: (row) => {
+    if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:monitors', row)
+    monitorBus.emit('monitors', row)
+  },
   announce: (row) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:subagents', row)
     subagentBus.emit('subagents', row)
@@ -8017,7 +8011,40 @@ const confirmSwitch = singleConfirm({
 })
 /** This machine's hand on Linux (xdotool): the desk and the cards ask the same one. */
 const linuxHand = process.platform === 'linux' ? linuxHandFor(process.env, () => linuxScreenRefusal(process.env)) : null
+// The virtual display stages one explicit window pick, never the Mac's desktop.
+const PHONE_WINDOW_HELPER = 'cr-phone-window'
+const phoneWindowHelper = app.isPackaged
+  ? path.join(process.resourcesPath, PHONE_WINDOW_HELPER)
+  : path.join(dirname, '../../resources', PHONE_WINDOW_HELPER, PHONE_WINDOW_HELPER)
+function phoneViewerActive(who: ViewerWho): boolean {
+  return who.admission !== undefined && admittedDevices.live().some((row) =>
+    `device:${row.deviceId}` === who.key && row.tokenHash === who.admission)
+}
+
+const virtualScreen = new VirtualScreen({ onExit: () => { void phoneScreen?.end() } })
+const phoneScreen = process.platform === 'darwin' && existsSync(phoneWindowHelper)
+  ? new PhoneWindowSession({
+      display: virtualScreen,
+      viewerActive: phoneViewerActive,
+      window: (id, name) => macPhoneWindow(phoneWindowHelper, listMacScreens, id, name, process.pid),
+      onEnding: (card) => {
+        remoteDesk.endControl(card, MAC_VIEWER)
+        browserThumbs.forget(card)
+        browserCast.drop(card)
+        browserCastIpc.drop(card)
+      },
+      onRestoreError: (error) => console.error('Could not restore the phone screen window:', error)
+    })
+  : null
+
 const remoteDesk = createRemoteDesk({
+  phoneScreen: {
+    session: phoneScreen,
+    isCard: (id) => {
+      const node = activeBrowserNode(id)
+      return node !== null && parseUseUrl(activeBrowserTab(node).url)?.phoneScreen === true
+    }
+  },
   platform: process.platform,
   build: currentBuild,
   linuxRefusal: () => linuxScreenRefusal(process.env),
@@ -8094,7 +8121,9 @@ const remoteTray = createRemoteTray(() => remoteDesk.stopAll(), process.platform
 function viewerWho(credential: string | null): ViewerWho {
   const id = credential ? admittedDevices.deviceFor(credential) : null
   if (id === null) return { key: 'root', name: 'A paired device', here: false }
-  return { key: `device:${id}`, name: admittedDevices.list().find((device) => device.deviceId === id)?.name ?? 'A paired phone', here: false }
+  const device = admittedDevices.live().find((row) => row.deviceId === id)
+  return { key: `device:${id}`, name: device?.name ?? 'A paired phone', here: false,
+    ...(device?.tokenHash ? { admission: device.tokenHash } : {}) }
 }
 const unlockGrantBus = new EventEmitter()
 /**
@@ -8136,9 +8165,17 @@ const useInstances = createUseInstances({
   captureDir: path.join(app.getPath('userData'), 'use-capture'),
   remote: (card) => remoteGate(remoteDesk, card),
   blocked: () => remoteDesk.blocked(),
+  phoneDisplayId: () => virtualScreen.held()?.id,
+  phoneWindowReserved: (_card, id) => phoneScreen?.reserves(id) === true,
+  phoneWindow: (card, window) => {
+    if (window && phoneScreen?.matches(card, window)) return true
+    void phoneScreen?.end({ card })
+    return false
+  },
   ...(linuxHand ? { linuxHand } : {}),
   onBlocked: (card) => browserThumbs.forget(card),
   onRested: (card) => {
+    void phoneScreen?.end({ card })
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('use:rested', card)
   },
   onRebound: (card) => remoteDesk.endControl(card, MAC_VIEWER),
@@ -8276,6 +8313,9 @@ const useSources = createUseSourceService({
   servedWorkspace,
   desk: remoteDesk,
   unlock: unlockDoor,
+  ...(phoneScreen ? { phoneScreen } : {}),
+  phoneViewerActive,
+  phoneWindowReserved: (id) => phoneScreen?.reserves(id) === true,
   who: viewerWho,
   cardAt: (workspaceId, url) =>
     store.workspaceState(workspaceId).nodes.find((node): node is BrowserNodeData => node.kind === 'browser' && activeBrowserTab(node).url === url) ?? null,
@@ -9241,8 +9281,9 @@ app.whenReady().then(() => {
         applyTuning(tuneDeps(), terminalId, knob as TuneKnob, value)
     },
     tuningBus,
-    // Each card's subagents, the same change-gated rows the desktop gets.
+    // Each card's subagents and live monitors, the same change-gated rows the desktop gets.
     subagents: { list: () => subagentSweep.snapshot(), bus: subagentBus },
+    monitors: { list: () => subagentSweep.monitorsSnapshot(), bus: monitorBus },
     // The same cable signals the desktop gets, filtered to the stream's canvas.
     signalBus: cableSignals,
     useBus: useSignals,
@@ -9659,6 +9700,7 @@ app.whenReady().then(() => {
   for (const event of ['lock-screen', 'unlock-screen', 'resume', 'suspend'] as const) {
     powerMonitor.on(event as 'resume', () => {
       sessionReader.invalidate()
+      if (event === 'lock-screen' || event === 'suspend') void phoneScreen?.end()
       remoteDesk.sessionChanged()
       useInstances.wake()
     })
@@ -9742,6 +9784,7 @@ app.on('before-quit', (event) => {
   // The bounded drain: asks, then every tracked herdr child. The fold drain
   // that used to close this list went with the fold (T4) — nothing writes the
   // turn ledger any more, so there is no unproven rename left to outlive us.
+  const phoneScreenDone = phoneScreen?.dispose()
   void cancelAllAsks()
     .catch(() => undefined)
     .then(() => {
@@ -9753,6 +9796,7 @@ app.on('before-quit', (event) => {
     .catch(() => undefined)
     // Each card's Chrome hands its cookies to its vault before it is closed,
     // inside COOKIE_CAPTURE_MS (headless-browser-manager.ts · keepCookies).
+    .then(() => phoneScreenDone)
     .then(() => browserManager.shutdown())
     .then(() => useInstances.dispose())
     .catch((error) => console.error('Headless browser shutdown failed:', error))
@@ -9887,18 +9931,6 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
-  // Rooms (room/room-ipc.ts): the account's rooms and their members at the registry, and a guest's calls into another account's room.
-  registerRoomIpc({
-    handle: (channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))),
-    client: roomGuest,
-    push: (event) => mainWindow?.webContents.send('room:event', event),
-    rooms: {
-      list: () => accounts.rooms(),
-      share: (roomId, usernames) => accounts.shareRoom(roomId, usernames),
-      transfer: (roomId, username) => accounts.transferRoom(roomId, username),
-      leave: (roomId) => accounts.leaveRoom(roomId)
-    }
-  })
 
   // ---- the owner's account (identity v2) ----
   //
@@ -10356,6 +10388,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // ref), so nothing has to be resident to be readable.
   ipcMain.handle('tuning:list', () => tuningFleet())
   ipcMain.handle('subagents:list', () => subagentSweep.snapshot())
+  ipcMain.handle('monitors:list', () => subagentSweep.monitorsSnapshot())
   // The route (route program): read on demand, pushed on change (routeService).
   ipcMain.handle('route:state', () => routeService.refresh())
   // The Agents page (shared/agents-page.ts): the scan's rows, a cached version each, the dock line.

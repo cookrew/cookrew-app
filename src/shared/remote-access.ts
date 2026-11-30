@@ -91,6 +91,8 @@ export interface ViewerWho {
   readonly name: string
   /** The Mac's own window: at the machine, so not a remote session. */
   readonly here: boolean
+  /** Host-local identity for the credential used by this connection; never sent to the viewer. */
+  readonly admission?: string
 }
 
 export const MAC_VIEWER: ViewerWho = { key: 'mac', name: 'This Mac', here: true }

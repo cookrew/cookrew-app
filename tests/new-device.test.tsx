@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DevicePairing } from '../src/renderer/src/account/DevicePairing'
 import { NewSheet, type NewSource } from '../src/renderer/src/new-thing/NewSheet'
 import { deviceSources } from '../src/renderer/src/new-thing/device-sources'
-import { createSandboxPanel, pendingSandboxes, type SandboxTransport } from '../src/renderer/src/new-thing/sandbox-panel'
-import { PendingSandboxTile } from '../src/renderer/src/new-thing/DeviceTiles'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { createSandboxPanel, ENDING_SLOW_MS, NOTICE_MS, pendingSandboxes, removingOf, type SandboxTransport } from '../src/renderer/src/new-thing/sandbox-panel'
+import { PendingSandboxTile, SandboxOrderAction, SandboxPanelLine } from '../src/renderer/src/new-thing/DeviceTiles'
 import { newAtStop } from '../src/renderer/src/zoom/zoom-path'
 import type { SandboxOrder } from '../src/shared/cloud'
 import { SANDBOX_ORDER_WORDS as COPY } from '../src/shared/cloud-words'
@@ -105,4 +107,103 @@ it('draws every card with the app’s own icons and says what each choice does',
   expect(html.match(/class="cr-icon/g)?.length).toBe(3)
   expect(html).toContain('Sign in on it, or a code from a desktop')
   expect(html).toContain('Sign in on the phone')
+})
+
+describe('an ended sandbox leaves the list, and Remove shows its work', () => {
+  const ready: SandboxOrder = { ...queued, name: 'Sandbox 1', state: 'ready', deviceId: 'vm' }
+  const ending: SandboxOrder = { ...ready, state: 'ending' }
+  const ended: SandboxOrder = { ...ready, state: 'ended' }
+  const line = (panel: ReturnType<typeof createSandboxPanel>): string => {
+    const { problem, slow, notice } = panel.get()
+    return renderToStaticMarkup(<SandboxPanelLine problem={problem} slow={slow} notice={notice} />)
+  }
+
+  it('never holds an ended order: no row, no pending tile, on a refresh or an answer', async () => {
+    const failed = { ...queued, id: 'BBBBBBBBBBBBBBBBBBBBBB', state: 'failed' as const, error: 'No room on the server.' }
+    const panel = createSandboxPanel({ orders: async () => ok([ended, failed]), providers: async () => ok([]), order: async () => ok(queued), end: async () => ok(null) })
+    await panel.refresh()
+    expect(panel.get().orders.map((one) => one.state)).toEqual(['failed'])
+    expect(pendingSandboxes(panel.get(), []).map((one) => one.state)).toEqual(['failed'])
+    // A state handed in from anywhere still never lists one.
+    expect(pendingSandboxes({ orders: [ended], dismissed: [] }, [])).toEqual([])
+    // A failed order keeps its sentence and Dismiss.
+    const tile = renderToStaticMarkup(<PendingSandboxTile order={failed} onRemove={noop} onDismiss={noop} />)
+    expect(tile).toContain('No room on the server.')
+    expect(tile).toContain('Dismiss')
+  })
+
+  it('says REMOVING… while sent, ENDING once answered, then “Sandbox 1 ended.” once when the list drops it', async () => {
+    vi.useFakeTimers()
+    let answer: (value: ReturnType<typeof ok<SandboxOrder>>) => void = noop
+    const end = vi.fn(() => new Promise<ReturnType<typeof ok<SandboxOrder>>>((resolve) => { answer = resolve }))
+    const orders = vi.fn<SandboxTransport['orders']>().mockResolvedValueOnce(ok([ready])).mockResolvedValue(ok([ended]))
+    const fleet = vi.fn()
+    const panel = createSandboxPanel({ orders, providers: async () => ok([]), order: async () => ok(queued), end }, fleet)
+    const stop = panel.watch()
+    await vi.advanceTimersByTimeAsync(0)
+    const pressed = panel.end(ready.id)
+    expect(removingOf(panel.get(), ready.id)).toBe(true)
+    expect(renderToStaticMarkup(<SandboxOrderAction order={ready} removing onRemove={noop} />)).toMatch(/disabled=""[^>]*>Removing…</)
+    answer(ok(ending))
+    expect(await pressed).toBe(true)
+    // The row stays, its words ENDING, until a read of the list no longer has it.
+    expect(pendingSandboxes(panel.get(), []).map((one) => one.state)).toEqual(['ending'])
+    expect(renderToStaticMarkup(<PendingSandboxTile order={panel.get().orders[0]} onRemove={noop} onDismiss={noop} />)).toContain('Ending')
+    expect(panel.get().notice).toBeNull()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(panel.get().orders).toEqual([])
+    expect(line(panel)).toBe('<p class="zv-sandbox-problem zv-sandbox-notice" role="status">Sandbox 1 ended.</p>')
+    expect(fleet).toHaveBeenCalled()
+    // Once: it goes, and a later read of the same ended order does not bring it back.
+    await vi.advanceTimersByTimeAsync(NOTICE_MS)
+    expect(panel.get().notice).toBeNull()
+    await panel.refresh()
+    expect(panel.get().notice).toBeNull()
+    expect(end).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('an order already ended before the press says so and reads the list again at once', async () => {
+    const orders = vi.fn<SandboxTransport['orders']>().mockResolvedValueOnce(ok([ready])).mockResolvedValue(ok([ended]))
+    const panel = createSandboxPanel({ orders, providers: async () => ok([]), order: async () => ok(queued), end: async () => ok(null) })
+    await panel.refresh()
+    expect(await panel.end(ready.id)).toBe(true)
+    expect(panel.get().notice).toBe('Sandbox 1 had already ended.')
+    await vi.waitFor(() => expect(orders).toHaveBeenCalledTimes(2))
+    expect(panel.get().orders).toEqual([])
+    expect(panel.get().notice).toBe('Sandbox 1 had already ended.')
+  })
+
+  it('an order still ending after five minutes says the registry will end it, and nothing is sent again', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000_000)
+    const end = vi.fn(async () => ok(ending))
+    const orders = vi.fn<SandboxTransport['orders']>().mockResolvedValue(ok([ending]))
+    const panel = createSandboxPanel({ orders, providers: async () => ok([]), order: async () => ok(queued), end })
+    const stop = panel.watch()
+    await vi.advanceTimersByTimeAsync(ENDING_SLOW_MS - 3000)
+    expect(panel.get().slow).toBeNull()
+    expect(line(panel)).toBe('')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(line(panel)).toBe('<p class="zv-sandbox-problem zv-sandbox-notice" role="status">Sending the sandbox its stop is taking a while; it will end without you.</p>')
+    // No loop: no end is sent, and the list is read far less often from here.
+    const reads = orders.mock.calls.length
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(orders.mock.calls.length).toBe(reads)
+    expect(end).not.toHaveBeenCalled()
+    // A refusal still outranks it.
+    expect(renderToStaticMarkup(<SandboxPanelLine problem="No." slow={panel.get().slow} notice={null} />)).toBe('<p class="zv-sandbox-problem" role="alert">No.</p>')
+    stop()
+  })
+
+  it('both ends list from the one panel and say its one line', () => {
+    const read = (file: string): string => readFileSync(path.join(__dirname, '..', 'src/renderer/src', file), 'utf8')
+    for (const file of ['new-thing/DesktopDeviceCreation.tsx', 'console/ConsoleDeviceCanvas.tsx']) {
+      const text = read(file)
+      expect(text).toContain('pendingSandboxes(state')
+      expect(text).toContain('removing={removingOf(state, order.id)}')
+      expect(text).toMatch(/<SandboxPanelLine problem=\{state\.problem\} slow=\{state\.slow\} notice=\{state\.notice\} \/>/)
+    }
+    expect(read('zoom/ZoomView.tsx')).toContain('{addingDevice && deviceCreation.line}')
+  })
 })

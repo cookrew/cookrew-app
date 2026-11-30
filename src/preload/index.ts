@@ -445,6 +445,12 @@ const api = {
   terminalTuning: (terminalId: string) => ipcRenderer.invoke('terminal:tuning', terminalId),
   listTuning: () => ipcRenderer.invoke('tuning:list'),
   listSubagents: () => ipcRenderer.invoke('subagents:list'),
+  listMonitors: () => ipcRenderer.invoke('monitors:list'),
+  onTerminalMonitors: (cb: (row: { terminalId: string; monitors: unknown }) => void) => {
+    const listener = (_e: unknown, row: { terminalId: string; monitors: unknown }): void => cb(row)
+    ipcRenderer.on('terminal:monitors', listener)
+    return () => ipcRenderer.removeListener('terminal:monitors', listener)
+  },
   onTerminalSubagents: (cb: (row: { terminalId: string; subagents: unknown }) => void) => {
     const listener = (_e: unknown, row: { terminalId: string; subagents: unknown }): void => cb(row)
     ipcRenderer.on('terminal:subagents', listener)
@@ -624,22 +630,6 @@ const api = {
   shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
   sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
   shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
-  // Rooms (main/room/room-ipc.ts): the account's rooms and their members, and one room's calls as a guest.
-  roomsList: () => ipcRenderer.invoke('rooms:list'),
-  roomsShare: (roomId: string, usernames: readonly string[]) => ipcRenderer.invoke('rooms:share', roomId, usernames),
-  roomsTransfer: (roomId: string, username: string) => ipcRenderer.invoke('rooms:transfer', roomId, username),
-  roomsLeave: (roomId: string) => ipcRenderer.invoke('rooms:leave', roomId),
-  roomOpen: (owner: string, deviceId: string) => ipcRenderer.invoke('room:open', owner, deviceId),
-  roomMessages: (owner: string, deviceId: string, after: number) => ipcRenderer.invoke('room:messages', owner, deviceId, after),
-  roomSend: (owner: string, deviceId: string, text: string) => ipcRenderer.invoke('room:send', owner, deviceId, text),
-  roomDiff: (owner: string, deviceId: string) => ipcRenderer.invoke('room:diff', owner, deviceId),
-  roomWatch: (owner: string, deviceId: string, after: number) => ipcRenderer.invoke('room:watch', owner, deviceId, after),
-  roomUnwatch: (owner: string, deviceId: string) => ipcRenderer.invoke('room:unwatch', owner, deviceId),
-  onRoomEvent: (cb: (event: unknown) => void) => {
-    const listener = (_e: unknown, event: unknown): void => cb(event)
-    ipcRenderer.on('room:event', listener)
-    return () => ipcRenderer.removeListener('room:event', listener)
-  },
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {

@@ -6,8 +6,8 @@ import { PairPhoneSheet } from '../account/PairPhoneSheet'
 import { WatchPairSheet } from '../WatchPairSheet'
 import { sharedZoomFleet } from '../zoom/use-zoom-fleet'
 import { NewDeviceSheet, type DeviceChoice } from './NewDeviceSheet'
-import { NewDeviceTile, PendingSandboxTile } from './DeviceTiles'
-import { createSandboxPanel, pendingSandboxes, type SandboxPanel, type SandboxTransport } from './sandbox-panel'
+import { NewDeviceTile, PendingSandboxTile, SandboxPanelLine } from './DeviceTiles'
+import { createSandboxPanel, pendingSandboxes, removingOf, type SandboxPanel, type SandboxTransport } from './sandbox-panel'
 
 function desktopSandboxes(api: CookrewApi): SandboxTransport | null {
   const { cloudSandboxProviders, cloudSandboxOrder, cloudSandboxOrders, cloudSandboxEnd } = api
@@ -42,11 +42,13 @@ export function useDesktopDeviceTiles(machineIds: readonly string[]) {
   const state = useSyncExternalStore(panel?.subscribe ?? noSubscribe, panel?.get ?? noState, panel?.get ?? noState)
   const tiles = !creation || !panel || !state ? [] : [
     ...pendingSandboxes(state, machineIds).map((order) => (
-      <PendingSandboxTile key={order.id} order={order} busy={state.busy !== null} onRemove={(id) => void panel.end(id)} onDismiss={panel.dismiss} />
+      <PendingSandboxTile key={order.id} order={order} busy={state.busy !== null} removing={removingOf(state, order.id)} onRemove={(id) => void panel.end(id)} onDismiss={panel.dismiss} />
     )),
     <NewDeviceTile key="new-device" onClick={creation.open} />
   ]
-  return { tiles, open: creation?.open, problem: state?.problem }
+  // The one line where the list is: a refusal, a slow end, or what a Remove did (DeviceTiles.tsx).
+  const line = state ? <SandboxPanelLine problem={state.problem} slow={state.slow} notice={state.notice} /> : null
+  return { tiles, open: creation?.open, line }
 }
 
 export function DesktopDeviceCreation({ username, children }: { readonly username: string | null; readonly children: ReactNode }): React.JSX.Element {
