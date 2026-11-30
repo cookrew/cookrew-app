@@ -1,0 +1,61 @@
+/**
+ * WHICH FACE A BROWSER CARD SHOWS, AND WHAT ITS BADGE SAYS.
+ *
+ * The picture (MobileBrowserFrame: the card's Chrome as video) is the face of
+ * every card, and with the flag off (path/replica-flag.ts) the only one: the
+ * browser layer then renders it itself, as 0.6.97 did. With the flag on, a web
+ * page on the phone/console gets the native replica over the picture
+ * (ReplicaFrame.tsx), and a badge says which of the two is drawn: the Chinese
+ * word for native, or for picture, with why the picture when it fell back to it.
+ */
+import type { StreamClient } from '../browser-stream'
+import type { ReplicaPhase, ReplicaReason } from './replica-apply'
+
+export type LiveFace = 'picture' | 'replica'
+
+export function replicaFaceFor(options: { readonly client: StreamClient; readonly vphone: boolean; readonly enabled: boolean }): LiveFace {
+  // The desktop draws its own Chrome over a port at full rate; a use card (a screen, a phone, a camera) has no page to copy.
+  return options.enabled && options.client === 'remote' && !options.vphone ? 'replica' : 'picture'
+}
+
+/** What a card's replica is doing: off (the flag, or the card is closed), or a phase of the copy. */
+export type ReplicaView = { readonly kind: 'off' } | ReplicaPhase
+
+export interface ReplicaBadge {
+  readonly text: '原生' | '画面'
+  /** Why the picture, shown beside it; null for the native copy. */
+  readonly why: string | null
+}
+
+const WHY: Record<ReplicaReason | 'loading', string> = {
+  loading: '载入中',
+  page: '此页不支持原生',
+  overflow: '页面太大',
+  unsteady: '同步不稳',
+  broken: '原生出错',
+  closed: '原生线路断开',
+  unsealed: '线路未加密'
+}
+
+export function replicaBadge(view: ReplicaView): ReplicaBadge | null {
+  if (view.kind === 'off') return null
+  if (view.kind === 'native') return { text: '原生', why: null }
+  return { text: '画面', why: WHY[view.kind === 'loading' ? 'loading' : view.reason] }
+}
+
+export interface ReplicaFit {
+  /** The copy is laid out at the page's own viewport, and scaled by this to fit the card. */
+  readonly scale: number
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/** The page viewport `vw` x `vh`, scaled to fit `box` and centred in it (letterboxed, as the picture is). */
+export function replicaFit(box: { readonly w: number; readonly h: number }, vw: number, vh: number): ReplicaFit {
+  if (vw <= 0 || vh <= 0) return { scale: 1, left: 0, top: 0, width: Math.max(box.w, 0), height: Math.max(box.h, 0) }
+  if (box.w <= 0 || box.h <= 0) return { scale: 1, left: 0, top: 0, width: vw, height: vh }
+  const scale = Math.min(box.w / vw, box.h / vh)
+  return { scale, left: (box.w - vw * scale) / 2, top: (box.h - vh * scale) / 2, width: vw, height: vh }
+}

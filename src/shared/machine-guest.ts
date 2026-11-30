@@ -121,6 +121,8 @@ const LEAVES: readonly GuestLeave[] = ['devices', 'no-key', 'key-refused', 'sign
 export type GuestReport =
   | { readonly kind: 'route'; readonly workspace: string | null; readonly agent: string | null }
   | { readonly kind: 'leave'; readonly why: GuestLeave }
+  /** The owner pressed SHARE on the machine's room card: the window, which holds the account, opens the sheet (Room UX v5). */
+  | { readonly kind: 'share' }
 
 /** What the window asks of the guest: its title line's steps, and Esc / ⌘W from outside it. */
 export type GuestCommand = { readonly kind: 'device' } | { readonly kind: 'workspace' } | { readonly kind: 'back' }
@@ -134,6 +136,7 @@ export function parseGuestReport(value: unknown): GuestReport | null {
   const said = value as { kind?: unknown; workspace?: unknown; agent?: unknown; why?: unknown }
   if (said.kind === 'route') return { kind: 'route', workspace: name(said.workspace), agent: name(said.agent) }
   if (said.kind === 'leave' && LEAVES.includes(said.why as GuestLeave)) return { kind: 'leave', why: said.why as GuestLeave }
+  if (said.kind === 'share') return { kind: 'share' }
   return null
 }
 

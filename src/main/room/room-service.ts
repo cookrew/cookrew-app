@@ -17,7 +17,7 @@ export interface RoomServiceDeps {
   readonly members: RoomMembers
   readonly ask: RoomAgentDeps['ask']
   /** The room's name, the agent's name and how it is doing just now. */
-  readonly about: () => { readonly name: string; readonly agentName: string; readonly agentStatus: string }
+  readonly about: () => { readonly name: string; readonly agentName: string; readonly agentStatus: string; readonly cardId?: string | null }
   readonly owner: () => string | null
   /** The room's state as its device row says: the registry ends it with the sandbox. */
   readonly state?: () => Promise<RoomState>
@@ -71,7 +71,9 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         state: await state(),
         present: presentNow(),
         workingFor: agent.workingFor(),
-        last: deps.log.latest(1)[0] ?? null
+        last: deps.log.latest(1)[0] ?? null,
+        // The card whose CHAT is this room's conversation (shared/room.ts · RoomInfo.cardId).
+        cardId: about.cardId ?? null
       }
     },
     messages: (after, limit) => deps.log.after(after, limit),

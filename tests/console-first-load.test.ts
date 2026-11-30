@@ -75,7 +75,11 @@ describe('what the console loads before anyone opens a machine', () => {
       'renderer/src/zoom/ZoomView.tsx',
       'renderer/src/zoom/use-zoom-fleet.ts',
       'renderer/src/zoom/zoom-store.ts',
-      'renderer/src/console/ConsoleMachine.tsx'
+      'renderer/src/console/ConsoleMachine.tsx',
+      // The Join page of a room's invite link is its own chunk, asked for only on /invite.
+      'renderer/src/console/ConsoleInvite.tsx',
+      'renderer/src/console/console-invite.ts',
+      'renderer/src/console/SelectedSandbox.tsx'
     ]) {
       expect(names, heavy).not.toContain(heavy)
     }
@@ -87,7 +91,13 @@ describe('what the console loads before anyone opens a machine', () => {
     // 69 since the TURN switch is also read from the address at boot (?rtc-turn=1): the flag, a leaf.
     // 70 since the remote desktop (2026-11-30): the device picker's Escape asks whether a native
     // unlock dialog is up (modal-open.ts), a leaf every sheet's Escape reads the same way.
-    expect(names.length).toBeLessThan(71)
+    // 72 since room invite links (2026-11-30): the token is taken off the address at boot, before
+    // the fragment is cleared (console-invite-token.ts), its shape read from the contract
+    // (shared/room-invites.ts, a leaf). The Join page itself is a lazy chunk.
+    // 73 since the page replica's off-by-default switch is read from the address at boot (?replica=1,
+    // path/replica-flag.ts): the flag, a leaf, as ?rtc-turn's. The replica itself is not on this load.
+    expect(names.length).toBeLessThan(74)
+    expect(names.filter((name) => name.includes('/replica/'))).toEqual([])
   })
 
   it('carries no room: the room interface is gone (owner 2026-11-30), and no room module rides the first load', () => {

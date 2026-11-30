@@ -294,8 +294,11 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
       // A Monitor's event is news (it starts a turn); its end notice is the only one without one.
       const event = /<event>([\s\S]*?)<\/event>/.exec(text)?.[1]
       const at = timeOf(rec) ?? watched.lastAt
+      // An expiry or a stop arrives as an event of its own ("[Monitor expired after 30m …]"):
+      // it is the monitor's end, and it used to leave the card saying `monitoring` for ever.
+      const over = event !== undefined && /^\[Monitor (?:expired|stopped|timed out|ended)/i.test(event.trim())
       monitors.set(id, event !== undefined
-        ? { ...watched, events: watched.events + 1, lastEvent: oneLine(event, 200), lastAt: at }
+        ? { ...watched, events: watched.events + 1, lastEvent: oneLine(event, 200), lastAt: at, ...(over ? { ended: 'stopped' as const } : {}) }
         : { ...watched, ended: (monitorEndOf(/<status>([^<]+)<\/status>/.exec(text)?.[1]) ?? 'stopped'), lastAt: at })
       continue
     }

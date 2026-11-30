@@ -1,0 +1,37 @@
+/**
+ * THE LINE A CARD'S REPLICA TRAVELS ON: the card's replica socket on the Mac
+ * (`/api/browser/<id>/replica`, beside the live view's `/stream`), opened the
+ * way every socket of this page is (rtc-plane.ts · openWebSocket): the direct
+ * data channel, the Mac's own address on the LAN or tailnet, or the relay's
+ * socket bridge, with the pairing credential added by whichever it is.
+ *
+ * A replica is the page's text and markup, which is easier to read in bulk off
+ * a line than pixels are, so it never goes through cookrew.dev's relay in the
+ * clear: on the relay it goes only when this machine's session is sealed
+ * (path/seal-plane.ts), and otherwise the card stays the picture and says why.
+ */
+import { replicaSocketPath } from '../../../shared/replica-wire'
+import { apiPath, clientBase } from '../api-base'
+import { dataPlane } from '../data-plane'
+import { sealOutcome } from '../path/seal-plane'
+
+export const replicaPath = (browserId: string): string => replicaSocketPath(browserId)
+
+export interface ReplicaLineFacts {
+  /** The plane is the direct data channel (STUN or TURN, end-to-end encrypted). */
+  readonly rtc: boolean
+  /** Requests go through cookrew.dev's relay. */
+  readonly relay: boolean
+  /** This machine's relay session is sealed. */
+  readonly sealed: boolean
+}
+
+export const replicaLineAllowed = (facts: ReplicaLineFacts): boolean => facts.rtc || !facts.relay || facts.sealed
+
+/** The facts as this page stands now, for one card. */
+export function replicaLineFacts(browserId: string): ReplicaLineFacts {
+  const plane = dataPlane()
+  const rtc = plane.transport === 'rtc'
+  const relay = !rtc && plane.origin === '' && clientBase() !== ''
+  return { rtc, relay, sealed: relay && sealOutcome(apiPath(replicaPath(browserId))) === 'sealed' }
+}

@@ -616,6 +616,11 @@ const api = {
   sandboxList: () => ipcRenderer.invoke('sandbox:list'),
   sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
   sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
+  // A room's invite links (main/room-invites-ipc.ts), as whoever is signed in here: owner's window only.
+  roomInvitesNew: (roomId: string) => ipcRenderer.invoke('room-invites:new', roomId),
+  roomInvitesRevoke: (roomId: string, token: string) => ipcRenderer.invoke('room-invites:revoke', roomId, token),
+  roomInviteLookup: (token: string) => ipcRenderer.invoke('room-invite:lookup', token),
+  roomInviteAccept: (token: string) => ipcRenderer.invoke('room-invite:accept', token),
   // Cookrew Cloud (main/cloud/cloud-ipc.ts): official models on this device, cloud sandboxes for this user. Owner's window only.
   cloudModelsStatus: () => ipcRenderer.invoke('cloud:models-status'),
   cloudModelsEnable: () => ipcRenderer.invoke('cloud:models-enable'),
@@ -630,6 +635,19 @@ const api = {
   shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
   sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
   shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
+  // A shared card's room (main/room/room-chat.ts): by the sandbox's device id.
+  chatRooms: () => ipcRenderer.invoke('chat:rooms'),
+  chatRoom: (deviceId: string, after?: number) => ipcRenderer.invoke('chat:room', deviceId, after),
+  chatPost: (deviceId: string, text: string) => ipcRenderer.invoke('chat:post', deviceId, text),
+  chatSend: (deviceId: string, text: string) => ipcRenderer.invoke('chat:send', deviceId, text),
+  chatWatch: (deviceId: string, after: number | null) => ipcRenderer.invoke('chat:watch', deviceId, after),
+  chatShare: (deviceId: string, usernames: readonly string[]) => ipcRenderer.invoke('chat:share', deviceId, usernames),
+  chatLeave: (deviceId: string) => ipcRenderer.invoke('chat:leave', deviceId),
+  onChatEvent: (cb: (event: unknown) => void) => {
+    const listener = (_e: unknown, event: unknown): void => cb(event)
+    ipcRenderer.on('chat:event', listener)
+    return () => ipcRenderer.removeListener('chat:event', listener)
+  },
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {

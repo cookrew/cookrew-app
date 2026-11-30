@@ -5,6 +5,7 @@ import { cookrew } from '../api'
 import { ENTRY_MS, entryFrom } from './remote-entry'
 import { remotePlace, type RemotePlace } from './remote-machine-store'
 import './machine-guest.css'
+import { RoomShareSheet } from '../room-chat/RoomShareSheet'
 
 /**
  * ANOTHER MACHINE, INSIDE THIS WINDOW, AS THE CONSOLE DRAWS IT (owner
@@ -35,6 +36,8 @@ export function MachineGuestView(): React.JSX.Element | null {
   const stage = useRef<HTMLElement | null>(null)
   const guest = useRef<GuestElement | null>(null)
   const [opening, setOpening] = useState<Opening>('opening')
+  /** The machine's room card asked for SHARE (room-chat/CardRoomTools.tsx): its sheet, over the guest. */
+  const [sharing, setSharing] = useState(false)
   const visit = machine ? `${machine.id}:${place.visit}` : null
 
   // ENTERED IN PLACE: the view opens out of the machine's own frame on the devices stop, from
@@ -71,7 +74,8 @@ export function MachineGuestView(): React.JSX.Element | null {
       const { channel, args } = event as Event & { channel?: unknown; args?: unknown[] }
       if (channel !== GUEST_REPORT_CHANNEL) return
       const report = parseGuestReport(args?.[0])
-      if (report) remotePlace.heard(report)
+      if (report?.kind === 'share') setSharing(true)
+      else if (report) remotePlace.heard(report)
     }
     const onReady = (): void => {
       setOpening('open')
@@ -120,6 +124,7 @@ export function MachineGuestView(): React.JSX.Element | null {
         partition={MACHINE_GUEST_PARTITION}
         src={src}
       />
+      {sharing && <RoomShareSheet api={cookrew()} deviceId={machine.id} onClose={() => setSharing(false)} />}
       {opening === 'opening' && (
         <p className="mg-note" role="status">
           Opening {machine.name}…

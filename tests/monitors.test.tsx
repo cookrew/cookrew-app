@@ -37,15 +37,22 @@ describe('reading a monitor from the transcript', () => {
     expect(signals.monitors.has('a1d3')).toBe(false)
     // Its end notice also names a finished task, but a monitor is not a subagent.
     expect(signals.notified.has('b6k091')).toBe(false)
+    // An expiry arrives as an event; it ends the monitor all the same.
+    const expired = mainSignalsOf([...launch(10, 'toolu_m', 'b6k091', 'watch it'), event(40, 'b6k091', '[Monitor expired after 30m with 2 events delivered. Re-arm it if you still need the watch.]')]).monitors.get('b6k091')
+    expect(expired).toMatchObject({ ended: 'stopped', events: 1 })
   })
 
   it('is live until it ends, and only under the process that started it', () => {
     const [m] = [...mainSignalsOf(launch(10, 't', 'tj', 'watch the gate')).monitors.values()]
-    expect(liveMonitors([m], null)).toHaveLength(1)
-    expect(liveMonitors([m], T0)).toHaveLength(1)
-    expect(liveMonitors([m], T0 + 60_000)).toHaveLength(0)
+    expect(liveMonitors([m], null, T0 + 20_000)).toHaveLength(1)
+    expect(liveMonitors([m], T0, T0 + 20_000)).toHaveLength(1)
+    expect(liveMonitors([m], T0 + 60_000, T0 + 20_000)).toHaveLength(0)
     const endedHere: MonitorInfo = { ...m, ended: 'completed' }
-    expect(liveMonitors([endedHere], null)).toHaveLength(0)
+    expect(liveMonitors([endedHere], null, T0 + 20_000)).toHaveLength(0)
+    // Past its own timeout (with a minute's grace) it is over, notice or no notice.
+    expect(liveMonitors([m], null, m.startedAt + m.timeoutMs! + 59_000)).toHaveLength(1)
+    expect(liveMonitors([m], null, m.startedAt + m.timeoutMs! + 61_000)).toHaveLength(0)
+    expect(liveMonitors([{ ...m, timeoutMs: null }], null, T0 + 10 * 86_400_000)).toHaveLength(1)
   })
 })
 

@@ -1,0 +1,177 @@
+import { readReplicaUp, REPLICA_AID_MEMORY, REPLICA_QUEUE_MAX, type ReplicaDown, type ReplicaIntent, type ReplicaScroll } from '../../shared/replica-wire'
+import type { ReplicaSession } from './replica-session'
+
+/**
+ * ONE PHONE WATCHING ONE CARD'S REPLICA, whatever line carries it (replica-route.ts).
+ *
+ * DOWN: the session's latest gen from its start, then each message as the
+ * session makes it, in order. A line that cannot take more holds the rest here
+ * and sends it when it drains. A phone more than REPLICA_QUEUE_MAX changes
+ * behind gets the gen from its start again instead of the backlog: the start
+ * is bounded (one snapshot plus at most a history), the backlog of a stalled
+ * line is not.
+ *
+ * UP: `rresync` (send the gen from its start again), `rscroll` (scroll the
+ * card) and `rintent` (do what the finger did, replica-intents.ts). A scroll or
+ * an intent for another gen is stale and dropped; a viewer that may not steer
+ * the card right now (an agent holds it) is obeyed in neither, and a refused
+ * intent is not remembered as done; scrolls are
+ * applied at most once per REPLICA_SCROLL_MS, always the newest, which is the
+ * design's 20 Hz. Positions are page-relative and never negative here; the
+ * page clamps them to what it can scroll (recorder-script.ts).
+ */
+
+export const REPLICA_SCROLL_MS = 50
+
+/** How bytes leave for this phone, and when more may go. */
+export interface ReplicaLine {
+  send(text: string): void
+  /** May a message go now? False holds the rest until onceReady. */
+  ready(): boolean
+  onceReady(callback: () => void): void
+}
+
+export interface ReplicaViewerOptions {
+  readonly scroll: (id: number, x: number, y: number) => void
+  /**
+   * Do what the finger did, on the real page (replica-intents.ts): the Mac
+   * performs it with trusted input. Absent leaves the replica read-only.
+   */
+  readonly act?: (intent: ReplicaIntent) => void
+  /** May this viewer move the card now? */
+  readonly maySteer: () => boolean
+  readonly now?: () => number
+  readonly schedule?: (run: () => void, ms: number) => () => void
+}
+
+type SessionView = Pick<ReplicaSession, 'gen' | 'replay' | 'subscribe'>
+
+/** A scroll intent as the card takes it: whole pixels, never negative. */
+export function clampScroll(intent: ReplicaScroll): { id: number; x: number; y: number } {
+  return { id: intent.id, x: Math.max(0, Math.round(intent.x)), y: Math.max(0, Math.round(intent.y)) }
+}
+
+const defaultSchedule = (run: () => void, ms: number): (() => void) => {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
+
+export class ReplicaViewer {
+  private queue: ReplicaDown[] = []
+  /** Changes queued live since the queue was last empty. */
+  private behind = 0
+  private waiting = false
+  private closed = false
+  private unsubscribe: (() => void) | null = null
+  private lastScrollAt = Number.NEGATIVE_INFINITY
+  private heldScroll: { id: number; x: number; y: number } | null = null
+  private cancelScroll: (() => void) | null = null
+
+  constructor(
+    private readonly line: ReplicaLine,
+    private readonly session: SessionView,
+    private readonly options: ReplicaViewerOptions
+  ) {}
+
+  start(): void {
+    if (this.closed || this.unsubscribe) return
+    this.enqueue(this.session.replay())
+    this.unsubscribe = this.session.subscribe((message) => this.live(message))
+  }
+
+  /** One message from the phone, already parsed from JSON. */
+  handle(raw: unknown): void {
+    if (this.closed) return
+    const message = readReplicaUp(raw)
+    if (message === null) return
+    if (message.t === 'rresync') return this.restart()
+    if (message.gen !== this.session.gen) return
+    // While an agent holds the card nothing from the phone moves or presses it.
+    if (!this.options.maySteer()) return
+    if (message.t === 'rintent') return this.act(message)
+    this.steer(clampScroll(message))
+  }
+
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    this.unsubscribe?.()
+    this.unsubscribe = null
+    this.cancelScroll?.()
+    this.cancelScroll = null
+    this.heldScroll = null
+    this.queue = []
+  }
+
+  private live(message: ReplicaDown): void {
+    if (this.closed) return
+    if (message.t === 'rmut' && this.queue.length > 0) {
+      this.behind += 1
+      if (this.behind > REPLICA_QUEUE_MAX) return this.restart()
+    }
+    this.enqueue([message])
+  }
+
+  /** Action ids already done for this gen: a repeated intent (a resend) must not be done twice. */
+  private readonly done = new Set<number>()
+
+  private act(intent: ReplicaIntent): void {
+    if (this.options.act === undefined || this.done.has(intent.aid)) return
+    this.done.add(intent.aid)
+    if (this.done.size > REPLICA_AID_MEMORY) this.done.delete(this.done.values().next().value as number)
+    try {
+      this.options.act(intent)
+    } catch {
+      // A page that refuses one intent keeps its replica: the next one may land.
+    }
+  }
+
+  private restart(): void {
+    this.done.clear()
+    this.queue = []
+    this.behind = 0
+    this.enqueue(this.session.replay())
+  }
+
+  private enqueue(messages: readonly ReplicaDown[]): void {
+    this.queue = [...this.queue, ...messages]
+    this.pump()
+  }
+
+  private pump(): void {
+    const queue = this.queue
+    let sent = 0
+    while (!this.closed && sent < queue.length && this.line.ready()) {
+      this.line.send(JSON.stringify(queue[sent]))
+      sent += 1
+    }
+    // A send can close the viewer (a dead socket) or restart it: only what this pass took leaves the queue.
+    if (this.queue === queue) this.queue = queue.slice(sent)
+    if (this.queue.length === 0) this.behind = 0
+    if (this.closed || this.queue.length === 0 || this.waiting) return
+    this.waiting = true
+    this.line.onceReady(() => {
+      this.waiting = false
+      this.pump()
+    })
+  }
+
+  private steer(intent: { id: number; x: number; y: number }): void {
+    const now = (this.options.now ?? Date.now)()
+    const wait = this.lastScrollAt + REPLICA_SCROLL_MS - now
+    if (wait <= 0 && this.cancelScroll === null) return this.apply(intent, now)
+    this.heldScroll = intent
+    if (this.cancelScroll !== null) return
+    this.cancelScroll = (this.options.schedule ?? defaultSchedule)(() => {
+      this.cancelScroll = null
+      const held = this.heldScroll
+      this.heldScroll = null
+      if (held && !this.closed && this.options.maySteer()) this.apply(held, (this.options.now ?? Date.now)())
+    }, Math.max(0, wait))
+  }
+
+  private apply(intent: { id: number; x: number; y: number }, now: number): void {
+    this.lastScrollAt = now
+    this.options.scroll(intent.id, intent.x, intent.y)
+  }
+}
