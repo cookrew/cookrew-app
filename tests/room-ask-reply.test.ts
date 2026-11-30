@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TurnRecord } from '../src/shared/turn'
 import { askTerminal } from '../src/main/ask'
 import type { RoomAskDeps } from '../src/main/room/room-ask'
-import { ROOM_REPLY_POLL_MS, ROOM_REPLY_UNPROVEN, ROOM_REPLY_WAIT_MS, roomAsk, roomReplyOf } from '../src/main/room/room-ask'
+import { ROOM_REPLY_POLL_MS, ROOM_REPLY_SETTLE_MS, ROOM_REPLY_UNPROVEN, ROOM_REPLY_WAIT_MS, roomAsk, roomReplyOf } from '../src/main/room/room-ask'
 
 /**
  * Found end to end on Solis 2026-11-29: the room said the agent "replied" with
@@ -114,4 +114,28 @@ it('a duplicate that appears while waiting is never resolved in favour of either
   const r = rig((submitted, polls) => (polls < 2 ? [turn({ prompt: submitted, final: false })] : [turn({ prompt: submitted }), turn({ index: 2, uuid: 'twin', prompt: submitted })]))
   await expect(r.ask()).rejects.toThrow(ROOM_REPLY_UNPROVEN)
   expect(r.writeMark).not.toHaveBeenCalled()
+})
+
+describe('a proved record must stay proved across a sync before it is published (the reopen race)', () => {
+  it('publishes only after the same record has held for the settle window', async () => {
+    const r = rig((submitted) => [turn({ prompt: submitted })])
+    expect(await r.ask()).toBe('The shared answer.')
+    expect(r.waited()).toBeGreaterThanOrEqual(ROOM_REPLY_SETTLE_MS)
+  })
+
+  it('a record that turns mixed while it settles (a hook, a task, a late line) is not published', async () => {
+    const r = rig((submitted, polls) => [turn({ prompt: submitted, inputs: polls === 0 ? 'single' : 'mixed' })])
+    await expect(r.ask()).rejects.toThrow(ROOM_REPLY_UNPROVEN)
+    expect(r.writeMark).not.toHaveBeenCalled()
+  })
+
+  it('a reply that changes while it settles starts the settle again, and the final one is published', async () => {
+    const r = rig((submitted, polls) => [turn({ prompt: submitted, reply: polls < 2 ? 'first draft' : 'The shared answer.' })])
+    expect(await r.ask()).toBe('The shared answer.')
+  })
+
+  it('a record that reopens (no longer final) while it settles is waited for again, not published from before', async () => {
+    const r = rig((submitted, polls) => [turn({ prompt: submitted, final: polls !== 1, reply: polls === 0 ? 'stale' : 'The shared answer.' })])
+    expect(await r.ask()).toBe('The shared answer.')
+  })
 })

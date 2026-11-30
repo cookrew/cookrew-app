@@ -7,6 +7,7 @@
 // phase and for agents without a session file. Reconciling against the file
 // also handles truncation — after /rewind the rewound turns disappear.
 
+import { createTurnInputsProof, type TurnInputs } from './turn-inputs'
 import type { TurnRecord } from './turn'
 
 /** Longest reply text carried into a TurnRecord (head kept). */
@@ -117,18 +118,13 @@ export function commandRecordText(entry: PromptEntryLike): string | null {
 interface SessionEntry extends PromptEntryLike {
   timestamp?: string
   message?: { content?: unknown; stop_reason?: string | null }
-  attachment?: { type?: string }
 }
 
-/**
- * Something other than the turn's own prompt reaching the agent while it runs
- * (claude-queue.ts): the queue moving, or a `queued_command` delivered into the
- * turn — the owner's words, a task notice, another session's message, whatever
- * its origin or mode. Any of it makes the turn `mixed` (TurnRecord.inputs).
- */
-function reachesTheTurn(entry: SessionEntry): boolean {
-  if (entry.type === 'queue-operation') return true
-  return entry.type === 'attachment' && entry.attachment?.type === 'queued_command'
+/** A record with the open turn's proof (turn-inputs.ts): `inputs` set, or removed while it is not known. */
+function withInputs(record: TurnRecord, inputs: TurnInputs): TurnRecord {
+  if (record.inputs === inputs) return record
+  const { inputs: _was, ...rest } = record
+  return inputs === undefined ? rest : { ...rest, inputs }
 }
 
 interface ContentBlock {
@@ -397,6 +393,12 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
   // Identity (index + sibling collapse + uuid binding) comes from the SHARED
   // assigner so trace-block.index === TurnRecord.index by construction.
   const assigner = new CheckpointAssigner()
+  // What reached each turn, PROVED from its lines or not (turn-inputs.ts); it only ever speaks for the last turn.
+  const proof = createTurnInputsProof()
+  const settle = (): void => {
+    const last = turns[turns.length - 1]
+    if (last !== undefined) turns[turns.length - 1] = withInputs(last, proof.verdict())
+  }
   /** takeDelta cursor: how much of `turns` the last take handed out… */
   let emittedCount = 0
   /** …and the exact tail object it handed out. Records are REPLACED, never
@@ -406,10 +408,21 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
   const feedLine = (line: string): void => {
     if (line.trim().length === 0) return
     const entry = parseEntry(line)
-    if (entry === null) return
+    if (entry === null) {
+      // A line nobody can read could have been anything: the open turn is not provably its prompt's alone.
+      proof.broken()
+      settle()
+      return
+    }
+    feedEntry(entry)
+    settle()
+  }
+
+  const feedEntry = (entry: SessionEntry): void => {
     const step = assigner.feed(entry)
     if (step !== null) {
       const last = turns[turns.length - 1]
+      proof.prompt(entry, step.sibling && last !== undefined)
       if (step.sibling && last !== undefined) {
         // Same submission — collapse: adopt the continuation prompt/identity,
         // keep the accumulated reply and timestamps. A resend REOPENS the
@@ -434,19 +447,13 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
         reply: '',
         uuid: checkpointIdentity(step.id),
         startedAt,
-        endedAt: startedAt,
-        // This parser follows the queue: nothing but the prompt has reached the turn yet.
-        inputs: 'single'
+        endedAt: startedAt
       })
       return
     }
+    proof.line(entry)
     const current = turns[turns.length - 1]
     if (current === undefined) return
-    if (reachesTheTurn(entry)) {
-      // Once mixed, mixed for good: a reply after it may answer what was queued in.
-      if (current.inputs !== 'mixed') turns[turns.length - 1] = { ...current, inputs: 'mixed' }
-      return
-    }
     const endedAt = Math.max(current.endedAt, entryTimeMs(entry, current.endedAt))
     if (entry.type === 'assistant') {
       // Tail finality tracks the LATEST assistant entry's stop_reason:

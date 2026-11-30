@@ -92,15 +92,15 @@ describe('a turn says what reached the agent inside it', () => {
     expect(turn.inputs).toBe('mixed')
   })
 
-  it('an ordinary turn with tools and nothing queued is single', () => {
+  it('an ordinary turn whose lines carry no uuid chain is NOT KNOWN, never single (proved turns: room-ask-inputs-leaks.test.ts)', () => {
     const [turn] = parseSessionTurns([user('u1', ROOM_PROMPT, 0), call('a1', 't1', 100), result('r1', 't1', 300), said('a2', 'The README says hello.', 400, 'end_turn')])
-    expect(turn.inputs).toBe('single')
+    expect(turn.inputs).toBeUndefined()
     expect(turn.final).toBe(true)
   })
 
-  it('the next turn starts single again; the mixed one stays mixed', () => {
+  it('the mixed turn stays mixed, and the turn after it is never anchored (not known)', () => {
     const turns = parseSessionTurns([...roomTurnWithPrivateWords(), user('u2', 'next question', 500), said('a3', 'answer', 600, 'end_turn')])
-    expect(turns.map((one) => one.inputs)).toEqual(['mixed', 'single'])
+    expect(turns.map((one) => one.inputs)).toEqual(['mixed', undefined])
   })
 
   it('a resend of the same prompt (a sibling) keeps what the turn already heard', () => {

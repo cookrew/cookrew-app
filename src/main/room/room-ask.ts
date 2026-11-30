@@ -34,6 +34,13 @@ export interface RoomAskDeps {
  */
 export const ROOM_REPLY_WAIT_MS = 15_000
 export const ROOM_REPLY_POLL_MS = 500
+/**
+ * How long a proved record must hold, unchanged, before it is published: longer
+ * than one session sync (2 s), so a line that reopens or taints the turn just
+ * after its close (a Stop hook's feedback, a scheduled task, a late text line)
+ * is read before the reply leaves.
+ */
+export const ROOM_REPLY_SETTLE_MS = 2_500
 /** Why no reply was published: room-agent.ts turns the throw into its failure notice, never into the agent's words. */
 export const ROOM_REPLY_UNPROVEN = 'The room could not tell which reply was its own.'
 
@@ -76,6 +83,30 @@ export function roomReplyOf(last: { readonly reply: string } | undefined, _scree
   return said.length > 0 ? said : ROOM_EMPTY_REPLY
 }
 
+/** The same record, read again: nothing a reopen, a taint or a late line would change has changed. */
+const sameRecord = (a: TurnRecord, b: TurnRecord): boolean =>
+  a.uuid === b.uuid && a.prompt === b.prompt && a.reply === b.reply && a.final === b.final && a.outcome === b.outcome && a.inputs === b.inputs
+
+/**
+ * THE RECORD, ONCE IT HAS HELD (the reopen race): proved, then read again
+ * unchanged for ROOM_REPLY_SETTLE_MS. A change starts the settle again; a read
+ * that no longer proves it drops it. Null when nothing held by the deadline.
+ */
+async function settled(
+  read: () => Correlated,
+  clock: { readonly sleep: (ms: number) => Promise<void>; readonly now: () => number; readonly deadline: number }
+): Promise<TurnRecord | null> {
+  let candidate: { readonly turn: TurnRecord; readonly since: number } | null = null
+  for (;;) {
+    const found = read()
+    if (found.kind !== 'found') candidate = null
+    else if (candidate === null || !sameRecord(candidate.turn, found.turn)) candidate = { turn: found.turn, since: clock.now() }
+    else if (clock.now() - candidate.since >= ROOM_REPLY_SETTLE_MS) return candidate.turn
+    if (clock.now() >= clock.deadline) return null
+    await clock.sleep(Math.min(ROOM_REPLY_POLL_MS, Math.max(1, clock.deadline - clock.now())))
+  }
+}
+
 export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, asker: RoomAuthor) => Promise<string> {
   return async (cardId, prompt, asker) => {
     const session = await deps.wake(cardId)
@@ -98,13 +129,8 @@ export function roomAsk(deps: RoomAskDeps): (cardId: string, prompt: string, ask
     const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.()))
     const now = deps.now ?? Date.now
     const deadline = now() + ROOM_REPLY_WAIT_MS
-    let found = correlate(deps.turns.history(cardId), submitted, before)
-    while (found.kind === 'wait' && now() < deadline) {
-      await sleep(Math.min(ROOM_REPLY_POLL_MS, Math.max(1, deadline - now())))
-      found = correlate(deps.turns.history(cardId), submitted, before)
-    }
-    if (found.kind !== 'found') throw new Error(ROOM_REPLY_UNPROVEN)
-    const turn = found.turn
+    const turn = await settled(() => correlate(deps.turns.history(cardId), submitted, before), { sleep, now, deadline })
+    if (turn === null) throw new Error(ROOM_REPLY_UNPROVEN)
     if (asker.role !== 'agent') {
       try {
         deps.writeMark(cardId, { identity: migrationIdentityOf(turn), author: asker.username })

@@ -178,15 +178,14 @@ export interface TurnRecord {
    */
   outcome?: 'done' | 'failed' | 'interrupted'
   /**
-   * WHAT REACHED THE AGENT INSIDE THIS TURN, as far as the parser can tell
-   * (independent review of 0d7fa9f3). `single`: the parser follows the queue
-   * and saw nothing reach the turn but its own prompt. `mixed`: something else
-   * did — words queued in while it ran, a background task's notice, another
-   * session's message (Claude: a `queued_command` attachment, or any
-   * `queue-operation` inside the turn) — so its reply may answer those too.
-   * ABSENT: not known (a parser that does not follow its harness's queue, a
-   * scraped turn, a record from before this field). A reader that must not
-   * show an answer to someone else's words treats absent as mixed.
+   * WHAT REACHED THE AGENT INSIDE THIS TURN, PROVED (shared/turn-inputs.ts).
+   * `single`: its session lines show it is one prompt's own exchange, closed
+   * by Claude. `mixed`: something else reached or followed it (queued words,
+   * any attachment, a reopened turn, a merged resend, a line nobody can read).
+   * ABSENT: not known — not proved, not shown foreign, a parser that does not
+   * prove it (every harness but Claude), a scraped turn, a record from before
+   * this field. A reader that must not show an answer to someone else's words
+   * accepts `single` and nothing else.
    */
   inputs?: 'single' | 'mixed'
   /**

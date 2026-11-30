@@ -134,9 +134,8 @@ describe('parseSessionTurns', () => {
       startedAt: ms('00:00'),
       endedAt: ms('00:20'),
       // A later user prompt exists — positive next-user-boundary finality.
-      final: true,
-      // Nothing was queued into it: the parser follows the queue (session-turns-inputs.test.ts).
-      inputs: 'single'
+      final: true
+      // No `inputs`: these lines carry no uuid chain to prove anything from (turn-inputs.ts).
     })
     expect(turns[1].index).toBe(2)
     expect(turns[1].prompt).toBe('now add a test')
