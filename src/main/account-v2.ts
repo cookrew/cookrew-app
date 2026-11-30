@@ -65,7 +65,8 @@ import type { RegistryAccount } from './registry-account'
 import type { MachineProfile } from '../shared/fleet'
 import type { PasskeySummary } from '../shared/account-approvals'
 import { GRANT_PATHS } from '../shared/account-pair'
-import type { SandboxGuestsAnswer } from '../shared/room'
+import { parseRoomView, parseRoomViews, type RoomView } from '../shared/rooms'
+import { leftOf, roomsWireOf, type RoomsWire } from '../shared/rooms-answer'
 
 export { DEFAULT_LOCK_AFTER_MS }
 
@@ -1351,26 +1352,39 @@ export class Accounts {
   }
 
   /**
-   * A SANDBOX'S ROOM GUESTS (S6): the whole list, as the owner typed it. The
-   * registry answers the list it kept, or which names are nobody's
-   * (`unknown_user` with `usernames`), or `guest_full`.
+   * ROOMS (shared/rooms.ts): every room this account owns or is a member of,
+   * and the owner's three changes to one, each answered as a RoomsWire
+   * (shared/rooms-answer.ts) so a refusal keeps the registry's own code.
    */
-  async setSandboxGuests(deviceId: string, usernames: readonly string[]): Promise<SandboxGuestsAnswer> {
-    const sent = await this.authedResponse(`/v2/me/sandboxes/${encodeURIComponent(deviceId)}/guests`, {
-      method: 'PUT',
-      body: JSON.stringify({ usernames }),
-    })
-    if (!sent.ok) return { ok: false, error: sent.reason }
-    const body = (await sent.response.json().catch(() => null)) as { guests?: unknown; error?: unknown; usernames?: unknown; message?: unknown } | null
-    const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : [])
-    if (sent.response.ok) return { ok: true, guests: names(body?.guests) }
-    const error = typeof body?.error === 'string' ? body.error : `http_${sent.response.status}`
-    return { ok: false, error, ...(error === 'unknown_user' ? { unknown: names(body?.usernames) } : {}), ...(typeof body?.message === 'string' ? { message: body.message } : {}) }
+  rooms(): Promise<RoomsWire<RoomView[]>> {
+    return this.roomCall('/v2/me/rooms', { method: 'GET' }, parseRoomViews)
   }
 
-  /** The rooms other accounts made this person a guest of (S6). */
-  guestOf(): Promise<AccountResult<unknown>> {
-    return this.authed<unknown>('/v2/me/guest-of', { method: 'GET' })
+  /** The room's whole member list, as its owner wants it (PUT replaces it). */
+  shareRoom(roomId: string, usernames: readonly string[]): Promise<RoomsWire<RoomView>> {
+    return this.roomCall(`/v2/rooms/${encodeURIComponent(roomId)}/members`, { method: 'PUT', body: JSON.stringify({ usernames }) }, parseRoomView)
+  }
+
+  /** Hand the room to one of its members: they manage it from now on. */
+  transferRoom(roomId: string, username: string): Promise<RoomsWire<RoomView>> {
+    return this.roomCall(`/v2/rooms/${encodeURIComponent(roomId)}/owner`, { method: 'PUT', body: JSON.stringify({ username }) }, parseRoomView)
+  }
+
+  /** This account leaves a room it is a member of (an owner is refused: owner_must_transfer). */
+  leaveRoom(roomId: string): Promise<RoomsWire<true>> {
+    return this.roomCall(`/v2/rooms/${encodeURIComponent(roomId)}/members/me`, { method: 'DELETE' }, leftOf)
+  }
+
+  private async roomCall<T>(pathname: string, init: RequestInit, parse: (body: unknown) => T | null): Promise<RoomsWire<T>> {
+    const sent = await this.authedResponse(pathname, init)
+    if (!sent.ok) return { ok: false, error: sent.reason }
+    const { response } = sent
+    const body = response.status === 204 ? null : await response.json().catch(() => null)
+    const answer = roomsWireOf(response.status, body, parse)
+    // A 401 the registry called `unauthenticated`, or did not name, is this token being told it is finished (as `authed`).
+    const said = (body as { error?: unknown } | null)?.error
+    if (response.status === 401 && (said === undefined || said === 'unauthenticated')) this.endSession(sent.token)
+    return answer
   }
 
   /** A ten-minute pass into one room as a guest (S6). The pass stays in main, never reaches a renderer. */

@@ -31,7 +31,6 @@ function client(over: Partial<GuestClientDeps> = {}) {
   const deps: GuestClientDeps = {
     publicJwk: () => key.jwk,
     sign: (message) => key.sign(message),
-    guestOf: async () => ({ ok: true, value: { rooms: [{ owner: OWNER, deviceId: SANDBOX, name: 'Lab', online: true }, { owner: 'BAD!', deviceId: 'x' }] } }),
     mintPass,
     relayed,
     now: () => clock,
@@ -43,11 +42,6 @@ function client(over: Partial<GuestClientDeps> = {}) {
 const header = (init: RequestInit, name: string): string => (init.headers as Record<string, string>)[name]
 
 describe('the guest client', () => {
-  it('lists the rooms it may enter, dropping rows it cannot read', async () => {
-    const { c } = client()
-    expect(await c.list()).toEqual({ ok: true, rooms: [{ owner: OWNER, deviceId: SANDBOX, name: 'Lab', online: true }] })
-  })
-
   it('keeps one pass for eight minutes, then asks for a new one', async () => {
     const { c, mintPass, tick } = client()
     await c.call(ROOM, 'GET', 'api/room')
@@ -85,7 +79,7 @@ describe('the guest client', () => {
     const key = deviceKey()
     const mintPass = vi.fn(async () => ({ ok: true as const, value: { pass: reg.pass(key), exp: NOW + 600_000 } }))
     const relayed = vi.fn(async () => ({ ok: true as const, response: new Response('{"error":"no"}', { status: 401 }) }))
-    const c = createGuestClient({ publicJwk: () => key.jwk, sign: key.sign, guestOf: async () => ({ ok: true, value: {} }), mintPass, relayed, now: () => NOW })
+    const c = createGuestClient({ publicJwk: () => key.jwk, sign: key.sign, mintPass, relayed, now: () => NOW })
     expect((await c.call(ROOM, 'GET', 'api/room')).status).toBe(401)
     expect(relayed).toHaveBeenCalledTimes(2)
     expect(mintPass).toHaveBeenCalledTimes(2)
@@ -116,13 +110,17 @@ describe('the guest client', () => {
 describe('the room IPC', () => {
   const handlers = (): Map<string, (...args: unknown[]) => unknown> => {
     const table = new Map<string, (...args: unknown[]) => unknown>()
-    const c = createGuestClient({ publicJwk: () => null, sign: () => null, guestOf: async () => ({ ok: true, value: {} }), mintPass: async () => ({ ok: false, reason: 'denied' }), relayed: async () => ({ ok: false, reason: 'offline' }) })
+    const c = createGuestClient({ publicJwk: () => null, sign: () => null, mintPass: async () => ({ ok: false, reason: 'denied' }), relayed: async () => ({ ok: false, reason: 'offline' }) })
     registerRoomIpc({
       handle: (channel, handler) => void table.set(channel, handler),
       client: c,
       push: () => undefined,
-      guestsOf: async () => ({ ok: true, guests: [] }),
-      setGuests: async (_id, names) => ({ ok: true, guests: names })
+      rooms: {
+        list: async () => ({ ok: true, value: [] }),
+        share: async () => ({ ok: false, error: 'not_found' }),
+        transfer: async () => ({ ok: false, error: 'not_found' }),
+        leave: async () => ({ ok: true, value: true })
+      }
     })
     return table
   }
@@ -133,13 +131,5 @@ describe('the room IPC', () => {
     expect(await table.get('room:open')?.(OWNER, '../x')).toEqual({ status: 0, body: null })
     expect(await table.get('room:send')?.(OWNER, SANDBOX, 'x'.repeat(4001))).toEqual({ status: 0, body: null })
     expect(table.get('room:watch')?.(OWNER, 'nope', 0)).toBe(false)
-  })
-
-  it('reads a typed guest list, and refuses names that cannot be usernames before asking cookrew.dev', async () => {
-    const table = handlers()
-    expect(await table.get('sandbox:set-guests')?.(SANDBOX, '@Mira, bob  bob')).toEqual({ ok: true, guests: ['mira', 'bob'] })
-    expect(await table.get('sandbox:set-guests')?.(SANDBOX, 'mira bad_name!')).toEqual({ ok: false, error: 'unknown_user', unknown: ['bad_name!'] })
-    expect(await table.get('sandbox:set-guests')?.('not-a-device', 'mira')).toEqual({ ok: false, error: 'bad_device' })
-    expect(await table.get('sandbox:set-guests')?.(SANDBOX, '')).toEqual({ ok: true, guests: [] })
   })
 })

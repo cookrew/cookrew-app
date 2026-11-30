@@ -133,8 +133,22 @@ export interface V2Device {
    * id, a device of ANOTHER account: every rule that reads `by` finds it only
    * in this account, so it vouches for nothing here. A hosted sandbox joins
    * once, as a new device, and ends with its order (removeHostedSandbox).
+   *
+   * `roomId` and `roomOwner` (rooms, src/shared/rooms.ts): the room on this
+   * sandbox and who manages its members now, published so the sandbox reads
+   * them where it reads its guests. Written from the room store (v2-rooms.ts),
+   * which is their truth; absent until the sandbox has a room.
    */
-  sandbox?: { by: string; at: number; guests?: readonly string[]; hostedBy?: HostedMark }
+  sandbox?: {
+    by: string
+    at: number
+    guests?: readonly string[]
+    hostedBy?: HostedMark
+    roomId?: string
+    roomOwner?: string
+    /** 'ended' once the room is over; absent reads as open, for clients older than the field. */
+    roomState?: 'open' | 'ended'
+  }
 }
 
 /** At most this many guests in one sandbox: a room, not a broadcast. */
@@ -963,8 +977,11 @@ export class V2Accounts {
     // A sandbox vouched for again keeps whom its owner let in (review L2).
     const guests = updated.sandbox?.guests
     const hosted = as.hostedBy === undefined ? {} : { hostedBy: { account: as.hostedBy.account, orderId: as.hostedBy.orderId } }
+    // And keeps its room (v2-rooms.ts): the record is the room store's, and a rejoin is not a new room.
+    const { roomId, roomOwner, roomState } = updated.sandbox ?? {}
+    const room = roomId === undefined || roomOwner === undefined ? {} : { roomId, roomOwner, ...(roomState === undefined ? {} : { roomState }) }
     const marked: V2Device = sandbox
-      ? { ...updated, sandbox: { by: as.sandboxBy ?? '', at: this.now(), ...(guests === undefined ? {} : { guests }), ...hosted } }
+      ? { ...updated, sandbox: { by: as.sandboxBy ?? '', at: this.now(), ...(guests === undefined ? {} : { guests }), ...hosted, ...room } }
       : updated
     const attached = joinedPhone(marked, phone ? { by: as.phoneKeptBy ?? '', at: this.now() } : null)
     const next: V2Account = {
@@ -1421,6 +1438,27 @@ export class V2Accounts {
     const listed: V2Device = { ...device, sandbox: guests.length === 0 ? mark : { ...mark, guests } }
     this.replace({ ...account, devices: account.devices.map((d) => (d.id === deviceId ? listed : d)) })
     return { ok: true, guests }
+  }
+
+  /**
+   * THE ROOM ON ONE SANDBOX, as its row publishes it (v2-rooms.ts writes it
+   * from the room store). Nothing is written when the row already says so,
+   * so a reconcile that finds things in step writes nothing. False when the
+   * device is not a sandbox of this account.
+   */
+  setRoomMark(username: string, deviceId: string, room: { id: string; owner: string; state: 'open' | 'ended' }): boolean {
+    const account = this.get(username)
+    const device = account?.devices.find((d) => d.id === deviceId)
+    if (!account || !device || device.sandbox === undefined) return false
+    if (device.sandbox.roomId === room.id && device.sandbox.roomOwner === room.owner && device.sandbox.roomState === room.state) return true
+    const marked: V2Device = { ...device, sandbox: { ...device.sandbox, roomId: room.id, roomOwner: room.owner, roomState: room.state } }
+    this.replace({ ...account, devices: account.devices.map((d) => (d.id === deviceId ? marked : d)) })
+    return true
+  }
+
+  /** Every sandbox device of every account: what a room store starting up migrates from. */
+  allSandboxes(): { username: string; device: V2Device }[] {
+    return this.accounts.flatMap((account) => account.devices.filter(isSandbox).map((device) => ({ username: account.username, device })))
   }
 
   /** Every sandbox, of any account, that lists this guest — with the name it goes by now. */

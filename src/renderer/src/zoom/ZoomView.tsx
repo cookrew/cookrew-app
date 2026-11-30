@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useCanvasUi } from '../canvas-ui'
 import { useDesktopDeviceTiles } from '../new-thing/DesktopDeviceCreation'
+import { useRoomsSurface } from '../room/RoomsSurface'
 import type { WorkspaceFace } from './bar-reach'
 import type { WorkspaceList, WorkspaceState } from '../../../shared/model'
 import { countOf } from '../../../shared/workspace-door'
@@ -284,6 +285,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const device = useMemo(() => deviceOfModel(frame, narrow), [frame, narrow])
   const motion = useZoomMotion(frame, collect, root, pan)
   const deviceCreation = useDesktopDeviceTiles(model.machines.map((machine) => machine.id))
+  // A sandbox's room on its card, and the rooms of others at the top (room/RoomsSurface.tsx).
+  const rooms = useRoomsSurface()
   const extraDeviceCount = deviceCreation.tiles.length
   const layout = useMemo(() => layoutOf(frame, narrow, extraDeviceCount), [frame, narrow, extraDeviceCount])
   // THE PHONE'S WORDS (scene-words.ts): each stop's scale at rest, for the words seen at
@@ -1064,6 +1067,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               say={say}
               caption={deviceCaption({ workspaces: m.workspaces.length, agents: m.agents, online: m.online, os: m.os, sandboxOn: m.sandboxOn, sandboxCloud: m.sandboxCloud }, say === null)}
               gauge={gauged.has(m.id) && say === null ? <MachineGaugeLine machineId={m.id} online={m.online} /> : null}
+              action={rooms?.actionOf(m)}
               picked={picked && picked.spot.machine === m.id ? pickKey(picked.spot) : null}
               onPick={stable('pick-face', pickFace)}
               bind={bind}
@@ -1167,6 +1171,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
         </button>
       )}
       {addingDevice && deviceCreation.problem && <p className="zv-sandbox-problem" role="alert">{deviceCreation.problem}</p>}
+      {addingDevice && rooms?.row}
       {newHere === 'workspace' && onNewWorkspace && (
         <button type="button" className="zv-new-workspace" onClick={onNewWorkspace}>
           <span aria-hidden="true">＋</span> New workspace

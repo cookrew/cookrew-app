@@ -257,7 +257,7 @@ export function replyCall(card: Pick<RemoteCard, 'id' | 'choice'>, words: string
 /** Stop the turn: Esc, as the machine's own card sends it. */
 export const stopCall = (card: Pick<RemoteCard, 'id'>): CardCall => ({ route: `api/watch/card/${encodeURIComponent(card.id)}/stop` })
 
-const LAUNCH_KINDS: readonly LaunchFailure['kind'][] = ['folder-missing', 'folder-not-directory', 'folder-untrusted', 'command-missing', 'exited', 'served-context-lost']
+const LAUNCH_KINDS: readonly LaunchFailure['kind'][] = ['folder-missing', 'folder-not-directory', 'folder-untrusted', 'command-missing', 'exited', 'served-context-lost', 'resume-route-unavailable']
 
 /**
  * Why another machine's card cannot start, from its launch-check (mobile-api.ts):

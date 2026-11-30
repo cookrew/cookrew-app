@@ -1,7 +1,9 @@
 /**
- * A ROOM ON A SANDBOX DEVICE (S6, 2026-11-29): the owner and the guests the
- * owner listed at the registry talk in one chat, and the sandbox's agent
- * answers a line that says `@agent` (owner decision C).
+ * A ROOM ON A SANDBOX DEVICE (S6, 2026-11-29; the room as a place, 2026-11-30):
+ * its members talk in one chat, and the sandbox's agent answers a line that
+ * says `@agent` (owner decision C). shared/rooms.ts is the redesigned room —
+ * its id, owner, members and ends — and these are the messages and the routes
+ * every way in reads.
  *
  * Three readers of this file: the sandbox device that keeps the room
  * (main/room), the owner's desktop that reaches it through the machine call
@@ -30,26 +32,26 @@ export interface RoomMember {
   readonly role: 'owner' | 'guest'
 }
 
-/** `GET api/room`. */
+/**
+ * `GET api/room`. The fields after `members` are the redesign's (shared/rooms.ts · RoomHere,
+ * 2026-11-30): a sandbox built before it sends none of them, and a client reads them as absent.
+ */
 export interface RoomInfo {
   readonly name: string
   readonly owner: string
   readonly agent: { readonly name: string; readonly status: string }
   readonly members: readonly RoomMember[]
+  /** The workspace the room works on (the same words as `name`). */
+  readonly workspace?: string
+  readonly state?: 'open' | 'ended'
+  /** Members seen in the last 60 s, by username: the sandbox's own observation. */
+  readonly present?: readonly string[]
+  /** Who the agent is working for right now; null when idle. */
+  readonly workingFor?: string | null
+  /** The newest message, for a card's one line; null when nothing was said. */
+  readonly last?: RoomMessage | null
 }
 
-/** A room a guest may enter, as `GET /v2/me/guest-of` lists it. */
-export interface GuestRoom {
-  readonly owner: string
-  readonly deviceId: string
-  readonly name: string
-  readonly online?: boolean
-}
-
-/** The owner's PUT of a sandbox's guests (account-v2.ts · setSandboxGuests). `unknown`: names nobody holds. */
-export type SandboxGuestsAnswer =
-  | { readonly ok: true; readonly guests: readonly string[] }
-  | { readonly ok: false; readonly error: string; readonly unknown?: readonly string[]; readonly message?: string }
 
 /** What one message may hold. */
 export const ROOM_TEXT_MAX = 4000
@@ -113,6 +115,8 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
 
 export const parseRoomMessages = (raw: unknown): RoomMessage[] => {
   const list = isRow(raw) && Array.isArray(raw.messages) ? raw.messages : []
+  // A page is at most ROOM_PAGE_MAX: anything larger is not a page this app asked for.
+  if (list.length > ROOM_PAGE_MAX) return []
   return list.flatMap((one) => {
     const message = parseRoomMessage(one)
     return message ? [message] : []
@@ -133,28 +137,9 @@ export function parseRoomInfo(raw: unknown): RoomInfo | null {
   }
 }
 
-export function parseGuestRooms(raw: unknown): GuestRoom[] {
-  const list = isRow(raw) && Array.isArray(raw.rooms) ? raw.rooms : []
-  return list.flatMap((one): GuestRoom[] => {
-    if (!isRow(one) || typeof one.owner !== 'string' || !ROOM_USERNAME.test(one.owner)) return []
-    if (typeof one.deviceId !== 'string' || !DEVICE_ID.test(one.deviceId)) return []
-    const name = typeof one.name === 'string' && one.name.trim() !== '' ? one.name.trim().slice(0, 60) : one.deviceId.slice(0, 8)
-    return [{ owner: one.owner, deviceId: one.deviceId, name, ...(typeof one.online === 'boolean' ? { online: one.online } : {}) }]
-  })
-}
-
 /** A room as the IPC names it: whose, and which sandbox. Null for anything else. */
 export function roomKeyOf(owner: unknown, deviceId: unknown): { owner: string; deviceId: string } | null {
   if (typeof owner !== 'string' || !ROOM_USERNAME.test(owner)) return null
   if (typeof deviceId !== 'string' || !DEVICE_ID.test(deviceId.toLowerCase())) return null
   return { owner, deviceId: deviceId.toLowerCase() }
-}
-
-/** Guest usernames as a person typed them: lowercased, `@` dropped, split on blanks and commas, deduplicated. */
-export function guestNamesOf(typed: string): string[] {
-  const names = typed
-    .split(/[\s,]+/)
-    .map((one) => one.trim().replace(/^@/, '').toLowerCase())
-    .filter((one) => one !== '')
-  return [...new Set(names)]
 }

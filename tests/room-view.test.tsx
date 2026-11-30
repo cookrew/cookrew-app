@@ -2,8 +2,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { RoomMessageRow, RoomView } from '../src/renderer/src/room/RoomView'
-import { SharedWithMeView } from '../src/renderer/src/room/SharedWithMe'
-import { guestsProblem } from '../src/renderer/src/room/SandboxRoomControls'
 import { guestTransport, initialsOf, mergeMessages, ownerTransport, readOf, ROOM_COPY, type RoomApi } from '../src/renderer/src/room/room-transport'
 import type { RoomMessage } from '../src/shared/room'
 
@@ -28,30 +26,26 @@ describe('a message, drawn', () => {
   it('says who, with initials and the username, and marks the agent apart', () => {
     const html = renderToStaticMarkup(createElement(RoomMessageRow, { message: msg(2, 'done', 'agent', 'agent') }))
     expect(html).toContain('data-role="agent"')
-    expect(html).toContain('@agent')
-    expect(html).toContain('>AG<')
+    expect(html).toContain('>agent</b>')
+    // The agent wears its own mark, never two letters as a person does.
+    expect(html).toContain('>◆<')
+    expect(html).not.toContain('>AG<')
     expect(initialsOf('drej')).toBe('DR')
     expect(initialsOf('@x')).toBe('X')
   })
 
-  it('a room opens with the hint, the notice and both tabs', () => {
+  it('a room opens with the composer’s hint, its Changes and its members', () => {
     const transport = ownerTransport({}, SANDBOX)
-    const html = renderToStaticMarkup(createElement(RoomView, { title: 'Lab', transport, onClose: () => undefined }))
-    expect(html).toContain('@agent to ask the agent')
-    expect(html).toContain('visible to the room’s members')
-    expect(html).toContain('>Chat<')
-    expect(html).toContain('>Diff<')
-  })
-})
-
-describe('the rooms shared with me', () => {
-  it('lists each with whose it is, and draws nothing when there are none', () => {
-    const html = renderToStaticMarkup(createElement(SharedWithMeView, { rooms: [{ owner: 'drej', deviceId: SANDBOX, name: 'Lab', online: false }], api: {} }))
-    expect(html).toContain('Shared with me')
-    expect(html).toContain('@drej’s')
-    expect(html).toContain('offline')
-    expect(html).toContain('Open room')
-    expect(renderToStaticMarkup(createElement(SharedWithMeView, { rooms: [], api: {} }))).toBe('')
+    const room = { id: 'r1', deviceId: SANDBOX, account: 'drej', workspace: 'main', owner: 'drej', members: [{ username: 'drej', role: 'owner' as const }], state: 'open' as const, createdAt: 1, endsAt: 2, lastMessageAt: 0 }
+    const actions = { busy: false, problem: null, onTransfer: () => undefined, onRemove: () => undefined, onLeave: () => undefined }
+    const html = renderToStaticMarkup(createElement(RoomView, { room, me: 'drej', sandbox: 'Sandbox 1', transport, actions, onClose: () => undefined }))
+    expect(html).toContain('Message the room…  @agent asks the agent')
+    expect(html).toContain('Changes')
+    expect(html).toContain('>Members<')
+    const members = renderToStaticMarkup(createElement(RoomView, { room, me: 'drej', sandbox: 'Sandbox 1', transport, actions, onClose: () => undefined, initialSide: 'members' }))
+    expect(members).toContain('In the room')
+    expect(members).toContain('hand the room over to a member')
+    expect(html).toContain('Sandbox 1 · @drej')
   })
 })
 
@@ -116,13 +110,5 @@ describe('the room’s two ways in', () => {
     expect(watched).toEqual([`drej ${SANDBOX} 4`])
     expect(seen).toEqual([5])
     expect(gone).toEqual([ROOM_COPY.gone])
-  })
-})
-
-describe('the owner’s guest list', () => {
-  it('names the usernames nobody holds', () => {
-    expect(guestsProblem({ ok: false, error: 'unknown_user', unknown: ['zed', 'qa'] })).toBe('Nobody on cookrew.dev is called @zed, @qa.')
-    expect(guestsProblem({ ok: false, error: 'guest_full' })).toMatch(/as many guests/)
-    expect(guestsProblem({ ok: false, error: 'x', message: 'Said by the registry.' })).toBe('Said by the registry.')
   })
 })

@@ -35,8 +35,25 @@ const CONSOLE_CLOUD_ROUTES: readonly [method: string, path: RegExp][] = [
 export const consoleMayAskCloud = (method: string, pathname: string): boolean =>
   CONSOLE_CLOUD_ROUTES.some(([allowed, path]) => allowed === method && path.test(pathname))
 
+/**
+ * ROOMS (src/shared/rooms.ts): the console lists them, and a person changes
+ * their own standing in one there as anywhere. A room's id is the registry's
+ * own 22 characters (v2-rooms-store.ts · roomIdFor); `me` is the one member a
+ * caller may take out of a room.
+ */
+const CONSOLE_ROOM_ROUTES: readonly [method: string, path: RegExp][] = [
+  ['GET', /^\/v2\/me\/rooms$/],
+  ['PUT', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/members$/],
+  ['PUT', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/owner$/],
+  ['DELETE', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/members\/me$/]
+]
+
+export const consoleMayAskRooms = (method: string, pathname: string): boolean =>
+  CONSOLE_ROOM_ROUTES.some(([allowed, path]) => allowed === method && path.test(pathname))
+
 const CONSOLE_ROUTES: readonly [method: string, path: RegExp][] = [
   ...CONSOLE_CLOUD_ROUTES,
+  ...CONSOLE_ROOM_ROUTES,
   ['GET', /^\/v2\/me$/],
   ['GET', /^\/v2\/me\/desktops$/],
   ['GET', /^\/v2\/me\/presence$/],
