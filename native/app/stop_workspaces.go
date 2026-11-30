@@ -87,7 +87,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				if i >= 5 {
 					break
 				}
-				At(Avatar(c, FaceOf(a.Harness, InkStatus(a.Phase), a.Orch), 36), 12+float64(i)*42, 7.5).Key("head-" + a.ID).
+				At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), 36), 12+float64(i)*42, 7.5).Key("head-" + a.ID).
 					OnClick(func() { s.openCrew(ws.ID) })
 			}
 			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).

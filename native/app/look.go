@@ -182,31 +182,42 @@ func HarnessOf(preset string) string {
 	return "shell"
 }
 
-// FaceOf is the avatar of a harness in a status (idle, working, waiting,
-// done, failed, offline); orch draws the orchestrator's groove ring.
-func FaceOf(harness, status string, orch bool) *Face {
-	avatarsOnce.Do(func() {
-		if err := json.Unmarshal(avatarData, &avatars); err != nil {
-			panic(err)
-		}
-	})
+func loadAvatars() {
+	if err := json.Unmarshal(avatarData, &avatars); err != nil {
+		panic(err)
+	}
+}
+
+// splitKey reads an avatars.json key: harness/status/role.
+func splitKey(key string) (harness, status string) {
+	parts := strings.Split(key, "/")
+	return parts[0], parts[1]
+}
+
+// FaceOf is agent id's avatar: its harness in a status (idle, working,
+// waiting, done, failed, offline), orch with the orchestrator's groove,
+// inked with the agent's own seed at the weight its size takes
+// (InkAvatar.tsx · WEIGHT: large on the crew and the card, small on a tile).
+func FaceOf(id, harness, status string, orch bool, weight string) *Face {
+	avatarsOnce.Do(loadAvatars)
 	role := "crew"
 	if orch {
 		role = "orch"
 	}
-	key := fmt.Sprintf("%s/%s/%s", harness, status, role)
+	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok {
+		harness = "shell"
+	}
+	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok {
+		status = "idle"
+	}
+	seed := seedOf(id)
+	key := fmt.Sprintf("%s/%s/%s/%v/%s", harness, status, role, seed, weight)
 	faceMu.Lock()
 	defer faceMu.Unlock()
 	if f, ok := faceCache[key]; ok {
 		return f
 	}
-	src, ok := avatars.SVG[key]
-	if !ok {
-		src = avatars.SVG["shell/"+status+"/"+role]
-	}
-	if src == "" {
-		src = avatars.SVG["shell/idle/crew"]
-	}
+	src := reink(avatars.SVG[harness+"/"+status+"/"+role], harness, status, seedOf("parity-"+harness), seed, weight)
 	f := &Face{SVG: ui.MustParseSVG([]byte(src))}
 	if o, ok := avatars.Overlay[harness]; ok {
 		if logo, ok := logoCache[harness]; ok {
@@ -222,6 +233,14 @@ func FaceOf(harness, status string, orch bool) *Face {
 	}
 	faceCache[key] = f
 	return f
+}
+
+// weightFor is the weight a face of this size is inked at.
+func weightFor(size float32) string {
+	if size >= 50 {
+		return "large"
+	}
+	return "small"
 }
 
 // Avatar draws a face size DIPs across.

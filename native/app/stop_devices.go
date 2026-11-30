@@ -85,7 +85,7 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S f
 							})
 							ui.Row(c).Gap(u(6)).Children(func() {
 								for _, a := range ByStatus(ws.Agents) {
-									Avatar(c, FaceOf(a.Harness, InkStatus(a.Phase), a.Orch), u(36))
+									Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(u(36))), u(36))
 								}
 							})
 						})

@@ -60,7 +60,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		status := InkStatus(a.Phase)
 		face := K.L(64)
 		At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
-			Avatar(c, FaceOf(a.Harness, status, a.Orch), face)
+			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face)
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + StatusWord(status)).OnClick(func() { s.focusAgent(a.ID) })
 		if status == "waiting" {
 			d := K.L(12)
@@ -185,7 +185,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			continue
 		}
 		a := byID[id]
-		At(Avatar(c, FaceOf(a.Harness, InkStatus(a.Phase), a.Orch), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
+		At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
 	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
 		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)
@@ -332,7 +332,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			d := L(26)
 			ui.Box(c).Absolute().Left(w-L(29)).Top(h-L(21)).Size(d, d).Radius(d/2).Background(k.Paper).
 				Shadow(0, 0, 0, L(2), k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-				Avatar(c, FaceOf(a.Harness, "idle", a.Orch), d)
+				Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, weightFor(d)), d)
 			})
 		}
 	})

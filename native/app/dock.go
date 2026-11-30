@@ -50,7 +50,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			ui.Box(c).Size(34, 34).Children(func() {
 				ui.Box(c).Size(30, 30).Radius(15).Border(1, k.Rule).BorderStyle(ui.BorderDashed).Absolute().Left(2).Top(2).
 					AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					Avatar(c, FaceOf("claude", "idle", false), 20)
+					Avatar(c, FaceOf("new", "claude", "idle", false, "small"), 20)
 				})
 				ui.Text(c, "+").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.OnGold).Size(14, 14).TextAlign(ui.Center).
 					LineHeight(1.25).Radius(7).Background(k.Gold).Absolute().Right(-3).Bottom(-3)
@@ -92,7 +92,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink) {
 		for i, f := range faces {
 			ui.Box(c).Absolute().Left(float32(i)*14).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(1, k.Hair2).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				Avatar(c, FaceOf(f.a.Harness, InkStatus(f.a.Phase), f.a.Orch), 22)
+				Avatar(c, FaceOf(f.a.ID, f.a.Harness, InkStatus(f.a.Phase), f.a.Orch, weightFor(22)), 22)
 				if f.a.Phase == "waiting" {
 					ui.Box(c).Absolute().Right(-1).Top(-1).Size(7, 7).Radius(3.5).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.Paper)
 				}
