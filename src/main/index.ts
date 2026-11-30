@@ -202,7 +202,7 @@ import { sealedSwitchMemory } from './remote-switch-memory'
 import { singleConfirm } from './remote-switch-confirm'
 import { createConnectCodes } from './connect-code'
 import { IdleLock } from './lock'
-import { mintPhoneInvite, mintWatchInvite, registerAccountIpc } from './account-ipc'
+import { mintPairInvite, mintPhoneInvite, mintWatchInvite, registerAccountIpc } from './account-ipc'
 import { setPhoneInviter } from './phone-invite'
 import { PhonePairing, setPhonePairHost } from './phone-pairing'
 import { createRefusedPhones, refusalOnForget } from './refused-phones'
@@ -11139,19 +11139,24 @@ function registerIpc(handlers: RestoreHandlers): void {
     'watch:invite',
     ownerOnly((current: unknown) => inviteWatch(watchHost, typeof current === 'string' ? current : '', true))
   )
-  // A phone's code (New device → A phone), minted on this Mac (a provider's trip may open here) and
-  // armed here as the phone's claim, as a watch's is (phone-pairing.ts).
-  const phonePairing = new PhonePairing()
-  setPhonePairHost({ pairing: phonePairing, machine: () => accounts.account()?.deviceId ?? null })
-  const invitePhone = async (current: string, here: boolean) => {
-    const invite = await mintPhoneInvite({ accounts, lock: ownerLock }, current, here)
-    if (invite.ok) phonePairing.arm(invite.code, invite.expiresAt)
-    return invite
-  }
+  // ⋯ → Phone app: a phone's join code for the QR, minted on this Mac (a provider's trip may open here).
+  const invitePhone = (current: string, here: boolean) => mintPhoneInvite({ accounts, lock: ownerLock }, current, here)
   setPhoneInviter(invitePhone)
   ipcMain.handle(
     'phone:invite',
     ownerOnly((current: unknown) => invitePhone(typeof current === 'string' ? current : '', true))
+  )
+  // New device → A phone: the account's plain code, armed here as the phone's claim (phone-pairing.ts,
+  // account-ipc.ts · mintPairInvite says why plain).
+  const phonePairing = new PhonePairing()
+  setPhonePairHost({ pairing: phonePairing, machine: () => accounts.account()?.deviceId ?? null })
+  ipcMain.handle(
+    'phone-pair:invite',
+    ownerOnly(async (current: unknown) => {
+      const invite = await mintPairInvite({ accounts, lock: ownerLock }, typeof current === 'string' ? current : '')
+      if (invite.ok) phonePairing.arm(invite.code, invite.expiresAt)
+      return invite
+    })
   )
   // A phone joined: keep it? (owner 2026-11-17). Asked of this Mac only, answered here only.
   ipcMain.handle('phone:pending', ownerOnly(() => accounts.pendingPhones()))
@@ -11163,9 +11168,11 @@ function registerIpc(handlers: RestoreHandlers): void {
       if (typeof deviceId !== 'string' || typeof same !== 'boolean') return { ok: false, reason: 'unknown' }
       if (!same) {
         phonePairing.refuse(deviceId)
-        // A phone whose words were not the same is not one to keep: it goes from the account, everywhere.
-        await accounts.answerPhone(deviceId, 'remove').catch(() => undefined)
-        return { ok: true }
+        // Nothing is handed over. The device joined with the code is on the account now: say which, so the
+        // owner can remove it in Devices (removing takes the password, which this dialog no longer holds).
+        const profile = await accounts.profile().catch(() => null)
+        const joined = profile?.ok ? (profile.value.devices.find((device) => device.id === deviceId) ?? null) : null
+        return { ok: true, ...(joined && !joined.current ? { joined: joined.name } : {}) }
       }
       // The box first, held back; then the keep at the registry, which says no for any device but the phone
       // that joined with this Mac's code; only then is the box served. A phone is never kept with nothing to show.
@@ -11178,7 +11185,13 @@ function registerIpc(handlers: RestoreHandlers): void {
         return { ok: false, reason: 'unknown' }
       }
       const kept = await accounts.answerPhone(deviceId, 'keep').catch(() => ({ ok: false as const, reason: 'unknown' as const }))
-      if (!kept.ok) {
+      // Nothing to keep: a browser already signed in to this account claimed without joining (console-pair.ts),
+      // so it is no phone waiting at the registry. The relay named it as a device of this account and the owner
+      // saw its words: it gets the box, and goes on entering machines on its own sign-in, as before.
+      // Only when the registry answered and said no: a keep that never arrived is no reason to hand anything over.
+      const answered = !kept.ok && kept.reason !== 'offline' && kept.reason !== 'session-expired' && kept.reason !== 'rate_limited'
+      const known = answered ? await signedInDeviceOfAccount(deviceId) : false
+      if (!kept.ok && !known) {
         phonePairing.refuse(deviceId)
         return { ok: false, reason: kept.reason }
       }
@@ -11186,6 +11199,22 @@ function registerIpc(handlers: RestoreHandlers): void {
     })
   )
   ipcMain.handle('phone-pair:clear', ownerOnly(() => phonePairing.clear()))
+  // "Not the same", and the device that took the code joined the account: removed here, under the password,
+  // as Devices removes one. Never this computer itself.
+  ipcMain.handle(
+    'phone-pair:remove',
+    ownerOnly(async (deviceId: unknown, current: unknown) => {
+      if (typeof deviceId !== 'string' || typeof current !== 'string' || current === '') return { ok: false, reason: 'password_required' }
+      if (deviceId === accounts.account()?.deviceId) return { ok: false, reason: 'unknown' }
+      return accounts.revokeDevice(deviceId, current)
+    })
+  )
+  /** A phone or browser of this account, not revoked and not waiting to be kept: it signed in on its own. */
+  async function signedInDeviceOfAccount(deviceId: string): Promise<boolean> {
+    const profile = await accounts.profile().catch(() => null)
+    if (!profile?.ok) return false
+    return profile.value.devices.some((device) => device.id === deviceId && (device.kind === 'browser' || device.kind === 'phone'))
+  }
   ipcMain.handle(
     'phone:answer',
     ownerOnly((deviceId: unknown, answer: unknown) =>

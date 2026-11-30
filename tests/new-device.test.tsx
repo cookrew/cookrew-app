@@ -146,14 +146,14 @@ describe('the pair code, in the same dialog (PairCodePane.tsx)', () => {
     const calls: string[] = []
     const api = {
       accountJoinCode: async (current: string) => (calls.push(`computer:${current}`), ok({ code: 'AAAA-BBBB', expiresAt: 1, url: 'u' })),
-      phoneInvite: async (current: string) => (calls.push(`phone:${current}`), { ok: true as const, code: 'CCCC-DDDD', expiresAt: 2, url: 'u' }),
+      phonePairInvite: async (current: string) => (calls.push(`phone:${current}`), { ok: true as const, code: 'CCCC-DDDD', expiresAt: 2, url: 'u' }),
       watchInvite: async (current: string) => (calls.push(`watch:${current}`), { ok: true as const, code: 'EEEE-FFFF', expiresAt: 3, claims: 4 })
     }
     expect(await mintPairCode(api, 'computer', 'pw')).toEqual({ ok: true, code: 'AAAA-BBBB', expiresAt: 1, seen: 0 })
     expect(await mintPairCode(api, 'phone', 'pw')).toEqual({ ok: true, code: 'CCCC-DDDD', expiresAt: 2, seen: 0 })
     expect(await mintPairCode(api, 'watch', 'pw')).toEqual({ ok: true, code: 'EEEE-FFFF', expiresAt: 3, seen: 4 })
     expect(calls).toEqual(['computer:pw', 'phone:pw', 'watch:pw'])
-    expect(await mintPairCode({ phoneInvite: async () => ({ ok: false as const, reason: 'bad_credentials' }) }, 'phone', 'x')).toEqual({ ok: false, message: "That password isn't right." })
+    expect(await mintPairCode({ phonePairInvite: async () => ({ ok: false as const, reason: 'bad_credentials' }) }, 'phone', 'x')).toEqual({ ok: false, message: "That password isn't right." })
   })
 })
 

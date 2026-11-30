@@ -33,7 +33,12 @@ export const PAIR_COPY = {
   LEFT: (left: string): string => `${left} left · works once`,
   JOINED: (name: string): string => `${name} joined your account.`,
   PHONE_PAIRED: 'The phone is paired. It opens this computer now.',
-  PHONE_DROPPED: 'Not the same: that phone was taken off your account. Get a new code to try again.',
+  PHONE_DROPPED: 'Not the same: nothing was handed over. Get a new code to try again.',
+  PHONE_DROPPED_JOINED: (name: string): string => `Not the same: nothing was handed over. But “${name}” joined your account with the code. If it is not yours, remove it now.`,
+  REMOVE: 'REMOVE IT',
+  REMOVING: 'REMOVING…',
+  REMOVED: (name: string): string => `“${name}” was removed from your account.`,
+  REMOVE_FAILED: 'It could not be removed here. Remove it in Account → Devices.',
   KEEP_FAILED: 'The phone could not be kept. Get a new code and try again.',
   WATCH_PAIRED: 'The watch is paired.'
 } as const
@@ -48,7 +53,7 @@ export type Minted =
   | { readonly ok: true; readonly code: string; readonly expiresAt: number; readonly seen: number }
   | { readonly ok: false; readonly message: string }
 
-type MintApi = Pick<CookrewApi, 'accountJoinCode' | 'phoneInvite' | 'watchInvite'>
+type MintApi = Pick<CookrewApi, 'accountJoinCode' | 'phonePairInvite' | 'watchInvite'>
 
 /** The account's code for this kind of device, under the password typed (or none for a passwordless account). */
 export async function mintPairCode(api: Partial<MintApi>, kind: PairKind, password: string): Promise<Minted> {
@@ -58,7 +63,7 @@ export async function mintPairCode(api: Partial<MintApi>, kind: PairKind, passwo
       return result.ok ? { ok: true, code: result.value.code, expiresAt: result.value.expiresAt, seen: 0 } : { ok: false, message: inviteRefusal(result.reason, result.message) }
     }
     if (kind === 'phone') {
-      const result = await (api.phoneInvite?.(password) ?? Promise.reject(new Error('not here')))
+      const result = await (api.phonePairInvite?.(password) ?? Promise.reject(new Error('not here')))
       return result.ok ? { ok: true, code: result.code, expiresAt: result.expiresAt, seen: 0 } : { ok: false, message: inviteRefusal(result.reason, result.message) }
     }
     const result = await (api.watchInvite?.(password) ?? Promise.reject(new Error('not here')))

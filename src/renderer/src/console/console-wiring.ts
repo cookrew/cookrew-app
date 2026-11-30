@@ -50,6 +50,11 @@ export interface ConsoleParts {
   readonly invite: InviteTokenHold
   /** This browser's own key (device-key.ts): the pair page signs its join with it. */
   readonly device: () => Promise<ConsoleDevice>
+  /**
+   * A new key for this browser, made by the next device() (console-pair.ts): only while signed out, so
+   * a key the account removed or another account holds never meets a pair code.
+   */
+  readonly freshDevice: () => Promise<void>
 }
 
 const TOKEN_PREFIX = 'cr_token:'
@@ -422,7 +427,13 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (win.document.visibilityState === 'visible') void session.fresh()
   })
 
-  return { config, registry, session, gate, devices, router, runtime, paths, push, invite, device }
+  const freshDevice = async (): Promise<void> => {
+    if (session.get().status === 'signed-in') return
+    minted = null
+    await keys.clear()
+  }
+
+  return { config, registry, session, gate, devices, router, runtime, paths, push, invite, device, freshDevice }
 }
 
 const config = typeof document === 'undefined' ? null : readConsoleConfig(document)
