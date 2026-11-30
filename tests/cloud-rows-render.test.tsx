@@ -2,13 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { cloudModelsLines } from '../src/renderer/src/routing/cloud-models-view'
 import { CloudModelsRowView } from '../src/renderer/src/routing/CloudModelsRow'
-import { CloudSandboxesView } from '../src/renderer/src/routing/CloudSandboxesSection'
 import { liveOrders, offeredProviders } from '../src/renderer/src/routing/cloud-sandboxes-view'
-import { MODELS_WORDS, ORDER_STATE_WORDS, SANDBOX_ORDER_WORDS } from '../src/shared/cloud-words'
+import { MODELS_WORDS } from '../src/shared/cloud-words'
 import type { ProviderOffer, SandboxOrder } from '../src/shared/cloud'
 
 /**
- * COOKREW CLOUD ON SCREEN (routing/CloudModelsRow.tsx, CloudSandboxesSection.tsx):
+ * COOKREW CLOUD ON SCREEN (routing/CloudModelsRow.tsx, routing/cloud-sandboxes-view.ts):
  * an offer, never on by itself; today's use in money; the pause and the limit
  * as plain sentences; and every word of another party (a provider's name, an
  * order's error) drawn as text, never as markup.
@@ -68,33 +67,5 @@ describe('cloud sandboxes', () => {
   it('offers official providers with sandboxes only, and shows orders that are not over', () => {
     expect(offeredProviders([OFFER, { ...OFFER, deviceId: 'x', official: false }, { ...OFFER, deviceId: 'y', sandboxes: null }]).map((p) => p.deviceId)).toEqual(['prov-1'])
     expect(liveOrders([order({ id: 'a', state: 'ended' }), order({ id: 'b', state: 'failed', error: 'x' }), order({ id: 'c', state: 'ready' })]).map((o) => o.id)).toEqual(['b', 'c'])
-  })
-
-  it('draws each order’s state in words, a failed one with its own sentence as text, and Remove on live ones', () => {
-    const html = renderToStaticMarkup(
-      <CloudSandboxesView
-        providers={[OFFER]}
-        orders={[order({ id: 'a', state: 'queued' }), order({ id: 'b', state: 'joined' }), order({ id: 'c', state: 'failed', error: '<script>x()</script>' }), order({ id: 'd', state: 'ending' })]}
-        problem={null}
-        busy={null}
-        onNew={noop}
-        onEnd={noop}
-      />
-    )
-    for (const state of ['queued', 'joined', 'failed', 'ending'] as const) expect(html).toContain(ORDER_STATE_WORDS[state])
-    expect(html).toContain('Waiting for a slot')
-    expect(html).toContain('Joining your account')
-    expect(html).toContain('&lt;script&gt;x()&lt;/script&gt;')
-    expect(html).not.toContain('<script>')
-    expect(html).toContain('Solis &lt;b&gt;Core&lt;/b&gt;')
-    expect(html).toContain(SANDBOX_ORDER_WORDS.reads('Solis <b>Core</b>').replace('<b>', '&lt;b&gt;').replace('</b>', '&lt;/b&gt;'))
-    expect(html).toContain(SANDBOX_ORDER_WORDS.free(3, 4))
-    expect(html.match(new RegExp(SANDBOX_ORDER_WORDS.remove, 'g'))?.length).toBe(3)
-  })
-
-  it('no provider: says so, and offers no New sandbox', () => {
-    const html = renderToStaticMarkup(<CloudSandboxesView providers={[]} orders={[]} problem={null} busy={null} onEnd={noop} />)
-    expect(html).toContain(SANDBOX_ORDER_WORDS.noProviders)
-    expect(html).not.toContain(SANDBOX_ORDER_WORDS.create)
   })
 })

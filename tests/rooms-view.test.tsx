@@ -15,7 +15,6 @@ import { ageOf, diffFiles, roomNowOf, untilOf } from '../src/renderer/src/room/r
 import { createRoomsStore } from '../src/renderer/src/room/rooms-store'
 import { desktopRooms, ROOMS_COPY, roomsAnswerOf, roomsSentence, type RoomsTransport } from '../src/renderer/src/room/rooms-transport'
 import type { RoomTransport } from '../src/renderer/src/room/room-transport'
-import { SandboxesView } from '../src/renderer/src/routing/SandboxesSection'
 
 /**
  * ROOMS, AS BOTH ENDS DRAW THEM (redesign 2026-11-30): the room on its
@@ -366,16 +365,10 @@ describe('one set of components, and the old entries gone', () => {
   })
 
   it('Launch settings draws no Guests and no Shared with me', () => {
-    const out = html(
-      createElement(SandboxesView, {
-        hosts: [{ machineId: 'here', name: 'Solis-Core', local: true, problem: null, rows: [{ sandboxId: 'isb-1', name: 'Sandbox 1', startedAt: 1, endAt: 2, step: 'ready', deviceId: SANDBOX, error: null }] }],
-        api: { callMachine: async () => ({ status: 200, body: null }) },
-        onChanged: none
-      })
-    )
-    expect(out).toContain('Sandbox 1')
-    expect(out).not.toContain('Guests')
-    expect(out).not.toContain('Open room')
+    // The sheet lists devices only (routing/SheetDevices.tsx): no sandbox hosts, no rooms.
+    const sheet = readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'src', 'LaunchSettingsSheet.tsx'), 'utf8')
+    expect(sheet).not.toMatch(/SharedWithMe|Shared with me|Guests/)
+    expect(sheet).not.toMatch(/SandboxesSection|SheetDevices.*sandbox/)
     const guide = readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'src', 'routing', 'DevicesGuide.tsx'), 'utf8')
     expect(guide).not.toMatch(/SharedWithMe|Shared with me/)
   })

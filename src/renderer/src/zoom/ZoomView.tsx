@@ -792,9 +792,13 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const newHere = newAtStop(zoom.dir, zoom.v, Boolean(zoom.full))
   const addingDevice = newHere === 'device' && !inside
   const visit = useSyncExternalStore(remotePlace.subscribe, remotePlace.get, remotePlace.get)
-  // ── THE KEYS, AGENT BY AGENT (agent-keys.ts; owner, 2026-11-17) ──
-  // At rest on the devices or the workspaces stop, never in a full view or inside another machine.
-  const stopNow: KeysStop | null = zoom.full !== null || inside ? null : Math.abs(zoom.v + 2) < 0.1 ? 'devices' : Math.abs(zoom.v + 1) < 0.1 ? 'workspaces' : null
+  // ── THE KEYS, AGENT BY AGENT (agent-keys.ts; owner, 2026-11-17, the agents stop 11-30) ──
+  // At rest on the devices, the workspaces or the agents (crew) stop; never in a full view or inside another machine.
+  const stopNow: KeysStop | null = zoom.full !== null || inside ? null
+    : Math.abs(zoom.v + 2) < 0.1 ? 'devices'
+      : Math.abs(zoom.v + 1) < 0.1 ? 'workspaces'
+        : Math.abs(zoom.v - 1) < 0.1 ? 'agents'
+          : null
   // This machine's workspaces in the grid's order, the open one in its slot: its screen at the devices stop and its tiles.
   const localMarks = useMemo(() => model.frame.workspaces.flatMap((id) => (id === model.frame.active ? [model.openMark] : (markOf.get(id) ?? []))), [model.frame.workspaces, model.frame.active, model.openMark, markOf])
   // This machine as the devices stop draws every machine (MachineFrame.tsx): the same frame, screen and words.
@@ -805,8 +809,11 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const localSandboxCloud = model.machines.find((m) => m.local)?.sandboxCloud ?? null
   const others = model.machines.filter((m) => !m.local).map((m) => ({ m, say: machineSays(m, { surface: machineSurface(), trusted: trust[0]?.trusted ?? null, platform: hostPlatform(), floor: scopeNeedsMachine(), block: cookrew().machineWhy?.(m.id) ?? null }) }))
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
-  const groupsAt = (stop: KeysStop): PickGroup[] =>
-    stop === 'workspaces' ? groupsOf(LOCAL_MACHINE, localMarks) : [...groupsOf(LOCAL_MACHINE, localMarks), ...others.filter((o) => o.say === null).flatMap((o) => groupsOf(o.m.id, o.m.marks))]
+  const groupsAt = (stop: KeysStop): PickGroup[] => {
+    // The crew is the open workspace's own, in the order the view draws its faces.
+    if (stop === 'agents') return [{ machine: LOCAL_MACHINE, workspace: model.frame.active, agents: model.agents.map((a) => a.id) }]
+    return stop === 'workspaces' ? groupsOf(LOCAL_MACHINE, localMarks) : [...groupsOf(LOCAL_MACHINE, localMarks), ...others.filter((o) => o.say === null).flatMap((o) => groupsOf(o.m.id, o.m.marks))]
+  }
   const ringSig = stopNow ? ringOf(groupsAt(stopNow)).map(pickKey).join(' ') : ''
   // An agent gone, or the view moved on: the card goes with it.
   useEffect(() => {
@@ -816,14 +823,46 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     stop: () => {
       const z = zoomStore.get()
       if (z.full !== null || remotePlace.get().machine) return null
-      return Math.abs(z.v + 2) < 0.1 ? 'devices' : Math.abs(z.v + 1) < 0.1 ? 'workspaces' : null
+      return Math.abs(z.v + 2) < 0.1 ? 'devices' : Math.abs(z.v + 1) < 0.1 ? 'workspaces' : Math.abs(z.v - 1) < 0.1 ? 'agents' : null
     },
     groups: groupsAt,
-    picked: () => pickedNow.current?.spot ?? null,
-    pick: (spot) => setPicked({ spot, keys: true }),
+    // On the crew the keys stand on the agent whose card a tap on a face pops there (shelfCard, below).
+    picked: () => (atCrew() && shelfCard !== null ? { machine: LOCAL_MACHINE, workspace: model.frame.active, agent: shelfCard.id } : (pickedNow.current?.spot ?? null)),
+    pick: (spot) => {
+      // The crew's card is the one a tap pops (tapAgent): the face's card, the caret in its box.
+      if (atCrew()) {
+        setShelfCard((now) => (now?.id === spot.agent ? now : { id: spot.agent, anchor: `agent-av:${spot.agent}` }))
+        revealCrew(spot.agent)
+        focusPickBox(document, '.zv-pick-card .zv-reply input')
+        return
+      }
+      setPicked({ spot, keys: true })
+    },
     root: () => overview.current
   })
   const faceEl = (spot: PickSpot): HTMLElement | null => overview.current?.querySelector<HTMLElement>(`[data-pick="${CSS.escape(pickKey(spot))}"]`) ?? null
+  /** At the agents stop: its own card pops (ShelfCard), not one of the picked spots above. */
+  const atCrew = (): boolean => {
+    const z = zoomStore.get()
+    return z.full === null && Math.abs(z.v - 1) < 0.1
+  }
+  /**
+   * Where the keys went on the crew is brought into the view: the painter's pan, never scrollBy,
+   * which would take the card just popped for having scrolled away from it.
+   */
+  const revealCrew = (id: string): void => {
+    const root = overview.current
+    const face = registry.current.get(`agent-av:${id}`)
+    if (!root || !face || panMax.current <= 0) return
+    const r = face.getBoundingClientRect()
+    const box = root.getBoundingClientRect()
+    const top = box.top + TILE_REVEAL.top
+    const bottom = box.bottom - TILE_REVEAL.bottom
+    const by = r.top < top ? r.top - top : r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : 0
+    if (by === 0) return
+    panAt.current = Math.min(panMax.current, Math.max(0, panAt.current + by))
+    motion.wake()
+  }
   // Where the keys went is brought into view, and the caret into its card's box.
   useEffect(() => {
     if (!picked?.keys) return undefined
@@ -1216,6 +1255,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       {shelfCard && agentOf.has(shelfCard.id) && (
         <ShelfCard
           key={shelfCard.id}
+          className="zv-pick-card"
           agent={agentOf.get(shelfCard.id)!}
           items={(attachIndex.get(shelfCard.id) ?? []).flatMap((at) => itemViewOf(at.node, [shelfCard.id]) ?? [])}
           anchor={registry.current.get(shelfCard.anchor) ?? null}
