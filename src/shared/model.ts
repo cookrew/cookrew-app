@@ -211,6 +211,11 @@ export interface NoteNodeData {
    */
   contentBytes?: number
   locked: boolean
+  /**
+   * Who last wrote these words through a room (main/room/room-cards.ts): the
+   * member's or the owner's username. Absent: written on this machine itself.
+   */
+  author?: string
   position: CanvasPosition
   size: CanvasSize
 }
@@ -231,6 +236,13 @@ export interface BrowserNodeData {
   /** Tab group; absent on workspaces saved before tabs existed — normalize via browserTabs(). */
   tabs?: BrowserTab[]
   activeTabId?: string
+  /**
+   * The account that made this card (its username), written once when it is
+   * added. Absent: made before this was kept, which is this machine's account.
+   * A room's member may operate a card only as its creator or by the creator's
+   * grant (main/room/room-grants.ts).
+   */
+  createdBy?: string
   position: CanvasPosition
   size: CanvasSize
 }

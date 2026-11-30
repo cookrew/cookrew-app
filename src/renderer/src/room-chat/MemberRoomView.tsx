@@ -28,8 +28,9 @@ import './room-chat.css'
  * it (the sandbox's api/room: the members' lines and the agent's answers; the
  * owner's own turns are not sent to members), and a box that says a line. Only
  * the owner asks the agent: a member's `@agent` is refused by the sandbox and
- * said so here (agent_owner_only). Beside it, each browser card (its own frame:
- * address, picture to press, a line to type) and each note (read and written).
+ * said so here (agent_owner_only). Beside it, each browser card (its picture;
+ * on one its maker let this member use, an address, the picture to press and a
+ * line to type) and each note (read and written).
  * No LIVE, no terminal, no Share, no files: absent, not disabled (memberMaySee).
  */
 
@@ -64,6 +65,8 @@ export function MemberCanvas(props: {
   collab?: boolean
   chat: ReactNode
   api: MemberCardsApi
+  /** A card was made here: read the list again. */
+  onChanged?: () => void
 }): React.JSX.Element {
   const agent = props.cards?.find((card) => card.kind === 'agent') ?? null
   const showAgent = memberMaySee('agent') && (props.cards === null || agent !== null)
@@ -78,7 +81,7 @@ export function MemberCanvas(props: {
             {props.chat}
           </section>
         )}
-        <MemberCardsColumn api={props.api} deviceId={props.deviceId} owner={props.owner} cards={props.cards ?? []} closed={props.closed} />
+        <MemberCardsColumn api={props.api} deviceId={props.deviceId} owner={props.owner} cards={props.cards ?? []} closed={props.closed} onChanged={props.onChanged} />
       </div>
     </>
   )
@@ -87,7 +90,7 @@ export function MemberCanvas(props: {
 function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
   const { key, state } = useMemberRoom(row.deviceId)
   const api = cookrew()
-  const { cards, error: cardsError } = useMemberCards(api, row.deviceId)
+  const { cards, error: cardsError, reread } = useMemberCards(api, row.deviceId)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<ChatError | null>(null)
@@ -153,6 +156,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
         closed={closed}
         collab={room?.collab === true}
         api={api}
+        onChanged={reread}
         chat={
           <>
             <div className="lod-overlay cr-room-view-chat">

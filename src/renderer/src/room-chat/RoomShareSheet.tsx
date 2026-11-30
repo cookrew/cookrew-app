@@ -5,6 +5,7 @@ import { chatErrorSentence, NO_ROOM_YET, ROOM_CHAT_COPY, type ChatRoomNow } from
 import type { CookrewApi } from '../api'
 import { useSheetEscape } from '../workspace-sheet'
 import { RoomAvatar } from './RoomLines'
+import { RoomBrowserGrants } from './RoomBrowserGrants'
 import { RoomCollabPanel } from './RoomCollabPanel'
 import '../sandbox-share/sandbox-share.css'
 import './room-chat.css'
@@ -15,13 +16,14 @@ import './room-chat.css'
  * the wall's sheet language, a field, a list, a foot.
  *
  *   owner   People (usernames, INVITE), what members can and cannot do, the
- *           members with REMOVE, and the invite link's row (its own lane wires it)
+ *           members with REMOVE, the invite link's row (its own lane wires it),
+ *           and who may use each browser (RoomBrowserGrants.tsx)
  *   member  the same members, nothing to change, and Leave
  *
  * Every change is the whole member list, as the registry takes it (PUT members).
  */
 
-export type ShareSheetApi = Pick<CookrewApi, 'chatRoom' | 'chatShare' | 'chatLeave' | 'roomInvitesNew' | 'roomInvitesRevoke' | 'chatCollab'>
+export type ShareSheetApi = Pick<CookrewApi, 'chatRoom' | 'chatShare' | 'chatLeave' | 'roomInvitesNew' | 'roomInvitesRevoke' | 'chatCollab' | 'chatCards' | 'chatCardGrant'>
 
 export interface RoomShareSheetProps {
   readonly api: ShareSheetApi
@@ -204,6 +206,8 @@ export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: Room
             )}
             {/* The owner's switch for room collaboration: the owner's own device only (a member's sheet never draws it). */}
             {owner && room.state !== 'ended' && <RoomCollabPanel api={api} deviceId={deviceId} />}
+            {/* Who may use each browser: one press per member, on the owner's own device only. */}
+            {owner && room.state !== 'ended' && members.length > 0 && <RoomBrowserGrants api={api} deviceId={deviceId} members={members} />}
             {room.state === 'ended' && <p className="cr-ws-say refused">{ROOM_CHAT_COPY.ended}</p>}
           </>
         )}

@@ -246,7 +246,7 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
   const post = (who: Signed, deviceId: string, route: string, method = 'POST'): Promise<Response> =>
     fetch(`${origin}/api/m/${deviceId}/${route}`, { method, headers: { [RELAY_SESSION_HEADER]: who.token }, body: '{}' })
 
-  it('passes the room’s chat and the card routes (no browser action), each by its one method, before the machine is asked', async () => {
+  it('passes the room’s chat and the card routes, each by its one method, before the machine is asked', async () => {
     const owner = await host()
     const vm = await sandboxOf(owner)
     await link(vm)
@@ -255,7 +255,8 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
     for (const route of ['api/room', 'api/room/messages?after=2&limit=50', 'api/room/diff', 'api/room/cards', 'api/room/cards/b-1/thumb', 'api/room/cards/n_1/note']) {
       expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(200)
     }
-    for (const route of ['api/room/messages']) {
+    // A line said, a note written or made, a browser card operated (whether this member may is the sandbox's call).
+    for (const route of ['api/room/messages', 'api/room/cards/n_1/note', 'api/room/cards', 'api/room/cards/b-1/browse']) {
       expect((await post(ana, vm.deviceId, route)).status, `POST ${route}`).toBe(200)
     }
     // The one-address form is held to the same list.
@@ -303,7 +304,9 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/room/cards/b.1/thumb',
       'api/room/cards/b-1/thumb?x=1',
       'api/room/cards/b-1/evaluate',
-      'api/room/cards/b-1/note/extra'
+      'api/room/cards/b-1/note/extra',
+      'api/room/cards/b-1/grants',
+      'api/room/cards/b-1/browse'
     ]
     for (const route of refused) expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(404)
     for (const route of [
@@ -312,13 +315,13 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/terminals',
       'api/nodes',
       'api/nodes/n_1',
-      'api/room/cards',
       'api/room/cards/b-1/thumb',
-      // No note is written and no browser is driven by a guest.
-      'api/room/cards/n_1/note',
+      // A browser is operated through `browse` alone; the owner's grant route is never a guest's.
       'api/room/cards/b-1/navigate',
       'api/room/cards/b-1/click',
-      'api/room/cards/b-1/type'
+      'api/room/cards/b-1/type',
+      'api/room/cards/b-1/grants',
+      'api/room/cards/b-1/browse?x=1'
     ]) {
       expect((await post(ana, vm.deviceId, route)).status, `POST ${route}`).toBe(404)
     }

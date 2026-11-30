@@ -84,7 +84,9 @@ describe('the share sheet', () => {
     expect(html).toContain('aria-label="People"')
     expect(html).toContain('INVITE')
     expect(html.match(/REMOVE/g)?.length).toBe(2)
-    expect(html).toContain('They can: chat in the room.')
+    expect(html).toContain('They can: chat in the room, read and write its notes, and watch its browsers; use a browser you let them use.')
+    // Who may use each browser is the owner's, in the owner's sheet.
+    expect(html).toContain('aria-label="Who can use each browser"')
     // The trust boundary as it is enforced: only the owner asks the agent, and members read its answers.
     expect(html).toContain('They cannot ask the agent (only you do)')
     expect(html).toContain('it can read every file in this sandbox')
@@ -102,6 +104,8 @@ describe('the share sheet', () => {
     expect(html).not.toContain('REMOVE')
     expect(html).not.toContain('INVITE')
     expect(html).not.toContain('data-invite-link')
+    // A member grants nobody anything.
+    expect(html).not.toContain('Who can use each browser')
     expect(html).toContain('>Leave<')
   })
 

@@ -218,3 +218,27 @@ describe('HeadlessBrowserCommandEngine', () => {
     })
   })
 })
+
+describe('the room’s agent is never gated by a member’s browser grant (owner 2026-12-01)', () => {
+  it('operates a card another account made, with no grant to anyone: it runs as the sandbox’s account', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-room-agent-browse-'))
+    const store = new WorkspaceStore(path.join(dir, 'data'))
+    store.addNode(terminal())
+    store.addNode({ ...browser(), createdBy: 'mira' })
+    // The sandbox's grants file says nobody may operate it.
+    writeFileSync(path.join(dir, 'browser-grants.json'), JSON.stringify({ 'browser-1': [] }))
+    const instance = {
+      navigate: vi.fn(() => Promise.resolve()),
+      beginAgentViewportActivity: vi.fn(() => Promise.resolve(vi.fn()))
+    } as unknown as HeadlessInstance
+    const engine = new HeadlessBrowserCommandEngine({
+      store,
+      manager: { syncNode: vi.fn(() => Promise.resolve(instance)) } as unknown as HeadlessBrowserManager,
+      addNode: (node) => store.addNode(node),
+      updateNode: (id, patch) => store.updateNode(id, patch),
+      connectNodes: (a, b) => void store.connectAcross(a, b)
+    })
+    await expect(engine.run(['navigate', 'Shared', 'https://example.test/next'], 'agent-1')).resolves.toBe('Navigated to https://example.test/next')
+    expect(instance.navigate).toHaveBeenCalledWith('https://example.test/next')
+  })
+})

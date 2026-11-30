@@ -10,6 +10,7 @@ import { roomDiff } from './room-diff'
 import { createRoomLog, ROOM_CHAT_FILE, ROOM_DIR_NAME } from './room-log'
 import { createRoomCards, type RoomCardsDeps } from './room-cards'
 import { createRoomCollab, ROOM_COLLAB_FILE, type HostedVerdict } from './room-collab'
+import { createRoomGrants, ROOM_GRANTS_FILE } from './room-grants'
 import { createRoomMembers } from './room-members'
 import { createRoomService, type RoomStateRead, type StateReadOptions } from './room-service'
 import type { RoomDoor } from './routes'
@@ -58,8 +59,11 @@ export interface RoomHostDeps {
   readonly cardStatus: (cardId: string) => string
   /** Is this a card of this machine still? A share's card that was closed gives the room back to the boot's. */
   readonly cardExists: (cardId: string) => boolean
-  /** The canvas a member may use (room-cards.ts), around the room's card; absent: a member sees the agent alone. */
-  readonly cards?: Omit<RoomCardsDeps, 'roomCard' | 'cardStatus' | 'now'>
+  /**
+   * The canvas a member may use (room-cards.ts), around the room's card; absent: a member sees the agent alone.
+   * Who made a card that names no creator (the owner) and the grants file are this host's.
+   */
+  readonly cards?: Omit<RoomCardsDeps, 'roomCard' | 'cardStatus' | 'now' | 'owner' | 'grants'>
 }
 
 export const ROOM_STATE_DEADLINE_MS = 3_000
@@ -196,7 +200,9 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
     })
   })
   const gate = createGuestGate({ verify: deps.verifyGuest, self: deps.account })
-  // The member's cards are the room agent's canvas, wherever the newest share put it.
-  const cards = deps.cards ? createRoomCards({ ...deps.cards, roomCard: cardId, cardStatus: deps.cardStatus }) : null
+  // The member's cards are the room agent's canvas, wherever the newest share put it. A browser's grants are kept
+  // beside the room's chat and collaboration switch, and read again at every ask (room-grants.ts).
+  const grants = createRoomGrants({ file: path.join(deps.cookrewDir, ROOM_DIR_NAME, ROOM_GRANTS_FILE) })
+  const cards = deps.cards ? createRoomCards({ ...deps.cards, roomCard: cardId, cardStatus: deps.cardStatus, owner, grants }) : null
   return { service, gate, cards }
 }
