@@ -4,10 +4,12 @@ import { CAST_CODEC, type VideoChunkMessage } from '../../shared/cast-video'
 /**
  * A LIVE VIEW'S H.264, DECODED ON THE PHONE (cast-video-decoder.ts).
  *
- * Deltas depend on the previous chunk. A gap, failed decoder, or stale decode
- * queue starts recovery from a key frame. An acknowledgement means the chunk
- * arrived and the phone decided whether to decode it. This measures delivery on
- * the line independently of decoder speed, which is bounded here.
+ * Deltas depend on the previous chunk. A gap or a failed decoder starts
+ * recovery from a key frame. A decoder that is merely behind is reported
+ * (onBacklog) and left alone: dropping it cost a new decoder per key frame
+ * (~250 ms on a phone), which fell behind again, and nothing was painted (CMHK,
+ * 2026-11-30). An acknowledgement means the chunk arrived, so the Mac's pacing
+ * measures the line, not the decoder.
  *
  * A browser whose decoder keeps failing (VIDEO_GIVE_UP_AFTER in a row with no
  * picture between: a decoder it says it has and cannot set up, or one the
@@ -20,8 +22,6 @@ import { CAST_CODEC, type VideoChunkMessage } from '../../shared/cast-video'
 
 export const VIDEO_KEY_REASK_MS = 2000
 export const VIDEO_GIVE_UP_AFTER = 3
-export const VIDEO_DECODE_BACKLOG_MS = 300
-export const VIDEO_DECODE_BACKLOG_FRAMES = 12
 
 /** A decoded picture with the frame it stands for. The receiver closes `frame`. */
 export interface DecodedPicture<Meta> {
@@ -75,7 +75,7 @@ export function canDecodeCastVideo(): Promise<boolean> {
 export class CastVideoDecoder<Meta> {
   private decoder: DecoderLike | null = null
   private configured: { codec: string; w: number; h: number } | null = null
-  private broken: 'gap' | 'backlog' | null = 'gap'
+  private broken: 'gap' | null = 'gap'
   private askedAt: number | null = null
   private expected = 0
   private closed = false
@@ -100,22 +100,17 @@ export class CastVideoDecoder<Meta> {
 
   private accept(chunk: VideoChunkMessage, meta: Meta): void {
     const gap = this.expected !== 0 && chunk.n !== this.expected
-    if (gap && this.broken === 'backlog') {
-      // Key asks were lost: a much later chunk is the next resync opportunity.
-      this.askedAt = null
-      this.break('backlog')
-      this.expected = chunk.n + 1
-      return
-    }
     this.expected = chunk.n + 1
     const now = this.now()
-    const lagging = this.backlogged(now, 1)
+    // Behind is reported, never acted on (CMHK, 2026-11-30): a decoder dropped
+    // for it set itself up again on the next key (~250 ms on the phone), fell
+    // behind on that and was dropped again, and nothing was painted at all.
+    this.backlogged(now, 1)
     if (chunk.key) {
-      // A new chain can show the newest picture immediately on the same decoder size.
-      if (this.waiting.size > 0) this.drop()
+      // The decoder it has takes a key of the same size; what it still holds is painted.
       this.ready(chunk)
-    } else if (this.broken || gap || lagging) {
-      this.break(lagging ? 'backlog' : undefined)
+    } else if (this.broken || gap) {
+      this.break()
       return
     }
     const decoder = this.decoder
@@ -127,7 +122,7 @@ export class CastVideoDecoder<Meta> {
     try {
       data = decodeBase64(chunk.data)
     } catch {
-      this.break('gap')
+      this.break()
       return
     }
     // The timestamp maps decoder output to the corresponding capture metadata.
@@ -145,13 +140,12 @@ export class CastVideoDecoder<Meta> {
     }
   }
 
-  /** Frames waiting behind this one (adding=1 for a chunk about to join): depth and the oldest wait. */
-  private backlogged(now: number, adding = 0): boolean {
+  /** Frames waiting behind this one (adding=1 for a chunk about to join) and the oldest wait, for the report only. */
+  private backlogged(now: number, adding = 0): void {
     const frames = Math.max(0, this.waiting.size + adding)
     const oldest = this.waiting.values().next().value
     const ms = frames > 0 && oldest ? Math.max(0, now - oldest.at) : 0
     this.deps.onBacklog?.(ms, frames)
-    return frames > VIDEO_DECODE_BACKLOG_FRAMES || (frames > 1 && ms > VIDEO_DECODE_BACKLOG_MS)
   }
 
   close(): void {
@@ -192,11 +186,7 @@ export class CastVideoDecoder<Meta> {
       frame.close()
       return
     }
-    if (this.backlogged(this.now(), -1)) {
-      frame.close()
-      this.break('backlog')
-      return
-    }
+    this.backlogged(this.now(), -1)
     this.waiting.delete(n)
     this.failures = 0
     this.deps.onPicture({ seq: info.seq, n, frame, width: info.w, height: info.h, meta: info.meta })
@@ -212,20 +202,18 @@ export class CastVideoDecoder<Meta> {
       this.deps.giveUp()
       return
     }
-    this.break('gap')
+    this.break()
   }
 
   /** Ask again when stale deltas keep arriving after the last request. */
-  private break(reason?: 'gap' | 'backlog'): void {
+  private break(): void {
     this.drop()
-    this.broken = reason ?? this.broken ?? 'gap'
+    this.broken = 'gap'
     const now = this.now()
-    // The first ask in a recovery is free; repeats wait for the lost-ask interval,
-    // except while a stale decode queue still needs a fresh key now.
-    if (reason === 'backlog' || this.askedAt === null || now - this.askedAt >= VIDEO_KEY_REASK_MS) {
+    // The first ask in a recovery is free; repeats wait for the lost-ask interval.
+    if (this.askedAt === null || now - this.askedAt >= VIDEO_KEY_REASK_MS) {
       this.askedAt = now
-      this.deps.askKey(this.broken === 'backlog')
-      return
+      this.deps.askKey(false)
     }
   }
 
