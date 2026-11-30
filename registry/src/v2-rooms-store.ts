@@ -132,6 +132,7 @@ process.once('exit', () => {
 })
 
 export class RoomStore {
+  private readonly base: string
   private readonly file: string
   private readonly now: () => number
   private readonly max: number
@@ -145,9 +146,12 @@ export class RoomStore {
   private timer: ReturnType<typeof setTimeout> | null = null
   private lastWrite = 0
   private written = 0
+  /** After close(): nothing is written again, by a timer or anyone. */
+  private closed = false
 
   constructor(base: string, now: () => number = Date.now, max = ROOMS_MAX) {
     mkdirSync(base, { recursive: true })
+    this.base = base
     this.file = path.join(base, ROOMS_FILE)
     this.now = now
     this.max = max
@@ -183,6 +187,7 @@ export class RoomStore {
    * caller tests with a fake now.
    */
   private save(): void {
+    if (this.closed) return
     if (this.depth > 0) {
       this.dirty = true
       return
@@ -197,18 +202,31 @@ export class RoomStore {
     if (this.timer !== null) return
     this.timer = setTimeout(() => {
       this.timer = null
-      if (this.dirty) this.writeNow()
+      try {
+        if (this.dirty) this.writeNow()
+      } catch {
+        // A timer must never be what throws out of the process; the next change writes again.
+        this.dirty = true
+      }
     }, wait)
+    // Never the reason a process stays alive: exit flushes what it holds (`unsaved`).
     this.timer.unref?.()
   }
 
+  /**
+   * THE ONE WRITE, temp file then rename (writeAtomically: a failed write
+   * leaves no half file). A store whose directory was removed (a test's
+   * teardown, a wipe) drops what it held silently: nothing here ever makes
+   * the directory again, and a delayed save is no reason to resurrect it.
+   */
   private writeNow(): void {
     this.dirty = false
+    unsaved.delete(this)
+    if (this.closed || !existsSync(this.base)) return
     this.lastWrite = Date.now()
     this.written += 1
     const body: Persisted = { version: 1, rooms: [...this.byDevice.values()] }
     writeAtomically(this.file, JSON.stringify(body))
-    unsaved.delete(this)
   }
 
   /** Many changes, one write: what a standing or migration pass over rooms uses. */
@@ -231,9 +249,28 @@ export class RoomStore {
     if (this.dirty) this.writeNow()
   }
 
+  /** Flushed and stopped: what the registry calls as it shuts down (server.ts, on close). */
+  close(): void {
+    if (this.closed) return
+    this.flush()
+    this.closed = true
+    this.dirty = false
+    unsaved.delete(this)
+  }
+
   /** Files written so far: what a coalescing test asks. */
   writes(): number {
     return this.written
+  }
+
+  /** Is a change waiting to be written? */
+  pending(): boolean {
+    return this.dirty
+  }
+
+  /** Does the save timer keep the process alive? Never: it is unref'd. */
+  holdsProcess(): boolean {
+    return this.timer?.hasRef?.() ?? false
   }
 
   private expired(room: StoredRoom, at: number): boolean {
@@ -363,6 +400,13 @@ export class RoomStore {
     this.dropExpired()
     this.save()
     return true
+  }
+
+  /** Rooms on a deleted account's sandboxes: gone whole, as their record names the account. */
+  forgetAccount(username: string): void {
+    const own = this.of(username).filter((room) => room.account === username)
+    for (const room of own) this.unindex(room)
+    if (own.length > 0) this.save()
   }
 
   /**

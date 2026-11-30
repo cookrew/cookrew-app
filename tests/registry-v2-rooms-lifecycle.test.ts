@@ -610,11 +610,11 @@ describe('an account that goes is taken out of every room', () => {
     expectMembers(after, user.username, [])
   })
 
-  it('the sandbox’s account deleted: its room ends, and no member is left in an open room of it', async () => {
+  it('the sandbox’s account deleted: its room is forgotten (its record names the account), and no member is left in it', async () => {
     const { user, vm } = await hosted()
     const { member } = await withMember(user, vm.deviceId)
     expect((await deleteAccount(user)).status).toBe(204)
-    expect(world.v2.rooms.forDevice(vm.deviceId)?.state).toBe('ended')
+    expect(world.v2.rooms.forDevice(vm.deviceId)).toBeNull()
     const left = (await rooms(member)).filter((r) => r.deviceId === vm.deviceId && r.state === 'open')
     expect(left).toEqual([])
   })
