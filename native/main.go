@@ -33,7 +33,10 @@ func main() {
 	shell := consoleShell()
 	mygo.App.WhenReady(func() {
 		content := ui.View(store.View)
-		if shell != nil {
+		if shell != nil && shell.Pairing {
+			// console.cookrew.dev/pair: the code page, and no console behind it.
+			content = ui.View(shell.PairView)
+		} else if shell != nil {
 			content = ui.View(shell.View)
 		}
 		win := mygo.NewWindow(mygo.WindowOptions{
@@ -45,6 +48,9 @@ func main() {
 			StateKey:  "main",
 			Content:   content,
 		})
+		if shell != nil && shell.Pairing {
+			return
+		}
 		if shell != nil {
 			// The console: the account's machines, and each machine through the relay (console-main.tsx).
 			win.Update(func() { shell.Run(ctx, func(fn func()) { win.Update(fn) }) })

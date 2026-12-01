@@ -25,6 +25,14 @@ type ConsoleApp struct {
 	ctx    context.Context
 	update Updater
 
+	// Pairing is console.cookrew.dev/pair (console-main.tsx): a phone typing the
+	// code a computer showed. A page of its own, which moves the address itself —
+	// the console's levels would take /pair for the machines and replace it.
+	Pairing bool
+	// Invite is the invite link's token for this tab, held by the wiring
+	// (console-invite-token.ts · inviteTokenHold): the Join page reads it from
+	// here (console/ConsoleInvite.tsx).
+	Invite *console.InviteHold
 	// p4Sel is the address's shared sandbox as last read (p4_selected_sandbox.go).
 	p4Sel struct {
 		key string
@@ -324,6 +332,12 @@ func consoleInitials(username string) string {
 	}
 	r := []rune(words[0])
 	return strings.ToUpper(string(r[:min(2, len(r))]))
+}
+
+// PairView is the pair page (console/console-pair.ts → ConsolePairPage.tsx).
+func (a *ConsoleApp) PairView(c *ui.Context) {
+	RegisterFonts()
+	a.consolePairPage(c, a.consoleInk(c.Theme().Dark))
 }
 
 // View is the page.
