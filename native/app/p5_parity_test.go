@@ -114,6 +114,25 @@ func TestP5Parity(t *testing.T) {
 		settle()
 		p5Shot(t, "agents", s, 1180, 760, image.Rect(50, 18, 1130, 374), 4.5, 0.06)
 	})
+	t.Run("preflight", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		settle()
+		// The tool check's own block: the title, the lede and the rows.
+		p5Shot(t, "preflight", s, 1180, 1900, image.Rect(280, 182, 900, 958), 4.5, 0.06)
+	})
+	t.Run("access", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.access.state = &source.AccessState{KeyStore: "keychain", Rows: []struct {
+			ID, Title, Does string
+		}{{"endpoint", "Use your own endpoint", "Any service that speaks the Anthropic or OpenAI API. You bring the address, key and model."}}}
+		settle()
+		// The rows inside AccountWays (.fr-way-endpoint .fr-access, no head).
+		p5ShotAt(t, "access", "Tool Use your own endpoint", s, 1180, 1900, image.Pt(280, 1433), image.Pt(620, 70), 4.5, 0.06)
+	})
 	t.Run("devices", func(t *testing.T) {
 		s, settle := p5Store(t)
 		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
@@ -198,4 +217,28 @@ func copyRect(img image.Image, r image.Rectangle) *image.RGBA {
 		}
 	}
 	return out
+}
+
+// p5PreflightRows is ref-p5-shots.mjs' page · firstRunPreflight for ?fresh=gaps:
+// a Mac with Homebrew and Claude Code, and nothing else.
+func p5PreflightRows(t *testing.T) []PreflightRow {
+	t.Helper()
+	raw := `[
+{"id":"claude","name":"Claude Code","does":"Runs your agent. You need one of these.","state":"found","optional":false,"note":null,"fix":null},
+{"id":"codex","name":"Codex","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"brew install codex"}},
+{"id":"pi","name":"Pi","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"mkdir -p ~/.local/share ~/.local/bin"}},
+{"id":"opencode","name":"OpenCode","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://opencode.ai/install | bash"}},
+{"id":"agy","name":"Antigravity CLI","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://antigravity.google/cli/install.sh | bash"}},
+{"id":"devin","name":"Devin","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://cli.devin.ai/install.sh | bash"}},
+{"id":"dsh","name":"DeepSeek dsh","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":null},
+{"id":"alma","name":"Alma","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":null},
+{"id":"multiplexer","name":"herdr or tmux","does":"Keeps your agents alive across restarts.","state":"missing","optional":false,"note":"Without it, your agents stop when you close Cookrew.","fix":{"label":"Install tmux","line":"brew install tmux"}},
+{"id":"chrome","name":"Chrome","does":"Lets agents open and use web pages.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"brew install --cask google-chrome"}},
+{"id":"magpie","name":"Magpie","does":"Lets agents use other AI models.","state":"missing","optional":true,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://usemagpie.ai/install.sh | sh"}},
+{"id":"ollama","name":"Ollama","does":"Gives agents short names, on this computer.","state":"missing","optional":true,"note":null,"fix":{"label":"Install","line":"brew install ollama"}}]`
+	var rows []PreflightRow
+	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+		t.Fatal(err)
+	}
+	return rows
 }

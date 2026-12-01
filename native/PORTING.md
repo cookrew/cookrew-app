@@ -130,7 +130,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 
 ## first-run
 
-- [~] `first-run/AccessRows.tsx` (290)
+- [x] `first-run/AccessRows.tsx` (290)
 - [~] `first-run/AccountNudge.tsx` (98)
 - [~] `first-run/AccountWays.tsx` (148)
 - [x] `first-run/FirstRunHints.tsx` (95)
