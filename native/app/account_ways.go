@@ -172,17 +172,3 @@ func (s *Store) syncAccountNudge() {
 		})
 	}()
 }
-
-func (s *Store) accountNudgeView(c *ui.Context, k Ink, w float32) {
-	if !s.nudge.settled || !s.nudgeEligible() || (s.routing != nil && s.routing.open) {
-		return
-	}
-	ui.Column(c).Absolute().Bottom(72).Left(max(8, (w-500)/2)).Width(min(w-16, 500)).ZIndex(52).
-		Padding(10, 14).Gap(6).Background(k.Card).Border(1, k.Hair2).Radius(12).AlignItems(ui.Center).Children(func() {
-		guideText(c, k, "No AI account yet, so agents have nothing to run on.", min(w-44, 472))
-		ui.Row(c).Gap(8).Children(func() {
-			frButton(c, k, "Set one up", true, false, s.openRouting)
-			frButton(c, k, "Not now", false, false, func() { s.nudge.dismissed = true; s.syncAccountNudge() })
-		})
-	})
-}

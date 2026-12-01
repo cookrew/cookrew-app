@@ -131,7 +131,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 ## first-run
 
 - [x] `first-run/AccessRows.tsx` (290)
-- [~] `first-run/AccountNudge.tsx` (98)
+- [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
 - [x] `first-run/FirstRunHints.tsx` (95)
 - [x] `first-run/FirstRunScreens.tsx` (99)
@@ -522,6 +522,8 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   The authenticator sheet once enrolment answers (?scene=totpqr): QrCode and the secret, 1.20.
   The tool check's foot (ref-p5.mjs ways, ?fresh=gaps): AccountWays, 2.78 — .fr-access-head, .fr-why, MagpieSwitches as
   .mg-switches (Chrome's checkbox, .mg-configure), each way an .fr-access-row (frRow, bare), the endpoint rows.
+  The launch nudge (ref-p5.mjs nudge, its view mounted as App mounts it): AccountNudge, 3.45 — outside .zv-root,
+  so on the tokens' fallbacks, fixed at left 50% and so shrunk to half the window, its parts wrapping.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).
