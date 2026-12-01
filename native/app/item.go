@@ -23,6 +23,7 @@ func (s *Store) openItem(id string) {
 	}
 	s.closeCast()
 	s.noteEdit = nil
+	s.browser.full = false
 	s.openFull("")
 	s.item, s.card = id, ""
 	if id != "" {
@@ -278,32 +279,4 @@ func (s *Store) saveNote(e *noteEdit, was string) {
 			s.update(func() { s.Err = "Could not save the note: " + err.Error() })
 		}
 	}()
-}
-
-// ── a page ───────────────────────────────────────────────────────────────
-
-func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {
-	address := ""
-	if card != nil {
-		address = card.URL
-	}
-	ui.Row(c).Absolute().Left(0).Top(0).Size(w, 52.4).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1, k.Rule)
-		ui.Column(c).Height(35.4).Padding(3, 9).Grow(1).MinWidth(0).Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
-			ui.Text(c, bareURL(address)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w - 180)
-			ui.Text(c, hostOf(address)).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(w - 180)
-		}).Label("Address: " + address)
-		for _, b := range []struct{ icon, label string }{{"+", "New tab"}, {"⤢", "Full screen"}, {"–", "Minimize"}} {
-			bt := ui.Box(c).Size(28, 18).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, b.icon).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink)
-			}).Label(b.label)
-			if b.label == "Minimize" {
-				bt.OnClick(func() { s.openItem("") })
-			}
-		}
-	})
-	v := s.castOf(t.ID)
-	At(ui.Box(c).Size(w, h-52.4).Children(func() {
-		v.view(c, k, t.Title+"'s page", w, h-52.4)
-	}), 0, 52.4)
 }

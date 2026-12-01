@@ -14,6 +14,7 @@ func (s *Store) View(c *ui.Context) {
 	}
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		defer func() {
+			s.browserFullView(c, k, ww, wh)
 			s.accountToasts(c, k, ww)
 			s.accountCards(c, k, ww)
 			if s.account.sheet != nil && (s.hints == nil || !s.hints.pairing) {

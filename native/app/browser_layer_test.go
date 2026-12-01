@@ -1,0 +1,170 @@
+package app
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// A page in full on the fixture: New tab, the strip and its pill, a tab
+// picked and closed, an address typed, full screen and Esc out of it, and a
+// finger's tap and swipe reaching the page as touches.
+func TestBrowserChromeAndTouch(t *testing.T) {
+	src := &accountSource{fx: loadFixture(t)}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopArtifacts}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	tt := ui.NewTester(s.View, 1180, 760)
+	poll := func(what string, ready func() bool) {
+		t.Helper()
+		for {
+			tt.Frame()
+			if ready() {
+				return
+			}
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatalf("%s: %q", what, tt.Texts())
+			}
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	lastPatch := func() map[string]any {
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		if len(src.patches) == 0 {
+			return nil
+		}
+		return src.patches[len(src.patches)-1]
+	}
+	patched := func(n int) func() bool {
+		return func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.patches) >= n }
+	}
+
+	poll("the artifacts", func() bool { return s.Workspace != nil })
+	id := ""
+	for _, n := range s.Workspace.Nodes {
+		if n.Kind == "browser" && len(n.Tabs) < 2 {
+			id = n.ID
+			break
+		}
+	}
+	if id == "" {
+		t.Fatal("no browser in the fixture")
+	}
+	s.openItem(id)
+	poll("the page", func() bool { return s.cast != nil && s.cast.frame != nil })
+	first := activeBrowserTab(*s.itemCard(id))
+
+	// New tab: the card shows it at once, the Mac is told, the strip appears.
+	must(tt.Click("New tab"))
+	poll("the new tab", patched(1))
+	p := lastPatch()
+	if tabs := p["tabs"].([]CardTab); len(tabs) != 2 || tabs[1].URL != "about:blank" || p["activeTabId"] != tabs[1].ID {
+		t.Fatalf("new tab patch %v", p)
+	}
+	poll("the strip", func() bool { _, ok := tt.Find("2 tabs"); return ok && tt.HasText("blank") })
+	if _, ok := tt.Find("Close tab"); !ok {
+		t.Fatalf("no strip: %q", tt.Texts())
+	}
+
+	// An address typed is resolved before the tab goes there.
+	must(tt.Click("Address: about:blank"))
+	poll("the field", func() bool { _, ok := tt.Find("Address"); return ok })
+	tt.Key(ui.Super, ui.KeyA)
+	tt.Type("Example.com/docs")
+	tt.Key(0, ui.KeyEnter)
+	poll("the navigation", patched(2))
+	if p = lastPatch(); p["url"] != "https://example.com/docs" {
+		t.Fatalf("navigate patch %v", p)
+	}
+	poll("the title row", func() bool { return tt.HasText("example.com/docs") && !s.browser.editing })
+
+	// The first tab again, then the pill folds the strip.
+	must(tt.Click(first.URL))
+	poll("the switch", patched(3))
+	if p = lastPatch(); p["activeTabId"] != first.ID {
+		t.Fatalf("select patch %v", p)
+	}
+	must(tt.Click("2 tabs"))
+	tt.Frame()
+	if _, ok := tt.Find("Close tab"); ok {
+		t.Fatal("the strip did not fold")
+	}
+	must(tt.Click("2 tabs"))
+	tt.Frame()
+	must(tt.Click("Close tab"))
+	poll("the close", patched(4))
+	if p = lastPatch(); len(p["tabs"].([]CardTab)) != 1 {
+		t.Fatalf("close patch %v", p)
+	}
+
+	// Full screen covers the window; Esc leaves it and stays on the page.
+	must(tt.Click("Full screen"))
+	poll("full screen", func() bool { _, ok := tt.Find("Exit full screen"); return ok })
+	r, ok := tt.Find(s.itemCard(id).Name + "'s page")
+	if !ok || r.W < 1100 || r.H < 650 {
+		t.Fatalf("full page %v %v", r, ok)
+	}
+	tt.Key(0, ui.KeyEscape)
+	poll("out of full screen", func() bool { _, ok := tt.Find("Full screen"); return ok })
+	if s.item != id {
+		t.Fatal("Esc left the page too")
+	}
+
+	// A finger: a tap is touchstart+touchend, a swipe moves between them; no mouse.
+	r, _ = tt.Find(s.itemCard(id).Name + "'s page")
+	src.mu.Lock()
+	src.sentCast = nil
+	src.mu.Unlock()
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	// A device's window sends a finger twice: as a touch, and as the press
+	// and scroll its backend makes of it (Tester.TouchDown, Tester.FingerDown).
+	down := func(id uint64, x, y float32) { tt.TouchDown(id, x, y); tt.FingerDown(x, y); tt.Frame() }
+	move := func(id uint64, x, y float32) { tt.TouchMove(id, x, y); tt.FingerMove(x, y); tt.Frame() }
+	up := func(id uint64, x, y float32) { tt.TouchUp(id, x, y); tt.FingerUp(x, y); tt.Frame() }
+	down(1, cx, cy)
+	up(1, cx, cy)
+	tt.Frame()
+	down(2, cx, cy+100)
+	for i := 1; i <= 3; i++ {
+		move(2, cx, cy+100-float32(i)*60)
+	}
+	up(2, cx, cy-80)
+	tt.Frame()
+	src.mu.Lock()
+	sent := append([]map[string]any(nil), src.sentCast...)
+	src.mu.Unlock()
+	var kinds []string
+	for _, m := range sent {
+		k, _ := m["t"].(string)
+		if k == "viewport-offer" || k == "painted" {
+			continue
+		}
+		kinds = append(kinds, k)
+		if m["revision"] != 3 || m["frameSeq"] != 1 {
+			t.Fatalf("unbound touch %v", m)
+		}
+	}
+	want := []string{"touchstart", "touchend", "touchstart", "touchmove", "touchmove", "touchmove", "touchend"}
+	if len(kinds) != len(want) {
+		t.Fatalf("touches %v (%v)", kinds, sent)
+	}
+	for i := range want {
+		if kinds[i] != want[i] {
+			t.Fatalf("touches %v", kinds)
+		}
+	}
+}

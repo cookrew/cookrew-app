@@ -1,0 +1,200 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// A page in full (BrowserLayer.tsx · BrowserHost, AttachPanel.tsx ·
+// BrowserSlot): the title row — the page's own title over its host, which a
+// click turns into the address field — the tabs pill above one tab, New tab,
+// Full screen and Minimize; the tab strip; and under them the live page
+// (cast.go). Full screen lays the same over the whole window, and Esc leaves
+// it first. Tab edits change the card at once and go to the Mac as the
+// node:update BrowserHost makes (browser_tabs.go).
+
+const browserHeadH = 52.4
+
+type browserChrome struct {
+	id       string // the card the state below is for
+	full     bool
+	tabsOpen bool
+	editing  bool
+	address  string
+	shownTab string // the tab and address editing began on
+	shownURL string
+	tabCount int
+	// The cards' stills for the board's rows and the cards (browser_row.go), kept across pages.
+	stills map[string]*rowStill
+}
+
+// chromeFor is the chrome's state for a card, fresh when the card changes.
+func (s *Store) chromeFor(card Card) *browserChrome {
+	b := &s.browser
+	if b.id != card.ID {
+		*b = browserChrome{id: card.ID, tabsOpen: true, stills: b.stills}
+	}
+	tabs, active := browserTabs(card), activeBrowserTab(card)
+	// Dropping back to one tab shows the strip again on the next split.
+	if len(tabs) < 2 {
+		b.tabsOpen = true
+	}
+	b.tabCount = len(tabs)
+	// Navigating or switching tabs ends editing.
+	if b.editing && (b.shownTab != active.ID || b.shownURL != active.URL) {
+		b.editing = false
+	}
+	return b
+}
+
+// patchBrowser applies a tab edit to the card now and sends it (node:update).
+func (s *Store) patchBrowser(id string, patch map[string]any) {
+	if patch == nil {
+		return
+	}
+	if card := s.itemCard(id); card != nil {
+		if tabs, ok := patch["tabs"].([]CardTab); ok {
+			card.Tabs = tabs
+		}
+		if a, ok := patch["activeTabId"].(string); ok {
+			card.ActiveTabID = a
+		}
+		if u, ok := patch["url"].(string); ok {
+			card.URL = u
+		}
+	}
+	nodes, ok := s.src.(source.Nodes)
+	if !ok || s.ctx == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		if err := nodes.UpdateNode(ctx, id, patch); err != nil {
+			s.update(func() { s.Err = "Could not change the browser: " + err.Error() })
+		}
+	}()
+}
+
+// browserBody is the page in the item sheet; in full screen the sheet keeps its place and the window has the page.
+func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {
+	if card == nil {
+		card = &Card{ID: t.ID, Kind: "browser", Name: t.Title}
+	}
+	if s.chromeFor(*card).full {
+		ui.Box(c).Size(w, h).Background(k.Paper2).Children(func() {
+			ui.Text(c, "Full screen").Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		})
+		return
+	}
+	s.browserPage(c, k, t, *card, w, h)
+}
+
+// browserFullView is the page over the whole window (.browser-full).
+func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
+	if s.item == "" || !s.browser.full || s.browser.id != s.item {
+		return
+	}
+	_, things, _ := s.itemDeck()
+	t, ok := things[s.item]
+	card := s.itemCard(s.item)
+	if !ok || card == nil {
+		s.browser.full = false
+		return
+	}
+	// Esc leaves full screen first; it must not also leave the page.
+	// The address field's own Esc is the field's (it stops there).
+	if !s.browser.editing && c.Shortcut(0, ui.KeyEscape) {
+		s.browser.full = false
+	}
+	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).Background(k.Card).ZIndex(400).Key("browser-full").Children(func() {
+		s.browserPage(c, k, t, *card, ww, wh)
+	})
+}
+
+func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float32) {
+	b := s.chromeFor(card)
+	tabs, active := browserTabs(card), activeBrowserTab(card)
+	button := func(glyph, label string, on bool, click func()) {
+		bg := ui.Transparent
+		if on {
+			bg = k.GoldSoft
+		}
+		ui.Box(c).Height(22).MinWidth(28).Padding(0, 6).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+			Key("browser-" + label).Label(label).OnClick(click).Children(func() {
+			ui.Text(c, glyph).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap()
+		})
+	}
+	ui.Row(c).Absolute().Left(0).Top(0).Size(w, browserHeadH).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
+		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1, k.Rule)
+		if b.editing {
+			ui.TextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(11).TextColor(k.Ink).CaretColor(k.Ink).
+				Height(35.4).Grow(1).MinWidth(0).Padding(3, 9).Background(k.Card).Radius(6).Border(1.5, k.Gold).AutoFocus().
+				OnSubmit(func() {
+					if resolved, ok := resolveAddress(b.address); ok {
+						s.patchBrowser(card.ID, navigatePatch(card, active.ID, resolved))
+					}
+					b.editing = false
+				})
+			if c.Shortcut(0, ui.KeyEscape) {
+				b.address, b.editing = active.URL, false
+			}
+		} else {
+			sub := pageSubhead(active)
+			ui.Column(c).Height(35.4).Padding(3, 9).Grow(1).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
+				ui.Text(c, pageHeading(active)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w - 200)
+				if sub != "" {
+					ui.Text(c, sub).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(w - 200)
+				}
+			}).Key("browser-idplate").Label("Address: " + active.URL).OnClick(func() {
+				b.address, b.editing, b.shownTab, b.shownURL = active.URL, true, active.ID, active.URL
+			})
+		}
+		// Tabs cost nothing until there is more than one: the strip opens from this pill.
+		if len(tabs) > 1 {
+			button(fmt.Sprintf("▦ %d", len(tabs)), fmt.Sprintf("%d tabs", len(tabs)), b.tabsOpen, func() { b.tabsOpen = !b.tabsOpen })
+		}
+		button("+", "New tab", false, func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
+		if b.full {
+			button("⤡", "Exit full screen", false, func() { b.full = false })
+		} else {
+			button("⤢", "Full screen", false, func() { b.full = true })
+		}
+		// Minimize, not delete (owner, 2026-11-29): the page folds away and is still there.
+		button("–", "Minimize", false, func() {
+			b.full = false
+			s.openItem("")
+		})
+	})
+	top := float32(browserHeadH)
+	if b.tabsOpen && len(tabs) > 1 {
+		ui.Row(c).Absolute().Left(0).Top(top).Size(w, 32).Padding(5, 8).Gap(4).AlignItems(ui.Center).Background(k.Paper3).Children(func() {
+			for _, tab := range tabs {
+				on := tab.ID == active.ID
+				bg, fg, line := k.Card, k.Muted, k.Rule
+				if on {
+					bg, fg, line = k.GoldSoft, k.Ink, k.Gold
+				}
+				ui.Row(c).Height(22).MaxWidth(200).Padding(0, 4, 0, 9).Gap(6).AlignItems(ui.Center).Radius(3).Background(bg).Border(1.5, line).
+					Key("browser-tab-" + tab.ID).Label(tab.URL).OnClick(func() { s.patchBrowser(card.ID, selectTabPatch(tab)) }).Children(func() {
+					ui.Text(c, tabLabel(tab)).Font(Mono).FontSize(10.5).TextColor(fg).SingleLine().MaxWidth(160)
+					ui.Box(c).Padding(1, 3).Key("browser-tab-close-" + tab.ID).Label("Close tab").OnClick(func() {
+						s.patchBrowser(card.ID, closeTabPatch(card, tab.ID))
+					}).Children(func() {
+						ui.Text(c, "×").Font(Mono).FontSize(12).LineHeight(1).TextColor(k.Muted)
+					})
+				})
+			}
+		})
+		ui.Box(c).Absolute().Left(0).Top(top+32).Size(w, 1.5).Background(k.Rule)
+		top += 33.5
+	}
+	v := s.castOf(t.ID)
+	At(ui.Box(c).Size(w, h-top).Children(func() {
+		v.view(c, k, t.Title+"'s page", w, h-top)
+	}), 0, float64(top))
+}

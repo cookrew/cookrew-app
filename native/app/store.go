@@ -123,6 +123,7 @@ type Store struct {
 	// item is the browser or note shown in full ("" = none).
 	item      string
 	cast      *castView
+	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel
 	keys      chan termKeys
