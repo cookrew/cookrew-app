@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -159,87 +158,4 @@ func (s *Store) openCheckpoint(match *source.BoardTurn) {
 func detailText(c *ui.Context, k Ink, title, text string) {
 	ui.Text(c, title).Font(Mono).FontSize(11).TextColor(k.Muted)
 	ui.Text(c, text).Font(Serif).FontSize(14).TextColor(k.Ink).FillWidth()
-}
-
-func (s *Store) openLineage(id string) {
-	src, ok := s.src.(source.Lineage)
-	if !ok {
-		return
-	}
-	p := s.openDetails("Earlier sessions")
-	var segments []source.LineageSegment
-	var open, armed string
-	var expires time.Time
-	loading := true
-	p.body = func(c *ui.Context, k Ink) {
-		if loading {
-			boardLine(c, k, "Reading earlier sessions…", "", nil)
-			return
-		}
-		if len(segments) == 0 && p.err == "" {
-			boardLine(c, k, "No earlier sessions", "", nil)
-			return
-		}
-		if armed != "" {
-			if remaining := time.Until(expires); remaining > 0 {
-				c.After(remaining)
-			} else {
-				armed = ""
-			}
-		}
-		detailScroll(c, func() {
-			for i := len(segments) - 1; i >= 0; i-- {
-				seg := segments[i]
-				boardLine(c, k, seg.SessionID, fmt.Sprintf("%d checkpoints", seg.Count), func() {
-					if open == seg.SessionID {
-						open = ""
-					} else {
-						open = seg.SessionID
-					}
-				})
-				if open != seg.SessionID {
-					continue
-				}
-				for _, entry := range seg.Entries {
-					key := fmt.Sprintf("%s:%d", seg.SessionID, entry.Index)
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						title := strings.TrimSpace(entry.Title)
-						if title == "" {
-							title = "Checkpoint"
-						}
-						ui.Text(c, fmt.Sprintf("T%d · %s", entry.Index, title)).Grow(1).MinWidth(0).Font(Serif).FontSize(14).TextColor(k.Ink).SingleLine()
-						label := "Rewind"
-						if key == armed {
-							label = "Confirm rewind"
-						}
-						workspaceSheetButton(c, k, label, key == armed, p.busy, func() {
-							if armed != key || time.Now().After(expires) {
-								armed, expires = key, time.Now().Add(8*time.Second)
-								return
-							}
-							armed = ""
-							detailAction(s, p, func(ctx context.Context) (source.ActionResult, error) {
-								return src.RestoreSegment(ctx, id, entry.Index, seg.SessionID)
-							}, func(result source.ActionResult) {
-								if result.OK {
-									s.closeDetails()
-									return
-								}
-								p.err = result.Reason
-								if p.err == "" {
-									p.err = "Rewind refused"
-								}
-							})
-						})
-					})
-				}
-			}
-		})
-	}
-	detailRead(s, p, func(ctx context.Context) ([]source.LineageSegment, error) { return src.LineageSegments(ctx, id) }, func(value []source.LineageSegment) {
-		segments, loading = value, false
-		if len(value) > 0 {
-			open = value[len(value)-1].SessionID
-		}
-	})
 }

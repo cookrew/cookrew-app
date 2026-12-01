@@ -368,7 +368,8 @@ func (s *Store) pathView() p7PathView {
 	default:
 		in.link, in.probing = "live", true
 	}
-	if s.PathRelayed {
+	in.latencyMs = s.PathLatency
+	if s.PathMachines {
 		in.machinesURL = "/" // the account's machines are one level out
 	}
 	return p7PathBadgeView(in)

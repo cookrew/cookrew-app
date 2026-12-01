@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39693, partial 2909, todo 209 of 42811.
+Lines: done 40075, partial 2338, todo 209 of 42622.
 
 
 ## (root)
@@ -32,19 +32,19 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [x] `HeaderMore.tsx` (273)
-- [~] `HeaderRoute.tsx` (205)
+- [x] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
 - [x] `LanePane.tsx` (171)
 - [x] `LaunchSettingsSheet.tsx` (367)
-- [~] `LineagePanel.tsx` (189)
+- [-] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
 - [x] `MatchLine.tsx` (18)
 - [x] `MetricsPanel.tsx` (299)
 - [x] `MobileBrowserFrame.tsx` (1114)
 - [x] `NoteRow.tsx` (72)
-- [~] `PathBadge.tsx` (177)
+- [x] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [x] `ReauthAccountEntry.tsx` (149)
 - [x] `ReauthOverlay.tsx` (212)
@@ -260,7 +260,7 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
 - [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
-- [~] `zoom/DevicesPickCard.tsx` (20)
+- [x] `zoom/DevicesPickCard.tsx` (20)
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
@@ -413,7 +413,9 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
   two 11px SVG glyphs at 1× and digits at sub-pixel x — logged. The crew's hover fold (zoom-frame.ts: the hovered
   face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
-  the face without a pointer.
+  the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
+  machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk
+  with room, at most 1.5 on a phone) — card 2.77 standing at the renderer's (446, 119) 291.5 wide, Stop 4.37.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
@@ -513,6 +515,15 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   registry's key, what this browser can do, and every browser the account tells with its Remove), and the SECURITY
   tab's sign-in links (account/LinkRows: providers linked, paused and offered, the email, the first password, the
   lock's password, the passcode and Touch ID, each under the account's proof).
+  HeaderRoute (P7): every desktop state against the renderer — the workspaces stop, an agent's and an item's full
+  view, and inside another machine (remote-machine-store driven in the reference: at its workspaces 0.66, in a
+  workspace 0.97, on an agent 1.28). Native draws that last from Store.p7Inside and sends its steps' commands to
+  Store.p7GuestCommand; only MachineGuestView sets them, and it is still todo (below). reportGuestRoute is the guest
+  side (guest/GuestMachine). The phone's bar is P6's.
+  LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the
+  segment-boundary tick on the checkpoint rail (CheckpointTimeline · cr-ckpt-tick.lineage), drawn only when the rail
+  is not tagOnly, and the rail's one mount (TerminalOverlay) always passes tagOnly. So native has no way in either:
+  the full view's own "Lineage" button (and openLineage) is gone.
   Not done: guest/GuestMachine and zoom/MachineGuestView (a machine's page inside this app: cookrewd's electron shim
   makes `session.protocol.handle` a no-op, so the guest's scheme is served by main only — blocked without touching
   src/main); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
