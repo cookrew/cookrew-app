@@ -37,6 +37,8 @@ export const SHOTS = {
   'profile-security': ['?scene=signed-in', profileTab('SECURITY')],
   'profile-workspaces': ['?scene=signed-in', profileTab('WORKSPACES')],
   'profile-seats': ['?scene=signed-in', profileTab('SEATS & TEAMS')],
+  // Locked: the lock covers everything, sheets too (LockScreen).
+  'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).
   'account': ['?scene=signed-out', async (t, click) => { if (!(await click('.cr-acct-avatar'))) return false; await sleep(1200) }],
 }

@@ -176,6 +176,14 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// Locked: the lock covers the window, sheets and all.
+func TestP1ParityLock(t *testing.T) {
+	h := newP1Store(t, "locked", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.shoot(p1Shot{"lock", image.Rect(400, 190, 780, 570), 4.5, 0.06})
+}
+
 // Signed out: the avatar opens the account sheet on its sign-in side.
 func TestP1ParityAccountSheet(t *testing.T) {
 	h := newP1Store(t, "signed-out", StopWorkspaces)

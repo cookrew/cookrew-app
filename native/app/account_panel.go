@@ -53,8 +53,10 @@ func accountAlert(c *ui.Context, k Ink, message string, w float32) {
 }
 
 func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *string, secret, disabled bool) ui.Element {
+	// .cr-sheet .gs-input in the ink theme: paper, 1px rule, radius 8, 9/11 in at
+	// 13px (a sheet's field is 36 tall with that padding and its line).
 	field := ui.TextInputBase(c.Key("account-field-"+key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3).Disabled(disabled)
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8).Disabled(disabled)
 	if secret {
 		field.Password()
 	}

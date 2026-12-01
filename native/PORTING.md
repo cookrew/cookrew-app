@@ -100,7 +100,7 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 - [~] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
 - [x] `account/LinkRows.tsx` (394)
-- [~] `account/LockScreen.tsx` (203)
+- [x] `account/LockScreen.tsx` (203)
 - [~] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [x] `account/ProfileSheet.tsx` (755)
@@ -505,3 +505,4 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
   with the same kit but have no picture of their own.
   Signed out (?scene=signed-out): the account sheet on its sign-in side, 3.91 — AccountSheet and ProviderButtons.
   SheetPanes (the password forms) and BrowserPane (the wait) are not on that picture and stay [~].
+  Locked (?scene=locked): LockScreen, 1.04 — the ink veil at .86, the paper card, the waiting line, UNLOCK and USE TOUCH ID.
