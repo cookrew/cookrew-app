@@ -66,6 +66,26 @@ const scenes = {
     await sleep(1500)
     dump.wait = await rects('.cr-prompt, .cr-prompt *, .wc-box, .wc-box *')
   },
+  // The words leaving as a toast over the box (SentToast): typed and sent.
+  sent: async () => {
+    await click('.pf-face')
+    await sleep(900)
+    await click('.cr-prompt input')
+    await t.send('Input.insertText', { text: 'ship it' })
+    await sleep(200)
+    await t.key('Enter', 'Enter')
+    await sleep(260)
+    dump.sent = await rects('.cr-prompt, .cr-prompt *')
+  },
+  // The folded face's hover tip (FaceTip): the pointer resting on the face.
+  facetip: async () => {
+    const at = await t.value(`(() => { const el = document.querySelector('.pf-face'); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] - 6, y: at[1] })
+    await sleep(200)
+    await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] })
+    await sleep(700)
+    dump.facetip = await rects('.pf-tip, .pf-tip *, .pf-face, .pf-face *')
+  },
   // An agent's card with its browsers and notes as side tabs (AttachTabs): Checker's.
   tabs: async () => {
     await click('.zv-av', 'Checker')
