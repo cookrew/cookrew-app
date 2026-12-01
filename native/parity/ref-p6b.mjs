@@ -47,6 +47,8 @@ const ENTRIES = [
   { name: 'build-log.zip', kind: 'file', size: 9000, mtimeMs: 0 },
 ]
 const files = (location, state) => [FILES, `(React, mod) => React.createElement(mod.FilesSheetView, { location: ${JSON.stringify(location)}, state: ${JSON.stringify(state)}, onBack: () => {}, onClose: () => {}, onOpen: () => {}, onRetry: () => {} })`]
+// The cables both sides draw: from, to, hot (parity/p6-cables in TestP6Cables).
+const CABLES = [[40, 60, 200, 60, false], [60, 160, 560, 220, false], [80, 320, 300, 260, true], [400, 40, 560, 120, false]]
 const scenes = {
   'art-loading': [false, view({ phase: 'loading' })],
   'art-save': [false, view(ready({ as: 'save-only' }))],
@@ -58,6 +60,8 @@ const scenes = {
   'stage-wait': [false, ['src/renderer/src/stage/StageTerminal.tsx', `(React, mod) => React.createElement('div', { style: { position: 'fixed', left: '21px', top: '129px', width: '938px', height: '524px', background: 'rgb(251, 248, 241)', borderRadius: '12px', overflow: 'hidden', zIndex: 9999 } }, React.createElement(mod.StageTerminal, { local: null, item: null, onBack: () => {} }))`]],
   // A live screen's shape (WorkspaceMapView in a .cr-wsw-glass 400×260 at 200,200), from parity/p6-map-nodes.json.
   'wall-map': [false, ['src/renderer/src/WorkspaceMapView.tsx', `(React, mod) => React.createElement('div', { className: 'cr-wsw-glass', style: { position: 'fixed', inset: 'auto', left: '200px', top: '200px', width: '400px', height: '260px', zIndex: 9999 } }, React.createElement(mod.WorkspaceMapView, { map: globalThis.__p6map }))`]],
+  // Cables (CableEdge, which no canvas mounts any more) on a 600×400 paper at 100,100: see CABLES.
+  'cables': [false, ['src/renderer/src/CableEdge.tsx', `(React, mod) => React.createElement('svg', { width: 600, height: 400, style: { position: 'fixed', left: '100px', top: '100px', zIndex: 9999, background: 'rgb(244, 239, 228)' } }, ...${JSON.stringify(CABLES)}.map((c, i) => React.createElement(mod.CableEdge, { key: i, id: 'c' + i, sourceX: c[0], sourceY: c[1], targetX: c[2], targetY: c[3], selected: c[4], data: {} })))`]],
   'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
   'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
   'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
@@ -88,7 +92,7 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
   console.log(name, await t.value(MOUNT(rel, mk)))
   await sleep(800)
   await t.shot(ref(`p6-${name}.png`))
-  dump[name] = await t.value(RECTS('.cr-artifact-sheet, .cr-artifact-sheet *, .cr-stage-term, .cr-stage-term *, .cr-wsw-glass, .cr-wsw-glass *'))
+  dump[name] = await t.value(RECTS('.cr-artifact-sheet, .cr-artifact-sheet *, .cr-stage-term, .cr-stage-term *, .cr-wsw-glass, .cr-wsw-glass *, .cable-edge path'))
   t.errors.length = 0
 }
 writeFileSync(out('p6b-rects.json'), JSON.stringify(dump, null, 1))

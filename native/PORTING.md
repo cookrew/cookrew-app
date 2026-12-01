@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39129, partial 3473, todo 209 of 42811.
+Lines: done 39167, partial 3435, todo 209 of 42811.
 
 
 ## (root)
@@ -13,7 +13,7 @@ Lines: done 39129, partial 3473, todo 209 of 42811.
 - [x] `BoardSearch.tsx` (188)
 - [x] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
-- [~] `CableEdge.tsx` (38)
+- [x] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
 - [x] `CardMenu.tsx` (419)
 - [x] `CheckpointRowView.tsx` (108)
@@ -706,3 +706,7 @@ Lines: done 39129, partial 3473, todo 209 of 42811.
   workspaceMap ported (1000 span, rounded, ≥3, kept in the box), the svg 7% in by the width on all sides, meet,
   clipped to its box, fills by kind (an unnamed kind black), the rule 6 units centred on each edge. 1.04 / 1.5%
   (MyGo snaps the fills to whole pixels; Chrome's sit at 249.3). The tilted wall: 2.79→2.75.
+- P6, CableEdge [x] (reference p6-cables.png: CableEdge mounted in an svg of its own with four cables, a hot one among
+  them — App.tsx keeps edgeTypes but mounts no ReactFlow, so nothing in the renderer draws it either): cableEdge is one
+  quadratic dashed 7/7 from its start with round caps (the old per-step dashing drifted), 2 in #2D2A20 or 3 in
+  #D97706. Each cable's band 0.26–0.86 (TestP6Cables). Nothing in the Go app calls it yet, as in the renderer.

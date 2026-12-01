@@ -189,3 +189,40 @@ func TestP6WallMap(t *testing.T) {
 		t.Errorf("wall-map drifted from the renderer: mean %.2f, off %.1f%%", m, o*100)
 	}
 }
+
+// TestP6Cables: cableEdge against parity/ref/p6-cables.png — CableEdge mounted
+// in a 600×400 svg at 100,100 with the same four cables (ref-p6b.mjs · CABLES).
+func TestP6Cables(t *testing.T) {
+	cables := []struct {
+		sx, sy, tx, ty float64
+		hot            bool
+	}{{40, 60, 200, 60, false}, {60, 160, 560, 220, false}, {80, 320, 300, 260, true}, {400, 40, 560, 120, false}}
+	view := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Children(func() {
+			ui.Box(c).Absolute().Left(100).Top(100).Size(600, 400).Background(ui.RGB(244, 239, 228)).Draw(func(p *ui.Painter, r ui.Rect) {
+				for _, cb := range cables {
+					cableEdge(p, float64(r.X)+cb.sx, float64(r.Y)+cb.sy, float64(r.X)+cb.tx, float64(r.Y)+cb.ty, cb.hot)
+				}
+			})
+		})
+	}, 1180, 760)
+	view.Frame()
+	got := view.Image()
+	out := filepath.Join("..", "parity", "out")
+	writePNG(t, filepath.Join(out, "p6-cables.png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-cables.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type subImager interface {
+		SubImage(image.Rectangle) image.Image
+	}
+	// Each cable's own band, where the paper would dilute a miss.
+	for _, band := range []image.Rectangle{image.Rect(130, 150, 310, 175), image.Rect(150, 250, 670, 350), image.Rect(170, 350, 410, 430), image.Rect(490, 130, 670, 260)} {
+		m, o, _ := compare(got.SubImage(band), ref.(subImager).SubImage(band))
+		t.Logf("cables %v mean |Δ| %.2f, %.1f%% off", band, m, o*100)
+		if m > 4.5 || o > 0.06 {
+			t.Errorf("cable %v drifted from the renderer: mean %.2f, off %.1f%%", band, m, o*100)
+		}
+	}
+}
