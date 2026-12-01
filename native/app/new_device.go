@@ -137,13 +137,11 @@ func newDeviceDialog(c *ui.Context, k Ink, w, h float32, dismiss func(), body fu
 	})
 }
 
-func (s *Store) openNewDevice() { s.openNewDeviceOn("") }
-
-// openNewDeviceOn is DesktopDeviceCreation's open(choice): the dialog on a tile
-// when one is named (⋯ → Apple Watch on the watch, the phone hint on the phone).
-func (s *Store) openNewDeviceOn(choice string) {
+// openNewDevice opens the New device dialog; DesktopDeviceCreation's open(choice)
+// (p4OpenNewDeviceOn) names the tile it opens on.
+func (s *Store) openNewDevice() {
 	s.moreOpen = false
-	d := &newDeviceSheet{choice: choice, needsPassword: true}
+	d := &newDeviceSheet{needsPassword: true}
 	s.teams.device = d
 	// A passwordless account is stepped up by its provider instead: no field to type in.
 	if w, ok := s.watchSource(); ok && s.p5PairsHere() {
@@ -166,17 +164,6 @@ func (s *Store) openNewDeviceOn(choice string) {
 func (s *Store) p5PairsHere() bool {
 	_, remote := s.src.(*source.Remote)
 	return !remote && !s.OnConsole && s.account.status.Username != ""
-}
-
-// p5PairDoor is the way into the dialog on a tile where there is one (the
-// desktop's New device: the bridge has cloud sandboxes), else the old sheet.
-func (s *Store) p5PairDoor(choice string, else_ func()) {
-	_, remote := s.src.(*source.Remote)
-	if p, _ := s.sandboxes(); p != nil && !remote && !s.OnConsole {
-		s.openNewDeviceOn(choice)
-		return
-	}
-	else_()
 }
 
 func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {

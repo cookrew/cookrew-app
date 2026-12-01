@@ -8,11 +8,13 @@ import (
 
 // Route is where the console's address says the page is (console-route.ts).
 type Route struct {
-	// Kind: "devices", "machine" or "auth-complete".
-	Kind      string `json:"kind"`
-	Machine   string `json:"machine,omitempty"`
-	Workspace string `json:"workspace,omitempty"`
-	Agent     string `json:"agent,omitempty"`
+	// Kind: "devices", "machine", "auth-complete" or "invite" (a room's invite link).
+	Kind string `json:"kind"`
+	// SelectedSandbox: on devices, the shared sandbox ?sandbox= names (a machine id).
+	SelectedSandbox string `json:"selectedSandbox,omitempty"`
+	Machine         string `json:"machine,omitempty"`
+	Workspace       string `json:"workspace,omitempty"`
+	Agent           string `json:"agent,omitempty"`
 	// Side: "agents" or "items" (a machine route).
 	Side string `json:"side,omitempty"`
 	Full bool   `json:"full,omitempty"`
@@ -24,6 +26,10 @@ type Route struct {
 
 // DevicesRoute is the account's machines.
 var DevicesRoute = Route{Kind: "devices"}
+
+// InviteRoute is a room's invite link (console-route.ts · INVITE_ROUTE): the
+// token is never part of it, the address stays /invite.
+var InviteRoute = Route{Kind: "invite"}
 
 var (
 	machineID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -65,6 +71,16 @@ func ParseRoute(pathname, search string) Route {
 		r.Error, r.HasError = get(q, "error")
 		return r
 	}
+	// /invite and /invite/<token>: whatever follows is the token's, never the route's.
+	if at(0) == "invite" && len(parts) <= 2 {
+		return InviteRoute
+	}
+	if len(parts) == 0 {
+		if id, ok := get(query(search), "sandbox"); ok && IsMachineID(id) {
+			return Route{Kind: "devices", SelectedSandbox: id}
+		}
+		return DevicesRoute
+	}
 	if at(0) != "d" || !IsMachineID(strings.ToLower(at(1))) {
 		return DevicesRoute
 	}
@@ -97,6 +113,12 @@ func ParseRoute(pathname, search string) Route {
 
 // Path is console-route.ts · consoleRoutePath.
 func (r Route) Path() string {
+	if r.Kind == "devices" && r.SelectedSandbox != "" {
+		return "/?sandbox=" + r.SelectedSandbox
+	}
+	if r.Kind == "invite" {
+		return "/invite"
+	}
 	if r.Kind != "machine" {
 		return "/"
 	}

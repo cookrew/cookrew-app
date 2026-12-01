@@ -25,6 +25,20 @@ type ConsoleApp struct {
 	ctx    context.Context
 	update Updater
 
+	// Pairing is console.cookrew.dev/pair (console-main.tsx): a phone typing the
+	// code a computer showed. A page of its own, which moves the address itself —
+	// the console's levels would take /pair for the machines and replace it.
+	Pairing bool
+	// Invite is the invite link's token for this tab, held by the wiring
+	// (console-invite-token.ts · inviteTokenHold): the Join page reads it from
+	// here (console/ConsoleInvite.tsx).
+	Invite *console.InviteHold
+	// p4Sel is the address's shared sandbox as last read (p4_selected_sandbox.go).
+	p4Sel struct {
+		key string
+		sel p4Selection
+	}
+
 	// Read on the UI thread only.
 	devices  Store // the Devices level's canvas: every machine of the account, none local
 	machine  *Store
@@ -320,6 +334,12 @@ func consoleInitials(username string) string {
 	return strings.ToUpper(string(r[:min(2, len(r))]))
 }
 
+// PairView is the pair page (console/console-pair.ts → ConsolePairPage.tsx).
+func (a *ConsoleApp) PairView(c *ui.Context) {
+	RegisterFonts()
+	a.consolePairPage(c, a.consoleInk(c.Theme().Dark))
+}
+
 // View is the page.
 func (a *ConsoleApp) View(c *ui.Context) {
 	view, notice := a.C.Runtime.State()
@@ -343,6 +363,9 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		a.startingPage(c, k)
 	case "sign-in":
 		a.signInPage(c, k, notice)
+	case "invite":
+		// A room's invite link, signed in or not (ConsoleShell.tsx · ConsoleInvite).
+		a.consoleInvitePage(c, k, notice)
 	default:
 		a.devicesPage(c, k, view, notice)
 	}

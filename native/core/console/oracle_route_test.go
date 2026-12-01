@@ -3,6 +3,7 @@ package console
 import (
 	"encoding/json"
 	"math/rand"
+	"strings"
 	"testing"
 )
 
@@ -20,6 +21,9 @@ func routeJSON(r Route) json.RawMessage {
 			m["error"] = r.Error
 		}
 		return asJSON(m)
+	}
+	if r.Kind == "devices" && r.SelectedSandbox != "" {
+		return asJSON(map[string]any{"kind": r.Kind, "selectedSandbox": r.SelectedSandbox})
 	}
 	if r.Kind != "machine" {
 		return asJSON(map[string]any{"kind": r.Kind})
@@ -45,9 +49,11 @@ func randomPath(r *rand.Rand) (string, string) {
 	ws, ag := pick(r, "w1", "ab_C-9", rstr(r, 3), ""), pick(r, "x", "agent-1", rstr(r, 2), "")
 	path := pick(r,
 		"/d/"+id, "/d/"+id+"/", "/d/"+id+"/w/"+ws, "/d/"+id+"/w/"+ws+"/a/"+ag, "/d/"+id+"/x/"+ws,
-		"/auth/complete", "/auth/complete/", "//auth//complete", "/", "", "/"+rstr(r, 6))
+		"/auth/complete", "/auth/complete/", "//auth//complete", "/", "", "/"+rstr(r, 6),
+		"/invite", "/invite/", "/invite/"+rstr(r, 8), "//invite//"+rstr(r, 4), "/invite/a/b", "/INVITE")
 	search := pick(r, "", "?full=1", "?full=0", "?side=items", "?side=items&item="+pick(r, "i1", rstr(r, 3)),
-		"?code="+rstr(r, 4)+"&state="+rstr(r, 4), "?error=cancelled&state=s", "?code=&state", "?"+rstr(r, 8), rstr(r, 6))
+		"?code="+rstr(r, 4)+"&state="+rstr(r, 4), "?error=cancelled&state=s", "?code=&state", "?"+rstr(r, 8), rstr(r, 6),
+		"?sandbox="+id, "?sandbox="+strings.ToUpper(id), "?sandbox=", "?sandbox="+rstr(r, 5), "?x=1&sandbox="+id, "?sandbox="+id+"&sandbox=x")
 	return path, search
 }
 

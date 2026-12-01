@@ -32,6 +32,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [~] `HeaderMore.tsx` (273)
+  P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
+  it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
+  the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
+  p4-morewatch.png logged 33.45 — its contents are dev's NewDeviceSheet/PairCodePane (P5): [x] once that lands.
 - [x] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
@@ -81,6 +85,8 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
+  P4 (dev 0.6.109): /pair is a page of its own and the console runtime does not boot there (main.go · Pairing,
+  PairView); the code page (ConsolePairPage.tsx) is P5's: app/console_pair.go draws the mark until then.
 - [x] `icons.tsx` (337)
 - [x] `launch-section.tsx` (24)
 - [x] `main.tsx` (99)
@@ -123,9 +129,18 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
 - [~] `console/ConsoleDevicesView.tsx` (231)
+  P4 (dev 0.6.109): the address's shared sandbox — SelectedSandbox.tsx ported (p4_selected_sandbox.go): the account's
+  rooms with a fresh token, the sandbox by device id, its sentence, × leaving; the notice under the gate and "No
+  machines yet" held back while one is selected. Its parser is shared/rooms.ts · parseRoomViews, oracle p4-rooms.mjs
+  1500 bodies, 0 differ, mutants caught. Pixel reference not yet shot (the console page's ?sandbox= scene).
 - [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
 - [~] `console/ConsoleShell.tsx` (106)
+  P4 (dev 0.6.109): the invite view is a page of its own, before and after signing in (core/console · ParseRoute's
+  /invite, DecideView's invite view — oracles cover both); its token (fragment or /invite/<token>) is kept for the
+  tab and taken off the address at boot (core/console/invite_token.go · console-invite-token.ts, oracle 3000 cases
+  incl. tokens at and past the length and alphabet limits, bare /invite resuming a round trip). The Join page itself
+  (ConsoleInvite.tsx) is P5's: app/console_invite.go · consoleInvitePage draws the busy mark until then. [x] once drawn.
 - [x] `console/NewerBuild.tsx` (35)
 
 ## first-run
@@ -134,6 +149,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
 - [~] `first-run/FirstRunHints.tsx` (95)
+  P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
+  it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
+  the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
+  p4-morewatch.png logged 33.45 — its contents are dev's NewDeviceSheet/PairCodePane (P5): [x] once that lands.
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)

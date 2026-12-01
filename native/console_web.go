@@ -33,6 +33,17 @@ func consoleShell() *app.ConsoleApp {
 		go router.Go(here())
 		return nil
 	}))
+	// A ROOM'S INVITE LINK: its token (fragment, or /invite/<token>) is kept for this tab and the
+	// address becomes plain /invite before anything else reads it (console-wiring.ts ·
+	// takeInviteToken). Never logged; held by the page, not the address.
+	pending := browserStorage("sessionStorage")
+	var invite *console.InviteHold
+	if here().Kind == "invite" {
+		invite = console.NewInviteHold(pending, console.TakeInviteToken(loc.Get("pathname").String(), loc.Get("hash").String(), loc.Get("search").String(), pending))
+		history.Call("replaceState", history.Get("state"), "", "/invite")
+	} else {
+		invite = console.NewInviteHold(pending, console.HeldInviteToken(pending))
+	}
 	// What rode the fragment is taken off the address at once (handed-code.ts).
 	if loc.Get("hash").String() != "" {
 		history.Call("replaceState", history.Get("state"), "", loc.Get("pathname").String()+loc.Get("search").String())
@@ -63,6 +74,9 @@ func consoleShell() *app.ConsoleApp {
 		return nil
 	}))
 	shell := app.NewConsoleApp(c)
+	// /pair is a page of its own (console-main.tsx): the console's runtime does not boot there.
+	shell.Pairing = loc.Get("pathname").String() == "/pair"
+	shell.Invite = invite
 	// The page's skin (console-main.tsx · applyTheme(storedTheme())), kept as a machine's is taken.
 	skin, _ := kept.Get(app.ThemeKey)
 	shell.Skin = skin
