@@ -171,6 +171,10 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 		// .cr-pets.group: 8 apart, and the pill's 1.5px border kept but clear (Chrome draws it 1 at ×1).
 		troop.Gap(8).Border(1, ui.Transparent)
 	}
+	if !group {
+		// .cr-pets:not(.right) under the ink skin: paper, a hairline, the soft lift.
+		troop.Border(1, k.Hair2).Radius(999).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow)
+	}
 	if t.side == "right" {
 		troop.Right(float32(spot.X)).Bottom(float32(spot.Bottom))
 	} else {

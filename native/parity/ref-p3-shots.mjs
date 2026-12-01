@@ -135,6 +135,18 @@ export const shots = {
       ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['click', '.cr-pet.working'], ['wait', 900], ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['wait', 200]],
     rects: '.cr-pet-card, .cr-pet-card *'
   },
+  'item-pets': {
+    steps: [['run', `const pets = await mod('pets/ItemPets.tsx'); const att = await mod('terminal-attachments.ts'); const ws = await api.getWorkspace();
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(pets.ItemPets, { workspace: ws, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), dock: null, onStage: null, onOpen() {} }))`], ['wait', 1500], ['run', `const st = await mod('activity-thumb-store.ts'); return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), busy: st.busyAgentsKey(st.activityStore.getSnapshot()) }`]],
+    rects: '.cr-pets, .cr-pets *'
+  },
+  'item-pets-tucked': {
+    steps: [['run', `const pets = await mod('pets/ItemPets.tsx'); const att = await mod('terminal-attachments.ts'); const ws = await api.getWorkspace();
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(pets.ItemPets, { workspace: ws, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), dock: null, onStage: null, onOpen() {} }))`], ['wait', 1500], ['run', `const st = await mod('activity-thumb-store.ts'); return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), busy: st.busyAgentsKey(st.activityStore.getSnapshot()) }`], ['click', '.cr-pets.left .cr-pets-grip'], ['wait', 900]],
+    rects: '.cr-pets, .cr-pets *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

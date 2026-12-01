@@ -61,3 +61,30 @@ func TestP3ParityAgentPetCard(t *testing.T) {
 	}
 	p3ShotOf(t, "agent-pet-card", view, image.Rect(855, 465, 1135, 739), 4.5, .06)
 }
+
+// The browsers' and notes' troop down the left (ItemPets.tsx over PetTroop.tsx),
+// mounted the same way. Data: ref-p3-shots.mjs · item-pets.
+func TestP3ParityItemPets(t *testing.T) {
+	s := p3PetCrew(t)
+	view := func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Background(ui.Hex("#f4efe4")).Children(func() {
+			// busy: the shot's busyAgentsKey (its run step returns it).
+			s.itemPetsView(c, InkOf(s.Skin, false), 1180, 760, HeaderH, 748, "", []string{"rr-planner", "ds-writer", "rr-reviewer"})
+		})
+	}
+	p3ShotOf(t, "item-pets", view, image.Rect(0, 530, 60, 750), 4.5, .06)
+}
+
+// The same troop tucked by its grip: one coin, the count on it.
+// Data: ref-p3-shots.mjs · item-pets-tucked.
+func TestP3ParityItemPetsTucked(t *testing.T) {
+	s := p3PetCrew(t)
+	s.pets.ensure()
+	s.pets.items.tucked = true
+	view := func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Background(ui.Hex("#f4efe4")).Children(func() {
+			s.itemPetsView(c, InkOf(s.Skin, false), 1180, 760, HeaderH, 748, "", []string{"rr-planner", "ds-writer", "rr-reviewer"})
+		})
+	}
+	p3ShotOf(t, "item-pets-tucked", view, image.Rect(0, 640, 70, 750), 4.5, .06)
+}
