@@ -22,7 +22,12 @@ func main() {
 	store := &app.Store{}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
+	shell := consoleShell()
 	mygo.App.WhenReady(func() {
+		content := ui.View(store.View)
+		if shell != nil {
+			content = ui.View(shell.View)
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Cookrew",
 			Width:     1180,
@@ -30,8 +35,13 @@ func main() {
 			MinWidth:  720,
 			MinHeight: 460,
 			StateKey:  "main",
-			Content:   ui.View(store.View),
+			Content:   content,
 		})
+		if shell != nil {
+			// The console: the account's machines, and each machine through the relay (console-main.tsx).
+			win.Update(func() { shell.Run(ctx, func(fn func()) { win.Update(fn) }) })
+			return
+		}
 		if err != nil {
 			win.Update(func() { store.Err = err.Error() })
 			return

@@ -89,6 +89,8 @@ type Store struct {
 	List      WorkspaceList
 	Err       string
 	Skin      string
+	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
+	OpenMachine func(id string)
 	// Machines is the devices level: this machine first (its own feed), then the account's others.
 	Machines []Machine
 

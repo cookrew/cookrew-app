@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"net/http"
 	"net/url"
 	"sync"
@@ -32,10 +33,10 @@ func (p *page) lastNavigation() string {
 }
 
 // openPage is the console loaded in a browser whose storage and key are these.
-func openPage(t *testing.T, reg *fakeRegistry, kept, pending *MemKV, keys *MemDevices, at Route) *page {
+func openPage(t *testing.T, reg *consoletest.Registry, kept, pending *MemKV, keys *MemDevices, at Route) *page {
 	p := &page{router: NewMemRouter(at)}
 	p.c = New(Platform{
-		Config: Config{APIOrigin: reg.srv.URL, AuthOrigin: reg.authOrigin},
+		Config: Config{APIOrigin: reg.URL(), AuthOrigin: reg.AuthOrigin},
 		Kept:   kept, Pending: pending, Devices: keys,
 		UserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
 		Navigate: func(u string) {
@@ -71,8 +72,8 @@ func viewOf(p *page) View {
 }
 
 // backFrom is the browser coming back to /auth/complete from the auth host.
-func backFrom(reg *fakeRegistry, navigated string) Route {
-	code, state := reg.approve(navigated)
+func backFrom(reg *consoletest.Registry, navigated string) Route {
+	code, state := reg.Approve(navigated)
 	return ParseRoute("/auth/complete", "?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state))
 }
 
@@ -84,10 +85,10 @@ func TestConsoleSignInToTheAccountsMachines(t *testing.T) {
 	fleet := map[string]any{"machine": map[string]any{"id": macID, "name": "Studio"}, "workspaces": []any{
 		map[string]any{"id": "w1", "name": "Cookrew", "agents": []any{map[string]any{"id": "a1", "name": "Ada", "phase": "waiting"}}}}}
 	gauges := map[string]any{"cpuPercent": 12}
-	mac := startFakeMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": gauges})
-	reg := newFakeRegistry(t)
-	reg.macs[macID] = mac
-	reg.desktops = []map[string]any{
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": gauges})
+	reg := consoletest.NewRegistry(t)
+	reg.Macs[macID] = mac
+	reg.Desktops = []map[string]any{
 		{"id": macID, "name": "Studio", "online": true, "appVersion": "0.6.9", "profile": map[string]any{"os": "darwin"}},
 		{"id": "00000000-0000-8000-8000-000000000001", "name": "Old box", "online": true, "appVersion": "0.5.2"},
 		{"id": "00000000-0000-8000-8000-000000000002", "name": "Laptop", "online": false, "signedIn": false, "profile": map[string]any{"os": "linux"}},

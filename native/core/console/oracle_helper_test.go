@@ -3,6 +3,7 @@ package console
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"io"
 	"math/rand"
 	"os/exec"
@@ -23,7 +24,7 @@ func newOracle(t *testing.T) *oracle {
 	cmd := exec.Command("node", "../../parity/oracle/console.mjs")
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
-	cmd.Stderr = logWriter{t}
+	cmd.Stderr = consoletest.LogWriter{T: t}
 	if err := cmd.Start(); err != nil {
 		t.Skipf("node: %v", err)
 	}

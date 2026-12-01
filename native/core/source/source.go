@@ -246,6 +246,8 @@ func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
 // Remote reads a machine over HTTP and its shared event stream.
 type Remote struct {
 	API *api.Client
+	// Account reaches the account's other machines (the console signed in); nil on a machine's own page.
+	Account AccountReach
 
 	mu         sync.Mutex
 	seat       string
@@ -275,21 +277,29 @@ func (r *Remote) Skin(ctx context.Context) (string, error) {
 	return skin.Skin, err
 }
 
-// ErrNotSignedIn is the console before its sign-in (P7): the account's other
-// machines are read through the registry with the console's session, sealed
-// end to end (relay-machine-call.ts), which this client does not carry yet.
+// ErrNotSignedIn is a Remote with no account to reach the other machines
+// through: a machine's own page, or the console before its sign-in.
 var ErrNotSignedIn = errors.New("source: the console is not signed in")
 
-func (r *Remote) AccountMachines(context.Context) (json.RawMessage, error) {
-	return nil, ErrNotSignedIn
+func (r *Remote) AccountMachines(ctx context.Context) (json.RawMessage, error) {
+	if r.Account == nil {
+		return nil, ErrNotSignedIn
+	}
+	return r.Account.AccountMachines(ctx)
 }
 
-func (r *Remote) FleetOf(context.Context, string) (json.RawMessage, error) {
-	return nil, ErrNotSignedIn
+func (r *Remote) FleetOf(ctx context.Context, id string) (json.RawMessage, error) {
+	if r.Account == nil {
+		return nil, ErrNotSignedIn
+	}
+	return r.Account.FleetOf(ctx, id)
 }
 
-func (r *Remote) GaugesOf(context.Context, string) (json.RawMessage, error) {
-	return nil, ErrNotSignedIn
+func (r *Remote) GaugesOf(ctx context.Context, id string) (json.RawMessage, error) {
+	if r.Account == nil {
+		return nil, ErrNotSignedIn
+	}
+	return r.Account.GaugesOf(ctx, id)
 }
 
 // inputNonce names this client's keystroke batches, so the Mac types a batch

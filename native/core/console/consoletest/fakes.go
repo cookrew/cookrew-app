@@ -1,4 +1,9 @@
-package console
+// Package consoletest is a local cookrew.dev for the console's tests: a registry
+// (auth Requests with the device's proof and PKCE, Sessions renewed with the
+// key, the account's Desktops, the device pass) and its relay at /api/m, in
+// front of Macs that run the TS sealed terminus (parity/oracle/fake-mac.mjs).
+// Never the real cookrew.dev.
+package consoletest
 
 import (
 	"bufio"
@@ -13,6 +18,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -21,13 +29,14 @@ import (
 
 // startFakeMac runs parity/oracle/fake-mac.mjs: the TS sealed terminus of
 // src/main in front of a machine door and its fleet reads.
-func startFakeMac(t *testing.T, config map[string]any) string {
+// StartMac runs a fake Mac; config: {code, machineId, grant, fleet, gauges, sealedOnly?}. It answers its base URL.
+func StartMac(t *testing.T, config map[string]any) string {
 	t.Helper()
 	raw, _ := json.Marshal(config)
-	cmd := exec.Command("node", "../../parity/oracle/fake-mac.mjs", string(raw))
+	cmd := exec.Command("node", fakeMacScript(), string(raw))
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
-	cmd.Stderr = logWriter{t}
+	cmd.Stderr = LogWriter{T: t}
 	if err := cmd.Start(); err != nil {
 		t.Skipf("node: %v", err)
 	}
@@ -52,52 +61,54 @@ func startFakeMac(t *testing.T, config map[string]any) string {
 	return fmt.Sprintf("http://127.0.0.1:%d", said.Port)
 }
 
-type logWriter struct{ t *testing.T }
+// LogWriter logs a process's output into the test.
+type LogWriter struct{ T *testing.T }
 
-func (w logWriter) Write(p []byte) (int, error) {
-	w.t.Log(strings.TrimSpace(string(p)))
+func (w LogWriter) Write(p []byte) (int, error) {
+	w.T.Log(strings.TrimSpace(string(p)))
 	return len(p), nil
 }
 
-// fakeRegistry is cookrew.dev for the console: auth requests with the device's
-// proof and PKCE, sessions renewed with the key, the account's desktops, the
+// Registry is cookrew.dev for the console: auth Requests with the device's
+// proof and PKCE, Sessions renewed with the key, the account's Desktops, the
 // device pass, and the relay at /api/m in front of the Macs.
-type fakeRegistry struct {
+type Registry struct {
 	t          *testing.T
-	srv        *httptest.Server
-	authOrigin string
-	username   string
+	Srv        *httptest.Server
+	AuthOrigin string
+	Username   string
 
-	mu        sync.Mutex
-	requests  map[string]*authRequest
-	codes     map[string]*authRequest
-	sessions  map[string]sessionRow
-	nonces    map[string]bool
-	desktops  []map[string]any
-	macs      map[string]string // machine id → fake Mac base
-	relayed   []string
+	Mu        sync.Mutex
+	Requests  map[string]*authRequest
+	Codes     map[string]*authRequest
+	Sessions  map[string]SessionRow
+	Nonces    map[string]bool
+	Desktops  []map[string]any
+	Macs      map[string]string // machine id → fake Mac base
+	Relayed   []string
 	n         int
-	sessionMs int64
+	SessionMs int64
 }
 
 type authRequest struct {
 	id, challenge, state, intent string
-	device                       DevicePayload
+	device                       devicePayload
 	proved                       bool
 	session                      string // grant: whose session opened it
 }
 
-type sessionRow struct {
-	username, deviceID string
-	exp                int64
-	dead               bool
+// SessionRow is a session the registry made.
+type SessionRow struct {
+	Username, DeviceID string
+	Exp                int64
+	Dead               bool
 }
 
-func newFakeRegistry(t *testing.T) *fakeRegistry {
-	r := &fakeRegistry{t: t, authOrigin: "https://auth.cookrew.test", username: "drej", requests: map[string]*authRequest{}, codes: map[string]*authRequest{},
-		sessions: map[string]sessionRow{}, nonces: map[string]bool{}, macs: map[string]string{}, sessionMs: 15 * 60 * 1000}
-	r.srv = httptest.NewServer(http.HandlerFunc(r.serve))
-	t.Cleanup(r.srv.Close)
+func NewRegistry(t *testing.T) *Registry {
+	r := &Registry{t: t, AuthOrigin: "https://auth.cookrew.test", Username: "drej", Requests: map[string]*authRequest{}, Codes: map[string]*authRequest{},
+		Sessions: map[string]SessionRow{}, Nonces: map[string]bool{}, Macs: map[string]string{}, SessionMs: 15 * 60 * 1000}
+	r.Srv = httptest.NewServer(http.HandlerFunc(r.serve))
+	t.Cleanup(r.Srv.Close)
 	return r
 }
 
@@ -118,45 +129,45 @@ func verifyP256(jwk map[string]string, message, sig []byte) bool {
 	return ecdsa.Verify(pub, h[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
 }
 
-func (r *fakeRegistry) session(req *http.Request) (string, sessionRow, bool) {
+func (r *Registry) session(req *http.Request) (string, SessionRow, bool) {
 	token := strings.TrimPrefix(req.Header.Get("authorization"), "Bearer ")
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	row, ok := r.sessions[token]
-	return token, row, ok && !row.dead && row.exp > time.Now().UnixMilli()
+	r.Mu.Lock()
+	defer r.Mu.Unlock()
+	row, ok := r.Sessions[token]
+	return token, row, ok && !row.Dead && row.Exp > time.Now().UnixMilli()
 }
 
-func (r *fakeRegistry) mint(username, deviceID string) map[string]any {
+func (r *Registry) mint(username, deviceID string) map[string]any {
 	r.n++
 	token := fmt.Sprintf("sess-%d", r.n)
-	exp := time.Now().UnixMilli() + r.sessionMs
+	exp := time.Now().UnixMilli() + r.SessionMs
 	// A renewal closes the device's other sessions.
-	for k, s := range r.sessions {
-		if s.deviceID == deviceID {
-			s.dead = true
-			r.sessions[k] = s
+	for k, s := range r.Sessions {
+		if s.DeviceID == deviceID {
+			s.Dead = true
+			r.Sessions[k] = s
 		}
 	}
-	r.sessions[token] = sessionRow{username, deviceID, exp, false}
+	r.Sessions[token] = SessionRow{username, deviceID, exp, false}
 	return map[string]any{"token": token, "exp": exp, "username": username, "deviceId": deviceID}
 }
 
-// approve is the person signing in on the auth host: the code the browser comes back with.
-func (r *fakeRegistry) approve(navigated string) (code, state string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	id := strings.TrimPrefix(navigated, r.authOrigin+"/authorize?request=")
-	req := r.requests[id]
+// Approve is the person signing in on the auth host: the code the browser comes back with.
+func (r *Registry) Approve(navigated string) (code, state string) {
+	r.Mu.Lock()
+	defer r.Mu.Unlock()
+	id := strings.TrimPrefix(navigated, r.AuthOrigin+"/authorize?request=")
+	req := r.Requests[id]
 	if req == nil || !req.proved {
 		r.t.Fatalf("approve: no proved request for %q", navigated)
 	}
 	r.n++
 	code = fmt.Sprintf("code-%d", r.n)
-	r.codes[code] = req
+	r.Codes[code] = req
 	return code, req.state
 }
 
-func (r *fakeRegistry) serve(w http.ResponseWriter, req *http.Request) {
+func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 	var body map[string]any
 	if req.Body != nil && strings.HasPrefix(req.URL.Path, "/v2/") {
 		json.NewDecoder(req.Body).Decode(&body)
@@ -164,40 +175,40 @@ func (r *fakeRegistry) serve(w http.ResponseWriter, req *http.Request) {
 	p := req.URL.Path
 	switch {
 	case p == "/v2/auth/requests" && req.Method == "POST":
-		var dev DevicePayload
+		var dev devicePayload
 		raw, _ := json.Marshal(body["device"])
 		json.Unmarshal(raw, &dev)
-		r.mu.Lock()
+		r.Mu.Lock()
 		r.n++
 		ar := &authRequest{id: fmt.Sprintf("req-%d", r.n), challenge: fmt.Sprint(body["challenge"]), state: fmt.Sprint(body["state"]), device: dev}
 		if body["intent"] == "grant" {
 			ar.intent = "grant"
 			ar.session = strings.TrimPrefix(req.Header.Get("authorization"), "Bearer ")
 		}
-		r.requests[ar.id] = ar
-		r.mu.Unlock()
-		transcript := strings.Join([]string{AuthTranscriptContext, "purpose:" + AuthTranscriptPurpose, "transaction:" + ar.id, "audience:" + r.authOrigin, "device:" + dev.ID}, "\n")
-		writeJSON(w, 201, map[string]any{"request": ar.id, "authorizeUrl": r.authOrigin + "/authorize?request=" + ar.id, "transcript": transcript})
+		r.Requests[ar.id] = ar
+		r.Mu.Unlock()
+		transcript := strings.Join([]string{authContext, "purpose:" + authPurpose, "transaction:" + ar.id, "audience:" + r.AuthOrigin, "device:" + dev.ID}, "\n")
+		writeJSON(w, 201, map[string]any{"request": ar.id, "authorizeUrl": r.AuthOrigin + "/authorize?request=" + ar.id, "transcript": transcript})
 	case strings.HasPrefix(p, "/v2/auth/requests/") && strings.HasSuffix(p, "/proof"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v2/auth/requests/"), "/proof")
-		r.mu.Lock()
-		ar := r.requests[id]
-		r.mu.Unlock()
+		r.Mu.Lock()
+		ar := r.Requests[id]
+		r.Mu.Unlock()
 		sig, _ := base64.RawURLEncoding.DecodeString(fmt.Sprint(body["signature"]))
-		transcript := strings.Join([]string{AuthTranscriptContext, "purpose:" + AuthTranscriptPurpose, "transaction:" + id, "audience:" + r.authOrigin, "device:" + ar.device.ID}, "\n")
+		transcript := strings.Join([]string{authContext, "purpose:" + authPurpose, "transaction:" + id, "audience:" + r.AuthOrigin, "device:" + ar.device.ID}, "\n")
 		if ar == nil || !verifyP256(ar.device.JWK, []byte(transcript), sig) {
 			writeJSON(w, 401, map[string]any{"message": "That key did not sign this."})
 			return
 		}
-		r.mu.Lock()
+		r.Mu.Lock()
 		ar.proved = true
-		r.mu.Unlock()
+		r.Mu.Unlock()
 		w.WriteHeader(204)
 	case p == "/v2/auth/token":
-		r.mu.Lock()
-		ar := r.codes[fmt.Sprint(body["code"])]
-		delete(r.codes, fmt.Sprint(body["code"]))
-		r.mu.Unlock()
+		r.Mu.Lock()
+		ar := r.Codes[fmt.Sprint(body["code"])]
+		delete(r.Codes, fmt.Sprint(body["code"]))
+		r.Mu.Unlock()
 		sum := sha256.Sum256([]byte(fmt.Sprint(body["verifier"])))
 		if ar == nil || base64.RawURLEncoding.EncodeToString(sum[:]) != ar.challenge {
 			writeJSON(w, 401, map[string]any{"error": "bad_credentials", "message": "That code is spent."})
@@ -211,67 +222,67 @@ func (r *fakeRegistry) serve(w http.ResponseWriter, req *http.Request) {
 			writeJSON(w, 201, map[string]any{"grant": "the-pass", "exp": time.Now().UnixMilli() + 12*3600_000, "deviceId": ar.device.ID})
 			return
 		}
-		r.mu.Lock()
-		out := r.mint(r.username, ar.device.ID)
-		r.mu.Unlock()
+		r.Mu.Lock()
+		out := r.mint(r.Username, ar.device.ID)
+		r.Mu.Unlock()
 		writeJSON(w, 201, out)
 	case p == "/v2/sessions/renew-nonce":
-		r.mu.Lock()
+		r.Mu.Lock()
 		r.n++
 		nonce := fmt.Sprintf("n%d", r.n)
-		r.nonces[nonce] = true
-		r.mu.Unlock()
+		r.Nonces[nonce] = true
+		r.Mu.Unlock()
 		writeJSON(w, 200, map[string]any{"nonce": nonce})
 	case p == "/v2/sessions/renew":
-		r.mu.Lock()
-		defer r.mu.Unlock()
+		r.Mu.Lock()
+		defer r.Mu.Unlock()
 		nonce, dev := fmt.Sprint(body["nonce"]), fmt.Sprint(body["device"])
-		if !r.nonces[nonce] {
+		if !r.Nonces[nonce] {
 			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
 			return
 		}
-		delete(r.nonces, nonce)
+		delete(r.Nonces, nonce)
 		var jwk map[string]string
 		var user string
-		for _, ar := range r.requests {
+		for _, ar := range r.Requests {
 			if ar.device.ID == dev {
 				jwk = ar.device.JWK
 			}
 		}
-		for _, s := range r.sessions {
-			if s.deviceID == dev && !s.dead {
-				user = s.username
+		for _, s := range r.Sessions {
+			if s.DeviceID == dev && !s.Dead {
+				user = s.Username
 			}
 		}
 		sig, _ := base64.RawURLEncoding.DecodeString(fmt.Sprint(body["sig"]))
-		if user == "" || jwk == nil || !verifyP256(jwk, []byte(RenewMessage(user, dev, nonce)), sig) {
+		if user == "" || jwk == nil || !verifyP256(jwk, []byte("cookrew-renew/1 "+user+" "+dev+" "+nonce), sig) {
 			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
 			return
 		}
 		writeJSON(w, 201, r.mint(user, dev))
 	case p == "/v2/sessions/current" && req.Method == "DELETE":
 		token := strings.TrimPrefix(req.Header.Get("authorization"), "Bearer ")
-		r.mu.Lock()
-		for k, s := range r.sessions {
-			if k == token || s.deviceID == r.sessions[token].deviceID {
-				s.dead = true
-				r.sessions[k] = s
+		r.Mu.Lock()
+		for k, s := range r.Sessions {
+			if k == token || s.DeviceID == r.Sessions[token].DeviceID {
+				s.Dead = true
+				r.Sessions[k] = s
 			}
 		}
-		r.mu.Unlock()
+		r.Mu.Unlock()
 		w.WriteHeader(204)
 	case p == "/v2/me/desktops":
 		if _, _, ok := r.session(req); !ok {
 			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
 			return
 		}
-		r.mu.Lock()
-		rows := r.desktops
-		r.mu.Unlock()
+		r.Mu.Lock()
+		rows := r.Desktops
+		r.Mu.Unlock()
 		writeJSON(w, 200, rows)
 	case p == "/v2/me/device-grant/options":
 		writeJSON(w, 200, map[string]any{"methods": map[string]bool{"password": true, "passkey": false}, "needsPassword": false, "passkey": nil})
-	case p == RelayPrefix:
+	case p == "/api/m":
 		r.relay(w, req)
 	default:
 		writeJSON(w, 404, map[string]any{"error": "not found"})
@@ -280,30 +291,30 @@ func (r *fakeRegistry) serve(w http.ResponseWriter, req *http.Request) {
 
 // relay carries a call to a Mac's line, as the registry's relay does: the
 // session is the relay's and stays here; the Mac is marked as reached by it.
-func (r *fakeRegistry) relay(w http.ResponseWriter, req *http.Request) {
-	session := req.Header.Get(RelaySessionHeader)
-	r.mu.Lock()
-	row, ok := r.sessions[session]
-	machine, route := req.Header.Get(RelayMachineHeader), req.Header.Get(RelayRouteHeader)
-	base := r.macs[machine]
-	r.relayed = append(r.relayed, route)
-	r.mu.Unlock()
-	if !ok || row.dead || row.exp <= time.Now().UnixMilli() {
-		writeJSON(w, 401, map[string]any{"error": RelayUnauth})
+func (r *Registry) relay(w http.ResponseWriter, req *http.Request) {
+	session := req.Header.Get("x-cookrew-session")
+	r.Mu.Lock()
+	row, ok := r.Sessions[session]
+	machine, route := req.Header.Get("x-cookrew-machine"), req.Header.Get("x-cookrew-route")
+	base := r.Macs[machine]
+	r.Relayed = append(r.Relayed, route)
+	r.Mu.Unlock()
+	if !ok || row.Dead || row.Exp <= time.Now().UnixMilli() {
+		writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
 		return
 	}
-	if RelayPathFromHeaders(machine, route) == "" {
+	if !relayable(machine, route) {
 		writeJSON(w, 400, map[string]any{"error": "bad route"})
 		return
 	}
 	if base == "" {
-		writeJSON(w, 503, map[string]any{"error": RelayNoLink})
+		writeJSON(w, 503, map[string]any{"error": "no_link"})
 		return
 	}
 	out, _ := http.NewRequestWithContext(req.Context(), req.Method, base+"/"+route, req.Body)
 	for k, v := range req.Header {
 		switch strings.ToLower(k) {
-		case RelaySessionHeader, RelayMachineHeader, RelayRouteHeader, "content-length":
+		case "x-cookrew-session", "x-cookrew-machine", "x-cookrew-route", "content-length":
 		default:
 			out.Header[k] = v
 		}
@@ -337,3 +348,35 @@ func (r *fakeRegistry) relay(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 }
+
+const (
+	authContext = "cookrew-auth/device-transaction/v1"
+	authPurpose = "authenticate-device"
+)
+
+type devicePayload struct {
+	ID   string            `json:"id"`
+	Kind string            `json:"kind"`
+	Name string            `json:"name"`
+	JWK  map[string]string `json:"jwk"`
+}
+
+var (
+	machineID  = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	routeChars = regexp.MustCompile(`^[\x21-\x22\x24-\x7e]+$`)
+)
+
+// relayable is the relay's own check of a machine and route (machine-relay.ts · relayPathFromHeaders, roughly).
+func relayable(machine, route string) bool {
+	return machineID.MatchString(machine) && route != "" && len(route) <= 4096 && routeChars.MatchString(route) &&
+		(strings.HasPrefix(route, "api/") || strings.HasPrefix(route, "~seal/")) && !strings.Contains(route, "..")
+}
+
+// fakeMacScript is parity/oracle/fake-mac.mjs, wherever the test runs from.
+func fakeMacScript() string {
+	_, here, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(here), "../../../parity/oracle/fake-mac.mjs")
+}
+
+// URL is the registry's API origin (the relay is at URL + "/api/m").
+func (r *Registry) URL() string { return r.Srv.URL }

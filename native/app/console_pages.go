@@ -1,0 +1,205 @@
+package app
+
+import (
+	"context"
+
+	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/egoist/mygo/ui"
+)
+
+// The console's pages (ConsoleShell.tsx, ConsoleDevicesView.tsx), console.css's sizes.
+
+func cdPrimary(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
+	b := ui.Box(c).Height(40).Padding(0, 18).Radius(999).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).
+		Label(label).Disabled(disabled).Children(func() {
+		ui.Text(c, label).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.OnGold).NoWrap()
+	})
+	if disabled {
+		b.Opacity(0.55)
+	} else {
+		b.OnClick(click)
+	}
+	return b
+}
+
+func cdQuiet(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
+	b := ui.Box(c).Height(40).AlignItems(ui.Center).Label(label).Disabled(disabled).Children(func() {
+		ui.Text(c, label).Font(Serif).FontSize(14).TextColor(k.SealText).NoWrap()
+	})
+	if disabled {
+		b.Opacity(0.55)
+	} else {
+		b.OnClick(click)
+	}
+	return b
+}
+
+func cdLine(c *ui.Context, k Ink, s string) {
+	ui.Text(c, s).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).Wrap().FillWidth()
+}
+
+// startingPage: finding out who is signed in, the page says nothing it does not know yet.
+func (a *ConsoleApp) startingPage(c *ui.Context, k Ink) {
+	ui.Column(c).Fill().Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Cookrew").Children(func() {
+		ui.Text(c, "Cookrew").Font(Serif).FontSize(34).FontWeight(600).TextColor(k.Ink)
+	})
+}
+
+// signInPage is ConsoleShell.tsx · SignIn.
+func (a *ConsoleApp) signInPage(c *ui.Context, k Ink, notice string) {
+	ui.Column(c).Fill().Background(k.Paper).Padding(20).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(520).Gap(14).AlignItems(ui.Start).Children(func() {
+			ui.Text(c, "Cookrew").Font(Serif).FontSize(34).FontWeight(600).LineHeight(1.1).TextColor(k.Ink)
+			ui.Text(c, "Your machines and their agents, from any browser.").Font(Serif).FontSize(16).TextColor(k.InkSoft).Wrap()
+			cdPrimary(c, k, "Sign in", a.busy, a.signIn).Key("cd-sign-in")
+			line := a.line
+			if line == "" {
+				line = notice
+			}
+			if line != "" {
+				cdLine(c, k, line)
+			}
+		})
+	})
+}
+
+func (a *ConsoleApp) signIn() {
+	a.busy, a.line = true, ""
+	go func() {
+		started := a.C.Runtime.SignIn(a.ctx)
+		a.update(func() {
+			// Started, the browser is on its way to the sign-in page: the button stays as it is.
+			if !started.OK {
+				a.line, a.busy = started.Message, false
+			}
+		})
+	}()
+}
+
+// devicesPage is ConsoleDevicesView.tsx: the top bar, a notice, the gate, and the account's machines.
+func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice string) {
+	ww, wh := c.Size()
+	session := a.C.Session.Get()
+	list := a.C.Devices.Get()
+	gate := a.C.Gate.Get()
+	nameOf := func(id string) string {
+		for _, m := range list.Machines {
+			if m.Row.ID == id {
+				return m.Row.Name
+			}
+		}
+		return ""
+	}
+	ui.Box(c).Fill().Background(k.Paper).Children(func() {
+		ui.Column(c).Fill().Children(func() {
+			a.topBar(c, k, ww, session.Username)
+			pad := func(body func()) {
+				ui.Column(c).FillWidth().Padding(16, 20, 0, 20).Children(body)
+			}
+			if notice != "" {
+				pad(func() {
+					ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(10).Border(1, k.Hair2).Background(k.Card).Children(func() {
+						ui.Text(c, notice).Font(Serif).FontSize(14).TextColor(k.Ink).Wrap().Grow(1)
+						ui.Text(c, "×").Font(Serif).FontSize(14).TextColor(k.SealText).Label("Dismiss").Key("cd-dismiss").OnClick(a.C.Runtime.DismissNotice)
+					})
+				})
+			}
+			if gate.Status == "closed" {
+				pad(func() { a.gateCard(c, k, gate, nameOf(view.Wants)) })
+			}
+			if list.Error != "" {
+				pad(func() { cdLine(c, k, list.Error) })
+			}
+			if list.Status == "ready" && len(list.Machines) == 0 {
+				pad(func() {
+					cdLine(c, k, "No machines yet. Install Cookrew on a computer and sign in to this account there.")
+				})
+			}
+			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
+				_, ch := c.Size()
+				_ = ch
+				a.mu.Lock()
+				a.devices.stopDevices(c, k, float64(ww), float64(wh)-HeaderH-40)
+				a.mu.Unlock()
+				if view.Kind == "entering" {
+					name := nameOf(view.Machine)
+					if name == "" {
+						name = "your machine"
+					}
+					ui.Text(c, "Opening "+name+"…").Font(Serif).FontSize(14).TextColor(k.InkSoft).Absolute().Left(20).Bottom(20)
+				}
+			})
+		})
+		if a.menuOpen {
+			a.accountMenu(c, k, session.Username)
+		}
+	})
+}
+
+// gateCard is ConsoleDevicesView.tsx · Gate.
+func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants string) {
+	ui.Column(c).FillWidth().Padding(16, 18).Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 8, 0, k.ShadowSm).
+		Label("Prove it is you").Children(func() {
+		opens := ""
+		if wants != "" {
+			opens = ", and " + wants + " opens"
+		}
+		ui.Text(c, "Prove it’s you once to see inside your machines"+opens+". It lasts twelve hours on this browser.").
+			Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+		ui.Row(c).Gap(16).MarginY(12).AlignItems(ui.Center).Children(func() {
+			if g.Ways != nil && g.Ways.Passkey {
+				cdPrimary(c, k, "Use a passkey", g.Busy, func() { go a.C.Gate.WithPasskey(a.ctx) }).Key("cd-passkey")
+			}
+			if g.Ways != nil && g.Ways.Password {
+				go_ := func() { go a.C.Gate.WithPassword(a.ctx, a.C.Router.Get().Path()) }
+				if g.Ways.Passkey {
+					cdQuiet(c, k, "Use the account password", g.Busy, go_).Key("cd-password")
+				} else {
+					cdPrimary(c, k, "Use the account password", g.Busy, go_).Key("cd-password")
+				}
+			}
+			if g.Ways == nil {
+				cdQuiet(c, k, "Try again", g.Busy, func() { go a.C.Gate.Check(context.Background()) }).Key("cd-gate-again")
+			}
+		})
+		if g.Line != "" {
+			cdLine(c, k, g.Line)
+		}
+	})
+}
+
+// topBar is ConsoleDevicesView.tsx · TopBar: the Co, the route (Devices), and the account's avatar.
+func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
+	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
+		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
+		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink).Label("Cookrew"), 16, 11.5)
+		At(ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Label("Route").Children(func() {
+			ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(k.Ink)
+			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()
+		}), 48, 12.5)
+		// The app's avatar, in a finger's box: the console holds its own controls to 40px.
+		ui.Box(c).Absolute().Right(12).Top(4).Size(40, 40).AlignItems(ui.Center).Justify(ui.Center).
+			Label("Account @" + username).Key("cd-acct").OnClick(func() { a.menuOpen = !a.menuOpen }).Children(func() {
+			ui.Box(c).Size(24, 24).Radius(12).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink)
+			})
+		})
+	})
+}
+
+// accountMenu: @user, Account & security (the auth host's page), Sign out.
+func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(func() { a.menuOpen = false })
+	ui.Column(c).Absolute().Right(12).Top(HeaderH).Padding(6, 14).Radius(10).Border(1, k.Hair2).Background(k.Card).
+		Shadow(0, 4, 16, 0, k.Shadow).Label("@" + username).Children(func() {
+		ui.Text(c, "@"+username).Font(Serif).FontSize(14).TextColor(k.InkSoft).Height(40).LineHeight(2.85)
+		cdQuiet(c, k, "Account & security", false, func() {
+			a.menuOpen = false
+			a.C.Visit(a.C.Config.AccountPage())
+		}).Key("cd-account-page")
+		cdQuiet(c, k, "Sign out", false, func() {
+			a.menuOpen = false
+			go a.C.Runtime.SignOut(a.ctx)
+		}).Key("cd-sign-out")
+	})
+}

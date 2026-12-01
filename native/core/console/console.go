@@ -235,3 +235,13 @@ func (k keptForSomebody) Write(g Grant) {
 type keepOnRegrant struct{ GrantStore }
 
 func (keepOnRegrant) Clear() {}
+
+// Visit sends the browser to a page of the auth host (Account & security).
+func (c *Console) Visit(url string) {
+	if c.platform.Navigate != nil {
+		c.platform.Navigate(url)
+	}
+}
+
+// Ctx is a context for work the page starts on its own (a renewal on waking).
+func (c *Console) Ctx() context.Context { return context.Background() }

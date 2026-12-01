@@ -161,6 +161,8 @@ type Machine struct {
 	} `json:"listed,omitempty"`
 	// Reading: a read of it is under way and none has answered yet.
 	Reading bool `json:"-"`
+	// Said is what the console's page says on its screen instead (ConsoleDevicesView.tsx · sayOf).
+	Said string `json:"-"`
 }
 
 // AccountMachine is a row of the account's desktops (shared/zoom-fleet.ts).
@@ -200,6 +202,9 @@ func (m *Machine) nameOf() string {
 // Says is what a machine's screen says where it shows no workspaces
 // (machine-why.ts · machineSays, on the desktop), or "" when it is read.
 func (m *Machine) Says() string {
+	if m.Said != "" {
+		return m.Said
+	}
 	name := m.nameOf()
 	if !m.Online && m.SignedIn != nil && !*m.SignedIn {
 		step := "Run cookrew login on it"

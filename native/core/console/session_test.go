@@ -2,13 +2,14 @@ package console
 
 import (
 	"context"
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"testing"
 )
 
 func TestSessionRenewsWithTheDeviceKey(t *testing.T) {
-	reg := newFakeRegistry(t)
+	reg := consoletest.NewRegistry(t)
 	// Two minutes: inside RENEW_BEFORE, so the page renews at once.
-	reg.sessionMs = 2 * 60 * 1000
+	reg.SessionMs = 2 * 60 * 1000
 	kept, pending, keys := &MemKV{}, &MemKV{}, &MemDevices{}
 	p := openPage(t, reg, kept, pending, keys, DevicesRoute)
 	waitFor(t, "sign-in", func() bool { return viewOf(p).Kind == "sign-in" })
@@ -18,9 +19,9 @@ func TestSessionRenewsWithTheDeviceKey(t *testing.T) {
 	first := "sess-"
 	waitFor(t, "a renewal", func() bool {
 		tok := p.c.Session.Token()
-		reg.mu.Lock()
-		defer reg.mu.Unlock()
-		return tok != "" && reg.sessions[tok].username == "drej" && len(reg.sessions) >= 2
+		reg.Mu.Lock()
+		defer reg.Mu.Unlock()
+		return tok != "" && reg.Sessions[tok].Username == "drej" && len(reg.Sessions) >= 2
 	})
 	tok := p.c.Session.Token()
 	if raw, _ := kept.Get(SessionKey); readHeld([]byte(raw)) == nil || readHeld([]byte(raw)).Token != tok {
@@ -28,13 +29,13 @@ func TestSessionRenewsWithTheDeviceKey(t *testing.T) {
 	}
 
 	// The registry ended the sign-in (the device taken back): a page that boots is signed out.
-	reg.mu.Lock()
-	for k, s := range reg.sessions {
-		s.dead = true
-		reg.sessions[k] = s
+	reg.Mu.Lock()
+	for k, s := range reg.Sessions {
+		s.Dead = true
+		reg.Sessions[k] = s
 	}
-	reg.nonces = map[string]bool{}
-	reg.mu.Unlock()
+	reg.Nonces = map[string]bool{}
+	reg.Mu.Unlock()
 	// Old enough to need renewing at boot.
 	raw, _ := kept.Get(SessionKey)
 	h := readHeld([]byte(raw))
@@ -48,7 +49,7 @@ func TestSessionRenewsWithTheDeviceKey(t *testing.T) {
 }
 
 func TestCompleteRefusesAWayBackItDidNotStart(t *testing.T) {
-	reg := newFakeRegistry(t)
+	reg := consoletest.NewRegistry(t)
 	kept, pending, keys := &MemKV{}, &MemKV{}, &MemDevices{}
 	p := openPage(t, reg, kept, pending, keys, ParseRoute("/auth/complete", "?code=x&state=y"))
 	waitFor(t, "sign-in", func() bool { return viewOf(p).Kind == "sign-in" })
@@ -57,7 +58,7 @@ func TestCompleteRefusesAWayBackItDidNotStart(t *testing.T) {
 	}
 	// Cancelled on the auth host says nothing.
 	p.c.Runtime.SignIn(context.Background())
-	_, state := reg.approve(p.lastNavigation())
+	_, state := reg.Approve(p.lastNavigation())
 	q := openPage(t, reg, kept, pending, keys, ParseRoute("/auth/complete", "?error=cancelled&state="+state))
 	waitFor(t, "sign-in", func() bool { return viewOf(q).Kind == "sign-in" })
 	if _, n := q.c.Runtime.State(); n != "" {
