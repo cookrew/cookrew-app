@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const feedText = `version: 0.6.110
@@ -290,5 +291,32 @@ func TestSwapPaths(t *testing.T) {
 	}
 	if x, _ := os.ReadFile(b); string(x) != "A" {
 		t.Fatalf("b = %q", x)
+	}
+}
+
+// The relaunch waits for the app to exit, then removes the old bundle (and
+// opens the app: here one that is not there, so nothing opens).
+func TestRelaunchAfterExit(t *testing.T) {
+	sleeper := exec.Command("/bin/sleep", "0.6")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go sleeper.Wait()
+	old := filepath.Join(t.TempDir(), "work")
+	os.MkdirAll(filepath.Join(old, "app", "Cookrew.app"), 0o755)
+	if err := relaunchAfter(sleeper.Process.Pid, filepath.Join(t.TempDir(), "absent", "Cookrew.app"), old); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal("removed before the app exited")
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, err := os.Stat(old); os.IsNotExist(err) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the old bundle outlived the app")
+		}
 	}
 }
