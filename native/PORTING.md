@@ -69,7 +69,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
 - [~] `UpdateRow.tsx` (92)
-- [~] `VoiceBar.tsx` (202)
+- [x] `VoiceBar.tsx` (202)
 - [~] `WatchPairRow.tsx` (59)
 - [~] `WatchPairSheet.tsx` (290)
 - [~] `WatchSealWords.tsx` (100)
@@ -632,3 +632,6 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   navigator.serviceWorker message, caches note at boot and on visibilitychange) builds and vets; it has not been run
   against a real service worker in a browser. keyRefused (keyWatch) and setMachineOpener (Store.OpenMachine) were
   already wired.
+- P8, VoiceBar [x]: the tray with an agent in the box, from the app's own page (parity/ref/p8-voice*.png, Reviewer in
+  full): 0.88 / 0.87 (spoken replies on). TermKeys' gesture (touch-key-gesture.ts) ported — keys on release, slide-off
+  sends nothing, held arrows repeat 450/70 ms, Escape and paste single — oracle 1505 runs, TestTrayKeysGesture.
