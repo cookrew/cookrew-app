@@ -65,6 +65,38 @@ export const shots = {
     ],
     rects: '.cr-share-changes, .cr-share-changes *'
   },
+  'unlock-password': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockSheet.tsx')).UnlockSheetView, { needsCode: false, stale: false, canRemember: true, trust: 'known', words: null, saved: false, busy: false, error: null, password: '', remember: false, onCode() {}, onPassword() {}, onRemember() {}, onUnlock() {}, onForget() {}, onTrustNew() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
+  },
+  'unlock-code': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockSheet.tsx')).UnlockSheetView, { needsCode: true, stale: true, changed: false, canRemember: false, onSetUp() {}, trust: null, words: null, saved: false, busy: false, error: null, password: '', remember: false, onCode() {}, onPassword() {}, onRemember() {}, onUnlock() {}, onForget() {}, onTrustNew() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
+  },
+  'grant-sheet': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockGrantSheet.tsx')).UnlockGrantSheetView, { phase: { kind: 'waiting', words: ['amber', 'river', 'stone', 'lamp', 'owl', 'tide'] }, onRetry() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
+  },
+  'grant-prompt': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockGrantPrompt.tsx')).UnlockGrantPromptView, { ask: { id: 'g1', name: 'Kim’s iPhone', words: ['amber', 'river', 'stone', 'lamp', 'owl', 'tide'], askedAt: 1, until: 2 }, busy: false, error: null, onAllow() {}, onDeny() {}, onLater() {} }))`], ['wait', 600]],
+    rects: '.rp-confirm-scrim, .rp-confirm-scrim *'
+  },
+  'source-sheet': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/SourceSheet.tsx')).SourceSheet, { load: { status: 'ready', list: { state: 'ready', windows: [{ id: 'window:1', kind: 'window', title: 'Release notes', app: 'Safari', address: 'use://w/1', thumb: null, icon: null, width: 1200, height: 800 },{ id: 'window:2', kind: 'window', title: 'Terminal', app: 'Terminal', address: 'use://w/2', thumb: null, icon: null, width: 1200, height: 800 },{ id: 'window:3', kind: 'window', title: 'Figma — Dock', app: 'Figma', address: 'use://w/3', thumb: null, icon: null, width: 1200, height: 800 },{ id: 'window:4', kind: 'window', title: 'Notes', app: null, address: 'use://w/4', thumb: null, icon: null, width: 1200, height: 800 }], screens: [], message: null, remote: null, windowsNote: null } }, tab: 'windows', replacing: false, busy: false, error: null, remoteDesktop: false, where: 'desktop', actNote: null, actBusy: false, onTab() {}, onPick() {}, onRefresh() {}, onAct() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.sp-scrim, .sp-scrim *'
+  },
+  'remote-panel': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/SourceSheet.tsx')).SourceSheet, { load: { status: 'ready', list: { state: 'ready', windows: [], screens: [], message: null, remote: { id: 'needs-screen-recording', platform: 'darwin', build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' }, then: null, detail: null, lastSeenAt: null, until: null, waiting: false }, windowsNote: null } }, tab: 'screens', replacing: false, busy: false, error: null, remoteDesktop: true, where: 'here', actNote: null, actBusy: false, onTab() {}, onPick() {}, onRefresh() {}, onAct() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.sp-remote, .sp-remote *'
+  },
+  'host-banner': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/RemotePanel.tsx')).RemoteHostBannerView, { view: { rows: [{ key: 'k1', who: 'Ada', card: 'c1', cardName: 'Main display', mode: 'controlling', since: 1 }], awake: true }, platform: 'darwin', onStop() {} }))`], ['wait', 600]],
+    rects: '.rp-host, .rp-host *'
+  },
+  'use-cover': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: null, status: { state: 'live', message: null, use: 'computer', input: true, remote: { id: 'locked', platform: 'darwin', build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' }, then: null, detail: null, lastSeenAt: null, until: null, waiting: false } }, reconnecting: false, live: true, hasPicture: false, lastFrameAt: null, onEnd() {} }))`], ['wait', 600]],
+    rects: '.rp-cover, .rp-cover *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

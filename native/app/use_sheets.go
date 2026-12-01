@@ -38,68 +38,9 @@ func (s *Store) sourcePickerView(c *ui.Context, k Ink, ww, wh float32) {
 	modal := s.use.unlock != nil || s.use.grant != nil || s.use.confirm != nil
 	props := sourceSheetProps{Load: p.load, Tab: p.tab, Replacing: p.card != "", PhoneScreen: p.phone || p.tab == "phone", Error: p.err,
 		RemoteDesktop: p.remoteDesktop, Where: s.useWhere(), Reach: s.useReach(), ActNote: p.acts.note, Now: nowMs()}
-	heading := sourceHeading(props)
-	useSheet(c, k, ww, wh, 640, 300, heading, placing || modal, func() {
+	s.p3SourceSheet(c, k, ww, wh, p, props, placing || modal, func() {
 		if !placing {
 			s.closeSourcePicker()
-		}
-	}, func(w float32) {
-		ls := sourceSheetLines(props)
-		// The panel's lines are its own view (with its own buttons and their busy).
-		body := sheetBody(p.load, p.tab)
-		if body.Kind == "remote" {
-			cut := len(ls) - len(panelLines(remoteView(body.State, props.Where, props.Now, props.Reach), p.acts.note))
-			ls = ls[:cut]
-		}
-		s.drawLines(c, k, w, ls, lineHooks{
-			act: func(id string) {
-				switch {
-				case id == "refresh":
-					s.readSources(p)
-				case id == "close":
-					if !placing {
-						s.closeSourcePicker()
-					}
-				case strings.HasPrefix(id, "tab:"):
-					p.tab, p.tabChosen = strings.TrimPrefix(id, "tab:"), true
-				}
-			},
-			// The tiles are drawn as a grid below, not as lines.
-			skip: func(l uline) bool { return l.Role == "tile" || l.Role == "noshot" },
-		})
-		if body.Kind == "remote" {
-			s.remotePanelView(c, k, w, &p.acts, body.State)
-		}
-		if body.Kind == "grid" {
-			s.sourceGrid(c, k, w, p, body.Sources)
-		}
-	})
-}
-
-// sourceGrid is the tiles: a picture (or the title's first letter), the app's icon and a title.
-func (s *Store) sourceGrid(c *ui.Context, k Ink, w float32, p *pickerState, sources []useSource) {
-	tw := (w - 24) / 3
-	ui.Row(c).Width(w).Wrap().Gap(12).Children(func() {
-		for _, src := range sources {
-			tile := ui.Column(c).Width(tw).Gap(6).Padding(6).Radius(8).Background(k.Paper2).Key("sp-tile-" + src.ID).Label(src.Title)
-			if p.busy {
-				tile.Opacity(.5)
-			} else {
-				tile.OnClick(func() { s.pickSource(p, src) })
-			}
-			tile.Children(func() {
-				ui.Box(c).Width(tw - 12).Height((tw - 12) * 0.6).Radius(5).Background(k.Card).Clip().Children(func() {
-					if src.Thumb == nil {
-						ui.Text(c, jsFirstUpper(src.Title)).Font(Serif).FontSize(28).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
-					} else if img := p.thumb(src.ID, *src.Thumb); img != nil {
-						ui.Image(c, img).Fill().Fit(ui.Contain)
-					}
-				})
-				ui.Text(c, src.Title).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(tw - 12)
-				if src.App != nil && *src.App != src.Title {
-					ui.Text(c, *src.App).Font(Sans).FontSize(10.5).TextColor(k.Muted).SingleLine().Width(tw - 12)
-				}
-			})
 		}
 	})
 }
@@ -128,8 +69,8 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 	// "Set up from here" where this page can (cookrew().unlockGrantAsk).
 	_, canGrant := s.src.(source.UnlockGrants)
 	props := u.props(canGrant)
-	useSheet(c, k, ww, wh, 420, 310, "Unlock this Mac", props.Busy, func() { s.closeUnlockSheet(false) }, func(w float32) {
-		s.drawLines(c, k, w, unlockSheetLines(props), lineHooks{
+	rpDialog(c, k, ww, wh, 310, "Unlock this Mac", props.Busy, func() { s.closeUnlockSheet(false) }, func(w float32) {
+		s.rpLines(c, k, w, unlockSheetLines(props), lineHooks{
 			act: func(id string) {
 				switch id {
 				case "close":
@@ -164,8 +105,7 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 			checked: func() bool { return u.remember },
 			field: func(role string, w float32) {
 				field := func(key, label string, value *string, password bool) {
-					in := ui.TextInputBase(c.Key(key), value).Label(label).Font(Sans).FontSize(13).TextColor(k.Ink).CaretColor(k.Ink).
-						Width(w).Height(34).Padding(6, 10).Background(k.Paper2).Radius(6).Border(1, k.Rule)
+					in := rpInput(c, key, label, value, w)
 					if password {
 						in.Password().AutoFocus().OnSubmit(func() { s.unlockNow(u) })
 					}
@@ -185,8 +125,8 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 // grantSheetView is UnlockGrantSheet.
 func (s *Store) grantSheetView(c *ui.Context, k Ink, ww, wh float32) {
 	g := s.use.grant
-	useSheet(c, k, ww, wh, 420, 311, "Set up unlock", false, s.closeGrantSheet, func(w float32) {
-		s.drawLines(c, k, w, grantSheetLines(g.phase), lineHooks{act: func(id string) {
+	rpDialog(c, k, ww, wh, 311, "Set up unlock", false, s.closeGrantSheet, func(w float32) {
+		s.rpLines(c, k, w, grantSheetLines(g.phase), lineHooks{act: func(id string) {
 			switch id {
 			case "retry":
 				s.startGrantSheet(g)
@@ -200,8 +140,8 @@ func (s *Store) grantSheetView(c *ui.Context, k Ink, ww, wh float32) {
 // grantPromptView is UnlockGrantPrompt: another device asks to unlock this Mac.
 func (s *Store) grantPromptView(c *ui.Context, k Ink, ww, wh float32, ask grantPending) {
 	p := &s.use.prompt
-	useSheet(c, k, ww, wh, 400, 312, "Allow a device to unlock this Mac", p.busy, func() { s.putGrantAway(ask) }, func(w float32) {
-		s.drawLines(c, k, w, grantPromptLines(ask, p.err), lineHooks{
+	rpDialog(c, k, ww, wh, 312, "Allow a device to unlock this Mac", p.busy, func() { s.putGrantAway(ask) }, func(w float32) {
+		s.rpLines(c, k, w, grantPromptLines(ask, p.err), lineHooks{
 			act: func(id string) {
 				switch id {
 				case "allow", "deny":

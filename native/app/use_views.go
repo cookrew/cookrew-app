@@ -98,9 +98,15 @@ func useSheet(c *ui.Context, k Ink, ww, wh, width float32, z int, label string, 
 
 // remotePanelView is RemotePanel: the state and its next action.
 func (s *Store) remotePanelView(c *ui.Context, k Ink, w float32, a *remoteActs, st *source.RemoteState) {
+	s.remotePanelIn(c, k, w, a, st, rpDark)
+}
+
+// remotePanelIn is RemotePanel in the colours of where it stands: remote.css's
+// dark defaults over a cast (UseOverlay), the sheet's ink in the source picker.
+func (s *Store) remotePanelIn(c *ui.Context, k Ink, w float32, a *remoteActs, st *source.RemoteState, pal rpPalette) {
 	v := remoteView(st, s.useWhere(), nowMs(), s.useReach())
-	ui.Column(c).Width(w).Gap(8).Key("rp-panel-" + st.ID).Label("remote state: " + st.ID).Children(func() {
-		s.drawLines(c, k, w, panelLines(v, a.note), lineHooks{
+	ui.Column(c).Width(w).AlignItems(ui.Center).Key("rp-panel-" + st.ID).Label("remote state: " + st.ID).Role(ui.RoleStatus).Children(func() {
+		s.rpPanel(c, w, panelLines(v, a.note), lineHooks{
 			act: func(id string) {
 				for _, x := range v.Actions {
 					if x.ID == id {
@@ -109,7 +115,7 @@ func (s *Store) remotePanelView(c *ui.Context, k Ink, w float32, a *remoteActs, 
 				}
 			},
 			disabled: func(string) bool { return a.busy },
-		})
+		}, pal)
 	})
 }
 
@@ -131,26 +137,12 @@ func (s *Store) remoteHostBanner(c *ui.Context, k Ink, ww float32) {
 	if s.use.host == nil {
 		return
 	}
-	words := hostWords(*s.use.host, "")
+	// The banner is on the host itself: this machine's own platform words it (hostPlatform()).
+	words := hostWords(*s.use.host, hostPlatformOf(false))
 	if words == nil {
 		return
 	}
-	ls := hostBannerLines(words)
-	ui.Row(c).Absolute().Top(HeaderH+8).Left(ww/2-220).Width(440).Padding(8, 12).Gap(10).AlignItems(ui.Center).ZIndex(120).
-		Background(k.Card).Radius(999).Border(1.5, k.Seal).Shadow(0, 6, 18, 0, k.Shadow).Label("remote host").Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal)
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			for _, l := range ls {
-				switch l.Role {
-				case "title":
-					ui.Text(c, l.Text).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink).SingleLine().Width(330)
-				case "note":
-					ui.Text(c, l.Text).Font(Sans).FontSize(10.5).TextColor(k.Muted).SingleLine().Width(330)
-				}
-			}
-		})
-		frButton(c, k, "Stop", true, false, s.stopRemote)
-	})
+	s.p3HostBanner(c, ww, words)
 }
 
 // remoteSwitchRow is RemoteSwitch.tsx · RemoteSwitchRow in the ⋯ menu: the
