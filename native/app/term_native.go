@@ -26,6 +26,14 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 		Theme:           theme,
 		MinimumContrast: 4.5,
 		Padding:         pad,
+		// Files dropped on the pane: their quoted paths as one bracketed paste the agent reads them
+		// from (AttachButton.tsx · attachFilesToTerminal), not the widget's own bare typing.
+		OnDrop: func(paths []string) bool {
+			if paste := m17BuildAttachmentPaste(paths); paste != "" {
+				conn.input(paste)
+			}
+			return true
+		},
 	})
 	if err != nil {
 		return nil, err
