@@ -257,6 +257,8 @@ func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func())
 			s.accountSeatsView(c, k, inner)
 		case tabSecurity:
 			s.securityCardView(c, k, inner, s.securityFor(&p.sec), &p.secProblem, closeIt)
+			// The sign-in links under the factors (LinkRows.tsx · LinkedAccountRows).
+			s.m17LinkedRows(c, k, inner, closeIt)
 		}
 	}, closeIt)
 }

@@ -25,9 +25,14 @@ type workspaceWall struct {
 	leaving string
 	leftAt  time.Time
 	entered bool
-	edit    *workspaceEdit
-	remove  *workspaceRemove
-	cancel  context.CancelFunc
+	// from and easeAt are where the screens stood at the pick before this one,
+	// and when it changed: the row eases from there to here (workspace-wall.css
+	// · .cr-wsw-screen, 300 ms on the bezier).
+	from   map[string][4]float64
+	easeAt time.Time
+	edit   *workspaceEdit
+	remove *workspaceRemove
+	cancel context.CancelFunc
 }
 
 type workspaceEdit struct {

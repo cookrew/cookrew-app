@@ -64,6 +64,12 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 	w, h := cardW*cardS, cardH*cardS
 	// The stage band: under the header (the stage's own 0) and above its foot.
 	x, y := cardSpot(face, w+cardOverRight, h, stageW, cardOverTop, stageH)
+	s.agentCardAt(c, k, a, x, y)
+}
+
+// agentCardAt draws a's card with its top left corner at (x, y).
+func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
+	w, h := cardW*cardS, cardH*cardS
 	L := func(v float64) float32 { return float32(v * cardS) }
 	status := InkStatus(a.Phase)
 	turn := TurnViewOf(s.activityOf(a))
@@ -101,6 +107,10 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 		}
 		// The latest turn: its title, what was asked, the last tool, and where it is now.
 		At(ui.Column(c).Width(L(228)).Children(func() {
+			// Why it cannot start, or what the service refused, in place of the latest (m17_failure.go).
+			if _, sending := s.sent[a.ID]; !sending && s.m17CardLatest(c, k, L, L(228), a) {
+				return
+			}
 			line := func(lead string, leadColor ui.Color, text string, color ui.Color, weight int) {
 				// The line's room is the column's less its lead, given outright, so the
 				// text ends in an ellipsis rather than running past the card.
@@ -152,7 +162,11 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 		draft := s.draftOf(a.ID)
 		At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
 			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
-			in := ui.TextInputBase(c.Key("reply-"+a.ID), draft).Placeholder("Reply to " + a.Name + "…").Font(Mono).FontSize(L(11)).
+			hint := "Reply to " + a.Name + "…"
+			if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
+				hint = a.Name + " could not start"
+			}
+			in := ui.TextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
 				TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4)).
 				Label("Quick reply to " + a.Name)
 			if in.Submitted() {

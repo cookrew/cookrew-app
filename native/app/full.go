@@ -50,8 +50,11 @@ func (s *Store) fullAgent() (*FleetAgent, []FleetAgent) {
 }
 
 // termOf is the full view's terminal, started on first sight.
-func (s *Store) termOf(a *FleetAgent, k Ink) *liveTerm {
-	if s.term != nil && s.term.id == a.ID {
+func (s *Store) termOf(a *FleetAgent, k Ink) *liveTerm { return s.termOfSkin(a, k, s.Skin) }
+
+// termOfSkin is termOf with a palette of its own (the setup screen's phosphor).
+func (s *Store) termOfSkin(a *FleetAgent, k Ink, skin string) *liveTerm {
+	if s.term != nil && s.term.id == a.ID && s.term.skin == skin {
 		return s.term
 	}
 	if s.term != nil {
@@ -61,7 +64,7 @@ func (s *Store) termOf(a *FleetAgent, k Ink) *liveTerm {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
 	}
-	s.term = openTerm(s.ctx, s.src, a.ID, k, s.Skin, s.lastInput[a.ID], s.keys, func() { s.update(func() {}) })
+	s.term = openTerm(s.ctx, s.src, a.ID, k, skin, s.lastInput[a.ID], s.keys, func() { s.update(func() {}) })
 	return s.term
 }
 

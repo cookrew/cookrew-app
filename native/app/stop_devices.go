@@ -95,7 +95,20 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S f
 							})
 							ui.Row(c).Gap(u(6)).Children(func() {
 								for _, a := range ByStatus(ws.Agents) {
-									Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(u(36))), u(36))
+									// A face opens its card, read from that machine (m17_remote_pick.go).
+									if m.Local {
+										Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(u(36))), u(36))
+										continue
+									}
+									ag, wsID, mid := a, ws.ID, m.ID
+									el := ui.Box(c).Size(u(36), u(36)).Radius(u(18)).Key("dv-face-" + ag.ID).
+										Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())
+									el.OnClick(func() { s.m17OpenRemote(mid, wsID, ag.ID, s.m17.face[ag.ID], s.m17.faceSeen[ag.ID]) })
+									el.Draw(func(_ *ui.Painter, r ui.Rect) {
+										s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+										s.m17.faceSeen[ag.ID] = true
+									})
+									el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(u(36))), u(36)) })
 								}
 							})
 						})

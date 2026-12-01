@@ -65,6 +65,12 @@ func TestSecurityTab(t *testing.T) {
 			}
 			locked = false
 			return map[string]any{"ok": true}
+		case "account:oauthProviders":
+			// The SECURITY tab lists the providers a link could add (m17_links.go).
+			return []any{map[string]any{"id": "github", "label": "GitHub", "device": true}}
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil

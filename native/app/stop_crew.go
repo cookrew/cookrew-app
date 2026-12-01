@@ -46,7 +46,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 	crew := zoom.CrewOf(agentsOf(ws), false, s.crewCols, s.tiesOf(ws))
-	K := fitCam(crew.Box, w, h)
+	K := s.m15Cam(StopAgents, fitCam(crew.Box, w, h))
 	ground(c, k, K, crew.Box, 0.55)
 	top := 0.0
 	for _, p := range crew.At {
@@ -56,28 +56,36 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 
 	for _, a := range ws.Agents {
 		p := crew.At[a.ID]
+		// On the way between stops the frame may put the face elsewhere: out of
+		// the open workspace's fan on the machine, or back into it (m15_tween.go).
+		per := 1.0
+		if f := s.m15FaceOf(a.ID, K); f != nil {
+			p, per = zoom.Pos{X: f.X, Y: f.Y}, f.S
+		}
 		cx, cy := K.X(p.X), K.Y(p.Y)
 		status := InkStatus(a.Phase)
-		face := K.L(64)
+		face := K.L(64 * per)
 		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face)
+			s.avatarLive(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face, status, nowMs())
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + StatusWord(status)).OnClick(func() { s.focusAgent(a.ID) })
 		s.cardMenuPress(av, a.ID)
 		if status == "waiting" {
-			d := K.L(12)
+			d := K.L(12 * per)
 			At(ui.Box(c).Size(d, d).Radius(d/2).Background(k.Wait).Shadow(0, 0, 0, 3, k.Paper),
-				cx+22*K.S-float64(d)/2, cy-22*K.S-float64(d)/2)
+				cx+22*K.S*per-float64(d)/2, cy-22*K.S*per-float64(d)/2)
 		}
-		// Its things, as coins round its shoulder.
-		for i := range a.Attachments {
-			if i >= 4 {
-				break
+		// Its things, as coins round its shoulder: only once it stands in its row.
+		if per == 1 {
+			for i := range a.Attachments {
+				if i >= 4 {
+					break
+				}
+				t := a.Attachments[len(a.Attachments)-1-i] // the newest nearest the top
+				ang := (-28 + 32*float64(i)) * math.Pi / 180
+				coin := K.L(22)
+				x, y := cx+50*K.S*math.Cos(ang), cy+50*K.S*math.Sin(ang)
+				At(s.coin(c, k, t, coin), x-float64(coin)/2, y-float64(coin)/2)
 			}
-			t := a.Attachments[len(a.Attachments)-1-i] // the newest nearest the top
-			ang := (-28 + 32*float64(i)) * math.Pi / 180
-			coin := K.L(22)
-			x, y := cx+50*K.S*math.Cos(ang), cy+50*K.S*math.Sin(ang)
-			At(s.coin(c, k, t, coin), x-float64(coin)/2, y-float64(coin)/2)
 		}
 		// Its name under the face, on a patch of paper.
 		// A click on the name opens, as the face does; a double-click renames it in place (name_edit.go).
@@ -94,7 +102,11 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			continue
 		}
 		p := crew.At[a.ID]
-		face := 64 * K.S
+		per := 1.0
+		if f := s.m15FaceOf(a.ID, K); f != nil {
+			p, per = zoom.Pos{X: f.X, Y: f.Y}, f.S
+		}
+		face := 64 * K.S * per
 		ui.Box(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(40).Key("card-outside").
 			OnClick(func() { s.card = "" })
 		s.agentCard(c, k, a, rect{K.X(p.X) - face/2, K.Y(p.Y) - face/2, face, face}, w, h)
@@ -154,7 +166,7 @@ func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 	}
 	items, things := itemsOf(ws, s.canvasOrder(ws))
 	th := zoom.ThumbsOf(items, agentsOf(ws), false)
-	K, panMax := deskThumbs(th, w, h)
+	K, panMax := s.m15ThumbsCam(deskThumbs(th, w, h))
 	draw := func(top, bottom float64) {
 		if panMax > 0 {
 			// The ground under a scrolling grid is the screenful (zoom-frame.ts · tb).

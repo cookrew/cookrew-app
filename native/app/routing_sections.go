@@ -390,11 +390,9 @@ func (s *Store) routeSetup(c *ui.Context, k Ink, w float32) {
 			ui.Text(c, "the Setup card appears on the canvas the first time a button needs it").Font(Sans).FontSize(11).TextColor(k.Muted).Padding(6, 10)
 			return
 		}
+		// The same phosphor screen the first run shows (SetupScreen.tsx).
 		ui.Box(c).Size(w-3, 240).Clip().Children(func() {
-			t := s.termOf(&FleetAgent{ID: card}, k)
-			if t.Err == nil {
-				t.Scr.View(c.Key("routing-setup-"+card), "Setup pane")
-			}
+			s.m17SetupPane(c, k, card, w-3, 240, false)
 		})
 	})
 }

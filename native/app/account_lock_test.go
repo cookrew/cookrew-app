@@ -29,6 +29,9 @@ func TestLockScreen(t *testing.T) {
 			return ok(nil)
 		case "account:requests":
 			return map[string]any{"pending": []any{}, "answered": []any{}}
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil
@@ -84,6 +87,9 @@ func TestResumeLadder(t *testing.T) {
 			return ok(status)
 		case "account:profile":
 			return ok(map[string]any{"username": "fixture", "devices": []any{}})
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil
@@ -133,6 +139,9 @@ func TestAccountPasswordAsk(t *testing.T) {
 			}
 			waits = ""
 			return ok(nil)
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil

@@ -17,7 +17,9 @@ const { render } = await import(tmp)
 const names = ['lock', 'prev', 'next', 'fork', 'close', 'bash', 'note', 'search', 'browser', 'agent', 'dot', 'expand', 'select',
   'check', 'caret-down', 'caret-right', 'plus', 'remote-desktop', 'device', 'mobile', 'watch',
   // The shell (M16): the ⋯ rows, the toasts' glyphs (event-log.ts META icons), the update rows.
-  'more', 'summary', 'canvas', 'speaker', 'skin', 'terminal', 'arrow-up', 'arrow-down', 'demo', 'fullscreen', 'connect']
+  'more', 'summary', 'canvas', 'speaker', 'skin', 'terminal', 'arrow-up', 'arrow-down', 'demo', 'fullscreen', 'connect',
+  // A card's "open in browser" (M17 · nodes/OpenExternal.tsx).
+  'external']
 const out = {}
 for (const name of names) {
   out[name] = render(name).replace('<svg class="cr-icon"', '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"').replace(/ aria-hidden="true"| focusable="false"/g, '')

@@ -29,10 +29,13 @@ type Platform struct {
 
 // Console is the page's parts.
 type Console struct {
-	Config   Config
-	Session  *Session
-	Gate     *Gate
-	Devices  *Devices
+	Config  Config
+	Session *Session
+	Gate    *Gate
+	Devices *Devices
+	// Registry is the page's own door to the registry's API, without a session
+	// (the push calls add their bearer themselves; console-push.ts).
+	Registry Registry
 	Runtime  *Runtime
 	Relay    *Relay
 	Calls    *Calls
@@ -57,6 +60,7 @@ func New(p Platform) *Console {
 	}
 	c := &Console{Config: p.Config, Router: p.Router, Kept: p.Kept, platform: p}
 	registry := RegistryAt(p.Config.APIOrigin, p.Client)
+	c.Registry = registry
 	c.Session = NewSession(SessionDeps{
 		Registry: registry, AuthOrigin: p.Config.AuthOrigin, Device: c.device,
 		ForgetDevice: func() error {
