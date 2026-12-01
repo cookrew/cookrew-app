@@ -14,23 +14,28 @@ import (
 
 // StreamCheckpoint is one rail row as /stream/open and /stream/index answer it.
 type StreamCheckpoint struct {
-	Identity   string  `json:"identity"`
-	Ordinal    int     `json:"ordinal"`
-	StartedAt  float64 `json:"startedAt"`
-	EndedAt    float64 `json:"endedAt"`
-	PromptHead string  `json:"promptHead"`
-	Compacted  bool    `json:"compacted"`
-	File       string  `json:"file"`
-	RolledBack bool    `json:"rolledBack,omitempty"`
-	Marks      *struct {
-		Title  *string  `json:"title,omitempty"`
-		SeenAt *float64 `json:"seenAt,omitempty"`
-	} `json:"marks,omitempty"`
+	Identity   string       `json:"identity"`
+	Ordinal    int          `json:"ordinal"`
+	StartedAt  float64      `json:"startedAt"`
+	EndedAt    float64      `json:"endedAt"`
+	PromptHead string       `json:"promptHead"`
+	Compacted  bool         `json:"compacted"`
+	File       string       `json:"file"`
+	RolledBack bool         `json:"rolledBack,omitempty"`
+	Marks      *StreamMarks `json:"marks,omitempty"`
 	Compaction *struct {
 		PreTokens  *float64 `json:"preTokens,omitempty"`
 		PostTokens *float64 `json:"postTokens,omitempty"`
 	} `json:"compaction,omitempty"`
 	PreviousSessionID *string `json:"previousSessionId,omitempty"`
+}
+
+// StreamMarks is a position's marks ledger (stream-types.ts · StreamMarks):
+// its title, when it was seen, and the member who asked for it through the room.
+type StreamMarks struct {
+	Title  *string  `json:"title,omitempty"`
+	SeenAt *float64 `json:"seenAt,omitempty"`
+	Author *string  `json:"author,omitempty"`
 }
 
 // The page sizes (TranscriptView.tsx): a window, the full blocks kept, a placeholder's first guess.

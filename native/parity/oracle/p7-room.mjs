@@ -13,6 +13,8 @@ const chat = await bundle('src/shared/room-chat.ts')
 const rooms = await bundle('src/shared/rooms.ts')
 const time = await bundle('src/shared/room-invite-time.ts')
 const room = await bundle('src/shared/room.ts')
+const rows = await bundle('src/renderer/src/room-chat/room-rows.ts')
+const pairs = (m) => [...m.entries()].sort((a, b) => a[0] - b[0])
 const answer = (c) => {
   switch (c.kind) {
     case 'errOf': return chat.chatErrorOf(c.status, c.body)
@@ -28,6 +30,12 @@ const answer = (c) => {
     case 'route': return chat.composerRoute(c.role, c.text)
     case 'typed': return rooms.typedMembers(c.text)
     case 'until': return time.timeUntil(c.at, c.now)
+    case 'promptLine': return room.roomPromptLine({ author: { username: c.username, role: 'guest' }, text: c.text })
+    case 'trigger': return chat.roomPromptTrigger(c.prompt)
+    case 'cardKind': return [chat.memberCardKind({ kind: c.cardKind, id: c.id }, c.roomCardId), chat.memberMaySee(c.cardKind)]
+    case 'timeline': { const t = chat.roomTimeline(c.turns, c.messages, { owner: c.owner, transcript: c.transcript }); return { before: t.before, after: pairs(t.after), turns: pairs(t.turns), entries: chat.timelineEntries(c.turns, t) } }
+    case 'shown': return chat.shownRoomPrompt(c.prompt, c.facts ?? undefined)
+    case 'rows': { const r = rows.roomRowsOf(c.index, c.messages, c.owner); return { rows: pairs(r.rows), before: r.before } }
   }
   return 'unknown kind'
 }
