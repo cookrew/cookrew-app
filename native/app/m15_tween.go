@@ -158,18 +158,19 @@ func (s *Store) m15Cut() float64 {
 // cut left the view it came from — arriving out of the paper. The camera is
 // the page's own (m15Cam); a transform on the page would leave every press
 // where the page used to be, so the move is in the camera, not in the layout.
+//
+// The page is always inside its box, faded or not, and the box is keyed: an
+// element's id is its place among its siblings, and a press is read by the
+// next pass at the id it hit. A wrapper only while fading, or the page under
+// it (m15Under) coming and going, moved every id on the page as the walk
+// ended, and a press across that frame clicked nothing (TestPressTileAsThePageArrives).
 func (s *Store) m15Page(c *ui.Context, stop Stop, w, h float64, build func()) {
 	z := &s.m15
-	if !z.ok || z.reduced || !s.m15Moving() {
-		build()
-		return
+	op := float32(1)
+	if z.ok && !z.reduced && s.m15Moving() {
+		op = min(1, s.m15PageOpacity(stop)*float32(s.m15Cut()))
 	}
-	op := s.m15PageOpacity(stop) * float32(s.m15Cut())
-	if op >= 1 {
-		build()
-		return
-	}
-	ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(op).Children(build)
+	ui.Box(c.Key("m15-page")).Absolute().Size(float32(w), float32(h)).Opacity(op).Children(build)
 }
 
 // m15Cam is the camera a stop's page is drawn at this frame: its own at rest,
@@ -292,26 +293,25 @@ func (s *Store) m15FaceOf(id string, K cam) *m15FaceOverride {
 // way: the machine and its workspaces stay under the crew and the artifacts as
 // the renderer's scene keeps them, and the machines stay under the workspaces
 // as the dive into one begins. It is a picture only: nothing on it takes a press.
+//
+// Its box is there at rest too, empty, keyed as m15Page's is (see there).
 func (s *Store) m15Under(c *ui.Context, k Ink, w, h float64) {
 	z := &s.m15
-	if !z.ok || z.reduced || !s.m15Moving() {
-		return
+	var op float64
+	var under func()
+	if z.ok && !z.reduced && s.m15Moving() {
+		switch s.stop {
+		case StopAgents, StopArtifacts:
+			// The machine, under the crew that comes out of its fan.
+			op, under = z.frame.Device.O, func() { s.stopWorkspaces(c, k, w, h) }
+		case StopWorkspaces:
+			// Every machine, under the dive into this one's screen.
+			op, under = z.frame.Devices.O, func() { s.stopDevices(c, k, w, h) }
+		}
 	}
-	switch s.stop {
-	case StopAgents, StopArtifacts:
-		// The machine, under the crew that comes out of its fan.
-		if op := z.frame.Device.O; op > 0.01 {
-			ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(float32(op)).PassThrough().Children(func() {
-				s.stopWorkspaces(c, k, w, h)
-			})
-		}
-	case StopWorkspaces:
-		// Every machine, under the dive into this one's screen.
-		if op := z.frame.Devices.O; op > 0.01 {
-			ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(float32(op)).PassThrough().Children(func() {
-				s.stopDevices(c, k, w, h)
-			})
-		}
+	box := ui.Box(c.Key("m15-under")).Absolute().Size(float32(w), float32(h)).PassThrough()
+	if under != nil && op > 0.01 {
+		box.Opacity(float32(op)).Children(under)
 	}
 }
 
