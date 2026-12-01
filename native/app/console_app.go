@@ -33,6 +33,12 @@ type ConsoleApp struct {
 	// (console-invite-token.ts · inviteTokenHold): the Join page reads it from
 	// here (console/ConsoleInvite.tsx).
 	Invite *console.InviteHold
+	// p5Pair is console.cookrew.dev/pair's state (p5_console_pair_page.go).
+	p5Pair p5PairPage
+	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
+	// taken off it the first time the page draws (ConsolePairPage's effect).
+	Fragment string
+
 	// p4Sel is the address's shared sandbox as last read (p4_selected_sandbox.go).
 	p4Sel struct {
 		key string

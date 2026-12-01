@@ -28,6 +28,10 @@ export { shownSentence } from './src/shared/cloud.ts'
 export { pendingSandboxes, removingOf } from '${r}/new-thing/sandbox-panel.ts'
 export { deviceSources, CLOUD_CONSEQUENCE } from '${r}/new-thing/device-sources.tsx'
 export { dashedCode, PAIR_COPY } from '${r}/new-thing/pair-code.ts'
+export { PAIR_PAGE_COPY, canonicalCode } from '${r}/console/console-pair.ts'
+export {
+  plainPairCode, phonePairWords, openHandoff, handoffAddress, readClaimAnswer, commitOf, sealHandoff, newX25519
+} from './src/shared/phone-pair.ts'
 export { decodeFilesRoots, decodeFilesListing } from '${r}/artifact/files-data.ts'
 export { decodeArtifactResponse, decodeFileResponse, showOf } from '${r}/artifact/artifact-decode.ts'
 export { filesSheet } from '${r}/artifact/open-files.ts'
@@ -125,6 +129,25 @@ const fns = {
   deviceSources: (options, offer, problem, loading) =>
     v.deviceSources(options, offer ?? undefined, problem, loading).map(({ id, name, meta, icon, consequence, primary, refusal }) =>
       ({ id, name, meta: meta ?? '', icon: icon ?? '', consequence: consequence ?? '', primary: primary ?? '', refusal: refusal ?? '' })),
+  // The sentences applied as written: a name for the ones that take a name, a count for the rate's.
+  pairPage: (username) => Object.fromEntries(Object.entries(v.PAIR_PAGE_COPY).map(([k, x]) => [k, typeof x === 'function' ? x(k === 'RATE' ? 60 : username) : x])),
+  canonicalCode: (typed) => v.canonicalCode(typed),
+  plainPairCode: (typed) => v.plainPairCode(typed),
+  // The Mac's side of the ceremony, sealed to a phone key the caller made: the answer is the box.
+  // The Mac's side: a fresh Mac key made here, the box sealed to the phone's key (the answer carries
+  // the Mac's public key, which the caller needs to compute the same transcript).
+  sealFor: async (phonePubB64, nonceB64, secretB64, machine, url) => {
+    try {
+      const mine = await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits'])
+      const mac = new Uint8Array(await crypto.subtle.exportKey('raw', mine.publicKey))
+      const box = await v.sealHandoff(mine.privateKey, { phone: Buffer.from(phonePubB64, 'base64url'), mac, nonce: Buffer.from(nonceB64, 'base64url'), secret: Buffer.from(secretB64, 'base64url') }, { url, machine })
+      return { mac: Buffer.from(mac).toString('base64url'), box }
+    } catch (e) { return { threw: String(e && e.message || e) } }
+  },
+  pairWords: async (phoneB64, macB64, nonceB64, secretB64) => (await v.phonePairWords({ phone: Buffer.from(phoneB64, 'base64url'), mac: Buffer.from(macB64, 'base64url'), nonce: Buffer.from(nonceB64, 'base64url'), secret: Buffer.from(secretB64, 'base64url') })).words,
+  handoffAddressOf: (url, machine, origin) => v.handoffAddress({ url, machine }, origin),
+  readClaim: (body) => { const r = v.readClaimAnswer(body); return r === null ? null : { mac: Buffer.from(r.mac).toString('base64url'), nonce: Buffer.from(r.nonce).toString('base64url'), machine: r.machine } },
+  commit: async (pubB64, secretB64) => Buffer.from(await v.commitOf(Buffer.from(pubB64, 'base64url'), Buffer.from(secretB64, 'base64url'))).toString('base64url'),
   dashedCode: (code) => v.dashedCode(code),
   // PAIR_COPY with its sentences applied to one name (pair-code.ts).
   pairCopy: (name) => Object.fromEntries(Object.entries(v.PAIR_COPY).map(([k, x]) => [k, typeof x === 'function' ? x(name) : x])),

@@ -327,7 +327,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [ ] `room-chat/use-devices-rooms.tsx` (91)
 - [ ] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
-- [ ] `console/ConsolePairPage.tsx` (178)
+- [~] `console/ConsolePairPage.tsx` (178)
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
 
 ## Notes
@@ -658,6 +658,13 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
   stranger's REMOVE IT, the computer's joined line, the watch's words. ask 2.31, computer 2.42, phone 2.99, watch 2.83,
   words 3.89, joined 1.24, stranger 2.22. The dialog's padding is the CSS's own 4 above / 2 below; .cr-ws-say takes the
   window's face (Inter on the desktop, the console page's serif), a pixel up as p1Consequence does.
+  The console's pair page (ref-fixture console.html?scene=pair*, P5's): console-pair.ts in Go — canonicalCode, the page's
+  copy, pairWithCode's order (join, find the armed computer, claim, reveal, the six words, the result's box), the phone's
+  half of the ceremony in app/p5_phone_pair.go (X25519, HKDF, AES-GCM; TestP5PhonePairMatchesRenderer compares 1,600 cases
+  with console-pair.ts / phone-pair.ts and opens 12 boxes the renderer sealed). TestP5ConsolePairCeremony walks the whole
+  order on fakes. The page itself is [~]: its rows, margins and heights are the grid's (Chromium's track sizes), positions
+  match the reference exactly but pair 4.72 / pair-who 6.45 / pair-words 13.38 — the mark's glyphs and the pill's are
+  Skia AA at 34px, and the words scene's rows are still off; not [x] until all three are inside the budget.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a

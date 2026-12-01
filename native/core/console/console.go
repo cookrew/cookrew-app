@@ -157,6 +157,9 @@ func (c *Console) device(ctx context.Context) (Device, error) {
 	return d, nil
 }
 
+// DeviceKey is this browser's key, minted the first time it is needed (device).
+func (c *Console) DeviceKey(ctx context.Context) (Device, error) { return c.device(ctx) }
+
 // ForgetMinted drops the key held in memory (another tab may have minted since).
 func (c *Console) ForgetMinted() {
 	c.mu.Lock()

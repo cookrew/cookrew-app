@@ -14,6 +14,7 @@ import { applyColorScheme, applyTheme, storedTheme } from '@repo/src/renderer/sr
 import { ConsoleShell } from '@repo/src/renderer/src/console/ConsoleShell'
 import '@repo/src/renderer/src/console/console.css'
 import { NewerBuildView } from '@repo/src/renderer/src/console/NewerBuild'
+import { ConsolePairView } from '@repo/src/renderer/src/console/ConsolePairPage'
 import { createConsoleDevices } from '@repo/src/renderer/src/console/console-devices'
 import { parseAccountMachines } from '@repo/src/shared/zoom-fleet'
 import data from './console-scenes.json'
@@ -109,7 +110,24 @@ if (scene.gauges) {
 applyColorScheme(true)
 applyTheme(storedTheme())
 document.body.classList.add('cr-ink')
-ReactDOM.createRoot(document.getElementById('root')!).render(
+// console.cookrew.dev/pair (P5): ConsolePairView alone, in its states — the ceremony's own
+// network is console-pair.ts', and this page is what it draws.
+if (scene.view === 'pair') {
+  const pair = scene as unknown as {
+    stage?: { kind: string; message?: string; words?: string[]; action?: string }
+    who?: string
+    code?: string
+    busy?: boolean
+    wait?: number
+  }
+  const stage = pair.stage ? ({ kind: pair.stage.kind, message: pair.stage.message ?? '', action: pair.stage.action ?? 'retry', words: pair.stage.words ?? [] } as never) : null
+  const who = pair.who ? ({ status: 'signed-in', username: pair.who } as const) : ({ status: 'signed-out' } as const)
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ConsolePairView stage={stage} who={who} code={pair.code ?? ''} busy={pair.busy ?? false} wait={pair.wait ?? 0} onCode={() => undefined} onGo={() => undefined} onSignOut={() => undefined} />
+    </React.StrictMode>
+  )
+} else ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ConsoleShell parts={parts} />
     <NewerBuildView newer={!!scene.newer} updating={false} onUpdate={() => undefined} />
