@@ -18,51 +18,69 @@ func (s *Store) accountSeatsView(c *ui.Context, k Ink, w float32) {
 	}
 	for i := range p.seats.Serving {
 		row := &p.seats.Serving[i]
-		ui.Column(c).Width(w).Gap(6).Padding(6, 0).Children(func() {
-			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, lit("SeatsTab.tsx", "SERVING")).Font(Mono).FontSize(8.5).TextColor(k.Muted).Width(64)
-				ui.Text(c, servingLine(*row)).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).Wrap()
+		// The li is a wrapped flex with a 10 gap: the line, then whatever follows
+		// (a refusal, the grant field, the seats) takes its own line under it.
+		// The empty .cr-acct-seats still holds its 4 above the line (MyGo has no
+		// margin collapse to leave it out), so the padding carries it.
+		bottom := float32(9)
+		if len(activeSeats(row.Seats)) == 0 {
+			bottom = 13
+		}
+		ui.Column(c).Width(w).Padding(9, 0, bottom, 0).Gap(10).Children(func() {
+			p1RowHead(c, k, w, lit("SeatsTab.tsx", "SERVING"), servingLine(*row), func() {
 				if row.Team == "" {
-					ui.Text(c, lit("SeatsTab.tsx", "NOT PUBLISHED")).Font(Mono).FontSize(8.5).TextColor(k.Muted).NoWrap()
-				} else {
-					slug := row.Slug
-					acctBtn(c, k, lit("SeatsTab.tsx", "GRANT A SEAT"), "revoke", false, func() { p.granting, p.grantName = slug, "" })
+					p1State(c, k, lit("SeatsTab.tsx", "NOT PUBLISHED"), false)
+					return
 				}
+				slug := row.Slug
+				p1Btn(c, k, lit("SeatsTab.tsx", "GRANT A SEAT"), "actBold", false, func() { p.granting, p.grantName = slug, "" })
 			})
 			if row.Error != "" {
-				accountText(c, k, refusalSentence(row.Error, "", status.Username), w)
+				p1Sub(c, k, refusalSentence(row.Error, "", status.Username))
 			}
 			if row.Team == "" {
-				accountText(c, k, cp("SEATS.UNPUBLISHED"), w)
+				p1Sub(c, k, cp("SEATS.UNPUBLISHED"))
 			}
 			if p.granting == row.Slug {
-				ui.Row(c).Width(w).Gap(8).Children(func() {
-					label := tpl(lit("SeatsTab.tsx", "Grant a seat at ${row.title} by username"), "row.title", row.Title)
-					in := accountField(c, k, "grant-"+row.Slug, label, lit("SeatsTab.tsx", "username"), &p.grantName, false, p.busy).Grow(1).AutoFocus()
-					if in.Submitted() {
-						s.grantSeat(row.Slug)
+				label := tpl(lit("SeatsTab.tsx", "Grant a seat at ${row.title} by username"), "row.title", row.Title)
+				in := accountField(c, k, "grant-"+row.Slug, label, lit("SeatsTab.tsx", "username"), &p.grantName, false, p.busy).Grow(1).AutoFocus()
+				if in.Submitted() {
+					s.grantSeat(row.Slug)
+				}
+				ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
+					p1Btn(c, k, lit("SeatsTab.tsx", "GRANT"), "actBold", p.busy, func() { s.grantSeat(row.Slug) })
+				})
+			}
+			// .cr-acct-seats: the seats under their team, 4 down, in at the kind's 58.
+			seats := activeSeats(row.Seats)
+			if len(seats) == 0 {
+				_ = seats
+			} else {
+				ui.Box(c).Width(w).Padding(0, 0, 0, 58).Children(func() {
+					for _, seat := range seats {
+						slug, id := row.Slug, seat.ID
+						ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(4, 0).Children(func() {
+							ui.Text(c, "@"+seat.Account+" · "+seatSentence(seat)).Font(Sans).FontSize(12.5).TextColor(k.Ink).Grow(1).SingleLine()
+							p1Btn(c, k, lit("SeatsTab.tsx", "END"), "revoke", p.busy, func() { s.endSeat(slug, id) }).Label("END @" + seat.Account)
+						})
 					}
-					acctBtn(c, k, lit("SeatsTab.tsx", "GRANT"), "revoke", p.busy, func() { s.grantSeat(row.Slug) })
 				})
 			}
-			for _, seat := range activeSeats(row.Seats) {
-				slug, id := row.Slug, seat.ID
-				ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 72).Children(func() {
-					ui.Text(c, "@"+seat.Account+" · "+seatSentence(seat)).Font(Sans).FontSize(12.5).TextColor(k.Ink).Grow(1)
-					acctBtn(c, k, lit("SeatsTab.tsx", "END"), "revoke", p.busy, func() { s.endSeat(slug, id) }).Label("END @" + seat.Account)
-				})
-			}
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 		})
 	}
 	for _, held := range p.seats.Held {
-		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, lit("SeatsTab.tsx", "SEAT")).Font(Mono).FontSize(8.5).TextColor(k.Muted).Width(64)
-			ui.Text(c, heldLine(held.Seat)).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1)
-			s.openTeamButton(c, k, held.Seat.Team)
+		ui.Column(c).Width(w).Padding(9, 0).Children(func() {
+			p1RowHead(c, k, w, lit("SeatsTab.tsx", "SEAT"), heldLine(held.Seat), func() {
+				s.openTeamButton(c, k, held.Seat.Team)
+			})
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 		})
 	}
 	if len(p.seats.Serving) == 0 && len(p.seats.Held) == 0 {
-		accountHint(c, k, cp("ACCOUNT_COPY.NO_SEATS"), "dim", w)
+		ui.Box(c).Width(w).Padding(9, 0).Children(func() {
+			ui.Text(c, cp("ACCOUNT_COPY.NO_SEATS")).Font(Sans).FontSize(13).TextColor(k.Muted)
+		})
 	}
 	accountAlert(c, k, p.problem, w)
 }
