@@ -58,7 +58,7 @@ func (p *p7StraySource) EndStrayPane(_ context.Context, session string) (source.
 
 // END is one tap (no "End …?" step), and the list is read again after it.
 func TestP7StrayEndIsOneTap(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second*testSlow)
 	defer cancel()
 	updates := make(chan func(), 16)
 	src := &p7StraySource{}
