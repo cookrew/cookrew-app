@@ -213,18 +213,23 @@ func (s *Store) forgetAdmitted(id string) {
 
 func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
 	p, status := s.account.sheet, s.account.status
+	// .cr-acct-workspaces: a soft rule under each name, 6 above and below it.
 	for _, ws := range s.List.Workspaces {
-		accountText(c, k, ws.Name, w)
+		ui.Column(c).Width(w).Children(func() {
+			ui.Box(c).Width(w).Padding(6, 0).Children(func() {
+				ui.Text(c, ws.Name).Font(Sans).FontSize(13).TextColor(k.Ink).SingleLine().Width(w)
+			})
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+		})
 	}
 	if len(s.List.Workspaces) == 0 {
-		accountHint(c, k, lit("ProfileSheet.tsx", "No workspaces on this Mac."), "dim", w)
+		ui.Box(c).Padding(6, 0).Children(func() {
+			ui.Text(c, lit("ProfileSheet.tsx", "No workspaces on this Mac.")).Font(Sans).FontSize(13).TextColor(k.Muted)
+		})
 	}
-	box := "☐ "
-	if status.WorkspacesReachable {
-		box = "☑ "
-	}
+	// .cr-acct-toggle: the box and its sentence, 12 under the list.
 	label := lit("ProfileSheet.tsx", "Reachable from my other devices")
-	ui.Row(c).Gap(6).Label(label).OnClick(func() {
+	ui.Row(c).Width(w).Height(19).Margin(12, 0, 0, 0).Gap(8).AlignItems(ui.Center).Label(label).OnClick(func() {
 		if p.busy {
 			return
 		}
@@ -238,9 +243,16 @@ func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
 			s.refreshAccount()
 		})
 	}).Children(func() {
-		ui.Text(c, box+label).Font(Sans).FontSize(13).TextColor(k.Ink)
+		ui.Box(c).Size(13, 13).Border(1, k.Rule).Radius(2).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			if status.WorkspacesReachable {
+				ui.Text(c, "✓").Font(Sans).FontSize(10).TextColor(k.Ink)
+			}
+		})
+		ui.Text(c, label).Font(Sans).FontSize(12.5).TextColor(k.Ink)
 	})
-	accountHint(c, k, cp("ACCOUNT_COPY.WORKSPACES_NOTE"), "dim", w)
+	ui.Box(c).Width(w).Margin(10, 0, 0, 0).Children(func() {
+		ui.Text(c, cp("ACCOUNT_COPY.WORKSPACES_NOTE")).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
+	})
 }
 
 func (s *Store) deleteAccountRow(c *ui.Context, k Ink, w float32) {
