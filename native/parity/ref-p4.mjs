@@ -136,13 +136,14 @@ function crewCardScene(who, spot, early) {
       console.log('labels', labels)
       // The face on the stage, where the agents stop stands it (1180×760: Checker at 590, 441).
       const at = spot
-      console.log('face at', JSON.stringify(at), await t.value(`(() => { const e = document.elementFromPoint(${spot[0]}, ${spot[1]}); return e && (e.closest('button,[aria-label]')?.getAttribute('aria-label') ?? e.tagName) })()`))
-      await t.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 })
-      await t.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 })
+      console.log('face at', JSON.stringify(at), await t.value(`(() => { const e = document.elementFromPoint(${spot[0]}, ${spot[1]}); const b = e && e.closest('button,[aria-label]'); const r = b && b.getBoundingClientRect(); return JSON.stringify([b && b.getAttribute('aria-label'), b && (b.className.baseVal ?? b.className), r && [r.x, r.y, r.width, r.height]]) })()`))
+      // Pressed without a pointer over it: the painter raises a hovered face (zoom-frame.ts · the
+      // fold), and the card would stand off the raised one — the native crew has no fold yet.
+      await t.value(`document.elementFromPoint(${spot[0]}, ${spot[1]}).closest('button,[aria-label]').click()`)
       await sleep(1500)
       const box = await t.value(`(() => { const e = [...document.querySelectorAll('.zv-card, .cr-pet-card')].find((e) => e.getClientRects().length && (e.textContent || '').includes(${JSON.stringify(who)})); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, cls: e.className } })()`)
       console.log('card', JSON.stringify(box))
-      return { rects: await t.value(RECTS('.ag-latest, .ag-latest *, .zv-card, .zv-card *')), box: box ?? { x: 0, y: 0, width: 1180, height: 760 } }
+      return { rects: await t.value(RECTS('.ag-latest, .ag-latest *, .zv-card, .zv-card *, .zv-tot, .zv-tot *')), box: box ?? { x: 0, y: 0, width: 1180, height: 760 } }
     }
   }
 }
@@ -181,6 +182,9 @@ const scenes = {
     api.listAgents = async (...a) => (await list(...a)).map((x) => (x.id === 'rr-checker' ? { ...x, failure, active: false } : x))
     api.trustCardFolder = async () => ({ outcome: 'trusted', failure: null })
   }`),
+  // zoom/page-parts.tsx · Page: Planner's card at the agents stop carries a note's sheet
+  // among its pages (and waits, so its words are in full).
+  cardpages: crewCardScene('Planner', [590, 267]),
   cardrefused: crewCardScene('Checker', [590, 441], `(api) => {
     const list = api.listActivity
     api.listActivity = async (...a) => (await list(...a)).map((x) => x.terminalId === 'rr-checker'

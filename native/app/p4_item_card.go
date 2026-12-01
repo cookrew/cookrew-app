@@ -300,6 +300,8 @@ func p4WrapMono(text string, width, size float64) []string {
 // parts the card draws).
 type p4Thumb struct {
 	ID, Kind, Title, Host, Tint, Initial string
+	// Line is a note's first line (ItemView.line; another machine's card sends none).
+	Line string
 }
 
 // p4CardThumbs is AgentCardPlate's pages: up to CARD_THUMBS small pages
@@ -348,10 +350,16 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 	if it.Kind == "note" {
 		return ui.Box(c).Size(w, h).Radius(L(5)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 			ui.Column(c).FillWidth().Padding(L(13), L(6), 0, L(6)).Gap(L(3)).Children(func() {
-				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
-				ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
-				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(L(2), 0, 0, 0)
-				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(L(2), 0, 0, 0)
+				// Each line its CSS line box (MyGo keeps the face's own line height otherwise).
+				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(L(7.5 * 1.1))
+				// page-parts.tsx · Page: a note's sheet says its first line, or that it is empty.
+				line := it.Line
+				if line == "" {
+					line = "empty note"
+				}
+				ui.Text(c, line).Font(Mono).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(L(6.5 * 1.2))
+				ui.Box(c).FillWidth().Height(L(1)).Background(k.Hair2).Margin(L(2), 0, 0, 0)
+				ui.Box(c).FillWidth().Height(L(1)).Background(k.Hair2).Margin(L(2), 0, 0, 0)
 			})
 			ui.Image(c, p4TurnedCorner(k, L(10))).Absolute().Right(0).Top(0).Size(L(10), L(10))
 		})
@@ -443,7 +451,7 @@ func (s *Store) p4AgentThumbs(a FleetAgent) []p4Thumb {
 			}
 			if it, ok := itemFaceOf(n, nil); ok {
 				seen[n.ID] = true
-				out = append(out, p4Thumb{ID: it.ID, Kind: it.Kind, Title: it.Title, Host: it.Host, Initial: it.Initial})
+				out = append(out, p4Thumb{ID: it.ID, Kind: it.Kind, Title: it.Title, Host: it.Host, Initial: it.Initial, Line: it.Line})
 			}
 		}
 	}

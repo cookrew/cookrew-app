@@ -407,7 +407,13 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
   (Checker failed by the registry — failure and active false — its folder untrusted): the word could not start
   (failureWord) in .zv-st's soft ink (stateColor follows zoom.css: soft by default, ink working, seal done, red
   waiting), why / Trust this folder / fix / last lines flush at the latest's 16, cut with more; wrapped lines stand
-  at round(i·lh) as Chrome's do (p4Lines); the send ➜ falls back in both and is set where Chrome's lands.
+  at round(i·lh) as Chrome's do (p4Lines); the send ➜ falls back in both and is set where Chrome's lands. P4: zoom/page-parts · Page against p4-cardpages.png at 3.02
+  (Planner's card at the agents stop, a note's sheet among its pages: its first line, or empty note; its lines at
+  their CSS boxes); the browser's page is held in every plate above. Still [~]: Counts in the crew's head (the
+  .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
+  two 11px SVG glyphs at 1× and digits at sub-pixel x — logged. The crew's hover fold (zoom-frame.ts: the hovered
+  face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
+  the face without a pointer.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
