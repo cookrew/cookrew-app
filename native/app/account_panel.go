@@ -66,8 +66,10 @@ func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *s
 // accountLabel is .gs-label: 600 8px mono at .08em in the sheet's dim, 16 above
 // and 5 under.
 func accountLabel(c *ui.Context, k Ink, label string) {
+	// No Label on the text: a field's own label is the input's, and a second
+	// node reading "Username" is what a click by that word finds first.
 	ui.Box(c).Height(10).Margin(16, 0, 5, 0).Children(func() {
-		ui.Text(c, Caps(label)).Label(label).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
 	})
 }
 

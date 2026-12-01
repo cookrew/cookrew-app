@@ -147,7 +147,8 @@ func fieldRowNoLabel(c *ui.Context, k Ink, view fieldView, w float32, input func
 		// appearing as the name is typed does not push the field around.
 		ui.Box(c).MinWidth(62).AlignItems(ui.Center).Children(func() {
 			if view.Tag != "" {
-				ui.Text(c, Caps(view.Tag)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(toneInk(k, view.Tone)).NoWrap()
+				// Drawn in capitals (text-transform), labelled as written.
+				ui.Text(c, Caps(view.Tag)).Label(view.Tag).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(toneInk(k, view.Tone)).NoWrap()
 			}
 		})
 	})
