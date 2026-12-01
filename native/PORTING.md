@@ -635,3 +635,8 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - P8, VoiceBar [x]: the tray with an agent in the box, from the app's own page (parity/ref/p8-voice*.png, Reviewer in
   full): 0.88 / 0.87 (spoken replies on). TermKeys' gesture (touch-key-gesture.ts) ported — keys on release, slide-off
   sends nothing, held arrows repeat 450/70 ms, Escape and paste single — oracle 1505 runs, TestTrayKeysGesture.
+- P8, main.tsx (still [~]): applyColorScheme ported — the desktop's window is always light, a browser's page follows
+  the system (Store.SchemeAuto, skinNight = color-scheme.ts · isNight; TestSchemeFollowsThePage). Not ported, none
+  drawn: phone-beacon.ts (the phone page's vitals to the server every 3 s), machine-session.ts's build watch (reload on
+  a new build; the console has its NewerBuild line), user-input.ts, gpu-warmup, vite:preloadError reload, and the
+  guest machine page (guest/, [-]).
