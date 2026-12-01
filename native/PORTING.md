@@ -76,7 +76,7 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
-- [~] `WorkspaceRemoveSheet.tsx` (63)
+- [x] `WorkspaceRemoveSheet.tsx` (63)
 - [~] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
@@ -550,6 +550,8 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
   WorkspaceWallHost (ref-p5.mjs wsnew, + New workspace outside the wall): its own .cr-wsw-solo veil round
   WorkspaceCreateSheet, 1.62 (whole frame 0.74). The rest of it is WorkspaceWall and DirectoryManager, both [x];
   History on the wall closes the wall before Activity opens, as the host's onActivity does.
+  WorkspaceRemoveSheet (ref-p5.mjs wsremove, the sheet in its .cr-wsw-sheet on a plan with a removable worktree,
+  cropped to the card): 4.41. Its lines break only at spaces (a path's slash is no break in Chrome).
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

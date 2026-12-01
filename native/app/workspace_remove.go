@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
-	"github.com/egoist/mygo/ui"
 )
 
 // Removing a workspace (WorkspaceRemoveSheet.tsx, workspace-door.ts ·
@@ -185,66 +184,4 @@ func removeID(ids []string, id string) []string {
 		}
 	}
 	return out
-}
-
-func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
-	wall, r := s.wall, s.wall.remove
-	cancel := func() {
-		if !r.busy {
-			wall.remove = nil
-		}
-	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		cancel()
-		if wall.remove == nil {
-			return
-		}
-	}
-	width := min(float32(360), w-32)
-	ui.Box(c).Absolute().Top(0).Left(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(cancel).Children(func() {
-		ui.Column(c).Width(width).Padding(14).Gap(8).Background(k.Card).Border(2, k.Rule).Radius(4).Shadow(4, 4, 0, 0, k.Shadow).
-			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Remove workspace").Children(func() {
-			title := "REMOVE WORKSPACE?"
-			if r.plan != nil {
-				title = Caps(fmt.Sprintf("Remove \"%s\"?", r.plan.Name))
-			}
-			ui.Text(c, title).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted).Wrap().Width(width - 28)
-			if r.plan == nil {
-				if r.problem == "" {
-					ui.Text(c, "Looking at what is in it…").Font(Sans).FontSize(12).TextColor(k.Ink)
-				}
-			} else {
-				for _, line := range append(removeLines(*r.plan, false, r.worktree), "This cannot be undone.") {
-					ui.Text(c, line).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.Ink).Wrap().Width(width - 28)
-				}
-				offer := false
-				for _, f := range r.plan.Forks {
-					offer = offer || f.Removable
-				}
-				if offer {
-					ui.Row(c).Gap(8).AlignItems(ui.Start).Label("Also remove the worktree and branch").OnClick(func() { r.worktree = !r.worktree }).Children(func() {
-						mark := "☐"
-						if r.worktree {
-							mark = "☑"
-						}
-						ui.Text(c, mark).Font(Mono).FontSize(13).TextColor(k.Ink)
-						ui.Text(c, "Also remove the worktree and branch. They hold nothing that is not kept elsewhere.").
-							Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.Ink).Wrap().Width(width - 50)
-					})
-				}
-			}
-			if r.problem != "" {
-				ui.Text(c, r.problem).Font(Sans).FontSize(12).TextColor(k.Wait).Wrap().Width(width - 28)
-			}
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
-				workspaceSheetButton(c, k, "Cancel", false, r.busy, cancel)
-				label := "Remove"
-				if r.busy {
-					label = "Removing…"
-				}
-				b := workspaceSheetButton(c, k, label, true, r.busy || r.plan == nil, func() { s.confirmRemoveWorkspace(wall, r) }).Grow(1)
-				b.Background(k.Wait)
-			})
-		})
-	})
 }
