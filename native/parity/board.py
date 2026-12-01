@@ -63,8 +63,12 @@ rows, cards = [], []
 for c in CARDS:
     d = per[c["id"]]
     left = d["~"] + d[" "]
-    claim = claims.get(c["id"], "")
-    state = "done" if left == 0 else ("claimed" if claim else "open")
+    claim = claims.get(c["id"], "") or c.get("lane", "")
+    if "status" in c:  # a card with no ledger rows (packaging, release): its state is set by hand
+        state = {"done": "done", "doing": "claimed"}.get(c["status"], "open")
+        left = 0 if state == "done" else 1
+    else:
+        state = "done" if left == 0 else ("claimed" if claim else "open")
     rows.append(f'<tr class="{state}"><td><b>{c["id"]}</b></td><td>{e(c["title"])}</td><td>{e(claim or "—")}</td>'
                 f'<td>{e(c["owner"])}</td><td class="n">{d["x"]}</td><td class="n">{d["~"]}</td><td class="n">{d[" "]}</td>'
                 f'<td>{bar(d)}</td></tr>')

@@ -150,7 +150,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `new-thing/DeviceTiles.tsx` (74)
 - [~] `new-thing/NewDeviceSheet.tsx` (73)
 - [x] `new-thing/NewSheet.tsx` (73)
-- [~] `new-thing/device-sources.tsx` (44)
+- [x] `new-thing/device-sources.tsx` (44)
 
 ## nodes
 
@@ -637,6 +637,9 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   the mono line up, and the half pixel a row lost added up down the menu (d-more's own part 3.47 → 1.15); the note's
   glyphs stay a pixel up in the same room. SealedOnlyRow's ask is window.confirm in the renderer (no page to shoot);
   sealed_confirm.go's sheet stands in for it.
+  One pair code (dev 0.6.109, P5): device-sources' tiles say pair code on the desktop and point the console's phone at
+  console.cookrew.dev/pair (teams.mjs · deviceSources, 300 cases); pair-code.ts' PAIR_COPY and dashedCode (JS's \\s, the
+  full upper-case mapping, UTF-16 length) in app/p5_pair_code.go, 1,500 random codes (TestP5PairCodeMatchesRenderer).
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a
