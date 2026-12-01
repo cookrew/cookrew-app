@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 33756, partial 8866, todo 2117 of 44739.
+Lines: done 34870, partial 7752, todo 2117 of 44739.
 
 
 ## (root)
@@ -42,7 +42,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `MarkdownText.tsx` (181)
 - [x] `MatchLine.tsx` (18)
 - [x] `MetricsPanel.tsx` (299)
-- [~] `MobileBrowserFrame.tsx` (1114)
+- [x] `MobileBrowserFrame.tsx` (1114)
 - [x] `NoteRow.tsx` (72)
 - [x] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
@@ -309,6 +309,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [ ] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
 - [ ] `console/ConsolePairPage.tsx` (178)
+  MobileBrowserFrame re-checked after dev 0.6.109 (a27a0629, LEAD_MOVES_THE_PICTURE = false: the picture moves only
+  when a frame does): native never slid the picture with the finger. p6-frame / p6-phone-browser re-shot on the merged
+  renderer are pixel-identical to the old ones (frame 0.17, phone-frame-sheet 1.81); TestP2PictureStillUnderAFinger
+  holds a striped picture still through a pan while its touchmoves reach the page (a 4px-slide mutant fails it).
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
 
 ## Notes
