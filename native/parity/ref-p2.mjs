@@ -57,6 +57,14 @@ const scenes = {
     await sleep(1200)
     dump.tune = await rects('.cr-prompt, .cr-prompt *')
   },
+  // The wait choice box over the prompt: the Planner's card open, its menu standing over the box.
+  wait: async () => {
+    await click('.zv-av', 'Planner')
+    await sleep(1000)
+    await click('button[aria-label="Open Planner in full"]')
+    await sleep(1500)
+    dump.wait = await rects('.cr-prompt, .cr-prompt *, .wc-box, .wc-box *')
+  },
   // An agent in full: the chat (as d-chat.png) and the log look.
   full: async () => {
     await click('.zv-av', 'Reviewer')
