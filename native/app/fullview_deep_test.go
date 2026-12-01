@@ -343,9 +343,17 @@ func TestAgentArtifactsAndSecret(t *testing.T) {
 	}
 	must(tt.Click("Show the artifacts"))
 	must(tt.Click("New note for Checker"))
-	pump("the note", func() bool { tt.Frame(); return len(src.wired) == 1 && s.deep.arts.making == "" })
-	if n := src.added[0]; n["kind"] != "note" || n["name"] != "Checker note" || src.wired[0][0] != "rr-checker" || src.wired[0][1] != n["id"] {
-		t.Errorf("made %+v wired %+v", n, src.wired)
+	pump("the note", func() bool {
+		tt.Frame()
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		return len(src.wired) == 1 && s.deep.arts.making == ""
+	})
+	src.mu.Lock()
+	added, wired := append([]map[string]any(nil), src.added...), append([][2]string(nil), src.wired...)
+	src.mu.Unlock()
+	if n := added[0]; n["kind"] != "note" || n["name"] != "Checker note" || wired[0][0] != "rr-checker" || wired[0][1] != n["id"] {
+		t.Errorf("made %+v wired %+v", n, wired)
 	}
 	must(tt.Click("New secret for Checker"))
 	must(tt.Click("The secret's name"))
@@ -355,8 +363,16 @@ func TestAgentArtifactsAndSecret(t *testing.T) {
 		t.Errorf("hint: %q", tt.Texts())
 	}
 	must(tt.Click("MAKE"))
-	pump("the secret", func() bool { tt.Frame(); return len(src.wired) == 2 && s.deep.arts.making == "" })
-	if n := src.added[1]; n["content"] != "🔒 deepseek-key\n" || n["name"] != "deepseek-key" || n["customName"] != "deepseek-key" {
+	pump("the secret", func() bool {
+		tt.Frame()
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		return len(src.wired) == 2 && s.deep.arts.making == ""
+	})
+	src.mu.Lock()
+	added = append([]map[string]any(nil), src.added...)
+	src.mu.Unlock()
+	if n := added[1]; n["content"] != "🔒 deepseek-key\n" || n["name"] != "deepseek-key" || n["customName"] != "deepseek-key" {
 		t.Errorf("secret %+v", n)
 	}
 	if s.deep.arts.secretOpen {

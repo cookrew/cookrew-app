@@ -75,7 +75,7 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 			delete(s.sent, a.ID)
 		}
 	}
-	At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
+	cardEl := At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
 		ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
 		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
@@ -83,7 +83,10 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 		}), 15.15*cardS, 15.15*cardS).Key("card-face").Label("Open " + a.Name + " in full").OnClick(func() { s.openFull(a.ID) })
 		// Its name and its state.
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, a.Name).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
+			// Its name renames on a double-click, as the crew's does (name_edit.go).
+			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, L(15), 600, k.Ink, L(180)}, nil, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
+			})
 			col, weight := stateColor(k, status)
 			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 				LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
@@ -170,6 +173,7 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
 		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
+	s.cardMenuPress(cardEl, a.ID)
 }
 
 func nowLine(c *ui.Context, k Ink, L func(float64) float32, text string, color ui.Color, weight int) {

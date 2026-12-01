@@ -319,16 +319,14 @@ func deepGlyph(c *ui.Context, svg string, col ui.Color, size float32) ui.Element
 	return ui.Image(c, ui.MustParseSVG([]byte(strings.ReplaceAll(svg, "currentColor", hex)))).Size(size, size)
 }
 
-// fullMoreRows is the agent's group in ⋯ while its full view stands
-// (TerminalOverlay.tsx · zoomSlots.menu): its name, and Translate with its
-// language list, which keeps ⋯ open.
-func (s *Store) fullMoreRows(c *ui.Context, k Ink) {
+// fullTranslateRows is Translate in ⋯ while an agent with a record stands in
+// full (TerminalOverlay.tsx · zoomSlots.menu), with its language list, which keeps ⋯ open.
+func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 	a, _ := s.fullAgent()
 	if a == nil || s.recordless(a) {
 		return
 	}
 	t := s.trOf(a.ID)
-	ui.Text(c, a.Name).Font(Mono).FontSize(9).LetterSpacing(0.9).TextColor(k.Muted).Padding(6, 8, 2, 8).SingleLine()
 	title := "Translate this checkpoint"
 	switch {
 	case t.working:

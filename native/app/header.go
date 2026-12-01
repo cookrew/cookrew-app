@@ -90,7 +90,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
 		ui.Column(c).Absolute().Top(44).Right(16).Width(min(250, w-32)).Padding(4).Background(k.Card).Border(2, k.Rule).
 			Shadow(4, 4, 0, 0, k.Shadow).OnClick(func() {}).Children(func() {
-			s.fullMoreRows(c, k)
+			s.fullMoreRows(c, k, w)
 			ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Workspaces…").OnClick(s.openWorkspaceWall).Children(func() {
 				Glyph(c, "browsers", k.Ink, 13)
 				ui.Text(c, "WORKSPACES…").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)

@@ -47,6 +47,14 @@ type Card struct {
 	Content     string    `json:"content,omitempty"`
 	CustomName  string    `json:"customName,omitempty"`
 	Locked      bool      `json:"locked,omitempty"`
+	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
+	ServedSession json.RawMessage `json:"servedSession,omitempty"`
+	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
+}
+
+type CardForkOf struct {
+	SourceName string `json:"sourceName"`
+	TurnIndex  int    `json:"turnIndex"`
 }
 
 type Workspace struct {
@@ -138,6 +146,8 @@ type Store struct {
 	thumbScroll ui.ScrollState
 	// deep is the full view's deep parts (M08): translation, pictures, artifacts, watches.
 	deep fullDeep
+	// cards is the agent cards' controls: dials, route, menu, renames, pages, vault (cards.go).
+	cards cardControls
 
 	ctx      context.Context
 	src      source.Source
@@ -203,6 +213,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				}
 			case source.FirstRunChanged:
 				s.applyFirstRun(c.Payload)
+			case source.TuningChanged:
+				s.applyTuningPush(c.Payload)
+			case source.CardRouteChanged:
+				s.applyCardRoutePush(c.Payload)
 			case source.ActivityChanged:
 				var a Activity
 				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {

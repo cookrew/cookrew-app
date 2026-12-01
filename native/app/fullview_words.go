@@ -3,7 +3,6 @@ package app
 import (
 	"math"
 	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -448,45 +447,6 @@ func imagePathsIn(text string) []string {
 		}
 		seen[path] = true
 		out = append(out, path)
-	}
-	return out
-}
-
-var (
-	secretNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	notSlug      = regexp.MustCompile(`[^a-z0-9]+`)
-	slotLineRe   = regexp.MustCompile(`^🔒 ([a-z0-9][a-z0-9-]{0,63})$`)
-)
-
-// secretNameFrom is what the owner typed as a name an agent can type (`DeepSeek key` → `deepseek-key`), or "".
-func secretNameFrom(raw string) string {
-	slug := notSlug.ReplaceAllString(strings.ToLower(strings.ReplaceAll(raw, "İ", "i\u0307")), "-")
-	slug = strings.TrimLeft(slug, "-")
-	if len(slug) > 64 {
-		slug = slug[:64]
-	}
-	slug = strings.TrimRight(slug, "-")
-	if !secretNameRe.MatchString(slug) {
-		return ""
-	}
-	return slug
-}
-
-func secretSlotLine(name string) string { return "🔒 " + name }
-
-// secretSlotsOf is every slot in a note's body, in order, once each.
-func secretSlotsOf(content string) []string {
-	seen := map[string]bool{}
-	out := []string{}
-	for _, line := range strings.Split(content, "\n") {
-		m := slotLineRe.FindStringSubmatch(strings.TrimRightFunc(line, isJSSpace))
-		if m == nil {
-			continue
-		}
-		if !seen[m[1]] {
-			seen[m[1]] = true
-			out = append(out, m[1])
-		}
 	}
 	return out
 }

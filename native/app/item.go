@@ -233,6 +233,14 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 		area := ui.TextAreaBase(c.Key("note-edit-"+t.ID), &e.draft).Label("Note text").Font(Mono).FontSize(13).LineHeight(1.5).
 			TextColor(k.Ink).CaretColor(k.Ink).Absolute().Left(14).Top(40).Size(w-28, h-50).AutoFocus()
 		if c.Shortcut(0, ui.KeyEscape) {
+			if len(secretSlotsOf(content)) > 0 {
+				// A secret note's editor holds its words; its slots stay lines of their own (withWords).
+				if e.draft == withoutSlotLines(content) {
+					e.draft = content
+				} else {
+					e.draft = withWords(content, e.draft)
+				}
+			}
 			s.saveNote(e, content)
 		}
 		_ = area
@@ -240,11 +248,21 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 	}
 	ui.Scroll(c).Absolute().Left(0).Top(32).Size(w, h-32).Children(func() {
 		ui.Column(c).Width(w).Padding(14, 14, 18, 14).Children(func() {
+			// A SECRET NOTE: its words, then its vault, in one scroll (AttachPanel.tsx).
+			if card != nil && len(secretSlotsOf(content)) > 0 {
+				NoteMarkdown(c, k, withoutSlotLines(content), w-28)
+				s.secretVault(c, k, card, w-28)
+				return
+			}
 			NoteMarkdown(c, k, content, w-28)
 		})
 	}).Label("Note: " + t.Title).HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputPointerDown && ev.Clicks == 2 && !locked && card != nil {
-			s.noteEdit = &noteEdit{id: t.ID, draft: content}
+			draft := content
+			if len(secretSlotsOf(content)) > 0 {
+				draft = withoutSlotLines(content)
+			}
+			s.noteEdit = &noteEdit{id: t.ID, draft: draft}
 			return true
 		}
 		return false

@@ -56,6 +56,9 @@ func (s *Store) View(c *ui.Context) {
 			if s.modelGuide.page != "" {
 				s.magpieSettingsView(c, k, ww, wh)
 			}
+			if s.cards.menu != nil {
+				s.cardMenuView(c, k, ww, wh)
+			}
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}

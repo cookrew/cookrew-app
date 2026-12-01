@@ -59,9 +59,10 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		cx, cy := K.X(p.X), K.Y(p.Y)
 		status := InkStatus(a.Phase)
 		face := K.L(64)
-		At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
+		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face)
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + StatusWord(status)).OnClick(func() { s.focusAgent(a.ID) })
+		s.cardMenuPress(av, a.ID)
 		if status == "waiting" {
 			d := K.L(12)
 			At(ui.Box(c).Size(d, d).Radius(d/2).Background(k.Wait).Shadow(0, 0, 0, 3, k.Paper),
@@ -79,9 +80,12 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			At(s.coin(c, k, t, coin), x-float64(coin)/2, y-float64(coin)/2)
 		}
 		// Its name under the face, on a patch of paper.
+		// A click on the name opens, as the face does; a double-click renames it in place (name_edit.go).
 		At(ui.Row(c).Width(K.L(200)).Justify(ui.Center).Children(func() {
-			ui.Text(c, a.Name).Font(Serif).FontSize(K.L(15)).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
-				Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
+			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, K.L(15), 500, k.Ink, K.L(200)}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(Serif).FontSize(K.L(15)).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
+					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
+			})
 		}), cx-100*K.S, cy+42*K.S)
 	}
 	// An open card: a press anywhere else only closes it (ShelfCard.tsx · useOutsidePress).

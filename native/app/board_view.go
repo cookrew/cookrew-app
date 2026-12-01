@@ -164,6 +164,7 @@ func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
 		boardLine(c, k, r.name, r.kind+" · "+r.snippet, func() { s.openBoardRow(b, r) })
 		return
 	}
+	// What it runs on beside what it is (DialTag); a saved role wears its coin (RoleAvatar).
 	meta := []string{r.preset, r.role, r.workspaceName, r.phase}
 	if r.orch {
 		meta = append(meta, "ORCH")
@@ -175,8 +176,14 @@ func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
 		meta = append(meta, "OPENING…")
 	}
 	ui.Row(c).FillWidth().Padding(5, 7).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Radius(4).Children(func() {
+		if r.role != "" {
+			RoleAvatar(c, k, r.role, 24).Label("role " + r.role)
+		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Label(r.name).OnClick(func() { s.openBoardRow(b, r) }).Children(func() {
-			ui.Text(c, r.name).Font(Serif).FontWeight(700).FontSize(15).TextColor(k.Ink).SingleLine()
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, r.name).Font(Serif).FontWeight(700).FontSize(15).TextColor(k.Ink).SingleLine().Shrink(1)
+				s.dialTag(c, k, r.id, 10, false)
+			})
 			ui.Text(c, strings.Join(slices.DeleteFunc(meta, func(m string) bool { return strings.TrimSpace(m) == "" }), " · ")).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine()
 			for _, text := range []string{r.brief, r.detail} {
 				if text != "" {

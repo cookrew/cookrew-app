@@ -129,6 +129,10 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = AccountEvent
 	case "launch-live":
 		kind = MagpieLiveChanged
+	case "card-route":
+		kind = CardRouteChanged
+	case "terminal:tuning":
+		kind = TuningChanged
 	default:
 		k, ok := watchKind(channel)
 		if !ok {
@@ -420,6 +424,10 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					fn(Change{Kind: ActivityChanged, Payload: e.Data})
 				case "route":
 					fn(Change{Kind: RouteChanged, Payload: e.Data})
+				case "card-route":
+					fn(Change{Kind: CardRouteChanged, Payload: e.Data})
+				case "tuning":
+					fn(Change{Kind: TuningChanged, Payload: e.Data})
 				case "skin":
 					var payload struct{ Skin json.RawMessage }
 					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {
