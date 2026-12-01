@@ -343,4 +343,54 @@ func TestRealCookrewd(t *testing.T) {
 	poll("the removal", func() bool {
 		return len(store.List.Workspaces) == 2 && store.Workspace != nil && store.Workspace.Name != "Renamed in MyGo"
 	})
+
+	// The account (M01), read over the owner link. An isolated daemon has no
+	// account and its registry is a closed port, so nothing here can reach a real one.
+	status, err := owner.AccountStatus(ctx)
+	if err != nil {
+		t.Fatalf("account:status: %v", err)
+	}
+	if status.Username != "" || status.Locked {
+		t.Fatalf("an isolated daemon has an account: %+v", status)
+	}
+	t.Logf("account:status %+v", status)
+	if raw, err := owner.AccountCall(ctx, "requests"); err != nil || !json.Valid(raw) || !bytes.Contains(raw, []byte(`"pending"`)) {
+		t.Fatalf("account:requests: %s (%v)", raw, err)
+	}
+	// Seats are wired before any account: an empty surface, not a refusal.
+	if raw, err := owner.AccountCall(ctx, "seats"); err != nil || !bytes.Contains(raw, []byte(`"serving":[]`)) || !bytes.Contains(raw, []byte(`"held":[]`)) {
+		t.Fatalf("account:seats with no account: %s (%v)", raw, err)
+	}
+	if raw, err := owner.AccountCall(ctx, "check", "some-name"); err != nil || string(raw) != `"unknown"` {
+		t.Fatalf("account:check against a closed registry: %s (%v)", raw, err)
+	}
+	// The avatar is the one door: no account wears the dashed "?" and its sentence.
+	const noAccount = "Sign in — or create an account. Serve teams and reach this Mac from anywhere. Everything here works without one."
+	poll("the wall closes", func() bool {
+		if view.HasText("REMOVING…") {
+			return false
+		}
+		if view.HasText("← → PICK · ENTER OPEN · ESC CANCEL") {
+			view.Key(0, ui.KeyEscape)
+			return false
+		}
+		return true
+	})
+	poll("the avatar", func() bool { return view.HasText("?") })
+	if err := view.Click(noAccount); err != nil {
+		t.Fatalf("avatar: %v; %q", err, view.Texts())
+	}
+	poll("the account sheet", func() bool {
+		return view.HasText("Your Cookrew account") && view.HasText("SIGN IN") && view.HasText("CREATE ACCOUNT")
+	})
+	if err := view.Click("CREATE ACCOUNT"); err != nil {
+		t.Fatal(err)
+	}
+	poll("the create side", func() bool {
+		return view.HasText("Your browser opens the Cookrew sign-in page to choose your name and how you sign in.")
+	})
+	if err := view.Click("NOT NOW"); err != nil {
+		t.Fatal(err)
+	}
+	poll("the sheet closes", func() bool { return !view.HasText("Your Cookrew account") })
 }

@@ -86,6 +86,7 @@ type Store struct {
 	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
 	setupRun      *setupRun
 	routing       *routing
+	account       accountModel
 	firstAutoName string
 	directories   *workspaceDirs
 
@@ -132,6 +133,7 @@ type Updater func(fn func())
 
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
+	s.refreshAccount()
 	go s.runAccount(ctx)
 	go s.runFirstRun(ctx)
 	go src.Follow(ctx, func(c source.Change) {
@@ -158,6 +160,17 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyFleet(c.Payload)
 			case source.RouteChanged:
 				s.applyRoute(c.Payload)
+			case source.AccountChanged:
+				s.refreshAccount()
+			case source.AccountRequestsChanged:
+				var id string
+				if json.Unmarshal(c.Payload, &id) == nil && id != "" && (s.account.sheet == nil || !s.account.sheet.busy) {
+					s.openAccountTab(tabRequests)
+				} else {
+					s.refreshAccount()
+				}
+			case source.AccountEvent:
+				s.addAccountToast(c.Payload)
 			case source.FirstRunChanged:
 				s.applyFirstRun(c.Payload)
 			case source.ActivityChanged:

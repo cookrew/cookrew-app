@@ -50,8 +50,13 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 		}), 48, 10)
 
-		// Right: the board search (with what needs you) and More.
-		ui.Row(c).Absolute().Right(54).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
+		// Right: search, account and More.
+		searchRight := float32(54)
+		if _, ok := s.src.(source.AccountReader); ok {
+			searchRight = 90
+			s.accountAvatarButton(c, k)
+		}
+		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
 			Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
 			ui.Icon(c, IconOf("search")).Size(14, 14).TextColor(k.Muted)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
