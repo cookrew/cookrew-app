@@ -124,7 +124,9 @@ func TestRealCookrewdWatchAndShare(t *testing.T) {
 		"share:start": func(c context.Context) (json.RawMessage, error) {
 			return owner.SandboxShareStart(c, ws.ID, "no-such-device", map[string]any{"task": "İ 中文 🙂"})
 		},
-		"share:patch": func(c context.Context) (json.RawMessage, error) { return owner.SandboxSharePatch(c, ws.ID, "no-such-device") },
+		"share:patch": func(c context.Context) (json.RawMessage, error) {
+			return owner.SandboxSharePatch(c, ws.ID, "no-such-device")
+		},
 	} {
 		raw, err := call(ctx)
 		var a struct {
