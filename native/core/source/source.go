@@ -135,6 +135,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = CardRouteChanged
 	case "terminal:tuning":
 		kind = TuningChanged
+	case "chat:event":
+		kind = ChatEventChanged // room.go
 	default:
 		k, ok := watchKind(channel)
 		if !ok {
