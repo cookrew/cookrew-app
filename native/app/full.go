@@ -62,7 +62,7 @@ func (s *Store) termOfSkin(a *FleetAgent, k Ink, skin string) *liveTerm {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
 	}
-	s.term = openTerm(s.ctx, s.src, a.ID, k, skin, s.lastInput[a.ID], s.keys, func() { s.update(func() {}) })
+	s.term = openTerm(s.ctx, s.src, a.ID, k, skin, s.lastInputFor(a.ID), s.keys, func() { s.update(func() {}) })
 	return s.term
 }
 

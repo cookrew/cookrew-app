@@ -91,7 +91,9 @@ type Store struct {
 	// it reloads for the machine's newer build (machine-session.ts · watchBuild).
 	PhonePage bool
 	builds    buildWatch
-	Link      string
+	// userInputAt is the last press or key anywhere in the window (p8_user_input.go).
+	userInputAt time.Time
+	Link        string
 	// The path badge's facts (p7_path_badge.go · pathView): the page's origin,
 	// whether it rides the relay (the console's machine), and that machine's name.
 	PathOrigin  string

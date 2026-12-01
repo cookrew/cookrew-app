@@ -20,7 +20,7 @@ func (s *Store) View(c *ui.Context) {
 	}
 	s.noteRecent()
 	// Every press in the window passes the root on its way (press_hold.go).
-	ui.Box(c).Fill().Background(k.Paper).ObserveInput(s.pressWatch).Children(func() {
+	ui.Box(c).Fill().Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return
