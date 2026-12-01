@@ -1,0 +1,266 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// PAIR AN APPLE WATCH (WatchPairSheet.tsx): one code, anywhere — the account's
+// join code — or six digits on this network. Ask → code | digits → done, and
+// on done the six words (WatchSealWords.tsx) for a watch whose key waits.
+
+const watchClaimPoll = 1500 * time.Millisecond
+
+// m13Sheets is M13's state on the Store: the watch sheet, its More rows, the
+// six words, another computer's words, and the sandbox share.
+type m13Sheets struct {
+	watch *watchPair
+	row   watchRowState
+	seal  watchSealState
+	peers peerSealState
+	share *sandboxShare
+}
+
+type watchPair struct {
+	stage     string // ask, code, digits, done
+	code      string
+	expiresAt float64
+	seen      float64
+	digits    *watchCodeView
+	opened    *watchStateView
+	unread    bool
+	password  string
+	busy      bool
+	err       string
+	over      bool
+	sealing   bool // the six words' poll is running
+}
+
+func (s *Store) watchSource() (source.Watch, bool) {
+	w, ok := s.src.(source.Watch)
+	return w, ok
+}
+
+// watchPlatform: the desktop's own; on a page, what the machine said.
+func (s *Store) watchPlatform(said string) string {
+	_, remote := s.src.(*source.Remote)
+	if p := hostPlatformOf(remote); p != "" {
+		return p
+	}
+	return said
+}
+
+// openWatchPair opens the sheet; over: from the new-device sheet (it stands above it).
+func (s *Store) openWatchPair(over bool) {
+	w, ok := s.watchSource()
+	if !ok {
+		return
+	}
+	s.moreOpen = false
+	p := &watchPair{stage: "ask", over: over}
+	s.m13.watch = p
+	later(s, 15*time.Second, w.WatchState, func(raw json.RawMessage, err error) {
+		var st watchStateView
+		if err != nil || json.Unmarshal(raw, &st) != nil {
+			p.unread = true
+			return
+		}
+		p.opened = &st
+	})
+}
+
+func (s *Store) closeWatchPair() {
+	s.m13.watch = nil
+	// The More rows read again: the watch may be paired now (WatchPairRow's effect re-runs on open).
+	s.m13.row.read = false
+}
+
+func (s *Store) watchAsk(p *watchPair, platform string) {
+	w, _ := s.watchSource()
+	canMint := p.opened != nil && p.opened.Sealed && p.opened.Account != "none"
+	needsPassword := canMint && p.opened.Account == "password"
+	if p.busy || !canMint || (needsPassword && p.password == "") || w == nil {
+		return
+	}
+	p.busy, p.err = true, ""
+	password := p.password
+	later(s, 30*time.Second, func(ctx context.Context) (json.RawMessage, error) { return w.WatchInvite(ctx, password) }, func(raw json.RawMessage, err error) {
+		p.busy = false
+		p.password = ""
+		var a watchInviteView
+		if err != nil || json.Unmarshal(raw, &a) != nil {
+			p.err = inviteRefusal("unknown", nil, platform)
+			return
+		}
+		if !a.OK {
+			p.err = inviteRefusal(a.Reason, a.Message, platform)
+			return
+		}
+		p.stage, p.code, p.expiresAt, p.seen = "code", a.Code, a.ExpiresAt, a.Claims
+		s.pollWatchClaim(p)
+	})
+}
+
+func (s *Store) watchDigits(p *watchPair, platform string) {
+	w, _ := s.watchSource()
+	if w == nil {
+		return
+	}
+	p.err = ""
+	later(s, 15*time.Second, w.WatchCode, func(raw json.RawMessage, err error) {
+		var code watchCodeView
+		if err != nil || json.Unmarshal(raw, &code) != nil {
+			p.err = inviteRefusal("unknown", nil, platform)
+			return
+		}
+		p.stage, p.digits, p.expiresAt, p.seen = "digits", &code, code.ExpiresAt, code.Claims
+		s.pollWatchClaim(p)
+	})
+}
+
+// pollWatchClaim asks every 1.5s whether the watch has arrived, while the
+// code stands and this sheet is the one open (useClaimed).
+func (s *Store) pollWatchClaim(p *watchPair) {
+	stage, expiresAt := p.stage, p.expiresAt
+	time.AfterFunc(watchClaimPoll, func() {
+		s.update(func() {
+			if s.m13.watch != p || p.stage != stage || p.expiresAt != expiresAt {
+				return
+			}
+			if _, ok := timeLeft(expiresAt, nowMs()); !ok {
+				return
+			}
+			w, _ := s.watchSource()
+			later(s, 10*time.Second, w.WatchState, func(raw json.RawMessage, err error) {
+				var st watchStateView
+				if s.m13.watch != p || p.stage != stage || p.expiresAt != expiresAt {
+					return
+				}
+				if err == nil && json.Unmarshal(raw, &st) == nil && watchClaimed(st, p.seen, expiresAt, nowMs()) {
+					p.stage = "done"
+					return
+				}
+				s.pollWatchClaim(p)
+			})
+		})
+	})
+}
+
+func (s *Store) watchPairView(c *ui.Context, k Ink, w, h float32) {
+	p := s.m13.watch
+	platform := ""
+	if p.opened != nil {
+		platform = p.opened.Platform
+	}
+	platform = s.watchPlatform(platform)
+	if c.Shortcut(0, ui.KeyEscape) {
+		s.closeWatchPair()
+		return
+	}
+	title := "Pair an Apple Watch"
+	if p.stage == "done" {
+		title = "Apple Watch paired"
+	}
+	accountSheetFrame(c, k, w, h, 420, title, func() {
+		ui.Text(c, title).Font(Sans).FontSize(17).FontWeight(700).TextColor(k.Ink)
+	}, func(inner float32) {
+		if p.unread {
+			accountAlert(c, k, inviteRefusal("unknown", nil, platform), inner)
+		}
+		switch p.stage {
+		case "ask":
+			s.watchAskPane(c, k, p, platform, inner)
+		case "code":
+			s.watchCodePane(c, k, p, inner)
+		case "digits":
+			s.watchDigitsPane(c, k, p, inner)
+		case "done":
+			s.watchSealWords(c, k, inner)
+			accountText(c, k, machineCopy("You can forget it from ⋯ on this Mac or on the watch.", platform), inner)
+			watchFoot(c, func() { acctBtn(c, k, "DONE", "primary", false, s.closeWatchPair) })
+		}
+	}, s.closeWatchPair)
+}
+
+func watchFoot(c *ui.Context, buttons func()) {
+	ui.Row(c).FillWidth().Justify(ui.End).Gap(10).AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(buttons)
+}
+
+func (s *Store) watchAskPane(c *ui.Context, k Ink, p *watchPair, platform string, inner float32) {
+	account, sealed := "", false
+	if p.opened != nil {
+		account, sealed = p.opened.Account, p.opened.Sealed
+	}
+	canMint := sealed && p.opened != nil && account != "none"
+	needsPassword := canMint && account == "password"
+	ready := !p.busy && canMint && (!needsPassword || p.password != "")
+	switch {
+	case account == "none":
+		accountText(c, k, machineCopy("A watch reaches this Mac from anywhere through your account.", platform)+" Without one, it only works on this network.", inner)
+	case !sealed:
+		accountText(c, k, inviteRefusal("not_sealed", nil, platform), inner)
+	default:
+		accountText(c, k, "It joins your account and works your agents from anywhere: it reads and answers them, starts new ones in any workspace, and taps and types in their browser pages.", inner)
+	}
+	if needsPassword {
+		accountLabel(c, k, "Password")
+		if accountField(c, k, "watch-pair-password", "Password", "", &p.password, true, p.busy).FillWidth().Submitted() {
+			s.watchAsk(p, platform)
+		}
+	}
+	accountAlert(c, k, p.err, inner)
+	watchFoot(c, func() {
+		acctBtn(c, k, "USE SIX DIGITS", "ghost", p.busy, func() { s.watchDigits(p, platform) })
+		if canMint {
+			label := "GET A CODE"
+			if p.busy {
+				label = "ASKING…"
+			}
+			acctBtn(c, k, label, "primary", !ready, func() { s.watchAsk(p, platform) })
+		}
+	})
+}
+
+// watchLeft is useTimeLeft: drawn again every second while the code stands.
+func watchLeft(c *ui.Context, expiresAt float64) (string, bool) {
+	left, ok := timeLeft(expiresAt, nowMs())
+	if ok {
+		c.After(time.Second)
+	}
+	return left, ok
+}
+
+func joinCodeText(c *ui.Context, k Ink, code string, inner float32) {
+	ui.Text(c, code).Font(Mono).FontSize(18).LetterSpacing(18*.18).TextColor(k.Ink).TextAlign(ui.Center).Width(inner).Margin(10, 0, 0, 0)
+}
+
+func (s *Store) watchCodePane(c *ui.Context, k Ink, p *watchPair, inner float32) {
+	left, ok := watchLeft(c, p.expiresAt)
+	if !ok {
+		accountText(c, k, "That code ran out.", inner)
+		watchFoot(c, func() { acctBtn(c, k, "GET A NEW CODE", "primary", false, func() { p.stage = "ask" }) })
+		return
+	}
+	accountHint(c, k, "Type this on the watch.", "", inner)
+	joinCodeText(c, k, p.code, inner)
+	accountHint(c, k, left+" left · works once · waiting for the watch…", "", inner)
+}
+
+func (s *Store) watchDigitsPane(c *ui.Context, k Ink, p *watchPair, inner float32) {
+	left, ok := watchLeft(c, p.digits.ExpiresAt)
+	if !ok {
+		watchFoot(c, func() { acctBtn(c, k, "START AGAIN", "primary", false, func() { p.stage = "ask" }) })
+		return
+	}
+	accountHint(c, k, "Only on this network. Type the address, then the digits, on the watch.", "", inner)
+	joinCodeText(c, k, spacedCode(p.digits.Code), inner)
+	address, has, _ := watchAddress(p.digits.Bases)
+	if !has {
+		address = "no address"
+	}
+	accountHint(c, k, address+" · "+left+" left", "", inner)
+}

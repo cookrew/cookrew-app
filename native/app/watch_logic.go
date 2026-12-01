@@ -341,7 +341,7 @@ type shareRecord struct {
 func sharedTo(records []shareRecord) map[string]bool {
 	out := map[string]bool{}
 	for _, r := range records {
-		out[strings.ToLower(r.DeviceID)] = true
+		out[jsLower(r.DeviceID)] = true
 	}
 	return out
 }

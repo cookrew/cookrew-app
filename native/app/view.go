@@ -9,7 +9,7 @@ func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
 	k := InkOf(s.Skin, c.Theme().Dark)
 	ww, wh := c.Size()
-	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
@@ -63,6 +63,7 @@ func (s *Store) View(c *ui.Context) {
 				s.confirmClose(c, k, ww, wh)
 			}
 			s.teamSheetsView(c, k, ww, wh)
+			s.m13View(c, k, ww, wh)
 			if s.board != nil {
 				s.boardView(c, k, ww, wh)
 			}

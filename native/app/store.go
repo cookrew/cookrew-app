@@ -157,6 +157,8 @@ type Store struct {
 	cards cardControls
 	// teams is the M12 sheets: fork, save, import and its gate, new device, artifact and files (sheet_kit.go).
 	teams teamSheets
+	// m13 is the watch's pairing, the six words, another computer's words and the sandbox share (watch_sheet.go).
+	m13 m13Sheets
 
 	ctx      context.Context
 	src      source.Source
