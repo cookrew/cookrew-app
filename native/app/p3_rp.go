@@ -173,3 +173,66 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 		}
 	}
 }
+
+// rpPalette is remote.css's --rp-ink / --rp-soft / --rp-seal and the ring of a
+// plain action: the dark defaults over a cast, or the sheet's own ink when
+// the panel stands in the source picker (.sp-remote).
+type rpPalette struct{ ink, soft, seal, ring ui.Color }
+
+var rpDark = rpPalette{rpInk, rpSoft, rpSeal, rpLine}
+
+func rpSheetPalette(k Ink) rpPalette { return rpPalette{k.Ink, k.InkSoft, k.Seal, k.Hair2} }
+
+// rpPanel is .rp-panel: a 46ch grid, 8 apart, its items centred and as wide
+// as their words; the actions 6 lower still (a grid's margins never collapse).
+func (s *Store) rpPanel(c *ui.Context, w float32, ls []uline, h lineHooks, pal rpPalette) {
+	w = min(w, rpContent+36)
+	ui.Column(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
+		for i := 0; i < len(ls); i++ {
+			l := ls[i]
+			switch l.Role {
+			// MyGo sets a line 1px lower than Chrome: the words give a pixel back, the boxes keep their place.
+			case "title":
+				rpText(c, l.Text, 16, 1.3, 600, pal.ink, w).Margin(-1, 0, 1, 0)
+			case "body":
+				rpText(c, l.Text, 13.5, 1.5, 400, pal.soft, w).Margin(-1, 0, 1, 0)
+			case "note":
+				rpText(c, l.Text, 13.5, 1.5, 400, pal.soft, w).Opacity(.85).Margin(-1, 0, 1, 0)
+			case "said":
+				rpText(c, l.Text, 12.5, 1.5, 400, pal.soft, w).Role(ui.RoleStatus).Margin(-1, 0, 1, 0)
+			case "button", "primary":
+				j := i
+				ui.Row(c).MaxWidth(w).Gap(8).Wrap().Justify(ui.Center).Margin(6, 0, 0, 0).Children(func() {
+					for ; j < len(ls) && (ls[j].Role == "button" || ls[j].Role == "primary"); j++ {
+						b := ls[j]
+						off := h.disabled != nil && h.disabled(b.Act)
+						rpPanelButton(c, b.Text, b.Role == "primary", off, pal, func() {
+							if h.act != nil {
+								h.act(b.Act)
+							}
+						}).Key("use-btn-" + b.Act + "-" + b.Text)
+					}
+				})
+				i = j - 1
+			default:
+				rpText(c, l.Text, 13.5, 1.5, 400, pal.soft, w)
+			}
+		}
+	})
+}
+
+func rpPanelButton(c *ui.Context, label string, primary, disabled bool, pal rpPalette, click func()) ui.Element {
+	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(9).Border(1, pal.ring).
+		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
+	col := pal.ink
+	if primary {
+		b.Background(pal.seal).BorderColor(ui.Transparent)
+		col = ui.RGB(255, 255, 255)
+	}
+	if disabled {
+		b.Opacity(.6)
+	}
+	return b.Children(func() {
+		ui.Text(c, label).Font(rpFace).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(col).NoWrap()
+	})
+}

@@ -23,3 +23,16 @@ func TestP3ParitySourceSheet(t *testing.T) {
 	s.use.picker = &pickerState{tab: "windows", load: sourceLoad{Status: "ready", List: &list}}
 	p3Shot(t, "source-sheet", s, image.Rect(140, 44, 1040, 716), 4.5, .06)
 }
+
+// RemotePanel where it stands in the picker (.sp-remote, the sheet's ink):
+// Remote desktop at the Mac itself, Screen Recording off.
+// Data: ref-p3-shots.mjs · remote-panel. The crop is the panel's own box.
+func TestP3ParityRemotePanel(t *testing.T) {
+	s := p3Store(t, StopWorkspaces)
+	s.src = p3HereSource{}
+	list := p3JSON[useSourceList](t, `{"state":"ready","message":null,"windowsNote":null,"windows":[],"screens":[],
+		"remote":{"id":"needs-screen-recording","platform":"darwin","build":{"settingsName":"Cookrew","sourceBuild":false,"restart":"self","agents":"keep"},
+		"then":null,"detail":null,"lastSeenAt":null,"until":null,"waiting":false}}`)
+	s.use.picker = &pickerState{tab: "screens", remoteDesktop: true, tabChosen: true, load: sourceLoad{Status: "ready", List: &list}}
+	p3Shot(t, "remote-panel", s, image.Rect(350, 215, 830, 378), 4.5, .06)
+}

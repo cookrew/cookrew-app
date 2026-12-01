@@ -98,9 +98,15 @@ func useSheet(c *ui.Context, k Ink, ww, wh, width float32, z int, label string, 
 
 // remotePanelView is RemotePanel: the state and its next action.
 func (s *Store) remotePanelView(c *ui.Context, k Ink, w float32, a *remoteActs, st *source.RemoteState) {
+	s.remotePanelIn(c, k, w, a, st, rpDark)
+}
+
+// remotePanelIn is RemotePanel in the colours of where it stands: remote.css's
+// dark defaults over a cast (UseOverlay), the sheet's ink in the source picker.
+func (s *Store) remotePanelIn(c *ui.Context, k Ink, w float32, a *remoteActs, st *source.RemoteState, pal rpPalette) {
 	v := remoteView(st, s.useWhere(), nowMs(), s.useReach())
-	ui.Column(c).Width(w).Gap(8).Key("rp-panel-" + st.ID).Label("remote state: " + st.ID).Children(func() {
-		s.drawLines(c, k, w, panelLines(v, a.note), lineHooks{
+	ui.Column(c).Width(w).AlignItems(ui.Center).Key("rp-panel-" + st.ID).Label("remote state: " + st.ID).Role(ui.RoleStatus).Children(func() {
+		s.rpPanel(c, w, panelLines(v, a.note), lineHooks{
 			act: func(id string) {
 				for _, x := range v.Actions {
 					if x.ID == id {
@@ -109,7 +115,7 @@ func (s *Store) remotePanelView(c *ui.Context, k Ink, w float32, a *remoteActs, 
 				}
 			},
 			disabled: func(string) bool { return a.busy },
-		})
+		}, pal)
 	})
 }
 

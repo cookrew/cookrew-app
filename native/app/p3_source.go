@@ -120,7 +120,7 @@ func (s *Store) spBody(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 		})
 	case "remote":
 		ui.Column(c).Width(inner).Margin(44, 0, 44, 0).Children(func() {
-			s.remotePanelView(c, k, inner, &p.acts, body.State)
+			s.remotePanelIn(c, k, inner, &p.acts, body.State, rpSheetPalette(k))
 		})
 	case "grid":
 		s.spGrid(c, k, p, body.Sources, inner)
