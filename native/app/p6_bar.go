@@ -1,0 +1,233 @@
+package app
+
+import (
+	"math"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The bar's groups (zoom/BarGroups.tsx, bar-groups.css): ARTIFACTS and AGENTS
+// in one outline, each its stop, lit in ink when current. What a group holds
+// is what needs you (bar-inbox.ts): waiting first, then replies and news,
+// newest first within, this machine's and the others' in one order
+// (remote-hitl.ts · oneOrder); five on a desk and a "+N" coin that turns the
+// page, three on a phone.
+
+// p6State is the groups' own: the page each stack is turned to (BarGroups.tsx · usePage).
+type p6State struct {
+	agentPage, itemPage int
+	// faceAt, when set, is the instant the moving faces are drawn at (a test's
+	// fixed frame); else the clock's.
+	faceAt func() float64
+	// scale is the device's pixels per DIP, as the last frame drew (0 before one has).
+	scale float32
+}
+
+// p6Border is a CSS border width as Chrome draws it: one of a pixel or more
+// is floored to whole device pixels, so a 1.5 hairline is 1 on a ×1 screen
+// and 1.5 on a ×2 one (the faces' coins, bar-groups.css · .zv-gf).
+func (s *Store) p6Border(w float32) float32 {
+	if s.p6.scale <= 0 || w < 1 {
+		return w
+	}
+	return float32(math.Floor(float64(w*s.p6.scale))) / s.p6.scale
+}
+
+// p6FaceNow is the instant a moving face (a working ensō, a waiting blink) is drawn at.
+func (s *Store) p6FaceNow() float64 {
+	if s.p6.faceAt != nil {
+		return s.p6.faceAt()
+	}
+	return nowMs()
+}
+
+// p6Face is one face of the agents' stack: an agent of this machine's (here
+// or in another workspace) or of another machine's.
+type p6Face struct {
+	a      FleetAgent
+	where  string // its workspace's name, when not the open one's
+	icon   *string
+	isAway bool
+	remote *m17RemoteAgent
+	rank   int
+	at     float64
+}
+
+func (f p6Face) m17Rank() int   { return f.rank }
+func (f p6Face) m17At() float64 { return f.at }
+
+// p6AgentFaces is the agents group's inbox in its one order (bar-inbox.ts ·
+// agentInbox, bar-reach.ts · inboxRows, remote-hitl.ts · oneOrder): the open
+// workspace's crew, then every other workspace's, then the other machines'.
+func (s *Store) p6AgentFaces() []p6Face {
+	var faces []p6Face
+	front := s.frontWorkspace()
+	for pass := 0; pass < 2; pass++ {
+		for _, ws := range s.localWorkspaces() {
+			here := front != nil && ws.ID == front.ID
+			if (pass == 0) != here || ws.Served {
+				continue
+			}
+			for _, a := range ws.Agents {
+				if a.Phase != "waiting" && a.Phase != "replied" {
+					continue
+				}
+				f := p6Face{a: a, isAway: !here, rank: 1}
+				if a.Phase == "waiting" {
+					f.rank = 0
+				}
+				if !here {
+					f.where, f.icon = ws.Name, ws.Icon
+				}
+				if act, ok := s.Activity[a.ID]; ok {
+					f.at = p2SortKeyOf(act)
+				}
+				faces = append(faces, f)
+			}
+		}
+	}
+	for _, e := range s.m17RemoteAgents() {
+		e := e
+		faces = append(faces, p6Face{remote: &e, rank: e.m17Rank(), at: e.At})
+	}
+	return m17OneOrder(faces)
+}
+
+// p6Word is a stop's word as the bar sets it (zoom.css · .zv-stops button):
+// 10 px mono, 0.08 em apart, capitals.
+func p6Word(c *ui.Context, label string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: Caps(label), Font: Mono, Size: 10})
+	return w + float32(len([]rune(label)))*0.8
+}
+
+// p6Coin is the "+N" that turns a stack's page, "–" on the last (BarGroups.tsx · usePage).
+func p6Coin(total, size, page int) (start, end int, more, label string) {
+	start, end, rest, last := stripPage(total, size, page)
+	if total <= size {
+		return 0, total, "", ""
+	}
+	if last {
+		return start, end, "–", "Back to the first"
+	}
+	return start, end, "+" + itoa(rest), itoa(rest) + " more"
+}
+
+// p6Bar lays out the stops and the groups in the zoom control (zoom.css ·
+// .zv-zoom-control, .zv-stops; bar-groups.css): each stop as wide as its word,
+// the control at least 380, what is left over shared 1 : 1 : 2 between
+// DEVICES, WORKSPACES and the groups, the groups' half split between the two.
+func (s *Store) p6Bar(c *ui.Context, k Ink) {
+	s.m17.ensure()
+	s.m17ArtifactsStart()
+	faces := s.p6AgentFaces()
+	items := s.m17ArtifactInbox()
+	ritems := s.m17RemoteItems()
+	nItems := len(items) + len(ritems)
+	aStart, aEnd, aMore, aMoreLabel := p6Coin(len(faces), m17GroupSize, s.p6.agentPage)
+	iStart, iEnd, iMore, iMoreLabel := p6Coin(nItems, m17GroupSize, s.p6.itemPage)
+	shownFaces := faces[aStart:aEnd]
+
+	coinW := func(more string) float32 {
+		if more == "" {
+			return 0
+		}
+		w, _ := c.MeasureText(0, ui.Span{Text: more, Font: Mono, Size: 10, Weight: 600})
+		return max(24, w+10+3) + 3
+	}
+	stack := func(n int, w, step float32) float32 {
+		if n == 0 {
+			return 0
+		}
+		return w + float32(n-1)*step + 4
+	}
+	group := func(label string, n int, w, step float32, more string) float32 {
+		if n == 0 {
+			return p6Word(c, label) + 8
+		}
+		return p6Word(c, label) + 16 + stack(n, w, step) + coinW(more)
+	}
+	devW, wsW := p6Word(c, "devices")+8, p6Word(c, "workspaces")+8
+	itemsW := group("artifacts", iEnd-iStart, 36, 12, iMore)
+	agentsW := group("agents", len(shownFaces), 24, 14, aMore)
+	content := devW + 2 + wsW + 2 + 6 + itemsW + 2 + agentsW
+	if extra := 380 - content; extra > 0 {
+		devW += extra / 4
+		wsW += extra / 4
+		itemsW += extra / 4
+		agentsW += extra / 4
+	}
+
+	stop := func(label string, stop Stop, w float32) {
+		bg, fg := ui.Transparent, k.InkSoft
+		if s.stop == stop {
+			bg, fg = k.Ink, k.Paper
+		}
+		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(999).Children(func() {
+			// MyGo sets JetBrains Mono a pixel below Chrome: 2 under it lifts it back.
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().Padding(0, 0, 2, 0)
+		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
+	}
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+		stop("devices", StopDevices, devW)
+		stop("workspaces", StopWorkspaces, wsW)
+		// The two groups, in one outline 1 px off them (outline-offset: 1px).
+		ui.Row(c).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).HitTest(p6NoHit)
+			s.p6Group(c, k, "artifacts", StopArtifacts, itemsW, iEnd-iStart, iMore, iMoreLabel, func() { s.p6.itemPage++ }, func() {
+				s.m17ArtifactFaces(c, k, items, ritems, iStart, iEnd)
+			})
+			s.p6Group(c, k, "agents", StopAgents, agentsW, len(shownFaces), aMore, aMoreLabel, func() { s.p6.agentPage++ }, func() {
+				s.attentionStack(c, k, shownFaces)
+			})
+		})
+	})
+}
+
+// p6Group is one group: its word (the stop), its stack and its coin, lit in
+// ink at its stop. With nothing in it, the word stands in the middle of it.
+func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32, n int, more, moreLabel string, turn func(), faces func()) {
+	lit := s.stop == stop
+	bg, fg := ui.Transparent, k.InkSoft
+	if lit {
+		bg, fg = k.Ink, k.Paper
+	}
+	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(999).Background(bg).Children(func() {
+		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap()
+		if n == 0 {
+			word.Grow(1).TextAlign(ui.Center).Padding(0, 0, 2, 0)
+			return
+		}
+		word.Padding(0, 6, 2, 10)
+		ui.Box(c).PaddingEnd(4).ZIndex(45).Children(faces)
+		if more != "" {
+			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
+				Height(24).MinWidth(24).Padding(0, 5).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
+				Radius(999).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
+				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
+		}
+	}).Key("group-" + label).Label(label).OnClick(func() { s.goStop(stop) })
+}
+
+// p6Badge is another workspace's mark on a face (bar-reach.ts · badgeOf;
+// bar-groups.css · .zv-gf-ws): its icon, else its name's first letter, on ink
+// at the face's foot left.
+func p6Badge(c *ui.Context, k Ink, icon *string, name string) {
+	mark := ""
+	if icon != nil {
+		mark = jsTrim(*icon)
+	}
+	if mark == "" {
+		mark = "?"
+		if r := []rune(strings.TrimSpace(name)); len(r) > 0 {
+			mark = strings.ToUpper(string(r[0]))
+		}
+	}
+	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(4).Background(k.Ink).
+		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, mark).Font(Mono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
+	})
+}
+
+// p6NoHit lets presses through a drawing laid over the bar (an outline, a face's frame).
+func p6NoHit(_, _ float32, _ ui.Rect) bool { return false }
