@@ -21,7 +21,8 @@ type WorkspaceCheck struct {
 }
 
 type WorkspaceTemplate struct {
-	Name string `json:"name"`
+	Name    string     `json:"name"`
+	Preview *TeamGraph `json:"preview,omitempty"`
 }
 
 func (o *Owner) CheckWorkspace(ctx context.Context, name, dir string) (WorkspaceCheck, error) {

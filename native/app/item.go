@@ -223,6 +223,7 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 		default:
 			ui.Text(c, "Double-click to edit").Font(Serif).FontSize(12).TextColor(k.Muted)
 		}
+		s.artifactOpenHere(c, k, t.ID, t.Title)
 		ui.Box(c).Size(28, 18).Radius(5).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(7, 1.5).Background(k.Ink).Margin(4, 0, 0, 0)
 		}).Label("Minimize").OnClick(func() { s.openItem("") })

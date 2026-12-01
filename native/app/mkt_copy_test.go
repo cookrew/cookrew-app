@@ -26,7 +26,8 @@ func TestMktCopyIsCurrent(t *testing.T) {
 }
 
 func TestTeamSheetWordsAreTheRenderers(t *testing.T) {
-	re := regexp.MustCompile(`\btsw\("([^"]+)", ("(?:[^"\\]|\\.)*")\)`)
+	re := regexp.MustCompile(`\btsw\(("[^"]+"|\w+), ("(?:[^"\\]|\\.)*")\)`)
+	files := map[string]string{"forkTSX": forkTSX, "importTSX": importTSX, "artifactTSX": artifactTSX, "filesTSX": filesTSX, "file": ""}
 	sources, _ := filepath.Glob("*.go")
 	n := 0
 	for _, path := range sources {
@@ -40,13 +41,31 @@ func TestTeamSheetWordsAreTheRenderers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			body, err := os.ReadFile(filepath.Join("../../src/renderer/src", string(m[1])))
+			file, err := strconv.Unquote(string(m[1]))
 			if err != nil {
-				t.Errorf("%s: no renderer file %s", path, m[1])
+				file = files[string(m[1])]
+			}
+			if file == "" { // a function's own `file` constant: checked where it is declared
+				file = localFile(src, m[0])
+			}
+			body, err := os.ReadFile(filepath.Join("../../src/renderer/src", file))
+			if err != nil {
+				t.Errorf("%s: no renderer file %q (%s)", path, file, m[1])
 			} else if !strings.Contains(string(body), text) {
-				t.Errorf("%s: %q is not in %s", path, text, m[1])
+				t.Errorf("%s: %q is not in %s", path, text, file)
 			}
 		}
 	}
 	t.Logf("%d words checked", n)
+}
+
+// localFile is the nearest `const file = "..."` above the call in src.
+func localFile(src, call []byte) string {
+	at := strings.Index(string(src), string(call))
+	decl := regexp.MustCompile(`const file = "([^"]+)"`)
+	last := ""
+	for _, m := range decl.FindAllSubmatchIndex(src[:max(at, 0)], -1) {
+		last = string(src[m[2]:m[3]])
+	}
+	return last
 }
