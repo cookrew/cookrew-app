@@ -29,6 +29,24 @@
     "account:factors": { "ok": true, "value": { "totp": false, "passkeys": [], "mustChangePassword": false, "registry": "cookrew.dev" } },
     "account:oauthProviders": [{ "id": "github", "label": "GitHub", "device": true }]
   },
+  "expired": {
+    "account:status": {
+      "username": "fixture", "displayName": "Fixture Person", "avatar": null, "locked": false, "lockAfterMs": 900000,
+      "requests": 0, "envUsername": null, "legacy": null, "sessionExpired": true, "passwordPending": false,
+      "passwordless": false, "unlockBy": "password", "lockWaits": null, "fromTerminal": false,
+      "touchId": { "available": false, "on": false }, "recoveryCodesSavedAt": "$ago:86400000", "recoveryCodesLeft": 10,
+      "workspacesReachable": true
+    },
+    "account:profile": { "ok": true, "value": {
+      "username": "fixture", "displayName": "Fixture Person", "avatar": null, "claimedAt": "$ago:2592000000",
+      "devices": [{ "id": "mac", "kind": "desktop", "name": "Studio.local", "addedAt": "$ago:2592000000", "lastSeenAt": "$ago:0", "current": true }],
+      "desktops": [], "recoveryCodesLeft": 10, "hasPassword": true, "email": null, "links": []
+    } },
+    "account:oauthProviders": [{ "id": "github", "label": "GitHub", "device": true }],
+    "account:factors": { "ok": true, "value": { "totp": false, "passkeys": [], "mustChangePassword": false, "registry": "cookrew.dev" } },
+    "account:admittedDevices": [],
+    "account:browserResume": { "ok": false, "reason": "unsupported" }
+  },
   "locked": {
     "account:status": {
       "username": "fixture", "displayName": "Fixture Person", "avatar": null, "locked": true, "lockAfterMs": 900000,

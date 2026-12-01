@@ -64,46 +64,19 @@ func (s *Store) resumeView(c *ui.Context, k Ink, w float32, rp **resumeState) {
 		s.takeStatus(raw)
 		s.refreshAccount()
 	}
-	if r.page {
-		accountText(c, k, cp("BROWSER_COPY.SESSION_ENDED"), w)
-		if r.onPage {
-			s.browserWait(c, k, w)
-		} else {
-			acctBtn(c, k, cp("BROWSER_COPY.RESUME"), "primary", r.busy, func() {
-				r.onPage, r.problem = true, ""
-				s.accountCall("browserResume", nil, func(data []byte, err error) {
-					r.onPage = false
-					reply, err := readReply(data, err)
-					switch {
-					case err != nil:
-						r.problem = problemSentence("SIGN_IN", err)
-					case reply.ok():
-						resumed(reply.Value)
-					case reply.Reason == "unsupported":
-						a.pageMissing, r.page = true, false
-					default:
-						r.problem = providerRefusal(reply.Reason, reply.Message)
-					}
-				})
-			})
-		}
-		accountAlert(c, k, r.problem, w)
-		return
-	}
-	if passwordless {
-		accountText(c, k, cp("PROVIDER_COPY.SESSION_ENDED"), w)
-	} else {
-		accountText(c, k, cp("ACCOUNT_COPY.SESSION_ENDED"), w)
-	}
-	if r.climb != nil {
-		s.ladderView(c, k, w, r.climb, func(raw json.RawMessage) { resumed(raw) }, func(sentence string) {
-			r.climb = nil
-			r.problem = sentence
-			if passwordless {
-				r.problem = cp("PROVIDER_COPY.LADDER_OVER")
-			}
+	// .cr-acct-resume: the rose-edged card the sentence and the way back sit in,
+	// 12/14 in on the sheet's paper-2, 12 above and 4 under.
+	card := func(body func(iw float32)) {
+		ui.Box(c).Width(w).Margin(12, 0, 4, 0).Padding(12, 14).Border(2, routeRose).Background(k.Paper2).Children(func() {
+			// Items start, not stretch: a button is inline there and hugs its words.
+			ui.Column(c).Width(w - 32).AlignItems(ui.Start).Children(func() { body(w - 32) })
 		})
-		return
+	}
+	// .cr-sheet .cr-acct-resume .gs-consequence: 12.5/1.5 in ink-soft, 8 under.
+	say := func(iw float32, text string) {
+		ui.Box(c).Width(iw).Margin(0, 0, 8, 0).Children(func() {
+			ui.Text(c, text).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(iw)
+		})
 	}
 	resume := func() {
 		if r.busy || r.password == "" {
@@ -126,26 +99,71 @@ func (s *Store) resumeView(c *ui.Context, k Ink, w float32, rp **resumeState) {
 			}
 		})
 	}
-	if !passwordless {
-		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			in := accountField(c, k, "resume", lit("ResumeSession.tsx", "Password"), lit("ResumeSession.tsx", "password"), &r.password, true, r.busy).Grow(1)
-			if in.Submitted() {
-				resume()
+	if r.page {
+		card(func(iw float32) {
+			say(iw, cp("BROWSER_COPY.SESSION_ENDED"))
+			if r.onPage {
+				s.browserWait(c, k, iw)
+				return
 			}
-			acctBtn(c, k, lit("ResumeSession.tsx", "CARRY ON"), "primary", r.busy || r.password == "", resume)
+			p1Btn(c, k, cp("BROWSER_COPY.RESUME"), "primary", r.busy, func() {
+				r.onPage, r.problem = true, ""
+				s.accountCall("browserResume", nil, func(data []byte, err error) {
+					r.onPage = false
+					reply, err := readReply(data, err)
+					switch {
+					case err != nil:
+						r.problem = problemSentence("SIGN_IN", err)
+					case reply.ok():
+						resumed(reply.Value)
+					case reply.Reason == "unsupported":
+						a.pageMissing, r.page = true, false
+					default:
+						r.problem = providerRefusal(reply.Reason, reply.Message)
+					}
+				})
+			})
 		})
+		accountAlert(c, k, r.problem, w)
+		return
 	}
-	if r.waiting != "" {
-		accountText(c, k, waitingLabel(r.waiting), w)
-		accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", w)
-		acctBtn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
-	} else if len(r.providers) > 0 {
-		ui.Row(c).Width(w).Gap(8).Wrap().Children(func() {
-			for _, offer := range r.providers {
-				acctBtn(c, k, continueLabel(offer.Label), "ghost", r.busy, func() { s.resumeWith(r, offer.ID) })
-			}
-		})
-	}
+	card(func(iw float32) {
+		if passwordless {
+			say(iw, cp("PROVIDER_COPY.SESSION_ENDED"))
+		} else {
+			say(iw, cp("ACCOUNT_COPY.SESSION_ENDED"))
+		}
+		if r.climb != nil {
+			s.ladderView(c, k, iw, r.climb, func(raw json.RawMessage) { resumed(raw) }, func(sentence string) {
+				r.climb = nil
+				r.problem = sentence
+				if passwordless {
+					r.problem = cp("PROVIDER_COPY.LADDER_OVER")
+				}
+			})
+			return
+		}
+		if !passwordless {
+			ui.Row(c).Width(iw).Gap(8).AlignItems(ui.Center).Children(func() {
+				in := accountField(c, k, "resume", lit("ResumeSession.tsx", "Password"), lit("ResumeSession.tsx", "password"), &r.password, true, r.busy).Grow(1)
+				if in.Submitted() {
+					resume()
+				}
+				p1Btn(c, k, lit("ResumeSession.tsx", "CARRY ON"), "primary", r.busy || r.password == "", resume)
+			})
+		}
+		if r.waiting != "" {
+			p1Sub(c, k, waitingLabel(r.waiting))
+			p1Hint(c, k, cp("PROVIDER_COPY.WAITING"), iw)
+			p1Btn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
+		} else if len(r.providers) > 0 {
+			ui.Column(c).Width(iw).Gap(8).Children(func() {
+				for _, offer := range r.providers {
+					p1Btn(c, k, continueLabel(offer.Label), "act", r.busy, func() { s.resumeWith(r, offer.ID) }).Width(iw)
+				}
+			})
+		}
+	})
 	accountAlert(c, k, r.problem, w)
 }
 

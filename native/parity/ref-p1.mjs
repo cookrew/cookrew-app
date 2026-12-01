@@ -63,6 +63,8 @@ export const SHOTS = {
     if (!(await click('.cr-acct-tab', 'CREATE ACCOUNT'))) return false
     await sleep(1800)
   }],
+  // A session that ended: the resume card sits under the tabs, above every tab's own reads.
+  'resume': ['?scene=expired', profileTab('PROFILE')],
   // Locked: the lock covers everything, sheets too (LockScreen).
   'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).

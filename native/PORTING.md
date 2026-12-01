@@ -108,7 +108,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [~] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
 - [~] `account/ResumeLadder.tsx` (243)
-- [~] `account/ResumeSession.tsx` (215)
+- [x] `account/ResumeSession.tsx` (215)
 - [x] `account/SeatsTab.tsx` (279)
 - [x] `account/SecurityCard.tsx` (430)
 - [x] `account/SheetPanes.tsx` (238)
@@ -509,3 +509,5 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   Totp opened from SECURITY (?scene=signed-in): TotpSheet, 2.74, and accountLabel is .gs-label.
   The forms behind the browser page (?scene=signed-out, a registry with no page): SheetPanes, 3.40 (sign in)
   and 2.45 (create account) — .gs-label, the reserved .cr-acct-tag, .cr-acct-lede, and the repeat field with no label.
+  A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own
+  content, which still draws from the status. ResumeLadder (the second-factor rungs inside it) has no picture yet.

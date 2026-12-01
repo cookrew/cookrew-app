@@ -176,6 +176,16 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// A session that ended: the rose card under the tabs, over the profile pane.
+func TestP1ParityResume(t *testing.T) {
+	h := newP1Store(t, "expired", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	h.shoot(p1Shot{"resume", image.Rect(300, 215, 880, 545), 4.5, 0.06})
+}
+
 // The forms behind the browser page, and the register pane beside them.
 func TestP1ParitySignInPanes(t *testing.T) {
 	for _, tc := range []struct {

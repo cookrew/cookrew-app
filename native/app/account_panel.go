@@ -251,15 +251,24 @@ func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func())
 			accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", inner)
 			acctBtn(c, k, lit("ProfileSheet.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
 		}
-		if status.SessionExpired || status.RegistryMismatch != nil {
+		// A mismatch is the end of the sheet's own reads; an ended session is not:
+		// the resume card is above every tab, and the tabs still draw what they
+		// last knew (ProfileSheet.tsx).
+		if status.RegistryMismatch != nil {
 			return
 		}
-		if !p.loaded && p.tab != tabWorkspaces {
+		// An ended session draws the tab from what the status alone says (the
+		// panes fall back to the handle); every other refused read waits.
+		if !p.loaded && p.tab != tabWorkspaces && !status.SessionExpired {
 			return
 		}
 		// .cr-acct-pane: 14 under the tabs. SECURITY is SecurityCard's own
 		// .cr-acct-card instead, 6 under them (its margin over the tabs' 4).
 		paneTop := float32(14)
+		if status.SessionExpired {
+			// The card's 4 under it collapses into the pane's 14 there; MyGo adds them.
+			paneTop = 10
+		}
 		if p.tab == tabSecurity {
 			paneTop = 6
 		}
