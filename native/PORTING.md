@@ -82,7 +82,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `WorkspaceWallHost.tsx` (278)
 - [x] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
-- [~] `launch-section.tsx` (24)
+- [x] `launch-section.tsx` (24)
 - [~] `main.tsx` (99)
 
 ## account
@@ -648,3 +648,5 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   (p8_console_skin.go, TestConsoleWearsTheKeptSkin), ConsoleShell + NewerBuild (their references), boot, and the
   worker registered (console_web.go · registerConsoleWorker — builds and vets for wasm, not run in a browser). The
   "not built to reach Cookrew" page does not apply: one wasm serves both pages and picks the console by its meta.
+- P8, launch-section [x]: the two heads as their own bands of parity/ref/p1-launch.png — 3.20 / 0.91
+  (TestLaunchSectionHeads). routing_options.go's lsSection (SheetDevices' DEVICES head, no badge) is a second copy.
