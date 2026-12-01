@@ -131,6 +131,11 @@ func (s *Store) promptViewed(rows []whoRow) string {
 	if s.full != "" {
 		return s.full
 	}
+	// The bar's card of this workspace's agent selects it (bar-pick.ts · barCard.agent;
+	// GlobalPrompt.tsx · viewed): the box opens in the bar's place, speaking to it.
+	if b := s.m17.bar; b != nil && b.Kind == "agent" && !b.Away && b.Machine == "" {
+		return b.ID
+	}
 	if s.item != "" {
 		for _, a := range s.promptArtifacts() {
 			if a.ID == s.item {

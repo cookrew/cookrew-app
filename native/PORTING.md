@@ -257,7 +257,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `zoom/BarGroups.tsx` (498)
 - [~] `zoom/BarRemote.tsx` (92)
 - [~] `zoom/BarWaitCard.tsx` (69)
-- [~] `zoom/CardBody.tsx` (87)
+- [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
 - [~] `zoom/DevicesPickCard.tsx` (20)
@@ -391,7 +391,11 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   ported (the canvas is retired). P4: zoom/RemotePickCard is drawn as AgentCardPlate (state face and word,
   the now line or the words in full, up to three pages with coins, Stop as .zv-pick-stop, the menu from the wait
   rows at the card's scale) and stood by shelfCardSpot with what hangs under it measured: card 1.96 / 1.84,
-  Stop 4.25; still [~]: the menu's wrapped lines sit a pixel low on their second line (7.12 over the menu; the question is set line by line). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as
+  Stop 4.25; still [~]: the menu's wrapped lines sit a pixel low on their second line (7.12 over the menu; the question is set line by line). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as P4: zoom/BarCards · BarAgentCard (and zoom/CardBody) against
+  p4-baragent.png at 4.07: the bar's card stands by barCardSpot with the remove mark's overhang and over the box
+  its agent opens (GlobalPrompt.tsx · viewed: the bar's agent), the controls risen over the box as the renderer's;
+  the plate's words 4 lines at 16 over its pages (64; 132 with none), cut with the fade and more; the pages in
+  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main).
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:

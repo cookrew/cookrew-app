@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -114,58 +115,72 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 				gitChip(c, k, card.Git)
 			}), 15*sc, 48*sc)
 		}
+		// Its pages, up to three, under the words (AgentCardPlate · CARD_POSE.thumb).
+		thumbs := s.p4AgentThumbs(a)
+		p4CardThumbs(c, k, L, thumbs, func(id string) { s.m17BarClose(); s.openItem(id) })
+		// What unfolds: the latest words, unless it works or was just answered (CardBody.tsx · wordsOf).
+		words := ""
+		if turn.Latest != nil && turn.Latest.Tone != "working" && turn.Latest.Tone != "sent" {
+			words = turn.Latest.Text
+			if turn.Latest.Full != "" {
+				words = turn.Latest.Full
+			}
+		}
 		// The latest turn: its title, what was asked, the last tool, and where it is now.
-		At(ui.Column(c).Width(L(228)).Children(func() {
-			// Why it cannot start, or what the service refused, in place of the latest (m17_failure.go).
-			if _, sending := s.sent[a.ID]; !sending && s.m17CardLatest(c, k, L, L(228), a) {
-				return
-			}
-			line := func(lead string, leadColor ui.Color, text string, color ui.Color, weight int) {
-				// The line's room is the column's less its lead, given outright, so the
-				// text ends in an ellipsis rather than running past the card.
-				room := L(228)
-				ui.Row(c).Width(room).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
-					if lead != "" {
-						lw, _ := c.MeasureText(0, ui.Span{Text: lead, Font: Mono, Size: L(11.5), Weight: 600})
-						ui.Text(c, lead).Font(Mono).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap().Width(lw + 1)
-						room -= lw + 1 + L(5.5)
+		At(ui.Box(c).Width(L(228)).Children(func() {
+			s.p4CardBody(c, k, L, a.ID, words, len(thumbs) == 0, func() {
+				// Why it cannot start, or what the service refused, in place of the latest (m17_failure.go).
+				if _, sending := s.sent[a.ID]; !sending && s.m17CardLatest(c, k, L, L(228), a) {
+					return
+				}
+				line := func(lead string, leadColor ui.Color, text string, color ui.Color, weight int) {
+					// The line's room is the column's less its lead, given outright, so the
+					// text ends in an ellipsis rather than running past the card.
+					room := L(228)
+					ui.Row(c).Width(room).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
+						if lead != "" {
+							lw, _ := c.MeasureText(0, ui.Span{Text: lead, Font: Mono, Size: L(11.5), Weight: 600})
+							ui.Text(c, lead).Font(Mono).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap().Width(lw + 1)
+							room -= lw + 1 + L(5.5)
+						}
+						ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(room)
+					})
+				}
+				if turn.Title != nil {
+					line("", k.Ink, *turn.Title, k.Ink, 600)
+				}
+				if turn.Ask != nil {
+					line("You:", k.SealText, *turn.Ask, k.InkSoft, 400)
+				}
+				if n := len(turn.Tools); n > 0 {
+					line("›_", k.Seal, turn.Tools[n-1], k.InkSoft, 400)
+				}
+				switch {
+				case turn.Latest != nil && turn.Latest.Tone == "sent":
+					// Only what was sent (quick-reply.tsx · CardWords).
+				case turn.Latest == nil && turn.Tail != nil:
+					line("", k.Ink, *turn.Tail, k.Ink, 400)
+				case turn.Latest == nil && turn.Title == nil && turn.Ask == nil:
+					reply := "Ready"
+					if a.Reply != nil && *a.Reply != "" {
+						reply = firstLine(*a.Reply)
 					}
-					ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(room)
-				})
-			}
-			if turn.Title != nil {
-				line("", k.Ink, *turn.Title, k.Ink, 600)
-			}
-			if turn.Ask != nil {
-				line("You:", k.SealText, *turn.Ask, k.InkSoft, 400)
-			}
-			if n := len(turn.Tools); n > 0 {
-				line("›_", k.Seal, turn.Tools[n-1], k.InkSoft, 400)
-			}
-			switch {
-			case turn.Latest != nil && turn.Latest.Tone == "sent":
-				// Only what was sent (quick-reply.tsx · CardWords).
-			case turn.Latest == nil && turn.Tail != nil:
-				line("", k.Ink, *turn.Tail, k.Ink, 400)
-			case turn.Latest == nil && turn.Title == nil && turn.Ask == nil:
-				reply := "Ready"
-				if a.Reply != nil && *a.Reply != "" {
-					reply = firstLine(*a.Reply)
+					line("", k.Ink, reply, k.Ink, 400)
+				case turn.Latest == nil:
+					line("", k.Ink, "Ready", k.Ink, 400)
+				case turn.Latest.Tone == "working":
+					nowLine(c, k, L, turn.Latest.Text, k.SealText, 400)
+				case turn.Latest.Tone == "waiting":
+					nowLine(c, k, L, turn.Latest.Text, k.Wait, 600)
+				default:
+					body := turn.Latest.Text
+					if turn.Latest.Full != "" {
+						body = turn.Latest.Full
+					}
+					// At Chrome's own 16px pitch, line by line (p4Lines).
+					p4Lines(c, strings.TrimRight(body, "\n"), ui.Span{Font: Mono, Size: L(11.5), Color: k.Ink}, L(228), L(16), 0)
 				}
-				line("", k.Ink, reply, k.Ink, 400)
-			case turn.Latest == nil:
-				line("", k.Ink, "Ready", k.Ink, 400)
-			case turn.Latest.Tone == "working":
-				nowLine(c, k, L, turn.Latest.Text, k.SealText, 400)
-			case turn.Latest.Tone == "waiting":
-				nowLine(c, k, L, turn.Latest.Text, k.Wait, 600)
-			default:
-				body := turn.Latest.Text
-				if turn.Latest.Full != "" {
-					body = turn.Latest.Full
-				}
-				ui.Text(c, body).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(5)
-			}
+			})
 		}), 17*sc, 67*sc)
 		// The reply box: Enter or the arrow sends (quick-reply.tsx).
 		draft := s.draftOf(a.ID)

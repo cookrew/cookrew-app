@@ -54,10 +54,38 @@ func itemInitial(title string) string {
 }
 
 // itemHostOf is shared/item-look.ts · hostOf.
+// opaqueHostOf is shared/item-look.ts · hostOf for a URL of a scheme of its
+// own (screen://main, window://Simulator?id=103): new URL gives it an opaque
+// host and a path, so it reads "main", "Simulator"; anything else is itself.
+func opaqueHostOf(raw string) string {
+	i := strings.Index(raw, "://")
+	if i <= 0 {
+		return raw
+	}
+	for _, r := range raw[:i] {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.') {
+			return raw
+		}
+	}
+	rest := raw[i+3:]
+	if q := strings.IndexAny(rest, "?#"); q >= 0 {
+		rest = rest[:q]
+	}
+	host, path := rest, ""
+	if j := strings.IndexByte(rest, '/'); j >= 0 {
+		host, path = rest[:j], rest[j:]
+	}
+	if path == "/" || path == "" {
+		return host
+	}
+	parts := strings.Split(path, "/")
+	return host + strings.Join(parts[:min(2, len(parts))], "/")
+}
+
 func itemHostOf(raw string) string {
 	u, ok := petURL(raw)
 	if !ok {
-		return raw
+		return opaqueHostOf(raw)
 	}
 	if u.scheme == "file" {
 		parts := strings.Split(u.path, "/")

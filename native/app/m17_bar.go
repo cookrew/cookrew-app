@@ -117,7 +117,9 @@ func m17BarSpot(face rect, w, h, vw, floor, ceiling float64) (left, top float64)
 func (s *Store) m17BarFloor(stageH, stageW float64) float64 {
 	floor := stageH - dockH - dockBottom
 	if s.pr.open || s.pr.pinned {
-		floor = math.Min(floor, stageH-dockH-dockBottom-48-12)
+		// The box takes the bar's place and the controls rise over it, 8 clear
+		// (the renderer: box at 700, .zv-controls at 646 in a 760 window).
+		floor = math.Min(floor, stageH-dockH-dockBottom-8-dockH)
 	}
 	return floor
 }
@@ -168,7 +170,9 @@ func (s *Store) m17BarAgent(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 		return
 	}
 	cw, ch := cardW*cardS, cardH*cardS
-	x, y := m17BarSpot(face, cw, ch, w, s.m17BarFloor(h, w), 0)
+	// BarCardFrame: the remove mark hanging past the corner (markOverhang) is
+	// part of what must fit, on the right and under the stage's top.
+	x, y := m17BarSpot(face, cw+cardOverRight, ch, w, s.m17BarFloor(h, w), cardOverTop)
 	// Waiting on a menu: the card carries its rows (BarWaitCard.tsx).
 	if v := s.m17BarWait(*a); v != nil {
 		s.m17WaitCard(c, k, *a, v, x, y, cw)
