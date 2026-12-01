@@ -30,3 +30,41 @@ func TestP3ParityImport(t *testing.T) {
 		p3Shot(t, "import-face", s, sheet, 4.5, 0.06)
 	})
 }
+
+// The gate (GateSheet.tsx) at its two stable steps: the rail chosen and the
+// price quoted (pay), and the walk still asking who this Mac is (identify).
+func p3Gate(t *testing.T, phase servePhase, accepted bool) *importGate {
+	face := p3JSON[serveFace](t, p3Face)
+	m := &importSheet{link: "@ada/review-desk", preview: &face}
+	g := &importGate{sheet: m, link: "@ada/review-desk", face: face, phase: &phase, now: 1, busy: !accepted,
+		facts: gateFacts{Door: "install", Team: "@ada/review-desk", Owner: "ada"}}
+	if accepted {
+		g.facts.Account = "me"
+	}
+	if phase.Kind == "pay" {
+		g.quoted = phase.Rails
+		g.railID = "stripe"
+	}
+	m.gate = g
+	return g
+}
+
+func TestP3ParityGate(t *testing.T) {
+	sheet := image.Rect(340, 60, 840, 700)
+	pay := servePhase{Kind: "pay", Rails: []serveRail{{Rail: "stripe", Price: "2.00", Asset: "USD", Expiry: 0}}}
+	for _, tc := range []struct {
+		name     string
+		phase    servePhase
+		accepted bool
+	}{
+		{"gate-pay", pay, true},
+		// The door has not answered yet: no banner, and the primary waits as ….
+		{"gate-identify", servePhase{Kind: "identify"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := p3Store(t, StopWorkspaces)
+			s.teams.imp = p3Gate(t, tc.phase, tc.accepted).sheet
+			p3Shot(t, tc.name, s, sheet, 4.5, 0.06)
+		})
+	}
+}

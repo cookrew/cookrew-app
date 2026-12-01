@@ -1,10 +1,6 @@
 package app
 
-import (
-	"strings"
-
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 // THE GATE SHEET (GateSheet.tsx): one surface for 401 identify · 403 seat ·
 // 402 pay · open. It draws gateWalk(scene) and nothing else: a step the gate
@@ -63,45 +59,48 @@ func (s *Store) gateSheet(c *ui.Context, k Ink, w, h float32, g *importGate) {
 	walk := gateWalk(scene)
 	vars := g.vars()
 	busy := g.busy || m.busy
-	sheetShell(c, k, w, h, 480, g.face.Name, dismiss, func(inner float32) {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, g.face.Name).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink).Grow(1).SingleLine()
-			teamChip(c, k, mktN("mkt.gate.agents", g.face.Agents), false, false, nil)
-		})
-		if line := g.bannerLine(); line != "" {
-			ui.Text(c, line).Font(Mono).FontSize(11).TextColor(k.OnGold).Padding(6, 10).Background(k.Gold).Radius(3).FillWidth()
+	gkPanel(c, k, w, h, g.face.Name, dismiss, func(inner float32) {
+		gkHead(c, k, g.face.Name, mktN("mkt.gate.agents", g.face.Agents))
+		gkBanner(c, k, g.bannerLine(), inner)
+		main := func(w float32, body func()) {
+			ui.Row(c).FillWidth().MinHeight(200).AlignItems(ui.Start).Children(func() {
+				if walk.Kind == "" {
+					gkRail(c, k, walk.Steps)
+				}
+				ui.Column(c).Grow(1).MinWidth(0).Justify(ui.Start).Children(func() { body() })
+			})
 		}
 		var primary string
 		var onPrimary func()
 		switch walk.Kind {
 		case "denied":
 			b := deniedBand(walk.Reason, "", vars)
-			gateBand(c, k, map[bool]string{true: "403-credit", false: "403"}[walk.Band == "403-credit"], b, inner)
+			variant := map[bool]string{true: "403", false: "403-credit"}[walk.Band == "403-credit"]
+			main(inner, func() { gkBand(c, k, variant, b, inner-34) })
 			primary, onPrimary = b.Action, func() { s.gateRemedy(g, walk.Reason) }
 		case "gone", "error":
 			key := map[bool]string{true: "mkt.gate.gone.", false: "mkt.gate.error."}[walk.Kind == "gone"]
-			gateBand(c, k, "403", bandCopy{Glyph: "✕", Said: mkt(key + "title"), Why: mkt(key + "why")}, inner)
+			b := bandCopy{Glyph: "✕", Said: mkt(key + "title"), Why: mkt(key + "why")}
+			main(inner, func() { gkBand(c, k, "403", b, inner-34) })
+			primary = mkt("mkt.pay.dismiss")
+			onPrimary = dismiss
 		default:
 			primary, onPrimary = s.gateWalkBody(c, k, g, walk, scene, vars, inner)
 		}
 		if g.fault != nil {
-			col := map[bool]ui.Color{true: k.Seal, false: k.Wait}[g.fault.Voice == "accuse"]
-			ui.Column(c).FillWidth().Gap(2).Padding(8).Border(1, col).Radius(3).Label("Payment fault").Children(func() {
-				ui.Text(c, g.fault.Title).Font(Sans).FontSize(12).FontWeight(700).TextColor(col).Wrap().Width(inner - 16)
-				ui.Text(c, g.fault.Body).Font(Sans).FontSize(12).Italic().TextColor(k.InkSoft).Wrap().Width(inner - 16)
-			})
+			gkFault(c, k, *g.fault, inner)
 		}
 		if m.problem != "" {
-			sheetLine(c, k, m.problem, inner, k.Wait)
+			gkFault(c, k, payFault{Voice: "apolog", Title: m.problem}, inner)
 		}
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
-			workspaceSheetButton(c, k, mkt("mkt.pay.dismiss"), false, false, dismiss)
-			ui.Spacer(c)
+		// .tf-foot's spacer is 0 wide: the two buttons sit 16 apart from the left.
+		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+			gkBtn(c, k, mkt("mkt.pay.dismiss"), false, false, dismiss)
 			if primary != "" {
 				if busy {
 					primary = "…"
 				}
-				workspaceSheetButton(c, k, primary, true, busy || onPrimary == nil, onPrimary)
+				gkBtn(c, k, primary, true, busy || onPrimary == nil, onPrimary)
 			}
 		})
 	})
@@ -115,40 +114,49 @@ func (s *Store) gateWalkBody(c *ui.Context, k Ink, g *importGate, walk gateWalkM
 			active = &walk.Steps[i]
 		}
 	}
-	ui.Row(c).FillWidth().Gap(10).Children(func() {
-		ui.Column(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			for i, st := range walk.Steps {
-				tick := ui.Box(c).Size(12, 12).Radius(6).Border(1.5, k.Ink).Key("tick-" + st.ID).Label(st.ID + " " + st.State)
-				switch st.State {
-				case "done":
-					tick.Background(k.Moss)
-				case "now":
-					tick.Background(k.Gold)
-				case "skip":
-					tick.Opacity(.35)
-				}
-				if i < len(walk.Steps)-1 {
-					ui.Box(c).Size(1.5, 18).Background(k.Hair2)
-				}
-			}
-		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
+	ui.Row(c).FillWidth().MinHeight(200).AlignItems(ui.Start).Children(func() {
+		gkRail(c, k, walk.Steps)
+		ui.Column(c).Grow(1).MinWidth(0).Justify(ui.Start).Children(func() {
 			for _, st := range walk.Steps {
 				if b := stepBand(st, walk.Door, scene.Pricing, vars); b != nil {
-					gateBand(c, k, *st.Band, *b, inner-24)
+					gkBand(c, k, gkBandClass(st), *b, inner-34)
 				}
 			}
 			if active != nil && active.ID == "identify" && walk.Door == "install" {
-				sheetLine(c, k, mkt("mkt.auth.custody"), inner-24, k.Muted)
+				gkHint(c, k, mkt("mkt.auth.custody"), inner-34)
 			}
 			if active != nil && active.ID == "pay" && scene.Pricing != nil {
-				s.payBody(c, k, g, *scene.Pricing, inner-24)
+				s.payBody(c, k, g, *scene.Pricing, inner-34)
 			}
 			if walk.Door == "direct" && active != nil && active.ID == "identify" {
-				sheetLine(c, k, mkt("mkt.gate.warming"), inner-24, k.Muted)
+				gkFine(c, k, mkt("mkt.gate.warming"))
 			}
 		})
 	})
+	return s.gatePrimary(g, walk, scene, vars, active)
+}
+
+// gkBandClass is GateSheet.tsx · bandClass.
+func gkBandClass(st walkStep) string {
+	b := ""
+	if st.Band != nil {
+		b = *st.Band
+	}
+	switch b {
+	case "401":
+		return "401"
+	case "403-seat":
+		return "403-seat"
+	case "402":
+		return "402"
+	case "open":
+		return "open"
+	}
+	return ""
+}
+
+// gatePrimary is primaryFor: the live step's footer action.
+func (s *Store) gatePrimary(g *importGate, walk gateWalkModel, scene gateScene, vars map[string]string, active *walkStep) (string, func()) {
 	if active == nil {
 		return "", nil
 	}
@@ -181,42 +189,47 @@ func (s *Store) gateWalkBody(c *ui.Context, k Ink, g *importGate, walk gateWalkM
 // payBody is GateSheet.tsx · PayBody: the terms, then the wallet chips.
 func (s *Store) payBody(c *ui.Context, k Ink, g *importGate, p walkPricing, w float32) {
 	row := func(key, value string, author bool) {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, mkt(key)).Font(Mono).FontSize(10).TextColor(k.Muted).Width(90)
-			ui.Text(c, value).Font(Mono).FontSize(11).TextColor(k.Ink).Grow(1).SingleLine()
+		gkRow(c, k, mkt(key), value, func() {
 			if author {
-				teamChip(c, k, mkt("mkt.gate.terms.author"), false, false, nil)
+				gkChip(c, k, mkt("mkt.gate.terms.author"), false, nil)
 			}
 		})
 	}
-	sheetLabel(c, k, mkt("mkt.gate.terms.head"))
-	row("mkt.gate.terms.price", p.Terms.Price+" "+p.Terms.Asset, false)
-	row("mkt.gate.terms.chain", p.Terms.Chain, false)
-	row("mkt.gate.terms.paidto", p.Terms.Author, true)
-	if sel := g.selected(); sel != nil {
-		if left := remainingClock(sel.Expiry, g.now); left != "" {
-			row("mkt.gate.terms.quoteends", fillCopy(mkt("mkt.pay.expires"), map[string]string{"mmss": left}), false)
+	gkSec(c, k, mkt("mkt.gate.terms.head"), func() {
+		row("mkt.gate.terms.price", p.Terms.Price+" "+p.Terms.Asset, false)
+		row("mkt.gate.terms.chain", p.Terms.Chain, false)
+		row("mkt.gate.terms.paidto", p.Terms.Author, true)
+		if sel := g.selected(); sel != nil {
+			if left := remainingClock(sel.Expiry, g.now); left != "" {
+				row("mkt.gate.terms.quoteends", fillCopy(mkt("mkt.pay.expires"), map[string]string{"mmss": left}), false)
+			}
 		}
-	}
-	sheetLabel(c, k, strings.ToUpper(mkt("mkt.pay.choose")))
+	})
 	chips := g.walletChips()
-	if len(chips) == 0 {
-		sheetLine(c, k, mkt("mkt.pay.choose.none"), w, k.Muted)
-	}
 	selected := ""
 	if sel := g.selected(); sel != nil {
 		selected = sel.Rail
 	}
-	ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
-		for _, ch := range chips {
-			id := ch.ID
-			teamChip(c, k, ch.Icon+" "+ch.Label, id == selected, false, func() {
-				g.railID = id
-				if g.card == nil {
-					g.fault = nil
-				}
-			})
+	gkSec(c, k, mkt("mkt.pay.choose"), func() {
+		if len(chips) == 0 {
+			gkFine(c, k, mkt("mkt.pay.choose.none"))
+			return
 		}
+		ui.Row(c).FillWidth().Gap(6).Wrap().Padding(4, 0).Children(func() {
+			for _, ch := range chips {
+				id := ch.ID
+				label := ch.Label
+				if ch.Icon != "" {
+					label = ch.Icon + " " + ch.Label
+				}
+				gkChip(c, k, label, id == selected, func() {
+					g.railID = id
+					if g.card == nil {
+						g.fault = nil
+					}
+				})
+			}
+		})
 	})
-	sheetLine(c, k, mkt("mkt.pay.custody"), w, k.Muted)
+	gkHint(c, k, mkt("mkt.pay.custody"), w)
 }
