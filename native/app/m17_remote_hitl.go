@@ -357,22 +357,13 @@ func (s *Store) m17RemoteFace(c *ui.Context, k Ink, key, label string, body func
 // seal's dashed ring 1px out (.zv-gf.remote's outline). radius is the face's.
 func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine string, radius float32) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		// outline: 1.5 dashed, offset 1, drawn 1 wide at x1 (Chrome snaps it): a 5px
-		// rhythm, 3.5 on and 1.5 off, round the face's corners grown 1.5 (measured
-		// against the reference; Chrome's per-side fitting is not reproduced exactly).
-		o := float32(1.5)
-		x0, y0, x1, y1 := r.X-o, r.Y-o, r.X+r.W+o, r.Y+r.H+o
-		rad := radius + o
-		var ring ui.Path
-		p7RoundRectPath(&ring, x0, y0, x1-x0, y1-y0, rad)
-		mid := (x1-x0)/2 - rad
-		off := float32(math.Mod(float64(5-(mid-1.75)), 5)) + 3
-		p.StrokePath(ring.Cap(ui.ButtCap).Dash(off, 3.5, 1.5), 1, k.Seal)
+		// outline: 1.5 dashed, offset 1, in the seal (.zv-gf.remote).
+		p7SealRing(p, r, radius, k.Seal)
 	})
 	p6Badge(c, k, icon, workspace)
 	ui.Box(c).Absolute().Right(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(6).Background(k.Seal).
 		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-		ui.Text(c, m17MachineMark(machine)).Font(Mono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
+		ui.Text(c, m17MachineMark(machine)).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
 	})
 }
 
@@ -467,4 +458,24 @@ func (s *Store) p7HeldRemoteItems(items []m17RemoteItem) []m17RemoteItem {
 	at := min(b.p7ItemAt, len(items))
 	out := append(append(append([]m17RemoteItem{}, items[:at]...), *b.p7Item), items[at:]...)
 	return out
+}
+
+// p7UIMono is the page's ui-monospace (.zv-gf-ws, .zv-gf-mc): SF Mono on a Mac.
+const p7UIMono = "SF Mono, Menlo, monospace"
+
+// p7SealRing strokes .zv-gf.remote's outline (1.5 dashed, offset 1) round the
+// face r, its corners at radius+1.5: drawn 1 wide as Chrome paints it at x1, a 5px
+// rhythm (3.5 on, 1.5 off). Chrome fits its dashes side by side and anti-aliases
+// them at the face's sub-pixel place; this one rhythm is the closest of the
+// models tried against two placements (PORTING.md · BarRemote).
+func p7SealRing(p *ui.Painter, r ui.Rect, radius float32, col ui.Color) {
+	o := float32(1.5)
+	x0, y0, x1, y1 := r.X-o, r.Y-o, r.X+r.W+o, r.Y+r.H+o
+	rad := min(radius+o, (x1-x0)/2, (y1-y0)/2)
+	var ring ui.Path
+	p7RoundRectPath(&ring, x0, y0, x1-x0, y1-y0, rad)
+	// A dash centred on the top's middle, the rhythm 3 on from there.
+	mid := (x1-x0)/2 - rad
+	off := float32(math.Mod(float64(5-(mid-1.75)), 5)) + 3
+	p.StrokePath(ring.Cap(ui.ButtCap).Dash(off, 3.5, 1.5), 1, col)
 }

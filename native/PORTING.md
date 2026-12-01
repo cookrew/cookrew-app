@@ -527,15 +527,21 @@ Lines: done 42154, partial 468, todo 0 of 42622.
   workspace 0.97, on an agent 1.28). Native draws that last from Store.p7Inside and sends its steps' commands to
   Store.p7GuestCommand; only MachineGuestView sets them, and it is still todo (below). reportGuestRoute is the guest
   side (guest/GuestMachine). The phone's bar is P6's.
-  BarRemote (P7, [~]): another machine's faces and cards against the renderer (ref-p7-shots.mjs · bar-remote*,
-  Build Server's Builder waiting and a note an agent changed): the agent's card 2.18 and the item's 1.61 held (they
-  are BarAwayCard with a machine: one m17AwayCard now draws both, P4's own away card 4.23 -> 1.76); the faces'
-  marks (.zv-gf-ws, .zv-gf-mc), the note's page (.zv-th.note with its ::before hair) and the seal ring match by
-  eye, the dock's +N coin is border-box (24, not 25). Not held yet: the item face crop at 4.93 (Chrome dashes the
-  outline side by side and the Go ring does not reproduce its fit) and the agent face among the stack's other
-  faces (their waiting animation's frame). Found on the way: a machine's first empty log read never started the
-  book, so its first change after was hidden (remote-hitl.ts · land); an opened item's face and card now hold
-  (bar-inbox.ts · withHeld, BarGroups.tsx · heldRemote).
+  BarRemote (P7, [~]): another machine's faces and cards against the renderer (ref-p7-shots.mjs · bar-remote*:
+  Build Server's Builder waiting, Triage replied, a note an agent changed; and -alone, this Mac's agents quiet).
+  Held: the agent's card 2.18 and the item's 1.61 (BarAwayCard with a machine — one m17AwayCard draws both, P4's
+  own away card 4.23 -> 1.76), and the dock whole as the bar's parity holds it, 3.44 with this Mac's faces beside
+  them and 3.05 alone. Matching part for part: the marks (.zv-gf-ws/.zv-gf-mc in ui-monospace = SF Mono, glyph rows
+  exact), the note's page (.zv-th.note with its ::before hair, its clip taking the shadow), the waiting dot, the
+  order (oneOrder against this Mac's own), the +N coin (border-box, 24). Logged, not held — why it stays [~]:
+  (1) the item face crop, 4.73 at a whole-pixel place and ~5.7 at x 624.5: Chrome paints .zv-gf.remote's 1.5
+  dashed outline snapped to 1px, fits its dashes side by side and anti-aliases them (and snaps the badge's glyph)
+  at the face's sub-pixel place; of 216 ring models swept against both placements (continuous and per-side
+  with Blink's SelectBestDashGap) the closest is 5.66 at the half pixel; (2) the agent faces, ~11 alone: the
+  shared ink avatar (InkAvatar, as this Mac's faces draw it) is softer and a pixel larger at a fractional place —
+  the replied face's undecorated middle alone is 11.1 — which is the avatar's drawing, not BarRemote's.
+  Found on the way: a machine's first empty log read never started the book, so its first change after was hidden
+  (remote-hitl.ts · land); an opened item's face and card now hold (bar-inbox.ts · withHeld, heldRemote).
   LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the
   segment-boundary tick on the checkpoint rail (CheckpointTimeline · cr-ckpt-tick.lineage), drawn only when the rail
   is not tagOnly, and the rail's one mount (TerminalOverlay) always passes tagOnly. So native has no way in either:

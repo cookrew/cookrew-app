@@ -72,10 +72,12 @@ func TestP7ParityBarRemote(t *testing.T) {
 	s := p7RemoteDesk(t)
 	tt := ui.NewTester(s.View, 1180, 760)
 	// Logged, not held: the item's dashed seal ring (Chrome fits its dashes side by
-	// side; ~4.9) and the agent among the stack's other faces (their waiting
+	// side; ~4.7) and the agent among the stack's other faces (their waiting
 	// animation's frame, not this face, makes most of it).
 	p7BarShot(t, "bar-remote", tt, image.Rect(582, 704, 634, 742), false)
 	p7BarShot(t, "bar-remote", tt, image.Rect(710, 704, 746, 742), false)
+	// The dock whole, as the bar's own parity holds it (p6), with the other machine's faces in it.
+	p7BarShot(t, "bar-remote", tt, image.Rect(316, 700, 864, 750), true)
 	must(t, tt.Click("Builder, needs you, in Nightly Builds, on Build Server"))
 	p7BarShot(t, "bar-remote-agent", tt, image.Rect(585, 527, 873, 694), true)
 
@@ -84,4 +86,32 @@ func TestP7ParityBarRemote(t *testing.T) {
 	tt.Frame()
 	must(t, tt.Click("Note: Build notes, in Nightly Builds, on Build Server, new"))
 	p7BarShot(t, "bar-remote-item", tt, image.Rect(464, 467, 752, 694), true)
+}
+
+// The same with this Mac's own agents quiet (ref-p7-shots.mjs · bar-remote-alone):
+// the bar's agents are the other machine's alone, so each face is measured on its own.
+func TestP7ParityBarRemoteAlone(t *testing.T) {
+	RegisterFonts()
+	s := p7RemoteDesk(t)
+	for id, a := range s.Activity {
+		a.Phase = "idle"
+		s.Activity[id] = a
+	}
+	for i := range s.Machines {
+		if m := &s.Machines[i]; m.Local && m.Snapshot != nil {
+			for w := range m.Snapshot.Workspaces {
+				for g := range m.Snapshot.Workspaces[w].Agents {
+					m.Snapshot.Workspaces[w].Agents[g].Phase = "idle"
+				}
+			}
+		}
+	}
+	tt := ui.NewTester(s.View, 1180, 760)
+	// Logged, not held (BarRemote stays [~], PORTING.md): the item at x 624.5, where
+	// Chrome's dashed outline and its badge's glyph fall on the half pixel otherwise
+	// (~5.7), and the two faces, whose ink avatars (the shared InkAvatar, as this
+	// Mac's faces draw them) differ at that place (~11).
+	p7BarShot(t, "bar-remote-alone", tt, image.Rect(616, 704, 668, 742), false)
+	p7BarShot(t, "bar-remote-alone", tt, image.Rect(720, 704, 774, 742), false)
+	p7BarShot(t, "bar-remote-alone", tt, image.Rect(316, 700, 864, 750), true)
 }

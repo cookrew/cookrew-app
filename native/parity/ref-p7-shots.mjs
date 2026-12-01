@@ -107,7 +107,11 @@ const remoteBar = `${still}; globalThis.__refPatch = (a) => {
     return { status: 200, body: { events: reads === 1 ? [] : [{ type: 'note.updated', entityId: 'nb-notes', entityName: 'Build notes', workspaceId: 'demo-nightly', workspaceName: 'Nightly Builds', actor: 'agent', timestamp: Date.now() - 60000 }] } }
   } }`
 
+// The same, with this Mac's own agents quiet: the bar's agents are the other machine's alone.
+const remoteAlone = remoteBar.replace('globalThis.__refPatch = (a) => {', 'globalThis.__refPatch = (a) => { const acts = a.listActivity; a.listActivity = async (...x) => (await acts(...x)).map((v) => ({ ...v, phase: \'idle\' }));')
+
 export const shots = {
+  'bar-remote-alone': { early: remoteAlone, steps: [['wait', 18000]], rects: '.zv-gf, .zv-gf *' },
   'bar-remote': { early: remoteBar, steps: [['wait', 18000]], rects: '.zv-gf.remote, .zv-gf.remote *' },
   'bar-remote-agent': { early: remoteBar, steps: [['wait', 18000], ['click', '.zv-gf.agent.remote.waiting', '']], rects: '.zv-away-card, .zv-away-card *' },
   'bar-remote-item': { early: remoteBar, steps: [['wait', 18000], ['click', '.zv-gf.item.remote', '']], rects: '.zv-away-card, .zv-away-card *' },
