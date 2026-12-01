@@ -45,6 +45,8 @@ func main() {
 			StateKey:  "main",
 			Content:   content,
 		})
+		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
+		startDebug(win, store)
 		if shell != nil {
 			// The console: the account's machines, and each machine through the relay (console-main.tsx).
 			win.Update(func() { shell.Run(ctx, func(fn func()) { win.Update(fn) }) })
