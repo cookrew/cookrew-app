@@ -50,8 +50,12 @@ export type ReplicaReason =
   | 'unsteady'
   /** What came could not be drawn. */
   | 'broken'
-  /** The replica line closed. */
+  /** The replica line closed under a drawn copy. */
   | 'closed'
+  /** The replica line failed or closed before a copy was drawn (the Mac's switch off, a refused socket). */
+  | 'refused'
+  /** No copy was drawn within REPLICA_MOUNT_MS (replica-run.ts): a card is never left empty. */
+  | 'timeout'
   /** The only way to the Mac is the relay in the clear: a page's text does not go that way. */
   | 'unsealed'
 

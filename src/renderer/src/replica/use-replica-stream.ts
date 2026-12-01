@@ -9,9 +9,11 @@
  * it does not open at all (replica-line.ts). A plane move dials again, as the
  * picture's line does: a socket cannot move.
  *
- * A line that drops is dialled again a few times, further apart each time; a
- * copy that fell back for any other reason stays the picture until the card is
- * opened again.
+ * A copy whose line drops is dialled again a few times, further apart each time;
+ * a copy that fell back for any other reason (a first line that never drew one
+ * included) stays the picture until the card is opened again. A card showing
+ * the picture keeps it while a line is dialled: it is never blank to wait
+ * (replica-redial.ts), and the run bounds every wait (REPLICA_MOUNT_MS).
  *
  * Beside the view, the hint over the copy (replica-acting.ts): the Mac did not
  * do what the finger asked (read-only), or a value was too long to send.
@@ -27,11 +29,9 @@ import { currentClient } from '../useBrowserStream'
 import { replicaLineAllowed, replicaLineFacts } from './replica-line'
 import type { ReplicaHint } from './replica-acting'
 import type { ReplicaView } from './replica-face'
+import { redialWait, viewWhileDialing } from './replica-redial'
 import { startReplicaRun, type ReplicaSocket } from './replica-run'
 import { loadReplayer } from './rrweb-replayer'
-
-/** How long after a dropped line each new dial waits; past the last, the card stays the picture. */
-export const REPLICA_REDIAL_MS = [1000, 2000, 4000, 8000, 16000] as const
 
 export interface ReplicaStream {
   readonly view: ReplicaView
@@ -57,7 +57,7 @@ export function useReplicaStream(browserId: string, open: boolean, stage: RefObj
       setView({ kind: 'picture', reason: 'unsealed' })
       return
     }
-    setView({ kind: 'loading' })
+    setView(viewWhileDialing)
     let redial: ReturnType<typeof setTimeout> | null = null
     const run = startReplicaRun({
       browserId,
@@ -71,9 +71,9 @@ export function useReplicaStream(browserId: string, open: boolean, stage: RefObj
         setView(phase)
       },
       onHint: setHint,
-      onLineClosed: () => {
-        const wait = REPLICA_REDIAL_MS[redials.current]
-        if (wait === undefined) return
+      onLineClosed: (afterMount) => {
+        const wait = redialWait(redials.current, afterMount)
+        if (wait === null) return
         redials.current += 1
         redial = setTimeout(() => setDial((n) => n + 1), wait)
       }

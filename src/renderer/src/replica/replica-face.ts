@@ -34,6 +34,8 @@ const WHY: Record<ReplicaReason | 'loading', string> = {
   unsteady: '同步不稳',
   broken: '原生出错',
   closed: '原生线路断开',
+  refused: '原生线路未接通',
+  timeout: '原生载入超时',
   unsealed: '线路未加密'
 }
 

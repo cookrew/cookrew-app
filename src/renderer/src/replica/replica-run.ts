@@ -16,25 +16,40 @@
  * the finger on one goes back as fractions of that box (replica-tile-touch.ts),
  * through the same capture so its action ids follow the others.
  *
- * The run ends three ways: the card closes (stop), the copy falls back to the
- * picture (the line is closed: the Mac stops recording for it), or the line
- * closes under it (onLineClosed, so the hook can dial again). Nothing here
- * touches the picture's own line (useBrowserStream.ts).
+ * The Mac's document scrolls are taken out of its batches (replica-scroll-echo.ts):
+ * the finger's own echoes are dropped, and any other is put on the copy at once
+ * by the run, not smoothly by rrweb.
+ *
+ * The run ends four ways: the card closes (stop), the copy falls back to the
+ * picture (the line is closed: the Mac stops recording for it), the line
+ * closes under it (onLineClosed, so the hook can dial again), or no copy is
+ * drawn within REPLICA_MOUNT_MS of the run starting (the picture, 'timeout':
+ * a card is never left empty, owner 2026-12-01). Nothing here touches the
+ * picture's own line (useBrowserStream.ts).
  */
 import { replicaResourcePath } from '../../../shared/replica-resources'
 import type { ReplicaUp } from '../../../shared/replica-wire'
 import type { ReplicaHint } from './replica-acting'
-import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface, type RecordedEvent } from './replica-apply'
+import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface } from './replica-apply'
 import { createIntentCapture, type IntentCapture } from './replica-capture'
 import { createReplicaHost, type ReplicaHost } from './replica-host-doc'
 import { replicaPath } from './replica-line'
 import { blobOf, createResourceLoader, type ReplicaResourceLoader } from './replica-resources'
-import { createScrollPump, documentScroll, type ScrollPump } from './replica-scroll'
+import { createScrollPump, documentScroll, scrollCopyTo, type ScrollPoint, type ScrollPump } from './replica-scroll'
+import { ECHO_MS, initialOffsetOf, splitDocumentScroll } from './replica-scroll-echo'
 import { createRrwebSurface, type ReplayerMaker } from './replica-surface'
 import { createTileTouch, type TileTouch } from './replica-tile-touch'
 import { createTilePainter, type TilePainter, type TileUrls } from './replica-tiles'
 
 const OPEN = 1
+const FULL_SNAPSHOT = 2
+
+/**
+ * How long a card may wait for its copy, from the run starting (the card
+ * opening: the host, rrweb's chunk and the line all count) to the copy drawn.
+ * Past it the card is the picture.
+ */
+export const REPLICA_MOUNT_MS = 4000
 
 /** The socket as this run uses it: a WebSocket, a bridged one, or one on the data channel. */
 export interface ReplicaSocket {
@@ -53,8 +68,13 @@ export interface ReplicaRunOptions {
   readonly openSocket: (path: string) => ReplicaSocket
   readonly loadReplayer: () => Promise<ReplayerMaker>
   readonly onPhase: (phase: ReplicaPhase) => void
-  /** The line closed under a copy that had not fallen back for another reason. */
-  readonly onLineClosed: () => void
+  /**
+   * The line failed or closed under a copy that had not fallen back for another
+   * reason; `afterMount`: a copy had been drawn on it.
+   */
+  readonly onLineClosed: (afterMount: boolean) => void
+  /** REPLICA_MOUNT_MS unless a test brings its own. */
+  readonly mountMs?: number
   /** The hint over the copy (read-only, a value too long), or null to take it away. */
   readonly onHint?: (hint: ReplicaHint | null) => void
   /**
@@ -140,47 +160,42 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     unwatch = () => doc?.removeEventListener('scroll', poke)
   }
 
+  let deadline: unknown = null
+  /** The run has fallen back to the picture: nothing more is opened or drawn. */
+  let over = false
+
+  const endDeadline = (): void => {
+    if (deadline !== null) timing.cancelLater(deadline)
+    deadline = null
+  }
+
   const onPhase = (phase: ReplicaPhase): void => {
     if (stopped) return
+    if (phase.kind !== 'loading') endDeadline()
     // Back to the picture: the Mac is told by the line closing, and nothing more is sent.
     if (phase.kind === 'picture') {
+      over = true
       closeLine()
       quiet()
     }
     options.onPhase(phase)
   }
 
-/**
- * The Mac's echo of the finger's own scroll, dropped.
- *
- * The phone scrolls its copy natively and tells the Mac where it went; the Mac
- * scrolls the real page, and that scroll comes back as a change. Drawing it back
- * re-sets the copy's scrollTop a moment after the finger moved it — a jump under
- * the finger (owner, 2026-11-30). While this copy has just sent a scroll of its
- * own, incoming document scroll changes are its echo and are not drawn. An agent
- * scrolling the Mac while nobody touches the phone still arrives, since then the
- * copy has sent nothing recently.
- */
-const ECHO_MS = 600
-const ECHO_PX = 2
-const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): readonly RecordedEvent[] => {
-  if (pump === null || !pump.ownRecently(ECHO_MS)) return events
-  const sent = pump.last()
-  if (sent === null) return events
-  // Only the Mac's echo of THIS position is dropped. A scroll the Mac makes
-  // somewhere else (an agent scrolling the card) still moves the copy.
-  return events.filter((event) => {
-    if (event.type !== 3) return true
-    const data = event.data as { source?: number; x?: number; y?: number } | undefined
-    if (data?.source !== 3) return true
-    const x = Math.abs((data.x ?? 0) - sent.x)
-    const y = Math.abs((data.y ?? 0) - sent.y)
-    return !(x <= ECHO_PX && y <= ECHO_PX)
-  })
-}
+  // NEVER BLANK: no copy by the bound, and the card is the picture, whatever is still on its way.
+  deadline = timing.later(() => {
+    deadline = null
+    if (stopped || over) return
+    if (apply === null) onPhase({ kind: 'picture', reason: 'timeout' })
+    else if (apply.phase().kind === 'loading') apply.end('timeout')
+  }, options.mountMs ?? REPLICA_MOUNT_MS)
 
   const begin = (doc: Document, make: ReplayerMaker): void => {
     let frameDoc: Document | null = null
+    /** The copy's document's recorded id (its snapshot's root): what the Mac's document scrolls name. */
+    let docId: number | null = null
+    /** Where the Mac put the document: applied by the run once rrweb has drawn the batch. */
+    let wanted: ScrollPoint | null = null
+    const isDocument = (id: number): boolean => id === docId
     const gen = (): number | null => apply?.mountedGen() ?? null
     const onHint = (hint: ReplicaHint | null): void => {
       if (!stopped) options.onHint?.(hint)
@@ -208,16 +223,32 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
         if (frameDoc && mountedGen !== null && mountedGen !== undefined) painter?.attach(frameDoc, mirror, mountedGen)
         if (frame.contentWindow) touch?.attach(frame.contentWindow)
       },
-      // Where the Mac's changes left the copy is the Mac's position, not the finger's.
+      // The Mac's position, put on the copy at once and noted as the Mac's: its scroll event is not sent back.
+      // Nothing else is noted: a batch without a scroll says nothing about where the finger is.
       onApplied: (frame) => {
-        const at = documentScroll(frame.contentDocument)
-        if (at) pump?.noteRemote(at.x, at.y)
+        const to = wanted
+        wanted = null
+        if (to !== null) {
+          scrollCopyTo(frame.contentDocument, to)
+          const at = documentScroll(frame.contentDocument)
+          if (at) pump?.noteRemote(at.x, at.y)
+        }
         painter?.repaint()
       }
     })
     surface = {
-      mount: drawn.mount,
-      apply: (events) => drawn.apply(capture ? capture.remote(scrollEcho(pump, events)) : scrollEcho(pump, events)),
+      mount: (hello, events) => {
+        const full = events.find((event) => event.type === FULL_SNAPSHOT)
+        const root = (full?.data as { node?: { id?: unknown } } | undefined)?.node?.id
+        docId = typeof root === 'number' ? root : null
+        wanted = initialOffsetOf(events) ?? { x: 0, y: 0 }
+        drawn.mount(hello, events)
+      },
+      apply: (events) => {
+        const split = splitDocumentScroll(events, isDocument, pump?.recent(ECHO_MS) ?? [])
+        if (split.scroll !== null) wanted = split.scroll
+        drawn.apply(capture ? capture.remote(split.events) : split.events)
+      },
       close: drawn.close
     }
     const fetchResource = options.fetchResource
@@ -239,11 +270,13 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
       }
       apply?.take(raw)
     }
+    // Before a copy is drawn the line never was the replica's ('refused'); after, it dropped ('closed').
+    // A copy already back to the picture closed its own line: this is not called then.
     const lost = (): void => {
       if (stopped || socket !== line) return
-      const wasPicture = apply?.phase().kind === 'picture'
-      apply?.end('closed')
-      if (!wasPicture) options.onLineClosed()
+      const afterMount = apply?.phase().kind === 'native'
+      apply?.end(afterMount ? 'closed' : 'refused')
+      options.onLineClosed(afterMount)
     }
     line.onclose = lost
     line.onerror = lost
@@ -251,7 +284,7 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
 
   Promise.all([host.ready, options.loadReplayer()]).then(
     ([doc, make]) => {
-      if (stopped) return
+      if (stopped || over) return
       try {
         begin(doc, make)
       } catch {
@@ -259,7 +292,7 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
       }
     },
     () => {
-      if (!stopped) onPhase({ kind: 'picture', reason: 'broken' })
+      if (!stopped && !over) onPhase({ kind: 'picture', reason: 'broken' })
     }
   )
 
@@ -267,6 +300,7 @@ const scrollEcho = (pump: ScrollPump | null, events: readonly RecordedEvent[]): 
     stop: () => {
       if (stopped) return
       stopped = true
+      endDeadline()
       closeLine()
       quiet()
       surface?.close()

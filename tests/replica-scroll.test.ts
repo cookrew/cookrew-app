@@ -6,7 +6,7 @@
 // at most 20 a second with the last position always sent, and a position the
 // Mac itself just put there (an applied scroll change) is not echoed back.
 import { describe, expect, it } from 'vitest'
-import { REPLICA_SCROLL_GAP_MS, createScrollPump, documentScroll } from '../src/renderer/src/replica/replica-scroll'
+import { REPLICA_SCROLL_GAP_MS, createScrollPump, documentScroll, scrollCopyTo } from '../src/renderer/src/replica/replica-scroll'
 
 interface Clock {
   now: number
@@ -146,6 +146,81 @@ describe('echo', () => {
     r.pump.poke()
     r.frame()
     expect(r.sent).toEqual([{ x: 0, y: 640 }])
+  })
+
+  it("the Mac's position stops counting once the finger has sent one of its own: going back there is sent", () => {
+    const r = rig()
+    r.pump.noteRemote(0, 500)
+    r.position = { x: 0, y: 900 }
+    r.pump.poke()
+    r.frame()
+    r.advance(100)
+    r.position = { x: 0, y: 500 }
+    r.pump.poke()
+    r.frame()
+    expect(r.sent).toEqual([
+      { x: 0, y: 900 },
+      { x: 0, y: 500 }
+    ])
+  })
+})
+
+describe('after the Mac moved the page', () => {
+  it("the finger going back to its own last position is sent: the Mac is no longer there", () => {
+    const r = rig()
+    r.position = { x: 0, y: 900 }
+    r.pump.poke()
+    r.frame()
+    r.advance(100)
+    r.pump.noteRemote(0, 500)
+    r.position = { x: 0, y: 900 }
+    r.pump.poke()
+    r.frame()
+    expect(r.sent).toEqual([
+      { x: 0, y: 900 },
+      { x: 0, y: 900 }
+    ])
+  })
+})
+
+describe('recent', () => {
+  it('is every position sent within the window, oldest first', () => {
+    const r = rig()
+    for (const y of [100, 200, 300]) {
+      r.position = { x: 0, y }
+      r.pump.poke()
+      r.frame()
+      r.advance(200)
+    }
+    // Sent at 1000, 1200, 1400; now 1600.
+    expect(r.pump.recent(600)).toEqual([
+      { x: 0, y: 200 },
+      { x: 0, y: 300 }
+    ])
+    expect(r.pump.recent(1000)).toEqual([
+      { x: 0, y: 100 },
+      { x: 0, y: 200 },
+      { x: 0, y: 300 }
+    ])
+    r.advance(1000)
+    expect(r.pump.recent(600)).toEqual([])
+  })
+
+  it('is empty before anything is sent', () => {
+    expect(rig().pump.recent(600)).toEqual([])
+  })
+})
+
+describe('scrollCopyTo', () => {
+  it("moves the document's scrolling element at once, whatever the copied page's scroll-behavior says", () => {
+    const calls: unknown[] = []
+    const doc = { scrollingElement: { scrollTo: (options: unknown) => void calls.push(options) } } as unknown as Document
+    scrollCopyTo(doc, { x: 4, y: 1500 })
+    expect(calls).toEqual([{ left: 4, top: 1500, behavior: 'instant' }])
+  })
+
+  it('does nothing without a document', () => {
+    expect(() => scrollCopyTo(null, { x: 0, y: 1 })).not.toThrow()
   })
 })
 

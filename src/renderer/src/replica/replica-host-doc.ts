@@ -37,7 +37,18 @@ export const REPLICA_HOST_CSP =
 /** Same-origin only: the parent may build in it; nothing in it may run. */
 export const REPLICA_SANDBOX = 'allow-same-origin'
 
-/** The host's one style, added by the parent: no cursor, no border, nothing that loads. */
+/**
+ * The host's one style, added by the parent: no cursor, no border, nothing that loads.
+ *
+ * THE HOST DOES NOT SCROLL; THE COPY DOES. rrweb's live Replayer draws the copy
+ * in a frame of its own, which replica-surface.ts pins to the page's viewport
+ * (hello.vw x hello.vh, 1:1 CSS pixels) and enableInteract makes take the finger
+ * (scrolling="auto", pointer-events). The copy's own document is as tall as the
+ * page and scrolls inside that frame, natively, and its scrollTop is what goes
+ * back as rscroll. The host is exactly that one frame's size, so it has nothing
+ * to scroll; making it scroll would only add a second scroller around the first.
+ * Proved with a real touch drag: replica-render.integration.test.ts.
+ */
 export const HOST_STYLE =
   'html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#fff}' +
   '.replayer-wrapper{position:relative;width:100%;height:100%}' +
