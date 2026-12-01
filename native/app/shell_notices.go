@@ -31,8 +31,10 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 	if st := sh.session; st != nil {
 		sentence := oldLoginSentence(st.Stale, st.ServerPid, st.ServerStartedAt, st.LoginAt)
 		if sentence != "" && sh.later != laterFor(st) {
-			ui.Column(c).Absolute().Top(top).Right(16).Width(width).ZIndex(118).Children(func() {
-				noticeCard(c, k, "⏻", width, func() {
+			// .door-moved.old-login: the same card, 340 wide for its longer sentence.
+			wide := min(340, w-32)
+			ui.Column(c).Absolute().Top(top).Right(16).Width(wide).ZIndex(118).Children(func() {
+				noticeCard(c, k, "⏻", wide, func() {
 					noticeSentence(c, k, sentence)
 					ui.Row(c).Gap(6).Children(func() {
 						noticeButton(c, k, "LATER", false, false, func() {

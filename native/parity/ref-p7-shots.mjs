@@ -63,7 +63,16 @@ export const events = `[
 export const doors = `[{ slug: 'review-desk', team: 'Review Desk', by: 'Studio Mini' }, { slug: 'night-shift', team: 'Night Shift', by: 'Ada’s MacBook' }]`
 const doorFeed = `globalThis.__refPatch = (a) => { a.servingMoved = async () => ${doors}; a.onServingMoved = () => () => {}; a.servingTakeBack = async () => ({ ok: false }); a.servingMovedClear = async () => {} }`
 
+// Terminals under a herdr server from an earlier login (TerminalSessionNotice): the Go test's numbers.
+export const oldLogin = `{ stale: true, serverPid: 4242, serverStartedAt: 1796000000000, loginAt: 1796030000000 }`
+
 export const shots = {
+  // TerminalSessionNotice alone at the top right, 340 wide.
+  'old-login': {
+    early: `${still}; globalThis.__refPatch = (a) => { a.terminalSession = async () => (${oldLogin}) }`,
+    steps: [['wait', 800]],
+    rects: '.door-moved, .door-moved *'
+  },
   // DoorMovedNotice under the toast stack, the first door's take-back refused.
   'door-moved': {
     early: `${still}; ${doorFeed}`,
