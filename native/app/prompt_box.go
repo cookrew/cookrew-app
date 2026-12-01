@@ -78,10 +78,14 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
-			ui.Row(c).AlignSelf(ui.Center).Height(28).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).Background(k.Ink).
+			// prompt-motion.css · .cr-prompt-sent: the card's paper in a hairline ring with the lift, 6 12 in,
+			// 10 round, 12px/1.35 mono; who in the serif 600, 4 before the words; 520 at most, centred, its
+			// foot 8 over the box (the column's gap is 8, its centring here a pixel low).
+			ui.Row(c).AlignSelf(ui.Center).Height(28.2).MaxWidth(min(float32(pw), 520)).Margin(0, 0, 1, 0).Padding(0, 12).Gap(4).AlignItems(ui.Center).Radius(10).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).
 				PassThrough().Key("prompt-sent").Label("Sent to " + p.toast.who + " " + p.toast.words).Children(func() {
-				ui.Text(c, p.toast.who).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Paper).NoWrap().PassThrough()
-				ui.Text(c, p.toast.words).Font(Mono).FontSize(11).TextColor(k.Paper).NoWrap().MaxWidth(float32(pw) - 160).PassThrough()
+				ui.Text(c, p.toast.who).Font(Serif).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
+				ui.Text(c, " "+p.toast.words).Font(Mono).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
 			})
 		}
 		// The menu the agent waits on stands down while the bar's card holds its rows

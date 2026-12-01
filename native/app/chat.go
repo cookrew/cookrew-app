@@ -60,8 +60,12 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 		default:
 			// The status floats over the record's foot and takes no room; the record
 			// leaves 40 for it at its end (transcript-paper.css · .look-records > .ctx-transcript).
-			s.settleChat(c, m, h-strip)
-			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, h-strip).TrackScroll(&m.scroll).Key("chat-scroll").
+			view := h - strip
+			if cut := s.deep.arts.cut; cut > 0 && cut < h {
+				view = cut - strip // an artifact holds the rest (AttachPanel, under it)
+			}
+			s.settleChat(c, m, view)
+			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, view).TrackScroll(&m.scroll).Key("chat-scroll").
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					m.mu.Lock()
 					m.viewR = r
@@ -76,7 +80,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 		if strip > 0 {
 			s.translationStrip(c, k, a.ID, w, true)
 		}
-		if status {
+		if status && s.deep.arts.cut == 0 {
 			s.chatStatus(c, k, a, act, phase, w, h-statusH)
 		}
 	})
@@ -258,6 +262,7 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(sw * 0.5)
 		}
 		if phase == "waiting" {
+			ui.Box(c).Grow(1) // transcript-paper.css · .chat-status button: margin-left auto
 			ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink)
 			}).Key("chat-terminal").Label("Open terminal").OnClick(func() { s.look = LookLive })

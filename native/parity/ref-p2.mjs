@@ -66,16 +66,20 @@ const scenes = {
     await sleep(1500)
     dump.wait = await rects('.cr-prompt, .cr-prompt *, .wc-box, .wc-box *')
   },
-  // The words leaving as a toast over the box (SentToast): typed and sent.
+  // The words leaving as a toast over the box (SentToast): sent to Reviewer from its full view, held still
+  // (reduced motion: the toast is simply there for its moment).
   sent: async () => {
-    await click('.pf-face')
-    await sleep(900)
-    await click('.cr-prompt input')
+    await t.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await t.click('.cr-prompt input')
     await t.send('Input.insertText', { text: 'ship it' })
-    await sleep(200)
-    await t.key('Enter', 'Enter')
-    await sleep(260)
-    dump.sent = await rects('.cr-prompt, .cr-prompt *')
+    await sleep(300)
+    await t.click('.cr-prompt button[aria-label="Send"]')
+    await sleep(500)
+    dump.sent = await rects('.cr-prompt-sent, .cr-prompt-sent *')
   },
   // The folded face's hover tip (FaceTip): the pointer resting on the face.
   facetip: async () => {
@@ -119,16 +123,27 @@ const scenes = {
     await sleep(1500)
     dump.arts = await rects('.cr-deck, .cr-deck *')
   },
-  // The page in full: Checker's, opened from its artifacts column (d-item-browser.png).
+  // The page in full: the artifacts stop, a real pointer on Release notes' thumb (d-item-browser.png's view).
   itembrowser: async () => {
-    await click('.zv-av', 'Checker')
-    await sleep(1000)
-    await click('button[aria-label="Open Checker in full"]')
-    await sleep(1500)
-    // The third thumb is the notes page; the buttons carry titles, not words.
-    await clickNth('.zv-fv-art', 2)
-    await sleep(1800)
+    await click('button[aria-label="artifacts"]')
+    await sleep(2000)
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('.zv-th.browser')].find((e) => (e.innerText || '').includes('notes.example')); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no Release notes thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(2500)
     dump.itembrowser = await rects('.cr-deck, .cr-deck *, .browser-lod, .browser-lod *')
+  },
+  // An artifact opened from an agent's sheet (AttachPanel): Reviewer's chat, its note under it.
+  attach: async () => {
+    await click('.zv-av', 'Planner')
+    await sleep(1000)
+    await click('button[aria-label="Open Planner in full"]')
+    await sleep(1500)
+    const at = await t.value(`(() => { const el = document.querySelector('.zv-fv-art'); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no artifact thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(1800)
+    dump.attach = await rects('.popout-main, .attach-panel, .attach-panel *, .zv-fv-art.on')
   },
   // The note and the page in full (d-item-note.png, d-item-browser.png keep their own names).
   item: async () => {

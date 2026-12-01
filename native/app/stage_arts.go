@@ -25,6 +25,10 @@ type artsState struct {
 	errAgent   string
 	secretOpen bool
 	secretRaw  string
+	// open is the artifact shown under openFor's transcript (attach-view.ts · AttachPanel); cut is the
+	// transcript's height while it shows (P2).
+	open, openFor string
+	cut           float32
 }
 
 // artsW is the column's width: flex 0 0 196px, but a flex item is no narrower than its
@@ -112,8 +116,13 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 					// Its × shows while the cell is hovered (full-views.css · .zv-fv-art-cell:hover > .zv-fv-art-del).
 					hot := cell.Hovered()
 					cell.Children(func() {
-						ui.Box(c).Key("art-open-" + t.ID).Label(title).OnClick(func() { s.openItem(t.ID) }).Children(func() {
+						// A thumb opens it under the transcript, or folds it away (attachView.toggle).
+						on := st.open == t.ID && st.openFor == a.ID
+						ui.Box(c).Key("art-open-" + t.ID).Label(title).OnClick(func() { s.p2ToggleAttach(a.ID, t.ID) }).Children(func() {
 							s.p2BigThumb(c, k, t)
+							if on { // .zv-fv-art.on > .zv-th::before: the seal along its edge
+								ui.Box(c).Absolute().Left(0).Top(0).Size(168, 108).Radius(8).InsetShadow(0, 0, 0, 2, k.Seal).PassThrough()
+							}
 						})
 						del := "Remove " + title
 						x := ui.Box(c).Absolute().Right(6).Top(6).Size(20, 20).Radius(10).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).

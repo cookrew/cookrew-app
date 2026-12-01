@@ -9,7 +9,7 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [~] `AgentRow.tsx` (181)
 - [~] `App.tsx` (1879)
 - [~] `AttachButton.tsx` (34)
-- [~] `AttachPanel.tsx` (260)
+- [x] `AttachPanel.tsx` (260)
 - [~] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
@@ -195,7 +195,7 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [x] `prompt/NewAgentTune.tsx` (155)
 - [x] `prompt/PromptExtras.tsx` (108)
 - [~] `prompt/PromptFace.tsx` (227)
-- [~] `prompt/SentToast.tsx` (65)
+- [x] `prompt/SentToast.tsx` (65)
 - [x] `prompt/WaitChoices.tsx` (208)
 - [x] `prompt/WhoPicker.tsx` (263)
 

@@ -18,6 +18,8 @@ const names = ['lock', 'prev', 'next', 'fork', 'close', 'bash', 'note', 'search'
   'check', 'caret-down', 'caret-right', 'plus', 'remote-desktop', 'device', 'mobile', 'watch',
   // The shell (M16): the ⋯ rows, the toasts' glyphs (event-log.ts META icons), the update rows.
   'more', 'summary', 'canvas', 'speaker', 'skin', 'terminal', 'arrow-up', 'arrow-down', 'demo', 'fullscreen', 'connect',
+  // P2: the page's own head (BrowserLayer.tsx · New tab, Full screen / Exit, Minimize).
+  'collapse', 'minimize',
   // A card's "open in browser" (M17 · nodes/OpenExternal.tsx).
   'external']
 const out = {}

@@ -118,7 +118,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
 		aw := s.artsWidth(a)
-		At(ui.Box(c).Size(f(sw-14)-aw, f(sh-69)).Radius(12).Clip().Children(func() {
+		bw, bh := f(sw-14)-aw, f(sh-69)
+		open := s.p2Attached(a)
+		s.deep.arts.cut = 0
+		if open != nil {
+			s.deep.arts.cut = p2Cut(bh)
+		}
+		At(ui.Box(c).Size(bw, bh).Radius(12).Clip().Children(func() {
+			defer s.p2AttachPanel(c, k, a, open, bw, bh)
 			if look != LookLive {
 				if s.term != nil {
 					s.term.Close()
@@ -130,6 +137,10 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			t := s.termOf(a, k)
 			if t.Err != nil {
 				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
+				return
+			}
+			if open != nil { // the artifact takes the lower part: the pane keeps the rest
+				ui.Box(c).Size(bw, s.deep.arts.cut).Clip().Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 				return
 			}
 			t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
