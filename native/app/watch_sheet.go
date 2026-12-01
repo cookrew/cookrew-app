@@ -169,8 +169,11 @@ func (s *Store) watchPairView(c *ui.Context, k Ink, w, h float32) {
 	}
 	// .gs-sheet.gs-small.cr-sheet: 420 wide, the ink theme's paper card (P1's kit).
 	p1SheetFrame(c, k, w, h, 420, "Pair an Apple Watch", func() { p1HeadTitle(c, k, title) }, func(inner float32) {
+		// What comes with a read keeps its place before the buttons (steady.go).
 		if p.unread {
 			gsPasteError(c, k, inviteRefusal("unknown", nil, platform), inner)
+		} else {
+			steadyGap(c)
 		}
 		switch p.stage {
 		case "ask":
@@ -218,9 +221,15 @@ func (s *Store) watchAskPane(c *ui.Context, k Ink, p *watchPair, platform string
 		if accountField(c, k, "watch-pair-password", "Password", "", &p.password, true, p.busy).Width(inner).Submitted() {
 			s.watchAsk(p, platform)
 		}
+	} else {
+		// The label and the field come when watchState says the account has a password.
+		steadyGap(c)
+		steadyGap(c)
 	}
 	if p.err != "" {
 		gsPasteError(c, k, p.err, inner)
+	} else {
+		steadyGap(c)
 	}
 	watchFoot(c, func() {
 		p1Btn(c, k, "USE SIX DIGITS", "ghost", p.busy, func() { s.watchDigits(p, platform) })

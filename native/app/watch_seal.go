@@ -36,12 +36,16 @@ func (s *Store) watchSealWords(c *ui.Context, k Ink, inner float32) {
 		s.askWatchSeal(seal)
 	}
 	if len(ws.pending) == 0 && ws.note == "" {
+		// The words come by the poll: their place before DONE is kept till then.
+		steadyGap(c)
 		return
 	}
 	// .gs-seal-words: each row its .gs-consequence, the words and a .gs-sheet-foot.
 	ui.Column(c).Width(inner).Label("Compare the watch's words").Children(func() {
 		if ws.note != "" {
 			gsPasteError(c, k, ws.note, inner)
+		} else {
+			steadyGap(c)
 		}
 		for _, row := range ws.pending {
 			row := row

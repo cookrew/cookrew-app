@@ -105,6 +105,9 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					}
 					ui.Box(c).Size(8, 8).Radius(4).Background(lamp).Border(1, k.Rule)
 				})
+			} else {
+				// Rows that come and go with a read keep their place (steady.go).
+				steadyGap(c)
 			}
 			s.moreItem(c, k, "summary", "Activity…", false, true, s.openMetrics, nil)
 			s.moreItem(c, k, "canvas", "Workspaces…", false, true, s.openWorkspaceWall, nil)
@@ -127,6 +130,8 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					s.setNotifications(!on)
 					s.moreOpen = false
 				}, nil)
+			} else {
+				steadyGap(c)
 			}
 			s.moreItem(c, k, "skin", "Skin: "+skinName(s.skinID())+"…", false, true, s.openSkinSheet, nil)
 			light := sh.lightNow()
@@ -140,12 +145,19 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				s.saveShellPrefs()
 			}, nil)
 			// ⋯ → APPLE WATCH (WatchPairRow, after Agent light): the sheet, and with a watch paired, forget it.
-			for _, r := range s.watchRows() {
+			watch := s.watchRows()
+			for _, r := range watch {
 				s.moreItem(c, k, r.Icon, r.Label, false, true, r.Do, nil)
 			}
+			// Forget the watch comes with the read: two places, always.
+			for range 2 - len(watch) {
+				steadyGap(c)
+			}
 			s.remoteSwitchRow(c, k)
+			updates := 0
 			if st := sh.update; st != nil {
 				rows, press := updateRows(*st)
+				updates = len(rows)
 				for i, r := range rows {
 					found := i == 0 && len(rows) == 2
 					icon, act := "arrow-up", func() { s.setUpdateCheck(!st.On) }
@@ -155,8 +167,13 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					s.moreTall(c, k, icon, r, act)
 				}
 			}
+			for range 2 - updates {
+				steadyGap(c)
+			}
 			if t := sh.telemetry; t != nil {
 				s.moreTall(c, k, "summary", telemetryRow(t.On, t.Locked), func() { s.setTelemetry(!t.On) })
+			} else {
+				steadyGap(c)
 			}
 			if on := sh.sealed; on != nil {
 				s.moreTall(c, k, "dot", sealedRow(*on), func() {
@@ -167,6 +184,8 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					}
 					s.setSealedOnly(false)
 				})
+			} else {
+				steadyGap(c)
 			}
 			if _, ok := s.src.(source.LaunchSettings); ok {
 				s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
