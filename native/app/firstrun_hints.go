@@ -157,6 +157,11 @@ func (s *Store) openPairing() {
 	}()
 }
 
+// hintCard is FirstRunHints.tsx · HintCard, .fr-hint: a card 16 from the right
+// and 88 above the foot, 340 wide at most, in the card's paper with a hair-2
+// line and the soft shadow, everything in the app's mono at 12.5/1.45 (zoom.css
+// gives .fr-hint the ink tokens: App mounts it beside .zv-root, not in it). The
+// title is the bold run, the lede muted 6 under it, then the buttons 10 under.
 func (s *Store) hintCard(c *ui.Context, k Ink, w, h float32) {
 	hs := s.hints
 	phone := hs.shown == "phone"
@@ -166,21 +171,40 @@ func (s *Store) hintCard(c *ui.Context, k Ink, w, h float32) {
 		title, lede, goLabel = "Your agent finished its first task", "Follow your agents from your phone, and answer them when they ask.", "Show the QR code"
 	}
 	cw := min(float32(340), w-32)
+	inner := cw - 32
+	// Mono sits a pixel lower in its line in MyGo than in Chrome: each line is drawn one up.
+	para := func(text string, weight int, color ui.Color) ui.Element {
+		return ui.Text(c, text).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(color).Wrap().Width(inner).Translate(0, -1)
+	}
 	ui.Column(c).Absolute().Right(16).Bottom(88).Width(cw).Padding(14, 16).Radius(14).Background(k.Card).
-		Shadow(0, 12, 32, 0, k.Shadow).ZIndex(60).Label(title).Children(func() {
-		ui.Text(c, title).Font(Sans).FontSize(13.5).FontWeight(600).TextColor(k.Ink).Wrap().Width(cw - 32)
-		ui.Text(c, lede).Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(cw-32).Margin(6, 0, 10, 0)
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 12, 32, 0, k.Shadow).ZIndex(60).Label(title).Children(func() {
+		para(title, 700, k.Ink)
+		para(lede, 400, k.Muted).Margin(6, 0, 10, 0)
 		ui.Row(c).Gap(6).Children(func() {
-			frButton(c, k, goLabel, true, false, func() {
+			hintButton(c, k, goLabel, true, func() {
 				hs.shown = ""
 				if phone {
 					s.openPairing()
 				}
 			})
 			if phone {
-				frButton(c, k, "Not now", false, false, func() { hs.shown = "" })
+				hintButton(c, k, "Not now", false, func() { hs.shown = "" })
+			} else {
+				steadyGap(c)
 			}
 		})
+	})
+}
+
+// hintButton is .fr-hint's .fr-go (paper on an ink pill, 600, 18 aside) and
+// .fr-quiet (muted, 10 aside): 36 tall, in the card's own type.
+func hintButton(c *ui.Context, k Ink, label string, primary bool, do func()) {
+	bg, fg, pad, weight := ui.Transparent, k.Muted, float32(10), 400
+	if primary {
+		bg, fg, pad, weight = k.Ink, k.Paper, 18, 600
+	}
+	ui.Box(c).Height(36).Padding(0, pad).Radius(999).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
+		ui.Text(c, label).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(fg).NoWrap().Translate(0, -1)
 	})
 }
 

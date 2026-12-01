@@ -558,8 +558,12 @@ Lines: done 42014, partial 537, todo 71 of 42622.
   The tool check's foot (ref-p5.mjs ways, ?fresh=gaps): AccountWays, 2.78 — .fr-access-head, .fr-why, MagpieSwitches as
   .mg-switches (Chrome's checkbox, .mg-configure), each way an .fr-access-row (frRow, bare), the endpoint rows.
   P5's own shot of it (TestP5Parity/ways, desktop-less source, anchored on .fr-accounts): 2.87.
-  The launch nudge (ref-p5.mjs acctnudge, its view mounted as App mounts it): AccountNudge, 3.45 — outside .zv-root,
-  so on the tokens' fallbacks, fixed at left 50% and so shrunk to half the window, its parts wrapping.
+  The launch nudge (ref-p5.mjs acctnudge, its view mounted in .cr-app as App mounts it): AccountNudge, 1.06 — the
+  renderer fixed (zoom.css gives .fr-nudge the ink tokens, first-run.css sizes the pill max-content): one line, the
+  skin's paper / ink / muted, JetBrains Mono, Set one up on an ink pill, 617.5 wide and centred.
+  The hint cards after the first turns (ref-p5.mjs hint-phone / hint-second, HintCard mounted in .cr-app): FirstRunHints,
+  1.49 / 1.48 — the same fix (zoom.css gives .fr-hint the ink tokens): mono 12.5/1.45 throughout, the bold title, the
+  lede muted, Show the QR code / Got it on an ink pill and Not now muted (it was ink: .fr-quiet had no fallback).
   Two account events (ref-p5.mjs toasts, a second AccountToasts fired by hand): AccountToasts, 3.07 — bottom-left
   14, 340 across, the cream card in a 2px line with the 3/3 shadow, revoked/not-me on a 4px rose edge.
   The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /

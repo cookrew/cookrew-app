@@ -104,11 +104,15 @@ export const shots = {
     steps: [['click', '.zv-door.agents'], ['wait', 2500]],
     rects: '.fr-accounts, .fr-accounts *'
   },
-  // The launch nudge over the canvas (first-run/AccountNudge.tsx; P1's): its view, mounted as App mounts it.
+  // The launch nudge over the canvas (first-run/AccountNudge.tsx; P1's): its view, mounted where App
+  // mounts it — in .cr-app, beside .zv-root, the ink tokens on .fr-nudge itself (zoom.css).
   acctnudge: {
-    steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/AccountNudge.tsx'); const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(React.createElement(m.AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 1200]],
+    steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/AccountNudge.tsx'); const el = document.createElement('div'); document.querySelector('.cr-app').appendChild(el); createRoot(el).render(React.createElement(m.AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 1200]],
     rects: '.fr-nudge, .fr-nudge *'
   },
+  // The two hint cards after the first turns (first-run/FirstRunHints.tsx · HintCard), mounted in .cr-app as App mounts them.
+  'hint-phone': { steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/FirstRunHints.tsx'); const el = document.createElement('div'); document.querySelector('.cr-app').appendChild(el); createRoot(el).render(React.createElement(m.HintCard, { kind: 'phone', onGo() {}, onClose() {} }))`], ['wait', 900]], rects: '.fr-hint, .fr-hint *' },
+  'hint-second': { steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/FirstRunHints.tsx'); const el = document.createElement('div'); document.querySelector('.cr-app').appendChild(el); createRoot(el).render(React.createElement(m.HintCard, { kind: 'second', onGo() {}, onClose() {} }))`], ['wait', 900]], rects: '.fr-hint, .fr-hint *' },
   // Two account events, one plain and one a consequence (account/AccountToasts.tsx; P1's): a second
   // AccountToasts on the page's own React, its events fired by hand.
   toasts: {
@@ -179,13 +183,6 @@ export const shots = {
     h: 2400,
     steps: [['click', '.zv-door.agents'], ['wait', 2500]],
     rects: '.cr-devices, .cr-devices *'
-  },
-  // The launch nudge (first-run/AccountNudge.tsx): App mounts it only after a launch that finds
-  // no account settles, so the view is mounted where App draws it: in .cr-app, outside
-  // .zv-root, so its --zv-* fall back (ui-monospace, and Set one up has no fill).
-  nudge: {
-    steps: [['run', `const React = (await import('/@id/react')).default; const dom = await import('/@id/react-dom/client'); const createRoot = dom.createRoot ?? dom.default?.createRoot; const { AccountNudgeView } = await mod('first-run/AccountNudge.tsx'); const host = document.createElement('div'); document.querySelector('.cr-app').appendChild(host); createRoot(host).render(React.createElement(AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 800]],
-    rects: '.fr-nudge, .fr-nudge *'
   },
   'peer-words': { early: peerEarly, steps: [['wait', 1200]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   'peer-failed': { early: peerEarly, steps: [['wait', 1200], ['click', '.gs-ghost', 'NOT THE SAME'], ['wait', 900]], rects: '[role=alertdialog] .gs-sheet, [role=alertdialog] .gs-sheet *' },
