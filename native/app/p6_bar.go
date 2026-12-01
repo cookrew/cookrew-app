@@ -149,7 +149,7 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	s.m17ArtifactsStart()
 	faces := s.p6AgentFaces()
 	items := s.m17ArtifactInbox()
-	ritems := s.m17RemoteItems()
+	ritems := s.p7HeldRemoteItems(s.m17RemoteItems()) // the open card's face held
 	nItems := len(items) + len(ritems)
 	aStart, aEnd, aMore, aMoreLabel := p6Coin(len(faces), m17GroupSize, s.p6.agentPage)
 	iStart, iEnd, iMore, iMoreLabel := p6Coin(nItems, m17GroupSize, s.p6.itemPage)
@@ -160,7 +160,8 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 			return 0
 		}
 		w, _ := c.MeasureText(0, ui.Span{Text: more, Font: Mono, Size: 10, Weight: 600})
-		return max(24, w+10+3) + 3
+		// border-box: 5 a side and its 1.5 edge, drawn 1 at ×1 (Chrome lays it out so too); 3 after it.
+		return max(24, w+10+2) + 3
 	}
 	stack := func(n int, w, step float32) float32 {
 		if n == 0 {
