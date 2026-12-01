@@ -124,6 +124,14 @@ export const shots = {
       ['wait', 600]],
     rects: '.cr-dock, .cr-dock *'
   },
+  // An agent's full view dragged 400 to the left by its head (stage/DeckParts.tsx · DeckPreview; P1's):
+  // the next card's preview sliding in beside it, the press held.
+  deckdrag: {
+    steps: [['click', 'button[aria-label="agents"]'], ['wait', 1500], ['click', '.zv-av', 'Reviewer'], ['wait', 1000], ['click', 'button[aria-label="Open Reviewer in full"]'], ['wait', 1800],
+      ['run', `document.getAnimations().filter((a) => /ink-blink|ink-lap/.test(a.animationName)).forEach((a) => { a.pause(); a.currentTime = 0 })`],
+      ['hold-drag', '.cr-deck-sheet:not(.cr-deck-preview) .zv-fv-head', -400], ['wait', 300]],
+    rects: '.cr-deck-sheet, .cr-deck-preview *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',

@@ -43,6 +43,17 @@ for (const [name, shot] of Object.entries(shots)) {
       if (!at) throw new Error(`${name}: no ${a} ${b ?? ''}`)
       await t.clickAt(at[0], at[1])
     }
+    else if (verb === 'hold-drag') {
+      // Press on the element's left part and move dx in small steps, holding (P1): a drag caught mid-way.
+      const at = await t.value(`(() => { const el = document.querySelector(${JSON.stringify(a)}); if (!el) return null; const r = el.getBoundingClientRect(); return [r.left + Math.min(200, r.width / 3), r.top + r.height / 2] })()`)
+      if (!at) throw new Error(`${name}: no ${a}`)
+      await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] })
+      await t.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', buttons: 1, clickCount: 1 })
+      for (let i = 1; i <= 20; i++) {
+        await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] + (b * i) / 20, y: at[1], button: 'left', buttons: 1 })
+        await sleep(16)
+      }
+    }
     else if (verb === 'key') await t.key(a)
     else if (verb === 'wait') await sleep(a)
     else if (verb === 'scroll') {

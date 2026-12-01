@@ -82,10 +82,9 @@ func TestFullViewTerminal(t *testing.T) {
 		t.Fatalf("typed %q", got)
 	}
 
+	// Next settles the deck as a released drag does (deck.css · 360ms), then the next card is in front.
 	must(tt.Click("Next"))
-	if s.full != "rr-checker" {
-		t.Fatalf("next: %q", s.full)
-	}
+	pump("the next card", func() bool { tt.Frame(); return s.full == "rr-checker" })
 	must(tt.Click("Planner"))
 	if s.full != "rr-planner" {
 		t.Fatalf("pip: %q", s.full)

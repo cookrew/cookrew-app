@@ -125,6 +125,7 @@ type Store struct {
 	access        accessRows
 	nudge         accountNudge
 	metrics       *p1Metrics // the Activity panel while it is open (p1_metrics_view.go)
+	p1deck        p1Deck     // the full view paged sideways (p1_deck_swipe.go)
 	modelGuide    modelGuide
 	launch        *launchSheet
 	share         shareDevices
