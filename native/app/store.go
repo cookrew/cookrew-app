@@ -91,6 +91,10 @@ type Store struct {
 	// it reloads for the machine's newer build (machine-session.ts · watchBuild).
 	PhonePage bool
 	builds    buildWatch
+	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
+	// own; KeepSkin keeps the machine's (p8_page_skin.go).
+	KeptSkin string
+	KeepSkin func(string)
 	// userInputAt is the last press or key anywhere in the window (p8_user_input.go).
 	userInputAt time.Time
 	Link        string

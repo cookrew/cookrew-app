@@ -24,6 +24,10 @@ func main() {
 	// A browser's page follows the system's appearance; the desktop's window is paper (main.tsx · applyColorScheme).
 	// A phone's page (no console) reloads for its machine's newer build (machine-session.ts).
 	store := &app.Store{SchemeAuto: runtime.GOOS == "js", PhonePage: runtime.GOOS == "js"}
+	// A browser page wears the skin it kept until its machine says (main.tsx · applyTheme(storedTheme())).
+	if store.PhonePage {
+		store.KeptSkin, store.KeepSkin = app.PageKeptSkin(), app.KeepPageSkin
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
 	shell := consoleShell()
