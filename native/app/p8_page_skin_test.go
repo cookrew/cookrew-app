@@ -37,7 +37,7 @@ func TestPageWearsItsKeptSkinUntilTheMachineSays(t *testing.T) {
 		return abs(int(a.R)-int(b.R)) < 24 && abs(int(a.G)-int(b.G)) < 24 && abs(int(a.B)-int(b.B)) < 24
 	}
 	if got := paper(); !near(got, InkOf("obsidian", true).Paper) || len(kept) != 0 {
-		t.Fatalf("before the machine says: %v (riso's %v), kept %q", got, InkOf("riso", false).Paper, kept)
+		t.Fatalf("before the machine says: %v (obsidian's %v), kept %q", got, InkOf("obsidian", true).Paper, kept)
 	}
 	s.Skin = "sakura" // SkinChanged
 	if got := paper(); !near(got, InkOf("sakura", false).Paper) || len(kept) != 1 || kept[0] != "sakura" {
