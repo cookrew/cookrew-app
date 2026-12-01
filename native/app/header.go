@@ -105,6 +105,12 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				Glyph(c, "browsers", k.Ink, 13)
 				ui.Text(c, "WORKSPACES…").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
 			})
+			// HeaderMore.tsx · Skin: the picker (skin_sheet.go), after Workspaces…, as in the renderer's ⋯.
+			ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Skin: " + skinOf(s.skinWorn()).Name + "…").
+				Tooltip("The whole app's look, for every Mac and phone on your account").OnClick(s.showSkinSheet).Children(func() {
+				CrGlyph(c, "skin", k.Ink, 13)
+				ui.Text(c, Caps("Skin: "+skinOf(s.skinWorn()).Name+"…")).Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
+			})
 			ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection).Children(func() {
 				s.pathBadge(c, k)
 				ui.Text(c, "Connection").Font(Serif).FontSize(13).TextColor(k.Ink)

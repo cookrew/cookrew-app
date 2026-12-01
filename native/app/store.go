@@ -100,6 +100,7 @@ type Store struct {
 	creating  *workspaceCreate
 	wall      *workspaceWall
 	moreOpen  bool
+	skinSheet bool // the skin picker (skin_sheet.go)
 	board     *boardPanel
 	inspector *detailPanel
 	// first is the first run (firstrun.go); nil until main says its stage.
