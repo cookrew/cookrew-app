@@ -66,16 +66,20 @@ const scenes = {
     await sleep(1500)
     dump.wait = await rects('.cr-prompt, .cr-prompt *, .wc-box, .wc-box *')
   },
-  // The words leaving as a toast over the box (SentToast): typed and sent.
+  // The words leaving as a toast over the box (SentToast): sent to Reviewer from its full view, held still
+  // (reduced motion: the toast is simply there for its moment).
   sent: async () => {
-    await click('.pf-face')
-    await sleep(900)
-    await click('.cr-prompt input')
+    await t.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await t.click('.cr-prompt input')
     await t.send('Input.insertText', { text: 'ship it' })
-    await sleep(200)
-    await t.key('Enter', 'Enter')
-    await sleep(260)
-    dump.sent = await rects('.cr-prompt, .cr-prompt *')
+    await sleep(300)
+    await t.click('.cr-prompt button[aria-label="Send"]')
+    await sleep(500)
+    dump.sent = await rects('.cr-prompt-sent, .cr-prompt-sent *')
   },
   // The folded face's hover tip (FaceTip): the pointer resting on the face.
   facetip: async () => {

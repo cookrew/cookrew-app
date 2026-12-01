@@ -119,6 +119,13 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("sent", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		// What a send leaves (prompt_state.go · the toast): the words over the box for their moment.
+		s.pr.toast = &sentToast{"Reviewer", "ship it", time.Now()}
+		p2Draw(t, s, settle, "sent", image.Rect(510, 655, 670, 697), 4.5, 0.06) // the toast and its lift
+	})
 	t.Run("wait", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openFull("rr-planner")
