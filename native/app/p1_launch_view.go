@@ -15,7 +15,9 @@ import (
 func (s *Store) launchSettingsView(c *ui.Context, k Ink, w, h float32) {
 	l := s.launch
 	closeIt := func() { s.launch = nil }
-	if s.modelGuide.page == "" && c.Shortcut(0, ui.KeyEscape) {
+	// Magpie's sheet holds the keys while it is up — even on a page that only
+	// says why it cannot open.
+	if !s.modelGuide.sheetOpen && c.Shortcut(0, ui.KeyEscape) {
 		closeIt()
 		return
 	}
