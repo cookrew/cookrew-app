@@ -24,6 +24,8 @@ type shellState struct {
 	sealed      *bool
 	// sounds and light are this device's own (chime-sound.ts, fold-light.ts: localStorage there).
 	soundsOff bool
+	// titleMode is the transcript's titles: "" or "conclusion", or "precise" (p2_full_more.go).
+	titleMode string
 	light     string
 	later     string // the old-login card's LATER, by server start
 
@@ -52,6 +54,8 @@ type shellPrefs struct {
 	Sounds string `json:"cookrew.sounds,omitempty"`
 	Light  string `json:"cookrew.fold-light,omitempty"`
 	Later  string `json:"cookrew.old-login.later,omitempty"`
+	// Title is checkpoint-sync.ts · TITLE_MODE_KEY: conclusion (default) or precise.
+	Title string `json:"cookrew-checkpoint-title-mode,omitempty"`
 }
 
 // KeepShellPrefsAt keeps the ⋯ menu's own switches in a file (the renderer's localStorage keys).
@@ -68,6 +72,7 @@ func (s *Store) KeepShellPrefsAt(path string) {
 			s.shell.light = p.Light
 		}
 		s.shell.later = p.Later
+		s.shell.titleMode = p.Title
 	}
 }
 
@@ -76,7 +81,7 @@ func (s *Store) saveShellPrefs() {
 	if sh.prefs == "" {
 		return
 	}
-	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later}
+	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode}
 	if sh.soundsOff {
 		p.Sounds = "off"
 	}

@@ -336,14 +336,16 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 	case t.showing != nil:
 		title = "Showing a translation — pick another language, or show the original"
 	}
-	row := ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Key("more-translate").Label(title).Children(func() {
-		box := ui.Box(c).Size(24, 22).Radius(4).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	// header.css · .cr-zoom-translate: 2 8 2 2 in, gap 9; its TranslateButton a bare 30×22 .cr-btn sm icon
+	// (lit while a translation shows), then the label in the menu's capitals.
+	row := ui.Row(c).FillWidth().MinHeight(32).Padding(2, 8, 2, 2).Gap(9).AlignItems(ui.Center).Key("more-translate").Label(title).Children(func() {
+		box := ui.Box(c).Size(30, 22).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			deepGlyph(c, translateSVG, k.Ink, 13)
 		})
 		if t.showing != nil {
 			box.Background(k.Gold)
 		}
-		ui.Text(c, "Translate").Font(Serif).FontSize(13).TextColor(k.Ink)
+		s.moreLabel(c, k, "Translate")
 	})
 	if !t.working {
 		row.OnClick(func() { t.menu = !t.menu })

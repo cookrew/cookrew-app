@@ -70,33 +70,6 @@ func (s *Store) cardMenuPress(e ui.Element, id string) {
 	}
 }
 
-// fullMoreRows is what the agent in full adds to ⋯ (TerminalOverlay.tsx):
-// its name, Rename (the head's own field) and Role, fork, lane… (this menu).
-func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
-	a, _ := s.fullAgent()
-	if a == nil {
-		return
-	}
-	id, name := a.ID, a.Name
-	ui.Text(c, name).Font(Mono).FontSize(9).LetterSpacing(0.9).TextColor(k.Muted).Padding(6, 8, 2, 8).SingleLine()
-	row := func(icon, label string, do func()) {
-		ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label(label).OnClick(do).Children(func() {
-			CrGlyph(c, icon, k.Ink, 13)
-			ui.Text(c, label).Font(Serif).FontSize(13).TextColor(k.Ink)
-		})
-	}
-	row("note", "Rename", func() {
-		s.moreOpen = false
-		s.startRename(id, name)
-	})
-	row("fork", "Role, fork, lane…", func() {
-		s.moreOpen = false
-		s.openCardMenu(id, w-16-250, 44)
-	})
-	s.fullTranslateRows(c, k)
-	ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(2, 0)
-}
-
 // openCardMenu opens the menu for id at the pointer.
 func (s *Store) openCardMenu(id string, x, y float32) {
 	s.cards.menu = &cardMenu{id: id, x: x, y: y, mode: "root"}

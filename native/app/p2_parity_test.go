@@ -23,7 +23,12 @@ import (
 type p2DeskSource struct {
 	*accountSource
 	source.UseDesk
+	// The reference is the Mac's own window: its owner's launch settings make it the desktop (isRemote).
+	source.LaunchSettings
 }
+
+// Away: the reference page is the Mac's own window (the ⋯ menu's remote switch asks while it draws).
+func (p2DeskSource) Away() bool { return false }
 
 // p2Store is the demo cast at its agents stop, as the fixture leaves it, and a
 // settle that renders a frame and applies what the loaders found meanwhile.
@@ -249,6 +254,20 @@ func TestP2Parity(t *testing.T) {
 		active := activeBrowserTab(*card)
 		b.address, b.editing, b.shownTab, b.shownURL = active.URL, true, active.ID, active.URL
 		p2Draw(t, s, settle, "baddr", image.Rect(15, 123, 1165, 161), 4.5, 0.06) // the head; the page under it is the iframe's
+	})
+	t.Run("fullmore", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.shell.demo = true // the reference page runs on the demo bridge: its chip in the status row
+		s.openMore()
+		// What the demo bridge answers the menu's other rows (demo-api.ts · remoteAccess, telemetryStatus):
+		// they set its width (fit-content), which places the agent's block.
+		ra := &source.RemoteAccess{}
+		ra.Control.Available = true
+		s.remote = &remoteRows{access: ra, read: true}
+		s.shell.telemetry = &source.TelemetryStatus{}
+		// The agent's own block of ⋯ (TerminalOverlay · zoomSlots.menu), over its rows.
+		p2Draw(t, s, settle, "fullmore", image.Rect(909, 44, 1164, 304), 4.5, 0.06)
 	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)

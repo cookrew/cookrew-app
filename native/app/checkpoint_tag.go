@@ -85,7 +85,7 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 	}
 	tw := float32(math.Min(tagW, float64(w)-48))
 	y := top + float32(railAnchorTop(m.frac, float64(h))) - tagRowH/2
-	title := checkpointRowTitle(*row, "conclusion")
+	title := checkpointRowTitle(*row, s.p2TitleMode())
 	// The title's clip is what the row leaves it: 12/14 in, the dot (16) 10 off,
 	// the T-index 7 off the title, and COMPACTED with its own 10 when shown.
 	idxW, _ := c.MeasureText(0, ui.Span{Text: "T" + itoa(row.Index), Font: Mono, Size: 8, LetterSpacing: 0.32})

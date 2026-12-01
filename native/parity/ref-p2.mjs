@@ -62,6 +62,17 @@ const scenes = {
     await sleep(1500)
     dump.wholog = await rects('.pf-who, .pf-who *')
   },
+  // An agent in full, ⋯ open: the agent's own block of the menu (TerminalOverlay · zoomSlots.menu).
+  fullmore: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('button[aria-label="More"]')
+    await sleep(900)
+    dump.fullmore = await rects('.cr-more, .cr-more *, [role="menu"], [role="menu"] *')
+    console.log(await t.value(`(() => { const m = document.querySelector('.cr-more-menu'); const cs = getComputedStyle(m); const rows = [...m.querySelectorAll('.cr-more-item, .cr-more-row, .cr-more-status, .cr-more-group')].map((e) => { const c = e.cloneNode(true); c.style.width = 'max-content'; c.style.position = 'absolute'; document.body.appendChild(c); const w = c.getBoundingClientRect().width; c.remove(); return [Math.round(w * 10) / 10, (e.innerText || '').slice(0, 28)] }).sort((a, b) => b[0] - a[0]).slice(0, 4); return JSON.stringify({ w: cs.width, min: cs.minWidth, max: cs.maxWidth, rows }) })()`))
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')
