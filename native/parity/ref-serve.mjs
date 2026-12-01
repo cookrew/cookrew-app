@@ -6,13 +6,12 @@ import { createRequire } from 'node:module'
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-const port = Number(process.env.REF_PORT ?? 5397)
+const port = Number(process.argv[2] ?? process.env.REF_PORT ?? 5397)
 const here = realpathSync(path.dirname(fileURLToPath(import.meta.url)))
 const repo = path.resolve(here, '../..')
 const require = createRequire(repo + '/package.json')
 const { createServer } = await import(repo + '/node_modules/vite/dist/node/index.js')
 const react = require('@vitejs/plugin-react')
-const port = Number(process.argv[2] ?? 5397)
 const server = await createServer({
   configFile: false,
   root: path.join(here, 'ref-fixture'),
