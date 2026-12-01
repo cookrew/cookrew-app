@@ -60,7 +60,7 @@ func p6DrawAs(t *testing.T, s *Store, settle func(), ref, name string, w, h int,
 	os.MkdirAll(out, 0o755)
 	view := ui.NewTester(s.View, w, h)
 	view.Frame()
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(50 * testSlow * time.Millisecond) // the loaders' quiet window, longer under -race (race_on_test.go)
 	settle()
 	view.Frame()
 	got := view.Image()
