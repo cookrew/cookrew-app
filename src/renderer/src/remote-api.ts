@@ -253,11 +253,13 @@ async function upload(name: string, body: Blob): Promise<string> {
   if (token) headers.authorization = `Bearer ${token}`
   const sameMachine = heldScope()
   const result = await parse<{ path: string }>(
-    await planeFetch(apiPath(`/api/attachments?name=${encodeURIComponent(name)}`), {
-      method: 'POST',
-      headers,
-      body
-    }),
+    // Idempotent: the bytes land under a fresh name, so an upload the plane
+    // dropped (a long one starves the direct link) goes again on the relay.
+    await planeFetch(
+      apiPath(`/api/attachments?name=${encodeURIComponent(name)}`),
+      { method: 'POST', headers, body },
+      { idempotent: true }
+    ),
     { sameMachine }
   )
   return result.path

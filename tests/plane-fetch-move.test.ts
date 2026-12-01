@@ -118,6 +118,52 @@ describe('a read caught by a move', () => {
     expect(fetched).toHaveBeenCalledTimes(1)
   })
 
+  // Owner 2026-12-02: a compressed screen recording, uploaded down the direct
+  // link, starved it; the plane fell back and the first attach failed with
+  // "the plane this request was sent on was left".
+  it('an idempotent write (an attachment upload) is asked again on the relay', async () => {
+    const fetched = relayAnswer()
+    vi.stubGlobal('fetch', fetched)
+    setDataPlane({ origin: TAILNET, kind: 'tailnet' })
+    const body = new Blob([new Uint8Array([1, 2, 3])])
+    const pending = planeFetch(`${TAILNET}/api/attachments?name=v.mp4`, { method: 'POST', body }, { idempotent: true })
+    fallBackToRelay()
+    const response = await pending
+    expect(await response.json()).toEqual({ via: '/api/attachments?name=v.mp4' })
+    expect(fetched).toHaveBeenCalledTimes(2)
+    expect((fetched.mock.calls[1]?.[1] as RequestInit).body).toBe(body)
+  })
+
+  it('an upload on the direct link that dies with it goes again on the relay', async () => {
+    const fetched = vi.fn(async () => new Response('{"path":"/a/v.mp4"}', { status: 200 }))
+    vi.stubGlobal('fetch', fetched)
+    let open = true
+    const link = {
+      isOpen: () => open,
+      request: () => {
+        open = false
+        return Promise.reject(new Error('the direct link closed'))
+      }
+    }
+    setRtcLink(link as unknown as RtcLink)
+    setDataPlane({ origin: '', kind: 'lan', transport: 'rtc' })
+    const response = await planeFetch('/api/attachments?name=v.mp4', { method: 'POST', body: new Blob(['x']) }, { idempotent: true })
+    expect(response.status).toBe(200)
+    expect(fetched).toHaveBeenCalledTimes(1)
+    setRtcLink(null)
+  })
+
+  it('an upload the person stopped is not sent again', async () => {
+    const fetched = relayAnswer()
+    vi.stubGlobal('fetch', fetched)
+    setDataPlane({ origin: TAILNET, kind: 'tailnet' })
+    const abort = new AbortController()
+    const pending = planeFetch(`${TAILNET}/api/attachments?name=v.mp4`, { method: 'POST', body: 'x', signal: abort.signal }, { idempotent: true })
+    abort.abort(new DOMException('stopped', 'AbortError'))
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+
   it('a read the caller gave up on is not asked again', async () => {
     const fetched = relayAnswer()
     vi.stubGlobal('fetch', fetched)
