@@ -22,6 +22,8 @@ export { renewMessage } from './src/shared/session-renew.ts'
 export { pairTranscript } from './src/shared/account-pair.ts'
 export { consoleCloudSandboxes } from '${c}/console-cloud-sandboxes.ts'
 export { routeOfZoom, zoomOfRoute } from '${c}/console-router.ts'
+export { inviteTokenOf, takeInviteToken } from '${c}/console-invite-token.ts'
+export { isRoomInviteToken, roomInviteTokenOf } from './src/shared/room-invites.ts'
 `
 const stub = {
   name: 'stub',
@@ -50,6 +52,15 @@ const fns = {
     const sb = v.consoleCloudSandboxes(registry, { fresh: async () => token || null, refused: () => { refused++ } })
     const answer = kind === 'providers' ? await sb.providers() : kind === 'orders' ? await sb.orders() : kind === 'order' ? await sb.order({ provider: arg.provider, ...(arg.firstTask ? { firstTask: arg.firstTask } : {}) }) : await sb.end(arg)
     return { answer, calls, refused }
+  },
+  // An invite link's token (console-invite-token.ts): what it is, and what the tab holds after.
+  isInvite: (x) => v.isRoomInviteToken(x),
+  inviteOf: (path, hash) => v.inviteTokenOf(path, hash),
+  takeInvite: (path, hash, search, held) => {
+    const m = new Map(held === null ? [] : [['cr_console_invite', held]])
+    const pending = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, x) => m.set(k, String(x)), removeItem: (k) => m.delete(k) }
+    const token = v.takeInviteToken({ pathname: path, hash, search, pending })
+    return { token, held: m.has('cr_console_invite') ? m.get('cr_console_invite') : null }
   },
   parseRoute: (path, search) => route(v.parseConsoleRoute(path, search)),
   routePath: (r) => v.consoleRoutePath(r),

@@ -100,6 +100,7 @@ func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
 	client.Enter(api.Scope{Base: source.GuestBase(g.id)})
 	ctx, cancel := context.WithCancel(s.ctx)
 	g.st, g.stop, g.state = st, cancel, "open"
+	s.p4WireGuest(g, st)
 	st.Run(ctx, &source.Remote{API: client}, s.update)
 }
 

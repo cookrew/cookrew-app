@@ -184,7 +184,7 @@ func (s *Store) hintCard(c *ui.Context, k Ink, w, h float32) {
 			hintButton(c, k, goLabel, true, func() {
 				hs.shown = ""
 				if phone {
-					s.openPairing()
+					s.p4PairPhone()
 				}
 			})
 			if phone {

@@ -139,11 +139,16 @@ func (f *watchFake) SandboxShareApply(_ context.Context, ws, device, review stri
 
 func runWatch(t *testing.T, f *watchFake) (*Store, *ui.Tester, func(), func(string, func() bool)) {
 	f.accountSource = &accountSource{fx: loadFixture(t)}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	return runWatchOn(t, f)
+}
+
+// runWatchOn runs a Store on src (a watchFake, or one built on it).
+func runWatchOn(t *testing.T, src source.Source) (*Store, *ui.Tester, func(), func(string, func() bool)) {
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*20*time.Second)
 	t.Cleanup(cancel)
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
-	s.Run(ctx, f, func(fn func()) { updates <- fn })
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
 	tt := ui.NewTester(s.View, 1180, 900)
 	settle := func() {
 		for {
@@ -158,7 +163,7 @@ func runWatch(t *testing.T, f *watchFake) (*Store, *ui.Tester, func(), func(stri
 	}
 	wait := func(what string, ok func() bool) {
 		t.Helper()
-		deadline := time.Now().Add(8 * time.Second)
+		deadline := time.Now().Add(testSlow * 8 * time.Second)
 		for !ok() {
 			if time.Now().After(deadline) {
 				t.Fatalf("waiting for %s: %q", what, tt.Texts())
@@ -172,33 +177,38 @@ func runWatch(t *testing.T, f *watchFake) (*Store, *ui.Tester, func(), func(stri
 
 const sixWordsJSON = `[{"deviceId":"w1","x":"KEY","words":["İpek","中文","apple","🙂","river","stone"]}]`
 
+// One pair code (dev 0.6.109): New device → A watch → the account's password →
+// SHOW A PAIR CODE, the code in the dialog, the watch counted in, its six words.
 func TestWatchPairWithTheAccountCode(t *testing.T) {
 	f := &watchFake{account: "password", pending: sixWordsJSON, confirm: `false`, waiting: `[]`}
 	s, tt, settle, wait := runWatch(t, f)
-	s.openNewDevice()
-	settle()
-	click(t, tt, settle, "A watch", "PAIR THIS WATCH")
-	wait("the sheet", func() bool { return tt.HasText("Pair an Apple Watch") && tt.HasText("USE SIX DIGITS") })
-	f.set(func() {
-		f.invite = fmt.Sprintf(`{"ok":true,"code":"JOIN-İ7Q2","expiresAt":%d,"claims":0}`, time.Now().Add(5*time.Minute).UnixMilli())
+	s.update(func() {
+		s.account.status.Username = "fixture"
+		s.openNewDevice()
 	})
-	click(t, tt, settle, "Password")
+	settle()
+	click(t, tt, settle, "A watch")
+	wait("the password field", func() bool { return tt.HasText("SHOW A PAIR CODE") && tt.HasText(p5PairConsequence["watch"]) })
+	f.set(func() {
+		f.invite = fmt.Sprintf(`{"ok":true,"code":"joinİ7q2","expiresAt":%d,"claims":0}`, time.Now().Add(5*time.Minute).UnixMilli())
+	})
+	click(t, tt, settle, "SHOW A PAIR CODE")
+	wait("the password asked", func() bool { return tt.HasText("Type your account password first.") })
+	click(t, tt, settle, p5PairPassword)
 	tt.Type("İ密码🙂 pass")
 	tt.Frame()
-	click(t, tt, settle, "GET A CODE")
+	click(t, tt, settle, "SHOW A PAIR CODE")
 	wait("the code", func() bool { return tt.HasText("JOIN-İ7Q2") })
 	if got := f.called(); got[len(got)-1] != "invite İ密码🙂 pass" {
 		t.Fatalf("calls %q", got)
 	}
-	if !tt.HasText("Type this on the watch.") || !tt.HasText("4:59 left · works once · waiting for the watch…") && !tt.HasText("5:00 left · works once · waiting for the watch…") {
+	if !tt.HasText("PAIR A WATCH") || !tt.HasText(p5PairWhere["watch"]) ||
+		!tt.HasText("4:59 left · works once · Waiting for the watch…") && !tt.HasText("5:00 left · works once · Waiting for the watch…") {
 		t.Fatalf("code pane: %q", tt.Texts())
 	}
 	f.set(func() { f.claims = 1 })
-	wait("paired", func() bool { return tt.HasText("Apple Watch paired") })
+	wait("paired", func() bool { return tt.HasText(p5PairWatchOK) })
 	wait("the six words", func() bool { return tt.HasText("İpek 中文 apple 🙂 river stone") })
-	if !tt.HasText(watchWordsAsk) || !tt.HasText("You can forget it from ⋯ on this Mac or on the watch.") {
-		t.Fatalf("done pane: %q", tt.Texts())
-	}
 	click(t, tt, settle, "SAME WORDS ON THE WATCH")
 	wait("the refusal", func() bool { return tt.HasText(watchKeyChanged) })
 	if got := f.called(); got[len(got)-1] != "confirm w1 KEY" {
@@ -207,8 +217,8 @@ func TestWatchPairWithTheAccountCode(t *testing.T) {
 	click(t, tt, settle, "NOT THE SAME")
 	wait("the words gone", func() bool { return !tt.HasText("İpek 中文 apple 🙂 river stone") })
 	click(t, tt, settle, "DONE")
-	if s.m13.watch != nil {
-		t.Fatal("DONE left the sheet open")
+	if s.teams.device != nil {
+		t.Fatal("DONE left the dialog open")
 	}
 }
 

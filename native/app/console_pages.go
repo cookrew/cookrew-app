@@ -114,10 +114,16 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			if gate.Status == "closed" {
 				pad(func() { a.gateCard(c, k, gate, nameOf(view.Wants)) })
 			}
+			// ConsoleDevicesView.tsx (dev 0.6.109): the shared sandbox the address selects.
+			if view.SelectedSandbox != "" {
+				pad(func() { a.p4SelectedSandbox(c, k, view.SelectedSandbox, session.Username) })
+			} else {
+				steadyGap(c)
+			}
 			if list.Error != "" {
 				pad(func() { cdLine(c, k, list.Error) })
 			}
-			if list.Status == "ready" && len(list.Machines) == 0 {
+			if list.Status == "ready" && len(list.Machines) == 0 && view.SelectedSandbox == "" {
 				pad(func() {
 					cdLine(c, k, "No machines yet. Install Cookrew on a computer and sign in to this account there.")
 				})

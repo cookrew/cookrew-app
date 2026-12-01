@@ -32,6 +32,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [~] `HeaderMore.tsx` (273)
+  P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
+  it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
+  the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
+  p4-morewatch.png logged 33.45 — its contents are dev's NewDeviceSheet/PairCodePane (P5): [x] once that lands.
 - [x] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
@@ -81,6 +85,8 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
+  P4 (dev 0.6.109): /pair is a page of its own and the console runtime does not boot there (main.go · Pairing,
+  PairView); the code page (ConsolePairPage.tsx) is P5's: app/console_pair.go draws the mark until then.
 - [x] `icons.tsx` (337)
 - [x] `launch-section.tsx` (24)
 - [x] `main.tsx` (99)
@@ -123,9 +129,18 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
 - [~] `console/ConsoleDevicesView.tsx` (231)
+  P4 (dev 0.6.109): the address's shared sandbox — SelectedSandbox.tsx ported (p4_selected_sandbox.go): the account's
+  rooms with a fresh token, the sandbox by device id, its sentence, × leaving; the notice under the gate and "No
+  machines yet" held back while one is selected. Its parser is shared/rooms.ts · parseRoomViews, oracle p4-rooms.mjs
+  1500 bodies, 0 differ, mutants caught. Pixel reference not yet shot (the console page's ?sandbox= scene).
 - [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
 - [~] `console/ConsoleShell.tsx` (106)
+  P4 (dev 0.6.109): the invite view is a page of its own, before and after signing in (core/console · ParseRoute's
+  /invite, DecideView's invite view — oracles cover both); its token (fragment or /invite/<token>) is kept for the
+  tab and taken off the address at boot (core/console/invite_token.go · console-invite-token.ts, oracle 3000 cases
+  incl. tokens at and past the length and alphabet limits, bare /invite resuming a round trip). The Join page itself
+  (ConsoleInvite.tsx) is P5's: app/console_invite.go · consoleInvitePage draws the busy mark until then. [x] once drawn.
 - [x] `console/NewerBuild.tsx` (35)
 
 ## first-run
@@ -134,6 +149,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
 - [~] `first-run/FirstRunHints.tsx` (95)
+  P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
+  it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
+  the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
+  p4-morewatch.png logged 33.45 — its contents are dev's NewDeviceSheet/PairCodePane (P5): [x] once that lands.
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)
@@ -146,9 +165,9 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 
 ## new-thing
 
-- [~] `new-thing/DesktopDeviceCreation.tsx` (88)
+- [x] `new-thing/DesktopDeviceCreation.tsx` (88)
 - [x] `new-thing/DeviceTiles.tsx` (74)
-- [~] `new-thing/NewDeviceSheet.tsx` (73)
+- [x] `new-thing/NewDeviceSheet.tsx` (73)
 - [x] `new-thing/NewSheet.tsx` (73)
 - [x] `new-thing/device-sources.tsx` (44)
 
@@ -292,7 +311,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `zoom/quick-reply.tsx` (180)
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
-- [ ] `new-thing/PairCodePane.tsx` (206)
+- [x] `new-thing/PairCodePane.tsx` (206)
 - [ ] `replica/ReplicaFrame.tsx` (139)
 - [ ] `room-invite/InviteLinkRow.tsx` (124)
 - [ ] `room-chat/RoomLines.tsx` (69)
@@ -308,7 +327,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [ ] `room-chat/use-devices-rooms.tsx` (91)
 - [ ] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
-- [ ] `console/ConsolePairPage.tsx` (178)
+- [~] `console/ConsolePairPage.tsx` (178)
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
 
 ## Notes
@@ -633,6 +652,19 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
   One pair code (dev 0.6.109, P5): device-sources' tiles say pair code on the desktop and point the console's phone at
   console.cookrew.dev/pair (teams.mjs · deviceSources, 300 cases); pair-code.ts' PAIR_COPY and dashedCode (JS's \\s, the
   full upper-case mapping, UTF-16 length) in app/p5_pair_code.go, 1,500 random codes (TestP5PairCodeMatchesRenderer).
+  One pair code in the New device dialog (ref-p5.mjs pair-*, signed in on the devices stop, Date.now frozen, watch:*
+  and phone-pair:* answered as p5_pair_flow_test.go / p5_pair_parity_test.go do): the password field where the account
+  has one, SHOW A PAIR CODE, then PairCodePane — the code at 30/600 mono, the countdown, the phone's six words, the
+  stranger's REMOVE IT, the computer's joined line, the watch's words. ask 2.31, computer 2.42, phone 2.99, watch 2.83,
+  words 3.89, joined 1.24, stranger 2.22. The dialog's padding is the CSS's own 4 above / 2 below; .cr-ws-say takes the
+  window's face (Inter on the desktop, the console page's serif), a pixel up as p1Consequence does.
+  The console's pair page (ref-fixture console.html?scene=pair*, P5's): console-pair.ts in Go — canonicalCode, the page's
+  copy, pairWithCode's order (join, find the armed computer, claim, reveal, the six words, the result's box), the phone's
+  half of the ceremony in app/p5_phone_pair.go (X25519, HKDF, AES-GCM; TestP5PhonePairMatchesRenderer compares 1,600 cases
+  with console-pair.ts / phone-pair.ts and opens 12 boxes the renderer sealed). TestP5ConsolePairCeremony walks the whole
+  order on fakes. The page itself is [~]: its rows, margins and heights are the grid's (Chromium's track sizes), positions
+  match the reference exactly but pair 4.72 / pair-who 6.45 / pair-words 13.38 — the mark's glyphs and the pill's are
+  Skia AA at 34px, and the words scene's rows are still off; not [x] until all three are inside the budget.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a

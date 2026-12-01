@@ -1,203 +1,233 @@
 {
-  "username": "drej",
-  "authOrigin": "https://auth.example",
-  "studio": "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516",
-  "desktops": [
-    {
-      "id": "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516",
-      "name": "Studio",
-      "online": true,
-      "appVersion": "0.6.9",
-      "profile": {
-        "os": "darwin"
-      }
-    },
-    {
-      "id": "00000000-0000-8000-8000-000000000001",
-      "name": "Old box",
-      "online": true,
-      "appVersion": "0.5.2"
-    }
-  ],
-  "fleet": {
-    "v": 1,
-    "rev": 1,
-    "at": 1795000000000,
-    "machine": {
-      "id": "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516",
-      "name": "Studio",
-      "appVersion": "0.6.9",
-      "profile": {
-        "kind": "laptop",
-        "model": null,
-        "label": null,
-        "vendor": null,
-        "os": "darwin",
-        "osVersion": null,
-        "arch": "arm64",
-        "cpus": null,
-        "memoryGb": null,
-        "evidence": []
-      }
-    },
-    "focusedWorkspaceId": "w1",
-    "workspaces": [
-      {
-        "id": "w1",
-        "name": "Cookrew",
-        "icon": null,
-        "state": "focused",
-        "agents": [],
-        "loose": [],
-        "counts": {
-          "agents": 0,
-          "notes": 0,
-          "browsers": 0
-        }
-      },
-      {
-        "id": "w2",
-        "name": "Docs Site",
-        "icon": null,
-        "state": "background",
-        "agents": [],
-        "loose": [],
-        "counts": {
-          "agents": 0,
-          "notes": 0,
-          "browsers": 0
-        }
-      }
-    ]
+ "username": "drej",
+ "authOrigin": "https://auth.example",
+ "studio": "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516",
+ "desktops": [
+  {
+   "id": "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516",
+   "name": "Studio",
+   "online": true,
+   "appVersion": "0.6.9",
+   "profile": {
+    "os": "darwin"
+   }
   },
-  "pushRows": [
-    {
-      "id": "sub-aaaaaaaaaaaaaaaaaaaa",
-      "label": "Chrome on Mac",
-      "createdAt": 1795000000000,
-      "here": true
-    },
-    {
-      "id": "sub-bbbbbbbbbbbbbbbbbbbb",
-      "label": "Safari on iPhone",
-      "createdAt": 1794000000000,
-      "here": false
-    }
-  ],
-  "signInLine": "Sign-in could not start. Try again in a moment.",
-  "notice": "Cancelled.",
-  "scenes": {
-    "starting": {
-      "view": "starting"
-    },
-    "signin": {
-      "view": "sign-in"
-    },
-    "signin-line": {
-      "view": "sign-in",
-      "line": true
-    },
-    "gate": {
-      "view": "devices",
-      "gate": "closed"
-    },
-    "devices": {
-      "view": "devices",
-      "gate": "open"
-    },
-    "notice": {
-      "view": "devices",
-      "gate": "open",
-      "notice": true
-    },
-    "menu": {
-      "view": "devices",
-      "gate": "open",
-      "menu": true
-    },
-    "newer": {
-      "view": "devices",
-      "gate": "open",
-      "newer": true
-    },
-    "entering": {
-      "view": "entering",
-      "gate": "open"
-    },
-    "sheet": {
-      "view": "devices",
-      "gate": "open",
-      "clouds": true,
-      "sheet": true
-    },
-    "pending": {
-      "view": "devices",
-      "gate": "open",
-      "clouds": true,
-      "orders": true
-    },
-    "gauges": {
-      "view": "devices",
-      "gate": "open",
-      "gauges": "reading"
-    },
-    "gaugeswait": {
-      "view": "devices",
-      "gate": "open",
-      "gauges": "wait"
-    }
-  },
-  "providers": [
-    {
-      "account": "cookrew",
-      "deviceId": "cloud-1",
-      "name": "Cookrew Cloud",
-      "official": true,
-      "online": true,
-      "sandboxes": {
-        "capacity": 4,
-        "free": 3,
-        "lifetimeMs": 86400000
-      },
-      "models": {
-        "origin": "https://models.example",
-        "models": [
-          "claude-sonnet-5-5"
-        ]
-      }
-    }
-  ],
-  "orders": [
-    {
-      "id": "ord-1",
-      "user": "drej",
-      "provider": {
-        "account": "cookrew",
-        "deviceId": "cloud-1"
-      },
-      "name": "Sandbox one",
-      "firstTask": null,
-      "state": "starting",
-      "deviceId": null,
-      "error": null,
-      "createdAt": 1795000000000,
-      "endsAt": 1795086400000
-    }
-  ],
-  "gauges": {
-    "at": 1795000000000,
-    "cpuPercent": 23,
-    "memory": {
-      "usedBytes": 22978075033.6,
-      "totalBytes": 34359738368,
-      "swapUsedBytes": 9663676416,
-      "kernelLevel": 1
-    },
-    "disk": {
-      "freeBytes": 40000000000,
-      "totalBytes": 1000000000000
-    },
-    "gpuPercent": null,
-    "gpuAbsent": true
+  {
+   "id": "00000000-0000-8000-8000-000000000001",
+   "name": "Old box",
+   "online": true,
+   "appVersion": "0.5.2"
   }
+ ],
+ "fleet": {
+  "v": 1,
+  "rev": 1,
+  "at": 1795000000000,
+  "machine": {
+   "id": "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516",
+   "name": "Studio",
+   "appVersion": "0.6.9",
+   "profile": {
+    "kind": "laptop",
+    "model": null,
+    "label": null,
+    "vendor": null,
+    "os": "darwin",
+    "osVersion": null,
+    "arch": "arm64",
+    "cpus": null,
+    "memoryGb": null,
+    "evidence": []
+   }
+  },
+  "focusedWorkspaceId": "w1",
+  "workspaces": [
+   {
+    "id": "w1",
+    "name": "Cookrew",
+    "icon": null,
+    "state": "focused",
+    "agents": [],
+    "loose": [],
+    "counts": {
+     "agents": 0,
+     "notes": 0,
+     "browsers": 0
+    }
+   },
+   {
+    "id": "w2",
+    "name": "Docs Site",
+    "icon": null,
+    "state": "background",
+    "agents": [],
+    "loose": [],
+    "counts": {
+     "agents": 0,
+     "notes": 0,
+     "browsers": 0
+    }
+   }
+  ]
+ },
+ "pushRows": [
+  {
+   "id": "sub-aaaaaaaaaaaaaaaaaaaa",
+   "label": "Chrome on Mac",
+   "createdAt": 1795000000000,
+   "here": true
+  },
+  {
+   "id": "sub-bbbbbbbbbbbbbbbbbbbb",
+   "label": "Safari on iPhone",
+   "createdAt": 1794000000000,
+   "here": false
+  }
+ ],
+ "signInLine": "Sign-in could not start. Try again in a moment.",
+ "notice": "Cancelled.",
+ "scenes": {
+  "starting": {
+   "view": "starting"
+  },
+  "signin": {
+   "view": "sign-in"
+  },
+  "signin-line": {
+   "view": "sign-in",
+   "line": true
+  },
+  "gate": {
+   "view": "devices",
+   "gate": "closed"
+  },
+  "devices": {
+   "view": "devices",
+   "gate": "open"
+  },
+  "notice": {
+   "view": "devices",
+   "gate": "open",
+   "notice": true
+  },
+  "menu": {
+   "view": "devices",
+   "gate": "open",
+   "menu": true
+  },
+  "newer": {
+   "view": "devices",
+   "gate": "open",
+   "newer": true
+  },
+  "entering": {
+   "view": "entering",
+   "gate": "open"
+  },
+  "sheet": {
+   "view": "devices",
+   "gate": "open",
+   "clouds": true,
+   "sheet": true
+  },
+  "pending": {
+   "view": "devices",
+   "gate": "open",
+   "clouds": true,
+   "orders": true
+  },
+  "gauges": {
+   "view": "devices",
+   "gate": "open",
+   "gauges": "reading"
+  },
+  "gaugeswait": {
+   "view": "devices",
+   "gate": "open",
+   "gauges": "wait"
+  },
+  "pair": {
+   "view": "pair",
+   "code": "K7QM-3XRA"
+  },
+  "pair-who": {
+   "view": "pair",
+   "who": "fixture",
+   "code": "k7qm3xra",
+   "stage": {
+    "kind": "problem",
+    "message": "Too many tries from this network. Try again in 60 s.",
+    "action": "retry"
+   },
+   "wait": 60
+  },
+  "pair-words": {
+   "view": "pair",
+   "who": "fixture",
+   "stage": {
+    "kind": "words",
+    "words": [
+     "amber",
+     "canyon",
+     "lantern",
+     "meadow",
+     "quartz",
+     "harbor"
+    ]
+   }
+  }
+ },
+ "providers": [
+  {
+   "account": "cookrew",
+   "deviceId": "cloud-1",
+   "name": "Cookrew Cloud",
+   "official": true,
+   "online": true,
+   "sandboxes": {
+    "capacity": 4,
+    "free": 3,
+    "lifetimeMs": 86400000
+   },
+   "models": {
+    "origin": "https://models.example",
+    "models": [
+     "claude-sonnet-5-5"
+    ]
+   }
+  }
+ ],
+ "orders": [
+  {
+   "id": "ord-1",
+   "user": "drej",
+   "provider": {
+    "account": "cookrew",
+    "deviceId": "cloud-1"
+   },
+   "name": "Sandbox one",
+   "firstTask": null,
+   "state": "starting",
+   "deviceId": null,
+   "error": null,
+   "createdAt": 1795000000000,
+   "endsAt": 1795086400000
+  }
+ ],
+ "gauges": {
+  "at": 1795000000000,
+  "cpuPercent": 23,
+  "memory": {
+   "usedBytes": 22978075033.6,
+   "totalBytes": 34359738368,
+   "swapUsedBytes": 9663676416,
+   "kernelLevel": 1
+  },
+  "disk": {
+   "freeBytes": 40000000000,
+   "totalBytes": 1000000000000
+  },
+  "gpuPercent": null,
+  "gpuAbsent": true
+ }
 }
