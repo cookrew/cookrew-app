@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9648, partial 29186, todo 4850 of 43684.
+Lines: done 9648, partial 29741, todo 4295 of 43684.
 
 
 ## (root)
@@ -80,7 +80,7 @@ Lines: done 9648, partial 29186, todo 4850 of 43684.
 - [~] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [~] `WorkspaceWallHost.tsx` (278)
-- [ ] `console-main.tsx` (46)
+- [~] `console-main.tsx` (46)
 - [ ] `icons.tsx` (337)
 - [ ] `launch-section.tsx` (24)
 - [ ] `main.tsx` (99)
@@ -121,11 +121,11 @@ Lines: done 9648, partial 29186, todo 4850 of 43684.
 
 ## console
 
-- [ ] `console/ConsoleDeviceCanvas.tsx` (38)
-- [ ] `console/ConsoleDevicesView.tsx` (231)
-- [ ] `console/ConsoleMachine.tsx` (88)
+- [~] `console/ConsoleDeviceCanvas.tsx` (38)
+- [~] `console/ConsoleDevicesView.tsx` (231)
+- [~] `console/ConsoleMachine.tsx` (88)
 - [ ] `console/ConsolePushItem.tsx` (47)
-- [ ] `console/ConsoleShell.tsx` (106)
+- [~] `console/ConsoleShell.tsx` (106)
 - [ ] `console/NewerBuild.tsx` (35)
 
 ## first-run
@@ -267,7 +267,7 @@ Lines: done 9648, partial 29186, todo 4850 of 43684.
 - [ ] `zoom/MachineGuestView.tsx` (138)
 - [ ] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
-- [ ] `zoom/RelayGaugeLine.tsx` (46)
+- [~] `zoom/RelayGaugeLine.tsx` (46)
 - [ ] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
 - [ ] `zoom/TurnRefused.tsx` (63)
@@ -426,3 +426,18 @@ Lines: done 9648, partial 29186, todo 4850 of 43684.
   Apple Watch… after Agent light (Forget the watch on a second tap), the wall's SANDBOX… after HISTORY (the wall's keys
   and strip wait while the sheet is up), and Relay: sealed only asked first when it turns on (window.confirm: the note,
   OK, Cancel; off is not asked).
+- **Console sign-in and the account's machines (M03).** core/console ports console-session (PKCE round trip to the
+  auth host, the 15-minute token renewed with the device key, sign-out ended at the registry or the key erased),
+  console-gate (device pass: passkey here, password on the auth host), account-pair-client · enterWithGrant (each
+  machine's door), relay-machines / relay-machine-call (the relay's one address, ETag reads, blocks), console-devices,
+  console-navigator and console-runtime. core/seal2 is cookrew-seal/2 code mode (handshake, records, frames, streams,
+  HTTP carrier): tests/fixtures/seal-v2-vectors.json pass and it interoperates with the TS terminus of src/main run in
+  node (parity/oracle/fake-mac.mjs); a machine whose connect code this browser holds is read sealed and pinned to v2.
+  Pure rules vs TS: parity/oracle/console.mjs, ~17k random cases (İ, 中文, emoji, Unicode spaces), 0 diffs. Flows: a
+  local registry + relay (core/console/consoletest) in front of the TS Mac; app/console_flow_test.go walks sign-in →
+  gate → Devices → a machine → sign-out in Tester; the wasm build was driven in headless Chrome (key minted
+  non-extractable in IndexedDB `cookrew-device`, shared with the React console). source.Remote.Account replaces
+  ErrNotSignedIn. Not done: pixel parity of the console pages; zoom-sync (route ↔ zoom inside a machine); push
+  (ConsolePushItem, console-push), NewerBuild, the service worker; handed connect codes from the fragment
+  (handed-code.ts) and seal successor/replaced proofs; relay nodes (relay-node-*); guest/, MachineGuestView,
+  MachineTrustRow; the account avatar inside a machine on the console.

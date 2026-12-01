@@ -1,0 +1,66 @@
+//go:build js
+
+package main
+
+import (
+	"syscall/js"
+
+	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/cookrew/cookrew-app/native/core/console"
+)
+
+// consoleShell is the console's page when this page was built as the console
+// (<meta name="cookrew-mode" content="console">, console-config.ts), else nil.
+func consoleShell() *app.ConsoleApp {
+	cfg := console.ReadConfig(meta)
+	if cfg == nil {
+		return nil
+	}
+	win := js.Global()
+	loc := win.Get("location")
+	history := win.Get("history")
+	here := func() console.Route {
+		return console.ParseRoute(loc.Get("pathname").String(), loc.Get("search").String())
+	}
+	router := console.NewMemRouter(here())
+	// The address follows the router (console-router.ts · browserHistoryPort); back and forward lead it.
+	router.OnGo = func(r console.Route) {
+		if r.Path() != loc.Get("pathname").String()+loc.Get("search").String() {
+			history.Call("pushState", js.Null(), "", r.Path())
+		}
+	}
+	win.Call("addEventListener", "popstate", js.FuncOf(func(js.Value, []js.Value) any {
+		go router.Go(here())
+		return nil
+	}))
+	// What rode the fragment is taken off the address at once (handed-code.ts).
+	if loc.Get("hash").String() != "" {
+		history.Call("replaceState", history.Get("state"), "", loc.Get("pathname").String()+loc.Get("search").String())
+	}
+	kept := browserStorage("localStorage")
+	c := console.New(console.Platform{
+		Config: *cfg, Kept: kept, Pending: browserStorage("sessionStorage"), Devices: webDevices{},
+		UserAgent: win.Get("navigator").Get("userAgent").String(),
+		Navigate:  func(u string) { loc.Call("assign", u) },
+		Passkey:   webPasskey(), Router: router,
+	})
+	// Another tab renewed, signed out, or signed in: this one follows (console-session.ts · reread).
+	win.Call("addEventListener", "storage", js.FuncOf(func(_ js.Value, a []js.Value) any {
+		if len(a) > 0 {
+			if key := a[0].Get("key"); key.IsNull() || key.String() == console.SessionKey {
+				c.ForgetMinted()
+				go c.Session.Reread()
+			}
+		}
+		return nil
+	}))
+	// A page that slept past its token's end renews on the way back.
+	doc := win.Get("document")
+	doc.Call("addEventListener", "visibilitychange", js.FuncOf(func(js.Value, []js.Value) any {
+		if doc.Get("visibilityState").String() == "visible" {
+			go c.Session.Fresh(c.Ctx())
+		}
+		return nil
+	}))
+	return app.NewConsoleApp(c)
+}
