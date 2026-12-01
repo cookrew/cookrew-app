@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"testing"
+	"time"
 )
 
 // P6's sheets (artifact/ArtifactSheet.tsx, artifact/FilesSheet.tsx) against
@@ -224,5 +225,81 @@ func TestP6Cables(t *testing.T) {
 		if m > 4.5 || o > 0.06 {
 			t.Errorf("cable %v drifted from the renderer: mean %.2f, off %.1f%%", band, m, o*100)
 		}
+	}
+}
+
+// TestP6MachineGuest: inside another machine (MachineGuestView, entered from the
+// devices stop) against parity/ref/p6-guest-*.png — its page asked for, and
+// failed (did-fail-load), on a desk; asked for on a phone. The whole stage under
+// the header, and the note's own band.
+func TestP6MachineGuest(t *testing.T) {
+	for _, tc := range []struct {
+		name, state string
+		phone       bool
+		band        image.Rectangle
+	}{
+		{"guest-opening", "opening", false, image.Rect(500, 312, 680, 362)},
+		{"guest-failed", "failed", false, image.Rect(345, 312, 835, 370)},
+		{"guest-opening-phone", "opening", true, image.Rect(105, 344, 285, 394)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, settle := p6Store(t, StopDevices)
+			s.p6.guest = &p6Guest{id: "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601", name: "Build Box", state: tc.state}
+			w, h := 1180, 760
+			if tc.phone {
+				w, h = 390, 844
+			}
+			p6Draw(t, s, settle, tc.name, w, h, image.Rect(0, 49, w, h), 4.5, 0.06)
+			p6Band(t, tc.name, tc.band)
+		})
+	}
+}
+
+// TestP6MachineGuestFlow: a press on another machine's frame goes inside it
+// here (no console router): Opening, then — no page can be hosted — the
+// failure, and Back to devices comes out; Esc leaves too.
+func TestP6MachineGuestFlow(t *testing.T) {
+	s, settle := p6Store(t, StopDevices)
+	var other *Machine
+	for i := range s.Machines {
+		if !s.Machines[i].Local && s.Machines[i].Online {
+			other = &s.Machines[i]
+		}
+	}
+	if other == nil {
+		t.Skip("the fixture has no other machine online")
+	}
+	s.enterMachine(other.ID)
+	if g := s.p6.guest; g == nil || g.state != "opening" {
+		t.Fatalf("not inside %s: %+v", other.ID, g)
+	}
+	view := ui.NewTester(s.View, 1180, 760)
+	view.Frame()
+	if !view.HasText("Opening " + other.nameOf() + "…") {
+		t.Fatal("no opening line")
+	}
+	deadline := time.Now().Add(5 * testSlow * time.Second)
+	for s.p6.guest.state != "failed" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		settle()
+	}
+	view.Frame()
+	if !view.HasText(other.nameOf() + "’s view could not be opened here.") {
+		t.Fatal("the failure is not said")
+	}
+	if err := view.Click("Back to devices"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if s.p6.guest != nil || s.stop != StopDevices {
+		t.Fatalf("still inside, or not on the devices stop (%v)", s.stop)
+	}
+	// Opened again: Esc leaves.
+	s.enterMachine(other.ID)
+	view.Frame()
+	view.Key(0, ui.KeyEscape)
+	view.Frame()
+	if s.p6.guest != nil {
+		t.Fatal("Esc did not leave the machine")
 	}
 }

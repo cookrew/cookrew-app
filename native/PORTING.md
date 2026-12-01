@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39693, partial 2909, todo 209 of 42811.
+Lines: done 39831, partial 2909, todo 71 of 42811.
 
 
 ## (root)
@@ -264,7 +264,7 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [ ] `zoom/MachineGuestView.tsx` (138)
+- [x] `zoom/MachineGuestView.tsx` (138)
 - [~] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [~] `zoom/RelayGaugeLine.tsx` (46)
@@ -513,9 +513,8 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   registry's key, what this browser can do, and every browser the account tells with its Remove), and the SECURITY
   tab's sign-in links (account/LinkRows: providers linked, paused and offered, the email, the first password, the
   lock's password, the passcode and Touch ID, each under the account's proof).
-  Not done: guest/GuestMachine and zoom/MachineGuestView (a machine's page inside this app: cookrewd's electron shim
-  makes `session.protocol.handle` a no-op, so the guest's scheme is served by main only — blocked without touching
-  src/main); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
+  Not done: guest/GuestMachine (a machine's page inside this app: cookrewd's electron shim makes
+  `session.protocol.handle` a no-op, so the guest's scheme is served by main only — see P6's MachineGuestView note); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
   NodeHandles: `nodeTypes` is still built but no <ReactFlow> is ever mounted, CANVAS_RETIRED); the seen books are this
   run's only (the renderer keeps them in localStorage); a card's launch check is asked when its card opens
   (agents:launch-check), not read off a registry polled every few seconds; the Setup screen's fitted type reaches the
@@ -740,3 +739,15 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   OnDrop, TestFilesDroppedOnTheTerminal), and a picture pasted in it is saved and its path pasted (OnPaste ·
   pasteClipboardImages, TestPicturePastedInTheTerminal). Not ported: a browser page's drop (uploads through
   dropped-files.ts · pathsForFiles; the console's grid terminal takes no drop or picture paste).
+- P6, MachineGuestView [x] — its own drawing, not the page it hosts (references p6-guest-*.png: the renderer's own
+  ZoomView, entered through its remotePlace from the devices stop; failure by did-fail-load on the <webview>):
+  .mg-stage over the whole stage and bar under the header (paper + grain, z 46), the .mg-note at 38% centred at
+  Chrome's fractional x (seal 3, 0 8 8 0, ink-soft 12 mono), "Opening <name>…", and the failure's sentence with
+  Back to devices (out to this window's devices stop); Esc and the account's lock leave too. Stage 0.15 / 0.24 /
+  phone 0.22, note bands 3.75 / 3.87 / 3.94. The desktop now enters another machine here from its frame, its pick
+  card's second press, the bar's remote face and Open on (Store.enterMachine; the console keeps its router).
+  WHAT IS NOT THERE, AND WHY: the open state. The page is that machine's app at cookrew-machine://<id>/ in a
+  <webview>, a scheme only src/main serves (main/machine-guest.ts; cookrewd's shim makes protocol.handle a no-op)
+  and a tag MyGo has no twin for, so the Go desktop asks for nothing and every visit ends in the failure the
+  renderer shows when the load fails (TestP6MachineGuestFlow). Not ported with it: the entry's clip-path opening
+  from the frame (ENTRY_MS), the guest's reports (crumbs on the title line, leftWords' why), commands to it.

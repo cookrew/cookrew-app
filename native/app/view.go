@@ -186,6 +186,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.m17BarCardView(c, k, w, h)
 		s.m17RemoteCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
+		s.p6GuestView(c, k, w, h)
 	})
 }
 
