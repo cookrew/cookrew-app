@@ -23,6 +23,7 @@ export { barCardSpot } from './src/renderer/src/zoom/BarCards.tsx'
 export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
 export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-url.ts'
 export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
+export { keyGesture } from './src/renderer/src/touch-key-gesture.ts'
 export { fitFontSize, shrunkFontSize, cursorScrollTop } from './src/renderer/src/routing/screen-fit.ts'
 export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine, routeOfOpenMessage, takePendingOpen } from './src/renderer/src/console/console-push.ts'
 export { passcodeView, firstPasswordView } from './src/renderer/src/account/provider-store.ts'
@@ -95,6 +96,8 @@ const FNS = {
   pushLabel: (q) => m.pushLabel(q.ua, q.points),
   keyBytes: (q) => m.keyBytes(q.key),
   pushWords: (q) => m.pushWords(q.state),
+  // A run of the key row's gesture from rest: each step's result.
+  keyGesture: (q) => { let state = { kind: 'idle' }; return q.events.map((e) => { const r = m.keyGesture(state, e); state = r.state; return r }) },
   // A throw is nothing landing (the page's listener would just stop): null, as the Go side answers.
   openMessage: (q) => { try { return m.routeOfOpenMessage(JSON.parse(q.data)) } catch { return null } },
   pendingOpen: async (q) => {

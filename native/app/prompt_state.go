@@ -18,7 +18,9 @@ import (
 const newDraftKey = "+new"
 
 type promptBox struct {
-	open bool // folded at the stops until opened; an agent's full view holds it open
+	// termKeys is the tray keys' one gesture (p8_term_keys.go).
+	termKeys termKeyRow
+	open     bool // folded at the stops until opened; an agent's full view holds it open
 	// inRef is the words' field: the box's ring is the seal's while it has the focus
 	// (global-prompt.css · .cr-prompt:focus-within).
 	inRef ui.Ref
