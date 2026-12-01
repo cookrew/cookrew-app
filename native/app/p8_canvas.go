@@ -87,8 +87,9 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 	door := ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(4, 12).Gap(6).AlignItems(ui.Center).Radius(999).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).ZIndex(44).
 		Key("dc-new-door").Label("New device").Children(func() {
-		ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
-		ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
+		// MyGo sets the mono line 1px lower than Chrome: the words give it back.
+		ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
+		ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
 	})
 	if busy {
 		door.Opacity(0.55)
