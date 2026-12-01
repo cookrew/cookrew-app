@@ -28,6 +28,9 @@ type p6State struct {
 	narrowStage bool
 	// pinDevices is the devices stop drawn as a phone's: its words held on screen (stop_devices.go).
 	pinDevices bool
+	// consoleCaption: the console's canvas draws the captions (p8_canvas.go): MyGo sets its
+	// serif name and mono words lower than Chrome there, by 2 and 2 again (TestP2RelayGaugeLine).
+	consoleCaption bool
 	// faceAt, when set, is the instant the moving faces are drawn at (a test's
 	// fixed frame); else the clock's.
 	faceAt func() float64

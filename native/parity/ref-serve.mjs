@@ -17,7 +17,12 @@ const server = await createServer({
   root: path.join(here, 'ref-fixture'),
   publicDir: repo + '/src/renderer/public',
   cacheDir: realpathSync('/tmp') + '/cookrew-native-ref-vite' + (port === 5397 ? '' : '-' + port),
-  plugins: [(react.default ?? react)()],
+  // The console's relay keeps its machines in a private let (relay-machine-call.ts · browserMachines):
+  // the fixture alone gets a way to hand it fake ones (ref-fixture/console.tsx · scene.gauges).
+  plugins: [(react.default ?? react)(), {
+    name: 'ref-relay-hook',
+    transform: (code, id) => (id.endsWith('/src/renderer/src/relay-machine-call.ts') ? code + '\nexport const __refSetRelayMachines = (m) => { browserMachines = m }\n' : null)
+  }],
   resolve: { alias: { '@repo': repo } },
   server: { port, strictPort: true, host: '127.0.0.1', hmr: false, fs: { allow: [repo, realpathSync(path.join(repo, 'node_modules'))] } }
 })

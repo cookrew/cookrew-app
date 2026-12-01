@@ -235,6 +235,9 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		nameSz, wordsSz, valueSz = 14, 10, 10
 		lift, wordsLift, rowLift = 3, 2, 1
 	}
+	if s.p6.consoleCaption {
+		lift, wordsLift = 2, 2
+	}
 	return ui.Column(c).Margin(-lift, 0, 0, 0).Children(func() {
 		name, nws, nag := m.nameOf(), len(m.Listed), 0
 		if m.Snapshot != nil {
@@ -258,40 +261,29 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 			// gauge-row.tsx · null: one muted line (gauges.css · .zv-gauge-line .zv-gauges-none).
 			ui.Text(c, "no reading").Font(Mono).FontSize(L(12)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Margin(L(4), 0, 0, 0)
 		}
-		if g == nil {
-			return
-		}
 		// One cell (gauge-row.tsx · Cell; gauges.css · .zv-gauge): a grid of its
 		// label, value, sub and track, 2 apart, stretched to the line's tallest
 		// cell: what is left over goes to each of its rows alike, each row's
 		// words at its top (the auto tracks of a grid taller than they are).
-		type cell struct {
-			label, value, sub string
-			frac              float64
-			none              bool
+		// The cells are the renderer's (p2_gauges.go): its words, its tones, a
+		// cell with no number and no bar; before the first answer, four waiting ones.
+		var cells []p2GaugeCell
+		switch {
+		case g != nil:
+			cells = p2GaugeCells(g)
+		case m.GaugesWaiting:
+			cells = p2GaugeWaiting
+		default:
+			return
 		}
-		var cells []cell
-		if g.CPUPercent != nil {
-			cells = append(cells, cell{"CPU", fmt.Sprintf("%.0f%%", *g.CPUPercent), "", *g.CPUPercent / 100, false})
-		}
-		if mem := g.Memory; mem != nil {
-			cells = append(cells, cell{"MEM", fmt.Sprintf("%s/%.0f GB", gb(mem.UsedBytes), mem.TotalBytes/(1<<30)), fmt.Sprintf("swap %.0f GB", mem.SwapUsedBytes/(1<<30)), mem.UsedBytes / mem.TotalBytes, false})
-		}
-		if disk := g.Disk; disk != nil {
-			cells = append(cells, cell{"DISK", sizeFree(disk.FreeBytes), "", 1 - disk.FreeBytes/disk.TotalBytes, false})
-		}
-		if g.GPUAbsent || g.GPUPercent == nil {
-			cells = append(cells, cell{"GPU", "none", "", 0, true})
-		} else {
-			cells = append(cells, cell{"GPU", fmt.Sprintf("%.0f%%", *g.GPUPercent), "", *g.GPUPercent / 100, false})
-		}
+		waiting := g == nil
 		labelH, lineH, trackH, gap := L(12.5), valueSz*1.25, L(3), L(2)
-		rowsOf := func(ce cell) []float32 {
+		rowsOf := func(ce p2GaugeCell) []float32 {
 			rows := []float32{labelH, lineH}
-			if ce.sub != "" {
+			if ce.Sub != "" {
 				rows = append(rows, lineH)
 			}
-			if !ce.none {
+			if ce.Share >= 0 {
 				rows = append(rows, trackH)
 			}
 			return rows
@@ -307,23 +299,33 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		for _, ce := range cells {
 			tall = max(tall, heightOf(rowsOf(ce)))
 		}
-		gauge := func(ce cell) {
+		gauge := func(ce p2GaugeCell) {
 			rows := rowsOf(ce)
 			extra := (tall - heightOf(rows)) / float32(len(rows))
 			ui.Column(c).Gap(gap).Children(func() {
-				ui.Text(c, ce.label).Font(Mono).FontSize(L(10)).LetterSpacing(L(0.8)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Padding(0, 0, extra, 0)
-				valueCol := k.Ink
-				if ce.none {
+				ui.Text(c, ce.Label).Font(Mono).FontSize(L(10)).LetterSpacing(L(0.8)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Padding(0, 0, extra, 0)
+				// gauges.css: warn in the seal's text, hot in the waiting red at 600; no number muted; waiting dim.
+				valueCol, subCol, fill, weight := k.Ink, k.InkSoft, k.InkSoft, 400
+				switch ce.Tone {
+				case "warn":
+					valueCol, subCol, fill = k.SealText, k.SealText, k.Seal
+				case "hot":
+					valueCol, subCol, fill, weight = k.Wait, k.Wait, k.Wait, 600
+				}
+				if ce.numberless() {
 					valueCol = k.Muted
 				}
-				ui.Text(c, ce.value).Font(Mono).FontSize(valueSz).LineHeight(1.25).TextColor(valueCol).NoWrap().Padding(0, 0, extra, 0)
-				if ce.sub != "" {
-					ui.Text(c, ce.sub).Font(Mono).FontSize(valueSz).LineHeight(1.25).TextColor(k.InkSoft).NoWrap().Padding(0, 0, extra, 0)
+				if waiting {
+					valueCol = k.Dim
 				}
-				if !ce.none {
+				ui.Text(c, ce.Value).Font(Mono).FontSize(valueSz).FontWeight(weight).LineHeight(1.25).TextColor(valueCol).NoWrap().Padding(0, 0, extra, 0)
+				if ce.Sub != "" {
+					ui.Text(c, ce.Sub).Font(Mono).FontSize(valueSz).FontWeight(weight).LineHeight(1.25).TextColor(subCol).NoWrap().Padding(0, 0, extra, 0)
+				}
+				if ce.Share >= 0 {
 					ui.Box(c).FillWidth().Height(trackH + extra).Children(func() {
 						ui.Box(c).FillWidth().Height(trackH).Radius(L(2)).Background(k.Hair2).Clip().Children(func() {
-							ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, ce.frac)))).Background(k.InkSoft)
+							ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, ce.Share)))).Background(fill)
 						})
 					})
 				}

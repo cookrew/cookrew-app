@@ -36,6 +36,7 @@ func dcCanvasOf(count int, narrow bool, w, h float64) dcPlace {
 // gone into ("" for none): it stays, the others step back and take no press.
 func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening string) {
 	st := &a.devices
+	st.p6.consoleCaption = true
 	ms := st.Machines
 	narrow := w < 760
 	// The orders on their way that are no machine yet, before the new device's tile (ConsoleDeviceCanvas.tsx · tiles).

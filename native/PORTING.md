@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 41968, partial 583, todo 71 of 42622.
+Lines: done 42014, partial 537, todo 71 of 42622.
 
 
 ## (root)
@@ -267,7 +267,7 @@ Lines: done 41968, partial 583, todo 71 of 42622.
 - [x] `zoom/MachineGuestView.tsx` (138)
 - [~] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
-- [~] `zoom/RelayGaugeLine.tsx` (46)
+- [x] `zoom/RelayGaugeLine.tsx` (46)
 - [~] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
 - [x] `zoom/TurnRefused.tsx` (63)
