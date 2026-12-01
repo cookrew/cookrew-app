@@ -1,0 +1,294 @@
+package console
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+)
+
+// ANOTHER MACHINE'S READS, FROM THE CONSOLE (relay-machine-call.ts): at the
+// machine's own address on the relay, with the key this browser holds for it
+// (its door entered with the pass when none is held), each read asked again
+// with the tag of its last answer so an unchanged machine says 304.
+
+// Block is what stood in the way of a machine (MachineBlock).
+type Block struct {
+	// Kind: needs-proof, no-device, refused, page, offline.
+	Kind    string
+	Message string
+}
+
+const (
+	jsonMax = 4 << 20
+	heldMax = 64
+)
+
+// Calls reads the account's machines.
+type Calls struct {
+	Relay *Relay
+	Kept  KV
+	// Enter is the machine's door, entered with the pass (EnterWithGrant through the relay).
+	Enter func(ctx context.Context, machineID string) Entered
+	// SignedIn says whether a key that arrives may be kept: an answer after a sign-out is kept for nobody.
+	SignedIn func() bool
+
+	mu       sync.Mutex
+	blocks   map[string]Block
+	held     map[string]heldAnswer
+	order    []string
+	entering map[string]*entry
+}
+
+type heldAnswer struct {
+	tag    string
+	status int
+	body   json.RawMessage
+}
+
+type entry struct {
+	done  chan struct{}
+	token string
+}
+
+func blockOf(e Entered) Block {
+	switch e.Kind {
+	case "needs-proof", "no-device":
+		return Block{Kind: e.Kind}
+	case "refused":
+		return Block{Kind: "refused", Message: e.Message}
+	case "failed":
+		return Block{Kind: "page", Message: e.Message}
+	}
+	return Block{Kind: "offline"}
+}
+
+func (c *Calls) init() {
+	if c.blocks == nil {
+		c.blocks, c.held, c.entering = map[string]Block{}, map[string]heldAnswer{}, map[string]*entry{}
+	}
+}
+
+func (c *Calls) setBlock(id string, b *Block) {
+	c.mu.Lock()
+	c.init()
+	if b == nil {
+		delete(c.blocks, id)
+	} else {
+		c.blocks[id] = *b
+	}
+	c.mu.Unlock()
+}
+
+// enter is one entry at a time per machine.
+func (c *Calls) enter(ctx context.Context, id string) string {
+	c.mu.Lock()
+	c.init()
+	if e := c.entering[id]; e != nil {
+		c.mu.Unlock()
+		<-e.done
+		return e.token
+	}
+	e := &entry{done: make(chan struct{})}
+	c.entering[id] = e
+	c.mu.Unlock()
+	entered := c.Enter(ctx, id)
+	if entered.Kind == "entered" {
+		if c.SignedIn == nil || c.SignedIn() {
+			_ = c.Kept.Set(TokenKey(id), entered.Token)
+		}
+		e.token = entered.Token
+	} else {
+		b := blockOf(entered)
+		c.setBlock(id, &b)
+	}
+	c.mu.Lock()
+	delete(c.entering, id)
+	c.mu.Unlock()
+	close(e.done)
+	return e.token
+}
+
+// Answer is a machine's answer to one read.
+type MachineAnswer struct {
+	Status int
+	Body   json.RawMessage
+}
+
+// Send asks one machine one thing. Status 0 is nothing (MachineAnswer NOTHING).
+func (c *Calls) Send(ctx context.Context, id, method, route string, body []byte) MachineAnswer {
+	id = strings.ToLower(id)
+	if !IsMachineID(id) {
+		return MachineAnswer{}
+	}
+	token, ok := c.Kept.Get(TokenKey(id))
+	if !ok {
+		if token = c.enter(ctx, id); token == "" {
+			return MachineAnswer{}
+		}
+	}
+	heldKey := func(bearer string) string {
+		if method == "GET" {
+			return bearer + "\n" + id + "\n" + route
+		}
+		return ""
+	}
+	var vouched *heldAnswer
+	go_ := func(bearer string, whole bool) (*http.Response, error) {
+		mine := heldKey(bearer)
+		vouched = nil
+		if mine != "" && !whole {
+			c.mu.Lock()
+			c.init()
+			if h, ok := c.held[mine]; ok {
+				vouched = &h
+			}
+			c.mu.Unlock()
+		}
+		asked := route
+		if vouched != nil {
+			sep := "?"
+			if strings.Contains(route, "?") {
+				sep = "&"
+			}
+			asked = route + sep + "etag=" + url.QueryEscape(vouched.tag)
+		}
+		var reader io.Reader
+		if body != nil {
+			reader = strings.NewReader(string(body))
+		}
+		req, err := http.NewRequestWithContext(ctx, method, c.Relay.Base(id)+"/"+asked, reader)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("authorization", "Bearer "+bearer)
+		if body != nil {
+			req.Header.Set("content-type", "application/json")
+		}
+		return c.Relay.RoundTrip(req)
+	}
+	offline := func() MachineAnswer {
+		c.setBlock(id, &Block{Kind: "offline"})
+		return MachineAnswer{}
+	}
+	res, err := go_(token, false)
+	if err != nil {
+		return offline()
+	}
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, jsonMax+1))
+	res.Body.Close()
+	// The relay itself says 401 `unauthenticated` when the account session has ended: no machine forgot anything.
+	if res.StatusCode == 401 && relaySaid(raw, RelayUnauth) {
+		if c.Relay.Refused != nil {
+			c.Relay.Refused()
+		}
+		return MachineAnswer{}
+	}
+	if res.StatusCode == 401 {
+		// That machine no longer takes this browser's key: its door is asked again, once.
+		c.Kept.Remove(TokenKey(id))
+		if token = c.enter(ctx, id); token == "" {
+			return MachineAnswer{}
+		}
+		if res, err = go_(token, false); err != nil {
+			return offline()
+		}
+		raw, _ = io.ReadAll(io.LimitReader(res.Body, jsonMax+1))
+		res.Body.Close()
+	}
+	if res.StatusCode == 503 && relaySaid(raw, RelayNoLink) {
+		return offline()
+	}
+	c.setBlock(id, nil)
+	mine := heldKey(token)
+	if res.StatusCode == 304 {
+		if mine == "" || vouched == nil {
+			if res, err = go_(token, true); err != nil {
+				return offline()
+			}
+			raw, _ = io.ReadAll(io.LimitReader(res.Body, jsonMax+1))
+			res.Body.Close()
+			if res.StatusCode == 304 {
+				return MachineAnswer{}
+			}
+		} else {
+			c.mu.Lock()
+			c.touch(mine)
+			c.mu.Unlock()
+			return MachineAnswer{vouched.status, vouched.body}
+		}
+	}
+	answer := MachineAnswer{Status: res.StatusCode}
+	if len(raw) <= jsonMax && json.Valid(raw) {
+		answer.Body = raw
+	}
+	tag := res.Header.Get("etag")
+	if mine != "" {
+		c.mu.Lock()
+		c.init()
+		delete(c.held, mine)
+		c.drop(mine)
+		if res.StatusCode == 200 && tag != "" {
+			c.held[mine] = heldAnswer{tag, answer.Status, answer.Body}
+			c.order = append(c.order, mine)
+			for len(c.order) > heldMax {
+				delete(c.held, c.order[0])
+				c.order = c.order[1:]
+			}
+		}
+		c.mu.Unlock()
+	}
+	return answer
+}
+
+func (c *Calls) drop(key string) {
+	for i, k := range c.order {
+		if k == key {
+			c.order = append(c.order[:i], c.order[i+1:]...)
+			return
+		}
+	}
+}
+
+func (c *Calls) touch(key string) {
+	c.drop(key)
+	c.order = append(c.order, key)
+}
+
+func (c *Calls) read(ctx context.Context, id, route string) json.RawMessage {
+	a := c.Send(ctx, id, "GET", route, nil)
+	if a.Status != 200 || len(a.Body) == 0 {
+		return nil
+	}
+	return a.Body
+}
+
+// FleetOf is a machine's own fleet summary, or nil.
+func (c *Calls) FleetOf(ctx context.Context, id string) json.RawMessage {
+	return c.read(ctx, id, "api/fleet")
+}
+
+// GaugesOf is a machine's load, or nil.
+func (c *Calls) GaugesOf(ctx context.Context, id string) json.RawMessage {
+	return c.read(ctx, id, "api/fleet/gauges")
+}
+
+// Why is what stood in the way of a machine, once asked; nil before, or once it answered.
+func (c *Calls) Why(id string) *Block {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if b, ok := c.blocks[strings.ToLower(id)]; ok {
+		return &b
+	}
+	return nil
+}
+
+// Forget drops what was read and why (signed out).
+func (c *Calls) Forget() {
+	c.mu.Lock()
+	c.blocks, c.held, c.order = map[string]Block{}, map[string]heldAnswer{}, nil
+	c.mu.Unlock()
+}

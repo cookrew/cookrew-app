@@ -1,0 +1,142 @@
+package console
+
+import (
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// Route is where the console's address says the page is (console-route.ts).
+type Route struct {
+	// Kind: "devices", "machine" or "auth-complete".
+	Kind      string `json:"kind"`
+	Machine   string `json:"machine,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
+	Agent     string `json:"agent,omitempty"`
+	// Side: "agents" or "items" (a machine route).
+	Side string `json:"side,omitempty"`
+	Full bool   `json:"full,omitempty"`
+	Item string `json:"item,omitempty"`
+	// Back from the auth host: each null when absent (HasCode etc.).
+	Code, State, Error          string `json:"-"`
+	HasCode, HasState, HasError bool   `json:"-"`
+}
+
+// DevicesRoute is the account's machines.
+var DevicesRoute = Route{Kind: "devices"}
+
+var (
+	machineID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	plainID   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+)
+
+// IsMachineID is shared/machine-relay.ts · isMachineId.
+func IsMachineID(s string) bool { return machineID.MatchString(s) }
+
+func query(search string) url.Values { return SearchParams(search) }
+
+func get(q url.Values, k string) (string, bool) {
+	v, ok := q[k]
+	if !ok || len(v) == 0 {
+		return "", false
+	}
+	return v[0], true
+}
+
+// ParseRoute is console-route.ts · parseConsoleRoute.
+func ParseRoute(pathname, search string) Route {
+	var parts []string
+	for _, p := range strings.Split(pathname, "/") {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	at := func(i int) string {
+		if i < len(parts) {
+			return parts[i]
+		}
+		return ""
+	}
+	if len(parts) == 2 && parts[0] == "auth" && parts[1] == "complete" {
+		q := query(search)
+		r := Route{Kind: "auth-complete"}
+		r.Code, r.HasCode = get(q, "code")
+		r.State, r.HasState = get(q, "state")
+		r.Error, r.HasError = get(q, "error")
+		return r
+	}
+	if at(0) != "d" || !IsMachineID(strings.ToLower(at(1))) {
+		return DevicesRoute
+	}
+	machine := strings.ToLower(parts[1])
+	if len(parts) == 2 {
+		return Route{Kind: "machine", Machine: machine, Side: "agents"}
+	}
+	if parts[2] != "w" || !plainID.MatchString(at(3)) {
+		return DevicesRoute
+	}
+	ws := parts[3]
+	if len(parts) == 4 {
+		q := query(search)
+		side := "agents"
+		if s, _ := get(q, "side"); s == "items" {
+			side = "items"
+		}
+		r := Route{Kind: "machine", Machine: machine, Workspace: ws, Side: side}
+		if item, ok := get(q, "item"); side == "items" && ok && plainID.MatchString(item) {
+			r.Item = item
+		}
+		return r
+	}
+	if len(parts) != 6 || parts[4] != "a" || !plainID.MatchString(parts[5]) {
+		return DevicesRoute
+	}
+	full, _ := get(query(search), "full")
+	return Route{Kind: "machine", Machine: machine, Workspace: ws, Agent: parts[5], Side: "agents", Full: full == "1"}
+}
+
+// Path is console-route.ts · consoleRoutePath.
+func (r Route) Path() string {
+	if r.Kind != "machine" {
+		return "/"
+	}
+	base := "/d/" + r.Machine
+	switch {
+	case r.Workspace == "":
+		return base
+	case r.Agent != "":
+		return base + "/w/" + r.Workspace + "/a/" + r.Agent
+	case r.Side == "items":
+		return base + "/w/" + r.Workspace + "?side=items"
+	}
+	return base + "/w/" + r.Workspace
+}
+
+// Out is one step out (console-route.ts · routeOut).
+func (r Route) Out() Route {
+	if r.Kind != "machine" {
+		return DevicesRoute
+	}
+	if r.Agent != "" {
+		r.Agent = ""
+		return r
+	}
+	if r.Workspace != "" {
+		r.Workspace, r.Side = "", "agents"
+		return r
+	}
+	return DevicesRoute
+}
+
+// jsSpace is what a JS regexp's \s matches.
+const jsSpace = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
+
+var safePath = regexp.MustCompile(`^/[^` + jsSpace + `\\]*$`)
+
+// SafeReturn is a path of this page to come back to, never a URL (console-session.ts · safeReturn).
+func SafeReturn(path string) string {
+	if safePath.MatchString(path) && !strings.HasPrefix(path, "//") && !strings.HasPrefix(path, "/auth/") {
+		return path
+	}
+	return "/"
+}

@@ -1,0 +1,237 @@
+package console
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Platform is what the page is given by where it runs (console-wiring.ts · build).
+type Platform struct {
+	Config Config
+	// Kept is the browser's lasting storage; Pending this tab's.
+	Kept, Pending KV
+	Devices       DeviceStore
+	UserAgent     string
+	// Navigate sends the browser to the auth host.
+	Navigate func(url string)
+	// Passkey is the browser's WebAuthn, nil where there is none.
+	Passkey Passkey
+	// Client carries the page's requests (tests: a client of local servers).
+	Client *http.Client
+	Router Router
+	Now    func() time.Time
+	// RetryEvery shortens the sealed carrier's waits (tests).
+	RetryEvery time.Duration
+}
+
+// Console is the page's parts.
+type Console struct {
+	Config   Config
+	Session  *Session
+	Gate     *Gate
+	Devices  *Devices
+	Runtime  *Runtime
+	Relay    *Relay
+	Calls    *Calls
+	Accounts *AccountReader
+	Router   Router
+	Kept     KV
+
+	platform Platform
+	mu       sync.Mutex
+	minted   Device
+	onScope  func(machineID string)
+	inScope  string
+}
+
+// machineKeys is everything this browser keeps for a machine (console-wiring.ts · MACHINE_KEYS).
+var machineKeys = []string{TokenPrefix, "cookrew.seat:", CodePrefix, "cookrew-pairing-token"}
+
+// New wires the console.
+func New(p Platform) *Console {
+	if p.Now == nil {
+		p.Now = time.Now
+	}
+	c := &Console{Config: p.Config, Router: p.Router, Kept: p.Kept, platform: p}
+	registry := RegistryAt(p.Config.APIOrigin, p.Client)
+	c.Session = NewSession(SessionDeps{
+		Registry: registry, AuthOrigin: p.Config.AuthOrigin, Device: c.device,
+		ForgetDevice: func() error {
+			c.mu.Lock()
+			c.minted = nil
+			c.mu.Unlock()
+			return p.Devices.Clear()
+		},
+		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now,
+	})
+	signedIn := func() bool { return c.Session.Get().Status == StatusIn }
+	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery}
+	grants := keptForSomebody{KVGrants{p.Kept}, signedIn}
+	regHTTP := RegistryHTTP(registry, c.Session.Token)
+	c.Gate = NewGate(GateDeps{
+		Registry: regHTTP,
+		DeviceID: func(ctx context.Context) (string, error) {
+			d, err := c.device(ctx)
+			if err != nil {
+				return "", err
+			}
+			return d.Payload().ID, nil
+		},
+		Passkey: p.Passkey, Grants: grants, Now: p.Now,
+		PasswordElsewhere: func(ctx context.Context, returnTo string) StartResult { return c.Session.PassByPassword(ctx, returnTo) },
+	})
+	enter := func(ctx context.Context, id string) Entered {
+		d, err := c.device(ctx)
+		if err != nil {
+			d = nil
+		}
+		// One machine turning the pass away does not take it from the others.
+		return EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{grants}, id, p.Now())
+	}
+	c.Calls = &Calls{Relay: c.Relay, Kept: p.Kept, Enter: enter, SignedIn: signedIn}
+	c.Accounts = &AccountReader{Origin: p.Config.APIOrigin, Session: c.Session.Token, Client: p.Client, Now: p.Now}
+	c.Devices = NewDevices(DevicesDeps{
+		Account: func(ctx context.Context) AccountAnswer {
+			if c.Session.Fresh(ctx) == "" {
+				if c.Session.Get().Status == StatusOut {
+					return AccountAnswer{Reason: "signed-out"}
+				}
+				return AccountAnswer{Reason: "offline"}
+			}
+			return c.Accounts.Read(ctx, "", 0)
+		},
+		FleetOf:     c.Calls.FleetOf,
+		Why:         c.Calls.Why,
+		GateOpen:    func() bool { return c.Gate.Get().Status == "open" },
+		OnReproof:   func() { go c.Gate.Check(context.Background()) },
+		OnSignedOut: c.Session.Refused,
+	})
+	c.Runtime = NewRuntime(RuntimeDeps{
+		Session: c.Session, Gate: c.Gate, Devices: c.Devices, Router: p.Router, Now: p.Now,
+		OpenDoor: c.openDoor,
+		ForgetDoor: func(id string) {
+			p.Kept.Remove(TokenKey(id))
+		},
+		EnterScope: c.enterScope,
+		TakeSeat: func(ws string) {
+			// The seat is taken by the machine's own app once it is entered (device-seat.ts).
+		},
+		ForgetMachines: func() {
+			c.Relay.Forget()
+			c.Calls.Forget()
+			for _, k := range p.Kept.Keys() {
+				for _, prefix := range machineKeys {
+					if strings.HasPrefix(k, prefix) {
+						p.Kept.Remove(k)
+					}
+				}
+			}
+		},
+	})
+	return c
+}
+
+// device is this browser's key, minted the first time it is needed.
+func (c *Console) device(ctx context.Context) (Device, error) {
+	c.mu.Lock()
+	if c.minted != nil {
+		d := c.minted
+		c.mu.Unlock()
+		return d, nil
+	}
+	c.mu.Unlock()
+	d, err := ConsoleDevice(c.platform.Devices, c.platform.UserAgent)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.minted = d
+	c.mu.Unlock()
+	return d, nil
+}
+
+// ForgetMinted drops the key held in memory (another tab may have minted since).
+func (c *Console) ForgetMinted() {
+	c.mu.Lock()
+	c.minted = nil
+	c.mu.Unlock()
+}
+
+// openDoor is console-wiring.ts · createMachineDoor's open.
+func (c *Console) openDoor(ctx context.Context, id string, explicit bool) DoorAnswer {
+	if !IsMachineID(id) {
+		return DoorAnswer{Kind: "refused", From: "page", Message: "That is not a machine."}
+	}
+	if _, ok := c.Kept.Get(TokenKey(id)); ok {
+		return DoorAnswer{Kind: "open"}
+	}
+	d, err := c.device(ctx)
+	if err != nil {
+		d = nil
+	}
+	entered := EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{KVGrants{c.Kept}}, id, c.platform.Now())
+	switch entered.Kind {
+	case "entered":
+		if c.Session.Get().Status != StatusIn {
+			return DoorAnswer{Kind: "refused", From: "page", Message: "Signed out."}
+		}
+		if c.Kept.Set(TokenKey(id), entered.Token) != nil {
+			return DoorAnswer{Kind: "refused", From: "page", Message: "This browser keeps nothing for this page, so it cannot hold a machine’s key. Private browsing does this."}
+		}
+		return DoorAnswer{Kind: "open"}
+	case "needs-proof":
+		return DoorAnswer{Kind: "needs-proof"}
+	case "no-device":
+		return DoorAnswer{Kind: "refused", From: "page", Message: "This browser has no key for Cookrew. Sign out and in again."}
+	case "refused":
+		return DoorAnswer{Kind: "refused", From: "machine", Message: entered.Message}
+	}
+	return DoorAnswer{Kind: "refused", From: "page", Message: entered.Message}
+}
+
+// OnScope is told the machine entered ("" when none): the app makes or drops that machine's view.
+func (c *Console) OnScope(fn func(machineID string)) {
+	c.mu.Lock()
+	c.onScope = fn
+	in := c.inScope
+	c.mu.Unlock()
+	if fn != nil && in != "" {
+		fn(in)
+	}
+}
+
+func (c *Console) enterScope(id string) {
+	c.mu.Lock()
+	c.inScope = id
+	fn := c.onScope
+	c.mu.Unlock()
+	if fn != nil {
+		fn(id)
+	}
+}
+
+// MachineToken is the key this browser holds for a machine.
+func (c *Console) MachineToken(id string) string {
+	t, _ := c.Kept.Get(TokenKey(id))
+	return t
+}
+
+// keptForSomebody writes a pass only while somebody is signed in.
+type keptForSomebody struct {
+	GrantStore
+	signedIn func() bool
+}
+
+func (k keptForSomebody) Write(g Grant) {
+	if k.signedIn() {
+		k.GrantStore.Write(g)
+	}
+}
+
+// keepOnRegrant: one machine turning the pass away does not clear it for the others.
+type keepOnRegrant struct{ GrantStore }
+
+func (keepOnRegrant) Clear() {}
