@@ -58,6 +58,32 @@ func p3Shot(t *testing.T, name string, s *Store, crop image.Rectangle, budget, o
 	}
 }
 
+// p3ShotOf is p3Shot for a part drawn on its own (a card's overlay, which
+// stands inside a frame rather than the window).
+func p3ShotOf(t *testing.T, name string, view func(c *ui.Context), crop image.Rectangle, budget, offBudget float64) {
+	t.Helper()
+	out := filepath.Join("..", "parity", "out")
+	os.MkdirAll(out, 0o755)
+	ui.Render(view, 1180, 760, 1)
+	got := ui.Render(view, 1180, 760, 1)
+	writePNG(t, filepath.Join(out, "p3-"+name+".png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p3-"+name+".png"))
+	if err != nil {
+		t.Fatalf("%s: no reference (%v); run parity/ref-p3.mjs %s", name, err, name)
+	}
+	sub := func(img image.Image) image.Image {
+		return img.(interface {
+			SubImage(image.Rectangle) image.Image
+		}).SubImage(crop)
+	}
+	mean, off, diff := compare(sub(got), sub(ref))
+	writePNG(t, filepath.Join(out, "p3-"+name+"-diff.png"), diff)
+	t.Logf("%-16s %v mean |Δ| %.2f / 255, %.1f%% off", name, crop, mean, off*100)
+	if mean > budget || off > offBudget {
+		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%)", name, mean, budget, off*100, offBudget*100)
+	}
+}
+
 func p3JSON[T any](t *testing.T, raw string) T {
 	t.Helper()
 	var v T

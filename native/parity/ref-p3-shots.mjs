@@ -93,6 +93,10 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement((await mod('use/RemotePanel.tsx')).RemoteHostBannerView, { view: { rows: [{ key: 'k1', who: 'Ada', card: 'c1', cardName: 'Main display', mode: 'controlling', since: 1 }], awake: true }, platform: 'darwin', onStop() {} }))`], ['wait', 600]],
     rects: '.rp-host, .rp-host *'
   },
+  'use-cover': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: null, status: { state: 'live', message: null, use: 'computer', input: true, remote: { id: 'locked', platform: 'darwin', build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' }, then: null, detail: null, lastSeenAt: null, until: null, waiting: false } }, reconnecting: false, live: true, hasPicture: false, lastFrameAt: null, onEnd() {} }))`], ['wait', 600]],
+    rects: '.rp-cover, .rp-cover *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

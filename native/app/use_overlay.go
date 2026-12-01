@@ -135,11 +135,16 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 		d.coverAct.state = cv
 		d.coverAct.check = func() { s.checkCover(d, cv) }
 		d.coverAct.opened = d.coverAct.check
-		box(fitRect{Width: float64(w), Height: float64(h)}, 8).Background(k.Card).Label("remote cover").Children(func() {
-			ui.Column(c).Width(min(420, w-40)).Gap(10).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
-				s.remotePanelView(c, k, min(420, w-40), &d.coverAct, cv)
+		// .rp-cover: #16161a over the whole frame, the panel centred, then a plain underlined leave,
+		// 14 under it (.rp-cover-body's grid gap).
+		box(fitRect{Width: float64(w), Height: float64(h)}, 8).Background(ui.Hex("#16161a")).Label("remote cover").Children(func() {
+			inner := min(rpContent+36, w-32)
+			ui.Column(c).Width(inner).Gap(14).AlignItems(ui.Center).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
+				s.remotePanelView(c, k, inner, &d.coverAct, cv)
 				if onEnd != nil {
-					frButton(c, k, "End session", false, false, onEnd)
+					ui.Box(c).MinHeight(36).Padding(0, 12).AlignItems(ui.Center).Justify(ui.Center).Label("End session").OnClick(onEnd).Children(func() {
+						ui.Text(c, "End session").Font(rpFace).FontSize(13).FontWeight(500).LineHeight(1.2).TextColor(rpSoft).Underline()
+					})
 				}
 			})
 		})
