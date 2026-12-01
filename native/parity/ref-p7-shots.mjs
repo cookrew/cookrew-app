@@ -59,7 +59,17 @@ export const events = `[
   { type: 'connection.made', entityId: 'c1', entityName: 'Planner', workspaceId: 'demo-ws', workspaceName: 'Release Room', details: 'Planner → Reviewer' }
 ]`
 
+// Two doors of this Mac served from another of the account's (DoorMovedNotice); taking one back is refused.
+export const doors = `[{ slug: 'review-desk', team: 'Review Desk', by: 'Studio Mini' }, { slug: 'night-shift', team: 'Night Shift', by: 'Ada’s MacBook' }]`
+const doorFeed = `globalThis.__refPatch = (a) => { a.servingMoved = async () => ${doors}; a.onServingMoved = () => () => {}; a.servingTakeBack = async () => ({ ok: false }); a.servingMovedClear = async () => {} }`
+
 export const shots = {
+  // DoorMovedNotice under the toast stack, the first door's take-back refused.
+  'door-moved': {
+    early: `${still}; ${doorFeed}`,
+    steps: [['wait', 600], ['click', '.door-moved-b', 'TAKE IT BACK'], ['wait', 600]],
+    rects: '.door-moved, .door-moved *'
+  },
   // workspace-arrival.ts · announce: the one calm message after this device makes a workspace.
   'event-announce': {
     early: feed,

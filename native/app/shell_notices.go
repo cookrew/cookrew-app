@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"runtime/debug"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -59,8 +60,11 @@ func (s *Store) doorMovedCard(c *ui.Context, k Ink, door source.MovedDoor, width
 	noticeCard(c, k, "◫", width, func() {
 		noticeSentence(c, k, doorMovedSentence(door.Team, door.By))
 		if sh.doorFailed == door.Slug {
-			ui.Text(c, "It did not come back — "+door.By+" may be offline, or cookrew.dev unreachable.").
-				Font(Mono).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().Width(width - 24 - 32)
+			// 14.5 to a line (.door-moved-bad's 1.45), the box pinned to it; the mono lifted 1px.
+			bad := "It did not come back — " + door.By + " may be offline, or cookrew.dev unreachable."
+			bw, _ := c.MeasureText(0, ui.Span{Text: bad, Font: Mono, Size: 10})
+			lines := max(1, float32(math.Ceil(float64(bw/(width-58)))))
+			ui.Text(c, bad).Font(Mono).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().FillWidth().Height(14.5*lines).Margin(-1, 0, 1, 0)
 		}
 		ui.Row(c).Gap(6).Children(func() {
 			label := "TAKE IT BACK"
@@ -110,24 +114,30 @@ func (s *Store) takeBackDoor(slug string) {
 	})
 }
 
+// noticeCard is .door-moved-card in the ink: the paper card on its hairline
+// (inset, so 11/13 in), radius 12, the lift; the glyph's disc 22 on the rule.
 func noticeCard(c *ui.Context, k Ink, glyph string, width float32, body func()) {
-	ui.Row(c).Width(width).Padding(10, 12).Gap(10).AlignItems(ui.Start).Background(k.Card).Border(2, k.Gold).
-		Shadow(4, 4, 0, 0, k.Gold).Label("alert").Children(func() {
-		ui.Text(c, glyph).FontSize(11).Size(22, 22).TextAlign(ui.Center).LineHeight(1.8).Radius(11).Border(1.5, k.Rule).Background(k.GoldSoft)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(body)
+	ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).Label("alert").Children(func() {
+		ui.Box(c).Size(22, 22).Radius(11).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Rule).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, glyph).FontSize(11).TextColor(k.Ink).NoWrap()
+		})
+		ui.Column(c).Width(width - 26 - 22 - 10).Gap(7).Children(body)
 	})
 }
 
 func noticeSentence(c *ui.Context, k Ink, s string) {
-	ui.Text(c, s).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+	// The mono sits 1px low here: lifted, its box kept.
+	ui.Text(c, s).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth().Margin(-1, 0, 1, 0)
 }
 
+// noticeButton is .door-moved-b: 10px caps, 4/8 in on a 1px edge (the CSS's 1.5 at ×1).
 func noticeButton(c *ui.Context, k Ink, label string, primary, disabled bool, click func()) {
 	bg, border := k.Card, k.Hair2
 	if primary {
 		bg, border = k.Gold, k.Rule
 	}
-	b := ui.Box(c).Padding(4, 8).Background(bg).Border(1.5, border).Label(label).Disabled(disabled).OnClick(click).Children(func() {
+	b := ui.Box(c).Height(23).Padding(0, 9).Background(bg).InsetShadow(0, 0, 0, 1, border).Justify(ui.Center).Label(label).Disabled(disabled).DimDisabled(false).OnClick(click).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(10).FontWeight(700).LetterSpacing(0.4).TextColor(k.Ink).NoWrap()
 	})
 	if disabled {
