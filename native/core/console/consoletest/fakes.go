@@ -341,6 +341,16 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(204)
 	case p == "/api/m":
 		r.relay(w, req)
+	case strings.HasPrefix(p, "/api/m/"):
+		// The relay's path form (machine-relay.ts · machineRelayPath), as a Mac's own main sends it
+		// (account-v2.ts · relayed): the machine and its route in the path, the same checks.
+		machine, route, _ := strings.Cut(strings.TrimPrefix(p, "/api/m/"), "/")
+		if req.URL.RawQuery != "" {
+			route += "?" + req.URL.RawQuery
+		}
+		req.Header.Set("x-cookrew-machine", strings.ToLower(machine))
+		req.Header.Set("x-cookrew-route", route)
+		r.relay(w, req)
 	default:
 		writeJSON(w, 404, map[string]any{"error": "not found"})
 	}
