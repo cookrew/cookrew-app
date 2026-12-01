@@ -172,14 +172,14 @@ func TestLaunchSettings(t *testing.T) {
 	click("More")
 	click("Launch settings")
 	poll("the sheet", func() bool {
-		return tt.HasText("Terminal host") && tt.HasText("Use Magpie") && tt.HasText("Studio Mac · This computer")
+		return tt.HasText("Terminal host") && tt.HasText("Use Magpie") && tt.HasText("Studio Mac") && tt.HasText("· This computer")
 	})
 	// Pinned: said, and not changeable.
 	if !tt.HasText("Set by COOKREW_INTERACTIVE_BROWSER for this launch. Start Cookrew without it to change this here.") {
 		t.Fatalf("pinned note: %q", tt.Texts())
 	}
-	// Devices: this computer, online ones by name, offline last; one in use says so, the new device is shown, not offered.
-	order := []string{"Studio Mac · This computer", "Build Server", "Quiet Box", "Old Laptop"}
+	// Devices: this computer, online ones by name, offline last; one in use says so.
+	order := []string{"Studio Mac", "· This computer", "Build Server", "Quiet Box", "Old Laptop"}
 	texts := tt.Texts()
 	last := -1
 	for _, want := range order {
@@ -192,7 +192,11 @@ func TestLaunchSettings(t *testing.T) {
 	if !tt.HasText("No workspaces yet · online · Models as studio/…") || !tt.HasText("1 workspace · offline") {
 		t.Fatalf("captions: %q", texts)
 	}
-	click("New device") // shown, not offered: nothing opens
+	// The new device row is the New device sheet's own door, and this app has none
+	// yet: the renderer draws it only where it can open one (SheetDevices.tsx · onNew).
+	if tt.HasText("New device") {
+		t.Fatalf("a New device row without a sheet: %q", tt.Texts())
+	}
 	// A host change says what moves; Discard puts it back.
 	click("Terminal host tmux")
 	poll("the move", func() bool { return tt.HasText("1 change") && tt.HasText("Save and move agents") })

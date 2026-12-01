@@ -202,7 +202,7 @@ Lines: done 17355, partial 25247, todo 0 of 42602.
 ## routing
 
 - [x] `routing/AccountCard.tsx` (63)
-- [~] `routing/AgentsSheet.tsx` (147)
+- [x] `routing/AgentsSheet.tsx` (147)
 - [x] `routing/CloudModelsRow.tsx` (102)
 - [~] `routing/DevicesGuide.tsx` (161)
 - [~] `routing/MagpieSheet.tsx` (176)
@@ -211,7 +211,7 @@ Lines: done 17355, partial 25247, todo 0 of 42602.
 - [x] `routing/RoutingSections.tsx` (485)
 - [~] `routing/SetupScreen.tsx` (193)
 - [x] `routing/ShareDevices.tsx` (192)
-- [~] `routing/SheetDevices.tsx` (199)
+- [x] `routing/SheetDevices.tsx` (199)
 
 ## sandbox-share
 
