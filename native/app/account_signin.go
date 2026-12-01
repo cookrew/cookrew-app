@@ -19,8 +19,8 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 	if p.state == "legacy" {
 		title = lit("AccountSheet.tsx", "Set a password")
 	}
-	accountSheetFrame(c, k, w, h, 420, title, func() {
-		ui.Text(c, title).Font(Serif).FontSize(22).TextColor(k.Ink)
+	p1SheetFrame(c, k, w, h, 420, title, func() {
+		p1Title(c, k, title)
 	}, func(inner float32) {
 		if !s.account.read {
 			return
@@ -34,7 +34,7 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 			if p.state == "register" {
 				current = lit("AccountSheet.tsx", "CREATE ACCOUNT")
 			}
-			accountTabs(c, k, current, []string{"SIGN IN", "CREATE ACCOUNT"}, p.busy, func(next string) {
+			p1Tabs(c, k, inner, current, []string{"SIGN IN", "CREATE ACCOUNT"}, p.busy, func(next string) {
 				p.problem = ""
 				p.state = "signin"
 				if next == "CREATE ACCOUNT" {
@@ -65,9 +65,9 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 		paged := p.page && p.state != "legacy"
 		switch {
 		case paged && p.state == "register":
-			accountHint(c, k, cp("BROWSER_COPY.CREATE_LEDE"), "dim", inner)
+			p1Hint(c, k, cp("BROWSER_COPY.CREATE_LEDE"), inner)
 		case paged:
-			accountHint(c, k, cp("BROWSER_COPY.SIGN_IN_LEDE"), "dim", inner)
+			p1Hint(c, k, cp("BROWSER_COPY.SIGN_IN_LEDE"), inner)
 		case p.state == "signin":
 			s.signInPane(c, k, inner)
 		case p.state == "register":
@@ -79,27 +79,31 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 			s.providerButtons(c, k, inner, paged)
 		}
 		accountAlert(c, k, p.problem, inner)
-		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-			acctBtn(c, k, lit("AccountSheet.tsx", "NOT NOW"), "ghost", false, closeIt)
+		// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("AccountSheet.tsx", "NOT NOW"), "ghost", false, closeIt)
 			if paged {
 				intent, label := "sign-in", cp("BROWSER_COPY.SIGN_IN")
 				if p.state == "register" {
 					intent, label = "create", cp("BROWSER_COPY.CREATE")
 				}
-				acctBtn(c, k, label, "primary", p.busy || p.waiting != "", func() { s.startPage(intent) })
+				p1Btn(c, k, label, "primary", p.busy || p.waiting != "", func() { s.startPage(intent) })
 				return
 			}
 			view := s.paneView()
-			acctBtn(c, k, view.Primary, "primary", p.busy || p.waiting != "" || !view.CanGo, s.paneGo)
+			p1Btn(c, k, view.Primary, "primary", p.busy || p.waiting != "" || !view.CanGo, s.paneGo)
 		})
 		note := cp("ACCOUNT_COPY.NOT_NOW")
 		if p.state == "legacy" {
 			note = cp("ACCOUNT_COPY.LEGACY_KEEP_SERVING")
 		}
-		accountHint(c, k, note, "dim", inner)
+		p1FootNote(c, k, note, inner)
 		if p.state == "signin" {
-			acctBtn(c, k, cp("ACCOUNT_COPY.ASK_HAVE_CODE"), "ghost", false, func() {
-				s.account.sheet, s.account.asking = nil, true
+			// A boxed ghost right under the note, as wide as its words.
+			ui.Row(c).Children(func() {
+				p1Btn(c, k, cp("ACCOUNT_COPY.ASK_HAVE_CODE"), "ghost", false, func() {
+					s.account.sheet, s.account.asking = nil, true
+				})
 			})
 		}
 	}, closeIt)
@@ -251,15 +255,16 @@ func (s *Store) providerButtons(c *ui.Context, k Ink, w float32, paged bool) {
 		acctBtn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
 		return
 	}
-	ui.Row(c).Width(w).Gap(8).Wrap().Children(func() {
+	// .cr-acct-providers: 12 under the lede, one full-width boxed ghost each, 8 apart.
+	ui.Column(c).Width(w).Margin(12, 0, 0, 0).Gap(8).Children(func() {
 		for _, offer := range p.providers {
-			acctBtn(c, k, continueLabel(offer.Label), "ghost", p.busy, func() {
+			p1Btn(c, k, continueLabel(offer.Label), "ghost", p.busy, func() {
 				if paged {
 					s.startPage(offer.ID)
 				} else {
 					s.startProvider(offer.ID)
 				}
-			})
+			}).Width(w).Justify(ui.Center)
 		}
 	})
 }

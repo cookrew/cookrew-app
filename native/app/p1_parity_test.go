@@ -176,6 +176,15 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// Signed out: the avatar opens the account sheet on its sign-in side.
+func TestP1ParityAccountSheet(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.shoot(p1Shot{"account", image.Rect(370, 225, 810, 535), 4.5, 0.06})
+}
+
 // The signed-in account: the profile sheet on each of its tabs.
 func TestP1ParityProfile(t *testing.T) {
 	for _, tc := range []struct {

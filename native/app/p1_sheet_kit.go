@@ -26,7 +26,8 @@ func p1SheetFrame(c *ui.Context, k Ink, w, h, width float32, label string, head 
 		ui.Column(c).Width(pw).MaxHeight(h*0.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
 			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
-			ui.Row(c).Width(inner).AlignItems(ui.Center).Children(func() {
+			// .gs-sheet-head aligns its h2 and the x on their baselines: 27 tall at least.
+			ui.Row(c).Width(inner).MinHeight(27).AlignItems(ui.Center).Children(func() {
 				head()
 				ui.Spacer(c)
 				if closeIt != nil {
