@@ -143,28 +143,6 @@ func (s *Store) applyShareChanges(sh *sandboxShare, ch *shareChanges) {
 		})
 }
 
-// shareSheetFrame is .cr-wsw-sheet .cr-ws-new over the wall.
-func shareSheetFrame(c *ui.Context, k Ink, w, h, width float32, label string, closeIt func(), body func(inner float32)) {
-	width = min(width, w-32)
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(closeIt).Children(func() {
-		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(8).Background(k.Card).Border(2, k.Rule).Radius(4).
-			Shadow(4, 4, 0, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
-			body(width - 28)
-		})
-	})
-}
-
-func shareSay(c *ui.Context, k Ink, text, tone string, inner float32) {
-	col := k.Ink
-	switch tone {
-	case "quiet":
-		col = k.Muted
-	case "refused":
-		col = k.Wait
-	}
-	ui.Text(c, text).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner)
-}
-
 func (s *Store) sandboxShareView(c *ui.Context, k Ink, w, h float32) {
 	sh := s.m13.share
 	if sh.review != nil {

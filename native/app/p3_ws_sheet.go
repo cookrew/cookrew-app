@@ -44,6 +44,18 @@ func p3WsInput(c *ui.Context, k Ink, key, label string, value *string) ui.Elemen
 		Height(30).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).FillWidth()
 }
 
+// p3WsCreate is .cr-ws-create: the amber act, pixel 9 capitals in ink, a rule, rounded 3, 26 tall; 0.4 when it cannot.
+func p3WsCreate(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
+	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(k.Gold).Border(1, k.Rule).Radius(3).
+		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
+	if disabled {
+		b.Opacity(.4)
+	}
+	return b.Children(func() {
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(k.Ink).NoWrap()
+	})
+}
+
 // p3WsButton is .cr-ws-cancel: pixel 9 capitals in muted, a hair, rounded 3, 26 tall, no fill.
 func p3WsButton(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
 	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(3).

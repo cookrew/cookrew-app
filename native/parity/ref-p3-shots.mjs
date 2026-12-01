@@ -49,6 +49,22 @@ export const shots = {
     ],
     rects: '.cr-share-sheet, .cr-share-sheet *, .cr-wsw-sheet'
   },
+  'sandbox-changes': {
+    early: `window.__refPatch = (api) => { api.shareStart = async () => ({ ok: false, why: 'x' }); api.shareApply = async () => ({ ok: false, why: 'x' });
+        api.shareList = async () => [{ deviceId: 'box-2', slug: 'release-room', dir: '/work/release-room', sharedAt: 1, appliedAt: null }];
+        api.sharePatch = async () => ({ ok: true, reviewId: 'rv-1', baseChanged: true, cut: false,
+          files: [{ path: 'src/notes.md', adds: 12, dels: 3 }, { path: 'src/release/check.ts', adds: 4, dels: 0 }, { path: 'assets/logo.png', adds: null, dels: null }],
+          text: 'diff --git a/src/notes.md b/src/notes.md\\n--- a/src/notes.md\\n+++ b/src/notes.md\\n@@ -1,3 +1,4 @@\\n # Release notes\\n-Draft\\n+Ready for review\\n+Links checked: 12 of 12\\n' }) }`,
+    steps: [
+      ['click', 'button[aria-label="devices"]'], ['click', '.cr-more-btn'], ['click', '.cr-more-item', 'Workspaces'], ['wait', 900],
+      ['run', `api.zoomFleetMachines = async () => ({ ok: true, machines: [
+          { id: 'me', name: 'Studio Mac', current: true, online: true, sandbox: false },
+          { id: 'box-2', name: 'Night Box', current: false, online: true, sandbox: true }] })`],
+      ['click', '.cr-wsw-actions button', 'SANDBOX'], ['wait', 900],
+      ['click', '.cr-share-sheet button', 'CHANGES'], ['wait', 900]
+    ],
+    rects: '.cr-share-changes, .cr-share-changes *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],
