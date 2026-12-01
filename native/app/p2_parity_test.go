@@ -307,6 +307,15 @@ func TestP2Parity(t *testing.T) {
 		tr.language, tr.err = "zh-Hans", translateFailureText["disabled"]
 		p2Draw(t, s, settle, "trfail", image.Rect(21, 129, 1159, 161), 4.5, 0.06)
 	})
+	t.Run("clip", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.look = LookLive
+		// The tray's PASTE with nothing on the clipboard (ref-p2.mjs · clip).
+		s.p2NoteClip("rr-reviewer", "Nothing to paste")
+		p2Draw(t, s, settle, "clip", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
+		p2Crop(t, "clip", image.Rect(21, 129, 1159, 152), "note", 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()

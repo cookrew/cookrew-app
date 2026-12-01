@@ -129,8 +129,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		bw, bh := f(sw-14)-aw, f(sh-69)
 		// A served session's line over the body (p2_served.go): the body starts under it.
 		bodyY := 66.0
+		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
+		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
+			At(s.p2ClipLine(c, k, note, bw).Radius(12, 12, 0, 0), 7, bodyY)
+			bodyY += p2ClipH
+			bh -= p2ClipH
+		}
 		if sv := s.p2ServedOf(a.ID); sv != nil {
-			At(s.p2ServedLine(c, k, sv, bw), 7, 66)
+			At(s.p2ServedLine(c, k, sv, bw), 7, bodyY)
 			bodyY += p2ServedH
 			bh -= p2ServedH
 		}

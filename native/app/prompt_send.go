@@ -255,9 +255,13 @@ func (s *Store) pasteKey(svc ui.Services, id string) {
 	if s.takeClipboardPictures(svc, id) {
 		return
 	}
+	// The outcome is said under the head (TerminalOverlay · clipNote); no clipboard reads as empty here.
 	if text := svc.ReadClipboard(); text != "" {
 		s.noteInput(id)
 		s.typeKeys(id, "\x1b[200~"+text+"\x1b[201~")
+		s.p2NoteClip(id, "Pasted")
+	} else {
+		s.p2NoteClip(id, "Nothing to paste")
 	}
 }
 
