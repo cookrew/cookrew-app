@@ -156,6 +156,27 @@ func TestP5Parity(t *testing.T) {
 		// AccountWays alone; Preflight places it (.fr-access.fr-accounts).
 		p5ShotAt(t, "preflight", "Account ways", s, 1180, 1900, image.Pt(280, 980), image.Pt(620, 524), 4.5, 0.06)
 	})
+	t.Run("guide", func(t *testing.T) {
+		s, settle := p5Store(t)
+		// A bridge that lists the account's computers (DevicesGuide · magpieRemoteList).
+		s.src = p5GuideSource{s.src.(p2DeskSource)}
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.routing = &routing{state: p5FreshRoute(t), read: true, available: true}
+		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
+		// The account's other computer, as the reference page lists it (ref-fixture/p5-guide.json).
+		raw, err := os.ReadFile(filepath.Join("..", "parity", "ref-fixture", "p5-guide.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.modelGuide.peers = &source.ModelDesktops{}
+		if err := json.Unmarshal(raw, s.modelGuide.peers); err != nil {
+			t.Fatal(err)
+		}
+		settle()
+		// DevicesGuide alone (.cr-devices); Preflight places it.
+		p5ShotAt(t, "guide", "Your computers", s, 1180, 2400, image.Pt(280, 1552), image.Pt(620, 710), 4.5, 0.06)
+	})
 	t.Run("setup", func(t *testing.T) {
 		s, settle := p5Store(t)
 		s.src = p5SetupSource{s.src.(p2DeskSource)}
@@ -303,3 +324,19 @@ func p5FreshRoute(t *testing.T) *RouteState {
 	}
 	return &st
 }
+
+// p5GuideSource answers the Magpie guide's calls the reference page answers;
+// what they read is set on the store by the scene.
+type p5GuideSource struct{ p2DeskSource }
+
+func (p5GuideSource) MagpieLive(context.Context) (*source.MagpieLive, error) { return nil, nil }
+func (p5GuideSource) SetMagpieLive(context.Context, string, bool) error      { return nil }
+func (p5GuideSource) ModelDesktops(context.Context) (*source.ModelDesktops, error) {
+	return nil, nil
+}
+func (p5GuideSource) UseModelDesktop(context.Context, source.ModelDesktop, bool) error { return nil }
+func (p5GuideSource) OpenMagpiePage(context.Context, []string) (*source.MagpiePage, error) {
+	return nil, nil
+}
+func (p5GuideSource) CloudModels(context.Context) (*source.CloudModels, error) { return nil, nil }
+func (p5GuideSource) SetCloudModels(context.Context, bool) error               { return nil }

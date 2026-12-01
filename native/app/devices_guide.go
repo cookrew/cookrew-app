@@ -28,10 +28,8 @@ type modelGuide struct {
 	page, pageProblem     string
 	// sheetOpen is the Magpie sheet (MagpieSheet.tsx): asking while pageBusy,
 	// failed with pageProblem, open on page.
-	sheetOpen                                    bool
-	pageBusy                                     bool
-	accountOpen, accountBusy                     bool
-	accountPassword, accountCode, accountProblem string
+	sheetOpen bool
+	pageBusy  bool
 }
 
 func (g *modelGuide) magpieOn() bool {
@@ -393,6 +391,8 @@ func modelInstallLines(d source.ModelDesktop) []accountLine {
 }
 
 // devicesGuide can be mounted in another settings surface using the same store.
+// devicesGuide is DevicesGuide.tsx (devices-guide.css): Your computers' four
+// steps, each a rounded box, under the routing panel's segment head.
 func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) {
 	_, desktop := s.src.(source.MagpieGuide)
 	g := &s.modelGuide
@@ -409,13 +409,33 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 	st := s.accountRoute()
 	hidden := st != nil && (st.Withheld.EndpointInventory || st.Withheld.ProviderData)
 	modelHere := st != nil && !hidden && st.Status == "online" && len(st.Models) > 0
-	step := func(title, does string, done bool, body func()) {
-		if done {
-			title += " ✓"
-		}
-		ui.Column(c).Width(w).Padding(10).Gap(5).Border(1, k.Hair2).Children(func() {
-			guideHeading(c, k, title)
-			guideText(c, k, does, w-20)
+	iw := w - 26 // inside a step: its padding 12 and its 1px line on each side
+	// One up: MyGo sets JetBrains Mono a pixel lower in its line than Chrome.
+	up := func(e ui.Element) ui.Element { return e.Margin(-1, 0, 1, 0) }
+	// upAt is up with margins of its own around it.
+	upAt := func(e ui.Element, top, right, bottom, left float32) ui.Element {
+		return e.Margin(top-1, right, bottom+1, left)
+	}
+	small := func(text string, color ui.Color) {
+		up(ui.Text(c, text).Font(Mono).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(color).Wrap().Width(iw))
+	}
+	// small.cr-routing-bad inside a step: the step's muted, the bad line's padding.
+	blocked := func(text string) {
+		up(ui.Text(c, text).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(iw).Padding(2, 8))
+	}
+	step := func(title, does string, done bool, block string, body func()) {
+		// .cr-devices-step: padding 10px 12px inside a 1px line (MyGo draws it outside the padding), rounded 8, its parts 4 apart.
+		ui.Column(c).Width(w).Padding(10, 12).Gap(4).Border(1, k.Rule).Radius(8).Label(title).Children(func() {
+			ui.Row(c).Children(func() {
+				up(ui.Text(c, title).Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+				if done {
+					up(ui.Text(c, " ✓").Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(ui.Hex("#2e9e5b")).NoWrap())
+				}
+			})
+			small(does, k.Muted)
+			if block != "" {
+				blocked(block)
+			}
 			body()
 		})
 	}
@@ -425,142 +445,135 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 		}
 		return "offline"
 	}
-	ui.Column(c).Width(w).Margin(14, 0, 12, 0).Gap(7).Children(func() {
-		guideHeading(c, k, "Your computers")
-		guideText(c, k, "Log into a model on one computer. Every other computer of yours uses it, through an encrypted link only your computers can read.", w)
+	// A name and, after a space, what state it is in (b + small on one 13px line).
+	named := func(name string, bold bool, note string) {
+		ui.Row(c).Height(18.85).AlignItems(ui.End).Children(func() {
+			weight := 400
+			if bold {
+				weight = 700
+			}
+			up(ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(weight).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+			if note != "" {
+				upAt(ui.Text(c, note).Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 0, 0, 7.8)
+			}
+		})
+	}
+	ui.Column(c).Width(w).Margin(14, 0, 14, 0).Label("Your computers").Children(func() {
+		// .cr-routing-seg: pixel caps, 10 above and 4 under; the grid's 8 between its parts.
+		ui.Text(c, Caps("Your computers")).Font(Mono).FontSize(8.5).LineHeight(1.45).LetterSpacing(1.02).TextColor(k.InkSoft).NoWrap().Margin(9, 0, 5, 0)
+		// p.small: its 13px margins, and the grid's 8 on either side.
+		upAt(ui.Text(c, "Log into a model on one computer. Every other computer of yours uses it, through an encrypted link only your computers can read.").
+			Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w), 21, 0, 21, 0)
 		if g.peerProblem != "" {
 			routeBad(c, g.peerProblem, w)
 		}
-		step("1 · Add your computers", "Sign in to the same account on each one. Add a computer gives a one-time code to type on the new one.", signedIn && len(peers) > 0, func() {
+		ui.Column(c).Width(w).Gap(12).Children(func() {
+			block := ""
 			if !signedIn {
-				guideText(c, k, "Sign in first: your computers find each other through your account.", w-20)
+				block = "Sign in first: your computers find each other through your account."
 			}
-			guideHeading(c, k, "This computer")
-			if len(peers) == 0 {
-				guideText(c, k, "No other computer on this account yet.", w-20)
-			}
-			for _, d := range peers {
-				guideText(c, k, d.Name+" · "+online(d), w-20)
-			}
-			if _, ok := s.src.(source.DeviceAccount); ok {
+			step("1 · Add your computers", "Sign in to the same account on each one. Add a computer gives a one-time code to type on the new one.", signedIn && len(peers) > 0, block, func() {
+				// .cr-devices-list: a nested list, its markers hollow, 18 in, 2 above and under.
+				ui.Column(c).Width(iw).Margin(2, 0, 2, 0).Children(func() {
+					item := func(draw func()) {
+						ui.Row(c).Width(iw).Children(func() {
+							ui.Box(c).Size(18, 18.85).Children(func() {
+								ui.Box(c).Absolute().Left(4).Top(7).Size(5, 5).Radius(2.5).Border(1, k.Ink)
+							})
+							draw()
+						})
+					}
+					item(func() { named("This computer", true, "") })
+					if len(peers) == 0 {
+						item(func() { small("No other computer on this account yet.", k.Muted) })
+					}
+					for _, d := range peers {
+						item(func() { named(d.Name, false, online(d)) })
+					}
+				})
 				label := "Sign in"
 				if signedIn {
 					label = "Add a computer"
 				}
-				routeBtn(c, k, label, false, g.accountBusy, func() {
-					if signedIn {
-						g.accountOpen = true
-						g.accountPassword, g.accountCode, g.accountProblem = "", "", ""
-					} else {
-						s.deviceAccountAction(false)
-					}
-				})
-			}
-			if g.accountOpen {
-				if g.accountCode == "" {
-					send := func() { s.deviceAccountAction(true) }
-					ui.TextInputBase(c.Key("guide-device-proof"), &g.accountPassword).Password().Width(min(w-20, 310)).Height(34).Padding(6).
-						Border(1, k.Hair2).Placeholder("Account password").Label("Account password").Disabled(g.accountBusy).OnSubmit(send)
-					routeBtn(c, k, "Get a one-time code", false, g.accountBusy, send)
-				} else {
-					guideText(c, k, "On the new computer, enter the one-time code shown below.", w-20)
-					guideHeading(c, k, g.accountCode)
-				}
-				routeBtn(c, k, "Close", false, g.accountBusy, func() { g.accountOpen = false; g.accountPassword, g.accountCode, g.accountProblem = "", "", "" })
-			}
-			if g.accountProblem != "" {
-				routeBad(c, g.accountProblem, w-20)
-			}
-		})
-		step("2 · Put an agent on each", "Run one of these on that computer, in any terminal. Nothing in them is a key.", false, func() {
-			for _, d := range peers {
-				guideHeading(c, k, d.Name)
-				for _, line := range modelInstallLines(d) {
-					if line.line == "" {
-						guideText(c, k, line.name+" · Install it by hand on this system.", w-20)
-						continue
-					}
-					guideText(c, k, line.name, w-20)
-					ui.Text(c, line.line).Font(Mono).FontSize(11).TextColor(k.Ink).Width(w - 20).Wrap()
-					label := "Copy"
-					copyID := d.ID + "/" + line.name
-					if g.copied == copyID {
-						label = "Copied"
-					}
-					routeBtn(c, k, label, false, false, func() {
-						c.WriteClipboardThen(line.line, func(err error) {
-							if err == nil {
-								g.copied = copyID
+				// The account sheet's Devices tab, where a computer is added (requestAccountSheet('devices')).
+				routeBtn(c, k, label, false, false, func() { s.openAccountTab(tabDevices) }).Width(iw)
+			})
+			step("2 · Put an agent on each", "Run one of these on that computer, in any terminal. Nothing in them is a key.", false, "", func() {
+				for _, d := range peers {
+					// .cr-devices-agents: 4 more above, its lines 2 apart.
+					ui.Column(c).Width(iw).Margin(4, 0, 0, 0).Gap(2).Children(func() {
+						named(d.Name, true, "")
+						for _, line := range modelInstallLines(d) {
+							if line.line == "" {
+								named(line.name, false, "Install it by hand on this system.")
+								continue
 							}
-						})
+							ui.Column(c).Width(iw).Children(func() {
+								ui.Row(c).Height(18.85).AlignItems(ui.End).Children(func() {
+									up(ui.Text(c, line.name).Font(Mono).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap())
+								})
+								// .cr-devices-line: the line on one row, clipped, its Copy beside it.
+								ui.Row(c).Width(iw).Height(24).Gap(6).AlignItems(ui.Center).Children(func() {
+									ui.Box(c).Grow(1).MinWidth(0).Clip().Children(func() {
+										up(ui.Text(c, line.line).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+									})
+									label := "Copy"
+									copyID := d.ID + "/" + line.name
+									if g.copied == copyID {
+										label = "Copied"
+									}
+									routeBtn(c, k, label, false, false, func() {
+										c.WriteClipboardThen(line.line, func(err error) {
+											if err == nil {
+												g.copied = copyID
+											}
+										})
+									})
+								})
+							})
+						}
 					})
 				}
-			}
-		})
-		step("3 · Log into a model on one computer", "Pick one computer, usually the one that is always on, and connect an AI account there. The others do not need one.", modelHere || used, func() {
-			if hidden {
-				guideText(c, k, "Model availability is hidden on this device.", w-20)
-			}
-			guideText(c, k, modelHint, w-20)
-		})
-		step("4 · Use it from the others", "On each other computer, press Use its Magpie. It asks that computer for a key of its own, with a daily cap; nobody copies a key.", used, func() {
+			})
+			step("3 · Log into a model on one computer", "Pick one computer, usually the one that is always on, and connect an AI account there. The others do not need one.", modelHere || used, "", func() {
+				if hidden {
+					small("Model availability is hidden on this device.", k.Muted)
+				}
+				small(modelHint, k.Muted)
+			})
+			block = ""
 			if !g.remoteOn() {
-				guideText(c, k, "Turn on Magpie and Magpie remote in Launch settings, here and on the computer that has the model.", w-20)
+				block = "Turn on Magpie and Magpie remote in Launch settings, here and on the computer that has the model."
 			}
-			for _, d := range peers {
-				guideHeading(c, k, d.Name+" · "+online(d))
-				if d.ProviderID != nil {
-					guideText(c, k, "In use · models as "+*d.ProviderID+"/…", w-20)
-					routeBtn(c, k, "Stop using", false, g.busy[d.ID], func() { s.useModelPeer(d, false) })
-				} else {
-					label := "Use its Magpie"
-					if g.busy[d.ID] {
-						label = "Connecting…"
+			step("4 · Use it from the others", "On each other computer, press Use its Magpie. It asks that computer for a key of its own, with a daily cap; nobody copies a key.", used, block, func() {
+				for _, d := range peers {
+					// .cr-devices-use: the computer on the left, its press on the right.
+					ui.Row(c).Width(iw).MinHeight(24).AlignItems(ui.Center).Children(func() {
+						ui.Box(c).Grow(1).Children(func() { named(d.Name, true, online(d)) })
+						if d.ProviderID != nil {
+							upAt(ui.Text(c, "In use · models as "+*d.ProviderID+"/…").Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 6, 0, 0)
+							routeBtn(c, k, "Stop using", false, g.busy[d.ID], func() { s.useModelPeer(d, false) })
+						} else {
+							label := "Use its Magpie"
+							if g.busy[d.ID] {
+								label = "Connecting…"
+							}
+							routeBtn(c, k, label, true, g.busy[d.ID] || !g.remoteOn() || !d.Online, func() { s.useModelPeer(d, true) })
+						}
+					})
+					if problem := g.problems[d.ID]; problem != "" {
+						routeBad(c, problem, iw)
 					}
-					routeBtn(c, k, label, true, g.busy[d.ID] || !g.remoteOn() || !d.Online, func() { s.useModelPeer(d, true) })
 				}
-				if problem := g.problems[d.ID]; problem != "" {
-					routeBad(c, problem, w-20)
+				if list != nil && list.Forwarder == nil {
+					blocked("Another program holds port 3428 on this computer, so other computers’ Magpies cannot be used until it is free.")
 				}
-			}
-			if list != nil && list.Forwarder == nil {
-				routeBad(c, "Another program holds port 3428 on this computer, so other computers’ Magpies cannot be used until it is free.", w-20)
-			}
-			if list != nil && !list.Sealed && used {
-				guideText(c, k, "This computer has no keychain, so the key from the other computer is kept in a file only you can read, not encrypted.", w-20)
-			}
+				if list != nil && !list.Sealed && used {
+					small("This computer has no keychain, so the key from the other computer is kept in a file only you can read, not encrypted.", k.Muted)
+				}
+			})
 		})
 	})
-}
-
-func (s *Store) deviceAccountAction(joinCode bool) {
-	src, ok := s.src.(source.DeviceAccount)
-	g := &s.modelGuide
-	if !ok || g.accountBusy {
-		return
-	}
-	g.accountBusy, g.accountProblem = true, ""
-	password := g.accountPassword
-	g.accountPassword = ""
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 6*time.Minute)
-		defer cancel()
-		var code string
-		var err error
-		if joinCode {
-			code, err = src.DeviceJoinCode(ctx, password)
-		} else {
-			err = src.DeviceBrowserSignIn(ctx)
-		}
-		password = ""
-		s.update(func() {
-			g.accountBusy, g.accountCode = false, code
-			if err != nil {
-				g.accountProblem = err.Error()
-			}
-			s.readModelGuide()
-		})
-	}()
 }
 
 // SHEET_COPY (MagpieSheet.tsx).

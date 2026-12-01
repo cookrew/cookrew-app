@@ -67,6 +67,14 @@ export const shots = {
     steps: [['click', '.zv-door.agents'], ['wait', 2500]],
     rects: '.fr-access, .fr-access *'
   },
+  // Your computers' four steps under the account ways (routing/DevicesGuide.tsx): signed in,
+  // one other computer, nobody's Magpie in use yet (ref-fixture/p5-guide.json).
+  guide: {
+    q: '?fresh=gaps&guide=1',
+    h: 2400,
+    steps: [['click', '.zv-door.agents'], ['wait', 2500]],
+    rects: '.cr-devices, .cr-devices *'
+  },
   // The Setup line's live screen, after a press that starts one (routing/SetupScreen.tsx).
   setup: {
     q: '?fresh=gaps',

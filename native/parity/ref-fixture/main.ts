@@ -18,6 +18,12 @@ if (new URLSearchParams(location.search).get('fresh')) {
   api.listActivity = () => Promise.resolve([])
   api.onTerminalActivity = () => () => undefined
 }
+// P5 (ref-p5.mjs · guide): ?guide=1 lists another computer of the account, so the first
+// run draws Your computers (routing/DevicesGuide.tsx); p5_parity_test.go reads the same file.
+if (new URLSearchParams(location.search).get('guide')) {
+  const list = (await import('./p5-guide.json')).default
+  api.magpieRemoteList = async () => list
+}
 
 const of = (id: string): { blocks: Block[]; final: boolean } | null => (transcript.terminals as Record<string, { blocks: Block[]; final: boolean }>)[id] ?? null
 const checkpoint = (b: Block) => ({ identity: b.id, ordinal: b.ordinal, startedAt: b.startedAt, endedAt: b.endedAt, promptHead: b.prompt.split('\n')[0], compacted: false, file: b.file })
