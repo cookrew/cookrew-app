@@ -49,4 +49,10 @@ func TestP6PhoneParity(t *testing.T) {
 		s.openItem("rr-browser")
 		p6Draw(t, s, settle, "phone-frame", 390, 844, phone, 4.5, 0.06)
 	})
+	// Every machine on a phone, under the header and over the bar: the layout, the
+	// held words and the gauges' stretched rows are in; the frames' 0.6 px lines are not.
+	t.Run("phone-devices-scene", func(t *testing.T) {
+		s, settle := p6Store(t, StopDevices)
+		p6DrawAs(t, s, settle, "phone-devices", "phone-devices-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
+	})
 }

@@ -163,6 +163,12 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 // (each with Remove or Dismiss), New device, and the panel's one line.
 func (s *Store) deviceTiles(c *ui.Context, k Ink) {
 	p, _ := s.sandboxes()
+	// No way to make a device here, no door (DesktopDeviceCreation.tsx: the
+	// context is null where the bridge has no sandboxes, and ZoomView draws the
+	// door only with its open).
+	if p == nil {
+		return
+	}
 	var ids []string
 	for _, m := range s.Machines {
 		ids = append(ids, m.ID)
@@ -173,9 +179,6 @@ func (s *Store) deviceTiles(c *ui.Context, k Ink) {
 			ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink)
 			ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink)
 		})
-		if p == nil {
-			return
-		}
 		s.watchSandboxes()
 		for _, o := range pendingSandboxes(p.orders, p.dismissed, ids) {
 			s.sandboxTile(c, k, p, o)

@@ -21,6 +21,8 @@ type p6State struct {
 	narrow bool
 	// narrowStage is the artifacts stop drawn as a phone's (stop_crew.go · stopArtifacts).
 	narrowStage bool
+	// pinDevices is the devices stop drawn as a phone's: its words held on screen (stop_devices.go).
+	pinDevices bool
 	// faceAt, when set, is the instant the moving faces are drawn at (a test's
 	// fixed frame); else the clock's.
 	faceAt func() float64
