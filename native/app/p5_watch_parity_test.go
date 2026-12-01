@@ -80,3 +80,35 @@ func TestP5SealPeerParity(t *testing.T) {
 		p5Shot(t, "peer-failed", s, 1180, 760, image.Rect(380, 290, 800, 470), 4.5, 0.06)
 	})
 }
+
+// p5MoreSource is the menu's reference bridge (ref-p5-shots.mjs · moreEarly): the
+// shell's, with a watch paired.
+type p5MoreSource struct{ shellParitySource }
+
+func (p5MoreSource) WatchState(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`{"paired":true,"pending":null,"account":"password","sealed":true,"claims":1,"platform":"darwin"}`), nil
+}
+func (p5MoreSource) WatchCode(context.Context) (json.RawMessage, error)           { return nil, nil }
+func (p5MoreSource) WatchInvite(context.Context, string) (json.RawMessage, error) { return nil, nil }
+func (p5MoreSource) WatchForget(context.Context) (json.RawMessage, error)         { return nil, nil }
+
+// The ⋯ rows the bridge backs: the watch's two, the update found and the check,
+// usage data, sealed only (parity/ref/p5-more-rows.png). Each row's band is held
+// to the budget by itself, so the menu's average cannot hide one.
+func TestP5MoreRowsParity(t *testing.T) {
+	s := shellParityStore(t)
+	s.ctx = context.Background()
+	s.src = p5MoreSource{s.src.(shellParitySource)}
+	s.m13.row = watchRowState{read: true, paired: true, platform: "darwin"}
+	s.shell.update = &UpdateStatus{On: true, Install: "page", Available: &UpdateRelease{Version: "0.7.0", URL: "https://github.com/cookrew/cookrew-app/releases/tag/v0.7.0"}}
+	off := false
+	s.shell.sealed = &off
+	s.moreOpen = true
+	for _, band := range []struct {
+		name   string
+		y0, y1 int
+	}{{"more-rows", 40, 860}, {"watch-row", 278, 342}, {"update-row", 374, 516}, {"telemetry-row", 516, 657}, {"sealed-row", 657, 784}} {
+		p5Shot(t, "more-rows", s, 1180, 1100, image.Rect(905, band.y0, 1170, band.y1), 4.5, 0.06)
+		_ = band.name
+	}
+}

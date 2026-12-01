@@ -234,8 +234,11 @@ func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press fun
 	row.Children(func() {
 		CrGlyph(c, icon, k.Ink, 13)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			s.moreLabel(c, k, r.label)
-			ui.Text(c, r.note).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214)
+			// 13 high: Chrome rounds the mono line (9.5 × 1.32 = 12.54) up to the pixel,
+			// and a tall row is that much taller; the note's glyphs stay where the
+			// unrounded line puts them: a pixel up, in the same room (MyGo snaps the half).
+			s.moreLabel(c, k, r.label).Height(13)
+			ui.Text(c, r.note).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214).Margin(-1, 0, 1, 0)
 		})
 	})
 }

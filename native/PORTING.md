@@ -52,7 +52,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
 - [x] `SealPeerWords.tsx` (148)
-- [~] `SealedOnlyRow.tsx` (49)
+- [x] `SealedOnlyRow.tsx` (49)
 - [-] `SelectionBar.tsx` (792)
 - [-] `ServedTeamCard.tsx` (226)
 - [-] `ShareOnSave.tsx` (380)
@@ -62,15 +62,15 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `TeamGraphThumb.tsx` (130)
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
-- [~] `TelemetryRow.tsx` (58)
+- [x] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
-- [~] `UpdateRow.tsx` (92)
+- [x] `UpdateRow.tsx` (92)
 - [~] `VoiceBar.tsx` (202)
-- [~] `WatchPairRow.tsx` (59)
+- [x] `WatchPairRow.tsx` (59)
 - [x] `WatchPairSheet.tsx` (290)
 - [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
@@ -542,6 +542,12 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   answered false): SealPeerWords 3.95, Blocked only in part 2.52 — the same kit, a 25-high head with no ✕, the words'
   16 under them taking the next paragraph's 6; the intro, the second words and the press note sit 1px higher, as
   Chrome rounds this sheet's fractional tops (peerPara).
+  The ⋯ rows the bridge backs (ref-p5.mjs more-rows, 1180×1100 over the devices stop: an update found, the check on,
+  a watch paired, sealed only off): WatchPairRow 1.07, UpdateRow (found + check) 0.73, TelemetryRow 0.68,
+  SealedOnlyRow 0.95, each row's band alone; the menu 1.01. A tall row's label line is 13, not 12.54: Chrome rounds
+  the mono line up, and the half pixel a row lost added up down the menu (d-more's own part 3.47 → 1.15); the note's
+  glyphs stay a pixel up in the same room. SealedOnlyRow's ask is window.confirm in the renderer (no page to shoot);
+  sealed_confirm.go's sheet stands in for it.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a
