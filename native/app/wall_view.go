@@ -63,7 +63,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 	view := s.wallModel(wall, w, h)
 	count := len(view.Screens)
 	wall.screens = view.Screens
-	if wall.leaving == "" && s.creating == nil && wall.edit == nil && wall.remove == nil {
+	if wall.leaving == "" && s.creating == nil && wall.edit == nil && wall.remove == nil && s.m13.share == nil {
 		switch {
 		case c.Shortcut(0, ui.KeyEscape):
 			s.closeWorkspaceWall()
@@ -107,7 +107,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 			}
 			s.wallScreenView(c, k, wall, sc, i, tier, cx, cy, count)
 		}
-		if !leaving && view.Picked >= 0 && s.creating == nil && wall.edit == nil && wall.remove == nil {
+		if !leaving && view.Picked >= 0 && s.creating == nil && wall.edit == nil && wall.remove == nil && s.m13.share == nil {
 			s.wallActions(c, k, wall, view.Screens[view.Picked])
 		}
 		s.wallHUD(c, w, h, wall.touch)
@@ -318,6 +318,14 @@ func (s *Store) wallActions(c *ui.Context, k Ink, wall *workspaceWall, sc wallSc
 			s.closeWorkspaceWall()
 			s.openMetrics()
 		})
+		// Share into a sandbox device, or bring its changes back: the desktop window's bridge only.
+		if _, ok := s.shareSource(); ok {
+			wallButton(c, k, "Sandbox…", false, func() {
+				if ws := s.wallWorkspace(sc.ID); ws.ID != "" {
+					s.openSandboxShare(ws.ID, ws.Name)
+				}
+			})
+		}
 	})
 }
 

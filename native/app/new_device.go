@@ -99,7 +99,8 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 			selected = "cloud"
 		}
 	}
-	sources := deviceSources(deviceSourceOptions{Surface: surface, Username: username}, offer, p.offersProblem, loading)
+	_, watch := s.watchSource()
+	sources := deviceSources(deviceSourceOptions{Surface: surface, Username: username, Watch: watch && surface == "desktop"}, offer, p.offersProblem, loading)
 	var chosen *newSource
 	for i := range sources {
 		if sources[i].ID == selected {
@@ -133,6 +134,9 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 			if surface == "desktop" {
 				s.openPairing()
 			}
+		case selected == "watch":
+			s.teams.device = nil
+			s.openWatchPair(true)
 		}
 	}
 	sheetShell(c, k, w, h, 440, "New device", closeIt, func(inner float32) {

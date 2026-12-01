@@ -56,10 +56,15 @@ func (f *accountFixture) serve(conn net.Conn) {
 			continue
 		}
 		go func() {
-			f.mu.Lock()
-			f.calls = append(f.calls, call.Channel)
-			value := f.handle(call.Channel, call.Args)
-			f.mu.Unlock()
+			var value any = []any{}
+			// SealPeerWords asks the desktop all the while the window is up (HeaderMore mounts it):
+			// this Mac has no other computer waiting, and the call is no test's business.
+			if call.Channel != "seal:peers-waiting" {
+				f.mu.Lock()
+				f.calls = append(f.calls, call.Channel)
+				value = f.handle(call.Channel, call.Args)
+				f.mu.Unlock()
+			}
 			wmu.Lock()
 			defer wmu.Unlock()
 			json.NewEncoder(conn).Encode(map[string]any{"t": "result", "id": call.ID, "ok": true, "value": value})

@@ -159,6 +159,8 @@ type Store struct {
 	teams teamSheets
 	// shell is the ⋯ menu's switches, the toasts, the notices, the crash and the wall's recency (shell_state.go).
 	shell shellState
+	// m13 is the watch's pairing, the six words, another computer's words and the sandbox share (watch_sheet.go).
+	m13 m13Sheets
 
 	ctx      context.Context
 	src      source.Source

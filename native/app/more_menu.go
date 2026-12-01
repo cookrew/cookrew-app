@@ -139,6 +139,10 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				}
 				s.saveShellPrefs()
 			}, nil)
+			// ⋯ → APPLE WATCH (WatchPairRow, after Agent light): the sheet, and with a watch paired, forget it.
+			for _, r := range s.watchRows() {
+				s.moreItem(c, k, r.Icon, r.Label, false, true, r.Do, nil)
+			}
 			s.remoteSwitchRow(c, k)
 			if st := sh.update; st != nil {
 				rows, press := updateRows(*st)
@@ -155,7 +159,14 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				s.moreTall(c, k, "summary", telemetryRow(t.On, t.Locked), func() { s.setTelemetry(!t.On) })
 			}
 			if on := sh.sealed; on != nil {
-				s.moreTall(c, k, "dot", sealedRow(*on), func() { s.setSealedOnly(!*on) })
+				s.moreTall(c, k, "dot", sealedRow(*on), func() {
+					// Turning it on shuts out every phone, console and watch not on the sealed session yet: asked first.
+					if !*on {
+						s.askSealedOnly()
+						return
+					}
+					s.setSealedOnly(false)
+				})
 			}
 			if _, ok := s.src.(source.LaunchSettings); ok {
 				s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
