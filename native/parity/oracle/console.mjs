@@ -21,6 +21,7 @@ export { isAuthTranscript } from './src/shared/auth-site.ts'
 export { renewMessage } from './src/shared/session-renew.ts'
 export { pairTranscript } from './src/shared/account-pair.ts'
 export { consoleCloudSandboxes } from '${c}/console-cloud-sandboxes.ts'
+export { routeOfZoom, zoomOfRoute } from '${c}/console-router.ts'
 `
 const stub = {
   name: 'stub',
@@ -39,6 +40,8 @@ const v = await import(`data:text/javascript;base64,${Buffer.from(out.contents).
 const wellFormed = (x) => (typeof x === 'string' ? x.toWellFormed() : Array.isArray(x) ? x.map(wellFormed) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, wellFormed(y)])) : x)
 const route = (r) => r.kind === 'auth-complete' ? { kind: r.kind, code: r.code, state: r.state, error: r.error } : r
 const fns = {
+  routeOfZoom: (z, m, w) => v.routeOfZoom(z, m, w),
+  zoomOfRoute: (r) => v.zoomOfRoute(r),
   // console-cloud-sandboxes.ts over one scripted registry answer: what it asks, and what it says.
   cloud: async (kind, arg, token, status, body) => {
     const calls = []
