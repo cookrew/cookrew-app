@@ -167,7 +167,7 @@ func (s *Store) newPasswordView(c *ui.Context, k Ink, w float32, sec *securityCa
 		Label(lit("NewPasswordCard.tsx", "Set a new password")).Children(func() {
 		inner := w - 32
 		// The caption is .cr-acct-cardhead: pixel 11, 700, .06em.
-		ui.Text(c, Caps(sc("APPROVAL_COPY.MUST_CHANGE"))).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(inner)
+		ui.Text(c, Caps(sc("APPROVAL_COPY.MUST_CHANGE"))).Label(sc("APPROVAL_COPY.MUST_CHANGE")).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(inner)
 		accountLabel(c, k, lit("NewPasswordCard.tsx", "Current password"))
 		accountField(c, k, "must-current", lit("NewPasswordCard.tsx", "Current password"), "", &n.current, true, n.busy).Width(inner)
 		accountLabel(c, k, lit("NewPasswordCard.tsx", "New password"))
@@ -183,7 +183,7 @@ func (s *Store) newPasswordView(c *ui.Context, k Ink, w float32, sec *securityCa
 					if strong {
 						tone = routeOK
 					}
-					ui.Text(c, Caps(passwordStrength(n.next))).Label(passwordStrength(n.next)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(tone).NoWrap()
+					ui.Text(c, Caps(passwordStrength(n.next))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(tone).NoWrap()
 				}
 			})
 		})
