@@ -316,6 +316,14 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "clip", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 		p2Crop(t, "clip", image.Rect(21, 129, 1159, 152), "note", 4.5, 0.06)
 	})
+	t.Run("drop", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.deep.dropHeld = true // a file held over the body (ref-p2.mjs · drop)
+		p2Draw(t, s, settle, "drop", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
+		p2Crop(t, "drop", image.Rect(490, 365, 690, 418), "label", 4.5, 0.06)
+		p2Crop(t, "drop", image.Rect(21, 129, 1159, 135), "edge", 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()

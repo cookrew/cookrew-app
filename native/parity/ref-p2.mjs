@@ -141,6 +141,16 @@ const scenes = {
     console.log('note', await t.value(`document.querySelector('.popout-clip-note')?.innerText ?? null`))
     dump.clip = await rects('.popout-clip-note, .popout-main')
   },
+  // A file dragged over an agent in full (TerminalOverlay · attach-drop-hint): a dragenter carrying a File.
+  drop: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(2000)
+    await t.value(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' })); const el = document.querySelector('.lod-overlay'); el.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt })); return true })()`)
+    await sleep(400)
+    dump.drop = await rects('.attach-drop-hint, .attach-drop-hint *, .lod-overlay')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')

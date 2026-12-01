@@ -145,7 +145,26 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if open != nil {
 			s.deep.arts.cut = p2Cut(bh)
 		}
-		At(ui.Box(c).Size(bw, bh).Radius(12).Clip().Children(func() {
+		// Files dragged over the body show the drop hint over all of it, and a drop attaches them
+		// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
+		body := ui.Box(c).Size(bw, bh).Radius(12).Clip()
+		served := s.p2ServedOf(a.ID) != nil
+		over := body.FileDragOver() || s.deep.dropHeld
+		if files := body.DroppedFiles(); files != nil && !served {
+			if paste := m17BuildAttachmentPaste(files); paste != "" {
+				s.noteInput(a.ID)
+				s.typeKeys(a.ID, paste)
+			}
+		}
+		At(body.Children(func() {
+			// Last over the body, whichever look returns first; held in place while it is away.
+			defer func() {
+				if over {
+					s.p2DropHint(c, k, bw, bh, served)
+				} else {
+					steadyGap(c)
+				}
+			}()
 			if !s.p6Local(a.ID) {
 				if s.term != nil {
 					s.term.Close()

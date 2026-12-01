@@ -19,7 +19,9 @@ import (
 // fullDeep is the full view's deep state: what the store holds for M08's parts.
 type fullDeep struct {
 	// clip is the paste key's note under the head (p2_clip_note.go).
-	clip     p2Clip
+	clip p2Clip
+	// dropHeld shows the drop hint as a file drag held over the body would (p2_drop_hint.go).
+	dropHeld bool
 	tr       *translation
 	pictures pictureCache
 	arts     artsState
