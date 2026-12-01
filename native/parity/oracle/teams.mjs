@@ -27,6 +27,7 @@ export { ORDER_STATE_WORDS, SANDBOX_ORDER_WORDS } from './src/shared/cloud-words
 export { shownSentence } from './src/shared/cloud.ts'
 export { pendingSandboxes, removingOf } from '${r}/new-thing/sandbox-panel.ts'
 export { deviceSources, CLOUD_CONSEQUENCE } from '${r}/new-thing/device-sources.tsx'
+export { dashedCode, PAIR_COPY } from '${r}/new-thing/pair-code.ts'
 export { decodeFilesRoots, decodeFilesListing } from '${r}/artifact/files-data.ts'
 export { decodeArtifactResponse, decodeFileResponse, showOf } from '${r}/artifact/artifact-decode.ts'
 export { filesSheet } from '${r}/artifact/open-files.ts'
@@ -124,6 +125,9 @@ const fns = {
   deviceSources: (options, offer, problem, loading) =>
     v.deviceSources(options, offer ?? undefined, problem, loading).map(({ id, name, meta, icon, consequence, primary, refusal }) =>
       ({ id, name, meta: meta ?? '', icon: icon ?? '', consequence: consequence ?? '', primary: primary ?? '', refusal: refusal ?? '' })),
+  dashedCode: (code) => v.dashedCode(code),
+  // PAIR_COPY with its sentences applied to one name (pair-code.ts).
+  pairCopy: (name) => Object.fromEntries(Object.entries(v.PAIR_COPY).map(([k, x]) => [k, typeof x === 'function' ? x(name) : x])),
   filesRoots: async (body) => (await v.decodeFilesRoots(new Response(body))).roots,
   filesListing: async (body) => await v.decodeFilesListing(new Response(body)),
   artifact: async (q) => payloadView(await v.decodeArtifactResponse(response(q), q.fallback ?? undefined)),
