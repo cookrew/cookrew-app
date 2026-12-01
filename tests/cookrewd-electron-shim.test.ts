@@ -180,6 +180,26 @@ describe('cookrewd electron shim', () => {
     expect(() => new Tray().setTitle()).not.toThrow()
   })
 
+  // index.ts broadcasts skin:changed over BrowserWindow.getAllWindows(): the owner window is
+  // among them, so a pick from the phone reaches the native app across the link as it happens.
+  it('lists the owner window, and a broadcast over every window reaches the owner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { BrowserWindow, connectOwner } = await load()
+    const sent: Array<[string, readonly unknown[]]> = []
+    connectOwner((channel, args) => {
+      sent.push([channel, args])
+      return true
+    })
+    expect(BrowserWindow.getAllWindows()).toEqual([])
+    new BrowserWindow() // a capture host or popout: not the owner's, not listed
+    const owner = new BrowserWindow({ webPreferences: { preload: '/app/out/preload/index.js' } })
+    expect(BrowserWindow.getAllWindows()).toEqual([owner])
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.webContents.isDestroyed()) window.webContents.send('skin:changed', 'riso')
+    }
+    expect(sent).toEqual([['skin:changed', ['riso']]])
+  })
+
   it('maps blocker types to caffeinate flags', async () => {
     const { caffeinateArgs } = await load()
     expect(caffeinateArgs('prevent-display-sleep', 42)).toEqual(['-d', '-i', '-w', '42'])

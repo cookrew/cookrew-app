@@ -263,6 +263,8 @@ let ownerSink: OwnerSink | null = null
 let ownerContents: object | null = null
 /** The owner window and its webContents as emitters, for the real window's lifecycle events. */
 let ownerWindowEmitter: EventEmitter | null = null
+/** The owner window as main holds it: what getAllWindows lists. */
+let ownerWindow: BrowserWindow | null = null
 let ownerContentsEmitter: EventEmitter | null = null
 let ownerPage: string | null = null
 
@@ -306,8 +308,13 @@ const isOwnerWindowOptions = (options: unknown): boolean => {
 }
 
 export class BrowserWindow extends EventEmitter {
+  /**
+   * The owner window, once main has built it: the daemon's only window. A
+   * broadcast over every window (index.ts · the skin bus's skin:changed)
+   * reaches the owner across the link, as mainWindow's sends do.
+   */
   static getAllWindows(): BrowserWindow[] {
-    return []
+    return ownerWindow === null ? [] : [ownerWindow]
   }
   static getFocusedWindow(): null {
     return null
@@ -338,7 +345,9 @@ export class BrowserWindow extends EventEmitter {
       ownerContentsEmitter = contents
     }
     else missing('BrowserWindow (a window other than the owner window was asked for)')
-    return loud('BrowserWindow', this)
+    const window = loud('BrowserWindow', this)
+    if (this.owner) ownerWindow = window
+    return window
   }
   isDestroyed(): boolean {
     return !this.owner

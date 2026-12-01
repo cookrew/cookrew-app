@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
@@ -23,10 +24,10 @@ import (
 // other end, the phone hears every change on its stream, and a value that is
 // not a skin is refused.
 //
-// The owner window is not told: index.ts sends skin:changed to
+// The owner window is told too: index.ts sends skin:changed to
 // BrowserWindow.getAllWindows(), which cookrewd's electron-shim.ts answers
-// with [] — so a desktop hears a phone's pick only when it next reads the
-// skin. Its own pick it wears first (skin-sync.ts · chooseSkin), as here.
+// with the owner window, so the desktop wears a phone's pick as it is made
+// (it once answered [], and the desktop only saw it on its next read).
 func TestRealCookrewdSkin(t *testing.T) {
 	if os.Getenv("COOKREW_NATIVE_E2E") != "1" {
 		t.Skip("set COOKREW_NATIVE_E2E=1")
@@ -96,6 +97,23 @@ func TestRealCookrewdSkin(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	told := make(chan string, 16)
+	// The desktop: the owner link's events, and the native app's store on them.
+	desk := make(chan string, 16)
+	go owner.Follow(ctx, func(ch source.Change) {
+		if ch.Kind == source.SkinChanged {
+			var s string
+			json.Unmarshal(ch.Payload, &s)
+			desk <- s
+		}
+	})
+	store := &app.Store{}
+	updates := make(chan func(), 64)
+	store.Run(ctx, owner, func(fn func()) {
+		select {
+		case updates <- fn:
+		case <-ctx.Done():
+		}
+	})
 	go phone.Follow(ctx, func(ch source.Change) {
 		if ch.Kind == source.SkinChanged {
 			var s string
@@ -139,11 +157,41 @@ func TestRealCookrewdSkin(t *testing.T) {
 		t.Fatalf("after a refusal: %q", skin)
 	}
 
+	// The desktop's store has read its own pick before the phone picks: what changes it now
+	// is the event alone.
+	for deadline := time.After(15 * time.Second); store.Skin != "sakura"; {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-deadline:
+			t.Fatalf("the desktop's store wears %q, not its own sakura", store.Skin)
+		}
+	}
 	// The phone picks: held, heard, and the desktop reads it.
 	if held, err := phone.PickSkin(ctx, "riso"); err != nil || held != "riso" {
 		t.Fatalf("POST /api/skin riso: %q %v", held, err)
 	}
 	heard("riso")
+	// The desktop is told as it happens, before it reads anything.
+	for deadline := time.After(15 * time.Second); ; {
+		select {
+		case got := <-desk:
+			if got != "riso" {
+				continue
+			}
+		case <-deadline:
+			t.Fatal("the desktop was never told the phone's pick (skin:changed)")
+		}
+		break
+	}
+	for deadline := time.After(15 * time.Second); store.Skin != "riso"; {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-deadline:
+			t.Fatalf("the desktop's store wears %q, not the phone's riso", store.Skin)
+		}
+	}
 	if skin, _ := owner.Skin(ctx); skin != "riso" {
 		t.Fatalf("the desktop after the phone's pick: %q", skin)
 	}
