@@ -26,10 +26,14 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 			}
 		})
 		top = 190
+	} else {
+		steadyGap(c)
 	}
+	notice := false
 	if st := sh.session; st != nil {
 		sentence := oldLoginSentence(st.Stale, st.ServerPid, st.ServerStartedAt, st.LoginAt)
 		if sentence != "" && sh.later != laterFor(st) {
+			notice = true
 			ui.Column(c).Absolute().Top(top).Right(16).Width(width).ZIndex(118).Children(func() {
 				noticeCard(c, k, "⏻", width, func() {
 					noticeSentence(c, k, sentence)
@@ -42,6 +46,9 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 				})
 			})
 		}
+	}
+	if !notice {
+		steadyGap(c)
 	}
 }
 

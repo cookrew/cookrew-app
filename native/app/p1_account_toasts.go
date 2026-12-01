@@ -17,6 +17,7 @@ func (s *Store) accountToasts(c *ui.Context, k Ink, w float32) {
 		a.toasts = a.toasts[:len(a.toasts)-1]
 	}
 	if len(a.toasts) == 0 || a.status.Locked {
+		steadyGap(c)
 		return
 	}
 	c.After(time.Until(a.toasts[len(a.toasts)-1].expires))

@@ -404,6 +404,42 @@ func TestM17RemoteAgentsCard(t *testing.T) {
 	}
 }
 
+// Stop under another machine's card, held as a line comes up ahead of it on
+// the stage (press_across_frames_test.go): the stop still goes.
+func TestM17RemoteStopHeldAcrossALine(t *testing.T) {
+	src := newM17Fake(t)
+	src.answering = true
+	src.cards = `{"cards":[{"id":"nb-builder","name":"Builder","preset":"codex","orch":false,
+	 "workspace":{"id":"demo-nightly","name":"Nightly Builds"},"status":"working","word":"working",
+	 "words":{"text":"Building the nightly","tone":"working"},"about":null,"choice":null,"items":[],"browsers":1,"notes":2}],
+	 "workspaces":[{"id":"demo-nightly","name":"Nightly Builds","active":true,"agents":2,"waiting":0,"working":1,"done":0}],"platform":"linux"}`
+	s, tt, updates, cancel := runM17(t, src, StopDevices)
+	defer cancel()
+	tt.Frame()
+	tt.Frame()
+	pressFace(tt, s.m17.face["nb-builder"])
+	for i := 0; i < 60*int(testSlow) && (s.m17.remote == nil || s.m17.remote.card() == nil || !tt.HasText("Stop Builder")); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+	}
+	tt.Frame()
+	heldAcross(t, tt, "Stop Builder", func() { s.Err = "Cannot read workspaces" })
+	for i := 0; i < 60*int(testSlow) && !strings.Contains(strings.Join(src.seen(), " "), "/stop"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/watch/card/nb-builder/stop") {
+		t.Fatalf("stop went nowhere: %v", src.seen())
+	}
+}
+
 func TestM17WorkspaceTileShowsThePage(t *testing.T) {
 	src := newM17Fake(t)
 	s, tt, updates, cancel := runM17(t, src, StopWorkspaces)

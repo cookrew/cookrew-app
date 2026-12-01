@@ -81,12 +81,15 @@ func (s *Store) m17TrustAsk(src source.MachineTrust) {
 func (s *Store) m17TrustRowView(c *ui.Context, k Ink, w float64) {
 	src, ok := s.src.(source.MachineTrust)
 	if !ok || s.stop != StopDevices || s.full != "" {
+		steadyGap(c)
 		return
 	}
 	s.m17TrustAsk(src)
 	t := &s.m17.proof
 	text, how, ok := m17TrustLine(t.known, t.trusted, m17BlockedByTrust(s.Machines), hostPlatformOf(false))
 	if !ok {
+		// The line comes when the answer does (m17TrustAsk): its place is kept till then.
+		steadyGap(c)
 		return
 	}
 	ask := text

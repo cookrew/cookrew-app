@@ -150,8 +150,11 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 	}
 
 	// The name tag of the face a pointer rests on: pinned to the window, behind the face.
+	// It comes with the hover, which a tap starts as it presses: its place is kept (steady.go).
+	tagged := false
 	if f, ok := t.faces[t.hover]; ok && t.hover != "" && !t.tucked && !t.dragging {
 		if m := findMember(shown, t.hover); m != nil {
+			tagged = true
 			top, h, left, right := nameTagSpot(f, t.side, W)
 			tag := ui.Row(c).Absolute().Top(float32(top)).Height(float32(h)).MaxWidth(220).AlignItems(ui.Center).
 				Background(k.Card).Border(2, k.Rule).Radius(999).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.16)).ZIndex(54).Clip()
@@ -164,6 +167,9 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 				ui.Text(c, m.Name).Font(Mono).FontSize(12).FontWeight(600).LineHeight(1).TextColor(k.Ink).SingleLine()
 			})
 		}
+	}
+	if !tagged {
+		steadyGap(c)
 	}
 
 	troop := ui.Column(c).Absolute().AlignItems(ui.Center).Gap(6).Padding(4).ZIndex(55).Role(ui.RoleToolbar).Label(t.label).Key("pets-" + t.key)
