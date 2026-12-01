@@ -129,50 +129,79 @@ func (s *Store) sheetDevicesView(c *ui.Context, k Ink, l *launchSheet, w float32
 		}
 		return ""
 	}
-	for _, m := range sheetDeviceRows(d.machines) {
-		i := slices.IndexFunc(peers, func(p source.ModelDesktop) bool { return p.ID == m.ID })
-		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Label("Device " + m.Name).Children(func() {
-			dot := k.Dim
-			if m.Online {
-				dot = routeOK
+	rows := sheetDeviceRows(d.machines)
+	// .ls-group: one frame of rows, a hairline between them; each row is a label
+	// line with its button and a hint under both.
+	// .ls-group's 1.5px frame: a hairline here, which is where the renderer's
+	// rows start too (its 1.5 snaps to one device pixel).
+	ui.Column(c).Width(w).Border(1, k.Hair2).Background(k.Paper).Label("Sheet devices").Children(func() {
+		for n, m := range rows {
+			if n > 0 {
+				ui.Box(c).FillWidth().Height(1).Background(k.Hair2)
 			}
-			ui.Box(c).Size(8, 8).Radius(4).Background(dot)
-			name := m.Name
-			if m.Current {
-				name += " · This computer"
-			}
-			ui.Text(c, name).Font(Sans).FontSize(13.5).FontWeight(600).TextColor(k.Ink).Grow(1)
-			switch {
-			case i >= 0 && peers[i].ProviderID != nil:
-				p := peers[i]
-				routeBtn(c, k, "Stop using", false, g.busy[m.ID], func() { s.useModelPeer(p, false) }).Label("Stop using " + m.Name)
-			case i >= 0 && !m.Current:
-				p := peers[i]
-				label := "Use its Magpie"
-				if g.busy[m.ID] {
-					label = "Connecting…"
+			i := slices.IndexFunc(peers, func(p source.ModelDesktop) bool { return p.ID == m.ID })
+			ui.Column(c).FillWidth().Padding(8, 12).Gap(2).Label("Device " + m.Name).Children(func() {
+				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+					dot := k.Dim
+					if m.Online {
+						dot = routeOK
+					}
+					// .ls-dot: 7×7, two from its name, a pixel up.
+					ui.Box(c).Size(7, 7).Background(dot).Margin(1, 2, 0, 0)
+					// 13px over 1.3, as CSS asks; 1.27 is the same line box here, whose
+					// rounding is a half-pixel off the renderer's (the hint under it lands on 26).
+					// 13px over 1.3 is a 17px line box here and in the renderer; the
+					// hint's 11.5 over 1.4 rounds to 17 here and to 16.1 there, so it
+					// is set a hair tighter to keep the row at the renderer's 51.
+					ui.Text(c, m.Name).Font(Sans).FontSize(13).LineHeight(1.3).FontWeight(600).TextColor(k.Ink).NoWrap()
+					if m.Current {
+						ui.Text(c, "· This computer").Font(Sans).FontSize(11.5).TextColor(k.Muted).NoWrap()
+					}
+					ui.Box(c).Grow(1)
+					switch {
+					case i >= 0 && peers[i].ProviderID != nil:
+						p := peers[i]
+						lsSmallBtn(c, k, "Stop using", g.busy[m.ID], func() { s.useModelPeer(p, false) }).Label("Stop using " + m.Name)
+					case i >= 0 && !m.Current:
+						p := peers[i]
+						label := "Use its Magpie"
+						if g.busy[m.ID] {
+							label = "Connecting…"
+						}
+						lsSmallBtn(c, k, label, g.busy[m.ID] || !m.Online, func() { s.useModelPeer(p, true) }).Label("Use the Magpie of " + m.Name)
+					}
+				})
+				caption := sheetDeviceCaption(m, nameOf) + " · offline"
+				if m.Online {
+					caption = sheetDeviceCaption(m, nameOf) + " · online"
 				}
-				routeBtn(c, k, label, false, g.busy[m.ID] || !m.Online, func() { s.useModelPeer(p, true) }).Label("Use the Magpie of " + m.Name)
-			}
-		})
-		caption := sheetDeviceCaption(m, nameOf) + " · offline"
-		if m.Online {
-			caption = sheetDeviceCaption(m, nameOf) + " · online"
+				if i >= 0 && peers[i].ProviderID != nil {
+					caption += " · Models as " + *peers[i].ProviderID + "/…"
+				}
+				if caption != "" {
+					ui.Text(c, caption).Font(Sans).FontSize(11.5).LineHeight(1.39).TextColor(k.Muted).Wrap().Width(w - 27)
+				}
+				if problem := g.problems[m.ID]; problem != "" {
+					routeBad(c, problem, w-24)
+				}
+			})
 		}
-		if i >= 0 && peers[i].ProviderID != nil {
-			caption += " · Models as " + *peers[i].ProviderID + "/…"
-		}
-		lsHint(c, k, caption, w)
-		if problem := g.problems[m.ID]; problem != "" {
-			routeBad(c, problem, w)
-		}
-	}
-	// The New device sheet (sandbox order, pairing) is not ported yet: shown, not offered.
-	ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "New device").Font(Sans).FontSize(13.5).FontWeight(600).TextColor(k.Ink).Grow(1)
-		routeBtn(c, k, "＋", false, true, func() {}).Label("New device")
 	})
-	lsHint(c, k, "Another computer, or a cloud sandbox on Cookrew Cloud.", w)
+	// The "New device" row is the New device sheet's own door, and this app has no
+	// such sheet yet: the current version draws it only where it can open one.
+}
+
+// lsSmallBtn is .gs-ghost.ls-small-btn: a quiet 12px button in the sheet's rows.
+func lsSmallBtn(c *ui.Context, k Ink, label string, disabled bool, do func()) ui.Element {
+	b := ui.Box(c).Padding(4, 8).Radius(4).Border(1, k.Rule).AlignItems(ui.Center).Label(label).Children(func() {
+		ui.Text(c, label).Font(Sans).FontSize(12).TextColor(k.InkSoft).NoWrap()
+	})
+	if disabled {
+		b.Opacity(0.5)
+	} else {
+		b.OnClick(do)
+	}
+	return b
 }
 
 // ── Share with my devices (routing/ShareDevices.tsx, share-devices-store.ts) ──

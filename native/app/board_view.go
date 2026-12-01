@@ -106,6 +106,60 @@ func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
 	})
 }
 
+// The board's rows are p7AgentRow / p7NoteRow / p7BrowserRow (p7_board_*.go).
+// P4's row body and chips below are its nodes' parity piece (p4_parity_test.go).
+
+// p4RowChips is what an AgentRow's name line wears beside the name
+// (AgentRow.tsx): its harness, its dial, ORCH, its saved role, its workspace,
+// INACTIVE, and where it is going.
+func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
+	type chipSpec struct {
+		label string
+		tone  string
+	}
+	var specs []chipSpec
+	if r.preset != "" {
+		specs = append(specs, chipSpec{r.preset, ""})
+	}
+	if r.orch {
+		specs = append(specs, chipSpec{"ORCH", "amber"})
+	}
+	if r.role != "" {
+		specs = append(specs, chipSpec{r.role, ""})
+	}
+	if r.workspaceName != "" && !opening {
+		specs = append(specs, chipSpec{r.workspaceName, "violet"})
+	}
+	if opening {
+		specs = append(specs, chipSpec{"OPENING " + r.workspaceName + "…", "violet"})
+	}
+	if !r.active {
+		specs = append(specs, chipSpec{"INACTIVE", ""})
+	}
+	out := make([]func(*ui.Context), 0, len(specs))
+	for _, sp := range specs {
+		sp := sp
+		out = append(out, func(c *ui.Context) {
+			k := InkOf("ink", false)
+			switch sp.tone {
+			case "amber":
+				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Background(k.Gold).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+				})
+			case "violet":
+				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Background(k.Violet).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Card).NoWrap()
+				})
+			default:
+				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Border(1.5, k.Rule).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+				})
+			}
+		})
+	}
+	return out
+}
+
 func matchLine(c *ui.Context, k Ink, turn source.BoardTurn) {
 	ui.Text(c, fmt.Sprintf("T%d · %s", turn.TurnIndex, turn.Snippet)).Font(Mono).FontSize(11).TextColor(k.Muted).MaxLines(2)
 }
