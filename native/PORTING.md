@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9648, partial 29741, todo 4295 of 43684.
+Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 
 ## (root)
@@ -76,7 +76,7 @@ Lines: done 9648, partial 29741, todo 4295 of 43684.
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
-- [ ] `WorkspaceRemoveSheet.tsx` (63)
+- [~] `WorkspaceRemoveSheet.tsx` (63)
 - [~] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [~] `WorkspaceWallHost.tsx` (278)
@@ -130,9 +130,9 @@ Lines: done 9648, partial 29741, todo 4295 of 43684.
 
 ## first-run
 
-- [ ] `first-run/AccessRows.tsx` (290)
-- [ ] `first-run/AccountNudge.tsx` (98)
-- [ ] `first-run/AccountWays.tsx` (148)
+- [~] `first-run/AccessRows.tsx` (290)
+- [~] `first-run/AccountNudge.tsx` (98)
+- [~] `first-run/AccountWays.tsx` (148)
 - [x] `first-run/FirstRunHints.tsx` (95)
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
@@ -204,7 +204,7 @@ Lines: done 9648, partial 29741, todo 4295 of 43684.
 - [x] `routing/AccountCard.tsx` (63)
 - [~] `routing/AgentsSheet.tsx` (147)
 - [x] `routing/CloudModelsRow.tsx` (102)
-- [ ] `routing/DevicesGuide.tsx` (161)
+- [~] `routing/DevicesGuide.tsx` (161)
 - [~] `routing/MagpieSheet.tsx` (176)
 - [x] `routing/MagpieSwitches.tsx` (201)
 - [x] `routing/RoutingPanel.tsx` (173)
