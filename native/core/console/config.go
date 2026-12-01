@@ -11,6 +11,8 @@ package console
 
 import (
 	"net/url"
+
+	"golang.org/x/net/idna"
 	"regexp"
 	"strings"
 	"sync"
@@ -72,6 +74,8 @@ type Config struct {
 	RelayOrigins []string
 }
 
+var hostProfile = idna.New(idna.MapForLookup(), idna.Transitional(false), idna.CheckHyphens(false), idna.CheckJoiners(true), idna.BidiRule(), idna.StrictDomainName(false), idna.VerifyDNSLength(false))
+
 var loopback = regexp.MustCompile(`^(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1)$`)
 
 // OriginOf is a bare origin, https except on a loopback name; "" for anything else (console-config.ts · originOf).
@@ -92,6 +96,14 @@ func OriginOf(raw string) string {
 	}
 	scheme := strings.ToLower(u.Scheme)
 	host := strings.ToLower(u.Hostname())
+	if !strings.Contains(host, ":") {
+		// A domain as new URL writes it: UTS #46, non-transitional (url_whatwg.go · hostProfile).
+		ascii, err := hostProfile.ToASCII(host)
+		if err != nil || ascii == "" {
+			return ""
+		}
+		host = ascii
+	}
 	port := u.Port()
 	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
 		port = ""
@@ -125,7 +137,7 @@ func ReadConfig(meta func(name string) string) *Config {
 	seen := map[string]bool{}
 	for _, one := range strings.Split(meta("cookrew-relays"), ",") {
 		one = strings.TrimSpace(one)
-		if one != "" && OriginOf(one) == one && strings.HasPrefix(one, "https://") && !seen[one] {
+		if ReadNodeOrigin(one) != "" && !seen[one] {
 			seen[one] = true
 			c.RelayOrigins = append(c.RelayOrigins, one)
 		}
@@ -135,3 +147,17 @@ func ReadConfig(meta func(name string) string) *Config {
 
 // AccountPage is where the account is managed, from the console.
 func (c *Config) AccountPage() string { return c.AuthOrigin + "/account" }
+
+// ReadNodeOrigin is path/relay-node-origin.ts · readNodeOrigin: the value when it is exactly an origin, else "".
+func ReadNodeOrigin(value string) string {
+	if value == "" || len(value) > 256 {
+		return ""
+	}
+	if u, err := url.Parse(value); err != nil || strings.HasSuffix(u.Hostname(), ".") {
+		return ""
+	}
+	if OriginOf(value) != value {
+		return ""
+	}
+	return value
+}
