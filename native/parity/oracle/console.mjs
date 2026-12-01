@@ -20,6 +20,7 @@ export { signedOutWords } from './src/shared/machine-words.ts'
 export { isAuthTranscript } from './src/shared/auth-site.ts'
 export { renewMessage } from './src/shared/session-renew.ts'
 export { pairTranscript } from './src/shared/account-pair.ts'
+export { consoleCloudSandboxes } from '${c}/console-cloud-sandboxes.ts'
 `
 const stub = {
   name: 'stub',
@@ -38,6 +39,15 @@ const v = await import(`data:text/javascript;base64,${Buffer.from(out.contents).
 const wellFormed = (x) => (typeof x === 'string' ? x.toWellFormed() : Array.isArray(x) ? x.map(wellFormed) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, wellFormed(y)])) : x)
 const route = (r) => r.kind === 'auth-complete' ? { kind: r.kind, code: r.code, state: r.state, error: r.error } : r
 const fns = {
+  // console-cloud-sandboxes.ts over one scripted registry answer: what it asks, and what it says.
+  cloud: async (kind, arg, token, status, body) => {
+    const calls = []
+    let refused = 0
+    const registry = async (method, path, b, headers) => { calls.push({ method, path, body: b ?? null, auth: headers?.authorization ?? null }); return { status, body } }
+    const sb = v.consoleCloudSandboxes(registry, { fresh: async () => token || null, refused: () => { refused++ } })
+    const answer = kind === 'providers' ? await sb.providers() : kind === 'orders' ? await sb.orders() : kind === 'order' ? await sb.order({ provider: arg.provider, ...(arg.firstTask ? { firstTask: arg.firstTask } : {}) }) : await sb.end(arg)
+    return { answer, calls, refused }
+  },
   parseRoute: (path, search) => route(v.parseConsoleRoute(path, search)),
   routePath: (r) => v.consoleRoutePath(r),
   routeOut: (r) => v.routeOut(r),
