@@ -40,8 +40,12 @@ type m17RemotePick struct {
 	sentAt time.Time
 	note   string
 	noteAt time.Time
-	busy   bool
-	gen    uint64
+	busy   bool // the reply in flight (RemotePickCard.tsx · inFlight)
+	// underBusy is Stop's or the menu's send in flight, apart from the reply's
+	// (RemotePickCard.tsx · PickUnder's deliver keeps its own busy): Stop pressed
+	// as a reply goes is not swallowed.
+	underBusy bool
+	gen       uint64
 	// p4Under is how far what hangs under the card (Stop, or its menu) reaches
 	// past its foot, as the last frame laid it out; p4Placed: measured once.
 	p4Under  float64
@@ -135,13 +139,19 @@ func (p *m17RemotePick) card() *RemoteCard {
 }
 
 // m17RemoteSend is callRemote + sendRefusal: why it did not land, or "".
-func (s *Store) m17RemoteSend(call m17CardCall, done func(ok bool)) {
+func (s *Store) m17RemoteSend(call m17CardCall, under bool, done func(ok bool)) {
 	calls, ok := s.m17Calls()
 	p := s.m17.remote
-	if !ok || p == nil || p.busy {
+	lane := func(q *m17RemotePick) *bool {
+		if under {
+			return &q.underBusy
+		}
+		return &q.busy
+	}
+	if !ok || p == nil || *lane(p) {
 		return
 	}
-	p.busy = true
+	*lane(p) = true
 	machine, gen := p.MachineID, p.gen
 	go func() {
 		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
@@ -154,7 +164,7 @@ func (s *Store) m17RemoteSend(call m17CardCall, done func(ok bool)) {
 			if q == nil || q.gen != gen {
 				return
 			}
-			q.busy = false
+			*lane(q) = false
 			if refusal != nil {
 				q.note, q.noteAt = *refusal, time.Now()
 			}
@@ -226,7 +236,7 @@ func (s *Store) m17RemoteCardView(c *ui.Context, k Ink, w, h float64) {
 		// devices-agents.css · .zv-pick-under: inside the card's 1px rule, 8 under it, at the card's scale.
 		hang = At(p4PickStop(c, k, L, "Stop "+name).Opacity(map[bool]float32{true: 1, false: 0}[shown]).OnClick(func() {
 			call := m17StopCall(p.AgentID)
-			s.m17RemoteSend(call, nil)
+			s.m17RemoteSend(call, true, nil)
 		}), x+float64(L(1)), y+float64(L(cardH-1+8)))
 	}
 	under := 0.0
@@ -399,11 +409,14 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 							if isAt(choice.EscIndex, index) {
 								act = map[string]any{"kind": "esc"}
 							}
+							if q := s.m17.remote; q == nil || q.underBusy {
+								return // answer(): one send at a time, and no row marked for one that will not go
+							}
 							if !staysOpen(choice.option(index)) {
 								q := s.m17.remote
 								q.filled, q.filledSig, q.filledAt = index, choiceSig(&choice.WaitChoice), time.Now()
 							}
-							s.m17RemoteSend(m17MenuCall(p.AgentID, choice, act), nil)
+							s.m17RemoteSend(m17MenuCall(p.AgentID, choice, act), true, nil)
 						})
 					}
 				})
@@ -444,7 +457,7 @@ func (s *Store) m17RemoteReply() {
 		return
 	}
 	sent := text
-	s.m17RemoteSend(*call, func(ok bool) {
+	s.m17RemoteSend(*call, false, func(ok bool) {
 		if !ok {
 			return
 		}

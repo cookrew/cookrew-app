@@ -440,6 +440,50 @@ func TestM17RemoteStopHeldAcrossALine(t *testing.T) {
 	}
 }
 
+// Stop pressed while the card's reply is still on its way: it goes too
+// (RemotePickCard.tsx: the reply's inFlight and Stop's deliver are apart).
+func TestM17RemoteStopWhileReplying(t *testing.T) {
+	src := newM17Fake(t)
+	src.answering = true
+	src.cards = `{"cards":[{"id":"nb-builder","name":"Builder","preset":"codex","orch":false,
+	 "workspace":{"id":"demo-nightly","name":"Nightly Builds"},"status":"working","word":"working",
+	 "words":{"text":"Building the nightly","tone":"working"},"about":null,"choice":null,"items":[],"browsers":1,"notes":2}],
+	 "workspaces":[{"id":"demo-nightly","name":"Nightly Builds","active":true,"agents":2,"waiting":0,"working":1,"done":0}],"platform":"linux"}`
+	s, tt, updates, cancel := runM17(t, src, StopDevices)
+	defer cancel()
+	tt.Frame()
+	tt.Frame()
+	pressFace(tt, s.m17.face["nb-builder"])
+	for i := 0; i < 60*int(testSlow) && (s.m17.remote == nil || s.m17.remote.card() == nil || !tt.HasText("Stop Builder")); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+	}
+	// The reply goes, and its answer is not read yet: the store still has it in flight.
+	s.m17.remote.draft = "ship it"
+	s.m17RemoteReply()
+	if !s.m17.remote.busy {
+		t.Fatal("the reply is not in flight")
+	}
+	tt.Frame()
+	if err := tt.Click("Stop Builder"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 60*int(testSlow) && !strings.Contains(strings.Join(src.seen(), " "), "/stop"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/watch/card/nb-builder/stop") {
+		t.Fatalf("Stop was swallowed by the reply in flight: %v", src.seen())
+	}
+}
+
 func TestM17WorkspaceTileShowsThePage(t *testing.T) {
 	src := newM17Fake(t)
 	s, tt, updates, cancel := runM17(t, src, StopWorkspaces)
