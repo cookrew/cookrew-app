@@ -30,5 +30,17 @@ export const shots = {
     steps: [['run', importPatch('account') + `(await mod('import-request.ts')).requestImport('@ada/review-desk')`], ['wait', 600]]
   },
   'gate-pay': { steps: toGate(`async () => (${gatePay})`) },
-  'gate-identify': { steps: toGate('() => new Promise(() => {})') }
+  'gate-identify': { steps: toGate('() => new Promise(() => {})') },
+  'team-fork': {
+    steps: [
+      ['run', `api.teamList = async () => ${teams}`],
+      ['key', '/'],
+      ['wait', 2500],
+      ['run', `return {focus: document.activeElement?.className, board: document.querySelector('.cr-board-pop')?.innerText.slice(0, 220)}`],
+      ['click', '.roster-panel button', 'SELECT'],
+      ['click', '.ags-row', 'Planner'],
+      ['click', '.roster-edit-bar button', 'FORK TEAM']
+    ],
+    rects: '.tf-scrim, .tf-scrim *, .roster-edit-bar'
+  }
 }

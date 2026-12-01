@@ -20,9 +20,9 @@ func dateLabel(ms float64) string { return time.UnixMilli(int64(ms)).Format("Jan
 func (s *Store) teamForkSheet(c *ui.Context, k Ink, w, h float32) {
 	f := s.teams.fork
 	closeIt := func() { s.teams.fork = nil }
-	sheetShell(c, k, w, h, 620, "Fork team", closeIt, func(inner float32) {
-		sheetHead(c, k, "fork", tsw(forkTSX, "FORK TEAM"), closeIt)
-		ui.Scroll(c).FillWidth().MaxHeight(h - 220).Children(func() {
+	p3ForkFrame(c, k, w, h, closeIt, func(inner float32) {
+		p3ForkHead(c, k, closeIt)
+		ui.Scroll(c).FillWidth().MaxHeight(max(80, h*.82-108)).Children(func() {
 			ui.Column(c).FillWidth().Gap(10).Children(func() {
 				if f.apiMissing {
 					sheetLine(c, k, tsw(forkTSX, "TEAM API UNAVAILABLE — the picker previews the fork spec; forking is disabled until the")+
@@ -32,9 +32,11 @@ func (s *Store) teamForkSheet(c *ui.Context, k Ink, w, h float32) {
 					s.forkSourceRow(c, k, f)
 				}
 				if f.source == "" {
-					for i := range f.nodes {
-						s.forkNodeRow(c, k, f, &f.nodes[i], inner)
-					}
+					ui.Column(c).FillWidth().MinHeight(80).Border(1, k.Hair2).Background(k.Paper).Children(func() {
+						for i := range f.nodes {
+							s.forkNodeRow(c, k, f, &f.nodes[i], inner-2)
+						}
+					})
 				} else {
 					sheetLine(c, k, savedSummary(f), inner, k.Ink)
 				}
@@ -45,7 +47,7 @@ func (s *Store) teamForkSheet(c *ui.Context, k Ink, w, h float32) {
 				if n := f.incompleteAssembly(); n != nil {
 					sheetLine(c, k, tsw(forkTSX, "Pick at least one turn for “")+n.Name+tsw(forkTSX, "” or switch it off ASSEMBLE."), inner, k.Wait)
 				}
-				ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[f.preview]+tsw(forkTSX, "fork spec preview")).Font(Mono).FontSize(10).
+				ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[f.preview]+tsw(forkTSX, "fork spec preview")).Font(Mono).FontSize(8).LetterSpacing(.64).
 					TextColor(k.Muted).Label("fork spec preview").OnClick(func() { f.preview = !f.preview })
 				if f.preview {
 					spec, _ := json.MarshalIndent(f.spec(), "", "  ")
@@ -53,16 +55,16 @@ func (s *Store) teamForkSheet(c *ui.Context, k Ink, w, h float32) {
 				}
 			})
 		})
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			if sheetInput(c, k, "fork-name", "Fork name", f.wsName+" fork", &f.forkName).Grow(1).MinWidth(0).Submitted() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			if p3ForkInput(c, k, "fork-name", "Fork name", f.wsName+" fork", &f.forkName).Grow(1).MinWidth(0).Submitted() {
 				s.runTeamFork(f)
 			}
-			workspaceSheetButton(c, k, tsw(forkTSX, "CANCEL"), false, false, closeIt)
+			p3ForkButton(c, k, tsw(forkTSX, "CANCEL"), "", false, false, closeIt)
 			label := tsw(forkTSX, "FORK TEAM")
 			if f.busy {
 				label = tsw(forkTSX, "FORKING…")
 			}
-			workspaceSheetButton(c, k, label, true, f.busy || f.incompleteAssembly() != nil || f.nothingIncluded(), func() { s.runTeamFork(f) })
+			p3ForkButton(c, k, label, "fork", true, f.busy || f.incompleteAssembly() != nil || f.nothingIncluded(), func() { s.runTeamFork(f) })
 		})
 	})
 }
@@ -80,10 +82,10 @@ func savedSummary(f *teamFork) string {
 
 func (s *Store) forkSourceRow(c *ui.Context, k Ink, f *teamFork) {
 	ui.Row(c).FillWidth().Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
-		sheetLabel(c, k, tsw(forkTSX, "SOURCE"))
-		teamChip(c, k, tsw(forkTSX, "LIVE CANVAS"), f.source == "", false, func() { f.source = "" })
+		p3ForkLabel(c, k, tsw(forkTSX, "SOURCE"))
+		gkChip(c, k, tsw(forkTSX, "LIVE CANVAS"), false, func() { f.source = "" })
 		for _, team := range f.teams {
-			teamChip(c, k, team.Name, f.source == team.Name, false, func() { f.source = team.Name })
+			gkChip(c, k, team.Name, false, func() { f.source = team.Name })
 			for _, served := range f.served {
 				if served.TemplateID == team.Name {
 					teamChip(c, k, fmt.Sprintf("%s%d", tsw(forkTSX, "TAKING CALLS · "), f.sessions[served.ServiceID]), true, false, nil)
@@ -99,14 +101,11 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 	terminal := n.Kind == "terminal"
 	role := resolveRoleOption(n.Role, f.roles)
 	choice := f.choiceOf(id)
-	row := ui.Column(c).FillWidth().Gap(6).Padding(6, 8).Border(1, k.Hair2).Radius(3).Key("fork-row-" + id)
-	if !on {
-		row.Opacity(.5)
-	}
+	row := ui.Column(c).FillWidth().BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Key("fork-row-" + id)
 	row.Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(36).Padding(0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			tick := map[bool]string{true: "Leave behind", false: "Include in fork"}[on]
-			ui.Box(c).Size(18, 18).Radius(3).Border(1, k.Rule).Background(map[bool]ui.Color{true: k.Gold, false: k.Paper}[on]).
+			ui.Box(c).Size(18, 18).Radius(3).Border(1, k.Rule).Background(map[bool]ui.Color{true: k.Gold, false: k.Card}[on]).
 				AlignItems(ui.Center).Justify(ui.Center).Label(tick + " " + n.Name).OnClick(func() { f.included[id] = !f.included[id] }).Children(func() {
 				if on {
 					CrGlyph(c, "check", k.OnGold, 12)
@@ -116,17 +115,21 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 			if icon == "" {
 				icon = "dot"
 			}
-			CrGlyph(c, icon, k.InkSoft, 14)
-			ui.Text(c, n.Name).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).SingleLine()
+			alpha := float32(1)
+			if !on {
+				alpha = .4
+			}
+			CrGlyph(c, icon, k.InkSoft.Alpha(alpha), 14)
+			ui.Text(c, n.Name).Font(Mono).FontSize(12).TextColor(k.Ink).Opacity(alpha).Grow(1).SingleLine()
 			if terminal {
 				open := f.expanded[id]
-				ui.Row(c).Height(24).Padding(0, 8).Gap(4).AlignItems(ui.Center).Radius(12).Border(1, k.Rule).
-					Background(map[bool]ui.Color{true: k.Gold, false: k.Paper}[choice.Mode == "role"]).
-					Label("Choose the checkpoint this agent forks from").Disabled(!on).OnClick(func() { s.toggleForkRow(f, id) }).Children(func() {
+				ui.Row(c).Height(20).Padding(0, 6).Gap(4).AlignItems(ui.Center).Radius(4).Border(1, k.Rule).
+					Background(map[bool]ui.Color{true: k.Gold, false: k.Paper2}[choice.Mode == "role"]).
+					Label("Choose the checkpoint this agent forks from").Disabled(!on).DimDisabled(false).OnClick(func() { s.toggleForkRow(f, id) }).Children(func() {
 					if choice.Mode == "role" && role != "" {
 						RoleAvatar(c, k, role, 14)
 					}
-					ui.Text(c, modeChipLabel(choice, role)).Font(Mono).FontSize(10).TextColor(k.Ink).SingleLine()
+					ui.Text(c, Caps(modeChipLabel(choice, role))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).SingleLine()
 					CrGlyph(c, map[bool]string{true: "caret-down", false: "caret-right"}[open], k.Ink, 10)
 				})
 				if len(f.forkDirs) > 1 {
