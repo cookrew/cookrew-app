@@ -9,7 +9,7 @@ func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
 	k := InkOf(s.Skin, c.Theme().Dark)
 	ww, wh := c.Size()
-	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
@@ -84,6 +84,9 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.inspector != nil {
 				s.detailView(c, k, ww, wh)
 			}
+			if s.skinSheet {
+				s.skinSheetView(c, k, ww, wh)
+			}
 			s.useLayers(c, k, ww, wh)
 			s.securityOverlays(c, k, ww, wh)
 		}()
@@ -92,6 +95,10 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
 				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 					p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
+					// The skin's texture over the paper (skin_ground.go).
+					if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
+						p.Image(tex, r, ui.FillBox)
+					}
 				})
 				s.stage(c, k, float64(ww), float64(wh)-HeaderH)
 			})

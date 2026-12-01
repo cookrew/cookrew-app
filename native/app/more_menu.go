@@ -184,9 +184,11 @@ func (s *Store) skinID() string {
 	return s.Skin
 }
 
-// openSkinSheet is the Skin row's press: the sheet (skins/SkinSheet.tsx) is
-// another part's to port; until it lands the row closes the menu.
-func (s *Store) openSkinSheet() { s.moreOpen = false }
+// openSkinSheet is the Skin row's press: the picker (skin_sheet.go).
+func (s *Store) openSkinSheet() {
+	s.moreOpen = false
+	s.showSkinSheet()
+}
 
 func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 	up := strings.ToUpper(label)
