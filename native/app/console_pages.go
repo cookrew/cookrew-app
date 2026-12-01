@@ -22,9 +22,14 @@ func cdPrimary(c *ui.Context, k Ink, label string, disabled bool, click func()) 
 	return b
 }
 
+// cdQuiet is console.css · .cd-quiet: a finger's height, read as a line of underlined text.
 func cdQuiet(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).Height(40).AlignItems(ui.Center).Label(label).Disabled(disabled).Children(func() {
-		ui.Text(c, label).Font(Serif).FontSize(14).TextColor(k.SealText).NoWrap()
+	return cdQuietAt(c, k, label, 14, disabled, click)
+}
+
+func cdQuietAt(c *ui.Context, k Ink, label string, size float32, disabled bool, click func()) ui.Element {
+	b := ui.Box(c).MinHeight(40).AlignItems(ui.Center).Label(label).Disabled(disabled).Children(func() {
+		ui.Text(c, label).Font(Serif).FontSize(size).LineHeight(1.45).TextColor(k.SealText).Underline().UnderlineOffset(3).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.55)
@@ -98,9 +103,10 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			}
 			if notice != "" {
 				pad(func() {
-					ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(10).Border(1, k.Hair2).Background(k.Card).Children(func() {
-						ui.Text(c, notice).Font(Serif).FontSize(14).TextColor(k.Ink).Wrap().Grow(1)
-						ui.Text(c, "×").Font(Serif).FontSize(14).TextColor(k.SealText).Label("Dismiss").Key("cd-dismiss").OnClick(a.C.Runtime.DismissNotice)
+					// console.css · .cd-notice: the words and a quiet ×, a finger's height.
+					ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(10).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, notice).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().Grow(1)
+						cdQuiet(c, k, "×", false, a.C.Runtime.DismissNotice).Label("Dismiss").Key("cd-dismiss")
 					})
 				})
 			}
@@ -115,23 +121,43 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					cdLine(c, k, "No machines yet. Install Cookrew on a computer and sign in to this account there.")
 				})
 			}
+			// The canvas fills what the head and the gate leave (console.css · .cd-canvas).
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
-				_, ch := c.Size()
-				_ = ch
-				a.mu.Lock()
-				a.devices.stopDevices(c, k, float64(ww), float64(wh)-HeaderH-40)
-				a.mu.Unlock()
+				cw, ch := float64(ww), float64(wh)-a.canvasTop
+				opening := ""
 				if view.Kind == "entering" {
-					name := nameOf(view.Machine)
+					opening = view.Machine
+				}
+				ui.Box(c).Fill().Draw(func(_ *ui.Painter, r ui.Rect) {
+					if r.Y != float32(a.canvasTop) {
+						a.canvasTop = float64(r.Y)
+						c.Invalidate()
+					}
+				})
+				a.mu.Lock()
+				a.devicesCanvas(c, k, cw, ch, opening)
+				a.mu.Unlock()
+				if opening != "" {
+					name := nameOf(opening)
 					if name == "" {
 						name = "your machine"
 					}
-					ui.Text(c, "Opening "+name+"…").Font(Serif).FontSize(14).TextColor(k.InkSoft).Absolute().Left(20).Bottom(20)
+					// console.css · .cd-canvas .cd-opening: a pill above the bar, centred.
+					ui.Row(c).Absolute().Left(0).Right(0).Bottom(28 + 72).Justify(ui.Center).ZIndex(45).PassThrough().Children(func() {
+						ui.Box(c).Padding(6, 14).Radius(999).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 8, 0, k.ShadowSm).
+							Label("Opening " + name + "…").Children(func() {
+							ui.Text(c, "Opening "+name+"…").Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).NoWrap()
+						})
+					})
 				}
 			})
 		})
 		if a.menuOpen {
 			a.accountMenu(c, k, session.Username)
+		}
+		// A new device, from the canvas's door or its tile (ConsoleDeviceCanvas.tsx · NewDeviceSheet).
+		if a.devices.teams.device != nil {
+			a.devices.newDeviceView(c, k, ww, wh)
 		}
 	})
 }

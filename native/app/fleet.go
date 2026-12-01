@@ -169,6 +169,10 @@ type Machine struct {
 	Reading bool `json:"-"`
 	// Said is what the console's page says on its screen instead (ConsoleDevicesView.tsx · sayOf).
 	Said string `json:"-"`
+	// Caption is the console's words under its name (machine-view.ts · deviceCaption); "" draws the desktop's.
+	Caption string `json:"-"`
+	// NoReading: its gauges were asked for and nothing readable came (gauge-row.tsx · null).
+	NoReading bool `json:"-"`
 }
 
 // AccountMachine is a row of the account's desktops (shared/zoom-fleet.ts).
