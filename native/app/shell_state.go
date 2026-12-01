@@ -29,6 +29,8 @@ type shellState struct {
 
 	toasts   []*eventToast
 	toastSeq int
+	// arrivalUntil is workspace-arrival.ts · holdingUntil: this device is making a workspace (p7_arrival.go).
+	arrivalUntil int64
 
 	doors      []source.MovedDoor
 	doorBusy   string

@@ -104,6 +104,7 @@ func (s *Store) submitWorkspace(f *workspaceCreate) {
 		return
 	}
 	f.busy, f.problem = true, ""
+	s.beginArrival(nowMilli()) // workspace-arrival.ts: hold the create's burst
 	s.stateRev++
 	s.listRev++
 	go func() {
@@ -112,6 +113,7 @@ func (s *Store) submitWorkspace(f *workspaceCreate) {
 		data, err := f.backend.CreateWorkspace(ctx, name, dir, team)
 		if err != nil {
 			s.update(func() {
+				s.endArrival()
 				if s.creating == f {
 					f.busy, f.problem = false, workspaceError(err)
 				}
@@ -129,6 +131,11 @@ func (s *Store) submitWorkspace(f *workspaceCreate) {
 			f.cancel()
 			s.creating = nil
 			s.closeWorkspaceWall()
+			said := meta.Name
+			if said == "" {
+				said = name
+			}
+			s.announce(said+" is ready", "Press ＋ and describe the first task. Agents work in its folder.", nowMilli())
 			if listErr == nil {
 				s.applyList(list)
 			}
