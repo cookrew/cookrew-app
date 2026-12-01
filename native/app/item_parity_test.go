@@ -61,6 +61,19 @@ func TestItemParity(t *testing.T) {
 			if mean > tc.budget || off > 0.04 {
 				t.Errorf("drift: mean %.2f off %.3f", mean, off)
 			}
+			// The page's own chrome (BrowserLayer · the head's title row and the address row), measured
+			// on its own: a frame-wide mean dilutes it (it read 7.4 while the frame read 2.6).
+			if tc.name == "item-browser" {
+				band := image.Rect(14, 63, 1166, 175)
+				type sub interface {
+					SubImage(image.Rectangle) image.Image
+				}
+				bm, bo, _ := compare(got.SubImage(band), want.(sub).SubImage(band))
+				t.Logf("%s chrome %v mean |Δ| %.2f / 255, %.1f%% off", tc.name, band, bm, bo*100)
+				if bm > 4.5 || bo > 0.06 {
+					t.Errorf("chrome drift: mean %.2f off %.3f", bm, bo)
+				}
+			}
 		})
 	}
 }

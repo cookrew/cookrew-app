@@ -119,15 +119,14 @@ const scenes = {
     await sleep(1500)
     dump.arts = await rects('.cr-deck, .cr-deck *')
   },
-  // The page in full: Checker's, opened from its artifacts column (d-item-browser.png).
+  // The page in full: the artifacts stop, a real pointer on Release notes' thumb (d-item-browser.png's view).
   itembrowser: async () => {
-    await click('.zv-av', 'Checker')
-    await sleep(1000)
-    await click('button[aria-label="Open Checker in full"]')
-    await sleep(1500)
-    // The third thumb is the notes page; the buttons carry titles, not words.
-    await clickNth('.zv-fv-art', 2)
-    await sleep(1800)
+    await click('button[aria-label="artifacts"]')
+    await sleep(2000)
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('.zv-th.browser')].find((e) => (e.innerText || '').includes('notes.example')); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no Release notes thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(2500)
     dump.itembrowser = await rects('.cr-deck, .cr-deck *, .browser-lod, .browser-lod *')
   },
   // The note and the page in full (d-item-note.png, d-item-browser.png keep their own names).

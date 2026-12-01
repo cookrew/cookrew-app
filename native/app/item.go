@@ -105,19 +105,19 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		At(ui.Column(c).Children(func() {
 			ui.Text(c, t.Title).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 64 - 120))
 			ui.Text(c, Caps(line)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(sw - 64 - 120))
-		}), 64, 10)
+		}), 64, 7) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		for i, o := range t.owners {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
 				Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26)
-			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-96-float64(i)*30, 16.9)
+			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-68-float64(i)*30, 16.9)
 		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
-		}), sw-31, 9).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
-		ui.Box(c).Absolute().Left(0).Top(58.7).Size(f(sw), 1).Background(k.Hair2)
+		}), sw-32, 8).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
+		ui.Box(c).Absolute().Left(0).Top(57.7).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
 
 		body := f(sh - 58.7)
 		At(ui.Box(c).Size(f(sw), body).Children(func() {
@@ -149,12 +149,13 @@ func (s *Store) itemFace(c *ui.Context, k Ink, t thing, d float32) ui.Element {
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
-	return ui.Box(c).Size(d, d).Radius(d / 2).Background(tintOf(t.ID)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	// full-views.css · .zv-fv-face.browser: the seal, whichever page it is (its tint is the dot's).
+	return ui.Box(c).Size(d, d).Radius(d / 2).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, initial).Font(Mono).FontSize(16).FontWeight(600).TextColor(k.Card)
 	})
 }
 
-// itemPager is the item deck's pager (ItemDeck.tsx · ItemPager): a pip for each, tinted as its face.
+// itemPager is the item deck's pager (ItemDeck.tsx · ItemPager): a pip for each: a browser's in the seal, a note's a ring.
 func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]thing, w, y float64) {
 	if len(ids) < 2 {
 		return
@@ -188,8 +189,8 @@ func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]
 						p.Fill(ui.Rect{X: r.X + 5, Y: d.Y, W: 20, H: 8}, k.Ink, 4)
 					case t.Kind == "note":
 						p.Stroke(ui.Rect{X: d.X + 0.75, Y: d.Y + 0.75, W: 6.5, H: 6.5}, k.Muted, 3.25, 1.5)
-					default:
-						p.Fill(d, tintOf(id), 4)
+					default: // deck.css · .cr-deck-pip.item.browser: the seal
+						p.Fill(d, k.Seal, 4)
 					}
 				}).Label(t.Title).OnClick(func() { s.openItem(id) })
 			}

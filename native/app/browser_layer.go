@@ -119,18 +119,28 @@ func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float32) {
 	b := s.chromeFor(card)
 	tabs, active := browserTabs(card), activeBrowserTab(card)
+	// full-views.css · .browser-embedded .popout-header .cr-btn: 28×18, 6 round, a hairline ring, its
+	// CrIcon at 12 (a word where the head has no icon: the tabs' count).
 	button := func(glyph, label string, on bool, click func()) {
 		bg := ui.Transparent
 		if on {
 			bg = k.GoldSoft
 		}
-		ui.Box(c).Height(22).MinWidth(28).Padding(0, 6).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+		ui.Box(c).Height(18).MinWidth(28).Padding(0, 8).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 			Key("browser-" + label).Label(label).OnClick(click).Children(func() {
-			ui.Text(c, glyph).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap()
+			switch glyph {
+			case "plus", "expand", "collapse", "minimize":
+				CrGlyph(c, glyph, k.Ink, 12)
+			default:
+				ui.Text(c, glyph).Font(Mono).FontSize(8.5).TextColor(k.Ink).NoWrap()
+			}
 		})
 	}
-	ui.Row(c).Absolute().Left(0).Top(0).Size(w, browserHeadH).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1, k.Rule)
+	// .popout-header: 52.4 tall on the second paper, a hairline under it; the dot (8, a 1.5 ring)
+	// 12 in, the plate 8 + its own 2 after it, the buttons 8 apart, 12 from the right.
+	ui.Row(c).Absolute().Left(0).Top(0).Size(w, browserHeadH).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Paper2).
+		BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
+		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1.5, k.Rule).Margin(0, 2, 0, 0)
 		if b.editing {
 			ui.TextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(11).TextColor(k.Ink).CaretColor(k.Ink).
 				Height(35.4).Grow(1).MinWidth(0).Padding(3, 9).Background(k.Card).Radius(6).Border(1.5, k.Gold).AutoFocus().
@@ -158,14 +168,14 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		if len(tabs) > 1 {
 			button(fmt.Sprintf("▦ %d", len(tabs)), fmt.Sprintf("%d tabs", len(tabs)), b.tabsOpen, func() { b.tabsOpen = !b.tabsOpen })
 		}
-		button("+", "New tab", false, func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
+		button("plus", "New tab", false, func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
 		if b.full {
-			button("⤡", "Exit full screen", false, func() { b.full = false })
+			button("collapse", "Exit full screen", false, func() { b.full = false })
 		} else {
-			button("⤢", "Full screen", false, func() { b.full = true })
+			button("expand", "Full screen", false, func() { b.full = true })
 		}
 		// Minimize, not delete (owner, 2026-11-29): the page folds away and is still there.
-		button("–", "Minimize", false, func() {
+		button("minimize", "Minimize", false, func() {
 			b.full = false
 			s.openItem("")
 		})
