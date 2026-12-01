@@ -130,7 +130,11 @@ func (o *Owner) Dispatch(channel string, args []any) {
 	case "launch-live":
 		kind = MagpieLiveChanged
 	default:
-		return
+		k, ok := watchKind(channel)
+		if !ok {
+			return
+		}
+		kind = k
 	}
 	var payload any
 	if len(args) > 0 {
@@ -420,6 +424,10 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					var payload struct{ Skin json.RawMessage }
 					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {
 						fn(Change{Kind: SkinChanged, Payload: payload.Skin})
+					}
+				default:
+					if k, ok := watchKind(e.Name); ok {
+						fn(Change{Kind: k, Payload: e.Data})
 					}
 				}
 			},
