@@ -200,14 +200,16 @@ jobs:
           # Unsigned on purpose: do not pick up whatever the runner's keychain has.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      # Its own step, so the build tool and its plugins run with no secrets. cookrewd's
-      # bundle (out/daemon) is what the app.asar runs, and electron-builder's hook refuses
-      # an asar without it; the graft then runs `go tool mygo build` from native/.
+      # cookrewd's bundle is what the app.asar runs (out/daemon; the hook refuses an asar
+      # without it). Its own step, like Bundle, so nothing here holds a secret.
+      - name: Build cookrewd
+        if: steps.signing.outputs.sign == 'true'
+        run: npm run daemon:build
+
+      # Its own step, so the build tool and its plugins run with no secrets.
       - name: Bundle
         if: steps.signing.outputs.sign == 'true'
-        run: |
-          npm run daemon:build
-          npx electron-vite build
+        run: npx electron-vite build
 
       # The only step that holds signing material. Kept apart from the plain
       # build because electron-builder acts on these variables wherever it sees
