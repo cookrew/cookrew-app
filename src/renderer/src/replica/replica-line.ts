@@ -10,12 +10,17 @@
  * clear: on the relay it goes only when this machine's session is sealed
  * (path/seal-plane.ts), and otherwise the card stays the picture and says why.
  */
-import { replicaSocketPath } from '../../../shared/replica-wire'
+import { replicaSocketPath, type ReplicaEncoding } from '../../../shared/replica-wire'
 import { apiPath, clientBase } from '../api-base'
 import { dataPlane } from '../data-plane'
 import { sealOutcome } from '../path/seal-plane'
 
-export const replicaPath = (browserId: string): string => replicaSocketPath(browserId)
+/**
+ * The card's replica socket; `gzip` asks the Mac to compress the snapshot and
+ * the batches (only a phone that can open them asks: replica-inflate.ts ·
+ * canInflate). An old Mac ignores the ask and is drawn as always.
+ */
+export const replicaPath = (browserId: string, encoding: ReplicaEncoding = 'plain'): string => replicaSocketPath(browserId, encoding)
 
 export interface ReplicaLineFacts {
   /** The plane is the direct data channel (STUN or TURN, end-to-end encrypted). */

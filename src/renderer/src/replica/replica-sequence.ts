@@ -15,7 +15,11 @@
  *   - after a mounted snapshot, batch `n + 1` follows batch `n`. A repeat is
  *     dropped. A gap asks for the gen again (rresync) and nothing after the gap
  *     is applied: the next thing that counts is the hello the Mac answers with;
- *   - anything of an older gen is ignored.
+ *   - anything of an older gen is ignored;
+ *   - a snapshot's chunks are all of one encoding (shared/replica-wire.ts ·
+ *     ReplicaEncoding): a chunk in another starts the snapshot over, like one
+ *     with another count of parts. Steps carry the messages as they came;
+ *     opening a compressed one is the applier's (replica-apply.ts).
  *
  * The replica gives up (back to the picture) when the page says it cannot be
  * copied (hello{picture}), when it is bigger than the wire allows, when more
@@ -26,7 +30,7 @@ import {
   REPLICA_QUEUE_MAX,
   REPLICA_SNAPSHOT_CHUNK,
   REPLICA_SNAPSHOT_MAX,
-  joinSnapshot,
+  orderedSnapshot,
   type ReplicaDown,
   type ReplicaHello,
   type ReplicaMutations,
@@ -77,8 +81,9 @@ export interface ReplicaSequence {
 }
 
 export type ReplicaStep =
-  | { readonly kind: 'mount'; readonly hello: ReplicaHello; readonly events: string }
-  | { readonly kind: 'apply'; readonly gen: number; readonly seq: number; readonly ops: string }
+  /** Every chunk of the snapshot, in part order, all of one encoding. */
+  | { readonly kind: 'mount'; readonly hello: ReplicaHello; readonly chunks: readonly ReplicaSnapshot[] }
+  | { readonly kind: 'apply'; readonly gen: number; readonly seq: number; readonly batch: ReplicaMutations }
   | { readonly kind: 'send'; readonly msg: ReplicaUp }
   | { readonly kind: 'fallback'; readonly reason: ReplicaReason }
 
@@ -133,7 +138,7 @@ function onSnapshot(state: ReplicaSequence, chunk: ReplicaSnapshot): ReplicaStep
   if (state.mounted) return nothing(state)
   if (chunk.parts > PARTS_MAX) return end(state, 'overflow')
   // The first chunk of a snapshot starts a new count: what was held, or stale, belonged to the old one.
-  const begun = state.parts === null || state.parts[0]?.parts !== chunk.parts
+  const begun = state.parts === null || state.parts[0]?.parts !== chunk.parts || state.parts[0]?.enc !== chunk.enc
   const parts = begun ? [] : state.parts ?? []
   if (parts.some((had) => had.part === chunk.part)) return nothing(state)
   const bytes = (begun ? 0 : state.bytes) + chunk.data.length
@@ -145,10 +150,10 @@ function onSnapshot(state: ReplicaSequence, chunk: ReplicaSnapshot): ReplicaStep
     held: begun ? [] : state.held,
     stale: false
   }
-  const joined = joinSnapshot(next.parts ?? [], chunk.gen)
-  if (joined === null || state.hello === null) return nothing(next)
+  const chunks = orderedSnapshot(next.parts ?? [], chunk.gen)
+  if (chunks === null || state.hello === null) return nothing(next)
   const mounted: ReplicaSequence = { ...next, parts: null, bytes: 0, held: [], mounted: true, last: 0 }
-  const mount: ReplicaStep = { kind: 'mount', hello: state.hello, events: joined }
+  const mount: ReplicaStep = { kind: 'mount', hello: state.hello, chunks }
   return next.held.reduce<ReplicaStepResult>(
     (done, batch) => {
       const after = onBatch(done.state, batch)
@@ -169,7 +174,7 @@ function onBatch(state: ReplicaSequence, batch: ReplicaMutations): ReplicaStepRe
   if (batch.seq === state.last + 1) {
     return {
       state: { ...state, last: batch.seq, resyncs: 0 },
-      steps: [{ kind: 'apply', gen: batch.gen, seq: batch.seq, ops: batch.ops }]
+      steps: [{ kind: 'apply', gen: batch.gen, seq: batch.seq, batch }]
     }
   }
   const resyncs = state.resyncs + 1

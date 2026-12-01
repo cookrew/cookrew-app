@@ -1,11 +1,21 @@
-import { readReplicaUp, REPLICA_AID_MEMORY, REPLICA_QUEUE_MAX, type ReplicaDown, type ReplicaIntent, type ReplicaScroll, type ReplicaTile } from '../../shared/replica-wire'
+import {
+  readReplicaUp,
+  REPLICA_AID_MEMORY,
+  REPLICA_QUEUE_MAX,
+  type ReplicaDown,
+  type ReplicaEncoding,
+  type ReplicaIntent,
+  type ReplicaScroll,
+  type ReplicaTile
+} from '../../shared/replica-wire'
 import type { ReplicaSession } from './replica-session'
 
 /**
  * ONE PHONE WATCHING ONE CARD'S REPLICA, whatever line carries it (replica-route.ts).
  *
  * DOWN: the session's latest gen from its start, then each message as the
- * session makes it, in order. A line that cannot take more holds the rest here
+ * session makes it, in order, in the encoding this phone asked for (plain
+ * unless it can open gzip, shared/replica-wire.ts · ReplicaEncoding). A line that cannot take more holds the rest here
  * and sends it when it drains. A phone more than REPLICA_QUEUE_MAX changes
  * behind gets the gen from its start again instead of the backlog: the start
  * is bounded (one snapshot plus at most a history), the backlog of a stalled
@@ -45,6 +55,8 @@ export interface ReplicaViewerOptions {
   readonly act?: (intent: ReplicaIntent) => void
   /** May this viewer move the card now? */
   readonly maySteer: () => boolean
+  /** What this phone's socket asked for (replicaEncodingAsked); plain by default. */
+  readonly encoding?: ReplicaEncoding
   readonly now?: () => number
   readonly schedule?: (run: () => void, ms: number) => () => void
 }
@@ -82,8 +94,8 @@ export class ReplicaViewer {
 
   start(): void {
     if (this.closed || this.unsubscribe) return
-    this.enqueue(this.session.replay())
-    this.unsubscribe = this.session.subscribe((message) => this.live(message))
+    this.enqueue(this.session.replay(this.encoding))
+    this.unsubscribe = this.session.subscribe((message) => this.live(message), this.encoding)
   }
 
   /** One message from the phone, already parsed from JSON. */
@@ -145,7 +157,11 @@ export class ReplicaViewer {
     this.done.clear()
     this.queue = []
     this.behind = 0
-    this.enqueue(this.session.replay())
+    this.enqueue(this.session.replay(this.encoding))
+  }
+
+  private get encoding(): ReplicaEncoding {
+    return this.options.encoding ?? 'plain'
   }
 
   private enqueue(messages: readonly ReplicaDown[]): void {

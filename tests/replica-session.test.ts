@@ -1,4 +1,5 @@
 // ONE CARD'S PAGE REPLICA ON THE MAC (main/replica/replica-session.ts): documents, snapshot, changes, bounds.
+import { gunzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 import { ReplicaSession } from '../src/main/replica/replica-session'
 import {
@@ -310,6 +311,84 @@ describe('secrets in what was recorded', () => {
     const text = JSON.stringify(of(said, 'rmut'))
     expect(text).not.toContain('added-secret')
     expect(text).not.toContain('turned-secret')
+  })
+})
+
+describe('a phone that asked for gzip, beside one that did not', () => {
+  /** The JSON a gzip message stands for: what a plain phone gets for the same thing. */
+  const unpack = (text: string): string => gunzipSync(Buffer.from(text, 'base64')).toString('utf8')
+  const bigBody = (): unknown[] => Array.from({ length: 400 }, (_, n) => el('p', { class: 'row' }, [{ type: 3, textContent: `row ${n} of the report`, id: 5000 + n }]))
+  const bigChange = (n: number): Record<string, unknown> => ({
+    type: 3,
+    data: { source: 0, adds: [], removes: [], attributes: [], texts: Array.from({ length: 60 }, (_, i) => ({ id: 3 + i, value: `line ${n} cell ${i}` })) },
+    timestamp: 3 + n
+  })
+
+  function both() {
+    const h = harness()
+    const zipped: ReplicaDown[] = []
+    h.session.subscribe((message) => zipped.push(message), 'gzip')
+    return { ...h, zipped }
+  }
+
+  it('the gzip phone gets the snapshot compressed, in fewer chunks; the plain phone gets it as before; both are the same JSON', () => {
+    const { session, said, zipped } = both()
+    session.accept(hello())
+    session.accept(ev(meta))
+    session.accept(ev(full(bigBody())))
+    const plain = of(said, 'rsnap')
+    const gz = of(zipped, 'rsnap')
+    expect(plain.every((chunk) => !('enc' in chunk))).toBe(true)
+    expect(gz.length).toBeGreaterThan(0)
+    expect(gz.every((chunk) => chunk.enc === 'gzip' && readReplicaDown(chunk) !== null)).toBe(true)
+    expect(gz.length).toBeLessThanOrEqual(plain.length)
+    expect(unpack(joinSnapshot(gz, 1) ?? '')).toBe(joinSnapshot(plain, 1))
+    expect(of(zipped, 'rhello')).toEqual(of(said, 'rhello'))
+  })
+
+  it('a big batch goes compressed to the gzip phone, a tiny one plain, both in the one count', () => {
+    const { session, said, zipped, tick } = both()
+    session.accept(hello())
+    session.accept(ev(meta))
+    session.accept(ev(full()))
+    for (let n = 0; n < 10; n += 1) session.accept(ev(bigChange(n)))
+    tick()
+    session.accept(ev(change(1)))
+    tick()
+    const [big, tiny] = of(zipped, 'rmut')
+    expect(big).toMatchObject({ seq: 1, enc: 'gzip' })
+    expect(tiny).toEqual(of(said, 'rmut')[1])
+    expect(tiny && 'enc' in tiny).toBe(false)
+    expect(unpack(big?.ops ?? '')).toBe(of(said, 'rmut')[0]?.ops)
+    expect(of(said, 'rmut').every((batch) => !('enc' in batch))).toBe(true)
+  })
+
+  it('asking again gets the gen in the encoding asked for: compressed for gzip, plain for the rest', () => {
+    const { session, tick } = both()
+    session.accept(hello())
+    session.accept(ev(meta))
+    session.accept(ev(full(bigBody())))
+    for (let n = 0; n < 10; n += 1) session.accept(ev(bigChange(n)))
+    tick()
+    const plain = session.replay()
+    const gz = session.replay('gzip')
+    expect(gz[0]).toEqual(plain[0])
+    expect(of(gz, 'rsnap').every((chunk) => chunk.enc === 'gzip')).toBe(true)
+    expect(of(plain, 'rsnap').every((chunk) => !('enc' in chunk))).toBe(true)
+    expect(unpack(joinSnapshot(of(gz, 'rsnap'), 1) ?? '')).toBe(joinSnapshot(of(plain, 'rsnap'), 1))
+    expect(of(gz, 'rmut').map((batch) => unpack(batch.ops))).toEqual(of(plain, 'rmut').map((batch) => batch.ops))
+    // Compressed once, however many times it is asked for.
+    expect(session.replay('gzip')[1]).toBe(gz[1])
+  })
+
+  it('the bounds are the JSON’s, not the compressed text’s: an over-size snapshot is the picture for every phone', () => {
+    const { session, said, zipped } = both()
+    session.accept(hello())
+    session.accept(ev(meta))
+    session.accept(ev(full([{ type: 3, textContent: 'y'.repeat(REPLICA_SNAPSHOT_MAX), id: 99 }])))
+    expect(of(zipped, 'rsnap')).toHaveLength(0)
+    expect(of(zipped, 'rhello').at(-1)).toMatchObject({ picture: true })
+    expect(of(said, 'rhello').at(-1)).toMatchObject({ picture: true })
   })
 })
 
