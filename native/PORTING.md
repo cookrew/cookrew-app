@@ -192,7 +192,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `prompt/GlobalPrompt.tsx` (1158)
 - [~] `prompt/HarnessGlyph.tsx` (34)
 - [~] `prompt/ItemRefChip.tsx` (20)
-- [~] `prompt/NewAgentTune.tsx` (155)
+- [x] `prompt/NewAgentTune.tsx` (155)
 - [~] `prompt/PromptExtras.tsx` (108)
 - [~] `prompt/PromptFace.tsx` (227)
 - [~] `prompt/SentToast.tsx` (65)

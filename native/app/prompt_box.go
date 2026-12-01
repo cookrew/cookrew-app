@@ -92,9 +92,6 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if p.who {
 			s.whoPicker(c, k, to, rows, harness, pw)
 		}
-		if p.tuneOpen && to == "" {
-			s.newTuneMenu(c, k, harness)
-		}
 	})
 
 	// prompt/global-prompt.css · .cr-prompt: a 1.5px inset ring, the seal's while the words have the focus,
@@ -112,9 +109,15 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		} else if offer := s.offerOf(harness); offer != nil {
 			label := newTuneLabel(offeredPick(p.tunes[harness], offer, s.promptGateway()), offer, s.promptGateway())
 			// global-prompt.css · .cr-prompt-tune: 26 tall, a seal dot, the words and the caret.
-			ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).Radius(13).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Children(func() {
+			// Open, it is ringed in the soft ink and reads in the seal (.cr-prompt-tune[aria-expanded='true']).
+			ring, fg := k.Hair2, k.Ink
+			if p.tuneOpen {
+				ring, fg = k.InkSoft, k.Seal
+			}
+			ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).Radius(13).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
+				Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(k.Seal)
-				ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(k.Ink).NoWrap()
+				ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
 			}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
 				Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
 				OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
@@ -149,7 +152,11 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if !canSend {
 			send.Opacity(0.45)
 		}
-	}), x, y).Key("prompt")
+	}), x, y).Key("prompt").Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
+	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip sits 11 in).
+	if p.tuneOpen && to == "" && p.tuneX > 0 {
+		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-y-11+6))
+	}
 }
 
 // promptChip is who the words go to: the agent's face and name (a tap chooses who, × lets go), or ＋ harness.

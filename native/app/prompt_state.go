@@ -22,6 +22,8 @@ type promptBox struct {
 	// inRef is the words' field: the box's ring is the seal's while it has the focus
 	// (global-prompt.css · .cr-prompt:focus-within).
 	inRef ui.Ref
+	// tuneX is the new agent's tune chip's left, from the box's, as last drawn: its menu rises from there.
+	tuneX, boxX float32
 	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
 	pinned bool
 

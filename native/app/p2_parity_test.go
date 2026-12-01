@@ -43,6 +43,17 @@ func p2Store(t *testing.T) (*Store, func()) {
 	var canvas Workspace
 	json.Unmarshal(fx.Canvas, &canvas)
 	s.Workspace = &canvas
+	// The reference's routing read-out (scripts/site-demo/fixture/seed.ts · cleanRoute): online,
+	// group/default the default, two groups and one local model.
+	def := "group/default"
+	group := func(id, name string) RouteModel {
+		return RouteModel{ID: id, DisplayName: name, OwnedBy: "magpie", Group: true, Reasoning: true, Levels: []string{"low", "medium", "high"}}
+	}
+	cw := 32000.0
+	s.routing = &routing{state: &RouteState{Status: "online", DefaultModel: &def, Models: []RouteModel{
+		group("group/default", "default"), group("group/review", "review"),
+		{ID: "ollama/qwen3:32b", DisplayName: "qwen3:32b", OwnedBy: "ollama", Levels: []string{}, ContextWindow: &cw},
+	}}, read: true, available: true}
 	// The reference's desktop has an ear, so the box draws its mic.
 	s.pr.ear.asked, s.pr.ear.avail = true, true
 	settle := func() {
@@ -85,6 +96,12 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("tune", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openPrompt()
+		s.pr.tuneOpen = true
+		p2Draw(t, s, settle, "tune", image.Rect(280, 245, 465, 750), 4.5, 0.06)
+	})
 	t.Run("log", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openFull("rr-reviewer")
