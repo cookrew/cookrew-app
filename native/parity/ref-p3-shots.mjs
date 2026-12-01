@@ -89,6 +89,10 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement((await mod('use/SourceSheet.tsx')).SourceSheet, { load: { status: 'ready', list: { state: 'ready', windows: [], screens: [], message: null, remote: { id: 'needs-screen-recording', platform: 'darwin', build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' }, then: null, detail: null, lastSeenAt: null, until: null, waiting: false }, windowsNote: null } }, tab: 'screens', replacing: false, busy: false, error: null, remoteDesktop: true, where: 'here', actNote: null, actBusy: false, onTab() {}, onPick() {}, onRefresh() {}, onAct() {}, onClose() {} }))`], ['wait', 600]],
     rects: '.sp-remote, .sp-remote *'
   },
+  'host-banner': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/RemotePanel.tsx')).RemoteHostBannerView, { view: { rows: [{ key: 'k1', who: 'Ada', card: 'c1', cardName: 'Main display', mode: 'controlling', since: 1 }], awake: true }, platform: 'darwin', onStop() {} }))`], ['wait', 600]],
+    rects: '.rp-host, .rp-host *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

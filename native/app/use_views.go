@@ -137,26 +137,12 @@ func (s *Store) remoteHostBanner(c *ui.Context, k Ink, ww float32) {
 	if s.use.host == nil {
 		return
 	}
-	words := hostWords(*s.use.host, "")
+	// The banner is on the host itself: this machine's own platform words it (hostPlatform()).
+	words := hostWords(*s.use.host, hostPlatformOf(false))
 	if words == nil {
 		return
 	}
-	ls := hostBannerLines(words)
-	ui.Row(c).Absolute().Top(HeaderH+8).Left(ww/2-220).Width(440).Padding(8, 12).Gap(10).AlignItems(ui.Center).ZIndex(120).
-		Background(k.Card).Radius(999).Border(1.5, k.Seal).Shadow(0, 6, 18, 0, k.Shadow).Label("remote host").Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal)
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			for _, l := range ls {
-				switch l.Role {
-				case "title":
-					ui.Text(c, l.Text).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink).SingleLine().Width(330)
-				case "note":
-					ui.Text(c, l.Text).Font(Sans).FontSize(10.5).TextColor(k.Muted).SingleLine().Width(330)
-				}
-			}
-		})
-		frButton(c, k, "Stop", true, false, s.stopRemote)
-	})
+	s.p3HostBanner(c, ww, words)
 }
 
 // remoteSwitchRow is RemoteSwitch.tsx · RemoteSwitchRow in the ⋯ menu: the
