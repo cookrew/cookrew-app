@@ -516,3 +516,19 @@ Lines: done 20122, partial 22480, todo 0 of 42602.
   an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own
   content, which still draws from the status. ResumeLadder (the second-factor rungs inside it) has no picture yet.
+
+- P6 parity (app/p6_parity_test.go, references parity/ref/p6-*.png from parity/ref-p6.mjs, ports 5407/9347):
+  the bar's groups (zoom/BarGroups.tsx) on the desk, cropped to .zv-groups — bar-agents 4.19 / 4.7%, bar-items
+  3.78 / 4.1%. That covers the inbox's one order (waiting first, newest first within, this machine and the
+  others together), another workspace's mark on a face, the waiting dot, the 380 zoom control shared 1 : 1 : 2,
+  and the face slot's 1×20 hairline. The desk's stops get closer with it: devices 3.54, workspaces 2.03,
+  agents 3.30, artifacts 3.24, card 3.49, confirm 2.61.
+  MobileBrowserFrame on the desk (frame, 0.17): the bridge says pages stream (the reference patches
+  interactiveBrowserEnabled), has none to give, so the frame stands on its own surface — the dark phos ground,
+  the browser's mark and its kicker, the live dot, the page as a rounded sheet, the hand-over button in the
+  foot's right corner.
+  THE PHONE IS NOT DRAWN YET (app/p6_phone_parity_test.go, behind P6_PHONE=1): ZoomView.tsx's narrow camera and
+  words (zoom-camera.ts · phoneCamera/phoneThumbs, scene-words.ts), its bar and header (@media max-width 700),
+  and the stops, which still ask for the desk's layout (`narrow: false` in app/stop_*.go). The references
+  (p6-phone-devices/workspaces/crew/items/frame) are shot and waiting; a phone stands at 8.6 / 15.0 / 12.5 /
+  17.6 / 16.5 off today, which is the desk's picture in a phone's window.
