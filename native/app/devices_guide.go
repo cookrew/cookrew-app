@@ -140,22 +140,38 @@ func (s *Store) changeMagpieSwitch(name string, on bool) {
 	}()
 }
 
+// magpieSwitches is MagpieSwitches.tsx's guide variant (first-run.css · .mg-switches):
+// two page checkboxes with their notes, Magpie's settings, and the line that
+// says both apply at once.
 func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) {
 	g := &s.modelGuide
 	if g.live == nil || g.live.Values == nil {
 		return
 	}
-	ui.Column(c).Width(w).Padding(10).Gap(4).Border(1, k.Hair2).Children(func() {
-		check := func(name, label, detail string, checked, blocked bool) {
+	ui.Column(c).Width(w).Gap(10).Children(func() {
+		check := func(name, label, note string, checked, blocked bool) {
 			pinned := slices.Contains(g.live.Pinned, name)
-			ui.Checkbox(c.Key("guide-switch-"+name), &checked, label).Disabled(g.liveBusy || blocked || pinned).OnChange(func() { s.changeMagpieSwitch(name, checked) })
-			guideText(c, k, detail, w-20)
-			if pinned {
-				env := "COOKREW_MAGPIE"
-				if name == "magpieRemote" {
-					env = "COOKREW_MAGPIE_REMOTE"
-				}
-				guideText(c, k, "Set by "+env+" when Cookrew started.", w-20)
+			disabled := g.liveBusy || blocked || pinned
+			// .fr-check.mg-check: the box 3 down, 10 from the words.
+			row := ui.Row(c).Width(w).Gap(10).AlignItems(ui.Start).Label(label).Children(func() {
+				p4Checkbox(c, k, checked).Margin(3, 0, 0, 0)
+				// One up: MyGo sets JetBrains Mono a pixel lower in its line than Chrome.
+				ui.Column(c).Grow(1).MinWidth(0).Margin(-1, 0, 1, 0).Children(func() {
+					ui.Text(c, label).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+					ui.Text(c, note).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Dim).Wrap().FillWidth()
+					if pinned {
+						env := "COOKREW_MAGPIE"
+						if name == "magpieRemote" {
+							env = "COOKREW_MAGPIE_REMOTE"
+						}
+						ui.Text(c, "Set by "+env+" when Cookrew started.").Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+					}
+				})
+			})
+			if disabled {
+				row.Opacity(0.5)
+			} else {
+				row.OnClick(func() { s.changeMagpieSwitch(name, !checked) })
 			}
 		}
 		check("magpie", "Use Magpie", "Route agents’ models through Magpie: one place for every subscription, API key and routing group. Off: every agent runs on its own sign-in, and Cookrew shows no Magpie way in.", g.magpieOn(), false)
@@ -163,18 +179,25 @@ func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) 
 		if !g.magpieOn() {
 			remoteNote = "Turn on Magpie first."
 		}
-		check("magpieRemote", "Use another computer’s Magpie (Magpie remote)", remoteNote, g.remoteOn(), !g.magpieOn())
+		check("magpieRemote", "Use another computer’s Magpie (Magpie remote)", remoteNote, g.magpieOn() && g.remoteOn(), !g.magpieOn())
 		if g.magpieOn() {
-			routeBtn(c, k, "Open Magpie settings", false, !installed || g.pageBusy, s.openMagpieSettings)
-			note := "Magpie’s own settings page opens in a browser card here: accounts, keys, routing groups and Remote magpie."
-			if !installed {
-				note = "Magpie is not installed yet."
-			}
-			guideText(c, k, note, w-20)
+			// .mg-configure: the button, and its note wrapped under it when it does not fit beside.
+			ui.Row(c).Width(w).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+				label := "Open Magpie settings"
+				if g.pageBusy {
+					label = "Opening…"
+				}
+				frFix(c, k, label, "Open Magpie settings", !installed || g.pageBusy, s.openMagpieSettings)
+				note := "Magpie’s own settings page opens in a browser card here: accounts, keys, routing groups and Remote magpie."
+				if !installed {
+					note = "Magpie is not installed yet."
+				}
+				ui.Text(c, note).Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w).Margin(-1, 0, 1, 0)
+			})
 		}
-		guideText(c, k, "Applies at once: the next agent and this screen follow it.", w-20)
+		ui.Text(c, "Applies at once: the next agent and this screen follow it.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w).Margin(-1, 0, 1, 0)
 		if g.liveProblem != "" {
-			routeBad(c, g.liveProblem, w-20)
+			ui.Text(c, g.liveProblem).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(ui.Hex("#b3392f")).Wrap().Width(w)
 		}
 	})
 }

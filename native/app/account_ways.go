@@ -79,11 +79,14 @@ func guideWay(c *ui.Context, k Ink, w float32, title, does string, act func()) {
 	})
 }
 
+// accountWays is AccountWays.tsx (first-run.css · .fr-access.fr-accounts): the
+// head, what is ready, the Magpie switches, then one .fr-access-row per way in.
 func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 	st := s.accountRoute()
 	via, known := s.accountKnowledge()
-	ui.Column(c).Width(w).Margin(18, 0, 4, 0).Gap(8).Children(func() {
-		guideHeading(c, k, "Connect an AI account")
+	ui.Column(c).Width(w).Margin(22, 0, 0, 0).Label("Account ways").Children(func() {
+		// .fr-access-head: 600 13px/1.4 mono; the paragraph's 11.5 em margins collapse over it.
+		ui.Text(c, "Connect an AI account").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink).Margin(-1, 0, 1, 0)
 		lede := "Agents need an AI account to run on. Pick any way below; you can add more later under Routing."
 		switch via {
 		case "claude":
@@ -99,14 +102,21 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 				lede = "The default route is hidden on this device; its selection is unknown."
 			}
 		}
-		guideText(c, k, lede, w)
+		para := func(text string, color ui.Color) {
+			ui.Text(c, text).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(color).Wrap().Width(w).Margin(10.5, 0, 1, 0)
+		}
+		para(lede, k.Muted)
 		if st != nil && st.Withheld.EndpointInventory {
-			routeBad(c, "Routing details are hidden on this device because the host configuration could not be read.", w)
+			para("Routing details are hidden on this device because the host configuration could not be read.", k.Ink)
 		}
 		if st != nil && st.Withheld.ProviderData {
-			routeBad(c, "Provider details and model choices are hidden on this device because their source cannot be verified.", w)
+			para("Provider details and model choices are hidden on this device because their source cannot be verified.", k.Ink)
 		}
-		s.magpieSwitches(c, k, w, st != nil && (st.Status != "absent" || st.SwitchedOff))
+		// .mg-switches: 10 above (the paragraph's 11.5 wins), 14 under.
+		ui.Box(c).Width(w).Margin(11.5, 0, 14, 0).Children(func() {
+			s.magpieSwitches(c, k, w, st != nil && (st.Status != "absent" || st.SwitchedOff))
+		})
+		held := s.setupRun != nil && s.setupRun.running
 		press := func(label, line string) {
 			if line == "" {
 				return
@@ -114,23 +124,31 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 			if running := s.runningLabel(line); running != "" {
 				label = running
 			}
-			routeBtn(c, k, label, false, s.setupRun != nil && s.setupRun.running, func() { s.runSetupLine(line) })
+			frFix(c, k, label, label, held, func() { s.runSetupLine(line) })
+		}
+		way := func(title, does string, act func()) {
+			s.frRow(c, k, w, frRowData{bare: true, name: title, does: does, button: func(c *ui.Context, k Ink) {
+				if act != nil {
+					// .fr-way-act: right-aligned, wrapping at 340, 6 apart.
+					ui.Row(c).MaxWidth(340).Wrap().Gap(6).AlignItems(ui.Center).Justify(ui.End).Children(act)
+				}
+			}})
 		}
 		if st != nil && st.Status == "offline" {
-			guideWay(c, k, w, "Magpie is installed but not running.", "", func() { press("Start Magpie", st.Setup.ServeLine) })
+			way("Magpie is installed but not running.", "", func() { press("Start Magpie", st.Setup.ServeLine) })
 		}
 		lines := subscriptionLines(st)
 		does := "Sign in with the plan you already pay for. A browser page opens; come back here when it says you are signed in."
 		if len(lines) == 0 {
 			does = "Install Claude Code or Codex above first, or install Magpie."
 		}
-		guideWay(c, k, w, "Claude or ChatGPT subscription", does, func() {
+		way("Claude or ChatGPT subscription", does, func() {
 			for _, l := range lines {
 				press(l.name, l.line)
 			}
 		})
 		needs := func() {
-			ui.Text(c, "Needs Magpie on this computer.").Font(Sans).FontSize(12).TextColor(k.Muted)
+			ui.Text(c, "Needs Magpie on this computer.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 			if st != nil && st.Status == "absent" {
 				press("Install Magpie", st.Setup.InstallLine)
 			}
@@ -138,17 +156,12 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 		g := &s.modelGuide
 		absent := st == nil || st.Status == "absent"
 		if g.magpieOn() {
-			guideWay(c, k, w, "API key", "In Magpie’s settings choose Providers › Add, pick the vendor and paste its key there. Magpie keeps it; it never passes through a terminal or Cookrew.", func() {
+			way("API key", "In Magpie’s settings choose Providers › Add, pick the vendor and paste its key there. Magpie keeps it; it never passes through a terminal or Cookrew.", func() {
 				if absent {
 					needs()
 					return
 				}
-				_, desktop := s.src.(source.MagpieGuide)
-				if desktop {
-					routeBtn(c, k, "Open Magpie settings", false, g.pageBusy, s.openMagpieSettings)
-				} else {
-					guideText(c, k, "Magpie’s settings open from the desktop app.", w)
-				}
+				frFix(c, k, "Open Magpie settings", "Open Magpie settings", g.pageBusy, s.openMagpieSettings)
 			})
 			if !absent {
 				s.cloudModelsRow(c, k, w)
@@ -158,9 +171,8 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 				if absent {
 					act = needs
 				}
-				guideWay(c, k, w, "Another computer’s Magpie", "Use the accounts, quota and routing groups of a Magpie on another of your computers, over an encrypted link: see Your computers. Nobody copies or types a key.", act)
+				way("Another computer’s Magpie", "Use the accounts, quota and routing groups of a Magpie on another of your computers, over an encrypted link: see Your computers. Nobody copies or types a key.", act)
 			}
-
 		}
 		s.accessRowsView(c, k, w, true)
 		if st != nil && st.Status == "online" && st.DefaultModel == nil && !st.Withheld.DefaultModel && !st.Withheld.EndpointInventory && !st.Withheld.ProviderData && len(st.Models) > 0 {

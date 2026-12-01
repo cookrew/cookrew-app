@@ -142,6 +142,20 @@ func TestP5Parity(t *testing.T) {
 		// The head and what the asking came to: the rest of the panel is empty paper.
 		p5Shot(t, "magpie", s, 1180, 760, image.Rect(22, 22, 1158, 110), 4.5, 0.06)
 	})
+	t.Run("ways", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.routing = &routing{state: p5FreshRoute(t), read: true, available: true}
+		// The demo's launch-live switches (demo-api.ts · demoLive).
+		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
+		s.access.state = &source.AccessState{KeyStore: "keychain", Rows: []struct {
+			ID, Title, Does string
+		}{{"endpoint", "Use your own endpoint", "Any service that speaks the Anthropic or OpenAI API. You bring the address, key and model."}}}
+		settle()
+		// AccountWays alone; Preflight places it (.fr-access.fr-accounts).
+		p5ShotAt(t, "preflight", "Account ways", s, 1180, 1900, image.Pt(280, 980), image.Pt(620, 524), 4.5, 0.06)
+	})
 	t.Run("setup", func(t *testing.T) {
 		s, settle := p5Store(t)
 		s.src = p5SetupSource{s.src.(p2DeskSource)}
@@ -273,4 +287,19 @@ func (p5SetupSource) Attach(ctx context.Context, id string, s source.PtyStream) 
 	s.OnHello(source.Hello{Cols: 84, Rows: 13})
 	s.OnData("\x1b[90mCookrew browser demo — simulated shell (the desktop app runs real PTYs)\x1b[0m\r\n\x1b[32m➜\x1b[0m \x1b[36mdemo\x1b[0m $ ")
 	<-ctx.Done()
+}
+
+// p5FreshRoute is the browser demo's routing read-out on a fresh install
+// (demo-api.ts · routeFixture('online')), as the reference page answered it.
+func p5FreshRoute(t *testing.T) *RouteState {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "parity", "ref-p5-route.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st RouteState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	return &st
 }
