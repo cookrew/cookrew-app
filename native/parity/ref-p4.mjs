@@ -173,6 +173,14 @@ const scenes = {
   baraway: barAgentScene('Editor'),
   // zoom/TurnRefused.tsx: Checker's last reply is the model service refusing the turn
   // (shared/turn-failure.ts · FAILED_RE), so its card says what that means.
+  // zoom/AgentFailure.tsx: Checker cannot start — its folder is one Cookrew will not trust
+  // alone (parity/ref-fixture/p4-failure.json, the entry's failure), Trust this folder under it.
+  cardfailure: crewCardScene('Checker', [590, 441], `(api) => {
+    const failure = ${readFileSync(path.join(here, 'ref-fixture', 'p4-failure.json'), 'utf8').trim()}
+    const list = api.listAgents
+    api.listAgents = async (...a) => (await list(...a)).map((x) => (x.id === 'rr-checker' ? { ...x, failure, active: false } : x))
+    api.trustCardFolder = async () => ({ outcome: 'trusted', failure: null })
+  }`),
   cardrefused: crewCardScene('Checker', [590, 441], `(api) => {
     const list = api.listActivity
     api.listActivity = async (...a) => (await list(...a)).map((x) => x.terminalId === 'rr-checker'

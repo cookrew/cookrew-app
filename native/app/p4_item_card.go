@@ -358,7 +358,7 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 	}
 	return ui.Column(c).Size(w, h).Radius(L(5)).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
 		ui.Row(c).FillWidth().Height(L(11)).Padding(0, 0, 0, L(14)).Gap(L(4)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap().Translate(0, -L(1))
 		})
 		ui.Box(c).FillWidth().Height(1).Background(k.Hair)
 		ui.Column(c).FillWidth().Padding(L(4), L(5)).Gap(L(3)).Children(func() {
@@ -401,7 +401,7 @@ func p4WrapLines(c *ui.Context, text string, sp ui.Span, width float32) []string
 }
 
 // p4Lines draws wrapped text as Chrome sets it: the block as tall as its lines
-// at the fractional line height lh, line i at floor(i·lh) — where Chrome's
+// at the fractional line height lh, line i at round(i·lh) — where Chrome's
 // glyphs land — rather than where MyGo rounds a wrapped text's later lines (a
 // pixel lower once lh has a fraction); lift raises the ink as MyGo hangs the
 // face lower than Chrome.
@@ -410,7 +410,7 @@ func p4Lines(c *ui.Context, text string, sp ui.Span, width, lh, lift float32) ui
 	return ui.Box(c).Width(width).Height(lh * float32(len(lines))).Children(func() {
 		for i, line := range lines {
 			t := ui.Text(c, line).Font(sp.Font).FontSize(sp.Size).TextColor(sp.Color).NoWrap().Height(lh).
-				Absolute().Left(0).Top(float32(math.Floor(float64(lh)*float64(i))) - lift)
+				Absolute().Left(0).Top(float32(math.Round(float64(lh)*float64(i))) - lift)
 			if sp.Weight != 0 {
 				t.FontWeight(sp.Weight)
 			}

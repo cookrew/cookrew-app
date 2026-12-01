@@ -48,13 +48,16 @@ func cardSpot(face rect, w, h, vw float64, bandTop, bandBottom float64) (left, t
 
 // stateColor is the word under a name (zoom.css · .zv-st and its tones).
 func stateColor(k Ink, status string) (ui.Color, int) {
+	// zoom.css · .zv-st: the soft ink, working in the ink, done in the seal, waiting in red at 600.
 	switch status {
 	case "waiting":
 		return k.Wait, 600
 	case "done":
 		return k.SealText, 500
+	case "working":
+		return k.Ink, 500
 	}
-	return k.Ink, 500
+	return k.InkSoft, 500
 }
 
 // agentCard draws a's card with its top left corner at (x, y) of the stage.
@@ -102,7 +105,12 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 				return ui.Text(c, shown).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
 			})
 			col, weight := stateColor(k, status)
-			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
+			word := StatusWord(status)
+			// A card that cannot start says so over its state (zoom-model.ts · failureWord).
+			if f := s.m17FailureOf(a); f != nil {
+				word = map[bool]string{true: "could not start", false: "stopped"}[f.Blocked]
+			}
+			ui.Text(c, Caps(word)).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 				LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
 		}), 65*sc, 9.2*sc)
 		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
@@ -197,7 +205,9 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 				bg, fg = k.Ink, k.Paper
 			}
 			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
+				// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
+				// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
+				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
 			}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
 		}), 17*sc, 205*sc)
 		// The × that removes the agent hangs off the corner (the app's confirm asks first).
