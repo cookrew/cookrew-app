@@ -347,7 +347,8 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 	}
 	// The reply box: its words go to that machine.
 	ready := p.draft != ""
-	At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+	// Keyed: the pages before it come with the card's answer (steady.go).
+	At(ui.Row(c.Key("rm-reply-row")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
 		InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
 		in := ui.TextInputBase(c.Key("rm-reply"), &p.draft).Placeholder("Reply to " + name + "…").Font(Mono).FontSize(L(11))
 		in.TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4))

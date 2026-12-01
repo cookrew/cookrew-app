@@ -149,3 +149,54 @@ func TestPressPanelAsAToastComesIn(t *testing.T) {
 		t.Fatalf("the press on Close was lost: %q", tt.Texts())
 	}
 }
+
+// The card's Send, pressed as its canvas card is read (the cwd row under the
+// name comes or goes with it): the reply still goes.
+func TestPressCardSendAsItsFolderComes(t *testing.T) {
+	src := &accountSource{fx: loadFixture(t)}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second*testSlow)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopAgents}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	for !(s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil && len(s.Activity) > 0) {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatal("no crew")
+		}
+	}
+	tt := ui.NewTester(s.View, 1180, 760)
+	if err := tt.Click("Reviewer, working"); err != nil {
+		t.Fatal(err)
+	}
+	*s.draftOf("rr-reviewer") = "ship it"
+	tt.Frame()
+	card := s.itemCard("rr-reviewer")
+	if card == nil {
+		t.Fatal("no canvas card for the reviewer")
+	}
+	was := card.Cwd
+	heldAcross(t, tt, "Send", func() {
+		if was == "" {
+			card.Cwd = "/tmp/reviewer"
+		} else {
+			card.Cwd = ""
+		}
+	})
+	for i := 0; i < 100; i++ {
+		src.mu.Lock()
+		n := len(src.typed)
+		src.mu.Unlock()
+		if n > 0 {
+			return
+		}
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	t.Fatalf("the press on Send was lost (cwd %q → %q)", was, card.Cwd)
+}

@@ -109,6 +109,9 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
 				gitChip(c, k, card.Git)
 			}), 15*sc, 48*sc)
+		} else {
+			// The canvas card is read after the crew: its row's place is kept (steady.go).
+			steadyGap(c)
 		}
 		// Its pages, up to three, under the words (AgentCardPlate · CARD_POSE.thumb).
 		thumbs := s.p4AgentThumbs(a)
@@ -122,7 +125,8 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 			}
 		}
 		// The latest turn: its title, what was asked, the last tool, and where it is now.
-		At(ui.Box(c).Width(L(228)).Children(func() {
+		// Keyed: the thumbs before them come 0 to 3 as the pages are read (steady.go).
+		At(ui.Box(c.Key("card-words")).Width(L(228)).Children(func() {
 			s.p4CardBody(c, k, L, a.ID, words, len(thumbs) == 0, func() {
 				// Why it cannot start, or what the service refused, in place of the latest (m17_failure.go).
 				if _, sending := s.sent[a.ID]; !sending && s.m17CardLatest(c, k, L, L(228), a) {
@@ -179,7 +183,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		}), 17*sc, 67*sc)
 		// The reply box: Enter or the arrow sends (quick-reply.tsx).
 		draft := s.draftOf(a.ID)
-		At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+		At(ui.Row(c.Key("card-reply")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
 			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
 			hint := "Reply to " + a.Name + "…"
 			if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
