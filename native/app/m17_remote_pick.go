@@ -386,7 +386,7 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 		InsetShadow(0, 0, 0, L(1.5), k.Wait).Shadow(0, L(8), L(22), 0, k.Shadow).Children(func() {
 		ui.Scroll(c).MaxHeight(L(320 - 20)).Children(func() {
 			ui.Column(c).FillWidth().Children(func() {
-				ui.Text(c, choice.Question).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).Wrap().Margin(0, 0, L(8), 0).Translate(0, -1)
+				p4Lines(c, choice.Question, ui.Span{Font: Serif, Size: L(15), Weight: 600, Color: k.Ink}, L(cardW-2-20), L(15*1.35), 1).Margin(0, 0, L(8), 0)
 				ui.Column(c).FillWidth().Gap(L(5)).Children(func() {
 					for i := range choice.Options {
 						index := i
