@@ -3290,6 +3290,32 @@ export class TurnTracker extends EventEmitter {
   }
 
   /**
+   * THE AGENT'S OWN FILE HAS CLOSED THIS TURN, and no spinner says another is
+   * running: the record that closed it, else null (owner, 2026-12-02: a card
+   * said WORKING for 6.7 hours over an agent parked on its subagent).
+   *
+   * Quiet is how a SCREEN is read as a finished turn, and Claude's agents list
+   * never goes quiet: it repaints each running agent's clock every second
+   * ("◯ tdd-guide … 5m 25s · ↓ 955.6k tokens"), under a prompt at rest, with
+   * herdr reading `done`. The turn stayed open, and a working agent keeps its
+   * own word, so "waiting for 1 subagent" never showed.
+   *
+   * The file's end is this turn's only when it was written after the turn
+   * opened: until the new prompt is on file, the tail is the exchange before
+   * it. A spinner on the screen is a turn running whatever the file last
+   * said: a turn opened again over a closed record (a self-heal keeps its
+   * start) is running until the spinner goes. herdr's `working` has already
+   * held the turn by the time this is asked (poll).
+   */
+  private fileClosedTurn(t: TrackedTerminal, screen: string): TurnRecord | null {
+    const id = t.session.terminalId
+    if (!t.agent || !this.fileBacked.has(id)) return null
+    const tail = this.histories.get(id)?.at(-1)
+    if (tail === undefined || tail.final !== true || tail.endedAt < t.turnStartedAt) return null
+    return detectLiveWork(screen) ? null : tail
+  }
+
+  /**
    * Cookrew's own host runs this agent and both of its words say the turn is
    * running: its transcript has not closed the turn, and it told herdr it is
    * working. Neither is a screen guess (harness-catalog · hosted), and its
@@ -3459,11 +3485,18 @@ export class TurnTracker extends EventEmitter {
     // on screen while a new prompt waits for its first spinner. herdr only
     // vetoes here ('working' held above, 'blocked' taken above); its 'done'
     // and 'idle' arrive interchangeably at a turn's end (measured).
+    //
+    // The agent's own file closing this turn is its end, and needs no quiet:
+    // parked on its subagents, Claude repaints their clocks every second and
+    // the quiet never comes (fileClosedTurn).
+    const closed = this.fileClosedTurn(t, screen)
     const idle = t.session.idleFor()
-    if (idle < DONE_SETTLE_MS) return
-    if (idle < QUIESCENCE_MS) {
-      const last = lastStatusLine(t.session.viewportText())
-      if (!last?.finished || last.text === t.startStatus) return
+    if (closed === null) {
+      if (idle < DONE_SETTLE_MS) return
+      if (idle < QUIESCENCE_MS) {
+        const last = lastStatusLine(t.session.viewportText())
+        if (!last?.finished || last.text === t.startStatus) return
+      }
     }
 
     const delta = diffOutput(t.snapshot, t.session.fullText())
@@ -3483,7 +3516,7 @@ export class TurnTracker extends EventEmitter {
     // Prefer the parsed final assistant message over the raw tail — the tail
     // includes tool-call noise (Bash(...) / ⎿ result lines).
     const finalMessage = parseAgentGlance(delta).message
-    t.reply = finalMessage ?? tailLines(lines, REPLY_TAIL).join('\n').trim()
+    t.reply = closed !== null && closed.reply.length > 0 ? closed.reply : (finalMessage ?? tailLines(lines, REPLY_TAIL).join('\n').trim())
     t.phase = 'replied'
     const id = t.session.terminalId
     this.stopTurnTimers(t)

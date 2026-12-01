@@ -749,13 +749,44 @@ const CODEX_REPLY_RE = /^•\s+(.*)$/
 const TOOL_RE = /^([A-Z][\w-]*)\((.*)$/
 const MARKER_RE = /^\s*([⏺●○⎿✻✽✳✢✶✦✺✹✸✷>›│┃╭╰]|[·∗*+]\s)/
 
+/** The first row of Claude's agents list: the session itself, marked or not. */
+const AGENTS_MAIN_ROW_RE = /^\s*[⏺●○◯]\s+main$/
+/** Any other row of it: a one-glyph mark, then the agent's name. */
+const AGENTS_ROW_RE = /^\s*\S\s+\S/
+/** A running agent's row carries its clock or its token count: "… 5m 25s · ↓ 955.6k tokens". */
+const AGENTS_METER_RE = /…\s.*(?:\d+s\b|tokens)/
+
+/**
+ * The lines without CLAUDE'S AGENTS LIST, which it draws under the prompt
+ * while background agents run (2.1.332):
+ *
+ *   ⏺ main
+ *   ◯ tdd-guide  … 5m 25s · ↓ 955.6k tokens
+ *
+ * Its `⏺ main` row has the shape of a reply, and as the last one on the screen
+ * it was read as what the agent last said (owner, 2026-12-02). A list is the
+ * END of the text: the `main` row, then nothing but agent rows, one of them
+ * with a meter. A reply that only says "main" has no such rows under it.
+ */
+export function withoutAgentsList(lines: readonly string[]): string[] {
+  let metered = false
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i]
+    if (line.trim() === '') continue
+    if (AGENTS_MAIN_ROW_RE.test(line)) return metered ? lines.slice(0, i) : [...lines]
+    if (!AGENTS_ROW_RE.test(line)) break
+    metered = metered || AGENTS_METER_RE.test(line)
+  }
+  return [...lines]
+}
+
 /**
  * Parse an agent TUI transcript slice (the raw current-turn delta) into the
  * vibe-island style glance: latest status verb, latest tool call, latest
  * assistant message. Best effort — anything unmatched stays null.
  */
 export function parseAgentGlance(text: string): AgentGlance {
-  const lines = text.split('\n').map((l) => l.replace(/\s+$/g, ''))
+  const lines = withoutAgentsList(text.split('\n').map((l) => l.replace(/\s+$/g, '')))
 
   let status: string | null = null
   for (const line of lines.slice(-15).reverse()) {
@@ -797,7 +828,9 @@ export function parseAgentGlance(text: string): AgentGlance {
  * not typed-echo or shell noise.
  */
 export function detectAgentActivity(chunk: string): boolean {
-  const lines = stripTermNoise(chunk).replace(CSI_RE, '').split('\n')
+  // Claude's agents list is not the agent at work: its `⏺ main` row has an
+  // entry's shape, and redrawn over a typed draft it opened a turn per key.
+  const lines = withoutAgentsList(stripTermNoise(chunk).replace(CSI_RE, '').split('\n').map((l) => l.replace(/\s+$/g, '')))
   return lines.some((line) => {
     const spinner = SPINNER_LINE_RE.exec(line)
     if (spinner && STATUS_HINT_RE.test(spinner[1])) return true
