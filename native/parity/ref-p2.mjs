@@ -8,7 +8,7 @@
 //   node native/parity/ref-p2.mjs [cdp port] [server port]
 //
 // Writes parity/ref/p2-<scene>.png and parity/out/p2-rects.json.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
 
@@ -151,6 +151,14 @@ const scenes = {
     await sleep(400)
     dump.drop = await rects('.attach-drop-hint, .attach-drop-hint *, .lod-overlay')
   },
+  // An agent that cannot start, in full (TerminalOverlay · chat-failure → zoom/AgentFailure): Checker.
+  failure: async () => {
+    await click('.zv-av', 'Checker')
+    await sleep(1000)
+    await click('button[aria-label="Open Checker in full"]')
+    await sleep(2500)
+    dump.failure = await rects('.chat-failure, .chat-failure *')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')
@@ -292,6 +300,13 @@ const scenes = {
 
 // Bridge patches by scene (the presets the who picker lists).
 const patches = {
+  // Checker cannot start (parity/ref-fixture/p4-failure.json, as ref-p4.mjs · cardfailure).
+  failure: `(api) => {
+    const failure = ${readFileSync(fileURLToPath(new URL('./ref-fixture/p4-failure.json', import.meta.url)), 'utf8').trim()}
+    const list = api.listAgents
+    api.listAgents = async (...a) => (await list(...a)).map((x) => (x.id === 'rr-checker' ? { ...x, failure, active: false } : x))
+    api.trustCardFolder = async () => ({ outcome: 'trusted', failure: null })
+  }`,
   // Reviewer is a session bought at admission from @release-crew (shared/model.ts · servedSession).
   served: `(api) => { api.getWorkspace().then((ws) => { const n = ws.nodes.find((x) => x.id === 'rr-reviewer'); n.servedSession = { slug: 'release-crew', openedAt: 1795638240000, paid: { price: '2.00', asset: 'USDC' } } }) }`,
   // Release notes holds a second tab, the changelog (its first stays in front).

@@ -163,6 +163,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 					steadyGap(c)
 				}
 			}()
+			// Why it cannot start, over whichever look (p2_failure.go); held in place while it is away.
+			defer func() {
+				if f := s.p2FailureOf(a); f != nil {
+					s.p2FailureCard(c, k, a, f, bw)
+				} else {
+					steadyGap(c)
+				}
+			}()
 			if !s.p6Local(a.ID) {
 				if s.term != nil {
 					s.term.Close()

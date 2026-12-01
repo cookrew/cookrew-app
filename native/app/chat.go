@@ -54,7 +54,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 		case m.err != "":
 			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case len(m.blocks) == 0 && len(m.index) == 0:
-			if phase != "thinking" {
+			if phase != "thinking" && s.p2FailureOf(a) == nil { // a failure says why instead (p2_failure.go)
 				s.chatEmpty(c, k, w, h)
 			}
 		default:
