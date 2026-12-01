@@ -86,7 +86,7 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 		if panel != nil {
 			for _, o := range panel.orders {
 				if o.DeviceID != nil && *o.DeviceID == m.ID && o.State != "ended" && o.State != "failed" {
-					At(a.sandboxRemove(c, k, panel, o, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44+K.S*60).Opacity(dim)
+					At(st.sandboxRemove(c, k, panel, o, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44+K.S*60).Opacity(dim)
 					break
 				}
 			}
@@ -94,36 +94,16 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 	}
 	for i, o := range pending {
 		p := place.at[min(len(ms)+i, len(place.at)-1)]
-		At(a.pendingTile(c, k, panel, o, K, place), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
+		At(st.pendingTile(c, k, panel, o, K, place.fw, place.fh), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
 	}
 	// The one line where the list is, when no sheet is up (DeviceTiles.tsx · SandboxPanelLine).
 	if panel != nil && st.teams.device == nil {
-		a.sandboxLine(c, k, panel)
+		st.sandboxLine(c, k, panel)
 	}
-	// The new device's tile, last in the row (new-thing/DeviceTiles.tsx · NewDeviceTile; device-tiles.css).
+	// The new device's tile, last in the row, and its door top left.
 	p := place.at[min(len(ms)+len(pending), len(place.at)-1)]
-	tile := ui.Row(c).Size(K.L(place.fw), K.L(place.fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
-		BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).Gap(K.L(22 * 0.4)).Key("dc-new-device").Label("New device").Children(func() {
-		ui.Text(c, "＋").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
-		ui.Text(c, "New device").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
-	})
-	if !busy {
-		tile.OnClick(st.openNewDevice)
-	}
-	At(tile, K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
-	// The door to a new device, top left (zoom.css · .zv-new-workspace).
-	door := ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(4, 12).Gap(6).AlignItems(ui.Center).Radius(999).
-		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).ZIndex(44).
-		Key("dc-new-door").Label("New device").Children(func() {
-		// MyGo sets the mono line 1px lower than Chrome: the words give it back.
-		ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
-		ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
-	})
-	if busy {
-		door.Opacity(0.55)
-	} else {
-		door.OnClick(st.openNewDevice)
-	}
+	At(st.newDeviceTile(c, k, K, place.fw, place.fh, !busy), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
+	st.deviceDoor(c, k, !busy)
 	a.devicesBar(c, k, front, busy)
 }
 
@@ -197,10 +177,10 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 // pendingTile is DeviceTiles.tsx · PendingSandboxTile (device-tiles.css · .cr-device-tile-order):
 // a frame-sized tile, 22 px mono in the row's units, its icon, name, state, the
 // machine's sentence when it failed, and Dismiss or Remove.
-func (a *ConsoleApp) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam, place dcPlace) ui.Element {
+func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam, fw, fh float64) ui.Element {
 	em := func(v float64) float32 { return K.L(22 * v) }
 	id := o.ID
-	return ui.Column(c).Size(K.L(place.fw), K.L(place.fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
+	return ui.Column(c).Size(K.L(fw), K.L(fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
 		Padding(K.L(12), K.L(14), K.L(14), K.L(14)).Gap(em(0.45)).AlignItems(ui.Center).Justify(ui.Center).Key("dc-order-" + id).Children(func() {
 		CrGlyph(c, "remote-desktop", k.Ink, em(1.1))
 		ui.Text(c, shownOr(o.Name, "Cloud sandbox")).Font(Mono).FontSize(em(1)).FontWeight(700).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
@@ -224,7 +204,7 @@ func (a *ConsoleApp) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandbo
 			return
 		}
 		label, removing := sandboxRemoveWords(p, o)
-		button(label, p.busy != "" || removing || o.State == "ending", func() { a.devices.endSandbox(p, id) })
+		button(label, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
 	})
 }
 
@@ -241,7 +221,7 @@ func sandboxRemoveWords(p *sandboxPanel, o sandboxOrder) (string, bool) {
 }
 
 // sandboxRemove is SandboxOrderAction under a machine's name (device-tiles.css · .zv-machine-label .cr-sandbox-remove).
-func (a *ConsoleApp) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
+func (s *Store) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
 	label, removing := sandboxRemoveWords(p, o)
 	id := o.ID
 	b := ui.Box(c).Padding(K.L(2), K.L(8)).Background(k.Card).Border(K.L(1), k.Hair2).Radius(K.L(5)).Justify(ui.Center).
@@ -251,14 +231,14 @@ func (a *ConsoleApp) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sand
 	if p.busy != "" || removing || o.State == "ending" {
 		b.Opacity(0.55).Disabled(true)
 	} else {
-		b.OnClick(func() { a.devices.endSandbox(p, id) })
+		b.OnClick(func() { s.endSandbox(p, id) })
 	}
 	return b
 }
 
 // sandboxLine is SandboxPanelLine (device-tiles.css · .zv-sandbox-problem): a refusal first, then a
 // slow end, then what a Remove did; over the canvas, 16 down, centred.
-func (a *ConsoleApp) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
+func (s *Store) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
 	line := p.problem
 	if line == "" {
 		line = p.slow
@@ -274,4 +254,50 @@ func (a *ConsoleApp) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
 			ui.Text(c, line).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
 		})
 	})
+}
+
+// newDeviceTile is DeviceTiles.tsx · NewDeviceTile (device-tiles.css · .cr-device-tile-add): a
+// frame-sized dashed tile, 22 px mono in the row's units.
+func (s *Store) newDeviceTile(c *ui.Context, k Ink, K cam, fw, fh float64, enabled bool) ui.Element {
+	tile := ui.Row(c).Size(K.L(fw), K.L(fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
+		BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).Gap(K.L(22 * 0.4)).Key("dc-new-device").Label("New device").Children(func() {
+		ui.Text(c, "＋").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, "New device").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
+	})
+	if enabled {
+		tile.OnClick(s.openNewDevice)
+	}
+	return tile
+}
+
+// deviceDoor is the door to a new device, top left (zoom.css · .zv-new-workspace).
+func (s *Store) deviceDoor(c *ui.Context, k Ink, enabled bool) {
+	door := ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(4, 12).Gap(6).AlignItems(ui.Center).Radius(999).
+		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).ZIndex(44).
+		Key("dc-new-door").Label("New device").Children(func() {
+		// MyGo sets the mono line 1px lower than Chrome: the words give it back.
+		ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
+		ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
+	})
+	if enabled {
+		door.OnClick(s.openNewDevice)
+	} else {
+		door.Opacity(0.55)
+	}
+}
+
+// deviceExtras is ZoomView.tsx · useDesktopDeviceTiles: with a way to make a device here, the
+// orders on their way that are no machine yet and the new device's tile stand in the machines'
+// row (layoutOf(otherMachines + extras)); without one, none.
+func (s *Store) deviceExtras() (p *sandboxPanel, pending []sandboxOrder, n int) {
+	p, _ = s.sandboxes()
+	if p == nil {
+		return nil, nil, 0
+	}
+	var ids []string
+	for _, m := range s.Machines {
+		ids = append(ids, m.ID)
+	}
+	pending = pendingSandboxes(p.orders, p.dismissed, ids)
+	return p, pending, len(pending) + 1
 }

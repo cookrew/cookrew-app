@@ -140,3 +140,58 @@ func SafeReturn(path string) string {
 	}
 	return "/"
 }
+
+// ZoomPlace is console-router.ts · ZoomPlace: where the view stands inside a
+// machine — its side ("agents" or "items"), its level v, and the agent the
+// keys stand on ("" for none).
+type ZoomPlace struct {
+	Dir   string
+	V     float64
+	Agent string
+}
+
+// devicesStop is console-router.ts · DEVICES_STOP.
+const devicesStop = -2
+
+// RouteOfZoom is console-router.ts · routeOfZoom: the address of where the view
+// stands. Between two stops it is the nearer; the devices stop is no level of a
+// machine, it is the way out. A workspace is named only once the page knows
+// which one the view is on ("" until then).
+func RouteOfZoom(z ZoomPlace, machine, workspace string) Route {
+	// Left only on arrival at the devices stop: a pinch on its way there has not left the machine.
+	if z.V <= devicesStop+0.001 {
+		return DevicesRoute
+	}
+	root := Route{Kind: "machine", Machine: machine, Side: "agents"}
+	if workspace == "" {
+		return root
+	}
+	if z.Dir == "items" {
+		if z.V < -0.5 {
+			return root
+		}
+		root.Workspace, root.Side = workspace, "items"
+		return root
+	}
+	if z.V < 0 {
+		return root
+	}
+	root.Workspace = workspace
+	if z.V >= 1.5 && z.Agent != "" {
+		root.Agent = z.Agent
+	}
+	return root
+}
+
+// ZoomOfRoute is console-router.ts · zoomOfRoute: where the view goes for an address inside a machine.
+func ZoomOfRoute(r Route) ZoomPlace {
+	switch {
+	case r.Workspace == "":
+		return ZoomPlace{Dir: "agents", V: -1}
+	case r.Agent != "":
+		return ZoomPlace{Dir: "agents", V: 2, Agent: r.Agent}
+	case r.Side == "items":
+		return ZoomPlace{Dir: "items", V: 0}
+	}
+	return ZoomPlace{Dir: "agents", V: 1}
+}

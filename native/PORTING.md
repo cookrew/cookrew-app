@@ -146,11 +146,11 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
 
 ## new-thing
 
-- [~] `new-thing/DesktopDeviceCreation.tsx` (88)
-- [~] `new-thing/DeviceTiles.tsx` (74)
+- [x] `new-thing/DesktopDeviceCreation.tsx` (88)
+- [x] `new-thing/DeviceTiles.tsx` (74)
 - [x] `new-thing/NewDeviceSheet.tsx` (73)
 - [x] `new-thing/NewSheet.tsx` (73)
-- [~] `new-thing/device-sources.tsx` (44)
+- [x] `new-thing/device-sources.tsx` (44)
 
 ## nodes
 
@@ -600,3 +600,18 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
   and console alike: sheet 2.90 (frame 1.62). Still [~]: new-thing/DeviceTiles (SandboxPanelLine is drawn but not
   measured; the desktop's device stop lists orders in a column at its top left, the renderer as tiles of the row) and
   console/ConsoleMachine (the app itself; its address/zoom sync is the console runtime's).
+- P8, third batch: the desktop's devices stop makes devices as the renderer does (DesktopDeviceCreation ·
+  useDesktopDeviceTiles): the orders on their way and the new device's tile in the machines' row, the door and the
+  panel's line (DeviceTiles) — the same Store methods the console draws. parity/ref/p8-desk-*.png come from the app's
+  own page signed in with cloud sandboxes patched onto its bridge (ref-p8.mjs): desk-door 3.73, desk-tiles 4.42, the
+  door 1.64; the plain devices stop 3.45 → 2.93 on the way (screen inset in scene units, .da-list wrapping, the hair
+  ring, the lid's shadow, the deck's lip, faces inked at 36 px, the frame unsnapped). device-sources: its logic was
+  already the TS's (TestNewThingLogicMatchesRenderer), its look the sheet's (2.90).
+  RENDERER BUG, mirrored not fixed: use-zoom-motion.ts paints with layoutOf(layoutModel) and no extras while
+  ZoomView sizes a screen's words over the row WITH them, so on the desktop the extra tiles stand off the screen's
+  right edge and the screens' words grow by the two fits' ratio.
+- P8, ConsoleMachine (still [~]): the address and the zoom in step (zoom-sync.ts: RouteOfZoom/ZoomOfRoute agree with
+  the TS on 2000 cases; applyRoute + followZoom in app/p8_zoom_sync.go; the seat taken before the first read;
+  TestConsoleZoomSync). Not done: consoleLanding — a notification pressed while a machine is drawn (the service
+  worker's open message → switchWorkspace → that agent or artifact in full); the wasm side has no worker message
+  channel yet. setMachineOpener (another machine from inside one) is the Store's OpenMachine, already wired.
