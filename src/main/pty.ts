@@ -1663,12 +1663,17 @@ export class PtyManager {
    * Detach every PTY one workspace holds, returning the ids detached. The
    * per-session teardown: used when a session drains, where the old code
    * detached whatever the outgoing canvas happened to list.
+   *
+   * By detach()'s rule: only a session whose backend outlives it (usesTmux)
+   * is disposed. On the direct backend the mirror IS the agent, so a drained
+   * workspace's shells were killed 15 s after nobody looked at them, and the
+   * liveness sweep then retired their agents.
    */
   detachWorkspace(workspaceId: string): string[] {
     const ids = this.ownership.releaseWorkspace(workspaceId)
     for (const id of ids) {
       const session = this.sessions.get(id)
-      if (session) {
+      if (session?.usesTmux) {
         session.dispose()
         this.sessions.delete(id)
       }

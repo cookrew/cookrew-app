@@ -9,8 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -71,28 +75,27 @@ func checkEndpointFlow(t *testing.T, view *ui.Tester, look, gone func(string)) {
 	look("Use your own endpoint")
 }
 
-// holdViewer attaches to a terminal over the owner link (preload's ptyAttach, without a
-// tap: the frames go unread), which counts as a subscriber to the session drain. pty:attach
-// answers false while the pane's mirror is not resident yet; it is asked again.
-func holdViewer(ctx context.Context, t *testing.T, d *Daemon, id string) {
+// shellsOf is the pids of the shells a process holds open: on the direct backend a
+// terminal's shell is the daemon's own child (node-pty), with no multiplexer between.
+func shellsOf(t *testing.T, parent int) []int {
 	t.Helper()
-	for attempt := 0; ; attempt++ {
-		ok, err := d.Link.Invoke(ctx, "pty:attach", id)
-		if err != nil {
-			t.Fatalf("pty:attach %s: %v", id, err)
+	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=,comm=").Output()
+	if err != nil {
+		t.Fatalf("ps: %v", err)
+	}
+	var pids []int
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 {
+			continue
 		}
-		if ok != false {
-			return
-		}
-		if attempt == 9 {
-			t.Fatalf("pty:attach %s: the pane never became resident", id)
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(time.Duration(min(300*(attempt+1), 1500)) * time.Millisecond):
+		pid, _ := strconv.Atoi(f[0])
+		ppid, _ := strconv.Atoi(f[1])
+		if ppid == parent && strings.HasSuffix(strings.TrimPrefix(filepath.Base(f[2]), "-"), "sh") {
+			pids = append(pids, pid)
 		}
 	}
+	return pids
 }
 
 // TestRealCookrewd launches the repository's cookrewd, isolated, and reads
@@ -126,6 +129,7 @@ func TestRealCookrewd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	launched := time.Now()
 	defer func() {
 		d.Stop()
 		select {
@@ -139,7 +143,7 @@ func TestRealCookrewd(t *testing.T) {
 		}
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	owner.Link = d.Link
 	if _, err := owner.Workspace(ctx); err != nil {
@@ -170,14 +174,23 @@ func TestRealCookrewd(t *testing.T) {
 	if err := json.Unmarshal(scoutJSON, &scout); err != nil || scout.ID == "" {
 		t.Fatalf("scout card: %s (%v)", createdScout, err)
 	}
-	// A viewer holds the scout, as a phone or popout watching it would. Without one, leaving
-	// Parity sample lets the session drain release it 15–20 s later (session-drain.ts: no
-	// window, no subscriber, no work), and on the isolated daemon's direct backend that ends
-	// the shell itself (ptys.detachWorkspace); the 30 s liveness sweep then retires the scout
-	// and the board no longer finds it. herdr and tmux keep a drained pane running.
-	holdViewer(ctx, t, d, scout.ID)
+	var shells []int
+	for deadline := time.Now().Add(10 * time.Second); len(shells) == 0; time.Sleep(100 * time.Millisecond) {
+		if shells = shellsOf(t, d.cmd.Process.Pid); len(shells) == 0 && time.Now().After(deadline) {
+			t.Fatal("the scout's shell is not the daemon's child")
+		}
+	}
 	if _, err := owner.SwitchWorkspace(ctx, before.ActiveID); err != nil {
 		t.Fatal(err)
+	}
+	switched := time.Now()
+	// Nobody looks at Parity sample from here: the session drain releases it 15–20 s on
+	// (session-drain.ts), and the liveness sweep runs 30 s after boot. The scout, a shell on
+	// the isolated daemon's direct backend, must outlive both (pty.ts · detachWorkspace keeps
+	// a direct session, as detach does): the board below finds it, and opens it, only active.
+	drained := switched.Add(22 * time.Second)
+	if swept := launched.Add(35 * time.Second); swept.After(drained) {
+		drained = swept
 	}
 
 	store := &app.Store{}
@@ -288,6 +301,19 @@ func TestRealCookrewd(t *testing.T) {
 	}
 	if !view.HasText("Parity sample") || !view.HasText(name) {
 		t.Fatalf("tiles: %q", view.Texts())
+	}
+	for time.Now().Before(drained) {
+		select {
+		case update := <-updates:
+			update()
+		case <-time.After(100 * time.Millisecond):
+		}
+		view.Frame()
+	}
+	for _, pid := range shells {
+		if syscall.Kill(pid, 0) != nil {
+			t.Fatalf("the scout's shell (pid %d) did not outlive Parity sample's drain", pid)
+		}
 	}
 	// The normal header entry reads the global roster before the destination canvas is loaded.
 	if err := view.Click("Search the board"); err != nil {
