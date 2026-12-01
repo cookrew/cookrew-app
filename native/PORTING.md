@@ -47,7 +47,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [~] `ReauthAccountEntry.tsx` (149)
-- [~] `ReauthOverlay.tsx` (212)
+- [x] `ReauthOverlay.tsx` (212)
 - [~] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
@@ -526,6 +526,9 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   so on the tokens' fallbacks, fixed at left 50% and so shrunk to half the window, its parts wrapping.
   Two account events (ref-p5.mjs toasts, a second AccountToasts fired by hand): AccountToasts, 3.07 — bottom-left
   14, 340 across, the cream card in a 2px line with the 3/3 shadow, revoked/not-me on a 4px rose edge.
+  The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
+  2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
+  veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

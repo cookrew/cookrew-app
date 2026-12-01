@@ -78,6 +78,16 @@ export const shots = {
     steps: [['run', `const res = performance.getEntriesByType('resource').map((e) => e.name); const pick = (part) => res.find((n) => n.includes(part)); const React = (await import(pick('/deps/react.js'))).default; const rd = await import(pick('/deps/react-dom_client.js')); const createRoot = rd.createRoot ?? rd.default.createRoot; let fire = null; api.onAccountEvent = (cb) => { fire = cb; return () => {} }; const m = await mod('account/AccountToasts.tsx'); const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(React.createElement(m.AccountToasts)); await new Promise((r) => setTimeout(r, 400)); fire({ kind: 'joined', sentence: 'Fixture phone joined your account.' }); await new Promise((r) => setTimeout(r, 100)); fire({ kind: 'revoked', sentence: 'Old laptop was signed out of your account. It can no longer reach this Mac.' })`], ['wait', 900]],
     rects: '.cr-acct-toasts, .cr-acct-toasts *'
   },
+  // The pairing gate over everything (ReauthOverlay.tsx; P1's): the server said none.
+  reauth: {
+    steps: [['run', `const g = await mod('auth-gate.ts'); g.authStore().report(new g.AuthError('Unauthorized', 'none'))`], ['wait', 1800]],
+    rects: '.cr-reauth, .cr-reauth *'
+  },
+  // The pairing gate over everything (ReauthOverlay.tsx; P1's): the server said read-only.
+  reauthro: {
+    steps: [['run', `const g = await mod('auth-gate.ts'); g.authStore().report(new g.AuthError('Unauthorized', 'read-only'))`], ['wait', 1800]],
+    rects: '.cr-reauth, .cr-reauth *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',
