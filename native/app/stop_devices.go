@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
@@ -40,6 +41,15 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 		}
 		U = p6PhoneDeviceCam(grid, w, h).S * zoom.SWS * zoom.TileW / zoom.TileDrawnW
 	}
+	// The orders on their way and the new device's tile stand in the row after the machines
+	// (ZoomView.tsx · devicePlaces = machinesAt(others + extras)), and a screen's words are a card's px
+	// over THAT row's fit (agentK = tileK / fitScale(layout.devicesBox)). The camera frames the
+	// machines alone, as the renderer's painter does (use-zoom-motion.ts · layoutOf(layoutModel)
+	// takes no extras): so with a way to make a device the words grow by the two fits' ratio, and
+	// past two machines the tiles stand off the screen's right edge — there as here.
+	panel, pending, extras := s.deviceExtras()
+	row := zoom.MachinesAt(len(s.Machines)-1+extras, fw, fh, narrow)
+	U *= S / zoom.FitScale(row.Box, w, h)
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		p := zoom.Pos{}
@@ -51,7 +61,7 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 		if !m.Local && !m.Online {
 			dim = 0.55 // zoom.css · .zv-other.off
 		}
-		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, U, false).Opacity(dim), x, y).Key("machine-" + m.ID).OnClick(func() {
+		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, U, false).Opacity(dim).Translate(unsnap(x), unsnap(y)), x, y).Key("machine-" + m.ID).OnClick(func() {
 			if m.Local {
 				s.goStop(StopWorkspaces)
 			} else if s.OpenMachine != nil {
@@ -59,6 +69,20 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 			}
 		})
 		At(s.machineCaption(c, k, m, K), x+1, y+float64(K.L(fh))+K.S*44.4)
+	}
+	// ZoomView.tsx · .zv-device-extra: each where the row puts it, after the account's machines.
+	if extras > 0 {
+		at := func(n int) (float64, float64) {
+			q := row.At[min(n, len(row.At)-1)]
+			return K.X(q.X - fw/2), K.Y(q.Y - fh/2)
+		}
+		others := len(s.Machines) - 1
+		for i, o := range pending {
+			x, y := at(others + i)
+			At(s.pendingTile(c, k, panel, o, K, fw, fh), x, y)
+		}
+		x, y := at(others + len(pending))
+		At(s.newDeviceTile(c, k, K, fw, fh, true), x, y)
 	}
 }
 
@@ -104,12 +128,16 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		// .zv-machine-deck: left/right −9% of its padding box), its thumb notch in the middle.
 		side := (w - L(4)) * 0.09
 		ui.Box(c).Absolute().Left(-side).Top(h+L(7.9)).Size(w+2*side, L(16)).Radius(L(3), L(3), L(12), L(12)).
-			Border(L(2), k.Ink).Background(k.Paper).Children(func() {
-			ui.Box(c).Absolute().Left(w/2+side-L(43)).Top(0).Size(L(86), L(4)).Radius(0, 0, L(3), L(3)).Border(L(1.4), k.Ink).Background(k.Paper)
-		})
-		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Padding(u(8.7)).Children(func() {
-			ui.Column(c).Fill().Radius(u(6)).Background(k.Paper).Padding(u(12), u(14)).Gap(u(10.4)).Clip().
-				InsetShadow(0, 0, u(2), 0, k.Hair2).Children(func() {
+			Border(L(2), k.Ink).Background(k.Paper)
+		// The lip a lid lifts by (.zv-machine-deck::after): 16% of the deck, 5 high from 2 above its
+		// top edge, ruled at its sides and foot only, the second paper inside.
+		nw := (w + 2*side - L(4)) * 0.16
+		ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(7.9)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
+		ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(7.9)).Size(nw-L(4), L(2)).Background(k.Paper2)
+		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
+			// .da-scroll's 12/14 in; MyGo sets the screen's serif 2px lower than Chrome: lifted.
+			ui.Column(c).Fill().Radius(L(6)).Background(k.Paper).Padding(u(12)-2, u(14), u(12)+2, u(14)).Gap(u(10.4)).Clip().
+				InsetShadow(0, 0, 0, L(1), k.Hair).Children(func() { // .zv-machine::before: radius 6, a hair ring
 				if blank {
 					return
 				}
@@ -122,11 +150,13 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 
 // machineScreen is a lit machine's screen (DevicesAgents.tsx), its px times U.
 func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32) {
-	ui.Row(c).Height(u(20.4)).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
+	// .da-title: its serif sits lower again in MyGo than the list's: lifted, the room kept.
+	ui.Row(c).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
 		ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
 		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
 	})
-	ui.Row(c).Gap(u(18)).Children(func() {
+	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18).
+	ui.Row(c).FillWidth().Wrap().GapX(u(18)).GapY(u(12)).AlignItems(ui.Start).Children(func() {
 		for _, ws := range m.Snapshot.Workspaces {
 			ui.Column(c).Gap(u(6)).Children(func() {
 				ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Children(func() {
@@ -150,7 +180,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 					for _, a := range ByStatus(ws.Agents) {
 						// A face opens its card, read from that machine (m17_remote_pick.go).
 						if m.Local {
-							Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(u(36))), u(36))
+							Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), u(36))
 							continue
 						}
 						ag, wsID, mid := a, ws.ID, m.ID
@@ -161,7 +191,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 							s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
 							s.m17.faceSeen[ag.ID] = true
 						})
-						el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(u(36))), u(36)) })
+						el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(36)), u(36)) })
 					}
 				})
 			})
@@ -317,3 +347,7 @@ func sizeFree(b float64) string {
 	}
 	return fmt.Sprintf("%.0f GB free", b/1e9)
 }
+
+// unsnap is what MyGo's whole-pixel layout takes off a place (at ×1): given back as a
+// translation, the frame's edges fall on the same fractions of a pixel as Chrome's.
+func unsnap(v float64) float32 { return float32(v - math.Round(v)) }

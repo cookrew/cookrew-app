@@ -210,60 +210,13 @@ func (s *Store) deviceTiles(c *ui.Context, k Ink) {
 	p, _ := s.sandboxes()
 	// No way to make a device here, no door (DesktopDeviceCreation.tsx: the
 	// context is null where the bridge has no sandboxes, and ZoomView draws the
-	// door only with its open).
+	// door only with its open). The orders and the tile are the row's (stopDevices).
 	if p == nil {
 		return
 	}
-	var ids []string
-	for _, m := range s.Machines {
-		ids = append(ids, m.ID)
+	s.watchSandboxes()
+	s.deviceDoor(c, k, true)
+	if s.teams.device == nil {
+		s.sandboxLine(c, k, p)
 	}
-	ui.Column(c).Absolute().Left(12).Top(12).Width(260).Gap(6).Children(func() {
-		ui.Row(c).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
-			Label(tsw("new-thing/DeviceTiles.tsx", "New device")).OnClick(s.openNewDevice).Children(func() {
-			ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink)
-			ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink)
-		})
-		s.watchSandboxes()
-		for _, o := range pendingSandboxes(p.orders, p.dismissed, ids) {
-			s.sandboxTile(c, k, p, o)
-		}
-		line := p.problem
-		if line == "" {
-			line = p.slow
-		}
-		if line == "" {
-			line = p.notice
-		}
-		if line != "" {
-			ui.Text(c, line).Font(Sans).FontSize(12).TextColor(map[bool]ui.Color{true: k.Wait, false: k.InkSoft}[p.problem != ""]).Wrap().Width(260)
-		}
-	})
-}
-
-func (s *Store) sandboxTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder) {
-	id := o.ID
-	ui.Column(c).FillWidth().Gap(4).Padding(8).Background(k.Card).Border(1, k.Rule).Radius(4).Key("order-" + id).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			CrGlyph(c, "remote-desktop", k.Ink, 14)
-			ui.Text(c, shownOr(o.Name, "Cloud sandbox")).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).Grow(1).SingleLine()
-		})
-		ui.Text(c, orderStateWords(o.State)).Font(Mono).FontSize(10).TextColor(k.Muted)
-		if e := shownSentence(o.Error); e != "" {
-			ui.Text(c, "“"+e+"”").Font(Sans).FontSize(11).Italic().TextColor(k.InkSoft).Wrap().Width(240)
-		}
-		if o.State == "failed" {
-			workspaceSheetButton(c, k, "Dismiss", false, false, func() { p.dismissed = append(p.dismissed, id) })
-			return
-		}
-		removing := removingOf(p.busy, id)
-		label := sandboxWords("remove")
-		switch {
-		case removing:
-			label = sandboxWords("removing")
-		case o.State == "ending":
-			label = orderStateWords("ending")
-		}
-		workspaceSheetButton(c, k, label, false, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
-	})
 }
