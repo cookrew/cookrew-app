@@ -228,10 +228,14 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 	// the camera (phone-type.css · .zv-machine-label b, small, .zv-gauge-line); the
 	// gauges' own labels, bars and gaps are the line's px, and scale with it.
 	nameSz, wordsSz, valueSz := L(18), L(11), L(12)
+	// MyGo's line boxes for the pinned 14 serif and 10 mono stand lower than
+	// Chrome's (measured on the phone's devices stop): each row is lifted back.
+	var lift, wordsLift, rowLift float32
 	if s.p6.pinDevices {
 		nameSz, wordsSz, valueSz = 14, 10, 10
+		lift, wordsLift, rowLift = 3, 2, 1
 	}
-	return ui.Column(c).Children(func() {
+	return ui.Column(c).Margin(-lift, 0, 0, 0).Children(func() {
 		name, nws, nag := m.nameOf(), len(m.Listed), 0
 		if m.Snapshot != nil {
 			nws = len(m.Snapshot.Workspaces)
@@ -247,8 +251,8 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		if m.Caption != "" {
 			words = m.Caption
 		}
-		ui.Text(c, words).Font(Mono).FontSize(wordsSz).LetterSpacing(wordsSz * 0.04).
-			LineHeight(1.2).TextColor(k.InkSoft).NoWrap().MarginY(L(5))
+		ui.Text(c, words).Font(Mono).FontSize(wordsSz).LetterSpacing(wordsSz*0.04).
+			LineHeight(1.2).TextColor(k.InkSoft).NoWrap().Margin(L(5)-wordsLift, 0, L(5), 0)
 		g := m.Gauges
 		if g == nil && m.NoReading {
 			// gauge-row.tsx · null: one muted line (gauges.css · .zv-gauge-line .zv-gauges-none).
@@ -325,7 +329,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 				}
 			})
 		}
-		ui.Row(c).Gap(L(18)).AlignItems(ui.Start).Margin(L(4), 0, 0, 0).Children(func() {
+		ui.Row(c).Gap(L(18)).AlignItems(ui.Start).Margin(L(4)-rowLift, 0, 0, 0).Children(func() {
 			for _, ce := range cells {
 				gauge(ce)
 			}
