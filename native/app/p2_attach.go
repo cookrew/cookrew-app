@@ -78,3 +78,9 @@ func (s *Store) p2AttachPanel(c *ui.Context, k Ink, a *FleetAgent, t *thing, w, 
 		s.chatStatus(c, k, a, act, phase, w, h-31.5)
 	}
 }
+
+// p2Grounded is a screen that draws its grid's ground itself (the desktop's, p2_term_ground.go): the
+// body paints it under the terminal. The browser's cell grid paints its own.
+type p2Grounded interface {
+	Ground(p *ui.Painter, r ui.Rect, around ui.Color)
+}

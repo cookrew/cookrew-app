@@ -144,11 +144,17 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
 				return
 			}
-			if open != nil { // the artifact takes the lower part: the pane keeps the rest
-				ui.Box(c).Size(bw, s.deep.arts.cut).Clip().Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
-				return
+			gh := bh
+			if open != nil {
+				gh = s.deep.arts.cut
 			}
-			t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
+			// The pane holds the terminal: .popout-terminal's card round the grid and the theme's ground
+			// under the cells, painted by the box under the (transparent) terminal (p2_term_ground.go).
+			pane := ui.Box(c).Size(bw, gh).Clip()
+			if g, ok := t.Scr.(p2Grounded); ok {
+				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, k.Card) })
+			}
+			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 		}), 7, 66)
 		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
 		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))

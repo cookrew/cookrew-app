@@ -11,6 +11,12 @@ import (
 type ghostty struct {
 	t    *terminal.Terminal
 	font float32
+	// setup is the Setup line's screen (its own palette and grid, left as the plugin draws it); the
+	// rest are transparent over p2_term_ground.go's ground, at xterm's cell width.
+	setup               bool
+	pad                 terminal.Padding
+	ground              ui.Color
+	scale, cellK, lineK float32
 }
 
 func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) {
@@ -19,18 +25,25 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 	if conn.skin == m17SetupScreen {
 		font, pad = m17SetupBase, terminal.Padding{X: m17SetupPadX, Y: m17SetupPadY}
 	}
+	setup := conn.skin == m17SetupScreen
+	cellK, lineK := float32(0), float32(0)
+	if !setup {
+		adv, line := p2Metrics(font)
+		cellK, lineK = p2CellWidth(adv, 1), p2LineHeight(line, 1)
+	}
 	t, err := terminal.New(terminal.Options{
 		Conn:            conn,
 		ResizeByConn:    true,
-		Font:            terminal.Font{Family: Mono, Size: font},
+		Font:            terminal.Font{Family: Mono, Size: font, CellWidth: cellK, LineHeight: lineK},
 		Theme:           theme,
 		MinimumContrast: 4.5,
 		Padding:         pad,
+		Transparent:     !setup,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &ghostty{t: t, font: font}, nil
+	return &ghostty{t: t, font: font, setup: setup, pad: pad, ground: theme.Background, scale: 1, cellK: cellK, lineK: lineK}, nil
 }
 
 // SetFont is the size this pane draws at (a setup screen's fitted one).
@@ -39,10 +52,11 @@ func (g *ghostty) SetFont(size float32) {
 		return
 	}
 	g.font = size
-	g.t.SetFont(terminal.Font{Family: Mono, Size: size})
+	g.t.SetFont(terminal.Font{Family: Mono, Size: size, CellWidth: g.cellK, LineHeight: g.lineK})
 }
 
 func (g *ghostty) View(c *ui.Context, label string) ui.Element {
+	g.fitCells()
 	return terminal.View(c, g.t).Fill().Label(label)
 }
 func (g *ghostty) Resize(cols, rows int) { g.t.Resize(cols, rows) }

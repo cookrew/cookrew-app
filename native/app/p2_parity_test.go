@@ -27,6 +27,16 @@ type p2DeskSource struct {
 	source.LaunchSettings
 }
 
+// Attach is the demo bridge's pty (demo-api.ts · ptyAttach): no size of its own, its banner in grey
+// and the prompt, a moment after the attach.
+func (p2DeskSource) Attach(ctx context.Context, id string, s source.PtyStream) {
+	s.OnData("\x1b[90mCookrew browser demo — simulated shell (the desktop app runs real PTYs)\x1b[0m\r\n" + p2DemoPrompt)
+	<-ctx.Done()
+}
+
+// p2DemoPrompt is demo-api.ts · DEMO_PROMPT.
+const p2DemoPrompt = "\x1b[32m➜\x1b[0m \x1b[36mdemo\x1b[0m $ "
+
 // Away: the reference page is the Mac's own window (the ⋯ menu's remote switch asks while it draws).
 func (p2DeskSource) Away() bool { return false }
 
@@ -268,6 +278,12 @@ func TestP2Parity(t *testing.T) {
 		s.shell.telemetry = &source.TelemetryStatus{}
 		// The agent's own block of ⋯ (TerminalOverlay · zoomSlots.menu), over its rows.
 		p2Draw(t, s, settle, "fullmore", image.Rect(909, 44, 1164, 304), 4.5, 0.06)
+	})
+	t.Run("live", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.look = LookLive
+		p2Draw(t, s, settle, "live", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
