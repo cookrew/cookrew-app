@@ -293,34 +293,65 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 		s.m17.bar = nil
 		return
 	}
-	cw := cardW * cardS * 0.92
-	x, y := m17BarSpot(face, cw, 150, w, s.m17BarFloor(h, w), 0)
-	word := "replied"
-	if ag.Phase == "waiting" {
-		word = "needs you"
-	}
-	line := word
-	if ag.Reply != nil && jsTrim(*ag.Reply) != "" {
-		line = word + " · " + firstLine(*ag.Reply)
-	}
-	At(ui.Column(c).Width(float32(cw)).ZIndex(55).Padding(16*cardS, 16*cardS).Gap(6*cardS).
-		Background(k.Card).Radius(14*cardS).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(40, 40).Radius(20).Background(k.Paper).Children(func() {
-				Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, "small"), 40)
+	status := InkStatus(ag.Phase)
+	// BarGroups.tsx: `${word} · ${line}` — its state's word and zoom-model.ts · lineOf.
+	line := StatusWord(status) + " · " + s.m17AwayLine(*ag)
+	cardH := b.p4H
+	x, y := m17BarSpot(face, 280, cardH, w, s.m17BarFloor(h, w), 0)
+	shown := cardH > 0
+	// .cr-pet-card.zv-away-card: 280 wide, 12/14 in, its parts 8 apart.
+	card := At(ui.Column(c).Width(280).ZIndex(55).Padding(12, 14).Gap(8).
+		Background(k.Card).Radius(14).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).
+		Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown).Children(func() {
+		// .zv-away-head: the face (32), 10 to the name (Inter 16/700) over where it is (mono 11/1.3).
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(32, 32).Children(func() {
+				Avatar(c, FaceOf(ag.ID, ag.Harness, status, ag.Orch, "small"), 32)
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, ag.Name).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine()
-				ui.Text(c, "in "+ws.Name).Font(Mono).FontSize(10.5).TextColor(k.Muted).SingleLine()
+			ui.Column(c).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, ag.Name).Font(Sans).FontSize(16).FontWeight(700).TextColor(k.Ink).SingleLine().Height(20)
+				ui.Text(c, "in "+ws.Name).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.InkSoft).NoWrap().Height(14.3).Translate(0, -2)
 			})
-			ui.Text(c, "×").Font(Mono).FontSize(15).TextColor(k.Ink).Key("bar-away-x").Label("Close " + ag.Name + "'s card").OnClick(s.m17BarClose)
 		})
-		ui.Text(c, line).Font(Mono).FontSize(11.5).LineHeight(1.39).TextColor(k.InkSoft).MaxLines(4)
-		petCardButton(c, k, "Open in "+ws.Name, 0).Label("Open in " + ws.Name).OnClick(func() {
+		// .zv-away-line: 13/1.4 in the soft ink, three lines at most.
+		ui.Box(c).FillWidth().Margin(8, 0, 0, 0).MaxHeight(13 * 1.4 * 3).Clip().Children(func() {
+			p4Lines(c, line, ui.Span{Font: Sans, Size: 13, Color: k.InkSoft}, 250, 13*1.4, -1)
+		})
+		// .zv-away-open: the way there, the card's width, 32 high, inked.
+		ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1.5, k.Ink).Radius(8).Background(k.Paper).
+			AlignItems(ui.Center).Justify(ui.Center).Key("bar-away-open").Label("Open in " + ws.Name).OnClick(func() {
 			s.m17BarClose()
 			s.switchFront(ws.ID)
+		}).Children(func() {
+			ui.Text(c, "Open in "+ws.Name).Font(Mono).FontSize(12).FontWeight(600).TextColor(k.Ink).NoWrap().Translate(0, -1)
 		})
 	}), x, y).Key("bar-away-" + ag.ID).Label(ag.Name + ", in " + ws.Name)
+	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
+		b.p4H = float64(r.H)
+		c.Invalidate()
+	}
+}
+
+// m17AwayLine is zoom-model.ts · lineOf: why it failed, its latest words, its
+// turn's title, what was asked, its tail, or nothing said yet.
+func (s *Store) m17AwayLine(a FleetAgent) string {
+	if f := s.m17.failure[a.ID]; f != nil && f.Why != "" {
+		return f.Why
+	}
+	t := TurnViewOf(s.activityOf(a))
+	for _, p := range []*string{latestText(t.Latest), t.Title, t.Ask, t.Tail} {
+		if p != nil && jsTrim(*p) != "" {
+			return jsTrim(*p)
+		}
+	}
+	return "Nothing said yet."
+}
+
+func latestText(l *Latest) *string {
+	if l == nil {
+		return nil
+	}
+	return &l.Text
 }
 
 // m17AwayAgent finds an agent in one of the other workspaces.

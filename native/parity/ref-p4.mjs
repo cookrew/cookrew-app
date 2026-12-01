@@ -126,7 +126,7 @@ function remotePickScene(file) {
 function barAgentScene(who) {
   return {
     run: async (t) => {
-      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.textContent || e.getAttribute('aria-label') || '').startsWith(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.getAttribute('aria-label') || e.textContent || '').startsWith(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
       if (!(await click('button[aria-label="agents"]'))) throw new Error('no agents stop')
       await sleep(1200)
       if (!(await click('.zv-group.items .zv-group-stop'))) throw new Error('no artifacts stop')
@@ -145,6 +145,7 @@ function barAgentScene(who) {
 const scenes = {
   baragent: barAgentScene('Checker'),
   barwait: barAgentScene('Planner'),
+  baraway: barAgentScene('Editor'),
   // Another machine's agent, picked on the devices stop (zoom/RemotePickCard.tsx):
   // that machine answers with parity/ref-fixture/p4-remote-cards.json (Builder,
   // working, one page), the same answer the Go test's machine gives.

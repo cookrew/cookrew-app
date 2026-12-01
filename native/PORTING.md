@@ -253,7 +253,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [x] `zoom/AgentFace.tsx` (29)
 - [~] `zoom/AgentFailure.tsx` (55)
 - [x] `zoom/AgentLatest.tsx` (61)
-- [~] `zoom/BarCards.tsx` (246)
+- [x] `zoom/BarCards.tsx` (246)
 - [x] `zoom/BarGroups.tsx` (498)
 - [~] `zoom/BarRemote.tsx` (92)
 - [x] `zoom/BarWaitCard.tsx` (69)
@@ -398,7 +398,10 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
   attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main). P4: zoom/BarWaitCard against p4-barwait.png at 2.63: the
   pet card's frame at 1 (340, as tall as it reads, measured, hair-ringed), its head (36 face, the name, NEEDS YOU,
   the ×), the question, the rows in their small form (waitRowLook · small), the foot apart; one look for the bar and
-  a pet (waitCardLook).
+  a pet (waitCardLook). P4: zoom/BarCards · BarAwayCard against p4-baraway.png at 4.26:
+  .zv-away-card 280 at 12/14, 8 apart, measured and stood by barCardSpot; the 32 face, Inter 16/700 over "in <ws>",
+  `${word} · ${lineOf}` at 13/1.4 (three lines), the inked way there. With BarAgentCard 4.07, BarWaitCard 2.63 and
+  BarItemCard 3.83/1.04, BarCards [x].
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
