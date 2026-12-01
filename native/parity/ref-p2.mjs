@@ -102,6 +102,18 @@ const scenes = {
     await sleep(700)
     dump.facetip = await rects('.pf-tip, .pf-tip *, .pf-face, .pf-face *')
   },
+  // A note no agent has used, in full: it rides the words as a #ref chip (ItemRefChip).
+  itemref: async () => {
+    await click('button[aria-label="artifacts"]')
+    await sleep(2000)
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('.zv-th.note')].find((e) => (e.innerText || '').includes('release-checklist')); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no release-checklist thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(2500)
+    await t.click('.pf-face') // the box opens from its face in the corner
+    await sleep(1200)
+    dump.itemref = await rects('.cr-prompt, .cr-prompt *')
+  },
   // An agent's card with its browsers and notes as side tabs (AttachTabs): Checker's.
   tabs: async () => {
     await click('.zv-av', 'Checker')
@@ -169,6 +181,8 @@ const scenes = {
 
 // Bridge patches by scene (the presets the who picker lists).
 const patches = {
+  // Nobody has used the note: its cable to Planner is cut before the app reads the board.
+  itemref: `(api) => { api.getWorkspace().then((ws) => { ws.connections = ws.connections.filter((c) => c.a !== 'rr-note' && c.b !== 'rr-note') }) }`,
   wholog: `(api) => { api.listPresets = () => Promise.resolve([{ name: 'Antigravity CLI', command: 'agy' }, { name: 'Devin', command: 'devin' }, { name: 'DeepSeek Harness', command: 'dsh' }, { name: 'Alma', command: 'alma' }, { name: 'Shell', command: '' }]) }`
 }
 for (const [name, run] of Object.entries(scenes)) {

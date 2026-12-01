@@ -74,7 +74,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	svc := c.Services()
 
 	// Over the box, the nearest last.
-	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8)).Gap(8).PassThrough().Children(func() {
+	// What stands over the box (the wait choices, the toast, the pickers) is measured against the
+	// renderer half a pixel lower than the box's own edge, which sits on the pixel as Chrome's does.
+	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
@@ -130,7 +132,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
 		}
 		if it := s.attachedItem(to); it != nil {
-			s.itemRefChip(c, k, *it)
+			s.itemRefChip(c, k, *it, float32(pw))
 		}
 		s.promptInput(c, k, to, name, row, menu, waiting, d, svc)
 		s.promptTray(c, k, to, waiting, w, svc)

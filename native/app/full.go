@@ -265,7 +265,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 // an agent's full view holds it open.
 func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 	s.pr.pinned = true
-	s.globalPrompt(c, k, w, h, h-48-promptFoot+0.5)
+	s.globalPrompt(c, k, w, h, h-48-promptFoot)
 }
 
 // typeKeys sends keys to an agent's terminal, in order with what its view types.

@@ -64,6 +64,41 @@ func p2Store(t *testing.T) (*Store, func()) {
 	return s, settle
 }
 
+// p2Unown takes an item off every agent that holds it and leaves it loose in its workspace: its
+// cables cut on the canvas (whose users the box reads) and in the fleet (the thumbs' owners).
+func p2Unown(s *Store, id string) {
+	if s.Workspace != nil {
+		keep := s.Workspace.Connections[:0]
+		for _, cn := range s.Workspace.Connections {
+			if cn.A != id && cn.B != id {
+				keep = append(keep, cn)
+			}
+		}
+		s.Workspace.Connections = keep
+	}
+	for mi := range s.Machines {
+		snap := s.Machines[mi].Snapshot
+		if snap == nil {
+			continue
+		}
+		for wi := range snap.Workspaces {
+			ws := &snap.Workspaces[wi]
+			for ai := range ws.Agents {
+				a := &ws.Agents[ai]
+				keep := a.Attachments[:0]
+				for _, t := range a.Attachments {
+					if t.ID == id {
+						ws.Loose = append(ws.Loose, t)
+						continue
+					}
+					keep = append(keep, t)
+				}
+				a.Attachments = keep
+			}
+		}
+	}
+}
+
 // p2Crop compares one more part of a frame p2Draw already wrote (parity/out/<name>.png).
 func p2Crop(t *testing.T, name string, crop image.Rectangle, what string, mean, off float64) {
 	t.Helper()
@@ -183,6 +218,15 @@ func TestP2Parity(t *testing.T) {
 			p2Crop(t, "wholog", image.Rect(130, y, 148, y+18), p2LogoPresets[i].Name, 4.5, 0.06)
 		}
 	})
+	t.Run("itemref", func(t *testing.T) {
+		s, settle := p2Store(t)
+		// Nobody has used the note (ref-p2.mjs · patches.itemref cuts its cable to Planner).
+		p2Unown(s, "rr-note")
+		s.openItem("rr-note")
+		s.openPrompt()
+		p2Draw(t, s, settle, "itemref", image.Rect(110, 700, 1070, 748), 4.5, 0.06)
+		p2Crop(t, "itemref", image.Rect(387, 711, 566, 737), "chip", 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()
@@ -218,4 +262,26 @@ var p2Presets = []source.Preset{
 	{Name: "OpenCode", Command: "opencode"},
 	{Name: "Pi", Command: "pi"},
 	{Name: "Shell", Command: ""},
+}
+
+// TestP2ItemRefLeftOut: the chip's × leaves the item out of the words until the view moves.
+func TestP2ItemRefLeftOut(t *testing.T) {
+	s, settle := p2Store(t)
+	p2Unown(s, "rr-note")
+	s.openItem("rr-note")
+	s.openPrompt()
+	view := ui.NewTester(s.View, 1180, 760)
+	view.Frame()
+	settle()
+	view.Frame()
+	if !view.HasText("#release-checklist") {
+		t.Fatalf("no chip: %q", view.Texts())
+	}
+	if err := view.Click("Leave release-checklist out"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if view.HasText("#release-checklist") || s.attachedItem("") != nil {
+		t.Fatalf("still attached: %q", view.Texts())
+	}
 }
