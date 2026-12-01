@@ -106,6 +106,9 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 	}
 	ui.Box(c).Size(w, 24).ZIndex(45).HitTest(p6NoHit).Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(w, 24).HitTest(p6NoHit).Translate(shift, 0).Children(func() {
+			// The faces' svgs rasterized at the shift itself, not moved by it (p8_face_bake.go).
+			s.p6.bake = shift
+			defer func() { s.p6.bake = 0 }()
 			for i, f := range faces {
 				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
 				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)

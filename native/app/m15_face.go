@@ -167,6 +167,9 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 	if m15FaceLive(status) {
 		s.m15.faceDrawn.Store(true)
 	}
+	if fx := s.p8BakeFraction(); fx != 0 && f.Logo == nil {
+		return s.avatarBaked(c, f, l, size, status, now, fx)
+	}
 	cell := ui.Box(c).Size(size, size).Children(func() {
 		Avatar(c, base, size)
 		// The glyph is cut out of the base for both phases that move: a waiting
@@ -187,4 +190,32 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 		}
 	})
 	return cell
+}
+
+// avatarBaked is avatarLive for a face drawn at fx of a pixel (p8_face_bake.go): its cuts
+// rasterized there, on whole pixels, the cell moved back by fx so they are not moved again.
+func (s *Store) avatarBaked(c *ui.Context, f *Face, l *m15FaceLayers, size float32, status string, now float64, fx float32) ui.Element {
+	cut := func(markup string) ui.Element {
+		return At(ui.Image(c, p8BakedSVG(f, markup, size, fx, 0)).Size(size+2, size+2), 0, 0)
+	}
+	return ui.Box(c).Size(size, size).Children(func() {
+		ui.Box(c).Absolute().Left(-1).Top(-1).Size(size+2, size+2).Translate(-fx, 0).Children(func() {
+			cut(l.base)
+			switch {
+			case l.glyph == "":
+			case status == "waiting":
+				cut(l.glyph).Opacity(float32(zoom.M15InkBlink(now)))
+			default:
+				cut(l.glyph)
+			}
+			switch {
+			case l.ring == "":
+			case status == "working":
+				// The ensō turns about the avatar's centre (54, 54.5 of its 108 from −4), in the canvas.
+				cut(l.ring).TransformOrigin((1+fx+size*54/108)/(size+2), (1+size*54.5/108)/(size+2)).Rotate(float32(zoom.M15InkLap(now)))
+			case status == "waiting":
+				cut(l.ring).Opacity(float32(zoom.M15InkBlink(now)))
+			}
+		})
+	})
 }
