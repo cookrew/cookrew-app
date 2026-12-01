@@ -109,6 +109,14 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'offline', message: null, use: 'computer', input: false, gone: 'window' }, reconnecting: false, live: false, hasPicture: false, lastFrameAt: null, onEnd() {} })))`], ['wait', 600]],
     rects: '.use-overlay, .use-overlay *'
   },
+  'use-pill': {
+    steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'live', message: null, use: 'computer', input: true, control: { switchOn: true, until: null, heldBy: null, awake: false, machine: 'darwin' } }, reconnecting: false, lastFrameAt: null, onEnd() {}, live: true, hasPicture: true, band: { place: 'pill', rect: { left: 1116, top: 0, width: 64, height: 760 } } })))`], ['wait', 600]],
+    rects: '.rp-bar, .rp-bar *'
+  },
+  'use-stale': {
+    steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'live', message: null, use: 'computer', input: true, control: { switchOn: true, until: null, heldBy: null, awake: false, machine: 'darwin' } }, reconnecting: false, lastFrameAt: null, onEnd() {}, live: false, hasPicture: true, band: { place: 'row', rect: { left: 0, top: 0, width: 1180, height: 44 } } })))`], ['wait', 600]],
+    rects: '.rp-stale, .rp-bar, .rp-bar *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],
