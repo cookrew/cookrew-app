@@ -140,23 +140,28 @@ func deviceSources(o deviceSourceOptions, offer *providerOffer, offersProblem st
 	sources := []newSource{{ID: "cloud", Name: "Cloud sandbox", Icon: "remote-desktop", Meta: meta, Consequence: consequence, Primary: "START CLOUD SANDBOX", Refusal: refusal}}
 	computer := newSource{ID: "computer", Name: "A computer", Icon: "device"}
 	phone := newSource{ID: "phone", Name: "A phone", Icon: "mobile"}
+	// One pair code for every device (pair-code.ts): signed out, each tile says to sign in first.
+	paired := func(src *newSource, kind, signedOut string) {
+		src.Meta, src.Consequence, src.Primary = p5PairMeta, signedOut, "SIGN IN"
+		if o.Username != "" {
+			src.Consequence, src.Primary = p5PairConsequence[kind], p5PairPrimary
+		}
+	}
 	if console {
 		user := o.Username
-		computer.Meta, computer.Primary = "Sign in on it, or a code from a desktop", "DONE"
-		computer.Consequence = "Install Cookrew on it and sign in to @" + shownSentence(&user) + ", or show a join code from a desktop."
-		phone.Meta, phone.Consequence, phone.Primary = "Sign in on the phone", "Open console.cookrew.dev on the phone and sign in.", "DONE"
+		computer.Meta, computer.Primary = "Sign in on it, or a pair code from a desktop", "DONE"
+		computer.Consequence = "Install Cookrew on it and sign in to @" + shownSentence(&user) + ", or type a pair code from a desktop’s New device."
+		phone.Meta, phone.Primary = "Sign in on the phone, or a pair code", "DONE"
+		phone.Consequence = "Open console.cookrew.dev/pair on the phone and type a pair code from a desktop’s New device, or sign in there."
 	} else {
-		computer.Meta = "With a one-time join code"
-		if o.Username != "" {
-			computer.Consequence, computer.Primary = "Verify your account to show a one-time join code for the other computer.", "SHOW A JOIN CODE"
-		} else {
-			computer.Consequence, computer.Primary = "Sign in to show a join code for the other computer.", "SIGN IN"
-		}
-		phone.Meta, phone.Consequence, phone.Primary = "With a QR code from this computer", "Show a QR code to open Cookrew on this phone.", "PAIR THIS PHONE"
+		paired(&computer, "computer", "Sign in to show a pair code for the other computer.")
+		paired(&phone, "phone", "Sign in to show a pair code for the phone.")
 	}
 	sources = append(sources, computer, phone)
 	if !console && o.Watch {
-		sources = append(sources, newSource{ID: "watch", Name: "A watch", Icon: "watch", Meta: "With a code typed on the watch", Consequence: "Show a pairing code to enter on your watch.", Primary: "PAIR THIS WATCH"})
+		watch := newSource{ID: "watch", Name: "A watch", Icon: "watch"}
+		paired(&watch, "watch", "Sign in to show a pair code for the watch.")
+		sources = append(sources, watch)
 	}
 	return sources
 }
