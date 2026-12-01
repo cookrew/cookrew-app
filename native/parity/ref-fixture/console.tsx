@@ -18,7 +18,7 @@ import { createConsoleDevices } from '@repo/src/renderer/src/console/console-dev
 import { parseAccountMachines } from '@repo/src/shared/zoom-fleet'
 import data from './console-scenes.json'
 
-type Scene = { view: string; gate?: string; line?: boolean; notice?: boolean; menu?: boolean; newer?: boolean }
+type Scene = { view: string; gate?: string; line?: boolean; notice?: boolean; menu?: boolean; newer?: boolean; clouds?: boolean; orders?: boolean; sheet?: boolean }
 const name = new URLSearchParams(location.search).get('scene') ?? 'signin'
 const scene = (data.scenes as Record<string, Scene>)[name]
 if (!scene) throw new Error(`no scene ${name}`)
@@ -84,8 +84,12 @@ const push = {
   remove: nothing
 }
 const router = { ...store({ kind: 'devices' }), go: () => undefined }
-// The sandbox panel asks the registry for the account's cloud sandboxes: none.
-const registry = async () => ({ status: 200, body: [] })
+// The sandbox panel asks the registry for the offers and the account's orders: the scene's, else none.
+const registry = async (method: string, path: string) => {
+  if (method === 'GET' && path === '/v2/providers') return { status: 200, body: { providers: scene.clouds ? data.providers : [] } }
+  if (method === 'GET' && path === '/v2/me/cloud-sandboxes') return { status: 200, body: { orders: scene.orders ? data.orders : [] } }
+  return { status: 404, body: { error: 'not_found' } }
+}
 const parts = { config: { apiOrigin: 'https://api.example', authOrigin: data.authOrigin }, registry, session, gate, devices, router, runtime, paths: {}, push } as never
 
 applyColorScheme(true)

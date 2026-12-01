@@ -93,6 +93,9 @@ type Registry struct {
 		Key  string
 		Rows []map[string]any
 	}
+	// Providers and Orders are the cloud sandboxes it offers and this user's orders (shared/cloud-sandboxes.ts).
+	Providers []map[string]any
+	Orders    []map[string]any
 	n         int
 	SessionMs int64
 }
@@ -287,6 +290,16 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		rows := r.Desktops
 		r.Mu.Unlock()
 		writeJSON(w, 200, rows)
+	case p == "/v2/providers" && req.Method == "GET":
+		r.Mu.Lock()
+		rows := append([]map[string]any{}, r.Providers...)
+		r.Mu.Unlock()
+		writeJSON(w, 200, map[string]any{"providers": rows})
+	case p == "/v2/me/cloud-sandboxes" && req.Method == "GET":
+		r.Mu.Lock()
+		rows := append([]map[string]any{}, r.Orders...)
+		r.Mu.Unlock()
+		writeJSON(w, 200, map[string]any{"orders": rows})
 	case p == "/v2/me/device-grant/options":
 		writeJSON(w, 200, map[string]any{"methods": map[string]bool{"password": true, "passkey": false}, "needsPassword": false, "passkey": nil})
 	case p == "/v2/me/push/key" && req.Method == "GET":

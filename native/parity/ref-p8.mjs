@@ -26,12 +26,16 @@ for (const [name, scene] of Object.entries(scenes)) {
   await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${server}/console.html?scene=${name}`)
   await sleep(4000)
+  if (scene.sheet) {
+    await t.value(`document.querySelector('.zv-new-workspace').click()`)
+    await sleep(1500)
+  }
   if (scene.menu) {
     await t.value(`document.querySelector('.cd-acct-btn').click()`)
     await sleep(900)
   }
   await t.shot(path.join(here, 'ref', `p8-${name}.png`))
-  const rects = await t.value(`[...document.querySelectorAll('#root *, .cd-newer, .cd-newer *')].filter((e) => !e.closest('.zv-machine, .zv-devices')).map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { tag: e.tagName, cls: String(e.className?.baseVal ?? e.className).slice(0, 60), text: (e.childElementCount ? '' : (e.textContent || '')).slice(0, 80), x: b.x, y: b.y, w: b.width, h: b.height, font: s.font, color: s.color, bg: s.backgroundColor, border: s.border, shadow: s.boxShadow, lh: s.lineHeight, radius: s.borderRadius, pad: s.padding, deco: s.textDecorationLine } })`)
+  const rects = await t.value(`[...document.querySelectorAll('#root *, .cd-newer, .cd-newer *, dialog, dialog *')].filter((e) => !e.closest('.zv-machine, .zv-devices')).map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { tag: e.tagName, cls: String(e.className?.baseVal ?? e.className).slice(0, 60), text: (e.childElementCount ? '' : (e.textContent || '')).slice(0, 80), x: b.x, y: b.y, w: b.width, h: b.height, font: s.font, color: s.color, bg: s.backgroundColor, border: s.border, shadow: s.boxShadow, lh: s.lineHeight, radius: s.borderRadius, pad: s.padding, deco: s.textDecorationLine } })`)
   writeFileSync(path.join(here, 'out', `p8-${name}-rects.json`), JSON.stringify(rects, null, 1))
   console.log('shot', name, t.errors?.length ? t.errors : '')
   await t.close()

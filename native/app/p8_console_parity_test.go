@@ -31,6 +31,8 @@ type p8Data struct {
 	PushRows   []map[string]any `json:"pushRows"`
 	SignInLine string           `json:"signInLine"`
 	Notice     string           `json:"notice"`
+	Providers  []map[string]any `json:"providers"`
+	Orders     []map[string]any `json:"orders"`
 }
 
 func p8Load(t *testing.T) p8Data {
@@ -48,7 +50,7 @@ func p8Load(t *testing.T) p8Data {
 
 // p8Console walks a fresh console to the scene's level: signed out, signed in
 // before the gate, or past it with Studio read.
-func p8Console(t *testing.T, d p8Data, level string) *consolePage {
+func p8Console(t *testing.T, d p8Data, level string, more ...func(*consoletest.Registry)) *consolePage {
 	t.Helper()
 	code := make([]byte, 32)
 	for i := range code {
@@ -60,6 +62,9 @@ func p8Console(t *testing.T, d p8Data, level string) *consolePage {
 	reg.Desktops = d.Desktops
 	reg.Push.Key = "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A" // 0x04 and a point's 64 bytes
 	reg.Push.Rows = d.PushRows
+	for _, fn := range more {
+		fn(reg)
+	}
 	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
 	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
 	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
@@ -167,4 +172,17 @@ func TestP8ParityDevices(t *testing.T) {
 	p.until(t, "the browsers told", func() bool { return len(p.app.push.rows) == 2 })
 	p.app.push.status, p.app.push.line = "blocked", ""
 	p8Shot(t, "menu", p.app.View, map[string]image.Rectangle{"menu": image.Rect(950, 38, 1176, 390)})
+}
+
+// TestP8ParityClouds: ConsoleDeviceCanvas's sandboxes — an order on its way as
+// a tile of the row, and the New device sheet with Cookrew Cloud offering one.
+func TestP8ParityClouds(t *testing.T) {
+	d := p8Load(t)
+	p := p8Console(t, d, "open", func(reg *consoletest.Registry) { reg.Providers, reg.Orders = d.Providers, d.Orders })
+	p.until(t, "the order's tile", func() bool { return p.tt.HasText("Sandbox one") })
+	p8Shot(t, "pending", p.app.View, map[string]image.Rectangle{"tile": image.Rect(616, 255, 852, 412)})
+
+	p.app.devices.openNewDevice()
+	p.until(t, "Cookrew Cloud's offer", func() bool { return p.tt.HasText("START CLOUD SANDBOX") || p.tt.HasText("Start cloud sandbox") })
+	p8Shot(t, "sheet", p.app.View, map[string]image.Rectangle{"sheet": image.Rect(356, 180, 824, 580)})
 }
