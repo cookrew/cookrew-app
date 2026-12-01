@@ -83,7 +83,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			p, per = zoom.Pos{X: f.X, Y: f.Y}, f.S
 		}
 		cx, cy := K.X(p.X), K.Y(p.Y)
-		status := InkStatus(a.Phase)
+		status := s.statusOf(a)
 		face := K.L(64 * per)
 		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
 			s.avatarLive(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face, status, s.p6FaceNow())
@@ -240,7 +240,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			continue
 		}
 		a := byID[id]
-		At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
+		At(Avatar(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
 	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
 		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)

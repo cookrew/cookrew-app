@@ -123,8 +123,33 @@ function remotePickScene(file) {
 
 // The bar's agent card (zoom/BarCards.tsx): who's face in the bar at the
 // artifacts stop, tapped — Checker replied (BarAgentCard), Planner waits (BarWaitCard).
-function barAgentScene(who) {
+// The crew's card at the agents stop (zoom/AgentCard.tsx): who's face tapped on
+// the shelf, the card standing over it; early changes what the app reads first.
+function crewCardScene(who, spot, early) {
   return {
+    early,
+    run: async (t) => {
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && !e.closest('.zv-stops') && (e.getAttribute('aria-label') || '').startsWith(${JSON.stringify(text)})); if (!el) return false; el.click(); return true })()`)
+      if (!(await t.value(`(() => { const b = document.querySelector('button[aria-label="agents"]'); if (!b) return false; b.click(); return true })()`))) throw new Error('no agents stop')
+      await sleep(1500)
+      const labels = await t.value(`JSON.stringify([...document.querySelectorAll('[aria-label]')].filter((e) => e.getClientRects().length && !e.closest('.zv-stops')).map((e) => e.getAttribute('aria-label')).filter((l) => l.startsWith(${JSON.stringify(who)})))`)
+      console.log('labels', labels)
+      // The face on the stage, where the agents stop stands it (1180×760: Checker at 590, 441).
+      const at = spot
+      console.log('face at', JSON.stringify(at), await t.value(`(() => { const e = document.elementFromPoint(${spot[0]}, ${spot[1]}); return e && (e.closest('button,[aria-label]')?.getAttribute('aria-label') ?? e.tagName) })()`))
+      await t.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 1 })
+      await t.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 1 })
+      await sleep(1500)
+      const box = await t.value(`(() => { const e = [...document.querySelectorAll('.zv-card, .cr-pet-card')].find((e) => e.getClientRects().length && (e.textContent || '').includes(${JSON.stringify(who)})); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, cls: e.className } })()`)
+      console.log('card', JSON.stringify(box))
+      return { rects: await t.value(RECTS('.ag-latest, .ag-latest *, .zv-card, .zv-card *')), box: box ?? { x: 0, y: 0, width: 1180, height: 760 } }
+    }
+  }
+}
+
+function barAgentScene(who, early) {
+  return {
+    early,
     run: async (t) => {
       const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.getAttribute('aria-label') || e.textContent || '').startsWith(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
       if (!(await click('button[aria-label="agents"]'))) throw new Error('no agents stop')
@@ -146,6 +171,14 @@ const scenes = {
   baragent: barAgentScene('Checker'),
   barwait: barAgentScene('Planner'),
   baraway: barAgentScene('Editor'),
+  // zoom/TurnRefused.tsx: Checker's last reply is the model service refusing the turn
+  // (shared/turn-failure.ts · FAILED_RE), so its card says what that means.
+  cardrefused: crewCardScene('Checker', [590, 441], `(api) => {
+    const list = api.listActivity
+    api.listActivity = async (...a) => (await list(...a)).map((x) => x.terminalId === 'rr-checker'
+      ? { ...x, phase: 'replied', reply: 'API Error: 400 {"error":{"message":"prompt is too long: 212034 tokens > 200000 maximum"}}', lines: [] }
+      : x)
+  }`),
   // Another machine's agent, picked on the devices stop (zoom/RemotePickCard.tsx):
   // that machine answers with parity/ref-fixture/p4-remote-cards.json (Builder,
   // working, one page), the same answer the Go test's machine gives.

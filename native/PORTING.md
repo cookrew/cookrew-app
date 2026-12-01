@@ -270,7 +270,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [~] `zoom/RelayGaugeLine.tsx` (46)
 - [~] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
-- [~] `zoom/TurnRefused.tsx` (63)
+- [x] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
@@ -401,7 +401,9 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
   a pet (waitCardLook). P4: zoom/BarCards · BarAwayCard against p4-baraway.png at 4.26:
   .zv-away-card 280 at 12/14, 8 apart, measured and stood by barCardSpot; the 32 face, Inter 16/700 over "in <ws>",
   `${word} · ${lineOf}` at 13/1.4 (three lines), the inked way there. With BarAgentCard 4.07, BarWaitCard 2.63 and
-  BarItemCard 3.83/1.04, BarCards [x].
+  BarItemCard 3.83/1.04, BarCards [x]. P4: zoom/TurnRefused against p4-cardrefused.png at 3.76
+  (Checker's reply the service's 400, the crew's card at the agents stop): the sentence, What it said folded; and
+  the agent reads failed, not done, wherever the crew draws its state (statusOf · agent-rows.ts · phaseOf).
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:

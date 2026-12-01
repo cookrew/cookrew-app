@@ -79,7 +79,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 	}
 	w, h := cardW*sc, cardH*sc
 	L := func(v float64) float32 { return float32(v * sc) }
-	status := InkStatus(a.Phase)
+	status := s.statusOf(a)
 	turn := TurnViewOf(s.activityOf(a))
 	if sent, ok := s.sent[a.ID]; ok {
 		if left := sentShown - time.Since(sent.at); left > 0 {

@@ -213,6 +213,15 @@ func (s *Store) m17FailureOf(a FleetAgent) *LaunchFailure {
 }
 
 // m17Refused is the refusal of an agent's last turn ("" when it was not refused).
+// statusOf is an agent's state as the crew draws it (agent-rows.ts · phaseOf): a
+// turn the model service refused is failed, not done — its last words say so.
+func (s *Store) statusOf(a FleetAgent) string {
+	if s.m17Refused(a) != "" {
+		return "failed"
+	}
+	return InkStatus(a.Phase)
+}
+
 func (s *Store) m17Refused(a FleetAgent) string {
 	act := s.activityOf(a)
 	if act == nil || (act.Phase != "replied" && act.Phase != "idle") {
