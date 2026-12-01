@@ -354,15 +354,15 @@ func (s *Store) m17RemoteFace(c *ui.Context, k Ink, key, label string, body func
 // bar-groups.css · .zv-gf-ws, .zv-gf-mc): the workspace's badge at the foot
 // left (p6Badge), the machine's initial on the seal at the foot right; and the
 // seal's dashed ring 1px out (.zv-gf.remote's outline). radius is the face's.
-func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine string, radius float32) {
+func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine string, radius, back float32) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		// outline: 1.5 dashed, offset 1, in the seal (.zv-gf.remote).
 		p7SealRing(p, r, radius, k.Seal)
 	})
-	p6Badge(c, k, icon, workspace)
+	p6Badge(c, k, icon, workspace, back)
 	ui.Box(c).Absolute().Right(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(6).Background(k.Seal).
 		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-		ui.Text(c, m17MachineMark(machine)).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
+		ui.Text(c, m17MachineMark(machine)).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0).Translate(back, 0)
 	})
 }
 
@@ -462,7 +462,8 @@ func (s *Store) p7HeldRemoteItems(items []m17RemoteItem) []m17RemoteItem {
 // p7UIMono is the page's ui-monospace (.zv-gf-ws, .zv-gf-mc): SF Mono on a Mac.
 const p7UIMono = "SF Mono, Menlo, monospace"
 
-// p7SealRing is .zv-gf.remote's outline: 1.5 dashed in col, 1 off the face r.
+// p7SealRing is .zv-gf.remote's outline: 1.5 dashed in col, 1 off the face r. Round
+// (an agent's face) it is Blink's one dashed circle (p8DashedCircle). A page's face:
 // Chrome lays a dashed outline as a dashed border (P2's p2DashedEdges): on each
 // edge, corner to corner, dashes with the gaps stretched so a whole number fit,
 // each a path so it lands where it falls; then clipped to the outline's rounded
@@ -471,6 +472,11 @@ const p7UIMono = "SF Mono, Menlo, monospace"
 func p7SealRing(p *ui.Painter, r ui.Rect, radius float32, col ui.Color) {
 	w := float32(1) // the 1.5 is painted 1 at x1
 	o := float32(1)
+	if 2*radius >= min(r.W, r.H) {
+		// r is the face's padding box: the outline stands off its border box, 1 further out.
+		p8DashedCircle(p, r.X+r.W/2, r.Y+r.H/2, r.W/2+1+o+w/2, w, col)
+		return
+	}
 	box := ui.Rect{X: r.X - o - w, Y: r.Y - o - w, W: r.W + 2*(o+w), H: r.H + 2*(o+w)}
 	var ring ui.Path
 	p7RoundRectPath(&ring, box.X, box.Y, box.W, box.H, radius+o+w)

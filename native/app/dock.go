@@ -61,9 +61,11 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	if boxOpen {
 		bottom += dockH + 8
 	}
-	ui.Row(c).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).Children(func() {
+	ui.Row(c).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).
+		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
-			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
+			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).
+			Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 }).Children(func() {
 			// Back: one stop out.
 			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink)
@@ -96,64 +98,71 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 	// stays pressable while a card is up, and a second press goes to its full view.
 	// The stack itself takes no pointer, its faces do: a finger between two faces is on the
 	// group under them, as the mouse is (touch_aim_test.go).
-	ui.Box(c).Size(w, 24).ZIndex(45).Translate(s.p6Unsnap(s.p6.stackX), 0).HitTest(p6NoHit).
-		Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
-		for i, f := range faces {
-			// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
-			el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
-			if e := f.remote; e != nil {
-				key := m17RemoteFaceKey(e.MachineID, e.AgentID)
-				label := m17RemoteAgentLabel(*e)
-				status := "done"
-				if e.Why == "waiting" {
-					status = "waiting"
+	shift := s.p6NavShift(s.p6.stackX)
+	// What the coins' letters are pulled back by: the nav's snap (p6Badge); a phone's bar has none.
+	back := -shift
+	if s.p6.narrow {
+		back = 0
+	}
+	ui.Box(c).Size(w, 24).ZIndex(45).HitTest(p6NoHit).Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Size(w, 24).HitTest(p6NoHit).Translate(shift, 0).Children(func() {
+			for i, f := range faces {
+				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
+				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+				if e := f.remote; e != nil {
+					key := m17RemoteFaceKey(e.MachineID, e.AgentID)
+					label := m17RemoteAgentLabel(*e)
+					status := "done"
+					if e.Why == "waiting" {
+						status = "waiting"
+					}
+					el.Key("rface-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+					el.OnClick(func() {
+						s.m17BarOpenRemote("agent", key, e.MachineID, e.AgentID, s.m17.face[key], s.m17.faceSeen[key], e.At)
+					})
+					el.Draw(func(_ *ui.Painter, r ui.Rect) {
+						s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+						s.m17.faceSeen[key] = true
+					})
+					el.Children(func() {
+						s.p6FaceAt(c, func() {
+							s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), 22, status, s.p6FaceNow())
+						})
+						if e.Why == "waiting" {
+							p6Dot(c, k)
+						}
+						m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 12, back)
+					})
+					continue
 				}
-				el.Key("rface-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
-				el.OnClick(func() {
-					s.m17BarOpenRemote("agent", key, e.MachineID, e.AgentID, s.m17.face[key], s.m17.faceSeen[key], e.At)
-				})
+				label := f.a.Name + ", " + map[bool]string{true: "needs you", false: "replied"}[f.a.Phase == "waiting"]
+				if f.where != "" {
+					label += ", in " + f.where
+				}
+				id := f.a.ID
+				away := f.isAway
+				el.Key("face-" + id).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+				el.OnClick(func() { s.m17BarOpen("agent", id, away, s.m17.face[id], s.m17.faceSeen[id]) })
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
-					s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-					s.m17.faceSeen[key] = true
+					// Faces are drawn in window coordinates: the card stands in the stage's.
+					s.m17.face[id] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+					s.m17.faceSeen[id] = true
 				})
 				el.Children(func() {
+					// It moves as the crew's does (AgentFace.tsx · InkAvatar): a waiting face blinks.
+					st := InkStatus(f.a.Phase)
 					s.p6FaceAt(c, func() {
-						s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), 22, status, s.p6FaceNow())
+						s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 22, st, s.p6FaceNow())
 					})
-					if e.Why == "waiting" {
+					if f.a.Phase == "waiting" {
 						p6Dot(c, k)
 					}
-					m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 12)
+					if away {
+						p6Badge(c, k, f.icon, f.where, back)
+					}
 				})
-				continue
 			}
-			label := f.a.Name + ", " + map[bool]string{true: "needs you", false: "replied"}[f.a.Phase == "waiting"]
-			if f.where != "" {
-				label += ", in " + f.where
-			}
-			id := f.a.ID
-			away := f.isAway
-			el.Key("face-" + id).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
-			el.OnClick(func() { s.m17BarOpen("agent", id, away, s.m17.face[id], s.m17.faceSeen[id]) })
-			el.Draw(func(_ *ui.Painter, r ui.Rect) {
-				// Faces are drawn in window coordinates: the card stands in the stage's.
-				s.m17.face[id] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-				s.m17.faceSeen[id] = true
-			})
-			el.Children(func() {
-				// It moves as the crew's does (AgentFace.tsx · InkAvatar): a waiting face blinks.
-				st := InkStatus(f.a.Phase)
-				s.p6FaceAt(c, func() {
-					s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 22, st, s.p6FaceNow())
-				})
-				if f.a.Phase == "waiting" {
-					p6Dot(c, k)
-				}
-				if away {
-					p6Badge(c, k, f.icon, f.where)
-				}
-			})
-		}
+		})
 	})
 }
 
@@ -181,46 +190,53 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 	}
 	// An artifact's face is its page, 36 by 24, the next 24 over it (bar-groups.css · .zv-gf.item).
 	istep := s.p6ItemStep()
-	ui.Box(c).Size(36+float32(n-1)*istep, 24).ZIndex(45).Children(func() {
-		for j := start; j < end; j++ {
-			i := j - start
-			if j < len(shown) {
-				a := shown[j]
-				label := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"] + ": " + a.Title + ", " + a.WorkspaceName + ", new"
+	iw := 36 + float32(n-1)*istep
+	ishift := s.p6NavShift(s.p6.itemsX)
+	if s.p6.narrow {
+		ishift = 0 // a phone's artifacts stand on the window's pixels (P6's measure)
+	}
+	ui.Box(c).Size(iw, 24).ZIndex(45).HitTest(p6NoHit).Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.itemsX = p.Scale(), r.X }).Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Size(iw, 24).HitTest(p6NoHit).Translate(ishift, 0).Children(func() {
+			for j := start; j < end; j++ {
+				i := j - start
+				if j < len(shown) {
+					a := shown[j]
+					label := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"] + ": " + a.Title + ", " + a.WorkspaceName + ", new"
+					el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
+						Clip().Key("bar-item-face-" + a.ID).Label(label)
+					if a.Kind != "note" {
+						el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+					}
+					el.OnClick(func() {
+						s.m17Seen(a.ID, a.At)
+						s.m17BarOpen("item", a.ID, false, s.m17.face[a.ID], s.m17.faceSeen[a.ID])
+					})
+					el.Draw(func(_ *ui.Painter, r ui.Rect) {
+						s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+						s.m17.faceSeen[a.ID] = true
+					})
+					el.Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
+					continue
+				}
+				e := remote[j-len(shown)]
+				key := m17RemoteFaceKey(e.MachineID, e.ID)
+				label := m17RemoteItemLabel(e)
 				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
-					Clip().Key("bar-item-face-" + a.ID).Label(label)
-				if a.Kind != "note" {
+					Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+				if e.Kind != "note" {
 					el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
 				}
-				el.OnClick(func() {
-					s.m17Seen(a.ID, a.At)
-					s.m17BarOpen("item", a.ID, false, s.m17.face[a.ID], s.m17.faceSeen[a.ID])
-				})
+				el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
-					s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-					s.m17.faceSeen[a.ID] = true
+					s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+					s.m17.faceSeen[key] = true
 				})
-				el.Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
-				continue
+				el.Children(func() {
+					p6ItemPage(c, k, e.ID, e.Kind)
+					m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 4, -ishift)
+				})
 			}
-			e := remote[j-len(shown)]
-			key := m17RemoteFaceKey(e.MachineID, e.ID)
-			label := m17RemoteItemLabel(e)
-			el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
-				Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
-			if e.Kind != "note" {
-				el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
-			}
-			el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
-			el.Draw(func(_ *ui.Painter, r ui.Rect) {
-				s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-				s.m17.faceSeen[key] = true
-			})
-			el.Children(func() {
-				p6ItemPage(c, k, e.ID, e.Kind)
-				m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 4)
-			})
-		}
+		})
 	})
 }
 

@@ -40,8 +40,9 @@ type p6State struct {
 	faceAt func() float64
 	// scale is the device's pixels per DIP, as the last frame drew (0 before one has).
 	scale float32
-	// stackX is where the agents' stack was laid out, as the last frame drew it.
-	stackX float32
+	// stackX and itemsX are where the agents' and the artifacts' stacks were laid out, and navX
+	// the bar's pill (rowX, rowW its row), as the last frame drew them (p6NavShift).
+	stackX, itemsX, navX, rowX, rowW float32
 }
 
 // p6Unsnap is how far MyGo's whole-pixel paint moved something laid out at x:
@@ -53,6 +54,26 @@ func (s *Store) p6Unsnap(x float32) float32 {
 		return 0
 	}
 	return (x*sc - float32(math.Round(float64(x*sc)))) / sc
+}
+
+// p6NavShift moves what MyGo laid out at x to where Chrome paints it. The renderer's bar is
+// nav.zv-controls at left 50% and translateX(−50%), so most widths leave it a fraction of a
+// pixel off the grid; Blink snaps the boxes it holds to whole pixels in the nav's own space
+// and paints them at the nav's fraction (a face at 728.41 in a nav at 345.5 paints at 725.5 +
+// 3 = 728.5; in a nav at 321.19, a face at 716.81 paints at 717.19). MyGo snaps to the window's
+// pixels instead: round(x). The faces' svgs, coins and rings are drawn back by the difference.
+func (s *Store) p6NavShift(x float32) float32 {
+	sc, nav := s.p6.scale, s.p6.navX
+	if s.p6.narrow {
+		// A phone's bar is no centred nav (zoom.css · @media 700px: left and right 8): the
+		// faces where they fall, as P6 measured them there.
+		return s.p6Unsnap(x)
+	}
+	if sc <= 0 || nav == 0 {
+		return 0
+	}
+	round := func(v float32) float32 { return float32(math.Round(float64(v))) }
+	return (nav*sc + round((x-nav)*sc) - round(x*sc)) / sc
 }
 
 // p6Border is a CSS border width as Chrome draws it: one of a pixel or more
@@ -245,7 +266,9 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 // p6Badge is another workspace's mark on a face (bar-reach.ts · badgeOf;
 // bar-groups.css · .zv-gf-ws): its icon, else its name's first letter, on ink
 // at the face's foot left.
-func p6Badge(c *ui.Context, k Ink, icon *string, name string) {
+// back is the face's nav shift taken off its letter again (p6NavShift): Chrome rounds a glyph to
+// the device's pixels where it paints the coin itself at the nav's fraction.
+func p6Badge(c *ui.Context, k Ink, icon *string, name string, back float32) {
 	mark := ""
 	if icon != nil {
 		mark = jsTrim(*icon)
@@ -256,10 +279,24 @@ func p6Badge(c *ui.Context, k Ink, icon *string, name string) {
 			mark = strings.ToUpper(string(r[0]))
 		}
 	}
+	if p6ColorGlyphs(mark) {
+		back = 0 // a colour emoji is drawn where it falls, as the coin is
+	}
 	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(4).Background(k.Ink).
 		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-		ui.Text(c, mark).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
+		ui.Text(c, mark).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0).Translate(back, 0)
 	})
+}
+
+// p6ColorGlyphs says a mark is drawn from a colour emoji font: Chrome paints those bitmaps where
+// they fall, where it rounds a text glyph to the device's pixels.
+func p6ColorGlyphs(mark string) bool {
+	for _, r := range mark {
+		if r >= 0x2190 {
+			return true
+		}
+	}
+	return false
 }
 
 // p6NoHit lets presses through a drawing laid over the bar (an outline, a face's frame).
