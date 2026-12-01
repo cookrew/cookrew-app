@@ -191,6 +191,30 @@ async function newDeviceBox(t) {
 }
 
 const scenes = {
+  // zoom/TranscriptRow.tsx on dev 0.6.109 (Room UX v5), mounted as itself: a turn of a shared card's chat —
+  // the room tag over its prompt (@mira asked), the room's lines said while it was the newest. P4's wiring of
+  // room-chat/RoomLines into the row; shot as a component, as the browser card's chrome is (card).
+  roomrow: {
+    run: async (t) => {
+      const block = {
+        id: 'r1', index: 7, prompt: 'Ship the release notes for 1.4 and check the anchors.', reply: 'Done: twelve links, none broken.',
+        activity: [], startedAt: 1764590000000, endedAt: 1764590060000
+      }
+      const room = {
+        facts: { tag: '@mira asked', trigger: null, fromRoom: true },
+        lines: [
+          { id: 41, at: 1764590001000, author: { username: 'mira', role: 'member' }, text: 'Looks right — thanks!' },
+          { id: 42, at: 1764590002000, author: { username: 'drej', role: 'owner' }, text: 'Ship it.' }
+        ]
+      }
+      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/TranscriptRow.tsx', `(React, mod) => React.createElement('div', { style: { width: '640px', background: 'var(--cream, #f7f3ea)' } }, React.createElement(mod.TranscriptRow, { id: 7, block: ${JSON.stringify(block)}, active: false, placeholderHeight: 120, titleMode: 'title', translated: null, terminalId: null, last: true, room: ${JSON.stringify(room)} }))`, 'width:640px')} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(1200)
+      const box = await t.value(`(() => { const e = document.querySelector('.ctx-block'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      if (!box) throw new Error('no row')
+      return { rects: await t.value(RECTS('.ctx-block, .ctx-block *')), box }
+    }
+  },
   // HeaderMore.tsx (dev 0.6.109): ⋯ → Apple Watch… opens New device on the watch.
   morewatch: {
     page: '/?scene=signed-in',
