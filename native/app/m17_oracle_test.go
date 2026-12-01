@@ -763,3 +763,29 @@ func TestM17SetupScreenFit(t *testing.T) {
 	}
 	runM17Oracle(t, qs)
 }
+
+func TestM17LinkChecks(t *testing.T) {
+	r := rand.New(rand.NewPCG(17, 19))
+	bits := []string{"a", "b", " ", "İ", "中", "🍳", "ab", "123456", "1234567", "a much longer passphrase"}
+	var qs []m17Q
+	for i := 0; i < 400; i++ {
+		next, confirm := "", ""
+		for k := r.IntN(4); k > 0; k-- {
+			next += bits[r.IntN(len(bits))]
+		}
+		confirm = next
+		if r.IntN(4) == 0 {
+			confirm = next + bits[r.IntN(len(bits))]
+		}
+		qs = append(qs,
+			m17Q{"passcodeView", map[string]any{"next": next, "confirm": confirm}, func() any {
+				return m17PasscodeCanGo(next, confirm)
+			}},
+			m17Q{"firstPasswordView", map[string]any{"next": next, "confirm": confirm}, func() any {
+				return m17FirstPasswordCanGo(next, confirm)
+			}},
+		)
+	}
+	qs = append(qs, m17Q{"providerLabel", map[string]any{}, func() any { return m17ProviderLabel }})
+	runM17Oracle(t, qs)
+}

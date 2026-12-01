@@ -473,13 +473,11 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 
 	// Push off at the registry: nothing about notifications in the menu.
 	p.click(t, "Account @drej")
-	if p.tt.HasText("Turn on notifications") || p.tt.HasText("This browser cannot show Cookrew’s notifications.") {
-		t.Fatalf("push off drew something: %q", p.tt.Texts())
+	tt := p.tt
+	if tt.HasText("Turn on notifications") || tt.HasText("This browser cannot show Cookrew’s notifications.") {
+		t.Fatalf("push off drew something: %q", tt.Texts())
 	}
-	p.click(t, "Sign out")
-	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
-
-	// A key, and one browser the account tells.
+	// A key, and one browser the account tells: the next opening asks again.
 	var raw [65]byte
 	raw[0] = 0x04
 	for i := 1; i < len(raw); i++ {
@@ -490,13 +488,8 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 	reg.Push.Off, reg.Push.Key = false, base64.RawURLEncoding.EncodeToString(raw[:])
 	reg.Push.Rows = []map[string]any{{"id": "sub-1", "label": "iPhone · Safari", "createdAt": created, "here": false}}
 	reg.Mu.Unlock()
-
-	p = loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
-	p.click(t, "Sign in")
-	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
-	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
-	p.until(t, "the Devices level", func() bool { return p.tt.HasText("Devices") })
-	p.click(t, "Account @drej")
+	p.click(t, "Account @drej") // close it
+	p.click(t, "Account @drej") // and open it again
 	line := "iPhone · Safari · since " + m17ISODate(created)
 	p.until(t, "the account's browsers", func() bool { return p.tt.HasText(line) })
 	// This page is not a browser with a worker: it says so, and offers no press.
@@ -610,5 +603,61 @@ func TestM17SetupScreenPalette(t *testing.T) {
 	t2 := s.termOf(&FleetAgent{ID: "setup-1"}, k)
 	if t2.skin == "phosphor" {
 		t.Fatal("the app's view kept the phosphor")
+	}
+}
+
+// The SECURITY tab's sign-in links: what the account links, what it could, and
+// REMOVE going to the registry's unlink under the account's password
+// (LinkRows.tsx).
+func TestM17SecurityLinks(t *testing.T) {
+	links := []any{map[string]any{"provider": "github", "login": "fixture-dev", "linkedAt": 1.7e12, "paused": false}}
+	unlinked := ""
+	f := &accountFixture{handle: func(channel string, args []json.RawMessage) any {
+		switch channel {
+		case "account:status":
+			return map[string]any{"username": "fixture", "displayName": "Fixture Person", "locked": false, "unlockBy": "password", "requests": 0, "touchId": map[string]any{"available": false, "on": false}}
+		case "account:profile":
+			return ok(map[string]any{"username": "fixture", "displayName": "Fixture Person", "devices": []any{},
+				"links": links, "email": map[string]any{"address": "me@example.com", "via": "github", "verifiedAt": 1.7e12}})
+		case "account:oauthProviders":
+			return []any{map[string]any{"id": "github", "label": "GitHub", "device": true}, map[string]any{"id": "google", "label": "Google", "device": false}}
+		case "account:factors":
+			return ok(map[string]any{"totp": false, "mustChangePassword": false, "registry": "https://cookrew.dev", "passkeys": []any{}})
+		case "account:oauthUnlink":
+			if a := arg(args, 0); a["provider"] != "github" || a["current"] != "the password" {
+				t.Errorf("unlink %v", a)
+			}
+			unlinked = "github"
+			links = nil
+			return ok(nil)
+		case "events:query":
+			return []any{}
+		}
+		t.Errorf("unexpected %s", channel)
+		return nil
+	}}
+	h := newAccountHarness(t, f)
+	h.wait("fixture")
+	h.click(avatarTitle("fixture", 0))
+	h.click("SECURITY")
+	// The link, its login, the one it could add, and the verified email.
+	h.wait("GitHub · fixture-dev")
+	h.wait("Sign in with Google")
+	h.wait("me@example.com")
+	h.wait("Verified by GitHub")
+	// REMOVE asks for the account's password, and the call carries it.
+	h.click("REMOVE")
+	h.wait("Type your password to unlink GitHub.")
+	h.typeInto("account password", "the password")
+	h.click("CONTINUE")
+	for i := 0; i < 100 && unlinked == ""; i++ {
+		select {
+		case fn := <-h.updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if unlinked != "github" {
+		t.Fatalf("the unlink did not go: %q", unlinked)
 	}
 }

@@ -99,7 +99,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `account/FirstRunCard.tsx` (84)
 - [~] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
-- [ ] `account/LinkRows.tsx` (394)
+- [~] `account/LinkRows.tsx` (394)
 - [~] `account/LockScreen.tsx` (203)
 - [~] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)

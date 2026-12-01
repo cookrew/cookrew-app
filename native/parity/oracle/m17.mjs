@@ -25,6 +25,8 @@ export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-ur
 export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
 export { fitFontSize, shrunkFontSize, cursorScrollTop } from './src/renderer/src/routing/screen-fit.ts'
 export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine } from './src/renderer/src/console/console-push.ts'
+export { passcodeView, firstPasswordView } from './src/renderer/src/account/provider-store.ts'
+export { PROVIDER_LABEL } from './src/shared/oauth.ts'
 `
 await build({
   absWorkingDir: repo,
@@ -94,6 +96,9 @@ const FNS = {
   keyBytes: (q) => m.keyBytes(q.key),
   pushWords: (q) => m.pushWords(q.state),
   pushRowLine: (q) => m.pushRowLine(q.row),
+  passcodeView: (q) => m.passcodeView(q.next, q.confirm).canGo,
+  firstPasswordView: (q) => m.firstPasswordView(q.next, q.confirm).canGo,
+  providerLabel: () => m.PROVIDER_LABEL,
   fitFontSize: (q) => m.fitFontSize(q.input),
   shrunkFontSize: (q) => m.shrunkFontSize(q.input),
   cursorScrollTop: (q) => m.cursorScrollTop(q.input),
