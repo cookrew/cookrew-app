@@ -157,6 +157,11 @@ export const shots = {
   await mount(async (R) => R.createElement((await mod('RemoteKeyBar.tsx')).RemoteKeyBar, { composition: 'Hello wor', typed: 'Hello ', mode: 'text', note: null, onPaste() {}, onCopy() {}, onSelectAll() {}, onHide() {} }))`], ['wait', 600]],
     rects: '.remote-keybar, .remote-keybar *'
   },
+  'phone-prompt': {
+    w: 390, h: 844, mobile: true,
+    steps: [['click', '.pf-face'], ['wait', 1200]],
+    rects: '.cr-prompt, .cr-prompt *, .cr-dock, .voice-bar, .voice-bar *, .pf-face'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

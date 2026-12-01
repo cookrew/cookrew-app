@@ -18,6 +18,8 @@ import (
 const newDraftKey = "+new"
 
 type promptBox struct {
+	// narrow is a phone's width (global-prompt.css · max-width 700): the pill one row, the tray floating.
+	narrow bool
 	// termKeys is the tray keys' one gesture (p8_term_keys.go).
 	termKeys termKeyRow
 	// tipSince is when the pointer came to rest on the folded face; tipGone, a press took its tip.

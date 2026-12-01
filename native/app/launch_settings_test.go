@@ -171,8 +171,11 @@ func TestLaunchSettings(t *testing.T) {
 	poll("the canvas", func() bool { return s.Workspace != nil })
 	click("More")
 	click("Launch settings")
+	// The devices come with the machine list; a device's "· Models as …" with the model desktops,
+	// read apart (routing_options.go · g.peers). Both are waited for, not the first alone.
 	poll("the sheet", func() bool {
-		return tt.HasText("Terminal host") && tt.HasText("Use Magpie") && tt.HasText("Studio Mac") && tt.HasText("· This computer")
+		return tt.HasText("Terminal host") && tt.HasText("Use Magpie") && tt.HasText("Studio Mac") && tt.HasText("· This computer") &&
+			s.modelGuide.peers != nil
 	})
 	// Pinned: said, and not changeable.
 	if !tt.HasText("Set by COOKREW_INTERACTIVE_BROWSER for this launch. Start Cookrew without it to change this here.") {

@@ -35,6 +35,9 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	in := ui.TextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).
 		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).Height(32).Padding(0, 4).Label(label).
 		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
+	if p.narrow {
+		in.MinWidth(60).Padding(0, 4, 0, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
+	}
 	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
 	in.OnTextKey(func(tk ui.TextKey) bool {
 		switch tk.Key {
@@ -84,7 +87,8 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 }
 
 // promptTray is the tools: behind one ^, 📎, 🔊 and, with an agent in the box, its keys.
-func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w float64, svc ui.Services) {
+// promptToolsShown is whether ^ has the tools out (GlobalPrompt.tsx · toolsShown).
+func (s *Store) promptToolsShown(to string, waiting bool, w float64) bool {
 	p := &s.pr
 	if f := to + "|" + map[bool]string{true: "w", false: ""}[waiting]; p.toolsFor != f {
 		p.toolsPick, p.toolsFor = nil, f
@@ -93,37 +97,66 @@ func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w floa
 	if !p.toolsSet {
 		saved = w > 700 // a phone's width folds them until a pick is made
 	}
-	shown := toolsOpen(p.toolsPick, saved, to != "" && waiting)
-	tray := func(icon, label, tip string, ring bool, do func()) ui.Element {
-		bg, fg := k.Paper2, k.Ink
-		if ring {
-			bg, fg = k.Card, k.InkSoft
-		}
-		b := ui.Box(c).Size(26, 26).Radius(13).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if icon == "Esc" {
-				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
-				return
-			}
-			Glyph(c, icon, fg, 13)
-		}).Key("tray-" + label).Label(label).Tooltip(tip)
-		if ring {
-			b.InsetShadow(0, 0, 0, 1, k.Hair2)
-		}
-		if icon == "Esc" {
-			b.Width(38.5)
-		}
-		if do != nil {
-			b.OnClick(do)
-		}
-		return b
-	}
+	return toolsOpen(p.toolsPick, saved, to != "" && waiting)
+}
+
+func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w float64, svc ui.Services) {
+	shown := s.promptToolsShown(to, waiting, w)
+	tray := s.trayButton(c, k, false)
 	if shown {
 		// global-prompt.css · .voice-bar: its tools 6 apart, the row's 8 round it.
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { s.promptTrayShown(c, k, to, svc, tray) })
 	} else {
 		steadyGap(c) // an agent that starts waiting opens the tray by itself: the ^ keeps its id
 	}
-	s.promptTrayMore(c, k, shown)
+	s.promptTrayMore(c, k, shown, false)
+}
+
+// promptTrayPhone is the tray's tools on a phone: ^ first, then what it opens, each a 32 chip.
+func (s *Store) promptTrayPhone(c *ui.Context, k Ink, to string, waiting bool, w float64, svc ui.Services) {
+	shown := s.promptToolsShown(to, waiting, w)
+	s.promptTrayMore(c, k, shown, true)
+	if shown {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { s.promptTrayShown(c, k, to, svc, s.trayButton(c, k, true)) })
+	} else {
+		steadyGap(c)
+	}
+}
+
+// trayButton draws one of the tray's buttons: 26 round on a wide screen, a phone's 32.
+func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, tip string, ring bool, do func()) ui.Element {
+	// A phone's chip is 32 with a transparent 2px border, its paper inside it: 28 drawn, 2 clear.
+	d, m := float32(26), float32(0)
+	if phone {
+		d, m = 28, 2
+	}
+	return func(icon, label, tip string, ring bool, do func()) ui.Element {
+		bg, fg := k.Paper2, k.Ink
+		if ring || phone {
+			bg, fg = k.Card, k.InkSoft
+		}
+		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			if icon == "Esc" {
+				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
+				return
+			}
+			Glyph(c, icon, fg, 13)
+		}).Key("tray-" + label).Label(label).Tooltip(tip)
+		if ring || phone {
+			b.InsetShadow(0, 0, 0, 1, k.Hair2)
+		}
+		if phone {
+			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
+			p3TrayLift(b)
+		}
+		if icon == "Esc" {
+			b.Width(d * 38.5 / 26)
+		}
+		if do != nil {
+			b.OnClick(do)
+		}
+		return b
+	}
 }
 
 // promptTrayShown is the tray's tools when shown: 📎, 🔊 and, with an agent in the box, its keys.
@@ -168,7 +201,7 @@ func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services
 }
 
 // promptTrayMore is the one ^ that shows and hides the tray.
-func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown bool) {
+func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	p := &s.pr
 	tip := "Show the tools: attach, spoken replies, the agent's keys"
 	switch {
@@ -177,12 +210,22 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown bool) {
 	case p.voice.on:
 		tip = "Show the tools: attach, spoken replies (on), the agent's keys"
 	}
-	more := ui.Box(c).Size(26, 26).Radius(13).Background(k.Ink).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		Glyph(c, "more-tools", k.Paper, 13)
+	// A phone's ^ is a chip of the tray: the card, a hairline, a small lift, 32 round.
+	d, m, bg, fg := float32(26), float32(0), k.Ink, k.Paper
+	if phone && !shown {
+		d, m, bg, fg = 28, 2, k.Card, k.InkSoft
+	} else if phone {
+		d, m = 28, 2
+	}
+	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		Glyph(c, "more-tools", fg, 13)
 	}).Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
 	})
+	if phone && !shown {
+		p3TrayLift(more.InsetShadow(0, 0, 0, 1, k.Hair2))
+	}
 	if p.voice.on && !shown {
 		more.Background(k.Gold)
 	}

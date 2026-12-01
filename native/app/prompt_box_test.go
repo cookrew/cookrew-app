@@ -87,7 +87,9 @@ func (a *accountSource) typedNow() string {
 // the paperclip, spoken replies and dictation each do what they say.
 func TestGlobalPromptWorks(t *testing.T) {
 	src := &promptSource{accountSource: &accountSource{fx: loadFixture(t)}}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// The whole walk's deadline: under -race every frame is about ten times slower (opening the
+	// full view alone 2.5s against 0.2s), and the walk ran 8.5–11s against a flat 10s.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopAgents}
@@ -136,13 +138,15 @@ func TestGlobalPromptWorks(t *testing.T) {
 		t.Fatalf("wait box: %q", tt.Texts())
 	}
 	must(tt.Click("1: Yes"))
-	pump("the tapped answer", func() bool { a, _, _, _ := src.snapshot(); return len(a) == 1 })
-	if a, _, _, _ := src.snapshot(); a[0].Act["kind"] != "row" || a[0].Act["index"] != 0 || !strings.Contains(a[0].Menu, "Run the migration?") {
-		t.Fatalf("answer: %+v", a[0])
-	}
+	// The sent row is the tap's own acknowledgement, for waitFill (600ms) from the tap: it is read
+	// at the tap's frame, not after the answer's round trip, which under -race can outlast it.
 	tt.Frame()
 	if !tt.HasText("sent 1 · the agent goes on") {
 		t.Errorf("the sent row: %q", tt.Texts())
+	}
+	pump("the tapped answer", func() bool { a, _, _, _ := src.snapshot(); return len(a) == 1 })
+	if a, _, _, _ := src.snapshot(); a[0].Act["kind"] != "row" || a[0].Act["index"] != 0 || !strings.Contains(a[0].Menu, "Run the migration?") {
+		t.Fatalf("answer: %+v", a[0])
 	}
 	// Another question, once the sent row's fill is over: a key typed into the empty box answers it,
 	// and never lands as words.
