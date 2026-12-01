@@ -126,6 +126,15 @@ export const shots = {
       ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['wait', 200]],
     rects: '.cr-pet-troop, .cr-pet-troop *, [class*="cr-pet"]'
   },
+  'agent-pet-card': {
+    steps: [['run', `const crewMod = await mod('stage/crew-rows.ts'); const pets = await mod('pets/AgentPets.tsx'); const att = await mod('terminal-attachments.ts');
+  const ws = await api.getWorkspace(); window.__p3ws = { id: ws.id ?? null, nodes: ws.nodes.length };
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(crewMod.CrewProvider, { workspace: ws, workspaceId: ws.id ?? null },
+      R.createElement(crewMod.WithCrew, null, (crew) => (window.__p3crew = { now: crew.now, rows: crew.crew.map((r) => ({ id: r.id, name: r.name, phase: r.phase, unread: r.unread, active: r.active, last: r.lastActivityAt })) }, R.createElement(pets.AgentPets, { crew, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), onOpen() {}, onDelete() {} })))))`], ['wait', 1500], ['run', `return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), crew: window.__p3crew }`],
+      ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['click', '.cr-pet.working'], ['wait', 900], ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['wait', 200]],
+    rects: '.cr-pet-card, .cr-pet-card *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

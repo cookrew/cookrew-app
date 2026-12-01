@@ -236,21 +236,13 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 	}
 }
 
-// agentPetCard is the card a troop's face floats (AgentPetCard.tsx). The
-// renderer's is the crew's AgentCard; this is its head and latest turn.
+// agentPetCard is the card a troop's face floats (AgentPetCard.tsx).
 func (s *Store) agentPetCard(c *ui.Context, k Ink, a FleetAgent, ctl petControls) {
-	status := InkStatus(a.Phase)
-	ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
-		Avatar(c, FaceOf(a.ID, HarnessOf(a.Harness), status, a.Orch, "small"), 26)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, a.Name).Font(Mono).FontSize(13.5).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine()
-			ui.Text(c, strings.ToUpper(StatusWord(status))).Font(Mono).FontSize(8).LetterSpacing(0.64).TextColor(k.Muted)
-		})
-		petCardButton(c, k, "OPEN", 0).Label("OPEN").OnClick(ctl.Open)
-		petCardButton(c, k, "×", 24).Label("Close").OnClick(ctl.Close)
-	})
-	turn := TurnViewOf(s.activityOf(a))
-	if turn.Latest != nil && jsTrim(turn.Latest.Text) != "" {
-		ui.Text(c, turn.Latest.Text).Font(Sans).FontSize(12.5).LineHeight(1.4).TextColor(k.InkSoft).MaxLines(4).FillWidth()
+	// AgentPetCard.tsx: waiting on a menu, the bar's wait card with its rows;
+	// otherwise AgentCard at its own size, as the bar's card is at the crew's.
+	if v := s.m17BarWait(a); v != nil {
+		s.m17WaitCard(c, k, a, v, 0, 0, cardW)
+		return
 	}
+	s.agentCardScaled(c, k, a, 0, 0, 1, ctl.Open)
 }

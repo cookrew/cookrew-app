@@ -99,7 +99,7 @@ func TestPetTroopFlow(t *testing.T) {
 	}
 	s.openItem("")
 
-	// An agent: its card, then OPEN is its full view.
+	// An agent: its card (AgentCard), then its face is its full view, the card closed.
 	click("Reviewer, working")
 	if s.pets.agents.open != "rr-reviewer" || !tt.HasText("Reviewer") {
 		t.Fatalf("agent card: %q", tt.Texts())
@@ -111,9 +111,9 @@ func TestPetTroopFlow(t *testing.T) {
 		t.Fatal("a press outside left the card open")
 	}
 	click("Reviewer, working")
-	click("OPEN")
-	if s.full != "rr-reviewer" {
-		t.Fatalf("OPEN: full %q", s.full)
+	click("Open Reviewer in full")
+	if s.full != "rr-reviewer" || s.pets.agents.open != "" {
+		t.Fatalf("open: full %q, card %q", s.full, s.pets.agents.open)
 	}
 	s.openFull("")
 

@@ -218,10 +218,19 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 	if t.open != "" && card != nil {
 		if f, ok := t.faces[t.open]; ok {
 			cw := min(float32(340), vw-16)
+			if group {
+				// The agents' card is AgentCard itself (.cr-pet-card.ag-card): its own 260 × 244 frame,
+				// known before it is drawn.
+				cw = cardW
+				t.card = [2]float32{cardW, cardH}
+			}
 			left, top := cardPlacement(f, float64(cw), float64(t.card[1]), W, H, t.side, 10, float64(bandTop), float64(floor))
-			frame := ui.Column(c).Absolute().Left(float32(left)).Top(float32(top)).Width(cw).Gap(8).Padding(10, 12, 12, 12).
-				Background(k.Card).Border(1.5, k.Rule).Radius(14).Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.22)).ZIndex(56).
-				Role(ui.RoleDialog).Key("pet-card-" + t.open)
+			frame := ui.Column(c).Absolute().Left(float32(left)).Top(float32(top)).Width(cw).ZIndex(56).Role(ui.RoleDialog).Key("pet-card-" + t.open)
+			if group {
+				frame.Height(cardH)
+			} else {
+				frame.Gap(8).Padding(10, 12, 12, 12).Background(k.Card).Border(1.5, k.Rule).Radius(14).Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.22))
+			}
 			if t.card[1] == 0 {
 				frame.Opacity(0) // unplaced: measured first, as visibility: hidden
 			}
