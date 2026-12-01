@@ -81,10 +81,6 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 	} else {
 		label, tip = "New "+harness+" agent", "New "+harness+" agent · click, or press ⏎"
 	}
-	verb := "+"
-	if to != "" {
-		verb = "→"
-	}
 	face := ui.Box(c).Size(34, 34).Children(func() {
 		ring := ui.Box(c).Size(30, 30).Radius(15).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if to != "" {
@@ -92,16 +88,16 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 				Avatar(c, FaceOf(to, HarnessOf(r.Preset), r.Status, r.Orch, "small"), 24)
 				return
 			}
-			newFace(c, harness, 34*0.74) // .pf-new .pf-disc .ink-avatar: 74% of the 34 disc
+			// .pf-new .pf-disc .ink-avatar: 74% of the 34 disc; Chrome's grid centres it half a pixel up-left.
+			ui.Box(c).Translate(-0.5, -0.5).Children(func() { newFace(c, harness, 34*0.74) })
 		})
 		if to != "" {
 			ring.Background(k.Paper).Border(1, k.Hair2)
 		} else {
 			// .pf-new .pf-disc::after: a 1.5px dashed ring in the muted ink, 2 inside the disc.
-			ring.Border(1.5, k.Muted).BorderStyle(ui.BorderDashed)
+			p2DashedRing(c, 30, 1.5, k.Muted).Absolute().Left(2).Top(2)
 		}
-		ui.Text(c, verb).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnGold).Size(14, 14).TextAlign(ui.Center).
-			LineHeight(1.35).Radius(7).Background(k.Gold).Absolute().Right(-3).Bottom(-3)
+		p2Verb(c, k, to != "").Absolute().Right(-2.6).Bottom(-3) // .pf-verb: right/bottom -3 (Chrome lands it 0.4 in at 1×)
 		// A seal dot: words wait in its draft.
 		if draft {
 			ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal).Shadow(0, 0, 0, 1.5, k.Card).Absolute().Right(-1).Top(-1)
