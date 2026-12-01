@@ -23,6 +23,8 @@ type m13Sheets struct {
 	seal  watchSealState
 	peers peerSealState
 	share *sandboxShare
+	// sealAsk: turning sealed only on is asked first (SealedOnlyRow · window.confirm).
+	sealAsk bool
 }
 
 type watchPair struct {

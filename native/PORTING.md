@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9648, partial 27829, todo 6207 of 43684.
+Lines: done 9648, partial 27937, todo 6099 of 43684.
 
 
 ## (root)
@@ -52,7 +52,7 @@ Lines: done 9648, partial 27829, todo 6207 of 43684.
 - [~] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
 - [~] `SealPeerWords.tsx` (148)
-- [ ] `SealedOnlyRow.tsx` (49)
+- [~] `SealedOnlyRow.tsx` (49)
 - [-] `SelectionBar.tsx` (792)
 - [-] `ServedTeamCard.tsx` (226)
 - [-] `ShareOnSave.tsx` (380)
@@ -70,7 +70,7 @@ Lines: done 9648, partial 27829, todo 6207 of 43684.
 - [x] `TranslateButton.tsx` (138)
 - [~] `UpdateRow.tsx` (92)
 - [~] `VoiceBar.tsx` (202)
-- [ ] `WatchPairRow.tsx` (59)
+- [~] `WatchPairRow.tsx` (59)
 - [~] `WatchPairSheet.tsx` (290)
 - [~] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
@@ -411,6 +411,7 @@ Lines: done 9648, partial 27829, todo 6207 of 43684.
   words (read off the rendered TSX) are equal to the TS on 54k random cases with İ, CJK, emoji and NBSP
   (parity/oracle/watch.mjs); sandboxDevicesOf sorts as ICU's localeCompare: x/text collate (CLDR 23) with ICU's own
   pictograph ranks (app/emoji-order.json, written by watch.mjs --write). Flows walked on a fake source and on a real
-  cookrewd (watch:*, seal:*, share:*; New device → A watch → six digits). Not pixel-compared. WatchPairRow is ported
-  (watchRows, forget on a second tap) but its host is M16's More menu, and the wall's SANDBOX… and HISTORY buttons and
-  the sealed-only confirm live in M16's wall and menu: they land with M16 (mygo/M13-hookup).
+  cookrewd (watch:*, seal:*, share:*; New device → A watch → six digits). Not pixel-compared. With M16: ⋯ →
+  Apple Watch… after Agent light (Forget the watch on a second tap), the wall's SANDBOX… after HISTORY (the wall's keys
+  and strip wait while the sheet is up), and Relay: sealed only asked first when it turns on (window.confirm: the note,
+  OK, Cancel; off is not asked).
