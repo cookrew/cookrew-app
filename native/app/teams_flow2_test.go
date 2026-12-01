@@ -20,6 +20,7 @@ func (t *teamSource) ForkTerminal(context.Context, string, *int) error { return 
 func (t *teamSource) SandboxProviders(context.Context) (json.RawMessage, error) {
 	return json.RawMessage(`{"ok":true,"value":[{"account":"c","deviceId":"p1","name":"Cookrew Cloud","official":true,"online":true,"sandboxes":{"capacity":5,"free":2,"lifetimeMs":1}}]}`), nil
 }
+
 // SandboxOrders lists the order it took until it is ended, as the registry does: the panel reads
 // the list again every few seconds while an order is moving, and a slow run must not lose it.
 func (t *teamSource) SandboxOrders(context.Context) (json.RawMessage, error) {
