@@ -619,6 +619,12 @@ export const session = loud('session', { defaultSession: emptySession(), fromPar
 /** Schemes registered before `ready` are for pages, and the daemon draws none. */
 export const protocol = loud('protocol', { registerSchemesAsPrivileged: (): void => undefined })
 export const webUtils = loud('webUtils', {})
+/** macOS's share menu (poster-electron.ts): the daemon draws no window to pop it over, so it opens nothing. */
+export class ShareMenu {
+  constructor(_options: unknown) {}
+  popup(): void {}
+  closePopup(): void {}
+}
 
 export default {
   app,
@@ -641,5 +647,6 @@ export default {
   MessageChannelMain,
   session,
   protocol,
-  webUtils
+  webUtils,
+  ShareMenu
 }

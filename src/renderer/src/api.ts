@@ -500,6 +500,16 @@ export interface CookrewApi {
    */
   attachFiles: (files: File[]) => Promise<string[]>;
   saveAttachmentBytes: (name: string, bytes: Uint8Array) => Promise<string>;
+  /**
+   * A share poster leaving the app (main/poster-ipc.ts): onto the clipboard,
+   * into a file the person picks, or into the macOS share menu. Optional: the
+   * phone and the web have no main, and share through the browser instead.
+   */
+  posterImage?: (
+    action: "copy" | "save" | "share",
+    bytes: Uint8Array,
+    fileName: string,
+  ) => Promise<{ ok: true; path?: string } | { ok: false; reason: string }>;
   /** A prompt's picture (shared/prompt-images.ts), or null when there is none to show. */
   readImage: (ref: ImageRef) => Promise<ImageBytes | null>;
   /** Native multi-file picker (desktop only; returns [] elsewhere). */

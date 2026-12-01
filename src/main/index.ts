@@ -354,6 +354,8 @@ import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, paintFailure } from './boot-failure'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
+import { registerPosterIpc } from './poster-ipc'
+import { electronPosterDeps } from './poster-electron'
 import { registerRoomInviteIpc } from './room-invites-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
 import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, openMagpieSheetSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
@@ -10038,6 +10040,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     makeKeys: shareKeysNow,
     tailnet: () => tailnetView.known()
   })
+  // A turn shared as a picture (renderer share/): clipboard, save, the macOS share menu.
+  registerPosterIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), electronPosterDeps(() => mainWindow))
   // Another computer's Magpie over the seal (magpie-remote/setup.ts): owner's window only.
   ipcMain.handle('magpie-remote:list', ownerOnly(() => magpieRemote.list()))
   ipcMain.handle('magpie-remote:connect', ownerOnly((peer: unknown, name: unknown) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name))))
