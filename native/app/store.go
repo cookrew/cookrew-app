@@ -103,7 +103,7 @@ type Store struct {
 	p7PathOpen bool
 	// p7Inside is HeaderRoute.tsx · remoteRoute: inside another machine, its name and
 	// what its guest reports (remote-machine-store · heard); nil outside every machine.
-	// Only MachineGuestView sets it, and that is not ported yet (PORTING.md).
+	// Only MachineGuestView sets it (p6_machine_guest.go · enterMachine).
 	p7Inside *p7RemoteRoute
 	// p7GuestCommand is remotePlace.command: the route's steps ask the guest to go there.
 	p7GuestCommand func(kind string)

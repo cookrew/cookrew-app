@@ -245,12 +245,16 @@ func TestP6MachineGuest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, settle := p6Store(t, StopDevices)
 			s.p6.guest = &p6Guest{id: "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601", name: "Build Box", state: tc.state}
+			s.p7Inside = &p7RemoteRoute{device: "Build Box"}
 			w, h := 1180, 760
 			if tc.phone {
 				w, h = 390, 844
 			}
 			p6Draw(t, s, settle, tc.name, w, h, image.Rect(0, 49, w, h), 4.5, 0.06)
 			p6Band(t, tc.name, tc.band)
+			if !tc.phone { // the title line inside it (HeaderRoute, P7's drawing)
+				p6Band(t, tc.name, image.Rect(0, 0, w, 49))
+			}
 		})
 	}
 }
@@ -291,7 +295,7 @@ func TestP6MachineGuestFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	view.Frame()
-	if s.p6.guest != nil || s.stop != StopDevices {
+	if s.p6.guest != nil || s.p7Inside != nil || s.stop != StopDevices {
 		t.Fatalf("still inside, or not on the devices stop (%v)", s.stop)
 	}
 	// Opened again: Esc leaves.

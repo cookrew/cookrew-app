@@ -45,6 +45,9 @@ func (s *Store) enterMachine(id string) {
 	s.p6.visits++
 	g := &p6Guest{id: id, name: name, state: "opening", visit: s.p6.visits}
 	s.p6.guest = g
+	// The title line names where the guest is (HeaderRoute · remoteRoute): the machine, until its page says more —
+	// which it never does here. Its steps' commands (p7GuestCommand) go to no page, as el.send does unattached.
+	s.p7Inside = &p7RemoteRoute{device: name}
 	// The page is asked for; did-fail-load is what comes back.
 	later(s, time.Second, func(context.Context) (struct{}, error) { return struct{}{}, errNoGuestPage },
 		func(_ struct{}, err error) {
@@ -56,7 +59,7 @@ func (s *Store) enterMachine(id string) {
 
 // leaveMachine is remotePlace.leave: this window's own devices stop takes over.
 func (s *Store) leaveMachine() {
-	s.p6.guest = nil
+	s.p6.guest, s.p7Inside = nil, nil
 	s.goStop(StopDevices)
 }
 
@@ -71,7 +74,7 @@ func (s *Store) p6GuestView(c *ui.Context, k Ink, w, h float64) {
 	}
 	// The owner's lock takes the machine down; Esc (or ⌘W) leaves it, the guest having no stops of its own here.
 	if s.account.status.Locked || c.Shortcut(0, ui.KeyEscape) {
-		s.p6.guest = nil
+		s.p6.guest, s.p7Inside = nil, nil
 		steadyGap(c)
 		return
 	}

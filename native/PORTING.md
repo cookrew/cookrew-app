@@ -762,6 +762,8 @@ Lines: done 40233, partial 2318, todo 71 of 42622.
   and a tag MyGo has no twin for, so the Go desktop asks for nothing and every visit ends in the failure the
   renderer shows when the load fails (TestP6MachineGuestFlow). Not ported with it: the entry's clip-path opening
   from the frame (ENTRY_MS), the guest's reports (crumbs on the title line, leftWords' why), commands to it.
+  Inside it, the title line is P7's HeaderRoute remote route (Store.p7Inside, set on entry, cleared on every way
+  out): header band 1.02 against the same references. Its steps' commands go to no page (p7GuestCommand nil).
 - P6, guest/GuestMachine [ ] (left undone, on purpose): it draws nothing of its own — it is <App/> for the other
   machine plus that page's wiring (takeSeat, zoom-sync with guestRouter so the outermost stop reports a leave, the
   entry's item, no-key / key-refused reports, the window's commands). It runs only inside the page at
