@@ -3,7 +3,6 @@ package app
 import (
 	"slices"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,9 +13,11 @@ import (
 func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 	st := s.accountRoute()
 	via, known := s.accountKnowledge()
-	ui.Column(c).Width(w).Margin(21, 0, 4, 0).Label("Account ways").Children(func() {
+	ui.Column(c).Width(w).Margin(22, 0, 4, 0).Label("Account ways").Children(func() {
 		// .fr-access-head: 600 13/1.4 mono, 6 under.
-		ui.Text(c, "Connect an AI account").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink).NoWrap()
+		// The box starts where .fr-accounts does (P5 anchors on it); its first line
+		// gives the pixel back, so the words stay where the renderer draws them.
+		ui.Text(c, "Connect an AI account").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink).NoWrap().Margin(-1, 0, 0, 0)
 		lede := "Agents need an AI account to run on. Pick any way below; you can add more later under Routing."
 		switch via {
 		case "claude":
@@ -88,11 +89,9 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 					needs()
 					return
 				}
-				if _, desktop := s.src.(source.MagpieGuide); desktop {
-					frFix(c, k, "Open Magpie settings", "Open Magpie settings", g.pageBusy, s.openMagpieSettings)
-				} else {
-					ui.Text(c, "Magpie’s settings open from the desktop app.").Font(Mono).FontSize(10.8).TextColor(k.Ink).NoWrap()
-				}
+				// Always the press (AccountWays.tsx): where there is no Magpie guide,
+				// openMagpieSettings opens the sheet and says so.
+				frFix(c, k, "Open Magpie settings", "Open Magpie settings", g.pageBusy, s.openMagpieSettings)
 			})
 			if !absent {
 				s.cloudModelsRow(c, k, w)
