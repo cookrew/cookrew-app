@@ -27,10 +27,14 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 			}
 		})
 		top = 190
+	} else {
+		steadyGap(c)
 	}
+	notice := false
 	if st := sh.session; st != nil {
 		sentence := oldLoginSentence(st.Stale, st.ServerPid, st.ServerStartedAt, st.LoginAt)
 		if sentence != "" && sh.later != laterFor(st) {
+			notice = true
 			// .door-moved.old-login: the same card, 340 wide for its longer sentence.
 			wide := min(340, w-32)
 			ui.Column(c).Absolute().Top(top).Right(16).Width(wide).ZIndex(118).Children(func() {
@@ -45,6 +49,9 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 				})
 			})
 		}
+	}
+	if !notice {
+		steadyGap(c)
 	}
 }
 

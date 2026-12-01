@@ -1,0 +1,86 @@
+// P6's second set: the sheets an artifact opens in (artifact/ArtifactSheet.tsx,
+// artifact/FilesSheet.tsx), mounted on the reference page in the states a
+// test can hold still, at the agents stop, on a desk (1180×760) and a phone
+// (390×844), ×1, light.
+//
+//   node native/parity/ref-serve.mjs 5407 &
+//   Chrome --headless=new --remote-debugging-port=9347 --user-data-dir=/tmp/crn-ref-mygo-p6
+//   node native/parity/ref-p6b.mjs [cdp] [server] [scene]
+//
+// Writes parity/ref/p6-<scene>.png and parity/out/p6b-rects.json.
+import { mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
+
+const here = realpathSync(path.dirname(fileURLToPath(import.meta.url)))
+const repo = path.resolve(here, '../..')
+const cdp = Number(process.argv[2] ?? 9347)
+const port = Number(process.argv[3] ?? 5407)
+const only = process.argv[4]
+const ref = (name) => path.join(here, 'ref', name)
+const out = (name) => path.join(here, 'out', name)
+mkdirSync(path.join(here, 'out'), { recursive: true })
+const RECTS = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: String(e.className?.baseVal ?? e.className ?? '').slice(0, 50), tag: e.tagName, text: (e.childElementCount ? '' : (e.textContent || '')).slice(0, 60), x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1), font: s.font.slice(0, 50), color: s.color, bg: s.backgroundColor, border: s.borderTopWidth + ' ' + s.borderTopColor, radius: s.borderRadius, pad: s.padding } })`
+
+// A part mounted over the page: the renderer's own module and React.
+const MOUNT = (rel, make) => `(async () => {
+  const pick = (m, k) => m[k] ?? (m.default && m.default[k])
+  const React = (await import('/@id/react')).default
+  const createRoot = pick(await import('/@id/react-dom/client'), 'createRoot')
+  const mod = await import(${JSON.stringify('/@fs' + repo + '/' + rel)})
+  const dom = document.createElement('div')
+  document.body.appendChild(dom)
+  createRoot(dom).render((${make})(React, mod))
+  return 'mounted'
+})()`
+
+const SHEET = 'src/renderer/src/artifact/ArtifactSheet.tsx'
+const view = (state, back = false) => `(React, mod) => React.createElement(mod.ArtifactSheetView, { title: 'build-log.zip', state: ${JSON.stringify(state)}, onClose: () => {}, onSave: () => {}${back ? ', onBack: () => {}' : ''} })`
+const ready = (show, extra = {}) => ({ phase: 'ready', payload: { kind: 'file' }, show, objectUrl: 'blob:http://x/1', saveName: 'build-log.zip', saved: false, ...extra })
+const FILES = 'src/renderer/src/artifact/FilesSheet.tsx'
+const FOLDER = { kind: 'folder', root: { path: '/Users/me/Projects', name: 'Projects' }, folders: ['cookrew', 'docs'] }
+const ENTRIES = [
+  { name: 'release-notes.md', kind: 'file', size: 1200, mtimeMs: 0 },
+  { name: 'assets', kind: 'dir', size: 0, mtimeMs: 0 },
+  { name: 'agent.sock', kind: 'other', size: 0, mtimeMs: 0 },
+  { name: 'build-log.zip', kind: 'file', size: 9000, mtimeMs: 0 },
+]
+const files = (location, state) => [FILES, `(React, mod) => React.createElement(mod.FilesSheetView, { location: ${JSON.stringify(location)}, state: ${JSON.stringify(state)}, onBack: () => {}, onClose: () => {}, onOpen: () => {}, onRetry: () => {} })`]
+const scenes = {
+  'art-loading': [false, view({ phase: 'loading' })],
+  'art-save': [false, view(ready({ as: 'save-only' }))],
+  'art-saved': [false, view(ready({ as: 'save-only' }, { saved: true }))],
+  'art-link': [false, view({ ...ready({ as: 'link', url: 'https://notes.example/release-notes.html' }), payload: { kind: 'link' }, objectUrl: null })],
+  'art-back': [false, view({ phase: 'failed', why: 'This could not be fetched from the computer. Try again in a moment.' }, true)],
+  'art-save-phone': [true, view(ready({ as: 'save-only' }))],
+  'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
+  'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
+  'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
+  'files-failed': [false, files({ kind: 'roots' }, { phase: 'failed', why: 'The folders could not be loaded from the computer.' })],
+  'files-folder-phone': [true, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
+}
+
+const t = await tab(cdp)
+const dump = existsSync(out('p6b-rects.json')) ? JSON.parse(readFileSync(out('p6b-rects.json'), 'utf8')) : {}
+for (const [name, [phone, make]] of Object.entries(scenes)) {
+  if (only && only !== name) continue
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: 'globalThis.__refPatch = undefined' })
+  if (phone) await t.size(390, 844, { mobile: true, dsf: 1, scheme: 'light' })
+  else await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
+  await t.go(`http://127.0.0.1:${port}/`)
+  await sleep(8000)
+  await t.value(`(() => { const el = document.querySelector('button[aria-label="agents"]'); if (el) el.click(); return true })()`)
+  await sleep(1500)
+  await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
+  const [rel, mk] = Array.isArray(make) ? make : [SHEET, make]
+  console.log(name, await t.value(MOUNT(rel, mk)))
+  await sleep(800)
+  await t.shot(ref(`p6-${name}.png`))
+  dump[name] = await t.value(RECTS('.cr-artifact-sheet, .cr-artifact-sheet *'))
+  t.errors.length = 0
+}
+writeFileSync(out('p6b-rects.json'), JSON.stringify(dump, null, 1))
+await t.close()
+process.exit(0)

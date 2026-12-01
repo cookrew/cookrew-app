@@ -13,19 +13,21 @@ import (
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
-	k := InkOf(s.Skin, c.Theme().Dark)
+	k := InkOf(s.Skin, s.night(c))
 	ww, wh := c.Size()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
-	ui.Box(c).Fill().Background(k.Paper).Children(func() {
+	// Every press in the window passes the root on its way (press_hold.go).
+	ui.Box(c).Fill().Background(k.Paper).ObserveInput(s.pressWatch).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return
 		}
 		s.guard(c, func() { s.window(c, k, ww, wh) })
 	})
+	s.pressPassDone()
 }
 
 // window is everything the error boundary holds.
@@ -176,6 +178,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		}
 		if s.Err != "" && len(s.Machines) > 0 {
 			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
+		} else {
+			steadyGap(c)
 		}
 		s.m17TrustRowView(c, k, w)
 		s.dock(c, k, float32(w), float32(h))
@@ -215,6 +219,8 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 	}
 	if desk || s.stop == StopAgents || s.stop == StopWorkspaces {
 		s.viewToolsBar(c, k, seg)
+	} else {
+		steadyGap(c)
 	}
 	if s.stop == StopDevices {
 		s.deviceTiles(c, k)

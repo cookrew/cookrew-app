@@ -68,13 +68,15 @@ func p1LsSec(c *ui.Context, k Ink, title, when string, now bool, w float32) {
 		if when == "" {
 			return
 		}
-		mark, markInk := "↻ ", k.InkSoft
+		mark, markInk := "↻", k.InkSoft
 		if now {
-			mark, markInk = "● ", k.Moss
+			mark, markInk = "●", k.Moss
 		}
-		ui.Box(c).Height(17).Padding(0, 6).Border(1, k.Hair2).AlignItems(ui.Center).Label(when).Children(func() {
-			ui.RichText(c, ui.Span{Text: mark, Font: Mono, Size: 9.5, Weight: 600, Color: markInk},
-				ui.Span{Text: when, Font: Mono, Size: 9.5, Weight: 600, Color: k.InkSoft}).NoWrap()
+		// .ls-badge: 600 9.5px mono at .04em (a span takes no spacing: two runs), its ::before in
+		// its own ink; the ::before's space is the row's gap (a run's own trailing space is dropped).
+		ui.Row(c).Height(17).Padding(0, 6).Gap(6.1).Border(1, k.Hair2).AlignItems(ui.Center).Label(when).Children(func() {
+			ui.Text(c, mark).Font(Mono).FontSize(9.5).FontWeight(600).LetterSpacing(0.38).TextColor(markInk).NoWrap()
+			ui.Text(c, when).Font(Mono).FontSize(9.5).FontWeight(600).LetterSpacing(0.38).TextColor(k.InkSoft).NoWrap()
 		})
 	})
 }

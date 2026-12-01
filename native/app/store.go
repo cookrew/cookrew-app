@@ -84,11 +84,15 @@ type WorkspaceList struct {
 
 // Store is read and written on the UI thread. Network results go through update.
 type Store struct {
-	Link      string
-	Workspace *Workspace
-	List      WorkspaceList
-	Err       string
-	Skin      string
+	// SchemeAuto: this page follows the system's dark appearance (a browser's page); the
+	// desktop's window is always light (main.tsx · applyColorScheme; p8_scheme.go).
+	SchemeAuto bool
+	Link       string
+	Workspace  *Workspace
+	List       WorkspaceList
+	Err        string
+	Skin       string
+	hold       pressHold // shapes held still under a press (press_hold.go)
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
@@ -125,6 +129,7 @@ type Store struct {
 	access        accessRows
 	nudge         accountNudge
 	metrics       *p1Metrics // the Activity panel while it is open (p1_metrics_view.go)
+	p1deck        p1Deck     // the full view paged sideways (p1_deck_swipe.go)
 	modelGuide    modelGuide
 	launch        *launchSheet
 	share         shareDevices

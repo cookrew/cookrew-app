@@ -247,6 +247,7 @@ func (s *Store) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
 		line = p.notice
 	}
 	if line == "" {
+		steadyGap(c)
 		return
 	}
 	ui.Row(c).Absolute().Top(16).Left(0).Right(0).Justify(ui.Center).ZIndex(12).PassThrough().Children(func() {

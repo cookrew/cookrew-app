@@ -5,8 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -109,9 +107,6 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		}), 65*sc, 9.2*sc)
 		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
 			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
-				if _, ok := s.src.(source.Lanes); ok {
-					wallButton(c, k, "Lane", false, func() { s.openLane(a.ID) })
-				}
 				gitChip(c, k, card.Git)
 			}), 15*sc, 48*sc)
 		}

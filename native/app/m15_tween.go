@@ -159,16 +159,21 @@ func (s *Store) m15Cut() float64 {
 // the page's own (m15Cam); a transform on the page would leave every press
 // where the page used to be, so the move is in the camera, not in the layout.
 //
-// The page is always inside its box, faded or not, and the box is keyed: an
-// element's id is its place among its siblings, and a press is read by the
-// next pass at the id it hit. A wrapper only while fading, or the page under
-// it (m15Under) coming and going, moved every id on the page as the walk
-// ended, and a press across that frame clicked nothing (TestPressTileAsThePageArrives).
+// The fade's box moves every id on the page as it comes and goes (an element's
+// id is its place among its siblings, and a press is read by the next pass at
+// the id it hit), so it is held as it was while a press is down (press_hold.go):
+// a press across the frame the walk ended in clicked nothing
+// (TestPressTileAsThePageArrives). It cannot always be there: the page's cards
+// stand over the dock, and ZIndex orders a box's children among themselves.
 func (s *Store) m15Page(c *ui.Context, stop Stop, w, h float64, build func()) {
 	z := &s.m15
 	op := float32(1)
 	if z.ok && !z.reduced && s.m15Moving() {
 		op = min(1, s.m15PageOpacity(stop)*float32(s.m15Cut()))
+	}
+	if !s.held("m15-page", op < 1) {
+		build()
+		return
 	}
 	ui.Box(c.Key("m15-page")).Absolute().Size(float32(w), float32(h)).Opacity(op).Children(build)
 }

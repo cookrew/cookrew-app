@@ -36,3 +36,13 @@ func TestP3ParityRemotePanel(t *testing.T) {
 	s.use.picker = &pickerState{tab: "screens", remoteDesktop: true, tabChosen: true, load: sourceLoad{Status: "ready", List: &list}}
 	p3Shot(t, "remote-panel", s, image.Rect(350, 215, 830, 378), 4.5, .06)
 }
+
+// RemoteHostBanner over the header: Ada controlling Main display, the Mac
+// kept awake. Data: ref-p3-shots.mjs · host-banner.
+func TestP3ParityHostBanner(t *testing.T) {
+	s := p3Store(t, StopWorkspaces)
+	s.use.host = &remoteHostView{Rows: []remoteSessionRow{{Key: "k1", Who: "Ada", Card: "c1", CardName: "Main display", Mode: "controlling", Since: 1}}, Awake: true}
+	// The pill with its shadow, then the pill's own box alone.
+	p3Shot(t, "host-banner", s, image.Rect(418, 2, 762, 60), 4.5, .06)
+	p3Shot(t, "host-banner", s, image.Rect(424, 8, 756, 54), 4.5, .06)
+}
