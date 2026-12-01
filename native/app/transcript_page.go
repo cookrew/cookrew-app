@@ -14,14 +14,14 @@ import (
 
 // StreamCheckpoint is one rail row as /stream/open and /stream/index answer it.
 type StreamCheckpoint struct {
-	Identity   string `json:"identity"`
-	Ordinal    int    `json:"ordinal"`
+	Identity   string  `json:"identity"`
+	Ordinal    int     `json:"ordinal"`
 	StartedAt  float64 `json:"startedAt"`
 	EndedAt    float64 `json:"endedAt"`
-	PromptHead string `json:"promptHead"`
-	Compacted  bool   `json:"compacted"`
-	File       string `json:"file"`
-	RolledBack bool   `json:"rolledBack,omitempty"`
+	PromptHead string  `json:"promptHead"`
+	Compacted  bool    `json:"compacted"`
+	File       string  `json:"file"`
+	RolledBack bool    `json:"rolledBack,omitempty"`
 	Marks      *struct {
 		Title  *string  `json:"title,omitempty"`
 		SeenAt *float64 `json:"seenAt,omitempty"`
