@@ -307,3 +307,29 @@ func TestP6MachineGuestFlow(t *testing.T) {
 		t.Fatal("Esc did not leave the machine")
 	}
 }
+
+// TestP6GuestOpenParity: inside another machine with its app standing
+// (GuestMachine), against parity/ref/p6-guest-open*.png — the renderer's own
+// window entered at Build Box, its guest page the same app on the same fixture
+// with its title line hidden (body.cr-guest), on that machine's workspaces and
+// in its Release Room. Here the guest is a Store on that fixture too.
+func TestP6GuestOpenParity(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop Stop
+	}{{"guest-open", StopWorkspaces}, {"guest-open-agents", StopAgents}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, settle := p6Store(t, StopDevices)
+			st, settleIn := p6Store(t, tc.stop)
+			st.p6.guestIn = true
+			st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "Build Box"
+			s.p6.guest = &p6Guest{id: "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601", name: "Build Box", state: "open", st: st}
+			s.p7Inside = &p7RemoteRoute{device: "Build Box"}
+			both := func() { settle(); settleIn() }
+			p6Draw(t, s, both, tc.name, 1180, 760, image.Rect(0, 0, 1180, 760), 4.5, 0.06)
+			p6Band(t, tc.name, image.Rect(0, 0, 1180, 49))     // the window's title line, naming where the guest stands
+			p6Band(t, tc.name, image.Rect(0, 49, 1180, 700))   // the guest's stage
+			p6Band(t, tc.name, image.Rect(340, 700, 840, 750)) // the guest's own bar
+		})
+	}
+}

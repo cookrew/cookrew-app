@@ -341,3 +341,95 @@ export const MACHINE_GUEST_PRIVILEGES = {
   corsEnabled: true,
   stream: true
 } as const
+
+/**
+ * THE SAME DOOR, FOR A WINDOW WITH NO WEBVIEW (the native desktop, native/app ·
+ * p6_machine_guest.go). That window draws the guest itself, as the console
+ * draws a machine, and has no `cookrew-machine:` page to load; it asks this
+ * door for the guest's calls over the owner link instead. Each ask is a guest
+ * address and its request, handed to `handle` exactly as the webview's would
+ * be, so every check above (the machine the address names, the relay path
+ * only, the lock, the refused key) holds unchanged. The answer comes back on a
+ * port: its head, the body in chunks as it arrives (event streams stay open),
+ * then its end; the window closing the port is the request's abort.
+ */
+export interface GuestFetchAsk {
+  readonly url: string
+  readonly method: string
+  readonly headers: Record<string, string>
+  readonly body: Uint8Array | null
+}
+
+/** A request body the guest may carry: what the relay itself takes. */
+const GUEST_ASK_BODY_MAX = 8 * 1024 * 1024
+const GUEST_ASK_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** The ask as the window sent it, checked; null for anything that is not one. */
+export function parseGuestFetchAsk(value: unknown): GuestFetchAsk | null {
+  if (value === null || typeof value !== 'object') return null
+  const ask = value as Record<string, unknown>
+  const { url, method, headers, body } = ask
+  if (typeof url !== 'string' || url.length > 8192 || guestMachineOf(url) === null) return null
+  if (typeof method !== 'string' || !GUEST_ASK_METHODS.has(method.toUpperCase())) return null
+  if (headers === null || typeof headers !== 'object' || Array.isArray(headers)) return null
+  const kept: Record<string, string> = {}
+  for (const [key, v] of Object.entries(headers as Record<string, unknown>)) {
+    if (typeof v !== 'string' || key.length > 256 || v.length > 8192) return null
+    kept[key] = v
+  }
+  if (body !== undefined && body !== null && !(body instanceof Uint8Array)) return null
+  if (body instanceof Uint8Array && body.byteLength > GUEST_ASK_BODY_MAX) return null
+  return { url, method: method.toUpperCase(), headers: kept, body: body instanceof Uint8Array && body.byteLength > 0 ? body : null }
+}
+
+/** The port the answer goes back on: a MessagePortMain, or the daemon's relayed one. */
+export interface GuestFetchPort {
+  postMessage(data: unknown): void
+  on(event: 'close', listener: () => void): unknown
+  start(): void
+  close(): void
+}
+
+/** One answer, on its port: {t:'head'} once, {t:'chunk'} as the body arrives, then {t:'end'} or {t:'error'}. */
+export async function answerGuestFetch(door: Pick<MachineGuestDoor, 'handle'>, ask: GuestFetchAsk, port: GuestFetchPort): Promise<void> {
+  const cut = new AbortController()
+  let closed = false
+  port.on('close', () => {
+    closed = true
+    cut.abort()
+  })
+  port.start()
+  const post = (data: unknown): void => {
+    if (!closed) port.postMessage(data)
+  }
+  try {
+    const sendsBody = ask.body !== null && ask.method !== 'GET' && ask.method !== 'HEAD'
+    const request = new Request(ask.url, {
+      method: ask.method,
+      headers: ask.headers,
+      ...(sendsBody ? { body: ask.body as Uint8Array<ArrayBuffer> } : {}),
+      signal: cut.signal
+    })
+    const answer = await door.handle(request)
+    const headers: Array<[string, string]> = []
+    answer.headers.forEach((v, k) => headers.push([k, v]))
+    post({ t: 'head', status: answer.status, statusText: answer.statusText, headers })
+    if (answer.body !== null) {
+      const reader = answer.body.getReader()
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done || closed) break
+          if (value && value.byteLength > 0) post({ t: 'chunk', data: value })
+        }
+      } finally {
+        if (closed) void reader.cancel().catch(() => undefined)
+      }
+    }
+    post({ t: 'end' })
+  } catch {
+    post({ t: 'error' })
+  } finally {
+    if (!closed) port.close()
+  }
+}
