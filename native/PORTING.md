@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 18809, partial 23793, todo 0 of 42602.
+Lines: done 23024, partial 19578, todo 0 of 42602.
 
 
 ## (root)
@@ -130,14 +130,14 @@ Lines: done 18809, partial 23793, todo 0 of 42602.
 
 ## first-run
 
-- [~] `first-run/AccessRows.tsx` (290)
+- [x] `first-run/AccessRows.tsx` (290)
 - [~] `first-run/AccountNudge.tsx` (98)
 - [~] `first-run/AccountWays.tsx` (148)
 - [x] `first-run/FirstRunHints.tsx` (95)
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)
-- [~] `first-run/Preflight.tsx` (259)
+- [x] `first-run/Preflight.tsx` (259)
 - [x] `first-run/RemoteRows.tsx` (144)
 
 ## guest
@@ -205,11 +205,11 @@ Lines: done 18809, partial 23793, todo 0 of 42602.
 - [x] `routing/AgentsSheet.tsx` (147)
 - [x] `routing/CloudModelsRow.tsx` (102)
 - [~] `routing/DevicesGuide.tsx` (161)
-- [~] `routing/MagpieSheet.tsx` (176)
+- [x] `routing/MagpieSheet.tsx` (176)
 - [x] `routing/MagpieSwitches.tsx` (201)
 - [x] `routing/RoutingPanel.tsx` (173)
 - [x] `routing/RoutingSections.tsx` (485)
-- [~] `routing/SetupScreen.tsx` (193)
+- [x] `routing/SetupScreen.tsx` (193)
 - [x] `routing/ShareDevices.tsx` (192)
 - [x] `routing/SheetDevices.tsx` (199)
 

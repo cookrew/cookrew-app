@@ -134,10 +134,11 @@ func (s *Store) accessRowsView(c *ui.Context, k Ink, w float32, bare bool) {
 				routeBtn(c, k, "Remove", false, a.busy, func() { s.changeAccess(false) })
 			})
 		} else {
+			// .fr-access-row: the way in on the left, its button on the right, a hairline between.
 			for _, row := range a.state.Rows {
-				guideWay(c, k, w, row.Title, row.Does, func() {
-					routeBtn(c, k, "Set up", false, a.busy, func() { a.closeForm(); a.form = &source.EndpointForm{Protocol: "anthropic"} })
-				})
+				s.frRow(c, k, w, frRowData{bare: true, name: row.Title, does: row.Does, button: func(c *ui.Context, k Ink) {
+					frFix(c, k, "Set up", row.Title, a.busy, func() { a.closeForm(); a.form = &source.EndpointForm{Protocol: "anthropic"} })
+				}})
 			}
 		}
 		if a.note != "" {

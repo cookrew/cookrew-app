@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -114,6 +115,45 @@ func TestP5Parity(t *testing.T) {
 		settle()
 		p5Shot(t, "agents", s, 1180, 760, image.Rect(50, 18, 1130, 374), 4.5, 0.06)
 	})
+	t.Run("preflight", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		settle()
+		// The tool check's own block: the title, the lede and the rows.
+		p5Shot(t, "preflight", s, 1180, 1900, image.Rect(280, 182, 900, 958), 4.5, 0.06)
+	})
+	t.Run("access", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.access.state = &source.AccessState{KeyStore: "keychain", Rows: []struct {
+			ID, Title, Does string
+		}{{"endpoint", "Use your own endpoint", "Any service that speaks the Anthropic or OpenAI API. You bring the address, key and model."}}}
+		settle()
+		// The rows inside AccountWays (.fr-way-endpoint .fr-access, no head).
+		p5ShotAt(t, "access", "Tool Use your own endpoint", s, 1180, 1900, image.Pt(280, 1433), image.Pt(620, 70), 4.5, 0.06)
+	})
+	t.Run("magpie", func(t *testing.T) {
+		s, settle := p5Store(t)
+		// The reference's bridge has no Magpie sheet: the sheet says so (SHEET_COPY.NO_DESKTOP).
+		s.modelGuide.sheetOpen, s.modelGuide.pageProblem = true, magpieSheetNoDesktop
+		settle()
+		// The head and what the asking came to: the rest of the panel is empty paper.
+		p5Shot(t, "magpie", s, 1180, 760, image.Rect(22, 22, 1158, 110), 4.5, 0.06)
+	})
+	t.Run("setup", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.src = p5SetupSource{s.src.(p2DeskSource)}
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.setupRun = &setupRun{card: "setup-1", line: "brew install codex"}
+		ui.Render(s.View, 1180, 1900, 1) // opens the pane; the attach answers on its own goroutine
+		time.Sleep(300 * time.Millisecond)
+		settle()
+		// The Setup line's screen alone (.cr-routing-screen); Preflight places it.
+		p5ShotAt(t, "setup", "Setup pane", s, 1180, 1900, image.Pt(280, 996), image.Pt(620, 200), 4.5, 0.06)
+	})
 	t.Run("devices", func(t *testing.T) {
 		s, settle := p5Store(t)
 		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
@@ -198,4 +238,39 @@ func copyRect(img image.Image, r image.Rectangle) *image.RGBA {
 		}
 	}
 	return out
+}
+
+// p5PreflightRows is ref-p5-shots.mjs' page · firstRunPreflight for ?fresh=gaps:
+// a Mac with Homebrew and Claude Code, and nothing else.
+func p5PreflightRows(t *testing.T) []PreflightRow {
+	t.Helper()
+	raw := `[
+{"id":"claude","name":"Claude Code","does":"Runs your agent. You need one of these.","state":"found","optional":false,"note":null,"fix":null},
+{"id":"codex","name":"Codex","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"brew install codex"}},
+{"id":"pi","name":"Pi","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"mkdir -p ~/.local/share ~/.local/bin"}},
+{"id":"opencode","name":"OpenCode","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://opencode.ai/install | bash"}},
+{"id":"agy","name":"Antigravity CLI","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://antigravity.google/cli/install.sh | bash"}},
+{"id":"devin","name":"Devin","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://cli.devin.ai/install.sh | bash"}},
+{"id":"dsh","name":"DeepSeek dsh","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":null},
+{"id":"alma","name":"Alma","does":"Runs your agent. You need one of these.","state":"missing","optional":false,"note":null,"fix":null},
+{"id":"multiplexer","name":"herdr or tmux","does":"Keeps your agents alive across restarts.","state":"missing","optional":false,"note":"Without it, your agents stop when you close Cookrew.","fix":{"label":"Install tmux","line":"brew install tmux"}},
+{"id":"chrome","name":"Chrome","does":"Lets agents open and use web pages.","state":"missing","optional":false,"note":null,"fix":{"label":"Install","line":"brew install --cask google-chrome"}},
+{"id":"magpie","name":"Magpie","does":"Lets agents use other AI models.","state":"missing","optional":true,"note":null,"fix":{"label":"Install","line":"curl -fsSL https://usemagpie.ai/install.sh | sh"}},
+{"id":"ollama","name":"Ollama","does":"Gives agents short names, on this computer.","state":"missing","optional":true,"note":null,"fix":{"label":"Install","line":"brew install ollama"}}]`
+	var rows []PreflightRow
+	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+// p5SetupSource is the reference page's bridge for the Setup card: the browser
+// demo's simulated shell (demo-api.ts · ptyAttach), its banner and its prompt,
+// on a pane xterm fitted to 84×13 (the demo sends no size of its own).
+type p5SetupSource struct{ p2DeskSource }
+
+func (p5SetupSource) Attach(ctx context.Context, id string, s source.PtyStream) {
+	s.OnHello(source.Hello{Cols: 84, Rows: 13})
+	s.OnData("\x1b[90mCookrew browser demo — simulated shell (the desktop app runs real PTYs)\x1b[0m\r\n\x1b[32m➜\x1b[0m \x1b[36mdemo\x1b[0m $ ")
+	<-ctx.Done()
 }

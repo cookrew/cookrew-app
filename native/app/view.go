@@ -67,7 +67,7 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.launch != nil {
 				s.launchSettingsView(c, k, ww, wh)
 			}
-			if s.modelGuide.page != "" {
+			if s.modelGuide.sheetOpen {
 				s.magpieSettingsView(c, k, ww, wh)
 			}
 			if s.cards.menu != nil {

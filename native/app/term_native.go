@@ -8,27 +8,44 @@ import (
 )
 
 // On the desktop the screen is MyGo's terminal (libghostty-vt), the pane its Conn.
-type ghostty struct{ t *terminal.Terminal }
+type ghostty struct {
+	t    *terminal.Terminal
+	font float32
+}
 
 func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) {
+	font, pad := float32(13), terminal.Padding{X: 10, Y: 8}
+	// The Setup line's screen is SetupScreen.tsx's: 12px type, .cr-routing-screen's padding.
+	if conn.skin == m17SetupScreen {
+		font, pad = m17SetupBase, terminal.Padding{X: m17SetupPadX, Y: m17SetupPadY}
+	}
 	t, err := terminal.New(terminal.Options{
 		Conn:            conn,
 		ResizeByConn:    true,
-		Font:            terminal.Font{Family: Mono, Size: 13},
+		Font:            terminal.Font{Family: Mono, Size: font},
 		Theme:           theme,
 		MinimumContrast: 4.5,
-		Padding:         terminal.Padding{X: 10, Y: 8},
+		Padding:         pad,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return ghostty{t}, nil
+	return &ghostty{t: t, font: font}, nil
 }
 
-func (g ghostty) View(c *ui.Context, label string) ui.Element {
+// SetFont is the size this pane draws at (a setup screen's fitted one).
+func (g *ghostty) SetFont(size float32) {
+	if size == g.font {
+		return
+	}
+	g.font = size
+	g.t.SetFont(terminal.Font{Family: Mono, Size: size})
+}
+
+func (g *ghostty) View(c *ui.Context, label string) ui.Element {
 	return terminal.View(c, g.t).Fill().Label(label)
 }
-func (g ghostty) Resize(cols, rows int) { g.t.Resize(cols, rows) }
-func (g ghostty) Size() (int, int)      { return g.t.Size() }
-func (g ghostty) Text() string          { return g.t.Text() }
-func (g ghostty) Close()                { g.t.Close() }
+func (g *ghostty) Resize(cols, rows int) { g.t.Resize(cols, rows) }
+func (g *ghostty) Size() (int, int)      { return g.t.Size() }
+func (g *ghostty) Text() string          { return g.t.Text() }
+func (g *ghostty) Close()                { g.t.Close() }

@@ -160,9 +160,7 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 				}
 				guideWay(c, k, w, "Another computer’s Magpie", "Use the accounts, quota and routing groups of a Magpie on another of your computers, over an encrypted link: see Your computers. Nobody copies or types a key.", act)
 			}
-			if g.pageProblem != "" {
-				routeBad(c, g.pageProblem, w)
-			}
+
 		}
 		s.accessRowsView(c, k, w, true)
 		if st != nil && st.Status == "online" && st.DefaultModel == nil && !st.Withheld.DefaultModel && !st.Withheld.EndpointInventory && !st.Withheld.ProviderData && len(st.Models) > 0 {
