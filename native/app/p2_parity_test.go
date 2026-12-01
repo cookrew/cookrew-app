@@ -324,6 +324,24 @@ func TestP2Parity(t *testing.T) {
 		p2Crop(t, "drop", image.Rect(490, 365, 690, 418), "label", 4.5, 0.06)
 		p2Crop(t, "drop", image.Rect(21, 129, 1159, 135), "edge", 4.5, 0.06)
 	})
+	t.Run("failure", func(t *testing.T) {
+		// Checker cannot start (ref-p2.mjs · patches.failure, P4's fixture): offline, its launch check failing.
+		raw, err := os.ReadFile(filepath.Join("..", "parity", "ref-fixture", "p4-failure.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, settle := p2Store(t)
+		s.src = p4LaunchSource{s.src.(p2DeskSource), raw}
+		ws := s.frontWorkspace()
+		for i := range ws.Agents {
+			if ws.Agents[i].ID == "rr-checker" {
+				ws.Agents[i].Phase = "offline"
+			}
+		}
+		s.openFull("rr-checker")
+		p2Draw(t, s, settle, "failure", image.Rect(21, 129, 959, 653), 4.5, 0.06)
+		p2Crop(t, "failure", image.Rect(200, 135, 780, 300), "card", 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()
