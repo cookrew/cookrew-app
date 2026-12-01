@@ -1,4 +1,4 @@
-// LOW DATA IS OFF UNTIL THE PHONE ASKS (path/replica-data-flag.ts).
+// LOW DATA IS OFF UNTIL THE PHONE ASKS (path/replica-flag.ts).
 //
 // Owner 2026-12-02: the phone spent 2.22 GB of a 2 GB plan in two days, and the
 // replica's ROI tiles dominate. A phone says `?data=low` in the console address
@@ -13,7 +13,7 @@ import {
   applyReplicaDataParam,
   forgetPageReplicaDataChoice,
   replicaDataLow
-} from '../src/renderer/src/path/replica-data-flag'
+} from '../src/renderer/src/path/replica-flag'
 import { replicaPath } from '../src/renderer/src/replica/replica-line'
 import { replicaDataAsked, replicaSocketPath } from '../src/shared/replica-wire'
 
@@ -125,7 +125,7 @@ describe('the console reads the parameter at boot, before the router', () => {
     expect(replica).toBeGreaterThan(0)
     expect(data).toBeGreaterThan(replica)
     expect(data).toBeLessThan(router)
-    expect(wiring).toMatch(/import \{ applyReplicaDataParam \} from '\.\.\/path\/replica-data-flag'/)
+    expect(wiring).toMatch(/import \{ applyReplicaDataParam \} from '\.\.\/path\/replica-flag'/)
   })
 })
 

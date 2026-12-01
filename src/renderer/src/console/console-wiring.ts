@@ -33,7 +33,7 @@ import { heldInviteToken, inviteTokenHold, takeInviteToken, type InviteTokenHold
 import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
-import { applyReplicaDataParam } from '../path/replica-data-flag'
+import { applyReplicaDataParam } from '../path/replica-flag'
 import { applyReplicaParam } from '../path/replica-flag'
 
 export interface ConsoleParts {

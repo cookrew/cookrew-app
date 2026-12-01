@@ -22,7 +22,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { apiPath } from '../api-base'
 import { authHeaders } from '../auth-gate'
 import { planeFetch } from '../plane-fetch'
-import { replicaDataLow } from '../path/replica-data-flag'
+import { replicaDataLow } from '../path/replica-flag'
 import { replicaEnabled } from '../path/replica-flag'
 import { openWebSocket } from '../rtc-plane'
 import { useDataPlaneRoute } from '../use-data-plane'
@@ -39,7 +39,7 @@ export interface ReplicaStream {
   readonly hint: ReplicaHint | null
   /** Text received on the replica socket since this card opened (replica-traffic.ts), for the badge. */
   readonly bytes: number
-  /** Did this phone ask for the low-data plan (path/replica-data-flag.ts)? */
+  /** Did this phone ask for the low-data plan (path/replica-flag.ts)? */
   readonly lowData: boolean
 }
 

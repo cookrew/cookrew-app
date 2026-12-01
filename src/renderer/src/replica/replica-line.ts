@@ -20,7 +20,7 @@ import { sealOutcome } from '../path/seal-plane'
  * the batches (only a phone that can open them asks: replica-inflate.ts ·
  * canInflate); `tellsNative` promises an `rnative` once each copy is drawn, so
  * the Mac's tiles wait for it; `dataLow` asks for the low-data tile plan
- * (path/replica-data-flag.ts). An old Mac ignores all three and is drawn as
+ * (path/replica-flag.ts). An old Mac ignores all three and is drawn as
  * always.
  */
 export const replicaPath = (browserId: string, encoding: ReplicaEncoding = 'plain', tellsNative = false, dataLow = false): string =>

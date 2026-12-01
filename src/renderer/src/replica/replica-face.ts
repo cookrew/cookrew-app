@@ -62,7 +62,7 @@ export function replicaTrafficText(bytes: number): string | null {
 export interface ReplicaBadgeFacts {
   /** Text received on the replica socket since the card opened (replica-traffic.ts). */
   readonly bytes: number
-  /** Did this phone ask for the low-data plan (path/replica-data-flag.ts)? */
+  /** Did this phone ask for the low-data plan (path/replica-flag.ts)? */
   readonly lowData: boolean
 }
 

@@ -103,7 +103,7 @@ export interface ReplicaRunOptions {
    * every REPLICA_TRAFFIC_MS (replica-traffic.ts): what the badge shows.
    */
   readonly onBytes?: (total: number) => void
-  /** This phone asked for the low-data tile plan (path/replica-data-flag.ts); the socket says `data=low`. */
+  /** This phone asked for the low-data tile plan (path/replica-flag.ts); the socket says `data=low`. */
   readonly dataLow?: boolean
   /**
    * GET a Mac path on the replica's own line (the plane's fetch, with the
@@ -311,7 +311,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
       }
     })
     // Compressed when this browser can open it: a heavy first snapshot is a fraction of the wait (replica-wire.ts).
-    // The low-data plan when this phone asked for it (path/replica-data-flag.ts); an old Mac ignores it.
+    // The low-data plan when this phone asked for it (path/replica-flag.ts); an old Mac ignores it.
     const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain', true, options.dataLow ?? false))
     socket = line
     line.onmessage = (event) => {
