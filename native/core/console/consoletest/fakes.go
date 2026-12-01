@@ -73,10 +73,13 @@ func (w LogWriter) Write(p []byte) (int, error) {
 // proof and PKCE, Sessions renewed with the key, the account's Desktops, the
 // device pass, and the relay at /api/m in front of the Macs.
 type Registry struct {
-	t          *testing.T
-	Srv        *httptest.Server
-	AuthOrigin string
-	Username   string
+	// Rooms is GET /v2/me/rooms (shared/rooms.ts · RoomView rows); GuestPasses the passes minted, "user→owner/device".
+	Rooms       []map[string]any
+	GuestPasses []string
+	t           *testing.T
+	Srv         *httptest.Server
+	AuthOrigin  string
+	Username    string
 
 	Mu       sync.Mutex
 	Requests map[string]*authRequest
@@ -281,6 +284,30 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		}
 		r.Mu.Unlock()
 		w.WriteHeader(204)
+	case p == "/v2/me/rooms":
+		// The rooms this account is in (shared/rooms.ts · RoomView): set by the test.
+		if _, _, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+			return
+		}
+		r.Mu.Lock()
+		rooms := append([]map[string]any{}, r.Rooms...)
+		r.Mu.Unlock()
+		writeJSON(w, 200, map[string]any{"rooms": rooms})
+	case p == "/v2/guest-pass" && req.Method == "POST":
+		// A pass into a room as a guest (account-v2.ts · guestPass); the fake sandbox takes any.
+		if _, row, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+		} else {
+			// The body was read once, as every /v2/ call's is (serve's prelude).
+			owner, _ := body["owner"].(string)
+			device, _ := body["deviceId"].(string)
+			asked := struct{ Owner, DeviceID string }{owner, device}
+			r.Mu.Lock()
+			r.GuestPasses = append(r.GuestPasses, row.Username+"→"+asked.Owner+"/"+asked.DeviceID)
+			r.Mu.Unlock()
+			writeJSON(w, 200, map[string]any{"pass": "pass-" + asked.DeviceID, "exp": time.Now().Add(10 * time.Minute).UnixMilli()})
+		}
 	case p == "/v2/me/desktops":
 		if _, _, ok := r.session(req); !ok {
 			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
