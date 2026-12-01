@@ -189,11 +189,11 @@ func (b *boardTestSource) MetricEvents(context.Context, int64, int) ([]source.Me
 
 // More → Connection and More → Activity open their panels and read their data.
 func TestMoreMenuConnectionAndActivity(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second*testSlow)
 	defer cancel()
 	updates := make(chan func(), 16)
 	fx := loadFixture(t)
-	s := &Store{Machines: fx.Machines, Link: "live", Workspace: &Workspace{}, src: &boardTestSource{}, ctx: ctx,
+	s := &Store{Machines: fx.Machines, Link: "live", PathOrigin: "http://192.168.1.10:8643", Workspace: &Workspace{}, src: &boardTestSource{}, ctx: ctx,
 		update: func(fn func()) { updates <- fn }}
 	tt := ui.NewTester(s.View, 1180, 760)
 	for _, label := range []string{"More", "Connection"} {
@@ -201,7 +201,8 @@ func TestMoreMenuConnectionAndActivity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !tt.HasText("The workspace stream is connected.") {
+	// PathSheet: the path's own sentence (shared/path-badge.ts) and its round trip.
+	if !tt.HasText("Direct over this Wi-Fi.") || !tt.HasText("Latency not measured yet.") {
 		t.Fatalf("connection: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
