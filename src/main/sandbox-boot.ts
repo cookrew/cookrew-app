@@ -77,6 +77,11 @@ export interface SandboxBootDeps {
   /** The UI's own path: the folder is checked and trusted for Claude (index.ts · createWorkspace). */
   createWorkspace(name: string, dir: string): { id: string }
   focus(workspaceId: string): void
+  /**
+   * Make an untouched seed workspace the boot's own: renamed, `dir` its one
+   * (trusted) folder. False, and nothing changed, when anything is on it.
+   */
+  adoptSeed?(workspaceId: string, name: string, dir: string): boolean
   cards(workspaceId: string): readonly { id: string; name: string }[]
   createCard(input: { preset: string; name: string; cwd: string; prompt?: string }): { id: string }
   sleep(ms: number): Promise<void>
@@ -231,6 +236,19 @@ function workspaceStep(deps: SandboxBootDeps, boot: SandboxBootFile): string {
   if (found) {
     deps.focus(found.id)
     return found.id
+  }
+  // ONE WORKSPACE ON A NEW SANDBOX (owner 2026-12-02). A Cookrew that starts on
+  // an empty home has already seeded "My Workspace" (store.ts · migrateOrSeed)
+  // by the time the boot runs; making a second beside it left the sandbox
+  // with two, one empty. The boot's workspace IS that seed: it takes it over,
+  // its name and folder, and the agent lands there.
+  const seed = deps.workspaces()
+  if (seed.length === 1 && deps.adoptSeed) {
+    const taken = deps.adoptSeed(seed[0].id, boot.workspace.name, boot.workspace.dir)
+    if (taken) {
+      deps.focus(seed[0].id)
+      return seed[0].id
+    }
   }
   return deps.createWorkspace(boot.workspace.name, boot.workspace.dir).id
 }
