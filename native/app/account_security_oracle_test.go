@@ -228,26 +228,26 @@ func TestSecurityWordsMatchRenderer(t *testing.T) {
 			names = append(names, oddString(r, 10))
 		}
 		add(lockWaitingSentence(count, names), "lockWaitingSentence", count, names)
-		var outcome *unlockAnswer
+		var outcome *lockAnswer
 		var oj any
 		yes, nope := true, false
 		switch r.Intn(6) {
 		case 1:
-			outcome, oj = &unlockAnswer{OK: &yes}, map[string]any{"ok": true}
+			outcome, oj = &lockAnswer{OK: &yes}, map[string]any{"ok": true}
 		case 2:
 			n := r.Intn(6)
-			outcome, oj = &unlockAnswer{OK: &nope, Reason: "wrong", TriesLeft: n}, map[string]any{"ok": false, "reason": "wrong", "triesLeft": n}
+			outcome, oj = &lockAnswer{OK: &nope, Reason: "wrong", TriesLeft: n}, map[string]any{"ok": false, "reason": "wrong", "triesLeft": n}
 		case 3:
 			n := r.Intn(200_000)
-			outcome, oj = &unlockAnswer{OK: &nope, Reason: "paused", PausedForMs: n}, map[string]any{"ok": false, "reason": "paused", "pausedForMs": n}
+			outcome, oj = &lockAnswer{OK: &nope, Reason: "paused", PausedForMs: n}, map[string]any{"ok": false, "reason": "paused", "pausedForMs": n}
 		case 4:
-			outcome, oj = &unlockAnswer{OK: &nope, Reason: "no-account"}, map[string]any{"ok": false, "reason": "no-account"}
+			outcome, oj = &lockAnswer{OK: &nope, Reason: "no-account"}, map[string]any{"ok": false, "reason": "no-account"}
 		case 5:
 			reason, msg := reasons[r.Intn(len(reasons))], ""
 			if r.Intn(2) == 0 {
 				msg = oddString(r, 15)
 			}
-			outcome = &unlockAnswer{OK: &nope, Reason: "unproven", Refusal: reason, Message: msg}
+			outcome = &lockAnswer{OK: &nope, Reason: "unproven", Refusal: reason, Message: msg}
 			m := map[string]any{"ok": false, "reason": "unproven", "refusal": reason}
 			if msg != "" {
 				m["message"] = msg

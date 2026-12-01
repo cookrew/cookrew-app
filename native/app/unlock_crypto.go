@@ -12,7 +12,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net/url"
 	"regexp"
 	"strings"
 )
@@ -231,37 +230,3 @@ func openGrantCode(phonePrivate *ecdh.PrivateKey, macKey string, digest []byte, 
 // ---- the pairing link (auth-gate.ts · connectCodeFromInput)
 
 var connectCodeShape = grantNonceShape
-
-// connectCodeFromInput takes the code out of a pasted pairing link's fragment, or "".
-func connectCodeFromInput(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Scheme == "" {
-		return ""
-	}
-	hash := u.EscapedFragment()
-	if !strings.Contains(hash, "code") {
-		return ""
-	}
-	body := strings.TrimPrefix(hash, "/")
-	for _, part := range strings.Split(body, "&") {
-		name, value, _ := strings.Cut(part, "=")
-		if formDecode(name) != "code" {
-			continue
-		}
-		v := formDecode(value)
-		if connectCodeShape.MatchString(v) {
-			return v
-		}
-		return ""
-	}
-	return ""
-}
-
-// formDecode is URLSearchParams' reading of one name or value: + is a space, bad escapes stay.
-func formDecode(s string) string {
-	s = strings.ReplaceAll(s, "+", " ")
-	if v, err := url.PathUnescape(s); err == nil {
-		return v
-	}
-	return s
-}

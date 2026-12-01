@@ -33,7 +33,7 @@ type sheetSecurity struct {
 
 type lockState struct {
 	password      string
-	outcome       *unlockAnswer
+	outcome       *lockAnswer
 	busy          bool
 	names         []string
 	namesFor      int
@@ -123,7 +123,7 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 			if err != nil {
 				return // console.error in the renderer; the field stays
 			}
-			var answer unlockAnswer
+			var answer lockAnswer
 			if json.Unmarshal(data, &answer) != nil {
 				return
 			}
@@ -158,7 +158,7 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 					l.busy = true
 					s.accountCall("unlockTouchId", nil, func(data []byte, err error) {
 						l.busy = false
-						var answer unlockAnswer
+						var answer lockAnswer
 						if err == nil && json.Unmarshal(data, &answer) == nil && answer.OK != nil && *answer.OK {
 							unlocked()
 						}

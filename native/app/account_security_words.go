@@ -207,8 +207,8 @@ func lockWaitingSentence(count int, names []string) string {
 	return strconv.Itoa(count) + " devices are waiting to join — unlock to answer."
 }
 
-// unlockAnswer is api.ts · UnlockAnswer.
-type unlockAnswer struct {
+// lockAnswer is api.ts · UnlockAnswer.
+type lockAnswer struct {
 	OK          *bool  `json:"ok"`
 	Reason      string `json:"reason"`
 	TriesLeft   int    `json:"triesLeft"`
@@ -218,11 +218,11 @@ type unlockAnswer struct {
 }
 
 // lockNote is the lock's line under the avatar, and who is waiting ("" for nobody).
-func lockNote(outcome *unlockAnswer, count int, names []string, passwordPending bool) (line, waiting string) {
+func lockNote(outcome *lockAnswer, count int, names []string, passwordPending bool) (line, waiting string) {
 	return lockLine(outcome, passwordPending), lockWaitingSentence(count, names)
 }
 
-func lockLine(o *unlockAnswer, passwordPending bool) string {
+func lockLine(o *lockAnswer, passwordPending bool) string {
 	if o == nil || (o.OK != nil && *o.OK) {
 		if passwordPending {
 			return cp("ACCOUNT_COPY.LOCK_FIRST_PASSWORD")
@@ -325,23 +325,6 @@ func totpTyped(s string) string {
 var sixDigits = regexp.MustCompile(`^[0-9]{6}$`)
 
 // ── the Not paired card ──
-
-var (
-	macWord = regexp.MustCompile(`\bMac\b`)
-	macCaps = regexp.MustCompile(`\bMAC\b`)
-)
-
-// machineCopy is machine-words.ts: Mac where the machine is a Mac, its own word elsewhere.
-func machineCopy(sentence, platform string) string {
-	if platform == "" || platform == "darwin" {
-		return sentence
-	}
-	word := "machine"
-	if platform == "win32" {
-		word = "PC"
-	}
-	return macCaps.ReplaceAllLiteralString(macWord.ReplaceAllLiteralString(sentence, word), strings.ToUpper(word))
-}
 
 // machineSentence: until the platform is known, the neutral word stands.
 func machineSentence(sentence, platform string) string {
