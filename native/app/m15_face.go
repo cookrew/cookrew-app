@@ -169,8 +169,14 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 	}
 	cell := ui.Box(c).Size(size, size).Children(func() {
 		Avatar(c, base, size)
-		if l.glyph != "" && status == "waiting" {
+		// The glyph is cut out of the base for both phases that move: a waiting
+		// one blinks it, a working one keeps it still (only its ring laps).
+		switch {
+		case l.glyph == "":
+		case status == "waiting":
 			At(ui.Image(c, m15SVGOf(f, l.glyph)).Size(size, size).Opacity(float32(zoom.M15InkBlink(now))), 0, 0)
+		default:
+			At(ui.Image(c, m15SVGOf(f, l.glyph)).Size(size, size), 0, 0)
 		}
 		switch {
 		case l.ring == "":

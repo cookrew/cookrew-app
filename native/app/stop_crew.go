@@ -45,14 +45,34 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	if ws == nil {
 		return
 	}
-	crew := zoom.CrewOf(agentsOf(ws), false, s.crewCols, s.tiesOf(ws))
-	K := s.m15Cam(StopAgents, fitCam(crew.Box, w, h))
+	// A phone (ZoomView.tsx · narrow): the crew's width fills the screen, its
+	// words are drawn at their size on screen (p6_crew_phone.go).
+	narrow := p6Narrow(w)
+	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, s.tiesOf(ws))
+	rest := fitCam(crew.Box, w, h)
+	if narrow {
+		pc := zoom.P6PhoneCrew(crew, w, h, 0)
+		rest = cam{pc.S, pc.Ox, pc.Oy}
+	}
+	K := s.m15Cam(StopAgents, rest)
 	ground(c, k, K, crew.Box, 0.55)
 	top := 0.0
 	for _, p := range crew.At {
 		top = math.Min(top, p.Y)
 	}
-	At(s.seatHead(c, k, ws), K.X(-crew.Box.W/2+70)-1.2, K.Y(top-90)-1.1)
+	if narrow {
+		l := zoom.P6CrewLabelAt(crew, true, 1/K.S)
+		At(s.p6PhoneLabel(c, k, ws), K.X(l.X), K.Y(l.Y))
+	} else {
+		At(s.seatHead(c, k, ws), K.X(-crew.Box.W/2+70)-1.2, K.Y(top-90)-1.1)
+	}
+	// A name: 15 on a desk at the camera's scale; 11 on screen on a phone, cut
+	// before its neighbour's (scene-words.ts · nameMax).
+	nameSize, nameW := K.L(15), K.L(200)
+	if narrow {
+		nameSize = 11
+		nameW = float32(max(40, min(180, (zoom.COL*K.S-8)*15/11)) * 11 / 15)
+	}
 
 	for _, a := range ws.Agents {
 		p := crew.At[a.ID]
@@ -90,8 +110,8 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		// Its name under the face, on a patch of paper.
 		// A click on the name opens, as the face does; a double-click renames it in place (name_edit.go).
 		At(ui.Row(c).Width(K.L(200)).Justify(ui.Center).Children(func() {
-			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, K.L(15), 500, k.Ink, K.L(200)}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
-				return ui.Text(c, shown).Font(Serif).FontSize(K.L(15)).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
+			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(Serif).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
 					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 			})
 		}), cx-100*K.S, cy+42*K.S)

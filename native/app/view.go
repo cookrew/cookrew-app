@@ -1,6 +1,12 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/cookrew/cookrew-app/native/app/zoom"
+	"github.com/egoist/mygo/ui"
+)
 
 // View is the window: the top bar, and under it the zoom's stage at one of
 // its rest stops, with the dock at its foot. Motion between the stops is not
@@ -220,14 +226,37 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 }
 
 func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on int, pick func(int))) {
-	ui.Row(c).Absolute().Right(12).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
+	// A phone stands it 16 from the right and offers 2 to 5 a row, 2 by default
+	// (crew-cols.ts · perRowChoices, zoom-layout.ts · CREW_COLS).
+	ww, _ := c.Size()
+	narrow := p6Narrow(float64(ww))
+	right := float32(12)
+	if narrow {
+		right = 16
+	}
+	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.ShadowSm).Children(func() {
 		switch s.stop {
 		case StopAgents:
-			on := map[int]int{3: 1, 4: 2, 5: 3, 0: 3}[s.crewCols]
-			seg([]string{"grid", "3", "4", "5"}, on, func(i int) {
+			choices := []int{3, 4, 5}
+			if narrow {
+				choices = []int{2, 3, 4, 5}
+			}
+			cols := s.crewCols
+			if !slices.Contains(choices, cols) {
+				cols = zoom.DefaultCrewCols(narrow)
+			}
+			labels := []string{"grid"}
+			on := 0
+			for i, n := range choices {
+				labels = append(labels, fmt.Sprint(n))
+				if n == cols {
+					on = i + 1
+				}
+			}
+			seg(labels, on, func(i int) {
 				if i > 0 {
-					s.crewCols = i + 2
+					s.crewCols = choices[i-1]
 				}
 			})
 		case StopWorkspaces:

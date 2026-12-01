@@ -109,4 +109,9 @@ func TestP6Parity(t *testing.T) {
 		s, settle := p6Store(t, StopDevices)
 		p6DrawAs(t, s, settle, "phone-devices", "phone-bar-devices", 390, 844, image.Rect(8, 786, 382, 830), 4.5, 0.06)
 	})
+	// The crew on a phone (ZoomView.tsx narrow · phoneCamera): under the header, over the bar.
+	t.Run("phone-crew-scene", func(t *testing.T) {
+		s, settle := p6Store(t, StopAgents)
+		p6DrawAs(t, s, settle, "phone-crew", "phone-crew-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
+	})
 }
