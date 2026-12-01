@@ -309,7 +309,14 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [ ] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
 - [ ] `console/ConsolePairPage.tsx` (178)
-  Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
+  Reference refresh (P1, on 82ae928f): every ref reshot from the merged renderer with parity/ref-p1-d.mjs
+(ref-serve 5401 + Chrome 9341 with --host-resolver-rules=MAP notes.example 127.0.0.1:5398 and the demo's
+pages server on 5398; skin-*.png by oracle/skin-ground.mjs). P1's own scenes moved under 0.12; the whole-frame
+tests (stops/full/chat/items/shell/skins) are all within budget. Drift left for their lines: p2-* full-view
+bodies (attach 6.79, clip 7.20, drop 9.50, log 6.00 — served body 10.08, empty words 10.83, clip note 21.00),
+p4-board's boxes, P8's ParityClouds.
+
+Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
 
 ## Notes
 
