@@ -8,6 +8,9 @@ import { loadReplayer } from '../../src/renderer/src/replica/rrweb-replayer'
 import type { ReplicaPhase } from '../../src/renderer/src/replica/replica-apply'
 
 let phase: ReplicaPhase = { kind: 'loading' }
+/** Wall-clock (Date.now) of the run starting and of the copy first being native. */
+let startedAt: number | null = null
+let nativeAt: number | null = null
 
 /** The copy rrweb built: the host frame's document, then rrweb's own frame inside it. */
 const copy = (): Document | null => {
@@ -19,6 +22,7 @@ Object.assign(window, {
   replica: {
     start(browserId: string, token: string): void {
       const wsBase = location.origin.replace(/^http/, 'ws')
+      startedAt = Date.now()
       startReplicaRun({
         browserId,
         container: document.getElementById('stage') as HTMLElement,
@@ -26,11 +30,21 @@ Object.assign(window, {
         openSocket: (path) => new WebSocket(`${wsBase}${path}${path.includes('?') ? '&' : '?'}token=${token}`) as unknown as ReplicaSocket,
         fetchResource: (path, signal) => fetch(`${path}&token=${token}`, { signal }),
         loadReplayer,
-        onPhase: (next) => (phase = next),
+        onPhase: (next) => {
+          phase = next
+          if (next.kind === 'native' && nativeAt === null) nativeAt = Date.now()
+        },
         onLineClosed: () => undefined
       })
     },
     phase: () => phase,
+    timing: () => ({ startedAt, nativeAt }),
+    /** The computed background-image of a node of the copy. */
+    bg: (selector: string) => {
+      const doc = copy()
+      const box = doc?.querySelector(selector)
+      return box && doc?.defaultView ? doc.defaultView.getComputedStyle(box).backgroundImage : null
+    },
     image: () => {
       const img = copy()?.querySelector<HTMLImageElement>('#pic')
       return img ? { src: img.getAttribute('src'), complete: img.complete, naturalWidth: img.naturalWidth } : null

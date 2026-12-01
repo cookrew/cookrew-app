@@ -9,19 +9,26 @@
  * anything that cannot be drawn closes the copy: the card is the live picture
  * again, and the phase says why (the badge, ReplicaFrame.tsx).
  *
- * With a resource loader (replica-resources.ts), a snapshot or a batch that
- * names refs the phone does not hold yet waits for them (a few seconds at
- * most) before it is drawn, and every step behind it waits too: the copy is
- * never drawn out of order. The copy says it is native only once it is
- * mounted. Falling back, or the line moving to a newer gen, drops whatever was
- * still waiting.
+ * NEVER HELD FOR A PICTURE (QA 2026-12-01: up to 5 s of empty card on a phone
+ * for a page whose structure was in after 300 ms). A snapshot or a batch is
+ * drawn the moment its JSON is in, with every ref the phone holds as its blob:
+ * URL and every other one as a placeholder (replica-placeholder.ts). The refs
+ * it names are asked for then (replica-resources.ts), and each one that
+ * arrives is put into the drawn copy (replica-ref-patches.ts, the surface's
+ * `patch`), one pass for all that came together. One that never comes leaves
+ * its placeholder. Falling back, or the line moving to a newer gen, drops the
+ * patches still pending. The copy says it is native once it is mounted.
  *
  * A compressed snapshot or batch (`enc: 'gzip'`, replica-body.ts) is opened
- * first, the same way: it waits, and holds what is behind it, until its JSON
- * is out. One that does not open is a broken copy.
+ * first: it waits, and holds what is behind it, until its JSON is out (the copy
+ * is never drawn out of order). One that does not open is a broken copy.
  */
+import { REPLICA_REF_PREFIX } from '../../../shared/replica-resources'
 import { readReplicaDown, type ReplicaHello, type ReplicaTile, type ReplicaUp } from '../../../shared/replica-wire'
 import { createReplicaBodies, type ReplicaBodyText } from './replica-body'
+import type { ReplicaPatch } from './replica-patch'
+import { placehold } from './replica-placeholder'
+import { createRefPatches } from './replica-ref-patches'
 import type { ReplicaResourceLoader } from './replica-resources'
 import {
   REPLICA_START,
@@ -54,6 +61,8 @@ export type ReplicaPhase =
 export interface ReplicaSurface {
   mount(hello: ReplicaHello, events: readonly RecordedEvent[]): void
   apply(events: readonly RecordedEvent[]): void
+  /** Put pictures that arrived into the copy on screen (replica-patch.ts); absent, placeholders stay. */
+  patch?(patch: ReplicaPatch): void
   close(): void
 }
 
@@ -61,7 +70,7 @@ export interface ReplicaApplyOptions {
   readonly surface: ReplicaSurface
   readonly send: (msg: ReplicaUp) => void
   readonly onPhase?: (phase: ReplicaPhase) => void
-  /** Turns the refs a step names into blob: URLs before it is drawn (replica-resources.ts); none: drawn as it came. */
+  /** Fetches the refs a drawn step names as blob: URLs (replica-resources.ts); none: they stay placeholders. */
   readonly resources?: ReplicaResourceLoader
   /** A tile (replica-tiles.ts): painted beside the copy, never part of its order. */
   readonly onTile?: (tile: ReplicaTile) => void
@@ -111,9 +120,8 @@ export function parseRecorded(json: string, kind: 'snapshot' | 'ops'): RecordedE
 }
 
 /**
- * A step on its way to the surface, with its JSON once it is opened and its
- * refs are blob: URLs (a promise while either is under way; null for a send,
- * or a body that did not open).
+ * A step on its way to the surface, with its JSON once it is opened (a promise
+ * while it is being opened; null for a send, or a body that did not open).
  */
 interface Queued {
   readonly step: Exclude<ReplicaStep, { kind: 'fallback' }>
@@ -126,17 +134,40 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
   let sequence: ReplicaSequence = REPLICA_START
   let phase: ReplicaPhase = { kind: 'loading' }
   let mounted: number | null = null
-  /** Steps not drawn yet, in the order they came; the first may be waiting for its resources. */
+  /** Steps not drawn yet, in the order they came; the first may be being opened. */
   let queue: readonly Queued[] = []
   /** Which wait is current: a fallback, or the gen moving on, makes an older one's answer nobody's. */
   let epoch = 0
   let waiting = false
   const bodies = createReplicaBodies()
+  /** Pictures still to be put into the copy on screen. */
+  const patches = createRefPatches()
+  let flushing = false
+  const urlOf = (ref: string): string | null => options.resources?.urlOf(ref) ?? null
 
   const become = (next: ReplicaPhase): void => {
     phase = next
     options.onPhase?.(next)
   }
+
+  /** Everything that arrived in this turn, put in at once. A copy that cannot be patched keeps its placeholders. */
+  const flush = (): void => {
+    flushing = false
+    const patch = patches.take(urlOf)
+    if (patch === null || phase.kind !== 'native') return
+    try {
+      options.surface.patch?.(patch)
+    } catch {
+      // The copy stays as it is.
+    }
+  }
+
+  options.resources?.listen((ref, url) => {
+    patches.settle(ref, url)
+    if (flushing) return
+    flushing = true
+    queueMicrotask(flush)
+  })
 
   const fallBack = (reason: ReplicaReason): void => {
     if (phase.kind === 'picture') return
@@ -144,6 +175,7 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     queue = []
     epoch += 1
     waiting = false
+    patches.reset(null)
     options.resources?.close()
     try {
       options.surface.close()
@@ -158,13 +190,25 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     return gen === null || gen === sequence.hello?.gen
   }
 
-  /** The step's JSON as the replayer should see it: opened, then refs turned into blob: URLs where the phone has them. */
+  /** The step's JSON, opened (a compressed one takes a moment). */
   const prepare = (step: Queued['step']): Queued => {
     if (step.kind === 'send') return { step, ready: null }
-    const gen = step.kind === 'mount' ? step.hello.gen : step.gen
     const body: ReplicaBodyText = step.kind === 'mount' ? bodies.snapshot(step.chunks) : bodies.batch(step.batch)
-    const resolve = (json: string): string | Promise<string> => (options.resources ? options.resources.resolve(gen, json) : json)
-    return { step, ready: typeof body === 'string' ? resolve(body) : body.then((json) => (json === null ? null : resolve(json))) }
+    return { step, ready: body }
+  }
+
+  /**
+   * The events as the copy can draw them now: each ref the phone holds as its
+   * blob: URL, the rest as placeholders, asked for and filed to be put in when
+   * they come. A step that names no ref is drawn as it came, unless a picture
+   * is pending (it may set an attribute the picture was going to).
+   */
+  const withRefs = (gen: number, text: string, events: readonly RecordedEvent[]): readonly RecordedEvent[] => {
+    if (!text.includes(REPLICA_REF_PREFIX) && !patches.waiting()) return events
+    const placed = placehold(events, urlOf)
+    const coming = options.resources?.want(gen, placed.named) ?? new Set<string>()
+    patches.record(placed, coming)
+    return placed.events
   }
 
   /** Draw one step whose JSON is ready; false when it could not be drawn (the replica is then over). */
@@ -174,9 +218,13 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
       return true
     }
     if (!current(step)) return true
-    const events = parseRecorded(text ?? '', step.kind === 'mount' ? 'snapshot' : 'ops')
-    if (events === null) return false
+    const parsed = parseRecorded(text ?? '', step.kind === 'mount' ? 'snapshot' : 'ops')
+    if (parsed === null) return false
+    const gen = step.kind === 'mount' ? step.hello.gen : step.gen
+    // A new copy: nothing pending is for it.
+    if (step.kind === 'mount') patches.reset(gen)
     try {
+      const events = withRefs(gen, text ?? '', parsed)
       if (step.kind === 'mount') options.surface.mount(step.hello, events)
       else options.surface.apply(events)
     } catch {
@@ -190,7 +238,7 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     return true
   }
 
-  /** Draw what is ready, in order; a step still fetching holds the ones behind it (never reordered). */
+  /** Draw what is ready, in order; a step still being opened holds the ones behind it (never reordered). */
   const pump = (): void => {
     while (!waiting && queue.length > 0) {
       const [next, ...rest] = queue as [Queued, ...Queued[]]
@@ -216,13 +264,15 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     sequence = result.state
     const fallback = result.steps.find((step): step is Extract<ReplicaStep, { kind: 'fallback' }> => step.kind === 'fallback')
     if (fallback) return fallBack(fallback.reason)
+    // The line moved to a newer gen: what the old copy was waiting for is nobody's.
+    if (patches.gen() !== null && patches.gen() !== sequence.hello?.gen) patches.reset(null)
     // Steps of a gen the line has left are not drawn: a wait for one of them holds nothing up any more.
     const kept = queue.filter((entry) => current(entry.step))
     if (waiting && kept[0] !== queue[0]) {
       epoch += 1
       waiting = false
     }
-    // Fetching starts as each step arrives; drawing keeps the order they came in.
+    // Opening starts as each step arrives; drawing keeps the order they came in.
     const arrived = result.steps.map((step) => prepare(step as Queued['step']))
     queue = [...kept, ...arrived]
     pump()

@@ -8,7 +8,8 @@
  * what the finger does in it (a tap, a focus, typing, a choice, a key) as
  * rintent (replica-capture.ts), attached to each copy with that copy's mirror;
  * the pictures and fonts it names by ref are fetched on the card's own route
- * and drawn as blob: URLs (replica-resources.ts), and let go when the run ends;
+ * and put into the drawn copy as blob: URLs as they come (replica-resources.ts,
+ * replica-patch.ts; the copy never waits for them), and let go when the run ends;
  * a field being typed in has its own echo taken out of the Mac's changes before
  * rrweb draws them. Whether the Mac acts is said in a hint (replica-acting.ts).
  * What the copy cannot hold (a cross-origin frame, a canvas, a video) is
@@ -265,6 +266,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
         if (split.scroll !== null) wanted = split.scroll
         drawn.apply(capture ? capture.remote(split.events) : split.events)
       },
+      patch: (patch) => drawn.patch?.(patch),
       close: drawn.close
     }
     const fetchResource = options.fetchResource

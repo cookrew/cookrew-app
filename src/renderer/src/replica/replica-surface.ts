@@ -27,6 +27,7 @@
 import type { ReplicaHello } from '../../../shared/replica-wire'
 import type { RecordedEvent, ReplicaSurface } from './replica-apply'
 import type { ReplicaMirror } from './replica-node'
+import { patchCopy } from './replica-patch'
 
 /** The part of rrweb's Replayer this uses. */
 export interface ReplayerLike {
@@ -118,6 +119,14 @@ export function createRrwebSurface(options: RrwebSurfaceOptions): ReplicaSurface
     },
     apply: (events) => {
       if (replayer) feed(replayer, events, false)
+    },
+    // After what was fed before it (rrweb applies in microtasks): a node a batch added is there to be patched.
+    patch: (patch) => {
+      const target = replayer
+      if (target === null) return
+      void Promise.resolve().then(() => {
+        if (replayer === target) patchCopy(target.iframe.contentDocument, target.getMirror(), patch)
+      })
     },
     close
   }
