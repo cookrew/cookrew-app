@@ -283,9 +283,10 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
     [model.frame, crewCols, tileSize, size.w, size.h, narrow, deviceDesk]
   )
   const device = useMemo(() => deviceOfModel(frame, narrow), [frame, narrow])
-  const motion = useZoomMotion(frame, collect, root, pan)
   const deviceCreation = useDesktopDeviceTiles(model.machines.map((machine) => machine.id))
   const extraDeviceCount = deviceCreation.tiles.length
+  // The painter's camera frames the same row as the tiles' places and agentK (one layout for all three).
+  const motion = useZoomMotion(frame, collect, root, pan, extraDeviceCount)
   const layout = useMemo(() => layoutOf(frame, narrow, extraDeviceCount), [frame, narrow, extraDeviceCount])
   // THE PHONE'S WORDS (scene-words.ts): each stop's scale at rest, for the words seen at
   // one stop only (phone-type.css), and the names' width; a new width is measured again.
