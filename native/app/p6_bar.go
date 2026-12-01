@@ -17,7 +17,11 @@ import (
 // p6State is the groups' own: the page each stack is turned to (BarGroups.tsx · usePage).
 type p6State struct {
 	// guest is the machine this window is inside (p6_machine_guest.go); visits counts the entries.
-	guest  *p6Guest
+	guest *p6Guest
+	// guestIn: this Store is a guest machine app inside another window (no title line of its own).
+	guestIn bool
+	// left is why the last machine was left, when it was not by a step out (machine-guest-words.ts).
+	left   string
 	visits int
 	// headerH is the bar's height as this frame drew it (p6_header_phone.go: 51 on a phone with something in full).
 	headerH             float32

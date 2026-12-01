@@ -14,6 +14,11 @@ const HeaderH = 49
 // header is src/renderer/src/Header.tsx at rest: the Co, the route (this
 // machine / the workspace in front), the board search and the More button.
 func (s *Store) header(c *ui.Context, k Ink, w float32) {
+	// A guest machine's own title line is the window's (guest.css · body.cr-guest .cr-header).
+	if s.p6.guestIn {
+		steadyGap(c)
+		return
+	}
 	if w <= p6NarrowW {
 		s.p6PhoneHeader(c, k, w)
 		return

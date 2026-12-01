@@ -12,16 +12,22 @@ import (
 // its rest stops, with the dock at its foot. Motion between the stops is not
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
+	ww, wh := c.Size()
+	s.viewSized(c, ww, wh)
+}
+
+// viewSized is View in a box of its own size: the window's, or a guest
+// machine's place under this window's title line (p6_machine_guest.go).
+func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	s.keepPageSkin()
-	ww, wh := c.Size()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
 	// Every press in the window passes the root on its way (press_hold.go).
-	ui.Box(c).Fill().Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
+	ui.Box(c).Size(ww, wh).Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return

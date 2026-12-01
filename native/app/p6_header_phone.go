@@ -138,6 +138,9 @@ func (s *Store) p6InFull() bool {
 
 // headH is the bar's height as this frame drew it: where the stage starts.
 func (s *Store) headH() float32 {
+	if s.p6.guestIn {
+		return 0
+	}
 	if s.p6.headerH > 0 {
 		return s.p6.headerH
 	}

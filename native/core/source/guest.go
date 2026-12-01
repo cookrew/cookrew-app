@@ -223,3 +223,6 @@ func (b *guestBody) Close() error {
 	}
 	return nil
 }
+
+// GuestDoor is the guest's door as a transport (the desktop's: main over the owner link).
+func (o *Owner) GuestDoor() http.RoundTripper { return GuestTransport{o} }
