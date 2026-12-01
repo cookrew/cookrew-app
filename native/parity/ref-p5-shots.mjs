@@ -118,6 +118,12 @@ export const shots = {
     steps: [['run', `const res = performance.getEntriesByType('resource').map((e) => e.name); const pick = (part) => res.find((n) => n.includes(part)); const React = (await import(pick('/deps/react.js'))).default; const rd = await import(pick('/deps/react-dom_client.js')); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('WorkspaceRemoveSheet.tsx'); const h = React.createElement; const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(h('div', { className: 'cr-wsw-solo' }, h('div', { className: 'cr-wsw-sheet' }, h(m.WorkspaceRemoveSheet, { plan: { id: 'w-docs', name: 'Docs Site', stops: ['Planner', 'Scout'], notes: 1, browsers: 1, keeps: ['~/docs', '~/wt/docs-review'], forks: [{ worktree: '~/wt/docs-review', branch: 'review/docs', removable: true }] }, onConfirm: async () => {}, onCancel() {} }))))`], ['wait', 1200]],
     rects: '.cr-wsw-solo .cr-ws-new, .cr-wsw-solo .cr-ws-new *'
   },
+  // A browser in full (Dock.tsx; P1's): the prompt face pressed, and the dock stays away (browserFor).
+  dockbrowser: {
+    steps: [['click', 'button[aria-label="artifacts"]'], ['wait', 2000], ['point', '.zv-th.browser', 'notes.example'], ['wait', 2500],
+      ['wait', 600]],
+    rects: '.cr-dock, .cr-dock *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',

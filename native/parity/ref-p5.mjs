@@ -37,6 +37,12 @@ for (const [name, shot] of Object.entries(shots)) {
     const [verb, a, b] = step
     if (verb === 'run') { const v = await run(a); if (v !== undefined) console.log(name, 'run:', JSON.stringify(v).slice(0, 300)) }
     else if (verb === 'click') { if (!(await click(a, b))) throw new Error(`${name}: no ${a} ${b ?? ''}`) }
+    else if (verb === 'point') {
+      // A real pointer press at the element's centre (P1): some presses read pointer events, not click().
+      const at = await t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(a)})].find((e) => ${b ? `(e.innerText || e.getAttribute('aria-label') || '').includes(${JSON.stringify(b)})` : 'true'}); if (!el) return null; const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`)
+      if (!at) throw new Error(`${name}: no ${a} ${b ?? ''}`)
+      await t.clickAt(at[0], at[1])
+    }
     else if (verb === 'key') await t.key(a)
     else if (verb === 'wait') await sleep(a)
     else if (verb === 'scroll') {

@@ -21,7 +21,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
-- [~] `Dock.tsx` (330)
+- [x] `Dock.tsx` (330)
 - [x] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
 - [x] `ErrorBoundary.tsx` (61)
@@ -552,6 +552,12 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   History on the wall closes the wall before Activity opens, as the host's onActivity does.
   WorkspaceRemoveSheet (ref-p5.mjs wsremove, the sheet in its .cr-wsw-sheet on a plan with a removable worktree,
   cropped to the card): 4.41. Its lines break only at spaces (a path's slash is no break in Chrome).
+  Dock (TestP1ParityDock on d-item-browser.png, the pill's band over a page in full, open on its owner): 3.55.
+  With CANVAS_RETIRED its tools are empty, so tool never becomes terminal/connect (no presets row, no hint) and
+  boardFor is always null; browserFor reads overlayPrimaryId, which App never sets (only the retired LodOverlays
+  did). What is left is the bar that places GlobalPrompt (nothing while the prompt is folded). Not ported:
+  useInsideMachine's hiding — Go's OpenMachine hands the window to that machine's view, there is no guest layer.
+  ref-p5.mjs dockbrowser is the same page shot with the runner's new `point` step (a real pointer press).
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).
