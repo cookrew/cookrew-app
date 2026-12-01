@@ -13,32 +13,53 @@ func (s *Store) pathBadge(c *ui.Context, k Ink) {
 	p7PathPill(c, k, s.pathView())
 }
 
-// openConnection is PathSheet: the machine's name, the path's sentence, the
-// round trip, and on the console the way out to the account's machines.
+// openConnection opens PathSheet (HeaderMore's Connection row).
 func (s *Store) openConnection() {
+	s.moreOpen = false
+	s.p7PathOpen = true
+}
+
+// p7PathSheet is PathSheet (.gs-sheet.gs-small.cr-path-sheet): the machine's
+// name, the path's sentence, the round trip, and on the console the way out
+// to the account's machines.
+func (s *Store) p7PathSheet(c *ui.Context, k Ink, w, h float32) {
+	if !s.p7PathOpen {
+		steadyGap(c)
+		return
+	}
 	v := s.pathView()
-	title := "This desktop"
+	title := lit("PathBadge.tsx", "This desktop")
 	if v.desktopName != nil {
 		title = *v.desktopName
 	}
-	p := s.openDetails(title)
-	p.body = func(c *ui.Context, k Ink) {
-		v := s.pathView()
-		ui.Text(c, v.sentence).Font(Sans).FontSize(14).TextColor(k.Ink).Wrap()
-		latency := "Latency not measured yet."
+	closeIt := func() { s.p7PathOpen = false }
+	p1SheetFrame(c, k, w, h, 420, title, func() { p1HeadTitle(c, k, title) }, func(inner float32) {
+		p1Sub(c, k, v.sentence)
+		latency := lit("PathBadge.tsx", "Latency not measured yet.")
 		if v.latencyMs != nil {
 			latency = jsNumber(*v.latencyMs) + " ms round trip"
 		}
-		ui.Text(c, latency).Font(Mono).FontSize(9.5).LetterSpacing(.57).TextColor(k.Muted)
-		if v.switchURL != nil {
-			ui.Text(c, "YOUR MACHINES").Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).Label("Your machines").OnClick(func() {
-				s.closeDetails()
-				s.goStop(StopDevices)
-			})
-		}
+		// .cr-path-latency: 9.5px mono, muted, 12 under (collapsing into the foot's 18).
+		ui.Text(c, latency).Font(Mono).FontSize(9.5).LetterSpacing(.57).TextColor(k.Muted).Height(13).NoWrap()
+		// .gs-sheet-foot: right-aligned, 18 above; the console's way out.
+		ui.Row(c).Width(inner).Height(13).Margin(18, 0, 0, 0).Justify(ui.End).Children(func() {
+			if v.switchURL != nil {
+				ui.Text(c, lit("PathBadge.tsx", "YOUR MACHINES")).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap().
+					Label("Your machines").OnClick(func() {
+					closeIt()
+					s.goStop(StopDevices)
+				})
+			}
+		})
+	}, closeIt)
+	if c.Shortcut(0, ui.KeyEscape) {
+		closeIt()
 	}
 }
 
+// gitChip is GitChip.tsx (styles.css · .cr-git): the branch pill with the
+// fork, an amber dot for uncommitted changes, and ▲ahead ▼behind in mono.
+// onCream is the directory manager's ink-on-cream pill; the card's is dark.
 func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 	if git == nil || !git.IsRepo || git.Error != "" {
 		return

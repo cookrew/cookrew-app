@@ -93,11 +93,25 @@ type Store struct {
 	PathOrigin  string
 	PathRelayed bool
 	PathDesktop string
-	Workspace   *Workspace
-	List        WorkspaceList
-	Err         string
-	Skin        string
-	hold        pressHold // shapes held still under a press (press_hold.go)
+	// PathLatency is the measured round trip, nil until measured; PathMachines: the console, whose
+	// account machines are one level out (path-link.ts · machinesUrl).
+	PathLatency  *float64
+	PathMachines bool
+	// p7CompanionOpen is CompanionAvatar's sheet (p7_companion.go).
+	p7CompanionOpen bool
+	// p7PathOpen is PathSheet, from More → Connection.
+	p7PathOpen bool
+	// p7Inside is HeaderRoute.tsx · remoteRoute: inside another machine, its name and
+	// what its guest reports (remote-machine-store · heard); nil outside every machine.
+	// Only MachineGuestView sets it, and that is not ported yet (PORTING.md).
+	p7Inside *p7RemoteRoute
+	// p7GuestCommand is remotePlace.command: the route's steps ask the guest to go there.
+	p7GuestCommand func(kind string)
+	Workspace      *Workspace
+	List           WorkspaceList
+	Err            string
+	Skin           string
+	hold           pressHold // shapes held still under a press (press_hold.go)
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).

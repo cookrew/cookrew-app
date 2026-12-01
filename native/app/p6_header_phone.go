@@ -64,7 +64,11 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		// Right: the magnifier, the account, More.
 		searchRight := float32(46)
 		if _, ok := s.src.(source.AccountReader); ok {
-			s.accountAvatarButtonAt(c, k, 46)
+			if s.isCompanion() {
+				s.p7CompanionAvatar(c, k, 46)
+			} else {
+				s.accountAvatarButtonAt(c, k, 46)
+			}
 			searchRight = 76
 		}
 		ui.Box(c).Absolute().Right(searchRight).Top(10+dy).Size(30, 28).Background(k.Card).Radius(6).Border(1, k.Rule).
