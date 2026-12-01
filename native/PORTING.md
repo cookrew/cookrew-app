@@ -11,7 +11,7 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
 - [~] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [x] `BoardSearch.tsx` (188)
-- [~] `BrowserLayer.tsx` (780)
+- [x] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
 - [~] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)

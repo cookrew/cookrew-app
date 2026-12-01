@@ -147,6 +147,28 @@ const scenes = {
     await sleep(1500)
     dump.arts = await rects('.cr-deck, .cr-deck *')
   },
+  // The page with two tabs, its strip open from the pill (BrowserLayer · browser-tabs-pill, browser-tabstrip).
+  btabs: async () => {
+    await click('button[aria-label="artifacts"]')
+    await sleep(2000)
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('.zv-th.browser')].find((e) => (e.innerText || '').includes('notes.example')); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no Release notes thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(2500)
+    // The strip is open from the start (BrowserLayer · useState(true)): the pill is not pressed.
+    dump.btabs = await rects('.browser-lod .popout-header, .browser-lod .popout-header *, .browser-tabstrip, .browser-tabstrip *')
+  },
+  // The page's address being edited: a press on its plate (BrowserLayer · browser-address).
+  baddr: async () => {
+    await click('button[aria-label="artifacts"]')
+    await sleep(2000)
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('.zv-th.browser')].find((e) => (e.innerText || '').includes('notes.example')); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    await t.clickAt(at[0], at[1])
+    await sleep(2500)
+    await t.click('.browser-lod .browser-idplate')
+    await sleep(800)
+    dump.baddr = await rects('.browser-lod .popout-header, .browser-lod .popout-header *')
+  },
   // The page in full: the artifacts stop, a real pointer on Release notes' thumb (d-item-browser.png's view).
   itembrowser: async () => {
     await click('button[aria-label="artifacts"]')
@@ -181,6 +203,8 @@ const scenes = {
 
 // Bridge patches by scene (the presets the who picker lists).
 const patches = {
+  // Release notes holds a second tab, the changelog (its first stays in front).
+  btabs: `(api) => { api.getWorkspace().then((ws) => { const n = ws.nodes.find((x) => x.id === 'rr-browser'); n.tabs = [{ id: 'rr-browser-tab-0', url: n.url, title: '' }, { id: 'rr-browser-tab-1', url: 'http://notes.example/changelog.html', title: 'Changelog' }]; n.activeTabId = 'rr-browser-tab-0' }) }`,
   // Nobody has used the note: its cable to Planner is cut before the app reads the board.
   itemref: `(api) => { api.getWorkspace().then((ws) => { ws.connections = ws.connections.filter((c) => c.a !== 'rr-note' && c.b !== 'rr-note') }) }`,
   wholog: `(api) => { api.listPresets = () => Promise.resolve([{ name: 'Antigravity CLI', command: 'agy' }, { name: 'Devin', command: 'devin' }, { name: 'DeepSeek Harness', command: 'dsh' }, { name: 'Alma', command: 'alma' }, { name: 'Shell', command: '' }]) }`

@@ -227,6 +227,29 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "itemref", image.Rect(110, 700, 1070, 748), 4.5, 0.06)
 		p2Crop(t, "itemref", image.Rect(387, 711, 566, 737), "chip", 4.5, 0.06)
 	})
+	t.Run("btabs", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.noCast = true // the reference's demo bridge has no stream to give
+		s.closeCast()
+		// Release notes holds a second tab (ref-p2.mjs · patches.btabs); its strip is open from the start.
+		card := s.itemCard("rr-browser")
+		card.Tabs = []CardTab{{ID: "rr-browser-tab-0", URL: card.URL}, {ID: "rr-browser-tab-1", URL: "http://notes.example/changelog.html", Title: "Changelog"}}
+		card.ActiveTabID = "rr-browser-tab-0"
+		s.openItem("rr-browser")
+		p2Draw(t, s, settle, "btabs", image.Rect(15, 123, 1165, 208), 4.5, 0.06) // to the strip's foot: the page under it is the iframe's
+	})
+	t.Run("baddr", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.noCast = true
+		s.closeCast()
+		s.openItem("rr-browser")
+		// A press on the plate: its address to edit (BrowserLayer · setEditingAddress).
+		card := s.itemCard("rr-browser")
+		b := s.chromeFor(*card)
+		active := activeBrowserTab(*card)
+		b.address, b.editing, b.shownTab, b.shownURL = active.URL, true, active.ID, active.URL
+		p2Draw(t, s, settle, "baddr", image.Rect(15, 123, 1165, 161), 4.5, 0.06) // the head; the page under it is the iframe's
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()
