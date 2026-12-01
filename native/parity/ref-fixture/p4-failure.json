@@ -1,0 +1,12 @@
+{
+  "kind": "folder-untrusted",
+  "why": "Claude asks whether to trust /Users/ana, and Cookrew does not answer that for a home folder.",
+  "fix": "Trust it yourself once, or give this card a project folder.",
+  "blocked": true,
+  "exitCode": null,
+  "lastLines": [
+    "Do you trust the files in this folder?",
+    "❯ 1. Yes, proceed"
+  ],
+  "at": 1764590000000
+}

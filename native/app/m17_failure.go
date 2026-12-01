@@ -213,6 +213,15 @@ func (s *Store) m17FailureOf(a FleetAgent) *LaunchFailure {
 }
 
 // m17Refused is the refusal of an agent's last turn ("" when it was not refused).
+// statusOf is an agent's state as the crew draws it (agent-rows.ts · phaseOf): a
+// turn the model service refused is failed, not done — its last words say so.
+func (s *Store) statusOf(a FleetAgent) string {
+	if s.m17Refused(a) != "" {
+		return "failed"
+	}
+	return InkStatus(a.Phase)
+}
+
 func (s *Store) m17Refused(a FleetAgent) string {
 	act := s.activityOf(a)
 	if act == nil || (act.Phase != "replied" && act.Phase != "idle") {
@@ -310,8 +319,10 @@ func (s *Store) m17PressTrust(id string, trust func(context.Context, string) (js
 // m17FailureView is AgentFailure: why, Trust this folder, the fix, its last lines.
 // trust is the machine that answers it (nil: none, and no button).
 func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w float32, f *LaunchFailure, agentID string, trust func(context.Context, string) (json.RawMessage, error)) {
-	ui.Column(c).Width(w).Gap(L(2)).Key("ag-failure").Label(f.Why).Children(func() {
-		ui.Text(c, f.Why).Font(Mono).FontSize(L(11.5)).FontWeight(600).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(3)
+	// agent-card.css · .ag-failure: its parts flush, each line at the latest's 16
+	// (set at CSS's own breaks: a path's slash is not one, p4Lines).
+	ui.Column(c).Width(w).Key("ag-failure").Label(f.Why).Children(func() {
+		p4Lines(c, f.Why, ui.Span{Font: Mono, Size: L(11.5), Weight: 600, Color: k.Ink}, w, L(16), 0)
 		if f.Kind == "folder-untrusted" && agentID != "" && trust != nil {
 			state := s.m17.trust[agentID]
 			if state == "" {
@@ -325,16 +336,16 @@ func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w 
 				b.OnClick(func() { s.m17PressTrust(agentID, trust) })
 			}
 		}
-		ui.Text(c, f.Fix).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.InkSoft).Wrap().MaxLines(3)
+		p4Lines(c, f.Fix, ui.Span{Font: Mono, Size: L(11.5), Color: k.InkSoft}, w, L(16), 0)
 		if len(f.LastLines) > 0 {
-			ui.Text(c, strings.Join(f.LastLines, "\n")).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Opacity(0.8).Wrap().MaxLines(4)
+			p4Lines(c, strings.Join(f.LastLines, "\n"), ui.Span{Font: Mono, Size: L(11.5), Color: k.InkSoft}, w, L(16), 0).Margin(L(4), 0, 0, 0)
 		}
 	})
 }
 
 func m17FailureGo(c *ui.Context, k Ink, L func(float64) float32, label string) ui.Element {
 	return ui.Box(c).AlignSelf(ui.Start).Margin(L(4), 0, 0, 0).Padding(L(3), L(10)).Border(1, k.Ink).Radius(L(6)).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(L(11)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).NoWrap()
 	}).Key("ag-failure-go").Label(label)
 }
 

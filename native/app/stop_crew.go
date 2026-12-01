@@ -33,8 +33,10 @@ func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
 		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
 			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(3).Background(k.SealFill)
 		ui.Text(c, Caps(ws.Name)).Font(Mono).FontSize(10.5).LetterSpacing(2).TextColor(k.Ink).NoWrap()
-		ui.Box(c).Size(1, 18).Background(k.Hair2)
-		counts(c, k, ws.Counts, 11)
+		ui.Box(c).Size(1, 18).Background(k.Hair2).Margin(0, 0, 0, 2)
+		// .zv-grp .zv-tot: the hairline at its left edge (229.4 in the reference), 10 in from it,
+		// 8 between, 3 to a number, tracked 0.06em.
+		countsSpaced(c, k, ws.Counts, 11, 8, 3, 0.66, true)
 	})
 }
 
@@ -83,7 +85,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			p, per = zoom.Pos{X: f.X, Y: f.Y}, f.S
 		}
 		cx, cy := K.X(p.X), K.Y(p.Y)
-		status := InkStatus(a.Phase)
+		status := s.statusOf(a)
 		face := K.L(64 * per)
 		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
 			s.avatarLive(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face, status, s.p6FaceNow())
@@ -240,7 +242,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			continue
 		}
 		a := byID[id]
-		At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
+		At(Avatar(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
 	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
 		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)
@@ -395,14 +397,26 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 
 // counts is a workspace's browsers and notes, each its glyph and its number.
 func counts(c *ui.Context, k Ink, n FleetCounts, size float32) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	countsSpaced(c, k, n, size, 6, 2, 0, false)
+}
+
+// countsSpaced is page-parts.tsx · Counts in its container's spacing: apart
+// between the two, in between a glyph and its number, track the letter
+// spacing; drop leaves a zero count out, as Counts does (the older callers
+// still draw both).
+func countsSpaced(c *ui.Context, k Ink, n FleetCounts, size, apart, in, track float32, drop bool) ui.Element {
+	return ui.Row(c).Gap(apart).AlignItems(ui.Center).Children(func() {
 		for _, part := range []struct {
 			icon string
 			n    int
 		}{{"browsers", n.Browsers}, {"notes", n.Notes}} {
-			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			if drop && part.n == 0 {
+				steadyGap(c)
+				continue
+			}
+			ui.Row(c).Gap(in).AlignItems(ui.Center).Children(func() {
 				Glyph(c, part.icon, k.InkSoft, size)
-				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).TextColor(k.InkSoft)
+				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).LetterSpacing(track).TextColor(k.InkSoft)
 			})
 		}
 	})

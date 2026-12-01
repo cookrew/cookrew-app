@@ -93,7 +93,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 // waitRow is one option (wait-choices.css · .wc-row) on this machine's own
 // menu: its look (waitRowLook) and the tap that answers it here.
 func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
-	r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i)
+	r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i, false)
 	if v.sent != noneSent {
 		return
 	}
@@ -109,7 +109,13 @@ func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
 // waitRowLook is one option as wait-choices.css draws it, at scale L (1 on
 // this machine's box; another machine's card draws its menu at the card's):
 // its key in a pill, its words, the Esc row's hint; filled once sent.
-func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i int) ui.Element {
+//
+// small is .wc-rows.small (a bar card's menu): 28 at least, its words 11.5.
+func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i int, small bool) ui.Element {
+	minH, size := L(32), L(12)
+	if small {
+		minH, size = L(28), L(11.5)
+	}
 	ch, o := v.choice, v.choice.Options[i]
 	filled := v.sent == i
 	mark := o.Key
@@ -120,7 +126,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 		mark = "↵"
 	}
 	// .wc-row: a hairline ring over the second paper, the cursor's ring replacing it.
-	r := ui.Row(c).MinHeight(L(32)).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(L(9)).Background(k.Paper2).
+	r := ui.Row(c).MinHeight(minH).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(L(9)).Background(k.Paper2).
 		InsetShadow(0, 0, 0, L(1), k.Hair2).Children(func() {
 		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(L(6)).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			key := ui.Text(c, mark).Font(Mono).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
@@ -129,8 +135,10 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			}
 		})
 		ui.Column(c).Gap(L(1)).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			label := ui.Text(c, o.Label).Font(Sans).FontSize(L(12)).LineHeight(1.3).TextColor(k.Ink)
-			if L(1) > 1 {
+			label := ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(k.Ink)
+			if small {
+				label.Translate(0, -1) // Inter at 11.5 in a bar card: a pixel under Chrome's
+			} else if L(1) > 1 {
 				// Drawn larger (another machine's card, at its scale), MyGo's Inter sits
 				// a whole pixel under Chrome's; at 1 it is under half of one.
 				label.Translate(0, -1)
@@ -143,7 +151,10 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			ui.Text(c, map[bool]string{true: "✓", false: ""}[*o.Checked]).Font(Mono).FontSize(L(12)).TextColor(k.Seal).Width(L(14))
 		}
 		if isAt(ch.EscIndex, i) {
-			ui.Text(c, "esc · then type").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
+			esc := ui.Text(c, "esc · then type").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
+			if small {
+				esc.Translate(0, -1)
+			}
 		}
 		if o.Role == "type" {
 			ui.Text(c, "type · the box ↓").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)

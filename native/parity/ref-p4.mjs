@@ -123,10 +123,36 @@ function remotePickScene(file) {
 
 // The bar's agent card (zoom/BarCards.tsx): who's face in the bar at the
 // artifacts stop, tapped — Checker replied (BarAgentCard), Planner waits (BarWaitCard).
-function barAgentScene(who) {
+// The crew's card at the agents stop (zoom/AgentCard.tsx): who's face tapped on
+// the shelf, the card standing over it; early changes what the app reads first.
+function crewCardScene(who, spot, early) {
   return {
+    early,
     run: async (t) => {
-      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.textContent || e.getAttribute('aria-label') || '').startsWith(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && !e.closest('.zv-stops') && (e.getAttribute('aria-label') || '').startsWith(${JSON.stringify(text)})); if (!el) return false; el.click(); return true })()`)
+      if (!(await t.value(`(() => { const b = document.querySelector('button[aria-label="agents"]'); if (!b) return false; b.click(); return true })()`))) throw new Error('no agents stop')
+      await sleep(1500)
+      const labels = await t.value(`JSON.stringify([...document.querySelectorAll('[aria-label]')].filter((e) => e.getClientRects().length && !e.closest('.zv-stops')).map((e) => e.getAttribute('aria-label')).filter((l) => l.startsWith(${JSON.stringify(who)})))`)
+      console.log('labels', labels)
+      // The face on the stage, where the agents stop stands it (1180×760: Checker at 590, 441).
+      const at = spot
+      console.log('face at', JSON.stringify(at), await t.value(`(() => { const e = document.elementFromPoint(${spot[0]}, ${spot[1]}); const b = e && e.closest('button,[aria-label]'); const r = b && b.getBoundingClientRect(); return JSON.stringify([b && b.getAttribute('aria-label'), b && (b.className.baseVal ?? b.className), r && [r.x, r.y, r.width, r.height]]) })()`))
+      // Pressed without a pointer over it: the painter raises a hovered face (zoom-frame.ts · the
+      // fold), and the card would stand off the raised one — the native crew has no fold yet.
+      await t.value(`document.elementFromPoint(${spot[0]}, ${spot[1]}).closest('button,[aria-label]').click()`)
+      await sleep(1500)
+      const box = await t.value(`(() => { const e = [...document.querySelectorAll('.zv-card, .cr-pet-card')].find((e) => e.getClientRects().length && (e.textContent || '').includes(${JSON.stringify(who)})); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, cls: e.className } })()`)
+      console.log('card', JSON.stringify(box))
+      return { rects: await t.value(RECTS('.ag-latest, .ag-latest *, .zv-card, .zv-card *, .zv-tot, .zv-tot *')), box: box ?? { x: 0, y: 0, width: 1180, height: 760 } }
+    }
+  }
+}
+
+function barAgentScene(who, early) {
+  return {
+    early,
+    run: async (t) => {
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.getAttribute('aria-label') || e.textContent || '').startsWith(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
       if (!(await click('button[aria-label="agents"]'))) throw new Error('no agents stop')
       await sleep(1200)
       if (!(await click('.zv-group.items .zv-group-stop'))) throw new Error('no artifacts stop')
@@ -145,6 +171,26 @@ function barAgentScene(who) {
 const scenes = {
   baragent: barAgentScene('Checker'),
   barwait: barAgentScene('Planner'),
+  baraway: barAgentScene('Editor'),
+  // zoom/TurnRefused.tsx: Checker's last reply is the model service refusing the turn
+  // (shared/turn-failure.ts · FAILED_RE), so its card says what that means.
+  // zoom/AgentFailure.tsx: Checker cannot start — its folder is one Cookrew will not trust
+  // alone (parity/ref-fixture/p4-failure.json, the entry's failure), Trust this folder under it.
+  cardfailure: crewCardScene('Checker', [590, 441], `(api) => {
+    const failure = ${readFileSync(path.join(here, 'ref-fixture', 'p4-failure.json'), 'utf8').trim()}
+    const list = api.listAgents
+    api.listAgents = async (...a) => (await list(...a)).map((x) => (x.id === 'rr-checker' ? { ...x, failure, active: false } : x))
+    api.trustCardFolder = async () => ({ outcome: 'trusted', failure: null })
+  }`),
+  // zoom/page-parts.tsx · Page: Planner's card at the agents stop carries a note's sheet
+  // among its pages (and waits, so its words are in full).
+  cardpages: crewCardScene('Planner', [590, 267]),
+  cardrefused: crewCardScene('Checker', [590, 441], `(api) => {
+    const list = api.listActivity
+    api.listActivity = async (...a) => (await list(...a)).map((x) => x.terminalId === 'rr-checker'
+      ? { ...x, phase: 'replied', reply: 'API Error: 400 {"error":{"message":"prompt is too long: 212034 tokens > 200000 maximum"}}', lines: [] }
+      : x)
+  }`),
   // Another machine's agent, picked on the devices stop (zoom/RemotePickCard.tsx):
   // that machine answers with parity/ref-fixture/p4-remote-cards.json (Builder,
   // working, one page), the same answer the Go test's machine gives.

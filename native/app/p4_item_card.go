@@ -300,6 +300,8 @@ func p4WrapMono(text string, width, size float64) []string {
 // parts the card draws).
 type p4Thumb struct {
 	ID, Kind, Title, Host, Tint, Initial string
+	// Line is a note's first line (ItemView.line; another machine's card sends none).
+	Line string
 }
 
 // p4CardThumbs is AgentCardPlate's pages: up to CARD_THUMBS small pages
@@ -332,6 +334,12 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		}
 		At(coin, x+float64(L(3.05)), y+float64(L(0.05)))
 	}
+	// A page wired or unwired while the card is up must not move the reply box's
+	// id after the strip (steady.go): each empty slot holds its page and its coin.
+	for range 3 - min(3, len(items)) {
+		steadyGap(c)
+		steadyGap(c)
+	}
 }
 
 // p4SmallPage is Page (page-parts.tsx) small: a browser's bar (11, its host
@@ -342,17 +350,23 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 	if it.Kind == "note" {
 		return ui.Box(c).Size(w, h).Radius(L(5)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 			ui.Column(c).FillWidth().Padding(L(13), L(6), 0, L(6)).Gap(L(3)).Children(func() {
-				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
-				ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
-				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(L(2), 0, 0, 0)
-				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(L(2), 0, 0, 0)
+				// Each line its CSS line box (MyGo keeps the face's own line height otherwise).
+				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(L(7.5 * 1.1))
+				// page-parts.tsx · Page: a note's sheet says its first line, or that it is empty.
+				line := it.Line
+				if line == "" {
+					line = "empty note"
+				}
+				ui.Text(c, line).Font(Mono).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(L(6.5 * 1.2))
+				ui.Box(c).FillWidth().Height(L(1)).Background(k.Hair2).Margin(L(2), 0, 0, 0)
+				ui.Box(c).FillWidth().Height(L(1)).Background(k.Hair2).Margin(L(2), 0, 0, 0)
 			})
 			ui.Image(c, p4TurnedCorner(k, L(10))).Absolute().Right(0).Top(0).Size(L(10), L(10))
 		})
 	}
 	return ui.Column(c).Size(w, h).Radius(L(5)).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
 		ui.Row(c).FillWidth().Height(L(11)).Padding(0, 0, 0, L(14)).Gap(L(4)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap().Translate(0, -L(1))
 		})
 		ui.Box(c).FillWidth().Height(1).Background(k.Hair)
 		ui.Column(c).FillWidth().Padding(L(4), L(5)).Gap(L(3)).Children(func() {
@@ -395,7 +409,7 @@ func p4WrapLines(c *ui.Context, text string, sp ui.Span, width float32) []string
 }
 
 // p4Lines draws wrapped text as Chrome sets it: the block as tall as its lines
-// at the fractional line height lh, line i at floor(i·lh) — where Chrome's
+// at the fractional line height lh, line i at round(i·lh) — where Chrome's
 // glyphs land — rather than where MyGo rounds a wrapped text's later lines (a
 // pixel lower once lh has a fraction); lift raises the ink as MyGo hangs the
 // face lower than Chrome.
@@ -404,7 +418,7 @@ func p4Lines(c *ui.Context, text string, sp ui.Span, width, lh, lift float32) ui
 	return ui.Box(c).Width(width).Height(lh * float32(len(lines))).Children(func() {
 		for i, line := range lines {
 			t := ui.Text(c, line).Font(sp.Font).FontSize(sp.Size).TextColor(sp.Color).NoWrap().Height(lh).
-				Absolute().Left(0).Top(float32(math.Floor(float64(lh)*float64(i))) - lift)
+				Absolute().Left(0).Top(float32(math.Round(float64(lh)*float64(i))) - lift)
 			if sp.Weight != 0 {
 				t.FontWeight(sp.Weight)
 			}
@@ -437,7 +451,7 @@ func (s *Store) p4AgentThumbs(a FleetAgent) []p4Thumb {
 			}
 			if it, ok := itemFaceOf(n, nil); ok {
 				seen[n.ID] = true
-				out = append(out, p4Thumb{ID: it.ID, Kind: it.Kind, Title: it.Title, Host: it.Host, Initial: it.Initial})
+				out = append(out, p4Thumb{ID: it.ID, Kind: it.Kind, Title: it.Title, Host: it.Host, Initial: it.Initial, Line: it.Line})
 			}
 		}
 	}

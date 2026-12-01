@@ -251,12 +251,12 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
 
 - [x] `zoom/AgentCard.tsx` (185)
 - [x] `zoom/AgentFace.tsx` (29)
-- [~] `zoom/AgentFailure.tsx` (55)
+- [x] `zoom/AgentFailure.tsx` (55)
 - [x] `zoom/AgentLatest.tsx` (61)
-- [~] `zoom/BarCards.tsx` (246)
+- [x] `zoom/BarCards.tsx` (246)
 - [x] `zoom/BarGroups.tsx` (498)
 - [~] `zoom/BarRemote.tsx` (92)
-- [~] `zoom/BarWaitCard.tsx` (69)
+- [x] `zoom/BarWaitCard.tsx` (69)
 - [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
@@ -270,7 +270,7 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
 - [~] `zoom/RelayGaugeLine.tsx` (46)
 - [~] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
-- [~] `zoom/TurnRefused.tsx` (63)
+- [x] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
@@ -395,7 +395,25 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
   p4-baragent.png at 4.07: the bar's card stands by barCardSpot with the remove mark's overhang and over the box
   its agent opens (GlobalPrompt.tsx · viewed: the bar's agent), the controls risen over the box as the renderer's;
   the plate's words 4 lines at 16 over its pages (64; 132 with none), cut with the fade and more; the pages in
-  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main).
+  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main). P4: zoom/BarWaitCard against p4-barwait.png at 2.63: the
+  pet card's frame at 1 (340, as tall as it reads, measured, hair-ringed), its head (36 face, the name, NEEDS YOU,
+  the ×), the question, the rows in their small form (waitRowLook · small), the foot apart; one look for the bar and
+  a pet (waitCardLook). P4: zoom/BarCards · BarAwayCard against p4-baraway.png at 4.26:
+  .zv-away-card 280 at 12/14, 8 apart, measured and stood by barCardSpot; the 32 face, Inter 16/700 over "in <ws>",
+  `${word} · ${lineOf}` at 13/1.4 (three lines), the inked way there. With BarAgentCard 4.07, BarWaitCard 2.63 and
+  BarItemCard 3.83/1.04, BarCards [x]. P4: zoom/TurnRefused against p4-cardrefused.png at 3.76
+  (Checker's reply the service's 400, the crew's card at the agents stop): the sentence, What it said folded; and
+  the agent reads failed, not done, wherever the crew draws its state (statusOf · agent-rows.ts · phaseOf). P4: zoom/AgentFailure against p4-cardfailure.png at 3.74
+  (Checker failed by the registry — failure and active false — its folder untrusted): the word could not start
+  (failureWord) in .zv-st's soft ink (stateColor follows zoom.css: soft by default, ink working, seal done, red
+  waiting), why / Trust this folder / fix / last lines flush at the latest's 16, cut with more; wrapped lines stand
+  at round(i·lh) as Chrome's do (p4Lines); the send ➜ falls back in both and is set where Chrome's lands. P4: zoom/page-parts · Page against p4-cardpages.png at 3.02
+  (Planner's card at the agents stop, a note's sheet among its pages: its first line, or empty note; its lines at
+  their CSS boxes); the browser's page is held in every plate above. Still [~]: Counts in the crew's head (the
+  .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
+  two 11px SVG glyphs at 1× and digits at sub-pixel x — logged. The crew's hover fold (zoom-frame.ts: the hovered
+  face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
+  the face without a pointer.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
