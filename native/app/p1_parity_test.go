@@ -122,6 +122,9 @@ func newP1Store(t *testing.T, scene string, stop Stop) *p1Harness {
 func (h *p1Harness) settle() {
 	quiet := time.NewTimer(300 * time.Millisecond)
 	defer quiet.Stop()
+	// Something that answers every frame (a ticking clause, a poll) would keep
+	// the store from ever going quiet: the reads have landed well within this.
+	deadline := time.After(4 * time.Second)
 	for {
 		ui.Render(h.s.View, 1180, 760, 1)
 		select {
@@ -129,6 +132,13 @@ func (h *p1Harness) settle() {
 			fn()
 			quiet.Reset(300 * time.Millisecond)
 		case <-quiet.C:
+			return
+		case <-deadline:
+			h.mu.Lock()
+			n := len(h.calls)
+			tail := h.calls[max(0, n-6):]
+			h.mu.Unlock()
+			h.t.Logf("settle: still busy after 4s (%d bridge calls, last %v)", n, tail)
 			return
 		}
 	}

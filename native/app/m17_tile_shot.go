@@ -35,7 +35,10 @@ func (s *Store) m17ShotOf(id string) ui.ImageSource {
 		sh = &m17Shot{}
 		s.m17.shots[id] = sh
 	}
-	stale := sh.img == nil || time.Since(sh.at) >= m17ShotMs
+	// Never asked, or the last answer (a picture or a refusal) has stood its
+	// time. A refusal waits too: asking again every frame would put a daemon
+	// that cannot snapshot the page under one call per frame.
+	stale := sh.at.IsZero() || time.Since(sh.at) >= m17ShotMs
 	if !stale || sh.busy {
 		return sh.img
 	}
