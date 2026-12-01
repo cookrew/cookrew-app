@@ -94,6 +94,14 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [~] `TranscriptRow.tsx` (242)
+  P4 (dev 0.6.109): the room's lines drawn (p4_room_lines.go · RoomLines/RoomTag/RoomPrompt on P7's p7RoomAvatar):
+  a member's words the prompt bubble with '@who' and their avatar, the agent's its own bubble. Logged, not held
+  (14.79): P7's p7-room-lines.png mounts '.ctx-transcript.cr-room-view-chat' alone, where .ctx-block-prompt is the
+  transcript's look ('❯ ', mono on the phos colour); in a card's chat the same class sits under '.lod-overlay
+  .look-chat' and is the right-hand amber bubble drawn here — a reference of the chat's own wrapper is still to shoot.
+  Wiring it into chatTurn/chatRows was reverted: inserting it took TestChatParity from 2.46 to 4.29 across the whole
+  frame (guard on source.RoomPage and room==nil both checked; signature alone did not), the same shape as P9's
+  element-ids-move-with-their-place — to be solved before the rows are wired.
 - [~] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
 - [x] `UpdateRow.tsx` (92)
