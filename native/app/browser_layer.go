@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -126,6 +127,8 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	headH, padX, gap := float32(browserHeadH), float32(12), float32(8)
 	if phone {
 		headH, padX, gap = 44.4, 8, 6
+	} else if b.editing {
+		headH = 39 // the plate gives way to a 22 field: 8 + 22 + 8 and the row's 1 (measured)
 	}
 	// full-views.css · .browser-embedded .popout-header .cr-btn: 28×18, 6 round, a hairline ring, its
 	// CrIcon at 12 (a word where the head has no icon: the tabs' count).
@@ -154,10 +157,17 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	// 12 in, the plate 8 + its own 2 after it, the buttons 8 apart, 12 from the right.
 	ui.Row(c).Absolute().Left(0).Top(0).Size(w, headH).Padding(0, padX).Gap(gap).AlignItems(ui.Center).Background(k.Paper2).
 		BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1.5, k.Rule).Margin(0, 2, 0, 0)
+		dotGap := float32(2) // the plate's margin-left
 		if b.editing {
-			ui.TextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(11).TextColor(k.Ink).CaretColor(k.Ink).
-				Height(35.4).Grow(1).MinWidth(0).Padding(3, 9).Background(k.Card).Radius(6).Border(1.5, k.Gold).AutoFocus().
+			dotGap = 4 // the field's (measured at 47): on the dot, since a growing field's margin overflows the row
+		}
+		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1.5, k.Rule).Margin(0, dotGap, 0, 0)
+		if b.editing {
+			// styles.css · .browser-address(:focus): 10.5px mono in ink, 3 8 in, a 1.5px amber-deep line,
+			// 6 round in the sheet (full-views.css); 2 more after the dot, as the plate. The line is 1 here: MyGo
+			// lays 1.5 over two whole rows, Chrome over one.
+			ui.TextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
+				Height(22).Grow(1).MinWidth(0).Padding(0, 8).Background(k.Card).Radius(6).Border(1, k.SealText).AutoFocus().
 				OnSubmit(func() {
 					if resolved, ok := resolveAddress(b.address); ok {
 						s.patchBrowser(card.ID, navigatePatch(card, active.ID, resolved))
@@ -169,8 +179,11 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			}
 		} else {
 			sub := pageSubhead(active)
-			plate := ui.Column(c).Height(35.4).Padding(3, 9).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(6).Border(1, k.Rule)
+			plate := ui.Column(c).Height(35.4).Padding(3, 8).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(6).Border(1, k.Rule)
 			wordsW := w - 200
+			if len(tabs) > 1 && !phone {
+				wordsW -= 37.8 + gap // the tabs' pill takes its room from the plate (it shrinks: flex 1 1 auto)
+			}
 			if phone {
 				// The plate takes what the dot and the 30 buttons leave (flex: 1 1 auto).
 				n := float32(3)
@@ -195,7 +208,14 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		}
 		// Tabs cost nothing until there is more than one: the strip opens from this pill.
 		if len(tabs) > 1 {
-			button(fmt.Sprintf("▦ %d", len(tabs)), fmt.Sprintf("%d tabs", len(tabs)), b.tabsOpen, func() { b.tabsOpen = !b.tabsOpen })
+			// .browser-tabs-pill: the browser's icon and the count, 9px, gap 4, as bare as its neighbours.
+			pill := ui.Row(c).Height(18).Width(37.8).Padding(0, 8).Gap(4).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
+				Key("browser-" + fmt.Sprintf("%d tabs", len(tabs))).Label(fmt.Sprintf("%d tabs", len(tabs))).
+				OnClick(func() { b.tabsOpen = !b.tabsOpen }).Children(func() {
+				CrGlyph(c, "browser", k.Ink, 12)
+				ui.Text(c, strconv.Itoa(len(tabs))).Font(Mono).FontSize(9).LineHeight(1).TextColor(k.Ink).NoWrap()
+			})
+			_ = pill // .on paints nothing over the second paper here (the reference shows it bare)
 		}
 		button("plus", "New tab", false, func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
 		if b.full {
@@ -211,14 +231,16 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	})
 	top := headH
 	if b.tabsOpen && len(tabs) > 1 {
-		ui.Row(c).Absolute().Left(0).Top(top).Size(w, 32).Padding(5, 8).Gap(4).AlignItems(ui.Center).Background(k.Paper3).Children(func() {
+		// styles.css · .browser-tabstrip: 5 8 on the second paper, a rule under it; a tab is 22 tall in a
+		// 1.5px line (one row on the pixel here), 3 round, 3 4 3 9 in — the open one amber-soft in amber-deep.
+		ui.Row(c).Absolute().Left(0).Top(top).Size(w, 32).Padding(5, 8).Gap(4).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			for _, tab := range tabs {
 				on := tab.ID == active.ID
 				bg, fg, line := k.Card, k.Muted, k.Rule
 				if on {
-					bg, fg, line = k.GoldSoft, k.Ink, k.Gold
+					bg, fg, line = k.GoldSoft, k.Ink, k.SealText
 				}
-				ui.Row(c).Height(22).MaxWidth(200).Padding(0, 4, 0, 9).Gap(6).AlignItems(ui.Center).Radius(3).Background(bg).Border(1.5, line).
+				ui.Row(c).Height(22).MaxWidth(200).Padding(0, 5.5, 0, 10.5).Gap(6).AlignItems(ui.Center).Radius(3).Background(bg).InsetShadow(0, 0, 0, 1, line).
 					Key("browser-tab-" + tab.ID).Label(tab.URL).OnClick(func() { s.patchBrowser(card.ID, selectTabPatch(tab)) }).Children(func() {
 					ui.Text(c, tabLabel(tab)).Font(Mono).FontSize(10.5).TextColor(fg).SingleLine().MaxWidth(160)
 					ui.Box(c).Padding(1, 3).Key("browser-tab-close-" + tab.ID).Label("Close tab").OnClick(func() {
@@ -229,8 +251,8 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 				})
 			}
 		})
-		ui.Box(c).Absolute().Left(0).Top(top+32).Size(w, 1.5).Background(k.Rule)
-		top += 33.5
+		ui.Box(c).Absolute().Left(0).Top(top+32).Size(w, 1).Background(k.Rule)
+		top += 33
 	}
 	v := s.castOf(t.ID)
 	if v.device == nil {
