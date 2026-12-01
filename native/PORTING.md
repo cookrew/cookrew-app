@@ -205,7 +205,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [x] `routing/AgentsSheet.tsx` (147)
 - [x] `routing/CloudModelsRow.tsx` (102)
 - [~] `routing/DevicesGuide.tsx` (161)
-- [~] `routing/MagpieSheet.tsx` (176)
+- [x] `routing/MagpieSheet.tsx` (176)
 - [x] `routing/MagpieSwitches.tsx` (201)
 - [x] `routing/RoutingPanel.tsx` (173)
 - [x] `routing/RoutingSections.tsx` (485)

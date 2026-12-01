@@ -225,6 +225,12 @@ func TestLaunchSettings(t *testing.T) {
 	poll("remote on", func() bool { return s.modelGuide.remoteOn() })
 	click("Open Magpie settings")
 	poll("the page refusal", func() bool { return tt.HasText("Magpie is switched off in Launch settings.") })
+	// Esc closes Magpie's sheet first (it holds the keys while it is up), then the launch sheet.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if s.modelGuide.sheetOpen || s.launch == nil {
+		t.Fatalf("one Esc: the Magpie sheet %v, the launch sheet %v", s.modelGuide.sheetOpen, s.launch != nil)
+	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if s.launch != nil {

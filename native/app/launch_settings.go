@@ -197,7 +197,7 @@ func lsSwitch(c *ui.Context, k Ink, key, label string, on, disabled bool, toggle
 func (s *Store) launchSettingsView(c *ui.Context, k Ink, w, h float32) {
 	l := s.launch
 	closeIt := func() { s.launch = nil }
-	if s.modelGuide.page == "" && c.Shortcut(0, ui.KeyEscape) {
+	if !s.modelGuide.sheetOpen && c.Shortcut(0, ui.KeyEscape) {
 		closeIt()
 		return
 	}
@@ -394,9 +394,7 @@ func (s *Store) magpieSheetSwitches(c *ui.Context, k Ink, l *launchSheet, w floa
 		})
 		lsHint(c, k, "Accounts, keys, routing groups and Remote magpie, in a browser card here.", w)
 	}
-	if g.pageProblem != "" {
-		routeBad(c, g.pageProblem, w)
-	}
+
 	if g.liveProblem != "" {
 		routeBad(c, g.liveProblem, w)
 	}

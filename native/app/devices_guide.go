@@ -13,19 +13,22 @@ import (
 )
 
 type modelGuide struct {
-	live                                         *source.MagpieLive
-	liveBusy                                     bool
-	liveProblem                                  string
-	peers                                        *source.ModelDesktops
-	peerRead, peerSettled                        uint64
-	peerProblem                                  string
-	busy                                         map[string]bool
-	problems                                     map[string]string
-	copied                                       string
-	cloud                                        *source.CloudModels
-	cloudBusy                                    bool
-	cloudProblem                                 string
-	page, pageProblem                            string
+	live                  *source.MagpieLive
+	liveBusy              bool
+	liveProblem           string
+	peers                 *source.ModelDesktops
+	peerRead, peerSettled uint64
+	peerProblem           string
+	busy                  map[string]bool
+	problems              map[string]string
+	copied                string
+	cloud                 *source.CloudModels
+	cloudBusy             bool
+	cloudProblem          string
+	page, pageProblem     string
+	// sheetOpen is the Magpie sheet (MagpieSheet.tsx): asking while pageBusy,
+	// failed with pageProblem, open on page.
+	sheetOpen                                    bool
 	pageBusy                                     bool
 	accountOpen, accountBusy                     bool
 	accountPassword, accountCode, accountProblem string
@@ -183,7 +186,17 @@ func (s *Store) openMagpieSettings() {
 	src, hasGuide := s.src.(source.MagpieGuide)
 	nodes, hasNodes := s.src.(source.Nodes)
 	makers, hasMakers := s.src.(source.Makers)
-	if g.pageBusy || !hasGuide || !hasNodes || !hasMakers || s.Workspace == nil {
+	if g.pageBusy {
+		return
+	}
+	// The sheet opens at once and says how the asking went (MagpieSheet.tsx).
+	g.sheetOpen, g.page = true, ""
+	if !hasGuide || !hasNodes || !hasMakers {
+		g.pageProblem = magpieSheetNoDesktop
+		return
+	}
+	if s.Workspace == nil {
+		g.pageProblem = "Could not open Magpie’s settings."
 		return
 	}
 	workspace := s.List.ActiveID
@@ -236,7 +249,12 @@ func (s *Store) openMagpieSettings() {
 			}
 		}
 		s.update(func() {
-			g.pageBusy, g.pageProblem = false, problem
+			g.pageBusy = false
+			// Closed while it asked: what it found is not shown.
+			if !g.sheetOpen {
+				return
+			}
+			g.pageProblem = problem
 			if problem != "" || s.Workspace == nil || s.List.ActiveID != workspace {
 				return
 			}
@@ -522,21 +540,48 @@ func (s *Store) deviceAccountAction(joinCode bool) {
 	}()
 }
 
+// SHEET_COPY (MagpieSheet.tsx).
+const (
+	magpieSheetSub       = "accounts · keys · routing groups · Magpie remote"
+	magpieSheetAsking    = "Starting Magpie’s page…"
+	magpieSheetNoDesktop = "Magpie’s settings open from the desktop app."
+)
+
+// magpieSettingsView is MagpieSheet.tsx over routing-panel.css · .cr-magpie-*:
+// the head, then what the asking came to. This app shows Magpie's page as the
+// cast of the card main signed in, where the renderer has a webview.
 func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
-	id := s.modelGuide.page
-	closePage := func() { s.modelGuide.page = ""; s.closeCast(); s.readRoute(); s.readCloudModels() }
+	g := &s.modelGuide
+	id := g.page
+	closeSheet := func() {
+		g.sheetOpen, g.page, g.pageProblem = false, "", ""
+		s.closeCast()
+		s.readRoute()
+		s.readCloudModels()
+	}
 	if c.Shortcut(0, ui.KeyEscape) {
-		closePage()
+		closeSheet()
 		return
 	}
-	pw, ph := min(w-32, 1120), h-32
+	// .gs-scrim pads 20; the panel is min(1240, 100%) by min(900, 100%).
+	pw, ph := min(w-40, 1240), min(h-40, 900)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(125).Background(ui.RGB(45, 42, 32).Alpha(.35)).
-		AlignItems(ui.Center).Justify(ui.Center).OnClick(closePage).Children(func() {
-		ui.Column(c).Size(pw, ph).Border(2, k.Rule).Background(k.Card).OnClick(func() {}).Children(func() {
-			ui.Row(c).Width(pw-4).Height(44).Padding(0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Magpie").Font(Sans).Bold().TextColor(k.Ink).Grow(1)
+		AlignItems(ui.Center).Justify(ui.Center).OnClick(closeSheet).Children(func() {
+		ui.Column(c).Size(pw, ph).Padding(10, 12, 12, 12).Gap(8).Border(2, k.Rule).Background(k.Card).Shadow(6, 6, 0, 0, routeAmber).
+			Label("Magpie").OnClick(func() {}).Children(func() {
+			inner := pw - 28
+			ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.1).TextColor(k.Ink).NoWrap()
+				if w > 700 {
+					ui.Text(c, magpieSheetSub).Font(Sans).FontSize(11.5).TextColor(k.Ink).Opacity(.7).NoWrap()
+				}
+				ui.Box(c).Grow(1)
+				routeBtn(c, k, "Reload", false, id == "", func() { s.openMagpieSettings() })
 				routeBtn(c, k, "Open as a card", false, false, func() {
-					closePage()
+					closeSheet()
+					if id == "" {
+						return
+					}
 					if s.firstShowing() {
 						s.first.away = true
 					}
@@ -546,10 +591,24 @@ func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
 					s.launch = nil
 					s.openItem(id)
 				})
-				routeBtn(c, k, "Close Magpie", false, false, closePage)
+				routeBtn(c, k, "✕", false, false, closeSheet).Label("Close")
 			})
-			v := s.castOf(id)
-			ui.Box(c).Size(pw-4, ph-48).Children(func() { v.view(c, k, "Magpie’s page", pw-4, ph-48) })
+			switch {
+			case g.pageProblem != "":
+				// .cr-magpie-note.cr-routing-bad: margin 12px 4px, padding 2px 8px, the button inline after a space.
+				ui.Row(c).Margin(12, 4, 12, 4).Padding(2, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, g.pageProblem).Font(Mono).FontSize(12.5).TextColor(routeRose).Wrap().MaxWidth(inner - 120)
+					routeBtn(c, k, "Try again", false, false, func() { s.openMagpieSettings() })
+				})
+			case id == "":
+				ui.Text(c, magpieSheetAsking).Font(Sans).FontSize(12.5).TextColor(k.Ink).Margin(12, 4, 12, 4)
+			default:
+				vh := ph - 4 - 22 - 24 - 8
+				ui.Box(c).Size(inner, vh).Border(2, k.Rule).Children(func() {
+					v := s.castOf(id)
+					v.view(c, k, "Magpie’s page", inner-4, vh-4)
+				})
+			}
 		})
 	})
 }

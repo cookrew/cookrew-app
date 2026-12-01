@@ -133,6 +133,14 @@ func TestP5Parity(t *testing.T) {
 		// The rows inside AccountWays (.fr-way-endpoint .fr-access, no head).
 		p5ShotAt(t, "access", "Tool Use your own endpoint", s, 1180, 1900, image.Pt(280, 1433), image.Pt(620, 70), 4.5, 0.06)
 	})
+	t.Run("magpie", func(t *testing.T) {
+		s, settle := p5Store(t)
+		// The reference's bridge has no Magpie sheet: the sheet says so (SHEET_COPY.NO_DESKTOP).
+		s.modelGuide.sheetOpen, s.modelGuide.pageProblem = true, magpieSheetNoDesktop
+		settle()
+		// The head and what the asking came to: the rest of the panel is empty paper.
+		p5Shot(t, "magpie", s, 1180, 760, image.Rect(22, 22, 1158, 110), 4.5, 0.06)
+	})
 	t.Run("devices", func(t *testing.T) {
 		s, settle := p5Store(t)
 		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}

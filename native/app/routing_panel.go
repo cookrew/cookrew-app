@@ -40,7 +40,7 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 		bg, fg = k.Gold, k.OnGold
 	}
 	// 24 tall: the label's own line plus the padding and the 2px frame.
-	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).AlignItems(ui.Center).Children(func() {
+	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(fg).NoWrap()
 	})
 	if disabled {
@@ -67,7 +67,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 		return
 	}
 	closeIt := func() { r.open, r.addOpen = false, false; s.access.closeForm() }
-	if s.modelGuide.page == "" && c.Shortcut(0, ui.KeyEscape) {
+	if !s.modelGuide.sheetOpen && c.Shortcut(0, ui.KeyEscape) {
 		closeIt()
 		return
 	}
@@ -154,9 +154,6 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 		routeBad(c, "Provider details and model choices are hidden on this device because their source cannot be verified.", w)
 	}
 	s.signInLink(c, k, w)
-	if via, _ := s.accountKnowledge(); via != "" && s.modelGuide.pageProblem != "" {
-		routeBad(c, s.modelGuide.pageProblem, w)
-	}
 	if run := s.setupRun; run != nil && run.running {
 		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
 			if run.asking == "password" {
