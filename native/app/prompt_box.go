@@ -167,8 +167,9 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		// global-prompt.css · .cr-prompt-harness: 5px 8px round a 24 face (the dashed one 6 more
 		// before the words), 600 11.5px.
 		ui.Row(c).Height(34).Padding(5, 8).Gap(4).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(12).Border(1, k.Rule).BorderStyle(ui.BorderDashed).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				newFace(c, harness, 18)
+			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
+			ui.Box(c).Size(24, 24).Radius(12).Border(1.5, k.Muted).BorderStyle(ui.BorderDashed).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				newFace(c, harness, 24*0.76)
 			})
 			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(11.5).FontWeight(600).LetterSpacing(0.23).TextColor(k.InkSoft).NoWrap()
 		}).Key("prompt-harness").Label("New " + harness + " agent · choose what it runs").

@@ -59,6 +59,12 @@ func newFace(c *ui.Context, harness string, size float32) {
 	if HarnessGlyph(c, harness, size*0.82) {
 		return
 	}
+	// The mark alone: the disc is hidden under a new agent's dashed ring
+	// (prompt-face.css · .pf-new .ink-own > g:not(.ink-glyph)).
+	if f := p2GlyphFace(HarnessOf(harness)); f != nil {
+		Avatar(c, f, size)
+		return
+	}
 	Avatar(c, FaceOf("new:"+harness, HarnessOf(harness), "idle", false, weightFor(size)), size)
 }
 
@@ -81,12 +87,13 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 				Avatar(c, FaceOf(to, HarnessOf(r.Preset), r.Status, r.Orch, "small"), 24)
 				return
 			}
-			newFace(c, harness, 20)
+			newFace(c, harness, 34*0.74) // .pf-new .pf-disc .ink-avatar: 74% of the 34 disc
 		})
 		if to != "" {
 			ring.Background(k.Paper).Border(1, k.Hair2)
 		} else {
-			ring.Border(1, k.Rule).BorderStyle(ui.BorderDashed)
+			// .pf-new .pf-disc::after: a 1.5px dashed ring in the muted ink, 2 inside the disc.
+			ring.Border(1.5, k.Muted).BorderStyle(ui.BorderDashed)
 		}
 		// The verb: → for an agent, ＋ for a new one.
 		verb := "+"

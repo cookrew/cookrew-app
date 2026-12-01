@@ -193,7 +193,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `prompt/HarnessGlyph.tsx` (34)
 - [~] `prompt/ItemRefChip.tsx` (20)
 - [x] `prompt/NewAgentTune.tsx` (155)
-- [~] `prompt/PromptExtras.tsx` (108)
+- [x] `prompt/PromptExtras.tsx` (108)
 - [~] `prompt/PromptFace.tsx` (227)
 - [~] `prompt/SentToast.tsx` (65)
 - [~] `prompt/WaitChoices.tsx` (208)
@@ -231,7 +231,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [ ] `stage/StageTerminal.tsx` (90)
-- [~] `stage/StageView.tsx` (453)
+- [x] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
