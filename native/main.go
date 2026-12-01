@@ -33,6 +33,9 @@ func main() {
 		store.Updater, store.Quit = u, func() { mygo.App.Quit() }
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	if !oneInstance() {
+		return // another Cookrew has the launch, its command line, and its link
+	}
 	src, stop, err := connect(ctx)
 	shell := consoleShell()
 	mygo.App.WhenReady(func() {
@@ -77,6 +80,8 @@ func main() {
 				}
 			}
 		})
+		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
+		attachDesk(win)
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
 		// An installed phone app in full screen draws under the notch (fullscreen.ts · startInstalledCover).
 		if store.PhonePage {
@@ -91,6 +96,15 @@ func main() {
 	if stop != nil {
 		stop()
 	}
+	// The daemon quit on its own (or for a restart): said at the next launch, and restarted if it said so.
+	if daemonGone() {
+		if daemonBridge != nil && daemonBridge.Relaunching() {
+			relaunch(runBundle())
+		} else {
+			log.Print("cookrew: the daemon stopped; start Cookrew again")
+		}
+	}
+
 	if runErr != nil {
 		log.Fatal(runErr)
 	}

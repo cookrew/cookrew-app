@@ -70,7 +70,7 @@ func Running() *Installer {
 		Get:      httpGet,
 		Unzip:    ditto,
 		Swap:     swapPaths,
-		Relaunch: relaunchAfter,
+		Relaunch: RelaunchAfter,
 		Arch:     runtime.GOARCH,
 		Releases: Releases,
 	}
@@ -357,13 +357,14 @@ func ditto(ctx context.Context, zip, dir string) error {
 	return err
 }
 
-// relaunchAfter opens bundle with Launch Services once pid has exited (as
-// MyGo's installAfterExit does), then removes leftover: the old bundle.
-func relaunchAfter(pid int, bundle, leftover string) error {
+// RelaunchAfter opens bundle with Launch Services once pid has exited (as
+// MyGo's installAfterExit does), then removes leftover (the old bundle of an
+// update; "" for none): an update's restart, and app.relaunch's.
+func RelaunchAfter(pid int, bundle, leftover string) error {
 	const script = `pid=$1 app=$2 old=$3
 trap '' HUP
 while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
-rm -rf "$old"
+if [ -n "$old" ]; then rm -rf "$old"; fi
 exec /usr/bin/open "$app"`
 	cmd := exec.Command("/bin/sh", "-c", script, "cookrew-update", strconv.Itoa(pid), bundle, leftover)
 	cmd.SysProcAttr = detached()

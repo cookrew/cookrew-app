@@ -16,3 +16,9 @@ func shellUpdater() app.AppUpdater {
 	}
 	return in
 }
+
+// runBundle is the running app's .app, "" off a bundle.
+func runBundle() string {
+	in := update.Running()
+	return in.Bundle
+}

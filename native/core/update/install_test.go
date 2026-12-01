@@ -304,7 +304,7 @@ func TestRelaunchAfterExit(t *testing.T) {
 	go sleeper.Wait()
 	old := filepath.Join(t.TempDir(), "work")
 	os.MkdirAll(filepath.Join(old, "app", "Cookrew.app"), 0o755)
-	if err := relaunchAfter(sleeper.Process.Pid, filepath.Join(t.TempDir(), "absent", "Cookrew.app"), old); err != nil {
+	if err := RelaunchAfter(sleeper.Process.Pid, filepath.Join(t.TempDir(), "absent", "Cookrew.app"), old); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(250 * time.Millisecond)

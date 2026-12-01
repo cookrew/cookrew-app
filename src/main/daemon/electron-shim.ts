@@ -29,7 +29,9 @@ const launch = {
   appRoot: process.env.COOKREWD_APP_ROOT,
   isDaemon: process.env.COOKREWD === '1',
   /** The native shell installs updates (native/core/update): main still looks for them. */
-  shellUpdates: process.env.COOKREWD_UPDATES === '1'
+  shellUpdates: process.env.COOKREWD_UPDATES === '1',
+  /** The owner is the native (MyGo) app, which serves the shell's services below ($shell:*). */
+  nativeShell: process.env.COOKREWD_SHELL === 'native'
 }
 
 /**
@@ -226,7 +228,9 @@ class DaemonApp extends EventEmitter {
   getLoginItemSettings(): { openAtLogin: boolean } {
     return { openAtLogin: false }
   }
-  focus(): void {}
+  focus(): void {
+    if (launch.nativeShell) toShell('focus')
+  }
   /** Electron's order: before-quit (may be prevented), will-quit (may be prevented), quit, exit. */
   quit(): void {
     const before = quitEvent()
@@ -242,8 +246,10 @@ class DaemonApp extends EventEmitter {
   exit(code = 0): void {
     process.exit(code)
   }
+  /** The native shell opens the app again once this daemon has exited (main quits after). */
   relaunch(): void {
-    missing('app.relaunch (the launcher restarts the daemon)')
+    if (launch.nativeShell) toShell('relaunch')
+    else missing('app.relaunch (the launcher restarts the daemon)')
   }
 }
 
@@ -269,6 +275,8 @@ let ownerContents: object | null = null
 let ownerWindowEmitter: EventEmitter | null = null
 /** The owner window as main holds it: what getAllWindows lists. */
 let ownerWindow: BrowserWindow | null = null
+/** Whether the owner window has the focus: a window opens focused, then its app says (focus/blur). */
+let ownerFocused = true
 let ownerContentsEmitter: EventEmitter | null = null
 let ownerPage: string | null = null
 
@@ -280,6 +288,9 @@ const EARLY_EVENTS_MAX = 1000
 let earlyEvents: { channel: string; args: readonly unknown[] }[] = []
 let earlyDropped = 0
 let ownerHasConnected = false
+
+/** The native shell's services (Notification, Tray, focus, relaunch): `$shell:<name>` events to the owner. */
+const toShell = (name: string, ...args: unknown[]): void => toOwner(`$shell:${name}`, args)
 
 function toOwner(channel: string, args: readonly unknown[]): void {
   if (ownerSink !== null) {
@@ -362,11 +373,20 @@ export class BrowserWindow extends EventEmitter {
   isVisible(): boolean {
     return this.owner
   }
+  /**
+   * The owner window's focus as its app last told it ('focus'/'blur' window
+   * events). The notifier stays quiet while it is focused (notifier.ts), so a
+   * window that was always "focused" never let a notification out.
+   */
   isFocused(): boolean {
-    return this.owner && ownerSink !== null
+    return this.owner && ownerSink !== null && ownerFocused
   }
-  show(): void {}
-  focus(): void {}
+  show(): void {
+    if (this.owner && launch.nativeShell) toShell('focus')
+  }
+  focus(): void {
+    if (this.owner && launch.nativeShell) toShell('focus')
+  }
   restore(): void {}
   loadURL(url: string): Promise<void> {
     if (this.owner) ownerLoaded(url)
@@ -441,6 +461,8 @@ export const ownerDispatch = {
     // The owner's end of a relayed port talking back (owner-ports.ts), not an IPC channel.
     if (portHub.fromOwner(channel, args)) return
     const deliver = (): void => {
+      // The native shell's own words (notifications, the tray, links, power), not an IPC channel either.
+      if (fromShell(channel, args)) return
       ipcMain.emit(channel, ownerEvent(), ...args)
     }
     if (ownerIsReady) deliver()
@@ -464,6 +486,7 @@ function ownerWindowEvent(target: 'window' | 'contents', name: string, args: rea
     console.error(`[cookrewd] the owner link may not emit ${target} ${name}; refused`)
     return
   }
+  if (target === 'window' && (name === 'focus' || name === 'blur')) ownerFocused = name === 'focus'
   const emitter = target === 'window' ? ownerWindowEmitter : ownerContentsEmitter
   emitter?.emit(name, ...args)
 }
@@ -498,29 +521,147 @@ export const dialog = loud('dialog', {
   showErrorBox: (title: string, content: string): void => console.error(`[cookrewd] ${title}: ${content}`)
 })
 
-export const Menu = loud('Menu', { setApplicationMenu: (): void => undefined, buildFromTemplate: (): unknown => loud('Menu.instance', {}) })
-
-export class Tray {
-  constructor() {
-    missing('Tray')
-    return loud('Tray', this)
-  }
-  setToolTip(): void {}
-  setTitle(): void {}
-  setContextMenu(): void {}
-  destroy(): void {}
+/** A menu template's item, as main builds the tray's (remote-tray.ts). */
+interface TemplateItem {
+  readonly label?: string
+  readonly enabled?: boolean
+  readonly type?: string
+  readonly click?: () => void
 }
 
+/** A context menu keeps its template: the tray hands its words to the shell and runs its clicks. */
+export const Menu = loud('Menu', {
+  setApplicationMenu: (): void => undefined,
+  buildFromTemplate: (template: readonly TemplateItem[]): unknown => loud('Menu.instance', { template: [...template] })
+})
+
+/** The one menu bar item main keeps (remote-tray.ts): the latest Tray made, until destroyed. */
+let shownTray: Tray | null = null
+
+/**
+ * THE MENU BAR ITEM, DRAWN BY THE NATIVE SHELL. Its title, tooltip and rows
+ * cross the owner link as `$shell:tray` (null when it goes); a row chosen
+ * there comes back as `$shell:tray-click` with its index, and runs here.
+ */
+export class Tray {
+  title = ''
+  tooltip = ''
+  items: readonly TemplateItem[] = []
+  constructor() {
+    if (!launch.nativeShell) missing('Tray')
+    // Main holds the proxy, and calls its methods with it as this.
+    const tray = loud('Tray', this)
+    shownTray = tray
+    return tray
+  }
+  setToolTip(tooltip: string): void {
+    this.tooltip = String(tooltip)
+    this.push()
+  }
+  setTitle(title: string): void {
+    this.title = String(title)
+    this.push()
+  }
+  setContextMenu(menu: unknown): void {
+    const template = (menu as { template?: unknown } | null)?.template
+    this.items = Array.isArray(template) ? (template as TemplateItem[]) : []
+    this.push()
+  }
+  destroy(): void {
+    if (shownTray !== this) return
+    shownTray = null
+    if (launch.nativeShell) toShell('tray', null)
+  }
+  private push(): void {
+    if (!launch.nativeShell || shownTray !== this) return
+    toShell('tray', {
+      title: this.title,
+      tooltip: this.tooltip,
+      items: this.items.map((item) => ({
+        label: typeof item.label === 'string' ? item.label : '',
+        separator: item.type === 'separator',
+        enabled: item.enabled !== false && typeof item.click === 'function'
+      }))
+    })
+  }
+}
+
+/** Notifications shown and not yet answered, by id: a click or a refusal from the shell finds its own. */
+const shownNotes = new Map<string, Notification>()
+const NOTES_KEPT = 200
+let noteSeq = 0
+
+/**
+ * A DESKTOP NOTIFICATION, SHOWN BY THE NATIVE SHELL (`$shell:notify`). Its
+ * click and a refusal come back by id (`$shell:notification`) as Electron's
+ * 'click' and 'failed'. With no native shell there is none (isSupported).
+ */
 export class Notification extends EventEmitter {
   static isSupported(): boolean {
-    return false
+    return launch.nativeShell
+  }
+  readonly id = `cookrewd-${process.pid}-${++noteSeq}`
+  private readonly options: { title?: unknown; body?: unknown; silent?: unknown }
+  constructor(options?: { title?: unknown; body?: unknown; silent?: unknown }) {
+    super()
+    this.options = options ?? {}
   }
   show(): void {
-    missing('Notification.show')
+    if (!launch.nativeShell) return missing('Notification.show')
+    shownNotes.set(this.id, this)
+    if (shownNotes.size > NOTES_KEPT) shownNotes.delete(shownNotes.keys().next().value as string)
+    const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+    toShell('notify', { id: this.id, title: text(this.options.title), body: text(this.options.body), silent: this.options.silent === true })
+  }
+  close(): void {
+    shownNotes.delete(this.id)
+    if (launch.nativeShell) toShell('notify-close', this.id)
   }
 }
 
 export const powerMonitor = loud('powerMonitor', Object.assign(new EventEmitter(), { getSystemIdleTime: (): number => 0, isOnBatteryPower: (): boolean => false }))
+
+/** What the native shell may say about the system (`$shell:power`): Electron's powerMonitor events. */
+const POWER_EVENTS: ReadonlySet<string> = new Set(['suspend', 'resume', 'lock-screen', 'unlock-screen'])
+
+/**
+ * THE NATIVE SHELL'S WORDS TO MAIN. Only the owner link carries `$shell:*`
+ * (no page reaches it): a notification clicked or refused, a menu bar row
+ * chosen, a cookrew:// link or a second launch, the system sleeping or
+ * locking. Each runs as Electron would have emitted it. False: not one.
+ */
+function fromShell(channel: string, args: readonly unknown[]): boolean {
+  if (!channel.startsWith('$shell:')) return false
+  if (!launch.nativeShell) return true
+  const name = channel.slice('$shell:'.length)
+  switch (name) {
+    case 'notification': {
+      const [id, kind, why] = args
+      const note = typeof id === 'string' ? shownNotes.get(id) : undefined
+      if (note === undefined || (kind !== 'click' && kind !== 'failed' && kind !== 'close')) break
+      if (kind !== 'click') shownNotes.delete(note.id)
+      note.emit(kind, {}, typeof why === 'string' ? why : '')
+      break
+    }
+    case 'tray-click': {
+      const item = typeof args[0] === 'number' ? shownTray?.items[args[0]] : undefined
+      if (item && item.enabled !== false && typeof item.click === 'function') item.click()
+      break
+    }
+    case 'open-url':
+      if (typeof args[0] === 'string') app.emit('open-url', quitEvent(), args[0])
+      break
+    case 'second-instance':
+      if (Array.isArray(args[0])) app.emit('second-instance', quitEvent(), args[0].filter((a): a is string => typeof a === 'string'), process.cwd())
+      break
+    case 'power':
+      if (typeof args[0] === 'string' && POWER_EVENTS.has(args[0])) powerMonitor.emit(args[0])
+      break
+    default:
+      console.error(`[cookrewd] the shell said ${channel}, which nothing hears`)
+  }
+  return true
+}
 
 /** caffeinate's flags for each of Electron's blocker types; bound to this process's life (-w). */
 export const caffeinateArgs = (type: string, pid: number): string[] =>

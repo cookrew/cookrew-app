@@ -7,6 +7,7 @@ import (
 	"syscall/js"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
@@ -33,3 +34,6 @@ func meta(name string) string {
 	}
 	return el.Call("getAttribute", "content").String()
 }
+
+// daemonBridge is none for a page: its machine speaks over the relay, not a link.
+var daemonBridge *shell.Bridge
