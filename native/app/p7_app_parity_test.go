@@ -79,7 +79,7 @@ func TestP7ParityAppFrame(t *testing.T) {
 		off  float64
 	}{
 		{"bar", image.Rect(300, 0, 1180, 48), 2.5, .02},
-		{"route", image.Rect(0, 0, 320, 48), 4.5, .06}, // the mark and HeaderRoute's pills
+		{"route", image.Rect(0, 0, 320, 48), 4.5, .06},   // the mark and HeaderRoute's pills
 		{"header", image.Rect(0, 0, 1180, 49), 4.5, .06}, // Header.tsx whole, its rule included
 		{"dock", image.Rect(0, 660, 1180, 760), 4.0, .05},
 		{"desk", image.Rect(0, 0, 1180, 760), 2.5, .03},
