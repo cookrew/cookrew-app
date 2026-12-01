@@ -172,5 +172,5 @@ func watchKind(name string) (Kind, bool) {
 	case "listen:event":
 		return ListenChanged, true
 	}
-	return "", false
+	return shellKind(name)
 }

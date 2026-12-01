@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 26984, todo 7657 of 43684.
+Lines: done 9648, partial 27058, todo 6978 of 43684.
 
 
 ## (root)
@@ -22,10 +22,10 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
 - [~] `Dock.tsx` (330)
-- [ ] `DoorMovedNotice.tsx` (111)
+- [~] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
-- [ ] `ErrorBoundary.tsx` (61)
-- [ ] `EventToast.tsx` (181)
+- [~] `ErrorBoundary.tsx` (61)
+- [~] `EventToast.tsx` (181)
 - [-] `ExportToggle.tsx` (152)
 - [~] `GateSheet.tsx` (411)
 - [~] `GitChip.tsx` (70)
@@ -62,23 +62,23 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 - [~] `TeamGraphThumb.tsx` (130)
 - [~] `TeamSaveBar.tsx` (56)
 - [~] `TeamTurnChooser.tsx` (139)
-- [ ] `TelemetryRow.tsx` (58)
+- [~] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
-- [ ] `TerminalSessionNotice.tsx` (97)
+- [~] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
-- [ ] `UpdateRow.tsx` (92)
+- [~] `UpdateRow.tsx` (92)
 - [~] `VoiceBar.tsx` (202)
 - [ ] `WatchPairRow.tsx` (59)
 - [ ] `WatchPairSheet.tsx` (290)
 - [ ] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
-- [ ] `WorkspaceMapView.tsx` (45)
+- [~] `WorkspaceMapView.tsx` (45)
 - [ ] `WorkspaceRemoveSheet.tsx` (63)
-- [ ] `WorkspaceSwitcher.tsx` (34)
-- [~] `WorkspaceWall.tsx` (605)
+- [~] `WorkspaceSwitcher.tsx` (34)
+- [x] `WorkspaceWall.tsx` (605)
 - [~] `WorkspaceWallHost.tsx` (278)
 - [ ] `console-main.tsx` (46)
 - [ ] `icons.tsx` (337)
@@ -317,6 +317,30 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 - Workspaces: create (with templates and the folder check), the wall (keys, snapshots, the live map), rename and icon,
   directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox share, history, the wall's 3D
   tilt and swipe, and More's other items.
+- GlobalPrompt: its words and the terminal keys work; attach, speak, paste, more tools and dictate are drawn only.
+- The shell (M16): the ⋯ menu in HeaderMore's order — the working count, the open agent's rows, Connection (a device
+  elsewhere), Routing, Activity…, Workspaces…, Sounds, Notifications, Skin (the sheet is the skins card's, so the row
+  only closes the menu), Agent light, the remote switch, the update rows (download / downloading / restart), usage
+  data, sealed only, Launch settings, Refresh — each drawn only where the source has the call (update:status and set
+  and restart, telemetry:*, notify:*, seal:*, serving:*, terminals:session, event:new, shell:openExternal). The event
+  toasts (grouped in two seconds, "in <workspace>", five at most, five seconds), the moved door (take back, leave it,
+  and the sentence when it does not come back), the old-login card (LATER kept per server, in the app's own prefs
+  file), and the crash panel behind a guard at the window's root (a panic is recorded to the log and the next frame
+  draws the panel; Reload is the app's own reset). The wall: the renderer's tier, MRU order and opening pick
+  (the previous workspace), 34° turns in real perspective, the label under the picked screen, the sheen, the shade,
+  the reflection at one step, the age stamp, the NEW screen, the actions strip and the HUD; Enter squares the screen
+  up (140 ms) and carries it onto the stage (300 ms, flipOnto) while the workspace mounts under it, then fades. A
+  swipe pans the row; on MyGo the pointer's x is local to the turned screen, so the pan lands when the finger does
+  (the browser pans live). Pixel parity against the renderer on the reference fixture: the ⋯ menu 3.99/255 over its
+  own part, the wall 2.90/255 (parity/ref-shell.mjs → parity/ref/d-more.png, d-wall.png). shell.mjs is the oracle for
+  event-log.ts (57 event types embedded from it), update-check.ts, the three row components (rendered to static
+  markup), door-ownership.ts, HeaderRoute's deviceLabel, TerminalSessionNotice's sentence, workspace-wall-store.ts
+  and the skin/light/switch names: 20,123 random cases, none differ. Not yet: the Watch pairing rows (their sheet is
+  not ported), the skin sheet, the phone's fullscreen row, the sealed-only confirmation, the labels' 3D pose mid-flip,
+  and the wall's live pan while the finger moves.
+- Workspaces: create (with templates and the folder check), the wall (keys, snapshots, the live map, the 3D tilt and
+  the swipe), rename and icon, directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox
+  share, history.
 - Artifacts in full: a note (read, double-click to edit, Esc saves through node:update) and a page, the pager, the ×.
   The page (BrowserLayer · BrowserHost, AttachPanel · BrowserSlot): the title row (title over host; a click makes it the
   address field, resolved as address-bar.ts does), the tabs pill and strip (pick, close), New tab, Full screen over the

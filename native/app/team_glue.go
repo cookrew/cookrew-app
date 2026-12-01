@@ -29,23 +29,16 @@ func (s *Store) teamSheetsView(c *ui.Context, k Ink, w, h float32) {
 	}
 }
 
-func moreRow(c *ui.Context, k Ink, glyph, label string, open func()) {
-	ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label(label).OnClick(open).Children(func() {
-		CrGlyph(c, glyph, k.Ink, 13)
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
-	})
-}
-
 func (s *Store) teamMoreRows(c *ui.Context, k Ink) {
 	if _, ok := s.src.(source.Teams); ok && s.Workspace != nil {
-		moreRow(c, k, "fork", tsw("RosterPanel.tsx", "FORK TEAM"), func() { s.openTeamFork(nil) })
-		moreRow(c, k, "plus", tsw("RosterPanel.tsx", "SAVE TEAM"), func() { s.openTeamSave(nil) })
+		s.moreItem(c, k, "fork", tsw("RosterPanel.tsx", "FORK TEAM"), false, true, func() { s.openTeamFork(nil) }, nil)
+		s.moreItem(c, k, "plus", tsw("RosterPanel.tsx", "SAVE TEAM"), false, true, func() { s.openTeamSave(nil) }, nil)
 	}
 	if _, ok := s.src.(source.Serve); ok {
-		moreRow(c, k, "agent", tsw("Dock.tsx", "IMPORT A TEAM"), func() { s.openImportServed("") })
+		s.moreItem(c, k, "agent", tsw("Dock.tsx", "IMPORT A TEAM"), false, true, func() { s.openImportServed("") }, nil)
 	}
 	if _, ok := s.src.(source.Artifacts); ok {
-		moreRow(c, k, "note", tsw("zoom/BarCards.tsx", "Files"), s.openFiles)
+		s.moreItem(c, k, "note", tsw("zoom/BarCards.tsx", "Files"), false, true, s.openFiles, nil)
 	}
 }
 

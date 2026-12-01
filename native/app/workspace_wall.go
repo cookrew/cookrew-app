@@ -13,12 +13,21 @@ import (
 )
 
 type workspaceWall struct {
-	pick   int
-	ids    []string
-	shots  map[string]ui.ImageSource
-	edit   *workspaceEdit
-	remove *workspaceRemove
-	cancel context.CancelFunc
+	// pick indexes the screens in the wall's order (wall_store.go · wallView).
+	pick    int
+	screens []wallScreen
+	shots   map[string]ui.ImageSource
+	shotAt  map[string]*float64
+	// drag and swiped are the swipe (wall_view.go); touch says what the HUD names.
+	drag    wallDrag
+	swiped  bool
+	touch   bool
+	leaving string
+	leftAt  time.Time
+	entered bool
+	edit    *workspaceEdit
+	remove  *workspaceRemove
+	cancel  context.CancelFunc
 }
 
 type workspaceEdit struct {
@@ -33,16 +42,8 @@ func (s *Store) openWorkspaceWall() {
 		return
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	wall := &workspaceWall{cancel: cancel}
-	if s.List.ActiveID != "" {
-		wall.ids = append(wall.ids, s.List.ActiveID)
-	}
-	for _, ws := range s.List.Workspaces {
-		if ws.ID != s.List.ActiveID {
-			wall.ids = append(wall.ids, ws.ID)
-		}
-	}
-	wall.ids = append(wall.ids, "") // the new-workspace monitor goes last
+	// It opens on the previous workspace (openingPick), counted over the real ones.
+	wall := &workspaceWall{cancel: cancel, pick: openingPick(len(s.List.Workspaces))}
 	s.moreOpen, s.wall = false, wall
 	if backend, ok := s.src.(source.WorkspaceWall); ok {
 		go func() {
@@ -53,6 +54,7 @@ func (s *Store) openWorkspaceWall() {
 				return
 			}
 			images := make(map[string]ui.ImageSource)
+			at := make(map[string]*float64)
 			for id, shot := range shots {
 				prefix, data, ok := strings.Cut(shot.Src, ",")
 				if !ok || !strings.HasPrefix(prefix, "data:image/") || !strings.HasSuffix(prefix, ";base64") {
@@ -64,11 +66,15 @@ func (s *Store) openWorkspaceWall() {
 				}
 				if image, err := ui.DecodeImage(bytes); err == nil {
 					images[id] = image
+					if shot.At > 0 {
+						t := float64(shot.At)
+						at[id] = &t
+					}
 				}
 			}
 			s.update(func() {
 				if s.wall == wall {
-					wall.shots = images
+					wall.shots, wall.shotAt = images, at
 				}
 			})
 		}()
@@ -91,156 +97,13 @@ func (s *Store) wallWorkspace(id string) WorkspaceMeta {
 	return WorkspaceMeta{}
 }
 
-func (s *Store) enterWallWorkspace(wall *workspaceWall) {
-	id := wall.ids[wall.pick]
-	if id == "" {
-		s.startWorkspaceCreate()
-		return
-	}
-	if s.wallWorkspace(id).ID == "" {
-		return
-	}
-	s.closeWorkspaceWall()
-	if id != s.List.ActiveID {
-		s.openCrew(id)
-	}
-}
-
-func (s *Store) workspaceWallView(c *ui.Context, k Ink, w, h float32) {
-	wall := s.wall
-	if s.creating == nil && wall.edit == nil && wall.remove == nil {
-		switch {
-		case c.Shortcut(0, ui.KeyEscape):
-			s.closeWorkspaceWall()
-			return
-		case c.Shortcut(0, ui.KeyLeft):
-			wall.pick = max(0, wall.pick-1)
-		case c.Shortcut(0, ui.KeyRight):
-			wall.pick = min(len(wall.ids)-1, wall.pick+1)
-		case c.Shortcut(0, ui.KeyEnter):
-			s.enterWallWorkspace(wall)
-			if s.wall == nil {
-				return
-			}
-		}
-	}
-	screenW, screenH, step, stepBack, depth, recede, perspective := float32(430), float32(270), float32(300), float32(150), float32(150), float32(110), float32(1500)
-	if w < 520 {
-		screenW, screenH, step, stepBack, depth, recede, perspective = 196, 124, 136, 66, 86, 62, 900
-		if h > w {
-			screenW, screenH, step, stepBack, depth, recede = w*.62, w*.62*.62, w*.42, w*.18, 90, 60
-		}
-	} else if w < 760 {
-		screenW, screenH, step, stepBack, depth, recede = 300, 188, 212, 106, 120, 88
-	}
-	ui.Box(c).Absolute().Top(HeaderH).Left(0).Size(w, h-HeaderH).ZIndex(101).Clip().
-		RadialGradient(ui.RadialGradient{Center: ui.Point{X: .5, Y: .42}, Stops: []ui.GradientStop{
-			{At: 0, Color: ui.RGB(16, 13, 8).Alpha(.88)}, {At: .66, Color: ui.RGB(16, 13, 8).Alpha(.965)}, {At: 1, Color: ui.RGB(16, 13, 8).Alpha(.99)},
-		}}).OnClick(func() {}).Children(func() {
-		centerY := (h - HeaderH) * .43
-		for index := max(0, wall.pick-3); index <= min(len(wall.ids)-1, wall.pick+3); index++ {
-			id := wall.ids[index]
-			ws := s.wallWorkspace(id)
-			newScreen := id == ""
-			if newScreen {
-				ws.Name = "New workspace"
-			} else if ws.ID == "" {
-				continue
-			}
-			selected := index == wall.pick
-			delta := index - wall.pick
-			distance := float32(math.Abs(float64(delta)))
-			scale, offset := float32(1), float32(0)
-			if !selected {
-				scale = .94 * perspective / (perspective + depth + (distance-1)*recede)
-				offset = (step + stepBack*(distance-1)) * perspective / (perspective + depth + (distance-1)*recede)
-				if delta < 0 {
-					offset = -offset
-				}
-			}
-			width, height := screenW*scale, screenH*scale
-			if !selected {
-				width *= .83
-			}
-			border := ui.RGB(58, 53, 41)
-			if selected {
-				border = k.Gold
-			}
-			ui.Box(c).Absolute().Left(w/2+offset-width/2).Top(centerY-height/2).Size(width, height).ZIndex(50-int(distance)).
-				Background(ui.RGB(13, 11, 7)).Radius(6).Border(2, border).Padding(6).Shadow(0, 26, 60, 0, ui.RGB(0, 0, 0).Alpha(.62)).
-				Label(ws.Name).OnClick(func() {
-				if selected {
-					s.enterWallWorkspace(wall)
-				} else {
-					wall.pick = index
-				}
-			}).Children(func() {
-				ui.Column(c).Fill().Radius(2).Clip().Background(ui.RGB(23, 21, 15)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					if shot := wall.shots[id]; shot != nil {
-						ui.Image(c, shot).Fill().Fit(ui.Cover)
-						return
-					}
-					if id != "" && id == s.List.ActiveID && s.drawWorkspaceMap(c, k) {
-						return
-					}
-					label := "NO SNAPSHOT YET"
-					if newScreen {
-						ui.Text(c, "+").Font(Mono).FontSize(26).FontWeight(700).TextColor(k.Gold)
-						label = "NEW WORKSPACE"
-					}
-					ui.Text(c, label).Font(Mono).FontSize(9).LetterSpacing(1.2).FontWeight(700).TextColor(ui.RGB(136, 128, 110))
-				})
-				if !selected {
-					ui.Box(c).Absolute().Top(0).Left(0).Fill().Radius(6).Background(ui.RGB(0, 0, 0).Alpha(min(distance*.12, .42)))
-				}
-			})
-			if selected {
-				ui.Column(c).Absolute().Left(12).Right(12).Top(centerY + height/2 + 13).AlignItems(ui.Center).Gap(2).Children(func() {
-					ui.Text(c, strings.TrimSpace(ws.Icon+" "+Caps(ws.Name))).Font(Mono).FontSize(12).FontWeight(700).LetterSpacing(1.3).TextColor(ui.RGB(251, 248, 241)).SingleLine()
-					dir := ws.Dir
-					if id != "" && id == s.List.ActiveID {
-						dir = strings.TrimSpace(dir + " · here now")
-					}
-					ui.Text(c, dir).Font(Mono).FontSize(11).TextColor(ui.RGB(164, 155, 134)).SingleLine()
-				})
-			}
-		}
-		ui.Row(c).Absolute().Left(8).Right(8).Bottom(42).Justify(ui.Center).Gap(8).Children(func() {
-			id := wall.ids[wall.pick]
-			if id == "" {
-				wallButton(c, k, "New workspace…", true, func() { s.startWorkspaceCreate() })
-				return
-			}
-			label := "Open"
-			if id == s.List.ActiveID {
-				label = "Back"
-			}
-			wallButton(c, k, label, true, func() { s.enterWallWorkspace(wall) })
-			wallButton(c, k, "New workspace…", false, func() { s.startWorkspaceCreate() })
-			wallButton(c, k, "Directories", false, func() { s.openWorkspaceDirectories(id) })
-			wallButton(c, k, "Rename…", false, func() {
-				ws := s.wallWorkspace(id)
-				if ws.ID != "" {
-					wall.edit = &workspaceEdit{original: ws, name: ws.Name, icon: ws.Icon}
-				}
-			})
-			if len(s.List.Workspaces) > 1 {
-				wallButton(c, k, "Remove…", false, func() { s.askRemoveWorkspace(wall, id) })
-			} else {
-				ui.Text(c, "The last workspace stays.").Font(Mono).FontSize(11).TextColor(ui.RGB(255, 255, 255).Alpha(.7)).AlignSelf(ui.Center)
-			}
-		})
-		ui.Text(c, "← → PICK · ENTER OPEN · ESC CANCEL").Absolute().Left(8).Right(8).Bottom(14).TextAlign(ui.Center).Font(Mono).FontSize(9).
-			LetterSpacing(1).TextColor(ui.RGB(141, 132, 113))
-	})
-}
-
 func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) {
-	bg, fg := ui.RGB(255, 255, 255).Alpha(.06), ui.RGB(216, 208, 188)
+	// workspace-wall.css · .cr-wsw-actions button: 700 9px, .1em, padding 7 12.
+	bg, fg, border := ui.RGB(255, 255, 255).Alpha(.06), ui.RGB(216, 208, 188), ui.RGB(92, 86, 70)
 	if primary {
-		bg, fg = k.Gold, k.OnGold
+		bg, fg, border = k.Gold, k.Ink, ui.RGB(143, 85, 32)
 	}
-	ui.Box(c).Height(30).Padding(0, 12).Radius(3).Border(1, ui.RGB(92, 86, 70)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
+	ui.Box(c).Height(28).Padding(0, 12).Radius(3).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).OnClick(click).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(.9).TextColor(fg).NoWrap()
 	})

@@ -157,6 +157,8 @@ type Store struct {
 	cards cardControls
 	// teams is the M12 sheets: fork, save, import and its gate, new device, artifact and files (sheet_kit.go).
 	teams teamSheets
+	// shell is the ⋯ menu's switches, the toasts, the notices, the crash and the wall's recency (shell_state.go).
+	shell shellState
 
 	ctx      context.Context
 	src      source.Source
@@ -175,6 +177,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runFirstRun(ctx)
 	go s.loadWatches(ctx)
 	s.startUse()
+	go s.runShell(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
 			if ctx.Err() != nil {
@@ -240,6 +243,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyWatch(c)
 			case source.RemoteHostChanged, source.UnlockGrantsChanged:
 				s.applyUsePush(c)
+			default:
+				s.shellChange(c)
 			}
 		})
 	})

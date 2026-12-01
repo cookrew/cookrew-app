@@ -88,6 +88,7 @@ var accountCopyTable = map[string]string{
 	"V3.d4.env-override":           "This launch names @{env}. Your account is @{handle}, and the account is the name — the launch setting is a development override.",
 	"V3.d11.join-row":              "What number is on that Mac?",
 	"V3.d11.join-lead":             "{device} wants to join @{handle}",
+	"V3.d14.moved":                 "{door} moved to {device}. This Mac stopped serving it.",
 	"V3.d11.join-done":             "{device} joined @{handle}",
 	"V3.d11.denied":                "A sign-in as @{handle} was denied on {device}",
 	"V3.d11.empty":                 "Nothing is waiting. Devices asking to join land here.",

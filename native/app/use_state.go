@@ -105,7 +105,7 @@ type remoteActs struct {
 	other   func(a remoteAction) // the actions only its place can do
 }
 
-func (s *Store) act(a *remoteActs, action remoteAction) {
+func (s *Store) remoteAct(a *remoteActs, action remoteAction) {
 	if action.Confirm != nil {
 		a.pending = &action
 		s.use.confirm = a
@@ -251,7 +251,7 @@ func (s *Store) readSources(p *pickerState) {
 		if !p.unlockOffered {
 			if a := autoUnlock(p.load, p.remoteDesktop, s.useWhere(), s.useReach()); a != nil {
 				p.unlockOffered = true
-				s.act(&p.acts, *a)
+				s.remoteAct(&p.acts, *a)
 			}
 		}
 	})

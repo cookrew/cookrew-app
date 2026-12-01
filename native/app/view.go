@@ -12,10 +12,24 @@ func (s *Store) View(c *ui.Context) {
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
+	s.noteRecent()
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
+		if s.shell.crash != nil {
+			s.crashPanel(c, k, ww, wh)
+			return
+		}
+		s.guard(c, func() { s.window(c, k, ww, wh) })
+	})
+}
+
+// window is everything the error boundary holds.
+func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
+	{
 		defer func() {
 			s.browserFullView(c, k, ww, wh)
 			s.accountToasts(c, k, ww)
+			s.eventToasts(c, k, ww)
+			s.shellNotices(c, k, ww)
 			s.accountCards(c, k, ww)
 			if s.account.sheet != nil && (s.hints == nil || !s.hints.pairing) {
 				s.accountPanel(c, k, ww, wh)
@@ -81,7 +95,7 @@ func (s *Store) View(c *ui.Context) {
 				s.stage(c, k, float64(ww), float64(wh)-HeaderH)
 			})
 		})
-	})
+	}
 }
 
 // stage draws the stop, in the stage's own coordinates.

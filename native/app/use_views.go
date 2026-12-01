@@ -104,7 +104,7 @@ func (s *Store) remotePanelView(c *ui.Context, k Ink, w float32, a *remoteActs, 
 			act: func(id string) {
 				for _, x := range v.Actions {
 					if x.ID == id {
-						s.act(a, x)
+						s.remoteAct(a, x)
 					}
 				}
 			},

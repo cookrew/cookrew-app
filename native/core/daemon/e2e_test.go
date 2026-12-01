@@ -246,6 +246,16 @@ func TestRealCookrewd(t *testing.T) {
 		t.Fatalf("opened on %q, want %q", store.Workspace.Name, name)
 	}
 	view := ui.NewTester(store.View, 1180, 760)
+	// A toast stands over the ⋯ menu's top rows while one shows (agent-roster.css: 120 over 60),
+	// as in the renderer: the menu is used with the column clear.
+	clearToasts := func() {
+		for i := 0; i < 8; i++ {
+			if err := view.Click("Dismiss"); err != nil {
+				return
+			}
+			view.Frame()
+		}
+	}
 	if !view.HasText("Parity sample") || !view.HasText(name) {
 		t.Fatalf("tiles: %q", view.Texts())
 	}
@@ -333,7 +343,18 @@ func TestRealCookrewd(t *testing.T) {
 	if len(store.List.Workspaces) != 3 {
 		t.Fatalf("created workspace list: %+v", store.List)
 	}
-	for _, label := range []string{"More", "Workspaces…", "Rename…", "Workspace name"} {
+	// The wall opens on the previous workspace (openingPick); ← is the live one.
+	if err := view.Click("More"); err != nil {
+		t.Fatal(err)
+	}
+	clearToasts()
+	clearToasts()
+	if err := view.Click("Workspaces…"); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyLeft)
+	view.Frame()
+	for _, label := range []string{"Rename…", "Workspace name"} {
 		if err := view.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -357,7 +378,18 @@ func TestRealCookrewd(t *testing.T) {
 	}
 
 	// The directories panel: a brief, and a second directory (the console's path field; no picker in tests).
-	for _, label := range []string{"More", "Workspaces…", "Directories", "Workspace brief"} {
+	// The wall opens on the previous workspace (openingPick); ← is the live one.
+	if err := view.Click("More"); err != nil {
+		t.Fatal(err)
+	}
+	clearToasts()
+	clearToasts()
+	if err := view.Click("Workspaces…"); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyLeft)
+	view.Frame()
+	for _, label := range []string{"Directories", "Workspace brief"} {
 		if err := view.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -432,7 +464,18 @@ func TestRealCookrewd(t *testing.T) {
 	// Removing the live workspace: the sheet says what goes, the app leaves it for another first.
 	// Done is disabled until the add's own answer lands, which can come after the list's event.
 	poll("the panel closes", func() bool { view.Click("Done"); view.Frame(); return !view.HasText("DONE") })
-	for _, label := range []string{"More", "Workspaces…", "Remove…"} {
+	// The wall opens on the previous workspace (openingPick); ← is the live one.
+	if err := view.Click("More"); err != nil {
+		t.Fatal(err)
+	}
+	clearToasts()
+	clearToasts()
+	if err := view.Click("Workspaces…"); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyLeft)
+	view.Frame()
+	for _, label := range []string{"Remove…"} {
 		if err := view.Click(label); err != nil {
 			t.Fatal(err)
 		}
@@ -471,7 +514,7 @@ func TestRealCookrewd(t *testing.T) {
 		if view.HasText("REMOVING…") {
 			return false
 		}
-		if view.HasText("← → PICK · ENTER OPEN · ESC CANCEL") {
+		if view.HasText("PICK ·") {
 			view.Key(0, ui.KeyEscape)
 			return false
 		}
@@ -496,7 +539,8 @@ func TestRealCookrewd(t *testing.T) {
 	poll("the sheet closes", func() bool { return !view.HasText("Your Cookrew account") })
 	// Launch settings over the owner link: a draft, discarded, then saved into the isolated HOME.
 	poll("the remove sheet closes", func() bool { return !view.HasText("REMOVING…") && !view.HasText("Remove workspace") })
-	for view.HasText("← → PICK · ENTER OPEN · ESC CANCEL") {
+	// The wall's hint, drawn as its keys (WallHUD): PICK · is the wall's alone.
+	for view.HasText("PICK ·") {
 		view.Key(0, ui.KeyEscape)
 		view.Frame()
 	}
@@ -505,6 +549,7 @@ func TestRealCookrewd(t *testing.T) {
 	if err := view.Click("More"); err != nil {
 		t.Fatalf("%v: %q", err, view.Texts())
 	}
+	clearToasts()
 	view.Frame()
 	if err := view.Click("Launch settings"); err != nil {
 		t.Fatal(err)

@@ -11,6 +11,8 @@ package main
 import (
 	"context"
 	"log"
+	"os"
+	"path/filepath"
 	"runtime"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -37,6 +39,11 @@ func main() {
 			return
 		}
 		win.Update(func() {
+			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
+			// device's, kept where the app keeps its own state.
+			if dir, err := os.UserConfigDir(); err == nil {
+				store.KeepShellPrefsAt(filepath.Join(dir, "Cookrew", "shell-prefs.json"))
+			}
 			if runtime.GOOS != "js" {
 				store.PickWorkspaceFolder = func() (string, error) {
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose a folder", Directory: true, CreateDirectories: true})

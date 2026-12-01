@@ -72,7 +72,15 @@ func TestWorkspaceDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, l := range []string{"More", "Workspaces…", "Directories", "Workspace brief"} {
+	for _, l := range []string{"More", "Workspaces…"} {
+		must(tt.Click(l))
+	}
+	// The wall opens on the previous workspace (openingPick); ← is the live one.
+	if len(s.List.Workspaces) > 1 {
+		tt.Key(0, ui.KeyLeft)
+		tt.Frame()
+	}
+	for _, l := range []string{"Directories", "Workspace brief"} {
 		must(tt.Click(l))
 	}
 	tt.Type("Ships v1.4")

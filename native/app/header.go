@@ -70,63 +70,20 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(3).Border(1, k.Hair2)
 		})
-		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
+		moreBg := k.Card
+		if s.moreOpen {
+			moreBg = k.GoldSoft
+		}
+		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(6).Border(1, k.Rule).Children(func() {
 			At(ui.Icon(c, IconOf("more")).Size(14, 14).TextColor(k.Ink), 7, 6)
-		}).Label("More").OnClick(func() {
+			s.moreUpdateDot(c, k)
+		}).Label(s.moreButtonLabel()).OnClick(func() {
 			if s.wall != nil {
 				s.closeWorkspaceWall()
+			} else if s.moreOpen {
+				s.moreOpen = false
 			} else {
-				s.moreOpen = !s.moreOpen
-			}
-		})
-	})
-}
-
-func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
-	if c.Shortcut(0, ui.KeyEscape) {
-		s.moreOpen = false
-		return
-	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
-		ui.Column(c).Absolute().Top(44).Right(16).Width(min(250, w-32)).Padding(4).Background(k.Card).Border(2, k.Rule).
-			Shadow(4, 4, 0, 0, k.Shadow).OnClick(func() {}).Children(func() {
-			s.fullMoreRows(c, k, w)
-			s.remoteSwitchRow(c, k)
-			if _, ok := s.src.(source.UseDesk); ok {
-				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Share a window…").OnClick(func() {
-					s.moreOpen = false
-					s.openSourcePicker("", false)
-				}).Children(func() {
-					ui.Text(c, "▣").Font(Mono).FontSize(13).TextColor(k.Ink)
-					ui.Text(c, "SHARE A WINDOW…").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
-				})
-			}
-			ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Workspaces…").OnClick(s.openWorkspaceWall).Children(func() {
-				Glyph(c, "browsers", k.Ink, 13)
-				ui.Text(c, "WORKSPACES…").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
-			})
-			ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection).Children(func() {
-				s.pathBadge(c, k)
-				ui.Text(c, "Connection").Font(Serif).FontSize(13).TextColor(k.Ink)
-			})
-			if _, ok := s.src.(source.Metrics); ok {
-				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Activity…").OnClick(s.openMetrics).Children(func() {
-					Glyph(c, "notes", k.Ink, 13)
-					ui.Text(c, "ACTIVITY…").Font(Mono).FontSize(10).TextColor(k.Ink)
-				})
-			}
-			if _, ok := s.src.(source.LaunchSettings); ok {
-				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Launch settings").OnClick(s.openLaunchSettings).Children(func() {
-					ui.Text(c, ">_").Font(Mono).FontSize(11).TextColor(k.Ink)
-					ui.Text(c, "LAUNCH SETTINGS").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
-				})
-			}
-			s.teamMoreRows(c, k)
-			if _, ok := s.src.(source.Routing); ok {
-				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Routing").OnClick(s.openRouting).Children(func() {
-					ui.Text(c, "⇄").Font(Mono).FontSize(13).TextColor(k.Ink)
-					ui.Text(c, "ROUTING").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
-				})
+				s.openMore()
 			}
 		})
 	})

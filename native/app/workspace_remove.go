@@ -165,8 +165,8 @@ func (s *Store) confirmRemoveWorkspace(wall *workspaceWall, r *workspaceRemove) 
 				return
 			}
 			wall.remove = nil
-			wall.ids = removeID(wall.ids, id)
-			wall.pick = min(wall.pick, len(wall.ids)-1)
+			// The list lost it; the pick stays where it was, held within the row (stepPick).
+			wall.pick = stepPick(wall.pick, len(s.List.Workspaces)+1, 0)
 			if s.open == id {
 				s.open = ""
 			}
