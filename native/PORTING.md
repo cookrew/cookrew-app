@@ -188,7 +188,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 
 ## prompt
 
-- [~] `prompt/FaceTip.tsx` (98)
+- [x] `prompt/FaceTip.tsx` (98)
 - [x] `prompt/GlobalPrompt.tsx` (1158)
 - [x] `prompt/HarnessGlyph.tsx` (34)
 - [x] `prompt/ItemRefChip.tsx` (20)
@@ -640,3 +640,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   drawn: phone-beacon.ts (the phone page's vitals to the server every 3 s), machine-session.ts's build watch (reload on
   a new build; the console has its NewerBuild line), user-input.ts, gpu-warmup, vite:preloadError reload, and the
   guest machine page (guest/, [-]).
+- P8, FaceTip [x]: parity/ref/p8-facetip.png (the agents stop, pointer resting on the folded face) 4.37 / 4.4% —
+  tipPlace's spot, the inline-flex's collapsed edge spaces, the serif's inherited letter-spacing, MyGo's mono/serif
+  lifts. TIP_DELAY_MS 450 and hide-on-press (TestP8ParityFaceTip, TestFaceTipGoesWithAPress). Not ported: Escape
+  hiding it and the below-the-face flip of tipPlace (the folded face never sits within 45 px of the top).
