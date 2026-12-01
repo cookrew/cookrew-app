@@ -104,8 +104,10 @@ func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 	p, status := s.account.sheet, s.account.status
 	now := time.Now().UnixMilli()
 	// NEW DEVICE opens new-thing/DesktopDeviceCreation, which is not drawn here yet.
-	acctBtn(c, k, "＋ "+lit("DevicePairing.tsx", "NEW DEVICE"), "ghost", true, func() {})
-	accountLabel(c, k, lit("ProfileSheet.tsx", "Paired devices"))
+	// .cr-acct-add's own 10 above collapses into the pane's 14 (the CSS does; a
+	// margin here would not), so the button sits 14 under the tabs, as it does there.
+	p1Btn(c, k, "＋ "+lit("DevicePairing.tsx", "NEW DEVICE"), "ghost", true, func() {})
+	p1Heading(c, k, lit("ProfileSheet.tsx", "Paired devices"))
 	onAccount, admittedHere := map[string]bool{}, map[string]bool{}
 	for _, d := range p.profile.Devices {
 		onAccount[d.ID] = true
@@ -113,13 +115,8 @@ func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 	for _, a := range p.admitted {
 		admittedHere[a.DeviceID] = true
 	}
-	row := func(kind, name, state string, buttons func()) {
-		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Padding(6, 0).Children(func() {
-			ui.Text(c, kind).Font(Mono).FontSize(8.5).LetterSpacing(.6).TextColor(k.Muted).Width(64)
-			ui.Text(c, name).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).SingleLine()
-			ui.Text(c, state).Font(Mono).FontSize(8.5).TextColor(k.Muted).NoWrap()
-			buttons()
-		})
+	row := func(kind, name, state string, thimac bool, buttons, stepUp func()) {
+		p1DeviceRow(c, k, w, kind, name, state, thimac, buttons, stepUp)
 	}
 	for _, d := range p.profile.Devices {
 		name := deviceName(d.Name)
@@ -139,35 +136,40 @@ func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 				p.confirming = key
 			}
 		}
-		if d.Current {
-			row(kind, name, lit("ProfileSheet.tsx", "THIS MAC"), func() {
-				acctBtn(c, k, lit("ProfileSheet.tsx", "SIGN OUT ON THIS MAC"), "revoke", p.busy, toggle)
-			})
-		} else {
-			row(kind, name, lit("ProfileSheet.tsx", "LAST SEEN")+" "+lastSeen(d.LastSeenAt, now), func() {
-				if admittedHere[d.ID] {
-					acctBtn(c, k, lit("ProfileSheet.tsx", "FORGET HERE"), "ghost", p.busy, func() { s.forgetAdmitted(d.ID) }).
-						Label("Forget " + name + " on this Mac only")
-				}
-				acctBtn(c, k, lit("ProfileSheet.tsx", "REVOKE"), "revoke", p.busy, toggle).Label(tpl(lit("ProfileSheet.tsx", "Revoke ${deviceName(device.name)}"), "deviceName(device.name)", name))
-			})
-		}
+		var stepUp func()
 		if p.confirming == key {
 			if d.Current {
-				accountText(c, k, signOutSentence(status.Username), w)
-				s.proofRow(c, k, w, lit("ProfileSheet.tsx", "SIGN OUT"), func() {
-					s.stepAct("signOut", p.stepUp, "SIGN_OUT", func(accountReply) { s.landed(false) })
-				})
+				stepUp = func() {
+					accountText(c, k, signOutSentence(status.Username), w)
+					s.proofRow(c, k, w, lit("ProfileSheet.tsx", "SIGN OUT"), func() {
+						s.stepAct("signOut", p.stepUp, "SIGN_OUT", func(accountReply) { s.landed(false) })
+					})
+				}
 			} else {
 				id := d.ID
-				accountText(c, k, revokeSentence(name), w)
-				s.proofRow(c, k, w, lit("ProfileSheet.tsx", "REVOKE"), func() {
-					s.stepAct("revoke", map[string]string{"deviceId": id, "password": p.stepUp}, "REVOKE", func(accountReply) {
-						p.confirming = ""
-						s.loadAccountTab()
+				stepUp = func() {
+					accountText(c, k, revokeSentence(name), w)
+					s.proofRow(c, k, w, lit("ProfileSheet.tsx", "REVOKE"), func() {
+						s.stepAct("revoke", map[string]string{"deviceId": id, "password": p.stepUp}, "REVOKE", func(accountReply) {
+							p.confirming = ""
+							s.loadAccountTab()
+						})
 					})
-				})
+				}
 			}
+		}
+		if d.Current {
+			row(kind, name, lit("ProfileSheet.tsx", "THIS MAC"), true, func() {
+				p1Btn(c, k, lit("ProfileSheet.tsx", "SIGN OUT ON THIS MAC"), "revoke", p.busy, toggle)
+			}, stepUp)
+		} else {
+			row(kind, name, lit("ProfileSheet.tsx", "LAST SEEN")+" "+lastSeen(d.LastSeenAt, now), false, func() {
+				if admittedHere[d.ID] {
+					p1Btn(c, k, lit("ProfileSheet.tsx", "FORGET HERE"), "act", p.busy, func() { s.forgetAdmitted(d.ID) }).
+						Label("Forget " + name + " on this Mac only")
+				}
+				p1Btn(c, k, lit("ProfileSheet.tsx", "REVOKE"), "revoke", p.busy, toggle).Label(tpl(lit("ProfileSheet.tsx", "Revoke ${deviceName(device.name)}"), "deviceName(device.name)", name))
+			}, stepUp)
 		}
 	}
 	local := false
@@ -181,15 +183,17 @@ func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 			name = a.DeviceID
 		}
 		id := a.DeviceID
-		row("DEVICE", name, lit("ProfileSheet.tsx", "LAST SEEN")+" "+lastSeen(a.LastSeenAt, now), func() {
-			acctBtn(c, k, lit("ProfileSheet.tsx", "FORGET"), "revoke", p.busy, func() { s.forgetAdmitted(id) }).Label("Forget " + name + " on this Mac")
-		})
+		row("DEVICE", name, lit("ProfileSheet.tsx", "LAST SEEN")+" "+lastSeen(a.LastSeenAt, now), false, func() {
+			p1Btn(c, k, lit("ProfileSheet.tsx", "FORGET"), "revoke", p.busy, func() { s.forgetAdmitted(id) }).Label("Forget " + name + " on this Mac")
+		}, nil)
 	}
 	if len(p.profile.Devices)+len(p.admitted) == 0 {
 		accountHint(c, k, lit("ProfileSheet.tsx", "No devices listed yet."), "dim", w)
 	}
-	if local || len(admittedHere) > 0 {
-		accountHint(c, k, lit("ProfileSheet.tsx", "FORGET only ends what this Mac lets in; the account is not touched."), "dim", w)
+	// Only a row the account does not know (or a watch here) earns the note; an
+	// admission under a device the account lists does not (rows.some, TS).
+	if local {
+		p1Hint(c, k, lit("ProfileSheet.tsx", "FORGET only ends what this Mac lets in; the account is not touched."), w)
 	}
 }
 
