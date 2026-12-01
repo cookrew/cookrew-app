@@ -214,11 +214,15 @@ func (s *Store) m17RemoteCardView(c *ui.Context, k Ink, w, h float64) {
 	if card != nil && card.Choice != nil {
 		choice = card.Choice
 	}
-	cw, ch := cardW*cardS, cardH*cardS
+	// At the card stop's scale for the view it floats over (DevicesPickCard.tsx,
+	// ZoomView · CardScaleContext: zoom-camera.ts · cardStopScale): 1.4 on a desk
+	// with room, less where the card would not fit.
+	sc := cardStopScale(w, h, w <= p6NarrowW)
+	cw, ch := cardW*sc, cardH*sc
 	// ShelfCard.tsx · useFloatSpot: under the face if the card and what hangs
 	// under it fit in the stage, else above; measured, so laid out unseen first.
 	x, y := p4RemoteSpot(face, cw, ch, p.p4Under, w, h)
-	L := func(v float64) float32 { return float32(v * cardS) }
+	L := func(v float64) float32 { return float32(v * sc) }
 	status := "offline"
 	if card != nil {
 		status = card.Status
@@ -302,13 +306,13 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 	ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 	At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
 		Avatar(c, FaceOf(p.AgentID, HarnessOf(m17PresetOf(card)), status, m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62))
-	}), 15.15*cardS, 15.15*cardS).Key("rm-face").Label("Open " + name + " in full").OnClick(func() { s.m17OpenRemoteAt(p) })
+	}), float64(L(15.15)), float64(L(15.15))).Key("rm-face").Label("Open " + name + " in full").OnClick(func() { s.m17OpenRemoteAt(p) })
 	At(ui.Column(c).Children(func() {
 		ui.Text(c, name).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)
 		col, weight := stateColor(k, status)
 		ui.Text(c, Caps(m17RemoteWord(card, status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 			LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
-	}), 65*cardS, 9.2*cardS)
+	}), float64(L(65)), float64(L(9.2)))
 	// What it says now (remote-machine.ts · remoteAgentView: the card's words).
 	At(ui.Column(c).Width(L(228)).Children(func() {
 		if p.sent != "" && time.Since(p.sentAt) < 4*time.Second {
@@ -336,7 +340,7 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 		if p.note != "" && time.Since(p.noteAt) < 4*time.Second {
 			ui.Text(c, p.note).Font(Mono).FontSize(L(10)).TextColor(k.Wait).Wrap().MaxLines(2)
 		}
-	}), 17*cardS, 67*cardS)
+	}), float64(L(17)), float64(L(67)))
 	// Its pages: into that machine, at the one tapped.
 	if card != nil {
 		var thumbs []p4Thumb
@@ -363,7 +367,7 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 		ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
 		}).Key("rm-send").Label("Send").OnClick(s.m17RemoteReply)
-	}), 17*cardS, 205*cardS)
+	}), float64(L(17)), float64(L(205)))
 }
 
 func m17PresetOf(c *RemoteCard) string {
@@ -464,4 +468,19 @@ func (s *Store) m17RemoteReply() {
 		}
 		p.draft, p.sent, p.sentAt = "", sent, time.Now()
 	})
+}
+
+// cardStopScale is zoom-camera.ts · cardStopScale: the card stop's scale in a
+// view w×h — what of CARD_SEEN (the card, its face's overhang and its name over
+// it: 278×256) fits inside the margins, at most 1.4 on a desk (its bar's 72
+// taken off) and 1.5 on a phone.
+func cardStopScale(w, h float64, narrow bool) float64 {
+	const seenW, seenH = 244 + 34, -34 + 244 + 46
+	in := func(w, h, margin, max float64) float64 {
+		return math.Min(max, math.Min((w-margin*2)/seenW, (h-margin*2)/seenH))
+	}
+	if narrow {
+		return in(w, h, 12, 1.5)
+	}
+	return in(w, h-72, 16, cardS)
 }
