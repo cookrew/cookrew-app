@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -19,7 +20,17 @@ func (t *teamSource) ForkTerminal(context.Context, string, *int) error { return 
 func (t *teamSource) SandboxProviders(context.Context) (json.RawMessage, error) {
 	return json.RawMessage(`{"ok":true,"value":[{"account":"c","deviceId":"p1","name":"Cookrew Cloud","official":true,"online":true,"sandboxes":{"capacity":5,"free":2,"lifetimeMs":1}}]}`), nil
 }
+// SandboxOrders lists the order it took until it is ended, as the registry does: the panel reads
+// the list again every few seconds while an order is moving, and a slow run must not lose it.
 func (t *teamSource) SandboxOrders(context.Context) (json.RawMessage, error) {
+	ordered, ended := false, false
+	for _, c := range t.called() {
+		ordered = ordered || strings.HasPrefix(c, "order ")
+		ended = ended || c == "end o1"
+	}
+	if ordered && !ended {
+		return json.RawMessage(`{"ok":true,"value":[{"id":"o1","name":"Sandbox İ","state":"queued","deviceId":null,"error":null}]}`), nil
+	}
 	return json.RawMessage(`{"ok":true,"value":[]}`), nil
 }
 func (t *teamSource) SandboxOrder(_ context.Context, provider, task string) (json.RawMessage, error) {
@@ -92,13 +103,18 @@ func TestNewDeviceOrdersSandbox(t *testing.T) {
 	tt.Type("Review the 中文 docs")
 	tt.Frame()
 	click(t, tt, settle, "START CLOUD SANDBOX")
+	// The act runs off the UI thread: a loaded machine can be quiet for settle's 200 ms before it lands.
+	settleFor(settle, func() bool { return s.teams.device == nil && tt.HasText("Sandbox İ") })
 	if got := src.called(); got[len(got)-1] != "order p1 Review the 中文 docs" || s.teams.device != nil {
 		t.Fatalf("calls %q", got)
 	}
 	if !tt.HasText("Sandbox İ") || !tt.HasText("Waiting for a slot") {
 		t.Fatalf("tile: %q", tt.Texts())
 	}
+	// The Tester presses what the frame before last drew: one more, so Remove is the live one, not the busy one.
+	tt.Frame()
 	click(t, tt, settle, "Remove")
+	settleFor(settle, func() bool { return tt.HasText("Sandbox İ ended.") })
 	if got := src.called(); got[len(got)-1] != "end o1" || !tt.HasText("Sandbox İ ended.") {
 		t.Fatalf("end: %q %q", got, tt.Texts())
 	}
@@ -133,5 +149,12 @@ func TestFilesAndArtifact(t *testing.T) {
 	settle()
 	if !tt.HasText("Plan 中文") || !tt.HasText("Heading İ") {
 		t.Fatalf("artifact: %q", tt.Texts())
+	}
+}
+
+// settleFor settles until ok, for at most five seconds (the caller's check then says what is missing).
+func settleFor(settle func(), ok func() bool) {
+	for deadline := time.Now().Add(5 * time.Second); !ok() && time.Now().Before(deadline); {
+		settle()
 	}
 }
