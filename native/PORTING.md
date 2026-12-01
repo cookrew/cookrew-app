@@ -88,7 +88,7 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 ## account
 
 - [~] `account/AccountPasswordCard.tsx` (112)
-- [~] `account/AccountSheet.tsx` (506)
+- [x] `account/AccountSheet.tsx` (506)
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
 - [x] `account/Avatar.tsx` (55)
@@ -104,7 +104,7 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 - [~] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [x] `account/ProfileSheet.tsx` (755)
-- [~] `account/ProviderButtons.tsx` (110)
+- [x] `account/ProviderButtons.tsx` (110)
 - [~] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
 - [~] `account/ResumeLadder.tsx` (243)
@@ -503,3 +503,5 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
   FactorRows, LinkRows (an offered provider), DevicePairing, Avatar (44) and DeleteAccountRow (closed). The
   states the scene does not show (a step-up open, the delete form, a paused link, the codes card) are drawn
   with the same kit but have no picture of their own.
+  Signed out (?scene=signed-out): the account sheet on its sign-in side, 3.91 — AccountSheet and ProviderButtons.
+  SheetPanes (the password forms) and BrowserPane (the wait) are not on that picture and stay [~].
