@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 4495, partial 11533, todo 27656 of 43684.
+Lines: done 4495, partial 11680, todo 27509 of 43684.
 
 
 ## (root)
@@ -202,7 +202,7 @@ Lines: done 4495, partial 11533, todo 27656 of 43684.
 ## routing
 
 - [x] `routing/AccountCard.tsx` (63)
-- [ ] `routing/AgentsSheet.tsx` (147)
+- [~] `routing/AgentsSheet.tsx` (147)
 - [ ] `routing/CloudModelsRow.tsx` (102)
 - [ ] `routing/DevicesGuide.tsx` (161)
 - [ ] `routing/MagpieSheet.tsx` (176)
