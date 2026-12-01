@@ -751,10 +751,14 @@ const MARKER_RE = /^\s*([⏺●○⎿✻✽✳✢✶✦✺✹✸✷>›│┃╭
 
 /** The first row of Claude's agents list: the session itself, marked or not. */
 const AGENTS_MAIN_ROW_RE = /^\s*[⏺●○◯]\s+main$/
-/** Any other row of it: a one-glyph mark, then the agent's name. */
-const AGENTS_ROW_RE = /^\s*\S\s+\S/
-/** A running agent's row carries its clock or its token count: "… 5m 25s · ↓ 955.6k tokens". */
-const AGENTS_METER_RE = /…\s.*(?:\d+s\b|tokens)/
+/**
+ * Any other row of it: the same marks, the agent's name, then a column gap
+ * before what it is doing ("tdd-guide  … 5m 25s · ↓ 955.6k tokens",
+ * "general-purpose  Calling time.sleep in python3      2m 0s · ↓ 25.2k tokens",
+ * "general-purpose  waiting on 1 shell · Sleep four minutes · since 7:52 AM").
+ * An entry of the transcript ("⏺ Bash(git status)") has no such gap.
+ */
+const AGENTS_ROW_RE = /^\s*[⏺●○◯]\s+\S+\s{2,}\S/
 
 /**
  * The lines without CLAUDE'S AGENTS LIST, which it draws under the prompt
@@ -765,17 +769,17 @@ const AGENTS_METER_RE = /…\s.*(?:\d+s\b|tokens)/
  *
  * Its `⏺ main` row has the shape of a reply, and as the last one on the screen
  * it was read as what the agent last said (owner, 2026-12-02). A list is the
- * END of the text: the `main` row, then nothing but agent rows, one of them
- * with a meter. A reply that only says "main" has no such rows under it.
+ * END of the text: the `main` row, then nothing but agent rows, at least
+ * one. A reply that only says "main" has no such rows under it.
  */
 export function withoutAgentsList(lines: readonly string[]): string[] {
-  let metered = false
+  let rows = 0
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]
     if (line.trim() === '') continue
-    if (AGENTS_MAIN_ROW_RE.test(line)) return metered ? lines.slice(0, i) : [...lines]
+    if (AGENTS_MAIN_ROW_RE.test(line)) return rows > 0 ? lines.slice(0, i) : [...lines]
     if (!AGENTS_ROW_RE.test(line)) break
-    metered = metered || AGENTS_METER_RE.test(line)
+    rows += 1
   }
   return [...lines]
 }

@@ -172,13 +172,36 @@ describe('an agent parked on its subagents, under a clock that never stops', () 
     }
   })
 
-  it('keeps working while herdr says so', () => {
+  it('ends it though herdr still says working: herdr reads the parked agent as working too', () => {
+    // The live screen of 2026-12-02 (Claude 2.1.332), herdr `working` throughout.
     const { turns, s } = card()
     const askedAt = ask(turns, s)
     vi.advanceTimersByTime(20_000)
     park(turns, s, askedAt)
     herdr.set(s.sessionName, 'working')
-    tick(s, 8, () => expect(turns.phaseOf('t1')).toBe('thinking'))
+    const live = (i: number): string =>
+      `⏺ ${REPLY}\n\n✻ Waiting for 1 background agent to finish\n\n${RULE}\n❯ \n${RULE}\n${FOOT}\n\n  ⏺ main\n  ◯ general-purpose  waiting on 1 shell · Sleep four minutes · since 7:52 AM\n  ◯ general-purpose  Calling time.sleep in python3                          2m ${i}s · ↓ 25.2k tokens`
+    const seen = new Set<string | undefined>()
+    for (let i = 1; i <= 30; i += 1) {
+      vi.advanceTimersByTime(1000)
+      s.paint(live(i), `◯ general-purpose  Calling time.sleep in python3                          2m ${i}s · ↓ 25.2k tokens`)
+      if (i > 3) seen.add(turns.phaseOf('t1'))
+    }
+    expect([...seen]).toEqual(['replied'])
+    expect(turns.list().find((a) => a.terminalId === 't1')?.reply).toBe(REPLY)
+  })
+
+  it('keeps working while herdr says so and a spinner runs', () => {
+    const { turns, s } = card()
+    const askedAt = ask(turns, s)
+    vi.advanceTimersByTime(20_000)
+    park(turns, s, askedAt)
+    herdr.set(s.sessionName, 'working')
+    for (let i = 1; i <= 8; i += 1) {
+      vi.advanceTimersByTime(1000)
+      s.paint(`❯ ${PROMPT}\n⏺ ${REPLY}\n${SPINNER}\n${RULE}\n❯ \n${RULE}\n${FOOT}\n${panel(i)}`, `◯ tdd-guide  … 5m ${i}s`)
+      expect(turns.phaseOf('t1')).toBe('thinking')
+    }
   })
 
   it('a closed turn OLDER than this one is not its end: the new prompt is not on file yet', () => {
@@ -215,7 +238,13 @@ describe('the agents list under the prompt is not a reply', () => {
     expect(parseAgentGlance(`⏺ ${REPLY}\n\n${RULE}\n❯ \n${RULE}\n${FOOT}\n${list}`).message).toBe(REPLY)
   })
 
-  it('leaves a reply that only says "main" alone', () => {
+  it('reads the rows of 2026-12-02: one waiting on a shell, one busy, neither with an ellipsis', () => {
+    const list = '  ⏺ main\n  ◯ general-purpose  waiting on 1 shell · Sleep four minutes · since 7:52 AM\n  ◯ general-purpose  Calling time.sleep in python3                          2m 0s · ↓ 25.2k tokens'
+    expect(parseAgentGlance(`⏺ ${REPLY}\n\n✻ Waiting for 1 background agent to finish\n\n❯\n\n${list}`).message).toBe(REPLY)
+  })
+
+  it('leaves a reply that only says "main" alone, and one followed by a tool call', () => {
     expect(parseAgentGlance('⏺ Bash(git status)\n⏺ main').message).toBe('main')
+    expect(parseAgentGlance('⏺ main\n⏺ Bash(git status)').message).toBe('main')
   })
 })

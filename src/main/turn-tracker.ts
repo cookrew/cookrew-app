@@ -3304,8 +3304,8 @@ export class TurnTracker extends EventEmitter {
    * opened: until the new prompt is on file, the tail is the exchange before
    * it. A spinner on the screen is a turn running whatever the file last
    * said: a turn opened again over a closed record (a self-heal keeps its
-   * start) is running until the spinner goes. herdr's `working` has already
-   * held the turn by the time this is asked (poll).
+   * start) is running until the spinner goes. herdr's `working` does not
+   * outrank it: herdr reads the parked agent as working too.
    */
   private fileClosedTurn(t: TrackedTerminal, screen: string): TurnRecord | null {
     const id = t.session.terminalId
@@ -3476,7 +3476,13 @@ export class TurnTracker extends EventEmitter {
     // Hold while herdr says working — this survives long silent tool calls,
     // which is the feed's real value — but not FOREVER: a detector stuck at
     // 'working' would otherwise pin the turn open for the rest of the run.
-    if (reported === 'working' && t.session.idleFor() < WORKING_TRUST_MS) return
+    //
+    // Unless the agent's own file has closed this turn and no spinner runs:
+    // herdr reads an agent parked on its subagents as `working` too (measured
+    // 2026-12-02, under "✻ Waiting for 1 background agent to finish"), and
+    // their clocks repaint every second, so this hold never let go.
+    const closed = this.fileClosedTurn(t, screen)
+    if (closed === null && reported === 'working' && t.session.idleFor() < WORKING_TRUST_MS) return
     // A hosted agent's own two words, past that bound: the turn is running.
     if (this.hostRunsTurn(t, reported)) return
     // A NEW finished status line ("✻ Baked for 16s") as the screen's last one
@@ -3489,7 +3495,6 @@ export class TurnTracker extends EventEmitter {
     // The agent's own file closing this turn is its end, and needs no quiet:
     // parked on its subagents, Claude repaints their clocks every second and
     // the quiet never comes (fileClosedTurn).
-    const closed = this.fileClosedTurn(t, screen)
     const idle = t.session.idleFor()
     if (closed === null) {
       if (idle < DONE_SETTLE_MS) return
