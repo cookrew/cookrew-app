@@ -292,7 +292,8 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
   play the rules read out of zoom.css and workspace-wall.css. The stops are no longer cuts: app/m15_tween.go
   walks the renderer's path (an exponential approach, 90 ms a step, or a cut across the two paths with a
   220 ms fade), drawing the stop's page where that camera puts it — the workspaces and the machines into the
-  crew, and each face out of the open workspace's fan into its row. A face moves in app/m15_face.go (a
+  crew, and each face out of the open workspace's fan into its row — with the page beneath still drawn
+  (the machine and its tiles under the gathering crew, every machine under the dive into one). A face moves in app/m15_face.go (a
   working agent's ensō laps, a waiting one's ring and glyph blink; the store's own 25-a-second clock,
   never the draw's, or a still window would redraw itself for ever), and the wall's row eases between
   picks on the stylesheet's bezier and pans while the finger is down (the pointer mapped to the wall's

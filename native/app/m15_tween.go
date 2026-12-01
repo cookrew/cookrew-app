@@ -31,6 +31,10 @@ type m15Zoom struct {
 	last  float64 // when the last frame was drawn, ms
 	ghost float64 // from when the old view's snapshot fades, ms
 
+	// freeze holds the value at what a test set it to, for a frame's picture
+	// (TestM15Shots); the app never sets it.
+	freeze bool
+
 	// The frame just drawn: the camera, and where each face stands in it.
 	frame   zoom.M15FrameOut
 	ok      bool
@@ -120,9 +124,10 @@ func (s *Store) m15Move(w, h float64, reduced bool) bool {
 	if z.last == 0 {
 		z.last = now - 16.667
 	}
-	ghost := z.m.Step(now, z.m.Target(), reduced)
-	if ghost {
-		z.ghost = now
+	if !z.freeze {
+		if ghost := z.m.Step(now, z.m.Target(), reduced); ghost {
+			z.ghost = now
+		}
 	}
 	var m zoom.M15Model
 	if s.stop == StopAgents || s.stop == StopArtifacts {
@@ -175,8 +180,11 @@ func (s *Store) m15Cam(stop Stop, rest cam) cam {
 		return rest
 	}
 	switch stop {
-	case StopAgents, StopWorkspaces, StopArtifacts:
-		// These three draw the scene the frame's camera is worked out for.
+	case StopWorkspaces:
+		// The machine's own screen: its layer has a camera of its own (paint ·
+		// the device layer), the workspaces drawn on it at SWS to the scene's unit.
+		return cam{z.frame.Device.S, z.frame.Device.Ox, z.frame.Device.Oy}
+	case StopAgents, StopArtifacts:
 		return cam{z.frame.Scene.S, z.frame.Scene.Ox, z.frame.Scene.Oy}
 	}
 	return rest
@@ -277,6 +285,33 @@ func (s *Store) m15FaceOf(id string, K cam) *m15FaceOverride {
 		X: (Ox + f.X*S - K.Ox) / K.S,
 		Y: (Oy + f.Y*S - K.Oy) / K.S,
 		S: f.S * S / K.S,
+	}
+}
+
+// m15Under draws the page beneath the one on show, while the zoom is on its
+// way: the machine and its workspaces stay under the crew and the artifacts as
+// the renderer's scene keeps them, and the machines stay under the workspaces
+// as the dive into one begins. It is a picture only: nothing on it takes a press.
+func (s *Store) m15Under(c *ui.Context, k Ink, w, h float64) {
+	z := &s.m15
+	if !z.ok || z.reduced || !s.m15Moving() {
+		return
+	}
+	switch s.stop {
+	case StopAgents, StopArtifacts:
+		// The machine, under the crew that comes out of its fan.
+		if op := z.frame.Device.O; op > 0.01 {
+			ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(float32(op)).PassThrough().Children(func() {
+				s.stopWorkspaces(c, k, w, h)
+			})
+		}
+	case StopWorkspaces:
+		// Every machine, under the dive into this one's screen.
+		if op := z.frame.Devices.O; op > 0.01 {
+			ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(float32(op)).PassThrough().Children(func() {
+				s.stopDevices(c, k, w, h)
+			})
+		}
 	}
 }
 

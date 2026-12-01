@@ -136,10 +136,13 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
 		case s.stop == StopAgents:
+			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
 		case s.stop == StopArtifacts:
+			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
 		default:
+			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopWorkspaces, w, h, func() { s.stopWorkspaces(c, k, w, h) })
 		}
 		// The next frame of the walk (one at a time: a frame asks for the next).
