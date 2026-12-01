@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 40075, partial 2338, todo 209 of 42622.
+Lines: done 41697, partial 716, todo 209 of 42622.
 
 
 ## (root)
@@ -63,7 +63,7 @@ Lines: done 40075, partial 2338, todo 209 of 42622.
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
 - [x] `TelemetryRow.tsx` (58)
-- [~] `TerminalOverlay.tsx` (1602)
+- [x] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
 - [x] `TranscriptView.tsx` (779)
@@ -588,6 +588,19 @@ Lines: done 40075, partial 2338, todo 209 of 42622.
   An account just created here (?scene=created, the page's create landing signed in): AccountSurface's own
   security sheet, 3.78 — a headless .gs-small, SecurityCard at 370 (its rows flex-wrap: RESCUE's state and SHOW NEW
   take a line of their own), DONE in .gs-sheet-foot. The rest of AccountSurface is the sheets it mounts, all [x].
+  TerminalOverlay (ref-p2.mjs, an agent in full, each state its own scene): the agent's block of ⋯ (fullmore
+  2.34 — Rename, Role/fork/lane…, Translate, Titles: conclusions/precise (useTitleMode, kept with the ⋯
+  switches), Back Esc, Close card & kill session ⌘W); the live look (live 0.09 — xterm's WebGL grid: cells
+  floor(advance·dpr), rows the page's whole-pixel line, the theme's ground on the cell grid only, the demo
+  pty's bytes replayed); a served session's THIS SESSION line (served 1.43) and the head's hairline (full
+  1.58 → 1.35); no conversation yet (empty 1.50); the translation strip on the paper (trfail 0.96); the paste
+  key's note in the live look (clip 1.51); files dragged over it and the drop (drop 1.81, edge 0.15,
+  TestP2DropAttaches); why it cannot start (failure card 1.96). AttachTabs 不可达: it draws only under
+  SideTabsContext, which StageView sets false round the one reachable mount (LodOverlays is [-]) — no
+  reference, not ported. Not drawn, no source behind them: the door's transcript states and a refused
+  attach's sentence on the session line (traceStatus, served sessions only); the slim header
+  (zoomSlots.bar === null: the cookrew.dev embed only). A failed translation's words are --amber-soft on
+  the card, as the renderer has them (about 1.1:1) — copied, reported.
   CheckpointTimeline (ref-p1-full.mjs ckpttag, 1180×460, the chat read from T1): 1.69. TerminalOverlay mounts it
   only with tagOnly, so the tag is all of it that is reached — the 31-tall row on the rail's T1 fraction, its
   marquee title (6s alternate, frozen at 0 in the shot), the dot, the amber edge and progress line. Rail, ticks,
