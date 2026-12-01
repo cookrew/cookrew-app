@@ -99,6 +99,17 @@ export const SHOTS = {
     if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
     await sleep(1500)
   }],
+  // The password was right and the account wants a second factor: the ladder in the resume card.
+  'ladder': ['?scene=ladder', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN AGAIN IN YOUR BROWSER'))) return false
+    await sleep(1500)
+    await t.value(`(() => { const el = document.querySelector('.cr-acct-resume input[type=password]'); if (!el) return false; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, 'a long enough password'); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+    await sleep(500)
+    if (!(await click('.cr-acct-resume button', 'CARRY ON'))) return false
+    await sleep(1500)
+  }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // A password the registry demands changing: NewPasswordCard at the card's head.

@@ -218,6 +218,30 @@ func TestP1ParityOnPage(t *testing.T) {
 	h.shoot(p1Shot{"onpage", image.Rect(370, 283, 810, 477), 4.5, 0.06})
 }
 
+// The password was right and the account wants a second factor: the ladder in the resume card.
+func TestP1ParityLadder(t *testing.T) {
+	h := newP1Store(t, "ladder", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	r := h.s.account.sheet.resume
+	if r == nil {
+		t.Fatal("no resume card")
+	}
+	r.page = false
+	r.password = "a long enough password"
+	h.settle()
+	h.s.account.status.SessionExpired = true
+	view := ui.NewTester(h.s.View, 1180, 760)
+	view.Frame()
+	if err := view.Click(lit("ResumeSession.tsx", "CARRY ON")); err != nil {
+		t.Fatalf("carry on: %v; visible %q", err, view.Texts())
+	}
+	h.settle()
+	h.shoot(p1Shot{"ladder", image.Rect(300, 160, 880, 600), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)

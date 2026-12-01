@@ -107,7 +107,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [x] `account/ProviderButtons.tsx` (110)
 - [~] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
-- [~] `account/ResumeLadder.tsx` (243)
+- [x] `account/ResumeLadder.tsx` (243)
 - [x] `account/ResumeSession.tsx` (215)
 - [x] `account/SeatsTab.tsx` (279)
 - [x] `account/SecurityCard.tsx` (430)
@@ -516,7 +516,8 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   (24,72), no scrim, the wrapped .cr-acct-firstrun-foot (3.14). JoinCard in the same card, the code typed and
   offered: 2.84.
   The browser trip out (?scene=onpage, browserSignIn never answers): BrowserPane's wait, 1.69.
+  The second factor a resume asks for (?scene=ladder): ResumeLadder on its authenticator rung, 2.05.
   A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
   an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own
-  content, which still draws from the status. ResumeLadder (the second-factor rungs inside it) has no picture yet.
+  content, which still draws from the status.
