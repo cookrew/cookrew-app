@@ -55,6 +55,8 @@ export type CrIconName =
   | 'watch'
   /** ⋯ → Skin: the account's look, a painter's palette. */
   | 'skin'
+  /** ⋯ → Share as a picture: a tray with an arrow leaving it. */
+  | 'share'
 
 const STROKE = {
   fill: 'none',
@@ -116,6 +118,12 @@ const ICONS: Record<CrIconName, React.JSX.Element> = {
     <g {...STROKE} strokeWidth={1.8} strokeLinecap="square">
       <path d="M9.6 2.4 H13.6 V6.4 M13.4 2.6 L7.8 8.2" />
       <path d="M6.2 3.6 H2.8 V13.2 H12.4 V9.8" />
+    </g>
+  ),
+  share: (
+    <g {...STROKE} strokeWidth={1.8} strokeLinecap="square">
+      <path d="M8 1.8 V9.6 M5 4.6 L8 1.6 L11 4.6" />
+      <path d="M5.4 7 H3 V14.2 H13 V7 H10.6" />
     </g>
   ),
   clipboard: (

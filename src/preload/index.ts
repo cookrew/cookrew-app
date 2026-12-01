@@ -517,6 +517,9 @@ const api = {
   // returns the absolute path to paste into the terminal.
   saveAttachmentBytes: (name: string, bytes: Uint8Array) =>
     ipcRenderer.invoke('attach:save', name, bytes),
+  // A turn shared as a picture (main/poster-ipc.ts): copy, save, or the macOS share menu.
+  posterImage: (action: string, bytes: Uint8Array, fileName: string) =>
+    ipcRenderer.invoke('poster:image', action, bytes, fileName),
   // A prompt's picture (main/prompt-image.ts), asked for once a view scrolls to it.
   readImage: (ref: unknown) => ipcRenderer.invoke('image:read', ref),
 

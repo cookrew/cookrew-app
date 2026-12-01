@@ -37,6 +37,7 @@ import { attachPhoneField, muteXtermFieldSends } from './textarea-pad'
 import { phoneGlyphs } from './phone-glyphs'
 import { CrIcon } from './icons'
 import { TranslateButton } from './TranslateButton'
+import { ShareSheet } from './share/ShareSheet'
 import { languageByCode } from '../../shared/translate'
 import { useCheckpointTranslation } from './use-checkpoint-translation'
 import { AgentAvatar, StatusCoin } from './nodes/AgentAvatar'
@@ -368,6 +369,8 @@ function TerminalOverlay({
   // The dock's paste key asks by terminal id — see terminal-paste-bus.ts.
   useEffect(() => registerTerminalPaste(node.id, () => requestPasteRef.current()), [node.id])
   const [activeBlock, setActiveBlock] = useState<ActiveBlock>({ index: null, frac: 1 })
+  // Share as a picture (share/ShareSheet.tsx), opened from ⋯.
+  const [shareOpen, setShareOpen] = useState(false)
   // A checkpoint whose trace block is still fetching for a jump — the rail/fan
   // shows it loading so a far click gives instant feedback (item 4).
   const [pendingIndex, setPendingIndex] = useState<number | null>(null)
@@ -1336,6 +1339,19 @@ function TerminalOverlay({
               />
               <span className="cr-more-label">Translate</span>
             </div>
+            {/* A turn, or a run of them, as one picture for WeChat, Slack or Telegram. */}
+            <button
+              type="button"
+              className="cr-more-item"
+              disabled={rows.length === 0}
+              onClick={() => {
+                closeZoomMenu()
+                setShareOpen(true)
+              }}
+            >
+              <CrIcon name="share" />
+              <span className="cr-more-label">Share as a picture…</span>
+            </button>
             <button
               type="button"
               className="cr-more-item"
@@ -1377,6 +1393,18 @@ function TerminalOverlay({
           </>,
           zoomSlots.menu
         )}
+      {shareOpen && (
+        <ShareSheet
+          terminalId={node.id}
+          agentName={node.name}
+          harness={node.preset}
+          rows={rows}
+          pager={pager}
+          liveTail={liveTail}
+          inView={activeBlock.index ?? selectedIndex}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
       {clipNote !== null && (
         <div className="popout-clip-note" role="status">
           {clipNote}
