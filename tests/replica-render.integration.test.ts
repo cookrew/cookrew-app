@@ -253,7 +253,8 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
         const snapshot = snapshotChunks(1, JSON.stringify(syntheticSnapshot(null, Date.now())))
         for (const message of [hello(1, 390, 700), ...snapshot]) await tab.evaluate(`card.replica().receive(${JSON.stringify(message)})`)
         await tab.until('card.face() === "native" && card.stageShown()', 'the copy is drawn')
-        expect(await tab.evaluate('card.badge()')).toBe('原生')
+        // The badge now carries what the card has cost on the replica socket (owner 2026-12-02).
+        expect(await tab.evaluate('card.badge()')).toMatch(/^原生(?: · \d+(?:\.\d)? (?:B|KB|MB))?$/)
 
         // The finger scrolls the copy: one intent, the document's own position, for the gen on screen.
         await tab.evaluate('card.scrollTo(1234)')
@@ -275,7 +276,7 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
         // The next document cannot be copied: the picture, said in the badge; the replica line closes, the picture's does not.
         await tab.evaluate(`card.replica().receive(${JSON.stringify(hello(2, 390, 700, { picture: true }))})`)
         await tab.until('card.face() === "picture"', 'back to the picture')
-        expect(await tab.evaluate('card.badge()')).toBe('画面 · 此页不支持原生')
+        expect(await tab.evaluate('card.badge()')).toMatch(/^画面 · 此页不支持原生(?: · \d+(?:\.\d)? (?:B|KB|MB))?$/)
         expect(await tab.evaluate('card.stageShown()')).toBe(false)
         expect(await tab.evaluate('card.replica().readyState')).toBe(3)
         // The picture's line is opened by the fallback itself, at that moment.
@@ -371,14 +372,15 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
         await mountCopy(tab)
         await tab.evaluate('card.replica().close()')
         await tab.until('card.face() === "picture"', 'the picture at once', 1000)
-        expect(await tab.evaluate('card.badge()')).toBe('画面 · 原生线路断开')
+        expect(await tab.evaluate('card.badge()')).toMatch(/^画面 · 原生线路断开(?: · \d+(?:\.\d)? (?:B|KB|MB))?$/)
         await tab.until('card.stream() !== undefined && card.stream().readyState !== 3', 'the picture line dialed on fallback')
         // The redial (1 s): a second replica line, and the card never blank meanwhile.
         await tab.until('card.replicaLines() === 2', 'the replica line dialed again', 4000)
         expect(await tab.evaluate('card.face()')).toBe('picture')
-        // The new line draws a copy: native again, and the picture's line goes.
+        // The new line draws a copy: native again, and the picture's line goes. The
+        // count began again with the redial (replica-traffic.ts).
         await mountCopy(tab)
-        expect(await tab.evaluate('card.badge()')).toBe('原生')
+        expect(await tab.evaluate('card.badge()')).toMatch(/^原生(?: · \d+(?:\.\d)? (?:B|KB|MB))?$/)
       } finally {
         await tab.close()
       }

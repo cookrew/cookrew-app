@@ -311,10 +311,15 @@ const REPLICA_SOCKET = /^\/api\/browser\/[^/?#]+\/replica$/
  * (`/stream`), owner-paired the same way, and carried by the same bridges. A
  * phone that can inflate gzip says so in the query (replicaEncodingAsked); a
  * phone that will say when its copy is drawn (rnative) says that too
- * (replicaTellsNative).
+ * (replicaTellsNative); a phone that wants the low-data tile plan says
+ * `data=low` (replicaDataAsked). An old phone says none of it.
  */
-export const replicaSocketPath = (browserId: string, encoding: ReplicaEncoding = 'plain', tellsNative = false): string => {
-  const query = [...(encoding === 'gzip' ? ['enc=gzip'] : []), ...(tellsNative ? ['native=1'] : [])].join('&')
+export const replicaSocketPath = (browserId: string, encoding: ReplicaEncoding = 'plain', tellsNative = false, dataLow = false): string => {
+  const query = [
+    ...(encoding === 'gzip' ? ['enc=gzip'] : []),
+    ...(tellsNative ? ['native=1'] : []),
+    ...(dataLow ? ['data=low'] : [])
+  ].join('&')
   return `/api/browser/${encodeURIComponent(browserId)}/replica${query ? `?${query}` : ''}`
 }
 
@@ -323,6 +328,13 @@ export const replicaEncodingAsked = (query: URLSearchParams): ReplicaEncoding =>
 
 /** Will this phone say when its copy is drawn (rnative)? Only when its query says exactly `native=1`. */
 export const replicaTellsNative = (query: URLSearchParams): boolean => query.get('native') === '1'
+
+/**
+ * Does this phone want the low-data tile plan? Only when its query says exactly
+ * `data=low` (owner 2026-12-02: the phone's plan is nearly spent). A phone that
+ * says nothing, or anything else, gets today's plan.
+ */
+export const replicaDataAsked = (query: URLSearchParams): boolean => query.get('data') === 'low'
 
 /** Is this pathname (no query) a card's replica socket? */
 export const isReplicaSocketPath = (pathname: string): boolean => REPLICA_SOCKET.test(pathname)

@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { apiPath } from '../api-base'
 import { authHeaders } from '../auth-gate'
 import { planeFetch } from '../plane-fetch'
+import { replicaDataLow } from '../path/replica-data-flag'
 import { replicaEnabled } from '../path/replica-flag'
 import { openWebSocket } from '../rtc-plane'
 import { useDataPlaneRoute } from '../use-data-plane'
@@ -36,11 +37,17 @@ import { loadReplayer } from './rrweb-replayer'
 export interface ReplicaStream {
   readonly view: ReplicaView
   readonly hint: ReplicaHint | null
+  /** Text received on the replica socket since this card opened (replica-traffic.ts), for the badge. */
+  readonly bytes: number
+  /** Did this phone ask for the low-data plan (path/replica-data-flag.ts)? */
+  readonly lowData: boolean
 }
 
 export function useReplicaStream(browserId: string, open: boolean, stage: RefObject<HTMLElement | null>): ReplicaStream {
   const [view, setView] = useState<ReplicaView>({ kind: 'off' })
   const [hint, setHint] = useState<ReplicaHint | null>(null)
+  const [bytes, setBytes] = useState(0)
+  const [lowData, setLowData] = useState(false)
   const [dial, setDial] = useState(0)
   const redials = useRef(0)
   const planeRoute = useDataPlaneRoute()
@@ -48,6 +55,10 @@ export function useReplicaStream(browserId: string, open: boolean, stage: RefObj
   useEffect(() => {
     if (!open) redials.current = 0
     setHint(null)
+    // A card open starts its cost at zero (a redial starts a new run too).
+    setBytes(0)
+    const dataLow = replicaDataLow()
+    setLowData(open && dataLow)
     const container = stage.current
     if (!open || !replicaEnabled() || currentClient() !== 'remote' || container === null) {
       setView({ kind: 'off' })
@@ -71,6 +82,8 @@ export function useReplicaStream(browserId: string, open: boolean, stage: RefObj
         setView(phase)
       },
       onHint: setHint,
+      onBytes: setBytes,
+      dataLow,
       onLineClosed: (afterMount) => {
         const wait = redialWait(redials.current, afterMount)
         if (wait === null) return
@@ -85,5 +98,5 @@ export function useReplicaStream(browserId: string, open: boolean, stage: RefObj
     }
   }, [browserId, open, stage, planeRoute, dial])
 
-  return { view, hint }
+  return { view, hint, bytes, lowData }
 }

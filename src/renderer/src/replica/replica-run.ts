@@ -27,6 +27,11 @@
  * (`rnative`): the Mac's tiles wait for that, so a slow line spends itself on
  * the snapshot first (QA 2026-12-01).
  *
+ * When this phone asked for low data (`?data=low`, path/replica-data-flag.ts),
+ * the socket says `data=low` too, and the Mac runs the stricter tile plan
+ * (main/replica/replica-tiles.ts). The text received on the socket is counted
+ * for the badge (replica-traffic.ts), at most twice a second.
+ *
  * The run ends four ways: the card closes (stop), the copy falls back to the
  * picture (the line is closed: the Mac stops recording for it), the line
  * closes under it (onLineClosed, so the hook can dial again), or no copy is
@@ -48,6 +53,7 @@ import { ECHO_MS, initialOffsetOf, splitDocumentScroll } from './replica-scroll-
 import { createRrwebSurface, type ReplayerMaker } from './replica-surface'
 import { createTileTouch, type TileTouch } from './replica-tile-touch'
 import { createTilePainter, type TilePainter, type TileUrls } from './replica-tiles'
+import { createTrafficMeter, type TrafficMeter } from './replica-traffic'
 
 const OPEN = 1
 const FULL_SNAPSHOT = 2
@@ -93,6 +99,13 @@ export interface ReplicaRunOptions {
   /** The hint over the copy (read-only, a value too long), or null to take it away. */
   readonly onHint?: (hint: ReplicaHint | null) => void
   /**
+   * The running total of text received on the replica socket, reported at most
+   * every REPLICA_TRAFFIC_MS (replica-traffic.ts): what the badge shows.
+   */
+  readonly onBytes?: (total: number) => void
+  /** This phone asked for the low-data tile plan (path/replica-data-flag.ts); the socket says `data=low`. */
+  readonly dataLow?: boolean
+  /**
    * GET a Mac path on the replica's own line (the plane's fetch, with the
    * pairing): how a ref's bytes are asked for (replica-resources.ts). Absent,
    * refs are drawn as they came, which loads nothing.
@@ -137,6 +150,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
   let resources: ReplicaResourceLoader | null = null
   let painter: TilePainter | null = null
   let touch: TileTouch | null = null
+  let traffic: TrafficMeter | null = null
   let unwatch: (() => void) | null = null
 
   const send = (msg: ReplicaUp): void => {
@@ -164,6 +178,8 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     touch = null
     painter?.dispose()
     painter = null
+    traffic?.dispose()
+    traffic = null
   }
 
   /** Scroll events of the copy now on screen; the last copy's listener goes with it. */
@@ -283,11 +299,25 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     apply = createReplicaApply({ surface, send, onPhase, onTile: (tile) => painter?.take(tile), ...(resources ? { resources } : {}) })
     // The line is open: from here the bound is the Mac's silence, not code loading.
     if (!over && apply.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
+    // What this line costs, for the badge: counted by text length, reported at most twice a second.
+    traffic = createTrafficMeter({
+      report: (bytes) => {
+        if (!stopped) options.onBytes?.(bytes)
+      },
+      now: timing.now,
+      schedule: (run, ms) => {
+        const handle = timing.later(run, ms)
+        return () => timing.cancelLater(handle)
+      }
+    })
     // Compressed when this browser can open it: a heavy first snapshot is a fraction of the wait (replica-wire.ts).
-    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain', true))
+    // The low-data plan when this phone asked for it (path/replica-data-flag.ts); an old Mac ignores it.
+    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain', true, options.dataLow ?? false))
     socket = line
     line.onmessage = (event) => {
       if (stopped || typeof event.data !== 'string') return
+      // Counted before parsing: a message that does not parse still crossed the line.
+      traffic?.add(event.data.length)
       let raw: unknown
       try {
         raw = JSON.parse(event.data)

@@ -33,6 +33,16 @@ import { tileKey } from './replica-tile-key'
  *      drawn its copy gets every tile on the next round (the others drop what
  *      they already have, replica-viewer.ts).
  *
+ * THE LOW-DATA PLAN (owner 2026-12-02: the phone spent 2.22 GB of a 2 GB plan
+ * in two days, and these tiles dominate). A card whose viewers ALL asked for
+ * low data (`data=low`, replica-wire.ts · replicaDataAsked; the hub answers
+ * `low`) tiles once every REPLICA_TILE_LOW_MS, at most
+ * REPLICA_TILE_LOW_NODES nodes, at REPLICA_TILE_LOW_DENSITY image pixel per CSS
+ * pixel, at REPLICA_TILE_LOW_QUALITY; the unchanged-node rule above still
+ * applies, so a static frame costs nothing after its first picture. ONE high
+ * viewer keeps today's plan for the whole card: the stricter plan runs only
+ * while every asking viewer is low (`allLow`, replica-hub.ts).
+ *
  * A capture that finishes after the gen moved on, or after stop, is dropped.
  * Nothing outside the card's page is ever captured: the screenshot is the card
  * page's own, and the clip lies inside its viewport.
@@ -45,6 +55,14 @@ export const REPLICA_TILE_QUALITY = 60
 export const REPLICA_TILE_QUALITY_DENSE = 50
 /** The most image pixels per CSS pixel a tile has: a 3x phone gets 2x. */
 export const REPLICA_TILE_DENSITY_MAX = 2
+/** The low-data plan: one round every 1.5 s… */
+export const REPLICA_TILE_LOW_MS = 1500
+/** …at most two nodes… */
+export const REPLICA_TILE_LOW_NODES = 2
+/** …one image pixel per CSS pixel… */
+export const REPLICA_TILE_LOW_DENSITY = 1
+/** …and a coarse JPEG, about a third of the usual quality. */
+export const REPLICA_TILE_LOW_QUALITY = 35
 /** Layout rounding: a box this far over a viewport edge is still inside it. */
 const EDGE = 0.5
 const JPEG_START = '/9j/'
@@ -87,6 +105,11 @@ export interface TilePumpOptions {
   readonly gen: () => number | null
   /** The viewer's device pixels per CSS pixel (tileDensity bounds it); 1 when absent. */
   readonly density?: () => number
+  /**
+   * Is this card on the low-data plan now? True only while EVERY asking viewer
+   * asked low (replica-hub.ts · allLow); any high viewer keeps today's plan.
+   */
+  readonly low?: () => boolean
   readonly send: (tile: ReplicaTile) => void
   readonly intervalMs?: number
   readonly schedule?: (run: () => void, ms: number) => () => void
@@ -148,6 +171,8 @@ export function startTilePump(options: TilePumpOptions): TilePump {
   let seq = 0
   /** The last picture sent per node, for this gen, as its key (replica-tile-key.ts). */
   let last = new Map<number, string>()
+  /** The low-data plan, read fresh each round and each schedule: a viewer may join or leave. */
+  const low = (): boolean => options.low?.() ?? false
 
   /**
    * THE PAGE MOVED BETWEEN THE BOXES AND THE PICTURE (owner 2026-12-01: 滑动之后
@@ -166,8 +191,10 @@ export function startTilePump(options: TilePumpOptions): TilePump {
     return after !== undefined && after.x === box.x && after.y === box.y && after.w === box.w && after.h === box.h
   }
 
-  const capture = async (box: RoiBox, clip: TileClip, at: number, density: number, used: RoiView): Promise<void> => {
-    const data = await options.page.capture(clip, density > 1 ? REPLICA_TILE_QUALITY_DENSE : REPLICA_TILE_QUALITY)
+  const capture = async (box: RoiBox, clip: TileClip, at: number, density: number, used: RoiView, lowPlan: boolean): Promise<void> => {
+    // Low data is coarser than either of today's two qualities: 1x at 35.
+    const quality = lowPlan ? REPLICA_TILE_LOW_QUALITY : density > 1 ? REPLICA_TILE_QUALITY_DENSE : REPLICA_TILE_QUALITY
+    const data = await options.page.capture(clip, quality)
     if (stopped || options.gen() !== at || !sendable(data)) return
     if (!(await stillThere(used, box))) return
     const tile: ReplicaTile = { t: 'rtile', gen: at, id: box.id, seq: seq + 1, w: Math.round(box.w * density), h: Math.round(box.h * density), data }
@@ -188,15 +215,18 @@ export function startTilePump(options: TilePumpOptions): TilePump {
     }
     const view = readRois(await options.page.rois())
     if (view === null || stopped) return
-    const density = tileDensity(options.density?.() ?? 1)
+    // The low plan takes one image pixel per CSS pixel whatever the phone's ratio,
+    // and only the first two boxes; every high viewer keeps today's ratio and four.
+    const lowPlan = low()
+    const density = lowPlan ? REPLICA_TILE_LOW_DENSITY : tileDensity(options.density?.() ?? 1)
     const shots = view.boxes
       .map((box) => ({ box, clip: clipFor(box, view, density) }))
       .filter((shot): shot is { box: RoiBox; clip: TileClip } => shot.clip !== null)
-      .slice(0, REPLICA_TILE_NODES)
+      .slice(0, lowPlan ? REPLICA_TILE_LOW_NODES : REPLICA_TILE_NODES)
     // One at a time: each is a screenshot of the same page.
     for (const shot of shots) {
       if (stopped || options.gen() !== at) return
-      await capture(shot.box, shot.clip, at, boxDensity(shot.box, density), view)
+      await capture(shot.box, shot.clip, at, boxDensity(shot.box, density), view, lowPlan)
     }
   }
 
@@ -206,7 +236,8 @@ export function startTilePump(options: TilePumpOptions): TilePump {
     round()
       .catch((error: unknown) => console.error('A page replica tile round failed:', error))
       .finally(() => {
-        if (!stopped) cancel = schedule(tick, interval)
+        // Read again: a viewer joining or leaving may have changed the plan mid-round.
+        if (!stopped) cancel = schedule(tick, low() ? REPLICA_TILE_LOW_MS : interval)
       })
   }
 

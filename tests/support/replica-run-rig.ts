@@ -50,6 +50,10 @@ export interface RunRig {
   readonly sockets: TestSocket[]
   readonly docs: ScrollingDocument[]
   readonly drawn: RecordedEvent[]
+  /** The path each replica socket was opened on. */
+  readonly paths: string[]
+  /** Each byte total the run reported (replica-traffic.ts), in order. */
+  readonly bytes: number[]
   readonly clock: FakeClock
   socket(): TestSocket
   receive(message: object): void
@@ -85,7 +89,7 @@ function testSocket(): TestSocket {
   return socket
 }
 
-export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOptions, 'mountMs'>> = {}): RunRig {
+export function runRig(options: { held?: boolean; dataLow?: boolean } & Partial<Pick<ReplicaRunOptions, 'mountMs'>> = {}): RunRig {
   const clock = fakeClock()
   const frames: (() => void)[] = []
   const phases: ReplicaPhase[] = []
@@ -93,6 +97,8 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
   const sockets: TestSocket[] = []
   const docs: ScrollingDocument[] = []
   const drawn: RecordedEvent[] = []
+  const paths: string[] = []
+  const bytes: number[] = []
   let release: () => void = () => undefined
   const gate = options.held ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve()
   const make: ReplayerMaker = () => {
@@ -113,7 +119,8 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
   const run = startReplicaRun({
     browserId: 'r1',
     container: {} as HTMLElement,
-    openSocket: () => {
+    openSocket: (path) => {
+      paths.push(path)
       const socket = testSocket()
       sockets.push(socket)
       return socket
@@ -121,6 +128,7 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
     loadReplayer: () => gate.then(() => make),
     onPhase: (phase) => void phases.push(phase),
     onLineClosed: (afterMount) => void closedLines.push(afterMount),
+    onBytes: (total) => void bytes.push(total),
     createHost: () => ({ frame: {} as HTMLIFrameElement, ready: Promise.resolve({ body: {} } as Document), dispose: () => undefined }),
     timing: {
       ...clock.timing,
@@ -130,7 +138,8 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
       },
       cancelFrame: () => undefined
     },
-    ...(options.mountMs === undefined ? {} : { mountMs: options.mountMs })
+    ...(options.mountMs === undefined ? {} : { mountMs: options.mountMs }),
+    ...(options.dataLow === undefined ? {} : { dataLow: options.dataLow })
   })
   return {
     run,
@@ -139,6 +148,8 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
     sockets,
     docs,
     drawn,
+    paths,
+    bytes,
     clock,
     socket: () => {
       const last = sockets.at(-1)

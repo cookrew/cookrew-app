@@ -33,6 +33,7 @@ import { heldInviteToken, inviteTokenHold, takeInviteToken, type InviteTokenHold
 import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
+import { applyReplicaDataParam } from '../path/replica-data-flag'
 import { applyReplicaParam } from '../path/replica-flag'
 
 export interface ConsoleParts {
@@ -347,7 +348,9 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
   const turnSearch = applyRtcTurnParam(win.location.search, pageStorage)
   // ?replica=1 / =0: browser cards drawn as a native page replica, off by default, kept (path/replica-flag.ts).
   const replicaSearch = applyReplicaParam(turnSearch ?? win.location.search, pageStorage)
-  const keptSearch = replicaSearch ?? turnSearch
+  // ?data=low / =high: the replica's low-data tile plan, off by default, kept (path/replica-data-flag.ts).
+  const dataSearch = applyReplicaDataParam(replicaSearch ?? turnSearch ?? win.location.search, pageStorage)
+  const keptSearch = dataSearch ?? replicaSearch ?? turnSearch
   if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)
   const router = createConsoleRouter(browserHistoryPort(win))
   // A ROOM'S INVITE LINK: its token (fragment, or /invite/<token>) is kept for this tab and the
