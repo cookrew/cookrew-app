@@ -1,6 +1,8 @@
 package app
 
 import (
+	"math"
+
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -15,8 +17,10 @@ type newDeviceSheet struct {
 	task   string
 }
 
-// newSheetView is NewSheet.tsx: a heading, fields, the FROM list, what the
-// choice does, a refusal, CANCEL and the choice's primary.
+// newSheetView is NewSheet.tsx (new-sheet.css): its heading, fields, the FROM
+// grid of two columns of cards (icon, name, meta; the chosen one amber with the
+// deep amber's double edge, as p7TemplateGrid draws a template's), what the
+// choice does, a refusal, CANCEL and the choice's primary in an auto/1fr foot.
 func newSheetView(c *ui.Context, k Ink, inner float32, title string, fields func(), sources []newSource, selected, problem string, busy bool,
 	onSelect func(string), onCancel, onPrimary func()) {
 	const file = "new-thing/NewSheet.tsx"
@@ -26,45 +30,85 @@ func newSheetView(c *ui.Context, k Ink, inner float32, title string, fields func
 			choice = &sources[i]
 		}
 	}
-	ui.Text(c, Caps(title)).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink)
+	ui.Text(c, Caps(title)).Font(Mono).FontSize(11).LetterSpacing(1.1).LineHeight(14.0 / 11).TextColor(k.Ink)
 	if fields != nil {
 		fields()
 	}
 	if len(sources) > 0 {
-		sheetLabel(c, k, tsw(file, "FROM"))
-		for _, src := range sources {
+		cell := (inner - 6) / 2
+		card := func(src newSource) {
 			id, on := src.ID, src.ID == selected
-			row := ui.Row(c).FillWidth().Gap(10).Padding(7, 9).AlignItems(ui.Center).Radius(3).Border(1, map[bool]ui.Color{true: k.Ink, false: k.Hair2}[on]).
-				Background(map[bool]ui.Color{true: k.GoldSoft, false: k.Paper}[on]).Key("source-" + id).Label(src.Name).Disabled(busy).OnClick(func() { onSelect(id) })
-			row.Children(func() {
+			bg, edge, col := k.Paper, float32(1), k.Hair2
+			if on {
+				bg, edge, col = k.GoldSoft, 2, k.SealText
+			}
+			ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(5).Background(bg).InsetShadow(0, 0, 0, edge, col).
+				Key("source-" + id).Label(src.Name).Disabled(busy).OnClick(func() { onSelect(id) }).Children(func() {
 				if src.Icon != "" {
 					CrGlyph(c, src.Icon, k.Ink, 16)
 				}
-				ui.Text(c, src.Name).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink)
-				ui.Spacer(c)
+				ui.Text(c, src.Name).Font(Mono).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
 				if src.Meta != "" {
-					ui.Text(c, src.Meta).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine()
+					// 13px lines, the CSS's normal height for 10px mono.
+					mw, _ := c.MeasureText(0, ui.Span{Text: src.Meta, Font: Mono, Size: 10})
+					lines := max(1, float32(math.Ceil(float64(mw/(cell-18)))))
+					ui.Text(c, src.Meta).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(cell - 18).Height(13 * lines)
 				}
 			})
 		}
+		ui.Column(c).Width(inner).Gap(6).Label(tsw(file, "FROM")).Children(func() {
+			ui.Text(c, tsw(file, "FROM")).Font(Mono).FontSize(9).LetterSpacing(.9).TextColor(k.Muted).Height(12)
+			for i := 0; i < len(sources); i += 2 {
+				ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Stretch).Children(func() {
+					card(sources[i])
+					if i+1 < len(sources) {
+						card(sources[i+1])
+					}
+				})
+			}
+		})
+	}
+	say := func(text string, col ui.Color) {
+		// MyGo sets this serif a pixel lower again than its mono: lifted by one.
+		ui.Box(c).Padding(0, 0, 1, 0).Margin(-1, 0, 0, 0).Children(func() {
+			ui.Text(c, text).Font(Serif).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner)
+		})
 	}
 	if choice != nil && choice.Consequence != "" {
-		sheetLine(c, k, choice.Consequence, inner, k.InkSoft)
+		say(choice.Consequence, k.Ink)
 	}
 	reason := problem
 	if reason == "" && choice != nil {
 		reason = choice.Refusal
 	}
 	if reason != "" {
-		sheetLine(c, k, reason, inner, k.Wait)
+		say(reason, k.Wait)
 	}
 	primary := tsw(file, "CREATE")
 	if choice != nil && choice.Primary != "" {
 		primary = choice.Primary
 	}
-	ui.Row(c).FillWidth().Gap(6).Children(func() {
-		workspaceSheetButton(c, k, tsw(file, "CANCEL"), false, busy, onCancel)
-		workspaceSheetButton(c, k, primary, true, busy || (choice != nil && choice.Refusal != ""), onPrimary).Grow(1)
+	ui.Row(c).Width(inner).Gap(8).Children(func() {
+		p7SheetFootButton(c, k, tsw(file, "CANCEL"), false, busy, onCancel)
+		p7SheetFootButton(c, k, primary, true, busy || (choice != nil && choice.Refusal != ""), onPrimary).Grow(1)
+	})
+}
+
+// newDeviceDialog is new-sheet.css · .cr-new-device-dialog: a modal 460 wide (at most the window less
+// 32), centred, 16 in with a 2px rule round it and a hard 4/4 shadow, over a dark backdrop; the
+// sheet inside 4 in, its parts 10 apart. Escape closes it.
+func newDeviceDialog(c *ui.Context, k Ink, w, h float32, dismiss func(), body func(inner float32)) {
+	if dismiss != nil && c.Shortcut(0, ui.KeyEscape) {
+		dismiss()
+		return
+	}
+	width := min(460, w-32)
+	inner := width - 2*16 - 2*2 - 2*4
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).Background(ui.RGB(16, 13, 8).Alpha(.58)).AlignItems(ui.Center).Justify(ui.Center).
+		OnClick(func() {}).Children(func() {
+		// 4 in at the top in the renderer; MyGo sets mono a pixel lower than Chrome does.
+		ui.Column(c).Width(width).Padding(16+2+3, 16+2+4, 16+2+3, 16+2+4).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 2, k.Rule).Radius(8).
+			Shadow(4, 4, 0, 0, ui.RGB(45, 42, 32).Alpha(.18)).Label("New device").OnClick(func() {}).Children(func() { body(inner) })
 	})
 }
 
@@ -139,12 +183,13 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 			s.openWatchPair(true)
 		}
 	}
-	sheetShell(c, k, w, h, 440, "New device", closeIt, func(inner float32) {
+	newDeviceDialog(c, k, w, h, closeIt, func(inner float32) {
 		var fields func()
 		if selected == "cloud" {
 			fields = func() {
 				task := mkt("SANDBOX_ORDER_WORDS.task")
-				if sheetInput(c, k, "sandbox-task", task, task, &d.task).FillWidth().Submitted() {
+				// new-sheet.css · .cr-ws-input: 30 high, on the soft line.
+				if sheetInput(c, k, "sandbox-task", task, task, &d.task).Height(30).Border(1, k.Hair2).FillWidth().Submitted() {
 					submit()
 				}
 				if u := []rune(d.task); len(u) > firstTaskMax {
