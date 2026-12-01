@@ -83,7 +83,7 @@ Lines: done 40075, partial 2338, todo 209 of 42622.
 - [x] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
 - [x] `launch-section.tsx` (24)
-- [~] `main.tsx` (99)
+- [x] `main.tsx` (99)
 
 ## account
 
@@ -751,3 +751,9 @@ Lines: done 40075, partial 2338, todo 209 of 42622.
   OnDrop, TestFilesDroppedOnTheTerminal), and a picture pasted in it is saved and its path pasted (OnPaste ·
   pasteClipboardImages, TestPicturePastedInTheTerminal). Not ported: a browser page's drop (uploads through
   dropped-files.ts · pathsForFiles; the console's grid terminal takes no drop or picture paste).
+- P8, main.tsx [x]: the page's scheme (p8_scheme.go) and kept skin (p8_page_skin.go), the phone page's beacon
+  (p8_beacon.go: /api/beacon every 3 s, skipWhileOut; vitals are the viewport and the Go heap, not the DOM's counts),
+  its build watch (p8_build_watch.go: reload for a newer build when next in view; oracle 1000 runs), the window's
+  last input for the size claim (p8_user_input.go · user-input.ts), and the installed app's cover (p8_cover.go). Not
+  applicable: gpu-warmup (xterm's WebGL; MyGo draws its own), vite:preloadError (one wasm, no lazy chunks), markStage
+  (no caller). The guest machine page stays [-] (guest/).
