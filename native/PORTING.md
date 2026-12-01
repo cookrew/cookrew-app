@@ -79,7 +79,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 - [~] `WorkspaceRemoveSheet.tsx` (63)
 - [~] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
-- [~] `WorkspaceWallHost.tsx` (278)
+- [x] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
 - [~] `icons.tsx` (337)
 - [~] `launch-section.tsx` (24)
@@ -540,6 +540,9 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
   MetricsPanel (ref-p5.mjs activity: the event log of ref-fixture/p1-events.json, range ALL): 2.83 — the .tf-panel,
   the five tiles, the LATENCY table (P98 amber head to foot), the chips, the two selects and the day-split timeline.
   latencyRows / formatDuration / METRIC_ORDER / the tally: parity/oracle/p1-metrics.mjs, 3000 cases agree.
+  WorkspaceWallHost (ref-p5.mjs wsnew, + New workspace outside the wall): its own .cr-wsw-solo veil round
+  WorkspaceCreateSheet, 1.62 (whole frame 0.74). The rest of it is WorkspaceWall and DirectoryManager, both [x];
+  History on the wall closes the wall before Activity opens, as the host's onActivity does.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

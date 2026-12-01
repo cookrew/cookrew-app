@@ -101,6 +101,11 @@ export const shots = {
     ],
     rects: '.metrics-panel, .metrics-panel *'
   },
+  // + New workspace outside the wall: the host's own solo sheet round WorkspaceCreateSheet (WorkspaceWallHost.tsx; P1's).
+  wsnew: {
+    steps: [['click', 'button', 'New workspace'], ['wait', 1500]],
+    rects: '.cr-wsw-solo, .cr-wsw-solo *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',
