@@ -314,6 +314,34 @@ func TestP1ParityTotp(t *testing.T) {
 	h.shoot(p1Shot{"totp", image.Rect(370, 260, 800, 500), 4.5, 0.06})
 }
 
+// The authenticator sheet once enrolment answers: QrCode and the secret.
+func TestP1ParityTotpQR(t *testing.T) {
+	h := newP1Store(t, "totpqr", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccountTab(tabSecurity)
+	h.settle()
+	sec := h.s.securityFor(&h.s.account.sheet.sec)
+	h.s.openTotp(sec)
+	h.shoot(p1Shot{"totpqr", image.Rect(370, 142, 810, 618), 4.5, 0.06})
+}
+
+// An account just created here: AccountSurface's own security sheet, reached the
+// real way — the account sheet's page, intent create, landing signed in.
+func TestP1ParityCreated(t *testing.T) {
+	h := newP1Store(t, "created", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	h.s.startPage("create")
+	h.settle()
+	if h.s.account.security == nil || h.s.account.status.Username == "" {
+		t.Fatalf("no security sheet after the page landed: %+v", h.s.account.status)
+	}
+	h.shoot(p1Shot{"created", image.Rect(370, 131, 810, 629), 4.5, 0.06})
+}
+
 // Locked: the lock covers the window, sheets and all.
 func TestP1ParityLock(t *testing.T) {
 	h := newP1Store(t, "locked", StopWorkspaces)

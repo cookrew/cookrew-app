@@ -79,96 +79,6 @@ func guideWay(c *ui.Context, k Ink, w float32, title, does string, act func()) {
 	})
 }
 
-func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
-	st := s.accountRoute()
-	via, known := s.accountKnowledge()
-	ui.Column(c).Width(w).Margin(18, 0, 4, 0).Gap(8).Children(func() {
-		guideHeading(c, k, "Connect an AI account")
-		lede := "Agents need an AI account to run on. Pick any way below; you can add more later under Routing."
-		switch via {
-		case "claude":
-			lede = "Ready: Claude Code is signed in."
-		case "codex":
-			lede = "Ready: Codex is signed in."
-		case "endpoint":
-			lede = "Ready: agents run on your own endpoint."
-		case "magpie":
-			lede = "Ready: new agents go through Magpie."
-		default:
-			if st != nil && !known {
-				lede = "The default route is hidden on this device; its selection is unknown."
-			}
-		}
-		guideText(c, k, lede, w)
-		if st != nil && st.Withheld.EndpointInventory {
-			routeBad(c, "Routing details are hidden on this device because the host configuration could not be read.", w)
-		}
-		if st != nil && st.Withheld.ProviderData {
-			routeBad(c, "Provider details and model choices are hidden on this device because their source cannot be verified.", w)
-		}
-		s.magpieSwitches(c, k, w, st != nil && (st.Status != "absent" || st.SwitchedOff))
-		press := func(label, line string) {
-			if line == "" {
-				return
-			}
-			if running := s.runningLabel(line); running != "" {
-				label = running
-			}
-			routeBtn(c, k, label, false, s.setupRun != nil && s.setupRun.running, func() { s.runSetupLine(line) })
-		}
-		if st != nil && st.Status == "offline" {
-			guideWay(c, k, w, "Magpie is installed but not running.", "", func() { press("Start Magpie", st.Setup.ServeLine) })
-		}
-		lines := subscriptionLines(st)
-		does := "Sign in with the plan you already pay for. A browser page opens; come back here when it says you are signed in."
-		if len(lines) == 0 {
-			does = "Install Claude Code or Codex above first, or install Magpie."
-		}
-		guideWay(c, k, w, "Claude or ChatGPT subscription", does, func() {
-			for _, l := range lines {
-				press(l.name, l.line)
-			}
-		})
-		needs := func() {
-			ui.Text(c, "Needs Magpie on this computer.").Font(Sans).FontSize(12).TextColor(k.Muted)
-			if st != nil && st.Status == "absent" {
-				press("Install Magpie", st.Setup.InstallLine)
-			}
-		}
-		g := &s.modelGuide
-		absent := st == nil || st.Status == "absent"
-		if g.magpieOn() {
-			guideWay(c, k, w, "API key", "In Magpie’s settings choose Providers › Add, pick the vendor and paste its key there. Magpie keeps it; it never passes through a terminal or Cookrew.", func() {
-				if absent {
-					needs()
-					return
-				}
-				_, desktop := s.src.(source.MagpieGuide)
-				if desktop {
-					routeBtn(c, k, "Open Magpie settings", false, g.pageBusy, s.openMagpieSettings)
-				} else {
-					guideText(c, k, "Magpie’s settings open from the desktop app.", w)
-				}
-			})
-			if !absent {
-				s.cloudModelsRow(c, k, w)
-			}
-			if g.remoteOn() || g.live == nil {
-				var act func()
-				if absent {
-					act = needs
-				}
-				guideWay(c, k, w, "Another computer’s Magpie", "Use the accounts, quota and routing groups of a Magpie on another of your computers, over an encrypted link: see Your computers. Nobody copies or types a key.", act)
-			}
-
-		}
-		s.accessRowsView(c, k, w, true)
-		if st != nil && st.Status == "online" && st.DefaultModel == nil && !st.Withheld.DefaultModel && !st.Withheld.EndpointInventory && !st.Withheld.ProviderData && len(st.Models) > 0 {
-			s.accountDefault(c, k, w, st.Models)
-		}
-	})
-}
-
 func (s *Store) accountDefault(c *ui.Context, k Ink, w float32, models []RouteModel) {
 	group := func(m RouteModel) bool {
 		return m.Group || strings.HasPrefix(m.ID, "group/") || strings.Contains(m.ID, "/group/")
@@ -261,18 +171,4 @@ func (s *Store) syncAccountNudge() {
 			}
 		})
 	}()
-}
-
-func (s *Store) accountNudgeView(c *ui.Context, k Ink, w float32) {
-	if !s.nudge.settled || !s.nudgeEligible() || (s.routing != nil && s.routing.open) {
-		return
-	}
-	ui.Column(c).Absolute().Bottom(72).Left(max(8, (w-500)/2)).Width(min(w-16, 500)).ZIndex(52).
-		Padding(10, 14).Gap(6).Background(k.Card).Border(1, k.Hair2).Radius(12).AlignItems(ui.Center).Children(func() {
-		guideText(c, k, "No AI account yet, so agents have nothing to run on.", min(w-44, 472))
-		ui.Row(c).Gap(8).Children(func() {
-			frButton(c, k, "Set one up", true, false, s.openRouting)
-			frButton(c, k, "Not now", false, false, func() { s.nudge.dismissed = true; s.syncAccountNudge() })
-		})
-	})
 }

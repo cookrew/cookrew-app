@@ -47,7 +47,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [~] `ReauthAccountEntry.tsx` (149)
-- [~] `ReauthOverlay.tsx` (212)
+- [x] `ReauthOverlay.tsx` (212)
 - [~] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
@@ -89,8 +89,8 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 
 - [x] `account/AccountPasswordCard.tsx` (112)
 - [x] `account/AccountSheet.tsx` (506)
-- [~] `account/AccountSurface.tsx` (338)
-- [~] `account/AccountToasts.tsx` (70)
+- [x] `account/AccountSurface.tsx` (338)
+- [x] `account/AccountToasts.tsx` (70)
 - [x] `account/Avatar.tsx` (55)
 - [x] `account/BrowserPane.tsx` (26)
 - [x] `account/DeleteAccountRow.tsx` (125)
@@ -105,7 +105,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [x] `account/ProfileSheet.tsx` (755)
 - [x] `account/ProviderButtons.tsx` (110)
-- [~] `account/QrCode.tsx` (46)
+- [x] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
 - [x] `account/ResumeLadder.tsx` (243)
 - [x] `account/ResumeSession.tsx` (215)
@@ -131,8 +131,8 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 ## first-run
 
 - [x] `first-run/AccessRows.tsx` (290)
-- [~] `first-run/AccountNudge.tsx` (98)
-- [~] `first-run/AccountWays.tsx` (148)
+- [x] `first-run/AccountNudge.tsx` (98)
+- [x] `first-run/AccountWays.tsx` (148)
 - [x] `first-run/FirstRunHints.tsx` (95)
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
@@ -519,6 +519,19 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   offered: 2.84.
   The browser trip out (?scene=onpage, browserSignIn never answers): BrowserPane's wait, 1.69.
   The second factor a resume asks for (?scene=ladder): ResumeLadder on its authenticator rung, 2.05.
+  The authenticator sheet once enrolment answers (?scene=totpqr): QrCode and the secret, 1.20.
+  The tool check's foot (ref-p5.mjs ways, ?fresh=gaps): AccountWays, 2.78 — .fr-access-head, .fr-why, MagpieSwitches as
+  .mg-switches (Chrome's checkbox, .mg-configure), each way an .fr-access-row (frRow, bare), the endpoint rows.
+  The launch nudge (ref-p5.mjs acctnudge, its view mounted as App mounts it): AccountNudge, 3.45 — outside .zv-root,
+  so on the tokens' fallbacks, fixed at left 50% and so shrunk to half the window, its parts wrapping.
+  Two account events (ref-p5.mjs toasts, a second AccountToasts fired by hand): AccountToasts, 3.07 — bottom-left
+  14, 340 across, the cream card in a 2px line with the 3/3 shadow, revoked/not-me on a 4px rose edge.
+  The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
+  2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
+  veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
+  An account just created here (?scene=created, the page's create landing signed in): AccountSurface's own
+  security sheet, 3.78 — a headless .gs-small, SecurityCard at 370 (its rows flex-wrap: RESCUE's state and SHOW NEW
+  take a line of their own), DONE in .gs-sheet-foot. The rest of AccountSurface is the sheets it mounts, all [x].
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

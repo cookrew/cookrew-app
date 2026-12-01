@@ -77,15 +77,20 @@ func (s *Store) securitySheet(c *ui.Context, k Ink, w, h float32) {
 		closeIt()
 		return
 	}
-	accountSheetFrame(c, k, w, h, 460, "Security", func() {}, func(inner float32) {
+	// AccountSurface's own sheet: a .gs-small with no head (it is not dismissed by
+	// its scrim), the way back above the card when the session ended, the
+	// card 6 down (its own margin), and .gs-sheet-foot with DONE.
+	p1SheetFrameHead(c, k, w, h, 420, 0, lit("AccountSurface.tsx", "Security"), nil, func(inner float32) {
 		if a.status.SessionExpired {
 			s.resumeView(c, k, inner, &a.securityResume)
 		}
-		s.securityCardView(c, k, inner, a.security, &a.securityProblem, closeIt)
-		ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
-			acctBtn(c, k, lit("AccountSurface.tsx", "DONE"), "ghost", false, closeIt)
+		ui.Column(c).Width(inner).Margin(6, 0, 0, 0).Children(func() {
+			s.securityCardView(c, k, inner, a.security, &a.securityProblem, closeIt)
 		})
-	}, closeIt)
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("AccountSurface.tsx", "DONE"), "ghost", false, closeIt)
+		})
+	}, nil)
 }
 
 func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {

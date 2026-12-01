@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/base64"
 	"strings"
-	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -131,25 +130,6 @@ func (s *Store) accountAvatarButton(c *ui.Context, k Ink) {
 	if owner {
 		b.OnClick(s.openAccount)
 	}
-}
-
-func (s *Store) accountToasts(c *ui.Context, k Ink, w float32) {
-	a := &s.account
-	for len(a.toasts) > 0 && time.Until(a.toasts[len(a.toasts)-1].expires) <= 0 {
-		a.toasts = a.toasts[:len(a.toasts)-1]
-	}
-	if len(a.toasts) == 0 || a.status.Locked {
-		return
-	}
-	c.After(time.Until(a.toasts[len(a.toasts)-1].expires))
-	width := min(float32(350), w-32)
-	ui.Column(c).Absolute().Right(16).Top(HeaderH + 10).Width(width).Gap(6).ZIndex(102).Children(func() {
-		for _, toast := range a.toasts {
-			ui.Box(c).Padding(10).Background(k.Card).Border(1, k.Rule).Children(func() {
-				accountText(c, k, toast.Sentence, width-22)
-			})
-		}
-	})
 }
 
 // accountSheetFrame is .gs-scrim + .gs-sheet: a titled card over the canvas.
