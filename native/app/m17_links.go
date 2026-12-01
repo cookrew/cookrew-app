@@ -131,16 +131,23 @@ func (s *Store) m17LinkedRows(c *ui.Context, k Ink, w float32, closeIt func()) {
 		return
 	}
 	row := func(kind, label, state, button string, primary, disabled bool, act func()) {
-		ui.Row(c).Width(w).MinHeight(26).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, kind).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.Muted).Width(64).NoWrap()
-			ui.Text(c, label).Font(Serif).FontSize(13).LineHeight(1.35).TextColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Wrap()
-			if state != "" {
-				ui.Text(c, state).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.Wait).NoWrap()
-			}
-			if button != "" {
-				acctBtn(c, k, button, map[bool]string{true: "primary", false: "ghost"}[primary], disabled, act)
-			}
-		}).Label(kind + " " + label)
+		// LinkRows.tsx draws its rows with FactorRows' Row (.cr-acct-secrow): the
+		// kind's column, the label in body type, the state boxed, the act bare
+		// (a gs-ghost on a row) or amber (gs-primary).
+		tone := map[bool]string{true: "primary", false: "act"}[primary]
+		ui.Column(c).Width(w).Label(kind + " " + label).Children(func() {
+			ui.Box(c).Width(w).Padding(9, 0).Children(func() {
+				p1RowHead(c, k, w, kind, label, func() {
+					if state != "" {
+						p1State(c, k, state, false)
+					}
+					if button != "" {
+						p1Btn(c, k, button, tone, disabled, act)
+					}
+				})
+			})
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+		})
 	}
 	// The links this account has.
 	for _, link := range l.links {

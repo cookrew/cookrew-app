@@ -146,7 +146,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		if banner := mustChangeBanner(sec.factors); banner != "" {
 			s.newPasswordView(c, k, w, sec)
 		}
-		ui.Row(c).Width(w).Gap(6).AlignItems(ui.Center).Margin(6, 0, 10, 0).Children(func() {
+		ui.Row(c).Width(w).Gap(6).AlignItems(ui.Center).Margin(0, 0, 10, 0).Children(func() {
 			ui.Text(c, Caps("@"+username+" "+lit("SecurityCard.tsx", "is yours"))).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink)
 			ui.Text(c, lit("SecurityCard.tsx", "protect it")).Font(Mono).FontSize(11).TextColor(k.Muted)
 		})
@@ -187,7 +187,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 				labels[i] = choice.label
 			}
 			selected := lockLabel(status.LockAfterMs)
-			ui.Select(c.Key("security-lock-after"), &selected, labels).Width(96).Label(lit("SecurityCard.tsx", "Lock after idle")).OnChange(func() {
+			p1Select(c, k, "security-lock-after", lit("SecurityCard.tsx", "Lock after idle"), &selected, labels, func() {
 				if i := slices.Index(labels, selected); i >= 0 {
 					s.securityAct("setLock", []any{lockChoices[i].ms}, "LOCK", onProblem)
 				}
@@ -215,8 +215,8 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		if status.UnlockBy == "passcode" {
 			why = cp("PROVIDER_COPY.CHOSEN_PASSCODE_LOCK_WHY")
 		}
-		p1Hint(c, k, why, w)
-		p1Hint(c, k, cp("ACCOUNT_COPY.SECURITY_WHY"), w)
+		p1FootNote(c, k, why, w)
+		p1FootNote(c, k, cp("ACCOUNT_COPY.SECURITY_WHY"), w)
 	})
 }
 

@@ -249,8 +249,13 @@ func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func())
 		if !p.loaded && p.tab != tabWorkspaces {
 			return
 		}
-		// .cr-acct-pane: 14 under the tabs.
-		ui.Column(c).Width(inner).Margin(14, 0, 0, 0).Children(func() {
+		// .cr-acct-pane: 14 under the tabs. SECURITY is SecurityCard's own
+		// .cr-acct-card instead, 6 under them (its margin over the tabs' 4).
+		paneTop := float32(14)
+		if p.tab == tabSecurity {
+			paneTop = 6
+		}
+		ui.Column(c).Width(inner).Margin(paneTop, 0, 0, 0).Children(func() {
 			switch p.tab {
 			case tabProfile:
 				s.accountProfileView(c, k, inner)

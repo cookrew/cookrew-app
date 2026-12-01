@@ -25,7 +25,8 @@ func p1State(c *ui.Context, k Ink, label string, thimac bool) {
 		fg = k.SealText
 	}
 	b := ui.Box(c).Padding(1, 6).Border(1, k.Rule).Background(k.Card).Children(func() {
-		t := ui.Text(c, Caps(label)).Font(Mono).FontSize(8).LetterSpacing(.48).TextColor(fg).NoWrap()
+		// text-transform: uppercase is a look; the words stay what they were.
+		t := ui.Text(c, Caps(label)).Label(label).Font(Mono).FontSize(8).LetterSpacing(.48).TextColor(fg).NoWrap()
 		if thimac {
 			t.FontWeight(600)
 		}
@@ -62,6 +63,13 @@ func p1Heading(c *ui.Context, k Ink, label string) {
 // p1Hint is .gs-hint (or .gs-foot-note) on a sheet: 11px body in muted.
 func p1Hint(c *ui.Context, k Ink, text string, w float32) {
 	ui.Box(c).Margin(5, 0, 0, 0).Width(w).Children(func() {
+		ui.Text(c, text).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
+	})
+}
+
+// p1FootNote is .gs-foot-note on a sheet: the hint's face, 10 under what is above it.
+func p1FootNote(c *ui.Context, k Ink, text string, w float32) {
+	ui.Box(c).Margin(10, 0, 0, 0).Width(w).Children(func() {
 		ui.Text(c, text).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
 	})
 }
