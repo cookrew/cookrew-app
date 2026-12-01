@@ -13,6 +13,9 @@ import (
 // the troop's item card; another workspace's is read-only, "in <workspace>".
 // A press outside, or ×, closes it; a card holding a draft stays.
 
+// m17GroupSize is bar-inbox.ts · groupSize on a desk: how many faces a group shows.
+const m17GroupSize = 5
+
 const (
 	m17BarGap  = 10.0 // BarCards.tsx · GAP
 	m17BarEdge = 8.0  // BarCards.tsx · EDGE
@@ -23,6 +26,11 @@ type m17BarCard struct {
 	Kind string // agent | item
 	ID   string
 	Away bool
+	// Machine is set for another machine's face: its card is read-only, and
+	// Open goes there (BarRemote.tsx).
+	Machine string
+	// At is the change the card was opened for, on that machine's clock.
+	At float64
 	// face is the face it opened from, in stage coordinates; set while it is open.
 	face    rect
 	hasFace bool
@@ -69,6 +77,25 @@ func (s *Store) m17BarGoTo(kind, id string, away bool) {
 	s.openItem(id)
 }
 
+// m17BarOpenRemote opens another machine's agent or artifact over its face; the
+// same card again closes it and goes into that machine (BarGroups.tsx ·
+// openRemoteFace).
+func (s *Store) m17BarOpenRemote(kind, id, machine, entry string, face rect, hasFace bool, at float64) {
+	s.m17.ensure()
+	if b := s.m17.bar; b != nil && b.Machine == machine && b.ID == id {
+		s.m17.bar = nil
+		if s.OpenMachine != nil {
+			s.OpenMachine(machine)
+		}
+		return
+	}
+	s.m17.bar = &m17BarCard{Kind: kind, ID: id, Machine: machine, At: at, face: face, hasFace: hasFace, at: time.Now()}
+	if kind == "item" {
+		s.m17RemoteSeen(machine, entry, at)
+	}
+	s.wakeAfter(700 * time.Millisecond)
+}
+
 func (s *Store) m17BarClose() {
 	s.m17.bar = nil
 }
@@ -103,6 +130,10 @@ func (s *Store) m17BarCardView(c *ui.Context, k Ink, w, h float64) {
 	if !b.hasFace {
 		// No face to stand over (a card reopened after its face left): just above the bar, centred.
 		face = rect{w/2 - 1, s.m17BarFloor(h, w), 2, 0}
+	}
+	if b.Machine != "" {
+		s.m17BarRemoteCard(c, k, b, face, w, h)
+		return
 	}
 	switch b.Kind {
 	case "agent":

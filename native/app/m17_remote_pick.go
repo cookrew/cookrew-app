@@ -67,11 +67,11 @@ func (s *Store) m17OpenRemote(machineID, workspaceID, agentID string, face rect,
 		return
 	}
 	s.m17.remote = &m17RemotePick{MachineID: machineID, AgentID: agentID, WorkspaceID: workspaceID, face: face, hasFace: hasFace, filled: -1}
-	s.m17RemoteRead()
+	s.m17PickRead()
 }
 
 // m17RemoteRead asks that machine for the crew and keeps the answer.
-func (s *Store) m17RemoteRead() {
+func (s *Store) m17PickRead() {
 	p := s.m17.remote
 	if p == nil {
 		return
@@ -157,7 +157,7 @@ func (s *Store) m17RemoteSend(call m17CardCall, done func(ok bool)) {
 				done(okNow)
 			}
 		})
-		s.update(func() { s.m17RemoteRead() })
+		s.update(func() { s.m17PickRead() })
 	}()
 }
 
@@ -183,7 +183,7 @@ func (s *Store) m17RemoteCardView(c *ui.Context, k Ink, w, h float64) {
 	// Again every few seconds while the card is up (use-remote-machine.ts · REMOTE_CARDS_MS).
 	if !p.asking && time.Since(p.at2) >= m17RemotePollMs {
 		p.at2 = time.Now()
-		s.m17RemoteRead()
+		s.m17PickRead()
 	}
 	card := p.card()
 	name := p.AgentID

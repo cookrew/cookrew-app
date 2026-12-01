@@ -1,13 +1,20 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"github.com/cookrew/cookrew-app/native/core/source"
 
 	"github.com/egoist/mygo/ui"
@@ -28,10 +35,16 @@ type m17Fake struct {
 	proved    bool
 	cards     string
 	answering bool
+	jpeg      []byte
 }
 
 func newM17Fake(t *testing.T) *m17Fake {
-	return &m17Fake{accountSource: &accountSource{fx: loadFixture(t)}, outcome: "trusted"}
+	// One frame, for the pictures a tile asks for (stillSource's own recipe).
+	img := image.NewRGBA(image.Rect(0, 0, 160, 90))
+	img.Set(1, 1, color.RGBA{200, 10, 10, 255})
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, img, nil)
+	return &m17Fake{accountSource: &accountSource{fx: loadFixture(t)}, outcome: "trusted", jpeg: buf.Bytes()}
 }
 
 func (f *m17Fake) note(s string) {
@@ -44,6 +57,12 @@ func (f *m17Fake) seen() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+// BrowserStill is a page's picture for a workspace tile (WorkspaceTileShot.tsx).
+func (f *m17Fake) BrowserStill(context.Context, string) ([]byte, error) {
+	f.note("still")
+	return f.jpeg, nil
 }
 
 func (f *m17Fake) LaunchCheck(context.Context, string) (json.RawMessage, error) {
@@ -382,5 +401,264 @@ func TestM17RemoteAgentsCard(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/watch/card/nb-builder/stop") {
 		t.Fatalf("stop went nowhere: %v", src.seen())
+	}
+}
+
+func TestM17WorkspaceTileShowsThePage(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, updates, cancel := runM17(t, src, StopWorkspaces)
+	defer cancel()
+	// demo-ws's newest is a browser: its tile asks for the page's picture.
+	for i := 0; i < 80; i++ {
+		tt.Frame()
+		if sh := s.m17.shots["rr-phone"]; sh != nil && sh.img != nil {
+			break
+		}
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	sh := s.m17.shots["rr-phone"]
+	if sh == nil || sh.img == nil {
+		t.Fatalf("no picture asked for the tile: %+v (calls %v)", sh, src.seen())
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "still") {
+		t.Fatalf("the still was not asked: %v", src.seen())
+	}
+	tt.Frame()
+	if !tt.HasText("Release Room") {
+		t.Fatalf("tiles not drawn: %q", tt.Texts())
+	}
+}
+
+// The console's "a newer build is out" line, over the sign-in page (the only
+// page with nothing else to wait for).
+func TestM17NewerBuildLine(t *testing.T) {
+	reg := consoletest.NewRegistry(t)
+	p := loadConsole(t, reg, &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}, console.DevicesRoute)
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	if p.tt.HasText("A newer console is ready.") {
+		t.Fatal("a line with nothing newer")
+	}
+	p.app.newer.newer = true
+	p.tt.Frame()
+	if !p.tt.HasText("A newer console is ready.") || !p.tt.HasText("Update") {
+		t.Fatalf("no line: %q", p.tt.Texts())
+	}
+	p.click(t, "Update")
+	p.tt.Frame()
+	if !p.tt.HasText("Updating…") {
+		t.Fatalf("Update did not say so: %q", p.tt.Texts())
+	}
+}
+
+// The account menu's notifications: push off at the registry draws nothing;
+// on, the browsers the account tells, and Remove takes one off.
+func TestM17PushInTheAccountMenu(t *testing.T) {
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(i * 5)
+	}
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": flowMac, "grant": "the-pass"})
+	reg := consoletest.NewRegistry(t)
+	reg.Macs[flowMac] = mac
+	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
+	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Sign in") })
+	p.click(t, "Sign in")
+	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
+	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
+	p.until(t, "the Devices level", func() bool { return p.tt.HasText("Devices") })
+
+	// Push off at the registry: nothing about notifications in the menu.
+	p.click(t, "Account @drej")
+	tt := p.tt
+	if tt.HasText("Turn on notifications") || tt.HasText("This browser cannot show Cookrew’s notifications.") {
+		t.Fatalf("push off drew something: %q", tt.Texts())
+	}
+	// A key, and one browser the account tells: the next opening asks again.
+	var raw [65]byte
+	raw[0] = 0x04
+	for i := 1; i < len(raw); i++ {
+		raw[i] = byte(i * 3)
+	}
+	created := float64(1764532800000) // 2026-12-01T00:00:00Z
+	reg.Mu.Lock()
+	reg.Push.Off, reg.Push.Key = false, base64.RawURLEncoding.EncodeToString(raw[:])
+	reg.Push.Rows = []map[string]any{{"id": "sub-1", "label": "iPhone · Safari", "createdAt": created, "here": false}}
+	reg.Mu.Unlock()
+	p.click(t, "Account @drej") // close it
+	p.click(t, "Account @drej") // and open it again
+	line := "iPhone · Safari · since " + m17ISODate(created)
+	p.until(t, "the account's browsers", func() bool { return p.tt.HasText(line) })
+	// This page is not a browser with a worker: it says so, and offers no press.
+	if !p.tt.HasText("This browser cannot show Cookrew’s notifications.") {
+		t.Fatalf("no line about this browser: %q", p.tt.Texts())
+	}
+	p.click(t, "Remove")
+	p.until(t, "the row gone", func() bool { return !p.tt.HasText(line) })
+	reg.Mu.Lock()
+	left := len(reg.Push.Rows)
+	reg.Mu.Unlock()
+	if left != 0 {
+		t.Fatalf("Remove left the row at the registry: %d", left)
+	}
+}
+
+// Another machine's agent in the bar's groups: its face, its read-only card
+// "in <workspace> · on <machine>", Open going there, and a second press too.
+func TestM17BarRemoteFaces(t *testing.T) {
+	src := newM17Fake(t)
+	// The Build Server's builder wants the owner.
+	for wi := range src.fx.Machines[1].Snapshot.Workspaces {
+		ws := &src.fx.Machines[1].Snapshot.Workspaces[wi]
+		for ai := range ws.Agents {
+			if ws.Agents[ai].ID == "nb-builder" {
+				ws.Agents[ai].Phase = "waiting"
+			}
+		}
+	}
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	opened := ""
+	s.OpenMachine = func(id string) { opened = id }
+	key := m17RemoteFaceKey("demo-build", "nb-builder")
+	for i := 0; i < 60; i++ {
+		tt.Frame()
+		if s.m17.faceSeen[key] {
+			break
+		}
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !s.m17.faceSeen[key] {
+		t.Fatalf("no face of the Build Server's agent: %q", tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("Builder, needs you, in Nightly Builds, on Build Server"); err != nil {
+		t.Fatalf("no face to press: %v", err)
+	}
+	tt.Frame()
+	if s.m17.bar == nil || s.m17.bar.Machine != "demo-build" {
+		t.Fatalf("no remote card: %+v", s.m17.bar)
+	}
+	if !tt.HasText("in Nightly Builds · on Build Server") || !tt.HasText("Open on Build Server") {
+		t.Fatalf("card does not say where: %q", tt.Texts())
+	}
+	// Open goes into that machine (the desktop's door, when it has one).
+	if err := tt.Click("Open on Build Server"); err != nil {
+		t.Fatalf("no Open: %v", err)
+	}
+	if opened != "demo-build" {
+		t.Fatalf("Open went nowhere: %q", opened)
+	}
+	// The face again: opens its card, and the press after that closes it and
+	// goes into the machine (BarGroups.tsx · tapRemote).
+	opened = ""
+	tt.Frame()
+	if err := tt.Click("Builder, needs you, in Nightly Builds, on Build Server"); err != nil {
+		t.Fatalf("no face to press again: %v", err)
+	}
+	tt.Frame()
+	if s.m17.bar == nil {
+		t.Fatal("the face did not open its card again")
+	}
+	if err := tt.Click("Builder, needs you, in Nightly Builds, on Build Server"); err != nil {
+		t.Fatalf("no face for the second press: %v", err)
+	}
+	tt.Frame()
+	if s.m17.bar != nil {
+		t.Fatalf("second press kept the card: %+v", s.m17.bar)
+	}
+	if opened != "demo-build" {
+		t.Fatalf("second press went nowhere: %q", opened)
+	}
+}
+
+// The setup screen's own palette: its pane opens on phosphor, and asking for
+// the app's skin again reopens it (SetupScreen.tsx · PHOSPHOR).
+func TestM17SetupScreenPalette(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	src := newM17Fake(t)
+	s := &Store{ctx: ctx, src: src, keys: make(chan termKeys, 8), update: func(fn func()) { fn() }}
+	k := InkOf("ink", false)
+	phosphor := TermTheme("phosphor", false)
+	ink := TermTheme("ink", false)
+	if phosphor.Background == ink.Background {
+		t.Skip("no phosphor palette in this build")
+	}
+	t1 := s.termOfSkin(&FleetAgent{ID: "setup-1"}, k, "phosphor")
+	if t1.skin != "phosphor" {
+		t.Fatalf("the setup pane is not phosphor: %q", t1.skin)
+	}
+	if t1.Scr == nil {
+		t.Skipf("no terminal screen here: %v", t1.Err)
+	}
+	// The app's own view of the same terminal asks for its skin, and gets a new screen.
+	t2 := s.termOf(&FleetAgent{ID: "setup-1"}, k)
+	if t2.skin == "phosphor" {
+		t.Fatal("the app's view kept the phosphor")
+	}
+}
+
+// The SECURITY tab's sign-in links: what the account links, what it could, and
+// REMOVE going to the registry's unlink under the account's password
+// (LinkRows.tsx).
+func TestM17SecurityLinks(t *testing.T) {
+	links := []any{map[string]any{"provider": "github", "login": "fixture-dev", "linkedAt": 1.7e12, "paused": false}}
+	unlinked := ""
+	f := &accountFixture{handle: func(channel string, args []json.RawMessage) any {
+		switch channel {
+		case "account:status":
+			return map[string]any{"username": "fixture", "displayName": "Fixture Person", "locked": false, "unlockBy": "password", "requests": 0, "touchId": map[string]any{"available": false, "on": false}}
+		case "account:profile":
+			return ok(map[string]any{"username": "fixture", "displayName": "Fixture Person", "devices": []any{},
+				"links": links, "email": map[string]any{"address": "me@example.com", "via": "github", "verifiedAt": 1.7e12}})
+		case "account:oauthProviders":
+			return []any{map[string]any{"id": "github", "label": "GitHub", "device": true}, map[string]any{"id": "google", "label": "Google", "device": false}}
+		case "account:factors":
+			return ok(map[string]any{"totp": false, "mustChangePassword": false, "registry": "https://cookrew.dev", "passkeys": []any{}})
+		case "account:oauthUnlink":
+			if a := arg(args, 0); a["provider"] != "github" || a["current"] != "the password" {
+				t.Errorf("unlink %v", a)
+			}
+			unlinked = "github"
+			links = nil
+			return ok(nil)
+		case "events:query":
+			return []any{}
+		}
+		t.Errorf("unexpected %s", channel)
+		return nil
+	}}
+	h := newAccountHarness(t, f)
+	h.wait("fixture")
+	h.click(avatarTitle("fixture", 0))
+	h.click("SECURITY")
+	// The link, its login, the one it could add, and the verified email.
+	h.wait("GitHub · fixture-dev")
+	h.wait("Sign in with Google")
+	h.wait("me@example.com")
+	h.wait("Verified by GitHub")
+	// REMOVE asks for the account's password, and the call carries it.
+	h.click("REMOVE")
+	h.wait("Type your password to unlink GitHub.")
+	h.typeInto("account password", "the password")
+	h.click("CONTINUE")
+	for i := 0; i < 100 && unlinked == ""; i++ {
+		select {
+		case fn := <-h.updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if unlinked != "github" {
+		t.Fatalf("the unlink did not go: %q", unlinked)
 	}
 }

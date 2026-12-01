@@ -17,11 +17,16 @@ export { asLogEvent, foldArtifacts, artifactInbox, EMPTY_ARTIFACTS, ARTIFACT_TYP
 export { markSeen, withCutoff, pruneBook, EMPTY_BOOK } from './src/renderer/src/zoom/bar-seen.ts'
 export { sinceWord, groupSize } from './src/renderer/src/zoom/bar-inbox.ts'
 export { badgeOf } from './src/renderer/src/zoom/bar-reach.ts'
-export { machineMark } from './src/renderer/src/zoom/remote-hitl.ts'
+export { machineMark, remoteAgentLabel, remoteItemLabel, oneOrder, remoteKey } from './src/renderer/src/zoom/remote-hitl.ts'
 export { blockedByTrust, machineTrustLine, TRUST_BUTTON } from './src/renderer/src/zoom/machine-trust.ts'
 export { barCardSpot } from './src/renderer/src/zoom/BarCards.tsx'
 export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
 export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-url.ts'
+export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
+export { fitFontSize, shrunkFontSize, cursorScrollTop } from './src/renderer/src/routing/screen-fit.ts'
+export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine } from './src/renderer/src/console/console-push.ts'
+export { passcodeView, firstPasswordView } from './src/renderer/src/account/provider-store.ts'
+export { PROVIDER_LABEL } from './src/shared/oauth.ts'
 `
 await build({
   absWorkingDir: repo,
@@ -73,6 +78,10 @@ const FNS = {
   groupSize: (q) => m.groupSize(q.narrow),
   badgeOf: (q) => m.badgeOf(q.ws),
   machineMark: (q) => m.machineMark(q.name),
+  remoteKey: (q) => m.remoteKey(q.machine, q.id),
+  remoteAgentLabel: (q) => m.remoteAgentLabel(q.entry),
+  remoteItemLabel: (q) => m.remoteItemLabel(q.entry),
+  oneOrder: (q) => m.oneOrder(q.entries).map((e) => e.key),
   blockedByTrust: (q) => m.blockedByTrust(q.machines),
   machineTrustLine: (q) => m.machineTrustLine(q.state, q.blocked, q.platform),
   barCardSpot: (q) => m.barCardSpot(q.face, q.card, q.viewportWidth, q.floor, q.ceiling),
@@ -80,7 +89,33 @@ const FNS = {
   buildAttachmentPaste: (q) => m.buildAttachmentPaste(q.paths),
   shellQuotePath: (q) => m.shellQuotePath(q.path),
   canonicalExternalUrl: (q) => m.canonicalExternalUrl(q.url),
-  externalOpenMode: (q) => m.externalOpenMode(q.bridge, q.url)
+  externalOpenMode: (q) => m.externalOpenMode(q.bridge, q.url),
+  pushSupport: (q) => m.pushSupport(q.env),
+  isIos: (q) => m.isIos(q.ua, q.points),
+  pushLabel: (q) => m.pushLabel(q.ua, q.points),
+  keyBytes: (q) => m.keyBytes(q.key),
+  pushWords: (q) => m.pushWords(q.state),
+  pushRowLine: (q) => m.pushRowLine(q.row),
+  passcodeView: (q) => m.passcodeView(q.next, q.confirm).canGo,
+  firstPasswordView: (q) => m.firstPasswordView(q.next, q.confirm).canGo,
+  providerLabel: () => m.PROVIDER_LABEL,
+  fitFontSize: (q) => m.fitFontSize(q.input),
+  shrunkFontSize: (q) => m.shrunkFontSize(q.input),
+  cursorScrollTop: (q) => m.cursorScrollTop(q.input),
+  // console-version.ts through its own state machine: is there a newer build than this page's.
+  newerCheck: async (q) => {
+    const watch = m.createVersionWatch({
+      own: q.own === '' ? null : q.own,
+      fetchVersion: async () => (q.served === '' ? null : { build: q.served }),
+      registration: async () => null,
+      controlled: () => false,
+      onControllerChange: () => undefined,
+      reload: () => undefined,
+      wait: async () => undefined
+    })
+    await watch.check()
+    return watch.get()
+  }
 }
 
 for await (const line of createInterface({ input: process.stdin })) {
@@ -93,7 +128,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   let out
   try {
-    out = { ok: fn(q) }
+    out = { ok: await fn(q) }
   } catch (e) {
     out = { error: String(e && e.message) }
   }

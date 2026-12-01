@@ -98,8 +98,13 @@ func m17AsLogEvent(raw json.RawMessage) (m17LogEvent, bool) {
 }
 
 // m17Fold is hitl-artifacts.ts · foldArtifacts over the store's own state.
-func (s *Store) m17Fold(events []m17LogEvent) {
-	a := s.m17art()
+func (s *Store) m17Fold(events []m17LogEvent) { m17FoldInto(s.m17art(), events) }
+
+// m17FoldInto folds events into one log: this machine's, or another's read.
+func m17FoldInto(a *m17Artifacts, events []m17LogEvent) {
+	if a.entries == nil {
+		a.entries, a.gone = map[string]m17Artifact{}, map[string]float64{}
+	}
 	sorted := append([]m17LogEvent{}, events...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Timestamp < sorted[j].Timestamp })
 	changed := false

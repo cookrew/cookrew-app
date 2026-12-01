@@ -113,9 +113,11 @@ type Store struct {
 	// use is the remote desk (use_state.go): picker, unlock, screen cards' bars.
 	use useDesk
 	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
-	setupRun      *setupRun
-	routing       *routing
-	account       accountModel
+	setupRun *setupRun
+	routing  *routing
+	account  accountModel
+	// accountLinks is the SECURITY tab's sign-in links (m17_links.go).
+	accountLinks  m17Links
 	access        accessRows
 	nudge         accountNudge
 	modelGuide    modelGuide

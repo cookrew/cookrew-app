@@ -104,8 +104,11 @@ type gridSize struct{ cols, rows int }
 
 // liveTerm is an agent's terminal while its full view shows it.
 type liveTerm struct {
-	id     string
-	night  bool
+	id    string
+	night bool
+	// skin is the palette it was opened with ("" for the app's own): a setup
+	// screen wants its phosphor (SetupScreen.tsx · PHOSPHOR).
+	skin   string
 	src    source.Terminals
 	input  func(string) // to the agent's terminal, in order
 	Scr    screen
@@ -136,7 +139,7 @@ func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin
 	mk func(*termConn, *terminal.Theme, func()) (screen, error)) *liveTerm {
 	ctx, cancel := context.WithCancel(ctx)
 	pr, pw := io.Pipe()
-	t := &liveTerm{id: id, night: k.Dark, src: src, cancel: cancel, pr: pr, pw: pw}
+	t := &liveTerm{id: id, night: k.Dark, skin: skin, src: src, cancel: cancel, pr: pr, pw: pw}
 	if time.Since(lastInput) < openClaimFor {
 		t.usedAt = time.Now()
 	}
