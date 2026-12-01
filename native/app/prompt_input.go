@@ -32,8 +32,8 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	if to != "" {
 		key, label = "prompt-"+to, "Prompt "+name
 	}
-	in := ui.TextInputBase(c.Key(key), &p.shown).Placeholder(ph).Font(Mono).FontSize(13).
-		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(60).Label(label).
+	in := ui.TextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).
+		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).Height(32).Padding(0, 4).Label(label).
 		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
 	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
 	in.OnTextKey(func(tk ui.TextKey) bool {

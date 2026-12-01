@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 // The global prompt's state (prompt/GlobalPrompt.tsx): who the words go to,
@@ -18,6 +19,9 @@ const newDraftKey = "+new"
 
 type promptBox struct {
 	open bool // folded at the stops until opened; an agent's full view holds it open
+	// inRef is the words' field: the box's ring is the seal's while it has the focus
+	// (global-prompt.css · .cr-prompt:focus-within).
+	inRef ui.Ref
 	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
 	pinned bool
 

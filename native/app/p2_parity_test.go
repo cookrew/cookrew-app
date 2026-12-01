@@ -1,0 +1,84 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"image"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// P2's references: the prompt's own states (a new agent, who, the model
+// list), the full view's log look, and an agent's sheet with its artifacts.
+// Shot from the renderer on the fixture by native/parity/ref-p2.mjs.
+//
+//	go test ./app -run P2Parity -v
+
+// p2Store is the demo cast at its agents stop, as the fixture leaves it, and a
+// settle that renders a frame and applies what the loaders found meanwhile.
+func p2Store(t *testing.T) (*Store, func()) {
+	t.Helper()
+	fx := loadFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	updates := make(chan func(), 256)
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: &accountSource{fx: fx}, ctx: ctx,
+		update: func(fn func()) { updates <- fn }}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	var canvas Workspace
+	json.Unmarshal(fx.Canvas, &canvas)
+	s.Workspace = &canvas
+	// The reference's desktop has an ear, so the box draws its mic.
+	s.pr.ear.asked, s.pr.ear.avail = true, true
+	settle := func() {
+		for len(updates) > 0 {
+			(<-updates)()
+		}
+	}
+	return s, settle
+}
+
+// p2Draw renders the store (a first frame notes what the second reads) and
+// compares a crop of it with the reference.
+func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle, mean, off float64) {
+	t.Helper()
+	out := filepath.Join("..", "parity", "out")
+	os.MkdirAll(out, 0o755)
+	view := ui.NewTester(s.View, 1180, 760)
+	view.Frame()
+	time.Sleep(50 * time.Millisecond)
+	settle()
+	view.Frame()
+	got := view.Image()
+	writePNG(t, filepath.Join(out, name+".png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p2-"+name+".png"))
+	if err != nil {
+		t.Fatalf("%s: no reference (%v); run parity/ref-p2.mjs", name, err)
+	}
+	type subImager interface {
+		SubImage(image.Rectangle) image.Image
+	}
+	g := got.SubImage(crop)
+	r := ref.(subImager).SubImage(crop)
+	m, o, diff := compare(g, r)
+	writePNG(t, filepath.Join(out, name+"-diff.png"), diff)
+	t.Logf("%-9s %v mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", name, crop, m, o*100)
+	if m > mean || o > off {
+		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
+			name, m, mean, o*100, off*100, name)
+	}
+}
+
+func TestP2Parity(t *testing.T) {
+	t.Run("newagent", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openPrompt()
+		p2Draw(t, s, settle, "newagent", image.Rect(100, 695, 1080, 755), 4.5, 0.06)
+	})
+}
