@@ -57,6 +57,19 @@ func TestP4NodesMatchRenderer(t *testing.T) {
 		}
 	}
 
+	// Every address kind the control decides on: web, file, an unrenderable
+	// file, a scheme that launches something, garbage, and the scripts.
+	urls := []string{"https://notes.example/release-notes.html", "http://127.0.0.1:8080/a?b=c#d", "https://例え.jp/中文/🎉.html",
+		"https://ﬁle.example/İstanbul", "HTTPS://Notes.Example/A", "https://user:pw@notes.example/x", "about:blank", "",
+		"file:///Users/drej/report.html", "file:///tmp/x.PDF", "file:///tmp/run.command", "file:///tmp/noext", "javascript:alert(1)",
+		"mailto:a@b.c", "ht\ntps://notes.example/", "  https://notes.example/pad  ", "cookrew://import", "https://notes.example/%zz"}
+	var openIn []map[string]any
+	for _, u := range urls {
+		for _, bridge := range []bool{true, false} {
+			openIn = append(openIn, map[string]any{"kind": "openmode", "canBridge": bridge, "url": u})
+		}
+	}
+
 	// The oracle's own order: rows first, then the status words.
 	var answers [][]byte
 	ask := func(cases []map[string]any) {
@@ -81,6 +94,7 @@ func TestP4NodesMatchRenderer(t *testing.T) {
 	}
 	ask(rowsIn)
 	ask(statusIn)
+	ask(openIn)
 
 	bad := 0
 	for i, c := range rowsIn {
@@ -141,6 +155,21 @@ func TestP4NodesMatchRenderer(t *testing.T) {
 		json.Unmarshal(answers[len(rowsIn)+i], &want)
 		if got := p4InkStatusOfRow(in.Phase, in.Unread); got != want.Status {
 			t.Errorf("status %+v: got %q want %q", in, got, want.Status)
+		}
+	}
+	for i, c := range openIn {
+		var in struct {
+			CanBridge bool   `json:"canBridge"`
+			URL       string `json:"url"`
+		}
+		raw, _ := json.Marshal(c)
+		json.Unmarshal(raw, &in)
+		var want struct {
+			Mode string `json:"mode"`
+		}
+		json.Unmarshal(answers[len(rowsIn)+len(statusIn)+i], &want)
+		if got := p4ExternalOpenMode(in.CanBridge, in.URL); got != want.Mode {
+			t.Errorf("openmode %+v: got %q want %q", in, got, want.Mode)
 		}
 	}
 	if bad > 0 {

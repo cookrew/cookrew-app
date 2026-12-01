@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -347,3 +348,149 @@ func (s *Store) p4RowTurn(r boardRow) *TurnView {
 var p4Nudge float32 = -2
 
 var _ = fmt.Sprintf
+
+// p4ExternalOpenMode is shared/external-url.ts · externalOpenMode: what the
+// "open in browser" affordance is on this surface — a button through the
+// desktop's opener (disabled rather than gone on a page that cannot be handed
+// over, so the header does not reflow on first navigation), a real anchor on a
+// phone (a genuine gesture is what lets OS deep links fire), or nothing.
+func p4ExternalOpenMode(canBridge bool, url string) string {
+	if canBridge {
+		if m17CanonicalExternalURL(url) != "" {
+			return "bridge"
+		}
+		return "disabled"
+	}
+	// A phone's anchor is a WEB page only: a file: path names a file on a
+	// machine it is not sitting at (external-url.ts · isWebUrl).
+	if href := m17CanonicalExternalURL(url); strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
+		return "anchor"
+	}
+	return "hidden"
+}
+
+// p4ExternalButton is nodes/OpenExternal.tsx on the desktop: the card's
+// "open in your browser", 22×18 as the ✕ beside it (card-close), muted, in the
+// bridge's mode.
+func (s *Store) p4ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
+	mode := p4ExternalOpenMode(true, raw)
+	href := m17CanonicalExternalURL(raw)
+	label := "Open in your browser"
+	b := ui.Box(c).Size(22, 18).AlignItems(ui.Center).Justify(ui.Center).Key("card-external").Label(label).Tooltip(label)
+	if mode == "disabled" {
+		b = b.Opacity(0.45)
+	}
+	return b.OnClick(func() {
+		if href == "" {
+			return
+		}
+		go mygo.Shell.OpenExternal(href)
+	}).Children(func() {
+		// The mark sits in the button's 4 DIP padding; MyGo's SVG raster
+		// rounds its own inset a pixel in from the renderer's, so it is placed
+		// where the renderer puts it rather than centred.
+		CrGlyph(c, "external", k.Muted, 14).Absolute().Left(3).Top(2)
+	})
+}
+
+// p4CardClose is CardClose.tsx: the ✕ a card's head carries, in the close
+// button's clothes (card-close: 22×18, muted, the rose on hover).
+func p4CardClose(c *ui.Context, k Ink, id string, close func()) ui.Element {
+	label := "Close this card"
+	return ui.Box(c).Size(22, 18).AlignItems(ui.Center).Justify(ui.Center).Key("card-close-" + id).Label(label).Tooltip(label).
+		OnClick(func() {
+			if close != nil {
+				close()
+			}
+		}).Children(func() {
+		CrGlyph(c, "close", k.Muted, 14)
+	})
+}
+
+// p4Slot is what a sealed slot shows: the name, what the store holds for it
+// (never the value), and the words an error would take its place with.
+type p4Slot struct {
+	Name   string
+	Entry  *source.SecretListing
+	Value  string
+	Served bool
+	Busy   bool
+	Err    string
+}
+
+// p4SecretSlot is nodes/SecretSlot.tsx: the only password field in Cookrew.
+// A note line `🔒 <name>` is a slot (shared/secret-slot.ts); the block draws
+// the name, the field, SEAL, what the store holds, how agents read it, and the
+// "served sessions may read" toggle (off by default). The value goes to the
+// store and to nothing else: never the note body, never back to the page.
+func (s *Store) p4SecretSlot(c *ui.Context, k Ink, v p4Slot) ui.Element {
+	col := k.NoteText
+	with := func(o float32) ui.Color { return ui.RGBA(col.R, col.G, col.B, o) }
+	state := secretCopy.empty
+	if v.Entry != nil {
+		mark := "✗"
+		if v.Entry.Served {
+			mark = "✓"
+		}
+		state = secretCopy.set + " · " + sealedWhen(v.Entry.UpdatedAt, time.Now()) + " · served " + mark
+	}
+	if v.Err != "" {
+		state = v.Err
+	}
+	placeholder := "paste the secret"
+	if v.Entry != nil {
+		placeholder = "paste to replace"
+	}
+	sealLabel := secretCopy.seal
+	if v.Busy {
+		sealLabel = secretCopy.sealing
+	}
+	servedWord := secretCopy.off
+	if v.Served {
+		servedWord = secretCopy.on
+	}
+	// The renderer's grid: name, field, SEAL on one row (27 high, the
+	// button's), then state, how and the toggle across all three columns,
+	// 4 apart (styles.css · .cr-secret-slot, the ink skin's 1px rules).
+	return ui.Column(c).FillWidth().Gap(4).Key("secret-slot-" + v.Name).Children(func() {
+		ui.Row(c).FillWidth().Height(27).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "🔒 "+v.Name).Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap()
+			ui.Box(c).Grow(1).MinWidth(0).Height(24).Padding(3, 6).Border(1, k.Rule).Background(k.Card).AlignItems(ui.Center).Children(func() {
+				if v.Value != "" {
+					ui.Text(c, v.Value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine()
+				} else {
+					ui.Text(c, placeholder).Font(Mono).FontSize(12).TextColor(k.Muted).SingleLine()
+				}
+			}).Label(secretCopy.secret + " " + v.Name)
+			crButton(c, k, sealLabel, false, v.Busy || v.Value == "", nil)
+		})
+		ui.Box(c).FillWidth().Height(10).Children(func() {
+			ui.Text(c, state).Font(Mono).FontSize(8).TextColor(with(0.7)).SingleLine()
+		})
+		ui.Text(c, secretCopy.how).Font(Sans).FontSize(10.5).FixedLineHeight(13).TextColor(with(0.75)).MaxLines(3)
+		ui.Row(c).FillWidth().Height(19).Gap(9).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(13, 13).Margin(0, 0, 0, 4).Radius(3).Border(1, k.Dim).Background(k.Card)
+			ui.Text(c, secretCopy.served+" — "+servedWord).Font(Sans).FontSize(11).TextColor(col).SingleLine()
+		})
+	})
+}
+
+// crButton is .cr-btn: a pixel-face button on a 2 DIP rule with its own
+// offset shadow, cream inside, uppercased.
+func crButton(c *ui.Context, k Ink, label string, pressed, disabled bool, click func()) ui.Element {
+	// The ink skin's .cr-btn: a 1px rule, rounded 6, no offset shadow.
+	b := ui.Box(c).Height(27).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(6).AlignItems(ui.Center).Justify(ui.Center)
+	if pressed {
+		b = b.Background(k.GoldSoft)
+	}
+	if disabled {
+		b = b.Opacity(0.35)
+	}
+	return b.Key("cr-btn-" + label).Label(label).OnClick(func() {
+		if click != nil && !disabled {
+			click()
+		}
+	}).Children(func() {
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap()
+	})
+}

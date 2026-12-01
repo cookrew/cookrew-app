@@ -11,10 +11,13 @@ const bundle = async (entry) => {
 }
 const rows = await bundle('src/renderer/src/agent-rows.ts')
 const ink = await bundle('src/renderer/src/zoom/ink-status.ts')
+const ext = await bundle('src/shared/external-url.ts')
 for await (const line of createInterface({ input: process.stdin })) {
   if (!line.trim()) continue
   const c = JSON.parse(line)
-  if (c.kind === 'status') {
+  if (c.kind === 'openmode') {
+    process.stdout.write(JSON.stringify({ mode: ext.externalOpenMode(c.canBridge === true, c.url) }) + '\n')
+  } else if (c.kind === 'status') {
     process.stdout.write(JSON.stringify({ status: ink.inkStatusOfRow(c.phase, c.unread === true) }) + '\n')
   } else {
     const out = rows.buildAgentRows({ roster: c.roster, activities: c.activities, now: c.now })

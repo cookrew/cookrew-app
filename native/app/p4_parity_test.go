@@ -151,3 +151,46 @@ func TestP4Parity(t *testing.T) {
 }
 
 var _ = context.Background
+
+// p4Card draws the reference's browser card (ref-p4.mjs · card) at 384×240 on
+// the cream the canvas gives it.
+func p4Card(t *testing.T) *ui.Tester {
+	t.Helper()
+	RegisterFonts()
+	k := InkOf("ink", false)
+	s := &Store{}
+	card := Card{ID: "rr-release-notes", Kind: "browser", Name: "Release notes", URL: "https://notes.example/release-notes.html"}
+	view := func(c *ui.Context) {
+		ui.Box(c).Fill().Background(k.Card).Children(func() {
+			At(s.browserNode(c, k, card, 384, 240, false, func() {}), 0, 0)
+		})
+	}
+	tester := ui.NewTester(view, 384, 240)
+	tester.Frame()
+	return tester
+}
+
+func TestP4CardParity(t *testing.T) {
+	tester := p4Card(t)
+	got := tester.Image()
+	// The reference is the card's own border box, shot at (60, 210).
+	p4Compare(t, got, "card", "p4-card.png", image.Rect(0, 0, 384, 240), image.Rect(0, 0, 384, 240), 4.5, 0.06)
+}
+
+// TestP4ExternalParity is nodes/OpenExternal.tsx on its own: the control in
+// the card head's clothes (22×18, muted, the page's own head behind it).
+func TestP4ExternalParity(t *testing.T) {
+	t.Helper()
+	RegisterFonts()
+	k := InkOf("ink", false)
+	s := &Store{}
+	view := func(c *ui.Context) {
+		ui.Box(c).Fill().Background(k.Paper2).Children(func() {
+			At(s.p4ExternalButton(c, k, "https://notes.example/release-notes.html"), 10, 10)
+		})
+	}
+	tester := ui.NewTester(view, 60, 40)
+	tester.Frame()
+	// The reference's button sits at (121.81, 8) in the card's own box.
+	p4Compare(t, tester.Image(), "card-external", "p4-card.png", image.Rect(122, 8, 144, 26), image.Rect(10, 10, 32, 28), 4.5, 0.06)
+}

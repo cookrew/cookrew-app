@@ -104,7 +104,7 @@ const scenes = {
   // The eaten state: set ✓ · updated <when> · served ✓, the field empty.
   setslot: {
     run: async (t) => {
-      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/nodes/SecretSlot.tsx', `(React, mod) => React.createElement('div', { className: 'cr-secret-slots', style: { width: '320px', background: 'var(--cream-hi)' } }, React.createElement(mod.SecretSlot, { name: 'openai-key', entry: { name: 'openai-key', updatedAt: Date.now() - 3600e3, served: true }, put: () => Promise.reject(new Error('no store')) }))`)} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/nodes/SecretSlot.tsx', `(React, mod) => React.createElement('div', { className: 'cr-secret-slots', style: { width: '320px', background: 'var(--cream-hi)' } }, React.createElement(mod.SecretSlot, { name: 'openai-key', entry: { name: 'openai-key', updatedAt: Date.parse('2026-11-29T13:49:00+08:00'), served: true }, put: () => Promise.reject(new Error('no store')) }))`)} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
       if (r !== 'mounted') throw new Error(r)
       await sleep(800)
       const box = await t.value(`(() => { const e = document.querySelector('.cr-secret-slot'); const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
