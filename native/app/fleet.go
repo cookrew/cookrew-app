@@ -135,19 +135,28 @@ func (s *FleetSnapshot) Apply(e FleetEvent) bool {
 	return true
 }
 
+// Gauges is shared/machine-gauges.ts · MachineGauges (read by p2ParseGauges, drawn by p2GaugeCells).
 type Gauges struct {
-	CPUPercent *float64 `json:"cpuPercent"`
-	Memory     *struct {
-		UsedBytes     float64 `json:"usedBytes"`
-		TotalBytes    float64 `json:"totalBytes"`
-		SwapUsedBytes float64 `json:"swapUsedBytes"`
-	} `json:"memory"`
-	Disk *struct {
-		FreeBytes  float64 `json:"freeBytes"`
-		TotalBytes float64 `json:"totalBytes"`
-	} `json:"disk"`
-	GPUPercent *float64 `json:"gpuPercent"`
-	GPUAbsent  bool     `json:"gpuAbsent"`
+	At         float64      `json:"at"`
+	CPUPercent *float64     `json:"cpuPercent"`
+	Memory     *GaugeMemory `json:"memory"`
+	Disk       *GaugeDisk   `json:"disk"`
+	GPUPercent *float64     `json:"gpuPercent"`
+	GPUAbsent  bool         `json:"gpuAbsent"`
+}
+
+// GaugeMemory is machine-gauges.ts · GaugeMemory: swap and the kernel's level nil when unread.
+type GaugeMemory struct {
+	UsedBytes     float64  `json:"usedBytes"`
+	TotalBytes    float64  `json:"totalBytes"`
+	SwapUsedBytes *float64 `json:"swapUsedBytes"`
+	KernelLevel   *float64 `json:"kernelLevel"`
+}
+
+// GaugeDisk is machine-gauges.ts · GaugeDisk.
+type GaugeDisk struct {
+	FreeBytes  float64 `json:"freeBytes"`
+	TotalBytes float64 `json:"totalBytes"`
 }
 
 // Machine is one row of the devices level.
@@ -173,6 +182,8 @@ type Machine struct {
 	Caption string `json:"-"`
 	// NoReading: its gauges were asked for and nothing readable came (gauge-row.tsx · null).
 	NoReading bool `json:"-"`
+	// GaugesWaiting: online, its gauges asked for and not answered yet (gauge-row.tsx · undefined).
+	GaugesWaiting bool `json:"-"`
 }
 
 // AccountMachine is a row of the account's desktops (shared/zoom-fleet.ts).

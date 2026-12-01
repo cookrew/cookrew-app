@@ -154,7 +154,7 @@ func (a *ConsoleApp) machineOf(m console.ConsoleMachine) Machine {
 	out.Caption = deviceCaption(ws, &agents, row.Online, out.OS, m.SandboxOn, m.SandboxCloud, read)
 	if row.Online {
 		g, asked := a.gauges[row.ID]
-		out.Gauges, out.NoReading = g, asked && g == nil
+		out.Gauges, out.NoReading, out.GaugesWaiting = g, asked && g == nil, !asked
 	}
 	return out
 }
@@ -202,13 +202,7 @@ func (a *ConsoleApp) followGauges(ctx context.Context) {
 			}
 			// Anything that is not a reading is no reading (shared/machine-gauges.ts · parseMachineGauges).
 			raw := a.C.Calls.GaugesOf(ctx, m.Row.ID)
-			var g *Gauges
-			if len(raw) > 0 && raw[0] == '{' {
-				var read Gauges
-				if json.Unmarshal(raw, &read) == nil {
-					g = &read
-				}
-			}
+			g := p2ParseGauges(raw)
 			a.mu.Lock()
 			a.gauges[m.Row.ID] = g
 			a.mu.Unlock()

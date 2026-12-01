@@ -135,6 +135,16 @@
       "gate": "open",
       "clouds": true,
       "orders": true
+    },
+    "gauges": {
+      "view": "devices",
+      "gate": "open",
+      "gauges": "reading"
+    },
+    "gaugeswait": {
+      "view": "devices",
+      "gate": "open",
+      "gauges": "wait"
     }
   },
   "providers": [
@@ -173,5 +183,21 @@
       "createdAt": 1795000000000,
       "endsAt": 1795086400000
     }
-  ]
+  ],
+  "gauges": {
+    "at": 1795000000000,
+    "cpuPercent": 23,
+    "memory": {
+      "usedBytes": 22978075033.6,
+      "totalBytes": 34359738368,
+      "swapUsedBytes": 9663676416,
+      "kernelLevel": 1
+    },
+    "disk": {
+      "freeBytes": 40000000000,
+      "totalBytes": 1000000000000
+    },
+    "gpuPercent": null,
+    "gpuAbsent": true
+  }
 }
