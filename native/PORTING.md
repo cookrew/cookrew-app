@@ -123,7 +123,7 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
 - [x] `console/ConsoleDevicesView.tsx` (231)
-- [~] `console/ConsoleMachine.tsx` (88)
+- [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
 - [x] `console/ConsoleShell.tsx` (106)
 - [x] `console/NewerBuild.tsx` (35)
@@ -615,3 +615,9 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
   TestConsoleZoomSync). Not done: consoleLanding — a notification pressed while a machine is drawn (the service
   worker's open message → switchWorkspace → that agent or artifact in full); the wasm side has no worker message
   channel yet. setMachineOpener (another machine from inside one) is the Store's OpenMachine, already wired.
+- P8, ConsoleMachine [x]: consoleLanding too — the worker's open message and its pending note (routeOfOpenMessage,
+  takePendingOpen; 5000 oracle cases) land the address, and the machine drawn goes to that agent or artifact in full
+  with its workspace switched (app/p8_landing.go, TestConsoleLanding). The wasm listener (p8_landing_js.go:
+  navigator.serviceWorker message, caches note at boot and on visibilitychange) builds and vets; it has not been run
+  against a real service worker in a browser. keyRefused (keyWatch) and setMachineOpener (Store.OpenMachine) were
+  already wired.
