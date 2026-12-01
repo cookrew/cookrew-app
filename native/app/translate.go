@@ -256,7 +256,7 @@ func (s *Store) translate(t *translation, index int, prompt, reply, language str
 	}()
 }
 
-const translateStripH = 30
+const translateStripH = 31 // styles.css · .popout-translation: 5 + the 20 button + 5, and its 1.5 rule (one row at ×1)
 
 // translationStrip says which words these are (popout-translation): drawn when draw, its height either way.
 func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, draw bool) float32 {
@@ -267,7 +267,10 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 	if !draw {
 		return translateStripH
 	}
-	phos, dim, bg := ui.Hex("#e9b949"), ui.Hex("#8a6d1c"), ui.Hex("#14110a")
+	// transcript-paper.css · .lod-overlay: inside the zoomed terminal the phosphor tokens are the
+	// paper's own (--phos-bg the card, --phos the ink, --phos-dim the muted), whatever the skin.
+	// A failed one is --amber-soft on that card, as the renderer has it (barely legible; reported).
+	phos, dim, bg := k.Ink, k.Muted, k.Card
 	fg := phos
 	if t.err != "" {
 		fg = k.GoldSoft
@@ -294,12 +297,13 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 		}
 	}
 	button := func(word string) {
-		ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, word).Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
+		// .cr-btn.sm, as the full view's other buttons (p2OpenTerminal).
+		ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 		}).Key("tr-" + strings.ToLower(word)).Label(word).OnClick(t.clear)
 	}
 	ui.Row(c).Absolute().Left(0).Top(0).Size(w, translateStripH).Padding(5, 12).Gap(10).AlignItems(ui.Center).Background(bg).
-		BorderWidth(0, 0, 1.5, 0).BorderColor(dim).Key("translation").Children(func() {
+		BorderWidth(0, 0, 1, 0).BorderColor(dim).Key("translation").Children(func() {
 		ui.Text(c, say).Font(Mono).FontSize(10).LetterSpacing(0.4).TextColor(fg).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		switch {
 		case t.working:

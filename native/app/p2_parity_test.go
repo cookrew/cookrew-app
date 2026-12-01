@@ -299,6 +299,14 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "empty", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 		p2Crop(t, "empty", image.Rect(480, 360, 700, 420), "words", 4.5, 0.06)
 	})
+	t.Run("trfail", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		// A translation asked of a bridge with no translator (demo-api.ts · translateCheckpoint: disabled).
+		tr := s.trOf("rr-reviewer")
+		tr.language, tr.err = "zh-Hans", translateFailureText["disabled"]
+		p2Draw(t, s, settle, "trfail", image.Rect(21, 129, 1159, 161), 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()

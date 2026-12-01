@@ -93,7 +93,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
 	return ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink)
+		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive })
 }
 

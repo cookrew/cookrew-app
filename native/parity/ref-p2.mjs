@@ -101,6 +101,25 @@ const scenes = {
     await sleep(2500)
     dump.served = await rects('.popout-session, .popout-session *, .popout-main')
   },
+  // A translation asked for on the demo bridge, which has no translator: the strip says why
+  // (TerminalOverlay · popout-translation failed), over the transcript.
+  trfail: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('button[aria-label="More"]')
+    await sleep(800)
+    await click('.cr-zoom-translate .cr-btn')
+    await sleep(600)
+    const items = await t.value(`[...document.querySelectorAll('.cr-translate-item')].map((e) => e.innerText.replace(/\\n/g, ' ')).slice(0, 4)`)
+    console.log('items', JSON.stringify(items))
+    await click('.cr-translate-item:not(.original)')
+    await sleep(1500)
+    await click('button[aria-label="More"]') // ⋯ stays open over the strip until it is put away (Esc would leave the view)
+    await sleep(600)
+    dump.trfail = await rects('.popout-translation, .popout-translation *')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')
