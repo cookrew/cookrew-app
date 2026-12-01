@@ -14,7 +14,7 @@ import (
 func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 	st := s.accountRoute()
 	via, known := s.accountKnowledge()
-	ui.Column(c).Width(w).Margin(21, 0, 4, 0).Children(func() {
+	ui.Column(c).Width(w).Margin(21, 0, 4, 0).Label("Account ways").Children(func() {
 		// .fr-access-head: 600 13/1.4 mono, 6 under.
 		ui.Text(c, "Connect an AI account").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink).NoWrap()
 		lede := "Agents need an AI account to run on. Pick any way below; you can add more later under Routing."

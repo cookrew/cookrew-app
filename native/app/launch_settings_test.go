@@ -124,7 +124,7 @@ func (f *settingsSource) ShareAct(_ context.Context, action source.ShareAction, 
 
 func settingsHarness(t *testing.T, src *settingsSource, height int) (*Store, *ui.Tester, func(string, func() bool), func(string)) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
 	t.Cleanup(cancel)
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
