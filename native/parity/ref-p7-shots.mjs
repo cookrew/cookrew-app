@@ -33,6 +33,35 @@ export const templates = `[{ name: 'Release crew', savedAt: 2000, nodeCount: 4, 
 // Two panes running without a card: one this app started (RECOVER / END), one it cannot prove.
 export const strays = `[{ session: 'cr-7f3a', name: 'Scout', terminalId: 'scout-1', workspaceName: 'Release Room', cwd: '~/release', proved: true }, { session: 'tmux-old-2', name: null, terminalId: null, workspaceName: null, cwd: null, proved: false }]`
 
+// A room's data (shared/room-chat.ts · ChatRoomNow), the same in the Go tests.
+export const roomOf = `{ role: 'owner', roomId: 'room-1', deviceId: 'box-2', owner: 'drej', workspace: 'Ops', state: 'open',
+  members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'member' }, { username: 'carol', role: 'member' }],
+  present: ['mira'], cardId: 'scout-1', agentName: 'Scout', collab: false }`
+const roomApi = (role = 'owner') => `const shotRoom = { ...(${roomOf}), role: '${role}' }
+  const rapi = {
+    chatRoom: async () => ({ ok: true, value: { room: shotRoom, messages: [] } }),
+    chatShare: async (_d, names) => ({ ok: true, value: names }),
+    chatLeave: async () => ({ ok: true, value: true }),
+    roomInvitesNew: async () => ({ ok: true, value: { token: 'k'.repeat(43), url: 'https://console.cookrew.dev/invite#' + 'k'.repeat(43), expiresAt: Date.now() + 24 * 3600 * 1000 } }),
+    roomInvitesRevoke: async () => ({ ok: true, value: true }),
+    chatCollab: async () => ({ ok: true, value: ${collabOff} }),
+    chatCards: async () => ({ ok: true, value: ${grants} }),
+    chatCardGrant: async (_d, id, user, on) => ({ ok: true, value: { grantees: on ? ['mira'] : [] } })
+  }`
+const collabOff = `{ consent: false, hosted: 'not_hosted', on: false }`
+const grants = `{ workspace: 'Ops', cards: [
+  { kind: 'browser', id: 'b1', name: 'Release notes', url: 'https://notes.example/release', title: 'Release notes 1.4', creator: 'drej', operable: true, grantees: ['mira'] },
+  { kind: 'browser', id: 'b2', name: 'Docs', url: 'https://docs.example', title: '', creator: 'drej', operable: true, grantees: [] },
+  { kind: 'note', id: 'n1', name: 'checklist', lines: 12, author: 'drej' } ] }`
+// A cream card 420 wide, as the sheet lays its parts (their own CSS, resolved vars).
+const inSheet = (inner) => `const box = document.createElement('div')
+  box.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:var(--cream)'
+  const card = document.createElement('div')
+  card.className = 'cr-ws-new cr-room-sheet'
+  card.style.cssText = 'width:min(420px,100%);background:var(--cream-hi);border:2px solid var(--line);border-radius:4px;box-shadow:4px 4px 0 rgba(45,42,32,.18);padding:12px;display:grid;gap:8px'
+  box.append(card); document.body.append(box)
+  createRoot(card).render(${inner})`
+
 // Mount a renderer component over the hidden app with the page's own React (the
 // same instance the app's modules hold, read from the loaded resources).
 const mount = (body) => `
@@ -228,5 +257,75 @@ export const shots = {
   // SELECT: rows become checkboxes, the foot becomes SAVE TEAM / FORK TEAM.
   'board-select': { early: still, steps: select, rects: pop },
   // SAVE TEAM: the name bar (TeamSaveBar) under the edit bar.
-  'board-save': { early: still, steps: [...select, ['click', '.roster-edit-bar button', 'SAVE TEAM']], rects: pop }
+  'board-save': { early: still, steps: [...select, ['click', '.roster-edit-bar button', 'SAVE TEAM']], rects: pop },
+  // The room's share sheet as a member sees it: the members, and Leave / Close.
+  'room-sheet': {
+    early: still,
+    steps: [['run', mount(`const { RoomShareSheet } = await mod('room-chat/RoomShareSheet.tsx')
+      ${roomApi('member')}
+      createRoot(host).render(React.createElement(RoomShareSheet, { api: rapi, deviceId: 'box-2', initial: shotRoom, onClose: () => undefined }))`)], ['wait', 900]],
+    rects: '.cr-room-sheet, .cr-room-sheet *'
+  },
+  // The owner's: People with INVITE, the invite link's row, the members with REMOVE.
+  'room-sheet-owner': {
+    early: still,
+    steps: [['run', mount(`const { RoomShareSheet } = await mod('room-chat/RoomShareSheet.tsx')
+      ${roomApi()}
+      createRoot(host).render(React.createElement(RoomShareSheet, { api: rapi, deviceId: 'box-2', initial: shotRoom, onClose: () => undefined }))`)], ['wait', 900]],
+    rects: '.cr-room-sheet, .cr-room-sheet *'
+  },
+  // A link minted: the field, COPY LINK, expires in 24 h, NEW LINK / REVOKE.
+  'room-invite-link': {
+    early: still,
+    steps: [['run', mount(`const { RoomShareSheet } = await mod('room-chat/RoomShareSheet.tsx')
+      ${roomApi()}
+      createRoot(host).render(React.createElement(RoomShareSheet, { api: rapi, deviceId: 'box-2', initial: shotRoom, onClose: () => undefined }))`)], ['wait', 700],
+      ['click', '.cr-invite-link button', 'CREATE A LINK'], ['wait', 600]],
+    rects: '.cr-invite-link, .cr-invite-link *'
+  },
+  // The collaboration switch, off, on a sandbox cookrew.dev does not confirm as hosted: the
+  // owner's own sheet, scrolled to it (its part of the sheet, not a card of its own).
+  'room-collab': {
+    early: still,
+    steps: [['run', mount(`const { RoomShareSheet } = await mod('room-chat/RoomShareSheet.tsx')
+      ${roomApi()}
+      createRoot(host).render(React.createElement(RoomShareSheet, { api: rapi, deviceId: 'box-2', initial: shotRoom, onClose: () => undefined }))`)], ['wait', 800],
+      ['run', `document.querySelector('.cr-room-collab').scrollIntoView({ block: 'start' })`], ['wait', 400]],
+    rects: '.cr-room-collab, .cr-room-collab *'
+  },
+  // Who can use each browser, further down the same sheet.
+  'room-grants': {
+    early: still,
+    steps: [['run', mount(`const { RoomShareSheet } = await mod('room-chat/RoomShareSheet.tsx')
+      ${roomApi()}
+      createRoot(host).render(React.createElement(RoomShareSheet, { api: rapi, deviceId: 'box-2', initial: shotRoom, onClose: () => undefined }))`)], ['wait', 800],
+      ['run', `(() => { const el = document.querySelector('.cr-room-sheet'); el.scrollTop = el.scrollHeight })()`], ['wait', 400]],
+    rects: '.cr-room-grants, .cr-room-grants *'
+  },
+  // The room's lines in a card's chat: a member's prompt bubble with who said it, the agent's answer.
+  'room-lines': {
+    early: still,
+    steps: [['run', mount(`const { RoomLines } = await mod('room-chat/RoomLines.tsx')
+      const lines = [
+        { id: 1, at: 1796000000000, author: { username: 'mira', role: 'guest' }, text: 'The deploy is green — notes are in the ops folder.' },
+        { id: 2, at: 1796000060000, author: { username: 'drej', role: 'owner' }, text: 'Thanks. @agent draft the release note from it.' },
+        { id: 3, at: 1796000120000, author: { username: 'agent', role: 'agent' }, text: 'Drafted it as **v1.4 — ops** in the ops folder; two lines need your eyes.' }
+      ]
+      const chat = document.createElement('div')
+      chat.className = 'ctx-transcript cr-room-view-chat'
+      chat.style.cssText = 'position:fixed;left:40px;top:40px;width:520px;padding:6px 16px 24px;background:var(--cream-hi)'
+      document.body.append(chat)
+      createRoot(chat).render(React.createElement(RoomLines, { lines }))`)], ['wait', 700]],
+    rects: '.ctx-transcript, .ctx-transcript *'
+  },
+  // The header's members before SHARE: five faces, a count, the one here now marked.
+  'room-avatars': {
+    early: still,
+    steps: [['run', mount(`const { RoomMembers } = await mod('room-chat/CardRoomTools.tsx')
+      const room = { owner: 'drej', members: [{ username: 'drej' }, { username: 'mira' }, { username: 'carol' }, { username: 'tom' }, { username: 'ann' }, { username: 'ben' }], present: ['mira', 'tom'] }
+      host.style.cssText = 'position:fixed;left:40px;top:40px;display:flex;align-items:center;gap:8px;background:var(--cream-hi);padding:10px'
+      createRoot(host).render(React.createElement(React.Fragment, null, React.createElement(RoomMembers, { room }),
+        React.createElement('button', { type: 'button', className: 'cr-look-toggle cr-look-corner', title: 'Share this room' }, 'SHARE')))`)], ['wait', 600]],
+    rects: '.cr-room-members, .cr-room-members *'
+  }
 }

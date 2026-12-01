@@ -34,6 +34,10 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			return
 		}
 		s.guard(c, func() { s.window(c, k, ww, wh) })
+		// The room's share sheet is the window's modal: over everything (p7_room_sheet.go).
+		if s.p7RoomUI.Open {
+			s.p7RoomSheetView(c, ww, wh, k)
+		}
 	})
 	s.pressPassDone()
 }
