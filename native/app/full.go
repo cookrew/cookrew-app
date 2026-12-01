@@ -85,11 +85,15 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	// The sheet.
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
 		// Its head: face, name and state, the tools, and the ×.
-		At(ui.Box(c).Size(46, 46).Children(func() {
+		face := At(ui.Box(c).Size(46, 46).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(46)), 46)
 		}), 15, 11)
+		s.cardMenuPress(face, a.ID)
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, a.Name).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
+			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
+			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
+			})
 			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.InkSoft).NoWrap()
 		}), 73, 10)
 		s.fullTools(c, k, a, sw)
@@ -235,6 +239,8 @@ func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 			ui.Text(c, a.Name).Font(Serif).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted).Key("prompt-off").Label("Stop prompting " + a.Name).OnClick(func() { s.openFull("") })
 		})
+		// model · effort: the one tune button, aimed at this agent (card_tune.go).
+		s.cardTune(c, k, a.ID, float32(w), float32(h))
 		in := ui.TextInputBase(c.Key("prompt-"+a.ID), draft).Placeholder("Reply to " + a.Name + "…").Font(Mono).FontSize(13).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(60).Label("Prompt " + a.Name)
 		if in.Submitted() {

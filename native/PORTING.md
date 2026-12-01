@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 4495, partial 17030, todo 22159 of 43684.
+Lines: done 6466, partial 17292, todo 19926 of 43684.
 
 
 ## (root)
@@ -13,9 +13,9 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 - [~] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
 - [ ] `BrowserRow.tsx` (149)
-- [ ] `CableEdge.tsx` (38)
+- [~] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
-- [ ] `CardMenu.tsx` (419)
+- [x] `CardMenu.tsx` (419)
 - [ ] `CheckpointRowView.tsx` (108)
 - [ ] `CheckpointTimeline.tsx` (764)
 - [x] `ConfirmClose.tsx` (167)
@@ -160,20 +160,20 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 - [ ] `nodes/CallerAvatars.tsx` (170)
 - [ ] `nodes/CardClose.tsx` (23)
 - [ ] `nodes/CardPick.tsx` (49)
-- [ ] `nodes/CardTune.tsx` (95)
-- [ ] `nodes/DialTag.tsx` (50)
-- [ ] `nodes/ModelDial.tsx` (190)
+- [x] `nodes/CardTune.tsx` (95)
+- [x] `nodes/DialTag.tsx` (50)
+- [x] `nodes/ModelDial.tsx` (190)
 - [ ] `nodes/NodeHandles.tsx` (14)
 - [ ] `nodes/NoteNode.tsx` (203)
 - [ ] `nodes/OpenExternal.tsx` (82)
-- [ ] `nodes/RoleAvatar.tsx` (104)
-- [ ] `nodes/SecretSlot.tsx` (124)
-- [ ] `nodes/SecretVault.tsx` (292)
+- [x] `nodes/RoleAvatar.tsx` (104)
+- [~] `nodes/SecretSlot.tsx` (124)
+- [x] `nodes/SecretVault.tsx` (292)
 - [ ] `nodes/TerminalNode.tsx` (275)
-- [ ] `nodes/TuneMenu.tsx` (98)
-- [ ] `nodes/TuneRail.tsx` (241)
-- [ ] `nodes/TurnPager.tsx` (214)
-- [ ] `nodes/TurnView.tsx` (100)
+- [x] `nodes/TuneMenu.tsx` (98)
+- [x] `nodes/TuneRail.tsx` (241)
+- [x] `nodes/TurnPager.tsx` (214)
+- [~] `nodes/TurnView.tsx` (100)
 
 ## pets
 
@@ -266,7 +266,7 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 - [x] `zoom/MachineGauges.tsx` (91)
 - [ ] `zoom/MachineGuestView.tsx` (138)
 - [ ] `zoom/MachineTrustRow.tsx` (69)
-- [ ] `zoom/NameEdit.tsx` (268)
+- [x] `zoom/NameEdit.tsx` (268)
 - [ ] `zoom/RelayGaugeLine.tsx` (46)
 - [ ] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
@@ -304,3 +304,18 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
   groups), account quotas, default model and shared MCP, catalogue, live routes, risks, the Setup terminal. route-view.ts
   and quota-view.ts equal to the TS on 800 random states. Not yet: AgentsSheet, the Magpie sheet, API-key/remote items
   (they open Magpie's own page), ShareDevices, the sign-in link while an OAuth line runs.
+- Agent card controls (M10): the one tune button in the prompt (`model · effort ▾`, terminal:tuning / terminal:tune
+  with the 0.4/1.2/3 s acknowledgment chase; terminal:route / terminal:route-set and card-route pushes), its rail as menu
+  rows (MDL/EFF/RTE; the one model list with sections, search over 12 rows, the fold and "N more models…"), DialTag on
+  roster rows (tuning:list + terminal:tuning pushes), RoleAvatar (roleGrid equal to the TS), rename in place on the crew,
+  the open card and the full view's head (node:rename; the field opens on a double-click, a press waits out 300 ms) and
+  ⋯ → Rename / Role, fork, lane…, the card menu on a right-click or a long press (RENAME, SAVE ROLE and FORK from a
+  checkpoint, WORKDIR with the desktop's Browse…, LANE opens the lane pane), the vault in a secret note (secret:list,
+  secret:put, + add secret writes the slot line through node:update; the words edit without the slot lines), and the
+  checkpoint pager. agent-tuning, model-pick, the route dial's lines and tuneSummary are equal to the TS on 2000 random
+  states; names, the rename reducer, roleGrid, the secret-slot grammar, vaultAdd, sealedWhen and the card's affordances on
+  1500 (parity/oracle/tuning.mjs, cards.mjs). The CrIcon set the controls draw comes from icons.tsx itself
+  (parity/oracle/cr-icons.mjs → app/cr-icons.json). Not pixel-compared yet (no reference capture of an open tune panel,
+  card menu or vault). The pager, TurnView's block, SecretSlot's block and CableEdge have no live host: the canvas that
+  drew them (TerminalNode, NoteNode, ReactFlow) is unmounted in the renderer too; the roster's rows keep M11's own turn
+  line. A seal on an isolated cookrewd is refused ("the keychain is not available"): the vault says that sentence.
