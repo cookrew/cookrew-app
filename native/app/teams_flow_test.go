@@ -142,7 +142,8 @@ func TestTeamForkAndSave(t *testing.T) {
 		t.Fatal("SAVE TEAM opened with nothing picked")
 	}
 	// Another workspace's agent is not ticked: the row says where it lives.
-	click(t, tt, settle, "Writer")
+	// The board opens on the loaded workspace; CLEAR shows the whole crew.
+	click(t, tt, settle, "CLEAR", "Writer")
 	if !tt.HasText("“Writer” lives in Docs Site — switch there to clip it") || s.board.pick.has("ds-writer") {
 		t.Fatalf("foreign pick: %+v %q", s.board.pick, tt.Texts())
 	}

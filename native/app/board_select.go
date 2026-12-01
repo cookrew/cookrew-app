@@ -84,7 +84,9 @@ func (s *Store) boardEditBar(c *ui.Context, k Ink, b *boardPanel) {
 		ui.Text(c, fmt.Sprintf("%d", n)+tsw("RosterPanel.tsx", " SELECTED")).Font(Mono).FontSize(8.5).LetterSpacing(.5).TextColor(k.Muted).NoWrap()
 		ui.Box(c).Grow(1)
 		boardSmallButton(c, k, tsw("RosterPanel.tsx", "SAVE TEAM"), false, n == 0 || !teams, func() {
-			s.openTeamSave(slices.Clone(b.pick.picked))
+			if b.p7.save == nil {
+				b.p7.save = &teamSave{ids: slices.Clone(b.pick.picked)}
+			}
 		})
 		boardSmallButton(c, k, tsw("RosterPanel.tsx", "FORK TEAM"), false, n == 0 || !teams || s.Workspace == nil, func() {
 			seed := map[string]bool{}
@@ -98,25 +100,13 @@ func (s *Store) boardEditBar(c *ui.Context, k Ink, b *boardPanel) {
 
 // boardSmallButton is .cr-btn.sm: 9px mono caps on the card, ink when pressed, faded when disabled.
 func boardSmallButton(c *ui.Context, k Ink, label string, pressed, disabled bool, click func()) ui.Element {
-	bg, fg := k.Card, k.Ink
-	if pressed {
-		bg, fg = k.Gold, k.Ink
-	}
-	b := ui.Box(c).Height(24).Padding(0, 9).Radius(3).Border(1.5, k.Rule).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
-		Label(label).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(.6).TextColor(fg).NoWrap()
-	})
-	if disabled {
-		b.Opacity(.45)
-	} else {
-		b.OnClick(click)
-	}
-	return b
+	return p7Button(c, k, label, pressed, disabled, click)
 }
 
-// boardBehindSheet: the selection's SAVE TEAM or FORK TEAM sheet is up. The
-// renderer draws them inside the panel; here they are the shared sheets, so
-// the board steps out of their way and keeps its pick for when they close.
+// boardBehindSheet: the selection's FORK TEAM sheet is up. The renderer draws
+// it inside the panel; here it is the shared sheet, so the board steps out of
+// its way and keeps its pick for when it closes. SAVE TEAM is the panel's own
+// bar (TeamSaveBar, p7_board_panel.go).
 func (s *Store) boardBehindSheet() bool {
-	return s.board != nil && s.board.pick.editing && (s.teams.save != nil || s.teams.fork != nil)
+	return s.board != nil && s.board.pick.editing && s.teams.fork != nil
 }

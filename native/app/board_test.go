@@ -99,12 +99,22 @@ func TestBoardSearchOpensTargetAfterSwitch(t *testing.T) {
 				t.Fatal("board did not open")
 			}
 			pump(func() bool { return !s.board.loading })
+			// The board opens on the loaded workspace (agent-facets.ts · defaultFilter):
+			// another workspace's agent is one CLEAR away.
+			if err := tt.Click("CLEAR"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			// The chip took the focus; back to the box.
+			tt.Key(0, ui.KeySlash)
+			tt.Frame()
 			tt.Type(tc.query)
 			if s.board.query != tc.query {
 				t.Fatalf("search autofocus lost text: %q", s.board.query)
 			}
 			if tc.checkpoint {
-				pump(func() bool { return tt.HasText("T7 · An earlier protocol") })
+				// AgentRow's .ags-hit: the checkpoint's tag, then what matched.
+				pump(func() bool { return tt.HasText("T7") && tt.HasText("An earlier protocol") })
 			}
 			if err := tt.Click("Scout"); err != nil {
 				t.Fatal(err)

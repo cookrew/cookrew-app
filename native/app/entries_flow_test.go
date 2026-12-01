@@ -45,10 +45,10 @@ func TestBoardSelectionMode(t *testing.T) {
 		t.Fatalf("untick %+v", s.board.pick)
 	}
 	// A browser of this canvas ticks with no workspace check (openElement).
-	click(t, tt, settle, "Browsers")
+	// The first in the canvas's order, which is the board's (RosterPanel.tsx · elements).
 	var browser *boardRow
 	for _, r := range s.boardRows(s.board) {
-		if r.kind == "browser" {
+		if r.kind == "browser" && r.name == "Release notes" {
 			browser = &r
 			break
 		}
