@@ -9,11 +9,14 @@ import (
 
 // View is the screen the console shows (console-navigator.ts · ConsoleView):
 // starting, sign-in, devices (Wants: a machine the address names, waiting for
-// the gate), entering, machine.
+// the gate), entering, machine, invite (a room's invite link: its own page,
+// signed in or not).
 type View struct {
 	Kind    string `json:"kind"`
 	Wants   string `json:"wants,omitempty"`
 	Machine string `json:"machine,omitempty"`
+	// SelectedSandbox: on devices, the shared sandbox the address selects (?sandbox=).
+	SelectedSandbox string `json:"selectedSandbox,omitempty"`
 }
 
 // Act is what the navigator asks done: none, leave, open-door, enter, back.
@@ -50,11 +53,19 @@ func DecideView(session, gate string, route Route, devicesStatus string, machine
 	if session == StatusStarting {
 		return View{Kind: "starting"}, none
 	}
+	// An invite link is its own page, before and after signing in: no machine is in scope on it.
+	if route.Kind == "invite" {
+		return View{Kind: "invite"}, leaveOr(none)
+	}
 	if session == StatusOut {
 		return View{Kind: "sign-in"}, leaveOr(none)
 	}
 	if route.Kind != "machine" {
-		return View{Kind: "devices"}, leaveOr(none)
+		v := View{Kind: "devices"}
+		if route.Kind == "devices" {
+			v.SelectedSandbox = route.SelectedSandbox
+		}
+		return v, leaveOr(none)
 	}
 	wanted := route.Machine
 	if gate != "open" || devicesStatus == "failed" {

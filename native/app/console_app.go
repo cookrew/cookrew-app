@@ -25,6 +25,12 @@ type ConsoleApp struct {
 	ctx    context.Context
 	update Updater
 
+	// p4Sel is the address's shared sandbox as last read (p4_selected_sandbox.go).
+	p4Sel struct {
+		key string
+		sel p4Selection
+	}
+
 	// Read on the UI thread only.
 	devices  Store // the Devices level's canvas: every machine of the account, none local
 	machine  *Store
@@ -343,6 +349,9 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		a.startingPage(c, k)
 	case "sign-in":
 		a.signInPage(c, k, notice)
+	case "invite":
+		// A room's invite link, signed in or not (ConsoleShell.tsx · ConsoleInvite).
+		a.consoleInvitePage(c, k, notice)
 	default:
 		a.devicesPage(c, k, view, notice)
 	}
