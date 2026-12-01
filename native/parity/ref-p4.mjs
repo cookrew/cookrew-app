@@ -101,7 +101,33 @@ function itemCardScene(type, id, name) {
   }
 }
 
+// Another machine's agent picked on the devices stop, that machine answering with file.
+function remotePickScene(file) {
+  return {
+    early: `(api) => { const cards = ${readFileSync(path.join(here, 'ref-fixture', file), 'utf8')}; api.callMachine = (id, method, route) => Promise.resolve(/cards/.test(route) ? { status: 200, body: cards } : { status: 200, body: {} }) }`,
+    run: async (t) => {
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+      if (!(await click('button[aria-label="devices"]'))) throw new Error('no devices stop')
+      await sleep(2500)
+      const faces = await t.value(`[...document.querySelectorAll('[aria-label*="Builder"]')].filter((e) => e.getClientRects().length).map((e) => e.tagName + ' ' + String(e.className?.baseVal ?? e.className).slice(0, 40) + ' | ' + e.getAttribute('aria-label'))`)
+      console.log('builder faces', JSON.stringify(faces))
+      if (!(await click('[aria-label*="Builder"]'))) throw new Error('no Builder face')
+      await sleep(2500)
+      const box = await t.value(`(() => { const e = document.querySelector('.zv-pick-remote'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      console.log('card', JSON.stringify(box))
+      if (!box) throw new Error('no remote card')
+      return { rects: await t.value(RECTS('.zv-pick-remote, .zv-pick-remote *')), box }
+    }
+  }
+}
+
 const scenes = {
+  // Another machine's agent, picked on the devices stop (zoom/RemotePickCard.tsx):
+  // that machine answers with parity/ref-fixture/p4-remote-cards.json (Builder,
+  // working, one page), the same answer the Go test's machine gives.
+  remotepick: remotePickScene('p4-remote-cards.json'),
+  remotewait: remotePickScene('p4-remote-cards-wait.json'),
+
   // The bar's item card (zoom/BarCards.tsx · BarItemCard → pets/ItemPets.tsx ·
   // ItemCard): the first item face in the bar, tapped at the agents stop.
   itemcard: itemCardScene('note.updated', 'rr-note', 'release-checklist'),

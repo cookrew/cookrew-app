@@ -295,3 +295,70 @@ func p4WrapMono(text string, width, size float64) []string {
 	}
 	return lines
 }
+
+// p4Thumb is a page an agent's card shows (zoom-model.ts · ItemView, the
+// parts the card draws).
+type p4Thumb struct {
+	ID, Kind, Title, Host, Tint, Initial string
+}
+
+// p4CardThumbs is AgentCardPlate's pages: up to CARD_THUMBS small pages
+// (zoom.css · .zv-lk > .zv-th, 70×46) at CARD_POSE.thumb(k) — 17 + 79k across,
+// 148 down in the card's own box — each with its coin (its initial on its
+// tint, or the note glyph) at its corner, all at the card's scale L.
+func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb, open func(string)) {
+	for i, it := range items[:min(3, len(items))] {
+		x, y := (17+79*float64(i))*cardS, 148*cardS
+		tint := ParseColor(it.Tint)
+		if it.Tint == "" {
+			tint = tintOf(it.ID)
+		}
+		initial := it.Initial
+		if initial == "" {
+			initial = itemInitial(it.Title)
+		}
+		At(p4SmallPage(c, k, L, it, tint).Label("Open "+it.Kind+": "+it.Title).Tooltip(it.Title).OnClick(func() { open(it.ID) }), x, y)
+		// The coin: 22 at (−11, −11) of the thumb's centre point, moved (−27, −18) and scaled 0.45.
+		d := L(22 * 0.45)
+		coin := ui.Box(c).Size(d, d).Radius(d/2).Shadow(0, 0, 0, L(2*0.45), k.Paper).AlignItems(ui.Center).Justify(ui.Center)
+		if it.Kind == "browser" {
+			coin = coin.Background(tint).Children(func() {
+				ui.Text(c, initial).Font(Mono).FontSize(L(10 * 0.45)).FontWeight(600).LineHeight(1).TextColor(k.Card)
+			})
+		} else {
+			coin = coin.Background(k.Card).InsetShadow(0, 0, 0, L(0.45), k.Hair2).Children(func() {
+				ui.Image(c, p4NoteGlyph(k.Ink)).Size(L(11*0.45), L(11*0.45))
+			})
+		}
+		At(coin, x+3.05*cardS, y+0.05*cardS)
+	}
+}
+
+// p4SmallPage is Page (page-parts.tsx) small: a browser's bar (11, its host
+// at 6.5) over a blank page (a tinted head and two rules), or a note's sheet
+// with its corner turned (10) and its title and first line.
+func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint ui.Color) ui.Element {
+	w, h := L(70), L(46)
+	if it.Kind == "note" {
+		return ui.Box(c).Size(w, h).Radius(L(5)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+			ui.Column(c).FillWidth().Padding(L(13), L(6), 0, L(6)).Gap(L(3)).Children(func() {
+				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
+				ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
+				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(L(2), 0, 0, 0)
+				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(L(2), 0, 0, 0)
+			})
+			ui.Image(c, p4TurnedCorner(k, L(10))).Absolute().Right(0).Top(0).Size(L(10), L(10))
+		})
+	}
+	return ui.Column(c).Size(w, h).Radius(L(5)).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
+		ui.Row(c).FillWidth().Height(L(11)).Padding(0, 0, 0, L(14)).Gap(L(4)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
+			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap()
+		})
+		ui.Box(c).FillWidth().Height(1).Background(k.Hair)
+		ui.Column(c).FillWidth().Padding(L(4), L(5)).Gap(L(3)).Children(func() {
+			ui.Box(c).FillWidth().Height(L(9)).Radius(L(2)).Background(tint).Opacity(0.85)
+			ui.Box(c).FillWidth().Height(L(3)).Radius(L(2)).Background(k.Hair2)
+			ui.Box(c).WidthPercent(70).Height(L(3)).Radius(L(2)).Background(k.Hair2)
+		})
+	})
+}

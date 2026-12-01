@@ -1,0 +1,2 @@
+{"cards":[{"id":"nb-builder","name":"Builder","preset":"codex","orch":false,"workspace":{"id":"demo-nightly","name":"Nightly Builds"},"status":"working","word":"working","words":{"text":"Building the nightly","tone":"working"},"about":null,"choice":null,"items":[{"id":"nb-ci","kind":"browser","title":"Nightly CI","host":"ci.example/nightly","tint":"","initial":""}],"browsers":1,"notes":0}],
+ "workspaces":[{"id":"demo-nightly","name":"Nightly Builds","active":true,"agents":2,"waiting":0,"working":1,"done":0}],"platform":"linux"}

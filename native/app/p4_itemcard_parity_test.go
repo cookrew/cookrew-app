@@ -41,7 +41,7 @@ func p4Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 	view := ui.NewTester(s.View, 1180, 760)
 	for i := 0; i < 4; i++ {
 		view.Frame()
-		time.Sleep(30 * time.Millisecond)
+		time.Sleep(30 * time.Millisecond * testSlow)
 		settle()
 	}
 	view.Frame()
