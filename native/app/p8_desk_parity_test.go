@@ -80,9 +80,12 @@ func TestP8ParityDesk(t *testing.T) {
 					t.Errorf("%s/%s drifted from the renderer: mean %.2f (budget 4.50), off %.1f%% (budget 6.0%%)", sc.name, part, mean, off*100)
 				}
 			}
-			// The order and the new device's tile stand in the row past the screen's right edge, as there.
-			if sc.orders != nil && !view.HasText("Sandbox one") {
-				t.Errorf("the order's tile is not in the row: %q", view.Texts())
+			// The order and the new device's tile stand in the row, on screen: the camera frames the
+			// row they stand in (use-zoom-motion.ts · layoutOf(…, extras), fixed 2026-12-01).
+			if sc.orders != nil {
+				if r, ok := view.Find("Sandbox one"); !ok || r.X < 0 || r.X+r.W > 1180 {
+					t.Errorf("the order's tile is not on screen: %v %v", r, ok)
+				}
 			}
 		})
 	}

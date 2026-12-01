@@ -29,7 +29,8 @@ const cloudPatch = (orders) => `globalThis.__refPatch = (api) => {
   api.cloudSandboxOrder = async () => ({ ok: false, why: 'not here' })
   api.cloudSandboxEnd = async () => ({ ok: true, value: null })
 }`
-const desks = { 'desk-tiles': data.orders, 'desk-door': [] }
+// 'desk-plain': the bridge as the fixture has it (no cloud sandboxes, no extras) — the devices stop d-devices.png shows.
+const desks = { 'desk-tiles': data.orders, 'desk-door': [], 'desk-plain': null }
 
 // The prompt box's tray (VoiceBar.tsx): an agent in the box, its keys beside 📎 and 🔊 — as ref-p2.mjs
 // opens Reviewer in full. 'voice-on': spoken replies switched on (its button gold).
@@ -79,7 +80,7 @@ for (const [name, orders] of Object.entries(desks)) {
   if (wanted.length && !wanted.includes(name)) continue
   const t = await tab(cdp)
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
-  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: cloudPatch(orders) })
+  if (orders !== null) await t.send('Page.addScriptToEvaluateOnNewDocument', { source: cloudPatch(orders) })
   await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${server}/?scene=signed-in`)
   await sleep(7000)
