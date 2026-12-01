@@ -87,18 +87,21 @@ func m17CanonicalExternalURL(raw string) string {
 	return href
 }
 
-// m17ExternalButton is the head's "open in your browser" (BrowserLayer.tsx ·
-// browser-frame-btn): a button on a page that can be handed over, disabled on
-// one that cannot.
+// m17ExternalButton is the page's hand-over to a real browser, in the frame's
+// own buttons over the page's foot right (MobileBrowserFrame.tsx · actions,
+// BrowserLayer.tsx · OpenExternal className="browser-frame-btn"): translucent
+// ink with a light edge, so it reads over a white page and a dark one; on a
+// page that cannot be handed over, dimmed and dead.
 func (s *Store) m17ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 	href := m17CanonicalExternalURL(raw)
 	label := "Open in your browser"
-	b := ui.Box(c).Size(28, 28).Radius(14).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center)
+	edge, ink := ui.RGBA(255, 255, 255, 0.4), ui.RGB(255, 255, 255)
 	if href == "" {
-		b = b.Opacity(0.45)
+		edge, ink = ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.5)
 	}
+	b := ui.Box(c).Size(30, 30).Radius(6).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center)
 	return b.Key("browser-external").Label(label).Tooltip(label).Children(func() {
-		CrGlyph(c, "external", k.Ink, 14)
+		CrGlyph(c, "external", ink, 14)
 	}).OnClick(func() {
 		if href == "" {
 			return

@@ -84,4 +84,14 @@ func TestP6Parity(t *testing.T) {
 		s, settle := p6Store(t, StopArtifacts)
 		p6Draw(t, s, settle, "bar-items", 1180, 760, image.Rect(553, 704, 780, 742), 4.5, 0.06)
 	})
+	// MobileBrowserFrame on the desk: the page in full, its frame with no picture yet (the
+	// reference's bridge streams pages but has no stream to give), its status and its button.
+	t.Run("frame", func(t *testing.T) {
+		s, settle := p6Store(t, StopArtifacts)
+		// A bridge with no stream to give (the reference's demo bridge).
+		s.noCast = true
+		s.closeCast()
+		s.openItem("rr-browser")
+		p6Draw(t, s, settle, "frame", 1180, 760, image.Rect(15, 176, 1165, 655), 4.5, 0.06)
+	})
 }

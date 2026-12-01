@@ -25,14 +25,17 @@ const click = (sel, text) => t.value(`(() => { const el = [...document.querySele
 const rects = (sel) => t.value(`[...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: String(e.className?.baseVal ?? e.className ?? ''), tag: e.tagName, text: (e.innerText || e.getAttribute('aria-label') || '').slice(0, 60).replace(/\\n/g, ' '), x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10, font: s.font, color: s.color, bg: s.backgroundColor, op: s.opacity, tf: s.transform, radius: s.borderRadius, shadow: s.boxShadow, border: s.border } })`)
 
 // Every scene starts as a fresh install, as walk.mjs does.
-async function start(phone) {
+async function start(phone, early) {
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  // A patch to the bridge before the app reads it (ref-fixture/main.ts · __refPatch); every scene sets its own.
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${early ?? 'undefined'}` })
   if (phone) await t.size(390, 844, { mobile: true, dsf: 1, scheme: 'light' })
   else await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${port}/`)
   await sleep(8000)
 }
 const dump = existsSync(out('p6-rects.json')) ? JSON.parse(readFileSync(out('p6-rects.json'), 'utf8')) : {}
+const STREAMS = '(api) => { api.interactiveBrowserEnabled = () => Promise.resolve(true) }'
 const BAR = '.zv-controls, .zv-controls > *, .zv-stops > button, .zv-stops > button *, .zv-groups, .zv-groups *, .zv-face-slot *'
 const scenes = {
   // The bar at the agents stop: AGENTS lit, its faces stacked (bar-inbox.ts).
@@ -82,13 +85,32 @@ const scenes = {
     await sleep(1500)
     await click('.zv-ip .zv-who, .zv-ip', 'Release notes')
     await sleep(3000)
-    dump['phone-browser'] = await rects('.browser-frame, .browser-frame *, .zv-fv-head, .zv-fv-head *, .cr-deck, .cr-deck *')
+    dump['phone-browser'] = await rects('[class*=browser], [class*=browser] *, .cr-deck-pips, .cr-deck-pips *')
   }],
+  // The page in full drawn by MobileBrowserFrame: the bridge says pages stream (BrowserLayer.tsx ·
+  // useInteractiveBrowserCapability → headless-stream). The demo has no stream to give it, so the
+  // frame stands on its own surface: no picture yet, its status, its button.
+  'frame': [false, async () => {
+    await click('button[aria-label="agents"]')
+    await sleep(1200)
+    await click('.zv-group.items .zv-group-stop')
+    await sleep(1500)
+    await click('.zv-ip .zv-who, .zv-ip', 'Release notes')
+    await sleep(4000)
+    dump.frame = await rects('.browser-frame, .browser-frame *, .browser-header, .browser-header *')
+  }, STREAMS],
+  'phone-frame': [true, async () => {
+    await click('.zv-group.items .zv-group-stop')
+    await sleep(1500)
+    await click('.zv-ip .zv-who, .zv-ip', 'Release notes')
+    await sleep(4000)
+    dump['phone-frame'] = await rects('.browser-frame, .browser-frame *, .browser-header, .browser-header *')
+  }, STREAMS],
 }
 
-for (const [name, [phone, run]] of Object.entries(scenes)) {
+for (const [name, [phone, run, early]] of Object.entries(scenes)) {
   if (only && only !== name) continue
-  await start(phone)
+  await start(phone, early)
   await run()
   await sleep(800)
   // The faces that move (zoom.css · ink-blink, ink-lap) held at their first frame: the
