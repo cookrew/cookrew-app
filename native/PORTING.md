@@ -691,9 +691,9 @@ Lines: done 41968, partial 583, todo 71 of 42622.
   door 1.64; the plain devices stop 3.45 → 2.93 on the way (screen inset in scene units, .da-list wrapping, the hair
   ring, the lid's shadow, the deck's lip, faces inked at 36 px, the frame unsnapped). device-sources: its logic was
   already the TS's (TestNewThingLogicMatchesRenderer), its look the sheet's (2.90).
-  RENDERER BUG, mirrored not fixed: use-zoom-motion.ts paints with layoutOf(layoutModel) and no extras while
-  ZoomView sizes a screen's words over the row WITH them, so on the desktop the extra tiles stand off the screen's
-  right edge and the screens' words grow by the two fits' ratio.
+  RENDERER BUG, fixed in both (2026-12-01, ce882cbe + the Go follow): use-zoom-motion.ts painted with
+  layoutOf(layoutModel) and no extras while ZoomView placed the tiles and sized agentK over the row WITH them; now one
+  layout. p8-desk-* reshot: desk-tiles 1.38, desk-door 1.78.
 - P8, ConsoleMachine (still [~]): the address and the zoom in step (zoom-sync.ts: RouteOfZoom/ZoomOfRoute agree with
   the TS on 2000 cases; applyRoute + followZoom in app/p8_zoom_sync.go; the seat taken before the first read;
   TestConsoleZoomSync). Not done: consoleLanding — a notification pressed while a machine is drawn (the service
