@@ -35,6 +35,10 @@ type ConsoleApp struct {
 	unwatch func()
 	busy    bool
 	line    string
+	// newer is the console page's build watch (m17_newer.go): a newer build out there.
+	newer m17Newer
+	// push is the account menu's notifications (m17_push.go).
+	push m17Push
 
 	mu     sync.Mutex
 	gauges map[string]*Gauges
@@ -220,6 +224,9 @@ func (a *ConsoleApp) View(c *ui.Context) {
 	view, notice := a.C.Runtime.State()
 	if view.Kind == "machine" && a.machine != nil {
 		a.machine.View(c)
+		// The line stands over a machine too (console-main.tsx mounts it above every page).
+		a.m17NewerCheck()
+		a.m17NewerView(c)
 		return
 	}
 	RegisterFonts()
@@ -232,4 +239,6 @@ func (a *ConsoleApp) View(c *ui.Context) {
 	default:
 		a.devicesPage(c, k, view, notice)
 	}
+	a.m17NewerCheck()
+	a.m17NewerView(c)
 }

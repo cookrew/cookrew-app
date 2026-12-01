@@ -103,10 +103,8 @@ func (s *Store) stepAct(channel string, input any, doing string, done func(accou
 func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 	p, status := s.account.sheet, s.account.status
 	now := time.Now().UnixMilli()
-	// NEW DEVICE opens new-thing/DesktopDeviceCreation, which is not drawn here yet.
-	// .cr-acct-add's own 10 above collapses into the pane's 14 (the CSS does; a
-	// margin here would not), so the button sits 14 under the tabs, as it does there.
-	p1Btn(c, k, "＋ "+lit("DevicePairing.tsx", "NEW DEVICE"), "ghost", true, func() {})
+	// NEW DEVICE opens new-thing/DesktopDeviceCreation (DevicePairing.tsx).
+	p1Btn(c, k, "＋ "+lit("DevicePairing.tsx", "NEW DEVICE"), "ghost", p.busy, s.openNewDevice)
 	p1Heading(c, k, lit("ProfileSheet.tsx", "Paired devices"))
 	onAccount, admittedHere := map[string]bool{}, map[string]bool{}
 	for _, d := range p.profile.Devices {

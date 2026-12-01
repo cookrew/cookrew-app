@@ -106,9 +106,13 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 	}
 }
 
-// stage draws the stop, in the stage's own coordinates.
+// stage draws the stop, in the stage's own coordinates. Between stops it is
+// one scene on the zoom's path (m15_tween.go): this frame's clock runs first,
+// then the page the store is on is drawn where that camera puts it.
 func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
+		reduced := c.Preferences().ReduceMotion
+		moving := s.m15Move(w, h, reduced)
 		switch {
 		case len(s.Machines) == 0 || s.localMachine() == nil || s.localMachine().Snapshot == nil:
 			msg := "Reading this machine…"
@@ -130,13 +134,22 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			s.stopAgents(c, k, w, h)
 		case s.stop == StopDevices:
-			s.stopDevices(c, k, w, h)
+			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
 		case s.stop == StopAgents:
-			s.stopAgents(c, k, w, h)
+			s.m15Under(c, k, w, h)
+			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
 		case s.stop == StopArtifacts:
-			s.stopArtifacts(c, k, w, h)
+			s.m15Under(c, k, w, h)
+			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
 		default:
-			s.stopWorkspaces(c, k, w, h)
+			s.m15Under(c, k, w, h)
+			s.m15Page(c, StopWorkspaces, w, h, func() { s.stopWorkspaces(c, k, w, h) })
+		}
+		// The next frame of the walk (one at a time: a frame asks for the next).
+		// The faces' own clock is the store's (m15FaceClock), never the draw's:
+		// a frame that asked for the next one would keep a still screen redrawing.
+		if moving {
+			ui.Box(c).Absolute().Size(1, 1).PassThrough().Key("m15-next").Draw(func(*ui.Painter, ui.Rect) { c.Invalidate() })
 		}
 		s.viewTools(c, k)
 		if s.firstShowing() {
@@ -155,7 +168,10 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		if s.Err != "" && len(s.Machines) > 0 {
 			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
 		}
+		s.m17TrustRowView(c, k, w)
 		s.dock(c, k, float32(w), float32(h))
+		s.m17BarCardView(c, k, w, h)
+		s.m17RemoteCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 	})
 }

@@ -172,6 +172,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		if sec.removing != nil {
 			s.removeFactorRow(c, k, w, sec)
 		}
+		s.m17LinkedRows(c, k, w, closeIt)
 		saved, label := rescueState(status.RecoveryCodesSavedAt, status.RecoveryCodesLeft)
 		s.secRow(c, k, w, "RESCUE", lit("SecurityCard.tsx", "Save your recovery codes"), label, saved, func() {
 			verb := lit("SecurityCard.tsx", "SHOW")

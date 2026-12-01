@@ -34,10 +34,21 @@ func TestGridTerminal(t *testing.T) {
 		t.Fatalf("size %d×%d", cols, rows)
 	}
 	// Claude's cursor cell on paper is ink: reversed to the theme's ink background.
+	// The reverse arrives with the frame that draws it, a moment after the words.
 	g := lt.Scr.(*grid)
-	g.cells.RLock()
-	r := g.runs(1, 100)
-	g.cells.RUnlock()
+	var r []gridRun
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		g.cells.RLock()
+		r = g.runs(1, 100)
+		g.cells.RUnlock()
+		if len(r) > 0 && r[0].hasBG {
+			break
+		}
+		select {
+		case <-woke:
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 	if len(r) == 0 || !r[0].hasBG || r[0].bg != ui.RGB(45, 42, 32) {
 		t.Errorf("the cursor cell: %+v", r)
 	}

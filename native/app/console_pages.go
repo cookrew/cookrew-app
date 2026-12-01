@@ -179,7 +179,7 @@ func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 		}), 48, 12.5)
 		// The app's avatar, in a finger's box: the console holds its own controls to 40px.
 		ui.Box(c).Absolute().Right(12).Top(4).Size(40, 40).AlignItems(ui.Center).Justify(ui.Center).
-			Label("Account @" + username).Key("cd-acct").OnClick(func() { a.menuOpen = !a.menuOpen }).Children(func() {
+			Label("Account @" + username).Key("cd-acct").OnClick(func() { a.toggleMenu() }).Children(func() {
 			ui.Box(c).Size(24, 24).Radius(12).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink)
 			})
@@ -187,9 +187,26 @@ func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 	})
 }
 
+// toggleMenu opens or closes the account's menu; opening it asks about
+// notifications (m17_push.go · ConsolePushItem is asked on the press).
+func (a *ConsoleApp) toggleMenu() {
+	a.menuOpen = !a.menuOpen
+	if a.menuOpen {
+		a.m17PushOpening()
+		return
+	}
+	a.push.open = false
+}
+
+// closeMenu closes it, and lets go of what it was asked.
+func (a *ConsoleApp) closeMenu() {
+	a.menuOpen = false
+	a.push.open = false
+}
+
 // accountMenu: @user, Account & security (the auth host's page), Sign out.
 func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
-	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(func() { a.menuOpen = false })
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(a.closeMenu)
 	ui.Column(c).Absolute().Right(12).Top(HeaderH).Padding(6, 14).Radius(10).Border(1, k.Hair2).Background(k.Card).
 		Shadow(0, 4, 16, 0, k.Shadow).Label("@" + username).Children(func() {
 		ui.Text(c, "@"+username).Font(Serif).FontSize(14).TextColor(k.InkSoft).Height(40).LineHeight(2.85)
@@ -197,6 +214,8 @@ func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
 			a.menuOpen = false
 			a.C.Visit(a.C.Config.AccountPage())
 		}).Key("cd-account-page")
+		// "Turn on notifications", and the browsers the account tells (ConsolePushItem.tsx).
+		a.m17PushMenu(c, k)
 		cdQuiet(c, k, "Sign out", false, func() {
 			a.menuOpen = false
 			go a.C.Runtime.SignOut(a.ctx)

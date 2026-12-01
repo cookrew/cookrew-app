@@ -32,6 +32,9 @@ type grid struct {
 	conn  *termConn
 	theme *terminal.Theme
 	wake  func()
+	// font is the type's size: gridFont unless a pane fits a smaller one
+	// (SetupScreen.tsx · shrunkFontSize).
+	font float32
 
 	// cells guards the emulator's buffer: CellAt hands out pointers into it.
 	cells   sync.RWMutex
@@ -44,7 +47,7 @@ type grid struct {
 }
 
 func newGrid(conn *termConn, theme *terminal.Theme, wake func()) *grid {
-	g := &grid{emu: vt.NewSafeEmulator(80, 24), conn: conn, theme: theme, wake: wake, done: make(chan struct{})}
+	g := &grid{emu: vt.NewSafeEmulator(80, 24), conn: conn, theme: theme, wake: wake, font: gridFont, done: make(chan struct{})}
 	g.emu.SetScrollbackSize(5000)
 	// The pane's output into the emulator.
 	go func() {
@@ -222,9 +225,13 @@ func (g *grid) runs(y, cols int) []gridRun {
 }
 
 func (g *grid) View(c *ui.Context, label string) ui.Element {
-	cw, _ := c.MeasureText(0, ui.Span{Text: "MMMMMMMMMM", Font: Mono, Size: gridFont})
+	size := g.font
+	if size <= 0 {
+		size = gridFont
+	}
+	cw, _ := c.MeasureText(0, ui.Span{Text: "MMMMMMMMMM", Font: Mono, Size: size})
 	cw /= 10
-	rh := float32(gridFont * gridLine)
+	rh := float32(size * gridLine)
 	cols, rows := g.Size()
 	// One read of the screen for the frame: its rows' runs and the cursor.
 	g.cells.RLock()
@@ -279,12 +286,19 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 						if run.bold {
 							weight = 700
 						}
-						spans = append(spans, ui.Span{Text: run.text, Font: Mono, Size: gridFont, Weight: weight, Italic: run.italic, Color: fg, Underline: run.under, Strikethrough: run.strike})
+						spans = append(spans, ui.Span{Text: run.text, Font: Mono, Size: size, Weight: weight, Italic: run.italic, Color: fg, Underline: run.under, Strikethrough: run.strike})
 					}
 					ui.RichText(c, spans...).NoWrap().LineHeight(gridLine)
 				})
 			}
 		})
+}
+
+// SetFont is the size this pane draws at (a setup screen's fitted one).
+func (g *grid) SetFont(size float32) {
+	g.mu.Lock()
+	g.font = size
+	g.mu.Unlock()
 }
 
 // input types keys and text into the pane, and scrolls the scrollback.

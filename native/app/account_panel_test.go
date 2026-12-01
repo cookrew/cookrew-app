@@ -190,6 +190,9 @@ func TestAccountPanelSignedIn(t *testing.T) {
 			}
 			approved = true
 			return ok(map[string]any{"username": "fixture", "requests": 0})
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil
@@ -280,6 +283,9 @@ func TestAccountPanelSignedOut(t *testing.T) {
 			return ok(map[string]any{"username": "joiner"})
 		case "account:oauthCancel":
 			return true
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil
@@ -333,6 +339,12 @@ func TestAccountPanelSignedOut(t *testing.T) {
 
 func TestAccountPanelConsoleFace(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/events/query" {
+			// The bar's ARTIFACTS group reads the log (m17_artifacts.go): nothing to fold.
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"events":[]}`))
+			return
+		}
 		if r.URL.Path != "/api/account" || r.Method != http.MethodGet {
 			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)

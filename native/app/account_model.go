@@ -109,6 +109,9 @@ type accountProfileData struct {
 	source.AccountFace
 	ClaimedAt int64
 	Devices   []accountDevice
+	// The sign-in links, and the email the account verified (LinkRows.tsx).
+	Links []m17LinkedProvider `json:"links"`
+	Email *m17VerifiedEmail   `json:"email"`
 }
 
 type accountDevice struct {

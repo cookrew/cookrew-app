@@ -169,6 +169,8 @@ func (s *Store) shellChange(c source.Change) bool {
 		if json.Unmarshal(c.Payload, &e) == nil && e.Type != "" {
 			s.addEventToast(e, time.Now().UnixMilli())
 		}
+		// The bar's ARTIFACTS group follows the same log (m17_artifacts.go).
+		s.m17Event(c.Payload)
 	case source.UpdateStatusChanged:
 		s.shell.update = parseUpdateStatus(c.Payload)
 	case source.DoorMoved:

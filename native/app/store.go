@@ -113,9 +113,11 @@ type Store struct {
 	// use is the remote desk (use_state.go): picker, unlock, screen cards' bars.
 	use useDesk
 	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
-	setupRun      *setupRun
-	routing       *routing
-	account       accountModel
+	setupRun *setupRun
+	routing  *routing
+	account  accountModel
+	// accountLinks is the SECURITY tab's sign-in links (m17_links.go).
+	accountLinks  m17Links
 	access        accessRows
 	nudge         accountNudge
 	modelGuide    modelGuide
@@ -165,6 +167,10 @@ type Store struct {
 	shell shellState
 	// m13 is the watch's pairing, the six words, another computer's words and the sandbox share (watch_sheet.go).
 	m13 m13Sheets
+	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
+	m17 m17Cards
+	// m15 is the zoom's motion between its stops (m15_tween.go).
+	m15 m15Zoom
 
 	ctx      context.Context
 	src      source.Source
@@ -183,6 +189,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runFirstRun(ctx)
 	go s.loadWatches(ctx)
 	s.startUse()
+	go s.runFaceClock(ctx)
 	go s.runShell(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
@@ -534,6 +541,8 @@ func (s *Store) goStop(stop Stop) {
 	if stop == StopDevices || stop == StopWorkspaces {
 		s.focus = ""
 	}
+	// The zoom walks to the new stop (m15_tween.go), never cutting.
+	s.m15Aim()
 }
 
 // zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).

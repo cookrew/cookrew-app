@@ -44,7 +44,7 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 	if !d.Fill {
 		d = zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, 0)
 	}
-	k2 := deviceCam(d, w, h)
+	k2 := s.m15Cam(StopWorkspaces, deviceCam(d, w, h))
 	tileW, tileH := k2.L(zoom.SWS*zoom.TileW), k2.L(zoom.SWS*d.TileH)
 	left := k2.X(d.Left)
 
@@ -143,6 +143,12 @@ func (s *Store) deck(c *ui.Context, k Ink, ws *FleetWorkspace) {
 					}
 				})
 				if i == 0 {
+					// A browser's page is the picture itself (WorkspaceTileShot.tsx);
+					// a note keeps the drawn page.
+					if ws.Newest != nil && ws.Newest.Kind == "browser" {
+						At(s.m17TileShot(c, k, *ws.Newest, 192-off*2, 190), 0, 0)
+						return
+					}
 					ui.Column(c).Padding(8, 10).Gap(5).Children(func() {
 						ui.Box(c).Size(76, 10).Radius(3).Background(k.Seal).Opacity(0.85)
 						for j, wd := range []float32{138, 116, 140, 100, 128, 104} {

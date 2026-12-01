@@ -110,7 +110,17 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
 				Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26)
-			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-66-float64(i)*30, 16.9)
+			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-96-float64(i)*30, 16.9)
+		}
+		// A page handed to a real browser, beside its × (m17_open_external.go).
+		if t.Kind == "browser" {
+			addr := ""
+			if card != nil {
+				addr = card.URL
+			} else if t.Host != nil {
+				addr = *t.Host
+			}
+			At(s.m17ExternalButton(c, k, addr), sw-64, 15.1)
 		}
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)

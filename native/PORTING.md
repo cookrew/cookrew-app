@@ -1,14 +1,14 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9648, partial 30501, todo 3535 of 43684.
+Lines: done 9648, partial 32954, todo 0 of 42602.
 
 
 ## (root)
 
 - [~] `AgentRow.tsx` (181)
 - [~] `App.tsx` (1879)
-- [ ] `AttachButton.tsx` (34)
+- [~] `AttachButton.tsx` (34)
 - [~] `AttachPanel.tsx` (260)
 - [~] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
@@ -81,9 +81,9 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `WorkspaceWall.tsx` (605)
 - [~] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
-- [ ] `icons.tsx` (337)
-- [ ] `launch-section.tsx` (24)
-- [ ] `main.tsx` (99)
+- [~] `icons.tsx` (337)
+- [~] `launch-section.tsx` (24)
+- [~] `main.tsx` (99)
 
 ## account
 
@@ -94,18 +94,18 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `account/Avatar.tsx` (55)
 - [~] `account/BrowserPane.tsx` (26)
 - [~] `account/DeleteAccountRow.tsx` (125)
-- [ ] `account/DevicePairing.tsx` (51)
+- [~] `account/DevicePairing.tsx` (51)
 - [~] `account/FactorRows.tsx` (144)
 - [~] `account/FirstRunCard.tsx` (84)
 - [~] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
-- [ ] `account/LinkRows.tsx` (394)
+- [~] `account/LinkRows.tsx` (394)
 - [~] `account/LockScreen.tsx` (203)
 - [~] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [~] `account/ProfileSheet.tsx` (755)
 - [~] `account/ProviderButtons.tsx` (110)
-- [ ] `account/QrCode.tsx` (46)
+- [~] `account/QrCode.tsx` (46)
 - [~] `account/RequestsTab.tsx` (217)
 - [~] `account/ResumeLadder.tsx` (243)
 - [~] `account/ResumeSession.tsx` (215)
@@ -124,9 +124,9 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `console/ConsoleDeviceCanvas.tsx` (38)
 - [~] `console/ConsoleDevicesView.tsx` (231)
 - [~] `console/ConsoleMachine.tsx` (88)
-- [ ] `console/ConsolePushItem.tsx` (47)
+- [~] `console/ConsolePushItem.tsx` (47)
 - [~] `console/ConsoleShell.tsx` (106)
-- [ ] `console/NewerBuild.tsx` (35)
+- [~] `console/NewerBuild.tsx` (35)
 
 ## first-run
 
@@ -142,7 +142,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 ## guest
 
-- [ ] `guest/GuestMachine.tsx` (71)
+- [-] `guest/GuestMachine.tsx` (71)
 
 ## new-thing
 
@@ -154,22 +154,22 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 ## nodes
 
-- [ ] `nodes/AgentAvatar.tsx` (31)
-- [ ] `nodes/AgentSprite.tsx` (139)
+- [~] `nodes/AgentAvatar.tsx` (31)
+- [-] `nodes/AgentSprite.tsx` (139)
 - [~] `nodes/BrowserNode.tsx` (123)
-- [ ] `nodes/CallerAvatars.tsx` (170)
-- [ ] `nodes/CardClose.tsx` (23)
-- [ ] `nodes/CardPick.tsx` (49)
+- [-] `nodes/CallerAvatars.tsx` (170)
+- [-] `nodes/CardClose.tsx` (23)
+- [-] `nodes/CardPick.tsx` (49)
 - [x] `nodes/CardTune.tsx` (95)
 - [x] `nodes/DialTag.tsx` (50)
 - [x] `nodes/ModelDial.tsx` (190)
-- [ ] `nodes/NodeHandles.tsx` (14)
-- [ ] `nodes/NoteNode.tsx` (203)
-- [ ] `nodes/OpenExternal.tsx` (82)
+- [-] `nodes/NodeHandles.tsx` (14)
+- [-] `nodes/NoteNode.tsx` (203)
+- [~] `nodes/OpenExternal.tsx` (82)
 - [x] `nodes/RoleAvatar.tsx` (104)
 - [~] `nodes/SecretSlot.tsx` (124)
 - [x] `nodes/SecretVault.tsx` (292)
-- [ ] `nodes/TerminalNode.tsx` (275)
+- [-] `nodes/TerminalNode.tsx` (275)
 - [x] `nodes/TuneMenu.tsx` (98)
 - [x] `nodes/TuneRail.tsx` (241)
 - [x] `nodes/TurnPager.tsx` (214)
@@ -209,7 +209,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `routing/MagpieSwitches.tsx` (201)
 - [x] `routing/RoutingPanel.tsx` (173)
 - [x] `routing/RoutingSections.tsx` (485)
-- [ ] `routing/SetupScreen.tsx` (193)
+- [~] `routing/SetupScreen.tsx` (193)
 - [x] `routing/ShareDevices.tsx` (192)
 - [~] `routing/SheetDevices.tsx` (199)
 
@@ -230,7 +230,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
-- [ ] `stage/StageTerminal.tsx` (90)
+- [~] `stage/StageTerminal.tsx` (90)
 - [~] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
@@ -251,39 +251,59 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 - [x] `zoom/AgentCard.tsx` (185)
 - [x] `zoom/AgentFace.tsx` (29)
-- [ ] `zoom/AgentFailure.tsx` (55)
+- [~] `zoom/AgentFailure.tsx` (55)
 - [x] `zoom/AgentLatest.tsx` (61)
-- [ ] `zoom/BarCards.tsx` (246)
+- [~] `zoom/BarCards.tsx` (246)
 - [~] `zoom/BarGroups.tsx` (498)
-- [ ] `zoom/BarRemote.tsx` (92)
-- [ ] `zoom/BarWaitCard.tsx` (69)
+- [~] `zoom/BarRemote.tsx` (92)
+- [~] `zoom/BarWaitCard.tsx` (69)
 - [~] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
-- [ ] `zoom/DevicesPickCard.tsx` (20)
+- [~] `zoom/DevicesPickCard.tsx` (20)
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [ ] `zoom/MachineGuestView.tsx` (138)
-- [ ] `zoom/MachineTrustRow.tsx` (69)
+- [-] `zoom/MachineGuestView.tsx` (138)
+- [~] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [~] `zoom/RelayGaugeLine.tsx` (46)
-- [ ] `zoom/RemotePickCard.tsx` (265)
+- [~] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
-- [ ] `zoom/TurnRefused.tsx` (63)
+- [~] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
-- [ ] `zoom/WorkspaceTileShot.tsx` (15)
+- [~] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
 - [~] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)
 - [x] `zoom/gauge-row.tsx` (51)
-- [ ] `zoom/page-parts.tsx` (96)
+- [~] `zoom/page-parts.tsx` (96)
 - [x] `zoom/quick-reply.tsx` (180)
 
 ## Notes
 
+- The zoom's motion (M15): `zoom-path.ts` and `zoom-camera.ts`'s cameras are in app/zoom/m15_path.go,
+  m15_frame.go and m15_motion.go, asked of the TS by parity/oracle/motion.mjs (path, the tick's integrator,
+  and `paint()` on a desk through stand-in elements; 3000 path cases, 400 runs of 20–120 frames, 2500 frames
+  of the scene); the stylesheet's motion (ink-blink/ink-lap/ink-watch, zv-halo, zv-shelf-card-in, the wall's
+  300 ms bezier and 240 ms fade) is in m15_ease.go/m15_css.go, and parity/oracle/motion-css.mjs has Chrome
+  play the rules read out of zoom.css and workspace-wall.css. The stops are no longer cuts: app/m15_tween.go
+  walks the renderer's path (an exponential approach, 90 ms a step, or a cut across the two paths with a
+  220 ms fade), drawing the stop's page where that camera puts it — the workspaces and the machines into the
+  crew, and each face out of the open workspace's fan into its row — with the page beneath still drawn
+  (the machine and its tiles under the gathering crew, every machine under the dive into one). A face moves in app/m15_face.go (a
+  working agent's ensō laps, a waiting one's ring and glyph blink; the store's own 25-a-second clock,
+  never the draw's, or a still window would redraw itself for ever), and the wall's row eases between
+  picks on the stylesheet's bezier and pans while the finger is down (the pointer mapped to the wall's
+  own x, wallXOf, since a screen's own box turns with the row). The page is moved by its camera, never
+  by a transform: MyGo hit-tests layout rectangles, so a transformed page would take every press where
+  the page is not. Not drawn: the wash's own camera (`paint` · the wash), the crew → artifacts seam (a
+  fade, not a snapshot of the old view), the thumbnails' grid on the artifacts page, full-poses.ts (the
+  way into a full view), and the card's own arrival (zoom.css · zv-shelf-card-in, pinned by the CSS
+  oracle but not applied: a fade from 0 fails the card's pixel budget, and a transform would miss its
+  presses; the card-stop camera, which is the zoom's own "open the card", is there).
 - The full view (StageView, the deck) is drawn with its terminal: libghostty-vt on the desktop, the cell grid
   of app/term_grid.go in the browser (MyGo's terminal does not run on js/wasm). Its chat and log looks read the
   transcript (stream:* / /stream*); older turns past the newest 30 do not page in yet, and the checkpoint rail,
@@ -441,3 +461,37 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
   (ConsolePushItem, console-push), NewerBuild, the service worker; handed connect codes from the fragment
   (handed-code.ts) and seal successor/replaced proofs; relay nodes (relay-node-*); guest/, MachineGuestView,
   MachineTrustRow; the account avatar inside a machine on the console.
+
+- **The rest (M17).** The bar's cards (zoom/BarCards, BarWaitCard, BarAwayCard: a dock face opens the crew's own
+  card over the bar, the menu a waiting agent shows inside it, another workspace's read-only "in <workspace>"; a second
+  press goes to its full view), why a card cannot start and the Trust this folder it asks for (zoom/AgentFailure), a
+  turn the model service refused and Use simple mode (zoom/TurnRefused), the ARTIFACTS group's inbox folded from the
+  activity log with its seen book (zoom/hitl-artifacts, bar-seen), the devices stop's proof (zoom/MachineTrustRow,
+  machine-trust), and another machine's agent's card (zoom/RemotePickCard, DevicesPickCard, remote-machine: read from
+  that machine every 3 s while it is up, its words sent there, Stop, its menu's rows). One call on another machine
+  (source.MachineCalls: zoom-fleet:call on the desktop, the console's door on the relay) carries all of it.
+  Pure rules vs TS: parity/oracle/m17.mjs (turnFailure · refusalKind · REFUSED_COPY · launchFailureOf ·
+  parseRemoteCards · sendRefusal · replyCall/menuCall/stopCall/trustCall/launch-check route · foldArtifacts ·
+  markSeen/withCutoff · artifactInbox · sinceWord · groupSize · badgeOf · machineMark · blockedByTrust ·
+  machineTrustLine · barCardSpot · buildAttachmentPaste/shellQuotePath · canonicalExternalUrl/externalOpenMode),
+  ~7k random cases (İ, 中文, emoji, surrogates), 0 diffs. Flows on a fake desktop: app/m17_flow_test.go (the bar's
+  card over a face and its second press, why it cannot start and the trust, the refusal and simple mode, an artifact
+  that lands after the boot read, the proof, another machine's card and its reply and Stop).
+  The rest of the list, after it: the bar's faces of ANOTHER machine's agents and artifacts (zoom/BarRemote,
+  remote-hitl: each machine's log read at the one address its allow-list takes, folded as this one's is, every 15 s
+  while a bar is on show), a browser's picture inside a workspace tile (zoom/WorkspaceTileShot: the card's still,
+  kept 10 s), the Setup screen (routing/SetupScreen with screen-fit: the phosphor palette, its type shrunk to show the
+  screen), the console's newer-build line (console/NewerBuild, console-version: /version.json against the page's own
+  build; Update reloads, at no other time), the console's notifications (console/ConsolePushItem, console-push: the
+  registry's key, what this browser can do, and every browser the account tells with its Remove), and the SECURITY
+  tab's sign-in links (account/LinkRows: providers linked, paused and offered, the email, the first password, the
+  lock's password, the passcode and Touch ID, each under the account's proof).
+  Not done: guest/GuestMachine and zoom/MachineGuestView (a machine's page inside this app: cookrewd's electron shim
+  makes `session.protocol.handle` a no-op, so the guest's scheme is served by main only — blocked without touching
+  src/main); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
+  NodeHandles: `nodeTypes` is still built but no <ReactFlow> is ever mounted, CANVAS_RETIRED); the seen books are this
+  run's only (the renderer keeps them in localStorage); a card's launch check is asked when its card opens
+  (agents:launch-check), not read off a registry polled every few seconds; the Setup screen's fitted type reaches the
+  console's own grid (grid.SetFont), not the desktop's libghostty pane, whose size is its own; push can only be turned
+  on where a service worker holds the page, which this host does not serve (the menu says so); and none of the cards
+  above is pixel-compared yet (P2/P3).
