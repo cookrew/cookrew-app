@@ -87,7 +87,11 @@ type Store struct {
 	// SchemeAuto: this page follows the system's dark appearance (a browser's page); the
 	// desktop's window is always light (main.tsx · applyColorScheme; p8_scheme.go).
 	SchemeAuto bool
-	Link       string
+	// PhonePage: this is a phone's page of one machine (main.tsx · browserPage, no console):
+	// it reloads for the machine's newer build (machine-session.ts · watchBuild).
+	PhonePage bool
+	builds    buildWatch
+	Link      string
 	// The path badge's facts (p7_path_badge.go · pathView): the page's origin,
 	// whether it rides the relay (the console's machine), and that machine's name.
 	PathOrigin  string
@@ -246,6 +250,11 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Link)
 			case source.SkinChanged:
 				json.Unmarshal(c.Payload, &s.Skin)
+			case source.BuildChanged:
+				var b struct{ ID json.RawMessage }
+				if json.Unmarshal(c.Payload, &b) == nil {
+					s.builds.saw(b.ID)
+				}
 			case source.FleetChanged:
 				s.applyFleet(c.Payload)
 			case source.RouteChanged:

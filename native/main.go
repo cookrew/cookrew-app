@@ -22,7 +22,8 @@ import (
 
 func main() {
 	// A browser's page follows the system's appearance; the desktop's window is paper (main.tsx · applyColorScheme).
-	store := &app.Store{SchemeAuto: runtime.GOOS == "js"}
+	// A phone's page (no console) reloads for its machine's newer build (machine-session.ts).
+	store := &app.Store{SchemeAuto: runtime.GOOS == "js", PhonePage: runtime.GOOS == "js"}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
 	shell := consoleShell()
@@ -69,6 +70,7 @@ func main() {
 			}
 		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
+		store.WatchBuildReload()
 	})
 	runErr := mygo.App.Run()
 	cancel()
