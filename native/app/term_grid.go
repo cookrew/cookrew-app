@@ -32,9 +32,12 @@ type grid struct {
 	conn  *termConn
 	theme *terminal.Theme
 	wake  func()
-	// font is the type's size: gridFont unless a pane fits a smaller one
+	// font is the type's size: base unless a pane fits a smaller one
 	// (SetupScreen.tsx · shrunkFontSize).
-	font float32
+	font, base float32
+	// The room around the cells: the app's 10/8 all round, or the Setup line's
+	// .cr-routing-screen (6px 0 6px 8px).
+	padL, padR, padY float32
 
 	// cells guards the emulator's buffer: CellAt hands out pointers into it.
 	cells   sync.RWMutex
@@ -47,7 +50,13 @@ type grid struct {
 }
 
 func newGrid(conn *termConn, theme *terminal.Theme, wake func()) *grid {
-	g := &grid{emu: vt.NewSafeEmulator(80, 24), conn: conn, theme: theme, wake: wake, font: gridFont, done: make(chan struct{})}
+	g := &grid{emu: vt.NewSafeEmulator(80, 24), conn: conn, theme: theme, wake: wake, font: gridFont, base: gridFont,
+		padL: gridPadX, padR: gridPadX, padY: gridPadY, done: make(chan struct{})}
+	// The Setup line's screen is SetupScreen.tsx's: 12px type in its own padding.
+	if conn.skin == m17SetupScreen {
+		g.font, g.base = m17SetupBase, m17SetupBase
+		g.padL, g.padR, g.padY = m17SetupPadX, 0, m17SetupPadY
+	}
 	g.emu.SetScrollbackSize(5000)
 	// The pane's output into the emulator.
 	go func() {
@@ -227,7 +236,7 @@ func (g *grid) runs(y, cols int) []gridRun {
 func (g *grid) View(c *ui.Context, label string) ui.Element {
 	size := g.font
 	if size <= 0 {
-		size = gridFont
+		size = g.base
 	}
 	cw, _ := c.MeasureText(0, ui.Span{Text: "MMMMMMMMMM", Font: Mono, Size: size})
 	cw /= 10
@@ -250,7 +259,7 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 	return ui.Box(c).Fill().Background(g.theme.Background).Clip().Focusable().Label(label).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			// The size this view fits, for the pane (it takes it while this viewer owns it).
-			fit := gridSize{max(2, int((r.W-2*gridPadX)/cw)), max(1, int((r.H-2*gridPadY)/rh))}
+			fit := gridSize{max(2, int((r.W-g.padL-g.padR)/cw)), max(1, int((r.H-2*g.padY)/rh))}
 			g.mu.Lock()
 			changed := fit != g.fit
 			g.fit = fit
@@ -264,9 +273,9 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 			for row := 0; row < rows; row++ {
 				y := row - scroll
 				runs := screen[row]
-				top := float32(gridPadY) + float32(row)*rh
+				top := g.padY + float32(row)*rh
 				showCursor := scroll == 0 && y == cur.Y && !hidden
-				ui.Box(c).Absolute().Left(gridPadX).Top(top).Size(float32(cols)*cw, rh).Draw(func(p *ui.Painter, r ui.Rect) {
+				ui.Box(c).Absolute().Left(g.padL).Top(top).Size(float32(cols)*cw, rh).Draw(func(p *ui.Painter, r ui.Rect) {
 					for _, run := range runs {
 						if run.hasBG {
 							p.Fill(ui.Rect{X: r.X + float32(run.x)*cw, Y: r.Y, W: float32(run.w) * cw, H: rh}, run.bg, 0)
