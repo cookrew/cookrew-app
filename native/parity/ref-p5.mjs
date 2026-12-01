@@ -28,6 +28,8 @@ for (const [name, shot] of Object.entries(shots)) {
   if (wanted.length && !wanted.includes(name)) continue
   const t = await tab(cdp)
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  // A shot that needs the bridge changed before the app reads it (ref-fixture/main.ts · __refPatch).
+  if (shot.early) await t.send('Page.addScriptToEvaluateOnNewDocument', { source: shot.early })
   await t.size(shot.w ?? 1180, shot.h ?? 760, { mobile: false, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${server}/${shot.q ?? ''}`)
   await sleep(shot.boot ?? 7500)

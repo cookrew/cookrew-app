@@ -71,8 +71,8 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [~] `UpdateRow.tsx` (92)
 - [~] `VoiceBar.tsx` (202)
 - [~] `WatchPairRow.tsx` (59)
-- [~] `WatchPairSheet.tsx` (290)
-- [~] `WatchSealWords.tsx` (100)
+- [x] `WatchPairSheet.tsx` (290)
+- [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
@@ -533,6 +533,11 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
   2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
   veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
+  Pair an Apple Watch (ref-p5.mjs watch-*, the bridge patched early: a password account, Date.now frozen, a code
+  with 5:00 left, one watch's six words): WatchPairSheet on P1's sheet kit (.gs-small 420, .gs-consequence, .gs-label +
+  .gs-input, .gs-sub, .cr-acct-joincode 22/.22em, .gs-hint, the dashed .gs-paste-error) — ask 4.25, code 2.15, digits
+  1.92; the done pane with WatchSealWords, 1.59 (.gs-words has no rule: the sheet's 16px Inter, 1em above). Ask's last
+  1px is the sheet's centring at y 255.4: Chrome draws the text on the fraction, MyGo on the pixel.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a

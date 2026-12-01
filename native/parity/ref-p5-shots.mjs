@@ -40,6 +40,22 @@ const more = (sel, label) => [
 // P1's Activity shot: a fixed event log, so both sides read the same timestamps.
 const p1Events = JSON.stringify(JSON.parse(readFileSync(new URL('./ref-fixture/p1-events.json', import.meta.url), 'utf8')))
 
+// The watch pairing sheet's bridge (WatchPairSheet.tsx): a Mac with a password account,
+// a frozen clock, a code with five minutes left, and a watch whose six words wait.
+// p5_watch_parity_test.go hands the Go side the same answers.
+export const WATCH_NOW = 1790000000000
+const watchEarly = (account, arrived) => `
+  { const now = ${WATCH_NOW}; Date.now = () => now }
+  window.__refPatch = (api) => {
+    let asked = 0
+    api.watchState = async () => ({ paired: false, pending: null, account: '${account}', sealed: true, claims: ${arrived ? '(asked++ > 0 ? 1 : 0)' : '0'}, platform: 'darwin' })
+    api.watchCode = async () => ({ code: '482915', expiresAt: ${WATCH_NOW} + 300000, claims: 0, bases: [{ kind: 'lan', url: 'http://192.168.1.20:8639' }] })
+    api.watchInvite = async () => ({ ok: true, code: 'KQ7M-2XPD', expiresAt: ${WATCH_NOW} + 300000, claims: 0 })
+    api.watchSealPending = async () => [{ deviceId: 'w1', x: 'x1', words: ['amber', 'canyon', 'lantern', 'meadow', 'quartz', 'harbor'] }]
+    api.watchForget = async () => true
+  }`
+const openWatch = [['click', '.cr-more-btn'], ['wait', 500], ['click', '.cr-more-item', 'Apple Watch'], ['wait', 900]]
+
 export const shots = {
   // The routing panel's agents page (routing/AgentsSheet.tsx).
   agents: {
@@ -140,6 +156,10 @@ export const shots = {
     steps: [['run', `const React = (await import('/@id/react')).default; const dom = await import('/@id/react-dom/client'); const createRoot = dom.createRoot ?? dom.default?.createRoot; const { AccountNudgeView } = await mod('first-run/AccountNudge.tsx'); const host = document.createElement('div'); document.querySelector('.cr-app').appendChild(host); createRoot(host).render(React.createElement(AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 800]],
     rects: '.fr-nudge, .fr-nudge *'
   },
+  'watch-ask': { early: watchEarly('password', false), steps: openWatch, rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
+  'watch-code': { early: watchEarly('passwordless', false), steps: [...openWatch, ['click', '.gs-primary', 'GET A CODE'], ['wait', 900]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
+  'watch-digits': { early: watchEarly('password', false), steps: [...openWatch, ['click', '.gs-ghost', 'USE SIX DIGITS'], ['wait', 900]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
+  'watch-done': { early: watchEarly('passwordless', true), steps: [...openWatch, ['click', '.gs-primary', 'GET A CODE'], ['wait', 4000]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   // The Setup line's live screen, after a press that starts one (routing/SetupScreen.tsx).
   setup: {
     q: '?fresh=gaps',

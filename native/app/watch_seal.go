@@ -38,25 +38,31 @@ func (s *Store) watchSealWords(c *ui.Context, k Ink, inner float32) {
 	if len(ws.pending) == 0 && ws.note == "" {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(6).Label("Compare the watch's words").Children(func() {
-		accountAlert(c, k, ws.note, inner)
+	// .gs-seal-words: each row its .gs-consequence, the words and a .gs-sheet-foot.
+	ui.Column(c).Width(inner).Label("Compare the watch's words").Children(func() {
+		if ws.note != "" {
+			gsPasteError(c, k, ws.note, inner)
+		}
 		for _, row := range ws.pending {
 			row := row
-			ui.Column(c).FillWidth().Gap(4).Key("seal-" + row.DeviceID + ":" + row.X).Children(func() {
-				accountText(c, k, watchWordsAsk, inner)
+			ui.Column(c).Width(inner).Key("seal-" + row.DeviceID + ":" + row.X).Children(func() {
+				p1Consequence(c, k, watchWordsAsk, inner)
 				sixWords(c, k, strings.Join(row.Words, " "), inner)
 				watchFoot(c, func() {
-					acctBtn(c, k, "NOT THE SAME", "ghost", ws.busy, func() { s.answerWatchSeal(row, false) })
-					acctBtn(c, k, "SAME WORDS ON THE WATCH", "primary", ws.busy, func() { s.answerWatchSeal(row, true) })
+					p1Btn(c, k, "NOT THE SAME", "ghost", ws.busy, func() { s.answerWatchSeal(row, false) })
+					p1Btn(c, k, "SAME WORDS ON THE WATCH", "primary", ws.busy, func() { s.answerWatchSeal(row, true) })
 				})
 			})
 		}
 	})
 }
 
-// sixWords is .gs-words: the words, large and spaced, to read across two screens.
+// sixWords is .gs-words: no rule of its own, so a paragraph in the sheet's
+// 16px Inter and ink, its 1em above (what is under it keeps its own 18).
 func sixWords(c *ui.Context, k Ink, words string, inner float32) {
-	ui.Text(c, words).Font(Mono).FontSize(15).FontWeight(700).LetterSpacing(.6).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(inner)
+	ui.Box(c).Width(inner).Margin(16, 0, 0, 0).Children(func() {
+		ui.Text(c, words).Font(Sans).FontSize(16).LineHeight(1.25).TextColor(k.Ink).Wrap().Width(inner)
+	})
 }
 
 func (s *Store) askWatchSeal(seal source.WatchSeal) {
