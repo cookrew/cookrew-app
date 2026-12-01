@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +18,58 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
+
+func checkEndpointFlow(t *testing.T, view *ui.Tester, look, gone func(string)) {
+	t.Helper()
+	const dummyKey = "local-endpoint-test-key"
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/v1/messages" || r.Header.Get("Authorization") != "Bearer "+dummyKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer endpoint.Close()
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+	}
+	typeIn := func(label, value string) {
+		t.Helper()
+		field, ok := view.AccessByRole(ui.RoleTextField, label)
+		if !ok {
+			t.Fatalf("missing input %q", label)
+		}
+		view.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+		view.Type(value)
+		view.Frame()
+	}
+	click("Set up")
+	look("Check and save")
+	click("Check and save")
+	look("Address is empty. Type the service’s address.")
+	view.Frame()
+	address, ok := view.AccessByRole(ui.RoleTextField, "Address")
+	if !ok || !address.Focused {
+		t.Fatalf("validation did not focus Address: %+v", address)
+	}
+	typeIn("Address", endpoint.URL)
+	typeIn("Key", dummyKey)
+	if field, ok := view.AccessByRole(ui.RoleTextField, "Key"); !ok || !field.Password {
+		t.Fatal("endpoint key input is not masked")
+	}
+	typeIn("Model", "sample-model")
+	click("Check and save")
+	// The isolated daemon runs without Electron safeStorage, and on macOS main refuses to
+	// keep a key it cannot seal: the save reaches main and comes back as the TS words.
+	look("That could not be saved. Try again.")
+	click("Cancel")
+	gone("Check and save")
+	look("Use your own endpoint")
+}
 
 // TestRealCookrewd launches the repository's cookrewd, isolated, and reads
 // the workspace over the owner link as the desktop app does.
@@ -127,7 +181,7 @@ func TestRealCookrewd(t *testing.T) {
 	}
 	t.Logf("first run opens at %q", stage)
 	if stage == "preflight" || stage == "task" {
-		fr := ui.NewTester(store.View, 1180, 1600) // the check is taller than a window: Continue is below its fold
+		fr := ui.NewTester(store.View, 1180, 2600) // cover all preflight sections in this integration test
 		look := func(text string) {
 			t.Helper()
 			deadline := time.After(30 * time.Second)
@@ -158,6 +212,10 @@ func TestRealCookrewd(t *testing.T) {
 		}
 		if stage == "preflight" {
 			look("Let’s check this computer")
+			look("Connect an AI account")
+			look("Your computers")
+			look("Use your own endpoint")
+			checkEndpointFlow(t, fr, look, gone)
 			look("Check again")
 			gone("Checking…")
 			if err := fr.Click("Continue"); err != nil {

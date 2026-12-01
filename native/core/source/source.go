@@ -45,6 +45,7 @@ const (
 	AccountChanged         Kind = "account"
 	AccountRequestsChanged Kind = "account-requests"
 	AccountEvent           Kind = "account-event"
+	MagpieLiveChanged      Kind = "launch-live"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -126,6 +127,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = AccountRequestsChanged
 	case "account:event":
 		kind = AccountEvent
+	case "launch-live":
+		kind = MagpieLiveChanged
 	default:
 		return
 	}

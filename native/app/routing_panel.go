@@ -49,8 +49,8 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 		s.routingAgentsPanel(c, k, w, h)
 		return
 	}
-	closeIt := func() { r.open, r.addOpen = false, false }
-	if c.Shortcut(0, ui.KeyEscape) {
+	closeIt := func() { r.open, r.addOpen = false, false; s.access.closeForm() }
+	if s.modelGuide.page == "" && c.Shortcut(0, ui.KeyEscape) {
 		closeIt()
 		return
 	}
@@ -76,6 +76,11 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 				case r.state.SchemaVersion != nil && *r.state.SchemaVersion > routeSchema:
 					routeBad(c, "This desktop's routing is newer than this app. Update the app to read it.", inner)
 				default:
+					if via, _ := s.accountKnowledge(); via == "" {
+						s.accountWays(c, k, inner)
+					} else {
+						s.accessRowsView(c, k, inner, false)
+					}
 					s.routeBody(c, k, r.state, inner)
 				}
 				if r.err != "" {

@@ -101,6 +101,8 @@ func TestFirstRunFlow(t *testing.T) {
 	src.created = nil
 	src.mu.Unlock()
 	poll("the line ends", func() bool { return s.setupRun != nil && !s.setupRun.running })
+	tt.Scroll(590, 680, 0, 600)
+	tt.Frame()
 	must(tt.Click("Continue"))
 	poll("the task", func() bool { return tt.HasText("What should your agent do?") })
 	must(tt.Click(exampleTasks[0]))

@@ -282,6 +282,8 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			})
 		}
 	}
+	s.accountWays(c, k, w)
+	s.devicesGuide(c, k, w, "On that computer, use Connect an AI account above.")
 	s.remoteRowsView(c, k, w)
 	open := f.rows != nil && mayContinue(f.rows)
 	ui.Row(c).Width(w).Gap(10).Margin(20, 0, 0, 0).AlignItems(ui.Center).Children(func() {

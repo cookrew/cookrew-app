@@ -225,8 +225,15 @@ func TestAccountPanelSignedIn(t *testing.T) {
 	h.click("APPROVE")
 	h.wait("Fixture phone joined @fixture")
 	h.wait(v3("d11.footer", nil))
-	if h.s.account.status.Requests != 0 {
-		t.Fatal("the badge kept its count")
+	// The badge's count comes back with the status read the approval starts.
+	for deadline := time.After(5 * time.Second); h.s.account.status.Requests != 0; {
+		select {
+		case fn := <-h.updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		case <-deadline:
+			t.Fatal("the badge kept its count")
+		}
 	}
 }
 
