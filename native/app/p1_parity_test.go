@@ -177,6 +177,7 @@ func TestP1ParityProfile(t *testing.T) {
 		{tabRequests, p1Shot{"profile-requests", image.Rect(300, 208, 880, 552), 4.5, 0.06}},
 		{tabWorkspaces, p1Shot{"profile-workspaces", image.Rect(300, 240, 880, 520), 4.5, 0.06}},
 		{tabSeats, p1Shot{"profile-seats", image.Rect(300, 270, 880, 490), 4.5, 0.06}},
+		{tabSecurity, p1Shot{"profile-security", image.Rect(300, 120, 880, 640), 4.5, 0.06}},
 		// The other tabs are being brought to their budgets one at a time; each entry
 		// joins this table when it measures under its budget (never by widening it).
 	} {

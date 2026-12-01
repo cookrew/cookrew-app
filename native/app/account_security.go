@@ -141,22 +141,23 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		return
 	}
 
-	ui.Column(c).Width(w).Gap(8).Label("Security").Children(func() {
+	// .cr-acct-card: the card's caption is .cap (pixel, upper), its aside in mono.
+	ui.Column(c).Width(w).Label("Security").Children(func() {
 		if banner := mustChangeBanner(sec.factors); banner != "" {
 			s.newPasswordView(c, k, w, sec)
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "@"+username+" "+lit("SecurityCard.tsx", "is yours")).Font(Serif).FontSize(17).TextColor(k.Ink)
-			ui.Text(c, lit("SecurityCard.tsx", "protect it")).Font(Sans).FontSize(12).TextColor(k.Muted)
+		ui.Row(c).Width(w).Gap(6).AlignItems(ui.Center).Margin(6, 0, 10, 0).Children(func() {
+			ui.Text(c, Caps("@"+username+" "+lit("SecurityCard.tsx", "is yours"))).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink)
+			ui.Text(c, lit("SecurityCard.tsx", "protect it")).Font(Mono).FontSize(11).TextColor(k.Muted)
 		})
 		for _, row := range factorRows(sec.factors) {
 			row := row
 			s.secRow(c, k, w, "FACTOR", row.Label, row.State, false, func() {
 				if row.Action == "add" {
-					acctBtn(c, k, lit("FactorRows.tsx", "ADD"), "ghost", sec.busy, func() { s.addFactor(sec, row) }).Label("ADD " + row.Label)
+					p1Btn(c, k, lit("FactorRows.tsx", "ADD"), "act", sec.busy, func() { s.addFactor(sec, row) }).Label("ADD " + row.Label)
 					return
 				}
-				acctBtn(c, k, lit("FactorRows.tsx", "REMOVE"), "revoke", false, func() {
+				p1Btn(c, k, lit("FactorRows.tsx", "REMOVE"), "revoke", false, func() {
 					sec.current, sec.problem, sec.removing = "", "", &row
 				}).Label("REMOVE " + row.Label)
 			})
@@ -165,7 +166,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 			note, url := passkeyElsewhere(registryOf(sec.factors))
 			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, note).Font(Sans).FontSize(12.5).TextColor(k.InkSoft).Wrap().Grow(1)
-				acctBtn(c, k, lit("FactorRows.tsx", "OPEN"), "ghost", false, func() { go mygo.Shell.OpenExternal(url) })
+				p1Btn(c, k, lit("FactorRows.tsx", "OPEN"), "act", false, func() { go mygo.Shell.OpenExternal(url) })
 			})
 		}
 		if sec.removing != nil {
@@ -177,7 +178,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 			if saved {
 				verb = lit("SecurityCard.tsx", "SHOW NEW")
 			}
-			acctBtn(c, k, verb, "primary", false, func() { s.showCodes(sec) })
+			p1Btn(c, k, verb, "primary", false, func() { s.showCodes(sec) })
 		})
 		s.secRow(c, k, w, "LOCK", lockRowLabel(status.LockAfterMs), "", false, func() {
 			labels := make([]string, len(lockChoices))
@@ -194,7 +195,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		// Nothing could open it yet, so a button here would do nothing.
 		if status.LockWaits == "" {
 			s.secRow(c, k, w, "LOCK", lit("SecurityCard.tsx", "Lock this Mac now"), "", false, func() {
-				acctBtn(c, k, lit("SecurityCard.tsx", "LOCK NOW"), "ghost", false, func() {
+				p1Btn(c, k, lit("SecurityCard.tsx", "LOCK NOW"), "act", false, func() {
 					closeIt()
 					s.securityAct("lock", nil, "LOCK", onProblem)
 				})
@@ -213,8 +214,8 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		if status.UnlockBy == "passcode" {
 			why = cp("PROVIDER_COPY.CHOSEN_PASSCODE_LOCK_WHY")
 		}
-		accountHint(c, k, why, "dim", w)
-		accountHint(c, k, cp("ACCOUNT_COPY.SECURITY_WHY"), "dim", w)
+		p1Hint(c, k, why, w)
+		p1Hint(c, k, cp("ACCOUNT_COPY.SECURITY_WHY"), w)
 	})
 }
 
@@ -227,16 +228,21 @@ func registryOf(f *factorsView) string {
 
 // secRow is FactorRows.tsx · Row: the kind, the label, the state (with the RESCUE tick), the action.
 func (s *Store) secRow(c *ui.Context, k Ink, w float32, kind, label, state string, saved bool, action func()) {
-	ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Padding(6, 0).Children(func() {
-		ui.Text(c, kind).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.Muted).Width(52).NoWrap()
-		ui.Text(c, label).Font(Sans).FontSize(13).TextColor(k.Ink).Wrap().Grow(1)
-		if state != "" {
-			if saved {
-				state = "✓ " + state
-			}
-			ui.Text(c, state).Font(Mono).FontSize(8.5).LetterSpacing(.6).TextColor(k.InkSoft).NoWrap()
-		}
-		action()
+	// .cr-acct-secrow: the kind in a 58 column, the label in body type, the
+	// state in a box, the row's act bare at the right.
+	if saved && state != "" {
+		state = "✓ " + state
+	}
+	ui.Column(c).Width(w).Children(func() {
+		ui.Box(c).Width(w).Padding(9, 0).Children(func() {
+			p1RowHead(c, k, w, kind, label, func() {
+				if state != "" {
+					p1State(c, k, state, false)
+				}
+				action()
+			})
+		})
+		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 	})
 }
 
