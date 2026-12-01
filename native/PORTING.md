@@ -415,7 +415,10 @@ Lines: done 41968, partial 583, todo 71 of 42622.
   (Planner's card at the agents stop, a note's sheet among its pages: its first line, or empty note; its lines at
   their CSS boxes); the browser's page is held in every plate above. Still [~]: Counts in the crew's head (the
   .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
-<!-- COUNTS-NOTE --> The crew's hover fold (zoom-frame.ts: the hovered
+  ten more than a shape: the theme's page/note icons are drawn smaller and a rule short, so Counts now uses
+  page-parts.tsx's own PAGE_GLYPH (p4_page_glyph.go) and NOTE_GLYPH, the 0.06em track and a zero left out; 10.70 → 8.22,
+  the numbers a pixel up (p4CntNumLift). What is left is two 11px SVG glyphs' antialiasing at 1× — a path-drawn pair
+  read worse (11.38) — logged. The crew's hover fold (zoom-frame.ts: the hovered
   face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
   the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
   machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk

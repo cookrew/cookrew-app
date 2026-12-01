@@ -408,8 +408,14 @@ func countsSpaced(c *ui.Context, k Ink, n FleetCounts, size, apart, in, track fl
 				continue
 			}
 			ui.Row(c).Gap(in).AlignItems(ui.Center).Children(func() {
-				Glyph(c, part.icon, k.InkSoft, size)
-				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).LetterSpacing(track).TextColor(k.InkSoft)
+				// page-parts.tsx · PAGE_GLYPH and NOTE_GLYPH: 12 viewBox, 1.3 stroke
+				// (the theme's own page and note icons are drawn smaller, and a rule short).
+				icon := p4PageGlyph(k.InkSoft)
+				if part.icon == "notes" {
+					icon = p4NoteGlyph(k.InkSoft)
+				}
+				ui.Image(c, icon).Size(size, size)
+				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).LetterSpacing(track).TextColor(k.InkSoft).Translate(0, p4CntNumLift)
 			})
 		}
 	})
