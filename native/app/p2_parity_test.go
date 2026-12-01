@@ -293,6 +293,12 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "served", image.Rect(21, 129, 1159, 157), 4.5, 0.06)
 		p2Crop(t, "served", image.Rect(21, 157, 1159, 653), "body", 4.5, 0.06)
 	})
+	t.Run("empty", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-notes") // no conversation yet (TerminalOverlay · chat-empty)
+		p2Draw(t, s, settle, "empty", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
+		p2Crop(t, "empty", image.Rect(480, 360, 700, 420), "words", 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()

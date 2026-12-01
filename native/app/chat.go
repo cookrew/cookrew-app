@@ -89,12 +89,18 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 }
 
 // chatEmpty is a record look with nothing in it yet: say so, and the way to the terminal.
+// p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
+// record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
+func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
+	return ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink)
+	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive })
+}
+
 func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 	ui.Column(c).Absolute().Left(0).Top(0).Size(w, h).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, "No conversation yet.").Font(Sans).FontSize(13).LineHeight(1.4).TextColor(k.Muted)
-		ui.Box(c).Height(24).Padding(0, 10).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "Open terminal").Font(Mono).FontSize(11).TextColor(k.Ink)
-		}).Key("chat-open-terminal").Label("Open terminal").OnClick(func() { s.look = LookLive })
+		s.p2OpenTerminal(c, k, "chat-open-terminal")
 	})
 }
 
@@ -265,9 +271,7 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 		}
 		if phase == "waiting" {
 			ui.Box(c).Grow(1) // transcript-paper.css · .chat-status button: margin-left auto
-			ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink)
-			}).Key("chat-terminal").Label("Open terminal").OnClick(func() { s.look = LookLive })
+			s.p2OpenTerminal(c, k, "chat-terminal")
 		}
 	})
 }
