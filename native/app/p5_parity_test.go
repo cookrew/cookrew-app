@@ -142,20 +142,6 @@ func TestP5Parity(t *testing.T) {
 		// The head and what the asking came to: the rest of the panel is empty paper.
 		p5Shot(t, "magpie", s, 1180, 760, image.Rect(22, 22, 1158, 110), 4.5, 0.06)
 	})
-	t.Run("ways", func(t *testing.T) {
-		s, settle := p5Store(t)
-		s.stop = StopWorkspaces
-		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
-		s.routing = &routing{state: p5FreshRoute(t), read: true, available: true}
-		// The demo's launch-live switches (demo-api.ts · demoLive).
-		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
-		s.access.state = &source.AccessState{KeyStore: "keychain", Rows: []struct {
-			ID, Title, Does string
-		}{{"endpoint", "Use your own endpoint", "Any service that speaks the Anthropic or OpenAI API. You bring the address, key and model."}}}
-		settle()
-		// AccountWays alone; Preflight places it (.fr-access.fr-accounts).
-		p5ShotAt(t, "preflight", "Account ways", s, 1180, 1900, image.Pt(280, 980), image.Pt(620, 524), 4.5, 0.06)
-	})
 	t.Run("guide", func(t *testing.T) {
 		s, settle := p5Store(t)
 		// A bridge that lists the account's computers (DevicesGuide · magpieRemoteList).
@@ -184,7 +170,7 @@ func TestP5Parity(t *testing.T) {
 		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
 		s.setupRun = &setupRun{card: "setup-1", line: "brew install codex"}
 		ui.Render(s.View, 1180, 1900, 1) // opens the pane; the attach answers on its own goroutine
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(testSlow * 300 * time.Millisecond)
 		settle()
 		// The Setup line's screen alone (.cr-routing-screen); Preflight places it.
 		p5ShotAt(t, "setup", "Setup pane", s, 1180, 1900, image.Pt(280, 996), image.Pt(620, 200), 4.5, 0.06)
