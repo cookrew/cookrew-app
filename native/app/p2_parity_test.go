@@ -285,6 +285,14 @@ func TestP2Parity(t *testing.T) {
 		s.look = LookLive
 		p2Draw(t, s, settle, "live", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 	})
+	t.Run("served", func(t *testing.T) {
+		s, settle := p2Store(t)
+		// Reviewer is a session bought at admission (ref-p2.mjs · patches.served).
+		s.itemCard("rr-reviewer").ServedSession = json.RawMessage(`{"slug":"release-crew","openedAt":1795638240000,"paid":{"price":"2.00","asset":"USDC"}}`)
+		s.openFull("rr-reviewer")
+		p2Draw(t, s, settle, "served", image.Rect(21, 129, 1159, 157), 4.5, 0.06)
+		p2Crop(t, "served", image.Rect(21, 157, 1159, 653), "body", 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()

@@ -85,6 +85,22 @@ const scenes = {
     await sleep(2500)
     dump.live = await rects('.popout-main, .popout-main *, .cr-look-toggle')
   },
+  // An agent with no conversation in full (TerminalOverlay · chat-empty): Notes.
+  empty: async () => {
+    await click('.zv-av', 'Notes')
+    await sleep(1000)
+    await click('button[aria-label="Open Notes in full"]')
+    await sleep(2500)
+    dump.empty = await rects('.popout-main, .popout-main *')
+  },
+  // A placed orch card's session line (TerminalOverlay · popout-session): Reviewer served from a team.
+  served: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(2500)
+    dump.served = await rects('.popout-session, .popout-session *, .popout-main')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')
@@ -226,6 +242,8 @@ const scenes = {
 
 // Bridge patches by scene (the presets the who picker lists).
 const patches = {
+  // Reviewer is a session bought at admission from @release-crew (shared/model.ts · servedSession).
+  served: `(api) => { api.getWorkspace().then((ws) => { const n = ws.nodes.find((x) => x.id === 'rr-reviewer'); n.servedSession = { slug: 'release-crew', openedAt: 1795638240000, paid: { price: '2.00', asset: 'USDC' } } }) }`,
   // Release notes holds a second tab, the changelog (its first stays in front).
   btabs: `(api) => { api.getWorkspace().then((ws) => { const n = ws.nodes.find((x) => x.id === 'rr-browser'); n.tabs = [{ id: 'rr-browser-tab-0', url: n.url, title: '' }, { id: 'rr-browser-tab-1', url: 'http://notes.example/changelog.html', title: 'Changelog' }]; n.activeTabId = 'rr-browser-tab-0' }) }`,
   // Nobody has used the note: its cable to Planner is cut before the app reads the board.

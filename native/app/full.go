@@ -120,10 +120,20 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
 		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
+		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet).
+		At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, 65)
+
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
 		aw := s.artsWidth(a)
 		bw, bh := f(sw-14)-aw, f(sh-69)
+		// A served session's line over the body (p2_served.go): the body starts under it.
+		bodyY := 66.0
+		if sv := s.p2ServedOf(a.ID); sv != nil {
+			At(s.p2ServedLine(c, k, sv, bw), 7, 66)
+			bodyY += p2ServedH
+			bh -= p2ServedH
+		}
 		open := s.p2Attached(a)
 		s.deep.arts.cut = 0
 		if open != nil {
@@ -136,7 +146,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 					s.term.Close()
 					s.term = nil
 				}
-				s.chatBody(c, k, a, f(sw-14)-aw, f(sh-69))
+				s.chatBody(c, k, a, bw, bh)
 				return
 			}
 			t := s.termOf(a, k)
@@ -155,7 +165,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, k.Card) })
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
-		}), 7, 66)
+		}), 7, bodyY)
 		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
 		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
 		s.monitorsPanel(c, k, a, f(sw))
