@@ -1,0 +1,10 @@
+{
+ "signedIn": true,
+ "forwarder": 3428,
+ "sealed": true,
+ "problem": null,
+ "desktopsKnown": true,
+ "desktops": [
+  { "id": "desk-2", "name": "Denis’s MacBook", "online": true, "providerId": null, "os": "darwin", "arch": "arm64" }
+ ]
+}
