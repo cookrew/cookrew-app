@@ -68,3 +68,34 @@ func TestConsoleZoomSync(t *testing.T) {
 		t.Fatalf("entered at stop %v, card %q", st.stop, st.card)
 	}
 }
+
+// ConsoleMachine · consoleLanding on the walked console: a notification pressed
+// while Studio is drawn goes to its workspace (switched to) and that agent or
+// artifact in full, at once; pressed from the Devices level, Studio is entered
+// at the address and lands there on its way in.
+func TestConsoleLanding(t *testing.T) {
+	d := p8Load(t)
+	p := p8Console(t, d, "open")
+	inside := func() bool {
+		v, _ := p.app.C.Runtime.State()
+		return v.Kind == "machine" && p.app.machine != nil
+	}
+
+	// From the Devices level: entered at the address, an agent in full.
+	p.app.land(console.Route{Kind: "machine", Machine: d.Studio, Workspace: "w1", Agent: "a7", Side: "agents", Full: true})
+	p.until(t, "the machine", inside)
+	st := p.app.machine
+	if st.full != "a7" || st.stop != StopAgents {
+		t.Fatalf("landed at full %q, stop %v", st.full, st.stop)
+	}
+
+	// Inside it: another workspace's artifact in full, now, and the workspace switched behind it.
+	p.app.land(console.Route{Kind: "machine", Machine: d.Studio, Workspace: "w2", Side: "items", Item: "n1"})
+	if st.item != "n1" || st.stop != StopArtifacts || st.open != "w2" || st.full != "" {
+		t.Fatalf("landed at item %q, stop %v, open %q, full %q", st.item, st.stop, st.open, st.full)
+	}
+	if p.app.machine != st {
+		t.Fatal("a landing in the machine drawn entered it again")
+	}
+	p.until(t, "the switch asked", func() bool { return st.List.ActiveID == "w2" || st.Err != "" || !st.pending })
+}

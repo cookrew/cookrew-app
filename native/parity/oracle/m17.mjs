@@ -24,7 +24,7 @@ export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
 export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-url.ts'
 export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
 export { fitFontSize, shrunkFontSize, cursorScrollTop } from './src/renderer/src/routing/screen-fit.ts'
-export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine } from './src/renderer/src/console/console-push.ts'
+export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine, routeOfOpenMessage, takePendingOpen } from './src/renderer/src/console/console-push.ts'
 export { passcodeView, firstPasswordView } from './src/renderer/src/account/provider-store.ts'
 export { PROVIDER_LABEL } from './src/shared/oauth.ts'
 `
@@ -95,6 +95,13 @@ const FNS = {
   pushLabel: (q) => m.pushLabel(q.ua, q.points),
   keyBytes: (q) => m.keyBytes(q.key),
   pushWords: (q) => m.pushWords(q.state),
+  // A throw is nothing landing (the page's listener would just stop): null, as the Go side answers.
+  openMessage: (q) => { try { return m.routeOfOpenMessage(JSON.parse(q.data)) } catch { return null } },
+  pendingOpen: async (q) => {
+    let deleted = false
+    const store = { open: async () => ({ match: async () => ({ json: async () => JSON.parse(q.note) }), delete: async () => { deleted = true; return true } }) }
+    return { route: await m.takePendingOpen(store, q.now), deleted }
+  },
   pushRowLine: (q) => m.pushRowLine(q.row),
   passcodeView: (q) => m.passcodeView(q.next, q.confirm).canGo,
   firstPasswordView: (q) => m.firstPasswordView(q.next, q.confirm).canGo,

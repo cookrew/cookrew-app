@@ -76,6 +76,8 @@ func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 		repaint()
 	}()
 	go a.followGauges(ctx)
+	// A notification pressed: where it goes (console-wiring.ts · land).
+	a.watchLanding()
 }
 
 // sync lays what the console knows over the Devices level's canvas.
