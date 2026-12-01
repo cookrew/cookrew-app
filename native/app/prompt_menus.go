@@ -126,8 +126,14 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 		mark = "↵"
 	}
 	// .wc-row: a hairline ring over the second paper, the cursor's ring replacing it.
-	r := ui.Row(c).MinHeight(minH).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(L(9)).Background(k.Paper2).
-		InsetShadow(0, 0, 0, L(1), k.Hair2).Children(func() {
+	r := ui.Row(c).MinHeight(minH).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(L(9)).Background(k.Paper2)
+	// A ring at a scale above 1 is a path: a 1 CSS px line at 1.4 is one strong
+	// pixel and two faint in Chrome, two whole ones from an inset fill.
+	big := L(1) > 1.01
+	if !big {
+		r = r.InsetShadow(0, 0, 0, L(1), k.Hair2)
+	}
+	r = r.Children(func() {
 		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(L(6)).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			key := ui.Text(c, mark).Font(Mono).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			if L(1) > 1 {
@@ -173,6 +179,13 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			r.Opacity(0.4)
 		}
 		return r
+	}
+	if big {
+		ring, deep := k.Hair2, L(1)
+		if isAt(ch.Cursor, i) {
+			ring, deep = k.Ink, L(1.5)
+		}
+		return p4RingBelow(r, L(9), deep, ring)
 	}
 	if isAt(ch.Cursor, i) {
 		r.InsetShadow(0, 0, 0, L(1.5), k.Ink)

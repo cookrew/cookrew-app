@@ -20,8 +20,9 @@ import (
 const p4ItemCardW = 320
 
 var (
-	p4NoteGlyphMu sync.Mutex
-	p4NoteGlyphs  = map[ui.Color]*ui.SVG{}
+	p4NoteGlyphMu     sync.Mutex
+	p4NoteGlyphs      = map[ui.Color]*ui.SVG{}
+	tp4PageGlyphCache = map[ui.Color]*ui.SVG{}
 )
 
 // p4NoteGlyph is page-parts.tsx · NOTE_GLYPH in col: the sheet with its corner

@@ -391,8 +391,8 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 	// devices-agents.css · .zv-pick-menu + remote-machine.css · .rm-menu: inside
 	// the card's rule, 8 under it and 12 more, as wide as the card, ringed in
 	// the wait red, at the card's scale; past 320 it scrolls.
-	return At(ui.Column(c).Width(L(cardW-2)).ZIndex(56).Padding(L(10)).Radius(L(12)).Background(k.Card).
-		InsetShadow(0, 0, 0, L(1.5), k.Wait).Shadow(0, L(8), L(22), 0, k.Shadow).Children(func() {
+	menu := ui.Column(c).Width(L(cardW-2)).ZIndex(56).Padding(L(10)).Radius(L(12)).Background(k.Card).
+		Shadow(0, L(8), L(22), 0, k.Shadow).Children(func() {
 		ui.Scroll(c).MaxHeight(L(320 - 20)).Children(func() {
 			ui.Column(c).FillWidth().Children(func() {
 				p4Lines(c, choice.Question, ui.Span{Font: Serif, Size: L(15), Weight: 600, Color: k.Ink}, L(cardW-2-20), L(15*1.35), 1).Margin(0, 0, L(8), 0)
@@ -421,7 +421,10 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 				})
 			})
 		})
-	}), x+float64(L(1)), y+float64(L(cardH-1+8+12)))
+	})
+	// Its ring in the wait red: a path, so the 1.5 CSS px at the card's scale fall
+	// on Chrome's own pixels (an inset fill takes two of them).
+	return At(p4Ring(menu, L(12), L(1.5), 0, k.Wait), x+float64(L(1)), y+float64(L(cardH-1+8+12)))
 }
 
 // m17RemoteReply sends the box's words there (replyCall: words to the agent, or

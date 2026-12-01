@@ -269,6 +269,10 @@ Lines: done 42083, partial 468, todo 71 of 42622.
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
 - [~] `zoom/RemotePickCard.tsx` (265)
+  P4: the waiting menu 7.12 → 4.91 (still [~]: mean 0.41 over; off 5.7% inside its 6%). Rings are paths now
+  (p4_ring.go · p4Ring): a 1.5 CSS px line at the card's 1.4 keeps the fractions a snapped fill drops — the menu's ring
+  lands on the renderer's pixels (515/874), each row's sits a shade under its box as Chrome draws it. The rows' text
+  ink and gaps match to the pixel (ink weight within 1%); what is left is glyph antialiasing at 16.8px.
 - [x] `zoom/ShelfCard.tsx` (196)
 - [x] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
@@ -411,7 +415,10 @@ Lines: done 42083, partial 468, todo 71 of 42622.
   (Planner's card at the agents stop, a note's sheet among its pages: its first line, or empty note; its lines at
   their CSS boxes); the browser's page is held in every plate above. Still [~]: Counts in the crew's head (the
   .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
-  two 11px SVG glyphs at 1× and digits at sub-pixel x — logged. The crew's hover fold (zoom-frame.ts: the hovered
+  ten more than a shape: the theme's page/note icons are drawn smaller and a rule short, so Counts now uses
+  page-parts.tsx's own PAGE_GLYPH (p4_page_glyph.go) and NOTE_GLYPH, the 0.06em track and a zero left out; 10.70 → 8.22,
+  the numbers a pixel up (p4CntNumLift). What is left is two 11px SVG glyphs' antialiasing at 1× — a path-drawn pair
+  read worse (11.38) — logged. The crew's hover fold (zoom-frame.ts: the hovered
   face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
   the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
   machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk
