@@ -8,7 +8,7 @@ Lines: done 40075, partial 2338, todo 209 of 42622.
 
 - [x] `AgentRow.tsx` (181)
 - [x] `App.tsx` (1879)
-- [~] `AttachButton.tsx` (34)
+- [x] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [x] `BoardSearch.tsx` (188)
 - [x] `BrowserLayer.tsx` (780)
@@ -757,3 +757,7 @@ Lines: done 40075, partial 2338, todo 209 of 42622.
   last input for the size claim (p8_user_input.go · user-input.ts), and the installed app's cover (p8_cover.go). Not
   applicable: gpu-warmup (xterm's WebGL; MyGo draws its own), vite:preloadError (one wasm, no lazy chunks), markStage
   (no caller). The guest machine page stays [-] (guest/).
+- P8, AttachButton [x]: attachFilesToTerminal with dropped-files.ts · pathsForFiles on both terminals — desktop paths
+  kept but a /TemporaryItems/ one saved, a browser page's files (MyGo's virtual paths) all saved
+  (TestPathsForDropped, TestFilesDroppedOnTheTerminal, TestGridTakesADrop); pasteClipboardImages on the desktop's
+  terminal (TestPicturePastedInTheTerminal; the phone has no clipboard-image API, as in TS).
