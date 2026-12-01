@@ -17,3 +17,9 @@ because the trial app has no Screen Recording grant of its own. `scripts/check-m
 checks what the bundle holds: `MacOS/Cookrew` is the Go app (no Electron framework linked),
 `MacOS/cookrewd` is Electron for the daemon's Node, `app.asar` has `out/daemon/index.js`,
 `NSPrincipalClass` is `NSApplication`.
+
+`04` and `05` are the same, run from the zip itself: the deliverable
+`Cookrew-0.7.0-preview.202612020700-arm64-mac.zip` (electron-builder with
+`-c.extraMetadata.version=…`, as `publish preview` sets it) unpacked with `ditto -x -k`
+into a temp folder and started the same way — workspace "Zip Check" made, a Shell card
+opened, `echo from-the-zip` → `from-the-zip`.
