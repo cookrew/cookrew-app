@@ -120,6 +120,37 @@ const scenes = {
     await sleep(600)
     dump.trfail = await rects('.popout-translation, .popout-translation *')
   },
+  // The tray's paste with nothing on the clipboard: the overlay says so under the head for 1.6s
+  // (TerminalOverlay · popout-clip-note).
+  clip: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('.cr-look-toggle')
+    await sleep(500)
+    await click('.cr-look-toggle')
+    await sleep(2000)
+    await t.value(`(() => { navigator.clipboard.readText = async () => ''; return true })()`)
+    // VoiceBar fires its keys on the gesture's pointer-up: a real pointer, not a DOM click.
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('button[aria-label="Paste from the clipboard"]')].find((e) => e.getBoundingClientRect().width > 0); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no paste key')
+    console.log('paste key at', JSON.stringify(at))
+    await t.clickAt(at[0], at[1])
+    await sleep(300)
+    console.log('note', await t.value(`document.querySelector('.popout-clip-note')?.innerText ?? null`))
+    dump.clip = await rects('.popout-clip-note, .popout-main')
+  },
+  // A file dragged over an agent in full (TerminalOverlay · attach-drop-hint): a dragenter carrying a File.
+  drop: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(2000)
+    await t.value(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' })); const el = document.querySelector('.lod-overlay'); el.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt })); return true })()`)
+    await sleep(400)
+    dump.drop = await rects('.attach-drop-hint, .attach-drop-hint *, .lod-overlay')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')

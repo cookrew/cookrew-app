@@ -39,6 +39,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			s.eventToasts(c, k, ww)
 			s.shellNotices(c, k, ww)
 			s.accountCards(c, k, ww)
+			s.p7CompanionSheet(c, k, ww, wh)
+			s.p7PathSheet(c, k, ww, wh)
 			if s.account.sheet != nil && (s.hints == nil || !s.hints.pairing) {
 				s.accountPanel(c, k, ww, wh)
 			}

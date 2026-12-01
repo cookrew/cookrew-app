@@ -4,8 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -129,8 +127,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		bw, bh := f(sw-14)-aw, f(sh-69)
 		// A served session's line over the body (p2_served.go): the body starts under it.
 		bodyY := 66.0
+		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
+		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
+			At(s.p2ClipLine(c, k, note, bw).Radius(12, 12, 0, 0), 7, bodyY)
+			bodyY += p2ClipH
+			bh -= p2ClipH
+		}
 		if sv := s.p2ServedOf(a.ID); sv != nil {
-			At(s.p2ServedLine(c, k, sv, bw), 7, 66)
+			At(s.p2ServedLine(c, k, sv, bw), 7, bodyY)
 			bodyY += p2ServedH
 			bh -= p2ServedH
 		}
@@ -139,7 +143,26 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if open != nil {
 			s.deep.arts.cut = p2Cut(bh)
 		}
-		At(ui.Box(c).Size(bw, bh).Radius(12).Clip().Children(func() {
+		// Files dragged over the body show the drop hint over all of it, and a drop attaches them
+		// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
+		body := ui.Box(c).Size(bw, bh).Radius(12).Clip()
+		served := s.p2ServedOf(a.ID) != nil
+		over := body.FileDragOver() || s.deep.dropHeld
+		if files := body.DroppedFiles(); files != nil && !served {
+			if paste := m17BuildAttachmentPaste(files); paste != "" {
+				s.noteInput(a.ID)
+				s.typeKeys(a.ID, paste)
+			}
+		}
+		At(body.Children(func() {
+			// Last over the body, whichever look returns first; held in place while it is away.
+			defer func() {
+				if over {
+					s.p2DropHint(c, k, bw, bh, served)
+				} else {
+					steadyGap(c)
+				}
+			}()
 			if !s.p6Local(a.ID) {
 				if s.term != nil {
 					s.term.Close()
@@ -224,9 +247,6 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 		s.makeTool(c, k, a, "browser", "fv-browser")
 		s.makeTool(c, k, a, "secret", "fv-secret")
 		s.stageDeskTool(c, k)
-		if _, ok := s.src.(source.Lineage); ok && !s.recordless(a) {
-			wallButton(c, k, "Lineage", false, func() { s.openLineage(a.ID) })
-		}
 	}), sw-233, 20)
 }
 

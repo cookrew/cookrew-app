@@ -42,10 +42,10 @@ const MOUNT = (rel, make, box = '') => `
   createRoot(dom).render((${make})(React, mod, flow))
   return 'mounted'`
 
-async function open(t, early) {
+async function open(t, early, size = [1180, 760]) {
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${early ?? 'undefined'}` })
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
-  await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
+  await t.size(size[0], size[1], { mobile: false, dsf: 1, scheme: 'light' })
   // Faces at rest: a working agent's lap turns and a waiting one's mark
   // blinks, and a shot of either is a shot of a random frame (zoom.css stops
   // both under reduce, which is the state the native drawing is in).
@@ -102,8 +102,9 @@ function itemCardScene(type, id, name) {
 }
 
 // Another machine's agent picked on the devices stop, that machine answering with file.
-function remotePickScene(file) {
+function remotePickScene(file, size) {
   return {
+    size,
     early: `(api) => { const cards = ${readFileSync(path.join(here, 'ref-fixture', file), 'utf8')}; api.callMachine = (id, method, route) => Promise.resolve(/cards/.test(route) ? { status: 200, body: cards } : { status: 200, body: {} }) }`,
     run: async (t) => {
       const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
@@ -114,7 +115,7 @@ function remotePickScene(file) {
       if (!(await click('[aria-label*="Builder"]'))) throw new Error('no Builder face')
       await sleep(2500)
       const box = await t.value(`(() => { const e = document.querySelector('.zv-pick-remote'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
-      console.log('card', JSON.stringify(box))
+      console.log('card', JSON.stringify(box), 'scale', await t.value(`getComputedStyle(document.querySelector('.zv-pick-remote')).transform`), 'face', await t.value(`(() => { const e = [...document.querySelectorAll('[aria-label*="Builder"]')].find((e) => e.getClientRects().length && e.classList.contains('da-face')); if (!e) return null; const b = e.getBoundingClientRect(); return JSON.stringify([b.x, b.y, b.width, b.height]) })()`))
       if (!box) throw new Error('no remote card')
       return { rects: await t.value(RECTS('.zv-pick-remote, .zv-pick-remote *')), box }
     }
@@ -196,6 +197,8 @@ const scenes = {
   // working, one page), the same answer the Go test's machine gives.
   remotepick: remotePickScene('p4-remote-cards.json'),
   remotewait: remotePickScene('p4-remote-cards-wait.json'),
+  // zoom/DevicesPickCard.tsx · cardStopScale: a window too short for the desk's 1.4.
+  remotesmall: remotePickScene('p4-remote-cards.json', [1000, 440]),
 
   // The bar's item card (zoom/BarCards.tsx · BarItemCard → pets/ItemPets.tsx ·
   // ItemCard): the first item face in the bar, tapped at the agents stop.
@@ -278,7 +281,7 @@ const wanted = process.argv.slice(2)
 for (const [name, scene] of Object.entries(scenes)) {
   if (wanted.length && !wanted.includes(name)) continue
   const t = await tab(cdp)
-  await open(t, scene.early)
+  await open(t, scene.early, scene.size)
   const info = await scene.run(t)
   await sleep(700)
   await t.shot(ref(`p4-${name}.png`), info.clip)
