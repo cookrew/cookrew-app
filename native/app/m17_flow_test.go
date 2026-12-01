@@ -585,3 +585,30 @@ func TestM17BarRemoteFaces(t *testing.T) {
 		t.Fatalf("second press went nowhere: %q", opened)
 	}
 }
+
+// The setup screen's own palette: its pane opens on phosphor, and asking for
+// the app's skin again reopens it (SetupScreen.tsx · PHOSPHOR).
+func TestM17SetupScreenPalette(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	src := newM17Fake(t)
+	s := &Store{ctx: ctx, src: src, keys: make(chan termKeys, 8), update: func(fn func()) { fn() }}
+	k := InkOf("ink", false)
+	phosphor := TermTheme("phosphor", false)
+	ink := TermTheme("ink", false)
+	if phosphor.Background == ink.Background {
+		t.Skip("no phosphor palette in this build")
+	}
+	t1 := s.termOfSkin(&FleetAgent{ID: "setup-1"}, k, "phosphor")
+	if t1.skin != "phosphor" {
+		t.Fatalf("the setup pane is not phosphor: %q", t1.skin)
+	}
+	if t1.Scr == nil {
+		t.Skipf("no terminal screen here: %v", t1.Err)
+	}
+	// The app's own view of the same terminal asks for its skin, and gets a new screen.
+	t2 := s.termOf(&FleetAgent{ID: "setup-1"}, k)
+	if t2.skin == "phosphor" {
+		t.Fatal("the app's view kept the phosphor")
+	}
+}

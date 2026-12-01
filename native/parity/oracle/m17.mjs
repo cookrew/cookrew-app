@@ -23,6 +23,7 @@ export { barCardSpot } from './src/renderer/src/zoom/BarCards.tsx'
 export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
 export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-url.ts'
 export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
+export { fitFontSize, shrunkFontSize, cursorScrollTop } from './src/renderer/src/routing/screen-fit.ts'
 export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine } from './src/renderer/src/console/console-push.ts'
 `
 await build({
@@ -93,6 +94,9 @@ const FNS = {
   keyBytes: (q) => m.keyBytes(q.key),
   pushWords: (q) => m.pushWords(q.state),
   pushRowLine: (q) => m.pushRowLine(q.row),
+  fitFontSize: (q) => m.fitFontSize(q.input),
+  shrunkFontSize: (q) => m.shrunkFontSize(q.input),
+  cursorScrollTop: (q) => m.cursorScrollTop(q.input),
   // console-version.ts through its own state machine: is there a newer build than this page's.
   newerCheck: async (q) => {
     const watch = m.createVersionWatch({

@@ -735,3 +735,31 @@ func TestM17RemoteHitlLabels(t *testing.T) {
 	}
 	runM17Oracle(t, qs)
 }
+
+func TestM17SetupScreenFit(t *testing.T) {
+	r := rand.New(rand.NewPCG(17, 18))
+	var qs []m17Q
+	for i := 0; i < 600; i++ {
+		sw := float64([]int{0, 1, 40, 80, 100, 132, 200}[r.IntN(7)])
+		sh := float64([]int{0, 1, 24, 30, 40, 60}[r.IntN(6)])
+		bw := float64([]int{0, 100, 320, 520, 800, 1180}[r.IntN(6)])
+		bh := float64([]int{0, 60, 120, 200, 400}[r.IntN(5)])
+		current := float64([]int{6, 8, 10, 11, 12, 14}[r.IntN(6)])
+		base := float64([]int{10, 12, 14}[r.IntN(3)])
+		whole := r.IntN(2) == 0
+		in := map[string]any{"screen": map[string]any{"width": sw, "height": sh}, "box": map[string]any{"width": bw, "height": bh},
+			"current": current, "base": base, "whole": whole}
+		qs = append(qs,
+			m17Q{"fitFontSize", map[string]any{"input": in}, func() any { return m17FitFontSize(sw, sh, bw, bh, current, base, whole) }},
+			m17Q{"shrunkFontSize", map[string]any{"input": in}, func() any { return m17ShrunkFontSize(sw, sh, bw, bh, current, base, whole) }},
+		)
+		row := float64(r.IntN(80))
+		rows := float64([]int{0, 1, 24, 40, 60}[r.IntN(5)])
+		height := float64([]int{0, 120, 240, 480, 720}[r.IntN(5)])
+		box := float64([]int{0, 120, 200, 400}[r.IntN(4)])
+		pad := float64([]int{0, 8, 12}[r.IntN(3)])
+		qs = append(qs, m17Q{"cursorScrollTop", map[string]any{"input": map[string]any{"cursorRow": row, "rows": rows, "screenHeight": height, "boxHeight": box, "padding": pad}},
+			func() any { return m17CursorScrollTop(row, rows, height, box, pad) }})
+	}
+	runM17Oracle(t, qs)
+}

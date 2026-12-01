@@ -209,7 +209,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `routing/MagpieSwitches.tsx` (201)
 - [x] `routing/RoutingPanel.tsx` (173)
 - [x] `routing/RoutingSections.tsx` (485)
-- [ ] `routing/SetupScreen.tsx` (193)
+- [~] `routing/SetupScreen.tsx` (193)
 - [x] `routing/ShareDevices.tsx` (192)
 - [~] `routing/SheetDevices.tsx` (199)
 

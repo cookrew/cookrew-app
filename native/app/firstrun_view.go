@@ -272,13 +272,9 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 		}
 		if run.card != "" {
 			ui.Text(c, "Installing here. It may ask you a question.").Font(Sans).FontSize(11.5).TextColor(k.Muted).Margin(16, 0, 6, 0)
+			// Its own screen, in the phosphor, fitted to the box (SetupScreen.tsx).
 			ui.Box(c).Size(w, 200).Radius(8).Clip().Children(func() {
-				t := s.termOf(&FleetAgent{ID: run.card}, k)
-				if t.Err != nil {
-					ui.Text(c, run.lastLine).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(12)
-					return
-				}
-				t.Scr.View(c.Key("setup-term-"+run.card), "Setup pane")
+				s.m17SetupPane(c, k, run.card, w, 200, run.asking == "password")
 			})
 		}
 	}
