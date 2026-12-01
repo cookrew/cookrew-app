@@ -36,7 +36,7 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
 - [~] `LanePane.tsx` (171)
-- [~] `LaunchSettingsSheet.tsx` (367)
+- [x] `LaunchSettingsSheet.tsx` (367)
 - [~] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
@@ -519,6 +519,9 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
   offered: 2.84.
   The browser trip out (?scene=onpage, browserSignIn never answers): BrowserPane's wait, 1.69.
   The second factor a resume asks for (?scene=ladder): ResumeLadder on its authenticator rung, 2.05.
+  ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
+  (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
+  DEVICES section, which is SheetDevices (P5).
   A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
   an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own

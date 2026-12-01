@@ -242,6 +242,16 @@ func TestP1ParityLadder(t *testing.T) {
 	h.shoot(p1Shot{"ladder", image.Rect(300, 160, 880, 600), 4.5, 0.06})
 }
 
+// ⋯ → Launch settings: this machine's launch choices.
+func TestP1ParityLaunch(t *testing.T) {
+	h := newP1Store(t, "launch", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openLaunchSettings()
+	h.settle()
+	h.shoot(p1Shot{"launch", image.Rect(350, 28, 830, 700), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)

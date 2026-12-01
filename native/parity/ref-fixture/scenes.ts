@@ -5,8 +5,11 @@
 import scenes from './account-scenes.json'
 
 const SPELLING: Record<string, string> = { oauth: 'OAuth' }
+/** Channels whose api method does not follow area+Verb (preload/index.ts). */
+const METHOD: Record<string, string> = { 'launch-settings:status': 'launchSettings', 'launch-settings:save': 'saveLaunchSettings' }
 
 export function methodOf(channel: string): string {
+  if (METHOD[channel]) return METHOD[channel]
   const [area, verb] = channel.split(':')
   const head = Object.entries(SPELLING).reduce((v, [from, to]) => (v.startsWith(from) ? to + v.slice(from.length) : v), verb)
   return area + head.charAt(0).toUpperCase() + head.slice(1)

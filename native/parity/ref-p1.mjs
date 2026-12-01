@@ -110,6 +110,13 @@ export const SHOTS = {
     if (!(await click('.cr-acct-resume button', 'CARRY ON'))) return false
     await sleep(1500)
   }],
+  // ⋯ → Launch settings: this machine's launch choices (LaunchSettingsSheet).
+  'launch': ['?scene=launch', async (t, click) => {
+    if (!(await click('.cr-more-btn'))) return false
+    await sleep(900)
+    if (!(await click('.cr-more-item', 'Launch settings'))) return false
+    await sleep(1500)
+  }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // A password the registry demands changing: NewPasswordCard at the card's head.
