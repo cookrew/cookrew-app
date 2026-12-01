@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 36210, partial 6392, todo 209 of 42811.
+Lines: done 36280, partial 6322, todo 209 of 42811.
 
 
 ## (root)
@@ -28,7 +28,7 @@ Lines: done 36210, partial 6392, todo 209 of 42811.
 - [x] `EventToast.tsx` (181)
 - [-] `ExportToggle.tsx` (152)
 - [x] `GateSheet.tsx` (411)
-- [~] `GitChip.tsx` (70)
+- [x] `GitChip.tsx` (70)
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [x] `HeaderMore.tsx` (273)

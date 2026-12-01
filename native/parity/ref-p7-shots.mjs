@@ -67,6 +67,19 @@ const doorFeed = `globalThis.__refPatch = (a) => { a.servingMoved = async () => 
 export const oldLogin = `{ stale: true, serverPid: 4242, serverStartedAt: 1796000000000, loginAt: 1796030000000 }`
 
 export const shots = {
+  // GitChip: the card's dark pill and the directory manager's on-cream one (dirty, 2 ahead, 1 behind),
+  // and a clean branch with nothing to push.
+  'git-chip': {
+    early: still,
+    steps: [['run', mount(`const { GitChip } = await mod('GitChip.tsx')
+      host.style.cssText = 'position:fixed;left:40px;top:40px;display:flex;flex-direction:column;gap:12px;align-items:flex-start'
+      const git = { isRepo: true, branch: 'feat/release-notes', dirty: true, ahead: 2, behind: 1, error: null }
+      const clean = { isRepo: true, branch: 'main', dirty: false, ahead: 0, behind: 0, error: null }
+      createRoot(host).render(React.createElement(React.Fragment, null,
+        React.createElement(GitChip, { git }), React.createElement(GitChip, { git, onCream: true }),
+        React.createElement(GitChip, { git: clean }), React.createElement(GitChip, { git: clean, onCream: true })))`)], ['wait', 500]],
+    rects: '.cr-git, .cr-git *'
+  },
   // TerminalSessionNotice alone at the top right, 340 wide.
   'old-login': {
     early: `${still}; globalThis.__refPatch = (a) => { a.terminalSession = async () => (${oldLogin}) }`,
