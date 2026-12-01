@@ -73,6 +73,14 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockSheet.tsx')).UnlockSheetView, { needsCode: true, stale: true, changed: false, canRemember: false, onSetUp() {}, trust: null, words: null, saved: false, busy: false, error: null, password: '', remember: false, onCode() {}, onPassword() {}, onRemember() {}, onUnlock() {}, onForget() {}, onTrustNew() {}, onClose() {} }))`], ['wait', 600]],
     rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
   },
+  'grant-sheet': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockGrantSheet.tsx')).UnlockGrantSheetView, { phase: { kind: 'waiting', words: ['amber', 'river', 'stone', 'lamp', 'owl', 'tide'] }, onRetry() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
+  },
+  'grant-prompt': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockGrantPrompt.tsx')).UnlockGrantPromptView, { ask: { id: 'g1', name: 'Kim’s iPhone', words: ['amber', 'river', 'stone', 'lamp', 'owl', 'tide'], askedAt: 1, until: 2 }, busy: false, error: null, onAllow() {}, onDeny() {}, onLater() {} }))`], ['wait', 600]],
+    rects: '.rp-confirm-scrim, .rp-confirm-scrim *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

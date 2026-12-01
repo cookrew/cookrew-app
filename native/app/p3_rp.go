@@ -40,7 +40,8 @@ func rpDialog(c *ui.Context, k Ink, ww, wh float32, z int, label string, busy bo
 		}
 	}).Children(func() {
 		// 16 / 18 inside; MyGo sets a line one pixel lower than Chrome, so the top gives one to the bottom.
-		ui.Column(c).Width(inner+36).MaxHeight(wh-32).Padding(15, 18, 17, 18).Background(rpCard).Radius(12).
+		// Shrink-to-fit, as <dialog> and the prompt's grid both size it: as wide as its widest line, 46ch at most.
+		ui.Column(c).MaxWidth(inner+36).MaxHeight(wh-32).Padding(15, 18, 17, 18).AlignItems(ui.Center).Background(rpCard).Radius(12).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(label).Children(func() { body(inner) })
 	})
 }
@@ -48,7 +49,7 @@ func rpDialog(c *ui.Context, k Ink, ww, wh float32, z int, label string, busy bo
 // rpText is a centred run of the dialog's words.
 func rpText(c *ui.Context, text string, size, lh float32, weight int, col ui.Color, w float32) ui.Element {
 	return ui.Text(c, text).Font(rpFace).FontSize(size).FontWeight(weight).LineHeight(lh).TextColor(col).
-		TextAlign(ui.Center).Wrap().Width(w)
+		TextAlign(ui.Center).Wrap().MaxWidth(w)
 }
 
 // rpButton is .rp-action (.rp-primary): 36 tall, 7/14, a faint ring, 9 round.
@@ -83,7 +84,7 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 	carry := float32(0) // the bottom margin of the line above, not yet drawn
 	gap := func(top float32) {
 		if g := max(carry, top); g > 0 {
-			ui.Box(c).Width(w).Height(g)
+			ui.Box(c).Width(1).Height(g)
 		}
 		carry = 0
 	}
@@ -95,7 +96,7 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 			// .rp-actions: centred, wrapping, 8 apart, 6 above.
 			gap(6)
 			j := i
-			ui.Row(c).Width(w).Gap(8).Wrap().Justify(ui.Center).Children(func() {
+			ui.Row(c).MaxWidth(w).Gap(8).Wrap().Justify(ui.Center).Children(func() {
 				for ; j < len(ls) && (ls[j].Role == "button" || ls[j].Role == "primary"); j++ {
 					b := ls[j]
 					off := h.disabled != nil && h.disabled(b.Act)
@@ -111,9 +112,13 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 			gap(0)
 			rpText(c, l.Text, 16, 1.3, 600, rpInk, w)
 			carry = 6
-		case "body", "note", "said":
+		case "body", "said":
 			gap(0)
 			rpText(c, l.Text, 13.5, 1.5, 400, rpSoft, w)
+		case "note":
+			// .rp-note: the soft words at 0.85.
+			gap(0)
+			rpText(c, l.Text, 13.5, 1.5, 400, rpSoft, w).Opacity(.85)
 		case "step":
 			// .rp-unlock-steps: an <ol> (1em above and below), padded 1.5em,
 			// its marker outside on the first line, the words left.
@@ -138,7 +143,8 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 			rpText(c, l.Text, 13.5, 1.5, 400, k.Wait, w).Label("alert: " + l.Text)
 		case "words":
 			gap(0)
-			ui.Text(c, l.Text).Font(Mono).FontSize(13).LineHeight(1.5).TextColor(rpSoft).TextAlign(ui.Center).Wrap().Width(w)
+			// .rp-unlock-words names the mono face, but .rp-confirm p's font shorthand outranks it: plain words.
+			rpText(c, l.Text, 13.5, 1.5, 400, rpSoft, w)
 		case "check":
 			// .rp-unlock-remember: Chromium's checkbox, then the words (centred, as the card is), 10 under.
 			gap(0)
