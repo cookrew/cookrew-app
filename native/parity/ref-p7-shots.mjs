@@ -47,6 +47,10 @@ export const shots = {
   },
   // The board searched: the kinds it found, a head per kind, why each row matched.
   'board-search': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'release'], ['wait', 1200]], rects: pop },
+  // A note found by its body: NoteRow with MatchLine, the word marked.
+  'board-note-hit': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'ship'], ['wait', 1200]], rects: pop },
+  // A browser found by its address: BrowserRow lists its sites, the words marked.
+  'board-site-hit': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'notes.example'], ['wait', 1200]], rects: pop },
   // The board at rest: '/' drops it under the header's box.
   'board': { early: still, steps: open, rects: pop },
   // SELECT: rows become checkboxes, the foot becomes SAVE TEAM / FORK TEAM.
