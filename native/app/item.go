@@ -226,7 +226,7 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 		s.artifactOpenHere(c, k, t.ID, t.Title)
 		ui.Box(c).Size(28, 18).Radius(5).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(7, 1.5).Background(k.Ink).Margin(4, 0, 0, 0)
-		}).Label("Minimize").OnClick(func() { s.openItem("") })
+		}).Label("Minimize").OnClick(s.p2Minimize)
 	})
 	ui.Box(c).Absolute().Left(0).Top(31).Size(w, 1).Background(k.Hair2)
 	if editing {

@@ -177,7 +177,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		// Minimize, not delete (owner, 2026-11-29): the page folds away and is still there.
 		button("minimize", "Minimize", false, func() {
 			b.full = false
-			s.openItem("")
+			s.p2Minimize()
 		})
 	})
 	top := float32(browserHeadH)

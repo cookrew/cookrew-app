@@ -119,6 +119,12 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("attach", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-planner")
+		s.p2ToggleAttach("rr-planner", "rr-note") // its thumb pressed (AgentArtifacts → attachView.toggle)
+		p2Draw(t, s, settle, "attach", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
+	})
 	t.Run("sent", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openFull("rr-reviewer")

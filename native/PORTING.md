@@ -9,7 +9,7 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [~] `AgentRow.tsx` (181)
 - [~] `App.tsx` (1879)
 - [~] `AttachButton.tsx` (34)
-- [~] `AttachPanel.tsx` (260)
+- [x] `AttachPanel.tsx` (260)
 - [~] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)

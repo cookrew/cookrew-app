@@ -133,6 +133,18 @@ const scenes = {
     await sleep(2500)
     dump.itembrowser = await rects('.cr-deck, .cr-deck *, .browser-lod, .browser-lod *')
   },
+  // An artifact opened from an agent's sheet (AttachPanel): Reviewer's chat, its note under it.
+  attach: async () => {
+    await click('.zv-av', 'Planner')
+    await sleep(1000)
+    await click('button[aria-label="Open Planner in full"]')
+    await sleep(1500)
+    const at = await t.value(`(() => { const el = document.querySelector('.zv-fv-art'); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no artifact thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(1800)
+    dump.attach = await rects('.popout-main, .attach-panel, .attach-panel *, .zv-fv-art.on')
+  },
   // The note and the page in full (d-item-note.png, d-item-browser.png keep their own names).
   item: async () => {
     await click('.zv-av', 'Notes')
