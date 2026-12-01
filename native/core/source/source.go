@@ -467,3 +467,11 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 		}
 	}
 }
+
+// TakeSeat sits this page at a workspace of the machine before anything is read
+// (device-seat.ts · takeSeat): the console's address named it.
+func (r *Remote) TakeSeat(id string) {
+	r.mu.Lock()
+	r.setSeat(id)
+	r.mu.Unlock()
+}

@@ -42,6 +42,9 @@ type ConsoleApp struct {
 	// push is the account menu's notifications (m17_push.go).
 	push m17Push
 
+	// wrote is the address the view last wrote (followZoom): written once per change.
+	wrote console.Route
+
 	mu sync.Mutex
 	// gauges: a live machine's last reading; present and nil, asked and no reading.
 	gauges    map[string]*Gauges
@@ -257,7 +260,15 @@ func (a *ConsoleApp) enter(id string) {
 	st := &Store{OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
-	st.Run(ctx, &source.Remote{API: client, Account: a.C.ReachFrom(id)}, a.update)
+	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
+	// Entered at a workspace: seated there before the app first reads (console-runtime.ts · takeSeat).
+	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && route.Workspace != "" {
+		remote.TakeSeat(route.Workspace)
+	}
+	st.Run(ctx, remote, a.update)
+	// Before the app's first frame: the view starts on the level the address names (ConsoleMachine.tsx).
+	a.applyRoute(id, a.C.Router.Get())
+	a.wrote = console.Route{}
 }
 
 // keyWatch tells the runtime when the machine in scope refuses this browser's key
@@ -307,6 +318,11 @@ func (a *ConsoleApp) View(c *ui.Context) {
 	view, notice := a.C.Runtime.State()
 	if view.Kind == "machine" && a.machine != nil {
 		a.machine.View(c)
+		// The address follows the view (zoom-sync.ts · followZoom), written after the frame.
+		if next, ok := a.routeOfView(); ok {
+			a.wrote = next
+			go a.update(func() { a.C.Router.Go(next) })
+		}
 		// The line stands over a machine too (console-main.tsx mounts it above every page).
 		a.m17NewerCheck()
 		a.m17NewerView(c)
