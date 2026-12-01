@@ -92,6 +92,18 @@ export interface ReplicaScroll {
 }
 
 /**
+ * THE PHONE HAS DRAWN ITS COPY OF `gen` (QA 2026-12-01): the Mac's tiles for
+ * that gen start only now, so their JPEGs never compete with the snapshot on a
+ * slow line. Sent once per copy drawn, and only by a phone whose socket said it
+ * would (`native=1`, replicaTellsNative); an old phone never says it, and an
+ * old Mac ignores it.
+ */
+export interface ReplicaNative {
+  readonly t: 'rnative'
+  readonly gen: number
+}
+
+/**
  * WHAT THE FINGER DID ON THE PHONE, for the Mac to do to the real page
  * (design section 2: the phone collects the intent, the Mac performs it with
  * trusted input, so a site only ever sees its one real Chrome).
@@ -164,7 +176,7 @@ export const isReplicaKey = (value: unknown): value is ReplicaKey =>
   typeof value === 'string' && (REPLICA_KEYS as readonly string[]).includes(value)
 
 export type ReplicaDown = ReplicaHello | ReplicaSnapshot | ReplicaMutations | ReplicaTile
-export type ReplicaUp = ReplicaResync | ReplicaScroll | ReplicaIntent
+export type ReplicaUp = ReplicaResync | ReplicaScroll | ReplicaIntent | ReplicaNative
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -268,6 +280,7 @@ export function readReplicaUp(raw: unknown): ReplicaUp | null {
     const have = count(raw.have, REPLICA_HISTORY_MAX * 10)
     return have === null ? null : { t: 'rresync', gen, have }
   }
+  if (raw.t === 'rnative') return { t: 'rnative', gen }
   if (raw.t === 'rscroll') {
     const id = count(raw.id, Number.MAX_SAFE_INTEGER)
     const x = typeof raw.x === 'number' && Number.isFinite(raw.x) ? Math.round(raw.x) : null
@@ -296,14 +309,20 @@ const REPLICA_SOCKET = /^\/api\/browser\/[^/?#]+\/replica$/
 /**
  * Where a phone opens one card's replica: a socket beside the live view's
  * (`/stream`), owner-paired the same way, and carried by the same bridges. A
- * phone that can inflate gzip says so in the query; the Mac reads it with
- * replicaEncodingAsked.
+ * phone that can inflate gzip says so in the query (replicaEncodingAsked); a
+ * phone that will say when its copy is drawn (rnative) says that too
+ * (replicaTellsNative).
  */
-export const replicaSocketPath = (browserId: string, encoding: ReplicaEncoding = 'plain'): string =>
-  `/api/browser/${encodeURIComponent(browserId)}/replica${encoding === 'gzip' ? '?enc=gzip' : ''}`
+export const replicaSocketPath = (browserId: string, encoding: ReplicaEncoding = 'plain', tellsNative = false): string => {
+  const query = [...(encoding === 'gzip' ? ['enc=gzip'] : []), ...(tellsNative ? ['native=1'] : [])].join('&')
+  return `/api/browser/${encodeURIComponent(browserId)}/replica${query ? `?${query}` : ''}`
+}
 
 /** What a phone's socket query asks for: gzip only when it says exactly that; an old phone says nothing. */
 export const replicaEncodingAsked = (query: URLSearchParams): ReplicaEncoding => (query.get('enc') === 'gzip' ? 'gzip' : 'plain')
+
+/** Will this phone say when its copy is drawn (rnative)? Only when its query says exactly `native=1`. */
+export const replicaTellsNative = (query: URLSearchParams): boolean => query.get('native') === '1'
 
 /** Is this pathname (no query) a card's replica socket? */
 export const isReplicaSocketPath = (pathname: string): boolean => REPLICA_SOCKET.test(pathname)

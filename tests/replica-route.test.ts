@@ -4,6 +4,7 @@ import type { Duplex } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { createReplicaRoute, dispatchUpgrade, replicaLineRefused, type ReplicaRouteDeps } from '../src/main/replica/replica-route'
 import type { ReplicaCdp, ReplicaTap } from '../src/main/replica/replica-tap'
+import type { TilePumpOptions } from '../src/main/replica/replica-tiles'
 import { bridgeablePath } from '../src/main/socket-bridge'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import { isReplicaSocketPath, replicaSocketPath, type ReplicaDown, type ReplicaTile } from '../src/shared/replica-wire'
@@ -286,6 +287,40 @@ describe('who may open it', () => {
     const before = socket.writes.length
     pumps[0].send(tile)
     expect(socket.writes).toHaveLength(before)
+  })
+
+  it('a phone that says when it draws (native=1): no tile round and no tile until it has drawn the gen, then every tile again', async () => {
+    const pumps: { options: TilePumpOptions; refresh: ReturnType<typeof vi.fn> }[] = []
+    const made = setup()
+    const route = createReplicaRoute({
+      ...made.deps,
+      hub: {
+        ...made.deps.hub,
+        startTiles: (options) => {
+          const pump = { stop: vi.fn(), refresh: vi.fn() }
+          pumps.push({ options, refresh: pump.refresh })
+          return pump
+        }
+      }
+    })
+    const socket = socketStub()
+    route.upgrade(request(`${PATH}&enc=gzip&native=1`), socket as unknown as Duplex)
+    await settle()
+    made.emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
+    made.emit(JSON.stringify({ k: 'ev', e: { type: 2, timestamp: 1, data: { node: { type: 0, id: 1, childNodes: [] }, initialOffset: { top: 0, left: 0 } } } }))
+    const { gen, send } = pumps[0].options
+    expect(gen()).toBeNull()
+    const tile: ReplicaTile = { t: 'rtile', gen: 1, id: 9, seq: 1, w: 300, h: 200, data: '/9j/AAAA' }
+    send(tile)
+    const tilesWritten = (): ReplicaDown[] => serverTexts(socket.writes).map((text) => JSON.parse(text) as ReplicaDown).filter((m) => m.t === 'rtile')
+    expect(tilesWritten()).toEqual([])
+    pumps[0].refresh.mockClear()
+    socket.emit('data', maskedText(JSON.stringify({ t: 'rnative', gen: 1 })))
+    await settle()
+    expect(gen()).toBe(1)
+    expect(pumps[0].refresh).toHaveBeenCalledTimes(1)
+    send(tile)
+    expect(tilesWritten()).toEqual([tile])
   })
 
   it('a phone’s tap at a point of a tile, and its drag, are pressed inside that box on the card’s page', async () => {

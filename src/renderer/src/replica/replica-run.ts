@@ -23,6 +23,9 @@
  *
  * The line asks for the snapshot and the batches compressed when this browser
  * can open gzip (replica-inflate.ts); an old Mac answers plain all the same.
+ * It also says it will tell the Mac when each copy is drawn, and does
+ * (`rnative`): the Mac's tiles wait for that, so a slow line spends itself on
+ * the snapshot first (QA 2026-12-01).
  *
  * The run ends four ways: the card closes (stop), the copy falls back to the
  * picture (the line is closed: the Mac stops recording for it), the line
@@ -184,6 +187,8 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
   const onPhase = (phase: ReplicaPhase): void => {
     if (stopped) return
     if (phase.kind !== 'loading') endDeadline()
+    // The copy is drawn: the Mac may start its tiles for this gen.
+    if (phase.kind === 'native') send({ t: 'rnative', gen: phase.gen })
     // Back to the picture: the Mac is told by the line closing, and nothing more is sent.
     if (phase.kind === 'picture') {
       over = true
@@ -279,7 +284,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     // The line is open: from here the bound is the Mac's silence, not code loading.
     if (!over && apply.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
     // Compressed when this browser can open it: a heavy first snapshot is a fraction of the wait (replica-wire.ts).
-    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain'))
+    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain', true))
     socket = line
     line.onmessage = (event) => {
       if (stopped || typeof event.data !== 'string') return

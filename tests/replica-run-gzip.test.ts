@@ -64,17 +64,17 @@ function start() {
 }
 
 describe('the replica socket a run opens', () => {
-  it('asks for gzip when this browser can inflate it', async () => {
+  it('asks for gzip when this browser can inflate it, and says it will tell when its copy is drawn', async () => {
     const r = start()
     await settle()
-    expect(r.paths).toEqual(['/api/browser/r%201/replica?enc=gzip'])
+    expect(r.paths).toEqual(['/api/browser/r%201/replica?enc=gzip&native=1'])
   })
 
-  it('asks for nothing when it cannot (no DecompressionStream): the Mac sends it plain', async () => {
+  it('asks for no encoding when it cannot (no DecompressionStream): the Mac sends it plain', async () => {
     vi.stubGlobal('DecompressionStream', undefined)
     const r = start()
     await settle()
-    expect(r.paths).toEqual(['/api/browser/r%201/replica'])
+    expect(r.paths).toEqual(['/api/browser/r%201/replica?native=1'])
   })
 
   it('a compressed snapshot off the line is drawn: the copy is native', async () => {

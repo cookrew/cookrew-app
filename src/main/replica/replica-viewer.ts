@@ -9,6 +9,7 @@ import {
   type ReplicaTile
 } from '../../shared/replica-wire'
 import type { ReplicaSession } from './replica-session'
+import { tileKey } from './replica-tile-key'
 
 /**
  * ONE PHONE WATCHING ONE CARD'S REPLICA, whatever line carries it (replica-route.ts).
@@ -33,7 +34,14 @@ import type { ReplicaSession } from './replica-session'
  * TILES (replica-tiles.ts) go beside the gen, never in its queue: only the
  * newest of each node matters. On a free line one goes at once; on a busy one
  * the newest per node waits and goes after the gen's own messages, once the
- * line drains. A tile of a gen the session has left is never sent.
+ * line drains. A tile of a gen the session has left is never sent. A phone
+ * that said it would (`tellsNative`) gets no tile of a gen until it says it has
+ * DRAWN that gen's copy (`rnative`, `drawn`): the hub's pump takes no
+ * screenshot until some viewer has (replica-hub.ts). An old phone never says
+ * it, and is taken as drawn, as before. A tile whose size and bytes equal the
+ * last one this phone was sent for that node is not sent again
+ * (replica-tile-key.ts): the pump sends every tile again for a phone that has
+ * just drawn, and the others already have them.
  */
 
 export const REPLICA_SCROLL_MS = 50
@@ -57,6 +65,10 @@ export interface ReplicaViewerOptions {
   readonly maySteer: () => boolean
   /** What this phone's socket asked for (replicaEncodingAsked); plain by default. */
   readonly encoding?: ReplicaEncoding
+  /** This phone will say when its copy is drawn (replicaTellsNative); until then it gets no tile. */
+  readonly tellsNative?: boolean
+  /** This phone has just drawn a copy of a gen it had not: the card's tiles are wanted again. */
+  readonly onNative?: () => void
   readonly now?: () => number
   readonly schedule?: (run: () => void, ms: number) => () => void
 }
@@ -85,6 +97,11 @@ export class ReplicaViewer {
   private cancelScroll: (() => void) | null = null
   /** The newest tile per node, waiting for the line. */
   private heldTiles = new Map<number, ReplicaTile>()
+  /** The gen this phone last said it drew (rnative). */
+  private nativeGen: number | null = null
+  /** What this phone was sent of each node of `sentGen`, by tile key. */
+  private sentGen = -1
+  private sentKeys: ReadonlyMap<number, string> = new Map()
 
   constructor(
     private readonly line: ReplicaLine,
@@ -105,15 +122,22 @@ export class ReplicaViewer {
     if (message === null) return
     if (message.t === 'rresync') return this.restart()
     if (message.gen !== this.session.gen) return
+    // Drawing is not steering: an agent holding the card does not stop the phone's tiles.
+    if (message.t === 'rnative') return this.native(message.gen)
     // While an agent holds the card nothing from the phone moves or presses it.
     if (!this.options.maySteer()) return
     if (message.t === 'rintent') return this.act(message)
     this.steer(clampScroll(message))
   }
 
+  /** Has this phone a copy of `gen` drawn to paint tiles on? An old phone, which never says, is taken as yes. */
+  drawn(gen: number): boolean {
+    return this.options.tellsNative !== true || this.nativeGen === gen
+  }
+
   /** The newest picture of one node (replica-tiles.ts), for the gen on screen. */
   tile(tile: ReplicaTile): void {
-    if (this.closed || tile.gen !== this.session.gen) return
+    if (this.closed || tile.gen !== this.session.gen || !this.drawn(tile.gen)) return
     this.heldTiles = new Map(this.heldTiles).set(tile.id, tile)
     if (this.queue.length === 0 && !this.waiting) this.pump()
   }
@@ -137,6 +161,12 @@ export class ReplicaViewer {
       if (this.behind > REPLICA_QUEUE_MAX) return this.restart()
     }
     this.enqueue([message])
+  }
+
+  private native(gen: number): void {
+    if (this.nativeGen === gen) return
+    this.nativeGen = gen
+    this.options.onNative?.()
   }
 
   /** Action ids already done for this gen: a repeated intent (a resend) must not be done twice. */
@@ -193,8 +223,20 @@ export class ReplicaViewer {
     for (const [id, tile] of this.heldTiles) {
       if (this.closed || !this.line.ready()) return
       this.heldTiles = new Map([...this.heldTiles].filter(([key]) => key !== id))
-      if (tile.gen === this.session.gen) this.line.send(JSON.stringify(tile))
+      if (tile.gen === this.session.gen && this.fresh(tile)) this.line.send(JSON.stringify(tile))
     }
+  }
+
+  /** Is this picture new to this phone? If so it is remembered as sent. */
+  private fresh(tile: ReplicaTile): boolean {
+    if (tile.gen !== this.sentGen) {
+      this.sentGen = tile.gen
+      this.sentKeys = new Map()
+    }
+    const key = tileKey(tile)
+    if (this.sentKeys.get(tile.id) === key) return false
+    this.sentKeys = new Map(this.sentKeys).set(tile.id, key)
+    return true
   }
 
   private steer(intent: { id: number; x: number; y: number }): void {

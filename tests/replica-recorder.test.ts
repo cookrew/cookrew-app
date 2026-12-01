@@ -213,7 +213,7 @@ describe('putting the recorder into a card page', () => {
     expect(await tap.capture(clip)).toBeNull()
   })
 
-  it('a capture asks for JPEG at the tile quality, from the surface, inside the viewport', async () => {
+  it('a capture asks for JPEG at the quality it is given (the tile quality by default), from the surface, inside the viewport', async () => {
     const { cdp, sent } = fakeCdp()
     const tap = await startReplicaTap(cdp, () => undefined)
     await tap.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 })
@@ -221,6 +221,8 @@ describe('putting the recorder into a card page', () => {
       method: 'Page.captureScreenshot',
       params: { format: 'jpeg', quality: REPLICA_TILE_QUALITY, clip: { x: 1, y: 2, width: 3, height: 4, scale: 1 }, captureBeyondViewport: false, fromSurface: true }
     })
+    await tap.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 }, 50)
+    expect(sent.at(-1)).toMatchObject({ params: { quality: 50, clip: { x: 1, y: 2, width: 3, height: 4, scale: 1 } } })
   })
 
   it('with no recorder world for the document on screen (it is loading), a control finds nothing', async () => {

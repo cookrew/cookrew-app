@@ -32,9 +32,15 @@ import { startTilePump, type TilePump, type TilePumpOptions } from './replica-ti
  *
  * The pixels a replica cannot copy (replica-tiles.ts) come from the same page:
  * a tile pump runs beside the recorder while at least one viewer watches, for
- * the recorder's own gens that have a copy to paint on (`session.live`), and
- * stops the moment the last viewer leaves, not after the linger: a screenshot
- * nobody sees is not taken. A viewer arriving has every tile sent again.
+ * the recorder's own gens that have a copy to paint on (`session.live`) AND
+ * that some viewer has drawn (`onTile`'s `drawn`, replica-viewer.ts: until a
+ * phone has its copy up, no screenshot competes with its snapshot), and stops
+ * the moment the last viewer leaves, not after the linger: a screenshot nobody
+ * sees is not taken. A viewer arriving, or drawing its copy (`refreshTiles`),
+ * has every tile sent again. The tiles' density is the viewer's own ratio as
+ * the card's viewport knows it (`viewportState.scale`, the scale the viewport's
+ * owner was granted; 1 when none): the replica line carries no ratio of its
+ * own.
  * Captures and a phone's intents share one lane (replica-lane.ts): a
  * screenshot taken during trusted input into another site's frame loses that
  * input, so no capture is taken while an intent is pressing the page.
@@ -47,6 +53,14 @@ const START_ATTEMPTS = 3
 export interface ReplicaSource {
   replicaTarget?(): ReplicaCdp | null
   onActiveTab?(listener: () => void): () => void
+  /** The card's viewport (browser-viewport.ts): `scale` is its viewer's device pixel ratio, absent for 1. */
+  readonly viewportState?: { readonly scale?: number }
+}
+
+interface TileListener {
+  readonly hear: (tile: ReplicaTile) => void
+  /** Has this viewer a copy of the gen drawn to paint on? */
+  readonly drawn: (gen: number) => boolean
 }
 
 export interface ReplicaHubOptions {
@@ -75,7 +89,7 @@ export class ReplicaHub {
   private tiles: TilePump | null = null
   /** The running recorder's tile pump settings: a pump starts from these whenever viewers come. */
   private tileSource: Omit<TilePumpOptions, 'send' | 'schedule'> | null = null
-  private readonly tileListeners = new Set<(tile: ReplicaTile) => void>()
+  private readonly tileListeners = new Set<TileListener>()
   /** The card page's hands (intents) and eyes (tile captures), never at once. */
   private readonly lane = createPageLane()
   private starting: Promise<boolean> | null = null
@@ -122,10 +136,20 @@ export class ReplicaHub {
     return true
   }
 
-  /** Hear every tile the card's pump makes; the answer stops listening. */
-  onTile(listener: (tile: ReplicaTile) => void): () => void {
-    this.tileListeners.add(listener)
-    return () => void this.tileListeners.delete(listener)
+  /**
+   * Hear every tile the card's pump makes; the answer stops listening. `drawn`
+   * says whether this viewer has the gen's copy drawn: the pump runs for a gen
+   * only while one listener has. Absent: always (a viewer that never says).
+   */
+  onTile(listener: (tile: ReplicaTile) => void, drawn: (gen: number) => boolean = () => true): () => void {
+    const entry: TileListener = { hear: listener, drawn }
+    this.tileListeners.add(entry)
+    return () => void this.tileListeners.delete(entry)
+  }
+
+  /** A viewer has just drawn its copy: the pump sends every tile again on its next round. */
+  refreshTiles(): void {
+    this.tiles?.refresh()
   }
 
   /** A viewer leaves; the last one starts the linger. */
@@ -217,12 +241,24 @@ export class ReplicaHub {
     })
   }
 
-  /** The pump's view of this recorder's page: tiles only for its own gens that have a copy to paint on. */
+  /** The pump's view of this recorder's page: tiles only for its own gens that have a copy to paint on, drawn by a viewer. */
   private tilesFor(tap: ReplicaTap, epoch: number, before: number): Omit<TilePumpOptions, 'send' | 'schedule'> {
     return {
-      page: { rois: () => tap.control('rois', []), capture: async (clip) => (await this.lane.capture(() => tap.capture(clip))) ?? null },
-      gen: () => (epoch === this.epoch && this.session.gen > before && this.session.live ? this.session.gen : null)
+      page: {
+        rois: () => tap.control('rois', []),
+        capture: async (clip, quality) => (await this.lane.capture(() => tap.capture(clip, quality))) ?? null
+      },
+      gen: () => {
+        const gen = this.session.gen
+        return epoch === this.epoch && gen > before && this.session.live && this.drawnByAnyone(gen) ? gen : null
+      },
+      density: () => this.source.viewportState?.scale ?? 1
     }
+  }
+
+  private drawnByAnyone(gen: number): boolean {
+    for (const listener of this.tileListeners) if (listener.drawn(gen)) return true
+    return false
   }
 
   /** A pump for the running recorder, once, while someone watches. */
@@ -231,7 +267,7 @@ export class ReplicaHub {
     this.tiles = (this.options.startTiles ?? startTilePump)({
       ...this.tileSource,
       send: (tile) => {
-        for (const listener of [...this.tileListeners]) listener(tile)
+        for (const listener of [...this.tileListeners]) listener.hear(tile)
       },
       ...(this.options.schedule ? { schedule: this.options.schedule } : {})
     })
