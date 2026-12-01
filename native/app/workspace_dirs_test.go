@@ -49,7 +49,9 @@ func (d *dirSource) SetTerminalDir(_ context.Context, id, p string) error {
 
 func TestWorkspaceDirectories(t *testing.T) {
 	src := &dirSource{accountSource: &accountSource{fx: loadFixture(t)}, dirs: []string{"/w/release"}}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// The store lives on this ctx: once it ends, the add's re-read is cancelled and the new row
+	// never comes. Under -race the walk to the add alone takes 3–7s, so the deadline is testSlow's too.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second*testSlow)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
