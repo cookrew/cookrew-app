@@ -49,7 +49,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 	}
 	faces := s.p6AgentFaces()
 	items := s.m17ArtifactInbox()
-	ritems := s.m17RemoteItems()
+	ritems := s.p7HeldRemoteItems(s.m17RemoteItems()) // the open card's face held
 	aStart, aEnd, aMore, aMoreLabel := p6Coin(len(faces), size, s.p6.agentPage)
 	iStart, iEnd, iMore, iMoreLabel := p6Coin(len(items)+len(ritems), size, s.p6.itemPage)
 	shownFaces := faces[aStart:aEnd]

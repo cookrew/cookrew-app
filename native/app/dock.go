@@ -123,7 +123,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 					if e.Why == "waiting" {
 						p6Dot(c, k)
 					}
-					m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName)
+					m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 12)
 				})
 				continue
 			}
@@ -187,8 +187,11 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 			if j < len(shown) {
 				a := shown[j]
 				label := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"] + ": " + a.Title + ", " + a.WorkspaceName + ", new"
-				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
+				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
 					Clip().Key("bar-item-face-" + a.ID).Label(label)
+				if a.Kind != "note" {
+					el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+				}
 				el.OnClick(func() {
 					s.m17Seen(a.ID, a.At)
 					s.m17BarOpen("item", a.ID, false, s.m17.face[a.ID], s.m17.faceSeen[a.ID])
@@ -203,8 +206,11 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 			e := remote[j-len(shown)]
 			key := m17RemoteFaceKey(e.MachineID, e.ID)
 			label := m17RemoteItemLabel(e)
-			el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
+			el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
 				Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+			if e.Kind != "note" {
+				el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+			}
 			el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
 			el.Draw(func(_ *ui.Painter, r ui.Rect) {
 				s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
@@ -212,7 +218,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 			})
 			el.Children(func() {
 				p6ItemPage(c, k, e.ID, e.Kind)
-				m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName)
+				m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 4)
 			})
 		}
 	})
@@ -223,10 +229,38 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 // note's sheet.
 func p6ItemPage(c *ui.Context, k Ink, id, kind string) {
 	if kind == "browser" {
-		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.Card).Children(func() {
+		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.Card).Radius(4).Children(func() {
 			ui.Box(c).Height(5).Background(tintOf(id))
 		})
+		// .zv-th::before: the hairline over the picture, inset 1px at its radius.
+		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)
 		return
 	}
-	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.Note)
+	// .zv-th.note: the card's paper at the face's radius 4, clipped at a 10px
+	// folded corner (the fold in hair2); .zv-th::before's 1px hair inside its
+	// edge, the clip taking its corner; the note's two rules (.zv-nt i: 6 in, at
+	// 15 and 21). The clip takes the face's shadow with it.
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		const q = 0.5523
+		sheet := func(path *ui.Path, in, rad float32) {
+			x, y, w, h := r.X+in, r.Y+in, r.W-2*in, r.H-2*in
+			path.MoveTo(r.X+r.W-10, y).LineTo(x+rad, y).CubeTo(x+rad-rad*q, y, x, y+rad-rad*q, x, y+rad).
+				LineTo(x, y+h-rad).CubeTo(x, y+h-rad+rad*q, x+rad-rad*q, y+h, x+rad, y+h).
+				LineTo(x+w-rad, y+h).CubeTo(x+w-rad+rad*q, y+h, x+w, y+h-rad+rad*q, x+w, y+h-rad).
+				LineTo(x+w, r.Y+10)
+		}
+		var fill ui.Path
+		sheet(&fill, 0, 4)
+		fill.Close()
+		p.FillPath(&fill, k.Card)
+		var ring ui.Path
+		sheet(&ring, 0.5, 3.5)
+		p.StrokePath(&ring, 1, k.Hair2)
+		var fold ui.Path
+		fold.MoveTo(r.X+r.W-10, r.Y).LineTo(r.X+r.W, r.Y+10).LineTo(r.X+r.W-10, r.Y+10).Close()
+		p.FillPath(&fold, k.Hair2)
+		for _, y := range []float32{15, 21} {
+			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + y, W: r.W - 12, H: 1}, k.Hair2, 0)
+		}
+	})
 }

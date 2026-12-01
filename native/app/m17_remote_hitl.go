@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -212,10 +213,14 @@ func (s *Store) m17RemoteRead(machineID string) {
 		defer cancel()
 		a := calls.CallMachine(ctx, machineID, "GET", m17RemoteEventsRoute, nil)
 		var events []m17LogEvent
+		// A read is the machine's when it answered 200 with a log (remote-hitl.ts · logOf).
+		answered := false
 		if a.Status == 200 && len(a.Body) > 0 {
 			var body struct {
 				Events []json.RawMessage `json:"events"`
 			}
+			var obj map[string]json.RawMessage
+			answered = json.Unmarshal(a.Body, &obj) == nil && obj != nil
 			if json.Unmarshal(a.Body, &body) == nil {
 				rows := body.Events
 				if len(rows) > m17RemoteRowsMax {
@@ -238,18 +243,25 @@ func (s *Store) m17RemoteRead(machineID string) {
 			return
 		}
 		q.busy, q.at = false, time.Now()
+		if !answered {
+			q.mu.Unlock()
+			return // no answer: nothing known, the book not started
+		}
+		// The first answer starts the book at its newest change (0 for a log with
+		// none): what was there before is not news, what comes after is
+		// (remote-hitl.ts · land, isArtifactChange).
+		if q.cutoff == nil {
+			newest := 0.0
+			for _, e := range events {
+				if _, change := m17Kinds[e.Type]; change {
+					newest = maxFloat(newest, e.Timestamp)
+				}
+			}
+			q.cutoff = &newest
+		}
 		if len(events) == 0 {
 			q.mu.Unlock()
 			return // nothing new: no frame to redraw
-		}
-		newest := 0.0
-		for _, e := range events {
-			newest = maxFloat(newest, e.Timestamp)
-		}
-		// The first read starts the book: what was there before is not news.
-		if q.cutoff == nil {
-			at := newest
-			q.cutoff = &at
 		}
 		before := len(q.art.entries)
 		m17FoldInto(&q.art, events)
@@ -339,93 +351,84 @@ func (s *Store) m17RemoteFace(c *ui.Context, k Ink, key, label string, body func
 	})
 }
 
-// m17RemoteMarks is the badge and the machine's letter on a face's corner.
-func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine string) {
-	badge := ""
-	if icon != nil && jsTrim(*icon) != "" {
-		badge = *icon
-	} else {
-		badge = m17BadgeOf(map[string]any{"name": workspace})
-	}
-	ui.Text(c, badge).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).Size(10, 10).
-		TextAlign(ui.Center).LineHeight(1.5).Radius(2).Background(k.SealFill).Absolute().Left(-3).Top(-3).IgnoreInput(true)
-	ui.Text(c, m17MachineMark(machine)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).Size(10, 10).
-		TextAlign(ui.Center).LineHeight(1.5).Radius(5).Background(k.Ink).Absolute().Right(-3).Bottom(-3).IgnoreInput(true)
+// m17RemoteMarks is a remote face's two marks (BarRemote.tsx · Marks;
+// bar-groups.css · .zv-gf-ws, .zv-gf-mc): the workspace's badge at the foot
+// left (p6Badge), the machine's initial on the seal at the foot right; and the
+// seal's dashed ring 1px out (.zv-gf.remote's outline). radius is the face's.
+func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine string, radius float32) {
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		// outline: 1.5 dashed, offset 1, drawn 1 wide at x1 (Chrome snaps it): a 5px
+		// rhythm, 3.5 on and 1.5 off, round the face's corners grown 1.5 (measured
+		// against the reference; Chrome's per-side fitting is not reproduced exactly).
+		o := float32(1.5)
+		x0, y0, x1, y1 := r.X-o, r.Y-o, r.X+r.W+o, r.Y+r.H+o
+		rad := radius + o
+		var ring ui.Path
+		p7RoundRectPath(&ring, x0, y0, x1-x0, y1-y0, rad)
+		mid := (x1-x0)/2 - rad
+		off := float32(math.Mod(float64(5-(mid-1.75)), 5)) + 3
+		p.StrokePath(ring.Cap(ui.ButtCap).Dash(off, 3.5, 1.5), 1, k.Seal)
+	})
+	p6Badge(c, k, icon, workspace)
+	ui.Box(c).Absolute().Right(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(6).Background(k.Seal).
+		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+		ui.Text(c, m17MachineMark(machine)).Font(Mono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
+	})
 }
 
-// m17BarRemoteCard is BarAwayCard with a machine: who or what it is, where, and
-// why it is here — read-only, "in <workspace> · on <machine>", its Open going
-// into that machine (BarRemote.tsx · RemoteAgentCard / RemoteItemCard).
+// m17BarRemoteCard is BarAwayCard with a machine (BarRemote.tsx · RemoteAgentCard /
+// RemoteItemCard): "in <workspace> · on <machine>", its Open going into that machine.
 func (s *Store) m17BarRemoteCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h float64) {
-	title, where, machine, line, since := "", "", "", "", ""
-	var faceEl func()
+	open := func() {
+		s.m17BarClose()
+		s.enterMachine(machineIDOf(b.ID))
+	}
 	if b.Kind == "agent" {
-		for _, e := range s.m17RemoteAgents() {
+		agents := s.m17RemoteAgents()
+		if b.p7Agent != nil {
+			agents = append(agents, *b.p7Agent) // the held copy, when the face has gone
+		}
+		for _, e := range agents {
 			if m17RemoteFaceKey(e.MachineID, e.AgentID) != b.ID {
 				continue
 			}
-			title, where, machine = e.Name, e.WorkspaceName, e.MachineName
 			word := "replied"
 			if e.Why == "waiting" {
 				word = "needs you"
 			}
-			line = word
-			if e.Line != nil && jsTrim(*e.Line) != "" {
-				line = word + " · " + firstLine(*e.Line)
+			line := word
+			if e.Line != nil && *e.Line != "" {
+				line = word + " · " + *e.Line
 			}
 			agent := e
-			faceEl = func() {
-				Avatar(c, FaceOf(agent.AgentID, agent.Harness, map[bool]string{true: "waiting", false: "done"}[agent.Why == "waiting"], agent.Orch, "small"), 40)
-			}
+			status := map[bool]string{true: "waiting", false: "done"}[agent.Why == "waiting"]
+			s.m17AwayCard(c, k, b, face, w, h, m17Away{
+				face:  func() { Avatar(c, FaceOf(agent.AgentID, agent.Harness, status, agent.Orch, "small"), 32) },
+				title: e.Name, where: e.WorkspaceName, machine: e.MachineName, line: line, key: "bar-remote-" + b.ID, open: open,
+			})
+			return
 		}
 	} else {
-		for _, e := range s.m17RemoteItems() {
+		for _, e := range s.p7HeldRemoteItems(s.m17RemoteItems()) {
 			if m17RemoteFaceKey(e.MachineID, e.ID) != b.ID {
 				continue
 			}
-			title, where, machine = e.Title, e.WorkspaceName, e.MachineName
 			kind := "Note"
 			if e.Kind == "browser" {
 				kind = "Browser"
 			}
-			line = kind + " an agent changed"
 			at := e.At
-			since = m17Since(&at, float64(time.Now().UnixMilli()))
 			item := e
-			faceEl = func() {
-				ui.Box(c).Size(30, 30).Radius(6).Background(tintOf(item.ID))
-			}
-		}
-	}
-	if title == "" {
-		s.m17.bar = nil
-		return
-	}
-	cw := cardW * cardS * 0.92
-	x, y := m17BarSpot(face, cw, 160, w, s.m17BarFloor(h, w), 0)
-	At(ui.Column(c).Width(float32(cw)).ZIndex(55).Padding(16*cardS, 16*cardS).Gap(6*cardS).
-		Background(k.Card).Radius(14*cardS).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(40, 40).Radius(20).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(faceEl)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, title).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine()
-				ui.Text(c, "in "+where+" · on "+machine).Font(Mono).FontSize(10.5).TextColor(k.Muted).SingleLine()
+			s.m17AwayCard(c, k, b, face, w, h, m17Away{
+				// The card's face is the page as the face shows it (.zv-th), at the head's 32.
+				face:  func() { p6ItemPage(c, k, item.ID, item.Kind) },
+				title: e.Title, where: e.WorkspaceName, machine: e.MachineName, line: kind + " an agent changed",
+				since: m17Since(&at, float64(time.Now().UnixMilli())), key: "bar-remote-" + b.ID, open: open,
 			})
-			ui.Text(c, "×").Font(Mono).FontSize(15).TextColor(k.Ink).Key("bar-remote-x").Label("Close " + title + "'s card").OnClick(s.m17BarClose)
-		})
-		ui.Text(c, line).Font(Mono).FontSize(11.5).LineHeight(1.39).TextColor(k.InkSoft).Wrap().MaxLines(3)
-		if since != "" {
-			ui.Text(c, since).Font(Mono).FontSize(10).TextColor(k.Muted)
+			return
 		}
-		button := "Open in " + where
-		if machine != "" {
-			button = "Open on " + machine
-		}
-		petCardButton(c, k, button, 0).Label(button).OnClick(func() {
-			s.m17BarClose()
-			s.enterMachine(machineIDOf(b.ID))
-		})
-	}), x, y).Key("bar-remote-" + b.ID).Label(title + ", in " + where + ", on " + machine)
+	}
+	s.m17.bar = nil
 }
 
 // machineIDOf reads the machine out of a remote face's key (`remote:<machine>:<id>`).
@@ -435,4 +438,33 @@ func machineIDOf(key string) string {
 		return rest[:at]
 	}
 	return ""
+}
+
+// p7RoundRectPath adds a rounded rectangle to path, clockwise from its top
+// edge (corner arcs as cubics), for strokes that must follow a box's corners.
+func p7RoundRectPath(path *ui.Path, x, y, w, h, r float32) {
+	r = min(r, w/2, h/2)
+	c := r * 0.5523
+	path.MoveTo(x+r, y).LineTo(x+w-r, y).
+		CubeTo(x+w-r+c, y, x+w, y+r-c, x+w, y+r).LineTo(x+w, y+h-r).
+		CubeTo(x+w, y+h-r+c, x+w-r+c, y+h, x+w-r, y+h).LineTo(x+r, y+h).
+		CubeTo(x+r-c, y+h, x, y+h-r+c, x, y+h-r).LineTo(x, y+r).
+		CubeTo(x, y+r-c, x+r-c, y, x+r, y).Close()
+}
+
+// p7HeldRemoteItems is bar-inbox.ts · withHeld for the machines' items: the
+// open card's face stays where it stood, though opening it marked it seen.
+func (s *Store) p7HeldRemoteItems(items []m17RemoteItem) []m17RemoteItem {
+	b := s.m17.bar
+	if b == nil || b.p7Item == nil {
+		return items
+	}
+	for _, e := range items {
+		if m17RemoteFaceKey(e.MachineID, e.ID) == b.ID {
+			return items
+		}
+	}
+	at := min(b.p7ItemAt, len(items))
+	out := append(append(append([]m17RemoteItem{}, items[:at]...), *b.p7Item), items[at:]...)
+	return out
 }

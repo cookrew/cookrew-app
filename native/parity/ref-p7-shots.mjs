@@ -94,7 +94,23 @@ const inside = (ws, agent) => [['run', `const { remotePlace } = await mod('zoom/
 // The devices stop with this Mac's proof missing and the others online but unread (MachineTrustRow).
 const untrusted = `${still}; globalThis.__refPatch = (a) => { a.machineTrust = async () => ({ trusted: false }); a.proveMachine = () => new Promise(() => {}); a.machineFleetOf = async () => null; a.machineGaugesOf = async () => null }`
 
+// BarRemote: Build Server's Builder waits (5 min) and its Triage replied (6 min; older than this Mac's own, 2 min) (its fleet read, as the Go test's
+// fleet.json says plus these phases), and after the first log read an agent changed its Build notes.
+const remoteBar = `${still}; globalThis.__refPatch = (a) => {
+  const fleetOf = a.machineFleetOf
+  a.machineFleetOf = async (id) => { const f = await fleetOf(id); if (id !== 'demo-build' || !f) return f
+    return { ...f, workspaces: f.workspaces.map((w) => ({ ...w, agents: w.agents.map((g) => g.id === 'nb-builder' ? { ...g, phase: 'waiting', phaseSince: Date.now() - 300000, task: 'Ship the nightly to staging?' } : g.id === 'nb-triage' ? { ...g, phase: 'replied', phaseSince: Date.now() - 360000, reply: 'Three flaky tests, all in the upload suite.' } : g) })) } }
+  let reads = 0
+  a.callMachine = async (id, method, route) => {
+    if (id !== 'demo-build' || !route.startsWith('api/events/query')) return { status: 404, body: null }
+    reads += 1
+    return { status: 200, body: { events: reads === 1 ? [] : [{ type: 'note.updated', entityId: 'nb-notes', entityName: 'Build notes', workspaceId: 'demo-nightly', workspaceName: 'Nightly Builds', actor: 'agent', timestamp: Date.now() - 60000 }] } }
+  } }`
+
 export const shots = {
+  'bar-remote': { early: remoteBar, steps: [['wait', 18000]], rects: '.zv-gf.remote, .zv-gf.remote *' },
+  'bar-remote-agent': { early: remoteBar, steps: [['wait', 18000], ['click', '.zv-gf.agent.remote.waiting', '']], rects: '.zv-away-card, .zv-away-card *' },
+  'bar-remote-item': { early: remoteBar, steps: [['wait', 18000], ['click', '.zv-gf.item.remote', '']], rects: '.zv-away-card, .zv-away-card *' },
   'trust-row': { early: untrusted, steps: [['click', 'button[aria-label="devices"]'], ['wait', 1500]], rects: '.zv-trust-bar, .zv-trust-bar *' },
   'trust-row-busy': { early: untrusted, steps: [['click', 'button[aria-label="devices"]'], ['wait', 1500], ['click', '.zv-trust-go', ''], ['wait', 400]], rects: '.zv-trust-bar, .zv-trust-bar *' },
   'route-remote': { early: still, steps: inside(null, null), rects: '.cr-route, .cr-route *' },

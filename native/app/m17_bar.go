@@ -31,6 +31,12 @@ type m17BarCard struct {
 	Machine string
 	// At is the change the card was opened for, on that machine's clock.
 	At float64
+	// p7Agent and p7Item are another machine's entry as its face showed it when
+	// the card opened, and p7ItemAt where that face stood among the machines'
+	// items: kept while the card is up, as BarGroups.tsx keeps heldRemote.
+	p7Agent  *m17RemoteAgent
+	p7Item   *m17RemoteItem
+	p7ItemAt int
 	// face is the face it opened from, in stage coordinates; set while it is open.
 	face    rect
 	hasFace bool
@@ -90,7 +96,23 @@ func (s *Store) m17BarOpenRemote(kind, id, machine, entry string, face rect, has
 		s.enterMachine(machine)
 		return
 	}
-	s.m17.bar = &m17BarCard{Kind: kind, ID: id, Machine: machine, At: at, face: face, hasFace: hasFace, at: time.Now()}
+	b := &m17BarCard{Kind: kind, ID: id, Machine: machine, At: at, face: face, hasFace: hasFace, at: time.Now()}
+	if kind == "item" {
+		for i, e := range s.m17RemoteItems() {
+			if m17RemoteFaceKey(e.MachineID, e.ID) == id {
+				e := e
+				b.p7Item, b.p7ItemAt = &e, i
+			}
+		}
+	} else {
+		for _, e := range s.m17RemoteAgents() {
+			if m17RemoteFaceKey(e.MachineID, e.AgentID) == id {
+				e := e
+				b.p7Agent = &e
+			}
+		}
+	}
+	s.m17.bar = b
 	if kind == "item" {
 		s.m17RemoteSeen(machine, entry, at)
 	}
@@ -294,36 +316,74 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	status := InkStatus(ag.Phase)
 	// BarGroups.tsx: `${word} · ${line}` — its state's word and zoom-model.ts · lineOf.
 	line := StatusWord(status) + " · " + s.m17AwayLine(*ag)
+	agent := *ag
+	s.m17AwayCard(c, k, b, face, w, h, m17Away{
+		face:  func() { Avatar(c, FaceOf(agent.ID, agent.Harness, status, agent.Orch, "small"), 32) },
+		title: ag.Name, where: ws.Name, line: line, key: "bar-away-" + ag.ID,
+		open: func() {
+			s.m17BarClose()
+			s.switchFront(ws.ID)
+		},
+	})
+}
+
+// m17Away is BarAwayCard's props: machine and since are another machine's (BarRemote.tsx).
+type m17Away struct {
+	face                                    func()
+	title, where, machine, line, since, key string
+	open                                    func()
+}
+
+// m17AwayCard is BarAwayCard: read-only — who or what, where, why it is here, and the way there.
+func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h float64, a m17Away) {
 	cardH := b.p4H
 	x, y := m17BarSpot(face, 280, cardH, w, s.m17BarFloor(h, w), 0)
 	shown := cardH > 0
-	// .cr-pet-card.zv-away-card: 280 wide, 12/14 in, its parts 8 apart.
+	where := "in " + a.where
+	openWord := "Open in " + a.where
+	// .zv-away-card.remote: where it is and the way there in the seal's colour.
+	whereCol, openCol := k.InkSoft, k.Ink
+	if a.machine != "" {
+		where += " · on " + a.machine
+		openWord = "Open on " + a.machine
+		whereCol, openCol = k.Seal, k.Seal
+	}
+	// .cr-pet-card.zv-away-card: 280 wide, 12/14 in, its parts 8 apart (a flex column: no margin collapses).
 	card := At(ui.Column(c).Width(280).ZIndex(55).Padding(12, 14).Gap(8).
 		Background(k.Card).Radius(14).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).
 		Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown).Children(func() {
 		// .zv-away-head: the face (32), 10 to the name (Inter 16/700) over where it is (mono 11/1.3).
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(32, 32).Children(func() {
-				Avatar(c, FaceOf(ag.ID, ag.Harness, status, ag.Orch, "small"), 32)
-			})
-			ui.Column(c).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, ag.Name).Font(Sans).FontSize(16).FontWeight(700).TextColor(k.Ink).SingleLine().Height(20)
-				ui.Text(c, "in "+ws.Name).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.InkSoft).NoWrap().Height(14.3).Translate(0, -2)
+			ui.Box(c).Size(32, 32).AlignItems(ui.Center).Justify(ui.Center).Children(a.face)
+			ui.Column(c).Width(208).Children(func() {
+				ui.Text(c, a.title).Font(Sans).FontSize(16).FontWeight(700).TextColor(k.Ink).SingleLine().Height(20)
+				// It wraps (another machine's runs to two lines), 14.3 to a line, the mono lifted 2.
+				ww, _ := c.MeasureText(0, ui.Span{Text: where, Font: Mono, Size: 11})
+				lines := max(1, float32(math.Ceil(float64((ww+0.22*float32(len([]rune(where))))/208))))
+				ui.Text(c, where).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(whereCol).Wrap().Width(208).
+					Height(14.3*lines).Translate(0, -2)
 			})
 		})
 		// .zv-away-line: 13/1.4 in the soft ink, three lines at most.
-		ui.Box(c).FillWidth().Margin(8, 0, 0, 0).MaxHeight(13 * 1.4 * 3).Clip().Children(func() {
-			p4Lines(c, line, ui.Span{Font: Sans, Size: 13, Color: k.InkSoft}, 250, 13*1.4, -1)
+		if a.line != "" {
+			ui.Box(c).FillWidth().Margin(8, 0, 0, 0).MaxHeight(13 * 1.4 * 3).Clip().Children(func() {
+				p4Lines(c, a.line, ui.Span{Font: Sans, Size: 13, Color: k.InkSoft}, 250, 13*1.4, -1)
+			})
+		} else {
+			steadyGap(c)
+		}
+		// .cr-pet-since: a <p> in the page's 16px Inter, its own 1em above and under, in rose.
+		if a.since != "" {
+			ui.Text(c, a.since).Font(Sans).FontSize(16).TextColor(k.Wait).NoWrap().Height(20).Margin(16, 0, 16, 0)
+		} else {
+			steadyGap(c)
+		}
+		// .zv-away-open: the way there, the card's width, 32 high, on its 1.5 ink edge (drawn 1 at ×1).
+		ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1, k.Ink).Radius(8).Background(k.Paper).
+			AlignItems(ui.Center).Justify(ui.Center).Key("bar-away-open").Label(openWord).OnClick(a.open).Children(func() {
+			ui.Text(c, openWord).Font(Mono).FontSize(12).FontWeight(600).TextColor(openCol).NoWrap().Translate(0, -1)
 		})
-		// .zv-away-open: the way there, the card's width, 32 high, inked.
-		ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1.5, k.Ink).Radius(8).Background(k.Paper).
-			AlignItems(ui.Center).Justify(ui.Center).Key("bar-away-open").Label("Open in " + ws.Name).OnClick(func() {
-			s.m17BarClose()
-			s.switchFront(ws.ID)
-		}).Children(func() {
-			ui.Text(c, "Open in "+ws.Name).Font(Mono).FontSize(12).FontWeight(600).TextColor(k.Ink).NoWrap().Translate(0, -1)
-		})
-	}), x, y).Key("bar-away-" + ag.ID).Label(ag.Name + ", in " + ws.Name)
+	}), x, y).Key(a.key).Label(a.title + ", " + where)
 	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
 		b.p4H = float64(r.H)
 		c.Invalidate()

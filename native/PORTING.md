@@ -520,6 +520,15 @@ Lines: done 42037, partial 514, todo 71 of 42622.
   workspace 0.97, on an agent 1.28). Native draws that last from Store.p7Inside and sends its steps' commands to
   Store.p7GuestCommand; only MachineGuestView sets them, and it is still todo (below). reportGuestRoute is the guest
   side (guest/GuestMachine). The phone's bar is P6's.
+  BarRemote (P7, [~]): another machine's faces and cards against the renderer (ref-p7-shots.mjs · bar-remote*,
+  Build Server's Builder waiting and a note an agent changed): the agent's card 2.18 and the item's 1.61 held (they
+  are BarAwayCard with a machine: one m17AwayCard now draws both, P4's own away card 4.23 -> 1.76); the faces'
+  marks (.zv-gf-ws, .zv-gf-mc), the note's page (.zv-th.note with its ::before hair) and the seal ring match by
+  eye, the dock's +N coin is border-box (24, not 25). Not held yet: the item face crop at 4.93 (Chrome dashes the
+  outline side by side and the Go ring does not reproduce its fit) and the agent face among the stack's other
+  faces (their waiting animation's frame). Found on the way: a machine's first empty log read never started the
+  book, so its first change after was hidden (remote-hitl.ts · land); an opened item's face and card now hold
+  (bar-inbox.ts · withHeld, BarGroups.tsx · heldRemote).
   LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the
   segment-boundary tick on the checkpoint rail (CheckpointTimeline · cr-ckpt-tick.lineage), drawn only when the rail
   is not tagOnly, and the rail's one mount (TerminalOverlay) always passes tagOnly. So native has no way in either:
