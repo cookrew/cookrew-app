@@ -62,6 +62,64 @@ const scenes = {
     await sleep(1500)
     dump.wholog = await rects('.pf-who, .pf-who *')
   },
+  // An agent in full, ⋯ open: the agent's own block of the menu (TerminalOverlay · zoomSlots.menu).
+  fullmore: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('button[aria-label="More"]')
+    await sleep(900)
+    dump.fullmore = await rects('.cr-more, .cr-more *, [role="menu"], [role="menu"] *')
+    console.log(await t.value(`(() => { const m = document.querySelector('.cr-more-menu'); const cs = getComputedStyle(m); const rows = [...m.querySelectorAll('.cr-more-item, .cr-more-row, .cr-more-status, .cr-more-group')].map((e) => { const c = e.cloneNode(true); c.style.width = 'max-content'; c.style.position = 'absolute'; document.body.appendChild(c); const w = c.getBoundingClientRect().width; c.remove(); return [Math.round(w * 10) / 10, (e.innerText || '').slice(0, 28)] }).sort((a, b) => b[0] - a[0]).slice(0, 4); return JSON.stringify({ w: cs.width, min: cs.minWidth, max: cs.maxWidth, rows }) })()`))
+  },
+  // An agent in full in its live look: the terminal itself (TerminalOverlay · popout-terminal).
+  live: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('.cr-look-toggle')
+    await sleep(600)
+    await click('.cr-look-toggle')
+    await sleep(2500)
+    dump.live = await rects('.popout-main, .popout-main *, .cr-look-toggle')
+  },
+  // An agent with no conversation in full (TerminalOverlay · chat-empty): Notes.
+  empty: async () => {
+    await click('.zv-av', 'Notes')
+    await sleep(1000)
+    await click('button[aria-label="Open Notes in full"]')
+    await sleep(2500)
+    dump.empty = await rects('.popout-main, .popout-main *')
+  },
+  // A placed orch card's session line (TerminalOverlay · popout-session): Reviewer served from a team.
+  served: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(2500)
+    dump.served = await rects('.popout-session, .popout-session *, .popout-main')
+  },
+  // A translation asked for on the demo bridge, which has no translator: the strip says why
+  // (TerminalOverlay · popout-translation failed), over the transcript.
+  trfail: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('button[aria-label="More"]')
+    await sleep(800)
+    await click('.cr-zoom-translate .cr-btn')
+    await sleep(600)
+    const items = await t.value(`[...document.querySelectorAll('.cr-translate-item')].map((e) => e.innerText.replace(/\\n/g, ' ')).slice(0, 4)`)
+    console.log('items', JSON.stringify(items))
+    await click('.cr-translate-item:not(.original)')
+    await sleep(1500)
+    await click('button[aria-label="More"]') // ⋯ stays open over the strip until it is put away (Esc would leave the view)
+    await sleep(600)
+    dump.trfail = await rects('.popout-translation, .popout-translation *')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')
@@ -203,6 +261,8 @@ const scenes = {
 
 // Bridge patches by scene (the presets the who picker lists).
 const patches = {
+  // Reviewer is a session bought at admission from @release-crew (shared/model.ts · servedSession).
+  served: `(api) => { api.getWorkspace().then((ws) => { const n = ws.nodes.find((x) => x.id === 'rr-reviewer'); n.servedSession = { slug: 'release-crew', openedAt: 1795638240000, paid: { price: '2.00', asset: 'USDC' } } }) }`,
   // Release notes holds a second tab, the changelog (its first stays in front).
   btabs: `(api) => { api.getWorkspace().then((ws) => { const n = ws.nodes.find((x) => x.id === 'rr-browser'); n.tabs = [{ id: 'rr-browser-tab-0', url: n.url, title: '' }, { id: 'rr-browser-tab-1', url: 'http://notes.example/changelog.html', title: 'Changelog' }]; n.activeTabId = 'rr-browser-tab-0' }) }`,
   // Nobody has used the note: its cable to Planner is cut before the app reads the board.

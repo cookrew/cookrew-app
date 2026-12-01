@@ -23,7 +23,22 @@ import (
 type p2DeskSource struct {
 	*accountSource
 	source.UseDesk
+	// The reference is the Mac's own window: its owner's launch settings make it the desktop (isRemote).
+	source.LaunchSettings
 }
+
+// Attach is the demo bridge's pty (demo-api.ts · ptyAttach): no size of its own, its banner in grey
+// and the prompt, a moment after the attach.
+func (p2DeskSource) Attach(ctx context.Context, id string, s source.PtyStream) {
+	s.OnData("\x1b[90mCookrew browser demo — simulated shell (the desktop app runs real PTYs)\x1b[0m\r\n" + p2DemoPrompt)
+	<-ctx.Done()
+}
+
+// p2DemoPrompt is demo-api.ts · DEMO_PROMPT.
+const p2DemoPrompt = "\x1b[32m➜\x1b[0m \x1b[36mdemo\x1b[0m $ "
+
+// Away: the reference page is the Mac's own window (the ⋯ menu's remote switch asks while it draws).
+func (p2DeskSource) Away() bool { return false }
 
 // p2Store is the demo cast at its agents stop, as the fixture leaves it, and a
 // settle that renders a frame and applies what the loaders found meanwhile.
@@ -249,6 +264,48 @@ func TestP2Parity(t *testing.T) {
 		active := activeBrowserTab(*card)
 		b.address, b.editing, b.shownTab, b.shownURL = active.URL, true, active.ID, active.URL
 		p2Draw(t, s, settle, "baddr", image.Rect(15, 123, 1165, 161), 4.5, 0.06) // the head; the page under it is the iframe's
+	})
+	t.Run("fullmore", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.shell.demo = true // the reference page runs on the demo bridge: its chip in the status row
+		s.openMore()
+		// What the demo bridge answers the menu's other rows (demo-api.ts · remoteAccess, telemetryStatus):
+		// they set its width (fit-content), which places the agent's block.
+		ra := &source.RemoteAccess{}
+		ra.Control.Available = true
+		s.remote = &remoteRows{access: ra, read: true}
+		s.shell.telemetry = &source.TelemetryStatus{}
+		// The agent's own block of ⋯ (TerminalOverlay · zoomSlots.menu), over its rows.
+		p2Draw(t, s, settle, "fullmore", image.Rect(909, 44, 1164, 304), 4.5, 0.06)
+	})
+	t.Run("live", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.look = LookLive
+		p2Draw(t, s, settle, "live", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
+	})
+	t.Run("served", func(t *testing.T) {
+		s, settle := p2Store(t)
+		// Reviewer is a session bought at admission (ref-p2.mjs · patches.served).
+		s.itemCard("rr-reviewer").ServedSession = json.RawMessage(`{"slug":"release-crew","openedAt":1795638240000,"paid":{"price":"2.00","asset":"USDC"}}`)
+		s.openFull("rr-reviewer")
+		p2Draw(t, s, settle, "served", image.Rect(21, 129, 1159, 157), 4.5, 0.06)
+		p2Crop(t, "served", image.Rect(21, 157, 1159, 653), "body", 4.5, 0.06)
+	})
+	t.Run("empty", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-notes") // no conversation yet (TerminalOverlay · chat-empty)
+		p2Draw(t, s, settle, "empty", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
+		p2Crop(t, "empty", image.Rect(480, 360, 700, 420), "words", 4.5, 0.06)
+	})
+	t.Run("trfail", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		// A translation asked of a bridge with no translator (demo-api.ts · translateCheckpoint: disabled).
+		tr := s.trOf("rr-reviewer")
+		tr.language, tr.err = "zh-Hans", translateFailureText["disabled"]
+		p2Draw(t, s, settle, "trfail", image.Rect(21, 129, 1159, 161), 4.5, 0.06)
 	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
