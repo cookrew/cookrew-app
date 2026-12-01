@@ -11,14 +11,16 @@ const repo = path.resolve(here, '../..')
 const require = createRequire(repo + '/package.json')
 const { createServer } = await import(repo + '/node_modules/vite/dist/node/index.js')
 const react = require('@vitejs/plugin-react')
+// REF_PORT: a second lane shoots on its own port (and cache) beside a running 5397.
+const port = Number(process.env.REF_PORT ?? 5397)
 const server = await createServer({
   configFile: false,
   root: path.join(here, 'ref-fixture'),
   publicDir: repo + '/src/renderer/public',
-  cacheDir: realpathSync('/tmp') + '/cookrew-native-ref-vite',
+  cacheDir: realpathSync('/tmp') + '/cookrew-native-ref-vite' + (port === 5397 ? '' : '-' + port),
   plugins: [(react.default ?? react)()],
   resolve: { alias: { '@repo': repo } },
-  server: { port: 5397, strictPort: true, host: '127.0.0.1', hmr: false, fs: { allow: [repo, realpathSync(path.join(repo, 'node_modules'))] } }
+  server: { port, strictPort: true, host: '127.0.0.1', hmr: false, fs: { allow: [repo, realpathSync(path.join(repo, 'node_modules'))] } }
 })
 await server.listen()
-console.log('reference fixture on http://127.0.0.1:5397/')
+console.log(`reference fixture on http://127.0.0.1:${port}/`)

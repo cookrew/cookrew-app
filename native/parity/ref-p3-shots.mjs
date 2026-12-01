@@ -1,0 +1,34 @@
+// The shots ref-p3.mjs takes. Each one's data is what its parity test
+// (native/app/p3_*_parity_test.go) hands the Go side: change them together.
+//
+// steps: ['run', js] (async, `api` = the page's api, `mod(rel)` imports a renderer module) |
+//        ['click', css, text?] | ['key', name] | ['wait', ms]
+
+const teams = `[{ name: 'Release Room', savedAt: 2000, nodeCount: 5, terminalCount: 3 }, { name: 'Docs Site', savedAt: 1000, nodeCount: 2, terminalCount: 1 }]`
+const seats = `{ serving: [], held: [{ seat: { id: 's1', team: '@ada/review-desk', source: 'bought', createdAt: 5 } }, { seat: { id: 's2', team: '@kim/night-shift', source: 'granted', by: 'kim', createdAt: 4, endedAt: 9 } }] }`
+const face = (access) => `{ name: 'Review Desk', serviceId: 'svc-1', slug: 'review-desk', door: 'door-1', access: '${access}', ${access === 'paid' ? "priceUsd: '2.00', paymentRails: ['stripe']," : 'paymentRails: [],'} version: 3, agents: 4 }`
+const importPatch = (access) => `
+  api.teamList = async () => ${teams}
+  api.accountSeats = async () => ({ ok: true, value: ${seats} })
+  api.serveBrowse = async () => ({ ok: false })
+  api.serveInspect = async () => ({ ok: true, face: ${face(access)} });
+`
+
+const gatePay = `{ ok: true, door: 'install', phase: { kind: 'pay', rails: [{ rail: 'stripe', price: '2.00', asset: 'USD', chain: '', expiry: 0 }] }, team: '@ada/review-desk', owner: 'ada', account: 'me', seat: null }`
+const toGate = (gate) => [
+  ['run', importPatch('paid') + `api.serveGate = ${gate}; (await mod('import-request.ts')).requestImport('@ada/review-desk')`],
+  ['wait', 600],
+  ['click', '.gs-primary', 'CONTINUE'],
+  ['wait', 600]
+]
+
+export const shots = {
+  'import-shelves': {
+    steps: [['run', importPatch('account') + `(await mod('import-request.ts')).requestImport('')`]]
+  },
+  'import-face': {
+    steps: [['run', importPatch('account') + `(await mod('import-request.ts')).requestImport('@ada/review-desk')`], ['wait', 600]]
+  },
+  'gate-pay': { steps: toGate(`async () => (${gatePay})`) },
+  'gate-identify': { steps: toGate('() => new Promise(() => {})') }
+}
