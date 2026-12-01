@@ -1,13 +1,13 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 23522, partial 19080, todo 0 of 42602.
+Lines: done 26603, partial 15999, todo 0 of 42602.
 
 
 ## (root)
 
 - [~] `AgentRow.tsx` (181)
-- [~] `App.tsx` (1879)
+- [x] `App.tsx` (1879)
 - [~] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [~] `BoardSearch.tsx` (188)
@@ -49,7 +49,7 @@ Lines: done 23522, partial 19080, todo 0 of 42602.
 - [~] `ReauthAccountEntry.tsx` (149)
 - [~] `ReauthOverlay.tsx` (212)
 - [~] `RemoteKeyBar.tsx` (93)
-- [~] `RosterPanel.tsx` (877)
+- [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
 - [~] `SealPeerWords.tsx` (148)
 - [~] `SealedOnlyRow.tsx` (49)
@@ -59,9 +59,9 @@ Lines: done 23522, partial 19080, todo 0 of 42602.
 - [-] `SnapGuides.tsx` (40)
 - [~] `StrayPanes.tsx` (89)
 - [x] `TeamForkPicker.tsx` (456)
-- [~] `TeamGraphThumb.tsx` (130)
-- [~] `TeamSaveBar.tsx` (56)
-- [~] `TeamTurnChooser.tsx` (139)
+- [x] `TeamGraphThumb.tsx` (130)
+- [x] `TeamSaveBar.tsx` (56)
+- [x] `TeamTurnChooser.tsx` (139)
 - [~] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
 - [~] `TerminalSessionNotice.tsx` (97)

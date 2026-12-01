@@ -22,6 +22,7 @@ type boardPanel struct {
 	confirmStray                                                 string
 	scroll                                                       ui.ScrollState
 	pick                                                         boardPick // RosterPanel's selection mode (board_select.go)
+	p7                                                           p7BoardState
 }
 
 type boardRow struct {

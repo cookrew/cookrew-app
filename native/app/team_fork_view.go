@@ -151,38 +151,55 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 			})
 		}
 		if terminal && on && f.expanded[id] {
-			s.turnChooser(c, k, f, id, role, inner-16)
+			s.turnChooser(c, k, f, id, role, inner)
 		}
 	})
 }
 
 // turnChooser is TeamTurnChooser.tsx.
-func (s *Store) turnChooser(c *ui.Context, k Ink, f *teamFork, id, role string, inner float32) {
+// .tf-chooser: 4/10/10 in and 36 from the left, under the row it opens; rowW is the row's width.
+func (s *Store) turnChooser(c *ui.Context, k Ink, f *teamFork, id, role string, rowW float32) {
 	const file = "TeamTurnChooser.tsx"
 	choice := f.choiceOf(id)
-	ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
-		for _, mode := range chooserModes(role) {
-			label := modeLabel[mode]
-			if mode == "role" {
-				label += " · " + Caps(role)
+	w := rowW - 46
+	ui.Column(c).Width(rowW).Padding(4, 10, 10, 36).Gap(6).Key("fork-chooser-" + id).Children(func() {
+		// .tf-modes: the ink's plain chips (amber reads as the paper chip in the ink).
+		ui.Row(c).Width(w).Gap(5).Wrap().Children(func() {
+			for _, mode := range chooserModes(role) {
+				label := modeLabel[mode]
+				if mode == "role" {
+					label += " · " + Caps(role)
+				}
+				pick := func() { f.choices[id] = setMode(choice, mode) }
+				if mode == "role" && role != "" {
+					ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(4).Background(k.Paper2).InsetShadow(0, 0, 0, 1, k.Rule).AlignItems(ui.Center).
+						Label(label).OnClick(pick).Children(func() {
+						RoleAvatar(c, k, role, 12)
+						ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
+					})
+					continue
+				}
+				p7Chip(c, k, label, false).Label(label).OnClick(pick)
 			}
-			teamChip(c, k, label, choice.Mode == mode, false, func() { f.choices[id] = setMode(choice, mode) })
+		})
+		records := f.turns[id]
+		switch {
+		case choice.Mode == "role":
+			sheetLine(c, k, tsw(file, "Boots fresh with the role prompt — no checkpoint history carries over."), w, k.Muted)
+		case records == nil:
+			sheetLine(c, k, tsw(file, "Loading checkpoints…"), w, k.Muted)
+		case len(*records) == 0:
+			sheetLine(c, k, tsw(file, "No checkpoints yet — the fork boots fresh."), w, k.Muted)
+		default:
+			effective := effectiveIndex(*records, choice.Mode)
+			// .tf-turns: the card the turns lie on.
+			ui.Column(c).Width(w).Padding(1).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+				for _, r := range *records {
+					s.turnRow(c, k, f, id, choice, r, effective, w-2)
+				}
+			})
 		}
 	})
-	records := f.turns[id]
-	switch {
-	case choice.Mode == "role":
-		sheetLine(c, k, tsw(file, "Boots fresh with the role prompt — no checkpoint history carries over."), inner, k.Muted)
-	case records == nil:
-		sheetLine(c, k, tsw(file, "Loading checkpoints…"), inner, k.Muted)
-	case len(*records) == 0:
-		sheetLine(c, k, tsw(file, "No checkpoints yet — the fork boots fresh."), inner, k.Muted)
-	default:
-		effective := effectiveIndex(*records, choice.Mode)
-		for _, r := range *records {
-			s.turnRow(c, k, f, id, choice, r, effective, inner)
-		}
-	}
 }
 
 func (s *Store) turnRow(c *ui.Context, k Ink, f *teamFork, id string, choice terminalChoice, r source.TurnRecord, effective int, inner float32) {
@@ -194,18 +211,25 @@ func (s *Store) turnRow(c *ui.Context, k Ink, f *teamFork, id string, choice ter
 		}
 	}
 	index := r.Index
-	row := ui.Row(c).FillWidth().Gap(8).Padding(3, 4).AlignItems(ui.Center).Radius(3).Label(fmt.Sprintf("T%d", index)).
-		Disabled(choice.Mode != "assembled").OnClick(func() { f.choices[id] = toggleTurn(choice, index) })
+	// .tf-turn: 23 high with its hairline, 4/8 in; read-only rows at three quarters.
+	row := ui.Row(c).Width(inner).Height(23).Padding(3, 8, 5, 8).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).
+		Label(fmt.Sprintf("T%d", index)).Disabled(choice.Mode != "assembled").DimDisabled(false).OnClick(func() { f.choices[id] = toggleTurn(choice, index) })
 	if selected {
 		row.Background(k.GoldSoft)
 	}
+	if choice.Mode != "assembled" {
+		row.Opacity(.75) // .tf-turn:disabled
+	}
 	row.Children(func() {
-		ui.Box(c).Size(14, 14).Radius(2).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		// .tf-turn-mark: the check, or an empty 10px box.
+		ui.Box(c).Size(14, 14).Shrink(0).Justify(ui.Center).Children(func() {
 			if selected {
-				CrGlyph(c, "check", k.Ink, 10)
+				CrGlyph(c, "check", k.SealText, 14)
+			} else {
+				ui.Box(c).Size(10, 10).InsetShadow(0, 0, 0, 1, k.Hair2)
 			}
 		})
-		ui.Text(c, fmt.Sprintf("T%d", index)).Font(Mono).FontSize(10).TextColor(k.Muted)
-		ui.Text(c, conclusion(r)).Font(Sans).FontSize(12).TextColor(k.Ink).Grow(1).SingleLine().Width(inner - 60)
+		ui.Text(c, fmt.Sprintf("T%d", index)).Font(Mono).FontSize(8.5).TextColor(k.SealText).NoWrap()
+		ui.Text(c, conclusion(r)).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Width(inner - 16 - 14 - 8 - 10.2 - 8)
 	})
 }
