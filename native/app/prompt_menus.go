@@ -268,10 +268,12 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 						for _, h := range news {
 							// .pf-who-row.new: a 1.5px dashed ring round the harness at 72%.
 							row(newKey(h), h, "", false, func() {
-								ui.Box(c).Size(26, 26).Radius(13).Border(1.5, k.Muted).BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).
+								ui.Box(c).Size(26, 26).Radius(13).AlignItems(ui.Center).Justify(ui.Center).
 									Children(func() {
-										// The mark alone, at 72% (its logo where the harness has one).
-										if HarnessGlyph(c, h, 18.7*0.82) {
+										// .pf-who-face::after: Chrome's short-dash ring (p2DashedRing), inset 0.
+										p2DashedRing(c, 26, 1.5, k.Muted).Absolute().Left(0).Top(0)
+										// The mark alone, at 72% (its 18px logo where the harness has one).
+										if HarnessGlyph(c, h, p2LogoSize) {
 											return
 										}
 										if f := p2GlyphFace(HarnessOf(h)); f != nil {

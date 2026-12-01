@@ -23,8 +23,10 @@ const clickNth = (sel, n) => t.value(`(() => { const el = document.querySelector
 const rects = (sel) => t.value(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: String(e.className?.baseVal ?? e.className ?? ''), tag: e.tagName, text: (e.innerText || e.getAttribute('aria-label') || '').slice(0, 60).replace(/\\n/g, ' '), x: b.x, y: b.y, w: b.width, h: b.height, font: s.font, color: s.color, bg: s.backgroundColor } })`)
 
 // Every scene starts as a fresh install, as walk.mjs does.
-async function start() {
+async function start(patch) {
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  // A scene that needs the bridge changed before the app reads it (ref-fixture/main.ts · __refPatch).
+  if (patch) await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${patch}` })
   await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${port}/`)
   await sleep(8000)
@@ -49,6 +51,16 @@ const scenes = {
     await click('.pf-chip-who')
     await sleep(1000)
     dump.who = await rects('.cr-prompt, .cr-prompt *')
+  },
+  // The who picker with the newer harnesses, whose rows wear their vendors' own marks (HarnessGlyph).
+  wholog: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('.pf-chip-who')
+    await sleep(1500)
+    dump.wholog = await rects('.pf-who, .pf-who *')
   },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
@@ -89,6 +101,18 @@ const scenes = {
     await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] })
     await sleep(700)
     dump.facetip = await rects('.pf-tip, .pf-tip *, .pf-face, .pf-face *')
+  },
+  // A note no agent has used, in full: it rides the words as a #ref chip (ItemRefChip).
+  itemref: async () => {
+    await click('button[aria-label="artifacts"]')
+    await sleep(2000)
+    const at = await t.value(`(() => { const el = [...document.querySelectorAll('.zv-th.note')].find((e) => (e.innerText || '').includes('release-checklist')); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()`)
+    if (!at) throw new Error('no release-checklist thumb')
+    await t.clickAt(at[0], at[1])
+    await sleep(2500)
+    await t.click('.pf-face') // the box opens from its face in the corner
+    await sleep(1200)
+    dump.itemref = await rects('.cr-prompt, .cr-prompt *')
   },
   // An agent's card with its browsers and notes as side tabs (AttachTabs): Checker's.
   tabs: async () => {
@@ -155,9 +179,15 @@ const scenes = {
   },
 }
 
+// Bridge patches by scene (the presets the who picker lists).
+const patches = {
+  // Nobody has used the note: its cable to Planner is cut before the app reads the board.
+  itemref: `(api) => { api.getWorkspace().then((ws) => { ws.connections = ws.connections.filter((c) => c.a !== 'rr-note' && c.b !== 'rr-note') }) }`,
+  wholog: `(api) => { api.listPresets = () => Promise.resolve([{ name: 'Antigravity CLI', command: 'agy' }, { name: 'Devin', command: 'devin' }, { name: 'DeepSeek Harness', command: 'dsh' }, { name: 'Alma', command: 'alma' }, { name: 'Shell', command: '' }]) }`
+}
 for (const [name, run] of Object.entries(scenes)) {
   if (only && only !== name) continue
-  await start()
+  await start(patches[name])
   await run()
   await sleep(800)
   await t.shot(ref(`p2-${name}.png`))

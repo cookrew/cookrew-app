@@ -188,7 +188,7 @@ func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]
 					case on:
 						p.Fill(ui.Rect{X: r.X + 5, Y: d.Y, W: 20, H: 8}, k.Ink, 4)
 					case t.Kind == "note":
-						p.Stroke(ui.Rect{X: d.X + 0.75, Y: d.Y + 0.75, W: 6.5, H: 6.5}, k.Muted, 3.25, 1.5)
+						p.Stroke(d, k.Muted, 4, 1.5) // deck.css · .cr-deck-pip::before: inset 1.5px muted
 					default: // deck.css · .cr-deck-pip.item.browser: the seal
 						p.Fill(d, k.Seal, 4)
 					}

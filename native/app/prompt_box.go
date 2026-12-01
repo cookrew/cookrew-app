@@ -74,7 +74,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	svc := c.Services()
 
 	// Over the box, the nearest last.
-	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8)).Gap(8).PassThrough().Children(func() {
+	// What stands over the box (the wait choices, the toast, the pickers) is measured against the
+	// renderer half a pixel lower than the box's own edge, which sits on the pixel as Chrome's does.
+	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
@@ -130,7 +132,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
 		}
 		if it := s.attachedItem(to); it != nil {
-			s.itemRefChip(c, k, *it)
+			s.itemRefChip(c, k, *it, float32(pw))
 		}
 		s.promptInput(c, k, to, name, row, menu, waiting, d, svc)
 		s.promptTray(c, k, to, waiting, w, svc)
@@ -175,7 +177,8 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		// before the words), 600 11.5px.
 		ui.Row(c).Height(34).Padding(5, 8).Gap(4).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
 			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
-			ui.Box(c).Size(24, 24).Radius(12).Border(1.5, k.Muted).BorderStyle(ui.BorderDashed).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(24, 24).Radius(12).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				p2DashedRing(c, 24, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
 				newFace(c, harness, 24*0.76)
 			})
 			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(11.5).FontWeight(600).LetterSpacing(0.23).TextColor(k.InkSoft).NoWrap()

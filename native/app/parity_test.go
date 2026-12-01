@@ -65,6 +65,19 @@ func TestParityStops(t *testing.T) {
 			t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
 				st.name, mean, st.mean, off*100, st.off*100, st.name)
 		}
+		// The folded prompt face on the bar (PromptFace.tsx · .pf-face.pf-new), measured over its own
+		// slot: the frame-wide mean would dilute it.
+		if st.name == "agents" {
+			slot := image.Rect(780, 696, 840, 752)
+			type sub interface {
+				SubImage(image.Rectangle) image.Image
+			}
+			fm, fo, _ := compare(got.SubImage(slot), ref.(sub).SubImage(slot))
+			t.Logf("prompt face %v mean |Δ| %.2f / 255, %.1f%% off", slot, fm, fo*100)
+			if fm > 4.5 || fo > 0.06 {
+				t.Errorf("prompt face drifted: mean %.2f off %.3f", fm, fo)
+			}
+		}
 	}
 }
 

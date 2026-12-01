@@ -50,13 +50,17 @@ func HarnessGlyph(c *ui.Context, preset string, size float32) bool {
 	if src == nil {
 		return false
 	}
-	ui.Image(c, src).Size(size, size)
+	ui.Image(c, src).Size(size, size).Radius(4)
 	return true
 }
 
+// p2LogoSize is .pf-harness-glyph's box: 18 wherever the logo stands in for a face (the
+// <img>'s own width/height; the ink-avatar percentages do not reach it).
+const p2LogoSize = 18
+
 // newFace is what a row (or the chip) shows for a new agent: its harness's logo, else the ink mark.
 func newFace(c *ui.Context, harness string, size float32) {
-	if HarnessGlyph(c, harness, size*0.82) {
+	if HarnessGlyph(c, harness, p2LogoSize) {
 		return
 	}
 	// The mark alone: the disc is hidden under a new agent's dashed ring
@@ -156,20 +160,25 @@ func (s *Store) promptCorner(c *ui.Context, k Ink, w, h float64) {
 		s.pr.pinned, s.pr.open = false, false
 	}
 	if s.pr.open || s.pr.pinned {
-		s.globalPrompt(c, k, w, h, h-48-promptFoot+0.5)
+		s.globalPrompt(c, k, w, h, h-48-promptFoot)
 		return
 	}
 	At(s.promptFaceView(c, k, "prompt-face"), w-34-18, h-34-18)
 }
 
 // itemRefChip is the item riding the words: × leaves it out until the view moves.
-func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact) {
-	ui.Row(c).Height(26).Padding(0, 4, 0, 8).Gap(5).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
+func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact, boxW float32) {
+	// global-prompt.css · .cr-prompt-ref: a paper-2 pill, 8 in at the left, 4 between, in the seal;
+	// its 12px icon, the name 600 → bolder (900) 11.5px/1 mono, and a 26×26 × in the muted 14px.
+	ui.Row(c).Height(26).MaxWidth(boxW*0.3).Padding(0, 0, 0, 8).Gap(4).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
 		Tooltip("The " + a.Kind + " \"" + a.Name + "\" goes with the words").Children(func() {
-		Glyph(c, a.Kind, k.InkSoft, 12)
-		ui.Text(c, "#"+a.Name).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap().MaxWidth(140)
-		ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted).Key("ref-off").Label("Leave " + a.Name + " out").
-			Tooltip("Leave it out").OnClick(func() { s.pr.itemLeftOut = s.promptViewKey() })
+		CrGlyph(c, a.Kind, k.Seal, 12)
+		// MyGo sets the mono a pixel lower than Chrome in its line: the words and the × go up one.
+		ui.Text(c, "#"+a.Name).Font(Mono).FontSize(11.5).FontWeight(900).LineHeight(1).TextColor(k.Seal).SingleLine().Shrink(1).MinWidth(0).Translate(0, -1)
+		ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Key("ref-off").Label("Leave " + a.Name + " out").
+			Tooltip("Leave it out").OnClick(func() { s.pr.itemLeftOut = s.promptViewKey() }).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
+		})
 	})
 }
 

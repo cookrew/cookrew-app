@@ -249,10 +249,10 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 						p.Fill(d, k.Seal, 4)
 					case st == "working":
 						p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
-						p.Stroke(ui.Rect{X: d.X + 1.5, Y: d.Y + 1.5, W: 5, H: 5}, k.Card, 2.5, 2.5)
-						p.Stroke(ui.Rect{X: d.X + 0.75, Y: d.Y + 0.75, W: 6.5, H: 6.5}, k.Muted, 3.25, 1.5)
+						p.Stroke(d, k.Card, 4, 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
+						p.Stroke(d, k.Muted, 4, 1.5)
 					default:
-						p.Stroke(ui.Rect{X: d.X + 0.75, Y: d.Y + 0.75, W: 6.5, H: 6.5}, k.Muted, 3.25, 1.5)
+						p.Stroke(d, k.Muted, 4, 1.5)
 					}
 				}).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) })
 			}
@@ -265,7 +265,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 // an agent's full view holds it open.
 func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 	s.pr.pinned = true
-	s.globalPrompt(c, k, w, h, h-48-promptFoot+0.5)
+	s.globalPrompt(c, k, w, h, h-48-promptFoot)
 }
 
 // typeKeys sends keys to an agent's terminal, in order with what its view types.
