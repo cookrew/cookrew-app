@@ -95,21 +95,32 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if p.who {
 			s.whoPicker(c, k, to, rows, harness, pw)
 		}
-		if p.tuneOpen && to == "" {
-			s.newTuneMenu(c, k, harness)
-		}
 	})
 
+	// prompt/global-prompt.css · .cr-prompt: a 1.5px inset ring, the seal's while the words have the focus,
+	// and the box's two shadows.
+	ring := k.Hair2
+	if c.FocusWithin(p.inRef) {
+		ring = k.Seal
+	}
 	At(ui.Row(c).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8).AlignItems(ui.Center).Radius(24).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.Shadow).Children(func() {
+		InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, ui.RGB(40, 30, 15).Alpha(0.2)).Shadow(0, 1, 3, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Children(func() {
 		s.promptChip(c, k, to, name, row, harness)
 		if to != "" {
 			// model · effort: the one tune button, aimed at this agent (card_tune.go).
 			s.cardTune(c, k, to, float32(w), float32(h))
 		} else if offer := s.offerOf(harness); offer != nil {
 			label := newTuneLabel(offeredPick(p.tunes[harness], offer, s.promptGateway()), offer, s.promptGateway())
-			ui.Box(c).Height(28).Padding(0, 10).Radius(999).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label+" ▾").Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
+			// global-prompt.css · .cr-prompt-tune: 26 tall, a seal dot, the words and the caret.
+			// Open, it is ringed in the soft ink and reads in the seal (.cr-prompt-tune[aria-expanded='true']).
+			ring, fg := k.Hair2, k.Ink
+			if p.tuneOpen {
+				ring, fg = k.InkSoft, k.Seal
+			}
+			ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).Radius(13).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
+				Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(k.Seal)
+				ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
 			}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
 				Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
 				OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
@@ -144,7 +155,11 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if !canSend {
 			send.Opacity(0.45)
 		}
-	}), x, y).Key("prompt")
+	}), x, y).Key("prompt").Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
+	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip sits 11 in).
+	if p.tuneOpen && to == "" && p.tuneX > 0 {
+		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-y-11+6))
+	}
 }
 
 // promptChip is who the words go to: the agent's face and name (a tap chooses who, × lets go), or ＋ harness.
@@ -152,18 +167,22 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	p := &s.pr
 	toggle := func() { p.who, p.tuneOpen, p.whoQuery, p.whoAt = !p.who, false, "", "" }
 	if to == "" {
-		ui.Row(c).Height(28).Padding(0, 10, 0, 3).Gap(6).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(12).Border(1, k.Rule).BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				newFace(c, harness, 18)
+		// global-prompt.css · .cr-prompt-harness: 5px 8px round a 24 face (the dashed one 6 more
+		// before the words), 600 11.5px.
+		ui.Row(c).Height(34).Padding(5, 8).Gap(4).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
+			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
+			ui.Box(c).Size(24, 24).Radius(12).Border(1.5, k.Muted).BorderStyle(ui.BorderDashed).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				newFace(c, harness, 24*0.76)
 			})
-			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap()
+			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(11.5).FontWeight(600).LetterSpacing(0.23).TextColor(k.InkSoft).NoWrap()
 		}).Key("prompt-harness").Label("New " + harness + " agent · choose what it runs").
 			Tooltip("What the new agent runs — or open a shell").OnClick(toggle)
 		return
 	}
-	ui.Row(c).Height(28).Padding(0, 6, 0, 2).Gap(7).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
+	// prompt-face.css · .cr-prompt-to.pf-chip: 2px in on the left only; the who 2 short of the ×.
+	ui.Row(c).Height(28).Padding(0, 0, 0, 2).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
 				Avatar(c, FaceOf(to, HarnessOf(row.Preset), row.Status, row.Orch, "mini"), 21.6)
 			})

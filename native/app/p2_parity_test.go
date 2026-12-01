@@ -1,0 +1,138 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"image"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// P2's references: the prompt's own states (a new agent, who, the model
+// list), the full view's log look, and an agent's sheet with its artifacts.
+// Shot from the renderer on the fixture by native/parity/ref-p2.mjs.
+//
+//	go test ./app -run P2Parity -v
+
+// p2DeskSource is the fixture's source with the reference's screen picker (see parityDeskSource).
+type p2DeskSource struct {
+	*accountSource
+	source.UseDesk
+}
+
+// p2Store is the demo cast at its agents stop, as the fixture leaves it, and a
+// settle that renders a frame and applies what the loaders found meanwhile.
+func p2Store(t *testing.T) (*Store, func()) {
+	t.Helper()
+	fx := loadFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	updates := make(chan func(), 256)
+	// The reference page's bridge has the screen picker: the head carries Remote desktop.
+	src := p2DeskSource{accountSource: &accountSource{fx: fx}}
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx,
+		update: func(fn func()) { updates <- fn }}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	var canvas Workspace
+	json.Unmarshal(fx.Canvas, &canvas)
+	s.Workspace = &canvas
+	// The reference's routing read-out (scripts/site-demo/fixture/seed.ts · cleanRoute): online,
+	// group/default the default, two groups and one local model.
+	def := "group/default"
+	group := func(id, name string) RouteModel {
+		return RouteModel{ID: id, DisplayName: name, OwnedBy: "magpie", Group: true, Reasoning: true, Levels: []string{"low", "medium", "high"}}
+	}
+	cw := 32000.0
+	s.routing = &routing{state: &RouteState{Status: "online", DefaultModel: &def, Models: []RouteModel{
+		group("group/default", "default"), group("group/review", "review"),
+		{ID: "ollama/qwen3:32b", DisplayName: "qwen3:32b", OwnedBy: "ollama", Levels: []string{}, ContextWindow: &cw},
+	}}, read: true, available: true}
+	// The reference's desktop has an ear, so the box draws its mic.
+	s.pr.ear.asked, s.pr.ear.avail = true, true
+	settle := func() {
+		for len(updates) > 0 {
+			(<-updates)()
+		}
+	}
+	return s, settle
+}
+
+// p2Draw renders the store (a first frame notes what the second reads) and
+// compares a crop of it with the reference.
+func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle, mean, off float64) {
+	t.Helper()
+	out := filepath.Join("..", "parity", "out")
+	os.MkdirAll(out, 0o755)
+	view := ui.NewTester(s.View, 1180, 760)
+	view.Frame()
+	time.Sleep(50 * time.Millisecond)
+	settle()
+	view.Frame()
+	got := view.Image()
+	writePNG(t, filepath.Join(out, name+".png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p2-"+name+".png"))
+	if err != nil {
+		t.Fatalf("%s: no reference (%v); run parity/ref-p2.mjs", name, err)
+	}
+	type subImager interface {
+		SubImage(image.Rectangle) image.Image
+	}
+	g := got.SubImage(crop)
+	r := ref.(subImager).SubImage(crop)
+	m, o, diff := compare(g, r)
+	writePNG(t, filepath.Join(out, name+"-diff.png"), diff)
+	t.Logf("%-9s %v mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", name, crop, m, o*100)
+	if m > mean || o > off {
+		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
+			name, m, mean, o*100, off*100, name)
+	}
+}
+
+func TestP2Parity(t *testing.T) {
+	t.Run("arts", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-checker")
+		p2Draw(t, s, settle, "arts", image.Rect(958, 129, 1159, 653), 4.5, 0.06)
+	})
+	t.Run("who", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		// The reference's bridge lists the demo's harnesses (demo-api.ts · listPresets).
+		s.pr.presetsAsked, s.pr.presets = true, p2Presets
+		s.pr.who = true
+		p2Draw(t, s, settle, "who", image.Rect(110, 252, 410, 692), 4.5, 0.06)
+	})
+	t.Run("tune", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openPrompt()
+		s.pr.tuneOpen = true
+		p2Draw(t, s, settle, "tune", image.Rect(280, 245, 465, 750), 4.5, 0.06)
+	})
+	t.Run("log", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.look = LookLog
+		p2Draw(t, s, settle, "log", image.Rect(14, 63, 1166, 656), 4.5, 0.06)
+	})
+	t.Run("newagent", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openPrompt()
+		p2Draw(t, s, settle, "newagent", image.Rect(100, 695, 1080, 755), 4.5, 0.06)
+	})
+}
+
+// p2Presets is the demo bridge's harness list (demo-api.ts · listPresets).
+var p2Presets = []source.Preset{
+	{Name: "Claude Code", Command: "claude --permission-mode bypassPermissions"},
+	{Name: "Codex", Command: "codex"},
+	{Name: "OpenCode", Command: "opencode"},
+	{Name: "Pi", Command: "pi"},
+	{Name: "Shell", Command: ""},
+}

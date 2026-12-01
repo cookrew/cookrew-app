@@ -58,14 +58,16 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 				s.chatEmpty(c, k, w, h)
 			}
 		default:
-			s.settleChat(c, m, h-statusH-strip)
-			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, h-statusH-strip).TrackScroll(&m.scroll).Key("chat-scroll").
+			// The status floats over the record's foot and takes no room; the record
+			// leaves 40 for it at its end (transcript-paper.css · .look-records > .ctx-transcript).
+			s.settleChat(c, m, h-strip)
+			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, h-strip).TrackScroll(&m.scroll).Key("chat-scroll").
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					m.mu.Lock()
 					m.viewR = r
 					m.mu.Unlock()
 				}).Children(func() {
-				ui.Column(c).Width(w).Children(func() {
+				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Children(func() {
 					s.chatRows(c, k, a, m, w-32)
 				})
 			})
@@ -93,6 +95,10 @@ func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 // chatTurn is one turn (TranscriptRow.tsx): your words, then each stretch of
 // the agent's work and words, cut where you added words while it worked.
 func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool) {
+	if s.lookOf(a) == LookLog {
+		s.p2LogTurn(c, k, a, b, w, last)
+		return
+	}
 	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
 		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
 		prompt := func(words string, marked bool) {
@@ -156,32 +162,35 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 		ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
 		})
-		ui.Column(c).MaxWidth(bubbleMax).Padding(10, 13).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
+		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
 			if len(fold.Steps) > 0 {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Row(c).Padding(2, 4).Radius(6).Gap(6).Children(func() {
+				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
+				ui.Row(c).Padding(2, 8, 2, 4).Radius(6).Gap(8).AlignItems(ui.Start).Children(func() {
+					ui.Row(c).Children(func() {
 						arrow := "▸"
 						if unfolded {
 							arrow = "▾"
 						}
-						ui.Text(c, arrow+" "+ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted).NoWrap()
-					}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
+						ui.Text(c, arrow).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Width(13.2).NoWrap()
+						ui.Text(c, ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).NoWrap()
+					})
 					if fold.Answer == "" {
 						if now := LatestStepLine(fold.Steps); now != "" {
-							ui.Text(c, now).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
+							ui.Text(c, now).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
 						}
 					}
-				})
+				}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
 				if unfolded {
 					s.steps(c, k, fold.Steps, bubbleMax-26)
 				}
 			}
 			if fold.Answer != "" && translated {
 				ui.Box(c).Padding(0, 0, 0, 8).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText).Children(func() {
-					Markdown(c, k, fold.Answer, bubbleMax-36)
+					Markdown(c, k, fold.Answer, bubbleMax-34)
 				})
 			} else if fold.Answer != "" {
-				Markdown(c, k, fold.Answer, bubbleMax-26)
+				Markdown(c, k, fold.Answer, bubbleMax-24)
 			}
 			if len(fold.After) > 0 {
 				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted)
@@ -237,11 +246,16 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 	if act != nil && act.Glance != nil && len(act.Glance.Tools) > 0 {
 		tool = act.Glance.Tools[len(act.Glance.Tools)-1]
 	}
-	ui.Row(c).Absolute().Left(0).Top(y).Size(w, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
+	// transcript-paper.css · .chat-status: 860 wide and centred; the chat look lets it run the width.
+	left, sw := float32(0), w
+	if s.lookOf(a) == LookLog && w > 860 {
+		left, sw = (w-860)/2, 860
+	}
+	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(dot).Opacity(0.55)
 		ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Ink).NoWrap()
 		if tool != "" {
-			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.5)
+			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(sw * 0.5)
 		}
 		if phase == "waiting" {
 			ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Children(func() {

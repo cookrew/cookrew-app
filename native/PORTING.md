@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9648, partial 32954, todo 0 of 42602.
+Lines: done 15091, partial 27511, todo 0 of 42602.
 
 
 ## (root)
@@ -189,15 +189,15 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 ## prompt
 
 - [~] `prompt/FaceTip.tsx` (98)
-- [~] `prompt/GlobalPrompt.tsx` (1158)
+- [x] `prompt/GlobalPrompt.tsx` (1158)
 - [~] `prompt/HarnessGlyph.tsx` (34)
 - [~] `prompt/ItemRefChip.tsx` (20)
-- [~] `prompt/NewAgentTune.tsx` (155)
-- [~] `prompt/PromptExtras.tsx` (108)
+- [x] `prompt/NewAgentTune.tsx` (155)
+- [x] `prompt/PromptExtras.tsx` (108)
 - [~] `prompt/PromptFace.tsx` (227)
 - [~] `prompt/SentToast.tsx` (65)
 - [~] `prompt/WaitChoices.tsx` (208)
-- [~] `prompt/WhoPicker.tsx` (263)
+- [x] `prompt/WhoPicker.tsx` (263)
 
 ## routing
 
@@ -224,14 +224,14 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 
 ## stage
 
-- [~] `stage/AgentArtifacts.tsx` (240)
+- [x] `stage/AgentArtifacts.tsx` (240)
 - [~] `stage/DeckParts.tsx` (136)
 - [x] `stage/ItemDeck.tsx` (127)
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [~] `stage/StageTerminal.tsx` (90)
-- [~] `stage/StageView.tsx` (453)
+- [x] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
