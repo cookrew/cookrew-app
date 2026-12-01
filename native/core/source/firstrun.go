@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 )
 
 // The first run (first-run-state.ts, main · first-run:*): its stage, the
@@ -117,11 +118,25 @@ func (r *Remote) FirstRunTask(context.Context) (json.RawMessage, error) {
 }
 func (r *Remote) FirstRunDiscard(context.Context) error                    { return ErrDesktopOnly }
 func (r *Remote) FirstRunCanStart(context.Context, string) (string, error) { return "", nil }
-func (r *Remote) SetupLineStart(context.Context, string, string, bool, bool) (SetupStart, error) {
-	return SetupStart{}, ErrDesktopOnly
+func (r *Remote) SetupLineStart(ctx context.Context, id, line string, enter, fresh bool) (SetupStart, error) {
+	var out SetupStart
+	r.mu.Lock()
+	path := seated("/api/setup-line", r.seat)
+	r.mu.Unlock()
+	body := map[string]any{"terminalId": id, "line": line, "enter": enter, "fresh": fresh}
+	err := r.API.Do(ctx, http.MethodPost, path, body, &out)
+	return out, err
 }
-func (r *Remote) SetupLineNow(context.Context, string, string) (*SetupNow, error) {
-	return nil, ErrDesktopOnly
+
+func (r *Remote) SetupLineNow(ctx context.Context, id, runID string) (*SetupNow, error) {
+	query := url.Values{"terminal": {id}, "run": {runID}}
+	raw, err := r.get(ctx, "/api/setup-line?"+query.Encode())
+	if err != nil {
+		return nil, err
+	}
+	var out *SetupNow
+	err = json.Unmarshal(raw, &out)
+	return out, err
 }
 
 func (r *Remote) CreateTerminal(ctx context.Context, opts map[string]any) (json.RawMessage, error) {

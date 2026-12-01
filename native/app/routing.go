@@ -20,6 +20,7 @@ type routing struct {
 	addOpen     bool
 	catalogue   bool
 	setupFolded bool
+	agents      *routingAgents
 }
 
 func (s *Store) openRouting() {

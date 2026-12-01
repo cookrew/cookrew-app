@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -44,6 +45,10 @@ func routeSeg(c *ui.Context, k Ink, title, hint string, w float32) {
 
 func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 	r := s.routing
+	if r.agents != nil {
+		s.routingAgentsPanel(c, k, w, h)
+		return
+	}
 	closeIt := func() { r.open, r.addOpen = false, false }
 	if c.Shortcut(0, ui.KeyEscape) {
 		closeIt()
@@ -58,6 +63,9 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(6).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "⇄ ROUTING").Font(Mono).FontSize(11).LetterSpacing(1.3).TextColor(k.Ink).Grow(1)
+					if _, ok := s.src.(source.RoutingAgents); ok {
+						routeBtn(c, k, "Agents", false, false, s.openRoutingAgents)
+					}
 					routeBtn(c, k, "✕", false, false, closeIt).Label("Close")
 				})
 				switch {
