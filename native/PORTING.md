@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 38994, partial 3608, todo 209 of 42811.
+Lines: done 39087, partial 3515, todo 209 of 42811.
 
 
 ## (root)
@@ -48,7 +48,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [x] `ReauthAccountEntry.tsx` (149)
 - [x] `ReauthOverlay.tsx` (212)
-- [~] `RemoteKeyBar.tsx` (93)
+- [x] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
 - [x] `SealPeerWords.tsx` (148)
