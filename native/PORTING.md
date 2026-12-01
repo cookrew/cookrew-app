@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42622, partial 0, todo 0 of 42622.
+Lines: done 33756, partial 8866, todo 2117 of 44739.
 
 
 ## (root)
@@ -11,7 +11,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [x] `BoardSearch.tsx` (188)
-- [x] `BrowserLayer.tsx` (780)
+- [~] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
 - [x] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
@@ -21,7 +21,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
-- [x] `Dock.tsx` (330)
+- [~] `Dock.tsx` (330)
 - [x] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
 - [x] `ErrorBoundary.tsx` (61)
@@ -31,7 +31,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `GitChip.tsx` (70)
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
-- [x] `HeaderMore.tsx` (273)
+- [~] `HeaderMore.tsx` (273)
 - [x] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
@@ -42,7 +42,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `MarkdownText.tsx` (181)
 - [x] `MatchLine.tsx` (18)
 - [x] `MetricsPanel.tsx` (299)
-- [x] `MobileBrowserFrame.tsx` (1114)
+- [~] `MobileBrowserFrame.tsx` (1114)
 - [x] `NoteRow.tsx` (72)
 - [x] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
@@ -63,10 +63,10 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
 - [x] `TelemetryRow.tsx` (58)
-- [x] `TerminalOverlay.tsx` (1602)
+- [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
-- [x] `TranscriptRow.tsx` (242)
-- [x] `TranscriptView.tsx` (779)
+- [~] `TranscriptRow.tsx` (242)
+- [~] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
 - [x] `UpdateRow.tsx` (92)
 - [x] `VoiceBar.tsx` (202)
@@ -80,7 +80,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [x] `console-main.tsx` (46)
+- [~] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
 - [x] `launch-section.tsx` (24)
 - [x] `main.tsx` (99)
@@ -122,10 +122,10 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 ## console
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
-- [x] `console/ConsoleDevicesView.tsx` (231)
+- [~] `console/ConsoleDevicesView.tsx` (231)
 - [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
-- [x] `console/ConsoleShell.tsx` (106)
+- [~] `console/ConsoleShell.tsx` (106)
 - [x] `console/NewerBuild.tsx` (35)
 
 ## first-run
@@ -133,7 +133,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `first-run/AccessRows.tsx` (290)
 - [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
-- [x] `first-run/FirstRunHints.tsx` (95)
+- [~] `first-run/FirstRunHints.tsx` (95)
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)
@@ -146,11 +146,11 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 
 ## new-thing
 
-- [x] `new-thing/DesktopDeviceCreation.tsx` (88)
+- [~] `new-thing/DesktopDeviceCreation.tsx` (88)
 - [x] `new-thing/DeviceTiles.tsx` (74)
-- [x] `new-thing/NewDeviceSheet.tsx` (73)
+- [~] `new-thing/NewDeviceSheet.tsx` (73)
 - [x] `new-thing/NewSheet.tsx` (73)
-- [x] `new-thing/device-sources.tsx` (44)
+- [~] `new-thing/device-sources.tsx` (44)
 
 ## nodes
 
@@ -189,7 +189,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 ## prompt
 
 - [x] `prompt/FaceTip.tsx` (98)
-- [x] `prompt/GlobalPrompt.tsx` (1158)
+- [~] `prompt/GlobalPrompt.tsx` (1158)
 - [x] `prompt/HarnessGlyph.tsx` (34)
 - [x] `prompt/ItemRefChip.tsx` (20)
 - [x] `prompt/NewAgentTune.tsx` (155)
@@ -231,7 +231,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [x] `stage/StageTerminal.tsx` (90)
-- [x] `stage/StageView.tsx` (453)
+- [~] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
@@ -264,7 +264,7 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [x] `zoom/MachineGuestView.tsx` (138)
+- [~] `zoom/MachineGuestView.tsx` (138)
 - [x] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
@@ -285,11 +285,31 @@ Lines: done 42622, partial 0, todo 0 of 42622.
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
 - [x] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
-- [x] `zoom/ZoomView.tsx` (1314)
+- [~] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)
 - [x] `zoom/gauge-row.tsx` (51)
 - [x] `zoom/page-parts.tsx` (96)
 - [x] `zoom/quick-reply.tsx` (180)
+
+## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
+- [ ] `new-thing/PairCodePane.tsx` (206)
+- [ ] `replica/ReplicaFrame.tsx` (139)
+- [ ] `room-invite/InviteLinkRow.tsx` (124)
+- [ ] `room-chat/RoomLines.tsx` (69)
+- [ ] `room-chat/RoomBrowserGrants.tsx` (88)
+- [ ] `room-chat/RoomCollabPanel.tsx` (92)
+- [ ] `room-chat/RoomShareSheet.tsx` (232)
+- [ ] `room-chat/MemberCards.tsx` (276)
+- [ ] `room-chat/sheet-portal.tsx` (11)
+- [ ] `room-chat/CardRoomTools.tsx` (69)
+- [ ] `room-chat/MemberRoomView.tsx` (203)
+- [ ] `room-chat/MachineRoomRow.tsx` (51)
+- [ ] `room-chat/MemberRoomsShelf.tsx` (26)
+- [ ] `room-chat/use-devices-rooms.tsx` (91)
+- [ ] `console/SelectedSandbox.tsx` (41)
+- [ ] `console/ConsoleInvite.tsx` (221)
+- [ ] `console/ConsolePairPage.tsx` (178)
+  Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
 
 ## Notes
 
