@@ -104,7 +104,7 @@ func TestBoardSearchOpensTargetAfterSwitch(t *testing.T) {
 				t.Fatalf("search autofocus lost text: %q", s.board.query)
 			}
 			if tc.checkpoint {
-				pump(func() bool { return tt.HasText("T7 · An earlier protocol") })
+				pump(func() bool { return tt.HasText("T7 An earlier protocol") })
 			}
 			if err := tt.Click("Scout"); err != nil {
 				t.Fatal(err)
