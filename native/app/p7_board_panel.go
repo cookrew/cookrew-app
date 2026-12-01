@@ -14,14 +14,21 @@ import (
 // p7BoardPop is .cr-board-pop: what the box can do, then RosterPanel (popover).
 func (s *Store) p7BoardPop(c *ui.Context, k Ink, b *boardPanel, w, h float32, actions []boardAction) {
 	pw := min(560, w-24)
-	ui.Column(c).Absolute().Right(12).Top(55).Width(pw).Gap(6).OnClick(func() {}).Children(func() {
+	ui.Column(c).Absolute().Right(12).Top(55).Width(pw).OnClick(func() {}).Children(func() {
+		// .cr-board-actions: flush over the panel, the rule's 2px on three sides, 6 in, rows 2 apart.
 		if len(actions) > 0 {
-			ui.Column(c).FillWidth().Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(8).Padding(4).Children(func() {
+			ui.Column(c).Width(pw).Padding(8, 8, 6, 8).Gap(2).Background(k.Card).
+				DrawOver(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, k.Rule, 0)
+					p.Fill(ui.Rect{X: r.X, Y: r.Y + 2, W: 2, H: r.H - 2}, k.Rule, 0)
+					p.Fill(ui.Rect{X: r.X + r.W - 2, Y: r.Y + 2, W: 2, H: r.H - 2}, k.Rule, 0)
+				}).Children(func() {
 				for _, a := range actions {
-					ui.Row(c).FillWidth().Padding(7, 10).Gap(8).AlignItems(ui.Center).Label(a.label).OnClick(func() { s.closeBoard(); a.run() }).Children(func() {
-						CrGlyph(c, "plus", k.Ink, 12)
-						ui.Text(c, a.label).Font(Sans).FontSize(13).FontWeight(700).TextColor(k.Ink).NoWrap()
-						ui.Text(c, a.hint).Font(Sans).FontSize(12).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
+					// .cr-board-action: 16 | the verb | its hint at .65, 8 apart, 8 in.
+					ui.Row(c).Width(pw-16).Height(31).Padding(0, 8).Gap(8).Radius(4).AlignItems(ui.Center).Label(a.label).OnClick(func() { s.closeBoard(); a.run() }).Children(func() {
+						ui.Box(c).Size(16, 16).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() { CrGlyph(c, "plus", k.Ink, 14) })
+						ui.Text(c, a.label).Font(Sans).FontSize(12).FontWeight(700).TextColor(k.Ink).NoWrap()
+						ui.Text(c, a.hint).Font(Sans).FontSize(12).TextColor(k.Ink).Opacity(.65).SingleLine().Shrink(1).MinWidth(0)
 					})
 				}
 			})
@@ -46,8 +53,17 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 			items = append(items, r)
 		}
 	}
+	// The facets speak for the whole crew of the loaded workspace, whatever
+	// the search has narrowed the list to (RosterPanel.tsx · facets from `all`).
+	crew := agents
+	if searching {
+		query, hits := b.query, b.hits
+		b.query, b.hits = "", nil
+		crew = s.p7Rows(s.boardRows(b))
+		b.query, b.hits = query, hits
+	}
 	var scoped []p7Row
-	for _, r := range agents {
+	for _, r := range crew {
 		if s.List.ActiveID == "" || r.workspace == s.List.ActiveID {
 			scoped = append(scoped, r)
 		}
@@ -126,7 +142,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		}
 		// The kinds a search found.
 		if searching && len(filtered)+len(items) > 0 {
-			chrome += 10 + 23
+			chrome += 10 + 22
 			ui.Row(c).Width(inner).Gap(4).Wrap().Children(func() {
 				for _, kd := range append([]string{"all"}, p7KindOrder...) {
 					if kd != "all" && counts[kd] == 0 {
@@ -216,7 +232,7 @@ func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w f
 		}
 		s.p7NoteRow(c, k, b, r, card, w, open)
 	case "head":
-		ui.Row(c).Width(w).Padding(6, 10, 4, 10).Gap(8).AlignItems(ui.End).Background(k.Card).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
+		ui.Row(c).Width(w).Height(28).Padding(6, 10, 4, 10).Gap(8).AlignItems(ui.End).Background(k.Card).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 			word := p7KindMany[e.of]
 			ui.Text(c, strings.ToUpper(word[:1])+word[1:]).Font(Serif).FontSize(13).FontWeight(600).LetterSpacing(.13).TextColor(k.Ink).NoWrap()
 			ui.Text(c, fmt.Sprint(e.count)).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
@@ -284,7 +300,7 @@ func (s *Store) p7KindChip(c *ui.Context, k Ink, b *boardPanel, label string, n 
 	if on {
 		bg, fg, edge, num = k.Ink, k.Paper, k.Ink, k.Paper3
 	}
-	ui.Row(c).Height(23).Padding(0, 8).Gap(6).Radius(11.5).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
+	ui.Row(c).Height(22).Padding(0, 9).Gap(6).Radius(11).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
 		Label(label).OnClick(func() { b.p7.kind = kd; b.scroll.Y = 0 }).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(.44).TextColor(fg).NoWrap()
 		ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(11).TextColor(num).NoWrap()
@@ -377,12 +393,12 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 				}
 				p7Chip(c, k, workspaceName, true)
 			})
-			ui.Row(c).Width(body).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Width(body).Gap(10).AlignItems(map[bool]ui.Align{true: ui.Start, false: ui.Center}[query != ""]).Children(func() {
 				if img := s.browserStill(card.ID); img != nil {
 					ui.Image(c, img).Size(108, 60).Fit(ui.Cover).InsetShadow(0, 0, 0, 1, k.Hair2).Label(card.Name)
 				} else {
 					ui.Box(c).Size(108, 60).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						CrGlyph(c, "browser", k.Dim, 18)
+						CrGlyph(c, "browser", k.Dim, 15.4)
 					})
 				}
 				if query == "" {
@@ -394,13 +410,21 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 					return
 				}
 				lines, hidden := siteLines(card, query, sitesShown)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+				// .ags-sites: each site 10 in, the showing tab's seal dot at its top left.
+				sw := body - 108 - 10
+				ui.Column(c).Width(sw).Gap(5).Children(func() {
 					for _, l := range lines {
-						ui.Column(c).FillWidth().Gap(1).Children(func() {
+						site := ui.Column(c).Width(sw).Gap(1).Padding(0, 0, 0, 10)
+						if l.active {
+							site.DrawOver(func(p *ui.Painter, r ui.Rect) {
+								p.FillPath(new(ui.Path).Circle(r.X+2.5, r.Y+8.5, 2.5), k.Seal)
+							})
+						}
+						site.Children(func() {
 							if len(l.title) > 0 {
-								marked(c, k, l.title, Sans, 12, k.Ink).SingleLine()
+								marked(c, k, l.title, Serif, 13, k.Ink).SingleLine().Width(sw - 10)
 							}
-							marked(c, k, l.url, Mono, 11, k.InkSoft).MaxLines(2)
+							marked(c, k, l.url, Mono, 11, k.InkSoft).MaxLines(2).Width(sw - 10)
 						})
 					}
 					if hidden > 0 {

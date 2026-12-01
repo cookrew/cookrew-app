@@ -302,6 +302,15 @@ func p7NoteExcerpt(content string) string {
 	return string(out)
 }
 
+// p7MatchLine is MatchLine.tsx: why an item is in the results, on the amber
+// band an agent's checkpoint hit wears (.ags-hit: 3/6 in, the deep amber's 2px left).
+func p7MatchLine(c *ui.Context, k Ink, parts []markPart, w float32) {
+	ui.Row(c).Width(w).Height(20).Padding(3, 6, 3, 8).Margin(2, 0, 0, 0).Background(k.GoldSoft).AlignItems(ui.Center).
+		DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 2, H: r.H}, k.SealText, 0) }).Children(func() {
+		marked(c, k, parts, Mono, 10.5, k.InkSoft).SingleLine().Width(w - 14)
+	})
+}
+
 // p7ElementTile is .ags-el-tile: the kind's glyph on its 24 square.
 func p7ElementTile(c *ui.Context, k Ink, kind string) {
 	bg := k.Paper2
@@ -333,8 +342,20 @@ func (s *Store) p7NoteRow(c *ui.Context, k Ink, b *boardPanel, r boardRow, card 
 				}
 				p7Chip(c, k, s.workspaceName(r.workspace), true)
 			})
+			// A term the name does not hold landed in the body: MatchLine gives its
+			// passage (item-search.ts · snippetOf); else the note's own excerpt.
+			var body2 []string
+			for _, t := range termsOf(strings.TrimSpace(b.query)) {
+				if !strings.Contains(strings.ToLower(r.name), t) {
+					body2 = append(body2, t)
+				}
+			}
+			if len(body2) > 0 && r.snippet != "" {
+				p7MatchLine(c, k, markParts(r.snippet, body2), body)
+				return
+			}
 			text := r.snippet
-			if strings.TrimSpace(b.query) == "" && card != nil {
+			if card != nil {
 				text = p7NoteExcerpt(card.Content)
 			}
 			ui.Text(c, text).Font(Mono).FontSize(11).LineHeight(1.27).TextColor(k.InkSoft).Wrap().MaxLines(2).Width(body)

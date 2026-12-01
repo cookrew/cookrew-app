@@ -67,7 +67,8 @@ func marked(c *ui.Context, k Ink, parts []markPart, font string, size float32, c
 	for _, p := range parts {
 		sp := ui.Span{Text: p.text, Font: font, Size: size, Color: color}
 		if p.mark {
-			sp.Background, sp.PaddingX, sp.Color = k.Gold, 1, k.Ink
+			// .ags-mark in the ink: the seal's fill, its paper, 2px corners.
+			sp.Background, sp.PaddingX, sp.Color, sp.Radius = k.SealFill, 1, k.OnSeal, 2
 		}
 		spans = append(spans, sp)
 	}

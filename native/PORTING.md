@@ -1,16 +1,16 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 28133, partial 14469, todo 0 of 42602.
+Lines: done 28592, partial 14010, todo 0 of 42602.
 
 
 ## (root)
 
-- [~] `AgentRow.tsx` (181)
+- [x] `AgentRow.tsx` (181)
 - [x] `App.tsx` (1879)
 - [~] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
-- [~] `BoardSearch.tsx` (188)
+- [x] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
 - [~] `CableEdge.tsx` (38)
@@ -40,10 +40,10 @@ Lines: done 28133, partial 14469, todo 0 of 42602.
 - [~] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
-- [~] `MatchLine.tsx` (18)
+- [x] `MatchLine.tsx` (18)
 - [~] `MetricsPanel.tsx` (299)
 - [~] `MobileBrowserFrame.tsx` (1114)
-- [~] `NoteRow.tsx` (72)
+- [x] `NoteRow.tsx` (72)
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [~] `ReauthAccountEntry.tsx` (149)

@@ -45,6 +45,14 @@ export const shots = {
     steps: [...fork, ['click', '.tf-mode-chip', 'LATEST'], ['wait', 600], ['click', '.tf-chooser .tf-mode-chip', 'ASSEMBLE'], ['click', '.tf-turn', 'T1'], ['click', '.tf-turn', 'T3']],
     rects: '.tf-scrim, .tf-scrim *'
   },
+  // The board searched: the kinds it found, a head per kind, why each row matched.
+  'board-search': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'release'], ['wait', 1200]], rects: pop },
+  // What the box can do besides find (board-actions.ts): "new" offers New workspace over the board.
+  'board-action': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'new'], ['wait', 1200]], rects: pop },
+  // A note found by its body: NoteRow with MatchLine, the word marked.
+  'board-note-hit': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'ship'], ['wait', 1200]], rects: pop },
+  // A browser found by its address: BrowserRow lists its sites, the words marked.
+  'board-site-hit': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'notes.example'], ['wait', 1200]], rects: pop },
   // The board at rest: '/' drops it under the header's box.
   'board': { early: still, steps: open, rects: pop },
   // SELECT: rows become checkboxes, the foot becomes SAVE TEAM / FORK TEAM.
