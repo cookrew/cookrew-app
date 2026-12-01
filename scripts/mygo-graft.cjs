@@ -88,6 +88,10 @@ exports.graftMyGo = async function graftMyGo(context) {
   const platform = PLATFORMS[arch]
   if (!platform) throw new Error(`no MyGo platform for arch ${arch}`)
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+  // The bundle's daemon is in its asar (out/daemon, `npm run daemon:build`): a dist
+  // script that skips that build ships an app with no backend, so say so loudly.
+  const asar = path.join(app, 'Contents', 'Resources', 'app.asar')
+  if (!require('@electron/asar').statFile(asar, 'out/daemon/index.js').size) throw new Error(`${asar} has no out/daemon/index.js: run \`npm run daemon:build\` before packaging`)
   const version = context.packager.appInfo.version
   const identifier = context.packager.appInfo.id
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cookrew-mygo-'))

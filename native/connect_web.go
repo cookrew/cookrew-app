@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/egoist/mygo"
 	"syscall/js"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -37,3 +38,6 @@ func meta(name string) string {
 
 // prefsDir is the desktop's (connect_desktop.go); a page keeps none on disk.
 func prefsDir() (string, error) { return "", errors.New("no folder in a page") }
+
+// sandboxHooks is the desktop's (connect_desktop.go).
+func sandboxHooks(*mygo.Window, func(string) string) {}
