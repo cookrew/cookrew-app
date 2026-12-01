@@ -21,7 +21,7 @@ Lines: done 36503, partial 6099, todo 0 of 42602.
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
-- [~] `Dock.tsx` (330)
+- [x] `Dock.tsx` (330)
 - [x] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
 - [x] `ErrorBoundary.tsx` (61)
@@ -225,7 +225,7 @@ Lines: done 36503, partial 6099, todo 0 of 42602.
 ## stage
 
 - [x] `stage/AgentArtifacts.tsx` (240)
-- [~] `stage/DeckParts.tsx` (136)
+- [x] `stage/DeckParts.tsx` (136)
 - [x] `stage/ItemDeck.tsx` (127)
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
@@ -552,6 +552,19 @@ Lines: done 36503, partial 6099, todo 0 of 42602.
   History on the wall closes the wall before Activity opens, as the host's onActivity does.
   WorkspaceRemoveSheet (ref-p5.mjs wsremove, the sheet in its .cr-wsw-sheet on a plan with a removable worktree,
   cropped to the card): 4.41. Its lines break only at spaces (a path's slash is no break in Chrome).
+  Dock (TestP1ParityDock on d-item-browser.png, the pill's band over a page in full, open on its owner): 3.55.
+  With CANVAS_RETIRED its tools are empty, so tool never becomes terminal/connect (no presets row, no hint) and
+  boardFor is always null; browserFor reads overlayPrimaryId, which App never sets (only the retired LodOverlays
+  did). What is left is the bar that places GlobalPrompt (nothing while the prompt is folded). Not ported:
+  useInsideMachine's hiding — Go's OpenMachine hands the window to that machine's view, there is no guest layer.
+  ref-p5.mjs dockbrowser is the same page shot with the runner's new `point` step (a real pointer press).
+  DeckParts (ref-p5.mjs deckdrag: Reviewer's full view dragged 400 left by its head, the press held): 1.60 — the
+  dragged card and Checker's DeckPreview beside it (head, its rule, the ask and the latest words). DeckPager was P2's
+  (2.59); its arrows now stop at the ends instead of wrapping. The swipe that brings DeckPreview on screen
+  (use-deck-swipe.ts: 6px to take, 8px vertical to let go, 0.35 past an end, flick 0.45px/ms, the 360ms
+  cubic-bezier(.2,.8,.2,1) settle) is p1_deck_swipe.go; settleStep/sheetPose/pagerWindow/pagerEdge agree with
+  stage/deck.ts on 3000 cases (parity/oracle/p1-deck.mjs). Not ported: the wheel swipe (deck-wheel.ts) and
+  StageView's ⌥[ / ⌥] (MyGo's window shortcut would take ⌥[ from a focused field, which TS leaves to it).
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

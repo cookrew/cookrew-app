@@ -118,6 +118,20 @@ export const shots = {
     steps: [['run', `const res = performance.getEntriesByType('resource').map((e) => e.name); const pick = (part) => res.find((n) => n.includes(part)); const React = (await import(pick('/deps/react.js'))).default; const rd = await import(pick('/deps/react-dom_client.js')); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('WorkspaceRemoveSheet.tsx'); const h = React.createElement; const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(h('div', { className: 'cr-wsw-solo' }, h('div', { className: 'cr-wsw-sheet' }, h(m.WorkspaceRemoveSheet, { plan: { id: 'w-docs', name: 'Docs Site', stops: ['Planner', 'Scout'], notes: 1, browsers: 1, keeps: ['~/docs', '~/wt/docs-review'], forks: [{ worktree: '~/wt/docs-review', branch: 'review/docs', removable: true }] }, onConfirm: async () => {}, onCancel() {} }))))`], ['wait', 1200]],
     rects: '.cr-wsw-solo .cr-ws-new, .cr-wsw-solo .cr-ws-new *'
   },
+  // A browser in full (Dock.tsx; P1's): the prompt face pressed, and the dock stays away (browserFor).
+  dockbrowser: {
+    steps: [['click', 'button[aria-label="artifacts"]'], ['wait', 2000], ['point', '.zv-th.browser', 'notes.example'], ['wait', 2500],
+      ['wait', 600]],
+    rects: '.cr-dock, .cr-dock *'
+  },
+  // An agent's full view dragged 400 to the left by its head (stage/DeckParts.tsx · DeckPreview; P1's):
+  // the next card's preview sliding in beside it, the press held.
+  deckdrag: {
+    steps: [['click', 'button[aria-label="agents"]'], ['wait', 1500], ['click', '.zv-av', 'Reviewer'], ['wait', 1000], ['click', 'button[aria-label="Open Reviewer in full"]'], ['wait', 1800],
+      ['run', `document.getAnimations().filter((a) => /ink-blink|ink-lap/.test(a.animationName)).forEach((a) => { a.pause(); a.currentTime = 0 })`],
+      ['hold-drag', '.cr-deck-sheet:not(.cr-deck-preview) .zv-fv-head', -400], ['wait', 300]],
+    rects: '.cr-deck-sheet, .cr-deck-preview *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',
