@@ -1,0 +1,215 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+type boardTestSource struct {
+	source.Source
+	gate    chan struct{}
+	read    chan string
+	missing bool
+	refuse  bool
+}
+
+func (b *boardTestSource) Roster(context.Context) ([]source.RosterAgent, error) {
+	return []source.RosterAgent{{ID: "target", Name: "Scout", Preset: "Codex", WorkspaceID: "side", WorkspaceName: "Second workspace", Active: true}}, nil
+}
+func (b *boardTestSource) RecoverAgent(context.Context, string) (source.AgentRecovery, error) {
+	return source.AgentRecovery{}, nil
+}
+func (b *boardTestSource) SearchTurns(_ context.Context, q string) ([]source.BoardTurn, error) {
+	if q != "earlier protocol" {
+		return nil, nil
+	}
+	return []source.BoardTurn{{TerminalID: "target", TurnIndex: 7, Snippet: "An earlier protocol"}}, nil
+}
+func (b *boardTestSource) TurnHistory(context.Context, string) ([]source.Checkpoint, error) {
+	return []source.Checkpoint{{Index: 7, Prompt: "Design the earlier protocol", Reply: "Full reply for the matching checkpoint"}}, nil
+}
+func (b *boardTestSource) SwitchWorkspace(_ context.Context, id string) (json.RawMessage, error) {
+	if b.refuse {
+		return nil, errors.New("workspace refused")
+	}
+	return json.Marshal(WorkspaceList{ActiveID: id})
+}
+func (b *boardTestSource) Workspace(ctx context.Context) (json.RawMessage, error) {
+	b.read <- "side"
+	select {
+	case <-b.gate:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if b.missing {
+		return json.RawMessage(`{"name":"Side","nodes":[]}`), nil
+	}
+	return json.RawMessage(`{"name":"Side","nodes":[{"id":"target","kind":"terminal","name":"Scout"}]}`), nil
+}
+
+func TestBoardSearchOpensTargetAfterSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		name, query                 string
+		missing, refuse, checkpoint bool
+	}{
+		{name: "agent", query: "Scout"},
+		{name: "historical checkpoint", query: "earlier protocol", checkpoint: true},
+		{name: "missing card", query: "Scout", missing: true},
+		{name: "refused switch", query: "Scout", refuse: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			updates := make(chan func(), 16)
+			src := &boardTestSource{gate: make(chan struct{}), read: make(chan string, 1), missing: tc.missing, refuse: tc.refuse}
+			fx := loadFixture(t)
+			fx.Machines[0].Snapshot.Workspaces = append(fx.Machines[0].Snapshot.Workspaces, FleetWorkspace{ID: "side", Name: "Second workspace", Agents: []FleetAgent{{ID: "target", Name: "Scout", Harness: "Codex", Phase: "idle"}}})
+			s := &Store{Machines: fx.Machines, Workspace: &Workspace{Name: "Original"}, List: WorkspaceList{ActiveID: "demo-ws"}, src: src, ctx: ctx, update: func(fn func()) {
+				select {
+				case updates <- fn:
+				case <-ctx.Done():
+				}
+			}}
+			tt := ui.NewTester(s.View, 1180, 760)
+			pump := func(ready func() bool) {
+				t.Helper()
+				for !ready() {
+					select {
+					case fn := <-updates:
+						fn()
+						tt.Frame()
+					case <-ctx.Done():
+						t.Fatalf("board=%+v open=%q card=%q texts=%q", s.board, s.open, s.card, tt.Texts())
+					}
+				}
+			}
+			if tc.checkpoint {
+				tt.Key(0, ui.KeySlash)
+			} else if err := tt.Click("Search the board"); err != nil {
+				t.Fatal(err)
+			}
+			if s.board == nil {
+				t.Fatal("board did not open")
+			}
+			pump(func() bool { return !s.board.loading })
+			tt.Type(tc.query)
+			if s.board.query != tc.query {
+				t.Fatalf("search autofocus lost text: %q", s.board.query)
+			}
+			if tc.checkpoint {
+				pump(func() bool { return tt.HasText("T7 · An earlier protocol") })
+			}
+			if err := tt.Click("Scout"); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.refuse {
+				select {
+				case <-src.read:
+				case <-ctx.Done():
+					t.Fatal("no workspace read")
+				}
+				if s.board == nil || s.board.opening != "target" || s.card != "" || s.List.ActiveID != "demo-ws" {
+					t.Fatal("opened before reading the target canvas")
+				}
+				close(src.gate)
+			}
+			pump(func() bool { return !s.pending })
+			if tc.refuse || tc.missing {
+				if s.board == nil || !strings.Contains(s.board.message, "Could not open") || s.card != "" {
+					t.Fatalf("miss lost the board: %+v", s.board)
+				}
+				return
+			}
+			if s.board != nil || s.open != "side" || s.List.ActiveID != "side" || s.card != "target" {
+				t.Fatalf("missed target: %+v", s.List)
+			}
+			if tc.checkpoint {
+				pump(func() bool { return tt.HasText("Full reply for the matching checkpoint") })
+			}
+		})
+	}
+}
+
+func TestBoardNotesAndBrowsers(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fx := loadFixture(t)
+	note := Card{ID: "note-x", Name: "Readme", Kind: "note", Content: "Unrelated lead. The cedar checklist is here."}
+	browser := Card{ID: "browser-x", Name: "Docs", Kind: "browser", URL: "https://example.org"}
+	if err := json.Unmarshal([]byte(`[{"url":"https://example.org/path","title":"Secondary tab"}]`), &browser.Tabs); err != nil {
+		t.Fatal(err)
+	}
+	fx.Machines[0].Snapshot.Workspaces[0].Loose = append(fx.Machines[0].Snapshot.Workspaces[0].Loose, FleetAttachment{ID: note.ID, Kind: note.Kind, Title: note.Name})
+	s := &Store{Machines: fx.Machines, Workspace: &Workspace{Nodes: []Card{note, browser}}, List: WorkspaceList{ActiveID: fx.Machines[0].Snapshot.Workspaces[0].ID}, ctx: ctx, src: &accountSource{fx: fx}}
+	tt := ui.NewTester(s.View, 1180, 760)
+	if err := tt.Click("Search the board"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("secondary path")
+	if !tt.HasText("Docs") {
+		t.Fatalf("tab search: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.board == nil || s.board.query != "" {
+		t.Fatal("Escape did not clear the query")
+	}
+	tt.Type("cedar checklist")
+	if err := tt.Click("Readme"); err != nil {
+		t.Fatal(err)
+	}
+	if s.board != nil || s.item != note.ID {
+		t.Fatal("did not open the note from search")
+	}
+}
+
+func (b *boardTestSource) MetricEvents(context.Context, int64, int) ([]source.MetricEvent, error) {
+	slow, fast := 1500.0, 100.0
+	return []source.MetricEvent{
+		{Type: "terminal.booted", WorkspaceName: "Side", EntityName: "Scout", Timestamp: time.Now().UnixMilli(), DurationMS: &slow},
+		{Type: "terminal.booted", WorkspaceName: "Side", EntityName: "Scout", Timestamp: time.Now().UnixMilli(), DurationMS: &fast},
+	}, nil
+}
+
+// More → Connection and More → Activity open their panels and read their data.
+func TestMoreMenuConnectionAndActivity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	updates := make(chan func(), 16)
+	fx := loadFixture(t)
+	s := &Store{Machines: fx.Machines, Link: "live", Workspace: &Workspace{}, src: &boardTestSource{}, ctx: ctx,
+		update: func(fn func()) { updates <- fn }}
+	tt := ui.NewTester(s.View, 1180, 760)
+	for _, label := range []string{"More", "Connection"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !tt.HasText("The workspace stream is connected.") {
+		t.Fatalf("connection: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	for _, label := range []string{"More", "Activity…"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for !tt.HasText("2 events") {
+		select {
+		case fn := <-updates:
+			fn()
+			tt.Frame()
+		case <-ctx.Done():
+			t.Fatalf("activity: %q", tt.Texts())
+		}
+	}
+	if !tt.HasText("2 timed · P50 800ms · P95 1.4s · P98 1.5s · max 1.5s") {
+		t.Fatalf("latency: %q", tt.Texts())
+	}
+}

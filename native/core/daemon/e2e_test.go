@@ -83,6 +83,15 @@ func TestRealCookrewd(t *testing.T) {
 	if _, err := d.Link.Invoke(ctx, "workspace:create", "Parity sample", dir); err != nil {
 		t.Fatal(err)
 	}
+	var scout app.Card
+	createdScout, err := d.Link.Invoke(ctx, "terminal:create", map[string]string{"name": "Board scout", "preset": "Shell", "command": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoutJSON, _ := json.Marshal(createdScout)
+	if err := json.Unmarshal(scoutJSON, &scout); err != nil || scout.ID == "" {
+		t.Fatalf("scout card: %s (%v)", createdScout, err)
+	}
 	if _, err := owner.SwitchWorkspace(ctx, before.ActiveID); err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +190,40 @@ func TestRealCookrewd(t *testing.T) {
 	view := ui.NewTester(store.View, 1180, 760)
 	if !view.HasText("Parity sample") || !view.HasText(name) {
 		t.Fatalf("tiles: %q", view.Texts())
+	}
+	// The normal header entry reads the global roster before the destination canvas is loaded.
+	if err := view.Click("Search the board"); err != nil {
+		t.Fatal(err)
+	}
+	view.Type("Board scout")
+	settle := func(what string, ready func() bool) {
+		t.Helper()
+		deadline := time.After(30 * time.Second)
+		for view.Frame(); !ready(); view.Frame() {
+			select {
+			case update := <-updates:
+				update()
+			case <-time.After(50 * time.Millisecond):
+			case <-deadline:
+				t.Fatalf("%s: err %q, workspace %v, texts %q", what, store.Err, store.Workspace != nil && store.Workspace.Name != "", view.Texts())
+			}
+		}
+	}
+	// The scout row: its workspace chip is only drawn once the roster has answered.
+	settle("the roster row", func() bool {
+		return view.HasText("Shell · Parity sample") || view.HasText("Shell · Parity sample · idle")
+	})
+	if err := view.Click("Board scout"); err != nil {
+		t.Fatal(err)
+	}
+	settle("the scout's card", func() bool {
+		return store.Workspace != nil && store.Workspace.Name == "Parity sample" && view.HasText("Board scout's card") && store.List.ActiveID != before.ActiveID
+	})
+	// A press outside the card closes it, as on the crew.
+	view.ClickAt(20, 300)
+	view.Frame()
+	if err := view.Click("workspaces"); err != nil {
+		t.Fatal(err)
 	}
 	// A tile's agents door brings its workspace to the front (the desktop's focus) and opens its crew.
 	if err := view.Click("Open Parity sample agents"); err != nil {
