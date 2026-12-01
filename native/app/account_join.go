@@ -277,6 +277,7 @@ func (s *Store) checkHandle(n *accountNaming) {
 func (s *Store) accountCards(c *ui.Context, k Ink, w float32) {
 	a := &s.account
 	if a.status.Username != "" || (!a.asking && a.join == nil) {
+		steadyGap(c)
 		return
 	}
 	// .cr-acct-firstrun: a .gs-sheet.gs-small on the canvas itself, 72 down and

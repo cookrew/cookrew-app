@@ -89,6 +89,7 @@ type Store struct {
 	List      WorkspaceList
 	Err       string
 	Skin      string
+	hold      pressHold // shapes held still under a press (press_hold.go)
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).

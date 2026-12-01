@@ -89,6 +89,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				ui.Text(c, p.toast.who).Font(Serif).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
 				ui.Text(c, " "+p.toast.words).Font(Mono).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
 			})
+		} else {
+			// The toast ages out on the clock, mid-press as like as not: its place stays (steady.go).
+			steadyGap(c)
 		}
 		// The menu the agent waits on stands down while the bar's card holds its rows
 		// (BarCards.tsx · BarWaitCard: the card carries them, the box's own stand down).
@@ -96,7 +99,11 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if to != "" && !held {
 			if v := s.waitViewOf(to); v != nil {
 				s.waitBox(c, k, to, name, row, v, pw)
+			} else {
+				steadyGap(c)
 			}
+		} else {
+			steadyGap(c)
 		}
 		if p.who {
 			s.whoPicker(c, k, to, rows, harness, pw)
@@ -209,15 +216,23 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 	}
 	if p.attaching > 0 {
 		note("attaching…", k.InkSoft, "prompt-attaching")
+	} else {
+		steadyGap(c)
 	}
 	if s.listening() && jsTrim(p.ear.heard) != "" {
 		note("… "+jsTrim(p.ear.heard), k.InkSoft, "prompt-heard")
+	} else {
+		steadyGap(c)
 	}
 	if p.failed != "" && time.Since(p.failAt) < waitFailed {
 		note(p.failed, k.Wait, "prompt-failed")
+	} else {
+		steadyGap(c)
 	}
 	if p.err != "" {
 		note(p.err, k.Wait, "prompt-error")
+	} else {
+		steadyGap(c)
 	}
 }
 
@@ -225,6 +240,7 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 func (s *Store) promptPictures(c *ui.Context, k Ink, d *string) {
 	tokens := pictureTokens(*d)
 	if len(tokens) == 0 {
+		steadyGap(c)
 		return
 	}
 	ui.Row(c).Gap(6).Children(func() {

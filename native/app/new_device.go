@@ -212,11 +212,15 @@ func (s *Store) deviceTiles(c *ui.Context, k Ink) {
 	// context is null where the bridge has no sandboxes, and ZoomView draws the
 	// door only with its open). The orders and the tile are the row's (stopDevices).
 	if p == nil {
+		steadyGap(c)
+		steadyGap(c)
 		return
 	}
 	s.watchSandboxes()
 	s.deviceDoor(c, k, true)
 	if s.teams.device == nil {
 		s.sandboxLine(c, k, p)
+	} else {
+		steadyGap(c)
 	}
 }

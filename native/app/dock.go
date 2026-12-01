@@ -76,6 +76,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 // (m17_bar.go · BarCards.tsx).
 func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 	if len(faces) == 0 {
+		steadyGap(c)
 		return
 	}
 	step := s.p6FaceStep()
