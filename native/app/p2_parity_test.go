@@ -238,6 +238,8 @@ func TestP2Parity(t *testing.T) {
 		s.openFull("rr-reviewer")
 		s.look = LookLog
 		p2Draw(t, s, settle, "log", image.Rect(14, 63, 1166, 656), 4.5, 0.06)
+		// The agents' pager under the sheet (DeckParts.tsx · DeckPager), over its own band.
+		p2Crop(t, "log", image.Rect(500, 662, 680, 692), "pager", 4.5, 0.06)
 	})
 	t.Run("newagent", func(t *testing.T) {
 		s, settle := p2Store(t)
