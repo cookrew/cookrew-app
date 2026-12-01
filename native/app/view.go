@@ -154,13 +154,10 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 
 // viewTools is the stop's own toolbar at the top right (ViewTools.tsx): the
 // crew's columns at the agents, the tiles' text size at the workspaces, and
-// the pop-out everywhere.
+// the remote desktop button where this surface can share its screen. Nothing
+// at all when it would hold nothing.
 func (s *Store) viewTools(c *ui.Context, k Ink) {
-	popout := func() {
-		ui.Box(c).Size(28, 28).Radius(6).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Icon(c, IconOf("popout")).Size(15, 15).TextColor(k.Ink)
-		})
-	}
+	desk := s.canShareScreen()
 	seg := func(labels []string, on int, pick func(int)) {
 		for i, l := range labels {
 			bg, fg := ui.Transparent, k.Ink
@@ -179,8 +176,26 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 				ui.Text(c, l).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg)
 			}).Key("tool-" + l + string(rune('0'+i))).OnClick(func() { pick(i) })
 		}
-		ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
+		if desk {
+			ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
+		}
 	}
+	if desk || s.stop == StopAgents || s.stop == StopWorkspaces {
+		s.viewToolsBar(c, k, seg)
+	}
+	if s.stop == StopDevices {
+		s.deviceTiles(c, k)
+	}
+	if s.stop == StopWorkspaces {
+		ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).
+			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {
+			ui.Text(c, "+").Font(Mono).FontSize(12).TextColor(k.Ink)
+			ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink)
+		}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+	}
+}
+
+func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on int, pick func(int))) {
 	ui.Row(c).Absolute().Right(12).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.ShadowSm).Children(func() {
 		switch s.stop {
@@ -194,16 +209,6 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		case StopWorkspaces:
 			seg([]string{"A", "A", "A"}, 0, func(int) {})
 		}
-		popout()
+		s.remoteDeskButton(c, k)
 	})
-	if s.stop == StopDevices {
-		s.deviceTiles(c, k)
-	}
-	if s.stop == StopWorkspaces {
-		ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).
-			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {
-			ui.Text(c, "+").Font(Mono).FontSize(12).TextColor(k.Ink)
-			ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink)
-		}).Label("New workspace").OnClick(s.startWorkspaceCreate)
-	}
 }

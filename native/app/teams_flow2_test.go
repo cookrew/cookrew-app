@@ -60,7 +60,8 @@ func (t *teamSource) FilesRaw(_ context.Context, root, path string) (*api.Answer
 
 func TestTurnChooser(t *testing.T) {
 	s, _, tt, settle := runTeams(t)
-	click(t, tt, settle, "More", "FORK TEAM", "Choose the checkpoint this agent forks from")
+	boardSelect(t, tt, settle, "Planner", "Reviewer", "Checker")
+	click(t, tt, settle, "FORK TEAM", "Choose the checkpoint this agent forks from")
 	if !tt.HasText("LATEST CHECKPOINT") || !tt.HasText("Plan the İstanbul release") || !tt.HasText("Shipped 中文 docs 🚀") {
 		t.Fatalf("chooser: %q", tt.Texts())
 	}
@@ -105,7 +106,10 @@ func TestNewDeviceOrdersSandbox(t *testing.T) {
 
 func TestFilesAndArtifact(t *testing.T) {
 	s, src, tt, settle := runTeams(t)
-	click(t, tt, settle, "More", "Files", "Home")
+	// Files sits beside OPEN HERE on an artifact (zoom/BarCards.tsx): open the note, then Files.
+	s.openItem("rr-note")
+	settle()
+	click(t, tt, settle, "Files", "Home")
 	if !tt.HasText("notes.md") || !tt.HasText("Folder") || !tt.HasText("Unavailable") || !tt.HasText("Only part of this folder is shown.") {
 		t.Fatalf("folder: %q", tt.Texts())
 	}

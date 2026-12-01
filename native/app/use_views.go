@@ -153,47 +153,29 @@ func (s *Store) remoteHostBanner(c *ui.Context, k Ink, ww float32) {
 	})
 }
 
-// remoteSwitchRow is RemoteSwitchRow in the ⋯ menu: the machine's own window only.
+// remoteSwitchRow is RemoteSwitch.tsx · RemoteSwitchRow in the ⋯ menu: the
+// machine's own window only. Its facts are remoteAccess's control, read when
+// the menu opens (openMore → readRemote); a flip keeps the menu open.
 func (s *Store) remoteSwitchRow(c *ui.Context, k Ink) {
-	s.readSwitch()
-	f := s.use.sw.facts
-	if f == nil || f["available"] != true {
+	if d, ok := s.desk(); ok && d.Away() {
 		return
 	}
-	on := f["switchOn"] == true
+	r := s.remote
+	if r == nil || r.access == nil || !r.access.Control.Available {
+		return
+	}
+	on := r.access.Control.SwitchOn
 	// The renderer hangs the switch's meaning on the row's title (hover); there is no hover text here.
 	label, _ := switchWords("")
+	words := ""
 	if on {
 		label = "Remote control: on"
+		words = strings.Join(r.access.Control.UnlockWords, " ")
 	}
-	var key string
-	if ws, ok := f["unlockWords"].([]any); ok && on {
-		for i, w := range ws {
-			if i > 0 {
-				key += " "
-			}
-			key += w.(string)
-		}
+	flip := func() { s.flipRemoteSwitch(!on) }
+	if words != "" {
+		s.moreTall(c, k, "select", moreRow{label: label, note: "Unlock key: " + words, on: on, enabled: !r.busy}, flip)
+		return
 	}
-	row := ui.Row(c).FillWidth().Padding(7, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("remote-switch")
-	if !s.use.sw.busy {
-		row.OnClick(func() { s.flipSwitch(!on) })
-	} else {
-		row.Opacity(.5)
-	}
-	row.Children(func() {
-		CrGlyph(c, "select", k.Ink, 13)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, label).Font(Mono).FontSize(10).LetterSpacing(.4).TextColor(k.Ink).Wrap().Width(190)
-			if key != "" {
-				ui.Text(c, "Unlock key: "+key).Font(Sans).FontSize(10.5).TextColor(k.Muted).Wrap().Width(190)
-			}
-		})
-		dot := ui.Box(c).Size(8, 8).Radius(4)
-		if on {
-			dot.Background(ui.Hex("#3c8a5c"))
-		} else {
-			dot.Border(1.5, k.Muted)
-		}
-	})
+	s.moreItem(c, k, "select", label, on, !r.busy, flip, nil)
 }

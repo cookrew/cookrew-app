@@ -251,6 +251,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 						}
 					})
 				}
+				s.openNowRows(c, k, p.whoQuery, func() { p.who, p.focus = false, true })
 			})
 		})
 		if len(keys) == 0 {

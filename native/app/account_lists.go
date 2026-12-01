@@ -58,6 +58,7 @@ func (s *Store) accountSeatsView(c *ui.Context, k Ink, w float32) {
 		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, lit("SeatsTab.tsx", "SEAT")).Font(Mono).FontSize(8.5).TextColor(k.Muted).Width(64)
 			ui.Text(c, heldLine(held.Seat)).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1)
+			s.openTeamButton(c, k, held.Seat.Team)
 		})
 	}
 	if len(p.seats.Serving) == 0 && len(p.seats.Held) == 0 {

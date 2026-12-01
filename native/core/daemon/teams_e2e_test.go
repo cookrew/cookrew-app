@@ -140,7 +140,9 @@ func TestRealCookrewdTeams(t *testing.T) {
 		t.Fatalf("workspaces %d after fork", n)
 	}
 
-	// The window: More → IMPORT A TEAM → the saved team on the shelf → a session workspace.
+	// The window: the import sheet as a cookrew://install link opens it (import-request.ts;
+	// the Seats tab's OPEN asks the same, but needs an account) → the saved team on the
+	// shelf → a session workspace.
 	updates := make(chan func(), 256)
 	s := &app.Store{}
 	s.Run(ctx, owner, func(fn func()) { updates <- fn })
@@ -158,12 +160,10 @@ func TestRealCookrewdTeams(t *testing.T) {
 		}
 	}
 	settle(2 * time.Second)
-	for _, l := range []string{"More", "IMPORT A TEAM"} {
-		if err := tt.Click(l); err != nil {
-			t.Fatalf("click %q: %v %q", l, err, tt.Texts())
-		}
-		settle(time.Second)
+	if !s.RequestImport("") {
+		t.Fatal("no import sheet answered")
 	}
+	settle(time.Second)
 	if !tt.HasText(team) || !tt.HasText("2 agents · 2 cards · saved here, only you see it") {
 		t.Fatalf("shelf: %q", tt.Texts())
 	}
@@ -186,7 +186,11 @@ func TestRealCookrewdTeams(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	settle(500 * time.Millisecond)
-	for _, l := range []string{"More", "IMPORT A TEAM", team} {
+	if !s.RequestImport("") {
+		t.Fatal("no import sheet answered")
+	}
+	settle(time.Second)
+	for _, l := range []string{team} {
 		if err := tt.Click(l); err != nil {
 			t.Fatalf("click %q: %v %q", l, err, tt.Texts())
 		}

@@ -159,7 +159,19 @@ func (d *deskSource) StopRemote(context.Context) (json.RawMessage, error) {
 }
 
 // RemoteControl (the machine switch; the first run's rows read it too)
-func (d *deskSource) RemoteAccess(context.Context) (*source.RemoteAccess, error) { return nil, nil }
+func (d *deskSource) RemoteAccess(context.Context) (*source.RemoteAccess, error) {
+	d.dmu.Lock()
+	defer d.dmu.Unlock()
+	if d.access == nil {
+		return nil, nil
+	}
+	b, _ := json.Marshal(d.access)
+	var a source.RemoteAccess
+	if err := json.Unmarshal(b, &a); err != nil {
+		return nil, nil // a state the type cannot hold: the menu reads nothing, as the renderer's accessOf
+	}
+	return &a, nil
+}
 func (d *deskSource) SetRemoteSwitch(_ context.Context, on bool) error {
 	d.dmu.Lock()
 	d.switched = append(d.switched, on)

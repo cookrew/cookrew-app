@@ -41,7 +41,7 @@ func TestParityStops(t *testing.T) {
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	for _, st := range stops {
-		s := &Store{Machines: fx.Machines, Skin: "ink", stop: st.stop, card: st.card}
+		s := &Store{Machines: fx.Machines, Skin: "ink", stop: st.stop, card: st.card, src: parityDeskSource{}}
 		if st.name == "confirm" {
 			s.closing = st.card
 		}

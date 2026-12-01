@@ -168,18 +168,10 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(k.Ink)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
-		tool := func(icon, label string, plus bool) {
-			ui.Box(c).Size(30, 28).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				Glyph(c, icon, k.Ink, 13)
-				if plus {
-					ui.Text(c, "+").Font(Mono).FontSize(9).FontWeight(700).TextColor(k.Seal).Absolute().Left(22.6).Top(-1)
-				}
-			}).Key("tool-" + icon).Label(label)
-		}
 		s.makeTool(c, k, a, "note", "fv-note")
 		s.makeTool(c, k, a, "browser", "fv-browser")
 		s.makeTool(c, k, a, "secret", "fv-secret")
-		tool("fv-desk", "Remote desktop", false)
+		s.stageDeskTool(c, k)
 		if _, ok := s.src.(source.Lineage); ok && !s.recordless(a) {
 			wallButton(c, k, "Lineage", false, func() { s.openLineage(a.ID) })
 		}

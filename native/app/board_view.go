@@ -59,6 +59,9 @@ func (s *Store) openBoardRename() {
 }
 
 func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
+	if s.boardBehindSheet() {
+		return
+	}
 	b := s.board
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
@@ -102,6 +105,8 @@ func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
 						label := []string{"All", "Agents", "Browsers", "Notes"}[i]
 						wallButton(c, k, label, b.filter == kind, func() { b.filter = kind; b.facet = ""; b.scroll.Y = 0 })
 					}
+					ui.Box(c).Grow(1)
+					s.boardSelectButton(c, k, b)
 				})
 				if b.message != "" {
 					ui.Text(c, b.message).Margin(4, 9).FontSize(12).TextColor(k.Wait)
@@ -137,6 +142,7 @@ func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
 						}
 					})
 				})
+				s.boardEditBar(c, k, b)
 			})
 		})
 	})
@@ -156,12 +162,31 @@ func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
 }
 
 func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
-	if card := s.itemCard(r.id); r.kind == "browser" && card != nil {
-		s.browserRow(c, k, *card, s.workspaceName(r.workspace), strings.TrimSpace(b.query), func() { s.openBoardRow(b, r) })
+	editing := b.pick.editing
+	// An element's press while selecting ticks it (RosterPanel.tsx · openElement): no workspace check.
+	openElement := func() {
+		if editing {
+			b.pick.toggle(r.id)
+			return
+		}
+		s.openBoardRow(b, r)
+	}
+	element := func() {
+		if card := s.itemCard(r.id); r.kind == "browser" && card != nil {
+			s.browserRow(c, k, *card, s.workspaceName(r.workspace), strings.TrimSpace(b.query), openElement)
+			return
+		}
+		boardLine(c, k, r.name, r.kind+" · "+r.snippet, openElement)
+	}
+	if r.kind != "agent" && !editing {
+		element()
 		return
 	}
 	if r.kind != "agent" {
-		boardLine(c, k, r.name, r.kind+" · "+r.snippet, func() { s.openBoardRow(b, r) })
+		ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Center).Children(func() {
+			boardTick(c, k, b.pick.has(r.id))
+			ui.Column(c).Grow(1).MinWidth(0).Children(element)
+		})
 		return
 	}
 	// What it runs on beside what it is (DialTag); a saved role wears its coin (RoleAvatar).
@@ -176,10 +201,19 @@ func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
 		meta = append(meta, "OPENING…")
 	}
 	ui.Row(c).FillWidth().Padding(5, 7).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Radius(4).Children(func() {
+		if editing {
+			boardTick(c, k, b.pick.has(r.id))
+		}
 		if r.role != "" {
 			RoleAvatar(c, k, r.role, 24).Label("role " + r.role)
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Label(r.name).OnClick(func() { s.openBoardRow(b, r) }).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Label(r.name).OnClick(func() {
+			if editing {
+				s.boardPickAgent(b, r)
+				return
+			}
+			s.openBoardRow(b, r)
+		}).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, r.name).Font(Serif).FontWeight(700).FontSize(15).TextColor(k.Ink).SingleLine().Shrink(1)
 				s.dialTag(c, k, r.id, 10, false)
@@ -194,7 +228,7 @@ func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
 				matchLine(c, k, *r.turn)
 			}
 		})
-		if _, ok := s.src.(source.Roster); ok && !r.active {
+		if _, ok := s.src.(source.Roster); ok && !r.active && !editing {
 			label := "Recover"
 			if b.recovering == r.id {
 				label = "Recovering…"

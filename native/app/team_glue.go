@@ -6,7 +6,8 @@ import (
 )
 
 // Where the M12 sheets are drawn and opened from: one overlay call in
-// view.go, the More menu's rows (header.go), OPEN HERE on an artifact's page.
+// view.go; they open from the board's selection (board_select.go), the import
+// request (entries.go) and OPEN HERE / Files on an artifact's page.
 
 func (s *Store) teamSheetsView(c *ui.Context, k Ink, w, h float32) {
 	t := &s.teams
@@ -26,19 +27,6 @@ func (s *Store) teamSheetsView(c *ui.Context, k Ink, w, h float32) {
 	}
 	if t.toast != "" {
 		s.teamToastView(c, k, w, h)
-	}
-}
-
-func (s *Store) teamMoreRows(c *ui.Context, k Ink) {
-	if _, ok := s.src.(source.Teams); ok && s.Workspace != nil {
-		s.moreItem(c, k, "fork", tsw("RosterPanel.tsx", "FORK TEAM"), false, true, func() { s.openTeamFork(nil) }, nil)
-		s.moreItem(c, k, "plus", tsw("RosterPanel.tsx", "SAVE TEAM"), false, true, func() { s.openTeamSave(nil) }, nil)
-	}
-	if _, ok := s.src.(source.Serve); ok {
-		s.moreItem(c, k, "agent", tsw("Dock.tsx", "IMPORT A TEAM"), false, true, func() { s.openImportServed("") }, nil)
-	}
-	if _, ok := s.src.(source.Artifacts); ok {
-		s.moreItem(c, k, "note", tsw("zoom/BarCards.tsx", "Files"), false, true, s.openFiles, nil)
 	}
 }
 

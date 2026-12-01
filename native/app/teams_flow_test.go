@@ -132,13 +132,29 @@ func click(t *testing.T, tt *ui.Tester, settle func(), labels ...string) {
 	}
 }
 
+// The board's selection (RosterPanel.tsx, popover): SELECT, tick, then FORK TEAM and SAVE TEAM on the picked.
 func TestTeamForkAndSave(t *testing.T) {
 	s, src, tt, settle := runTeams(t)
-	click(t, tt, settle, "More", "FORK TEAM")
+	boardSelect(t, tt, settle)
+	// Nothing picked: the team acts stand still.
+	click(t, tt, settle, "SAVE TEAM")
+	if s.teams.save != nil {
+		t.Fatal("SAVE TEAM opened with nothing picked")
+	}
+	// Another workspace's agent is not ticked: the row says where it lives.
+	click(t, tt, settle, "Writer")
+	if !tt.HasText("“Writer” lives in Docs Site — switch there to clip it") || s.board.pick.has("ds-writer") {
+		t.Fatalf("foreign pick: %+v %q", s.board.pick, tt.Texts())
+	}
+	click(t, tt, settle, "Planner", "Reviewer")
+	if !tt.HasText("2 SELECTED") {
+		t.Fatalf("count: %q", tt.Texts())
+	}
+	click(t, tt, settle, "FORK TEAM")
 	if s.teams.fork == nil || !tt.HasText("LIVE CANVAS") || !tt.HasText("FORK DIRECTORIES") {
 		t.Fatalf("picker: %q", tt.Texts())
 	}
-	want := len(s.Workspace.Nodes)
+	want := 2
 	click(t, tt, settle, "Fork name")
 	tt.Type("中文 fork")
 	tt.Frame()
@@ -153,7 +169,16 @@ func TestTeamForkAndSave(t *testing.T) {
 	if len(forks) != 1 || len(forks[0].NodeIDs) != want || !forks[0].Worktree || forks[0].Name != "中文 fork" || s.teams.fork != nil {
 		t.Fatalf("forks %+v (want %d nodes)", forks, want)
 	}
-	click(t, tt, settle, "More", "SAVE TEAM", "Team name")
+	for _, id := range forks[0].NodeIDs {
+		if id != "rr-planner" && id != "rr-reviewer" {
+			t.Fatalf("forked %q, not a pick", id)
+		}
+	}
+	// The sheet gone, the board is back with its pick.
+	if s.board == nil || !tt.HasText("2 SELECTED") {
+		t.Fatalf("board after fork: %q", tt.Texts())
+	}
+	click(t, tt, settle, "SAVE TEAM", "Team name")
 	tt.Type("Night shift 🌙")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
@@ -167,8 +192,8 @@ func TestTeamForkAndSave(t *testing.T) {
 }
 
 func TestImportServedTeam(t *testing.T) {
-	_, src, tt, settle := runTeams(t)
-	click(t, tt, settle, "More", "IMPORT A TEAM")
+	s, src, tt, settle := runTeams(t)
+	openImport(t, s, tt, settle)
 	if !tt.HasText("Release crew") || !tt.HasText("2 agents · 3 cards · saved here, only you see it") {
 		t.Fatalf("shelf: %q", tt.Texts())
 	}
@@ -205,7 +230,8 @@ func TestImportServedTeam(t *testing.T) {
 
 func TestImportSavedTeam(t *testing.T) {
 	s, src, tt, settle := runTeams(t)
-	click(t, tt, settle, "More", "IMPORT A TEAM", "Release crew")
+	openImport(t, s, tt, settle)
+	click(t, tt, settle, "Release crew")
 	if got := src.called(); got[len(got)-1] != "template Release crew" || s.teams.imp != nil {
 		t.Fatalf("calls %q", got)
 	}

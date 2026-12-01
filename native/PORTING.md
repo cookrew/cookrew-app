@@ -318,6 +318,17 @@ Lines: done 9648, partial 27058, todo 6978 of 43684.
   directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox share, history, the wall's 3D
   tilt and swipe, and More's other items.
 - GlobalPrompt: its words and the terminal keys work; attach, speak, paste, more tools and dictate are drawn only.
+- The integration's entries (M16 into main): nothing of M06's or M12's waits in More. Remote desktop is the view
+  toolbar's last button and the full view's tools' (ViewTools.tsx · RemoteDeskButton, only where the surface has the
+  picker); "Window or screen" is the new-agent picker's OPEN NOW row (WhoPicker.tsx · OpenNowRows, the Dock's
+  acts.onSource) — its shell and role rows wait on make-card.ts; the board's SELECT / DONE ticks rows and puts N SELECTED,
+  SAVE TEAM and FORK TEAM at its foot (RosterPanel.tsx, the popover: no COPY/CUT there, as in the renderer; another
+  workspace's agent is refused in its words); the import sheet opens through import-request.ts (Store.RequestImport),
+  asked by the Seats tab's OPEN on a held seat — the Dock's "+ IMPORT A TEAM" sits in a row the renderer only draws
+  with TERMINAL armed, which the retired canvas never is, and the cookrew://import link itself is not wired to the
+  native app yet; Files stays on the artifact's page beside OPEN HERE. The remote switch row is one row again: M16's
+  drawing on remoteAccess, M06's flip (stays open, says the new position, reads again on a refusal). Oracle
+  parity/oracle/entries.mjs evaluates the renderer's own expressions (open-now filter, the refusal), 6k cases.
 - The shell (M16): the ⋯ menu in HeaderMore's order — the working count, the open agent's rows, Connection (a device
   elsewhere), Routing, Activity…, Workspaces…, Sounds, Notifications, Skin (the sheet is the skins card's, so the row
   only closes the menu), Agent light, the remote switch, the update rows (download / downloading / restart), usage

@@ -61,7 +61,8 @@ func TestUseCardLines(t *testing.T) {
 	r.poll("the line", func() bool { return r.tt.HasText("Screen Recording is off") })
 }
 
-// The picker, from the ⋯ menu: windows in tabs, a pick makes a card, no windows says so.
+// The picker, from the prompt's new-agent picker (WhoPicker · OPEN NOW, the
+// Dock's acts.onSource): windows in tabs, a pick makes a card, no windows says so.
 func TestUsePicker(t *testing.T) {
 	src := newDeskSource(t, false)
 	src.list = map[string]any{"state": "ready", "remote": nil, "windowsNote": nil,
@@ -70,9 +71,15 @@ func TestUsePicker(t *testing.T) {
 	r, cancel := runDesk(t, src)
 	defer cancel()
 	r.poll("the workspace", func() bool { return r.s.Workspace != nil })
-	// From the ⋯ menu, the way a person gets here (the renderer's ＋ menu).
-	r.s.moreOpen = true
-	r.click("Share a window…")
+	// The way a person gets here: the prompt's chip opens the picker, OPEN NOW · Window or screen.
+	r.s.pr.open = true
+	r.poll("the chip", func() bool { return r.tt.HasText("Claude Code ▾") })
+	r.click("New Claude Code agent · choose what it runs")
+	r.poll("open now", func() bool { return r.tt.HasText("OPEN NOW") && r.tt.HasText("Window or screen") })
+	r.click("Window or screen")
+	if r.s.pr.who {
+		t.Fatal("the picker stayed open")
+	}
 	r.poll("the sheet", func() bool {
 		return r.tt.HasText("Share a window or screen") && r.tt.HasText("Windows") && r.tt.HasText("Entire screen")
 	})
@@ -107,7 +114,11 @@ func TestUsePickerAutoUnlock(t *testing.T) {
 	r, cancel := runDesk(t, src)
 	defer cancel()
 	r.poll("the workspace", func() bool { return r.s.Workspace != nil })
-	r.s.openSourcePicker("", true)
+	// The view's toolbar, top right (ViewTools.tsx · RemoteDeskButton).
+	r.click("Remote desktop")
+	if p := r.s.use.picker; p == nil || !p.remoteDesktop || p.tab != "screens" {
+		t.Fatalf("picker %+v", p)
+	}
 	r.poll("the sheet and its state", func() bool { return r.tt.HasText("Remote desktop") && r.tt.HasText("This Mac is locked") })
 	// Away with no connect code: no door of its own, and the sheet says so plainly.
 	if !src.saw("sources") {
@@ -263,7 +274,7 @@ func TestUseSwitchRow(t *testing.T) {
 	r, cancel := runDesk(t, src)
 	defer cancel()
 	r.poll("the workspace", func() bool { return r.s.Workspace != nil })
-	r.s.moreOpen = true
+	r.click("More") // the header's ⋯: opening it reads remoteAccess
 	r.poll("the row", func() bool { return r.tt.HasText("Allow remote control of this Mac") })
 	r.click("Allow remote control of this Mac")
 	r.poll("on", func() bool {

@@ -20,7 +20,6 @@ type useDesk struct {
 	grant   *grantSheetState
 	prompt  promptState
 	host    *remoteHostView
-	sw      switchState
 	cards   map[string]*cardDesk
 	confirm *remoteActs // whose question is up (RemoteConfirmView)
 	// What this device holds to reach a locked Mac (authStore().connectCode(), the vault).
@@ -341,50 +340,30 @@ func (s *Store) stopRemote() {
 	}
 }
 
-type switchState struct {
-	read  bool
-	facts map[string]any // RemoteControlFacts
-	busy  bool
-	err   string
-}
-
-// readSwitch is useRemoteSwitch's read: the machine's own window only (it alone has setRemoteSwitch).
-func (s *Store) readSwitch() {
-	_, settable := s.src.(source.RemoteControl)
-	d, desk := s.desk()
-	if !settable || !desk || d.Away() || s.use.sw.read {
-		return
-	}
-	s.use.sw.read = true
-	s.useCall(d.DeskAccess, func(m map[string]any, err error) {
-		if _, c := accessOf(m); c != nil {
-			s.use.sw.facts = c
-		}
-	})
-}
-
-func (s *Store) flipSwitch(on bool) {
+// flipRemoteSwitch is useRemoteSwitch's flip: on an answer the row says the
+// new position at once; a refusal can still mean it moved (on for this run,
+// and not saved), so the facts are read again.
+func (s *Store) flipRemoteSwitch(on bool) {
 	rc, ok := s.src.(source.RemoteControl)
-	sw := &s.use.sw
-	if !ok || sw.busy {
+	r := s.remote
+	if !ok || r == nil || r.busy {
 		return
 	}
-	sw.busy = true
+	r.busy = true
 	go func() {
 		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
 		defer cancel()
 		err := rc.SetRemoteSwitch(ctx, on)
 		s.update(func() {
-			sw.busy = false
+			r.busy = false
 			if err != nil {
-				// A refusal can still mean it moved: on for this run, and not saved.
-				sw.err, sw.read = err.Error(), false
-				s.readSwitch()
+				r.said = err.Error()
+				s.readRemote()
 				return
 			}
-			sw.err = ""
-			if sw.facts != nil {
-				sw.facts["switchOn"] = on
+			r.said = ""
+			if r.access != nil {
+				r.access.Control.SwitchOn = on
 			}
 		})
 	}()
