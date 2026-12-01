@@ -17,7 +17,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 - [-] `CableHarness.tsx` (382)
 - [x] `CardMenu.tsx` (419)
 - [x] `CheckpointRowView.tsx` (108)
-- [~] `CheckpointTimeline.tsx` (764)
+- [x] `CheckpointTimeline.tsx` (764)
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
@@ -532,6 +532,10 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
   An account just created here (?scene=created, the page's create landing signed in): AccountSurface's own
   security sheet, 3.78 — a headless .gs-small, SecurityCard at 370 (its rows flex-wrap: RESCUE's state and SHOW NEW
   take a line of their own), DONE in .gs-sheet-foot. The rest of AccountSurface is the sheets it mounts, all [x].
+  CheckpointTimeline (ref-p1-full.mjs ckpttag, 1180×460, the chat read from T1): 1.69. TerminalOverlay mounts it
+  only with tagOnly, so the tag is all of it that is reached — the 31-tall row on the rail's T1 fraction, its
+  marquee title (6s alternate, frozen at 0 in the shot), the dot, the amber edge and progress line. Rail, ticks,
+  count, list and scrub are not mounted anywhere.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

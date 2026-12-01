@@ -25,7 +25,9 @@ type fullDeep struct {
 	subPick  *subPick
 	watchOn  bool
 	tagSince int64
-	tagFocus int
+	tagFocus int // the focused checkpoint's index + 1; 0 is none (T0 is index 0)
+	// marqueeAt, when set, is the marquee's clock in seconds (a test's frozen frame).
+	marqueeAt func() float64
 }
 
 type checkpointTranslation struct {

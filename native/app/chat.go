@@ -75,7 +75,9 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 					s.chatRows(c, k, a, m, w-32)
 				})
 			})
-			s.checkpointTag(c, k, m, w, strip, h-statusH-strip)
+			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):
+			// the status floats over its foot and takes none of it.
+			s.checkpointTag(c, k, m, w, strip, view)
 		}
 		if strip > 0 {
 			s.translationStrip(c, k, a.ID, w, true)
