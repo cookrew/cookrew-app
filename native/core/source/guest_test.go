@@ -21,6 +21,7 @@ import (
 type guestDaemon struct {
 	t      *testing.T
 	conn   net.Conn
+	out    chan []byte // main's frames, written in order by one writer (net.Pipe has no buffer)
 	asks   chan map[string]any
 	closes chan float64
 	nextID float64
@@ -31,7 +32,14 @@ func newGuestDaemon(t *testing.T) (*Owner, *guestDaemon) {
 	o := NewOwner()
 	o.Link = ownerlink.New(app, o.Dispatch)
 	t.Cleanup(func() { o.Link.Close(); conn.Close() })
-	d := &guestDaemon{t: t, conn: conn, asks: make(chan map[string]any, 8), closes: make(chan float64, 8), nextID: 40}
+	d := &guestDaemon{t: t, conn: conn, out: make(chan []byte, 64), asks: make(chan map[string]any, 8), closes: make(chan float64, 8), nextID: 40}
+	go func() {
+		for line := range d.out {
+			if _, err := conn.Write(line); err != nil {
+				return
+			}
+		}
+	}()
 	go func() {
 		sc := bufio.NewScanner(conn)
 		sc.Buffer(make([]byte, 1<<20), 1<<24)
@@ -54,7 +62,7 @@ func newGuestDaemon(t *testing.T) (*Owner, *guestDaemon) {
 
 func (d *guestDaemon) write(frame map[string]any) {
 	b, _ := json.Marshal(frame)
-	go d.conn.Write(append(b, '\n'))
+	d.out <- append(b, '\n')
 }
 
 func (d *guestDaemon) event(channel string, args ...any) {
