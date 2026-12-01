@@ -99,18 +99,32 @@ func (s *Store) m17TrustRowView(c *ui.Context, k Ink, w float64) {
 	case t.failed:
 		ask = text + " · try again"
 	}
-	width := float32(min(w-24, 64*7.2+26))
+	// .zv-trust-bar: min(64ch + 26, 100% - 24), the ch of its own 16px Inter; 132 over the foot.
+	ch, _ := c.MeasureText(0, ui.Span{Text: "0", Font: Sans, Size: 16})
+	width := float32(min(w-24, float64(64*ch+26)))
 	ui.Row(c).Absolute().Bottom(132).Left(0).Right(0).Justify(ui.Center).ZIndex(44).PassThrough().Children(func() {
-		b := ui.Column(c).MaxWidth(width).Margin(6, 0, 6, 0).Padding(6, 12).Gap(2).Border(1, k.Hair2).Radius(16).Background(k.Card).
-			AlignItems(ui.Center).Children(func() {
-			ui.Text(c, ask).Font(Mono).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(k.Ink).Wrap().TextAlign(ui.Center)
-			if !t.busy {
-				ui.Text(c, how).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Wrap().TextAlign(ui.Center)
+		ui.Row(c).Width(width).Justify(ui.Center).PassThrough().Children(func() {
+			// .zv-trust-go: as wide as its words, up to the bar; 6/12 in on its hairline, radius 16.
+			// The mono sits low here: 2px over the how line, 1 alone.
+			lift := float32(2)
+			if t.busy {
+				lift = 1
 			}
-		}).Key("zv-trust-go").Label(ask)
-		if !t.busy {
-			b.OnClick(func() { s.m17Prove(src) })
-		}
+			b := ui.Column(c).MaxWidth(width).Margin(6, 0, 6, 0).Padding(6, 12).Border(1, k.Hair2).Radius(16).Background(k.Card).
+				AlignItems(ui.Center).Children(func() {
+				ui.Text(c, ask).Font(Mono).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(k.Ink).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(-lift, 0, lift, 0)
+				if !t.busy {
+					ui.Text(c, how).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(1, 0, 1, 0) // 2 above, the mono lifted 1
+				} else {
+					steadyGap(c)
+				}
+			}).Key("zv-trust-go").Label(ask)
+			if t.busy {
+				b.Opacity(.7) // :disabled
+			} else {
+				b.OnClick(func() { s.m17Prove(src) })
+			}
+		})
 	})
 }
 

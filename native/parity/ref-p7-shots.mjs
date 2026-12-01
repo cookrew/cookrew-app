@@ -91,7 +91,12 @@ const inside = (ws, agent) => [['run', `const { remotePlace } = await mod('zoom/
   ${ws === null ? '' : `remotePlace.heard({ kind: 'route', workspace: ${JSON.stringify(ws)}, agent: ${JSON.stringify(agent)} })`}
   return document.body.className`], ['wait', 600]]
 
+// The devices stop with this Mac's proof missing and the others online but unread (MachineTrustRow).
+const untrusted = `${still}; globalThis.__refPatch = (a) => { a.machineTrust = async () => ({ trusted: false }); a.proveMachine = () => new Promise(() => {}); a.machineFleetOf = async () => null; a.machineGaugesOf = async () => null }`
+
 export const shots = {
+  'trust-row': { early: untrusted, steps: [['click', 'button[aria-label="devices"]'], ['wait', 1500]], rects: '.zv-trust-bar, .zv-trust-bar *' },
+  'trust-row-busy': { early: untrusted, steps: [['click', 'button[aria-label="devices"]'], ['wait', 1500], ['click', '.zv-trust-go', ''], ['wait', 400]], rects: '.zv-trust-bar, .zv-trust-bar *' },
   'route-remote': { early: still, steps: inside(null, null), rects: '.cr-route, .cr-route *' },
   'route-remote-ws': { early: still, steps: inside('Ops', null), rects: '.cr-route, .cr-route *' },
   'route-remote-agent': { early: still, steps: inside('Ops', 'Scout'), rects: '.cr-route, .cr-route *' },
