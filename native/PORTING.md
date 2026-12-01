@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 33756, partial 8866, todo 2117 of 44739.
+Lines: done 34160, partial 9120, todo 1459 of 44739.
 
 
 ## (root)
@@ -299,13 +299,13 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [ ] `room-chat/RoomBrowserGrants.tsx` (88)
 - [ ] `room-chat/RoomCollabPanel.tsx` (92)
 - [ ] `room-chat/RoomShareSheet.tsx` (232)
-- [ ] `room-chat/MemberCards.tsx` (276)
-- [ ] `room-chat/sheet-portal.tsx` (11)
+- [x] `room-chat/MemberCards.tsx` (276)
+- [x] `room-chat/sheet-portal.tsx` (11)
 - [ ] `room-chat/CardRoomTools.tsx` (69)
-- [ ] `room-chat/MemberRoomView.tsx` (203)
-- [ ] `room-chat/MachineRoomRow.tsx` (51)
-- [ ] `room-chat/MemberRoomsShelf.tsx` (26)
-- [ ] `room-chat/use-devices-rooms.tsx` (91)
+- [~] `room-chat/MemberRoomView.tsx` (203)
+- [~] `room-chat/MachineRoomRow.tsx` (51)
+- [x] `room-chat/MemberRoomsShelf.tsx` (26)
+- [x] `room-chat/use-devices-rooms.tsx` (91)
 - [ ] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
 - [ ] `console/ConsolePairPage.tsx` (178)
@@ -871,3 +871,25 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
   glyph fit, S 1 (p6-head-counts-1320.png) 4.38. The rest of the head's pictures moved with it: agents 1.95 → 1.85,
   guest-open-agents 1.85 → 1.79, the others ±0.01. The workspace tiles' counts and the items stop's head keep the
   row (countsSpaced); the seal stays the row's.
+- P6, the rooms' member side (app/p6_rooms_devices.go, app/p6_member_room.go, TestP6RoomsParity): P7's data layer
+  (p7RoomsShow/p7Devices.rows/p7RoomsOwn/p7RoomsShared/p7RoomOfMachine, p7MemberPlace*, p7MemberRoom) is the read; this
+  lane draws. Open with OPEN on Shared with you: the head (‹, the agent's name, the workspace and whose sandbox, the
+  members, ⋯), the lede, then the agent's CHAT (every line as said: a member reads no transcript) with its box and the
+  sentence it refuses with, beside the room's browsers (their pictures every 4 s, "View only" or "You can use") and
+  notes (read, and SAVE while open; read only once ended), NEW NOTE. Reference: ref-p6c.mjs over p6-rooms.json; stage
+  means 2.99 / 2.48 / 1.99, the member's two columns 1.52+2.29 and 1.53+1.16, Shared with you 3.76. MachineRoomRow
+  [~]: its avatars wait for P7's RoomAvatar/RoomMembers (the drawn coins' 6 px initials); logged 5.39. MemberRoomView
+  [~]: the head's one long 12 px Inter lede line is MyGo's text raster against Skia's; logged 6.93.
+- P6, the rooms' defects fixed on the renderer (with the coordinator's ok, TS as oracle for everything else):
+  1) room-chat.css · .cr-room-view was z-index 20, under the devices stop's overview (41): OPEN showed nothing but the
+  dock stepping aside. Now 46, as another machine's stage. 2) its CHAT is .lod-overlay, which is position:fixed with a
+  canvas card's insets: it stood 30 px tall, and in phosphor (transcript-paper.css came only with the lazy
+  TerminalOverlay, so a member who had opened no agent saw the CRT). Now a relative paper column, its tokens
+  (--fv-*, as .zv-view-tools takes them) and transcript-paper.css imported with the view. 3) the head's ‹ is
+  .cr-look-corner, placed at a transcript's top right: it lay over Members (⋯); now static in the head. Guards:
+  tests/member-room-stacking.test.ts.
+- P6, the member's room end to end at the owner link (app/p6_room_e2e_test.go, consoletest's registry now lists rooms
+  and mints guest passes): an isolated cookrewd signed in as @drej (an Ed25519 device key, as account-v2 makes one)
+  answers chat:rooms/room/post/cards, card-thumb and card-note-write through the bridge to a fake sandbox: the rooms
+  list carries the member's role, the room says Planner's lines, the note is written at the sandbox, and the sandbox
+  was asked GET api/room, POST api/room/messages, GET api/room/cards, POST .../lp-note/note.

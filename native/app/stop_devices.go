@@ -63,7 +63,9 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 				s.enterMachine(m.ID)
 			}
 		})
+		// The label and, after it in the label's grid, the machine's room (MachineRoomRow, p6_rooms_devices.go).
 		At(s.machineCaption(c, k, m, K), x+1, y+float64(K.L(fh))+K.S*44.4)
+		s.p6MachineRoomAvatars(c, k, m, x+1, y+float64(K.L(fh))+K.S*44.4+74.43, float32(K.S))
 	}
 	// ZoomView.tsx · .zv-device-extra: each where the row puts it, after the account's machines.
 	if extras > 0 {
@@ -234,6 +236,11 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		lift, wordsLift = 2, 2
 	}
 	return ui.Column(c).Margin(-lift, 0, 0, 0).Children(func() {
+		// The label's last row: SHARE (MachineRoomRow, p6_rooms_devices.go; its avatars beside, at the
+		// stage's own level). Not on the console's canvas.
+		if !s.p6.consoleCaption {
+			defer s.p6MachineShare(c, k, m, L(1))
+		}
 		name, nws, nag := m.nameOf(), len(m.Listed), 0
 		if m.Snapshot != nil {
 			nws = len(m.Snapshot.Workspaces)

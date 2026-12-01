@@ -180,6 +180,8 @@ type Machine struct {
 	Said string `json:"-"`
 	// Caption is the console's words under its name (machine-view.ts · deviceCaption); "" draws the desktop's.
 	Caption string `json:"-"`
+	// sandboxDevice: the registry marks it a sandbox device (AccountMachine.Sandbox): its card may offer SHARE (p6_rooms_devices.go).
+	sandboxDevice bool
 	// NoReading: its gauges were asked for and nothing readable came (gauge-row.tsx · null).
 	NoReading bool `json:"-"`
 	// GaugesWaiting: online, its gauges asked for and not answered yet (gauge-row.tsx · undefined).
