@@ -284,6 +284,26 @@ Lines: done 9648, partial 32178, todo 776 of 42602.
 
 ## Notes
 
+- The zoom's motion (M15): `zoom-path.ts` and `zoom-camera.ts`'s cameras are in app/zoom/m15_path.go,
+  m15_frame.go and m15_motion.go, asked of the TS by parity/oracle/motion.mjs (path, the tick's integrator,
+  and `paint()` on a desk through stand-in elements; 3000 path cases, 400 runs of 20–120 frames, 2500 frames
+  of the scene); the stylesheet's motion (ink-blink/ink-lap/ink-watch, zv-halo, zv-shelf-card-in, the wall's
+  300 ms bezier and 240 ms fade) is in m15_ease.go/m15_css.go, and parity/oracle/motion-css.mjs has Chrome
+  play the rules read out of zoom.css and workspace-wall.css. The stops are no longer cuts: app/m15_tween.go
+  walks the renderer's path (an exponential approach, 90 ms a step, or a cut across the two paths with a
+  220 ms fade), drawing the stop's page where that camera puts it — the workspaces and the machines into the
+  crew, and each face out of the open workspace's fan into its row — with the page beneath still drawn
+  (the machine and its tiles under the gathering crew, every machine under the dive into one). A face moves in app/m15_face.go (a
+  working agent's ensō laps, a waiting one's ring and glyph blink; the store's own 25-a-second clock,
+  never the draw's, or a still window would redraw itself for ever), and the wall's row eases between
+  picks on the stylesheet's bezier and pans while the finger is down (the pointer mapped to the wall's
+  own x, wallXOf, since a screen's own box turns with the row). The page is moved by its camera, never
+  by a transform: MyGo hit-tests layout rectangles, so a transformed page would take every press where
+  the page is not. Not drawn: the wash's own camera (`paint` · the wash), the crew → artifacts seam (a
+  fade, not a snapshot of the old view), the thumbnails' grid on the artifacts page, full-poses.ts (the
+  way into a full view), and the card's own arrival (zoom.css · zv-shelf-card-in, pinned by the CSS
+  oracle but not applied: a fade from 0 fails the card's pixel budget, and a transform would miss its
+  presses; the card-stop camera, which is the zoom's own "open the card", is there).
 - The full view (StageView, the deck) is drawn with its terminal: libghostty-vt on the desktop, the cell grid
   of app/term_grid.go in the browser (MyGo's terminal does not run on js/wasm). Its chat and log looks read the
   transcript (stream:* / /stream*); older turns past the newest 30 do not page in yet, and the checkpoint rail,

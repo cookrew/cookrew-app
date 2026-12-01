@@ -167,6 +167,8 @@ type Store struct {
 	m13 m13Sheets
 	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
 	m17 m17Cards
+	// m15 is the zoom's motion between its stops (m15_tween.go).
+	m15 m15Zoom
 
 	ctx      context.Context
 	src      source.Source
@@ -185,6 +187,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runFirstRun(ctx)
 	go s.loadWatches(ctx)
 	s.startUse()
+	go s.runFaceClock(ctx)
 	go s.runShell(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
@@ -536,6 +539,8 @@ func (s *Store) goStop(stop Stop) {
 	if stop == StopDevices || stop == StopWorkspaces {
 		s.focus = ""
 	}
+	// The zoom walks to the new stop (m15_tween.go), never cutting.
+	s.m15Aim()
 }
 
 // zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).

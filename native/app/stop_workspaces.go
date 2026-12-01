@@ -44,7 +44,7 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 	if !d.Fill {
 		d = zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, 0)
 	}
-	k2 := deviceCam(d, w, h)
+	k2 := s.m15Cam(StopWorkspaces, deviceCam(d, w, h))
 	tileW, tileH := k2.L(zoom.SWS*zoom.TileW), k2.L(zoom.SWS*d.TileH)
 	left := k2.X(d.Left)
 

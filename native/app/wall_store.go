@@ -112,11 +112,15 @@ type wallScreen struct {
 	Age                 string
 	Distance            int
 	X, Z, Rotate, Scale float64
-	ZIndex              int
-	Opacity             float64
-	Shade               float64
-	Mirror, Picked      bool
-	Live                bool
+	// From, and how far the move from it has come (0–1): the screen's place a
+	// pick ago, eased to this one (workspace-wall.css · .cr-wsw-screen).
+	From           [4]float64
+	Ease           float64
+	ZIndex         int
+	Opacity        float64
+	Shade          float64
+	Mirror, Picked bool
+	Live           bool
 }
 
 // transformCSS is the screen's transform as the renderer writes it.

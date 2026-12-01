@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,8 +28,8 @@ const (
 // wallDrag is a press on the wall: where the pick was, how far it has gone.
 type wallDrag struct {
 	pick   int
-	at     float32 // the last pointer x
-	dx     float32
+	x0     float64 // where the press began, in the wall's own x
+	dx     float32 // how far the finger has gone from it
 	moved  bool
 	active bool
 }
@@ -69,9 +70,9 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 			s.closeWorkspaceWall()
 			return
 		case c.Shortcut(0, ui.KeyRight), c.Shortcut(0, ui.KeyTab):
-			wall.pick = stepPick(wall.pick, count, 1)
+			s.wallPickTo(wall, stepPick(wall.pick, count, 1))
 		case c.Shortcut(0, ui.KeyLeft), c.Shortcut(ui.Shift, ui.KeyTab):
-			wall.pick = stepPick(wall.pick, count, -1)
+			s.wallPickTo(wall, stepPick(wall.pick, count, -1))
 		case c.Shortcut(0, ui.KeyEnter):
 			if view.Picked >= 0 {
 				s.enterWallScreen(wall, view.Screens[view.Picked])
@@ -82,10 +83,23 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 		}
 		view = s.wallModel(wall, w, h)
 	}
+	// The row's move from the pick before this one (wallPickTo), and its next
+	// frame while it is still going.
+	moving := false
+	if !wall.easeAt.IsZero() {
+		moving = true
+		wall.wallEase(view.Screens, float64(time.Since(wall.easeAt).Milliseconds()))
+		moving = !wall.easeAt.IsZero()
+	}
 	tier := view.Tier
 	cx, cy := w/2, h*0.43
 	leaving := wall.leaving != ""
 	root := ui.Box(c).Absolute().Top(HeaderH).Left(0).Size(w, h).ZIndex(101).Clip().Label("Switch workspace")
+	if moving {
+		root.Children(func() {
+			ui.Box(c).Absolute().Size(1, 1).PassThrough().Draw(func(p *ui.Painter, _ ui.Rect) { p.AnimationFrame() })
+		})
+	}
 	root.Children(func() {
 		// Lights down: a cream canvas only reads as a lit screen in a dark room.
 		wash := ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).RadialGradient(ui.RadialGradient{Center: ui.Point{X: .5, Y: .42}, Stops: []ui.GradientStop{
@@ -117,31 +131,39 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 	}
 }
 
-// wallPointer is one pointer event over a screen or the floor (WorkspaceWall ·
-// onPointer*): a press remembers the pick and where it began, a move pans the row
-// by whole steps (90px or 70% of the first neighbour's offset), and the release
-// ends the gesture — the caller decides a tap from `moved`. It answers whether it
-// was a pointer event it took.
+// wallPointer is one pointer event over the floor (WorkspaceWall · onPointer*):
+// the wash is the whole wall, untransformed, so its x IS the wall's.
 func (s *Store) wallPointer(wall *workspaceWall, tier WallTier, count int, ev ui.InputEvent) bool {
+	return s.wallPointerAt(wall, tier, count, float64(ev.X), ev)
+}
+
+// wallPointerAt is one pointer event at a point of the wall (WorkspaceWall ·
+// onPointer*): a press remembers the pick and where it began, a move pans the
+// row by whole steps as the finger goes (90px or 70% of the first neighbour's
+// offset), and the release ends the gesture — the caller decides a tap from
+// `moved`. It answers whether it was a pointer event it took.
+func (s *Store) wallPointerAt(wall *workspaceWall, tier WallTier, count int, x float64, ev ui.InputEvent) bool {
 	d := &wall.drag
 	switch ev.Kind {
 	case ui.InputPointerDown:
 		if wall.leaving != "" {
 			return false
 		}
-		*d = wallDrag{pick: wall.pick, at: ev.X, active: true}
+		*d = wallDrag{pick: wall.pick, x0: x, active: true}
 		return true
 	case ui.InputPointerMove:
 		if !d.active {
 			return false
 		}
-		// The pointer's x comes in the pressed screen's own box, which the row's
-		// transform turns; the row pans once, as it is let go, by the steps the
-		// distance makes (the browser pans live, on window coordinates).
-		d.dx += d.at - ev.X
-		d.at = ev.X
+		// Every point comes to the wall's own x (wallXOf, where the screen knows
+		// its place), so the row turning under the finger cannot skew it.
+		d.dx = float32(d.x0 - x)
 		if !d.moved && float32(math.Abs(float64(d.dx))) > wallSwipePX {
 			d.moved = true
+		}
+		if d.moved {
+			step := math.Max(90, tier.StepA*0.7)
+			s.wallPickTo(wall, max(0, min(count-1, d.pick+int(jsRound(float64(d.dx)/step)))))
 		}
 		return true
 	case ui.InputPointerUp:
@@ -150,19 +172,65 @@ func (s *Store) wallPointer(wall *workspaceWall, tier WallTier, count int, ev ui
 		}
 		wall.swiped = d.moved
 		d.active = false
+		// The pick already went with the finger; the release only settles it.
 		if d.moved {
 			step := math.Max(90, tier.StepA*0.7)
-			wall.pick = max(0, min(count-1, d.pick+int(jsRound(float64(d.dx)/step))))
+			s.wallPickTo(wall, max(0, min(count-1, d.pick+int(jsRound(float64(d.dx)/step)))))
 		}
 		return true
 	}
 	return false
 }
 
+// wallXOf is a point of a screen's own box, in the wall's x: the screen stands
+// at X, turned by Rotate and scaled, about its centre (cx in the wall).
+func wallXOf(sc wallScreen, cx, localX float64, sw float64) float64 {
+	return cx + (localX-sw/2)*sc.Scale*math.Cos(sc.Rotate*math.Pi/180) + sc.X
+}
+
 // progress is how far the landing is through [from, from+span] ms, 0 to 1.
 func (wall *workspaceWall) progress(from, span float64) float64 {
 	t := float64(time.Since(wall.leftAt).Milliseconds()) - wallSquareMS - from
 	return math.Max(0, math.Min(1, t/span))
+}
+
+// wallPickTo moves the wall's pick: the screens keep where they stood at the
+// one before, and the row eases from there (workspace-wall.css · .cr-wsw-screen,
+// transform 300 ms cubic-bezier(.22,.72,.24,1)).
+func (s *Store) wallPickTo(wall *workspaceWall, pick int) {
+	if pick == wall.pick || wall.leaving != "" {
+		return
+	}
+	from := make(map[string][4]float64, len(wall.screens))
+	for _, sc := range wall.screens {
+		from[sc.ID] = [4]float64{sc.X, sc.Z, sc.Rotate, sc.Scale}
+	}
+	wall.from, wall.easeAt, wall.pick = from, time.Now(), pick
+}
+
+// wallEase moves each screen from where it stood at the pick before, ms into
+// the row's move; past the move it forgets where that was.
+func (wall *workspaceWall) wallEase(screens []wallScreen, ms float64) {
+	if wall.easeAt.IsZero() {
+		return
+	}
+	if ms >= zoom.M15WallMoveMS || len(wall.from) == 0 {
+		wall.easeAt, wall.from = time.Time{}, nil
+		return
+	}
+	k := zoom.M15WallMove(ms)
+	for i := range screens {
+		f, ok := wall.from[screens[i].ID]
+		if !ok {
+			continue
+		}
+		sc := &screens[i]
+		sc.From, sc.Ease = f, ms
+		sc.X = f[0] + (sc.X-f[0])*k
+		sc.Z = f[1] + (sc.Z-f[1])*k
+		sc.Rotate = f[2] + (sc.Rotate-f[2])*k
+		sc.Scale = f[3] + (sc.Scale-f[3])*k
+	}
 }
 
 func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wallScreen, index int, tier WallTier, cx, cy float32, count int) {
@@ -193,13 +261,17 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 	// that did not move picks it or opens it (WorkspaceWall · onPointer* + the screen's click).
 	el := ui.Box(c).Absolute().Left(cx-sw/2).Top(cy-sh/2).Size(sw, sh).ZIndex(sc.ZIndex).Transform(t).Opacity(opacity).
 		Key("wall-" + sc.ID).Label(strings.TrimSpace(sc.Icon + " " + sc.Name)).HandleInput(func(ev ui.InputEvent) bool {
-		if !s.wallPointer(wall, tier, count, ev) || ev.Kind != ui.InputPointerUp || wall.drag.moved || wall.leaving != "" || landing {
+		// The pointer's x is the screen's own: the wall's is worked out from
+		// where the screen stands (wallXOf), so a row moving under the finger
+		// does not skew the swipe.
+		x := wallXOf(sc, float64(cx), float64(ev.X), float64(sw))
+		if !s.wallPointerAt(wall, tier, count, x, ev) || ev.Kind != ui.InputPointerUp || wall.drag.moved || wall.leaving != "" || landing {
 			return true
 		}
 		if sc.Picked {
 			s.enterWallScreen(wall, sc)
 		} else {
-			wall.pick = index
+			s.wallPickTo(wall, index)
 		}
 		return true
 	})
@@ -256,10 +328,9 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 	})
 }
 
-func easeLanding(t float64) float64 {
-	// cubic-bezier(.22,.72,.24,1), close enough as an ease-out.
-	return 1 - math.Pow(1-t, 3)
-}
+// easeLanding is the landing's own motion: the screen's move on the stylesheet's
+// curve, cubic-bezier(.22,.72,.24,1) (parity/oracle/motion-css.mjs pins it).
+func easeLanding(t float64) float64 { return zoom.M15WallMove(t * zoom.M15WallMoveMS) }
 
 // wallGlass is what a screen carries: its picture, the live one's shape, or a sentence.
 func (s *Store) wallGlass(c *ui.Context, k Ink, wall *workspaceWall, sc wallScreen) {
