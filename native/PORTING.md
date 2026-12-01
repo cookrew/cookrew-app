@@ -260,7 +260,7 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
 - [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
-- [~] `zoom/DevicesPickCard.tsx` (20)
+- [x] `zoom/DevicesPickCard.tsx` (20)
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
@@ -413,7 +413,9 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
   two 11px SVG glyphs at 1× and digits at sub-pixel x — logged. The crew's hover fold (zoom-frame.ts: the hovered
   face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
-  the face without a pointer.
+  the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
+  machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk
+  with room, at most 1.5 on a phone) — card 2.77 standing at the renderer's (446, 119) 291.5 wide, Stop 4.37.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
