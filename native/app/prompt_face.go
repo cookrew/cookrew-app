@@ -50,13 +50,17 @@ func HarnessGlyph(c *ui.Context, preset string, size float32) bool {
 	if src == nil {
 		return false
 	}
-	ui.Image(c, src).Size(size, size)
+	ui.Image(c, src).Size(size, size).Radius(4)
 	return true
 }
 
+// p2LogoSize is .pf-harness-glyph's box: 18 wherever the logo stands in for a face (the
+// <img>'s own width/height; the ink-avatar percentages do not reach it).
+const p2LogoSize = 18
+
 // newFace is what a row (or the chip) shows for a new agent: its harness's logo, else the ink mark.
 func newFace(c *ui.Context, harness string, size float32) {
-	if HarnessGlyph(c, harness, size*0.82) {
+	if HarnessGlyph(c, harness, p2LogoSize) {
 		return
 	}
 	// The mark alone: the disc is hidden under a new agent's dashed ring

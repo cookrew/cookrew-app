@@ -190,7 +190,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 
 - [~] `prompt/FaceTip.tsx` (98)
 - [x] `prompt/GlobalPrompt.tsx` (1158)
-- [~] `prompt/HarnessGlyph.tsx` (34)
+- [x] `prompt/HarnessGlyph.tsx` (34)
 - [~] `prompt/ItemRefChip.tsx` (20)
 - [x] `prompt/NewAgentTune.tsx` (155)
 - [x] `prompt/PromptExtras.tsx` (108)
