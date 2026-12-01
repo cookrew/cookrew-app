@@ -75,6 +75,18 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 			}
 			su := st.Setup
 			item("Subscription", su.AddSubscriptionLine+" · claude login · gemini auth", su.AddSubscriptionLine)
+			// Keys are typed into Magpie's own page, never a terminal (routing/magpie-card.ts).
+			settings := func(title, hint string) {
+				ui.Column(c).FillWidth().Padding(7, 10).Gap(2).Label(title).OnClick(func() { r.addOpen = false; s.openMagpieSettings() }).Children(func() {
+					ui.Text(c, title).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
+					ui.Text(c, hint).Font(Mono).FontSize(10.5).TextColor(k.Muted).Wrap().Width(min(w, 360) - 24)
+				})
+			}
+			settings("API key", "opens Magpie’s settings: Providers › Add, the key typed there, never in a terminal")
+			// Unknown or unavailable is not consent: offered only after both switches read as on.
+			if s.modelGuide.remoteOn() {
+				settings("Another computer’s Magpie", "opens Magpie’s settings: Providers › Add › Remote magpie, address and key typed there")
+			}
 			item("Local", su.AddLocalLine, su.AddLocalLine)
 			group, hint := "", "needs two models in the catalog"
 			if su.AddGroupLine != nil {

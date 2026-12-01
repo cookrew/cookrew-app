@@ -41,6 +41,9 @@ func (s *Store) View(c *ui.Context) {
 			if s.creating != nil {
 				s.workspaceCreateSheet(c, k, ww, wh)
 			}
+			if s.launch != nil {
+				s.launchSettingsView(c, k, ww, wh)
+			}
 			if s.modelGuide.page != "" {
 				s.magpieSettingsView(c, k, ww, wh)
 			}

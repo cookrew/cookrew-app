@@ -543,6 +543,7 @@ func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
 					if s.routing != nil {
 						s.routing.open = false
 					}
+					s.launch = nil
 					s.openItem(id)
 				})
 				routeBtn(c, k, "Close Magpie", false, false, closePage)

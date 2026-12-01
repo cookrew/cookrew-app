@@ -136,6 +136,10 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 	if st.Withheld.ProviderData {
 		routeBad(c, "Provider details and model choices are hidden on this device because their source cannot be verified.", w)
 	}
+	s.signInLink(c, k, w)
+	if via, _ := s.accountKnowledge(); via != "" && s.modelGuide.pageProblem != "" {
+		routeBad(c, s.modelGuide.pageProblem, w)
+	}
 	if run := s.setupRun; run != nil && run.running {
 		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
 			if run.asking == "password" {
@@ -151,8 +155,13 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 		})
 	}
 	s.routeRisks(c, k, st, w)
+	// Cookrew Cloud's models (CloudModelsRow.tsx); the guide carries them in one line while it is drawn.
+	if via, _ := s.accountKnowledge(); via != "" {
+		s.cloudModelsRow(c, k, w)
+	}
 	s.routeHarnesses(c, k, st, w)
 	s.routeAccounts(c, k, st, w)
+	s.shareDevicesView(c, k, w)
 	s.routeLive(c, k, st, w)
 	if st.Status != "absent" {
 		routeSeg(c, k, "Rented sessions", "", w)

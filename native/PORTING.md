@@ -36,7 +36,7 @@ Lines: done 4495, partial 11533, todo 27656 of 43684.
 - [ ] `ImportGate.tsx` (636)
 - [ ] `ImportServedSheet.tsx` (401)
 - [ ] `LanePane.tsx` (171)
-- [ ] `LaunchSettingsSheet.tsx` (367)
+- [~] `LaunchSettingsSheet.tsx` (367)
 - [ ] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
@@ -203,15 +203,15 @@ Lines: done 4495, partial 11533, todo 27656 of 43684.
 
 - [x] `routing/AccountCard.tsx` (63)
 - [ ] `routing/AgentsSheet.tsx` (147)
-- [ ] `routing/CloudModelsRow.tsx` (102)
+- [x] `routing/CloudModelsRow.tsx` (102)
 - [ ] `routing/DevicesGuide.tsx` (161)
-- [ ] `routing/MagpieSheet.tsx` (176)
-- [ ] `routing/MagpieSwitches.tsx` (201)
+- [~] `routing/MagpieSheet.tsx` (176)
+- [x] `routing/MagpieSwitches.tsx` (201)
 - [x] `routing/RoutingPanel.tsx` (173)
-- [~] `routing/RoutingSections.tsx` (485)
+- [x] `routing/RoutingSections.tsx` (485)
 - [ ] `routing/SetupScreen.tsx` (193)
-- [ ] `routing/ShareDevices.tsx` (192)
-- [ ] `routing/SheetDevices.tsx` (199)
+- [x] `routing/ShareDevices.tsx` (192)
+- [~] `routing/SheetDevices.tsx` (199)
 
 ## sandbox-share
 
@@ -302,5 +302,10 @@ Lines: done 4495, partial 11533, todo 27656 of 43684.
   remote-control rows (AccountWays, AccessRows, DevicesGuide, RemoteRows) and the hints after the first turn (FirstRunHints).
 - Routing panel (More → Routing): status, harness ticks with their install/sign-in lines, Add (subscription, local,
   groups), account quotas, default model and shared MCP, catalogue, live routes, risks, the Setup terminal. route-view.ts
-  and quota-view.ts equal to the TS on 800 random states. Not yet: AgentsSheet, the Magpie sheet, API-key/remote items
-  (they open Magpie's own page), ShareDevices, the sign-in link while an OAuth line runs.
+  and quota-view.ts equal to the TS on 800 random states. M04: Add's API key and Another computer's Magpie (Magpie's
+  page in its browser card, M05's magpie-web:open + cast), Cookrew Cloud's row where the guide is not drawn, Share with
+  my devices (route:share-*: make a key, shown once, Done, revoke, pending keys), the sign-in link (read from the line's
+  last printed line; the TS reads the pane's tail). Not yet: the Magpie sheet's Reload.
+- Launch settings (More → Launch settings): host, workspaces, pages, Advanced registry and Use defaults, pinned notes,
+  Discard/Save (launch-settings:status/save), the Magpie switches (sheet variant) and the account's devices with Use its
+  Magpie / Stop using. Not yet: the New device sheet (shown disabled).

@@ -92,6 +92,8 @@ type Store struct {
 	access        accessRows
 	nudge         accountNudge
 	modelGuide    modelGuide
+	launch        *launchSheet
+	share         shareDevices
 	firstAutoName string
 	directories   *workspaceDirs
 
