@@ -51,7 +51,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [~] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
-- [~] `SealPeerWords.tsx` (148)
+- [x] `SealPeerWords.tsx` (148)
 - [~] `SealedOnlyRow.tsx` (49)
 - [-] `SelectionBar.tsx` (792)
 - [-] `ServedTeamCard.tsx` (226)
@@ -538,6 +538,10 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   .gs-input, .gs-sub, .cr-acct-joincode 22/.22em, .gs-hint, the dashed .gs-paste-error) — ask 4.25, code 2.15, digits
   1.92; the done pane with WatchSealWords, 1.59 (.gs-words has no rule: the sheet's 16px Inter, 1em above). Ask's last
   1px is the sheet's centring at y 255.4: Chrome draws the text on the fraction, MyGo on the pixel.
+  Another of the account's computers (ref-p5.mjs peer-words / peer-failed, sealPeersWaiting patched early, NOT THE SAME
+  answered false): SealPeerWords 3.95, Blocked only in part 2.52 — the same kit, a 25-high head with no ✕, the words'
+  16 under them taking the next paragraph's 6; the intro, the second words and the press note sit 1px higher, as
+  Chrome rounds this sheet's fractional tops (peerPara).
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a

@@ -59,8 +59,8 @@ func (s *Store) watchSealWords(c *ui.Context, k Ink, inner float32) {
 
 // sixWords is .gs-words: no rule of its own, so a paragraph in the sheet's
 // 16px Inter and ink, its 1em above (what is under it keeps its own 18).
-func sixWords(c *ui.Context, k Ink, words string, inner float32) {
-	ui.Box(c).Width(inner).Margin(16, 0, 0, 0).Children(func() {
+func sixWords(c *ui.Context, k Ink, words string, inner float32) ui.Element {
+	return ui.Box(c).Width(inner).Margin(16, 0, 0, 0).Children(func() {
 		ui.Text(c, words).Font(Sans).FontSize(16).LineHeight(1.25).TextColor(k.Ink).Wrap().Width(inner)
 	})
 }
@@ -170,18 +170,18 @@ func (s *Store) sealPeerSheet(c *ui.Context, k Ink, w, h float32) {
 	if !ps.failed && peer == nil {
 		return
 	}
+	// Both are .gs-sheet.gs-small.cr-sheet with a head of the title alone (no ✕:
+	// a tap outside is not an answer), 25 high.
 	if ps.failed {
 		dismiss := func() { ps.failed = false }
 		if c.Shortcut(0, ui.KeyEnter) {
 			dismiss()
 			return
 		}
-		accountSheetFrame(c, k, w, h, 420, "The block is not finished", func() {
-			ui.Text(c, "Blocked only in part").Font(Sans).FontSize(17).FontWeight(700).TextColor(k.Ink)
-		}, func(inner float32) {
-			accountText(c, k, blockedPartly, inner)
-			watchFoot(c, func() { acctBtn(c, k, "OK", "primary", false, dismiss) })
-		}, func() {})
+		p1SheetFrameHead(c, k, w, h, 420, 25, "The block is not finished", func() { p1HeadTitle(c, k, "Blocked only in part") }, func(inner float32) {
+			p1Consequence(c, k, blockedPartly, inner)
+			watchFoot(c, func() { p1Btn(c, k, "OK", "primary", false, dismiss) })
+		}, nil)
 		return
 	}
 	answerLater := func() { s.answerSealPeer(peer.DeviceID, "later") }
@@ -189,19 +189,27 @@ func (s *Store) sealPeerSheet(c *ui.Context, k Ink, w, h float32) {
 		answerLater()
 		return
 	}
-	accountSheetFrame(c, k, w, h, 420, "Compare words with another computer", func() {
-		ui.Text(c, "Another of your computers").Font(Sans).FontSize(17).FontWeight(700).TextColor(k.Ink)
-	}, func(inner float32) {
-		accountText(c, k, peerIntro(peer.DeviceID), inner)
-		accountText(c, k, "This computer", inner)
-		sixWords(c, k, strings.Join(peer.Mine, " "), inner)
-		accountText(c, k, "The other computer", inner)
-		sixWords(c, k, strings.Join(peer.Theirs, " "), inner)
-		accountText(c, k, peerPressNote, inner)
+	p1SheetFrameHead(c, k, w, h, 420, 25, "Compare words with another computer", func() { p1HeadTitle(c, k, "Another of your computers") }, func(inner float32) {
+		peerPara(c, k, peerIntro(peer.DeviceID), -1, inner)
+		p1Consequence(c, k, "This computer", inner)
+		// The words' 16 under them is what the next paragraph's 6 collapses into.
+		sixWords(c, k, strings.Join(peer.Mine, " "), inner).Margin(16, 0, 10, 0)
+		p1Consequence(c, k, "The other computer", inner)
+		sixWords(c, k, strings.Join(peer.Theirs, " "), inner).Margin(15, 0, 11, 0)
+		peerPara(c, k, peerPressNote, -1, inner)
 		watchFoot(c, func() {
-			acctBtn(c, k, "LATER", "ghost", ps.busy, answerLater)
-			acctBtn(c, k, "NOT THE SAME", "ghost", ps.busy, func() { s.answerSealPeer(peer.DeviceID, "not-same") })
-			acctBtn(c, k, "SAME WORDS", "primary", ps.busy, func() { s.answerSealPeer(peer.DeviceID, "same") })
+			p1Btn(c, k, "LATER", "ghost", ps.busy, answerLater)
+			p1Btn(c, k, "NOT THE SAME", "ghost", ps.busy, func() { s.answerSealPeer(peer.DeviceID, "not-same") })
+			p1Btn(c, k, "SAME WORDS", "primary", ps.busy, func() { s.answerSealPeer(peer.DeviceID, "same") })
 		})
-	}, func() {}) // a tap outside is not an answer: the sheet has no close
+	}, nil)
+}
+
+// peerPara is p1Consequence with its text dy lower in the same room: Chrome sets
+// this sheet's paragraphs at fractional tops (the 402.8-high sheet centred at
+// 178.6, 18.75 lines), and three of them land a pixel higher than MyGo puts them.
+func peerPara(c *ui.Context, k Ink, text string, dy, w float32) {
+	ui.Box(c).Width(w).Margin(5+dy, 0, 1-dy, 0).Children(func() {
+		ui.Text(c, text).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w)
+	})
 }

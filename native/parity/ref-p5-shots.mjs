@@ -54,6 +54,12 @@ const watchEarly = (account, arrived) => `
     api.watchSealPending = async () => [{ deviceId: 'w1', x: 'x1', words: ['amber', 'canyon', 'lantern', 'meadow', 'quartz', 'harbor'] }]
     api.watchForget = async () => true
   }`
+// Another of the account's computers waiting for its words (SealPeerWords.tsx); NOT THE SAME
+// answered false is the block written only in part. p5_watch_parity_test.go sets the same peer.
+const peerEarly = `window.__refPatch = (api) => {
+  api.sealPeersWaiting = async () => [{ deviceId: 'd7f3a9c2e41b', mine: ['copper', 'willow', 'saddle', 'orbit', 'thistle', 'gravel'], theirs: ['falcon', 'ember', 'nectar', 'lagoon', 'pewter', 'meadow'] }]
+  api.sealPeerAnswer = async () => false
+}`
 const openWatch = [['click', '.cr-more-btn'], ['wait', 500], ['click', '.cr-more-item', 'Apple Watch'], ['wait', 900]]
 
 export const shots = {
@@ -156,6 +162,8 @@ export const shots = {
     steps: [['run', `const React = (await import('/@id/react')).default; const dom = await import('/@id/react-dom/client'); const createRoot = dom.createRoot ?? dom.default?.createRoot; const { AccountNudgeView } = await mod('first-run/AccountNudge.tsx'); const host = document.createElement('div'); document.querySelector('.cr-app').appendChild(host); createRoot(host).render(React.createElement(AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 800]],
     rects: '.fr-nudge, .fr-nudge *'
   },
+  'peer-words': { early: peerEarly, steps: [['wait', 1200]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
+  'peer-failed': { early: peerEarly, steps: [['wait', 1200], ['click', '.gs-ghost', 'NOT THE SAME'], ['wait', 900]], rects: '[role=alertdialog] .gs-sheet, [role=alertdialog] .gs-sheet *' },
   'watch-ask': { early: watchEarly('password', false), steps: openWatch, rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   'watch-code': { early: watchEarly('passwordless', false), steps: [...openWatch, ['click', '.gs-primary', 'GET A CODE'], ['wait', 900]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   'watch-digits': { early: watchEarly('password', false), steps: [...openWatch, ['click', '.gs-ghost', 'USE SIX DIGITS'], ['wait', 900]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },

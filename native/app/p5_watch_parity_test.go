@@ -65,3 +65,18 @@ func TestP5WatchParity(t *testing.T) {
 		p5Shot(t, "watch-done", s, 1180, 760, image.Rect(380, 254, 800, 506), 4.5, 0.06)
 	})
 }
+
+func TestP5SealPeerParity(t *testing.T) {
+	peer := waitingPeer{DeviceID: "d7f3a9c2e41b", Mine: []string{"copper", "willow", "saddle", "orbit", "thistle", "gravel"},
+		Theirs: []string{"falcon", "ember", "nectar", "lagoon", "pewter", "meadow"}}
+	t.Run("words", func(t *testing.T) {
+		s := p5WatchStore(t, nil)
+		s.m13.peers = peerSealState{waiting: []waitingPeer{peer}, started: true}
+		p5Shot(t, "peer-words", s, 1180, 760, image.Rect(380, 179, 800, 581), 4.5, 0.06)
+	})
+	t.Run("failed", func(t *testing.T) {
+		s := p5WatchStore(t, nil)
+		s.m13.peers = peerSealState{waiting: []waitingPeer{peer}, failed: true, started: true}
+		p5Shot(t, "peer-failed", s, 1180, 760, image.Rect(380, 290, 800, 470), 4.5, 0.06)
+	})
+}
