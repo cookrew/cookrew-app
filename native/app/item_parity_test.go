@@ -36,6 +36,8 @@ func TestItemParity(t *testing.T) {
 			if raw, err := src.Workspace(ctx); err == nil {
 				s.applyWorkspace(raw)
 			}
+			// The reference's desktop has an ear: the prompt draws the mic.
+			s.pr.ear.asked, s.pr.ear.avail = true, true
 			s.openItem(tc.id)
 			ui.Render(s.View, 1180, 760, 1)
 			time.Sleep(200 * time.Millisecond)

@@ -108,6 +108,8 @@ func TestFullParity(t *testing.T) {
 	for _, a := range fx.Activity {
 		s.putActivity(a)
 	}
+	// The reference's desktop has an ear: the prompt draws the mic.
+	s.pr.ear.asked, s.pr.ear.avail = true, true
 	s.openFull("rr-reviewer")
 	s.look = LookLive
 	ui.Render(s.View, 1180, 760, 1)
