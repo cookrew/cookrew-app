@@ -70,6 +70,10 @@ func main() {
 			}
 		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
+		// An installed phone app in full screen draws under the notch (fullscreen.ts · startInstalledCover).
+		if store.PhonePage {
+			app.CoverInstalledApp()
+		}
 		store.WatchBuildReload()
 		// The phone's black box: its vitals to its machine every 3 s (phone-beacon.ts).
 		store.RunBeacon(ctx, app.PageVitals)

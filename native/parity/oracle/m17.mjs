@@ -25,6 +25,7 @@ export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-ur
 export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
 export { keyGesture } from './src/renderer/src/touch-key-gesture.ts'
 export { watchBuild } from './src/renderer/src/build-watch.ts'
+export { withCover } from './src/renderer/src/fullscreen.ts'
 export { fitFontSize, shrunkFontSize, cursorScrollTop } from './src/renderer/src/routing/screen-fit.ts'
 export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine, routeOfOpenMessage, takePendingOpen } from './src/renderer/src/console/console-push.ts'
 export { passcodeView, firstPasswordView } from './src/renderer/src/account/provider-store.ts'
@@ -97,6 +98,7 @@ const FNS = {
   pushLabel: (q) => m.pushLabel(q.ua, q.points),
   keyBytes: (q) => m.keyBytes(q.key),
   pushWords: (q) => m.pushWords(q.state),
+  withCover: (q) => m.withCover(q.content),
   // A run of builds said and sights of the page: how many reloads each sight makes.
   watchBuild: (q) => {
     let onBuild = () => undefined
