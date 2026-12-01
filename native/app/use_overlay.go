@@ -116,16 +116,20 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 		text, tone = deviceLine(st, reconnecting)
 	}
 	if tone != "" {
-		col := k.Muted
+		// .use-device: a dark pill top centre, 10 down, 4/10 inside, 10 round; a warning in rust.
+		bg := ui.RGBA(20, 20, 24, .72)
 		if tone == "warn" {
-			col = k.Seal
+			bg = ui.RGBA(120, 53, 15, .86)
 		}
-		At(ui.Box(c).Padding(4, 10).Radius(999).Background(k.Card).Border(1, col).ZIndex(6).Label("device: "+text).Children(func() {
-			ui.Text(c, text).Font(Mono).FontSize(11).TextColor(col).NoWrap()
-		}), 12, float64(top+h)-36)
+		At(ui.Row(c).Width(w).Justify(ui.Center).ZIndex(6).PassThrough().Children(func() {
+			ui.Box(c).MaxWidth(w-24).Padding(4, 10).Radius(10).Background(bg).Role(ui.RoleStatus).Label("device: " + text).Children(func() {
+				ui.Text(c, text).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(rpInk).TextAlign(ui.Center).Wrap().
+					MaxWidth(w-44).Margin(-1, 0, 1, 0)
+			})
+		}), 0, float64(top)+10)
 	}
 	if gone {
-		s.goneOffer(c, k, id, d, w, top+h/2-30)
+		s.goneOffer(c, k, id, d, w, h, top)
 	}
 	if ctl != nil {
 		s.remoteBarView(c, k, id, d, ctl, model, layout.Band, connection, top, onEnd)
@@ -323,28 +327,40 @@ func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
 }
 
 // goneOffer is GoneOffer: the whole screen, or another window, on this same card.
-func (s *Store) goneOffer(c *ui.Context, k Ink, card string, d *cardDesk, w, y float32) {
+// .use-offer: min(420, 100% - 24) wide, centred in the frame, its buttons wrapping 8 apart.
+func (s *Store) goneOffer(c *ui.Context, k Ink, card string, d *cardDesk, w, h, top float32) {
 	ls := goneLines(d.goneErr)
-	At(ui.Column(c).Width(w).Gap(8).AlignItems(ui.Center).ZIndex(7).Label("This card's window has closed").Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
+	ow := min(420, w-24)
+	At(ui.Box(c).Size(w, h).ZIndex(7).PassThrough().Children(func() {
+		ui.Row(c).Width(ow).Wrap().Gap(8).Justify(ui.Center).Attach(ui.AnchorCenter, ui.AnchorCenter).Label("This card's window has closed").Children(func() {
 			for _, l := range ls {
 				if l.Role != "button" {
 					continue
 				}
 				id := l.Act
-				frButton(c, k, l.Text, false, d.goneBusy, func() {
+				b := ui.Box(c).MinHeight(36).Padding(0, 13).Radius(9).Background(ui.RGBA(20, 20, 24, .82)).Border(1, rpLine).
+					AlignItems(ui.Center).Justify(ui.Center).Label(l.Text).Disabled(d.goneBusy).DimDisabled(false).OnClick(func() {
 					if id == "pick-another" {
 						s.openSourcePicker(card, false)
 						return
 					}
 					s.showTheScreen(card, d)
 				})
+				if d.goneBusy {
+					b.Opacity(.6)
+				}
+				b.Children(func() {
+					ui.Text(c, l.Text).Font(rpFace).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(rpInk).NoWrap().Margin(-1, 0, 1, 0)
+				})
+			}
+			if d.goneErr != "" {
+				// .use-offer-error: a full row, rust, 4/10, 8 round.
+				ui.Box(c).Width(ow).Padding(4, 10).Radius(8).Background(ui.RGBA(120, 53, 15, .86)).Role(ui.RoleStatus).Label("alert: " + d.goneErr).Children(func() {
+					ui.Text(c, d.goneErr).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(rpInk).TextAlign(ui.Center).Wrap().Width(ow - 20)
+				})
 			}
 		})
-		if d.goneErr != "" {
-			ui.Text(c, d.goneErr).Font(Sans).FontSize(12).TextColor(k.Seal).Label("alert: " + d.goneErr)
-		}
-	}), 0, float64(y))
+	}), 0, float64(top))
 }
 
 // showTheScreen is UseOverlay.tsx · showTheScreen: this card, pointed at the main display.

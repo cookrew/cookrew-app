@@ -101,6 +101,14 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'live', message: null, use: 'computer', input: true, control: { switchOn: true, until: null, heldBy: null, awake: false, machine: 'darwin' } }, reconnecting: false, live: true, hasPicture: true, lastFrameAt: null, onEnd() {}, band: { place: 'row', rect: { left: 0, top: 0, width: 1180, height: 44 } } })))`], ['wait', 600]],
     rects: '.rp-bar, .rp-bar *'
   },
+  'use-line': {
+    steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'offline', message: 'Screen Recording is off', use: 'computer', input: false }, reconnecting: false, live: false, hasPicture: false, lastFrameAt: null, onEnd() {} })))`], ['wait', 600]],
+    rects: '.use-overlay, .use-overlay *'
+  },
+  'use-gone': {
+    steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'offline', message: null, use: 'computer', input: false, gone: 'window' }, reconnecting: false, live: false, hasPicture: false, lastFrameAt: null, onEnd() {} })))`], ['wait', 600]],
+    rects: '.use-overlay, .use-overlay *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],
