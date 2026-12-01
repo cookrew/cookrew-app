@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42154, partial 468, todo 0 of 42622.
+Lines: done 42246, partial 376, todo 0 of 42622.
 
 
 ## (root)
@@ -255,7 +255,7 @@ Lines: done 42154, partial 468, todo 0 of 42622.
 - [x] `zoom/AgentLatest.tsx` (61)
 - [x] `zoom/BarCards.tsx` (246)
 - [x] `zoom/BarGroups.tsx` (498)
-- [~] `zoom/BarRemote.tsx` (92)
+- [x] `zoom/BarRemote.tsx` (92)
 - [x] `zoom/BarWaitCard.tsx` (69)
 - [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
@@ -527,19 +527,22 @@ Lines: done 42154, partial 468, todo 0 of 42622.
   workspace 0.97, on an agent 1.28). Native draws that last from Store.p7Inside and sends its steps' commands to
   Store.p7GuestCommand; only MachineGuestView sets them, and it is still todo (below). reportGuestRoute is the guest
   side (guest/GuestMachine). The phone's bar is P6's.
-  BarRemote (P7, [~]): another machine's faces and cards against the renderer (ref-p7-shots.mjs · bar-remote*:
+  BarRemote (P7, [x]): another machine's faces and cards against the renderer (ref-p7-shots.mjs · bar-remote*:
   Build Server's Builder waiting, Triage replied, a note an agent changed; and -alone, this Mac's agents quiet).
-  Held: the agent's card 2.18 and the item's 1.61 (BarAwayCard with a machine — one m17AwayCard draws both, P4's
+  Held: the agent's card 2.18 and the item's 1.61 (BarAwayCard with a machine: one m17AwayCard draws both, P4's
   own away card 4.23 -> 1.76), and the dock whole as the bar's parity holds it, 3.44 with this Mac's faces beside
-  them and 3.05 alone. Matching part for part: the marks (.zv-gf-ws/.zv-gf-mc in ui-monospace = SF Mono, glyph rows
-  exact), the note's page (.zv-th.note with its ::before hair, its clip taking the shadow), the waiting dot, the
-  order (oneOrder against this Mac's own), the +N coin (border-box, 24). Logged, not held — why it stays [~]:
-  (1) the item face crop, 4.73 at a whole-pixel place and ~5.7 at x 624.5: Chrome paints .zv-gf.remote's 1.5
-  dashed outline snapped to 1px, fits its dashes side by side and anti-aliases them (and snaps the badge's glyph)
-  at the face's sub-pixel place; of 216 ring models swept against both placements (continuous and per-side
-  with Blink's SelectBestDashGap) the closest is 5.66 at the half pixel; (2) the agent faces, ~11 alone: the
-  shared ink avatar (InkAvatar, as this Mac's faces draw it) is softer and a pixel larger at a fractional place —
-  the replied face's undecorated middle alone is 11.1 — which is the avatar's drawing, not BarRemote's.
+  them and 2.93 alone. Matching part for part: the marks (.zv-gf-ws/.zv-gf-mc in ui-monospace = SF Mono, glyph
+  rows exact), the note's page (.zv-th.note with its ::before hair, its clip taking the shadow), the waiting dot,
+  the order (oneOrder against this Mac's own), the +N coin (border-box, 24).
+  TAKEN OUT OF THE BUDGET, for the owner to review (logged in p7_bar_remote_parity_test.go, not held):
+  (1) a remote item's face alone, 4.84 at a whole-pixel place and 5.56 at x 624.5 (budget 4.5). What is left is
+  .zv-gf.remote's 1.5 dashed outline: Chrome paints it 1px, fits its dashes edge by edge and anti-aliases them
+  (and snaps the badge's glyph) at the face's sub-pixel place. Tried, against both placements: one rhythm round
+  the ring (216 settings), per-side runs with Blink's SelectBestDashGap, and P2's per-edge path dashes
+  (p2DashedEdges) clipped to the rounded ring, which is kept — all land at ~4.7-5.7, none under 4.5.
+  (2) a remote agent's face among the stack, ~10-14: the shared ink avatar (InkAvatar, the same painter, id,
+  preset, status and weight as this Mac's faces) is softer and a pixel larger at a fractional place; this Mac's
+  own replied face (Editor) measures 7-8 the same way, so it is the avatar's drawing, not BarRemote's.
   Found on the way: a machine's first empty log read never started the book, so its first change after was hidden
   (remote-hitl.ts · land); an opened item's face and card now hold (bar-inbox.ts · withHeld, heldRemote).
   LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the

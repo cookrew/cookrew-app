@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -463,19 +462,19 @@ func (s *Store) p7HeldRemoteItems(items []m17RemoteItem) []m17RemoteItem {
 // p7UIMono is the page's ui-monospace (.zv-gf-ws, .zv-gf-mc): SF Mono on a Mac.
 const p7UIMono = "SF Mono, Menlo, monospace"
 
-// p7SealRing strokes .zv-gf.remote's outline (1.5 dashed, offset 1) round the
-// face r, its corners at radius+1.5: drawn 1 wide as Chrome paints it at x1, a 5px
-// rhythm (3.5 on, 1.5 off). Chrome fits its dashes side by side and anti-aliases
-// them at the face's sub-pixel place; this one rhythm is the closest of the
-// models tried against two placements (PORTING.md · BarRemote).
+// p7SealRing is .zv-gf.remote's outline: 1.5 dashed in col, 1 off the face r.
+// Chrome lays a dashed outline as a dashed border (P2's p2DashedEdges): on each
+// edge, corner to corner, dashes with the gaps stretched so a whole number fit,
+// each a path so it lands where it falls; then clipped to the outline's rounded
+// ring. The 1.5 is painted 1 at x1, its rhythm 3.5 on / 1.5 off as measured
+// (within ~5 of the reference at best: PORTING.md · BarRemote).
 func p7SealRing(p *ui.Painter, r ui.Rect, radius float32, col ui.Color) {
-	o := float32(1.5)
-	x0, y0, x1, y1 := r.X-o, r.Y-o, r.X+r.W+o, r.Y+r.H+o
-	rad := min(radius+o, (x1-x0)/2, (y1-y0)/2)
+	w := float32(1) // the 1.5 is painted 1 at x1
+	o := float32(1)
+	box := ui.Rect{X: r.X - o - w, Y: r.Y - o - w, W: r.W + 2*(o+w), H: r.H + 2*(o+w)}
 	var ring ui.Path
-	p7RoundRectPath(&ring, x0, y0, x1-x0, y1-y0, rad)
-	// A dash centred on the top's middle, the rhythm 3 on from there.
-	mid := (x1-x0)/2 - rad
-	off := float32(math.Mod(float64(5-(mid-1.75)), 5)) + 3
-	p.StrokePath(ring.Cap(ui.ButtCap).Dash(off, 3.5, 1.5), 1, col)
+	p7RoundRectPath(&ring, box.X, box.Y, box.W, box.H, radius+o+w)
+	p7RoundRectPath(&ring, box.X+w, box.Y+w, box.W-2*w, box.H-2*w, radius+o)
+	ring.FillRule(ui.EvenOdd)
+	p.ClipPath(&ring, func() { p2DashedEdges(p, box, w, 3.5, 1.5, col) })
 }
