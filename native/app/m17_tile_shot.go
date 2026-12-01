@@ -73,33 +73,3 @@ func (s *Store) m17ShotOf(id string) ui.ImageSource {
 	}()
 	return sh.img
 }
-
-// m17TileShot is the tile's front page: its bar (the site's initial on its
-// tint, the host) and under it the page's picture; no picture, the drawn page
-// (deck's lines), so a tile is a tile before anything has answered.
-func (s *Store) m17TileShot(c *ui.Context, k Ink, t FleetAttachment, w, h float32) ui.Element {
-	return ui.Column(c).Size(w, h).Radius(4).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 1, 2, 0, k.Shadow).Clip().Children(func() {
-		ui.Row(c).Height(20).Padding(0, 6).Gap(5).AlignItems(ui.Center).Background(k.Paper2).
-			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-			ui.Box(c).Size(7, 7).Radius(3.5).Background(k.Violet)
-			host := t.Title
-			if t.Host != nil && *t.Host != "" {
-				host = *t.Host
-			}
-			ui.Text(c, host).Font(Mono).FontSize(8).TextColor(k.InkSoft).NoWrap()
-		})
-		ui.Box(c).FillWidth().Grow(1).Background(k.Paper).Clip().Children(func() {
-			if img := s.m17ShotOf(t.ID); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover)
-				return
-			}
-			ui.Column(c).Padding(8, 10).Gap(5).Children(func() {
-				ui.Box(c).Size(76, 10).Radius(3).Background(k.Seal).Opacity(0.85)
-				for j, wd := range []float32{138, 116, 140, 100, 128, 104} {
-					ui.Box(c).Size(wd, 4).Radius(2).Background(k.Hair2).MarginStart(float32(j%3) * 6)
-				}
-			})
-		})
-	})
-}
