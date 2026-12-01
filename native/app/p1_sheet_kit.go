@@ -54,9 +54,11 @@ func p1Close(c *ui.Context, k Ink, closeIt func()) {
 	})
 }
 
-// p1Title is .gs-sheet-head h2 in the ink theme.
-func p1Title(c *ui.Context, k Ink, title string) {
-	ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).NoWrap()
+// p1Title is .gs-sheet-head h2 in the ink theme. Alone in a head row it sits
+// on the row's top (the head aligns h2 and ✕ on their baselines); call
+// p1HeadTitle for that.
+func p1Title(c *ui.Context, k Ink, title string) ui.Element {
+	return ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).NoWrap()
 }
 
 // p1Btn is the sheet's buttons: "primary", "ghost" (boxed, the footer's),
@@ -118,4 +120,9 @@ func p1Tabs(c *ui.Context, k Ink, w float32, current string, options []string, l
 // p1Sub is .gs-sub on a sheet: 12px body in ink-soft.
 func p1Sub(c *ui.Context, k Ink, text string) ui.Element {
 	return ui.Text(c, text).Font(Sans).FontSize(12).TextColor(k.InkSoft)
+}
+
+// p1HeadTitle is a title with nothing beside it but the ✕: on the head's top.
+func p1HeadTitle(c *ui.Context, k Ink, title string) {
+	p1Title(c, k, title).AlignSelf(ui.Start)
 }

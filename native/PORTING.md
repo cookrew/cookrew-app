@@ -97,7 +97,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [x] `account/DevicePairing.tsx` (51)
 - [x] `account/FactorRows.tsx` (144)
 - [~] `account/FirstRunCard.tsx` (84)
-- [~] `account/HandleCard.tsx` (124)
+- [x] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
 - [x] `account/LinkRows.tsx` (394)
 - [x] `account/LockScreen.tsx` (203)
@@ -510,6 +510,8 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   The forms behind the browser page (?scene=signed-out, a registry with no page): SheetPanes, 3.40 (sign in)
   and 2.45 (create account) — .gs-label, the reserved .cr-acct-tag, .cr-acct-lede, and the repeat field with no label.
   A password the registry demands (?scene=mustchange): NewPasswordCard, 1.39.
+  A provider identity nobody has (?scene=handle): HandleCard, 4.37, its suggestion taken. A title alone in a
+  sheet head sits on the head's top (p1HeadTitle): account 3.26, signin 2.99, register 2.10, totp 3.79.
   A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
   an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own

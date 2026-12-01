@@ -65,6 +65,15 @@ export const SHOTS = {
   }],
   // A new machine that has no password yet: the card that asks for one (over everything).
   'setpass': ['?scene=setpass', async () => {}],
+  // A provider identity nobody has claimed: HandleCard asks for a name.
+  'handle': ['?scene=handle', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(2500)
+    if (!(await click('button', 'CONTINUE WITH GITHUB'))) return false
+    await sleep(2500)
+  }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // A password the registry demands changing: NewPasswordCard at the card's head.

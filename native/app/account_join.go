@@ -175,15 +175,23 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 	n := p.naming
 	name := normaliseUsername(n.value)
 	canGo, note, tone := handleView(name, n.check)
-	ui.Text(c, cp("PROVIDER_COPY.HANDLE_TITLE")).Font(Mono).FontSize(11).LetterSpacing(1).TextColor(k.Ink)
+	// .cr-acct-cardhead: pixel 11, 700, .06em, upper; 10 under it.
+	ui.Box(c).Width(w).Margin(0, 0, 10, 0).Children(func() {
+		ui.Text(c, Caps(cp("PROVIDER_COPY.HANDLE_TITLE"))).Label(cp("PROVIDER_COPY.HANDLE_TITLE")).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(w)
+	})
 	who := lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + "."
 	if n.Email != nil {
 		who = lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + " as " + *n.Email + "."
 	}
-	accountHint(c, k, who+" "+cp("PROVIDER_COPY.HANDLE_WHY"), "dim", w)
+	ui.Box(c).Width(w).Children(func() {
+		ui.Text(c, who+" "+cp("PROVIDER_COPY.HANDLE_WHY")).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
+	})
 	accountLabel(c, k, lit("HandleCard.tsx", "Username"))
 	in := accountField(c, k, "handle", "Username", "", &n.value, false, n.busy).Width(w)
-	accountHint(c, k, note, tone, w)
+	// .cr-sheet .gs-hint wears the sheet's muted whatever its tone (the ink
+	// theme's rule outranks .cr-acct-bad), so the verdict reads in the hint's ink.
+	_ = tone
+	p1Hint(c, k, note, w)
 	accountAlert(c, k, n.problem, w)
 	claim := func() {
 		if n.busy || !canGo {
@@ -211,11 +219,12 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 	if in.Submitted() {
 		claim()
 	}
-	ui.Row(c).Width(w).Gap(8).Justify(ui.End).Children(func() {
-		acctBtn(c, k, lit("HandleCard.tsx", "BACK"), "ghost", n.busy, func() { p.naming = nil })
-		acctBtn(c, k, lit("HandleCard.tsx", "CREATE ACCOUNT"), "primary", n.busy || !canGo, claim)
+	// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		p1Btn(c, k, lit("HandleCard.tsx", "BACK"), "ghost", n.busy, func() { p.naming = nil })
+		p1Btn(c, k, lit("HandleCard.tsx", "CREATE ACCOUNT"), "primary", n.busy || !canGo, claim)
 	})
-	accountHint(c, k, cp("PROVIDER_COPY.ALREADY_HAVE"), "dim", w)
+	p1FootNote(c, k, cp("PROVIDER_COPY.ALREADY_HAVE"), w)
 }
 
 func (s *Store) checkHandle(n *accountNaming) {

@@ -176,6 +176,19 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// A provider identity nobody has claimed: HandleCard, its suggestion taken.
+func TestP1ParityHandle(t *testing.T) {
+	h := newP1Store(t, "handle", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.s.account.sheet.page = false
+	h.settle()
+	h.s.startProvider("github")
+	h.settle()
+	h.shoot(p1Shot{"handle", image.Rect(370, 215, 810, 545), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)
