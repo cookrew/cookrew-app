@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39693, partial 2909, todo 209 of 42811.
+Lines: done 39693, partial 2720, todo 209 of 42622.
 
 
 ## (root)
@@ -37,7 +37,7 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
 - [x] `ImportServedSheet.tsx` (401)
 - [x] `LanePane.tsx` (171)
 - [x] `LaunchSettingsSheet.tsx` (367)
-- [~] `LineagePanel.tsx` (189)
+- [-] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
 - [x] `MatchLine.tsx` (18)
@@ -513,6 +513,10 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   registry's key, what this browser can do, and every browser the account tells with its Remove), and the SECURITY
   tab's sign-in links (account/LinkRows: providers linked, paused and offered, the email, the first password, the
   lock's password, the passcode and Touch ID, each under the account's proof).
+  LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the
+  segment-boundary tick on the checkpoint rail (CheckpointTimeline · cr-ckpt-tick.lineage), drawn only when the rail
+  is not tagOnly, and the rail's one mount (TerminalOverlay) always passes tagOnly. So native has no way in either:
+  the full view's own "Lineage" button (and openLineage) is gone.
   Not done: guest/GuestMachine and zoom/MachineGuestView (a machine's page inside this app: cookrewd's electron shim
   makes `session.protocol.handle` a no-op, so the guest's scheme is served by main only — blocked without touching
   src/main); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,

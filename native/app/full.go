@@ -4,8 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -224,9 +222,6 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 		s.makeTool(c, k, a, "browser", "fv-browser")
 		s.makeTool(c, k, a, "secret", "fv-secret")
 		s.stageDeskTool(c, k)
-		if _, ok := s.src.(source.Lineage); ok && !s.recordless(a) {
-			wallButton(c, k, "Lineage", false, func() { s.openLineage(a.ID) })
-		}
 	}), sw-233, 20)
 }
 
