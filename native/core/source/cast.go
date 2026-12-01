@@ -207,22 +207,11 @@ func (o *Owner) BrowserStill(ctx context.Context, id string) ([]byte, error) {
 
 // ── the console ──────────────────────────────────────────────────────────
 
-// remoteCast is the console's line: the live socket through the relay is
-// not carried yet, so it closes at once and the view shows the card's still.
-type remoteCast struct{ h CastHandlers }
-
-func (r *Remote) OpenCast(_ string, h CastHandlers) CastLine {
-	c := &remoteCast{h}
-	go func() {
-		if h.OnClose != nil {
-			h.OnClose()
-		}
-	}()
-	return c
+// OpenCast is the console's line: the cast's socket bridged over the relay's
+// event stream and POSTs (bridge_line.go), as a phone on cookrew.dev has it.
+func (r *Remote) OpenCast(browserID string, h CastHandlers) CastLine {
+	return openBridge(r.API, browserID, h)
 }
-
-func (c *remoteCast) Send(map[string]any) {}
-func (c *remoteCast) Close()              {}
 
 // BrowserStill reads /api/browser/:id/thumb (browser-thumb-cache.ts).
 func (r *Remote) BrowserStill(ctx context.Context, id string) ([]byte, error) {
