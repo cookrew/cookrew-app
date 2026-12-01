@@ -164,8 +164,16 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 		// The look's toggle (transcript-look.ts); a plain shell keeps no record, and has none.
 		if !s.recordless(a) {
 			look := s.lookOf(a)
-			ui.Box(c).Size(48, 28).Radius(6).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(k.Ink)
+			// header.css · .cr-look-toggle.cr-look-corner: inked in log, the seal's ring in live.
+			bg, fg, ring := k.Card, k.Ink, k.Hair2
+			switch look {
+			case LookLog:
+				bg, fg = k.Ink, k.Card
+			case LookLive:
+				fg, ring = k.Seal, k.Seal
+			}
+			ui.Box(c).Size(48, 28).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
 		s.makeTool(c, k, a, "note", "fv-note")

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,6 +19,12 @@ import (
 //
 //	go test ./app -run P2Parity -v
 
+// p2DeskSource is the fixture's source with the reference's screen picker (see parityDeskSource).
+type p2DeskSource struct {
+	*accountSource
+	source.UseDesk
+}
+
 // p2Store is the demo cast at its agents stop, as the fixture leaves it, and a
 // settle that renders a frame and applies what the loaders found meanwhile.
 func p2Store(t *testing.T) (*Store, func()) {
@@ -26,7 +33,9 @@ func p2Store(t *testing.T) (*Store, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	updates := make(chan func(), 256)
-	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: &accountSource{fx: fx}, ctx: ctx,
+	// The reference page's bridge has the screen picker: the head carries Remote desktop.
+	src := p2DeskSource{accountSource: &accountSource{fx: fx}}
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx,
 		update: func(fn func()) { updates <- fn }}
 	for _, a := range fx.Activity {
 		s.putActivity(a)
@@ -76,6 +85,12 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("log", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		s.look = LookLog
+		p2Draw(t, s, settle, "log", image.Rect(14, 63, 1166, 656), 4.5, 0.06)
+	})
 	t.Run("newagent", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()

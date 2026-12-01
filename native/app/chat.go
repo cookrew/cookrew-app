@@ -58,14 +58,16 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 				s.chatEmpty(c, k, w, h)
 			}
 		default:
-			s.settleChat(c, m, h-statusH-strip)
-			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, h-statusH-strip).TrackScroll(&m.scroll).Key("chat-scroll").
+			// The status floats over the record's foot and takes no room; the record
+			// leaves 40 for it at its end (transcript-paper.css · .look-records > .ctx-transcript).
+			s.settleChat(c, m, h-strip)
+			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, h-strip).TrackScroll(&m.scroll).Key("chat-scroll").
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					m.mu.Lock()
 					m.viewR = r
 					m.mu.Unlock()
 				}).Children(func() {
-				ui.Column(c).Width(w).Children(func() {
+				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Children(func() {
 					s.chatRows(c, k, a, m, w-32)
 				})
 			})
@@ -93,6 +95,10 @@ func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 // chatTurn is one turn (TranscriptRow.tsx): your words, then each stretch of
 // the agent's work and words, cut where you added words while it worked.
 func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool) {
+	if s.lookOf(a) == LookLog {
+		s.p2LogTurn(c, k, a, b, w, last)
+		return
+	}
 	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
 		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
 		prompt := func(words string, marked bool) {
@@ -240,11 +246,16 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 	if act != nil && act.Glance != nil && len(act.Glance.Tools) > 0 {
 		tool = act.Glance.Tools[len(act.Glance.Tools)-1]
 	}
-	ui.Row(c).Absolute().Left(0).Top(y).Size(w, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
+	// transcript-paper.css · .chat-status: 860 wide and centred; the chat look lets it run the width.
+	left, sw := float32(0), w
+	if s.lookOf(a) == LookLog && w > 860 {
+		left, sw = (w-860)/2, 860
+	}
+	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(dot).Opacity(0.55)
 		ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Ink).NoWrap()
 		if tool != "" {
-			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.5)
+			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(sw * 0.5)
 		}
 		if phase == "waiting" {
 			ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Children(func() {
