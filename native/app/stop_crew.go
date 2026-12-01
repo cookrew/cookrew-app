@@ -66,7 +66,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		status := InkStatus(a.Phase)
 		face := K.L(64 * per)
 		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
-			s.avatarLive(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face, status, nowMs())
+			s.avatarLive(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face, status, s.p6FaceNow())
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + StatusWord(status)).OnClick(func() { s.focusAgent(a.ID) })
 		s.cardMenuPress(av, a.ID)
 		if status == "waiting" {

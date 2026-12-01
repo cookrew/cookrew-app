@@ -169,6 +169,10 @@ type Store struct {
 	m13 m13Sheets
 	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
 	m17 m17Cards
+	p6  p6State
+	// noCast is a bridge with no browser stream (the renderer's demo client): a
+	// page in full stands on its unavailable surface (cast.go).
+	noCast bool
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 

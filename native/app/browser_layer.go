@@ -206,7 +206,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	v := s.castOf(t.ID)
 	if v.device == nil {
 		At(ui.Box(c).Size(w, h-top).Children(func() {
-			v.view(c, k, t.Title+"'s page", w, h-top)
+			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.m17ExternalButton(c, k, active.URL) })
 		}), 0, float64(top))
 		return
 	}

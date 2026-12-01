@@ -28,6 +28,7 @@ type castView struct {
 	line  source.CastLine
 	open  bool
 	ended bool
+	src   source.Source // the source this cast was opened on: a new one is a new cast
 	// The page's viewport as the cast says it: its size, and the revision input must carry.
 	w, h      int
 	revision  int
@@ -54,16 +55,18 @@ type castView struct {
 
 // castOf is the full view's browser stream, opened on first sight.
 func (s *Store) castOf(id string) *castView {
-	if s.cast != nil && s.cast.id == id {
+	if s.cast != nil && s.cast.id == id && s.cast.src == s.src {
 		return s.cast
 	}
 	s.closeCast()
 	casts, ok := s.src.(source.Casts)
-	if !ok {
+	if !ok || s.noCast {
+		// A bridge with no stream to give (the demo's, browser-stream.ts · the
+		// demo client): the frame stands on its unavailable surface.
 		return &castView{id: id, ended: true}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	v := &castView{id: id, cancel: cancel}
+	v := &castView{id: id, cancel: cancel, src: s.src}
 	s.cast = v
 	v.line = casts.OpenCast(id, source.CastHandlers{
 		OnOpen: func() {
@@ -257,10 +260,22 @@ var castKeys = map[ui.Key][2]string{
 
 // view draws the page w×h and takes what is done on it.
 func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
+	v.viewWith(c, k, label, w, h, nil)
+}
+
+// viewWith is the frame with its own buttons over the page's foot right
+// (MobileBrowserFrame.tsx · browser-frame-actions): the full view's hand-over.
+func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, actions func()) {
 	v.fit(w, h)
 	pic, pw, ph := v.frame, v.frameW, v.frameH
+	// What is drawn is letterboxed by its own size: the still's until a live frame's (onLoad · natural).
+	dw, dh := pw, ph
 	if pic == nil {
 		pic = v.still
+		if sz, ok := pic.(interface{ Size() (int, int) }); ok && pic != nil {
+			iw, ih := sz.Size()
+			dw, dh = float32(iw), float32(ih)
+		}
 	}
 	// Where the frame stands in the view (contain), and a view point as a page point.
 	fitRect := func() (x, y, fw, fh float32) {
@@ -282,19 +297,33 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 		px, py := framePoint(float64(x), float64(y), float64(fx), float64(fy), float64(fw), float64(fh), frameW, frameH)
 		return math.Round(px*10) / 10, math.Round(py*10) / 10
 	}
-	page := ui.Box(c).Size(w, h).Background(k.Paper2).Clip().Focusable().Label(label).Children(func() {
+	state := v.p6Surface(pic != nil)
+	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
 		if pic != nil {
-			ui.Image(c, pic).Fill().Fit(ui.Contain)
-			return
+			// The page as a rounded sheet in its letterbox (.browser-frame-img).
+			fx, fy, fw, fh := float32(0), float32(0), w, h
+			if dw > 0 && dh > 0 {
+				sc := min(w/dw, h/dh)
+				fw, fh = dw*sc, dh*sc
+				fx, fy = (w-fw)/2, (h-fh)/2
+			}
+			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
+		} else {
+			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
+			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
+				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
+					At(CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+				})
+				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+			})
 		}
-		say := "Opening the page…"
-		if v.ended {
-			say = "No picture of this page yet."
+		// The live dot keeps the corner to itself (.browser-frame-live).
+		if state == "live" && v.device == nil {
+			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(4.5).Background(p6LiveDot).ZIndex(2)
 		}
-		if v.err != "" {
-			say = v.err
+		if actions != nil {
+			ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(actions)
 		}
-		ui.Text(c, say).Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 	}).HandleInput(func(ev ui.InputEvent) bool {
 		if v.fingerInput(ev) {
 			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
@@ -370,4 +399,37 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 		return false
 	})
 	v.touches(page.Touches(), toPage)
+}
+
+// The frame's own surface (styles.css · .browser-frame: var(--phos-bg)) and
+// its live dot (.browser-frame-live: var(--hp)).
+var (
+	p6PhosBg  = ui.RGB(0x14, 0x11, 0x0a)
+	p6LiveDot = ui.RGB(0x6b, 0xbe, 0x58)
+)
+
+// p6StatusText is what the frame says it is showing (MobileBrowserFrame.tsx · STREAM_STATUS_TEXT).
+var p6StatusText = map[string]string{
+	"idle":        "browser stream idle",
+	"loading":     "loading live browser view",
+	"live":        "live browser view",
+	"stalled":     "live browser view stalled",
+	"fallback":    "browser preview",
+	"unavailable": "live browser view unavailable",
+}
+
+// p6Surface is the frame's state (browser-stream.ts · streamSurfaceState, the
+// headless stream's: its fallback is the neutral surface, not a thumb): a line
+// that never came or went is unavailable; open, it is loading until a frame
+// lands, then live; a frame held after the line dropped is stalled.
+func (v *castView) p6Surface(picture bool) string {
+	switch {
+	case v.open && v.frame != nil:
+		return "live"
+	case v.ended && v.frame != nil && picture:
+		return "stalled"
+	case v.ended:
+		return "unavailable"
+	}
+	return "loading"
 }
