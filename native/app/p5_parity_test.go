@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -173,6 +174,23 @@ func TestP5Parity(t *testing.T) {
 		time.Sleep(testSlow * 300 * time.Millisecond)
 		settle()
 		// The Setup line's screen alone (.cr-routing-screen); Preflight places it.
+		p5ShotAt(t, "setup", "Setup pane", s, 1180, 1900, image.Pt(280, 996), image.Pt(620, 200), 4.5, 0.06)
+	})
+	// The same screen as the browser draws it (term_grid.go, the console's terminal).
+	t.Run("setup-grid", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.src = p5SetupSource{s.src.(p2DeskSource)}
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.setupRun = &setupRun{card: "setup-1", line: "brew install codex"}
+		s.keys = make(chan termKeys, 8)
+		s.term = openTermWith(s.ctx, s.src, "setup-1", InkOf("ink", false), m17SetupScreen, time.Time{}, s.keys, func() {},
+			func(conn *termConn, theme *terminal.Theme, wake func()) (screen, error) {
+				return newGrid(conn, theme, wake), nil
+			})
+		t.Cleanup(s.term.Close)
+		time.Sleep(testSlow * 300 * time.Millisecond)
+		settle()
 		p5ShotAt(t, "setup", "Setup pane", s, 1180, 1900, image.Pt(280, 996), image.Pt(620, 200), 4.5, 0.06)
 	})
 	t.Run("devices", func(t *testing.T) {
