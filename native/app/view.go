@@ -108,7 +108,7 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 						p.Image(tex, r, ui.FillBox)
 					}
 				})
-				s.stage(c, k, float64(ww), float64(wh)-HeaderH)
+				s.stage(c, k, float64(ww), float64(wh-s.headH()))
 			})
 		})
 	}

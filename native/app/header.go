@@ -14,6 +14,11 @@ const HeaderH = 49
 // header is src/renderer/src/Header.tsx at rest: the Co, the route (this
 // machine / the workspace in front), the board search and the More button.
 func (s *Store) header(c *ui.Context, k Ink, w float32) {
+	if w <= p6NarrowW {
+		s.p6PhoneHeader(c, k, w)
+		return
+	}
+	s.p6.headerH = HeaderH
 	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
 		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink), 16, 11.5)

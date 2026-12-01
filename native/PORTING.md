@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39087, partial 3515, todo 209 of 42811.
+Lines: done 39693, partial 2909, todo 209 of 42811.
 
 
 ## (root)
@@ -13,7 +13,7 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
 - [x] `BoardSearch.tsx` (188)
 - [x] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
-- [~] `CableEdge.tsx` (38)
+- [x] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
 - [x] `CardMenu.tsx` (419)
 - [x] `CheckpointRowView.tsx` (108)
@@ -75,7 +75,7 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
 - [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
-- [~] `WorkspaceMapView.tsx` (45)
+- [x] `WorkspaceMapView.tsx` (45)
 - [x] `WorkspaceRemoveSheet.tsx` (63)
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
@@ -230,7 +230,7 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
-- [~] `stage/StageTerminal.tsx` (90)
+- [x] `stage/StageTerminal.tsx` (90)
 - [x] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
@@ -713,3 +713,26 @@ Lines: done 39087, partial 3515, todo 209 of 42811.
   "not built to reach Cookrew" page does not apply: one wasm serves both pages and picks the console by its meta.
 - P8, launch-section [x]: the two heads as their own bands of parity/ref/p1-launch.png — 3.20 / 0.91
   (TestLaunchSectionHeads). routing_options.go's lsSection (SheetDevices' DEVICES head, no badge) is a second copy.
+  StageTerminal [x] (reference p6-stage-wait.png: StageTerminal mounted with no local card in the full view's
+  body box, with StageView's stage.css): only the loaded canvas's terminals open in the full view; another's
+  agent shows .cr-stage-wait ("That agent is not in this workspace…", 10 px mono, 0.1em, capitals, muted) and
+  its terminal is not opened (box 0.08, its words' band 0.64). The live terminal is TerminalOverlay's. Not
+  ported: opening a just-popped item in the lower half once — its input is stage-pick.ts's 'popped' target,
+  which the Go stage does not pick (the zoom's jumps pin an agent with no item).
+- P6, WorkspaceMapView [x] (reference p6-wall-map.png: the view in a flat .cr-wsw-glass 400×260 with
+  parity/p6-map-nodes.json, run through shared/workspace-map.ts on the page; TestP6WallMap draws the same nodes):
+  workspaceMap ported (1000 span, rounded, ≥3, kept in the box), the svg 7% in by the width on all sides, meet,
+  clipped to its box, fills by kind (an unnamed kind black), the rule 6 units centred on each edge. 1.04 / 1.5%
+  (MyGo snaps the fills to whole pixels; Chrome's sit at 249.3). The tilted wall: 2.79→2.75.
+- P6, CableEdge [x] (reference p6-cables.png: CableEdge mounted in an svg of its own with four cables, a hot one among
+  them — App.tsx keeps edgeTypes but mounts no ReactFlow, so nothing in the renderer draws it either): cableEdge is one
+  quadratic dashed 7/7 from its start with round caps (the old per-step dashing drifted), 2 in #2D2A20 or 3 in
+  #D97706. Each cable's band 0.26–0.86 (TestP6Cables). Nothing in the Go app calls it yet, as in the renderer.
+- P6, Header.tsx at a phone's width (header.css @media 700/480, phone-type.css; app/p6_header_phone.go): the mark
+  16×20, the device step its icon alone, the workspace's step padded 4 with its emoji at 11 and the name at 13, the
+  search folded to its magnifier with its count over the corner, More 10 in; with an agent or a page in full the
+  steps fold into a round ‹ (Georgia's, as Chrome sets it) beside the workspace's name over "N agents/artifacts"
+  (WorkspaceRoute), and the bar stands 51 — the stage under it starts there (Store.headH; the page in full's top
+  inset is 8, the 10 it had absorbed the 2). TestP6PhoneParity now always runs, each picture with its bar's own
+  band: bands 0.78–0.79 at rest, 1.31 in full; wholes 1.20–3.63. Not pictured on a phone: the account's avatar
+  (placed 46 in, the search 76), an agent in full (the same route, its count of agents), a remote machine's route.

@@ -73,9 +73,9 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 	}
 	pw := min(float32(1080), w-36)
 	inner := pw - 32
-	ui.Box(c).Absolute().Left(0).Top(HeaderH).Size(w, h-HeaderH).ZIndex(104).Padding(18).Background(ui.RGB(45, 42, 32).Alpha(.28)).
+	ui.Box(c).Absolute().Left(0).Top(s.headH()).Size(w, h-s.headH()).ZIndex(104).Padding(18).Background(ui.RGB(45, 42, 32).Alpha(.28)).
 		OnClick(closeIt).Children(func() {
-		ui.Scroll(c).Width(pw).MaxHeight(h-HeaderH-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).
+		ui.Scroll(c).Width(pw).MaxHeight(h-s.headH()-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).
 			AlignSelf(ui.Center).OnClick(func() {}).Label("Routing").Children(func() {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(6).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
