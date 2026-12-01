@@ -73,6 +73,8 @@ import {
 import { createBoardHolds } from './board-hold'
 import { answerOf, callMachine, NO_ANSWER, registerZoomFleetIpc, type RemoteAnswer, type RemoteRead } from './zoom-fleet'
 import { guardGuestWebviews, guestAssets, installMachineGuest, isMachineGuest, registerMachineGuestScheme } from './machine-guest-install'
+import { answerGuestFetch, parseGuestFetchAsk } from './machine-guest'
+import { machineGuestUrl } from '../shared/machine-guest'
 import { createRemoteRevalidation } from './remote-revalidate'
 import type { RemoteMachineCall } from '../shared/remote-machine-calls'
 import { setShellObserver } from './multiplexer'
@@ -10780,14 +10782,15 @@ function registerIpc(handlers: RestoreHandlers): void {
   })
   // ANOTHER MACHINE, DRAWN AS THE CONSOLE DRAWS IT (owner 2026-11-25; machine-guest.ts): its page from this
   // app's own build, its `/api/m` down the account's relay with the session added here, never in a renderer.
+  const guestKeyOf = (machineId: string): string | null => {
+    const key = machineKeys.token(machineId)
+    // No key yet (a machine added since the last round): one is asked for, and the guest says it has none.
+    if (key === null) askForMachineKey(machineId)
+    return key
+  }
   const guestDoor = installMachineGuest({
     relayed: (machineId, route, init) => accounts.relayed(machineId, route, init),
-    keyOf: (machineId) => {
-      const key = machineKeys.token(machineId)
-      // No key yet (a machine added since the last round): one is asked for, and the guest says it has none.
-      if (key === null) askForMachineKey(machineId)
-      return key
-    },
+    keyOf: guestKeyOf,
     asset: guestAssets(path.join(dirname, '../renderer'), process.env.ELECTRON_RENDERER_URL),
     locked: () => ownerLock.locked,
     // That machine no longer takes the key: dropped, and a new one asked for, as a fleet read does.
@@ -10797,6 +10800,26 @@ function registerIpc(handlers: RestoreHandlers): void {
     }
   })
   cutGuestCalls = guestDoor.cutAll
+  // The same door for the native window, which draws the guest itself and has no webview to load it in
+  // (machine-guest.ts · answerGuestFetch): the key main would write into the guest's page, and the
+  // guest's calls, each answered on a fresh port. The owner window's top frame only, as browser-stream:open.
+  ipcMain.handle('machine-guest:boot', ownerOnly((machineId: unknown) => {
+    if (typeof machineId !== 'string' || machineGuestUrl(machineId) === null) return { ok: false, reason: 'unknown' }
+    return { ok: true, key: ownerLock.locked ? null : guestKeyOf(machineId) }
+  }))
+  ipcMain.on('machine-guest:fetch', (event, ask: unknown, nonce: unknown) => {
+    if (!ownerFrame(event)) return
+    if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
+    const checked = parseGuestFetchAsk(ask)
+    const { port1, port2 } = new MessageChannelMain()
+    event.sender.postMessage('machine-guest:port', { nonce }, [port2])
+    if (checked === null) {
+      port1.postMessage({ t: 'error' })
+      port1.close()
+      return
+    }
+    void answerGuestFetch(guestDoor, checked, port1)
+  })
   // Owner acts, gated as the account's are: work in another machine from here, and this machine's one proof.
   // Full control of another machine is never handed out behind a locked screen.
   ipcMain.handle('zoom-fleet:call', ownerOnly((machineId: unknown, method: unknown, route: unknown, body: unknown) =>

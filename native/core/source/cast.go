@@ -57,6 +57,12 @@ func nonce() string {
 }
 
 func (o *Owner) OpenCast(browserID string, h CastHandlers) CastLine {
+	return o.openPort(h, func(n string) error { return o.Link.Send("browser-stream:open", browserID, n) })
+}
+
+// openPort asks main for a port (ask sends the request with its nonce): the
+// answer arrives as $port:open carrying that nonce, and h hears the port.
+func (o *Owner) openPort(h CastHandlers, ask func(nonce string) error) CastLine {
 	p := &ownerPort{o: o, h: h}
 	n := nonce()
 	o.mu.Lock()
@@ -66,7 +72,10 @@ func (o *Owner) OpenCast(browserID string, h CastHandlers) CastLine {
 	}
 	o.portWaiters[n] = p
 	o.mu.Unlock()
-	if err := o.Link.Send("browser-stream:open", browserID, n); err != nil {
+	if err := ask(n); err != nil {
+		o.mu.Lock()
+		delete(o.portWaiters, n)
+		o.mu.Unlock()
 		p.end()
 	}
 	return p
