@@ -30,7 +30,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
-			if ws := s.frontWorkspace(); ws != nil {
+			if ws := s.routeWorkspace(); ws != nil {
 				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 				agent, _ := s.fullAgent()
 				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(6).Children(func() {
@@ -96,4 +96,17 @@ func iconOf(ws *FleetWorkspace) string {
 		return *ws.Icon
 	}
 	return "🗂"
+}
+
+// routeWorkspace is WorkspaceSwitcher.tsx · useActiveWorkspace for the route:
+// the workspace in front, or — before the fleet has said — the loaded one's
+// name under the 🗂, as the renderer falls back to the workspace state.
+func (s *Store) routeWorkspace() *FleetWorkspace {
+	if ws := s.frontWorkspace(); ws != nil {
+		return ws
+	}
+	if s.Workspace != nil && s.Workspace.Name != "" {
+		return &FleetWorkspace{Name: s.Workspace.Name}
+	}
+	return nil
 }

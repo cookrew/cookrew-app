@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 32956, partial 9646, todo 0 of 42602.
+Lines: done 32990, partial 9612, todo 0 of 42602.
 
 
 ## (root)
@@ -77,7 +77,7 @@ Lines: done 32956, partial 9646, todo 0 of 42602.
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
 - [~] `WorkspaceRemoveSheet.tsx` (63)
-- [~] `WorkspaceSwitcher.tsx` (34)
+- [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
