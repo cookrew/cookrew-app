@@ -224,7 +224,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 ## stage
 
-- [~] `stage/AgentArtifacts.tsx` (240)
+- [x] `stage/AgentArtifacts.tsx` (240)
 - [~] `stage/DeckParts.tsx` (136)
 - [x] `stage/ItemDeck.tsx` (127)
 - [x] `stage/MonitorsPanel.tsx` (84)

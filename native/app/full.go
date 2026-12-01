@@ -131,7 +131,8 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
 		}), 7, 66)
-		s.agentArtifacts(c, k, a, f(sw-7)-aw, 66, aw, f(sh-69))
+		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
+		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
 		s.monitorsPanel(c, k, a, f(sw))
 		s.secretMaker(c, k, a, 74, 54)
 	}), deckInset, deckInset).Key("full-sheet")

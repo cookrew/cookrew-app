@@ -96,6 +96,11 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("arts", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-checker")
+		p2Draw(t, s, settle, "arts", image.Rect(958, 129, 1159, 653), 4.5, 0.06)
+	})
 	t.Run("who", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openFull("rr-reviewer")

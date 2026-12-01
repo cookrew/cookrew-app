@@ -27,7 +27,9 @@ type artsState struct {
 	secretRaw  string
 }
 
-const artsW = 196.0
+// artsW is the column's width: flex 0 0 196px, but a flex item is no narrower than its
+// content — the 168 thumbnail, the list's 2+8 and the column's 6+16 make 200.
+const artsW = 200.0
 
 // artsOf is the agent's own browsers and notes, as the thumbs draw them, with who else holds each.
 func (s *Store) artsOf(a *FleetAgent) []thing {
@@ -36,9 +38,11 @@ func (s *Store) artsOf(a *FleetAgent) []thing {
 		return nil
 	}
 	_, things := itemsOf(ws, s.canvasOrder(ws))
+	// Newest wire first (terminal-attachments.ts walks the connections from the end);
+	// the fleet lists them in connection order.
 	var out []thing
-	for _, t := range a.Attachments {
-		if got, ok := things[t.ID]; ok {
+	for i := len(a.Attachments) - 1; i >= 0; i-- {
+		if got, ok := things[a.Attachments[i].ID]; ok {
 			out = append(out, got)
 		}
 	}
@@ -77,7 +81,8 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 		}
 	}
 	ui.Column(c).Absolute().Left(x).Top(y).Size(w, h).Padding(18, 16, 12, 6).Gap(12).Key("arts").Label(a.Name + "'s artifacts").Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(3, 6, 3, 2).Radius(6).Key("arts-toggle").
+		// .zv-fv-arts-toggle: 3 6 3 2 round a 10px line, 16 tall.
+		ui.Row(c).Height(16).Gap(6).AlignItems(ui.Center).Padding(0, 6, 0, 2).Radius(6).Key("arts-toggle").
 			Label(map[bool]string{true: "Show the artifacts", false: "Hide the artifacts"}[st.hidden]).
 			OnClick(func() { st.hidden = !st.hidden }).Children(func() {
 			ui.Box(c).Size(8, 8).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -88,8 +93,9 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 				}
 				p.FillPath(path, k.InkSoft)
 			})
-			ui.Text(c, "ARTIFACTS").Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(k.InkSoft)
-			ui.Text(c, itoa(len(arts))).Font(Mono).FontSize(10).TextColor(k.Ink)
+			// .zv-fv-arts-head: 10px/1, .14em.
+			ui.Text(c, "ARTIFACTS").Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(1.4).TextColor(k.InkSoft)
+			ui.Text(c, itoa(len(arts))).Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Ink)
 		})
 		if st.err != "" {
 			ui.Text(c, st.err).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w - 22)
@@ -102,19 +108,21 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 				for _, t := range arts {
 					t := t
 					title := t.Title
-					shared := len(t.owners)
-					ui.Box(c).Size(168, 108).Key("art-" + t.ID).Children(func() {
+					cell := ui.Box(c).Size(168, 108).Key("art-" + t.ID)
+					// Its × shows while the cell is hovered (full-views.css · .zv-fv-art-cell:hover > .zv-fv-art-del).
+					hot := cell.Hovered()
+					cell.Children(func() {
 						ui.Box(c).Key("art-open-" + t.ID).Label(title).OnClick(func() { s.openItem(t.ID) }).Children(func() {
-							s.thumb(c, k, t, cam{S: 1}, byID)
+							s.p2BigThumb(c, k, t)
 						})
-						if shared > 1 {
-							ui.Text(c, "×"+itoa(shared)).Font(Mono).FontSize(10).Italic().TextColor(k.InkSoft).Absolute().Right(7).Bottom(6)
-						}
 						del := "Remove " + title
-						ui.Box(c).Absolute().Right(6).Top(6).Size(20, 20).Radius(10).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+						x := ui.Box(c).Absolute().Right(6).Top(6).Size(20, 20).Radius(10).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 							Key("art-del-" + t.ID).Label(del).OnClick(func() { s.closing, s.closeErr = t.ID, "" }).Children(func() {
 							ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted)
 						})
+						if !hot {
+							x.Opacity(0)
+						}
 					})
 				}
 			})
