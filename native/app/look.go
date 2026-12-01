@@ -146,6 +146,10 @@ type Face struct {
 	SVG  *ui.SVG
 	Logo ui.ImageSource
 	At   [4]float32
+	// Markup is the drawing as flattened (avatars.json), for the parts that
+	// move to be cut out of it (m15_face.go); cuts are those parts, parsed.
+	Markup string
+	cuts   map[string]*ui.SVG
 }
 
 var (
@@ -218,7 +222,7 @@ func FaceOf(id, harness, status string, orch bool, weight string) *Face {
 		return f
 	}
 	src := reink(avatars.SVG[harness+"/"+status+"/"+role], harness, status, seedOf("parity-"+harness), seed, weight)
-	f := &Face{SVG: ui.MustParseSVG([]byte(src))}
+	f := &Face{SVG: ui.MustParseSVG([]byte(src)), Markup: src}
 	if o, ok := avatars.Overlay[harness]; ok {
 		if logo, ok := logoCache[harness]; ok {
 			f.Logo = logo
