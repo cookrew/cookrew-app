@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 // M17 · AttachButton.tsx and shared/attach.ts · buildAttachmentPaste: a dropped
@@ -60,5 +63,43 @@ func (s *Store) m17WriteTerminal(terminalID, text string) {
 		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
 		defer cancel()
 		_ = in.Input(ctx, terminalID, text)
+	}()
+}
+
+// saveClipboardImages is clipboard-image.ts · saveClipboardImages: each picture saved through
+// the attach store under its pasted-image name (a stamp, -i past one), in order; any refusal
+// refuses the lot.
+func saveClipboardImages(ctx context.Context, pr source.Prompting, images [][]byte, stamp string) ([]string, error) {
+	var paths []string
+	for i, b := range images {
+		st := stamp
+		if len(images) > 1 {
+			st += "-" + strconv.Itoa(i+1)
+		}
+		p, err := pr.SaveAttachment(ctx, imageAttachmentName("image/png", st), b)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, p)
+	}
+	return paths, nil
+}
+
+// pasteImages is AttachButton.tsx · pasteClipboardImages for the terminal's own paste: the
+// pictures saved, then their paths pasted as one bracketed paste.
+func (t *termConn) pasteImages(images [][]byte) {
+	pr, ok := t.src.(source.Prompting)
+	if !ok || len(images) == 0 {
+		return
+	}
+	stamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if paths, err := saveClipboardImages(ctx, pr, images, stamp); err == nil {
+			if paste := m17BuildAttachmentPaste(paths); paste != "" {
+				t.input(paste)
+			}
+		}
 	}()
 }

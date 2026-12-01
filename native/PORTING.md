@@ -736,3 +736,7 @@ Lines: done 39693, partial 2909, todo 209 of 42811.
   inset is 8, the 10 it had absorbed the 2). TestP6PhoneParity now always runs, each picture with its bar's own
   band: bands 0.78–0.79 at rest, 1.31 in full; wholes 1.20–3.63. Not pictured on a phone: the account's avatar
   (placed 46 in, the search 76), an agent in full (the same route, its count of agents), a remote machine's route.
+- P8, AttachButton (still [~]): files dropped on the live terminal paste as attachFilesToTerminal does (the terminal's
+  OnDrop, TestFilesDroppedOnTheTerminal), and a picture pasted in it is saved and its path pasted (OnPaste ·
+  pasteClipboardImages, TestPicturePastedInTheTerminal). Not ported: a browser page's drop (uploads through
+  dropped-files.ts · pathsForFiles; the console's grid terminal takes no drop or picture paste).
