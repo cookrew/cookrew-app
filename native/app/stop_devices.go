@@ -107,57 +107,51 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 
 // machineScreen is a lit machine's screen (DevicesAgents.tsx), its px times U.
 func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32) {
-	{
-		{
-			{
-				ui.Row(c).Height(u(20.4)).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
-					ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
-				})
-				ui.Row(c).Gap(u(18)).Children(func() {
-					for _, ws := range m.Snapshot.Workspaces {
-						ui.Column(c).Gap(u(6)).Children(func() {
-							ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
-								waiting := 0
-								for _, a := range ws.Agents {
-									if a.Phase == "waiting" {
-										waiting++
-									}
-								}
-								if waiting > 0 {
-									ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
-										Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
-								}
-							})
-							ui.Row(c).Gap(u(6)).Children(func() {
-								if len(ws.Agents) == 0 {
-									// devices-agents.css · .da-none
-									ui.Text(c, "no agents").Font(Mono).FontSize(u(11)).Italic().LineHeight(36.0 / 11).TextColor(k.Muted).NoWrap()
-								}
-								for _, a := range ByStatus(ws.Agents) {
-									// A face opens its card, read from that machine (m17_remote_pick.go).
-									if m.Local {
-										Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(u(36))), u(36))
-										continue
-									}
-									ag, wsID, mid := a, ws.ID, m.ID
-									el := ui.Box(c).Size(u(36), u(36)).Radius(u(18)).Key("dv-face-" + ag.ID).
-										Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())
-									el.OnClick(func() { s.m17OpenRemote(mid, wsID, ag.ID, s.m17.face[ag.ID], s.m17.faceSeen[ag.ID]) })
-									el.Draw(func(_ *ui.Painter, r ui.Rect) {
-										s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
-										s.m17.faceSeen[ag.ID] = true
-									})
-									el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(u(36))), u(36)) })
-								}
-							})
-						})
+	ui.Row(c).Height(u(20.4)).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
+		ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
+	})
+	ui.Row(c).Gap(u(18)).Children(func() {
+		for _, ws := range m.Snapshot.Workspaces {
+			ui.Column(c).Gap(u(6)).Children(func() {
+				ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
+					waiting := 0
+					for _, a := range ws.Agents {
+						if a.Phase == "waiting" {
+							waiting++
+						}
+					}
+					if waiting > 0 {
+						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
+							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
 					}
 				})
-			}
+				ui.Row(c).Gap(u(6)).Children(func() {
+					if len(ws.Agents) == 0 {
+						// devices-agents.css · .da-none
+						ui.Text(c, "no agents").Font(Mono).FontSize(u(11)).Italic().LineHeight(36.0 / 11).TextColor(k.Muted).NoWrap()
+					}
+					for _, a := range ByStatus(ws.Agents) {
+						// A face opens its card, read from that machine (m17_remote_pick.go).
+						if m.Local {
+							Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(u(36))), u(36))
+							continue
+						}
+						ag, wsID, mid := a, ws.ID, m.ID
+						el := ui.Box(c).Size(u(36), u(36)).Radius(u(18)).Key("dv-face-" + ag.ID).
+							Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())
+						el.OnClick(func() { s.m17OpenRemote(mid, wsID, ag.ID, s.m17.face[ag.ID], s.m17.faceSeen[ag.ID]) })
+						el.Draw(func(_ *ui.Painter, r ui.Rect) {
+							s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+							s.m17.faceSeen[ag.ID] = true
+						})
+						el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(u(36))), u(36)) })
+					}
+				})
+			})
 		}
-	}
+	})
 }
 
 // machineSay is what a machine that cannot be read says over its blank screen
