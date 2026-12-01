@@ -616,6 +616,11 @@ const api = {
   sandboxList: () => ipcRenderer.invoke('sandbox:list'),
   sandboxCreate: (input: { name?: string; firstTask?: string }) => ipcRenderer.invoke('sandbox:create', input),
   sandboxDestroy: (sandboxId: string) => ipcRenderer.invoke('sandbox:destroy', sandboxId),
+  // A room's invite links (main/room-invites-ipc.ts), as whoever is signed in here: owner's window only.
+  roomInvitesNew: (roomId: string) => ipcRenderer.invoke('room-invites:new', roomId),
+  roomInvitesRevoke: (roomId: string, token: string) => ipcRenderer.invoke('room-invites:revoke', roomId, token),
+  roomInviteLookup: (token: string) => ipcRenderer.invoke('room-invite:lookup', token),
+  roomInviteAccept: (token: string) => ipcRenderer.invoke('room-invite:accept', token),
   // Cookrew Cloud (main/cloud/cloud-ipc.ts): official models on this device, cloud sandboxes for this user. Owner's window only.
   cloudModelsStatus: () => ipcRenderer.invoke('cloud:models-status'),
   cloudModelsEnable: () => ipcRenderer.invoke('cloud:models-enable'),
@@ -630,6 +635,29 @@ const api = {
   shareList: (workspaceId: string) => ipcRenderer.invoke('share:list', workspaceId),
   sharePatch: (workspaceId: string, deviceId: string) => ipcRenderer.invoke('share:patch', workspaceId, deviceId),
   shareApply: (workspaceId: string, deviceId: string, reviewId: string) => ipcRenderer.invoke('share:apply', workspaceId, deviceId, reviewId),
+  // A shared card's room (main/room/room-chat.ts): by the sandbox's device id.
+  chatRooms: () => ipcRenderer.invoke('chat:rooms'),
+  chatRoom: (deviceId: string, after?: number) => ipcRenderer.invoke('chat:room', deviceId, after),
+  chatPost: (deviceId: string, text: string) => ipcRenderer.invoke('chat:post', deviceId, text),
+  chatSend: (deviceId: string, text: string) => ipcRenderer.invoke('chat:send', deviceId, text),
+  chatWatch: (deviceId: string, after: number | null) => ipcRenderer.invoke('chat:watch', deviceId, after),
+  chatShare: (deviceId: string, usernames: readonly string[]) => ipcRenderer.invoke('chat:share', deviceId, usernames),
+  chatLeave: (deviceId: string) => ipcRenderer.invoke('chat:leave', deviceId),
+  // Room collaboration, the owner's switch (main/room/room-collab.ts): on undefined reads it.
+  chatCollab: (deviceId: string, on?: boolean, ack?: string) => ipcRenderer.invoke('chat:collab', deviceId, on, ack),
+  // A room's cards (main/room/room-cards-client.ts): agent, browsers and notes, nothing else.
+  chatCards: (deviceId: string) => ipcRenderer.invoke('chat:cards', deviceId),
+  chatCardThumb: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-thumb', deviceId, cardId),
+  chatCardNote: (deviceId: string, cardId: string) => ipcRenderer.invoke('chat:card-note', deviceId, cardId),
+  chatCardWriteNote: (deviceId: string, cardId: string, content: string) => ipcRenderer.invoke('chat:card-note-write', deviceId, cardId, content),
+  chatCardNewNote: (deviceId: string, content: string) => ipcRenderer.invoke('chat:card-note-new', deviceId, content),
+  chatCardBrowse: (deviceId: string, cardId: string, action: unknown) => ipcRenderer.invoke('chat:card-browse', deviceId, cardId, action),
+  chatCardGrant: (deviceId: string, cardId: string, username: string, on: boolean) => ipcRenderer.invoke('chat:card-grant', deviceId, cardId, username, on),
+  onChatEvent: (cb: (event: unknown) => void) => {
+    const listener = (_e: unknown, event: unknown): void => cb(event)
+    ipcRenderer.on('chat:event', listener)
+    return () => ipcRenderer.removeListener('chat:event', listener)
+  },
   terminalRoute: (terminalId: string) => ipcRenderer.invoke('terminal:route', terminalId),
   terminalRouteSet: (terminalId: string, route: string) => ipcRenderer.invoke('terminal:route-set', terminalId, route),
   onRoute: (cb: (state: unknown) => void) => {
@@ -772,6 +800,11 @@ const api = {
   phoneInvite: (current: string) => ipcRenderer.invoke('phone:invite', current),
   phonePending: () => ipcRenderer.invoke('phone:pending'),
   phoneAnswer: (deviceId: string, answer: 'keep' | 'remove') => ipcRenderer.invoke('phone:answer', deviceId, answer),
+  phonePairInvite: (current: string) => ipcRenderer.invoke('phone-pair:invite', current),
+  phonePairWaiting: () => ipcRenderer.invoke('phone-pair:waiting'),
+  phonePairAnswer: (deviceId: string, same: boolean) => ipcRenderer.invoke('phone-pair:answer', deviceId, same),
+  phonePairClear: () => ipcRenderer.invoke('phone-pair:clear'),
+  phonePairRemove: (deviceId: string, current: string) => ipcRenderer.invoke('phone-pair:remove', deviceId, current),
   watchForget: () => ipcRenderer.invoke('watch:forget'),
   openBrowserStream,
   onCmdW: (cb: () => void) => {

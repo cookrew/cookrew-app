@@ -909,6 +909,19 @@ export async function mintPhoneInvite(
 }
 
 /**
+ * A PAIR CODE FOR A PHONE IN THE NEW DEVICE DIALOG (console-pair.ts): the account's PLAIN join code,
+ * the one a phone joined with before the QR (ADD A PHONE, until 0.6.40). Not a phone's code: a phone
+ * that joins with one waits to be kept, and the registry opens nothing for it in the meantime, not the
+ * machine list and not the relay, so it could never reach the computer to be kept (QA 2026-11-30).
+ */
+export async function mintPairInvite(deps: Pick<AccountIpcDeps, 'accounts' | 'lock'>, current: string): Promise<PhoneInvite> {
+  if (deps.accounts.account() === null) return { ok: false, reason: 'no_account' }
+  const minted = await mintUnderProof(deps, current)
+  if (!minted.ok) return { ok: false, reason: minted.reason, ...(minted.message ? { message: minted.message } : {}) }
+  return { ok: true, code: minted.value.code, expiresAt: minted.value.expiresAt, url: minted.value.url }
+}
+
+/**
  * ADDING A WAY BACK IN, on an account whose only proof is its provider: the
  * trip comes first. On a password account `proof` is simply absent.
  */

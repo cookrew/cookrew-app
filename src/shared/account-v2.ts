@@ -42,6 +42,12 @@ export interface AccountDevice {
     roomId?: string
     roomOwner?: string
     roomState?: 'open' | 'ended'
+    /**
+     * Cookrew Cloud's mark (registry v2-join.ts): set by the registry when the
+     * sandbox joined with its provider's code, never by the sandbox. Room
+     * collaboration needs it to match the sandbox's own order (room-collab.ts).
+     */
+    hostedBy?: { account?: string; orderId?: string }
   }
 }
 

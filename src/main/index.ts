@@ -146,6 +146,7 @@ import {
   BrowserTab,
   browserTabs,
   CanvasNode,
+  NoteNodeData,
   CanvasPosition,
   DEFAULT_CANVAS_POSITION,
   DEFAULT_TERMINAL_SIZE,
@@ -204,8 +205,9 @@ import { sealedSwitchMemory } from './remote-switch-memory'
 import { singleConfirm } from './remote-switch-confirm'
 import { createConnectCodes } from './connect-code'
 import { IdleLock } from './lock'
-import { mintPhoneInvite, mintWatchInvite, registerAccountIpc } from './account-ipc'
+import { mintPairInvite, mintPhoneInvite, mintWatchInvite, registerAccountIpc } from './account-ipc'
 import { setPhoneInviter } from './phone-invite'
+import { PhonePairing, setPhonePairHost } from './phone-pairing'
 import { createRefusedPhones, refusalOnForget } from './refused-phones'
 import type { AccountDoor, LoginAudit } from './login-cli'
 import { paneInputs } from './pane-input'
@@ -330,6 +332,8 @@ import type { PresetPricing } from '../shared/preset-manifest'
 import { carrySessionToCwd } from './session-move'
 import { moveTerminalCwd } from './terminal-cwd'
 import { createBrowserCast } from './browser-cast'
+import { createReplicaRoute, dispatchUpgrade } from './replica/replica-route'
+import { replicaEnabled } from './replica/replica-setting'
 import { createCastEncoder } from './cast-encoder'
 import { ElectronEncoderWindow } from './cast-encoder-window'
 import { createBrowserCastIpc } from './browser-cast-ipc'
@@ -352,6 +356,7 @@ import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, paintFailure } from './boot-failure'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
+import { registerRoomInviteIpc } from './room-invites-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
 import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, openMagpieSheetSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
 import { guardMagpieSheetWebviews } from './magpie-sheet-install'
@@ -376,9 +381,14 @@ import { createShareUploads } from './sandbox-share/uploads'
 import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createRoomHost } from './room/room-host'
+import { runMemberBrowse } from './room/room-browse'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
+import { createGuestClient } from './room/guest-client'
+import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
+import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
+import { roomHostedVerdict } from './room/room-collab'
 import type { RoomDoor } from './room/routes'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4066,21 +4076,29 @@ function sandboxRoom(): RoomDoor | null {
       const account = accounts.account()
       return account ? { username: account.username, deviceId: account.deviceId } : null
     },
-    guestsOf: async (deviceId) => {
-      const devices = await accounts.devices()
+    guestsOf: async (deviceId, signal) => {
+      const devices = await accounts.devices(signal)
       if (!devices.ok) return null
       const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
       return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
     },
-    stateOf: async (deviceId) => {
-      const devices = await accounts.devices()
-      if (!devices.ok) return null
+    stateOf: async (deviceId, signal) => {
+      const devices = await accounts.devices(signal)
+      // Silence from cookrew.dev is not "no state": it is said as unreachable (room-host.ts).
+      if (!devices.ok) throw new Error('the registry could not be read')
       const state = devices.value.find((device) => device.id === deviceId)?.sandbox?.roomState
       return state === 'open' || state === 'ended' ? state : null
     },
-    verifyGuest: async (pass) => (v2CallTokens?.guest ? v2CallTokens.guest(pass) : null),
-    cardNamed: (name) =>
-      store.list().workspaces.flatMap((w) => store.workspaceState(w.id).nodes).find((node) => node.kind === 'terminal' && node.name === name)?.id ?? null,
+    verifyGuest: async (pass) => v2CallTokens?.guest?.(pass) ?? null,
+    // Room collaboration's hosted check, from the REGISTRY's row only (room-collab.ts): Cookrew Cloud's mark naming this
+    // sandbox's own order, and the room on the row this owner's and open. Anything else, or no answer: not hosted / unknown.
+    hostedOf: async (signal, order) => roomHostedVerdict(await accounts.devices(signal), accounts.account(), order),
+    // In the boot's own workspace only, and only when exactly one card answers to the name.
+    cardNamed: (name, workspaceId) => {
+      if (!store.list().workspaces.some((w) => w.id === workspaceId)) return null
+      const named = store.workspaceState(workspaceId).nodes.filter((node) => node.kind === 'terminal' && node.name === name)
+      return named.length === 1 ? named[0].id : null
+    },
     ask: roomAsk({
       wake: (cardId) => wakeAgent(cardId),
       turns,
@@ -4088,11 +4106,86 @@ function sandboxRoom(): RoomDoor | null {
       writeMark: (cardId, patch) => streamService.writeMark(cardId, patch)
     }),
     cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
-    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal'
+    cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal',
+    // A room's cards (room/room-cards.ts): the room agent's own canvas, as a member may use it.
+    cards: {
+      canvasOf: (cardId) => {
+        const found = store.nodeAcrossWorkspaces(cardId)
+        if (!found) return null
+        const name = store.list().workspaces.find((w) => w.id === found.workspaceId)?.name ?? 'room'
+        return { workspaceId: found.workspaceId, workspace: name, nodes: store.workspaceState(found.workspaceId).nodes }
+      },
+      // The picture of a page already running (peek: a look never launches one), at most one capture per 3 s per card.
+      thumb: async (browserId) => {
+        await browserThumbs.refresh(browserId).catch(() => undefined)
+        return browserThumbs.frame(browserId) ?? null
+      },
+      // A note's words, whole, and who wrote them through the room.
+      writeNote: (cardId, content, author) => {
+        if (store.writeNote(cardId, content) === undefined) return null
+        const marked = store.updateNodeAcrossWorkspacesUnsafe(cardId, { author })
+        return marked?.kind === 'note' ? marked : null
+      },
+      createNote: (workspaceId, content, author, near) => roomNoteBeside(workspaceId, content, author, near),
+      // The card's own Chrome (started if cold), through the live viewer's input whitelist (room/room-browse.ts).
+      browse: async (card, action) => {
+        const page = await browserManager.syncNode(card).catch(() => null)
+        if (page === null) return 'unavailable'
+        const outcome = await runMemberBrowse(page, action)
+        // Something was just done to the page: the next look takes a new picture whatever the held one's age.
+        if (outcome === 'done') void browserThumbs.refresh(card.id, { force: true }).catch(() => undefined)
+        return outcome
+      }
+    }
   })
   sandboxRoomMade = { door }
   return door
 }
+
+/** A room member's new note, in the room's workspace, beside the room's agent card. */
+function roomNoteBeside(workspaceId: string, content: string, author: string, near: string): NoteNodeData | null {
+  const nodes = store.workspaceState(workspaceId).nodes
+  const anchor = nodes.find((node) => node.id === near)
+  const notes = nodes.filter((node) => node.kind === 'note').length
+  const position = anchor
+    ? { x: anchor.position.x + anchor.size.width + 80, y: anchor.position.y + notes * 40 }
+    : { x: 0, y: notes * 40 }
+  try {
+    return store.createNote({ customName: null, content, locked: false, author, position, size: { width: 360, height: 280 } }, workspaceId)
+  } catch (error) {
+    console.error('[cookrew] room: a member note could not be made:', error instanceof Error ? error.message : 'unknown')
+    return null
+  }
+}
+
+/**
+ * THIS DESKTOP IN A SHARED CARD'S ROOM (room/room-chat.ts, Room UX v5): its own
+ * sandbox's room over the machine call line, another account's as a guest
+ * (room/guest-client.ts: the pass and this device's key stay here).
+ */
+const roomGuest = createGuestClient({
+  publicJwk: () => accounts.account()?.publicKeyJwk ?? null,
+  sign: (message) => {
+    const account = accounts.account()
+    return account ? signWithDevice(account, message) : null
+  },
+  mintPass: (owner, deviceId) => accounts.guestPass(owner, deviceId),
+  relayed: (deviceId, route, init) => accounts.relayed(deviceId, route, init)
+})
+const roomChat = createRoomChat({
+  rooms: () => accounts.rooms(),
+  share: (roomId, usernames) => accounts.shareRoom(roomId, usernames),
+  leave: (roomId) => accounts.leaveRoom(roomId),
+  self: () => accounts.account()?.username ?? null,
+  ownerCall: async (deviceId, method, route, body) => {
+    if (ownerLock.locked) return { status: 0, body: null }
+    const answer = await callMachine({ callOf: callAccountMachine }, deviceId, method, route, body)
+    // A room route answers JSON, never a picture.
+    return 'body' in answer ? { status: answer.status, body: answer.body } : { status: 0, body: null }
+  },
+  guest: roomGuest,
+  push: (event) => mainWindow?.webContents.send('chat:event', event)
+})
 
 /** A folder chosen for a workspace: trusted for Claude now, unless it is broad. Never fails the choice. */
 function trustChosenWorkspaceFolder(dir: string): void {
@@ -6334,8 +6427,21 @@ function detachTerminalMirror(terminalId: string): void {
   void boardProbe.invalidate(terminalId) // detached now: the probe's to watch
 }
 
+/**
+ * A BROWSER CARD IS ITS CREATOR'S (owner 2026-12-01): the account that made it,
+ * written once as it is added, whatever the caller said. On a sandbox that is
+ * the sandbox's account (its owner, and its agents, which run as it); a room's
+ * member operates it only by that creator's grant (room/room-grants.ts).
+ */
+function withCreator<T extends CanvasNode>(node: T): T {
+  const account = accounts.account()?.username
+  if (node.kind !== 'browser') return node
+  const { createdBy: _said, ...rest } = node as BrowserNodeData
+  return (account ? { ...rest, createdBy: account } : rest) as T
+}
+
 function addNode(node: CanvasNode, workspaceId?: string): CanvasNode {
-  const added = store.addNode(node, workspaceId)
+  const added = store.addNode(withCreator(node), workspaceId)
   adoptLiveNode(added)
   return added
 }
@@ -8245,6 +8351,7 @@ const browserManager = new HeadlessBrowserManager({
     remoteDesk.cardGone(browserId)
     browserCast.drop(browserId)
     browserCastIpc.drop(browserId)
+    replicaRoute.drop(browserId)
   }
 })
 
@@ -8286,6 +8393,20 @@ const browserCast = createBrowserCast({
   // would hand it a write it does not have anywhere else.
   paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
   who: viewerWho
+})
+
+/**
+ * A card's page as a replica a phone renders itself (replica/replica-route.ts),
+ * beside the live view and let in by the same pairing. Off unless
+ * ~/.cookrew/replica.json says {"enabled": true}, read per viewer.
+ */
+const replicaRoute = createReplicaRoute({
+  getInstance: (browserId) => browserManager.get(browserId),
+  enabled: streamsCard,
+  allowedOrigins: () => allowedCompanionOrigins(consoleOrigin()),
+  paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
+  who: viewerWho,
+  replicaOn: () => replicaEnabled()
 })
 
 const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
@@ -8381,7 +8502,7 @@ function createBrowserInWorkspace(card: { url: string; name: string; terminalId:
     position: { x: (anchor?.position.x ?? 0) + (anchor?.size.width ?? 640) + 80, y: anchor?.position.y ?? 0 },
     size: { width: 720, height: 560 }
   }
-  const added = store.addNodeToWorkspace(card.workspaceId, node) as BrowserNodeData
+  const added = store.addNodeToWorkspace(card.workspaceId, withCreator(node)) as BrowserNodeData
   if (anchor) store.connect(card.terminalId, added.id)
   return { name: added.name, adopted: false }
 }
@@ -9527,7 +9648,10 @@ app.whenReady().then(() => {
     interactiveBrowserEnabled,
     browserThumbRequested: noteBrowserViewed,
     browserTileWake: (ids) => tileWake.want(ids),
-    onUpgrade: (request, socket) => browserCast.upgrade(request, socket),
+    // The page replica's own path to it; every other socket to the cast exactly as before.
+    onUpgrade: dispatchUpgrade(replicaRoute, (request, socket) => browserCast.upgrade(request, socket)),
+    // A page replica's pictures and fonts, by ref, on the replica's own guards (replica/replica-res-route.ts).
+    replicaResource: (request, response) => replicaRoute.serveResource(request, response),
     // Built renderer bundle — served to phones so mobile gets the full
     // desktop canvas UI. Dev proxies Vite so LAN phones get live code; a
     // tailnet peer gets this bundle instead, because the unbundled graph is
@@ -9761,6 +9885,7 @@ app.on('before-quit', (event) => {
   defaultProducerLease().retireAll()
   browserCast.shutdown()
   browserCastIpc.shutdown()
+  replicaRoute.shutdown()
   // The line goes down BEFORE the app does, so the registry stops handing the
   // owner's phone a name whose Mac is quitting — a downlink the process drops
   // silently is a relay that claims this desktop for as long as it takes the
@@ -9933,6 +10058,12 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
   ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
   ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
+  // A shared card's room (room/room-chat.ts): its messages, a line, an ask, a watch, its members, leaving it.
+  registerRoomChatIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), roomChat)
+  registerRoomCardsIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), createRoomCardsClient(roomChat))
+
+  // A room's invite links (room-invites-ipc.ts): the owner's window only, as whoever is signed in here.
+  registerRoomInviteIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), accounts)
 
   // ---- the owner's account (identity v2) ----
   //
@@ -11110,8 +11241,75 @@ function registerIpc(handlers: RestoreHandlers): void {
     'phone:invite',
     ownerOnly((current: unknown) => invitePhone(typeof current === 'string' ? current : '', true))
   )
+  // New device → A phone: the account's plain code, armed here as the phone's claim (phone-pairing.ts,
+  // account-ipc.ts · mintPairInvite says why plain).
+  const phonePairing = new PhonePairing()
+  setPhonePairHost({ pairing: phonePairing, machine: () => accounts.account()?.deviceId ?? null })
+  ipcMain.handle(
+    'phone-pair:invite',
+    ownerOnly(async (current: unknown) => {
+      const invite = await mintPairInvite({ accounts, lock: ownerLock }, typeof current === 'string' ? current : '')
+      if (invite.ok) phonePairing.arm(invite.code, invite.expiresAt)
+      return invite
+    })
+  )
   // A phone joined: keep it? (owner 2026-11-17). Asked of this Mac only, answered here only.
   ipcMain.handle('phone:pending', ownerOnly(() => accounts.pendingPhones()))
+  // The phone that claimed the code shows six words; the dialog shows this Mac's (phone-pairing.ts).
+  ipcMain.handle('phone-pair:waiting', ownerOnly(() => phonePairing.waiting()))
+  ipcMain.handle(
+    'phone-pair:answer',
+    ownerOnly(async (deviceId: unknown, same: unknown) => {
+      if (typeof deviceId !== 'string' || typeof same !== 'boolean') return { ok: false, reason: 'unknown' }
+      if (!same) {
+        phonePairing.refuse(deviceId)
+        // Nothing is handed over. The device joined with the code is on the account now: say which, so the
+        // owner can remove it in Devices (removing takes the password, which this dialog no longer holds).
+        const profile = await accounts.profile().catch(() => null)
+        const joined = profile?.ok ? (profile.value.devices.find((device) => device.id === deviceId) ?? null) : null
+        return { ok: true, ...(joined && !joined.current ? { joined: joined.name } : {}) }
+      }
+      // The box first, held back; then the keep at the registry, which says no for any device but the phone
+      // that joined with this Mac's code; only then is the box served. A phone is never kept with nothing to show.
+      const handout = currentPairingHandout()
+      const machine = accounts.account()?.deviceId ?? null
+      const sealed = handout !== null && handout.via === 'console' && machine !== null && (await phonePairing.seal(deviceId, { url: handout.url, machine }))
+      if (!sealed) {
+        phonePairing.refuse(deviceId)
+        await accounts.answerPhone(deviceId, 'remove').catch(() => undefined)
+        return { ok: false, reason: 'unknown' }
+      }
+      const kept = await accounts.answerPhone(deviceId, 'keep').catch(() => ({ ok: false as const, reason: 'unknown' as const }))
+      // Nothing to keep: a browser already signed in to this account claimed without joining (console-pair.ts),
+      // so it is no phone waiting at the registry. The relay named it as a device of this account and the owner
+      // saw its words: it gets the box, and goes on entering machines on its own sign-in, as before.
+      // Only when the registry answered and said no: a keep that never arrived is no reason to hand anything over.
+      const answered = !kept.ok && kept.reason !== 'offline' && kept.reason !== 'session-expired' && kept.reason !== 'rate_limited'
+      const known = answered ? await signedInDeviceOfAccount(deviceId) : false
+      if (!kept.ok && !known) {
+        phonePairing.refuse(deviceId)
+        return { ok: false, reason: kept.reason }
+      }
+      return { ok: phonePairing.publish(deviceId) }
+    })
+  )
+  ipcMain.handle('phone-pair:clear', ownerOnly(() => phonePairing.clear()))
+  // "Not the same", and the device that took the code joined the account: removed here, under the password,
+  // as Devices removes one. Never this computer itself.
+  ipcMain.handle(
+    'phone-pair:remove',
+    ownerOnly(async (deviceId: unknown, current: unknown) => {
+      if (typeof deviceId !== 'string' || typeof current !== 'string' || current === '') return { ok: false, reason: 'password_required' }
+      if (deviceId === accounts.account()?.deviceId) return { ok: false, reason: 'unknown' }
+      return accounts.revokeDevice(deviceId, current)
+    })
+  )
+  /** A phone or browser of this account, not revoked and not waiting to be kept: it signed in on its own. */
+  async function signedInDeviceOfAccount(deviceId: string): Promise<boolean> {
+    const profile = await accounts.profile().catch(() => null)
+    if (!profile?.ok) return false
+    return profile.value.devices.some((device) => device.id === deviceId && (device.kind === 'browser' || device.kind === 'phone'))
+  }
   ipcMain.handle(
     'phone:answer',
     ownerOnly((deviceId: unknown, answer: unknown) =>

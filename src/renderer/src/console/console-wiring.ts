@@ -29,9 +29,11 @@ import { browserHistoryPort, createConsoleRouter, type ConsoleRouter } from './c
 import { createConsoleRuntime, type ConsoleRuntime, type DoorAnswer } from './console-runtime'
 import { createMachinePaths, type MachinePaths } from './machine-paths'
 import { forgetHandedCode, landHandedCode, takeHandedCode } from './handed-code'
+import { heldInviteToken, inviteTokenHold, takeInviteToken, type InviteTokenHold } from './console-invite-token'
 import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
+import { applyReplicaParam } from '../path/replica-flag'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -44,6 +46,15 @@ export interface ConsoleParts {
   readonly paths: MachinePaths
   /** This browser's notifications (HITL phase 4). */
   readonly push: ConsolePush
+  /** The room invite token this tab was opened with (console-invite-token.ts): the Join page's, and nobody else's. */
+  readonly invite: InviteTokenHold
+  /** This browser's own key (device-key.ts): the pair page signs its join with it. */
+  readonly device: () => Promise<ConsoleDevice>
+  /**
+   * A new key for this browser, made by the next device() (console-pair.ts): only while signed out, so
+   * a key the account removed or another account holds never meets a pair code.
+   */
+  readonly freshDevice: () => Promise<void>
 }
 
 const TOKEN_PREFIX = 'cr_token:'
@@ -325,16 +336,27 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (machineId !== null) paths.note(machineId, RELAY_PLANE)
   }
 
-  // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
-  const turnSearch = applyRtcTurnParam(win.location.search, (() => {
+  const pageStorage = (() => {
     try {
       return win.localStorage
     } catch {
       return null
     }
-  })())
-  if (turnSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${turnSearch}${win.location.hash}`)
+  })()
+  // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
+  const turnSearch = applyRtcTurnParam(win.location.search, pageStorage)
+  // ?replica=1 / =0: browser cards drawn as a native page replica, off by default, kept (path/replica-flag.ts).
+  const replicaSearch = applyReplicaParam(turnSearch ?? win.location.search, pageStorage)
+  const keptSearch = replicaSearch ?? turnSearch
+  if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)
   const router = createConsoleRouter(browserHistoryPort(win))
+  // A ROOM'S INVITE LINK: its token (fragment, or /invite/<token>) is kept for this tab and the
+  // address becomes plain /invite before anything else reads it. Never logged.
+  const atInvite = router.get().kind === 'invite'
+  const { pathname, hash, search } = win.location
+  const initialInvite = atInvite ? takeInviteToken({ pathname, hash, search, pending }) : heldInviteToken(pending)
+  const invite = inviteTokenHold(pending, initialInvite)
+  if (atInvite) win.history.replaceState(win.history.state, '', '/invite')
   // WHAT RODE THE FRAGMENT IS TAKEN OFF THE ADDRESS AT ONCE (handed-code.ts): a machine's unlock
   // code, kept for this tab; anything else there is nobody's and goes with it.
   if (win.location.hash !== '') {
@@ -405,7 +427,13 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     if (win.document.visibilityState === 'visible') void session.fresh()
   })
 
-  return { config, registry, session, gate, devices, router, runtime, paths, push }
+  const freshDevice = async (): Promise<void> => {
+    if (session.get().status === 'signed-in') return
+    minted = null
+    await keys.clear()
+  }
+
+  return { config, registry, session, gate, devices, router, runtime, paths, push, invite, device, freshDevice }
 }
 
 const config = typeof document === 'undefined' ? null : readConsoleConfig(document)

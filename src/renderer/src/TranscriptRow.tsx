@@ -29,6 +29,17 @@ import { TranscriptFaceContext } from './transcript-face'
 import { TranscriptLookContext } from './transcript-look'
 import { chatFoldLabel, chatLegsOf, latestStepLine, type ChatFold, type ChatStep } from './chat-fold'
 import { PictureStrip, picturesOfTurn } from './pictures/PictureStrip'
+import type { RoomMessage } from '../../shared/room'
+import { shownRoomPrompt, type TurnRoomFacts } from '../../shared/room-chat'
+import { RoomLines, RoomTag } from './room-chat/RoomLines'
+
+/** What a shared card's room adds to one row (shared/room-chat.ts · roomTimeline). */
+export interface RowRoom {
+  /** Who asked for this turn, and the room line that did. */
+  readonly facts?: TurnRoomFacts
+  /** The room's chat lines said after this turn started and before the next. */
+  readonly lines: readonly RoomMessage[]
+}
 
 export interface TranscriptRowProps {
   /** Checkpoint identity (TurnRecord.index). */
@@ -47,11 +58,13 @@ export interface TranscriptRowProps {
   /** The newest row: the only turn words can still be waiting on. A file a
    *  compact rotated away keeps whatever was queued in it for ever. */
   last?: boolean
+  /** On a shared card: who asked, and the room's lines after this turn (stable per row while nothing changes). */
+  room?: RowRoom | null
 }
 
 export const TranscriptRow = memo(
   forwardRef<HTMLDivElement, TranscriptRowProps>(function TranscriptRow(
-    { id, block, active, placeholderHeight, titleMode, translated, terminalId = null, last = false },
+    { id, block, active, placeholderHeight, titleMode, translated, terminalId = null, last = false, room = null },
     ref
   ) {
     const legs = useMemo(() => (block ? chatLegsOf(block) : []), [block])
@@ -73,7 +86,10 @@ export const TranscriptRow = memo(
           <>
             <div className="ctx-block-head">
               <span className="ctx-block-idx">T{id}</span>
-              <span className="ctx-block-title">{checkpointTitle(block, titleMode)}</span>
+              <span className="ctx-block-title">
+                {/* A room's turn is titled by the line that asked, not by the room's long prompt. */}
+                {checkpointTitle(room?.facts?.fromRoom ? { ...block, prompt: shownRoomPrompt(block.prompt, room.facts) } : block, titleMode)}
+              </span>
             </div>
             {/* Commands you ran before this turn's words, where the file opened on them. */}
             {block.lead?.map((ran, i) => (
@@ -92,7 +108,9 @@ export const TranscriptRow = memo(
               </div>
             ) : (
               <div className="ctx-block-prompt" data-translated={translated ? '' : undefined}>
-                {(translated?.prompt ?? block.prompt) || '(empty prompt)'}
+                {/* A shared card's turn says who it is for: the owner's, or `@mira asked` (shared/room-chat.ts). */}
+                {room?.facts && <RoomTag text={room.facts.tag} />}
+                {(translated?.prompt ?? (room?.facts ? shownRoomPrompt(block.prompt, room.facts) : block.prompt)) || '(empty prompt)'}
               </div>
             )}
             <PictureStrip pictures={pictures} className="ctx-prompt-pics" expandable />
@@ -121,6 +139,8 @@ export const TranscriptRow = memo(
                   <span className="ctx-queued-tag">queued</span>
                 </div>
               ))}
+            {/* The room's words said while this turn was the newest, in the order they were said. */}
+            {room && <RoomLines lines={room.lines} />}
           </>
         ) : (
           <span className="ctx-placeholder-idx">T{id}</span>

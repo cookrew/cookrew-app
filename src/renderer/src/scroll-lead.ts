@@ -68,6 +68,27 @@ export function leadOffset(lead: Lead, perCss: number, now: number): number {
   return left > 0 ? Math.min(left, lead.scroll * perCss) : left
 }
 
+/**
+ * How much of the view a lead may walk before it holds: a quarter. It used to be
+ * unbounded, and with frames arriving at 3-4 fps a scroll left large blank blocks
+ * where the moved picture had been (owner, 2026-11-30). The picture is zoomed by
+ * exactly what covers the gap, so nothing blank shows; past this share it holds.
+ */
+export const LEAD_COVER_SHARE = 0.25
+
+/**
+ * The lead as the picture is drawn: its offset in view pixels, and the zoom that
+ * covers what the offset uncovers. A picture of height h zoomed by s grows by
+ * h(s-1)/2 on each edge, so s = 1 + 2|offset|/h covers it exactly. Offset is
+ * clamped to LEAD_COVER_SHARE of the height, so the zoom stops there too.
+ */
+export function leadCover(offset: number, height: number): { offset: number; scale: number } {
+  if (offset === 0 || !(height > 0)) return { offset, scale: 1 }
+  const limit = height * LEAD_COVER_SHARE
+  const held = Math.max(-limit, Math.min(limit, offset))
+  return { offset: held, scale: 1 + (2 * Math.abs(held)) / height }
+}
+
 const MIN_PINCH_LEAD = 0.25
 const MAX_PINCH_LEAD = 4
 

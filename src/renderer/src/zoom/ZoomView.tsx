@@ -56,6 +56,8 @@ import { useZoomFleetView } from './use-zoom-fleet'
 import { MachineGaugeLine } from './MachineGauges'
 import { gaugedMachines } from './gauged-machines'
 import { MachineGuestView } from './MachineGuestView'
+import { MemberRoomView } from '../room-chat/MemberRoomView'
+import { useDevicesRooms } from '../room-chat/use-devices-rooms'
 import { openMachine } from './machine-opener'
 import { leftWords } from './machine-guest-words'
 import type { TilePick } from './WorkspaceTile'
@@ -806,6 +808,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   // This desktop is itself a sandbox device: its caption says whose (shared/sandbox.ts).
   const localSandboxOn = model.machines.find((m) => m.local)?.sandboxOn ?? null
   const localSandboxCloud = model.machines.find((m) => m.local)?.sandboxCloud ?? null
+  // Rooms at the devices stop: this account's on its sandboxes' cards, others' on Shared with you (room-chat/).
+  const devicesRooms = useDevicesRooms(cookrew(), whyShows)
   const others = model.machines.filter((m) => !m.local).map((m) => ({ m, say: machineSays(m, { surface: machineSurface(), trusted: trust[0]?.trusted ?? null, platform: hostPlatform(), floor: scopeNeedsMachine(), block: cookrew().machineWhy?.(m.id) ?? null }) }))
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
   const groupsAt = (stop: KeysStop): PickGroup[] => {
@@ -1106,6 +1110,8 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               say={say}
               caption={deviceCaption({ workspaces: m.workspaces.length, agents: m.agents, online: m.online, os: m.os, sandboxOn: m.sandboxOn, sandboxCloud: m.sandboxCloud }, say === null)}
               gauge={gauged.has(m.id) && say === null ? <MachineGaugeLine machineId={m.id} online={m.online} /> : null}
+              // Its room, when it is this account's sandbox (room-chat/use-devices-rooms.tsx): members and SHARE.
+              action={devicesRooms.actionOf(m)}
               picked={picked && picked.spot.machine === m.id ? pickKey(picked.spot) : null}
               onPick={stable('pick-face', pickFace)}
               bind={bind}
@@ -1275,6 +1281,9 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       )}
       {pickCard()}
       <MachineGuestView />
+      {/* Another account's sandbox this account is a member of (room-chat/): listed at the devices stop, opened as its agent's room. */}
+      {devicesRooms.overlays}
+      <MemberRoomView />
       {/* Why the last machine was left, when it was not by a step out (machine-guest-words.ts). */}
       {visit.left && !error && <div role="status" className="zv-error">{leftWords(visit.left.name, visit.left.why)}<button type="button" onClick={() => remotePlace.dismiss()} aria-label="Dismiss">×</button></div>}
       {error && <div role="alert" className="zv-error">{error}<button type="button" onClick={() => setError(null)} aria-label="Dismiss error">×</button></div>}

@@ -1,0 +1,26 @@
+/* The room's invite link (InviteLinkRow.tsx): a field of the Share sheet, in its own words. */
+.cr-invite-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cr-invite-link-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cr-invite-link-row {
+  align-items: center;
+}
+.cr-invite-link-row .cr-ws-say {
+  flex: 1;
+  min-width: 0;
+}
+.cr-invite-link-url {
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+.cr-invite-link button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

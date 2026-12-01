@@ -34,7 +34,7 @@ interface World {
   elsewhere: string[]
 }
 
-const world = (over: { options?: GrantOptions | null; grant?: () => { status: number; body: unknown }; passkey?: GateDeps['passkey'] } = {}): World => {
+const world = (over: { options?: GrantOptions | null; grant?: () => { status: number; body: unknown }; passkey?: GateDeps['passkey']; phonePass?: () => { status: number; body: unknown } } = {}): World => {
   const posts: World['posts'] = []
   const stored = memory()
   const elsewhere: string[] = []
@@ -43,6 +43,8 @@ const world = (over: { options?: GrantOptions | null; grant?: () => { status: nu
     post: async (path, body) => {
       posts.push({ path, body })
       if (path.endsWith('/options')) return over.options === null ? { status: 0, body: null } : { status: 200, body: over.options ?? options() }
+      // Not a paired phone unless the test says so (v2-device-grant.ts · issuePhoneGrant).
+      if (path === '/v2/me/device-grant/phone') return over.phonePass?.() ?? { status: 403, body: { error: 'not_phone' } }
       return over.grant?.() ?? { status: 201, body: { grant: 'a-pass', exp: clock + 12 * HOUR, deviceId: DEVICE } }
     }
   }
@@ -216,5 +218,31 @@ describe('a pass already held', () => {
     gate.forget()
     expect(gate.get().status).toBe('unknown')
     expect(w.stored.getItem('cr_grant')).toBeNull()
+  })
+})
+
+describe('a phone paired with a code (console-pair.ts)', () => {
+  it('opens with no proof: the computer that showed the code kept it', async () => {
+    const w = world({ phonePass: () => ({ status: 201, body: { grant: 'phone-pass', exp: clock + 12 * HOUR, deviceId: DEVICE } }) })
+    const gate = createConsoleGate(w.deps)
+    await gate.check()
+    expect(gate.get()).toEqual({ status: 'open', until: clock + 12 * HOUR })
+    expect(w.posts.map((p) => p.path)).toEqual(['/v2/me/device-grant/phone'])
+  })
+
+  it('any other browser is asked once, then shown its ways as before', async () => {
+    const w = world()
+    const gate = createConsoleGate(w.deps)
+    await gate.check()
+    await gate.check()
+    expect(gate.get()).toMatchObject({ status: 'closed' })
+    expect(w.posts.filter((p) => p.path === '/v2/me/device-grant/phone')).toHaveLength(1)
+  })
+
+  it('takes no pass made for another device', async () => {
+    const w = world({ phonePass: () => ({ status: 201, body: { grant: 'phone-pass', exp: clock + 12 * HOUR, deviceId: 'eeeeeeee-dddd-4ddd-8ddd-dddddddddddd' } }) })
+    const gate = createConsoleGate(w.deps)
+    await gate.check()
+    expect(gate.get()).toMatchObject({ status: 'closed' })
   })
 })

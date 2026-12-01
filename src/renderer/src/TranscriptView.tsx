@@ -9,7 +9,9 @@ import {
   useState
 } from 'react'
 import type { TitleMode } from './checkpoint-sync'
-import { TranscriptRow } from './TranscriptRow'
+import { TranscriptRow, type RowRoom } from './TranscriptRow'
+import type { RoomMessage } from '../../shared/room'
+import { RoomLines } from './room-chat/RoomLines'
 import {
   coalescingSingleFlight,
   evictTrace,
@@ -134,6 +136,13 @@ export const TranscriptView = forwardRef<
     liveTail?: TraceBlock | null
     /** Optional live-seam modifier; transcript blocks and scroll model stay shared. */
     liveClassName?: string
+    /**
+     * A SHARED CARD'S ROOM (Room UX v5): what each turn's row adds (who asked, the
+     * chat lines after it), and the lines said before the first turn. Absent on
+     * every other card.
+     */
+    roomRows?: ReadonlyMap<number, RowRoom> | null
+    roomBefore?: readonly RoomMessage[]
   }
 >(function TranscriptView(
   {
@@ -154,7 +163,9 @@ export const TranscriptView = forwardRef<
     children,
     refreshToken = 0,
     liveTail = null,
-    liveClassName
+    liveClassName,
+    roomRows = null,
+    roomBefore
   },
   ref
 ): React.JSX.Element {
@@ -708,6 +719,12 @@ export const TranscriptView = forwardRef<
 
   return (
     <div className="ctx-transcript" ref={scrollRef} onScroll={onScroll}>
+      {/* A shared card's room lines said before its first turn (shared/room-chat.ts · roomTimeline). */}
+      {roomBefore && roomBefore.length > 0 && (
+        <div className="ctx-block cr-room-before">
+          <RoomLines lines={roomBefore} />
+        </div>
+      )}
       {spaceIds.map((id) => {
         const block = loadedMap.get(id)
         // Only the checkpoint that was translated is shown translated; every
@@ -728,6 +745,7 @@ export const TranscriptView = forwardRef<
             translated={translated}
             terminalId={terminalId}
             last={id === spaceIds[spaceIds.length - 1]}
+            room={roomRows?.get(id) ?? null}
             ref={rowRef(id)}
           />
         )

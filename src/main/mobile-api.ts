@@ -21,7 +21,7 @@ import type { CableSignal } from "../shared/cable-signal";
 import type { UseSignalBus } from "./use-signal-bus";
 import type { UseSignal } from "../shared/use-signal";
 import type { EventLog, CookrewEvent, EventQuery } from "./event-log";
-import { pageTurns, type TurnRecord } from "../shared/turn";
+import { pageTurns, wireTurns, type TurnRecord } from "../shared/turn";
 import type { VersionPinRecord } from "../shared/version-pin";
 import type { AgentTuning, AgentTuningState } from "../shared/agent-tuning";
 import { TRANSLATE_MAX_CHARS } from "../shared/translate";
@@ -63,6 +63,7 @@ import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from "../sha
 import { readBytes, readJson, respondJson, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
 import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
+import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
 import { bridgeablePath, SOCKET_BRIDGE_MESSAGE_MAX, SOCKET_BRIDGE_PATH, SOCKET_BRIDGE_POST_MESSAGES, type SocketBridge } from "./socket-bridge";
 import { dynamicCompressionStats } from "./http-compress";
 import type { SetupLines } from "./setup-line";
@@ -78,6 +79,7 @@ import { fromTheMacsOwnPage, handleUseSourceRoutes, isUseSourceRoute } from "./u
 import { handleUnlockGrantRoutes, isUnlockGrantRoute } from "./unlock-grant-routes";
 import type { UnlockGrantDoor } from "./unlock-grant";
 import { cameOverRelayLine, carriesSealProof, sealedPeerOf, sealedV2Of } from "./seal-proof";
+import { replicaLineRefused } from "./replica/replica-line";
 import { DOOR_MARKER } from "../shared/remote-unlock";
 import { UNLOCK_GRANT_EVENT } from "../shared/unlock-grant";
 import type { ViewerWho } from "../shared/remote-access";
@@ -521,6 +523,8 @@ export interface MobileApiDeps {
   wallToken?: string;
   /** The device the relay's bridge named for this request (relay-device.ts); never one a body claims. */
   bridgedDeviceId?: string | null;
+  /** The relay's name for that device, shown beside a phone's words (phone-pairing.ts). */
+  bridgedDeviceName?: string | null;
   ops: MobileOps;
   presets: readonly { name: string; command: string }[];
   /** Persist a phone-uploaded attachment; returns its absolute path. */
@@ -832,6 +836,8 @@ export async function handleMobileApi(
 
   // Six digits for a watch's token: open, as this route must be, and bounded.
   if (await handleWatchClaim(request, response, method, p, deps.bridgedDeviceId ?? null)) return true;
+  // A phone's claim on the code this Mac showed: open, as the watch's is, and answered only to the device the relay named.
+  if (await handlePhonePairRoutes({ request, response, method, path: p, deviceId: deps.bridgedDeviceId ?? null, deviceName: deps.bridgedDeviceName ?? null, ...phonePairHost() })) return true;
   if (handleWatchHello(response, url, method, p)) return true;
   if (handleWatchRekey(response, method, p, sealedPeerOf(request), presentedToken(request, url))) return true;
   const watchRefusal = watchCleared ? watchWriteRefusal(p) : null;
@@ -1210,16 +1216,22 @@ export async function handleMobileApi(
   // THE BROWSER CARD'S SOCKET OVER PLAIN HTTP (socket-bridge.ts): down as an
   // event stream, up as POSTs — the two things the relay carries.
   if (deps.socketBridge && p === SOCKET_BRIDGE_PATH && method === "GET") {
+    // A card's page replica is its text: never on the plain relay line (replica/replica-route.ts).
+    const plainLine = cameOverRelayLine(request);
     const resuming = url.searchParams.get("resume");
     if (resuming !== null) {
       const after = Number(url.searchParams.get("after") ?? 0);
-      if (!Number.isInteger(after) || after < 0 || !deps.socketBridge.resume(resuming, after, response, presentedToken(request, url)))
+      if (!Number.isInteger(after) || after < 0 || !deps.socketBridge.resume(resuming, after, response, presentedToken(request, url), plainLine))
         respondJson(response, 404, { error: "no such bridged socket" });
       return true;
     }
     const target = url.searchParams.get("path") ?? "";
+    if (replicaLineRefused(target, plainLine)) {
+      respondJson(response, 403, { error: "the page replica travels sealed or direct only" });
+      return true;
+    }
     const v = Number(url.searchParams.get("v") ?? 1);
-    if (!deps.socketBridge.open(target, response, presentedToken(request, url), { v }))
+    if (!deps.socketBridge.open(target, response, presentedToken(request, url), { v, plainLine }))
       respondJson(response, bridgeablePath(target) ? 503 : 400, { error: "that socket cannot be bridged now" });
     return true;
   }
@@ -1898,9 +1910,10 @@ export async function handleMobileApi(
       request.limit !== undefined ||
       request.aroundIndex !== undefined ||
       request.beforeIndex !== undefined;
-    const history = deps.turnHistory
+    // On the wire without `inputs` (shared/turn.ts · wireTurns): the same bytes the stream reader answers.
+    const history = wireTurns(deps.turnHistory
       ? await deps.turnHistory(turnsMatch[1])
-      : turns.history(turnsMatch[1]);
+      : turns.history(turnsMatch[1]));
     respondJson(
       response,
       200,

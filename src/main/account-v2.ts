@@ -67,6 +67,7 @@ import type { PasskeySummary } from '../shared/account-approvals'
 import { GRANT_PATHS } from '../shared/account-pair'
 import { parseRoomView, parseRoomViews, type RoomView } from '../shared/rooms'
 import { leftOf, roomsWireOf, type RoomsWire } from '../shared/rooms-answer'
+import { parseRoomInvite, parseRoomInvitePreview, type RoomInvite, type RoomInvitePreview } from '../shared/room-invites'
 
 export { DEFAULT_LOCK_AFTER_MS }
 
@@ -1375,6 +1376,31 @@ export class Accounts {
     return this.roomCall(`/v2/rooms/${encodeURIComponent(roomId)}/members/me`, { method: 'DELETE' }, leftOf)
   }
 
+  /**
+   * ROOM INVITE LINKS (shared/room-invites.ts). The owner makes a link (its token
+   * is said once, in the answer) and takes one back; anyone signed in looks a
+   * link up and accepts it with their own account. A token is a secret: it is
+   * only ever a path segment of the call, and never written anywhere.
+   */
+  roomInvitesNew(roomId: string): Promise<RoomsWire<RoomInvite>> {
+    return this.roomCall(`/v2/rooms/${encodeURIComponent(roomId)}/invites`, { method: 'POST', body: '{}' }, parseRoomInvite)
+  }
+
+  /** Take a link back: 204 even for one already gone. Nobody it let in leaves. */
+  roomInvitesRevoke(roomId: string, token: string): Promise<RoomsWire<true>> {
+    return this.roomCall(`/v2/rooms/${encodeURIComponent(roomId)}/invites/${encodeURIComponent(token)}`, { method: 'DELETE' }, leftOf)
+  }
+
+  /** Which room a link opens, before anyone confirms: 404 not_found, 410 invite_expired, 409 room_ended. */
+  roomInviteLookup(token: string): Promise<RoomsWire<RoomInvitePreview>> {
+    return this.roomCall(`/v2/room-invites/${encodeURIComponent(token)}`, { method: 'GET' }, parseRoomInvitePreview)
+  }
+
+  /** This account joins the room the link opens, said in so many words (`accept: true`). */
+  roomInviteAccept(token: string): Promise<RoomsWire<RoomView>> {
+    return this.roomCall(`/v2/room-invites/${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ accept: true }) }, parseRoomView)
+  }
+
   private async roomCall<T>(pathname: string, init: RequestInit, parse: (body: unknown) => T | null): Promise<RoomsWire<T>> {
     const sent = await this.authedResponse(pathname, init)
     if (!sent.ok) return { ok: false, error: sent.reason }
@@ -2041,15 +2067,15 @@ export class Accounts {
   }
 
   /** The whole profile: who, which devices, which desktops (D4). */
-  async profile(): Promise<AccountResult<AccountProfile>> {
-    const result = await this.authed<AccountProfile>('/v2/me')
+  async profile(signal?: AbortSignal): Promise<AccountResult<AccountProfile>> {
+    const result = await this.authed<AccountProfile>('/v2/me', signal ? { signal } : {})
     if (result.ok) this.learnFromProfile(result.value as unknown as { hasPassword?: unknown })
     return result
   }
 
   /** Just the devices — what the Devices tab redraws after a revoke. */
-  async devices(): Promise<AccountResult<readonly AccountDevice[]>> {
-    const result = await this.profile()
+  async devices(signal?: AbortSignal): Promise<AccountResult<readonly AccountDevice[]>> {
+    const result = await this.profile(signal)
     return result.ok ? { ok: true, value: result.value.devices } : result
   }
 

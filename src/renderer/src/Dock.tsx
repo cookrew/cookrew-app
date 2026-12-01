@@ -15,6 +15,7 @@ import { CrIcon, type CrIconName } from './icons'
 import { AgentSprite } from './nodes/AgentSprite'
 import { RoleAvatar } from './nodes/RoleAvatar'
 import { useInsideMachine } from './zoom/remote-machine-store'
+import { useMemberRoomOpen } from './room-chat/member-room-place'
 
 /** What a dock button does: open the preset row, or make its card at once. */
 export type DockTool =
@@ -159,7 +160,10 @@ export function Dock({
   /** The board's toggle parks the canvas tools; a full view no longer does. */
   const slidIn = boardFor !== null
   // Inside another machine its own app has the box and the bar (zoom/MachineGuestView.tsx): this one steps aside.
-  const insideMachine = useInsideMachine()
+  const insideGuest = useInsideMachine()
+  // So does a member's view of another account's room (room-chat/MemberRoomView.tsx): its own box says its lines.
+  const inRoom = useMemberRoomOpen() !== null
+  const insideMachine = insideGuest || inRoom
   // Which agents' lines a send rebuilds whole (shared/harness-ui.ts · live-line.ts noteLineAgents).
   // This workspace's cards, and every workspace of this machine (a tile's reply box sends there too).
   useEffect(() => noteLineAgents(nodes.flatMap((n) => (n.kind === 'terminal' ? [{ id: n.id, rebuild: harnessFlag(LINE_REBUILT_ON_SEND, harnessOfCommand(n.command)) }] : []))), [nodes])

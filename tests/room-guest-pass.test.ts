@@ -78,6 +78,24 @@ describe('the guest pass claims', () => {
     const refused = createV2CallTokenVerifier({ keys: { fetch: async () => ({ ...reg.material, revoked: ['sid-1'] }) }, now: () => NOW })
     expect(await refused.guest?.(reg.pass(key))).toBeNull()
   })
+
+  it('verifies the original pass when a key refresh recovers after a transient failure', async () => {
+    const { reg, key } = setup()
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('registry unavailable')).mockResolvedValueOnce(null).mockResolvedValue(reg.material)
+    const verifier = createV2CallTokenVerifier({ keys: { fetch }, now: () => NOW })
+    expect(await verifier.guest?.(reg.pass(key))).toMatchObject({ username: GUEST })
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('still refuses a revoked pass when the keys recover, and distinguishes a persistent outage', async () => {
+    const { reg, key } = setup()
+    const fetch = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue({ ...reg.material, revoked: ['jti-1'] })
+    const recovered = createV2CallTokenVerifier({ keys: { fetch }, now: () => NOW })
+    expect(await recovered.guest?.(reg.pass(key))).toBeNull()
+    const unreachable = createV2CallTokenVerifier({ keys: { fetch: async () => null }, now: () => NOW })
+    expect(await unreachable.guest?.(reg.pass(key))).toBe('unreachable')
+  })
+
 })
 
 describe('the guest gate', () => {

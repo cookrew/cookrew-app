@@ -1,0 +1,78 @@
+/**
+ * MAY THIS PHONE DRAW A BROWSER CARD AS A NATIVE PAGE REPLICA? ON BY DEFAULT.
+ *
+ * Off only while localStorage `cookrew.replica` is "0" on the console's origin,
+ * which `?replica=1` overwrites and `?replica=0` writes. Off, the card is the
+ * live picture exactly as 0.6.97 drew it: the browser layer renders
+ * MobileBrowserFrame itself and no replica code runs (replica/replica-face.ts).
+ * Read at each render of a card.
+ *
+ * STORAGE THIS PAGE CANNOT USE counts as off, unless the address said otherwise
+ * on this very page: a `?replica=` that storage would not take (a private
+ * window, a full quota) still holds for the life of the page, so a phone with no
+ * developer console can try the replica, and turn it off, all the same.
+ *
+ *   localStorage.setItem('cookrew.replica', '1')   // on
+ *   localStorage.setItem('cookrew.replica', '0')   // off (as is no value)
+ */
+export const REPLICA_FLAG = 'cookrew.replica'
+
+/** The address parameter that sets the flag: `?replica=1` on, `?replica=0` off (kept). */
+export const REPLICA_PARAM = 'replica'
+
+const pageStorage = (): Pick<Storage, 'getItem'> | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+/** What this page's own address said, when storage could not keep it; null when it said nothing. */
+let pageChoice: boolean | null = null
+
+/** Tests only: the page's own choice forgotten. */
+export const forgetPageReplicaChoice = (): void => {
+  pageChoice = null
+}
+
+export function replicaEnabled(storage: Pick<Storage, 'getItem'> | null = pageStorage()): boolean {
+  if (pageChoice !== null) return pageChoice
+  // ON BY DEFAULT (owner 2026-11-30: "manus按这一版本开发" — the replica is the
+  // browsing experience now, not an experiment): only an explicit '0' turns it
+  // off. Storage a page cannot read still means on, so a phone in a private
+  // window gets the replica; the host switch and the picture fallback still
+  // decide what it can actually draw.
+  if (storage === null) return true
+  try {
+    return storage.getItem(REPLICA_FLAG) !== '0'
+  } catch {
+    return true
+  }
+}
+
+/**
+ * THE FLAG FROM THE ADDRESS. `1` turns it on and `0` off, both written so the
+ * choice outlives the page; any other value changes nothing. The search the
+ * address should keep is returned (the parameter taken off, the rest in order),
+ * or null when the parameter was not there and the address stays as it is.
+ * Storage that throws keeps the choice for this page only.
+ */
+export function applyReplicaParam(search: string, storage: Pick<Storage, 'setItem'> | null): string | null {
+  const params = new URLSearchParams(search)
+  if (!params.has(REPLICA_PARAM)) return null
+  const value = params.get(REPLICA_PARAM)
+  params.delete(REPLICA_PARAM)
+  if (value === '1' || value === '0') {
+    try {
+      if (storage === null) throw new Error('no storage')
+      storage.setItem(REPLICA_FLAG, value)
+      pageChoice = null
+    } catch {
+      // A private window or a full quota: this page holds the choice itself.
+      pageChoice = value === '1'
+    }
+  }
+  const rest = params.toString()
+  return rest === '' ? '' : `?${rest}`
+}

@@ -73,6 +73,8 @@ export const remotePlace = {
       set({ ...place, crumbs: { workspace: report.workspace, agent: report.agent } })
       return
     }
+    // SHARE is the window's to open (MachineGuestView.tsx): the machine stays as it is.
+    if (report.kind === 'share') return
     const { id, name } = place.machine
     set({ ...OUTSIDE, left: report.why === 'devices' ? null : { machine: id, name, why: report.why } })
   },

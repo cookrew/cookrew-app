@@ -84,7 +84,10 @@ const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true
   { method: 'GET', pattern: /^api\/room$/ },
   { method: 'GET', pattern: /^api\/room\/messages(\?after=\d{1,15})?$/ },
   { method: 'POST', pattern: /^api\/room\/messages$/ },
-  { method: 'GET', pattern: /^api\/room\/diff$/ }
+  { method: 'GET', pattern: /^api\/room\/diff$/ },
+  // Room collaboration's switch (main/room/room-collab.ts): the owner reads and sets it from the owner's own device.
+  { method: 'GET', pattern: /^api\/room\/collab$/ },
+  { method: 'POST', pattern: /^api\/room\/collab$/ }
 ]
 
 /** The call, if it is one a machine may make on another; null for anything else. */
