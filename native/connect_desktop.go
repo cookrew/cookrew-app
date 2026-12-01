@@ -13,6 +13,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/core/daemon"
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/cookrew/cookrew-app/native/core/update"
 )
 
 // The desktop's data is its own cookrewd, over the owner link. Until this
@@ -43,6 +44,10 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 		return nil, nil, err
 	}
 	opts.Runtime = electronBinary(repo)
+	// Run from a bundle, this app installs releases itself (core/update): the daemon looks for them.
+	if exe, err := os.Executable(); err == nil && update.BundleOf(exe) != "" {
+		opts.Env = append(opts.Env, "COOKREWD_UPDATES=1")
+	}
 	if _, err := os.Stat(opts.Runtime); err != nil {
 		return nil, nil, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)
 	}

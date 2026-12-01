@@ -27,7 +27,9 @@ import { PendingPort, PortHub, RelayedPort } from './owner-ports'
 const launch = {
   userData: process.env.COOKREWD_USER_DATA,
   appRoot: process.env.COOKREWD_APP_ROOT,
-  isDaemon: process.env.COOKREWD === '1'
+  isDaemon: process.env.COOKREWD === '1',
+  /** The native shell installs updates (native/core/update): main still looks for them. */
+  shellUpdates: process.env.COOKREWD_UPDATES === '1'
 }
 
 /**
@@ -181,6 +183,8 @@ const quitEvent = (): QuitEvent => {
 
 class DaemonApp extends EventEmitter {
   readonly isPackaged = false
+  /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
+  readonly shellInstallsUpdates = launch.shellUpdates
   readonly commandLine = { appendSwitch: (): void => undefined, hasSwitch: (): boolean => false, getSwitchValue: (): string => '' }
   readonly dock = undefined
   private readied = false

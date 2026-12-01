@@ -28,6 +28,10 @@ func main() {
 	if store.PhonePage {
 		store.KeptSkin, store.KeepSkin = app.PageKeptSkin(), app.KeepPageSkin
 	}
+	// A signed desktop bundle installs its own updates (core/update); the restart quits after the swap.
+	if u := shellUpdater(); u != nil {
+		store.Updater, store.Quit = u, func() { mygo.App.Quit() }
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
 	shell := consoleShell()

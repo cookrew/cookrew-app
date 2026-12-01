@@ -41,6 +41,15 @@ export async function canUpdateItself(facts: InstallFacts): Promise<boolean> {
   return facts.env.APPIMAGE !== undefined
 }
 
+/**
+ * Under the native shell (cookrewd launched by the MyGo app from its bundle),
+ * the shell installs updates itself (native/core/update): main still asks
+ * GitHub and publishes update:status, with no installer of its own. Only the
+ * daemon's electron answers this; Electron's app never has it.
+ */
+export const shellInstallsUpdates = (app: unknown): boolean =>
+  (app as { shellInstallsUpdates?: unknown } | null)?.shellInstallsUpdates === true
+
 type Updater = typeof import('electron-updater').autoUpdater
 
 /**

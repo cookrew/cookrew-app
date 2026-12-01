@@ -12,7 +12,7 @@ import { isolationProblems } from '../src/main/daemon/isolation'
  */
 
 const LIVE_USER_DATA = path.join(homedir(), 'Library', 'Application Support', 'cookrew')
-const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'ELECTRON_RUN_AS_NODE']
+const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'COOKREWD_UPDATES', 'ELECTRON_RUN_AS_NODE']
 let saved: Record<string, string | undefined> = {}
 
 const load = async () => {
@@ -198,6 +198,15 @@ describe('cookrewd electron shim', () => {
       if (!window.webContents.isDestroyed()) window.webContents.send('skin:changed', 'riso')
     }
     expect(sent).toEqual([['skin:changed', ['riso']]])
+  })
+
+  it('says the shell installs updates only when its launcher said so', async () => {
+    expect((await load()).app.shellInstallsUpdates).toBe(false)
+    process.env.COOKREWD_UPDATES = '1'
+    const { app } = await load()
+    expect(app.shellInstallsUpdates).toBe(true)
+    // The switch leaves the environment with the daemon's others: panes never see it.
+    expect(process.env.COOKREWD_UPDATES).toBeUndefined()
   })
 
   it('maps blocker types to caffeinate flags', async () => {
