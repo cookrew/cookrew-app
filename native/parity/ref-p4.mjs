@@ -59,6 +59,11 @@ async function open(t) {
   await sleep(8000)
 }
 
+import { readFileSync } from 'node:fs'
+const iconSrc = readFileSync(path.join(repo, 'src/renderer/src/icons.tsx'), 'utf8')
+const iconUnion = iconSrc.slice(iconSrc.indexOf('export type CrIconName'), iconSrc.indexOf('\n\n', iconSrc.indexOf('export type CrIconName')))
+const ICON_NAMES = [...iconUnion.matchAll(/\|\s*'([a-z-]+)'/g)].map((m) => m[1])
+
 const browserCard = {
   id: 'rr-release-notes',
   kind: 'browser',
@@ -72,6 +77,37 @@ const browserCard = {
 }
 
 const scenes = {
+  // Every CrIcon (icons.tsx) at the sizes the CSS gives it, ink on card:
+  // a 40×40 cell each, 25 to a row, two rows per size (11, 14, 16, 34).
+  icons: {
+    run: async (t) => {
+      const r = await t.value(`(async () => {
+        const pick = (m, k) => m[k] ?? (m.default && m.default[k])
+        const React = (await import('/@id/react')).default
+        const createRoot = pick(await import('/@id/react-dom/client'), 'createRoot')
+        const mod = await import(${JSON.stringify('/@fs' + repo + '/src/renderer/src/icons.tsx')})
+        const names = ${JSON.stringify(ICON_NAMES)}
+        const sizes = [11, 14, 16, 34]
+        const css = document.createElement('style')
+        css.textContent = sizes.map((s) => '.p4i-' + s + ' .cr-icon{width:' + s + 'px;height:' + s + 'px;vertical-align:0;display:block}').join('')
+        document.head.appendChild(css)
+        const dom = document.createElement('div')
+        dom.style.cssText = 'position:fixed;left:0;top:0;width:1000px;height:320px;z-index:9999;background:#fbf8f1;color:#1d1a16'
+        document.body.appendChild(dom)
+        const kids = []
+        sizes.forEach((s, si) => names.forEach((n, i) => {
+          const off = Math.floor((40 - s) / 2)
+          const x = (i % 25) * 40 + off, y = (si * 2 + Math.floor(i / 25)) * 40 + off
+          kids.push(React.createElement('span', { key: s + n, className: 'p4i-' + s, style: { position: 'absolute', left: x + 'px', top: y + 'px', width: s + 'px', height: s + 'px' } }, React.createElement(mod.CrIcon, { name: n })))
+        }))
+        createRoot(dom).render(React.createElement(React.Fragment, null, kids))
+        return 'mounted'
+      })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(800)
+      return { rects: [], clip: { x: 0, y: 0, width: 1000, height: 320 } }
+    }
+  },
   // The roster (a row's avatar and turn block), opened from the header's search.
   board: {
     run: async (t) => {

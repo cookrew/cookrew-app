@@ -81,7 +81,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 - [x] `WorkspaceWall.tsx` (605)
 - [~] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
-- [~] `icons.tsx` (337)
+- [x] `icons.tsx` (337)
 - [~] `launch-section.tsx` (24)
 - [~] `main.tsx` (99)
 

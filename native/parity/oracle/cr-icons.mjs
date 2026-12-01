@@ -14,14 +14,12 @@ const { outputFiles: [b] } = await build({ absWorkingDir: repo, stdin: { content
 const tmp = fileURLToPath(new URL('./.cr-icons.tmp.mjs', import.meta.url))
 writeFileSync(tmp, b.text)
 const { render } = await import(tmp)
-const names = ['lock', 'prev', 'next', 'fork', 'close', 'bash', 'note', 'search', 'browser', 'agent', 'dot', 'expand', 'select',
-  'check', 'caret-down', 'caret-right', 'plus', 'remote-desktop', 'device', 'mobile', 'watch',
-  // The shell (M16): the ⋯ rows, the toasts' glyphs (event-log.ts META icons), the update rows.
-  'more', 'summary', 'canvas', 'speaker', 'skin', 'terminal', 'arrow-up', 'arrow-down', 'demo', 'fullscreen', 'connect',
-  // P2: the page's own head (BrowserLayer.tsx · New tab, Full screen / Exit, Minimize).
-  'collapse', 'minimize',
-  // A card's "open in browser" (M17 · nodes/OpenExternal.tsx).
-  'external']
+// Every name CrIconName lists (icons.tsx), read from the source so the set
+// cannot fall behind the renderer's.
+import { readFileSync } from 'node:fs'
+const src = readFileSync(repo + 'src/renderer/src/icons.tsx', 'utf8')
+const union = src.slice(src.indexOf('export type CrIconName'), src.indexOf('\n\n', src.indexOf('export type CrIconName')))
+const names = [...union.matchAll(/\|\s*'([a-z-]+)'/g)].map((m) => m[1])
 const out = {}
 for (const name of names) {
   out[name] = render(name).replace('<svg class="cr-icon"', '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"').replace(/ aria-hidden="true"| focusable="false"/g, '')
