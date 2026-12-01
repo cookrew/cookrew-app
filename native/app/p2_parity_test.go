@@ -151,7 +151,7 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 	os.MkdirAll(out, 0o755)
 	view := ui.NewTester(s.View, 1180, 760)
 	view.Frame()
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(50 * testSlow * time.Millisecond) // the loads' quiet window, longer under -race
 	settle()
 	view.Frame()
 	got := view.Image()
