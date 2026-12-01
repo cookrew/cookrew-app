@@ -194,7 +194,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 - [~] `prompt/ItemRefChip.tsx` (20)
 - [x] `prompt/NewAgentTune.tsx` (155)
 - [x] `prompt/PromptExtras.tsx` (108)
-- [~] `prompt/PromptFace.tsx` (227)
+- [x] `prompt/PromptFace.tsx` (227)
 - [x] `prompt/SentToast.tsx` (65)
 - [x] `prompt/WaitChoices.tsx` (208)
 - [x] `prompt/WhoPicker.tsx` (263)
