@@ -31,6 +31,10 @@ export const shots = {
   },
   'gate-pay': { steps: toGate(`async () => (${gatePay})`) },
   'gate-identify': { steps: toGate('() => new Promise(() => {})') },
+  'skin-sheet': {
+    steps: [['click', 'button[aria-label="devices"]'], ['click', '.cr-more-btn'], ['click', '.cr-more-item', 'Skin']],
+    rects: '.skin-sheet, .skin-sheet *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

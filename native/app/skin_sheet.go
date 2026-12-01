@@ -79,13 +79,9 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 		ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(12).
 			Shadow(0, 10, 28, 0, k.Shadow).Role(ui.RoleDialog).Label("Skin").Children(func() {
 			ui.Column(c).Width(sw-2).Padding(22, 24).Children(func() {
-				ui.Row(c).Width(inner).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "Skin").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
-					ui.Text(c, "✕").Font(Sans).FontSize(16).TextColor(k.Muted).Padding(4, 8).Label("Close").
-						OnClick(func() { s.skinSheet = false })
-				})
+				gsHead(c, k, "Skin", func() { s.skinSheet = false })
 				ui.Text(c, "The whole app’s look, kept with your account: every Mac signed in to it, and every phone paired with them, wears the same one.").
-					Font(Sans).FontSize(12.5).LineHeight(1.4).TextColor(k.Muted).Width(inner)
+					Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).Width(inner)
 				ui.Column(c).Width(inner).Gap(10).Margin(14, 0, 10, 0).Role(ui.RoleRadioGroup).Label("Skins").Children(func() {
 					for row := 0; row < len(skinCatalog); row += cols {
 						ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Stretch).Children(func() {
@@ -112,8 +108,8 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 		Role(ui.RoleRadio).Checked(on).Label(sk.Name).Tooltip(sk.Note).Key("skin-" + sk.ID).
 		OnClick(func() { s.chooseSkin(sk.ID) })
 	if on {
-		// box-shadow: 0 0 0 1px ink — the border drawn twice as thick.
-		b.Border(2, border)
+		// box-shadow: 0 0 0 1px ink — a second ring outside the border, the content where it was.
+		b.Shadow(0, 0, 0, 1, border)
 	}
 	b.Children(func() {
 		// .skin-swatch: the skin's ground, a card in its ink and face, and its seal.
