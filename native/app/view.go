@@ -154,9 +154,12 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		// The next frame of the walk (one at a time: a frame asks for the next).
 		// The faces' own clock is the store's (m15FaceClock), never the draw's:
 		// a frame that asked for the next one would keep a still screen redrawing.
-		if moving {
-			ui.Box(c).Absolute().Size(1, 1).PassThrough().Key("m15-next").Draw(func(*ui.Painter, ui.Rect) { c.Invalidate() })
-		}
+		// Always there, so that nothing after it moves as the walk ends (m15Page).
+		ui.Box(c.Key("m15-next")).Absolute().Size(1, 1).PassThrough().Draw(func(*ui.Painter, ui.Rect) {
+			if moving {
+				c.Invalidate()
+			}
+		})
 		s.viewTools(c, k)
 		if s.firstShowing() {
 			if !s.first.away {
