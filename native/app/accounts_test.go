@@ -29,6 +29,7 @@ type accountSource struct {
 	removed  []string
 	resized  [][2]int
 	sentCast []map[string]any
+	patches  []map[string]any
 	updated  []string
 }
 
@@ -221,5 +222,6 @@ func (a *accountSource) UpdateNode(_ context.Context, id string, patch map[strin
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.updated = append(a.updated, id)
+	a.patches = append(a.patches, patch)
 	return nil
 }

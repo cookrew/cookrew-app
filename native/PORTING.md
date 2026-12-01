@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 5475, partial 17287, todo 20922 of 43684.
+Lines: done 5624, partial 18524, todo 19536 of 43684.
 
 
 ## (root)
@@ -12,7 +12,7 @@ Lines: done 5475, partial 17287, todo 20922 of 43684.
 - [~] `AttachPanel.tsx` (260)
 - [~] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
-- [ ] `BrowserRow.tsx` (149)
+- [x] `BrowserRow.tsx` (149)
 - [ ] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
 - [ ] `CardMenu.tsx` (419)
@@ -42,7 +42,7 @@ Lines: done 5475, partial 17287, todo 20922 of 43684.
 - [x] `MarkdownText.tsx` (181)
 - [~] `MatchLine.tsx` (18)
 - [~] `MetricsPanel.tsx` (299)
-- [ ] `MobileBrowserFrame.tsx` (1114)
+- [~] `MobileBrowserFrame.tsx` (1114)
 - [~] `NoteRow.tsx` (72)
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
@@ -156,7 +156,7 @@ Lines: done 5475, partial 17287, todo 20922 of 43684.
 
 - [ ] `nodes/AgentAvatar.tsx` (31)
 - [ ] `nodes/AgentSprite.tsx` (139)
-- [ ] `nodes/BrowserNode.tsx` (123)
+- [~] `nodes/BrowserNode.tsx` (123)
 - [ ] `nodes/CallerAvatars.tsx` (170)
 - [ ] `nodes/CardClose.tsx` (23)
 - [ ] `nodes/CardPick.tsx` (49)
@@ -292,10 +292,22 @@ Lines: done 5475, partial 17287, todo 20922 of 43684.
 - Workspaces: create (with templates and the folder check), the wall (keys, snapshots, the live map), rename and icon,
   directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox share, history, the wall's 3D
   tilt and swipe, and More's other items.
-- Artifacts in full: a note (read, double-click to edit, Esc saves through node:update) and a page (address strip, the
-  live cast over the owner link's relayed ports, input bound to the frame and revision), the pager, the ×. The console
-  shows the page's still (/api/browser/:id/thumb); its live socket through the relay is not carried yet. Tabs, new tab,
-  full screen, the agent's waiting card over it: not yet.
+- Artifacts in full: a note (read, double-click to edit, Esc saves through node:update) and a page, the pager, the ×.
+  The page (BrowserLayer · BrowserHost, AttachPanel · BrowserSlot): the title row (title over host; a click makes it the
+  address field, resolved as address-bar.ts does), the tabs pill and strip (pick, close), New tab, Full screen over the
+  whole window (Esc leaves it first), Minimize; each edit is the card's node:update. The live cast: on the desktop over
+  the owner link's relayed ports; on the console over the relay's socket bridge (core/source/bridge_line.go:
+  /api/socket-bridge event stream down, numbered POSTs up, paint receipts as `a`, resumed from the last numbered message
+  after a drop, stale aimed input blanked; bridge-outbox.ts equal to the TS on 2400 cases; checked against a fake Mac and
+  a real isolated cookrewd, which has no browser engine, so no real frame crosses it in tests). Input is in frame pixels
+  (viewToFramePoint) and releases cross a hold (streamInputAllowed). Fingers reach the page as touches (tap, swipe, two
+  fingers; updateTouchGesture equal to the TS on 1500 cases); a finger's own scroll and fling are not sent again. Not yet:
+  the agent's waiting card over the page, the popup-tab opener (onBrowserOpenTab), the phone's keyboard raise,
+  press-and-hold selection, copy/paste, pinch-zoom of the picture, the key bar, H.264, the mobile viewport offer, and
+  AttachTabs (a terminal's side tabs, in TerminalOverlay).
+- Board (Roster): a browser's row is BrowserRow — chips, still, showing page; searched, its sites with the words marked
+  (site-lines.ts equal to the TS on 1200 cases). nodes/BrowserNode is drawn as a part (browserNode: chrome, still, foot,
+  mini); the canvas that holds cards, its resizer, handles, pick and open-external are not ported.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
   equal to the TS on 1500 prompts), the wait, Look around first. Not yet: the check's account, endpoint, devices and

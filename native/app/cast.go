@@ -35,16 +35,19 @@ type castView struct {
 	agentHeld bool
 	moving    bool
 	// The newest frame: its picture, seq and revision.
-	frame    ui.ImageSource
-	frameW   float32
-	frameH   float32
-	seq      int
-	frameRev int
-	still    ui.ImageSource
-	asked    gridSize // the size last offered
-	err      string
-	cancel   context.CancelFunc
-	buttons  int
+	frame      ui.ImageSource
+	frameW     float32
+	frameH     float32
+	seq        int
+	frameRev   int
+	still      ui.ImageSource
+	asked      gridSize // the size last offered
+	err        string
+	cancel     context.CancelFunc
+	buttons    int
+	touch      touchGesture // the fingers on the page (cast_touch.go)
+	fingered   bool         // the last press was a finger's: its scrolls are its own
+	fingerDown bool         // a finger presses the page now
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -205,9 +208,11 @@ func (v *castView) canDrive() bool {
 	return v.open && v.frame != nil && v.hasRev && !v.agentHeld && !v.moving && v.frameRev == v.revision
 }
 
-// send binds input to the viewport's revision, and a pointer's to the frame it was aimed at.
+// send binds input to the viewport's revision, and a pointer's to the frame it
+// was aimed at (browser-stream.ts · streamInputAllowed): what only lets go may
+// cross a hold, never a revision.
 func (v *castView) send(msg map[string]any, pointer bool) {
-	if !v.canDrive() {
+	if !v.canDrive() && !(releaseKind(msg["t"]) && v.open && v.hasRev && v.frame != nil && v.frameRev == v.revision) {
 		return
 	}
 	msg["revision"] = v.revision
@@ -259,13 +264,18 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 		fw, fh = pw*sc, ph*sc
 		return (w - fw) / 2, (h - fh) / 2, fw, fh
 	}
+	// A view point as a point of the frame's own pixels (viewToFramePoint);
+	// the Mac takes them to the page's (cast-input.ts).
 	toPage := func(x, y float32) (float64, float64) {
 		fx, fy, fw, fh := fitRect()
-		px := math.Max(0, math.Min(float64(v.w), float64((x-fx)/fw)*float64(v.w)))
-		py := math.Max(0, math.Min(float64(v.h), float64((y-fy)/fh)*float64(v.h)))
+		frameW, frameH := float64(pw), float64(ph)
+		if frameW <= 0 || frameH <= 0 {
+			frameW, frameH = float64(v.w), float64(v.h)
+		}
+		px, py := framePoint(float64(x), float64(y), float64(fx), float64(fy), float64(fw), float64(fh), frameW, frameH)
 		return math.Round(px*10) / 10, math.Round(py*10) / 10
 	}
-	ui.Box(c).Size(w, h).Background(k.Paper2).Clip().Focusable().Label(label).Children(func() {
+	page := ui.Box(c).Size(w, h).Background(k.Paper2).Clip().Focusable().Label(label).Children(func() {
 		if pic != nil {
 			ui.Image(c, pic).Fill().Fit(ui.Contain)
 			return
@@ -279,6 +289,9 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 		}
 		ui.Text(c, say).Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 	}).HandleInput(func(ev ui.InputEvent) bool {
+		if v.fingerInput(ev) {
+			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
+		}
 		switch ev.Kind {
 		case ui.InputPointerDown, ui.InputPointerUp:
 			x, y := toPage(ev.X, ev.Y)
@@ -349,4 +362,5 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 		}
 		return false
 	})
+	v.touches(page.Touches(), toPage)
 }

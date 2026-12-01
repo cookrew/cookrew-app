@@ -156,6 +156,10 @@ func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
 }
 
 func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
+	if card := s.itemCard(r.id); r.kind == "browser" && card != nil {
+		s.browserRow(c, k, *card, s.workspaceName(r.workspace), strings.TrimSpace(b.query), func() { s.openBoardRow(b, r) })
+		return
+	}
 	if r.kind != "agent" {
 		boardLine(c, k, r.name, r.kind+" · "+r.snippet, func() { s.openBoardRow(b, r) })
 		return

@@ -103,6 +103,10 @@ func readPNG(path string) (image.Image, error) {
 }
 
 func writePNG(t *testing.T, path string, img image.Image) {
+	// parity/out is ignored by git: a fresh worktree has none until a test makes it.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
