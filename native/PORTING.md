@@ -137,7 +137,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)
-- [~] `first-run/Preflight.tsx` (259)
+- [x] `first-run/Preflight.tsx` (259)
 - [x] `first-run/RemoteRows.tsx` (144)
 
 ## guest

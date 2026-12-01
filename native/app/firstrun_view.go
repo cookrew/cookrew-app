@@ -182,8 +182,9 @@ func frButton(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 func (s *Store) firstRunView(c *ui.Context, k Ink, w, h float32) {
 	f := s.first
 	col := min(float32(620), w-48)
+	// .fr-stage: padding 7vh 24px 96px — vh is the window's, not the stage's.
 	ui.Scroll(c).Absolute().Left(0).Top(0).Size(w, h).Background(k.Paper).ZIndex(50).Children(func() {
-		ui.Column(c).Width(w).Padding(h*0.07, 24, 96, 24).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Width(w).Padding((h+HeaderH)*0.07, 24, 96, 24).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Width(col).Children(func() {
 				switch {
 				case f.task != nil && f.task.State == "holding":
@@ -200,56 +201,23 @@ func (s *Store) firstRunView(c *ui.Context, k Ink, w, h float32) {
 
 func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 	f := s.first
-	ui.Text(c, "Let’s check this computer").Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
-	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(Sans).FontSize(14).LineHeight(1.5).
+	// .fr-title: 500 30px/1.2 serif; the lede 13px/1.45 mono, 8 under it and 22 above the list.
+	// .fr-title is a 36px line box (30 over 1.2): the face's own line is taller,
+	// so the box is pinned to it and the glyphs hang where they may.
+	ui.Box(c).Width(w).Height(36).Children(func() {
+		ui.Text(c, "Let’s check this computer").Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
+	})
+	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(Mono).FontSize(13).LineHeight(1.45).
 		TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
 	if f.rows == nil {
-		ui.Text(c, "Checking…").Font(Sans).FontSize(13).TextColor(k.Muted)
+		ui.Text(c, "Checking…").Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Muted)
 	} else {
 		held := s.setupRun != nil && s.setupRun.running
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 		for _, r := range f.rows {
-			ui.Row(c).Width(w).Padding(9, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-				dot := ui.Box(c).Size(8, 8).Radius(4)
-				switch r.State {
-				case "found":
-					dot.Background(ui.Hex("#3c8a5c"))
-				case "missing":
-					dot.Border(1.5, k.Muted)
-				default:
-					dot.Background(k.Muted)
-				}
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, r.Name).Font(Sans).FontSize(13.5).FontWeight(600).TextColor(k.Ink).NoWrap()
-						if r.Optional {
-							ui.Text(c, "Optional").Font(Sans).FontSize(10.5).TextColor(k.Muted)
-						}
-					})
-					ui.Text(c, r.Does).Font(Sans).FontSize(11.5).TextColor(k.Muted).Wrap().Width(w - 260)
-					if r.Note != nil && *r.Note != "" {
-						ui.Text(c, *r.Note).Font(Sans).FontSize(11.5).TextColor(k.Ink).Wrap().Width(w - 260)
-					}
-				})
-				word := map[string]string{"found": "Found", "missing": "Not found", "unknown": "Could not check"}[r.State]
-				ui.Text(c, word).Font(Sans).FontSize(11.5).TextColor(k.Muted).NoWrap()
-				if r.Fix != nil {
-					line, label := r.Fix.Line, r.Fix.Label
-					if s.setupRun != nil && s.setupRun.running && s.setupRun.line == line {
-						label = "Working…"
-					}
-					b := ui.Box(c).Height(32).Padding(0, 12).Radius(999).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
-						Label(r.Fix.Label + ": " + r.Name).Children(func() {
-						ui.Text(c, label).Font(Sans).FontSize(12).TextColor(k.Ink).NoWrap()
-					})
-					if held {
-						b.Opacity(0.5)
-					} else {
-						b.OnClick(func() { s.runSetupLine(line) })
-					}
-				}
-			})
-			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+			s.frRow(c, k, w, frRowData{state: r.State, name: r.Name, does: r.Does, note: r.Note, optional: r.Optional,
+				word: map[string]string{"found": "Found", "missing": "Not found", "unknown": "Could not check"}[r.State],
+				fix:  r.Fix, held: held})
 		}
 	}
 	if run := s.setupRun; run != nil {
@@ -259,7 +227,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 				say = "It is asking for this computer’s password. Type it in the pane below and press Enter. Nothing shows as you type. If you do not have it, press Stop."
 			}
 			ui.Row(c).Width(w).Gap(12).Margin(12, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, say).Font(Sans).FontSize(12).TextColor(k.Ink).Wrap().Width(w - 80)
+				ui.Text(c, say).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w - 80)
 				frButton(c, k, "Stop", false, false, func() {
 					if run.card != "" {
 						s.typeKeys(run.card, "\x03")
@@ -268,10 +236,10 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			})
 		}
 		if run.err != "" {
-			ui.Text(c, run.err).Font(Sans).FontSize(12).TextColor(ui.Hex("#b3392f")).Wrap().Width(w).Margin(12, 0, 0, 0)
+			ui.Text(c, run.err).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(ui.Hex("#b3392f")).Wrap().Width(w).Margin(12, 0, 0, 0)
 		}
 		if run.card != "" {
-			ui.Text(c, "Installing here. It may ask you a question.").Font(Sans).FontSize(11.5).TextColor(k.Muted).Margin(16, 0, 6, 0)
+			ui.Text(c, "Installing here. It may ask you a question.").Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Muted).Margin(16, 0, 6, 0)
 			// Its own screen, in the phosphor, fitted to the box (SetupScreen.tsx).
 			ui.Box(c).Size(w, 200).Radius(8).Clip().Children(func() {
 				s.m17SetupPane(c, k, run.card, w, 200, run.asking == "password")
@@ -286,10 +254,103 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 		frButton(c, k, "Continue", true, !open, s.onward)
 		frButton(c, k, "Check again", false, false, s.checkComputer)
 		if f.rows != nil && !open {
-			ui.Text(c, "Install one of the tools that run agents to start your first one.").Font(Sans).FontSize(11.5).TextColor(k.Muted).Wrap().Width(w - 330)
+			ui.Text(c, "Install one of the tools that run agents to start your first one.").Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w - 330)
 			frButton(c, k, "Skip for now", false, false, s.onward)
 		}
 	})
+}
+
+// frRowData is one line of the tool check (.fr-row) or of a way in (.fr-access-row).
+type frRowData struct {
+	state, name, does string
+	note              *string
+	optional          bool
+	word              string
+	fix               *struct {
+		Label string `json:"label"`
+		Line  string `json:"line"`
+	}
+	held bool
+	// bare drops the dot and the state word: .fr-access-row is the tool's block and its button.
+	bare   bool
+	button func(c *ui.Context, k Ink)
+}
+
+// frRow is .fr-row: a 10px dot, the tool's name and what it does, and what can be done about it.
+func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
+	ui.Column(c).Width(w).Children(func() {
+		// .fr-access-row's hairline is above it; .fr-row's is under.
+		if r.bare {
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+		}
+		ui.Row(c).FillWidth().MinHeight(52).Padding(8, 0).Gap(12).AlignItems(ui.Center).Label("Tool " + r.name).Children(func() {
+			if !r.bare {
+				// The dot's grid column is 10 wide; the dot is 8 in it.
+				ui.Box(c).Width(10).Children(func() {
+					dot := ui.Box(c).Size(8, 8).Radius(4).Background(k.Muted.Alpha(.45))
+					switch r.state {
+					case "found":
+						dot.Background(ui.Hex("#3c8a5c"))
+					case "missing":
+						dot.Background(ui.Transparent).InsetShadow(0, 0, 0, 1.5, k.Muted)
+					}
+				})
+			}
+			// MyGo sets JetBrains Mono a pixel lower in its line than Chrome: the
+			// text blocks sit 2px taller at the foot (the row gives back 1 at each
+			// end), so the same row centres them one higher.
+			ui.Column(c).Grow(1).MinWidth(0).Padding(0, 0, 2, 0).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, r.name).Font(Mono).FontSize(13).LineHeight(1.45).FontWeight(600).TextColor(k.Ink).NoWrap()
+					if r.optional {
+						ui.Text(c, "Optional").Font(Mono).FontSize(10.5).LineHeight(1.45).TextColor(k.Muted).NoWrap()
+					}
+				})
+				if r.does != "" {
+					ui.Text(c, r.does).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().FillWidth()
+				}
+				if r.note != nil && *r.note != "" {
+					ui.Text(c, *r.note).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+				}
+			})
+			if r.bare {
+				if r.button != nil {
+					r.button(c, k)
+				}
+				return
+			}
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				if r.word != "" {
+					ui.Text(c, r.word).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).NoWrap().Padding(0, 0, 2, 0)
+				}
+				if r.fix != nil {
+					line, label := r.fix.Line, r.fix.Label
+					if s.setupRun != nil && s.setupRun.running && s.setupRun.line == line {
+						label = "Working…"
+					}
+					b := frFix(c, k, label, r.fix.Label+": "+r.name, r.held, func() { s.runSetupLine(line) })
+					b.Label(r.fix.Label + ": " + r.name)
+				}
+			})
+		})
+		if !r.bare {
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+		}
+	})
+}
+
+// frFix is .fr-fix: a 32px pill, the card's face under a hairline, 11.5px.
+func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) ui.Element {
+	b := ui.Box(c).Height(32).MaxWidth(220).Padding(0, 12).Radius(999).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Label(name).Children(func() {
+		ui.Text(c, label).Font(Mono).FontSize(11.5).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
+	})
+	if disabled {
+		b.Opacity(0.55)
+	} else {
+		b.OnClick(do)
+	}
+	return b
 }
 
 func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
