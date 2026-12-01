@@ -138,25 +138,36 @@ func deviceSources(o deviceSourceOptions, offer *providerOffer, offersProblem st
 		meta += " · " + sandboxFree(room.Free, room.Capacity)
 	}
 	sources := []newSource{{ID: "cloud", Name: "Cloud sandbox", Icon: "remote-desktop", Meta: meta, Consequence: consequence, Primary: "START CLOUD SANDBOX", Refusal: refusal}}
+	// ONE PAIR CODE FOR EVERY DEVICE (owner 2026-11-25, 2026-11-30): a computer, a phone and a
+	// watch are each paired with the account's eight-character code (pair-code.ts · PAIR_COPY).
 	computer := newSource{ID: "computer", Name: "A computer", Icon: "device"}
 	phone := newSource{ID: "phone", Name: "A phone", Icon: "mobile"}
 	if console {
 		user := o.Username
-		computer.Meta, computer.Primary = "Sign in on it, or a code from a desktop", "DONE"
-		computer.Consequence = "Install Cookrew on it and sign in to @" + shownSentence(&user) + ", or show a join code from a desktop."
-		phone.Meta, phone.Consequence, phone.Primary = "Sign in on the phone", "Open console.cookrew.dev on the phone and sign in.", "DONE"
+		computer.Meta, computer.Primary = "Sign in on it, or a pair code from a desktop", "DONE"
+		computer.Consequence = "Install Cookrew on it and sign in to @" + shownSentence(&user) + ", or type a pair code from a desktop’s New device."
+		phone.Meta, phone.Consequence, phone.Primary = "Sign in on the phone, or a pair code", "Open console.cookrew.dev/pair on the phone and type a pair code from a desktop’s New device, or sign in there.", "DONE"
 	} else {
-		computer.Meta = "With a one-time join code"
+		computer.Meta = "With a pair code"
 		if o.Username != "" {
-			computer.Consequence, computer.Primary = "Verify your account to show a one-time join code for the other computer.", "SHOW A JOIN CODE"
+			computer.Consequence, computer.Primary = "Shows a one-time pair code for the other computer. It joins your account and reaches your other computers.", "SHOW A PAIR CODE"
 		} else {
-			computer.Consequence, computer.Primary = "Sign in to show a join code for the other computer.", "SIGN IN"
+			computer.Consequence, computer.Primary = "Sign in to show a pair code for the other computer.", "SIGN IN"
 		}
-		phone.Meta, phone.Consequence, phone.Primary = "With a QR code from this computer", "Show a QR code to open Cookrew on this phone.", "PAIR THIS PHONE"
+		phone.Meta = "With a pair code"
+		if o.Username != "" {
+			phone.Consequence, phone.Primary = "Shows a one-time pair code for the phone. It joins your account and opens this computer from anywhere, end to end, once you see the same six words on both.", "SHOW A PAIR CODE"
+		} else {
+			phone.Consequence, phone.Primary = "Sign in to show a pair code for the phone.", "SIGN IN"
+		}
 	}
 	sources = append(sources, computer, phone)
 	if !console && o.Watch {
-		sources = append(sources, newSource{ID: "watch", Name: "A watch", Icon: "watch", Meta: "With a code typed on the watch", Consequence: "Show a pairing code to enter on your watch.", Primary: "PAIR THIS WATCH"})
+		watch := newSource{ID: "watch", Name: "A watch", Icon: "watch", Meta: "With a pair code", Primary: "SIGN IN", Consequence: "Sign in to show a pair code for the watch."}
+		if o.Username != "" {
+			watch.Consequence, watch.Primary = "Shows a one-time pair code for the watch. It joins your account and works your agents from anywhere.", "SHOW A PAIR CODE"
+		}
+		sources = append(sources, watch)
 	}
 	return sources
 }

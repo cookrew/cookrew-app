@@ -177,7 +177,8 @@ func TestWatchPairWithTheAccountCode(t *testing.T) {
 	s, tt, settle, wait := runWatch(t, f)
 	s.openNewDevice()
 	settle()
-	click(t, tt, settle, "A watch", "PAIR THIS WATCH")
+	// Not signed in, the row asks for that first (device-sources.tsx: username ? SHOW A PAIR CODE : SIGN IN).
+	click(t, tt, settle, "A watch", "SIGN IN")
 	wait("the sheet", func() bool { return tt.HasText("Pair an Apple Watch") && tt.HasText("USE SIX DIGITS") })
 	f.set(func() {
 		f.invite = fmt.Sprintf(`{"ok":true,"code":"JOIN-İ7Q2","expiresAt":%d,"claims":0}`, time.Now().Add(5*time.Minute).UnixMilli())
