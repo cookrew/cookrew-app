@@ -145,6 +145,8 @@ type Store struct {
 	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
 	drafts map[string]*string
 	sent   map[string]sentReply
+	// unfolded is the words a card's body was unfolded on, by agent (CardBody.tsx · openOn).
+	unfolded map[string]string
 	// full is the agent shown in full ("" = none); look is its body's look
 	// ("log", the terminal; "chat" the transcript, not ported yet).
 	full string

@@ -27,14 +27,19 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	}
 	// The box open takes the bar's place (the renderer's .cr-dock holds the
 	// prompt and the bar's own controls give way to it).
-	if s.pr.open || s.pr.pinned {
-		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
-		return
+	boxOpen := s.pr.open || s.pr.pinned
+	if boxOpen {
+		// Drawn last: what it opens upwards (its pickers, its menus) is over the
+		// controls risen above it.
+		defer s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
 	}
 	// A phone (zoom.css · @media (max-width: 700px)): the pill takes the width, 8 in
 	// from each side, 44 high with 5 round the way back, 22 round; the stops give
 	// the groups their room (p6_bar.go · p6BarNarrow).
 	s.p6.narrow = stageW <= p6NarrowW
+	if s.p6.narrow && boxOpen {
+		return
+	}
 	if s.p6.narrow {
 		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
 		ui.Row(c).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
@@ -50,7 +55,13 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		})
 		return
 	}
-	ui.Row(c).Absolute().Bottom(dockBottom).Left(0).Right(0).Justify(ui.Center).Children(func() {
+	// The box open, the controls stay, risen over it, 8 clear (the renderer's
+	// .zv-controls: 700 → 646 in a 760 window as the box takes 700–748).
+	bottom := float32(dockBottom)
+	if boxOpen {
+		bottom += dockH + 8
+	}
+	ui.Row(c).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
 			// Back: one stop out.
