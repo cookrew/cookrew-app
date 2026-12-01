@@ -66,6 +66,8 @@ const scenes = {
   'guest-opening': [false, ['guest', 'opening']],
   'guest-failed': [false, ['guest', 'failed']],
   'guest-opening-phone': [true, ['guest', 'opening']],
+  'guest-open': [false, ['guest', 'open']],
+  'guest-open-agents': [false, ['guest', 'open-agents']],
   'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
   'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
   'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
@@ -101,9 +103,45 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
       return url ? 'entered' : 'no store'
     })()`))
     await sleep(800)
-    await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
+    if (mk.startsWith('open')) {
+      // OPEN: the guest's page is the app booted as that machine's console page with its title
+      // line hidden (guest-wiring.ts, guest.css · body.cr-guest). Chrome has no <webview>, so the page
+      // stands in an iframe where the webview is, the same app on the same fixture, on its stop; the
+      // webview's dom-ready is what opens the view (MachineGuestView · onReady).
+      const stop = mk === 'open-agents' ? 'agents' : 'workspaces'
+      console.log(name, await t.value(`(async () => {
+        const v = document.querySelector('.mg-view')
+        v.dispatchEvent(new Event('dom-ready'))
+        const f = document.createElement('iframe')
+        f.className = 'mg-guest-stand-in'
+        f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;z-index:1'
+        // Its storage its own, as the guest's in-memory partition is (MACHINE_GUEST_PARTITION): the
+        // window's (and its session's "inside another machine") is let go of before the page boots.
+        localStorage.clear()
+        sessionStorage.clear()
+        f.src = location.origin + '/'
+        document.querySelector('.mg-stage').appendChild(f)
+        await new Promise((r) => f.addEventListener('load', r, { once: true }))
+        await new Promise((r) => setTimeout(r, 8000))
+        const d = f.contentDocument
+        d.body.classList.add('cr-guest')
+        d.querySelector('button[aria-label="${stop}"]')?.click()
+        await new Promise((r) => setTimeout(r, 1500))
+        ${mk === 'open-agents' ? `const url = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /zoom\\/remote-machine-store\\.ts/.test(u))
+        ;(await import(url)).remotePlace.heard({ kind: 'route', workspace: 'Release Room', agent: null })` : ''}
+        await new Promise((r) => setTimeout(r, 500))
+        // A one-off entry (a face fading in on the new stop) is taken to its end; a loop is held at its first frame.
+        for (const doc of [document, d]) doc.getAnimations().forEach((a) => {
+          if (Number.isFinite(a.effect?.getComputedTiming?.().endTime)) a.finish()
+          else { a.pause(); a.currentTime = 0 }
+        })
+        return 'open on ${stop}'
+      })()`))
+      await sleep(600)
+    }
+    if (!mk.startsWith('open')) await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
     await t.shot(ref(`p6-${name}.png`))
-    dump[name] = await t.value(RECTS('.mg-stage, .mg-stage *'))
+    dump[name] = await t.value(RECTS('.mg-stage, .mg-stage *, .cr-route, .cr-route *'))
     continue
   }
   if (name === 'wall-map') {
