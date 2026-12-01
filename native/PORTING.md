@@ -112,7 +112,7 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 - [x] `account/SeatsTab.tsx` (279)
 - [x] `account/SecurityCard.tsx` (430)
 - [~] `account/SheetPanes.tsx` (238)
-- [~] `account/TotpSheet.tsx` (143)
+- [x] `account/TotpSheet.tsx` (143)
 
 ## artifact
 
@@ -506,3 +506,4 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
   Signed out (?scene=signed-out): the account sheet on its sign-in side, 3.91 — AccountSheet and ProviderButtons.
   SheetPanes (the password forms) and BrowserPane (the wait) are not on that picture and stay [~].
   Locked (?scene=locked): LockScreen, 1.04 — the ink veil at .86, the paper card, the waiting line, UNLOCK and USE TOUCH ID.
+  Totp opened from SECURITY (?scene=signed-in): TotpSheet, 2.74, and accountLabel is .gs-label.

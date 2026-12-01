@@ -90,14 +90,14 @@ func (s *Store) totpSheetView(c *ui.Context, k Ink, w, h float32, sec *securityC
 		return
 	}
 	title := lit("TotpSheet.tsx", "Authenticator app")
-	accountSheetFrame(c, k, w, h, 420, title, func() {
-		ui.Text(c, title).Font(Serif).FontSize(20).TextColor(k.Ink)
+	p1SheetFrame(c, k, w, h, 420, title, func() {
+		p1Title(c, k, title)
 	}, func(inner float32) {
 		if t.trip && s.account.status.Passwordless {
-			accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", inner)
-			acctBtn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
+			p1Hint(c, k, cp("PROVIDER_COPY.WAITING"), inner)
+			p1Btn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
 		}
-		accountText(c, k, sc("APPROVAL_COPY.TOTP_HOW"), inner)
+		p1Sub(c, k, sc("APPROVAL_COPY.TOTP_HOW"))
 		if e := t.enrolment; e != nil {
 			if svg, err := ui.ParseSVG([]byte(qrSVG(qrRows(e.QR)))); err == nil && len(e.QR) > 0 {
 				side := min(inner, float32(200))
@@ -109,18 +109,19 @@ func (s *Store) totpSheetView(c *ui.Context, k Ink, w, h float32, sec *securityC
 		label := lit("TotpSheet.tsx", "Code from the app")
 		accountLabel(c, k, label)
 		before := t.code
-		in := accountField(c, k, "totp", label, lit("TotpSheet.tsx", "000000"), &t.code, false, false).AutoFocus()
+		in := accountField(c, k, "totp", label, lit("TotpSheet.tsx", "000000"), &t.code, false, false).Width(inner).AutoFocus()
 		if t.code != before {
 			t.code = totpTyped(t.code)
 		}
 		if in.Submitted() {
 			s.confirmTotp(sec)
 		}
-		accountHint(c, k, sc("APPROVAL_COPY.TOTP_CODE_RULE"), "dim", inner)
+		p1Hint(c, k, sc("APPROVAL_COPY.TOTP_CODE_RULE"), inner)
 		accountAlert(c, k, t.problem, inner)
-		ui.Row(c).Width(inner).Gap(8).Justify(ui.End).Children(func() {
-			acctBtn(c, k, lit("TotpSheet.tsx", "NOT NOW"), "ghost", false, closeIt)
-			acctBtn(c, k, lit("TotpSheet.tsx", "CONFIRM"), "primary", t.busy || t.enrolment == nil || !sixDigits.MatchString(t.code), func() { s.confirmTotp(sec) })
+		// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("TotpSheet.tsx", "NOT NOW"), "ghost", false, closeIt)
+			p1Btn(c, k, lit("TotpSheet.tsx", "CONFIRM"), "primary", t.busy || t.enrolment == nil || !sixDigits.MatchString(t.code), func() { s.confirmTotp(sec) })
 		})
 	}, closeIt)
 }

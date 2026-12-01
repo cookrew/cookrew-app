@@ -37,6 +37,16 @@ export const SHOTS = {
   'profile-security': ['?scene=signed-in', profileTab('SECURITY')],
   'profile-workspaces': ['?scene=signed-in', profileTab('WORKSPACES')],
   'profile-seats': ['?scene=signed-in', profileTab('SEATS & TEAMS')],
+  // The authenticator sheet: SECURITY → the second FACTOR row's ADD (TotpSheet).
+  'totp': ['?scene=signed-in', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('.cr-acct-tab', 'SECURITY'))) return false
+    await sleep(1200)
+    const hit = await t.value(`(() => { const row = [...document.querySelectorAll('.cr-acct-secrow')].find((r) => (r.textContent || '').includes('authenticator')); if (!row) return false; const b = [...row.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === 'ADD'); if (!b) return false; b.click(); return true })()`)
+    if (!hit) return false
+    await sleep(1500)
+  }],
   // Locked: the lock covers everything, sheets too (LockScreen).
   'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).

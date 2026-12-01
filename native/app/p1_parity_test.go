@@ -176,6 +176,17 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// The authenticator sheet, over the SECURITY tab it was opened from.
+func TestP1ParityTotp(t *testing.T) {
+	h := newP1Store(t, "signed-in", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccountTab(tabSecurity)
+	h.settle()
+	h.s.account.sheet.sec = &securityCard{totp: &totpSheet{}}
+	h.shoot(p1Shot{"totp", image.Rect(370, 260, 800, 500), 4.5, 0.06})
+}
+
 // Locked: the lock covers the window, sheets and all.
 func TestP1ParityLock(t *testing.T) {
 	h := newP1Store(t, "locked", StopWorkspaces)

@@ -63,8 +63,12 @@ func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *s
 	return field
 }
 
+// accountLabel is .gs-label: 600 8px mono at .08em in the sheet's dim, 16 above
+// and 5 under.
 func accountLabel(c *ui.Context, k Ink, label string) {
-	ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft)
+	ui.Box(c).Margin(16, 0, 5, 0).Children(func() {
+		ui.Text(c, Caps(label)).Label(label).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
+	})
 }
 
 type accountAvatar struct {
