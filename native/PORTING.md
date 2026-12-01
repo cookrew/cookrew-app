@@ -80,7 +80,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [~] `console-main.tsx` (46)
+- [x] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
 - [~] `launch-section.tsx` (24)
 - [~] `main.tsx` (99)
@@ -644,3 +644,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   tipPlace's spot, the inline-flex's collapsed edge spaces, the serif's inherited letter-spacing, MyGo's mono/serif
   lifts. TIP_DELAY_MS 450 and hide-on-press (TestP8ParityFaceTip, TestFaceTipGoesWithAPress). Not ported: Escape
   hiding it and the below-the-face flip of tipPlace (the folded face never sits within 45 px of the top).
+- P8, console-main.tsx [x]: scheme auto (p8_scheme.go), the kept skin and a machine's taken and kept
+  (p8_console_skin.go, TestConsoleWearsTheKeptSkin), ConsoleShell + NewerBuild (their references), boot, and the
+  worker registered (console_web.go · registerConsoleWorker — builds and vets for wasm, not run in a browser). The
+  "not built to reach Cookrew" page does not apply: one wasm serves both pages and picks the console by its meta.
