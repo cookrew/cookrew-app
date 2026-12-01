@@ -25,7 +25,7 @@ const out = (name) => path.join(here, 'out', name)
 mkdirSync(path.join(here, 'out'), { recursive: true })
 
 // What a shot of the rects reads: a box, its type and its colours.
-const RECTS = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { tag: e.tagName, cls: String(e.className?.baseVal ?? e.className ?? '').slice(0, 60), text: (e.childElementCount ? '' : (e.textContent || '')).slice(0, 90), x: +b.x.toFixed(2), y: +b.y.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2), font: s.fontSize + ' ' + s.fontWeight + ' ' + s.fontFamily.split(',')[0], lh: s.lineHeight, color: s.color, bg: s.backgroundColor, border: s.borderTopWidth + ' ' + s.borderLeftWidth + ' ' + s.borderBottomWidth, pad: s.padding, gap: s.gap, radius: s.borderRadius, tt: s.textTransform, ls: s.letterSpacing, op: s.opacity } })`
+const RECTS = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { tag: e.tagName, cls: String(e.className?.baseVal ?? e.className ?? '').slice(0, 60), text: (e.childElementCount ? '' : (e.textContent || '')).slice(0, 90), x: +b.x.toFixed(2), y: +b.y.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2), font: s.fontSize + ' ' + s.fontWeight + ' ' + s.fontFamily.split(',')[0], lh: s.lineHeight, color: s.color, bg: s.backgroundColor, border: s.borderTopWidth + ' ' + s.borderLeftWidth + ' ' + s.borderBottomWidth, pad: s.padding, gap: s.gap, radius: s.borderRadius, tt: s.textTransform, ls: s.letterSpacing, op: s.opacity, shadow: s.boxShadow, ws: s.whiteSpace } })`
 
 // A part mounted on a page of its own: the renderer's own module, the same
 // React (and, for the card, the same @xyflow/react) the app is holding.
@@ -42,7 +42,8 @@ const MOUNT = (rel, make, box = '') => `
   createRoot(dom).render((${make})(React, mod, flow))
   return 'mounted'`
 
-async function open(t) {
+async function open(t, early) {
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${early ?? 'undefined'}` })
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
   await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
   // Faces at rest: a working agent's lap turns and a waiting one's mark
@@ -76,7 +77,36 @@ const browserCard = {
   tabs: []
 }
 
+// The bar's item card for one artifact an agent changed after boot.
+function itemCardScene(type, id, name) {
+  return {
+    // The bridge's event stream fans out to every listener, and the page can
+    // speak on it (__p4Emit): an agent's change to the note after boot is what
+    // puts the note in the bar (hitl-artifacts.ts · artifactInbox, past the cutoff).
+    early: "(api) => { const cbs = []; api.queryEvents = () => Promise.resolve([]); api.onEvent = (cb) => { cbs.push(cb); return () => { const i = cbs.indexOf(cb); if (i >= 0) cbs.splice(i, 1) } }; globalThis.__p4Emit = (e) => cbs.forEach((cb) => cb(e)) }",
+    run: async (t) => {
+      await t.value(`globalThis.__p4Emit({ type: '${type}', entityId: '${id}', entityName: '${name}', workspaceId: 'x', workspaceName: 'Release Room', actor: 'agent', timestamp: Date.now() + 5000 })`)
+      await sleep(1200)
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+      if (!(await click('button[aria-label="agents"]'))) throw new Error('no agents stop')
+      await sleep(1500)
+      const faces = await t.value(`[...document.querySelectorAll('.zv-gf.item')].filter((e) => e.getClientRects().length).map((e) => e.getAttribute('aria-label') || e.title || '')`)
+      console.log('item faces', JSON.stringify(faces))
+      if (!(await click('.zv-gf.item'))) throw new Error('no item face')
+      await sleep(1500)
+      const box = await t.value(`(() => { const e = document.querySelector('.zv-bar-card'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      if (!box) throw new Error('no item card')
+      return { rects: await t.value(RECTS('.zv-bar-card, .zv-bar-card *')), box }
+    }
+  }
+}
+
 const scenes = {
+  // The bar's item card (zoom/BarCards.tsx · BarItemCard → pets/ItemPets.tsx ·
+  // ItemCard): the first item face in the bar, tapped at the agents stop.
+  itemcard: itemCardScene('note.updated', 'rr-note', 'release-checklist'),
+  itemcardbrowser: itemCardScene('browser.navigated', 'rr-browser', 'Release notes'),
+
   // Every CrIcon (icons.tsx) at the sizes the CSS gives it, ink on card:
   // a 40×40 cell each, 25 to a row, two rows per size (11, 14, 16, 34).
   icons: {
@@ -153,7 +183,7 @@ const wanted = process.argv.slice(2)
 for (const [name, scene] of Object.entries(scenes)) {
   if (wanted.length && !wanted.includes(name)) continue
   const t = await tab(cdp)
-  await open(t)
+  await open(t, scene.early)
   const info = await scene.run(t)
   await sleep(700)
   await t.shot(ref(`p4-${name}.png`), info.clip)

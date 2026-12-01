@@ -179,7 +179,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 
 - [~] `pets/AgentPetCard.tsx` (24)
 - [~] `pets/AgentPets.tsx` (136)
-- [~] `pets/ItemPets.tsx` (249)
+- [x] `pets/ItemPets.tsx` (249)
 - [~] `pets/PetTroop.tsx` (753)
 
 ## pictures
