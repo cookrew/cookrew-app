@@ -145,7 +145,9 @@ func TestP8ParityGate(t *testing.T) {
 func TestP8ParityDevices(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "open")
-	p8Shot(t, "devices", p.app.View, map[string]image.Rectangle{"bar": p8Bar})
+	// ConsoleDeviceCanvas's own pieces, each by itself: the dashed new-device tile and the door top left.
+	p8Shot(t, "devices", p.app.View, map[string]image.Rectangle{"bar": p8Bar,
+		"new-tile": image.Rect(820, 224, 1132, 428), "door": image.Rect(8, 58, 130, 96)})
 
 	devices := func(view console.View, notice string) func(*ui.Context) {
 		return func(c *ui.Context) {
