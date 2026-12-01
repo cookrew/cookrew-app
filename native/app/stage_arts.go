@@ -314,7 +314,7 @@ func (s *Store) secretMaker(c *ui.Context, k Ink, a *FleetAgent, right, top floa
 		}
 	}
 	ui.Column(c).Absolute().Right(right).Top(top).Width(240).Padding(8).Gap(4).Radius(8).Background(k.Paper).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 46)).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 46.0/255)).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(224).Gap(6).AlignItems(ui.Center).Children(func() {
 			in := ui.TextInputBase(c.Key("secret-name"), &st.secretRaw).Placeholder("secret name").Font(Mono).FontSize(12).TextColor(k.Ink).
 				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).

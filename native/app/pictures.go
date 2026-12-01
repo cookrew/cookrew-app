@@ -200,7 +200,7 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, pics []Picture, w float32) {
 					}
 					if pic.Pasted {
 						ui.Text(c, pic.Label).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
-							Background(ui.RGBA(0, 0, 0, 140)).Padding(1, 5).Radius(4).Absolute().Left(4).Bottom(4)
+							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(4).Absolute().Left(4).Bottom(4)
 					}
 				})
 			}
