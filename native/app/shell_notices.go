@@ -162,11 +162,15 @@ func (s *Store) guard(c *ui.Context, body func()) {
 // crashPanel is the panel the boundary shows (styles.css · .crash-panel).
 func (s *Store) crashPanel(c *ui.Context, k Ink, w, h float32) {
 	cr := s.shell.crash
+	// A column 12 apart, centred, with the page's own defaults on its parts:
+	// the h2's 0.83em and the pre's 1em margins (they do not collapse into the gap).
 	ui.Column(c).Size(w, h).AlignItems(ui.Center).Justify(ui.Center).Gap(12).Background(k.Paper).Label("alert").Children(func() {
-		ui.Text(c, "Cookrew hit an error").Font(Sans).FontSize(24).FontWeight(700).TextColor(k.Ink)
-		ui.Text(c, cr.message).Font(Mono).FontSize(13).TextColor(k.Ink).Wrap().TextAlign(ui.Center).Width(min(w*0.9, 720))
-		ui.Text(c, "It has been recorded on the Mac. Reloading usually brings Cookrew back.").Font(Sans).FontSize(16).
-			TextColor(k.InkSoft).Opacity(0.75).TextAlign(ui.Center).Wrap().Width(min(w-32, 720))
+		ui.Text(c, "Cookrew hit an error").Font(Sans).FontSize(24).FontWeight(700).TextColor(k.Ink).Height(29).NoWrap().Margin(19.92, 0, 19.92, 0)
+		// <pre>: the page's monospace, 13px, wrapped and centred within min(90vw, 720).
+		ui.Text(c, cr.message).Font("Menlo, monospace").FontSize(13).LineHeight(21.0/13).TextColor(k.Ink).Wrap().TextAlign(ui.Center).
+			MaxWidth(min(w*0.9, 720)).Margin(13, 0, 13, 0)
+		ui.Text(c, "It has been recorded on the Mac. Reloading usually brings Cookrew back.").Font(Sans).FontSize(16).LineHeight(1.25).
+			TextColor(k.InkSoft).Opacity(0.75).TextAlign(ui.Center).Wrap().Padding(0, 16).MaxWidth(w)
 		ui.Row(c).Gap(10).Children(func() {
 			crashButton(c, k, "Reload", func() { s.reloadAfterCrash() })
 			crashButton(c, k, "Try again", func() { s.shell.crash = nil })
@@ -174,9 +178,13 @@ func (s *Store) crashPanel(c *ui.Context, k Ink, w, h float32) {
 	})
 }
 
+// crashButton is a <button> with no class: the page's own, grey on its thin
+// edge, 13.33px Arial in black, 1/6 in — the boundary styles none of its own.
 func crashButton(c *ui.Context, k Ink, label string, click func()) {
-	ui.Box(c).Height(32).Padding(0, 14).Radius(6).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Label(label).OnClick(click).Children(func() {
-		ui.Text(c, label).Font(Sans).FontSize(13).TextColor(k.Ink)
+	_ = k
+	ui.Box(c).Height(21).Padding(0, 7).Radius(3).Background(ui.RGB(239, 239, 239)).InsetShadow(0, 0, 0, 1, ui.RGB(169, 169, 169)).
+		AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(click).Children(func() {
+		ui.Text(c, label).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(ui.RGB(0, 0, 0)).NoWrap()
 	})
 }
 

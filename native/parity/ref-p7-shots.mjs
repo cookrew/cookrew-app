@@ -33,7 +33,29 @@ export const templates = `[{ name: 'Release crew', savedAt: 2000, nodeCount: 4, 
 // Two panes running without a card: one this app started (RECOVER / END), one it cannot prove.
 export const strays = `[{ session: 'cr-7f3a', name: 'Scout', terminalId: 'scout-1', workspaceName: 'Release Room', cwd: '~/release', proved: true }, { session: 'tmux-old-2', name: null, terminalId: null, workspaceName: null, cwd: null, proved: false }]`
 
+// Mount a renderer component over the hidden app with the page's own React (the
+// same instance the app's modules hold, read from the loaded resources).
+const mount = (body) => `
+  const urls = performance.getEntriesByType('resource').map((e) => e.name)
+  const React = (await import(urls.find((u) => /\\/deps\\/react\\.js/.test(u)))).default
+  const dom = await import(urls.find((u) => /\\/deps\\/react-dom_client\\.js/.test(u)))
+  const createRoot = dom.createRoot ?? dom.default.createRoot
+  document.getElementById('root').style.display = 'none'
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;inset:0'
+  document.body.append(host)
+  ${body}
+  return document.body.className`
+
 export const shots = {
+  // App's ErrorBoundary over a render that throws (the Go test's message).
+  'crash': {
+    early: still,
+    steps: [['run', mount(`const { ErrorBoundary } = await mod('ErrorBoundary.tsx')
+      const Boom = () => { throw new Error('the wall fell 🧱') }
+      createRoot(host).render(React.createElement(ErrorBoundary, null, React.createElement(Boom)))`)], ['wait', 800]],
+    rects: '.crash-panel, .crash-panel *'
+  },
   // The bar at the workspaces stop: the mark, the route, the box, More (Header.tsx, HeaderRoute.tsx).
   'header': { early: still, steps: [['wait', 300]], rects: '.cr-header, .cr-header *' },
   // StrayPanes: under BOARD's head, over the facets.
