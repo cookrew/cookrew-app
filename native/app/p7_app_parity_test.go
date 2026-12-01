@@ -97,3 +97,13 @@ func TestP7ParityAppFrame(t *testing.T) {
 		}
 	}
 }
+
+// Before the fleet has said anything the route still names the loaded
+// workspace, under the 🗂 (useActiveWorkspace's fallback).
+func TestP7RouteFallsBackToTheLoadedWorkspace(t *testing.T) {
+	s := &Store{Skin: "ink", stop: StopWorkspaces, Workspace: &Workspace{Name: "Release Room"}}
+	tt := ui.NewTester(s.View, 1180, 760)
+	if !tt.HasText("Release Room") || !tt.HasText("🗂") {
+		t.Fatalf("route without a fleet: %q", tt.Texts())
+	}
+}

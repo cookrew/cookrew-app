@@ -170,7 +170,7 @@ func (s *Store) confirmRemoveWorkspace(wall *workspaceWall, r *workspaceRemove) 
 				s.open = ""
 			}
 			if notice != "" {
-				s.Err = "Some of it stayed: " + notice
+				s.announce("Some of it stayed", notice, nowMilli()) // WorkspaceWallHost.tsx · remove
 			}
 		})
 	}()

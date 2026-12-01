@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"image"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ var p7Strays = []source.StrayPane{
 
 func TestP7ParityBoardStrays(t *testing.T) {
 	s := p7Board(t)
-	s.board.strays = p7Strays
+	s.board.strays = slices.Clone(p7Strays)
 	p7Shot(t, "board-strays", s, p7Pop, 4.5, .06)
 	p7Shot(t, "board-strays", s, image.Rect(621, 101, 1155, 212), 4.5, .06) // the section alone
 }
@@ -71,7 +72,8 @@ func TestP7StrayEndIsOneTap(t *testing.T) {
 			}
 		}}
 	s.openBoard()
-	s.board.strays = p7Strays
+	// Its own copy: END deletes from the board's list in place.
+	s.board.strays = slices.Clone(p7Strays)
 	tt := ui.NewTester(s.View, 1180, 760)
 	if !tt.HasText("Nothing proves this app started it, so it is left running.") || !tt.HasText("Release Room · ~/release") {
 		t.Fatalf("rows: %q", tt.Texts())

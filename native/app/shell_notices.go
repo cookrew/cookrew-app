@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"runtime/debug"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -30,8 +31,10 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 	if st := sh.session; st != nil {
 		sentence := oldLoginSentence(st.Stale, st.ServerPid, st.ServerStartedAt, st.LoginAt)
 		if sentence != "" && sh.later != laterFor(st) {
-			ui.Column(c).Absolute().Top(top).Right(16).Width(width).ZIndex(118).Children(func() {
-				noticeCard(c, k, "⏻", width, func() {
+			// .door-moved.old-login: the same card, 340 wide for its longer sentence.
+			wide := min(340, w-32)
+			ui.Column(c).Absolute().Top(top).Right(16).Width(wide).ZIndex(118).Children(func() {
+				noticeCard(c, k, "⏻", wide, func() {
 					noticeSentence(c, k, sentence)
 					ui.Row(c).Gap(6).Children(func() {
 						noticeButton(c, k, "LATER", false, false, func() {
@@ -59,8 +62,11 @@ func (s *Store) doorMovedCard(c *ui.Context, k Ink, door source.MovedDoor, width
 	noticeCard(c, k, "◫", width, func() {
 		noticeSentence(c, k, doorMovedSentence(door.Team, door.By))
 		if sh.doorFailed == door.Slug {
-			ui.Text(c, "It did not come back — "+door.By+" may be offline, or cookrew.dev unreachable.").
-				Font(Mono).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().Width(width - 24 - 32)
+			// 14.5 to a line (.door-moved-bad's 1.45), the box pinned to it; the mono lifted 1px.
+			bad := "It did not come back — " + door.By + " may be offline, or cookrew.dev unreachable."
+			bw, _ := c.MeasureText(0, ui.Span{Text: bad, Font: Mono, Size: 10})
+			lines := max(1, float32(math.Ceil(float64(bw/(width-58)))))
+			ui.Text(c, bad).Font(Mono).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().FillWidth().Height(14.5*lines).Margin(-1, 0, 1, 0)
 		}
 		ui.Row(c).Gap(6).Children(func() {
 			label := "TAKE IT BACK"
@@ -110,24 +116,30 @@ func (s *Store) takeBackDoor(slug string) {
 	})
 }
 
+// noticeCard is .door-moved-card in the ink: the paper card on its hairline
+// (inset, so 11/13 in), radius 12, the lift; the glyph's disc 22 on the rule.
 func noticeCard(c *ui.Context, k Ink, glyph string, width float32, body func()) {
-	ui.Row(c).Width(width).Padding(10, 12).Gap(10).AlignItems(ui.Start).Background(k.Card).Border(2, k.Gold).
-		Shadow(4, 4, 0, 0, k.Gold).Label("alert").Children(func() {
-		ui.Text(c, glyph).FontSize(11).Size(22, 22).TextAlign(ui.Center).LineHeight(1.8).Radius(11).Border(1.5, k.Rule).Background(k.GoldSoft)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(7).Children(body)
+	ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).Label("alert").Children(func() {
+		ui.Box(c).Size(22, 22).Radius(11).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Rule).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, glyph).FontSize(11).TextColor(k.Ink).NoWrap()
+		})
+		ui.Column(c).Width(width - 26 - 22 - 10).Gap(7).Children(body)
 	})
 }
 
 func noticeSentence(c *ui.Context, k Ink, s string) {
-	ui.Text(c, s).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+	// The mono sits 1px low here: lifted, its box kept.
+	ui.Text(c, s).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth().Margin(-1, 0, 1, 0)
 }
 
+// noticeButton is .door-moved-b: 10px caps, 4/8 in on a 1px edge (the CSS's 1.5 at ×1).
 func noticeButton(c *ui.Context, k Ink, label string, primary, disabled bool, click func()) {
 	bg, border := k.Card, k.Hair2
 	if primary {
 		bg, border = k.Gold, k.Rule
 	}
-	b := ui.Box(c).Padding(4, 8).Background(bg).Border(1.5, border).Label(label).Disabled(disabled).OnClick(click).Children(func() {
+	b := ui.Box(c).Height(23).Padding(0, 9).Background(bg).InsetShadow(0, 0, 0, 1, border).Justify(ui.Center).Label(label).Disabled(disabled).DimDisabled(false).OnClick(click).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(10).FontWeight(700).LetterSpacing(0.4).TextColor(k.Ink).NoWrap()
 	})
 	if disabled {
@@ -162,11 +174,15 @@ func (s *Store) guard(c *ui.Context, body func()) {
 // crashPanel is the panel the boundary shows (styles.css · .crash-panel).
 func (s *Store) crashPanel(c *ui.Context, k Ink, w, h float32) {
 	cr := s.shell.crash
+	// A column 12 apart, centred, with the page's own defaults on its parts:
+	// the h2's 0.83em and the pre's 1em margins (they do not collapse into the gap).
 	ui.Column(c).Size(w, h).AlignItems(ui.Center).Justify(ui.Center).Gap(12).Background(k.Paper).Label("alert").Children(func() {
-		ui.Text(c, "Cookrew hit an error").Font(Sans).FontSize(24).FontWeight(700).TextColor(k.Ink)
-		ui.Text(c, cr.message).Font(Mono).FontSize(13).TextColor(k.Ink).Wrap().TextAlign(ui.Center).Width(min(w*0.9, 720))
-		ui.Text(c, "It has been recorded on the Mac. Reloading usually brings Cookrew back.").Font(Sans).FontSize(16).
-			TextColor(k.InkSoft).Opacity(0.75).TextAlign(ui.Center).Wrap().Width(min(w-32, 720))
+		ui.Text(c, "Cookrew hit an error").Font(Sans).FontSize(24).FontWeight(700).TextColor(k.Ink).Height(29).NoWrap().Margin(19.92, 0, 19.92, 0)
+		// <pre>: the page's monospace, 13px, wrapped and centred within min(90vw, 720).
+		ui.Text(c, cr.message).Font("Menlo, monospace").FontSize(13).LineHeight(21.0/13).TextColor(k.Ink).Wrap().TextAlign(ui.Center).
+			MaxWidth(min(w*0.9, 720)).Margin(13, 0, 13, 0)
+		ui.Text(c, "It has been recorded on the Mac. Reloading usually brings Cookrew back.").Font(Sans).FontSize(16).LineHeight(1.25).
+			TextColor(k.InkSoft).Opacity(0.75).TextAlign(ui.Center).Wrap().Padding(0, 16).MaxWidth(w)
 		ui.Row(c).Gap(10).Children(func() {
 			crashButton(c, k, "Reload", func() { s.reloadAfterCrash() })
 			crashButton(c, k, "Try again", func() { s.shell.crash = nil })
@@ -174,9 +190,13 @@ func (s *Store) crashPanel(c *ui.Context, k Ink, w, h float32) {
 	})
 }
 
+// crashButton is a <button> with no class: the page's own, grey on its thin
+// edge, 13.33px Arial in black, 1/6 in — the boundary styles none of its own.
 func crashButton(c *ui.Context, k Ink, label string, click func()) {
-	ui.Box(c).Height(32).Padding(0, 14).Radius(6).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Label(label).OnClick(click).Children(func() {
-		ui.Text(c, label).Font(Sans).FontSize(13).TextColor(k.Ink)
+	_ = k
+	ui.Box(c).Height(21).Padding(0, 7).Radius(3).Background(ui.RGB(239, 239, 239)).InsetShadow(0, 0, 0, 1, ui.RGB(169, 169, 169)).
+		AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(click).Children(func() {
+		ui.Text(c, label).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(ui.RGB(0, 0, 0)).NoWrap()
 	})
 }
 

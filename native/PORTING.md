@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 35931, partial 6671, todo 0 of 42602.
+Lines: done 36415, partial 6187, todo 0 of 42602.
 
 
 ## (root)
@@ -22,10 +22,10 @@ Lines: done 35931, partial 6671, todo 0 of 42602.
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
 - [~] `Dock.tsx` (330)
-- [~] `DoorMovedNotice.tsx` (111)
+- [x] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
-- [~] `ErrorBoundary.tsx` (61)
-- [~] `EventToast.tsx` (181)
+- [x] `ErrorBoundary.tsx` (61)
+- [x] `EventToast.tsx` (181)
 - [-] `ExportToggle.tsx` (152)
 - [x] `GateSheet.tsx` (411)
 - [~] `GitChip.tsx` (70)
@@ -64,7 +64,7 @@ Lines: done 35931, partial 6671, todo 0 of 42602.
 - [x] `TeamTurnChooser.tsx` (139)
 - [~] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
-- [~] `TerminalSessionNotice.tsx` (97)
+- [x] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
@@ -77,7 +77,7 @@ Lines: done 35931, partial 6671, todo 0 of 42602.
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
 - [x] `WorkspaceRemoveSheet.tsx` (63)
-- [~] `WorkspaceSwitcher.tsx` (34)
+- [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)

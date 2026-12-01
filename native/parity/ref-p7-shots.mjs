@@ -33,7 +33,72 @@ export const templates = `[{ name: 'Release crew', savedAt: 2000, nodeCount: 4, 
 // Two panes running without a card: one this app started (RECOVER / END), one it cannot prove.
 export const strays = `[{ session: 'cr-7f3a', name: 'Scout', terminalId: 'scout-1', workspaceName: 'Release Room', cwd: '~/release', proved: true }, { session: 'tmux-old-2', name: null, terminalId: null, workspaceName: null, cwd: null, proved: false }]`
 
+// Mount a renderer component over the hidden app with the page's own React (the
+// same instance the app's modules hold, read from the loaded resources).
+const mount = (body) => `
+  const urls = performance.getEntriesByType('resource').map((e) => e.name)
+  const React = (await import(urls.find((u) => /\\/deps\\/react\\.js/.test(u)))).default
+  const dom = await import(urls.find((u) => /\\/deps\\/react-dom_client\\.js/.test(u)))
+  const createRoot = dom.createRoot ?? dom.default.createRoot
+  document.getElementById('root').style.display = 'none'
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;inset:0'
+  document.body.append(host)
+  ${body}
+  return document.body.className`
+
+// The event feed: every subscriber kept, so a shot can fire events into the page.
+// No freeze here: the toasts' one-shot entrances (the hatch ring, forwards to opacity 0) must run out.
+const feed = `globalThis.__refPatch = (a) => { const subs = new Set(); a.onEvent = (cb) => { subs.add(cb); return () => subs.delete(cb) }; globalThis.__emit = (e) => subs.forEach((cb) => cb(e)) }`
+// EventToast's three faces (the Go test fires the same): a recruit elsewhere, a burst, a connection.
+export const events = `[
+  { type: 'terminal.recruited', entityId: 'w2', entityName: 'Writer', workspaceId: 'demo-ws-1796031256500-1', workspaceName: 'Docs Site', details: null },
+  { type: 'terminal.killed', entityId: 'k1', entityName: 'Scout', workspaceId: 'demo-ws', workspaceName: 'Release Room', details: null },
+  { type: 'terminal.killed', entityId: 'k2', entityName: 'Scout 2', workspaceId: 'demo-ws', workspaceName: 'Release Room', details: null },
+  { type: 'terminal.killed', entityId: 'k3', entityName: 'Scout 3', workspaceId: 'demo-ws', workspaceName: 'Release Room', details: null },
+  { type: 'connection.made', entityId: 'c1', entityName: 'Planner', workspaceId: 'demo-ws', workspaceName: 'Release Room', details: 'Planner → Reviewer' }
+]`
+
+// Two doors of this Mac served from another of the account's (DoorMovedNotice); taking one back is refused.
+export const doors = `[{ slug: 'review-desk', team: 'Review Desk', by: 'Studio Mini' }, { slug: 'night-shift', team: 'Night Shift', by: 'Ada’s MacBook' }]`
+const doorFeed = `globalThis.__refPatch = (a) => { a.servingMoved = async () => ${doors}; a.onServingMoved = () => () => {}; a.servingTakeBack = async () => ({ ok: false }); a.servingMovedClear = async () => {} }`
+
+// Terminals under a herdr server from an earlier login (TerminalSessionNotice): the Go test's numbers.
+export const oldLogin = `{ stale: true, serverPid: 4242, serverStartedAt: 1796000000000, loginAt: 1796030000000 }`
+
 export const shots = {
+  // TerminalSessionNotice alone at the top right, 340 wide.
+  'old-login': {
+    early: `${still}; globalThis.__refPatch = (a) => { a.terminalSession = async () => (${oldLogin}) }`,
+    steps: [['wait', 800]],
+    rects: '.door-moved, .door-moved *'
+  },
+  // DoorMovedNotice under the toast stack, the first door's take-back refused.
+  'door-moved': {
+    early: `${still}; ${doorFeed}`,
+    steps: [['wait', 600], ['click', '.door-moved-b', 'TAKE IT BACK'], ['wait', 600]],
+    rects: '.door-moved, .door-moved *'
+  },
+  // workspace-arrival.ts · announce: the one calm message after this device makes a workspace.
+  'event-announce': {
+    early: feed,
+    steps: [['run', `(await mod('workspace-arrival.ts')).announce({ title: 'Ops is ready', detail: 'Press ＋ and describe the first task. Agents work in its folder.' })`], ['wait', 1200]],
+    rects: '.spawn-toasts, .spawn-toasts *'
+  },
+  // EventToastLayer at the top right.
+  'event-toasts': {
+    early: feed,
+    steps: [['run', `for (const e of ${events}) globalThis.__emit({ id: e.entityId, timestamp: Date.now(), ...e })`], ['wait', 1200]],
+    rects: '.spawn-toasts, .spawn-toasts *'
+  },
+  // App's ErrorBoundary over a render that throws (the Go test's message).
+  'crash': {
+    early: still,
+    steps: [['run', mount(`const { ErrorBoundary } = await mod('ErrorBoundary.tsx')
+      const Boom = () => { throw new Error('the wall fell 🧱') }
+      createRoot(host).render(React.createElement(ErrorBoundary, null, React.createElement(Boom)))`)], ['wait', 800]],
+    rects: '.crash-panel, .crash-panel *'
+  },
   // The bar at the workspaces stop: the mark, the route, the box, More (Header.tsx, HeaderRoute.tsx).
   'header': { early: still, steps: [['wait', 300]], rects: '.cr-header, .cr-header *' },
   // StrayPanes: under BOARD's head, over the facets.
