@@ -93,6 +93,8 @@ type Store struct {
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
 	OnConsole bool
+	// Clouds orders and ends cloud sandboxes where the source does not (the console's registry routes).
+	Clouds source.CloudSandboxes
 	// Machines is the devices level: this machine first (its own feed), then the account's others.
 	Machines []Machine
 

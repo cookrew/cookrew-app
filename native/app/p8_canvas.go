@@ -38,7 +38,18 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 	st := &a.devices
 	ms := st.Machines
 	narrow := w < 760
-	place := dcCanvasOf(len(ms)+1, narrow, w, h)
+	// The orders on their way that are no machine yet, before the new device's tile (ConsoleDeviceCanvas.tsx · tiles).
+	st.watchSandboxes()
+	panel, _ := st.sandboxes()
+	var pending []sandboxOrder
+	if panel != nil {
+		var ids []string
+		for _, m := range ms {
+			ids = append(ids, m.ID)
+		}
+		pending = pendingSandboxes(panel.orders, panel.dismissed, ids)
+	}
+	place := dcCanvasOf(len(ms)+len(pending)+1, narrow, w, h)
 	K := place.K
 	var front *Machine
 	for i := range ms {
@@ -71,9 +82,26 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 		}
 		// zoom.css · .zv-machine-label: under the padding box, 46 down.
 		At(st.machineCaption(c, k, m, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44).Opacity(dim)
+		// A sandbox's Remove under its name (ConsoleDeviceCanvas.tsx · actionOf → SandboxOrderAction).
+		if panel != nil {
+			for _, o := range panel.orders {
+				if o.DeviceID != nil && *o.DeviceID == m.ID && o.State != "ended" && o.State != "failed" {
+					At(a.sandboxRemove(c, k, panel, o, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44+K.S*60).Opacity(dim)
+					break
+				}
+			}
+		}
+	}
+	for i, o := range pending {
+		p := place.at[min(len(ms)+i, len(place.at)-1)]
+		At(a.pendingTile(c, k, panel, o, K, place), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
+	}
+	// The one line where the list is, when no sheet is up (DeviceTiles.tsx · SandboxPanelLine).
+	if panel != nil && st.teams.device == nil {
+		a.sandboxLine(c, k, panel)
 	}
 	// The new device's tile, last in the row (new-thing/DeviceTiles.tsx · NewDeviceTile; device-tiles.css).
-	p := place.at[min(len(ms), len(place.at)-1)]
+	p := place.at[min(len(ms)+len(pending), len(place.at)-1)]
 	tile := ui.Row(c).Size(K.L(place.fw), K.L(place.fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
 		BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).Gap(K.L(22 * 0.4)).Key("dc-new-device").Label("New device").Children(func() {
 		ui.Text(c, "＋").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
@@ -162,6 +190,88 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 					word("agents", false, hasWorkspace && !busy, go_("agents"))
 				})
 			})
+		})
+	})
+}
+
+// pendingTile is DeviceTiles.tsx · PendingSandboxTile (device-tiles.css · .cr-device-tile-order):
+// a frame-sized tile, 22 px mono in the row's units, its icon, name, state, the
+// machine's sentence when it failed, and Dismiss or Remove.
+func (a *ConsoleApp) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam, place dcPlace) ui.Element {
+	em := func(v float64) float32 { return K.L(22 * v) }
+	id := o.ID
+	return ui.Column(c).Size(K.L(place.fw), K.L(place.fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
+		Padding(K.L(12), K.L(14), K.L(14), K.L(14)).Gap(em(0.45)).AlignItems(ui.Center).Justify(ui.Center).Key("dc-order-" + id).Children(func() {
+		CrGlyph(c, "remote-desktop", k.Ink, em(1.1))
+		ui.Text(c, shownOr(o.Name, "Cloud sandbox")).Font(Mono).FontSize(em(1)).FontWeight(700).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
+		ui.Text(c, orderStateWords(o.State)).Font(Mono).FontSize(em(1)).TextColor(k.Ink).Label(orderStateWords(o.State))
+		if e := shownSentence(o.Error); e != "" {
+			ui.Text(c, "“"+e+"”").Font(Mono).FontSize(em(0.72)).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
+		}
+		button := func(label string, disabled bool, click func()) {
+			b := ui.Box(c).Padding(em(0.25), em(0.6)).Border(K.L(1), k.Ink).Radius(K.L(5)).Justify(ui.Center).
+				Key("dc-order-act-" + id).Label(label).Children(func() {
+				ui.Text(c, label).Font(Mono).FontSize(em(1)).TextColor(k.Ink).NoWrap()
+			})
+			if disabled {
+				b.Opacity(0.55).Disabled(true)
+			} else {
+				b.OnClick(click)
+			}
+		}
+		if o.State == "failed" {
+			button("Dismiss", false, func() { p.dismissed = append(p.dismissed, id) })
+			return
+		}
+		label, removing := sandboxRemoveWords(p, o)
+		button(label, p.busy != "" || removing || o.State == "ending", func() { a.devices.endSandbox(p, id) })
+	})
+}
+
+// sandboxRemoveWords is SandboxOrderAction's word: Remove, Removing… while it is sent, then the order's Ending.
+func sandboxRemoveWords(p *sandboxPanel, o sandboxOrder) (string, bool) {
+	removing := removingOf(p.busy, o.ID)
+	switch {
+	case removing:
+		return sandboxWords("removing"), true
+	case o.State == "ending":
+		return orderStateWords("ending"), false
+	}
+	return sandboxWords("remove"), false
+}
+
+// sandboxRemove is SandboxOrderAction under a machine's name (device-tiles.css · .zv-machine-label .cr-sandbox-remove).
+func (a *ConsoleApp) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
+	label, removing := sandboxRemoveWords(p, o)
+	id := o.ID
+	b := ui.Box(c).Padding(K.L(2), K.L(8)).Background(k.Card).Border(K.L(1), k.Hair2).Radius(K.L(5)).Justify(ui.Center).
+		Key("dc-remove-" + id).Label(label).Children(func() {
+		ui.Text(c, label).Font(Mono).FontSize(K.L(11)).TextColor(k.InkSoft).NoWrap()
+	})
+	if p.busy != "" || removing || o.State == "ending" {
+		b.Opacity(0.55).Disabled(true)
+	} else {
+		b.OnClick(func() { a.devices.endSandbox(p, id) })
+	}
+	return b
+}
+
+// sandboxLine is SandboxPanelLine (device-tiles.css · .zv-sandbox-problem): a refusal first, then a
+// slow end, then what a Remove did; over the canvas, 16 down, centred.
+func (a *ConsoleApp) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
+	line := p.problem
+	if line == "" {
+		line = p.slow
+	}
+	if line == "" {
+		line = p.notice
+	}
+	if line == "" {
+		return
+	}
+	ui.Row(c).Absolute().Top(16).Left(0).Right(0).Justify(ui.Center).ZIndex(12).PassThrough().Children(func() {
+		ui.Box(c).MaxWidth(320).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(6).Label(line).Children(func() {
+			ui.Text(c, line).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
 		})
 	})
 }

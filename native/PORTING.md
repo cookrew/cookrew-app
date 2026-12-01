@@ -148,8 +148,8 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 
 - [~] `new-thing/DesktopDeviceCreation.tsx` (88)
 - [~] `new-thing/DeviceTiles.tsx` (74)
-- [~] `new-thing/NewDeviceSheet.tsx` (73)
-- [~] `new-thing/NewSheet.tsx` (73)
+- [x] `new-thing/NewDeviceSheet.tsx` (73)
+- [x] `new-thing/NewSheet.tsx` (73)
 - [~] `new-thing/device-sources.tsx` (44)
 
 ## nodes
@@ -574,3 +574,11 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
   new-device tile and door, the bar at DEVICES, deviceCaption, "no reading"). Still [~]: console/ConsoleDeviceCanvas
   (its pending sandbox tiles, panel line and the console's NewDeviceSheet are wired but not measured on the console)
   and console/ConsoleMachine (it draws the app itself; its route/zoom sync is the console runtime's).
+- P8, second batch: the console's cloud sandboxes (core/console/sandboxes.go: createCloudSandboxes over the registry
+  with the console's session; 3000 scripted answers agree with the TS through parity/oracle/console.mjs · cloud), read
+  by the Devices level's store (Store.Clouds), so an order on its way is a tile of the row (PendingSandboxTile, pending
+  1.85), a sandbox machine carries its Remove, and the panel's line stands over the canvas. NewSheet redrawn as the TS
+  draws it (two columns of cards, the 12px serif consequence, CANCEL + gold primary) in .cr-new-device-dialog, desktop
+  and console alike: sheet 2.90 (frame 1.62). Still [~]: new-thing/DeviceTiles (SandboxPanelLine is drawn but not
+  measured; the desktop's device stop lists orders in a column at its top left, the renderer as tiles of the row) and
+  console/ConsoleMachine (the app itself; its address/zoom sync is the console runtime's).

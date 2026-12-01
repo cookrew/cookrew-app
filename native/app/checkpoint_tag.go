@@ -87,7 +87,7 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 	title := checkpointRowTitle(*row, "conclusion")
 	ui.Column(c).Absolute().Top(y).Left(w - tagRight - tw).Width(tw).Opacity(opacity).Key("ckpt-tag").Children(func() {
 		r := ui.Row(c).Width(tw).Height(tagRowH).Padding(7, 14, 7, 12).Gap(10).AlignItems(ui.Center).Justify(ui.End).
-			Background(k.GoldSoft).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 8, 0, ui.RGBA(40, 30, 15, 26)).
+			Background(k.GoldSoft).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 8, 0, ui.RGBA(40, 30, 15, 26.0/255)).
 			Label("Checkpoint " + itoa(row.Index)).Children(func() {
 			if row.Compacted {
 				ui.Text(c, "COMPACTED").Font(Mono).FontSize(7.5).LetterSpacing(0.6).TextColor(k.Dim).NoWrap()
@@ -101,7 +101,7 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 			})
 			ui.Box(c).Size(16, 16).Draw(func(p *ui.Painter, b ui.Rect) {
 				d := ui.Rect{X: b.X + 2, Y: b.Y + 2, W: 12, H: 12}
-				p.Fill(ui.Rect{X: d.X - 3, Y: d.Y - 3, W: 18, H: 18}, ui.RGBA(255, 214, 0, 56), 9)
+				p.Fill(ui.Rect{X: d.X - 3, Y: d.Y - 3, W: 18, H: 18}, ui.RGBA(255, 214, 0, 56.0/255), 9)
 				p.Fill(d, k.Gold, 6)
 			})
 			// The active row's amber edge, and its progress line (styles.css · ::after, .cr-ckpt-prog).

@@ -72,6 +72,9 @@ func moving(o sandboxOrder) bool {
 
 func (s *Store) sandboxes() (*sandboxPanel, source.CloudSandboxes) {
 	src, ok := s.src.(source.CloudSandboxes)
+	if s.Clouds != nil {
+		src, ok = s.Clouds, true // the console's (ConsoleDeviceCanvas.tsx · consoleCloudSandboxes)
+	}
 	if !ok {
 		return nil, nil
 	}

@@ -59,6 +59,9 @@ func NewConsoleApp(c *console.Console) *ConsoleApp {
 // Run boots the console and follows it until ctx ends. Call it on the UI thread.
 func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 	a.ctx, a.update = ctx, update
+	// The Devices level's own store: its sandbox panel reads and acts through the console's session.
+	a.devices.ctx, a.devices.update = ctx, update
+	a.devices.Clouds = a.C.Sandboxes()
 	repaint := func() { update(func() { a.sync() }) }
 	a.C.Session.Subscribe(repaint)
 	a.C.Gate.Subscribe(repaint)
@@ -90,6 +93,12 @@ func (a *ConsoleApp) sync() {
 		out = append(out, a.machineOf(m))
 	}
 	a.devices.Machines = out
+	// Who is signed in: the sandbox panel asks nothing for nobody (NewDeviceSheet · options.username).
+	if who := a.C.Session.Get(); who.Status == console.StatusIn {
+		a.devices.account.status.Username = who.Username
+	} else {
+		a.devices.account.status.Username = ""
+	}
 }
 
 // machineOf is one machine as the canvas draws it (ConsoleDevicesView.tsx · canvasMachineOf).
