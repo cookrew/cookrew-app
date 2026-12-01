@@ -94,7 +94,7 @@ func (s *Store) promptRows() []whoRow {
 	for _, a := range ws.Agents {
 		var at float64
 		if act, ok := s.Activity[a.ID]; ok {
-			at = act.UpdatedAt
+			at = p2SortKeyOf(act)
 		}
 		rows = append(rows, whoRow{ID: a.ID, Name: a.Name, Preset: a.Harness, Orch: a.Orch, Status: InkStatus(a.Phase), LastActivityAt: at})
 	}

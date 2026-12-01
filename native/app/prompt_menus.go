@@ -175,10 +175,12 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 	if s.item != "" {
 		recentTitle = "used it"
 	}
-	ui.Column(c).Width(300).Padding(8).Gap(6).Radius(12).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).
-		Key("who-picker").Children(func() {
-		find := ui.TextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(Mono).FontSize(12).TextColor(k.Ink).
-			PlaceholderColor(k.Muted).Label("Send to").Padding(4, 6).Radius(6).Background(k.Paper2)
+	// prompt-face.css · .pf-who: 300 wide, 440 at most, 8 in, 14 round, the sumi lift.
+	ui.Column(c).Width(300).MaxHeight(440).Padding(8).Radius(14).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key("who-picker").Children(func() {
+		// .pf-who-find: 32 tall, 0 10 in, 8 round, the second paper, 12.5px mono.
+		find := ui.TextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(Mono).FontSize(12.5).TextColor(k.Ink).
+			PlaceholderColor(k.Muted).CaretColor(k.Ink).Label("Send to").Height(32).Padding(0, 10).Radius(8).Background(k.Paper2)
 		find.OnTextKey(func(tk ui.TextKey) bool {
 			switch tk.Key {
 			case ui.KeyDown:
@@ -201,31 +203,44 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 			find.Focus()
 		}
 		group := func(title string, body func()) {
-			ui.Text(c, Caps(title)).Font(Mono).FontSize(9).LetterSpacing(0.8).TextColor(k.Muted).Padding(4, 4, 0, 4)
+			// .pf-who-title: 10px/1.2, .12em, 8 6 4 round it.
+			ui.Text(c, Caps(title)).Font(Mono).FontSize(10).LineHeight(1.2).LetterSpacing(1.2).TextColor(k.Muted).Height(12).Margin(6, 6, 6, 6) // 8 over, 4 under in the page; MyGo sets the glyphs 2 lower
 			body()
 		}
-		row := func(key, label, sub string, face func()) {
-			r := ui.Row(c).Height(32).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(6).Children(func() {
-				ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Children(face)
-				ui.Text(c, label).Font(Mono).FontSize(12).FontWeight(700).TextColor(k.Ink).Grow(1).Shrink(1).NoWrap()
-				ui.Text(c, sub).Font(Mono).FontSize(10).TextColor(k.Muted)
+		// .pf-who-row: 38 tall, 0 8 in, 10 apart, 9 round; the name serif 600 14px, its state 10.5px mono
+		// at the right (a waiting one's in the wait colour), ⏎ 6 after it on the row ⏎ points at.
+		// The one in the box is on the second paper; the one ⏎ picks is ringed in the ink.
+		row := func(key, label, sub string, waiting bool, face func()) {
+			// Centred 2 short of the foot: Chrome sets these glyphs a pixel higher than MyGo centres them.
+			r := ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(9).Children(func() {
+				ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Children(face)
+				ui.Text(c, label).Font(Serif).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
+				col := k.Muted
+				if waiting {
+					col = k.Wait
+				}
+				if sub != "" {
+					ui.Text(c, sub).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(col).NoWrap()
+				}
 				if key == active {
-					ui.Text(c, "⏎").Font(Mono).FontSize(11).TextColor(k.InkSoft)
+					ui.Text(c, "⏎").Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Muted).Margin(0, 0, 0, 6-10)
 				}
 			}).Key("who-" + key).Label(label).OnClick(func() { pick(key) })
-			if key == active {
+			if key == current {
 				r.Background(k.Paper2)
 			}
-			if key == current {
-				r.InsetShadow(0, 0, 0, 1, k.Ink)
+			if key == active {
+				r.InsetShadow(0, 0, 0, 1.5, k.Ink)
 			}
 		}
 		sub := map[string]string{"waiting": "needs you", "working": "working", "done": "done", "offline": "offline"}
 		agentRow := func(a whoRow) {
-			row(agentKey(a.ID), a.Name, sub[a.Status], func() { Avatar(c, FaceOf(a.ID, HarnessOf(a.Preset), a.Status, a.Orch, "small"), 22) })
+			row(agentKey(a.ID), a.Name, sub[a.Status], a.Status == "waiting", func() {
+				Avatar(c, FaceOf(a.ID, HarnessOf(a.Preset), a.Status, a.Orch, weightFor(26)), 26)
+			})
 		}
-		ui.Scroll(c).MaxHeight(320).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
+		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Children(func() {
+			ui.Column(c).Children(func() {
 				if len(waiting) > 0 {
 					group("needs you", func() {
 						for _, a := range waiting {
@@ -247,7 +262,21 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 				if len(news) > 0 {
 					group("new agent", func() {
 						for _, h := range news {
-							row(newKey(h), h, "", func() { newFace(c, h, 20) })
+							// .pf-who-row.new: a 1.5px dashed ring round the harness at 72%.
+							row(newKey(h), h, "", false, func() {
+								ui.Box(c).Size(26, 26).Radius(13).Border(1.5, k.Muted).BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).
+									Children(func() {
+										// The mark alone, at 72% (its logo where the harness has one).
+										if HarnessGlyph(c, h, 18.7*0.82) {
+											return
+										}
+										if f := p2GlyphFace(HarnessOf(h)); f != nil {
+											Avatar(c, f, 18.7)
+										} else {
+											newFace(c, h, 18.7)
+										}
+									})
+							})
 						}
 					})
 				}

@@ -96,6 +96,14 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("who", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-reviewer")
+		// The reference's bridge lists the demo's harnesses (demo-api.ts · listPresets).
+		s.pr.presetsAsked, s.pr.presets = true, p2Presets
+		s.pr.who = true
+		p2Draw(t, s, settle, "who", image.Rect(110, 252, 410, 692), 4.5, 0.06)
+	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openPrompt()
@@ -113,4 +121,13 @@ func TestP2Parity(t *testing.T) {
 		s.openPrompt()
 		p2Draw(t, s, settle, "newagent", image.Rect(100, 695, 1080, 755), 4.5, 0.06)
 	})
+}
+
+// p2Presets is the demo bridge's harness list (demo-api.ts · listPresets).
+var p2Presets = []source.Preset{
+	{Name: "Claude Code", Command: "claude --permission-mode bypassPermissions"},
+	{Name: "Codex", Command: "codex"},
+	{Name: "OpenCode", Command: "opencode"},
+	{Name: "Pi", Command: "pi"},
+	{Name: "Shell", Command: ""},
 }

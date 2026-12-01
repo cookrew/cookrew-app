@@ -197,7 +197,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `prompt/PromptFace.tsx` (227)
 - [~] `prompt/SentToast.tsx` (65)
 - [~] `prompt/WaitChoices.tsx` (208)
-- [~] `prompt/WhoPicker.tsx` (263)
+- [x] `prompt/WhoPicker.tsx` (263)
 
 ## routing
 
