@@ -37,6 +37,40 @@ export const SHOTS = {
   'profile-security': ['?scene=signed-in', profileTab('SECURITY')],
   'profile-workspaces': ['?scene=signed-in', profileTab('WORKSPACES')],
   'profile-seats': ['?scene=signed-in', profileTab('SEATS & TEAMS')],
+  // The authenticator sheet: SECURITY → the second FACTOR row's ADD (TotpSheet).
+  'totp': ['?scene=signed-in', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('.cr-acct-tab', 'SECURITY'))) return false
+    await sleep(1200)
+    const hit = await t.value(`(() => { const row = [...document.querySelectorAll('.cr-acct-secrow')].find((r) => (r.textContent || '').includes('authenticator')); if (!row) return false; const b = [...row.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === 'ADD'); if (!b) return false; b.click(); return true })()`)
+    if (!hit) return false
+    await sleep(1500)
+  }],
+  // The forms behind the browser page: a registry with no sign-in page answers
+  // unsupported, and the sheet falls back to SheetPanes (sign-in + register).
+  'signin': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(2500)
+  }],
+  'register': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(2500)
+    if (!(await click('.cr-acct-tab', 'CREATE ACCOUNT'))) return false
+    await sleep(1800)
+  }],
+  // A new machine that has no password yet: the card that asks for one (over everything).
+  'setpass': ['?scene=setpass', async () => {}],
+  // A session that ended: the resume card sits under the tabs, above every tab's own reads.
+  'resume': ['?scene=expired', profileTab('PROFILE')],
+  // A password the registry demands changing: NewPasswordCard at the card's head.
+  'mustchange': ['?scene=mustchange', profileTab('SECURITY')],
+  // Locked: the lock covers everything, sheets too (LockScreen).
+  'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).
   'account': ['?scene=signed-out', async (t, click) => { if (!(await click('.cr-acct-avatar'))) return false; await sleep(1200) }],
 }

@@ -53,16 +53,24 @@ func accountAlert(c *ui.Context, k Ink, message string, w float32) {
 }
 
 func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *string, secret, disabled bool) ui.Element {
+	// .cr-sheet .gs-input in the ink theme: paper, 1px rule, radius 8, 9/11 in at
+	// 13px (a sheet's field is 36 tall with that padding and its line).
 	field := ui.TextInputBase(c.Key("account-field-"+key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3).Disabled(disabled)
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8).Disabled(disabled)
 	if secret {
 		field.Password()
 	}
 	return field
 }
 
+// accountLabel is .gs-label: 600 8px mono at .08em in the sheet's dim, 16 above
+// and 5 under.
 func accountLabel(c *ui.Context, k Ink, label string) {
-	ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft)
+	// No Label on the text: a field's own label is the input's, and a second
+	// node reading "Username" is what a click by that word finds first.
+	ui.Box(c).Height(10).Margin(16, 0, 5, 0).Children(func() {
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
+	})
 }
 
 type accountAvatar struct {
@@ -243,15 +251,24 @@ func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func())
 			accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", inner)
 			acctBtn(c, k, lit("ProfileSheet.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
 		}
-		if status.SessionExpired || status.RegistryMismatch != nil {
+		// A mismatch is the end of the sheet's own reads; an ended session is not:
+		// the resume card is above every tab, and the tabs still draw what they
+		// last knew (ProfileSheet.tsx).
+		if status.RegistryMismatch != nil {
 			return
 		}
-		if !p.loaded && p.tab != tabWorkspaces {
+		// An ended session draws the tab from what the status alone says (the
+		// panes fall back to the handle); every other refused read waits.
+		if !p.loaded && p.tab != tabWorkspaces && !status.SessionExpired {
 			return
 		}
 		// .cr-acct-pane: 14 under the tabs. SECURITY is SecurityCard's own
 		// .cr-acct-card instead, 6 under them (its margin over the tabs' 4).
 		paneTop := float32(14)
+		if status.SessionExpired {
+			// The card's 4 under it collapses into the pane's 14 there; MyGo adds them.
+			paneTop = 10
+		}
 		if p.tab == tabSecurity {
 			paneTop = 6
 		}

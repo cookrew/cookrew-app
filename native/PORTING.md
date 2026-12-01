@@ -87,7 +87,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 
 ## account
 
-- [~] `account/AccountPasswordCard.tsx` (112)
+- [x] `account/AccountPasswordCard.tsx` (112)
 - [x] `account/AccountSheet.tsx` (506)
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
@@ -100,19 +100,19 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [~] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
 - [x] `account/LinkRows.tsx` (394)
-- [~] `account/LockScreen.tsx` (203)
-- [~] `account/NewPasswordCard.tsx` (111)
+- [x] `account/LockScreen.tsx` (203)
+- [x] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [x] `account/ProfileSheet.tsx` (755)
 - [x] `account/ProviderButtons.tsx` (110)
 - [~] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
 - [~] `account/ResumeLadder.tsx` (243)
-- [~] `account/ResumeSession.tsx` (215)
+- [x] `account/ResumeSession.tsx` (215)
 - [x] `account/SeatsTab.tsx` (279)
 - [x] `account/SecurityCard.tsx` (430)
-- [~] `account/SheetPanes.tsx` (238)
-- [~] `account/TotpSheet.tsx` (143)
+- [x] `account/SheetPanes.tsx` (238)
+- [x] `account/TotpSheet.tsx` (143)
 
 ## artifact
 
@@ -196,13 +196,13 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [x] `prompt/PromptExtras.tsx` (108)
 - [~] `prompt/PromptFace.tsx` (227)
 - [~] `prompt/SentToast.tsx` (65)
-- [~] `prompt/WaitChoices.tsx` (208)
+- [x] `prompt/WaitChoices.tsx` (208)
 - [x] `prompt/WhoPicker.tsx` (263)
 
 ## routing
 
 - [x] `routing/AccountCard.tsx` (63)
-- [~] `routing/AgentsSheet.tsx` (147)
+- [x] `routing/AgentsSheet.tsx` (147)
 - [x] `routing/CloudModelsRow.tsx` (102)
 - [~] `routing/DevicesGuide.tsx` (161)
 - [~] `routing/MagpieSheet.tsx` (176)
@@ -211,7 +211,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [x] `routing/RoutingSections.tsx` (485)
 - [~] `routing/SetupScreen.tsx` (193)
 - [x] `routing/ShareDevices.tsx` (192)
-- [~] `routing/SheetDevices.tsx` (199)
+- [x] `routing/SheetDevices.tsx` (199)
 
 ## sandbox-share
 
@@ -505,3 +505,12 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   with the same kit but have no picture of their own.
   Signed out (?scene=signed-out): the account sheet on its sign-in side, 3.91 — AccountSheet and ProviderButtons.
   SheetPanes (the password forms) and BrowserPane (the wait) are not on that picture and stay [~].
+  Locked (?scene=locked): LockScreen, 1.04 — the ink veil at .86, the paper card, the waiting line, UNLOCK and USE TOUCH ID.
+  Totp opened from SECURITY (?scene=signed-in): TotpSheet, 2.74, and accountLabel is .gs-label.
+  The forms behind the browser page (?scene=signed-out, a registry with no page): SheetPanes, 3.40 (sign in)
+  and 2.45 (create account) — .gs-label, the reserved .cr-acct-tag, .cr-acct-lede, and the repeat field with no label.
+  A password the registry demands (?scene=mustchange): NewPasswordCard, 1.39.
+  A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
+  an avatar and 25 without (p1SheetFrameHead).
+  A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own
+  content, which still draws from the status. ResumeLadder (the second-factor rungs inside it) has no picture yet.

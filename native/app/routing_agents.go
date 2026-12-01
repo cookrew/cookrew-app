@@ -65,12 +65,14 @@ func (s *Store) routingAgentsPanel(c *ui.Context, k Ink, w, h float32) {
 	}
 	pw := min(float32(1080), w-36)
 	inner := pw - 32
-	ui.Box(c).Absolute().Left(0).Top(HeaderH).Size(w, h-HeaderH).ZIndex(104).Padding(18).
+	// .cr-routing is inset: 0: the scrim covers the header too, and the panel hangs
+	// 18 in from the window's top edge.
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(104).Padding(18).
 		Background(ui.RGB(45, 42, 32).Alpha(.28)).OnClick(closePage).Children(func() {
-		ui.Scroll(c).Width(pw).MaxHeight(h-HeaderH-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).
+		ui.Scroll(c).Width(pw).MaxHeight(h-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, routeAmber).
 			AlignSelf(ui.Center).OnClick(func() {}).Label("Agents").Children(func() {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(8).Children(func() {
-				ui.Row(c).Width(inner).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "▤ AGENTS").Font(Mono).FontSize(11).LetterSpacing(1.3).TextColor(k.Ink).Grow(1)
 					routeBtn(c, k, "✕", false, false, closePage).Label("Close agents")
 				})
@@ -93,35 +95,35 @@ func (s *Store) routingAgentsPanel(c *ui.Context, k Ink, w, h float32) {
 
 func (s *Store) routingAgentRow(c *ui.Context, k Ink, w float32, page *routingAgents, row routingAgent) {
 	ui.Column(c).Width(w).Padding(8, 10).Gap(4).Background(k.Paper).Border(2, k.Rule).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, row.Name).Font(Mono).FontSize(11).LetterSpacing(1).TextColor(k.Ink)
-			ui.Text(c, row.Bin).Font(Mono).FontSize(11).TextColor(k.Muted)
+		// .cr-agents-head: the name, its binary and version, a spacer, the state chips.
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+			ui.Text(c, row.Name).Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).NoWrap()
+			ui.Text(c, row.Bin).Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(.75).NoWrap()
 			if row.Version != nil {
-				ui.Text(c, "v"+*row.Version).Font(Mono).FontSize(11).TextColor(k.Muted)
+				ui.Text(c, "v"+*row.Version).Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(.75).NoWrap()
 			}
-		})
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			// .cr-agents-head has no .sp rule: the chips sit right after the version.
 			if row.Installed {
-				routeTick(c, k, "INSTALLED", "ok")
+				routeChip(c, k, "INSTALLED", "on")
 			} else {
-				routeTick(c, k, "MISSING", "bad")
+				routeChip(c, k, "MISSING", "off")
 			}
 			if row.Installed && row.SignedIn != nil {
 				if *row.SignedIn {
-					routeTick(c, k, "SIGNED IN", "ok")
+					routeChip(c, k, "SIGNED IN", "on")
 				} else {
-					routeTick(c, k, "NOT SIGNED IN", "bad")
+					routeChip(c, k, "NOT SIGNED IN", "off")
 				}
 			}
 			if row.InDock {
-				routeTick(c, k, "IN DOCK", "plain")
+				routeChip(c, k, "IN DOCK", "")
 			}
 		})
 		ui.Text(c, row.Command).Font(Mono).FontSize(11.5).TextColor(k.Ink).Width(w - 24).Wrap()
 		if row.Note != nil {
-			ui.Text(c, *row.Note).Font(Sans).FontSize(11.5).TextColor(k.Muted).Width(w - 24).Wrap()
+			ui.Text(c, *row.Note).Font(Sans).FontSize(11.5).TextColor(k.Ink).Opacity(.8).Width(w - 24).Wrap()
 		}
-		ui.Row(c).Gap(6).Children(func() {
+		ui.Row(c).Gap(6).Margin(2, 0, 0, 0).Children(func() {
 			run := func(label, line string) {
 				routeBtn(c, k, label, false, s.setupRun != nil && s.setupRun.running, func() {
 					s.routing.agents = nil

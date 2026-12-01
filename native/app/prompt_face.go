@@ -68,19 +68,24 @@ func newFace(c *ui.Context, harness string, size float32) {
 	Avatar(c, FaceOf("new:"+harness, HarnessOf(harness), "idle", false, weightFor(size)), size)
 }
 
-// promptFaceView is the folded face: a tap opens the box. A hover (or the focus) shows its tip.
+// promptFaceView is the folded face: a tap opens the box. A hover shows its tip (FaceTip.tsx).
 func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 	to, rows := s.promptTo()
 	harness := s.promptHarness()
 	draft := *s.promptDraft(to) != ""
 	var label, tip string
+	name := harness
 	if to != "" {
-		name := s.agentName(to, rows)
+		name = s.agentName(to, rows)
 		label, tip = "Reply to "+name, "Reply to "+name+" · click, or press ⏎"
 	} else {
 		label, tip = "New "+harness+" agent", "New "+harness+" agent · click, or press ⏎"
 	}
-	return ui.Box(c).Size(34, 34).Children(func() {
+	verb := "+"
+	if to != "" {
+		verb = "→"
+	}
+	face := ui.Box(c).Size(34, 34).Children(func() {
 		ring := ui.Box(c).Size(30, 30).Radius(15).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if to != "" {
 				r := rowOf(rows, to)
@@ -95,11 +100,6 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			// .pf-new .pf-disc::after: a 1.5px dashed ring in the muted ink, 2 inside the disc.
 			ring.Border(1.5, k.Muted).BorderStyle(ui.BorderDashed)
 		}
-		// The verb: → for an agent, ＋ for a new one.
-		verb := "+"
-		if to != "" {
-			verb = "→"
-		}
 		ui.Text(c, verb).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnGold).Size(14, 14).TextAlign(ui.Center).
 			LineHeight(1.35).Radius(7).Background(k.Gold).Absolute().Right(-3).Bottom(-3)
 		// A seal dot: words wait in its draft.
@@ -109,12 +109,31 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 		if s.listening() {
 			ui.Box(c).Size(34, 34).Radius(17).Border(2, k.Wait).Absolute().Left(0).Top(0)
 		}
-	}).Key(key).Label(label).Tooltip(tip).OnClick(func() {
+	}).Key(key).Label(label).OnClick(func() {
 		if s.listening() {
 			s.toggleEar(to)
 		}
 		s.openPrompt()
 	})
+	// prompt-motion.css · .pf-tip: an ink pill right-aligned over the face, 12 above it, shown
+	// while the pointer rests on the face (a press takes it): 11px mono, the harness in the
+	// serif, ⏎ in a 16×15 key.
+	if face.Hovered() {
+		word, tail := "New ", " agent · click, or press "
+		if to != "" {
+			word, tail = "Reply to ", " · click, or press "
+		}
+		tipRow := ui.Row(c).Absolute().Right(7).Top(-31).Height(25).Padding(5, 8, 5, 9).Gap(5).Radius(7).Background(k.Ink).
+			Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key(key + "-tip").Label(tip).PassThrough()
+		tipRow.Children(func() {
+			ui.Text(c, word).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap()
+			ui.Text(c, name).Font(Serif).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(k.Card).NoWrap()
+			ui.Text(c, tail).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap()
+			ui.Text(c, "⏎").Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Card).Size(16, 15).
+				Radius(4).Background(ui.RGB(251, 248, 241).Alpha(0.18)).AlignItems(ui.Center).TextAlign(ui.Center)
+		})
+	}
+	return face
 }
 
 func rowOf(rows []whoRow, id string) whoRow {
