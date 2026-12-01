@@ -423,9 +423,7 @@ func (s *Store) m17BarRemoteCard(c *ui.Context, k Ink, b *m17BarCard, face rect,
 		}
 		petCardButton(c, k, button, 0).Label(button).OnClick(func() {
 			s.m17BarClose()
-			if s.OpenMachine != nil {
-				s.OpenMachine(machineIDOf(b.ID))
-			}
+			s.enterMachine(machineIDOf(b.ID))
 		})
 	}), x, y).Key("bar-remote-" + b.ID).Label(title + ", in " + where + ", on " + machine)
 }

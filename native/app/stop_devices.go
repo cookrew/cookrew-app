@@ -64,8 +64,8 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, U, false).Opacity(dim).Translate(unsnap(x), unsnap(y)), x, y).Key("machine-" + m.ID).OnClick(func() {
 			if m.Local {
 				s.goStop(StopWorkspaces)
-			} else if s.OpenMachine != nil {
-				s.OpenMachine(m.ID)
+			} else if s.OpenMachine != nil || m.Online {
+				s.enterMachine(m.ID)
 			}
 		})
 		At(s.machineCaption(c, k, m, K), x+1, y+float64(K.L(fh))+K.S*44.4)

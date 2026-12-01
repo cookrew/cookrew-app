@@ -62,6 +62,10 @@ const scenes = {
   'wall-map': [false, ['src/renderer/src/WorkspaceMapView.tsx', `(React, mod) => React.createElement('div', { className: 'cr-wsw-glass', style: { position: 'fixed', inset: 'auto', left: '200px', top: '200px', width: '400px', height: '260px', zIndex: 9999 } }, React.createElement(mod.WorkspaceMapView, { map: globalThis.__p6map }))`]],
   // Cables (CableEdge, which no canvas mounts any more) on a 600×400 paper at 100,100: see CABLES.
   'cables': [false, ['src/renderer/src/CableEdge.tsx', `(React, mod) => React.createElement('svg', { width: 600, height: 400, style: { position: 'fixed', left: '100px', top: '100px', zIndex: 9999, background: 'rgb(244, 239, 228)' } }, ...${JSON.stringify(CABLES)}.map((c, i) => React.createElement(mod.CableEdge, { key: i, id: 'c' + i, sourceX: c[0], sourceY: c[1], targetX: c[2], targetY: c[3], selected: c[4], data: {} })))`]],
+  // Inside another machine (MachineGuestView, as ZoomView mounts it) from the devices stop: its page asked for, and failed.
+  'guest-opening': [false, ['guest', 'opening']],
+  'guest-failed': [false, ['guest', 'failed']],
+  'guest-opening-phone': [true, ['guest', 'opening']],
   'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
   'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
   'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
@@ -83,6 +87,25 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
   await sleep(1500)
   await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
   const [rel, mk] = Array.isArray(make) ? make : [SHEET, make]
+  if (rel === 'guest') {
+    // The app's own store (the URL Vite served it at), entered as the devices stop's frame does.
+    await t.value(`(() => { const el = document.querySelector('button[aria-label="devices"]'); if (el) el.click(); return true })()`)
+    await sleep(1500)
+    console.log(name, await t.value(`(async () => {
+      const url = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /zoom\\/remote-machine-store\\.ts/.test(u))
+      const m = await import(url)
+      m.remotePlace.enter({ id: '0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601', name: 'Build Box', os: null })
+      await new Promise((r) => setTimeout(r, 300))
+      const v = document.querySelector('.mg-view')
+      ${mk === 'failed' ? "v.dispatchEvent(Object.assign(new Event('did-fail-load'), { errorCode: -105, isMainFrame: true }))" : ''}
+      return url ? 'entered' : 'no store'
+    })()`))
+    await sleep(800)
+    await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
+    await t.shot(ref(`p6-${name}.png`))
+    dump[name] = await t.value(RECTS('.mg-stage, .mg-stage *'))
+    continue
+  }
   if (name === 'wall-map') {
     const nodes = readFileSync(path.join(here, 'p6-map-nodes.json'), 'utf8')
     await t.value(`Promise.all([import(${JSON.stringify('/@fs' + repo + '/src/shared/workspace-map.ts')}), import(${JSON.stringify('/@fs' + repo + '/src/renderer/src/workspace-wall.css')})]).then(([m]) => { globalThis.__p6map = m.workspaceMap({ nodes: ${nodes} }); return 'map' })`)

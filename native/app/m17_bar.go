@@ -87,9 +87,7 @@ func (s *Store) m17BarOpenRemote(kind, id, machine, entry string, face rect, has
 	s.m17.ensure()
 	if b := s.m17.bar; b != nil && b.Machine == machine && b.ID == id {
 		s.m17.bar = nil
-		if s.OpenMachine != nil {
-			s.OpenMachine(machine)
-		}
+		s.enterMachine(machine)
 		return
 	}
 	s.m17.bar = &m17BarCard{Kind: kind, ID: id, Machine: machine, At: at, face: face, hasFace: hasFace, at: time.Now()}

@@ -67,12 +67,8 @@ func (s *Store) m17OpenRemote(machineID, workspaceID, agentID string, face rect,
 	if p := s.m17.remote; p != nil && p.MachineID == machineID && p.AgentID == agentID {
 		// The second tap goes into that machine (BarGroups.tsx · openRemoteFace), where
 		// this app can enter one; a desktop without that door closes the card.
-		if s.OpenMachine != nil {
-			s.m17.remote = nil
-			s.OpenMachine(machineID)
-			return
-		}
 		s.m17.remote = nil
+		s.enterMachine(machineID)
 		return
 	}
 	s.m17.remote = &m17RemotePick{MachineID: machineID, AgentID: agentID, WorkspaceID: workspaceID, face: face, hasFace: hasFace, filled: -1}
@@ -275,9 +271,7 @@ func p4FullLine(c *ui.Context, k Ink, L func(float64) float32, text string, col 
 // machine; where to land inside it is that machine's own first view.
 func (s *Store) m17OpenRemoteAt(p *m17RemotePick) {
 	s.m17.remote = nil
-	if s.OpenMachine != nil {
-		s.OpenMachine(p.MachineID)
-	}
+	s.enterMachine(p.MachineID)
 }
 
 // m17OpenRemoteItem is a page tapped on the card: into its machine.
