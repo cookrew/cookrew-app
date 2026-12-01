@@ -137,6 +137,8 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			ui.Text(c, "⏎").Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Card).Size(16, 15).
 				Radius(4).Background(ui.RGB(251, 248, 241).Alpha(0.18)).AlignItems(ui.Center).TextAlign(ui.Center)
 		})
+	} else {
+		steadyGap(c) // the tip comes and goes by itself: the place held (steady.go)
 	}
 	return face
 }

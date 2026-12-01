@@ -120,6 +120,8 @@ func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w floa
 	if shown {
 		// global-prompt.css · .voice-bar: its tools 6 apart, the row's 8 round it.
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { s.promptTrayShown(c, k, to, svc, tray) })
+	} else {
+		steadyGap(c) // an agent that starts waiting opens the tray by itself: the ^ keeps its id
 	}
 	s.promptTrayMore(c, k, shown)
 }
