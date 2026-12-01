@@ -62,7 +62,7 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 		s.skinSheet = false
 		return
 	}
-	night := c.Theme().Dark
+	night := s.night(c)
 	narrow := w <= 480
 	// .gs-scrim (20 px of padding) around .skin-sheet: min(760px, 100%), 22/24 inside, 90vh at most.
 	sw := min(float32(760), w-40)

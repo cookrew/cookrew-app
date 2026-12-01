@@ -259,7 +259,7 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := &Store{OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	st := &Store{SchemeAuto: true, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
 	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
@@ -331,7 +331,7 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		return
 	}
 	RegisterFonts()
-	k := InkOf("", c.Theme().Dark)
+	k := InkOf("", skinNight("", true, c.Theme().Dark))
 	switch view.Kind {
 	case "starting":
 		a.startingPage(c, k)

@@ -96,7 +96,7 @@ func (a *ConsoleApp) m17NewerView(c *ui.Context) {
 	if !ok {
 		return
 	}
-	k := InkOf("", c.Theme().Dark)
+	k := InkOf("", skinNight("", true, c.Theme().Dark))
 	// console.css · .cd-newer: one line over whatever is on screen, the page's paper with an ink
 	// line round it (--sumi-line is no colour of the palette: currentColor); the button as tall
 	// as the console's other controls, outlined in the same ink.
