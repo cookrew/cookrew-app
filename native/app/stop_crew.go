@@ -357,14 +357,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 	w, h := L(168), L(108)
 	return ui.Box(c).Size(w, h).Children(func() {
 		if t.Kind == "note" {
-			ui.Column(c).Size(w, h).Padding(L(10)).Gap(L(4)).Background(k.Card).Radius(L(4)).Shadow(0, L(6), L(18), 0, k.Shadow).Children(func() {
-				Glyph(c, "note", k.Ink, L(12))
-				ui.Text(c, t.Title).Font(Serif).FontSize(L(12.5)).FontWeight(600).TextColor(k.Ink).SingleLine()
-				ui.Text(c, t.Title).Font(Mono).FontSize(L(9.5)).TextColor(k.Muted).SingleLine()
-				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).MarginY(L(4))
-				ui.Box(c).Height(1).FillWidth().Background(k.Hair2)
-			})
-			ui.Box(c).Absolute().Right(0).Top(0).Size(L(14), L(14)).Background(k.Paper3)
+			s.p1NoteThumb(c, k, t, L, w, h)
 		} else {
 			tint := tintOf(t.ID)
 			ui.Column(c).Size(w, h).Background(k.Paper).Radius(L(8)).Shadow(0, L(6), L(18), 0, k.Shadow).Clip().Children(func() {
