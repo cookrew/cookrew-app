@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 28592, partial 14010, todo 0 of 42602.
+Lines: done 32060, partial 10542, todo 0 of 42602.
 
 
 ## (root)
@@ -42,7 +42,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 - [x] `MarkdownText.tsx` (181)
 - [x] `MatchLine.tsx` (18)
 - [x] `MetricsPanel.tsx` (299)
-- [~] `MobileBrowserFrame.tsx` (1114)
+- [x] `MobileBrowserFrame.tsx` (1114)
 - [x] `NoteRow.tsx` (72)
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
@@ -576,10 +576,14 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
   for waiting); the wash was its box's size, not 1352×692 over a 1200×540 middle (agents 3.27→2.08, artifacts
   →2.28, card →2.31); the folded face's ring is Chrome's short dashes and its verb a drawn mark; no New device
   where the bridge has no sandboxes; the New workspace door as zoom.css draws it.
-  Still open on a phone: the header (Header.tsx narrow: the route's marks, search folded to a 30 button), a
-  workspace tile's density (WorkspaceTile at snug/compact: Go draws the desk's look at any size), the frames'
-  0.6 px lines, and a page in full in its phone card (phone-frame 16.5: MobileBrowserFrame's surface is drawn,
-  the card round it is the desk's). P6_PHONE=1 go test ./app -run P6PhoneParity -v shows where each stands.
+  A page in full on a phone (phone-frame-sheet 2.20; the whole picture 16.50→4.55, the rest being the app's
+  header and the prompt, other components): the sheet 8/10/100, its head 54 at 13, the browser's head 44.4 with
+  30 buttons, the pager without arrows, no floating way back. MobileBrowserFrame [x]: its surface on the desk
+  (frame 0.17) and on a phone; the live path's input is covered by the cast flow tests (cast_touch_*); the
+  keyboard bar, the copy chip and the stalled chip have no picture of their own.
+  Still open on a phone, ZoomView [~]: the header (Header.tsx narrow), a workspace tile's density (snug/compact:
+  Go draws the desk's tile at any size), and every machine's 0.6 px frame lines (phone-devices-scene 6.60).
+  P6_PHONE=1 go test ./app -run P6PhoneParity -v shows where each stands.
 - P8 (console pixel parity, app/p8_console_parity_test.go against parity/ref/p8-*.png from parity/ref-p8.mjs on
   parity/ref-fixture/console.html + console-scenes.json; fake parts over the real console-devices.ts):
   signin 1.07, signin-line 1.33, starting 0.60, gate 3.32, devices 1.98, notice 1.91, entering 1.80, newer 2.05

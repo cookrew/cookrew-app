@@ -119,6 +119,14 @@ func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float32) {
 	b := s.chromeFor(card)
 	tabs, active := browserTabs(card), activeBrowserTab(card)
+	// A phone (styles.css · @media (max-width: 700px) .popout-header): 4 8 round, 6 apart,
+	// its buttons 30 square, so the head is 44.4 (the plate's 35.4 and 4 each side, with the row's 1).
+	ww, _ := c.Size()
+	phone := ww <= p6NarrowW
+	headH, padX, gap := float32(browserHeadH), float32(12), float32(8)
+	if phone {
+		headH, padX, gap = 44.4, 8, 6
+	}
 	// full-views.css · .browser-embedded .popout-header .cr-btn: 28×18, 6 round, a hairline ring, its
 	// CrIcon at 12 (a word where the head has no icon: the tabs' count).
 	button := func(glyph, label string, on bool, click func()) {
@@ -126,7 +134,13 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		if on {
 			bg = k.GoldSoft
 		}
-		ui.Box(c).Height(18).MinWidth(28).Padding(0, 8).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+		var btn ui.Element
+		if phone {
+			btn = ui.Box(c).Size(30, 30) // .popout-header .cr-btn at max-width 700: 30 × 30, no padding
+		} else {
+			btn = ui.Box(c).Height(18).MinWidth(28).Padding(0, 8)
+		}
+		btn.Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 			Key("browser-" + label).Label(label).OnClick(click).Children(func() {
 			switch glyph {
 			case "plus", "expand", "collapse", "minimize":
@@ -138,7 +152,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	}
 	// .popout-header: 52.4 tall on the second paper, a hairline under it; the dot (8, a 1.5 ring)
 	// 12 in, the plate 8 + its own 2 after it, the buttons 8 apart, 12 from the right.
-	ui.Row(c).Absolute().Left(0).Top(0).Size(w, browserHeadH).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Paper2).
+	ui.Row(c).Absolute().Left(0).Top(0).Size(w, headH).Padding(0, padX).Gap(gap).AlignItems(ui.Center).Background(k.Paper2).
 		BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(tintOf(t.ID)).Border(1.5, k.Rule).Margin(0, 2, 0, 0)
 		if b.editing {
@@ -155,10 +169,25 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			}
 		} else {
 			sub := pageSubhead(active)
-			ui.Column(c).Height(35.4).Padding(3, 9).Grow(1).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
-				ui.Text(c, pageHeading(active)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w - 200)
+			plate := ui.Column(c).Height(35.4).Padding(3, 9).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(6).Border(1, k.Rule)
+			wordsW := w - 200
+			if phone {
+				// The plate takes what the dot and the 30 buttons leave (flex: 1 1 auto).
+				n := float32(3)
+				if len(tabs) > 1 {
+					n++
+				}
+				pw := w - 2*padX - 8 - 2 - gap - n*(30+gap)
+				plate.Width(pw).Shrink(0)
+				wordsW = pw - 18 - 2
+			}
+			if !phone {
+				plate.Grow(1)
+			}
+			plate.Children(func() {
+				ui.Text(c, pageHeading(active)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(wordsW)
 				if sub != "" {
-					ui.Text(c, sub).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(w - 200)
+					ui.Text(c, sub).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(wordsW)
 				}
 			}).Key("browser-idplate").Label("Address: " + active.URL).OnClick(func() {
 				b.address, b.editing, b.shownTab, b.shownURL = active.URL, true, active.ID, active.URL
@@ -180,7 +209,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			s.p2Minimize()
 		})
 	})
-	top := float32(browserHeadH)
+	top := headH
 	if b.tabsOpen && len(tabs) > 1 {
 		ui.Row(c).Absolute().Left(0).Top(top).Size(w, 32).Padding(5, 8).Gap(4).AlignItems(ui.Center).Background(k.Paper3).Children(func() {
 			for _, tab := range tabs {

@@ -60,7 +60,7 @@ func p6DrawAs(t *testing.T, s *Store, settle func(), ref, name string, w, h int,
 	os.MkdirAll(out, 0o755)
 	view := ui.NewTester(s.View, w, h)
 	view.Frame()
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(50 * testSlow * time.Millisecond) // the loaders' quiet window, longer under -race (race_on_test.go)
 	settle()
 	view.Frame()
 	got := view.Image()
@@ -128,5 +128,15 @@ func TestP6Parity(t *testing.T) {
 	t.Run("phone-ws-door", func(t *testing.T) {
 		s, settle := p6Store(t, StopWorkspaces)
 		p6DrawAs(t, s, settle, "phone-workspaces", "phone-ws-door", 390, 844, image.Rect(100, 712, 290, 760), 4.5, 0.06)
+	})
+	// A page in full on a phone (MobileBrowserFrame in its sheet): the sheet 8 in, its head at
+	// 13, the browser's head 44 with 30 buttons, the pager without arrows; the app's header above
+	// and the prompt under it are their own components'.
+	t.Run("phone-frame-sheet", func(t *testing.T) {
+		s, settle := p6Store(t, StopArtifacts)
+		s.noCast = true
+		s.closeCast()
+		s.openItem("rr-browser")
+		p6DrawAs(t, s, settle, "phone-frame", "phone-frame-sheet", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
 	})
 }

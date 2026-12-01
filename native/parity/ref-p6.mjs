@@ -104,7 +104,7 @@ const scenes = {
     await sleep(1500)
     await click('.zv-ip .zv-who, .zv-ip', 'Release notes')
     await sleep(4000)
-    dump['phone-frame'] = await rects('.browser-frame, .browser-frame *, .browser-header, .browser-header *')
+    dump['phone-frame'] = await rects('.cr-deck, .cr-deck *, .browser-header, .browser-header *, .zv-controls, .zv-controls *, .cr-deck-pips, .cr-deck-pips *, .cr-dock, .cr-dock *')
   }, STREAMS],
 }
 
