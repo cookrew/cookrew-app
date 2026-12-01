@@ -97,11 +97,18 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 		if to != "" {
 			ring.Background(k.Paper).Border(1, k.Hair2)
 		} else {
-			// .pf-new .pf-disc::after: a 1.5px dashed ring in the muted ink, 2 inside the disc.
-			ring.Border(1.5, k.Muted).BorderStyle(ui.BorderDashed)
+			// .pf-new .pf-disc::after: a 1.5px dashed ring in the muted ink, 2 inside the disc,
+			// in Chrome's short dashes (p6_face_ring.go).
+			ui.Box(c).Size(30, 30).Absolute().Left(2).Top(2).HitTest(p6NoHit).Draw(func(p *ui.Painter, r ui.Rect) {
+				p6DashedRing(p, r, 1.5, k.Muted)
+			})
 		}
-		ui.Text(c, verb).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnGold).Size(14, 14).TextAlign(ui.Center).
-			LineHeight(1.35).Radius(7).Background(k.Gold).Absolute().Right(-3).Bottom(-3)
+		// .pf-verb: a 16 gold coin, 3 past the face's corner, ringed 2 in the card's paper,
+		// its 9 px mark stroked at 2.6 of its 16 box (PromptFace.tsx · Plus, Arrow).
+		ui.Box(c).Size(16, 16).Radius(8).Background(k.Gold).Shadow(0, 0, 0, 2, k.Card).Absolute().Right(-3).Bottom(-3).
+			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Image(c, p6VerbSVG(verb == "→", k.OnGold)).Size(9, 9)
+		})
 		// A seal dot: words wait in its draft.
 		if draft {
 			ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal).Shadow(0, 0, 0, 1.5, k.Card).Absolute().Right(-1).Top(-1)

@@ -238,7 +238,8 @@ func TestGlobalPromptWorks(t *testing.T) {
 	// Back at the crew the box folds into its face on the bar: a tap opens it, Esc folds it, the words kept.
 	must(tt.Click("Back to agents"))
 	tt.Frame()
-	if s.pr.open || !tt.HasText("+") {
+	// Its ＋ is a drawn mark (PromptFace.tsx · Plus), not a word: the face is found by its name.
+	if s.pr.open || !tt.HasText("New Claude Code agent") {
 		t.Fatalf("folded: open %v %q", s.pr.open, tt.Texts())
 	}
 	must(tt.Click("New Claude Code agent"))
