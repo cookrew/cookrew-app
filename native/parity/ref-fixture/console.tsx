@@ -19,7 +19,7 @@ import { parseAccountMachines } from '@repo/src/shared/zoom-fleet'
 import data from './console-scenes.json'
 import * as relay from '@repo/src/renderer/src/relay-machine-call'
 
-type Scene = { view: string; gauges?: 'reading' | 'wait'; gate?: string; line?: boolean; notice?: boolean; menu?: boolean; newer?: boolean; clouds?: boolean; orders?: boolean; sheet?: boolean }
+type Scene = { view: string; gauges?: 'reading' | 'wait'; gate?: string; line?: boolean; notice?: boolean; menu?: boolean; newer?: boolean; clouds?: boolean; orders?: boolean; sheet?: boolean; sandbox?: string }
 const name = new URLSearchParams(location.search).get('scene') ?? 'signin'
 const scene = (data.scenes as Record<string, Scene>)[name]
 if (!scene) throw new Error(`no scene ${name}`)
@@ -52,7 +52,7 @@ devices.start()
 devices.gateChanged()
 
 const view =
-  scene.view === 'devices' ? { kind: 'devices', wants: null } : scene.view === 'entering' ? { kind: 'entering', machine: data.studio } : { kind: scene.view }
+  scene.view === 'devices' ? { kind: 'devices', wants: null, ...(scene.sandbox ? { selectedSandbox: scene.sandbox } : {}) } : scene.view === 'entering' ? { kind: 'entering', machine: data.studio } : { kind: scene.view }
 const runtime = {
   ...store({ view, notice: scene.notice ? data.notice : null }),
   boot: nothing,
@@ -89,6 +89,8 @@ const router = { ...store({ kind: 'devices' }), go: () => undefined }
 const registry = async (method: string, path: string) => {
   if (method === 'GET' && path === '/v2/providers') return { status: 200, body: { providers: scene.clouds ? data.providers : [] } }
   if (method === 'GET' && path === '/v2/me/cloud-sandboxes') return { status: 200, body: { orders: scene.orders ? data.orders : [] } }
+  // The selected sandbox's room (console/SelectedSandbox.tsx · parseRoomViews).
+  if (method === 'GET' && path === '/v2/me/rooms') return { status: 200, body: { rooms: ((data as { rooms?: unknown[] }).rooms ?? []) } }
   return { status: 404, body: { error: 'not_found' } }
 }
 const parts = { config: { apiOrigin: 'https://api.example', authOrigin: data.authOrigin }, registry, session, gate, devices, router, runtime, paths: {}, push } as never

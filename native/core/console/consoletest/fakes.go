@@ -96,6 +96,9 @@ type Registry struct {
 	// Providers and Orders are the cloud sandboxes it offers and this user's orders (shared/cloud-sandboxes.ts).
 	Providers []map[string]any
 	Orders    []map[string]any
+	// Rooms is what GET /v2/me/rooms answers (shared/rooms.ts · RoomView): the rooms this account owns or is a
+	// member of, nil for a registry that says nothing (console/SelectedSandbox.tsx reads them).
+	Rooms     []map[string]any
 	n         int
 	SessionMs int64
 }
@@ -290,6 +293,15 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		rows := r.Desktops
 		r.Mu.Unlock()
 		writeJSON(w, 200, rows)
+	case p == "/v2/me/rooms" && req.Method == "GET":
+		if _, _, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+			return
+		}
+		r.Mu.Lock()
+		rooms := append([]map[string]any{}, r.Rooms...)
+		r.Mu.Unlock()
+		writeJSON(w, 200, map[string]any{"rooms": rooms})
 	case p == "/v2/providers" && req.Method == "GET":
 		r.Mu.Lock()
 		rows := append([]map[string]any{}, r.Providers...)

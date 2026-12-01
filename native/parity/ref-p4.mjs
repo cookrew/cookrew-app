@@ -191,6 +191,19 @@ async function newDeviceBox(t) {
 }
 
 const scenes = {
+  // console/SelectedSandbox.tsx (dev 0.6.109): console.cookrew.dev/?sandbox=<id>, a sandbox another account
+  // shared with this one — the notice under the gate says whose, and the × clears it. Shot from the console's
+  // own fixture page (ref-fixture/console.html · scene 'sandbox').
+  sandbox: {
+    page: '/console.html?scene=sandbox',
+    run: async (t) => {
+      await sleep(2500)
+      const box = await t.value(`(() => { const e = [...document.querySelectorAll('.cd-notice')].find((n) => (n.getAttribute('aria-label') || '') === 'Selected sandbox'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, text: e.textContent } })()`)
+      console.log('sandbox notice', JSON.stringify(box))
+      if (!box) throw new Error('no selected sandbox notice')
+      return { rects: await t.value(RECTS('.cd-notice, .cd-notice *')), box }
+    }
+  },
   // zoom/TranscriptRow.tsx on dev 0.6.109 (Room UX v5), mounted as itself: a turn of a shared card's chat —
   // the room tag over its prompt (@mira asked), the room's lines said while it was the newest. P4's wiring of
   // room-chat/RoomLines into the row; shot as a component, as the browser card's chrome is (card).

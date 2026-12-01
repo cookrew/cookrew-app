@@ -33,6 +33,8 @@ type p8Data struct {
 	Notice     string           `json:"notice"`
 	Providers  []map[string]any `json:"providers"`
 	Orders     []map[string]any `json:"orders"`
+	// Rooms is the account's rooms (console-scenes.json · rooms): the selected sandbox's.
+	Rooms []map[string]any `json:"rooms"`
 }
 
 func p8Load(t *testing.T) p8Data {

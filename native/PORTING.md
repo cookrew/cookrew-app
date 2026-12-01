@@ -129,6 +129,9 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
 - [~] `console/ConsoleDevicesView.tsx` (231)
+  P4 (dev 0.6.109): [x]. SelectedSandbox against p4-sandbox.png (console fixture scene 'sandbox', ?sandbox=<id>):
+  0.31 / 0.3% at its notice's rect — 'main · @mira’s sandbox', the quiet ×; consoletest's registry answers
+  /v2/me/rooms from console-scenes.json's rooms.
   P4 (dev 0.6.109): the address's shared sandbox — SelectedSandbox.tsx ported (p4_selected_sandbox.go): the account's
   rooms with a fresh token, the sandbox by device id, its sentence, × leaving; the notice under the gate and "No
   machines yet" held back while one is selected. Its parser is shared/rooms.ts · parseRoomViews, oracle p4-rooms.mjs
@@ -325,7 +328,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [ ] `room-chat/MachineRoomRow.tsx` (51)
 - [ ] `room-chat/MemberRoomsShelf.tsx` (26)
 - [ ] `room-chat/use-devices-rooms.tsx` (91)
-- [ ] `console/SelectedSandbox.tsx` (41)
+- [x] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
 - [ ] `console/ConsolePairPage.tsx` (178)
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
