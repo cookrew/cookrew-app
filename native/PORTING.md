@@ -105,7 +105,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [x] `account/ProfileSheet.tsx` (755)
 - [x] `account/ProviderButtons.tsx` (110)
-- [~] `account/QrCode.tsx` (46)
+- [x] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
 - [x] `account/ResumeLadder.tsx` (243)
 - [x] `account/ResumeSession.tsx` (215)
@@ -519,6 +519,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   offered: 2.84.
   The browser trip out (?scene=onpage, browserSignIn never answers): BrowserPane's wait, 1.69.
   The second factor a resume asks for (?scene=ladder): ResumeLadder on its authenticator rung, 2.05.
+  The authenticator sheet once enrolment answers (?scene=totpqr): QrCode and the secret, 1.20.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

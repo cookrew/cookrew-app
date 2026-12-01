@@ -121,6 +121,8 @@ export const SHOTS = {
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // A password the registry demands changing: NewPasswordCard at the card's head.
   'mustchange': ['?scene=mustchange', profileTab('SECURITY')],
+  // The authenticator sheet once enrolment answers: the QR (QrCode) and the secret.
+  'totpqr': ['?scene=totpqr', (t, click) => SHOTS.totp[1](t, click)],
   // Locked: the lock covers everything, sheets too (LockScreen).
   'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).

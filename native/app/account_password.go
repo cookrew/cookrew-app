@@ -99,12 +99,9 @@ func (s *Store) totpSheetView(c *ui.Context, k Ink, w, h float32, sec *securityC
 		}
 		p1Sub(c, k, sc("APPROVAL_COPY.TOTP_HOW"))
 		if e := t.enrolment; e != nil {
-			if svg, err := ui.ParseSVG([]byte(qrSVG(qrRows(e.QR)))); err == nil && len(e.QR) > 0 {
-				side := min(inner, float32(200))
-				ui.Image(c, svg).Size(side, side).AlignSelf(ui.Center).Label(lit("TotpSheet.tsx", "Scan this with your authenticator app"))
-			}
+			p1QrCode(c, k, e.QR, lit("TotpSheet.tsx", "Scan this with your authenticator app"), inner)
 			// Shown, never logged — the same rule as the recovery codes.
-			ui.Text(c, e.Secret).Font(Mono).FontSize(12).LetterSpacing(.8).TextColor(k.Ink).Wrap().Width(inner)
+			p1Secret(c, k, e.Secret, inner)
 		}
 		label := lit("TotpSheet.tsx", "Code from the app")
 		accountLabel(c, k, label)
