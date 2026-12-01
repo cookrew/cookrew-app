@@ -2,6 +2,7 @@
 // step left once Magpie has models, the launch nudge, and the share section.
 // The panel's rule holds here too: no field ever takes a Magpie key.
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AccountWays } from '../src/renderer/src/first-run/AccountWays'
@@ -101,6 +102,17 @@ describe('AccountNudgeView', () => {
     expect(html).toContain('No AI account yet')
     expect(html).toContain('Set one up')
     expect(html).toContain('Not now')
+  })
+
+  // App mounts it in .cr-app, outside .zv-root: the ink tokens have to reach it there,
+  // and a fixed pill at left 50% has to size itself, not shrink into the window's right half.
+  it('carries the ink tokens and its own width where App mounts it', () => {
+    const zoom = readFileSync('src/renderer/src/zoom/zoom.css', 'utf8')
+    const tokens = zoom.slice(0, zoom.indexOf('{', zoom.indexOf('.zv-root,')))
+    expect(tokens).toMatch(/\.fr-nudge\s*$/)
+    const css = readFileSync('src/renderer/src/first-run/first-run.css', 'utf8')
+    const nudge = css.slice(css.indexOf('.fr-nudge {'), css.indexOf('}', css.indexOf('.fr-nudge {')))
+    expect(nudge).toContain('width: max-content')
   })
 })
 

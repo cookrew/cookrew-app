@@ -13,5 +13,6 @@ func TestP1ParityAccountNudge(t *testing.T) {
 	s.routing = &routing{read: true, available: true, state: &RouteState{Status: "absent"}}
 	s.nudge.settled = true
 	settle()
-	p5Shot(t, "acctnudge", s, 1180, 760, image.Rect(285, 600, 895, 676), 4.5, 0.06)
+	// The whole pill (281–899 × 612–664) and its shadow.
+	p5Shot(t, "acctnudge", s, 1180, 760, image.Rect(266, 596, 914, 692), 4.5, 0.06)
 }

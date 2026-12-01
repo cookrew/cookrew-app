@@ -589,6 +589,9 @@ body.cr-first-task .cr-prompt .cr-prompt-tools {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* As wide as its words and buttons: fixed at left 50% with no width, it would
+     shrink-fit into the half of the window right of that edge and wrap. */
+  width: max-content;
   max-width: calc(100vw - 24px);
   padding: 8px 10px 8px 14px;
   border-radius: 999px;
