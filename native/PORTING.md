@@ -1,8 +1,32 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 34160, partial 9120, todo 1459 of 44739.
 
+
+
+## The room, owner's side (P7, 0.7.0)
+Shared layer others call (committed first, not part of any one component's lines): `core/source/room.go`
+(RoomChat/RoomInvites/RoomPage/RoomRows, ChatEventChanged), `app/p7_room_store.go` (the room held while
+drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `app/p7_room_words.go`
+(the room's words, oracle 5000), `app/p7_room_timeline.go` (roomTimeline/roomRowsOf/prompt lines, oracle 8600),
+`app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
+
+- `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
+  inside, 8 between, centred, scrolled at the window's end). Held: member 2.29 / 2.9%, owner 4.20 / 4.6% (the
+  paragraph, the collaboration section and everything under it lifted 1: the sheet's 12px body sits a pixel
+  lower in MyGo than in Chrome; measured). The People row, the member list with REMOVE, the can/cannot
+  paragraph and the foot all land; the marks match to the glyph.
+- `room-chat/RoomCollabPanel.tsx` [~] and `room-chat/RoomBrowserGrants.tsx` [~]: drawn in the sheet, logged not
+  held. Every line of the switch lands within 2px (7.03 / 7.6%) except its confirm row: Chrome's own 13px
+  checkbox border and a label that wraps 12 over 15 where MyGo's text wants 18 whole, and the TURN ON button
+  under them sits 6 lower. The browsers (6.11 / 8.1%): titles, addresses, presses land; the residue is the
+  sheet's end (at max scroll a lift cannot move it) and the 11px address's 14.3 line box.
+- `room-invite/InviteLinkRow.tsx` [~]: no link (label + CREATE A LINK) and a minted one (the read-only field,
+  COPY LINK, "expires in 24 h", NEW LINK, REVOKE) are drawn; minted measured 5.48 / 5.0% — over the mean by
+  the field's clipped address (Chrome ellipsises it, an input here cuts it).
+- Not drawn yet: `room-chat/RoomLines.tsx` (the chat's lines: RoomAvatar and RoomTag are drawn for the sheet's
+  list), `room-chat/CardRoomTools.tsx` (the card head's members + SHARE), `MemberCards` and the member's view
+  (P6), and the wiring (the card's SHARE press, the composer's route) — P4's.
 
 ## (root)
 
@@ -294,11 +318,11 @@ Lines: done 34160, partial 9120, todo 1459 of 44739.
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [ ] `new-thing/PairCodePane.tsx` (206)
 - [ ] `replica/ReplicaFrame.tsx` (139)
-- [ ] `room-invite/InviteLinkRow.tsx` (124)
+- [~] `room-invite/InviteLinkRow.tsx` (124)
 - [ ] `room-chat/RoomLines.tsx` (69)
-- [ ] `room-chat/RoomBrowserGrants.tsx` (88)
-- [ ] `room-chat/RoomCollabPanel.tsx` (92)
-- [ ] `room-chat/RoomShareSheet.tsx` (232)
+- [~] `room-chat/RoomBrowserGrants.tsx` (88)
+- [~] `room-chat/RoomCollabPanel.tsx` (92)
+- [x] `room-chat/RoomShareSheet.tsx` (232)
 - [x] `room-chat/MemberCards.tsx` (276)
 - [x] `room-chat/sheet-portal.tsx` (11)
 - [ ] `room-chat/CardRoomTools.tsx` (69)
