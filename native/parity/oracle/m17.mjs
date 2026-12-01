@@ -23,6 +23,7 @@ export { barCardSpot } from './src/renderer/src/zoom/BarCards.tsx'
 export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
 export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-url.ts'
 export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
+export { pushSupport, isIos, pushLabel, keyBytes, pushWords, pushRowLine } from './src/renderer/src/console/console-push.ts'
 `
 await build({
   absWorkingDir: repo,
@@ -82,6 +83,12 @@ const FNS = {
   shellQuotePath: (q) => m.shellQuotePath(q.path),
   canonicalExternalUrl: (q) => m.canonicalExternalUrl(q.url),
   externalOpenMode: (q) => m.externalOpenMode(q.bridge, q.url),
+  pushSupport: (q) => m.pushSupport(q.env),
+  isIos: (q) => m.isIos(q.ua, q.points),
+  pushLabel: (q) => m.pushLabel(q.ua, q.points),
+  keyBytes: (q) => m.keyBytes(q.key),
+  pushWords: (q) => m.pushWords(q.state),
+  pushRowLine: (q) => m.pushRowLine(q.row),
   // console-version.ts through its own state machine: is there a newer build than this page's.
   newerCheck: async (q) => {
     const watch = m.createVersionWatch({

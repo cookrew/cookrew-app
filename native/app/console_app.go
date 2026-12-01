@@ -37,6 +37,8 @@ type ConsoleApp struct {
 	line    string
 	// newer is the console page's build watch (m17_newer.go): a newer build out there.
 	newer m17Newer
+	// push is the account menu's notifications (m17_push.go).
+	push m17Push
 
 	mu     sync.Mutex
 	gauges map[string]*Gauges

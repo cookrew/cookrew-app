@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -450,5 +451,64 @@ func TestM17NewerBuildLine(t *testing.T) {
 	p.tt.Frame()
 	if !p.tt.HasText("Updating…") {
 		t.Fatalf("Update did not say so: %q", p.tt.Texts())
+	}
+}
+
+// The account menu's notifications: push off at the registry draws nothing;
+// on, the browsers the account tells, and Remove takes one off.
+func TestM17PushInTheAccountMenu(t *testing.T) {
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(i * 5)
+	}
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": flowMac, "grant": "the-pass"})
+	reg := consoletest.NewRegistry(t)
+	reg.Macs[flowMac] = mac
+	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
+	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
+	p.click(t, "Sign in")
+	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
+	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
+	p.until(t, "the Devices level", func() bool { return p.tt.HasText("Devices") })
+
+	// Push off at the registry: nothing about notifications in the menu.
+	p.click(t, "Account @drej")
+	if p.tt.HasText("Turn on notifications") || p.tt.HasText("This browser cannot show Cookrew’s notifications.") {
+		t.Fatalf("push off drew something: %q", p.tt.Texts())
+	}
+	p.click(t, "Sign out")
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+
+	// A key, and one browser the account tells.
+	var raw [65]byte
+	raw[0] = 0x04
+	for i := 1; i < len(raw); i++ {
+		raw[i] = byte(i * 3)
+	}
+	created := float64(1764532800000) // 2026-12-01T00:00:00Z
+	reg.Mu.Lock()
+	reg.Push.Off, reg.Push.Key = false, base64.RawURLEncoding.EncodeToString(raw[:])
+	reg.Push.Rows = []map[string]any{{"id": "sub-1", "label": "iPhone · Safari", "createdAt": created, "here": false}}
+	reg.Mu.Unlock()
+
+	p = loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
+	p.click(t, "Sign in")
+	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
+	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
+	p.until(t, "the Devices level", func() bool { return p.tt.HasText("Devices") })
+	p.click(t, "Account @drej")
+	line := "iPhone · Safari · since " + m17ISODate(created)
+	p.until(t, "the account's browsers", func() bool { return p.tt.HasText(line) })
+	// This page is not a browser with a worker: it says so, and offers no press.
+	if !p.tt.HasText("This browser cannot show Cookrew’s notifications.") {
+		t.Fatalf("no line about this browser: %q", p.tt.Texts())
+	}
+	p.click(t, "Remove")
+	p.until(t, "the row gone", func() bool { return !p.tt.HasText(line) })
+	reg.Mu.Lock()
+	left := len(reg.Push.Rows)
+	reg.Mu.Unlock()
+	if left != 0 {
+		t.Fatalf("Remove left the row at the registry: %d", left)
 	}
 }

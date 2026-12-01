@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"math/rand/v2"
 	"os"
@@ -596,4 +597,97 @@ func TestM17NewerCopy(t *testing.T) {
 	if _, _, ok := m17NewerWords(false, false); ok {
 		t.Fatal("a page with nothing newer shows a line")
 	}
+}
+
+func TestM17PushRules(t *testing.T) {
+	r := rand.New(rand.NewPCG(17, 16))
+	uas := []string{
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+		"Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120 Mobile/15E148 Safari/604.1",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Edg/131.0 Safari/537.36",
+		"Mozilla/5.0 (X11; Linux x86_64; rv:129.0) Gecko/20100101 Firefox/129.0",
+		"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edg/131.0 Safari/537.36",
+		"Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+		"", "curl/8.4.0", strings.Repeat("Macintosh ", 10),
+	}
+	var qs []m17Q
+	for i := 0; i < 400; i++ {
+		env := map[string]any{"notification": r.IntN(2) == 0, "serviceWorker": r.IntN(2) == 0, "pushManager": r.IntN(2) == 0,
+			"ios": r.IntN(2) == 0, "standalone": r.IntN(2) == 0}
+		qs = append(qs, m17Q{"pushSupport", map[string]any{"env": env}, func() any {
+			return m17PushSupport(env["notification"].(bool), env["serviceWorker"].(bool), env["pushManager"].(bool), env["ios"].(bool), env["standalone"].(bool))
+		}})
+		ua := uas[r.IntN(len(uas))]
+		points := []int{0, 1, 2, 5}[r.IntN(4)]
+		qs = append(qs,
+			m17Q{"isIos", map[string]any{"ua": ua, "points": points}, func() any { return m17IsIOS(ua, points) }},
+			m17Q{"pushLabel", map[string]any{"ua": ua, "points": points}, func() any { return m17PushLabel(ua, points) }},
+		)
+	}
+	// The registry's key: 87 base64url characters, 65 bytes, an uncompressed point.
+	keys := []string{"", "abc", strings.Repeat("A", 86), strings.Repeat("A", 87), strings.Repeat("B", 87), strings.Repeat("-", 87),
+		"BA" + strings.Repeat("A", 85), "B" + strings.Repeat("A", 86), strings.Repeat("A", 86) + "!", strings.Repeat("Z", 87)}
+	var raw [65]byte
+	raw[0] = 0x04
+	keys = append(keys, base64.RawURLEncoding.EncodeToString(raw[:]))
+	raw[0] = 0x05
+	keys = append(keys, base64.RawURLEncoding.EncodeToString(raw[:]))
+	for _, k := range keys {
+		k := k
+		qs = append(qs, m17Q{"keyBytes", map[string]any{"key": k}, func() any {
+			b := m17KeyBytes(k)
+			if b == nil {
+				return nil
+			}
+			// A Uint8Array, as JSON writes one.
+			out := map[string]int{}
+			for at, one := range b {
+				out[strconv.Itoa(at)] = int(one)
+			}
+			return out
+		}})
+	}
+	// The menu's words, for every state.
+	for _, status := range []string{"checking", "hidden", "unsupported", "home-screen", "blocked", "off", "on", "busy"} {
+		for _, line := range []string{"", "the registry said so"} {
+			line := line
+			var given any
+			if line != "" {
+				given = line
+			}
+			qs = append(qs, m17Q{"pushWords", map[string]any{"state": map[string]any{"status": status, "line": given}}, func() any {
+				var ptr *string
+				if line != "" {
+					ptr = &line
+				}
+				action, button, says, ok := m17PushWords(status, ptr)
+				if !ok {
+					return nil
+				}
+				out := map[string]any{"says": nil, "action": nil, "button": nil}
+				if says != nil {
+					out["says"] = *says
+				}
+				if action != "" {
+					out["action"] = action
+				}
+				if button != "" {
+					out["button"] = button
+				}
+				return out
+			}})
+		}
+	}
+	// A row's line: its name, whether it is this browser, and since when.
+	for i := 0; i < 100; i++ {
+		row := map[string]any{"id": "r1", "label": []string{"", "iPhone · Safari", "Mac · Chrome", "🍳 浏览器"}[r.IntN(4)],
+			"here": r.IntN(2) == 0, "createdAt": float64([]int64{0, 1700000000000, 1764532800000, 860000000000}[r.IntN(4)])}
+		qs = append(qs, m17Q{"pushRowLine", map[string]any{"row": row}, func() any {
+			return m17PushRowLine(m17PushRow{ID: "r1", Label: row["label"].(string), Here: row["here"].(bool), CreatedAt: row["createdAt"].(float64)})
+		}})
+	}
+	runM17Oracle(t, qs)
 }

@@ -78,14 +78,21 @@ type Registry struct {
 	AuthOrigin string
 	Username   string
 
-	Mu        sync.Mutex
-	Requests  map[string]*authRequest
-	Codes     map[string]*authRequest
-	Sessions  map[string]SessionRow
-	Nonces    map[string]bool
-	Desktops  []map[string]any
-	Macs      map[string]string // machine id → fake Mac base
-	Relayed   []string
+	Mu       sync.Mutex
+	Requests map[string]*authRequest
+	Codes    map[string]*authRequest
+	Sessions map[string]SessionRow
+	Nonces   map[string]bool
+	Desktops []map[string]any
+	Macs     map[string]string // machine id → fake Mac base
+	Relayed  []string
+	// Push is what the registry says about notifications (console-push.ts): off
+	// at the registry (no key), the key it hands out, the browsers it tells.
+	Push struct {
+		Off  bool
+		Key  string
+		Rows []map[string]any
+	}
 	n         int
 	SessionMs int64
 }
@@ -282,6 +289,43 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, 200, rows)
 	case p == "/v2/me/device-grant/options":
 		writeJSON(w, 200, map[string]any{"methods": map[string]bool{"password": true, "passkey": false}, "needsPassword": false, "passkey": nil})
+	case p == "/v2/me/push/key" && req.Method == "GET":
+		r.Mu.Lock()
+		off, key := r.Push.Off, r.Push.Key
+		r.Mu.Unlock()
+		if off || key == "" {
+			writeJSON(w, 404, map[string]any{"error": "push_off"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"publicKey": key})
+	case p == "/v2/me/push/subscriptions/mine" && req.Method == "GET":
+		if _, _, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+			return
+		}
+		r.Mu.Lock()
+		rows := append([]map[string]any{}, r.Push.Rows...)
+		r.Mu.Unlock()
+		if rows == nil {
+			rows = []map[string]any{}
+		}
+		writeJSON(w, 200, rows)
+	case strings.HasPrefix(p, "/v2/me/push/subscriptions/") && req.Method == "DELETE":
+		if _, _, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+			return
+		}
+		id := strings.TrimPrefix(p, "/v2/me/push/subscriptions/")
+		r.Mu.Lock()
+		var kept []map[string]any
+		for _, row := range r.Push.Rows {
+			if row["id"] != id {
+				kept = append(kept, row)
+			}
+		}
+		r.Push.Rows = kept
+		r.Mu.Unlock()
+		w.WriteHeader(204)
 	case p == "/api/m":
 		r.relay(w, req)
 	default:
