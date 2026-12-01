@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 26984, todo 7657 of 43684.
+Lines: done 9043, partial 28233, todo 6408 of 43684.
 
 
 ## (root)
@@ -177,10 +177,10 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 
 ## pets
 
-- [ ] `pets/AgentPetCard.tsx` (24)
-- [ ] `pets/AgentPets.tsx` (136)
-- [ ] `pets/ItemPets.tsx` (249)
-- [ ] `pets/PetTroop.tsx` (753)
+- [~] `pets/AgentPetCard.tsx` (24)
+- [~] `pets/AgentPets.tsx` (136)
+- [~] `pets/ItemPets.tsx` (249)
+- [~] `pets/PetTroop.tsx` (753)
 
 ## pictures
 
@@ -220,7 +220,7 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 
 ## skins
 
-- [ ] `skins/SkinSheet.tsx` (87)
+- [~] `skins/SkinSheet.tsx` (87)
 
 ## stage
 
