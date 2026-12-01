@@ -20,6 +20,9 @@ const newDraftKey = "+new"
 type promptBox struct {
 	// termKeys is the tray keys' one gesture (p8_term_keys.go).
 	termKeys termKeyRow
+	// tipSince is when the pointer came to rest on the folded face; tipGone, a press took its tip.
+	tipSince time.Time
+	tipGone  bool
 	open     bool // folded at the stops until opened; an agent's full view holds it open
 	// inRef is the words' field: the box's ring is the seal's while it has the focus
 	// (global-prompt.css · .cr-prompt:focus-within).
