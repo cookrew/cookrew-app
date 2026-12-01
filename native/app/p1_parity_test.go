@@ -176,6 +176,16 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
+func TestP1ParityMustChange(t *testing.T) {
+	h := newP1Store(t, "mustchange", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccountTab(tabSecurity)
+	h.settle()
+	h.shoot(p1Shot{"mustchange", image.Rect(300, 145, 880, 425), 4.5, 0.06})
+}
+
 // A new machine with no password yet: the card that asks for one, over everything.
 func TestP1ParitySetPassword(t *testing.T) {
 	h := newP1Store(t, "setpass", StopWorkspaces)

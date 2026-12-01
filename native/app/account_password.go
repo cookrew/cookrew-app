@@ -159,33 +159,43 @@ func (s *Store) newPasswordView(c *ui.Context, k Ink, w float32, sec *securityCa
 			}
 		})
 	}
-	ui.Column(c).Width(w).Gap(6).Padding(10).Background(k.Paper).Border(2, routeRose).Label(lit("NewPasswordCard.tsx", "Set a new password")).Children(func() {
-		inner := w - 24
-		ui.Text(c, sc("APPROVAL_COPY.MUST_CHANGE")).Font(Serif).FontSize(15).TextColor(k.Ink).Wrap().Width(inner)
+	// .cr-acct-mustchange: the card's own box — cream, a 2px line, a 3/3 hard
+	// shadow — 12/14 in, 14 under it (the security card below).
+	// 12/14 in the CSS; 11/13 here, because MyGo's box puts the border's own
+	// pixel inside the padding and the renderer's does not.
+	ui.Box(c).Width(w).Margin(0, 0, 14, 0).Padding(11, 14, 13, 14).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).
+		Label(lit("NewPasswordCard.tsx", "Set a new password")).Children(func() {
+		inner := w - 32
+		// The caption is .cr-acct-cardhead: pixel 11, 700, .06em.
+		ui.Text(c, Caps(sc("APPROVAL_COPY.MUST_CHANGE"))).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(inner)
 		accountLabel(c, k, lit("NewPasswordCard.tsx", "Current password"))
-		accountField(c, k, "must-current", lit("NewPasswordCard.tsx", "Current password"), "", &n.current, true, n.busy)
+		accountField(c, k, "must-current", lit("NewPasswordCard.tsx", "Current password"), "", &n.current, true, n.busy).Width(inner)
 		accountLabel(c, k, lit("NewPasswordCard.tsx", "New password"))
 		ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Center).Children(func() {
 			in := accountField(c, k, "must-next", lit("NewPasswordCard.tsx", "New password"), "", &n.next, true, n.busy).Grow(1)
 			if in.Submitted() {
 				submit()
 			}
-			if n.next != "" {
-				tone := routeRose
-				if strong {
-					tone = routeOK
+			// .cr-acct-tag: 62 across, the verdict in it once there is one.
+			ui.Box(c).MinWidth(62).AlignItems(ui.Center).Children(func() {
+				if n.next != "" {
+					tone := routeRose
+					if strong {
+						tone = routeOK
+					}
+					ui.Text(c, Caps(passwordStrength(n.next))).Label(passwordStrength(n.next)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(tone).NoWrap()
 				}
-				ui.Text(c, Caps(passwordStrength(n.next))).Font(Mono).FontSize(8.5).TextColor(tone).NoWrap()
-			}
+			})
 		})
 		if n.next != "" && !strong {
-			accountHint(c, k, cp("ACCOUNT_COPY.PASSWORD_WEAK"), "bad", inner)
+			p1ToneHint(c, k, cp("ACCOUNT_COPY.PASSWORD_WEAK"), "bad", inner)
 		} else {
-			accountHint(c, k, cp("ACCOUNT_COPY.PASSWORD_RULE"), "dim", inner)
+			p1Hint(c, k, cp("ACCOUNT_COPY.PASSWORD_RULE"), inner)
 		}
 		accountAlert(c, k, n.problem, inner)
-		ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
-			acctBtn(c, k, lit("NewPasswordCard.tsx", "SET A NEW PASSWORD"), "primary", !ready, submit)
+		// .gs-sheet-foot: 18 above, the verb at the right.
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("NewPasswordCard.tsx", "SET A NEW PASSWORD"), "primary", !ready, submit)
 		})
 	})
 }

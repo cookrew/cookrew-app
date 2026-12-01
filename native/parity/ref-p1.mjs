@@ -67,6 +67,8 @@ export const SHOTS = {
   'setpass': ['?scene=setpass', async () => {}],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
+  // A password the registry demands changing: NewPasswordCard at the card's head.
+  'mustchange': ['?scene=mustchange', profileTab('SECURITY')],
   // Locked: the lock covers everything, sheets too (LockScreen).
   'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).
