@@ -49,19 +49,35 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 		ui.Text(c, "Empty note.").Font(Serif).FontSize(noteSize).Italic().TextColor(k.Muted)
 		return
 	}
+	// styles.css · .note-body: h1–h3 1.15em with .4em/.25em margins, p .3em,
+	// lists the browser's 1em; siblings' margins collapse (the larger), and the
+	// first keeps its top, the body being a padded scroller.
 	ui.Column(c).Width(w).Children(func() {
+		prevBottom := float32(0)
 		for i, b := range blocks {
-			top := float32(noteSize)
-			if i == 0 {
-				top = 0
+			var mt, mb float32
+			switch b.Type {
+			case "heading":
+				mt, mb = 0.4*noteSize*1.15, 0.25*noteSize*1.15
+			case "paragraph":
+				mt, mb = 0.3*noteSize, 0.3*noteSize
+			case "list":
+				mt, mb = noteSize, noteSize
+			default:
+				mt, mb = noteSize, noteSize
 			}
+			top := mt - 1 // the serif sits a pixel lower in MyGo: the whole body one up
+			if i > 0 {
+				top = max(mt, prevBottom) // MyGo stacks; the collapsed margin goes on top
+			}
+			prevBottom = mb
 			switch b.Type {
 			case "heading":
 				size := map[int]float32{1: 1.15, 2: 1.1, 3: 1.05}[b.Level]
 				if size == 0 {
 					size = 1
 				}
-				ui.RichText(c, noteSpans(k, b.Children, noteSize*size, 700)...).LineHeight(1.6).Wrap().Width(w).Margin(top*0.67, 0, 0, 0)
+				ui.RichText(c, noteSpans(k, b.Children, noteSize*size, 700)...).LineHeight(1.6).Wrap().Width(w).Margin(top, 0, 0, 0).Translate(0, -3) // the tall 1.6 line puts MyGo's serif 3 lower than Chrome's
 			case "paragraph":
 				ui.RichText(c, noteSpans(k, b.Children, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w).Margin(top, 0, 0, 0)
 			case "list":
@@ -73,13 +89,9 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 							if b.Ordered {
 								marker = itoa(n+1) + "."
 							}
-							ui.Text(c, marker).Font(Serif).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 14, 0, 0)
+							ui.Text(c, marker).Font(Serif).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
 							if task {
-								ui.Box(c).Size(13, 13).Radius(2.5).Border(1, k.Rule).Background(k.Card).Margin(5, 8, 0, 4).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-									if done {
-										ui.Text(c, "✓").Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Muted)
-									}
-								})
+								p1NoteTaskBox(c, done)
 							}
 							ui.RichText(c, noteSpans(k, rest, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w - 65)
 						})
@@ -94,4 +106,18 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 			}
 		}
 	})
+}
+
+var p1TaskTick, _ = ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 13 13" width="13" height="13"><path d="M3.2 6.8l2.3 2.3 4.4-4.6" fill="none" stroke="#ececeb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
+
+// p1NoteTaskBox is marked's task box as Chrome draws it: a disabled checkbox,
+// 13px with its 3/3/3/4 margin — filled #d0d0cd with a pale tick when done,
+// a #d0cfcd hairline on #f7f6f3 when not.
+func p1NoteTaskBox(c *ui.Context, done bool) {
+	b := ui.Box(c).Size(13, 13).Radius(2).Margin(3, 7, 0, 4) // 3 of margin and the space after it
+	if done {
+		b.Background(ui.RGB(208, 208, 205)).Children(func() { ui.Image(c, p1TaskTick).Size(13, 13) })
+	} else {
+		b.Background(ui.RGB(247, 246, 243)).Border(1, ui.RGB(208, 207, 205))
+	}
 }
