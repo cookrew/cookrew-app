@@ -87,12 +87,21 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 	card := s.itemCard(t.ID)
-	sw, sh := w-2*deckInset, h-deckInset-deckFoot
+	// A phone (deck.css, full-views.css · max-width 700): the sheet 8 from the sides
+	// and 10 from the top, 100 over the foot; its head 54 with the name at 13.
+	phone := p6Narrow(w) && w <= p6NarrowW
+	insetX, insetY, foot := deckInset, deckInset, deckFoot
+	g := p6ItemHead{face: [2]float64{14, 10.9}, who: [2]float64{64, 7}, title: 21, line: 10.5, owner: [2]float64{68, 16.9}, del: [2]float64{32, 8}, rule: 57.7}
+	if phone {
+		insetX, insetY, foot = 8, 10, 100
+		g = p6ItemHead{face: [2]float64{10, 8}, who: [2]float64{57, 9}, title: 13, line: 10, owner: [2]float64{62, 14}, del: [2]float64{30, 6}, rule: 53}
+	}
+	sw, sh := w-2*insetX, h-insetY-foot
 	f := func(v float64) float32 { return float32(v) }
 
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
 		// The head: its face, its name and what it is, the agent holding it, and the ×.
-		At(s.itemFace(c, k, t, 38), 14, 10.9)
+		At(s.itemFace(c, k, t, 38), g.face[0], g.face[1])
 		line := "note"
 		if t.Kind == "browser" {
 			line = t.Title
@@ -103,31 +112,38 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			}
 		}
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 64 - 120))
-			ui.Text(c, Caps(line)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(sw - 64 - 120))
-		}), 64, 7) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
+			ui.Text(c, t.Title).Font(Serif).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - g.who[0] - 120))
+			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(sw - g.who[0] - 120))
+		}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		for i, o := range t.owners {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
 				Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26)
-			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-68-float64(i)*30, 16.9)
+			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-g.owner[0]-float64(i)*30, g.owner[1])
 		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
-		}), sw-32, 8).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
-		ui.Box(c).Absolute().Left(0).Top(57.7).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
+		}), sw-g.del[0], g.del[1]).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
+		ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
 
-		body := f(sh - 58.7)
+		body := f(sh - g.rule - 1)
 		At(ui.Box(c).Size(f(sw), body).Children(func() {
 			if t.Kind == "note" {
 				s.noteBody(c, k, t, card, f(sw), body)
 			} else {
 				s.browserBody(c, k, t, card, f(sw), body)
 			}
-		}), 0, 58.7)
-	}), deckInset, deckInset).Key("item-sheet")
+		}), 0, g.rule+1)
+	}), insetX, insetY).Key("item-sheet")
+
+	// On a phone the way back is the header's (zoom.css · max-width 700: the full view's
+	// controls are hidden), and the pager has no arrows (deck.css · .cr-deck-arrow).
+	if phone {
+		s.itemPagerAt(c, k, ids, things, w, insetY+sh+9-3, false) // the 24 dots 9 under the sheet, in their 30 row
+		return
+	}
 
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.ShadowSm).Children(func() {
@@ -137,7 +153,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		ui.Text(c, "artifacts").Font(Serif).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10)
 
-	s.itemPager(c, k, ids, things, w, deckInset+sh+6)
+	s.itemPager(c, k, ids, things, w, insetY+sh+6)
 	// The prompt: its latest user holds it open, nobody's item folds it into the corner (view.go · promptCorner).
 }
 
@@ -157,6 +173,11 @@ func (s *Store) itemFace(c *ui.Context, k Ink, t thing, d float32) ui.Element {
 
 // itemPager is the item deck's pager (ItemDeck.tsx · ItemPager): a pip for each: a browser's in the seal, a note's a ring.
 func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]thing, w, y float64) {
+	s.itemPagerAt(c, k, ids, things, w, y, true)
+}
+
+// itemPagerAt is the pager with or without its arrows (a phone has none).
+func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[string]thing, w, y float64, arrows bool) {
 	if len(ids) < 2 {
 		return
 	}
@@ -173,8 +194,14 @@ func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]
 		}).Label(label).OnClick(func() { step(d) })
 	}
 	dotsW := 8.0 + 20*float64(len(ids)) + 10
+	span := dotsW + 2*24 + 12
+	if !arrows {
+		span = dotsW
+	}
 	At(ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
-		arrow("‹", "Previous", -1)
+		if arrows {
+			arrow("‹", "Previous", -1)
+		}
 		ui.Row(c).Height(24).Padding(0, 4).Radius(13).Background(k.Ink.Alpha(0.1)).Children(func() {
 			for _, id := range ids {
 				t, on := things[id], id == s.item
@@ -195,8 +222,20 @@ func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]
 				}).Label(t.Title).OnClick(func() { s.openItem(id) })
 			}
 		})
-		arrow("›", "Next", 1)
-	}), w/2-(dotsW+2*24+12)/2, y)
+		if arrows {
+			arrow("›", "Next", 1)
+		}
+	}), w/2-span/2, y)
+}
+
+// p6ItemHead is where the sheet's head puts its parts, inside its 1 px border:
+// the face, the name's column (its left and top), the name's and the line's
+// sizes, the users' right edge and top, the ×'s, and the head's bottom rule.
+type p6ItemHead struct {
+	face, who   [2]float64
+	title, line float64
+	owner, del  [2]float64
+	rule        float64
 }
 
 // ── a note ───────────────────────────────────────────────────────────────

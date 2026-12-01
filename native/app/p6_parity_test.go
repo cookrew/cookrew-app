@@ -129,4 +129,14 @@ func TestP6Parity(t *testing.T) {
 		s, settle := p6Store(t, StopWorkspaces)
 		p6DrawAs(t, s, settle, "phone-workspaces", "phone-ws-door", 390, 844, image.Rect(100, 712, 290, 760), 4.5, 0.06)
 	})
+	// A page in full on a phone (MobileBrowserFrame in its sheet): the sheet 8 in, its head at
+	// 13, the browser's head 44 with 30 buttons, the pager without arrows; the app's header above
+	// and the prompt under it are their own components'.
+	t.Run("phone-frame-sheet", func(t *testing.T) {
+		s, settle := p6Store(t, StopArtifacts)
+		s.noCast = true
+		s.closeCast()
+		s.openItem("rr-browser")
+		p6DrawAs(t, s, settle, "phone-frame", "phone-frame-sheet", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
+	})
 }
