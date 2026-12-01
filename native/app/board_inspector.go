@@ -15,6 +15,9 @@ type detailPanel struct {
 	busy       bool
 	cancel     context.CancelFunc
 	body       func(*ui.Context, Ink)
+	// view, when set, draws the whole panel in its own frame (the Activity
+	// panel is a .tf-panel, not this box); Esc and closing stay here.
+	view func(c *ui.Context, k Ink, w, h float32)
 }
 
 func (s *Store) openDetails(title string) *detailPanel {
@@ -30,7 +33,7 @@ func (s *Store) closeDetails() {
 		if p.cancel != nil {
 			p.cancel()
 		}
-		s.inspector = nil
+		s.inspector, s.metrics = nil, nil
 	}
 }
 
@@ -38,6 +41,10 @@ func (s *Store) detailView(c *ui.Context, k Ink, w, h float32) {
 	p := s.inspector
 	if c.Shortcut(0, ui.KeyEscape) && !p.busy {
 		s.closeDetails()
+		return
+	}
+	if p.view != nil {
+		p.view(c, k, w, h)
 		return
 	}
 	ui.Box(c).Absolute().Size(w, h).Background(k.Scrim).ZIndex(120).OnClick(s.closeDetails).Children(func() {

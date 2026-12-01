@@ -168,6 +168,7 @@ func (s *Store) shellChange(c source.Change) bool {
 		var e cookrewEvent
 		if json.Unmarshal(c.Payload, &e) == nil && e.Type != "" {
 			s.addEventToast(e, time.Now().UnixMilli())
+			s.metricsHeard()
 		}
 		// The bar's ARTIFACTS group follows the same log (m17_artifacts.go).
 		s.m17Event(c.Payload)

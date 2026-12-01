@@ -41,7 +41,7 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
 - [x] `MatchLine.tsx` (18)
-- [~] `MetricsPanel.tsx` (299)
+- [x] `MetricsPanel.tsx` (299)
 - [~] `MobileBrowserFrame.tsx` (1114)
 - [x] `NoteRow.tsx` (72)
 - [~] `PathBadge.tsx` (177)
@@ -537,6 +537,9 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
   only with tagOnly, so the tag is all of it that is reached — the 31-tall row on the rail's T1 fraction, its
   marquee title (6s alternate, frozen at 0 in the shot), the dot, the amber edge and progress line. Rail, ticks,
   count, list and scrub are not mounted anywhere.
+  MetricsPanel (ref-p5.mjs activity: the event log of ref-fixture/p1-events.json, range ALL): 2.83 — the .tf-panel,
+  the five tiles, the LATENCY table (P98 amber head to foot), the chips, the two selects and the day-split timeline.
+  latencyRows / formatDuration / METRIC_ORDER / the tally: parity/oracle/p1-metrics.mjs, 3000 cases agree.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).

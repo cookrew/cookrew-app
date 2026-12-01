@@ -124,6 +124,7 @@ type Store struct {
 	accountLinks  m17Links
 	access        accessRows
 	nudge         accountNudge
+	metrics       *p1Metrics // the Activity panel while it is open (p1_metrics_view.go)
 	modelGuide    modelGuide
 	launch        *launchSheet
 	share         shareDevices

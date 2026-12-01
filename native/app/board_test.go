@@ -219,7 +219,33 @@ func TestMoreMenuConnectionAndActivity(t *testing.T) {
 			t.Fatalf("activity: %q", tt.Texts())
 		}
 	}
-	if !tt.HasText("2 timed · P50 800ms · P95 1.4s · P98 1.5s · max 1.5s") {
-		t.Fatalf("latency: %q", tt.Texts())
+	// The LATENCY table (MetricsPanel.tsx): Booted's row, P50 800ms, P95 1.4s, P98 and MAX 1.5s.
+	for _, want := range []string{"2 timed events", "Booted", "terminal.booted", "800ms", "1.4s", "1.5s", "Agents spawned"} {
+		if !tt.HasText(want) {
+			t.Fatalf("activity has no %q: %q", want, tt.Texts())
+		}
+	}
+	// A range chip reads the log again over its span.
+	if err := tt.Click("ALL"); err != nil {
+		t.Fatal(err)
+	}
+	for s.metrics.rng != "all" || s.metrics.loading {
+		select {
+		case fn := <-updates:
+			fn()
+			tt.Frame()
+		case <-ctx.Done():
+			t.Fatalf("ALL: range %q, loading %v", s.metrics.rng, s.metrics.loading)
+		}
+	}
+	if len(s.metrics.events) != 2 {
+		t.Fatalf("ALL read %d events", len(s.metrics.events))
+	}
+	// ✕ closes it, and the panel's state goes with it.
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	if s.inspector != nil || s.metrics != nil {
+		t.Fatalf("still open after ✕")
 	}
 }

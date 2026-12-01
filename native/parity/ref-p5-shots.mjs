@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 // The shots ref-p5.mjs takes: the routing sheets and the first run's own
 // screens. Each one's data is what its parity test (native/app/p5_parity_test.go)
 // hands the Go side: change them together.
@@ -35,6 +36,9 @@ const more = (sel, label) => [
   ['wait', 500],
   ['click', sel, label]
 ]
+
+// P1's Activity shot: a fixed event log, so both sides read the same timestamps.
+const p1Events = JSON.stringify(JSON.parse(readFileSync(new URL('./ref-fixture/p1-events.json', import.meta.url), 'utf8')))
 
 export const shots = {
   // The routing panel's agents page (routing/AgentsSheet.tsx).
@@ -87,6 +91,15 @@ export const shots = {
   reauthro: {
     steps: [['run', `const g = await mod('auth-gate.ts'); g.authStore().report(new g.AuthError('Unauthorized', 'read-only'))`], ['wait', 1800]],
     rects: '.cr-reauth, .cr-reauth *'
+  },
+  // ⋯ → Activity on a bridge with the event log (MetricsPanel.tsx; P1's), range ALL.
+  activity: {
+    steps: [
+      ['run', `api.onEvent = () => () => {}; api.queryEvents = async () => ${p1Events}`],
+      ['click', '.cr-more-btn'], ['wait', 900], ['click', '.cr-more-item', 'Activity'], ['wait', 1500],
+      ['click', '.metrics-seg .cr-chip', 'ALL'], ['wait', 1500]
+    ],
+    rects: '.metrics-panel, .metrics-panel *'
   },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
