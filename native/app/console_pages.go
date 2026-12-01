@@ -28,7 +28,8 @@ func cdQuiet(c *ui.Context, k Ink, label string, disabled bool, click func()) ui
 }
 
 func cdQuietAt(c *ui.Context, k Ink, label string, size float32, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).MinHeight(40).AlignItems(ui.Center).Label(label).Disabled(disabled).Children(func() {
+	// Centred in its 40; MyGo sets the serif a pixel lower than Chrome does, so it is lifted by one.
+	b := ui.Box(c).MinHeight(40).Padding(0, 0, 2, 0).Justify(ui.Center).Label(label).Disabled(disabled).Children(func() {
 		ui.Text(c, label).Font(Serif).FontSize(size).LineHeight(1.45).TextColor(k.SealText).Underline().UnderlineOffset(3).NoWrap()
 	})
 	if disabled {
@@ -144,7 +145,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					}
 					// console.css · .cd-canvas .cd-opening: a pill above the bar, centred.
 					ui.Row(c).Absolute().Left(0).Right(0).Bottom(28 + 72).Justify(ui.Center).ZIndex(45).PassThrough().Children(func() {
-						ui.Box(c).Padding(6, 14).Radius(999).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 8, 0, k.ShadowSm).
+						ui.Box(c).Padding(6, 14).Radius(999).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
 							Label("Opening " + name + "…").Children(func() {
 							ui.Text(c, "Opening "+name+"…").Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).NoWrap()
 						})
@@ -164,7 +165,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 
 // gateCard is ConsoleDevicesView.tsx · Gate.
 func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants string) {
-	ui.Column(c).FillWidth().Padding(16, 18).Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 8, 0, k.ShadowSm).
+	ui.Column(c).FillWidth().Padding(16, 18).Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
 		Label("Prove it is you").Children(func() {
 		opens := ""
 		if wants != "" {
@@ -233,9 +234,14 @@ func (a *ConsoleApp) closeMenu() {
 // accountMenu: @user, Account & security (the auth host's page), Sign out.
 func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(a.closeMenu)
-	ui.Column(c).Absolute().Right(12).Top(HeaderH).Padding(6, 14).Radius(10).Border(1, k.Hair2).Background(k.Card).
-		Shadow(0, 4, 16, 0, k.Shadow).Label("@" + username).Children(func() {
-		ui.Text(c, "@"+username).Font(Serif).FontSize(14).TextColor(k.InkSoft).Height(40).LineHeight(2.85)
+	// console.css · .cd-acct-menu: under the avatar, at least 200 wide, a grid of what it holds.
+	ui.Column(c).Absolute().Right(16).Top(44).MinWidth(200).MaxWidth(288).Padding(10, 14).Gap(2).AlignItems(ui.Start).
+		Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).ZIndex(60).
+		Label("@" + username).Children(func() {
+		// 4/6 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
+		ui.Box(c).Padding(2, 0, 8, 0).Children(func() {
+			ui.Text(c, "@"+username).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft)
+		})
 		cdQuiet(c, k, "Account & security", false, func() {
 			a.menuOpen = false
 			a.C.Visit(a.C.Config.AccountPage())

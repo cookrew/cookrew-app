@@ -323,19 +323,26 @@ func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink) {
 		label := button
 		cdQuiet(c, k, label, a.push.status == "busy", func() { a.m17PushPress(action) }).Key("cd-push-go")
 	}
+	// console.css · .cd-push-says and .cd-push-rows: the menu's own serif at 13, soft, wrapping in the
+	// menu's width; each browser on a line with its Remove, on one baseline.
 	if says != nil && *says != "" {
-		ui.Text(c, *says).Font(Mono).FontSize(11).LineHeight(1.35).TextColor(k.InkSoft).Width(320).Wrap().Label(*says)
+		// 2/4 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
+		ui.Box(c).Padding(0, 0, 6, 0).Children(func() {
+			ui.Text(c, *says).Font(Serif).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Width(170).Wrap().Label(*says)
+		})
 	}
 	if len(a.push.rows) == 0 {
 		return
 	}
-	ui.Column(c).Gap(4).Label("Browsers told about your agents").Children(func() {
+	ui.Column(c).Width(170).Gap(4).Margin(2, 0, 6, 0).Label("Browsers told about your agents").Children(func() {
 		for _, row := range a.push.rows {
 			row := row
 			line := m17PushRowLine(row)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, line).Font(Mono).FontSize(11).TextColor(k.InkSoft).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-				cdQuiet(c, k, "Remove", false, func() { a.m17PushRemove(row.ID) }).Key("cd-push-remove-" + row.ID)
+			// On one baseline with Remove, whose word sits in the middle of its 40: the line starts that far down.
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Justify(ui.SpaceBetween).Children(func() {
+				ui.Text(c, line).Font(Serif).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Grow(1).Shrink(1).MinWidth(0).
+					Margin((40-13*1.45)/2-1, 0, 1, 0)
+				cdQuietAt(c, k, "Remove", 13, false, func() { a.m17PushRemove(row.ID) }).Key("cd-push-remove-" + row.ID)
 			})
 		}
 	})
