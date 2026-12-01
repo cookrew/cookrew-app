@@ -234,7 +234,7 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 		}
 	}
 	r := band.Rect
-	frame := At(ui.Box(c).Size(float32(r.Width), float32(r.Height)).ZIndex(7).Background(k.Paper2).Label("Remote desktop"), r.Left, float64(top)+r.Top)
+	frame := At(ui.Box(c).Size(float32(r.Width), float32(r.Height)).ZIndex(7).Background(ui.Hex("#141418")).Label("Remote desktop"), r.Left, float64(top)+r.Top)
 	dot := k.Muted
 	if connection == "live" {
 		dot = ui.Hex("#3c8a5c")
@@ -245,11 +245,11 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 				ui.Box(c).Size(8, 8).Radius(4).Background(dot).Label(connectionWords[connection])
 				for _, l := range ls {
 					if l.Act == "" {
-						col := k.InkSoft
+						col := rpSoft
 						if l.Role == "error" {
-							col = k.Seal
+							col = ui.Hex("#ffb4a2")
 						}
-						ui.Text(c, l.Text).Font(Sans).FontSize(10).TextColor(col).Wrap().Width(float32(r.Width) - 8).TextAlign(ui.Center).Label(m.PillSaid)
+						ui.Text(c, l.Text).Font(rpFace).FontSize(10).TextColor(col).Wrap().Width(float32(r.Width) - 8).TextAlign(ui.Center).Label(m.PillSaid)
 						continue
 					}
 					barButton(c, k, l, d.busy, act)
@@ -258,21 +258,31 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 		})
 		return
 	}
-	frame.Children(func() {
-		ui.Column(c).Fill().Padding(6, 10).Gap(2).Children(func() {
-			ui.Row(c).FillWidth().Height(32).Gap(8).AlignItems(ui.Center).Children(func() {
+	// The row (remote.css · .rp-bar.rp-bar-band): an opaque #141418 band, 6/8 inside,
+	// system-ui 500 12/1.35 in #f4f4f5; the link's 7px dot, the control line taking
+	// the rest, the acts 6 apart; a hint or the set-up link on a second line the band clips.
+	frame.Clip().Children(func() {
+		ui.Column(c).Fill().Padding(6, 8).Gap(2).Children(func() {
+			ui.Row(c).FillWidth().Height(32).Gap(10).AlignItems(ui.Center).Children(func() {
 				for _, l := range ls {
 					switch {
 					case l.Role == "short" || (l.Role == "note" && l.Act == ""):
 					case l.Role == "link" && l.Act == "":
-						ui.Box(c).Size(8, 8).Radius(4).Background(dot)
-						ui.Text(c, l.Text).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
-					case l.Act == "":
-						col := k.Ink
-						if l.Role == "error" {
-							col = k.Seal
+						link := ui.Hex("#4ade80")
+						if connection != "live" {
+							link = ui.Hex("#fbbf24")
 						}
-						ui.Text(c, l.Text).Font(Sans).FontSize(12).TextColor(col).SingleLine().Grow(1).MinWidth(0).Label(l.Text)
+						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(7, 7).Radius(3.5).Background(link)
+							ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(500).LineHeight(1.35).TextColor(rpInk).NoWrap().Margin(-1, 0, 1, 0)
+						})
+					case l.Act == "":
+						col := rpInk
+						if l.Role == "error" {
+							col = ui.Hex("#ffb4a2")
+						}
+						ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(500).LineHeight(1.35).TextColor(col).SingleLine().Grow(1).MinWidth(0).
+							Margin(-1, 0, 1, 0).Label(l.Text)
 					case l.Role != "link":
 						barButton(c, k, l, d.busy, act)
 					}
@@ -280,10 +290,10 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 			})
 			for _, l := range ls {
 				if l.Role == "note" {
-					ui.Text(c, l.Text).Font(Sans).FontSize(10.5).TextColor(k.Muted).SingleLine().Width(float32(r.Width) - 20)
+					ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).SingleLine().Width(float32(r.Width) - 16)
 				}
 				if l.Role == "link" && l.Act != "" {
-					ui.Text(c, l.Text).Font(Sans).FontSize(10.5).FontWeight(600).TextColor(k.Gold).Label("Set up unlock").OnClick(func() { act(l.Act) })
+					ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).Underline().Label("Set up unlock").OnClick(func() { act(l.Act) })
 				}
 			}
 		})
@@ -292,12 +302,14 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 
 var barLabels = map[string]string{"take": "Take control", "give": "Give back", "end": "End session", "fit": "Fit", "set-up-unlock": "Set up unlock"}
 
+// barButton is .rp-bar-btn: 32 tall, 5/11, a white 0.32 ring, 8 round, 600 12/1.2;
+// Take control (the primary) in the seal with white words.
 func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
-	bg, fg := k.Card, k.Ink
+	bg, fg, ring := ui.Transparent, rpInk, rpLine
 	if l.Role == "primary" {
-		bg, fg = k.Ink, k.Paper
+		bg, fg, ring = rpSeal, ui.RGB(255, 255, 255), ui.Transparent
 	}
-	b := ui.Box(c).Height(26).Padding(0, 10).Radius(999).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).MinHeight(32).Padding(0, 11).Radius(8).Background(bg).Border(1, ring).AlignItems(ui.Center).Justify(ui.Center).
 		Key("rp-bar-" + l.Act).Label(barLabels[l.Act])
 	if busy && (l.Act == "take" || l.Act == "give") {
 		b.Opacity(.5)
@@ -305,7 +317,9 @@ func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
 		id := l.Act
 		b.OnClick(func() { act(id) })
 	}
-	b.Children(func() { ui.Text(c, l.Text).Font(Sans).FontSize(11.5).FontWeight(600).TextColor(fg).NoWrap() })
+	b.Children(func() {
+		ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(600).LineHeight(1.2).TextColor(fg).NoWrap().Margin(-1, 0, 1, 0)
+	})
 }
 
 // goneOffer is GoneOffer: the whole screen, or another window, on this same card.

@@ -97,6 +97,10 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: null, status: { state: 'live', message: null, use: 'computer', input: true, remote: { id: 'locked', platform: 'darwin', build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' }, then: null, detail: null, lastSeenAt: null, until: null, waiting: false } }, reconnecting: false, live: true, hasPicture: false, lastFrameAt: null, onEnd() {} }))`], ['wait', 600]],
     rects: '.rp-cover, .rp-cover *'
   },
+  'use-bar': {
+    steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'live', message: null, use: 'computer', input: true, control: { switchOn: true, until: null, heldBy: null, awake: false, machine: 'darwin' } }, reconnecting: false, live: true, hasPicture: true, lastFrameAt: null, onEnd() {}, band: { place: 'row', rect: { left: 0, top: 0, width: 1180, height: 44 } } })))`], ['wait', 600]],
+    rects: '.rp-bar, .rp-bar *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],
