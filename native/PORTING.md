@@ -32,6 +32,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [~] `HeaderMore.tsx` (273)
+  P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
+  it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
+  the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
+  p4-morewatch.png logged 33.45 — its contents are dev's NewDeviceSheet/PairCodePane (P5): [x] once that lands.
 - [x] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
@@ -134,6 +138,10 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
 - [~] `first-run/FirstRunHints.tsx` (95)
+  P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
+  it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
+  the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
+  p4-morewatch.png logged 33.45 — its contents are dev's NewDeviceSheet/PairCodePane (P5): [x] once that lands.
 - [x] `first-run/FirstRunScreens.tsx` (99)
 - [x] `first-run/FirstScreen.tsx` (131)
 - [x] `first-run/FirstWait.tsx` (72)
