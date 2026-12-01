@@ -39,7 +39,7 @@ func TestP4RemotePickParity(t *testing.T) {
 // held: whether what hangs under the card is held to the budget. The menu is
 // not yet (RemotePickCard stays [~] in the ledger): its rows and frame land
 // on the renderer's pixels, but each wrapped text's second line sits a pixel
-// low (MyGo pitches lines at 29 where Chrome's 28.35 snaps to 28), about 7.8
+// low (MyGo pitches lines at 29 where Chrome's 28.35 snaps to 28), about 7.1
 // over the menu; its score is logged until that is drawn right.
 func p4RemotePick(t *testing.T, name, file string, cardY float64, under image.Rectangle, underAt image.Point, held bool) {
 	cards, err := os.ReadFile(filepath.Join("..", "parity", "ref-fixture", file))
@@ -102,6 +102,7 @@ func p4RemotePick(t *testing.T, name, file string, cardY float64, under image.Re
 	if err != nil {
 		t.Fatal(err)
 	}
+	writePNG(t, filepath.Join("..", "parity", "out", "p4-"+name+"-"+name+"-under-got.png"), got)
 	m, o, _ := compare(p4Crop(got, image.Rectangle{at, at.Add(under.Size())}), p4Crop(ref, under))
 	t.Logf("%s under the card (not yet held): mean %.2f, %.1f%% off", name, m, o*100)
 }

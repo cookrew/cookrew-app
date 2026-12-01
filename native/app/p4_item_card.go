@@ -362,3 +362,50 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 		})
 	})
 }
+
+// p4WrapLines breaks text into the lines CSS wraps it to at width (greedy, at
+// spaces; a word wider than the line keeps one of its own), measured in the
+// face it is drawn in.
+func p4WrapLines(c *ui.Context, text string, sp ui.Span, width float32) []string {
+	var lines []string
+	line := ""
+	fits := func(s string) bool {
+		sp.Text = s
+		w, _ := c.MeasureText(0, sp)
+		return w <= width+0.01
+	}
+	for _, word := range strings.Fields(text) {
+		try := word
+		if line != "" {
+			try = line + " " + word
+		}
+		if line != "" && !fits(try) {
+			lines = append(lines, line)
+			line = word
+			continue
+		}
+		line = try
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// p4Lines draws wrapped text as Chrome sets it: the block as tall as its lines
+// at the fractional line height lh, line i at floor(i·lh) — where Chrome's
+// glyphs land — rather than where MyGo rounds a wrapped text's later lines (a
+// pixel lower once lh has a fraction); lift raises the ink as MyGo hangs the
+// face lower than Chrome.
+func p4Lines(c *ui.Context, text string, sp ui.Span, width, lh, lift float32) ui.Element {
+	lines := p4WrapLines(c, text, sp, width)
+	return ui.Box(c).Width(width).Height(lh * float32(len(lines))).Children(func() {
+		for i, line := range lines {
+			t := ui.Text(c, line).Font(sp.Font).FontSize(sp.Size).TextColor(sp.Color).NoWrap().Height(lh).
+				Absolute().Left(0).Top(float32(math.Floor(float64(lh)*float64(i))) - lift)
+			if sp.Weight != 0 {
+				t.FontWeight(sp.Weight)
+			}
+		}
+	})
+}

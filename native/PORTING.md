@@ -391,7 +391,7 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
   ported (the canvas is retired). P4: zoom/RemotePickCard is drawn as AgentCardPlate (state face and word,
   the now line or the words in full, up to three pages with coins, Stop as .zv-pick-stop, the menu from the wait
   rows at the card's scale) and stood by shelfCardSpot with what hangs under it measured: card 1.96 / 1.84,
-  Stop 4.25; still [~]: the menu's wrapped lines sit a pixel low on their second line (7.75 over the menu). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as
+  Stop 4.25; still [~]: the menu's wrapped lines sit a pixel low on their second line (7.12 over the menu; the question is set line by line). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
