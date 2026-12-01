@@ -90,14 +90,14 @@ func (s *Store) totpSheetView(c *ui.Context, k Ink, w, h float32, sec *securityC
 		return
 	}
 	title := lit("TotpSheet.tsx", "Authenticator app")
-	accountSheetFrame(c, k, w, h, 420, title, func() {
-		ui.Text(c, title).Font(Serif).FontSize(20).TextColor(k.Ink)
+	p1SheetFrame(c, k, w, h, 420, title, func() {
+		p1Title(c, k, title)
 	}, func(inner float32) {
 		if t.trip && s.account.status.Passwordless {
-			accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", inner)
-			acctBtn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
+			p1Hint(c, k, cp("PROVIDER_COPY.WAITING"), inner)
+			p1Btn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
 		}
-		accountText(c, k, sc("APPROVAL_COPY.TOTP_HOW"), inner)
+		p1Sub(c, k, sc("APPROVAL_COPY.TOTP_HOW"))
 		if e := t.enrolment; e != nil {
 			if svg, err := ui.ParseSVG([]byte(qrSVG(qrRows(e.QR)))); err == nil && len(e.QR) > 0 {
 				side := min(inner, float32(200))
@@ -109,18 +109,19 @@ func (s *Store) totpSheetView(c *ui.Context, k Ink, w, h float32, sec *securityC
 		label := lit("TotpSheet.tsx", "Code from the app")
 		accountLabel(c, k, label)
 		before := t.code
-		in := accountField(c, k, "totp", label, lit("TotpSheet.tsx", "000000"), &t.code, false, false).AutoFocus()
+		in := accountField(c, k, "totp", label, lit("TotpSheet.tsx", "000000"), &t.code, false, false).Width(inner).AutoFocus()
 		if t.code != before {
 			t.code = totpTyped(t.code)
 		}
 		if in.Submitted() {
 			s.confirmTotp(sec)
 		}
-		accountHint(c, k, sc("APPROVAL_COPY.TOTP_CODE_RULE"), "dim", inner)
+		p1Hint(c, k, sc("APPROVAL_COPY.TOTP_CODE_RULE"), inner)
 		accountAlert(c, k, t.problem, inner)
-		ui.Row(c).Width(inner).Gap(8).Justify(ui.End).Children(func() {
-			acctBtn(c, k, lit("TotpSheet.tsx", "NOT NOW"), "ghost", false, closeIt)
-			acctBtn(c, k, lit("TotpSheet.tsx", "CONFIRM"), "primary", t.busy || t.enrolment == nil || !sixDigits.MatchString(t.code), func() { s.confirmTotp(sec) })
+		// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("TotpSheet.tsx", "NOT NOW"), "ghost", false, closeIt)
+			p1Btn(c, k, lit("TotpSheet.tsx", "CONFIRM"), "primary", t.busy || t.enrolment == nil || !sixDigits.MatchString(t.code), func() { s.confirmTotp(sec) })
 		})
 	}, closeIt)
 }
@@ -158,33 +159,43 @@ func (s *Store) newPasswordView(c *ui.Context, k Ink, w float32, sec *securityCa
 			}
 		})
 	}
-	ui.Column(c).Width(w).Gap(6).Padding(10).Background(k.Paper).Border(2, routeRose).Label(lit("NewPasswordCard.tsx", "Set a new password")).Children(func() {
-		inner := w - 24
-		ui.Text(c, sc("APPROVAL_COPY.MUST_CHANGE")).Font(Serif).FontSize(15).TextColor(k.Ink).Wrap().Width(inner)
+	// .cr-acct-mustchange: the card's own box — cream, a 2px line, a 3/3 hard
+	// shadow — 12/14 in, 14 under it (the security card below).
+	// 12/14 in the CSS; 11/13 here, because MyGo's box puts the border's own
+	// pixel inside the padding and the renderer's does not.
+	ui.Box(c).Width(w).Margin(0, 0, 14, 0).Padding(11, 14, 13, 14).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).
+		Label(lit("NewPasswordCard.tsx", "Set a new password")).Children(func() {
+		inner := w - 32
+		// The caption is .cr-acct-cardhead: pixel 11, 700, .06em.
+		ui.Text(c, Caps(sc("APPROVAL_COPY.MUST_CHANGE"))).Label(sc("APPROVAL_COPY.MUST_CHANGE")).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(inner)
 		accountLabel(c, k, lit("NewPasswordCard.tsx", "Current password"))
-		accountField(c, k, "must-current", lit("NewPasswordCard.tsx", "Current password"), "", &n.current, true, n.busy)
+		accountField(c, k, "must-current", lit("NewPasswordCard.tsx", "Current password"), "", &n.current, true, n.busy).Width(inner)
 		accountLabel(c, k, lit("NewPasswordCard.tsx", "New password"))
 		ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Center).Children(func() {
 			in := accountField(c, k, "must-next", lit("NewPasswordCard.tsx", "New password"), "", &n.next, true, n.busy).Grow(1)
 			if in.Submitted() {
 				submit()
 			}
-			if n.next != "" {
-				tone := routeRose
-				if strong {
-					tone = routeOK
+			// .cr-acct-tag: 62 across, the verdict in it once there is one.
+			ui.Box(c).MinWidth(62).AlignItems(ui.Center).Children(func() {
+				if n.next != "" {
+					tone := routeRose
+					if strong {
+						tone = routeOK
+					}
+					ui.Text(c, Caps(passwordStrength(n.next))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(tone).NoWrap()
 				}
-				ui.Text(c, Caps(passwordStrength(n.next))).Font(Mono).FontSize(8.5).TextColor(tone).NoWrap()
-			}
+			})
 		})
 		if n.next != "" && !strong {
-			accountHint(c, k, cp("ACCOUNT_COPY.PASSWORD_WEAK"), "bad", inner)
+			p1ToneHint(c, k, cp("ACCOUNT_COPY.PASSWORD_WEAK"), "bad", inner)
 		} else {
-			accountHint(c, k, cp("ACCOUNT_COPY.PASSWORD_RULE"), "dim", inner)
+			p1Hint(c, k, cp("ACCOUNT_COPY.PASSWORD_RULE"), inner)
 		}
 		accountAlert(c, k, n.problem, inner)
-		ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
-			acctBtn(c, k, lit("NewPasswordCard.tsx", "SET A NEW PASSWORD"), "primary", !ready, submit)
+		// .gs-sheet-foot: 18 above, the verb at the right.
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("NewPasswordCard.tsx", "SET A NEW PASSWORD"), "primary", !ready, submit)
 		})
 	})
 }
@@ -229,31 +240,32 @@ func (s *Store) accountPasswordView(c *ui.Context, k Ink, w, h float32) {
 		})
 	}
 	title := cp("PROVIDER_COPY.ACCOUNT_PASSWORD_TITLE")
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(118).Background(ui.RGB(45, 42, 32).Alpha(.32)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		pw := min(float32(420), w-24)
-		inner := pw - 34
-		ui.Column(c).Width(pw).Padding(16, 17).Gap(9).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).Label(title).Children(func() {
-			ui.Text(c, title).Font(Serif).FontSize(20).TextColor(k.Ink)
-			accountHint(c, k, cp("PROVIDER_COPY.ACCOUNT_PASSWORD_WHY"), "dim", inner)
-			accountHint(c, k, lit("AccountPasswordCard.tsx", "Signed in as @")+a.status.Username+".", "dim", inner)
+	p1SheetFrameHead(c, k, w, h, 420, 25, title, func() {
+		p1Title(c, k, title)
+	}, func(inner float32) {
+		p1Hint(c, k, cp("PROVIDER_COPY.ACCOUNT_PASSWORD_WHY"), inner)
+		p1Hint(c, k, lit("AccountPasswordCard.tsx", "Signed in as @")+a.status.Username+".", inner)
+		// .cr-acct-providers: the two fields at the sheet's width, 8 apart.
+		ui.Column(c).Width(inner).Margin(12, 0, 0, 0).Gap(8).Children(func() {
 			accountField(c, k, "first-next", lit("AccountPasswordCard.tsx", "New account password"), lit("AccountPasswordCard.tsx", "new account password"), &ap.next, true, ap.busy).Width(inner).AutoFocus()
 			in := accountField(c, k, "first-confirm", lit("AccountPasswordCard.tsx", "New account password again"), lit("AccountPasswordCard.tsx", "new account password again"), &ap.confirm, true, ap.busy).Width(inner)
 			if in.Submitted() {
 				save()
 			}
-			if ap.next != "" && note != "" {
-				accountHint(c, k, note, "dim", inner)
-			}
-			accountAlert(c, k, ap.problem, inner)
-			if ap.trip {
-				accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", inner)
-				acctBtn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
-			}
-			ui.Row(c).Width(inner).Gap(8).Justify(ui.End).Children(func() {
-				acctBtn(c, k, lit("AccountPasswordCard.tsx", "LATER"), "ghost", false, later)
-				acctBtn(c, k, lit("AccountPasswordCard.tsx", "SET PASSWORD"), "primary", ap.busy || !canGo, save)
-			})
-			accountHint(c, k, cp("PROVIDER_COPY.ACCOUNT_PASSWORD_LATER"), "dim", inner)
 		})
-	})
+		if ap.next != "" && note != "" {
+			p1Hint(c, k, note, inner)
+		}
+		accountAlert(c, k, ap.problem, inner)
+		if ap.trip {
+			p1Hint(c, k, cp("PROVIDER_COPY.WAITING"), inner)
+			p1Btn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
+		}
+		// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+		ui.Row(c).Width(inner).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			p1Btn(c, k, lit("AccountPasswordCard.tsx", "LATER"), "ghost", false, later)
+			p1Btn(c, k, lit("AccountPasswordCard.tsx", "SET PASSWORD"), "primary", ap.busy || !canGo, save)
+		})
+		p1FootNote(c, k, cp("PROVIDER_COPY.ACCOUNT_PASSWORD_LATER"), inner)
+	}, nil)
 }

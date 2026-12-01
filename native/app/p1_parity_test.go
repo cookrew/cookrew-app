@@ -176,6 +176,76 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
+func TestP1ParityMustChange(t *testing.T) {
+	h := newP1Store(t, "mustchange", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccountTab(tabSecurity)
+	h.settle()
+	h.shoot(p1Shot{"mustchange", image.Rect(300, 145, 880, 425), 4.5, 0.06})
+}
+
+// A new machine with no password yet: the card that asks for one, over everything.
+func TestP1ParitySetPassword(t *testing.T) {
+	h := newP1Store(t, "setpass", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.shoot(p1Shot{"setpass", image.Rect(370, 220, 810, 540), 4.5, 0.06})
+}
+
+// A session that ended: the rose card under the tabs, over the profile pane.
+func TestP1ParityResume(t *testing.T) {
+	h := newP1Store(t, "expired", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	h.shoot(p1Shot{"resume", image.Rect(300, 215, 880, 545), 4.5, 0.06})
+}
+
+// The forms behind the browser page, and the register pane beside them.
+func TestP1ParitySignInPanes(t *testing.T) {
+	for _, tc := range []struct {
+		state string
+		sh    p1Shot
+	}{
+		{"signin", p1Shot{"signin", image.Rect(370, 135, 810, 625), 4.5, 0.06}},
+		{"register", p1Shot{"register", image.Rect(370, 90, 810, 680), 4.5, 0.06}},
+	} {
+		t.Run(tc.sh.name, func(t *testing.T) {
+			h := newP1Store(t, "signed-out", StopWorkspaces)
+			h.s.refreshAccount()
+			h.settle()
+			h.s.openAccount()
+			// A registry with no sign-in page: the sheet falls back to its forms.
+			h.s.account.sheet.page = false
+			h.s.account.sheet.state = tc.state
+			h.settle()
+			h.shoot(tc.sh)
+		})
+	}
+}
+
+// The authenticator sheet, over the SECURITY tab it was opened from.
+func TestP1ParityTotp(t *testing.T) {
+	h := newP1Store(t, "signed-in", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccountTab(tabSecurity)
+	h.settle()
+	h.s.account.sheet.sec = &securityCard{totp: &totpSheet{}}
+	h.shoot(p1Shot{"totp", image.Rect(370, 260, 800, 500), 4.5, 0.06})
+}
+
+// Locked: the lock covers the window, sheets and all.
+func TestP1ParityLock(t *testing.T) {
+	h := newP1Store(t, "locked", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.shoot(p1Shot{"lock", image.Rect(400, 190, 780, 570), 4.5, 0.06})
+}
+
 // Signed out: the avatar opens the account sheet on its sign-in side.
 func TestP1ParityAccountSheet(t *testing.T) {
 	h := newP1Store(t, "signed-out", StopWorkspaces)

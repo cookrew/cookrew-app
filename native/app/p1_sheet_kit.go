@@ -20,6 +20,12 @@ import (
 // .gs-small 420). head draws the head row's left; a ✕ sits at its right. body
 // is laid with no gap: each part keeps its own margins, as the CSS does.
 func p1SheetFrame(c *ui.Context, k Ink, w, h, width float32, label string, head func(), body func(inner float32), closeIt func()) {
+	p1SheetFrameHead(c, k, w, h, width, 27, label, head, body, closeIt)
+}
+
+// p1SheetFrameHead is p1SheetFrame with the head row's least height: a sheet
+// whose title is the taller of the two (no avatar) has a 25-high head there.
+func p1SheetFrameHead(c *ui.Context, k Ink, w, h, width, headH float32, label string, head func(), body func(inner float32), closeIt func()) {
 	pw := min(width, w-40)
 	inner := pw - 50
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(closeIt).Children(func() {
@@ -27,7 +33,7 @@ func p1SheetFrame(c *ui.Context, k Ink, w, h, width float32, label string, head 
 			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
 			// .gs-sheet-head aligns its h2 and the x on their baselines: 27 tall at least.
-			ui.Row(c).Width(inner).MinHeight(27).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Width(inner).MinHeight(headH).AlignItems(ui.Center).Children(func() {
 				head()
 				ui.Spacer(c)
 				if closeIt != nil {

@@ -64,6 +64,29 @@ func p2Store(t *testing.T) (*Store, func()) {
 	return s, settle
 }
 
+// p2DrawAt compares a frame the caller has already made (a hover, a key) with the reference.
+func p2DrawAt(t *testing.T, s *Store, view *ui.Tester, name string, crop image.Rectangle, mean, off float64) {
+	t.Helper()
+	out := filepath.Join("..", "parity", "out")
+	view.Frame()
+	got := view.Image()
+	writePNG(t, filepath.Join(out, name+".png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p2-"+name+".png"))
+	if err != nil {
+		t.Fatalf("%s: no reference (%v); run parity/ref-p2.mjs", name, err)
+	}
+	type subImager interface {
+		SubImage(image.Rectangle) image.Image
+	}
+	m, o, diff := compare(got.SubImage(crop), ref.(subImager).SubImage(crop))
+	writePNG(t, filepath.Join(out, name+"-diff.png"), diff)
+	t.Logf("%-9s %v mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", name, crop, m, o*100)
+	if m > mean || o > off {
+		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
+			name, m, mean, o*100, off*100, name)
+	}
+}
+
 // p2Draw renders the store (a first frame notes what the second reads) and
 // compares a crop of it with the reference.
 func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle, mean, off float64) {
@@ -96,6 +119,11 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 }
 
 func TestP2Parity(t *testing.T) {
+	t.Run("wait", func(t *testing.T) {
+		s, settle := p2Store(t)
+		s.openFull("rr-planner")
+		p2Draw(t, s, settle, "wait", image.Rect(110, 495, 630, 700), 4.5, 0.06)
+	})
 	t.Run("arts", func(t *testing.T) {
 		s, settle := p2Store(t)
 		s.openFull("rr-checker")

@@ -138,23 +138,29 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 	if passcode {
 		fieldLabel = lit("LockScreen.tsx", "Passcode")
 	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(130).Background(k.Paper.Alpha(.94)).AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {}).Children(func() {
+	// .cr-acct-lock: the ink veil at .86 over everything, above the sheets (200).
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(200).Background(ui.RGB(45, 42, 32).Alpha(.86)).AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {}).Children(func() {
 		cw := min(float32(340), w-24)
-		inner := cw - 40
-		ui.Column(c).Width(cw).Padding(26, 20).Gap(10).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).Label(lit("LockScreen.tsx", "Cookrew is locked")).Children(func() {
-			a.sheetAvatar.draw(c, k, status.AccountFace, 64)
-			ui.Text(c, "@"+strings.ToUpper(status.Username)).Font(Mono).FontSize(15).LetterSpacing(.6).TextColor(k.Ink)
-			ui.Text(c, line).Font(Sans).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(inner).TextAlign(ui.Center)
+		inner := cw - 48
+		// .cr-acct-lockcard, re-dressed by the ink theme: a paper card that lifts,
+		// 26/24 in, its parts 12 apart and centred.
+		ui.Column(c).Width(cw).Padding(26, 24).Gap(12).AlignItems(ui.Center).Background(k.Card).Border(1, k.Hair2).Radius(12).
+			Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
+			Label(lit("LockScreen.tsx", "Cookrew is locked")).Children(func() {
+			a.sheetAvatar.draw(c, k, status.AccountFace, 44)
+			p1Title(c, k, "@"+strings.ToUpper(status.Username))
+			ui.Text(c, line).Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).Wrap().Width(inner).TextAlign(ui.Center)
 			if waiting != "" {
-				ui.Text(c, waiting).Font(Sans).FontSize(13).LineHeight(1.45).TextColor(k.Wait).Wrap().Width(inner).TextAlign(ui.Center)
+				// .cr-acct-lock-waiting: the same sentence, 600, in the card's ink.
+				ui.Text(c, waiting).Font(Sans).FontSize(12).FontWeight(600).LineHeight(1.25).TextColor(k.InkSoft).Wrap().Width(inner).TextAlign(ui.Center)
 			}
 			in := accountField(c, k, "lock", fieldLabel, word, &l.password, true, false).Width(inner).AutoFocus()
 			if in.Submitted() {
 				unlock()
 			}
-			acctBtn(c, k, lit("LockScreen.tsx", "UNLOCK"), "primary", l.busy || l.password == "", unlock)
+			p1Btn(c, k, lit("LockScreen.tsx", "UNLOCK"), "primary", l.busy || l.password == "", unlock)
 			if status.TouchID.On {
-				acctBtn(c, k, lit("LockScreen.tsx", "USE TOUCH ID"), "ghost", l.busy, func() {
+				p1Btn(c, k, lit("LockScreen.tsx", "USE TOUCH ID"), "ghost", l.busy, func() {
 					l.busy = true
 					s.accountCall("unlockTouchId", nil, func(data []byte, err error) {
 						l.busy = false

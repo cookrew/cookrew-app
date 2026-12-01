@@ -19,7 +19,9 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	if s.pr.failed != "" {
 		how = s.pr.failed
 	}
-	box := ui.Column(c).Width(float32(min(520, pw))).AlignSelf(ui.Start).Padding(8, 9, 6, 9).Gap(6).Radius(12).Background(k.Card).
+	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
+	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
+	box := ui.Column(c).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(12).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Key("wait-box").Label(ch.Question)
 	if v.sent != noneSent {
 		box.Opacity(0.85)
@@ -99,7 +101,9 @@ func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
 	case o.Role == "submit":
 		mark = "↵"
 	}
-	r := ui.Row(c).MinHeight(32).Padding(4, 9, 4, 6).Gap(9).AlignItems(ui.Center).Radius(9).Background(k.Paper2).Children(func() {
+	// .wc-row: a hairline ring over the second paper, the cursor's ring replacing it.
+	r := ui.Row(c).MinHeight(32).Padding(4, 9, 4, 6).Gap(9).AlignItems(ui.Center).Radius(9).Background(k.Paper2).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 		ui.Box(c).MinWidth(22).Height(22).Padding(0, 4).Radius(6).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, mark).Font(Mono).FontSize(11).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 		})
