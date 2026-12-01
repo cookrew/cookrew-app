@@ -46,6 +46,9 @@ type TraceBlock struct {
 	StartedAt float64       `json:"startedAt"`
 	EndedAt   float64       `json:"endedAt"`
 	Final     *bool         `json:"final,omitempty"`
+	// The session file it is in, and Claude Code's own pasted images (pictures.go).
+	File   string       `json:"file,omitempty"`
+	Images []TraceImage `json:"images,omitempty"`
 }
 
 type ChatStep struct {

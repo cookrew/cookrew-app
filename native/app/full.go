@@ -80,8 +80,19 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	}
 	status := InkStatus(a.Phase)
 	sw, sh := w-2*deckInset, h-deckInset-deckFoot
-	f := func(v float64) float32 { return float32(v) }
 
+	if sub := s.frontSub(crew); sub != nil {
+		// A subagent in front: its own sheet, read-only (stage/SubagentSheet.tsx).
+		s.subagentSheet(c, k, a, *sub, sw, sh)
+	} else {
+		s.agentSheet(c, k, a, status, sw, sh)
+	}
+	s.fullWhere(c, k, crew, w, h, sh)
+}
+
+// agentSheet is the agent's own sheet: its head, its body and its artifacts.
+func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
+	f := func(v float64) float32 { return float32(v) }
 	// The sheet.
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
 		// Its head: face, name and state, the tools, and the ×.
@@ -90,7 +101,7 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 		}), 15, 11)
 		At(ui.Column(c).Children(func() {
 			ui.Text(c, a.Name).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
-			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.InkSoft).NoWrap()
+			s.stateWord(c, k, a, status)
 		}), 73, 10)
 		s.fullTools(c, k, a, sw)
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -99,13 +110,14 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
-		At(ui.Box(c).Size(f(sw-14), f(sh-69)).Radius(12).Clip().Children(func() {
+		aw := s.artsWidth(a)
+		At(ui.Box(c).Size(f(sw-14)-aw, f(sh-69)).Radius(12).Clip().Children(func() {
 			if look != LookLive {
 				if s.term != nil {
 					s.term.Close()
 					s.term = nil
 				}
-				s.chatBody(c, k, a, f(sw-14), f(sh-69))
+				s.chatBody(c, k, a, f(sw-14)-aw, f(sh-69))
 				return
 			}
 			t := s.termOf(a, k)
@@ -115,7 +127,15 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 			}
 			t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
 		}), 7, 66)
+		s.agentArtifacts(c, k, a, f(sw-7)-aw, 66, aw, f(sh-69))
+		s.monitorsPanel(c, k, a, f(sw))
+		s.secretMaker(c, k, a, 74, 54)
 	}), deckInset, deckInset).Key("full-sheet")
+}
+
+// fullWhere is the place it was opened from, the pager, and the prompt.
+func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh float64) {
+	a, _ := s.fullAgent()
 
 	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop).
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).Opacity(0.9).
@@ -152,9 +172,9 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 				}
 			}).Key("tool-" + icon).Label(label)
 		}
-		tool("fv-note", "New note for "+a.Name, true)
-		tool("fv-browser", "New browser for "+a.Name, true)
-		tool("fv-secret", "New secret for "+a.Name, true)
+		s.makeTool(c, k, a, "note", "fv-note")
+		s.makeTool(c, k, a, "browser", "fv-browser")
+		s.makeTool(c, k, a, "secret", "fv-secret")
 		tool("fv-desk", "Remote desktop", false)
 		if _, ok := s.src.(source.Lineage); ok && !s.recordless(a) {
 			wallButton(c, k, "Lineage", false, func() { s.openLineage(a.ID) })
@@ -164,15 +184,11 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 
 // fullPager is the deck's pager (deck.css · .cr-deck-pager).
 func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64) {
-	at := 0
-	for i := range crew {
-		if crew[i].ID == s.full {
-			at = i
-		}
-	}
+	deck := s.deckOf(crew)
+	at := s.deckAt(deck)
 	step := func(d int) {
-		if n := len(crew); n > 0 {
-			s.openFull(crew[(at+d+n)%n].ID)
+		if n := len(deck); n > 0 {
+			s.goDeck(deck, (at+d+n)%n)
 		}
 	}
 	arrow := func(glyph, label string, d int) {
@@ -187,12 +203,18 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 		} else {
 			dotsW += 20
 		}
+		dotsW += 12 * float64(len(s.subsOf(a.ID)))
 	}
 	At(ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
 		arrow("‹", "Previous", -1)
 		ui.Row(c).Height(24).Padding(0, 4).Radius(13).Background(k.Ink.Alpha(0.1)).Children(func() {
-			for _, a := range crew {
-				on, st := a.ID == s.full, InkStatus(a.Phase)
+			for i, card := range deck {
+				if card.kind == "sub" {
+					s.subBead(c, k, deck, i, i == at)
+					continue
+				}
+				i, a := i, s.crewAgent(crew, card.id)
+				on, st := i == at, InkStatus(a.Phase)
 				pw := float32(20)
 				if on {
 					pw = 30
@@ -213,7 +235,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 					default:
 						p.Stroke(ui.Rect{X: d.X + 0.75, Y: d.Y + 0.75, W: 6.5, H: 6.5}, k.Muted, 3.25, 1.5)
 					}
-				}).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.openFull(a.ID) })
+				}).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) })
 			}
 		})
 		arrow("›", "Next", 1)
