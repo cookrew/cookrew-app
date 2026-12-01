@@ -81,6 +81,10 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockGrantPrompt.tsx')).UnlockGrantPromptView, { ask: { id: 'g1', name: 'Kim’s iPhone', words: ['amber', 'river', 'stone', 'lamp', 'owl', 'tide'], askedAt: 1, until: 2 }, busy: false, error: null, onAllow() {}, onDeny() {}, onLater() {} }))`], ['wait', 600]],
     rects: '.rp-confirm-scrim, .rp-confirm-scrim *'
   },
+  'source-sheet': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/SourceSheet.tsx')).SourceSheet, { load: { status: 'ready', list: { state: 'ready', windows: [{ id: 'window:1', kind: 'window', title: 'Release notes', app: 'Safari', address: 'use://w/1', thumb: null, icon: null, width: 1200, height: 800 },{ id: 'window:2', kind: 'window', title: 'Terminal', app: 'Terminal', address: 'use://w/2', thumb: null, icon: null, width: 1200, height: 800 },{ id: 'window:3', kind: 'window', title: 'Figma — Dock', app: 'Figma', address: 'use://w/3', thumb: null, icon: null, width: 1200, height: 800 },{ id: 'window:4', kind: 'window', title: 'Notes', app: null, address: 'use://w/4', thumb: null, icon: null, width: 1200, height: 800 }], screens: [], message: null, remote: null, windowsNote: null } }, tab: 'windows', replacing: false, busy: false, error: null, remoteDesktop: false, where: 'desktop', actNote: null, actBusy: false, onTab() {}, onPick() {}, onRefresh() {}, onAct() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.sp-scrim, .sp-scrim *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

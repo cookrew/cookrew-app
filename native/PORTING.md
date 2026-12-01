@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 18193, partial 24409, todo 0 of 42602.
+Lines: done 18465, partial 24137, todo 0 of 42602.
 
 
 ## (root)
@@ -239,8 +239,8 @@ Lines: done 18193, partial 24409, todo 0 of 42602.
 - [~] `use/RemoteHostBanner.tsx` (11)
 - [~] `use/RemotePanel.tsx` (276)
 - [~] `use/RemoteSwitch.tsx` (68)
-- [~] `use/SourcePicker.tsx` (149)
-- [~] `use/SourceSheet.tsx` (123)
+- [x] `use/SourcePicker.tsx` (149)
+- [x] `use/SourceSheet.tsx` (123)
 - [x] `use/UnlockDialog.tsx` (46)
 - [x] `use/UnlockGrantPrompt.tsx` (97)
 - [x] `use/UnlockGrantSheet.tsx` (102)
