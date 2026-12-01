@@ -18,7 +18,12 @@ import (
 const newDraftKey = "+new"
 
 type promptBox struct {
-	open bool // folded at the stops until opened; an agent's full view holds it open
+	// termKeys is the tray keys' one gesture (p8_term_keys.go).
+	termKeys termKeyRow
+	// tipSince is when the pointer came to rest on the folded face; tipGone, a press took its tip.
+	tipSince time.Time
+	tipGone  bool
+	open     bool // folded at the stops until opened; an agent's full view holds it open
 	// inRef is the words' field: the box's ring is the seal's while it has the focus
 	// (global-prompt.css · .cr-prompt:focus-within).
 	inRef ui.Ref
@@ -130,6 +135,11 @@ func (s *Store) promptViewed(rows []whoRow) string {
 	// (prompt-target.ts · promptTargetOf counts the zoom's card stop, which the native zoom has not yet).
 	if s.full != "" {
 		return s.full
+	}
+	// The bar's card of this workspace's agent selects it (bar-pick.ts · barCard.agent;
+	// GlobalPrompt.tsx · viewed): the box opens in the bar's place, speaking to it.
+	if b := s.m17.bar; b != nil && b.Kind == "agent" && !b.Away && b.Machine == "" {
+		return b.ID
 	}
 	if s.item != "" {
 		for _, a := range s.promptArtifacts() {

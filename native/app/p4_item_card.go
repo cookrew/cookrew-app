@@ -308,7 +308,7 @@ type p4Thumb struct {
 // tint, or the note glyph) at its corner, all at the card's scale L.
 func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb, open func(string)) {
 	for i, it := range items[:min(3, len(items))] {
-		x, y := (17+79*float64(i))*cardS, 148*cardS
+		x, y := float64(L(17+79*float64(i))), float64(L(148))
 		tint := ParseColor(it.Tint)
 		if it.Tint == "" {
 			tint = tintOf(it.ID)
@@ -330,7 +330,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 				ui.Image(c, p4NoteGlyph(k.Ink)).Size(L(11*0.45), L(11*0.45))
 			})
 		}
-		At(coin, x+3.05*cardS, y+0.05*cardS)
+		At(coin, x+float64(L(3.05)), y+float64(L(0.05)))
 	}
 }
 
@@ -374,19 +374,21 @@ func p4WrapLines(c *ui.Context, text string, sp ui.Span, width float32) []string
 		w, _ := c.MeasureText(0, sp)
 		return w <= width+0.01
 	}
-	for _, word := range strings.Fields(text) {
-		try := word
-		if line != "" {
-			try = line + " " + word
+	// Each paragraph its own (white-space: pre-wrap's breaks; a blank one keeps its line).
+	for _, para := range strings.Split(text, "\n") {
+		line = ""
+		for _, word := range strings.Fields(para) {
+			try := word
+			if line != "" {
+				try = line + " " + word
+			}
+			if line != "" && !fits(try) {
+				lines = append(lines, line)
+				line = word
+				continue
+			}
+			line = try
 		}
-		if line != "" && !fits(try) {
-			lines = append(lines, line)
-			line = word
-			continue
-		}
-		line = try
-	}
-	if line != "" {
 		lines = append(lines, line)
 	}
 	return lines
@@ -407,5 +409,87 @@ func p4Lines(c *ui.Context, text string, sp ui.Span, width, lh, lift float32) ui
 				t.FontWeight(sp.Weight)
 			}
 		}
+	})
+}
+
+// p4AgentThumbs is an agent's pages as its card shows them: its browsers and
+// notes in terminal-attachments.ts · attachmentIndex's order (the canvas's
+// cables, last first, each page once), drawn as itemViewOf draws them.
+func (s *Store) p4AgentThumbs(a FleetAgent) []p4Thumb {
+	byID := map[string]Card{}
+	for _, n := range s.Workspace.Nodes {
+		byID[n.ID] = n
+	}
+	var out []p4Thumb
+	seen := map[string]bool{}
+	conns := s.Workspace.Connections
+	for i := len(conns) - 1; i >= 0; i-- {
+		for _, pair := range [][2]string{{conns[i].A, conns[i].B}, {conns[i].B, conns[i].A}} {
+			if pair[0] != a.ID || seen[pair[1]] {
+				continue
+			}
+			if t, ok := byID[pair[0]]; !ok || t.Kind != "terminal" {
+				continue
+			}
+			n, ok := byID[pair[1]]
+			if !ok {
+				continue
+			}
+			if it, ok := itemFaceOf(n, nil); ok {
+				seen[n.ID] = true
+				out = append(out, p4Thumb{ID: it.ID, Kind: it.Kind, Title: it.Title, Host: it.Host, Initial: it.Initial})
+			}
+		}
+	}
+	return out
+}
+
+// p4CardBody is CardBody.tsx in zoom.css's frame: the latest block 228 wide
+// at 16px lines, four of them (64) over a strip of pages, 132 with none; cut
+// words fade out over their last 22 with "more" at the corner, which unfolds
+// them over the pages (and "less" folds them). words is what unfolds ("" for
+// nothing: working, just sent); the block's own lines are body's.
+func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, words string, roomy bool, body func()) {
+	open := words != "" && s.unfolded[id] == words
+	room := L(64)
+	if roomy || open {
+		room = L(132)
+	}
+	frame := ui.Box(c).Width(L(228)).MaxHeight(room).Clip()
+	if open {
+		frame.ZIndex(9).Background(k.Card)
+	}
+	var inner ui.Element
+	frame.Children(func() {
+		inner = ui.Column(c).Width(L(228)).Children(body)
+	})
+	h := inner.Bounds().H
+	if h == 0 {
+		c.Invalidate()
+	}
+	cut := h > room+1
+	if words == "" || !(cut || open) {
+		return
+	}
+	toggle := func() {
+		if s.unfolded == nil {
+			s.unfolded = map[string]string{}
+		}
+		if open {
+			delete(s.unfolded, id)
+		} else {
+			s.unfolded[id] = words
+		}
+	}
+	frame.OnClick(toggle)
+	frame.Children(func() {
+		if !open {
+			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(L(22)).PassThrough().Gradient(k.Card.Alpha(0), k.Card, 180)
+		}
+		word := map[bool]string{true: "less", false: "more"}[open]
+		ui.Box(c).Absolute().Right(0).Bottom(0).Padding(L(1), 0, L(1), L(8)).Background(k.Card).Shadow(L(-6), 0, L(6), 0, k.Card).
+			Label(map[bool]string{true: "Show less of the reply", false: "Show the whole reply"}[open]).OnClick(toggle).Children(func() {
+			ui.Text(c, word).Font(Mono).FontSize(L(10)).FontWeight(600).TextColor(k.SealText).Height(L(14)).NoWrap()
+		})
 	})
 }

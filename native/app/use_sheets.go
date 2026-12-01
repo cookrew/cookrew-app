@@ -161,22 +161,26 @@ type keyBarActs struct{ paste, copy, all, hide func() }
 
 func remoteKeyBar(c *ui.Context, k Ink, w float32, composition, typed, mode string, note *string, acts keyBarActs) {
 	ls := keyBarLines(composition, typed, mode, note)
-	ui.Row(c).Width(w).Height(44).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Border(1, k.Rule).Label("remote keybar").Children(func() {
-		color := k.Muted
+	// styles.css · .remote-keybar: a dark band (rgba(20,17,10,.92)) across the
+	// window, a white .18 hairline on top, 6/8 inside, 6 apart.
+	ui.Row(c).Width(w).Height(47).Padding(6, 8).Gap(6).AlignItems(ui.Center).Background(ui.RGBA(20, 17, 10, .92)).
+		BorderWidth(1, 0, 0, 0).BorderColor(ui.RGBA(255, 255, 255, .18)).Clip().Label("remote keybar").Children(func() {
+		// .remote-keybar-text: 16 in white .55; composing, white and underlined.
+		t := ui.Text(c, ls[0].Text).Font(Sans).FontSize(16).TextColor(ui.RGBA(255, 255, 255, .55)).SingleLine().Grow(1).MinWidth(0)
 		if composition != "" {
-			color = k.Ink
+			t.TextColor(ui.RGB(255, 255, 255)).Underline()
 		}
-		ui.Text(c, ls[0].Text).Font(Sans).FontSize(13).TextColor(color).SingleLine().Grow(1).MinWidth(0)
 		do := map[string]func(){"paste": acts.paste, "copy": acts.copy, "all": acts.all, "hide": acts.hide}
 		titles := map[string]string{"paste": "Paste from this phone into the page", "copy": "Copy what is selected on the page", "all": "Select all in the page’s field", "hide": "Hide the keyboard"}
 		for _, l := range ls[1:] {
 			fn := do[l.Act]
-			ui.Box(c).Height(32).MinWidth(40).Padding(0, 10).Radius(6).Background(k.Paper2).AlignItems(ui.Center).Justify(ui.Center).
-				Label(titles[l.Act]).OnClick(func() {
+			// .remote-keybar-btn: 44 at least, 34 tall, a white .35 ring, 8 round, Chromium's Arial 14.
+			ui.Box(c).Height(34).MinWidth(44).Padding(0, 10).Radius(8).Background(ui.RGBA(255, 255, 255, .08)).Border(1, ui.RGBA(255, 255, 255, .35)).
+				Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Label(titles[l.Act]).OnClick(func() {
 				if fn != nil {
 					fn()
 				}
-			}).Children(func() { ui.Text(c, l.Text).Font(Sans).FontSize(12.5).TextColor(k.Ink).NoWrap() })
+			}).Children(func() { ui.Text(c, l.Text).Font(spArial).FontSize(14).TextColor(ui.RGB(255, 255, 255)).NoWrap() })
 		}
 	})
 }

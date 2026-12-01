@@ -107,3 +107,46 @@ func TestP3ParityUseStale(t *testing.T) {
 	}
 	p3ShotOf(t, "use-stale", view, image.Rect(0, 0, 1180, 760), 4.5, .06)
 }
+
+// p3PictureCast is a cast showing a #16161a picture with the given status: the
+// ground the references stand UseOverlay on (their own, not the frame's
+// placeholder, which belongs to MobileBrowserFrame).
+func p3PictureCast(t *testing.T, st *useStatus) *castView {
+	t.Helper()
+	v := p3BarCast(t, 1180, 760, true)
+	v.device = st
+	return v
+}
+
+// UseOverlay's device line (.use-device): an offline card's sentence, a rust
+// pill top centre. Data: ref-p3-shots.mjs · use-line.
+func TestP3ParityUseLine(t *testing.T) {
+	s := p3Store(t, StopWorkspaces)
+	s.src = p3HereSource{}
+	s.ctx = context.Background()
+	msg := "Screen Recording is off"
+	st := &useStatus{State: "offline", Message: &msg, Use: "computer"}
+	view := func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Background(ui.Hex("#16161a")).Children(func() {
+			s.useFrame(c, InkOf(s.Skin, false), "c1", p3PictureCast(t, st), 1180, 760, 0, func() {})
+		})
+	}
+	// The pill's own box.
+	p3ShotOf(t, "use-line", view, image.Rect(517, 10, 663, 33), 4.5, .06)
+}
+
+// UseOverlay's gone offer (.use-offer): the card's window closed — Show the
+// screen / Pick another window, centred. Data: ref-p3-shots.mjs · use-gone.
+func TestP3ParityUseGone(t *testing.T) {
+	s := p3Store(t, StopWorkspaces)
+	s.src = p3HereSource{}
+	s.ctx = context.Background()
+	st := &useStatus{State: "offline", Use: "computer", Gone: "window"}
+	view := func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Background(ui.Hex("#16161a")).Children(func() {
+			s.useFrame(c, InkOf(s.Skin, false), "c1", p3PictureCast(t, st), 1180, 760, 0, func() {})
+		})
+	}
+	// The offer row's own box (.use-offer, 420×36 centred).
+	p3ShotOf(t, "use-gone", view, image.Rect(380, 362, 800, 398), 4.5, .06)
+}

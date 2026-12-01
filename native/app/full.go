@@ -84,12 +84,15 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	status := InkStatus(a.Phase)
 	sw, sh := w-2*deckInset, h-deckInset-deckFoot
 
-	if sub := s.frontSub(crew); sub != nil {
-		// A subagent in front: its own sheet, read-only (stage/SubagentSheet.tsx).
-		s.subagentSheet(c, k, a, *sub, sw, sh)
-	} else {
-		s.agentSheet(c, k, a, status, sw, sh)
-	}
+	// The card in front moves with the deck's offset; its neighbours come in beside it (p1_deck_preview.go).
+	s.p1DeckCards(c, k, crew, w, h, sw, sh, func() {
+		if sub := s.frontSub(crew); sub != nil {
+			// A subagent in front: its own sheet, read-only (stage/SubagentSheet.tsx).
+			s.subagentSheet(c, k, a, *sub, sw, sh)
+		} else {
+			s.agentSheet(c, k, a, status, sw, sh)
+		}
+	})
 	s.fullWhere(c, k, crew, w, h, sh)
 }
 
@@ -98,6 +101,8 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 	f := func(v float64) float32 { return float32(v) }
 	// The sheet.
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
+		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
+		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
 		face := At(ui.Box(c).Size(46, 46).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(46)), 46)
@@ -213,15 +218,18 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64) {
 	deck := s.deckOf(crew)
 	at := s.deckAt(deck)
-	step := func(d int) {
-		if n := len(deck); n > 0 {
-			s.goDeck(deck, (at+d+n)%n)
-		}
-	}
+	// DeckPager's arrows step the deck as a released drag does, and stop at its
+	// ends (disabled at .35) rather than wrap.
 	arrow := func(glyph, label string, d int) {
-		ui.Box(c).Size(24, 22).Radius(7).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		off := at+d < 0 || at+d > len(deck)-1
+		b := ui.Box(c).Size(24, 22).Radius(7).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
-		}).Key("pager-" + label).Label(label).OnClick(func() { step(d) })
+		}).Key("pager-" + label).Label(label)
+		if off {
+			b.Opacity(.35)
+		} else {
+			b.OnClick(func() { s.p1DeckStep(d) })
+		}
 	}
 	dotsW := 8.0
 	for _, a := range crew {

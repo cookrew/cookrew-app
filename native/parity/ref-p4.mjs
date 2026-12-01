@@ -121,7 +121,30 @@ function remotePickScene(file) {
   }
 }
 
+// The bar's agent card (zoom/BarCards.tsx): who's face in the bar at the
+// artifacts stop, tapped — Checker replied (BarAgentCard), Planner waits (BarWaitCard).
+function barAgentScene(who) {
+  return {
+    run: async (t) => {
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `(e.textContent || e.getAttribute('aria-label') || '').startsWith(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+      if (!(await click('button[aria-label="agents"]'))) throw new Error('no agents stop')
+      await sleep(1200)
+      if (!(await click('.zv-group.items .zv-group-stop'))) throw new Error('no artifacts stop')
+      await sleep(1500)
+      if (!(await click('.zv-gf.agent', who + ','))) throw new Error('no ' + who + ' face')
+      await sleep(1500)
+      const box = await t.value(`(() => { const e = document.querySelector('.zv-bar-card'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      const face = await t.value(`(() => { const e = [...document.querySelectorAll('.zv-gf.agent')].find((e) => (e.getAttribute('aria-label') || '').startsWith(${JSON.stringify(who + ',')})); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })()`)
+      console.log('card', JSON.stringify(box), 'face', JSON.stringify(face))
+      if (!box) throw new Error('no bar card')
+      return { rects: await t.value(RECTS('.zv-bar-card, .zv-bar-card *')), box }
+    }
+  }
+}
+
 const scenes = {
+  baragent: barAgentScene('Checker'),
+  barwait: barAgentScene('Planner'),
   // Another machine's agent, picked on the devices stop (zoom/RemotePickCard.tsx):
   // that machine answers with parity/ref-fixture/p4-remote-cards.json (Builder,
   // working, one page), the same answer the Go test's machine gives.

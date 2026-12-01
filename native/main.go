@@ -21,7 +21,8 @@ import (
 )
 
 func main() {
-	store := &app.Store{}
+	// A browser's page follows the system's appearance; the desktop's window is paper (main.tsx · applyColorScheme).
+	store := &app.Store{SchemeAuto: runtime.GOOS == "js"}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
 	shell := consoleShell()

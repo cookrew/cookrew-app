@@ -45,6 +45,10 @@ type ConsoleApp struct {
 	// wrote is the address the view last wrote (followZoom): written once per change.
 	wrote console.Route
 
+	// Skin is the page's skin (cookrew.theme); KeepSkin keeps a machine's for the next load (p8_console_skin.go).
+	Skin     string
+	KeepSkin func(string)
+
 	mu sync.Mutex
 	// gauges: a live machine's last reading; present and nil, asked and no reading.
 	gauges    map[string]*Gauges
@@ -259,7 +263,7 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := &Store{OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	st := &Store{SchemeAuto: true, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
 	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
@@ -320,6 +324,7 @@ func (a *ConsoleApp) View(c *ui.Context) {
 	view, notice := a.C.Runtime.State()
 	if view.Kind == "machine" && a.machine != nil {
 		a.machine.View(c)
+		a.takeMachineSkin()
 		// The address follows the view (zoom-sync.ts · followZoom), written after the frame.
 		if next, ok := a.routeOfView(); ok {
 			a.wrote = next
@@ -331,7 +336,7 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		return
 	}
 	RegisterFonts()
-	k := InkOf("", c.Theme().Dark)
+	k := a.consoleInk(c.Theme().Dark)
 	switch view.Kind {
 	case "starting":
 		a.startingPage(c, k)

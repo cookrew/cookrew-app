@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 37001, partial 5601, todo 0 of 42602.
+Lines: done 39084, partial 3518, todo 209 of 42811.
 
 
 ## (root)
@@ -21,21 +21,21 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
-- [~] `Dock.tsx` (330)
+- [x] `Dock.tsx` (330)
 - [x] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
 - [x] `ErrorBoundary.tsx` (61)
 - [x] `EventToast.tsx` (181)
 - [-] `ExportToggle.tsx` (152)
 - [x] `GateSheet.tsx` (411)
-- [~] `GitChip.tsx` (70)
+- [x] `GitChip.tsx` (70)
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [x] `HeaderMore.tsx` (273)
-- [x] `HeaderRoute.tsx` (205)
+- [~] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
-- [~] `LanePane.tsx` (171)
+- [x] `LanePane.tsx` (171)
 - [x] `LaunchSettingsSheet.tsx` (367)
 - [~] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
@@ -51,8 +51,8 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 - [~] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
-- [~] `SealPeerWords.tsx` (148)
-- [~] `SealedOnlyRow.tsx` (49)
+- [x] `SealPeerWords.tsx` (148)
+- [x] `SealedOnlyRow.tsx` (49)
 - [-] `SelectionBar.tsx` (792)
 - [-] `ServedTeamCard.tsx` (226)
 - [-] `ShareOnSave.tsx` (380)
@@ -62,17 +62,17 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 - [x] `TeamGraphThumb.tsx` (130)
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
-- [~] `TelemetryRow.tsx` (58)
+- [x] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
-- [~] `UpdateRow.tsx` (92)
-- [~] `VoiceBar.tsx` (202)
-- [~] `WatchPairRow.tsx` (59)
-- [~] `WatchPairSheet.tsx` (290)
-- [~] `WatchSealWords.tsx` (100)
+- [x] `UpdateRow.tsx` (92)
+- [x] `VoiceBar.tsx` (202)
+- [x] `WatchPairRow.tsx` (59)
+- [x] `WatchPairSheet.tsx` (290)
+- [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
@@ -80,9 +80,9 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [~] `console-main.tsx` (46)
+- [x] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
-- [~] `launch-section.tsx` (24)
+- [x] `launch-section.tsx` (24)
 - [~] `main.tsx` (99)
 
 ## account
@@ -142,7 +142,7 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 
 ## guest
 
-- [-] `guest/GuestMachine.tsx` (71)
+- [ ] `guest/GuestMachine.tsx` (71)
 
 ## new-thing
 
@@ -188,7 +188,7 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 
 ## prompt
 
-- [~] `prompt/FaceTip.tsx` (98)
+- [x] `prompt/FaceTip.tsx` (98)
 - [x] `prompt/GlobalPrompt.tsx` (1158)
 - [x] `prompt/HarnessGlyph.tsx` (34)
 - [x] `prompt/ItemRefChip.tsx` (20)
@@ -225,7 +225,7 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 ## stage
 
 - [x] `stage/AgentArtifacts.tsx` (240)
-- [~] `stage/DeckParts.tsx` (136)
+- [x] `stage/DeckParts.tsx` (136)
 - [x] `stage/ItemDeck.tsx` (127)
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
@@ -236,7 +236,7 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 
 ## use
 
-- [~] `use/RemoteHostBanner.tsx` (11)
+- [x] `use/RemoteHostBanner.tsx` (11)
 - [x] `use/RemotePanel.tsx` (276)
 - [x] `use/RemoteSwitch.tsx` (68)
 - [x] `use/SourcePicker.tsx` (149)
@@ -245,7 +245,7 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 - [x] `use/UnlockGrantPrompt.tsx` (97)
 - [x] `use/UnlockGrantSheet.tsx` (102)
 - [x] `use/UnlockSheet.tsx` (360)
-- [~] `use/UseOverlay.tsx` (317)
+- [x] `use/UseOverlay.tsx` (317)
 
 ## zoom
 
@@ -257,14 +257,14 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
 - [x] `zoom/BarGroups.tsx` (498)
 - [~] `zoom/BarRemote.tsx` (92)
 - [~] `zoom/BarWaitCard.tsx` (69)
-- [~] `zoom/CardBody.tsx` (87)
+- [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
 - [~] `zoom/DevicesPickCard.tsx` (20)
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [-] `zoom/MachineGuestView.tsx` (138)
+- [ ] `zoom/MachineGuestView.tsx` (138)
 - [~] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [~] `zoom/RelayGaugeLine.tsx` (46)
@@ -391,7 +391,11 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
   ported (the canvas is retired). P4: zoom/RemotePickCard is drawn as AgentCardPlate (state face and word,
   the now line or the words in full, up to three pages with coins, Stop as .zv-pick-stop, the menu from the wait
   rows at the card's scale) and stood by shelfCardSpot with what hangs under it measured: card 1.96 / 1.84,
-  Stop 4.25; still [~]: the menu's wrapped lines sit a pixel low on their second line (7.12 over the menu; the question is set line by line). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as
+  Stop 4.25; still [~]: the menu's wrapped lines sit a pixel low on their second line (7.12 over the menu; the question is set line by line). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as P4: zoom/BarCards · BarAgentCard (and zoom/CardBody) against
+  p4-baragent.png at 4.07: the bar's card stands by barCardSpot with the remove mark's overhang and over the box
+  its agent opens (GlobalPrompt.tsx · viewed: the bar's agent), the controls risen over the box as the renderer's;
+  the plate's words 4 lines at 16 over its pages (64; 132 with none), cut with the fade and more; the pages in
+  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main).
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
@@ -533,6 +537,21 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
   The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
   2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
   veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
+  Pair an Apple Watch (ref-p5.mjs watch-*, the bridge patched early: a password account, Date.now frozen, a code
+  with 5:00 left, one watch's six words): WatchPairSheet on P1's sheet kit (.gs-small 420, .gs-consequence, .gs-label +
+  .gs-input, .gs-sub, .cr-acct-joincode 22/.22em, .gs-hint, the dashed .gs-paste-error) — ask 4.25, code 2.15, digits
+  1.92; the done pane with WatchSealWords, 1.59 (.gs-words has no rule: the sheet's 16px Inter, 1em above). Ask's last
+  1px is the sheet's centring at y 255.4: Chrome draws the text on the fraction, MyGo on the pixel.
+  Another of the account's computers (ref-p5.mjs peer-words / peer-failed, sealPeersWaiting patched early, NOT THE SAME
+  answered false): SealPeerWords 3.95, Blocked only in part 2.52 — the same kit, a 25-high head with no ✕, the words'
+  16 under them taking the next paragraph's 6; the intro, the second words and the press note sit 1px higher, as
+  Chrome rounds this sheet's fractional tops (peerPara).
+  The ⋯ rows the bridge backs (ref-p5.mjs more-rows, 1180×1100 over the devices stop: an update found, the check on,
+  a watch paired, sealed only off): WatchPairRow 1.07, UpdateRow (found + check) 0.73, TelemetryRow 0.68,
+  SealedOnlyRow 0.95, each row's band alone; the menu 1.01. A tall row's label line is 13, not 12.54: Chrome rounds
+  the mono line up, and the half pixel a row lost added up down the menu (d-more's own part 3.47 → 1.15); the note's
+  glyphs stay a pixel up in the same room. SealedOnlyRow's ask is window.confirm in the renderer (no page to shoot);
+  sealed_confirm.go's sheet stands in for it.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a
@@ -552,6 +571,19 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
   History on the wall closes the wall before Activity opens, as the host's onActivity does.
   WorkspaceRemoveSheet (ref-p5.mjs wsremove, the sheet in its .cr-wsw-sheet on a plan with a removable worktree,
   cropped to the card): 4.41. Its lines break only at spaces (a path's slash is no break in Chrome).
+  Dock (TestP1ParityDock on d-item-browser.png, the pill's band over a page in full, open on its owner): 3.55.
+  With CANVAS_RETIRED its tools are empty, so tool never becomes terminal/connect (no presets row, no hint) and
+  boardFor is always null; browserFor reads overlayPrimaryId, which App never sets (only the retired LodOverlays
+  did). What is left is the bar that places GlobalPrompt (nothing while the prompt is folded). Not ported:
+  useInsideMachine's hiding — Go's OpenMachine hands the window to that machine's view, there is no guest layer.
+  ref-p5.mjs dockbrowser is the same page shot with the runner's new `point` step (a real pointer press).
+  DeckParts (ref-p5.mjs deckdrag: Reviewer's full view dragged 400 left by its head, the press held): 1.60 — the
+  dragged card and Checker's DeckPreview beside it (head, its rule, the ask and the latest words). DeckPager was P2's
+  (2.59); its arrows now stop at the ends instead of wrapping. The swipe that brings DeckPreview on screen
+  (use-deck-swipe.ts: 6px to take, 8px vertical to let go, 0.35 past an end, flick 0.45px/ms, the 360ms
+  cubic-bezier(.2,.8,.2,1) settle) is p1_deck_swipe.go; settleStep/sheetPose/pagerWindow/pagerEdge agree with
+  stage/deck.ts on 3000 cases (parity/oracle/p1-deck.mjs). Not ported: the wheel swipe (deck-wheel.ts) and
+  StageView's ⌥[ / ⌥] (MyGo's window shortcut would take ⌥[ from a focused field, which TS leaves to it).
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).
@@ -645,6 +677,24 @@ Lines: done 37001, partial 5601, todo 0 of 42602.
   a rule with its small word right and amber under the pointer, the failure's note holding Try again, the
   truncation's words 12 14 round; Esc steps back as filesSheet.back. Roots 0.11, folder 0.64 (listing band 1.73),
   empty 0.37, failed 0.26, folder on a phone 1.35 (band 4.30: the rules on the same rows, the mono ≤1 px).
+- P8, VoiceBar [x]: the tray with an agent in the box, from the app's own page (parity/ref/p8-voice*.png, Reviewer in
+  full): 0.88 / 0.87 (spoken replies on). TermKeys' gesture (touch-key-gesture.ts) ported — keys on release, slide-off
+  sends nothing, held arrows repeat 450/70 ms, Escape and paste single — oracle 1505 runs, TestTrayKeysGesture.
+- P8, main.tsx (still [~]): applyColorScheme ported — the desktop's window is always light, a browser's page follows
+  the system (Store.SchemeAuto, skinNight = color-scheme.ts · isNight; TestSchemeFollowsThePage). Not ported, none
+  drawn: phone-beacon.ts (the phone page's vitals to the server every 3 s), machine-session.ts's build watch (reload on
+  a new build; the console has its NewerBuild line), user-input.ts, gpu-warmup, vite:preloadError reload, and the
+  guest machine page (guest/, [-]).
+- P8, FaceTip [x]: parity/ref/p8-facetip.png (the agents stop, pointer resting on the folded face) 4.37 / 4.4% —
+  tipPlace's spot, the inline-flex's collapsed edge spaces, the serif's inherited letter-spacing, MyGo's mono/serif
+  lifts. TIP_DELAY_MS 450 and hide-on-press (TestP8ParityFaceTip, TestFaceTipGoesWithAPress). Not ported: Escape
+  hiding it and the below-the-face flip of tipPlace (the folded face never sits within 45 px of the top).
+- P8, console-main.tsx [x]: scheme auto (p8_scheme.go), the kept skin and a machine's taken and kept
+  (p8_console_skin.go, TestConsoleWearsTheKeptSkin), ConsoleShell + NewerBuild (their references), boot, and the
+  worker registered (console_web.go · registerConsoleWorker — builds and vets for wasm, not run in a browser). The
+  "not built to reach Cookrew" page does not apply: one wasm serves both pages and picks the console by its meta.
+- P8, launch-section [x]: the two heads as their own bands of parity/ref/p1-launch.png — 3.20 / 0.91
+  (TestLaunchSectionHeads). routing_options.go's lsSection (SheetDevices' DEVICES head, no badge) is a second copy.
   StageTerminal [x] (reference p6-stage-wait.png: StageTerminal mounted with no local card in the full view's
   body box, with StageView's stage.css): only the loaded canvas's terminals open in the full view; another's
   agent shows .cr-stage-wait ("That agent is not in this workspace…", 10 px mono, 0.1em, capitals, muted) and

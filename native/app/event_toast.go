@@ -105,6 +105,7 @@ func toastLine(t *eventToast) string {
 func (s *Store) eventToasts(c *ui.Context, k Ink, w float32) {
 	s.ageToasts(time.Now().UnixMilli())
 	if len(s.shell.toasts) == 0 {
+		steadyGap(c)
 		return
 	}
 	active := ""

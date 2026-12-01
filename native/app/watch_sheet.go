@@ -167,11 +167,10 @@ func (s *Store) watchPairView(c *ui.Context, k Ink, w, h float32) {
 	if p.stage == "done" {
 		title = "Apple Watch paired"
 	}
-	accountSheetFrame(c, k, w, h, 420, title, func() {
-		ui.Text(c, title).Font(Sans).FontSize(17).FontWeight(700).TextColor(k.Ink)
-	}, func(inner float32) {
+	// .gs-sheet.gs-small.cr-sheet: 420 wide, the ink theme's paper card (P1's kit).
+	p1SheetFrame(c, k, w, h, 420, "Pair an Apple Watch", func() { p1HeadTitle(c, k, title) }, func(inner float32) {
 		if p.unread {
-			accountAlert(c, k, inviteRefusal("unknown", nil, platform), inner)
+			gsPasteError(c, k, inviteRefusal("unknown", nil, platform), inner)
 		}
 		switch p.stage {
 		case "ask":
@@ -182,14 +181,20 @@ func (s *Store) watchPairView(c *ui.Context, k Ink, w, h float32) {
 			s.watchDigitsPane(c, k, p, inner)
 		case "done":
 			s.watchSealWords(c, k, inner)
-			accountText(c, k, machineCopy("You can forget it from ⋯ on this Mac or on the watch.", platform), inner)
-			watchFoot(c, func() { acctBtn(c, k, "DONE", "primary", false, s.closeWatchPair) })
+			p1Consequence(c, k, machineCopy("You can forget it from ⋯ on this Mac or on the watch.", platform), inner)
+			watchFoot(c, func() { p1Btn(c, k, "DONE", "primary", false, s.closeWatchPair) })
 		}
 	}, s.closeWatchPair)
 }
 
+// watchFoot is .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
 func watchFoot(c *ui.Context, buttons func()) {
 	ui.Row(c).FillWidth().Justify(ui.End).Gap(10).AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(buttons)
+}
+
+// watchSub is .cr-sheet .gs-sub: 12px in ink-soft, wrapping, no margins.
+func watchSub(c *ui.Context, k Ink, text string, w float32) {
+	p1Sub(c, k, text).Wrap().Width(w)
 }
 
 func (s *Store) watchAskPane(c *ui.Context, k Ink, p *watchPair, platform string, inner float32) {
@@ -202,27 +207,29 @@ func (s *Store) watchAskPane(c *ui.Context, k Ink, p *watchPair, platform string
 	ready := !p.busy && canMint && (!needsPassword || p.password != "")
 	switch {
 	case account == "none":
-		accountText(c, k, machineCopy("A watch reaches this Mac from anywhere through your account.", platform)+" Without one, it only works on this network.", inner)
+		p1Consequence(c, k, machineCopy("A watch reaches this Mac from anywhere through your account.", platform)+" Without one, it only works on this network.", inner)
 	case !sealed:
-		accountText(c, k, inviteRefusal("not_sealed", nil, platform), inner)
+		p1Consequence(c, k, inviteRefusal("not_sealed", nil, platform), inner)
 	default:
-		accountText(c, k, "It joins your account and works your agents from anywhere: it reads and answers them, starts new ones in any workspace, and taps and types in their browser pages.", inner)
+		p1Consequence(c, k, "It joins your account and works your agents from anywhere: it reads and answers them, starts new ones in any workspace, and taps and types in their browser pages.", inner)
 	}
 	if needsPassword {
 		accountLabel(c, k, "Password")
-		if accountField(c, k, "watch-pair-password", "Password", "", &p.password, true, p.busy).FillWidth().Submitted() {
+		if accountField(c, k, "watch-pair-password", "Password", "", &p.password, true, p.busy).Width(inner).Submitted() {
 			s.watchAsk(p, platform)
 		}
 	}
-	accountAlert(c, k, p.err, inner)
+	if p.err != "" {
+		gsPasteError(c, k, p.err, inner)
+	}
 	watchFoot(c, func() {
-		acctBtn(c, k, "USE SIX DIGITS", "ghost", p.busy, func() { s.watchDigits(p, platform) })
+		p1Btn(c, k, "USE SIX DIGITS", "ghost", p.busy, func() { s.watchDigits(p, platform) })
 		if canMint {
 			label := "GET A CODE"
 			if p.busy {
 				label = "ASKING…"
 			}
-			acctBtn(c, k, label, "primary", !ready, func() { s.watchAsk(p, platform) })
+			p1Btn(c, k, label, "primary", !ready, func() { s.watchAsk(p, platform) })
 		}
 	})
 }
@@ -236,33 +243,36 @@ func watchLeft(c *ui.Context, expiresAt float64) (string, bool) {
 	return left, ok
 }
 
+// joinCodeText is .cr-acct-joincode in the ink theme: pixel 22 at .22em, centred, 10 under.
 func joinCodeText(c *ui.Context, k Ink, code string, inner float32) {
-	ui.Text(c, code).Font(Mono).FontSize(18).LetterSpacing(18*.18).TextColor(k.Ink).TextAlign(ui.Center).Width(inner).Margin(10, 0, 0, 0)
+	ui.Box(c).Width(inner).Height(29).Margin(10, 0, 0, 0).Padding(0, 0, 2, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, code).Font(Mono).FontSize(22).LetterSpacing(4.84).TextColor(k.Ink).NoWrap()
+	})
 }
 
 func (s *Store) watchCodePane(c *ui.Context, k Ink, p *watchPair, inner float32) {
 	left, ok := watchLeft(c, p.expiresAt)
 	if !ok {
-		accountText(c, k, "That code ran out.", inner)
-		watchFoot(c, func() { acctBtn(c, k, "GET A NEW CODE", "primary", false, func() { p.stage = "ask" }) })
+		p1Consequence(c, k, "That code ran out.", inner)
+		watchFoot(c, func() { p1Btn(c, k, "GET A NEW CODE", "primary", false, func() { p.stage = "ask" }) })
 		return
 	}
-	accountHint(c, k, "Type this on the watch.", "", inner)
+	watchSub(c, k, "Type this on the watch.", inner)
 	joinCodeText(c, k, p.code, inner)
-	accountHint(c, k, left+" left · works once · waiting for the watch…", "", inner)
+	p1Hint(c, k, left+" left · works once · waiting for the watch…", inner)
 }
 
 func (s *Store) watchDigitsPane(c *ui.Context, k Ink, p *watchPair, inner float32) {
 	left, ok := watchLeft(c, p.digits.ExpiresAt)
 	if !ok {
-		watchFoot(c, func() { acctBtn(c, k, "START AGAIN", "primary", false, func() { p.stage = "ask" }) })
+		watchFoot(c, func() { p1Btn(c, k, "START AGAIN", "primary", false, func() { p.stage = "ask" }) })
 		return
 	}
-	accountHint(c, k, "Only on this network. Type the address, then the digits, on the watch.", "", inner)
+	watchSub(c, k, "Only on this network. Type the address, then the digits, on the watch.", inner)
 	joinCodeText(c, k, spacedCode(p.digits.Code), inner)
 	address, has, _ := watchAddress(p.digits.Bases)
 	if !has {
 		address = "no address"
 	}
-	accountHint(c, k, address+" · "+left+" left", "", inner)
+	p1Hint(c, k, address+" · "+left+" left", inner)
 }

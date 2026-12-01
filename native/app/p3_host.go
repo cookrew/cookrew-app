@@ -20,16 +20,17 @@ func (s *Store) p3HostBanner(c *ui.Context, ww float32, words *hostWordsOut) {
 			Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, .3)).Role(ui.RoleStatus).Label("remote host").Children(func() {
 			ui.Box(c).Size(8, 8).Radius(4).Background(rpHostDot)
 			// MyGo sets a line 1px lower than Chrome: the words give it back. The pill is
-			// centred by translateX(-50%) on a fractional width, so Chrome's words start .3 in.
-			ui.Column(c).MinWidth(0).Margin(0, -0.3, 0, 0.3).Children(func() {
-				ui.Text(c, words.Line).Font(rpFace).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(ui.RGB(255, 255, 255)).NoWrap().Margin(-1, 0, 1, 0)
+			// centred by translateX(-50%) on a fractional width, which MyGo snaps: Chrome's
+			// title starts .5 in, its awake line .2 (each line on its own sub-pixel origin).
+			ui.Column(c).MinWidth(0).Children(func() {
+				ui.Text(c, words.Line).Font(rpFace).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(ui.RGB(255, 255, 255)).NoWrap().Margin(-1, -0.5, 1, 0.5)
 				if words.Awake != nil {
-					ui.Text(c, *words.Awake).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(ui.RGB(255, 255, 255)).Opacity(.85).NoWrap().Margin(-1, 0, 1, 0)
+					ui.Text(c, *words.Awake).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(ui.RGB(255, 255, 255)).Opacity(.85).NoWrap().Margin(-1, -0.2, 1, 0.2)
 				}
 			})
 			ui.Box(c).MinHeight(32).Padding(0, 12).AlignItems(ui.Center).Justify(ui.Center).Radius(8).Background(ui.RGB(255, 255, 255)).
 				Label("Stop").OnClick(s.stopRemote).Children(func() {
-				ui.Text(c, "Stop").Font(rpFace).FontSize(12.5).FontWeight(700).LineHeight(1.2).TextColor(rpHostRust).Margin(-1, 0, 1, 0)
+				ui.Text(c, "Stop").Font(rpFace).FontSize(12.5).FontWeight(700).LineHeight(1.2).TextColor(rpHostRust)
 			})
 		})
 	})

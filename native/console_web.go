@@ -62,5 +62,33 @@ func consoleShell() *app.ConsoleApp {
 		}
 		return nil
 	}))
-	return app.NewConsoleApp(c)
+	shell := app.NewConsoleApp(c)
+	// The page's skin (console-main.tsx · applyTheme(storedTheme())), kept as a machine's is taken.
+	skin, _ := kept.Get(app.ThemeKey)
+	shell.Skin = skin
+	shell.KeepSkin = func(id string) { _ = kept.Set(app.ThemeKey, id) }
+	// The page's worker: notifications and the presses on them (register-worker.ts).
+	registerConsoleWorker(win)
+	return shell
+}
+
+// registerConsoleWorker is register-worker.ts: /sw.js at the root, once the page has loaded; a
+// host without one refuses, quietly.
+func registerConsoleWorker(win js.Value) {
+	workers := win.Get("navigator").Get("serviceWorker")
+	if workers.Type() != js.TypeObject {
+		return
+	}
+	register := func() {
+		opts := js.Global().Get("Object").New()
+		opts.Set("scope", "/")
+		if p := workers.Call("register", "/sw.js", opts); p.Type() == js.TypeObject {
+			p.Call("catch", js.FuncOf(func(js.Value, []js.Value) any { return nil }))
+		}
+	}
+	if win.Get("document").Get("readyState").String() == "complete" {
+		register()
+		return
+	}
+	win.Call("addEventListener", "load", js.FuncOf(func(js.Value, []js.Value) any { register(); return nil }))
 }

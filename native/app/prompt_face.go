@@ -4,6 +4,7 @@ import (
 	"embed"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -110,6 +111,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			ui.Box(c).Size(34, 34).Radius(17).Border(2, k.Wait).Absolute().Left(0).Top(0)
 		}
 	}).Key(key).Label(label).OnClick(func() {
+		s.pr.tipGone = true // a press takes the tip (FaceTip.tsx · pointerdown → hide)
 		if s.listening() {
 			s.toggleEar(to)
 		}
@@ -118,17 +120,20 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 	// prompt-motion.css · .pf-tip: an ink pill right-aligned over the face, 12 above it, shown
 	// while the pointer rests on the face (a press takes it): 11px mono, the harness in the
 	// serif, ⏎ in a 16×15 key.
-	if face.Hovered() {
-		word, tail := "New ", " agent · click, or press "
+	if s.faceTipShown(face.Hovered()) {
+		// The runs' edge spaces collapse in the pill's inline-flex: the 5 px gap is all between them.
+		word, tail := "New", "agent · click, or press"
 		if to != "" {
-			word, tail = "Reply to ", " · click, or press "
+			word, tail = "Reply to", "· click, or press"
 		}
-		tipRow := ui.Row(c).Absolute().Right(7).Top(-31).Height(25).Padding(5, 8, 5, 9).Gap(5).Radius(7).Background(k.Ink).
+		// face-tip.ts · tipPlace: its right edge on the face's, 12 (TIP_GAP) above it.
+		tipRow := ui.Row(c).Absolute().Right(0).Top(-12-25).Height(25).Padding(5, 8, 5, 9).Gap(5).Radius(7).Background(k.Ink).
 			Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key(key + "-tip").Label(tip).PassThrough()
 		tipRow.Children(func() {
-			ui.Text(c, word).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap()
-			ui.Text(c, name).Font(Serif).FontSize(11).FontWeight(600).LineHeight(1.3).TextColor(k.Card).NoWrap()
-			ui.Text(c, tail).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap()
+			// MyGo sets the mono line 1 px and the serif 2 px lower than Chrome: lifted, their room kept.
+			ui.Text(c, word).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap().Margin(-1, 0, 1, 0)
+			ui.Text(c, name).Font(Serif).FontSize(11).FontWeight(600).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap().Margin(-2, 0, 2, 0) // .pf-tip b inherits the spacing
+			ui.Text(c, tail).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap().Margin(-1, 0, 1, 0)
 			ui.Text(c, "⏎").Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Card).Size(16, 15).
 				Radius(4).Background(ui.RGB(251, 248, 241).Alpha(0.18)).AlignItems(ui.Center).TextAlign(ui.Center)
 		})
@@ -194,3 +199,22 @@ func (s *Store) attachedItem(to string) *promptArtifact {
 	}
 	return nil
 }
+
+// faceTipShown is FaceTip.tsx's clock: the tip comes once the pointer has rested on the
+// face 450 ms (TIP_DELAY_MS), goes with a press, and comes again only after it leaves.
+func (s *Store) faceTipShown(hovered bool) bool {
+	p := &s.pr
+	if !hovered {
+		p.tipSince, p.tipGone = time.Time{}, false
+		return false
+	}
+	if p.tipSince.IsZero() {
+		p.tipSince = time.Now()
+		if s.update != nil {
+			time.AfterFunc(faceTipDelay, func() { s.update(func() {}) })
+		}
+	}
+	return !p.tipGone && time.Since(p.tipSince) >= faceTipDelay
+}
+
+const faceTipDelay = 450 * time.Millisecond

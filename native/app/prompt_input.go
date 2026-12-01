@@ -146,13 +146,21 @@ func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services
 		}
 		if to != "" {
 			ui.Box(c).Size(1, 18).Background(k.Hair2)
-			key := func(seq string) func() { return func() { s.trayKey(to, seq) } }
-			tray("Esc", "Escape", "Escape", false, key("\x1b"))
-			tray("key-left", "Arrow left", "Arrow left", false, key("\x1b[D"))
-			tray("key-down", "Arrow down", "Arrow down", false, key("\x1b[B"))
-			tray("key-up", "Arrow up", "Arrow up", false, key("\x1b[A"))
-			tray("key-right", "Arrow right", "Arrow right", false, key("\x1b[C"))
-			tray("paste", "Paste from the clipboard", "Paste from the clipboard", false, func() { s.pasteKey(svc, to) })
+			// The keys land on release, and a held one repeats (p8_term_keys.go · VoiceBar.tsx · TermKeys).
+			keys := []struct {
+				icon, label string
+				key         termKey
+			}{
+				{"Esc", "Escape", termKey{"\x1b", false}},
+				{"key-left", "Arrow left", termKey{"\x1b[D", true}},
+				{"key-down", "Arrow down", termKey{"\x1b[B", true}},
+				{"key-up", "Arrow up", termKey{"\x1b[A", true}},
+				{"key-right", "Arrow right", termKey{"\x1b[C", true}},
+				{"paste", "Paste from the clipboard", termKey{"", false}},
+			}
+			for i, k := range keys {
+				tray(k.icon, k.label, k.label, false, nil).HandleInput(s.termKeyInput(to, i, k.key, svc))
+			}
 		}
 	}
 }
