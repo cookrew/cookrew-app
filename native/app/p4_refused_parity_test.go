@@ -41,13 +41,11 @@ func TestP4PagePartsParity(t *testing.T) {
 	got := p4Draw(t, s, settle, "cardpages", image.Rect(395, 310, 759, 652))
 	// And Counts (page-parts.tsx) in the workspace's head over the crew: ▭ 3 ▤ 1.
 	counts := image.Rect(229, 181, 293, 201) // .zv-tot (229.4, 181.8) 62.9 × 18.8
-	// Logged, not held: in its 63×19 two 11px SVG glyphs and two digits at Chrome's
-	// sub-pixel x are most of what is inked, and MyGo rasterises SVG at 1× (as the
-	// icons one by one, p4_icons_parity_test.go) — page-parts stays [~] on it.
+	// Logged here; held at three camera scales by TestP6HeadCountsParity (p6_counts.go).
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p4-cardpages.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	m, o, _ := compare(p4Crop(got, counts), p4Crop(ref, counts))
-	t.Logf("Counts (not yet held): mean %.2f, %.1f%% off", m, o*100)
+	t.Logf("Counts: mean %.2f, %.1f%% off", m, o*100)
 }

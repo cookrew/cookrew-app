@@ -29,12 +29,20 @@ func agentsOf(ws *FleetWorkspace) []zoom.Agent {
 // seatHead is the workspace's label over its crew and its artifacts: the
 // seal with the crew's count, the name in capitals, the counts.
 func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
+	return s.seatHeadWith(c, k, ws, true)
+}
+
+// seatHeadWith is seatHead; without its name and counts (only the seal), the caller draws them where Chrome does (p6_counts.go).
+func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCounts bool) ui.Element {
 	return ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
 			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(3).Background(k.SealFill)
+		if !withCounts {
+			return
+		}
 		ui.Text(c, Caps(ws.Name)).Font(Mono).FontSize(10.5).LetterSpacing(2).TextColor(k.Ink).NoWrap()
 		ui.Box(c).Size(1, 18).Background(k.Hair2).Margin(0, 0, 0, 2)
-		// .zv-grp .zv-tot: the hairline at its left edge (229.4 in the reference), 10 in from it,
+		// .zv-grp .zv-tot: the hairline at its left edge, 10 in from it,
 		// 8 between, 3 to a number, tracked 0.06em.
 		countsSpaced(c, k, ws.Counts, 11, 8, 3, 0.66, true)
 	})
@@ -66,7 +74,9 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		l := zoom.P6CrewLabelAt(crew, true, 1/K.S)
 		At(s.p6PhoneLabel(c, k, ws), K.X(l.X), K.Y(l.Y))
 	} else {
-		At(s.seatHead(c, k, ws), K.X(-crew.Box.W/2+70)-1.2, K.Y(top-90)-1.1)
+		// The seal stands 1.2 over the group's edge (24 in the flow, drawn 26.4); the counts from the group's own origin.
+		At(s.seatHeadWith(c, k, ws, false), K.X(-crew.Box.W/2+70)-1.2, K.Y(top-90)-1.1)
+		s.p6HeadTail(c, k, ws, K.X(-crew.Box.W/2+70), K.Y(top-90), K)
 	}
 	// A name: 15 on a desk at the camera's scale; 11 on screen on a phone, cut
 	// before its neighbour's (scene-words.ts · nameMax).
