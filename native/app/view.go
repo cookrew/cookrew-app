@@ -9,6 +9,9 @@ func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
 	k := InkOf(s.Skin, c.Theme().Dark)
 	ww, wh := c.Size()
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
+		c.OnShortcut(0, ui.KeySlash, s.openBoard)
+	}
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		defer func() {
 			if s.moreOpen {
@@ -43,6 +46,12 @@ func (s *Store) View(c *ui.Context) {
 			}
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
+			}
+			if s.board != nil {
+				s.boardView(c, k, ww, wh)
+			}
+			if s.inspector != nil {
+				s.detailView(c, k, ww, wh)
 			}
 		}()
 		ui.Column(c).Fill().Children(func() {

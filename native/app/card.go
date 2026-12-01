@@ -4,6 +4,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -86,6 +88,14 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 				LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
 		}), 65*cardS, 9.2*cardS)
+		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
+			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
+				if _, ok := s.src.(source.Lanes); ok {
+					wallButton(c, k, "Lane", false, func() { s.openLane(a.ID) })
+				}
+				gitChip(c, k, card.Git)
+			}), 15*cardS, 48*cardS)
+		}
 		// The latest turn: its title, what was asked, the last tool, and where it is now.
 		At(ui.Column(c).Width(L(228)).Children(func() {
 			line := func(lead string, leadColor ui.Color, text string, color ui.Color, weight int) {

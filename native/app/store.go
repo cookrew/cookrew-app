@@ -22,14 +22,18 @@ type Card struct {
 		Width  float32 `json:"width"`
 		Height float32 `json:"height"`
 	} `json:"size"`
-	ID      string  `json:"id"`
-	Kind    string  `json:"kind"`
-	Name    string  `json:"name"`
-	Preset  string  `json:"preset,omitempty"`
-	Command string  `json:"command,omitempty"`
-	Role    *string `json:"role,omitempty"`
-	Orch    bool    `json:"orch,omitempty"`
-	Cwd     string  `json:"cwd,omitempty"`
+	ID           string             `json:"id"`
+	Kind         string             `json:"kind"`
+	Name         string             `json:"name"`
+	Preset       string             `json:"preset,omitempty"`
+	Command      string             `json:"command,omitempty"`
+	Role         *string            `json:"role,omitempty"`
+	Orch         bool               `json:"orch,omitempty"`
+	Cwd          string             `json:"cwd,omitempty"`
+	Brief        string             `json:"brief,omitempty"`
+	Git          *source.GitInfo    `json:"git,omitempty"`
+	LaneAutoLand bool               `json:"laneAutoLand,omitempty"`
+	LaneLast     *source.LandResult `json:"laneLast,omitempty"`
 	// A browser's page and tabs, a note's words.
 	URL  string `json:"url,omitempty"`
 	Tabs []struct {
@@ -37,8 +41,9 @@ type Card struct {
 		URL   string `json:"url"`
 		Title string `json:"title"`
 	} `json:"tabs,omitempty"`
-	Content string `json:"content,omitempty"`
-	Locked  bool   `json:"locked,omitempty"`
+	Content    string `json:"content,omitempty"`
+	CustomName string `json:"customName,omitempty"`
+	Locked     bool   `json:"locked,omitempty"`
 }
 
 type Workspace struct {
@@ -79,6 +84,8 @@ type Store struct {
 	creating            *workspaceCreate
 	wall                *workspaceWall
 	moreOpen            bool
+	board               *boardPanel
+	inspector           *detailPanel
 	// first is the first run (firstrun.go); nil until main says its stage.
 	first  *firstRun
 	hints  *firstHints
@@ -228,10 +235,16 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 // switchFront brings a workspace to the front: the desktop's focus, or the
 // console's seat (source.SwitchWorkspace), and reads its canvas.
 func (s *Store) switchFront(id string) {
+	s.switchFrontThen(id, func(bool) {})
+}
+
+func (s *Store) switchFrontThen(id string, done func(bool)) {
 	if s.pending || s.src == nil {
+		done(false)
 		return
 	}
 	if s.List.ActiveID == id && s.Workspace != nil {
+		done(true)
 		return
 	}
 	s.pending = true
@@ -259,9 +272,14 @@ func (s *Store) switchFront(id string) {
 					s.Workspace = nil
 				}
 				s.Err = fmt.Sprintf("Cannot open workspace: %v", err)
+				done(false)
 				return
 			}
-			s.applyWorkspace(state)
+			loaded := s.applyWorkspace(state)
+			if !loaded || s.List.ActiveID != id {
+				s.Workspace = nil
+			}
+			done(loaded && s.List.ActiveID == id)
 		})
 	}()
 }

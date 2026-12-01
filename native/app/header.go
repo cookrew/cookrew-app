@@ -52,7 +52,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 
 		// Right: the board search (with what needs you) and More.
 		ui.Row(c).Absolute().Right(54).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
-			Background(k.Card).Radius(6).Border(1, k.Rule).Children(func() {
+			Background(k.Card).Radius(6).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {
 			ui.Icon(c, IconOf("search")).Size(14, 14).TextColor(k.Muted)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
 				ui.Text(c, "Search agents, browsers, notes").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
@@ -89,6 +89,16 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				Glyph(c, "browsers", k.Ink, 13)
 				ui.Text(c, "WORKSPACES…").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
 			})
+			ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection).Children(func() {
+				s.pathBadge(c, k)
+				ui.Text(c, "Connection").Font(Serif).FontSize(13).TextColor(k.Ink)
+			})
+			if _, ok := s.src.(source.Metrics); ok {
+				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Activity…").OnClick(s.openMetrics).Children(func() {
+					Glyph(c, "notes", k.Ink, 13)
+					ui.Text(c, "ACTIVITY…").Font(Mono).FontSize(10).TextColor(k.Ink)
+				})
+			}
 			if _, ok := s.src.(source.Routing); ok {
 				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Routing").OnClick(s.openRouting).Children(func() {
 					ui.Text(c, "⇄").Font(Mono).FontSize(13).TextColor(k.Ink)

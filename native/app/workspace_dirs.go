@@ -17,6 +17,7 @@ type workspaceDirs struct {
 	briefEdited, busy  bool
 	problem            string
 	backend            source.WorkspaceDirectories
+	git                map[string]*source.GitInfo
 }
 
 func (s *Store) openWorkspaceDirectories(id string) {
@@ -146,6 +147,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 								ui.Text(c, path.Base(dir)).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine()
 								ui.Text(c, dir).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine()
 							})
+							gitChip(c, k, s.directoryGit(f, dir))
 							if i == 0 {
 								heading("PRIMARY")
 							}
