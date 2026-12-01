@@ -181,11 +181,15 @@ func Wash(w, h int, fx, fy float32, wash ui.Color, opacity float32) *ui.Bitmap {
 
 // ground lays the wash under a level's box (scene units) through a camera.
 func ground(c *ui.Context, k Ink, K cam, b zoom.Box, opacity float32) {
-	w, h := K.L(b.W), K.L(b.H)
-	fx, fy := K.L(96*b.W/1352), K.L(96*b.H/692)
+	// The wash is 1352 × 692 with its edges faded, scaled so its 1200 × 540
+	// middle is the box (zoom.css · .zv-wash; zoom-frame.ts · WASH): it reaches
+	// past the box on every side.
+	ew, eh := b.W*1352/1200, b.H*692/540
+	w, h := K.L(ew), K.L(eh)
+	fx, fy := K.L(96*ew/1352), K.L(96*eh/692)
 	At(ui.Box(c).Size(w, h).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Image(Wash(int(r.W*p.Scale()+0.5), int(r.H*p.Scale()+0.5), fx*p.Scale(), fy*p.Scale(), k.Wash, opacity), r, ui.FillBox)
-	}), K.X(-b.W/2), K.Y(b.CY-b.H/2))
+	}), K.X(-ew/2), K.Y(b.CY-eh/2))
 }
 
 // ── small helpers ───────────────────────────────────────────────────────

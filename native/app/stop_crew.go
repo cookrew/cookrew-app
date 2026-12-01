@@ -185,8 +185,16 @@ func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 	items, things := itemsOf(ws, s.canvasOrder(ws))
-	th := zoom.ThumbsOf(items, agentsOf(ws), false)
-	K, panMax := s.m15ThumbsCam(deskThumbs(th, w, h))
+	// A phone (zoom-camera.ts · phoneThumbs): the grid fills the screen's width.
+	narrow := p6Narrow(w)
+	s.p6.narrowStage = narrow
+	th := zoom.ThumbsOf(items, agentsOf(ws), narrow)
+	rest, restPan := deskThumbs(th, w, h)
+	if narrow {
+		pc := zoom.P6PhoneThumbs(th.Box, w, h, 0)
+		rest, restPan = cam{pc.S, pc.Ox, pc.Oy}, pc.PanMax
+	}
+	K, panMax := s.m15ThumbsCam(rest, restPan)
 	draw := func(top, bottom float64) {
 		if panMax > 0 {
 			// The ground under a scrolling grid is the screenful (zoom-frame.ts · tb).
@@ -208,7 +216,18 @@ func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
 
 // artifactsAt draws the head, the shelf and the cards whose row is between top and bottom (stage px).
 func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Thumbs, things map[string]thing, K cam, top, bottom float64) {
-	At(s.seatHead(c, k, ws), K.X(-th.Box.W/2+50), K.Y(-240))
+	// Under a card its title and lines: at the camera's scale on a desk, pinned
+	// on a phone at control (11) and caption (10) (scene-words.ts · SCENE_TYPE).
+	ttlSize, capSize := K.L(13.6), K.L(10.45)
+	if s.p6.narrowStage {
+		ttlSize, capSize = 11, 10
+	}
+	if s.p6.narrowStage {
+		// A phone's label in the marks' form, at (−150, −240) of the scene (zoom-frame.ts · paint).
+		At(s.p6PhoneLabel(c, k, ws), K.X(-150), K.Y(-240))
+	} else {
+		At(s.seatHead(c, k, ws), K.X(-th.Box.W/2+50), K.Y(-240))
+	}
 
 	// The shelf: every agent, those carrying something first.
 	row := zoom.ShelfRowOf(th.Shelf, 0, 1/K.S)
@@ -247,10 +266,10 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			}
 		}
 		At(ui.Column(c).Width(cw).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(K.L(13.6)).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
-			ui.Text(c, kind).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
+			ui.Text(c, t.Title).Font(Serif).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
+			ui.Text(c, kind).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
 			if owner != "" {
-				ui.Text(c, owner).Font(Mono).FontSize(K.L(10.45)).LineHeight(1.24).TextColor(k.Ink).NoWrap()
+				ui.Text(c, owner).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).NoWrap()
 			}
 		}), x, y+float64(ch)+K.S*6)
 	}
