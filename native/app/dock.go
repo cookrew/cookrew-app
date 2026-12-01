@@ -62,7 +62,8 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 	w := 24 + float32(len(faces)-1)*14
 	// Above the stage's own outside-press veil (stop_crew.go, ZIndex 40): a face
 	// stays pressable while a card is up, and a second press goes to its full view.
-	ui.Box(c).Size(w, 24).ZIndex(45).Draw(func(p *ui.Painter, _ ui.Rect) { s.p6.scale = p.Scale() }).Children(func() {
+	ui.Box(c).Size(w, 24).ZIndex(45).Translate(s.p6Unsnap(s.p6.stackX), 0).
+		Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
 		for i, f := range faces {
 			// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
 			el := ui.Box(c).Absolute().Left(float32(i)*14).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
@@ -83,7 +84,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 				})
 				el.Children(func() {
 					s.p6FaceAt(c, func() {
-						s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, weightFor(22)), 22, status, s.p6FaceNow())
+						s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), 22, status, s.p6FaceNow())
 					})
 					if e.Why == "waiting" {
 						p6Dot(c, k)
@@ -109,7 +110,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 				// It moves as the crew's does (AgentFace.tsx · InkAvatar): a waiting face blinks.
 				st := InkStatus(f.a.Phase)
 				s.p6FaceAt(c, func() {
-					s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, weightFor(22)), 22, st, s.p6FaceNow())
+					s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 22, st, s.p6FaceNow())
 				})
 				if f.a.Phase == "waiting" {
 					p6Dot(c, k)

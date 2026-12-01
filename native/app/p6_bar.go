@@ -22,6 +22,19 @@ type p6State struct {
 	faceAt func() float64
 	// scale is the device's pixels per DIP, as the last frame drew (0 before one has).
 	scale float32
+	// stackX is where the agents' stack was laid out, as the last frame drew it.
+	stackX float32
+}
+
+// p6Unsnap is how far MyGo's whole-pixel paint moved something laid out at x:
+// Chrome paints the groups where they fall (their faces ride a layer of their
+// own, zv-gf-in), so the stack is drawn back by as much.
+func (s *Store) p6Unsnap(x float32) float32 {
+	sc := s.p6.scale
+	if sc <= 0 {
+		return 0
+	}
+	return (x*sc - float32(math.Round(float64(x*sc)))) / sc
 }
 
 // p6Border is a CSS border width as Chrome draws it: one of a pixel or more
@@ -199,7 +212,7 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 			return
 		}
 		word.Padding(0, 6, 2, 10)
-		ui.Box(c).PaddingEnd(4).ZIndex(45).Children(faces)
+		ui.Box(c).PaddingEnd(4).Children(faces)
 		if more != "" {
 			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 5).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
