@@ -140,45 +140,6 @@ func (s *Store) changeMagpieSwitch(name string, on bool) {
 	}()
 }
 
-func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) {
-	g := &s.modelGuide
-	if g.live == nil || g.live.Values == nil {
-		return
-	}
-	ui.Column(c).Width(w).Padding(10).Gap(4).Border(1, k.Hair2).Children(func() {
-		check := func(name, label, detail string, checked, blocked bool) {
-			pinned := slices.Contains(g.live.Pinned, name)
-			ui.Checkbox(c.Key("guide-switch-"+name), &checked, label).Disabled(g.liveBusy || blocked || pinned).OnChange(func() { s.changeMagpieSwitch(name, checked) })
-			guideText(c, k, detail, w-20)
-			if pinned {
-				env := "COOKREW_MAGPIE"
-				if name == "magpieRemote" {
-					env = "COOKREW_MAGPIE_REMOTE"
-				}
-				guideText(c, k, "Set by "+env+" when Cookrew started.", w-20)
-			}
-		}
-		check("magpie", "Use Magpie", "Route agents’ models through Magpie: one place for every subscription, API key and routing group. Off: every agent runs on its own sign-in, and Cookrew shows no Magpie way in.", g.magpieOn(), false)
-		remoteNote := "Connect a Magpie running on another computer you own and use its accounts, or share this one with your devices, each with its own key and daily cap."
-		if !g.magpieOn() {
-			remoteNote = "Turn on Magpie first."
-		}
-		check("magpieRemote", "Use another computer’s Magpie (Magpie remote)", remoteNote, g.remoteOn(), !g.magpieOn())
-		if g.magpieOn() {
-			routeBtn(c, k, "Open Magpie settings", false, !installed || g.pageBusy, s.openMagpieSettings)
-			note := "Magpie’s own settings page opens in a browser card here: accounts, keys, routing groups and Remote magpie."
-			if !installed {
-				note = "Magpie is not installed yet."
-			}
-			guideText(c, k, note, w-20)
-		}
-		guideText(c, k, "Applies at once: the next agent and this screen follow it.", w-20)
-		if g.liveProblem != "" {
-			routeBad(c, g.liveProblem, w-20)
-		}
-	})
-}
-
 var magpieBarePage = regexp.MustCompile(`^http://127\.0\.0\.1:[0-9]{2,5}/$`)
 
 func (s *Store) openMagpieSettings() {

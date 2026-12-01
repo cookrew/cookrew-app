@@ -60,6 +60,13 @@ export const shots = {
     steps: [['click', '.zv-door.agents'], ['wait', 2500]],
     rects: '.fr-stage, .fr-stage *'
   },
+  // The account's ways in at its foot (first-run/AccountWays.tsx; P1's, measured by p1_parity_test.go).
+  ways: {
+    q: '?fresh=gaps',
+    h: 1900,
+    steps: [['click', '.zv-door.agents'], ['wait', 2500]],
+    rects: '.fr-accounts, .fr-accounts *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',
