@@ -11,9 +11,11 @@ import (
 // (use:remote-access, use:remote-switch, use:screen-settings, use:remote-restart).
 
 type RemoteBuild struct {
-	SettingsName string `json:"settingsName"`
-	Restart      string `json:"restart"` // self by-hand
-	Agents       string `json:"agents"`  // keep keep-not-served stop
+	SettingsName string  `json:"settingsName"`
+	StartedFrom  *string `json:"startedFrom,omitempty"`
+	SourceBuild  bool    `json:"sourceBuild"`
+	Restart      string  `json:"restart"` // self by-hand
+	Agents       string  `json:"agents"`  // keep keep-not-served stop
 }
 
 type RemoteState struct {
@@ -21,6 +23,11 @@ type RemoteState struct {
 	Platform string      `json:"platform"`
 	Build    RemoteBuild `json:"build"`
 	Then     *string     `json:"then"`
+	// The rest of shared/remote-access.ts · RemoteState (use/ reads them).
+	Detail     *string  `json:"detail"`
+	LastSeenAt *float64 `json:"lastSeenAt"`
+	Until      *float64 `json:"until"`
+	Waiting    bool     `json:"waiting"`
 }
 
 type RemoteAccess struct {

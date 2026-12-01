@@ -194,7 +194,18 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		top += 33.5
 	}
 	v := s.castOf(t.ID)
-	At(ui.Box(c).Size(w, h-top).Children(func() {
-		v.view(c, k, t.Title+"'s page", w, h-top)
-	}), 0, float64(top))
+	if v.device == nil {
+		At(ui.Box(c).Size(w, h-top).Children(func() {
+			v.view(c, k, t.Title+"'s page", w, h-top)
+		}), 0, float64(top))
+		return
+	}
+	// A screen card (its cast says t:"status"): the remote desk over its frame (use_overlay.go).
+	// End session goes back the way the zoom's full frame does; inside a card it leaves the card.
+	s.useFrame(c, k, t.ID, v, w, h-top, top, func() {
+		if s.browser.full && s.browser.id == t.ID {
+			s.browser.full = false
+			s.openItem("")
+		}
+	})
 }

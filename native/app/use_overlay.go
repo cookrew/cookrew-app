@@ -1,0 +1,352 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// What is happening on a screen card, over its frame (use/UseOverlay.tsx):
+// the device line, a stale veil, a closed window's way on, the remote bar in
+// a band of its own beside the picture (remote-layout.ts), and a state that
+// cannot be read standing over the frame, opaque, with its next action.
+//
+// The cast here does not redial (cast.go: a closed line is ended), so a line
+// that ended after a picture is the renderer's "reconnecting", and after
+// LINE_LOST_MS the Mac counts as gone.
+
+type cardDesk struct {
+	endedAt  float64 // when the line ended, ms (0: it has not)
+	busy     bool
+	err      string
+	refusal  *source.RemoteState
+	refActs  remoteActs
+	cover    *source.RemoteState // the cover last drawn: Check again's answer holds until it changes
+	fresh    *source.RemoteState
+	coverAct remoteActs
+	goneBusy bool
+	goneErr  string
+}
+
+func (s *Store) cardDeskOf(id string) *cardDesk {
+	if s.use.cards == nil {
+		s.use.cards = map[string]*cardDesk{}
+	}
+	d := s.use.cards[id]
+	if d == nil {
+		d = &cardDesk{}
+		s.use.cards[id] = d
+	}
+	return d
+}
+
+// barRowHeight is the row's height as drawn: its line, the hint's, and the
+// awake line it always keeps (other viewers coming and going must not move the picture).
+func barRowHeight(m barModel) float64 {
+	h := float64(rowHeightGuess)
+	if m.Hint != "" {
+		h += 18
+	}
+	return h + 16
+}
+
+// useFrame draws a card's page w×h at top, with what stands over it.
+func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top float32, onEnd func()) {
+	st, d := v.device, s.cardDeskOf(id)
+	reconnecting := v.ended && v.frame != nil
+	if !reconnecting {
+		d.endedAt = 0
+	} else if d.endedAt == 0 {
+		d.endedAt = nowMs()
+	}
+	lineLost := d.endedAt > 0 && nowMs()-d.endedAt >= lineLostMs
+	if reconnecting && !lineLost {
+		c.Invalidate() // the cover is due at LINE_LOST_MS
+	}
+	var heard *float64
+	if v.frameAt > 0 {
+		heard = &v.frameAt
+	}
+	cover := coverState(st, lineLost, heard)
+	// The renderer keeps Check again's answer until the card's state changes; a
+	// state here is read again each frame, so the two are compared by value.
+	if !sameRemote(cover, d.cover) {
+		d.cover, d.fresh = cover, nil
+	}
+	if cover != nil && d.fresh != nil {
+		cover = d.fresh
+	}
+	gone := goneOffered(st)
+	var ctl *cardControl
+	if cover == nil && !gone {
+		ctl = remoteBarControl(st)
+	}
+	live := v.open && v.frame != nil
+	connection := "stalled"
+	switch {
+	case reconnecting:
+		connection = "reconnecting"
+	case live:
+		connection = "live"
+	}
+	where, reach := s.useWhere(), s.useReach()
+	var model barModel
+	barH := -1.0
+	if ctl != nil {
+		model = remoteBar(ctl, where, reach, connection, nowMs())
+		barH = barRowHeight(model)
+	}
+	layout := remoteLayout(float64(w), float64(h), float64(v.frameW), float64(v.frameH), barH)
+	a := layout.Area
+	At(ui.Box(c).Size(float32(a.Width), float32(a.Height)).Children(func() {
+		v.view(c, k, "the card's page", float32(a.Width), float32(a.Height))
+	}), a.Left, float64(top)+a.Top)
+	box := func(r fitRect, z int) ui.Element {
+		return At(ui.Box(c).Size(float32(r.Width), float32(r.Height)).ZIndex(z), r.Left, float64(top)+r.Top)
+	}
+	computer := st != nil && st.Use == "computer"
+	if frameIsStale(computer, v.frame != nil, live) && cover == nil {
+		box(a, 5).Background(k.Paper.Alpha(.35)).Label("stale picture")
+	}
+	text, tone := "", ""
+	if cover == nil && !(ctl != nil && st.State == "live") {
+		text, tone = deviceLine(st, reconnecting)
+	}
+	if tone != "" {
+		col := k.Muted
+		if tone == "warn" {
+			col = k.Seal
+		}
+		At(ui.Box(c).Padding(4, 10).Radius(999).Background(k.Card).Border(1, col).ZIndex(6).Label("device: "+text).Children(func() {
+			ui.Text(c, text).Font(Mono).FontSize(11).TextColor(col).NoWrap()
+		}), 12, float64(top+h)-36)
+	}
+	if gone {
+		s.goneOffer(c, k, id, d, w, top+h/2-30)
+	}
+	if ctl != nil {
+		s.remoteBarView(c, k, id, d, ctl, model, layout.Band, connection, top, onEnd)
+	}
+	if cover != nil {
+		cv := cover
+		d.coverAct.state = cv
+		d.coverAct.check = func() { s.checkCover(d, cv) }
+		d.coverAct.opened = d.coverAct.check
+		box(fitRect{Width: float64(w), Height: float64(h)}, 8).Background(k.Card).Label("remote cover").Children(func() {
+			ui.Column(c).Width(min(420, w-40)).Gap(10).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
+				s.remotePanelView(c, k, min(420, w-40), &d.coverAct, cv)
+				if onEnd != nil {
+					frButton(c, k, "End session", false, false, onEnd)
+				}
+			})
+		})
+	}
+	if d.refusal != nil && ctl != nil {
+		rf := d.refusal
+		d.refActs.state = rf
+		d.refActs.check = func() { s.askControl(id, d, true) }
+		box(fitRect{Width: float64(w), Height: float64(h)}, 9).Background(k.Card).Label("remote refusal").Children(func() {
+			ui.Column(c).Width(min(420, w-40)).Gap(10).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
+				s.remotePanelView(c, k, min(420, w-40), &d.refActs, rf)
+				frButton(c, k, "Keep watching", false, false, func() { d.refusal = nil })
+			})
+		})
+	}
+}
+
+// sameRemote is the renderer's identity test for a status (it holds one object; this reads each frame).
+func sameRemote(a, b *source.RemoteState) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return reflect.DeepEqual(*a, *b)
+}
+
+// checkCover is RemoteCover's Check again: the access read again, keeping when the picture was last seen.
+func (s *Store) checkCover(d *cardDesk, shown *source.RemoteState) {
+	dk, ok := s.desk()
+	if !ok {
+		return
+	}
+	d.coverAct.busy = true
+	s.useCall(dk.DeskAccess, func(m map[string]any, err error) {
+		d.coverAct.busy = false
+		st, _ := accessOf(m)
+		if err != nil || st == nil {
+			d.coverAct.note = "Still cannot reach it"
+			return
+		}
+		st.LastSeenAt = shown.LastSeenAt
+		d.fresh = st
+	})
+}
+
+// askControl is RemoteBar's ask: take (on) or give back control of this card.
+func (s *Store) askControl(card string, d *cardDesk, on bool) {
+	dk, ok := s.desk()
+	if !ok {
+		return
+	}
+	d.busy, d.err = true, ""
+	s.useCall(func(ctx context.Context) (json.RawMessage, error) { return dk.RemoteCardControl(ctx, card, on) }, func(m map[string]any, err error) {
+		d.busy = false
+		switch {
+		case err != nil:
+			d.err = err.Error()
+		case m != nil && m["ok"] == true:
+			d.refusal = nil
+		default:
+			d.refusal = parseRemoteState(m["state"])
+			if d.refusal == nil {
+				d.err = refusalOf(m)
+			}
+		}
+	})
+}
+
+func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ctl *cardControl, m barModel, band *barBand, connection string, top float32, onEnd func()) {
+	_, canGrant := s.src.(source.UnlockGrants)
+	p := barProps{Model: m, Place: band.Place, Connection: connection, Error: d.err, SetUpButton: canGrant, Band: true}
+	ls := barLines(p)
+	act := func(id string) {
+		switch id {
+		case "take":
+			s.askControl(card, d, true)
+		case "give":
+			s.askControl(card, d, false)
+		case "set-up-unlock":
+			s.openGrantSheet(nil)
+		case "end":
+			if ctl.Until != nil {
+				s.askControl(card, d, false)
+			}
+			if onEnd != nil {
+				onEnd()
+			}
+		}
+	}
+	r := band.Rect
+	frame := At(ui.Box(c).Size(float32(r.Width), float32(r.Height)).ZIndex(7).Background(k.Paper2).Label("Remote desktop"), r.Left, float64(top)+r.Top)
+	dot := k.Muted
+	if connection == "live" {
+		dot = ui.Hex("#3c8a5c")
+	}
+	if band.Place == "pill" {
+		frame.Children(func() {
+			ui.Column(c).Fill().Padding(8, 4).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(8, 8).Radius(4).Background(dot).Label(connectionWords[connection])
+				for _, l := range ls {
+					if l.Act == "" {
+						col := k.InkSoft
+						if l.Role == "error" {
+							col = k.Seal
+						}
+						ui.Text(c, l.Text).Font(Sans).FontSize(10).TextColor(col).Wrap().Width(float32(r.Width) - 8).TextAlign(ui.Center).Label(m.PillSaid)
+						continue
+					}
+					barButton(c, k, l, d.busy, act)
+				}
+			})
+		})
+		return
+	}
+	frame.Children(func() {
+		ui.Column(c).Fill().Padding(6, 10).Gap(2).Children(func() {
+			ui.Row(c).FillWidth().Height(32).Gap(8).AlignItems(ui.Center).Children(func() {
+				for _, l := range ls {
+					switch {
+					case l.Role == "short" || (l.Role == "note" && l.Act == ""):
+					case l.Role == "link" && l.Act == "":
+						ui.Box(c).Size(8, 8).Radius(4).Background(dot)
+						ui.Text(c, l.Text).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+					case l.Act == "":
+						col := k.Ink
+						if l.Role == "error" {
+							col = k.Seal
+						}
+						ui.Text(c, l.Text).Font(Sans).FontSize(12).TextColor(col).SingleLine().Grow(1).MinWidth(0).Label(l.Text)
+					case l.Role != "link":
+						barButton(c, k, l, d.busy, act)
+					}
+				}
+			})
+			for _, l := range ls {
+				if l.Role == "note" {
+					ui.Text(c, l.Text).Font(Sans).FontSize(10.5).TextColor(k.Muted).SingleLine().Width(float32(r.Width) - 20)
+				}
+				if l.Role == "link" && l.Act != "" {
+					ui.Text(c, l.Text).Font(Sans).FontSize(10.5).FontWeight(600).TextColor(k.Gold).Label("Set up unlock").OnClick(func() { act(l.Act) })
+				}
+			}
+		})
+	})
+}
+
+var barLabels = map[string]string{"take": "Take control", "give": "Give back", "end": "End session", "fit": "Fit", "set-up-unlock": "Set up unlock"}
+
+func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
+	bg, fg := k.Card, k.Ink
+	if l.Role == "primary" {
+		bg, fg = k.Ink, k.Paper
+	}
+	b := ui.Box(c).Height(26).Padding(0, 10).Radius(999).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+		Key("rp-bar-" + l.Act).Label(barLabels[l.Act])
+	if busy && (l.Act == "take" || l.Act == "give") {
+		b.Opacity(.5)
+	} else {
+		id := l.Act
+		b.OnClick(func() { act(id) })
+	}
+	b.Children(func() { ui.Text(c, l.Text).Font(Sans).FontSize(11.5).FontWeight(600).TextColor(fg).NoWrap() })
+}
+
+// goneOffer is GoneOffer: the whole screen, or another window, on this same card.
+func (s *Store) goneOffer(c *ui.Context, k Ink, card string, d *cardDesk, w, y float32) {
+	ls := goneLines(d.goneErr)
+	At(ui.Column(c).Width(w).Gap(8).AlignItems(ui.Center).ZIndex(7).Label("This card's window has closed").Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
+			for _, l := range ls {
+				if l.Role != "button" {
+					continue
+				}
+				id := l.Act
+				frButton(c, k, l.Text, false, d.goneBusy, func() {
+					if id == "pick-another" {
+						s.openSourcePicker(card, false)
+						return
+					}
+					s.showTheScreen(card, d)
+				})
+			}
+		})
+		if d.goneErr != "" {
+			ui.Text(c, d.goneErr).Font(Sans).FontSize(12).TextColor(k.Seal).Label("alert: " + d.goneErr)
+		}
+	}), 0, float64(y))
+}
+
+// showTheScreen is UseOverlay.tsx · showTheScreen: this card, pointed at the main display.
+func (s *Store) showTheScreen(card string, d *cardDesk) {
+	dk, ok := s.desk()
+	if !ok {
+		d.goneErr = "This client cannot show the screen"
+		return
+	}
+	d.goneBusy, d.goneErr = true, ""
+	s.useCall(func(ctx context.Context) (json.RawMessage, error) {
+		return dk.OpenUseSource(ctx, map[string]any{"source": "screen:main", "card": card})
+	}, func(m map[string]any, err error) {
+		d.goneBusy = false
+		switch {
+		case err != nil:
+			d.goneErr = err.Error()
+		case m == nil:
+			d.goneErr = "This client cannot show the screen"
+		default:
+			d.goneErr = refusalOf(m)
+		}
+	})
+}

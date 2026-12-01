@@ -48,6 +48,8 @@ type castView struct {
 	touch      touchGesture // the fingers on the page (cast_touch.go)
 	fingered   bool         // the last press was a finger's: its scrolls are its own
 	fingerDown bool         // a finger presses the page now
+	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
+	frameAt    float64      // when the last frame was painted, ms
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -183,6 +185,11 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		}
 	case "error":
 		v.err, _ = m["msg"].(string)
+	case "status":
+		v.device = parseUseStatus(m) // a screen card's state (use_overlay.go)
+	}
+	if m["t"] == "frame" && img != nil {
+		v.frameAt = nowMs()
 	}
 }
 

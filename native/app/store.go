@@ -101,6 +101,8 @@ type Store struct {
 	first  *firstRun
 	hints  *firstHints
 	remote *remoteRows
+	// use is the remote desk (use_state.go): picker, unlock, screen cards' bars.
+	use useDesk
 	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
 	setupRun      *setupRun
 	routing       *routing
@@ -165,6 +167,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runAccount(ctx)
 	go s.runFirstRun(ctx)
 	go s.loadWatches(ctx)
+	s.startUse()
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
 			if ctx.Err() != nil {
@@ -224,6 +227,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				}
 			case source.SubagentsChanged, source.MonitorsChanged:
 				s.applyWatch(c)
+			case source.RemoteHostChanged, source.UnlockGrantsChanged:
+				s.applyUsePush(c)
 			}
 		})
 	})
