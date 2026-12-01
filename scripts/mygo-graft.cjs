@@ -1,0 +1,103 @@
+// THE MYGO APP IN ELECTRON'S BUNDLE (P8: the release moves off Electron).
+//
+// electron-builder still makes Cookrew.app: the same appId, signing team,
+// entitlements, designated requirement and notarization, so TCC grants, the
+// keychain item and ~/Library/Application Support/cookrew carry over, and an
+// Electron build's Squirrel update installs this one like any other. Between
+// packing and signing (afterPack) this swaps what the bundle runs:
+//
+//   Contents/MacOS/Cookrew     the MyGo app (`go tool mygo build`, native/)
+//   Contents/MacOS/cookrewd    the Electron binary it replaced, now only the
+//                              daemon's Node (ELECTRON_RUN_AS_NODE; node-pty
+//                              keeps Electron's ABI; the fuses keep RunAsNode on)
+//   Contents/Resources/        + what the MyGo build ships there (libghostty-vt)
+//   Contents/Resources/app.asar  unchanged: out/daemon is the daemon's entry
+//
+// native/core/daemon · Bundle finds them so. The MyGo build takes its version
+// and identifier from this build (package.json, or -c.extraMetadata.version for
+// a preview), written into native/mygo.json for the build and put back after,
+// so the window's app and the bundle never disagree.
+//
+// COOKREW_MYGO=0 leaves the Electron app as it was (a fallback build).
+
+const { execFileSync } = require('node:child_process')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+
+const ROOT = path.resolve(__dirname, '..')
+const NATIVE = path.join(ROOT, 'native')
+const RUNTIME = 'cookrewd'
+
+/** electron-builder's Arch to MyGo's -platform. */
+const PLATFORMS = { arm64: 'darwin/arm64', x64: 'darwin/amd64', universal: 'darwin/universal' }
+
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], ...opts })
+const plist = (file, args) => run('/usr/bin/plutil', [...args, file])
+
+/** Builds the MyGo app for platform at version and identifier; returns its .app. */
+function buildMyGo(platform, version, identifier, outDir) {
+  const config = path.join(NATIVE, 'mygo.json')
+  const original = fs.readFileSync(config, 'utf8')
+  const parsed = JSON.parse(original)
+  fs.writeFileSync(config, JSON.stringify({ ...parsed, version, identifier }, null, 2) + '\n')
+  try {
+    // Ad hoc here: electron-builder signs the whole bundle after this hook.
+    run('go', ['tool', 'mygo', 'build', '-platform', platform, '-skip-dmg', '-skip-build-command', '-skip-notarize', '-sign', '-', '-o', outDir], { cwd: NATIVE })
+  } finally {
+    fs.writeFileSync(config, original)
+  }
+  const app = path.join(outDir, platform.replace('/', '-'), 'Cookrew.app')
+  if (!fs.existsSync(path.join(app, 'Contents', 'MacOS', 'Cookrew'))) throw new Error(`mygo build made no ${app}`)
+  return app
+}
+
+/** Grafts the MyGo app into the packed bundle at app. */
+function graft(app, mygoApp, version) {
+  const contents = path.join(app, 'Contents')
+  const macos = path.join(contents, 'MacOS')
+  const exe = path.join(macos, 'Cookrew')
+  const runtime = path.join(macos, RUNTIME)
+  if (fs.existsSync(runtime)) throw new Error(`${runtime} is there already: grafted twice?`)
+  fs.renameSync(exe, runtime)
+  fs.copyFileSync(path.join(mygoApp, 'Contents', 'MacOS', 'Cookrew'), exe)
+  fs.chmodSync(exe, 0o755)
+  // What the MyGo app reads at App.Path(PathResources): its native libraries and resources.
+  const theirs = path.join(mygoApp, 'Contents', 'Resources')
+  for (const name of fs.readdirSync(theirs)) {
+    if (name === 'AppIcon.icns') continue // the bundle's icon is electron-builder's icon.icns
+    const to = path.join(contents, 'Resources', name)
+    if (fs.existsSync(to)) continue // ours (icon.png) wins
+    fs.cpSync(path.join(theirs, name), to, { recursive: true, verbatimSymlinks: true })
+  }
+  // An AppKit app of its own: Electron's principal class is not in this binary.
+  const info = path.join(contents, 'Info.plist')
+  plist(info, ['-replace', 'NSPrincipalClass', '-string', 'NSApplication'])
+  const shown = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', info], { encoding: 'utf8' }).trim()
+  const built = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(mygoApp, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim()
+  if (shown !== version || built !== version) throw new Error(`versions disagree: bundle ${shown}, MyGo ${built}, package ${version}`)
+}
+
+exports.graft = graft
+
+/** afterPack's MyGo step (after-pack-fuses.cjs runs it after the fuses). */
+exports.graftMyGo = async function graftMyGo(context) {
+  if (process.env.COOKREW_MYGO === '0') return
+  const { Arch } = require('builder-util')
+  const arch = Arch[context.arch]
+  const platform = PLATFORMS[arch]
+  if (!platform) throw new Error(`no MyGo platform for arch ${arch}`)
+  const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+  const version = context.packager.appInfo.version
+  const identifier = context.packager.appInfo.id
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cookrew-mygo-'))
+  try {
+    graft(app, buildMyGo(platform, version, identifier, out), version)
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true })
+  }
+  // Apple silicon runs no unsigned code, and a bundle left unsigned (no identity)
+  // must still open: sealed ad hoc, which a real identity signs over after this hook.
+  run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app])
+  console.log(`  • grafted MyGo  ${platform} ${version} into ${app}`)
+}

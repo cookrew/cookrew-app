@@ -15,10 +15,14 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
-// The desktop's data is its own cookrewd, over the owner link. Until this
-// app replaces the Electron one (P8) it runs the repository's build,
-// ISOLATED: its own HOME, ports and userData, herdr off its PATH, no
-// registry (core/daemon · Isolated). It never touches the Cookrew in use.
+// The desktop's data is its own cookrewd, over the owner link.
+//
+// Shipped (Cookrew.app, P8: core/daemon · Bundle) it runs the bundle's daemon as
+// the app in use, on the userData the Electron app kept; -sandbox runs that same
+// daemon ISOLATED instead, for trying a build without touching the Cookrew in use.
+//
+// From a checkout it runs the repository's build, always ISOLATED: its own HOME,
+// ports and userData, herdr off its PATH, no registry (core/daemon · Isolated).
 //
 //	npm run daemon:build                 # out/daemon/index.js
 //	go tool mygo dev                     # from native/
@@ -30,21 +34,9 @@ var (
 
 func connect(ctx context.Context) (source.Source, func(), error) {
 	flag.Parse()
-	repo, err := repository(*repoFlag)
+	opts, err := daemonOptions()
 	if err != nil {
 		return nil, nil, err
-	}
-	base := *baseFlag
-	if base == "" {
-		base = "/tmp/cookrew-native"
-	}
-	opts, err := daemon.Isolated(base, repo, *portFlag)
-	if err != nil {
-		return nil, nil, err
-	}
-	opts.Runtime = electronBinary(repo)
-	if _, err := os.Stat(opts.Runtime); err != nil {
-		return nil, nil, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)
 	}
 	owner := source.NewOwner()
 	opts.OnEvent = owner.Dispatch
@@ -54,6 +46,36 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	owner.Link = d.Link
 	return owner, d.Stop, nil
+}
+
+// daemonOptions is which cookrewd to run: the bundle's when this app is one
+// (live, or isolated under -sandbox), else the checkout's, isolated.
+func daemonOptions() (daemon.Options, error) {
+	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
+		if b, ok := daemon.BundleOf(exe); ok {
+			if *baseFlag != "" {
+				return b.Isolated(*baseFlag, *portFlag)
+			}
+			return b.Live()
+		}
+	}
+	repo, err := repository(*repoFlag)
+	if err != nil {
+		return daemon.Options{}, err
+	}
+	base := *baseFlag
+	if base == "" {
+		base = "/tmp/cookrew-native"
+	}
+	opts, err := daemon.Isolated(base, repo, *portFlag)
+	if err != nil {
+		return opts, err
+	}
+	opts.Runtime = electronBinary(repo)
+	if _, err := os.Stat(opts.Runtime); err != nil {
+		return opts, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)
+	}
+	return opts, nil
 }
 
 func repository(explicit string) (string, error) {
@@ -99,4 +121,22 @@ func electronBinary(repo string) string {
 	default:
 		return filepath.Join(dist, "electron")
 	}
+}
+
+// prefsDir is where this app keeps its own files (its switches, its windows' places:
+// mygo · PathUserData): a folder of its own inside the Electron app's userData when it
+// is the app in use — not beside it, where Electron's window-state.json is, so going
+// back to an Electron build finds its files as it left them — else the sandbox's.
+func prefsDir() (string, error) {
+	if exe, err := os.Executable(); err == nil && *repoFlag == "" && *baseFlag == "" {
+		if _, ok := daemon.BundleOf(exe); ok {
+			home, err := os.UserHomeDir()
+			return filepath.Join(home, "Library", "Application Support", "cookrew", "mygo"), err
+		}
+	}
+	base := *baseFlag
+	if base == "" {
+		base = "/tmp/cookrew-native"
+	}
+	return filepath.Join(base, "mygo"), nil
 }

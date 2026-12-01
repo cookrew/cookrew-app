@@ -11,7 +11,6 @@ package main
 import (
 	"context"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime"
 
@@ -30,6 +29,10 @@ func main() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
+	// The app's own files (window-state.json, shell-prefs.json): prefsDir says where.
+	if dir, err := prefsDir(); err == nil {
+		mygo.App.SetPath(mygo.PathUserData, dir)
+	}
 	shell := consoleShell()
 	mygo.App.WhenReady(func() {
 		content := ui.View(store.View)
@@ -57,8 +60,8 @@ func main() {
 		win.Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
-			if dir, err := os.UserConfigDir(); err == nil {
-				store.KeepShellPrefsAt(filepath.Join(dir, "Cookrew", "shell-prefs.json"))
+			if dir, err := prefsDir(); err == nil {
+				store.KeepShellPrefsAt(filepath.Join(dir, "shell-prefs.json"))
 			}
 			if runtime.GOOS != "js" {
 				store.PickWorkspaceFolder = func() (string, error) {

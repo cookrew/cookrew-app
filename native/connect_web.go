@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"syscall/js"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -33,3 +34,6 @@ func meta(name string) string {
 	}
 	return el.Call("getAttribute", "content").String()
 }
+
+// prefsDir is the desktop's (connect_desktop.go); a page keeps none on disk.
+func prefsDir() (string, error) { return "", errors.New("no folder in a page") }
