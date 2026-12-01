@@ -133,6 +133,8 @@ type Store struct {
 	closeErr  string
 	// thumbScroll is how far a tall artifacts grid is scrolled.
 	thumbScroll ui.ScrollState
+	// deep is the full view's deep parts (M08): translation, pictures, artifacts, watches.
+	deep fullDeep
 
 	ctx      context.Context
 	src      source.Source
@@ -149,6 +151,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.refreshAccount()
 	go s.runAccount(ctx)
 	go s.runFirstRun(ctx)
+	go s.loadWatches(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		update(func() {
 			if ctx.Err() != nil {
@@ -202,6 +205,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
 					s.putActivity(a)
 				}
+			case source.SubagentsChanged, source.MonitorsChanged:
+				s.applyWatch(c)
 			}
 		})
 	})

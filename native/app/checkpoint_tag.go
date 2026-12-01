@@ -1,0 +1,136 @@
+package app
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The checkpoint rail in CHAT and LOG (CheckpointTimeline.tsx with tagOnly,
+// CheckpointRowView.tsx, agent-roster.css · .cr-ckpt-*, full-views.css): of
+// the rail only the tag naming the turn in view while scrolling — no bar, no
+// ticks, no count, no list. It rides the turn's place in the identity space
+// down the body's right edge, and fades when the scrolling stops (F1: 1.7s).
+// At the live foot there is no tag.
+
+const (
+	tagIdle  = 1700 * time.Millisecond
+	tagW     = 336.0
+	tagRight = 32.0
+	tagRowH  = 30.0
+)
+
+// fmtTokens is 999600 → "999.6k", 11200000 → "11.2M".
+func fmtTokens(n float64) string {
+	switch {
+	case n >= 1_000_000:
+		return jsToFixed(n/1_000_000, 1) + "M"
+	case n >= 1_000:
+		return jsToFixed(n/1_000, 1) + "k"
+	}
+	return jsToFixed(n, 0)
+}
+
+// boundaryLine is a divider under the focused row: ◆ compact, ⟲ rewind, ⇥ clear.
+func boundaryLine(m TraceMarkerRow) string {
+	switch m.Kind {
+	case "compact":
+		if m.PreTokens != nil && m.PostTokens != nil {
+			return "◆ compact · " + fmtTokens(*m.PreTokens) + " → " + fmtTokens(*m.PostTokens)
+		}
+		return "◆ compact"
+	case "rewind":
+		to := 0
+		if m.ToIndex != nil {
+			to = *m.ToIndex
+		}
+		return "⟲ rewind · T" + itoa(to)
+	}
+	return "⇥ clear · earlier endpoints via lineage"
+}
+
+// checkpointTag draws the tag over the body's right edge; top and h are the rail's box.
+func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h float32) {
+	if !m.hasActive {
+		s.deep.tagFocus = 0
+		return
+	}
+	var row *CheckpointRow
+	rows := rowsOfIndex(m.index)
+	for i := range rows {
+		if rows[i].Index == m.active {
+			row = &rows[i]
+		}
+	}
+	if row == nil {
+		return
+	}
+	// F1: a change of focus is movement; the tag comes back and the clock restarts.
+	if s.deep.tagFocus != m.active {
+		s.deep.tagFocus, s.deep.tagSince = m.active, time.Now().UnixMilli()
+		s.wakeAfter(tagIdle + 60*time.Millisecond)
+	}
+	opacity := float32(1)
+	if time.Since(time.UnixMilli(s.deep.tagSince)) > tagIdle {
+		opacity = 0
+	}
+	var under []TraceMarkerRow
+	for _, mk := range markersOfIndex(m.index, nil) {
+		if mk.AfterIndex == row.Index {
+			under = append(under, mk)
+		}
+	}
+	tw := float32(math.Min(tagW, float64(w)-48))
+	y := top + float32(railAnchorTop(m.frac, float64(h))) - tagRowH/2
+	title := checkpointRowTitle(*row, "conclusion")
+	ui.Column(c).Absolute().Top(y).Left(w - tagRight - tw).Width(tw).Opacity(opacity).Key("ckpt-tag").Children(func() {
+		r := ui.Row(c).Width(tw).Height(tagRowH).Padding(7, 14, 7, 12).Gap(10).AlignItems(ui.Center).Justify(ui.End).
+			Background(k.GoldSoft).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 8, 0, ui.RGBA(40, 30, 15, 26)).
+			Label("Checkpoint " + itoa(row.Index)).Children(func() {
+			if row.Compacted {
+				ui.Text(c, "COMPACTED").Font(Mono).FontSize(7.5).LetterSpacing(0.6).TextColor(k.Dim).NoWrap()
+			}
+			ui.Row(c).Gap(7).AlignItems(ui.Baseline).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, "T"+itoa(row.Index)).Font(Mono).FontSize(8).LetterSpacing(0.32).TextColor(k.SealText).NoWrap()
+				if row.RolledBack {
+					ui.Text(c, "↶").Font(Mono).FontSize(10).TextColor(k.Gold).NoWrap()
+				}
+				ui.Text(c, title).Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).TextAlign(ui.End)
+			})
+			ui.Box(c).Size(16, 16).Draw(func(p *ui.Painter, b ui.Rect) {
+				d := ui.Rect{X: b.X + 2, Y: b.Y + 2, W: 12, H: 12}
+				p.Fill(ui.Rect{X: d.X - 3, Y: d.Y - 3, W: 18, H: 18}, ui.RGBA(255, 214, 0, 56), 9)
+				p.Fill(d, k.Gold, 6)
+			})
+			// The active row's amber edge, and its progress line (styles.css · ::after, .cr-ckpt-prog).
+			ui.Box(c).Absolute().Right(0).Top(0).Size(3, tagRowH).Background(k.Gold).Radius(0, 6, 6, 0)
+			ui.Box(c).Absolute().Left(12).Right(38).Bottom(3).Height(2).Background(k.Gold).Radius(2)
+		})
+		if row.RolledBack {
+			r.Opacity(0.85)
+		}
+		for _, mk := range under {
+			col := k.Ink
+			if mk.Kind == "compact" {
+				col = k.Gold
+			}
+			ui.Text(c, strings.ToUpper(boundaryLine(mk))).Font(Mono).FontSize(8).LetterSpacing(0.5).TextColor(col).Width(tw).TextAlign(ui.Center).
+				Padding(3, 6).Margin(1, 0).BorderWidth(1, 0).BorderColor(k.Hair2).Background(k.Card)
+		}
+	})
+}
+
+// wakeAfter asks for a frame after d (a fade that has to happen with nothing else moving).
+func (s *Store) wakeAfter(d time.Duration) {
+	if s.update == nil || s.ctx == nil {
+		return
+	}
+	up, ctx := s.update, s.ctx
+	time.AfterFunc(d, func() {
+		if ctx.Err() == nil {
+			up(func() {})
+		}
+	})
+}

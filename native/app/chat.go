@@ -1,13 +1,8 @@
 package app
 
 import (
-	"context"
-	"encoding/json"
-	"math"
-	"sort"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,105 +31,9 @@ func nextLook(l string) string {
 	return LookChat
 }
 
-// chatTurns is how many turns the chat reads at first (the rest page in on scroll, not ported yet).
-const chatTurns = 30
-
-type chatModel struct {
-	id     string
-	blocks []TraceBlock // by ordinal
-	final  bool         // the newest turn has ended
-	loaded bool
-	err    string
-	cancel context.CancelFunc
-	scroll ui.ScrollState
-	stuck  bool            // at the foot: new turns keep it there
-	open   map[string]bool // folds opened by a press, by block id and leg
-}
-
-type streamTail struct {
-	Block *TraceBlock `json:"block"`
-	Final bool        `json:"final"`
-}
-
-// chatOf is the full view's transcript, read on first sight.
-func (s *Store) chatOf(id string) *chatModel {
-	if s.chat != nil && s.chat.id == id {
-		return s.chat
-	}
-	if s.chat != nil {
-		s.chat.cancel()
-	}
-	ctx, cancel := context.WithCancel(s.ctx)
-	m := &chatModel{id: id, cancel: cancel, stuck: true, open: map[string]bool{}}
-	m.scroll.Y = math.MaxFloat32
-	s.chat = m
-	src := s.src
-	go func() {
-		raw, err := src.StreamOpen(ctx, id)
-		var open struct {
-			Tail *streamTail `json:"tail"`
-		}
-		if err == nil {
-			err = json.Unmarshal(raw, &open)
-		}
-		var page struct {
-			Blocks []TraceBlock `json:"blocks"`
-		}
-		if err == nil {
-			raw, err = src.StreamBlocks(ctx, id, source.Cursor{Limit: chatTurns})
-			if err == nil {
-				err = json.Unmarshal(raw, &page)
-			}
-		}
-		s.update(func() {
-			if ctx.Err() != nil {
-				return
-			}
-			m.loaded = true
-			if err != nil {
-				m.err = err.Error()
-				return
-			}
-			for _, b := range page.Blocks {
-				m.put(b)
-			}
-			if open.Tail != nil && open.Tail.Block != nil {
-				m.put(*open.Tail.Block)
-				m.final = open.Tail.Final
-			}
-		})
-		src.FollowTail(ctx, id, func(raw json.RawMessage) {
-			var t streamTail
-			if json.Unmarshal(raw, &t) != nil || t.Block == nil {
-				return
-			}
-			s.update(func() {
-				if ctx.Err() == nil {
-					m.put(*t.Block)
-					m.final = t.Final
-				}
-			})
-		})
-	}()
-	return m
-}
-
-// put takes a turn: a new one in its place, a known one replaced.
-func (m *chatModel) put(b TraceBlock) {
-	for i := range m.blocks {
-		if m.blocks[i].ID == b.ID {
-			m.blocks[i] = b
-			return
-		}
-	}
-	m.blocks = append(m.blocks, b)
-	sort.SliceStable(m.blocks, func(i, j int) bool { return m.blocks[i].Ordinal < m.blocks[j].Ordinal })
-	if m.stuck {
-		m.scroll.Y = math.MaxFloat32
-	}
-}
-
-// chatBody draws the transcript in the full view's body, w×h.
+// chatBody draws the transcript in the full view's body, w×h: the paged
+// turns, the tag naming the turn in view, the translation's strip, and the
+// line under a working turn (TerminalOverlay.tsx).
 func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	m := s.chatOf(a.ID)
 	act := s.activityOf(*a)
@@ -147,31 +46,33 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	if status {
 		statusH = 31.5
 	}
+	strip := s.translationStrip(c, k, a.ID, w, false)
 	ui.Box(c).Size(w, h).Background(k.Card).Children(func() {
 		switch {
 		case !m.loaded:
 			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case m.err != "":
 			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		case len(m.blocks) == 0:
-			ui.Text(c, "No conversation yet").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case len(m.blocks) == 0 && len(m.index) == 0:
+			if phase != "thinking" {
+				s.chatEmpty(c, k, w, h)
+			}
 		default:
-			ui.Scroll(c).Absolute().Left(0).Top(0).Size(w, h-statusH).TrackScroll(&m.scroll).Key("chat-scroll").Children(func() {
-				ui.Column(c).Width(w).Padding(0, 16, 0, 16).Children(func() {
-					for i, b := range m.blocks {
-						if i == len(m.blocks)-1 && !m.final {
-							f := false
-							b.Final = &f
-						} else {
-							t := true
-							b.Final = &t
-						}
-						s.chatTurn(c, k, a, m, b, w-32, i == len(m.blocks)-1)
-					}
+			s.settleChat(c, m, h-statusH-strip)
+			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, h-statusH-strip).TrackScroll(&m.scroll).Key("chat-scroll").
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					m.mu.Lock()
+					m.viewR = r
+					m.mu.Unlock()
+				}).Children(func() {
+				ui.Column(c).Width(w).Children(func() {
+					s.chatRows(c, k, a, m, w-32)
 				})
 			})
-			// Read away from the foot, the chat stays where it was read.
-			m.stuck = m.scroll.MaxY == 0 || m.scroll.Y >= m.scroll.MaxY-4
+			s.checkpointTag(c, k, m, w, strip, h-statusH-strip)
+		}
+		if strip > 0 {
+			s.translationStrip(c, k, a.ID, w, true)
 		}
 		if status {
 			s.chatStatus(c, k, a, act, phase, w, h-statusH)
@@ -179,32 +80,65 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	})
 }
 
+// chatEmpty is a record look with nothing in it yet: say so, and the way to the terminal.
+func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
+	ui.Column(c).Absolute().Left(0).Top(0).Size(w, h).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "No conversation yet.").Font(Sans).FontSize(13).LineHeight(1.4).TextColor(k.Muted)
+		ui.Box(c).Height(24).Padding(0, 10).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "Open terminal").Font(Mono).FontSize(11).TextColor(k.Ink)
+		}).Key("chat-open-terminal").Label("Open terminal").OnClick(func() { s.look = LookLive })
+	})
+}
+
 // chatTurn is one turn (TranscriptRow.tsx): your words, then each stretch of
 // the agent's work and words, cut where you added words while it worked.
 func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool) {
 	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
-		prompt := func(words string) {
+		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
+		prompt := func(words string, marked bool) {
 			ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
-				ui.Text(c, words).Font(Sans).FontSize(13.5).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(w*0.62).
+				t := ui.Text(c, words).Font(Sans).FontSize(13.5).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(w*0.62).
 					Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16)
+				if marked {
+					// A translated body is marked in the margin (styles.css · [data-translated]).
+					t.Padding(8, 12, 8, 18).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
+				}
 			})
 		}
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
-		} else if b.Prompt != "" {
-			prompt(b.Prompt)
 		} else {
-			prompt("(empty prompt)")
-		}
-		for i, leg := range ChatLegsOf(b) {
-			if leg.Words != nil {
-				prompt(*leg.Words)
+			words := b.Prompt
+			if tPrompt != nil {
+				words = *tPrompt
 			}
-			s.agentLeg(c, k, a, m, b.ID+"/"+itoa(i), leg.Fold, w)
+			if words == "" {
+				words = "(empty prompt)"
+			}
+			prompt(words, tPrompt != nil)
+		}
+		s.pictureStrip(c, k, picturesOfTurn(b, a.ID), w)
+		legs := ChatLegsOf(b)
+		closing := len(legs) - 1
+		for i := len(legs) - 1; i >= 0; i-- {
+			if legs[i].Fold.Answer != "" {
+				closing = i
+				break
+			}
+		}
+		for i, leg := range legs {
+			if leg.Words != nil {
+				prompt(*leg.Words, false)
+			}
+			fold, mark := leg.Fold, false
+			if translated && i == closing && tReply != nil {
+				fold.Answer, mark = *tReply, true
+			}
+			s.agentLeg(c, k, a, m, b.ID+"/"+itoa(i), fold, w, mark)
 		}
 		if last {
 			for _, q := range b.Queued {
-				prompt(q + "  · queued")
+				prompt(q+"  · queued", false)
 			}
 		}
 	})
@@ -212,7 +146,7 @@ func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b Tr
 
 // agentLeg is the agent's side (TranscriptRow.tsx · AgentLeg): its face, and
 // one bubble with what it ran, folded, and what it said.
-func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key string, fold ChatFold, w float32) {
+func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key string, fold ChatFold, w float32, translated bool) {
 	if len(fold.Steps) == 0 && fold.Answer == "" {
 		return
 	}
@@ -242,7 +176,11 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 					s.steps(c, k, fold.Steps, bubbleMax-26)
 				}
 			}
-			if fold.Answer != "" {
+			if fold.Answer != "" && translated {
+				ui.Box(c).Padding(0, 0, 0, 8).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText).Children(func() {
+					Markdown(c, k, fold.Answer, bubbleMax-36)
+				})
+			} else if fold.Answer != "" {
 				Markdown(c, k, fold.Answer, bubbleMax-26)
 			}
 			if len(fold.After) > 0 {

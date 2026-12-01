@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 4495, partial 17030, todo 22159 of 43684.
+Lines: done 5943, partial 17255, todo 20486 of 43684.
 
 
 ## (root)
@@ -16,8 +16,8 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 - [ ] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
 - [ ] `CardMenu.tsx` (419)
-- [ ] `CheckpointRowView.tsx` (108)
-- [ ] `CheckpointTimeline.tsx` (764)
+- [x] `CheckpointRowView.tsx` (108)
+- [~] `CheckpointTimeline.tsx` (764)
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
@@ -66,8 +66,8 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 - [~] `TerminalOverlay.tsx` (1602)
 - [ ] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
-- [~] `TranscriptView.tsx` (779)
-- [ ] `TranslateButton.tsx` (138)
+- [x] `TranscriptView.tsx` (779)
+- [x] `TranslateButton.tsx` (138)
 - [ ] `UpdateRow.tsx` (92)
 - [ ] `VoiceBar.tsx` (202)
 - [ ] `WatchPairRow.tsx` (59)
@@ -184,7 +184,7 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 
 ## pictures
 
-- [ ] `pictures/PictureStrip.tsx` (108)
+- [x] `pictures/PictureStrip.tsx` (108)
 
 ## prompt
 
@@ -224,15 +224,15 @@ Lines: done 4495, partial 17030, todo 22159 of 43684.
 
 ## stage
 
-- [ ] `stage/AgentArtifacts.tsx` (240)
+- [~] `stage/AgentArtifacts.tsx` (240)
 - [~] `stage/DeckParts.tsx` (136)
 - [x] `stage/ItemDeck.tsx` (127)
-- [ ] `stage/MonitorsPanel.tsx` (84)
-- [ ] `stage/SecretMaker.tsx` (90)
+- [x] `stage/MonitorsPanel.tsx` (84)
+- [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [ ] `stage/StageTerminal.tsx` (90)
 - [~] `stage/StageView.tsx` (453)
-- [ ] `stage/SubagentSheet.tsx` (141)
+- [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
 
