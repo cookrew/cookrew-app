@@ -1,0 +1,59 @@
+// P1's references: the account, first-run, routing, re-auth and launch-settings
+// surfaces, shot from the renderer on the reference fixture at 1180×760, ×1, light.
+//
+//   REF_PORT=5401 node native/parity/ref-serve.mjs &
+//   Chrome --headless=new --remote-debugging-port=9341 --user-data-dir=/tmp/crn-ref-mygo-p1
+//   node native/parity/ref-p1.mjs [cdp port] [page port] [shot …]   → parity/ref/p1-<shot>.png
+//
+// Each shot opens the page with `?scene=<name>` (ref-fixture/scenes.ts answers the
+// account:* bridge from ref-fixture/account-scenes.json, which the Go parity test
+// answers from too), then walks to the surface.
+import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
+
+const port = Number(process.argv[2] ?? 9341)
+const page = Number(process.argv[3] ?? 5401)
+const only = process.argv.slice(4)
+const ref = (name) => fileURLToPath(new URL(`./ref/${name}`, import.meta.url))
+const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
+/** Shots whose surface is not a dialog: what else to dump. */
+const DUMP_EXTRA = {}
+
+const click = (t, sel, text) =>
+  t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+
+/** name → [query, steps(t)] */
+const profileTab = (tab) => async (t, click) => {
+  if (!(await click('.cr-acct-avatar'))) return false
+  await sleep(1200)
+  if (tab !== 'PROFILE' && !(await click('.cr-acct-tab', tab))) return false
+  await sleep(1200)
+}
+export const SHOTS = {
+  'profile': ['?scene=signed-in', profileTab('PROFILE')],
+  'profile-devices': ['?scene=signed-in', profileTab('DEVICES')],
+  'profile-requests': ['?scene=signed-in', profileTab('REQUESTS')],
+  'profile-security': ['?scene=signed-in', profileTab('SECURITY')],
+  'profile-workspaces': ['?scene=signed-in', profileTab('WORKSPACES')],
+  'profile-seats': ['?scene=signed-in', profileTab('SEATS & TEAMS')],
+}
+
+for (const [name, [query, walk]] of Object.entries(SHOTS)) {
+  if (only.length && !only.includes(name)) continue
+  const t = await tab(port)
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
+  await t.go(`http://127.0.0.1:${page}/${query}`)
+  await sleep(6000)
+  const ok = await walk(t, (sel, text) => click(t, sel, text))
+  if (ok === false) console.log(name, 'walk failed')
+  await sleep(900)
+  await t.shot(ref(`p1-${name}.png`))
+  // Every drawn element of the open dialog(s): where, which font, which colours — what the Go port matches.
+  const rects = await t.value(`[...document.querySelectorAll('[role=dialog], [role=dialog] *, ${DUMP_EXTRA[name] ?? '.cr-p1-none'}')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(' ').slice(0, 60); return { tag: e.tagName.toLowerCase(), cls: String(e.className?.baseVal ?? e.className).slice(0, 60), text: own, x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10, font: s.font, ls: s.letterSpacing, color: s.color, bg: s.backgroundColor, border: s.borderTop + ' r' + s.borderRadius, shadow: s.boxShadow, pad: s.padding, op: s.opacity } })`)
+  writeFileSync(out(`p1-${name}-rects.json`), JSON.stringify(rects, null, 0).replaceAll('},{', '},\n{'))
+  console.log('shot', `p1-${name}.png`, t.errors.length ? t.errors : '')
+  await t.close()
+}
+process.exit(0)

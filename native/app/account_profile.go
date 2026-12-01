@@ -21,9 +21,10 @@ func (s *Store) accountProfileView(c *ui.Context, k Ink, w float32) {
 		if p.profile.ClaimedAt > 0 {
 			name += lit("ProfileSheet.tsx", " · member since ") + jsDate(p.profile.ClaimedAt)
 		}
-		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, name).Font(Sans).FontSize(13).TextColor(k.Ink)
-			acctBtn(c, k, lit("ProfileSheet.tsx", "EDIT"), "ghost", false, func() {
+		// .gs-sub with the bare EDIT inline after it.
+		ui.Row(c).Width(w).Height(21).Gap(3.5).AlignItems(ui.Center).Children(func() {
+			p1Sub(c, k, name)
+			p1Btn(c, k, lit("ProfileSheet.tsx", "EDIT"), "act", false, func() {
 				v := p.profile.DisplayName
 				p.editing = &v
 			})
@@ -241,7 +242,10 @@ func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
 func (s *Store) deleteAccountRow(c *ui.Context, k Ink, w float32) {
 	p, status := s.account.sheet, s.account.status
 	if !p.deleting {
-		acctBtn(c, k, lit("DeleteAccountRow.tsx", "DELETE ACCOUNT"), "revoke", false, func() { p.deleting = true })
+		// .cr-acct-delete-open: 28 under what is above it.
+		ui.Row(c).Margin(28, 0, 0, 0).Children(func() {
+			p1Btn(c, k, lit("DeleteAccountRow.tsx", "DELETE ACCOUNT"), "revoke", false, func() { p.deleting = true })
+		})
 		return
 	}
 	accountText(c, k, cp("DELETE.WARNING"), w)

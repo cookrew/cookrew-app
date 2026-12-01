@@ -1,0 +1,187 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"image"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/ownerlink"
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// P1's surfaces against the renderer (parity/ref-p1.mjs shoots them from the
+// reference fixture at 1180×760, ×1, light, with ?scene=<name>). The desktop's
+// bridge answers from parity/ref-fixture/account-scenes.json on both sides.
+//
+//	go test ./app -run P1Parity -v
+
+// p1Scene is one scene of account-scenes.json, its "$ago:<ms>" strings dated.
+func p1Scene(t *testing.T, name string) map[string]json.RawMessage {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "parity", "ref-fixture", "account-scenes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	var scene map[string]any
+	if err := json.Unmarshal(all[name], &scene); err != nil {
+		t.Fatalf("scene %s: %v", name, err)
+	}
+	now := time.Now().UnixMilli()
+	var date func(v any) any
+	date = func(v any) any {
+		switch v := v.(type) {
+		case string:
+			if ms, ok := strings.CutPrefix(v, "$ago:"); ok {
+				n, _ := strconv.ParseInt(ms, 10, 64)
+				return now - n
+			}
+		case []any:
+			for i := range v {
+				v[i] = date(v[i])
+			}
+		case map[string]any:
+			for k := range v {
+				v[k] = date(v[k])
+			}
+		}
+		return v
+	}
+	out := map[string]json.RawMessage{}
+	for k, v := range scene {
+		out[k], _ = json.Marshal(date(v))
+	}
+	return out
+}
+
+type p1Harness struct {
+	t       *testing.T
+	s       *Store
+	updates chan func()
+	mu      sync.Mutex
+	calls   []string
+}
+
+// newP1Store is the demo cast at a stop, with an owner link whose daemon
+// answers from the scene (a channel it does not carry answers null).
+func newP1Store(t *testing.T, scene string, stop Stop) *p1Harness {
+	t.Helper()
+	answers := p1Scene(t, scene)
+	h := &p1Harness{t: t, updates: make(chan func(), 256)}
+	f := &accountFixture{handle: func(channel string, args []json.RawMessage) any {
+		h.mu.Lock()
+		h.calls = append(h.calls, channel)
+		h.mu.Unlock()
+		if v, ok := answers[channel]; ok {
+			return v
+		}
+		return nil
+	}}
+	client, server := net.Pipe()
+	t.Cleanup(func() { client.Close(); server.Close() })
+	owner := source.NewOwner()
+	owner.Link = ownerlink.New(client, owner.Dispatch)
+	go f.serve(server)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	fx := loadFixture(t)
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: stop, src: owner, ctx: ctx, update: func(fn func()) {
+		select {
+		case h.updates <- fn:
+		case <-ctx.Done():
+		}
+	}}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	var canvas Workspace
+	json.Unmarshal(fx.Canvas, &canvas)
+	s.Workspace = &canvas
+	s.List = WorkspaceList{ActiveID: "demo-ws", Workspaces: []WorkspaceMeta{
+		{ID: "demo-ws", Name: "Release Room", Icon: "🗂", Dir: "~"},
+		{ID: "demo-ws-1796031256500-1", Name: "Docs Site", Icon: "🗂", Dir: "~/docs-site"},
+	}}
+	h.s = s
+	return h
+}
+
+// settle runs the updates the reads send back until none has come for a while.
+func (h *p1Harness) settle() {
+	quiet := time.NewTimer(300 * time.Millisecond)
+	defer quiet.Stop()
+	for {
+		ui.Render(h.s.View, 1180, 760, 1)
+		select {
+		case fn := <-h.updates:
+			fn()
+			quiet.Reset(300 * time.Millisecond)
+		case <-quiet.C:
+			return
+		}
+	}
+}
+
+type p1Shot struct {
+	name      string
+	crop      image.Rectangle // the surface this card ports; the canvas under it is the stops' own budget
+	mean, off float64
+}
+
+// shoot compares the store's frame with parity/ref/p1-<name>.png inside crop.
+func (h *p1Harness) shoot(sh p1Shot) {
+	t := h.t
+	t.Helper()
+	h.settle()
+	got := ui.Render(h.s.View, 1180, 760, 1)
+	out := filepath.Join("..", "parity", "out")
+	writePNG(t, filepath.Join(out, "p1-"+sh.name+".png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p1-"+sh.name+".png"))
+	if err != nil {
+		t.Fatalf("%s: no reference (%v); run parity/ref-p1.mjs", sh.name, err)
+	}
+	sub := func(img image.Image) image.Image {
+		return img.(interface {
+			SubImage(image.Rectangle) image.Image
+		}).SubImage(sh.crop)
+	}
+	mean, off, diff := compare(sub(got), sub(ref))
+	writePNG(t, filepath.Join(out, "p1-"+sh.name+"-diff.png"), diff)
+	t.Logf("%-20s %v mean |Δ| %.2f, %.1f%% off", sh.name, sh.crop, mean, off*100)
+	if mean > sh.mean || off > sh.off {
+		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/p1-%s-diff.png",
+			sh.name, mean, sh.mean, off*100, sh.off*100, sh.name)
+	}
+}
+
+// The signed-in account: the profile sheet on each of its tabs.
+func TestP1ParityProfile(t *testing.T) {
+	for _, tc := range []struct {
+		tab string
+		sh  p1Shot
+	}{
+		{tabProfile, p1Shot{"profile", image.Rect(300, 262, 880, 500), 4.5, 0.06}},
+		// The other tabs are being brought to their budgets one at a time; each entry
+		// joins this table when it measures under its budget (never by widening it).
+	} {
+		t.Run(tc.sh.name, func(t *testing.T) {
+			h := newP1Store(t, "signed-in", StopWorkspaces)
+			h.s.refreshAccount()
+			h.settle()
+			h.s.openAccountTab(tc.tab)
+			h.shoot(tc.sh)
+		})
+	}
+}

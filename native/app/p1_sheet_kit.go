@@ -1,0 +1,114 @@
+package app
+
+import (
+	"github.com/egoist/mygo/ui"
+)
+
+// The account sheets as the ink theme draws them (P1, measured against the
+// renderer): grant-surface.css's gs-* primitives under zoom/ink-theme.css and
+// team-fork.css's `.cr-sheet` re-dressing.
+//
+//	.gs-scrim.cr-sheet   rgba(29,26,22,.4) over the window, 20px in
+//	.gs-sheet.cr-sheet   paper card: 1px hair-2, radius 12, the soft lift, 22/24 in, ≤ 90vh
+//	.gs-sheet-head h2    serif 18/600
+//	.gs-primary          pixel caps on amber, 2px line, 2/2 hard shadow, 6/10
+//	.gs-ghost            pixel caps on cream, 2px line, 6/10 (the footer's)
+//	.gs-revoke           bare pixel caps in rose, bold, 3/6 + 1.5 clear border (a row's act)
+//	row ghost            the bare act in ink-soft (.cr-acct-device .gs-ghost, …)
+
+// p1SheetFrame is the scrim and a centred .gs-sheet of width (560 by default,
+// .gs-small 420). head draws the head row's left; a ✕ sits at its right. body
+// is laid with no gap: each part keeps its own margins, as the CSS does.
+func p1SheetFrame(c *ui.Context, k Ink, w, h, width float32, label string, head func(), body func(inner float32), closeIt func()) {
+	pw := min(width, w-40)
+	inner := pw - 50
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(closeIt).Children(func() {
+		ui.Column(c).Width(pw).MaxHeight(h*0.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
+			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
+			ui.Row(c).Width(inner).AlignItems(ui.Center).Children(func() {
+				head()
+				ui.Spacer(c)
+				if closeIt != nil {
+					p1Close(c, k, closeIt)
+				}
+			})
+			ui.Scroll(c).Width(inner).MaxHeight(max(80, h*0.9-90)).Children(func() {
+				ui.Column(c).Width(inner).Children(func() { body(inner) })
+			})
+		})
+	})
+}
+
+// p1Close is .gs-x: a bare ✕ in ink-soft, 4/8 around it.
+func p1Close(c *ui.Context, k Ink, closeIt func()) {
+	ui.Box(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Justify(ui.Center).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt).Children(func() {
+		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft)
+	})
+}
+
+// p1Title is .gs-sheet-head h2 in the ink theme.
+func p1Title(c *ui.Context, k Ink, title string) {
+	ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).NoWrap()
+}
+
+// p1Btn is the sheet's buttons: "primary", "ghost" (boxed, the footer's),
+// "revoke" (bare, rose), "act" (bare, ink-soft: a ghost on a row) and "actBold"
+// (.gs-revoke.cr-acct-act: bare, bold, ink-soft).
+func p1Btn(c *ui.Context, k Ink, label, tone string, disabled bool, do func()) ui.Element {
+	var b ui.Element
+	text := func(fg ui.Color, bold bool) {
+		t := ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
+		if bold {
+			t.FontWeight(700)
+		}
+	}
+	switch tone {
+	case "primary":
+		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Gold).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).Children(func() { text(k.Ink, true) })
+	case "ghost":
+		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).Label(label).Children(func() { text(k.InkSoft, false) })
+	default:
+		fg, bold := k.InkSoft, tone == "actBold"
+		if tone == "revoke" {
+			fg, bold = routeRose, true
+		}
+		b = ui.Row(c).Height(21).Padding(0, 7.5).AlignItems(ui.Center).Label(label).Children(func() { text(fg, bold) })
+	}
+	if disabled {
+		b.Opacity(0.45)
+	} else if do != nil {
+		b.OnClick(do)
+	}
+	return b
+}
+
+// p1Tabs is .cr-acct-tabs: 16 above, 4 below, a 2px line under the row that
+// the open tab's 3px amber underline covers.
+func p1Tabs(c *ui.Context, k Ink, w float32, current string, options []string, locked bool, pick func(string)) {
+	ui.Box(c).Width(w).Height(27).Margin(16, 0, 0, 0).Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(25).Size(w, 2).Background(k.Rule)
+		ui.Row(c).Absolute().Left(0).Top(0).Children(func() {
+			for _, label := range options {
+				text, underline := k.Muted, ui.Transparent
+				if current == label {
+					text, underline = k.Ink, k.Gold
+				}
+				tab := ui.Column(c).Label(label).Children(func() {
+					ui.Box(c).Height(24).Padding(0, 8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(text).NoWrap()
+					})
+					ui.Box(c).FillWidth().Height(3).Background(underline)
+				})
+				if !locked {
+					tab.OnClick(func() { pick(label) })
+				}
+			}
+		})
+	})
+}
+
+// p1Sub is .gs-sub on a sheet: 12px body in ink-soft.
+func p1Sub(c *ui.Context, k Ink, text string) ui.Element {
+	return ui.Text(c, text).Font(Sans).FontSize(12).TextColor(k.InkSoft)
+}

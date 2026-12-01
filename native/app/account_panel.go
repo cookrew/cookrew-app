@@ -90,7 +90,12 @@ func (a *accountAvatar) draw(c *ui.Context, k Ink, face source.AccountFace, size
 		if a.image != nil {
 			ui.Image(c, a.image).Size(size, size).Fit(ui.Cover)
 		} else {
-			ui.Text(c, initials).Font(Mono).FontSize(size * .36).TextColor(fg)
+			// 8.5px on the header's 24, 15px on the sheet's 44 (.cr-acct-big), 0.04em apart.
+			fs := float32(8.5)
+			if size >= 40 {
+				fs = 15
+			}
+			ui.Text(c, initials).Font(Mono).FontSize(fs).LetterSpacing(fs * .04).TextColor(fg)
 		}
 	})
 }
@@ -205,17 +210,17 @@ func (s *Store) accountPanel(c *ui.Context, k Ink, w, h float32) {
 func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func()) {
 	a := &s.account
 	p, status := a.sheet, a.status
-	accountSheetFrame(c, k, w, h, 640, "Profile @"+status.Username, func() {
+	p1SheetFrame(c, k, w, h, 560, "Profile @"+status.Username, func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			a.sheetAvatar.draw(c, k, source.AccountFace{Username: status.Username, DisplayName: status.DisplayName}, 32)
-			ui.Text(c, "@"+strings.ToUpper(status.Username)).Font(Mono).FontSize(13).LetterSpacing(.5).TextColor(k.Ink)
+			a.sheetAvatar.draw(c, k, source.AccountFace{Username: status.Username, DisplayName: status.DisplayName}, 44)
+			p1Title(c, k, "@"+strings.ToUpper(status.Username))
 		})
 	}, func(inner float32) {
 		if status.Locked {
 			accountText(c, k, cp("ACCOUNT_COPY.LOCKED_WHY"), inner)
 			return
 		}
-		accountTabs(c, k, p.tab, profileTabs, false, func(next string) {
+		p1Tabs(c, k, inner, p.tab, profileTabs, false, func(next string) {
 			if next == p.tab {
 				return
 			}
@@ -244,20 +249,23 @@ func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func())
 		if !p.loaded && p.tab != tabWorkspaces {
 			return
 		}
-		switch p.tab {
-		case tabProfile:
-			s.accountProfileView(c, k, inner)
-		case tabDevices:
-			s.accountDevicesView(c, k, inner)
-		case tabRequests:
-			s.accountRequestsView(c, k, inner)
-		case tabWorkspaces:
-			s.accountWorkspacesView(c, k, inner)
-		case tabSeats:
-			s.accountSeatsView(c, k, inner)
-		case tabSecurity:
-			s.securityCardView(c, k, inner, s.securityFor(&p.sec), &p.secProblem, closeIt)
-		}
+		// .cr-acct-pane: 14 under the tabs.
+		ui.Column(c).Width(inner).Margin(14, 0, 0, 0).Children(func() {
+			switch p.tab {
+			case tabProfile:
+				s.accountProfileView(c, k, inner)
+			case tabDevices:
+				s.accountDevicesView(c, k, inner)
+			case tabRequests:
+				s.accountRequestsView(c, k, inner)
+			case tabWorkspaces:
+				s.accountWorkspacesView(c, k, inner)
+			case tabSeats:
+				s.accountSeatsView(c, k, inner)
+			case tabSecurity:
+				s.securityCardView(c, k, inner, s.securityFor(&p.sec), &p.secProblem, closeIt)
+			}
+		})
 	}, closeIt)
 }
 

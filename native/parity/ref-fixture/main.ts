@@ -4,10 +4,13 @@
 import { cookrew } from '@repo/src/renderer/src/api'
 import { seed } from '@repo/scripts/site-demo/fixture/seed'
 import transcript from './transcript.json'
+import { installScene } from './scenes'
 
 type Block = { id: string; ordinal: number; prompt: string; startedAt: number; endedAt: number; compacted: boolean; file: string }
 const api = cookrew() as unknown as Record<string, unknown>
 await seed(api as never, { page: `http://notes.example/release-notes.html` })
+// P1 (ref-p1.mjs): ?scene=<name> answers the account and settings channels from account-scenes.json.
+installScene(api, new URLSearchParams(location.search).get('scene'))
 
 const of = (id: string): { blocks: Block[]; final: boolean } | null => (transcript.terminals as Record<string, { blocks: Block[]; final: boolean }>)[id] ?? null
 const checkpoint = (b: Block) => ({ identity: b.id, ordinal: b.ordinal, startedAt: b.startedAt, endedAt: b.endedAt, promptHead: b.prompt.split('\n')[0], compacted: false, file: b.file })
