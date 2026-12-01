@@ -75,6 +75,13 @@ export const shots = {
     steps: [['click', '.zv-door.agents'], ['wait', 2500]],
     rects: '.cr-devices, .cr-devices *'
   },
+  // The launch nudge (first-run/AccountNudge.tsx): App mounts it only after a launch that finds
+  // no account settles, so the view is mounted where App draws it: in .cr-app, outside
+  // .zv-root, so its --zv-* fall back (ui-monospace, and Set one up has no fill).
+  nudge: {
+    steps: [['run', `const React = (await import('/@id/react')).default; const dom = await import('/@id/react-dom/client'); const createRoot = dom.createRoot ?? dom.default?.createRoot; const { AccountNudgeView } = await mod('first-run/AccountNudge.tsx'); const host = document.createElement('div'); document.querySelector('.cr-app').appendChild(host); createRoot(host).render(React.createElement(AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 800]],
+    rects: '.fr-nudge, .fr-nudge *'
+  },
   // The Setup line's live screen, after a press that starts one (routing/SetupScreen.tsx).
   setup: {
     q: '?fresh=gaps',
