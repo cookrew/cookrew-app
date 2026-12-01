@@ -13,6 +13,12 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	if s.listening() {
 		ph = earSays("mac", p.ear.phase, p.ear.heard)
 	}
+	// A SHARED CARD (GlobalPrompt.tsx, dev 0.6.109): the box says it is the room's —
+	// why words cannot be said, or the room's hint. Asked every frame: the box
+	// holds the room while it shows its card (useCardRoom; p7_room_store.go).
+	if hint := s.p4BoxHint(to, name); ph == "" {
+		ph = hint
+	}
 	if ph == "" {
 		var agent *placeholderAgent
 		if to != "" {
