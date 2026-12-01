@@ -214,13 +214,14 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 		bg, fg = k.Ink, k.Paper
 	}
 	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(999).Background(bg).Children(func() {
-		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap()
+		// The word and the faces' box are the pill's: a finger on them is on it (touch_aim_test.go).
+		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().IgnoreInput(true)
 		if n == 0 {
 			word.Grow(1).TextAlign(ui.Center).Padding(0, 0, 2, 0)
 			return
 		}
 		word.Padding(0, 6, 2, 10)
-		ui.Box(c).PaddingEnd(4).Children(faces)
+		ui.Box(c).PaddingEnd(4).HitTest(p6NoHit).Children(faces)
 		if more != "" {
 			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 5).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
@@ -245,7 +246,7 @@ func p6Badge(c *ui.Context, k Ink, icon *string, name string) {
 		}
 	}
 	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(4).Background(k.Ink).
-		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
 		ui.Text(c, mark).Font(Mono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
 	})
 }

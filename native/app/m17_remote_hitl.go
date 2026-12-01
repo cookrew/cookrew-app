@@ -348,9 +348,9 @@ func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine strin
 		badge = m17BadgeOf(map[string]any{"name": workspace})
 	}
 	ui.Text(c, badge).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).Size(10, 10).
-		TextAlign(ui.Center).LineHeight(1.5).Radius(2).Background(k.SealFill).Absolute().Left(-3).Top(-3)
+		TextAlign(ui.Center).LineHeight(1.5).Radius(2).Background(k.SealFill).Absolute().Left(-3).Top(-3).IgnoreInput(true)
 	ui.Text(c, m17MachineMark(machine)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).Size(10, 10).
-		TextAlign(ui.Center).LineHeight(1.5).Radius(5).Background(k.Ink).Absolute().Right(-3).Bottom(-3)
+		TextAlign(ui.Center).LineHeight(1.5).Radius(5).Background(k.Ink).Absolute().Right(-3).Bottom(-3).IgnoreInput(true)
 }
 
 // m17BarRemoteCard is BarAwayCard with a machine: who or what it is, where, and
