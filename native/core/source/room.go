@@ -148,10 +148,16 @@ type RoomsWire[T any] struct {
 // { deviceId, messages?, error? }.
 const ChatEventChanged Kind = "chat-event"
 
+// RoomRows is every room this account is in (main's chat:rooms): the one call
+// the devices stop needs, so a reader may implement only this.
+type RoomRows interface {
+	ChatRooms(ctx context.Context) (ChatAnswer[[]RoomRow], error)
+}
+
 // RoomChat is the desktop's room calls (main/room/room-chat.ts,
 // room-cards-client.ts); deviceID nil is never sent from here (that is a page's own).
 type RoomChat interface {
-	ChatRooms(ctx context.Context) (ChatAnswer[[]RoomRow], error)
+	RoomRows
 	ChatRoom(ctx context.Context, deviceID string, after int64) (ChatAnswer[ChatRoomRead], error)
 	ChatPost(ctx context.Context, deviceID, text string) (ChatAnswer[RoomMessage], error)
 	ChatSend(ctx context.Context, deviceID, text string) (ChatAnswer[RoomMessage], error)
