@@ -87,7 +87,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 
 ## account
 
-- [~] `account/AccountPasswordCard.tsx` (112)
+- [x] `account/AccountPasswordCard.tsx` (112)
 - [x] `account/AccountSheet.tsx` (506)
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
@@ -509,5 +509,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   Totp opened from SECURITY (?scene=signed-in): TotpSheet, 2.74, and accountLabel is .gs-label.
   The forms behind the browser page (?scene=signed-out, a registry with no page): SheetPanes, 3.40 (sign in)
   and 2.45 (create account) — .gs-label, the reserved .cr-acct-tag, .cr-acct-lede, and the repeat field with no label.
+  A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
+  an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own
   content, which still draws from the status. ResumeLadder (the second-factor rungs inside it) has no picture yet.

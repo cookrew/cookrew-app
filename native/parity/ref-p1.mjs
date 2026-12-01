@@ -63,6 +63,8 @@ export const SHOTS = {
     if (!(await click('.cr-acct-tab', 'CREATE ACCOUNT'))) return false
     await sleep(1800)
   }],
+  // A new machine that has no password yet: the card that asks for one (over everything).
+  'setpass': ['?scene=setpass', async () => {}],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // Locked: the lock covers everything, sheets too (LockScreen).

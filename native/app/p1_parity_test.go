@@ -176,6 +176,14 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// A new machine with no password yet: the card that asks for one, over everything.
+func TestP1ParitySetPassword(t *testing.T) {
+	h := newP1Store(t, "setpass", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.shoot(p1Shot{"setpass", image.Rect(370, 220, 810, 540), 4.5, 0.06})
+}
+
 // A session that ended: the rose card under the tabs, over the profile pane.
 func TestP1ParityResume(t *testing.T) {
 	h := newP1Store(t, "expired", StopWorkspaces)
