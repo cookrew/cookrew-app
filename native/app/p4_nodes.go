@@ -454,8 +454,13 @@ func (s *Store) p4SecretSlot(c *ui.Context, k Ink, v p4Slot) ui.Element {
 	// 4 apart (styles.css · .cr-secret-slot, the ink skin's 1px rules).
 	return ui.Column(c).FillWidth().Gap(4).Key("secret-slot-" + v.Name).Children(func() {
 		ui.Row(c).FillWidth().Height(27).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "🔒 "+v.Name).Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap()
-			ui.Box(c).Grow(1).MinWidth(0).Height(24).Padding(3, 6).Border(1, k.Rule).Background(k.Card).AlignItems(ui.Center).Children(func() {
+			// "🔒 <name>" as the renderer sets it: MyGo drops the space after the
+			// lock, so the name stands its width (6 DIPs at 12) apart.
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "🔒").Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap()
+				ui.Text(c, v.Name).Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap().Margin(0, 0, 0, 6)
+			})
+			ui.Row(c).Grow(1).MinWidth(0).Height(24).Padding(3, 6).Border(1, col).Background(k.Card).AlignItems(ui.Center).Children(func() {
 				if v.Value != "" {
 					ui.Text(c, v.Value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine()
 				} else {
@@ -464,14 +469,29 @@ func (s *Store) p4SecretSlot(c *ui.Context, k Ink, v p4Slot) ui.Element {
 			}).Label(secretCopy.secret + " " + v.Name)
 			crButton(c, k, sealLabel, false, v.Busy || v.Value == "", nil)
 		})
-		ui.Box(c).FillWidth().Height(10).Children(func() {
+		ui.Box(c).FillWidth().Height(10).Margin(-1, 0, 0, 0).Children(func() {
 			ui.Text(c, state).Font(Mono).FontSize(8).TextColor(with(0.7)).SingleLine()
 		})
 		ui.Text(c, secretCopy.how).Font(Sans).FontSize(10.5).FixedLineHeight(13).TextColor(with(0.75)).MaxLines(3)
-		ui.Row(c).FillWidth().Height(19).Gap(9).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(13, 13).Margin(0, 0, 0, 4).Radius(3).Border(1, k.Dim).Background(k.Card)
+		ui.Row(c).FillWidth().Height(19).Gap(9).AlignItems(ui.Center).Margin(1, 0, 0, 0).Children(func() {
+			p4Checkbox(c, k, v.Served).Margin(0, 0, 0, 4)
 			ui.Text(c, secretCopy.served+" — "+servedWord).Font(Sans).FontSize(11).TextColor(col).SingleLine()
 		})
+	})
+}
+
+// p4Tick is the tick Chrome draws in a checked box, on its 13 DIP grid.
+var p4Tick = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13"><path d="M3.2 7 L5.4 9.1 L9.9 3.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
+
+// p4Checkbox is the page's own <input type="checkbox"> as Chrome paints it
+// unstyled: a 13 DIP box, rounded 2, grey-ringed when off; the accent blue with
+// a white tick when on.
+func p4Checkbox(c *ui.Context, k Ink, on bool) ui.Element {
+	if !on {
+		return ui.Box(c).Size(13, 13).Radius(2).Border(1, ui.Hex("#767676")).Background(ui.Hex("#ffffff"))
+	}
+	return ui.Box(c).Size(13, 13).Radius(2).Background(ui.Hex("#0075ff")).Children(func() {
+		ui.Image(c, p4Tick).Size(13, 13)
 	})
 }
 
