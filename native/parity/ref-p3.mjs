@@ -32,7 +32,7 @@ for (const [name, shot] of Object.entries(shots)) {
   await t.size(shot.w ?? 1180, shot.h ?? 760, { mobile: !!shot.mobile, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${server}/${shot.q ?? ''}`)
   await sleep(shot.boot ?? 7000)
-  const run = (js) => t.value(`(async () => { const api = (await import(${JSON.stringify(mod('api.ts'))})).cookrew(); const mod = (p) => import(${JSON.stringify(mod(''))} + p); ${js} })()`)
+  const run = (js) => t.value(`(async () => { const api = (await import(${JSON.stringify(mod('api.ts'))})).cookrew(); const mod = (p) => import(${JSON.stringify(mod(''))} + p); const mount = async (make) => { const pick = (m, k) => m[k] ?? (m.default && m.default[k]); const React = (await import('/@id/react')).default; const createRoot = pick(await import('/@id/react-dom/client'), 'createRoot'); const dom = document.createElement('div'); document.body.appendChild(dom); createRoot(dom).render(await make(React)); }; ${js} })()`)
   const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
   for (const step of shot.steps) {
     const [verb, a, b] = step

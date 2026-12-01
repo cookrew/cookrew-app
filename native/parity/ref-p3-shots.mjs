@@ -65,6 +65,14 @@ export const shots = {
     ],
     rects: '.cr-share-changes, .cr-share-changes *'
   },
+  'unlock-password': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockSheet.tsx')).UnlockSheetView, { needsCode: false, stale: false, canRemember: true, trust: 'known', words: null, saved: false, busy: false, error: null, password: '', remember: false, onCode() {}, onPassword() {}, onRemember() {}, onUnlock() {}, onForget() {}, onTrustNew() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
+  },
+  'unlock-code': {
+    steps: [['run', `await mount(async (R) => R.createElement((await mod('use/UnlockSheet.tsx')).UnlockSheetView, { needsCode: true, stale: true, changed: false, canRemember: false, onSetUp() {}, trust: null, words: null, saved: false, busy: false, error: null, password: '', remember: false, onCode() {}, onPassword() {}, onRemember() {}, onUnlock() {}, onForget() {}, onTrustNew() {}, onClose() {} }))`], ['wait', 600]],
+    rects: '.rp-unlock-dialog, .rp-unlock-dialog *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

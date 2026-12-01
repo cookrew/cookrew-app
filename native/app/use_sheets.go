@@ -128,8 +128,8 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 	// "Set up from here" where this page can (cookrew().unlockGrantAsk).
 	_, canGrant := s.src.(source.UnlockGrants)
 	props := u.props(canGrant)
-	useSheet(c, k, ww, wh, 420, 310, "Unlock this Mac", props.Busy, func() { s.closeUnlockSheet(false) }, func(w float32) {
-		s.drawLines(c, k, w, unlockSheetLines(props), lineHooks{
+	rpDialog(c, k, ww, wh, 310, "Unlock this Mac", props.Busy, func() { s.closeUnlockSheet(false) }, func(w float32) {
+		s.rpLines(c, k, w, unlockSheetLines(props), lineHooks{
 			act: func(id string) {
 				switch id {
 				case "close":
@@ -164,8 +164,7 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 			checked: func() bool { return u.remember },
 			field: func(role string, w float32) {
 				field := func(key, label string, value *string, password bool) {
-					in := ui.TextInputBase(c.Key(key), value).Label(label).Font(Sans).FontSize(13).TextColor(k.Ink).CaretColor(k.Ink).
-						Width(w).Height(34).Padding(6, 10).Background(k.Paper2).Radius(6).Border(1, k.Rule)
+					in := rpInput(c, key, label, value, w)
 					if password {
 						in.Password().AutoFocus().OnSubmit(func() { s.unlockNow(u) })
 					}
@@ -185,8 +184,8 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 // grantSheetView is UnlockGrantSheet.
 func (s *Store) grantSheetView(c *ui.Context, k Ink, ww, wh float32) {
 	g := s.use.grant
-	useSheet(c, k, ww, wh, 420, 311, "Set up unlock", false, s.closeGrantSheet, func(w float32) {
-		s.drawLines(c, k, w, grantSheetLines(g.phase), lineHooks{act: func(id string) {
+	rpDialog(c, k, ww, wh, 311, "Set up unlock", false, s.closeGrantSheet, func(w float32) {
+		s.rpLines(c, k, w, grantSheetLines(g.phase), lineHooks{act: func(id string) {
 			switch id {
 			case "retry":
 				s.startGrantSheet(g)
@@ -200,8 +199,8 @@ func (s *Store) grantSheetView(c *ui.Context, k Ink, ww, wh float32) {
 // grantPromptView is UnlockGrantPrompt: another device asks to unlock this Mac.
 func (s *Store) grantPromptView(c *ui.Context, k Ink, ww, wh float32, ask grantPending) {
 	p := &s.use.prompt
-	useSheet(c, k, ww, wh, 400, 312, "Allow a device to unlock this Mac", p.busy, func() { s.putGrantAway(ask) }, func(w float32) {
-		s.drawLines(c, k, w, grantPromptLines(ask, p.err), lineHooks{
+	rpDialog(c, k, ww, wh, 312, "Allow a device to unlock this Mac", p.busy, func() { s.putGrantAway(ask) }, func(w float32) {
+		s.rpLines(c, k, w, grantPromptLines(ask, p.err), lineHooks{
 			act: func(id string) {
 				switch id {
 				case "allow", "deny":
