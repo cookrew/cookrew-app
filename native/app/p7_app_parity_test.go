@@ -1,0 +1,65 @@
+package app
+
+import (
+	"encoding/json"
+	"image"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// App.tsx's composition, as the shell lays the desk out at the workspaces
+// stop (parity/ref/d-workspaces.png, scripts/site-demo walk): the bar over
+// the stage over the dock. The stops themselves are TestParityStops'; these
+// are the frame's own bands, so a drift in what App composes is not averaged
+// into a stop's picture.
+
+// p7Desk is the workspaces stop of the demo cast, rendered at the reference size.
+func p7Desk(t *testing.T) *Store {
+	fx := loadFixture(t)
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopWorkspaces, src: parityDeskSource{}}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	var canvas Workspace
+	json.Unmarshal(fx.Canvas, &canvas)
+	s.Workspace = &canvas
+	s.List = WorkspaceList{ActiveID: "demo-ws", Workspaces: []WorkspaceMeta{
+		{ID: "demo-ws", Name: "Release Room", Icon: "🗂", Dir: "~"},
+		{ID: "demo-ws-1796031256500-1", Name: "Docs Site", Icon: "🗂", Dir: "~/docs-site"},
+	}}
+	return s
+}
+
+func TestP7ParityAppFrame(t *testing.T) {
+	s := p7Desk(t)
+	ui.Render(s.View, 1180, 760, 1)
+	got := ui.Render(s.View, 1180, 760, 1)
+	ref, err := readPNG("../parity/ref/d-workspaces.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The bar (its route is HeaderRoute's own), the dock, and the desk whole.
+	for _, c := range []struct {
+		name string
+		crop image.Rectangle
+		mean float64
+		off  float64
+	}{
+		{"bar", image.Rect(300, 0, 1180, 48), 2.5, .02},
+		{"dock", image.Rect(0, 660, 1180, 760), 4.0, .05},
+		{"desk", image.Rect(0, 0, 1180, 760), 2.5, .03},
+	} {
+		sub := func(img image.Image) image.Image {
+			return img.(interface {
+				SubImage(image.Rectangle) image.Image
+			}).SubImage(c.crop)
+		}
+		mean, off, diff := compare(sub(got), sub(ref))
+		writePNG(t, "../parity/out/app-"+c.name+"-diff.png", diff)
+		t.Logf("%-8s %v mean |Δ| %.2f / 255, %.1f%% off", c.name, c.crop, mean, off*100)
+		if mean > c.mean || off > c.off {
+			t.Errorf("%s drifted: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%)", c.name, mean, c.mean, off*100, c.off*100)
+		}
+	}
+}
