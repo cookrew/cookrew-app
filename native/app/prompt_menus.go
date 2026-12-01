@@ -137,17 +137,20 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(L(6)).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			key := ui.Text(c, mark).Font(Mono).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			if L(1) > 1 {
-				key.Translate(0, -2) // JetBrains Mono, as the label above: two pixels low at the card's scale
+				// JetBrains Mono at a card's scale: its box at a fraction, set where Chrome sets it.
+				p4Snap(c, key, p4SnapPhase, p4SnapLift)
 			}
 		})
 		ui.Column(c).Gap(L(1)).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			label := ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(k.Ink)
+			var label ui.Element
+			if big {
+				// At a card's scale the lines fall on fractional pixels: set each where Chrome does.
+				label = p4GridLines(c, o.Label, ui.Span{Font: Sans, Size: size, Color: k.Ink}, size*1.3, 0)
+			} else {
+				label = ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(k.Ink)
+			}
 			if small {
 				label.Translate(0, -1) // Inter at 11.5 in a bar card: a pixel under Chrome's
-			} else if L(1) > 1 {
-				// Drawn larger (another machine's card, at its scale), MyGo's Inter sits
-				// a whole pixel under Chrome's; at 1 it is under half of one.
-				label.Translate(0, -1)
 			}
 			if o.Detail != nil {
 				ui.Text(c, *o.Detail).Font(Sans).FontSize(L(10)).TextColor(k.Muted)
@@ -160,6 +163,8 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			esc := ui.Text(c, "esc · then type").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
 			if small {
 				esc.Translate(0, -1)
+			} else if big {
+				p4Snap(c, esc, p4SnapPhase, p4SnapLift)
 			}
 		}
 		if o.Role == "type" {

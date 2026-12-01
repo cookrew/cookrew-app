@@ -392,7 +392,14 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 	// the card's rule, 8 under it and 12 more, as wide as the card, ringed in
 	// the wait red, at the card's scale; past 320 it scrolls.
 	menu := ui.Column(c).Width(L(cardW-2)).ZIndex(56).Padding(L(10)).Radius(L(12)).Background(k.Card).
-		Shadow(0, L(8), L(22), 0, k.Shadow).Children(func() {
+		Shadow(0, L(8), L(22), 0, k.Shadow)
+	// Its words are set on the card's own grid (p4Frame): the menu stands a whole
+	// number of the card's pixels under its corner, so its top is on that grid.
+	if r := menu.LayoutBounds(); r.H > 0 {
+		p4Frame.on, p4Frame.y, p4Frame.s = true, r.Y, L(1)
+		defer func() { p4Frame.on = false }()
+	}
+	menu.Children(func() {
 		ui.Scroll(c).MaxHeight(L(320 - 20)).Children(func() {
 			ui.Column(c).FillWidth().Children(func() {
 				p4Lines(c, choice.Question, ui.Span{Font: Serif, Size: L(15), Weight: 600, Color: k.Ink}, L(cardW-2-20), L(15*1.35), 1).Margin(0, 0, L(8), 0)

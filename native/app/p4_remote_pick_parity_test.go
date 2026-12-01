@@ -23,7 +23,7 @@ func TestP4RemotePickParity(t *testing.T) {
 		// Working: Stop under the card, which stands under its face.
 		{name: "remotepick", file: "p4-remote-cards.json", card: image.Rect(513, 335, 877, 677), under: image.Rect(514, 686, 669, 725), underAt: image.Pt(1, 351), held: true},
 		// Waiting: its menu under the card, which no longer fits under the face: pinned at the stage's foot.
-		{name: "remotewait", file: "p4-remote-cards-wait.json", card: image.Rect(513, 97, 877, 439), under: image.Rect(514, 465, 876, 752), underAt: image.Pt(1, 368)},
+		{name: "remotewait", file: "p4-remote-cards-wait.json", card: image.Rect(513, 97, 877, 439), under: image.Rect(514, 465, 876, 752), underAt: image.Pt(1, 368), held: true},
 		// DevicesPickCard.tsx: a window too short for the desk's 1.4 — the card stop's
 		// scale for the stage under the header, 1.1211 (zoom-camera.ts · cardStopScale).
 		{name: "remotesmall", file: "p4-remote-cards.json", win: image.Pt(1000, 440), face: rect{573.71, 162.56, 36, 36},
@@ -36,10 +36,8 @@ func TestP4RemotePickParity(t *testing.T) {
 // p4RemoteCase is one shot: its window (zero: 1180×760), the renderer's face
 // in it (window coordinates; zero: Builder's at 1180×760), the card's rect as
 // the renderer draws it, and what hangs under it and where from the card's
-// corner. held: whether what hangs under is held to the budget. The waiting
-// menu is not yet (RemotePickCard stays [~]): its rows and frame land on the
-// renderer's pixels, but its wrapped labels' second lines sit a pixel off,
-// about 7.1 over the menu; its score is logged until that is drawn right.
+// corner. held: whether what hangs under is held to the budget (all of them
+// now; the path that logs instead stays for a shot not yet drawn right).
 type p4RemoteCase struct {
 	name, file string
 	win        image.Point

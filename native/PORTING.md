@@ -268,11 +268,16 @@ Lines: done 42154, partial 468, todo 0 of 42622.
 - [x] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
-- [~] `zoom/RemotePickCard.tsx` (265)
+- [x] `zoom/RemotePickCard.tsx` (265)
   P4: the waiting menu 7.12 → 4.91 (still [~]: mean 0.41 over; off 5.7% inside its 6%). Rings are paths now
   (p4_ring.go · p4Ring): a 1.5 CSS px line at the card's 1.4 keeps the fractions a snapped fill drops — the menu's ring
   lands on the renderer's pixels (515/874), each row's sits a shade under its box as Chrome draws it. The rows' text
   ink and gaps match to the pixel (ink weight within 1%); what is left is glyph antialiasing at 16.8px.
+  P4: the waiting menu 4.91 → 3.23 / 4.1% (held). It was no font-size or whole-menu shift (a 0.25px grid search
+  found 0/0 best); single lines sat a pixel high or low, each its own way. The card is a CSS scale(1.4): Chrome sets
+  its text on the card's own pixels and scales them, so each wrapped label line (p4GridLines) and each mono key/hint
+  (p4Snap) is snapped on that grid (p4Frame: the menu's top, L(1) a pixel) — on the window's grid it read 3.65, unsnapped 4.91.
+  RemotePickCard [x]: card 1.88 / 1.74 / 2.77, Stop 4.25 / 4.37, menu 3.23.
 - [x] `zoom/ShelfCard.tsx` (196)
 - [x] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
