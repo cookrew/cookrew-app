@@ -42,7 +42,7 @@ func (s *Store) boardStrays(c *ui.Context, k Ink, b *boardPanel, w float32) floa
 			if pane.Proved {
 				where = strings.Join(slices.DeleteFunc([]string{pane.WorkspaceName, pane.Cwd}, func(v string) bool { return v == "" }), " · ")
 			}
-			ui.Row(c).Width(w-24).Height(34).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Width(w - 24).Height(34).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
 					ui.Text(c, name).Font(Sans).FontSize(16).TextColor(k.Ink).Height(20).SingleLine()
 					ui.Text(c, where).Font(Sans).FontSize(11).TextColor(k.Ink).Opacity(.7).Height(14).SingleLine()
