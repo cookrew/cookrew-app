@@ -165,6 +165,8 @@ func watchKind(name string) (Kind, bool) {
 		return SubagentsChanged, true
 	case "terminal:monitors", "monitors", "monitors-all":
 		return MonitorsChanged, true
+	case "listen:event":
+		return ListenChanged, true
 	}
 	return "", false
 }
