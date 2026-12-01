@@ -71,6 +71,8 @@ func main() {
 		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
 		store.WatchBuildReload()
+		// The phone's black box: its vitals to its machine every 3 s (phone-beacon.ts).
+		store.RunBeacon(ctx, app.PageVitals)
 	})
 	runErr := mygo.App.Run()
 	cancel()

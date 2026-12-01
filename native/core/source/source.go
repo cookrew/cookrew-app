@@ -479,3 +479,9 @@ func (r *Remote) TakeSeat(id string) {
 	r.setSeat(id)
 	r.mu.Unlock()
 }
+
+// Beacon posts the phone page's vitals to its machine (phone-beacon.ts → /api/beacon, appended
+// to the machine's black-box log).
+func (r *Remote) Beacon(ctx context.Context, vitals any) error {
+	return r.API.Do(ctx, http.MethodPost, "/api/beacon", vitals, nil)
+}
