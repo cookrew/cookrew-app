@@ -332,6 +332,12 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		}
 		At(coin, x+float64(L(3.05)), y+float64(L(0.05)))
 	}
+	// A page wired or unwired while the card is up must not move the reply box's
+	// id after the strip (steady.go): each empty slot holds its page and its coin.
+	for range 3 - min(3, len(items)) {
+		steadyGap(c)
+		steadyGap(c)
+	}
 }
 
 // p4SmallPage is Page (page-parts.tsx) small: a browser's bar (11, its host
