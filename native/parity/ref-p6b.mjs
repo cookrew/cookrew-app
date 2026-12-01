@@ -54,6 +54,8 @@ const scenes = {
   'art-link': [false, view({ ...ready({ as: 'link', url: 'https://notes.example/release-notes.html' }), payload: { kind: 'link' }, objectUrl: null })],
   'art-back': [false, view({ phase: 'failed', why: 'This could not be fetched from the computer. Try again in a moment.' }, true)],
   'art-save-phone': [true, view(ready({ as: 'save-only' }))],
+  // The full view's body (21,129 938×524 in the Go picture) while its agent is not on the loaded canvas.
+  'stage-wait': [false, ['src/renderer/src/stage/StageTerminal.tsx', `(React, mod) => React.createElement('div', { style: { position: 'fixed', left: '21px', top: '129px', width: '938px', height: '524px', background: 'rgb(251, 248, 241)', borderRadius: '12px', overflow: 'hidden', zIndex: 9999 } }, React.createElement(mod.StageTerminal, { local: null, item: null, onBack: () => {} }))`]],
   'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
   'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
   'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
@@ -75,10 +77,12 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
   await sleep(1500)
   await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
   const [rel, mk] = Array.isArray(make) ? make : [SHEET, make]
+  // A part whose styles its parent brings (StageTerminal's are StageView's stage.css).
+  if (rel.includes('/stage/')) await t.value(`import(${JSON.stringify('/@fs' + repo + '/src/renderer/src/stage/stage.css')}).then(() => 'css')`)
   console.log(name, await t.value(MOUNT(rel, mk)))
   await sleep(800)
   await t.shot(ref(`p6-${name}.png`))
-  dump[name] = await t.value(RECTS('.cr-artifact-sheet, .cr-artifact-sheet *'))
+  dump[name] = await t.value(RECTS('.cr-artifact-sheet, .cr-artifact-sheet *, .cr-stage-term, .cr-stage-term *'))
   t.errors.length = 0
 }
 writeFileSync(out('p6b-rects.json'), JSON.stringify(dump, null, 1))

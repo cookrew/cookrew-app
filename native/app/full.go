@@ -125,6 +125,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			s.deep.arts.cut = p2Cut(bh)
 		}
 		At(ui.Box(c).Size(bw, bh).Radius(12).Clip().Children(func() {
+			if !s.p6Local(a.ID) {
+				if s.term != nil {
+					s.term.Close()
+					s.term = nil
+				}
+				p6StageWait(c, k, p6NotHere, bw, bh)
+				return
+			}
 			defer s.p2AttachPanel(c, k, a, open, bw, bh)
 			if look != LookLive {
 				if s.term != nil {
