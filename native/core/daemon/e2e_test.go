@@ -277,9 +277,9 @@ func TestRealCookrewd(t *testing.T) {
 			}
 		}
 	}
-	// The scout row: its workspace chip is only drawn once the roster has answered.
+	// The scout row: its harness chip (AgentRow.tsx's cr-chip) is only drawn once the roster has answered.
 	settle("the roster row", func() bool {
-		return view.HasText("Shell · Parity sample") || view.HasText("Shell · Parity sample · idle")
+		return view.HasText("Board scout") && view.HasText("Shell")
 	})
 	if err := view.Click("Board scout"); err != nil {
 		t.Fatal(err)
