@@ -169,7 +169,7 @@ func (s *Store) m15Page(c *ui.Context, stop Stop, w, h float64, build func()) {
 		build()
 		return
 	}
-	ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(op).PassThrough().Children(build)
+	ui.Box(c).Absolute().Size(float32(w), float32(h)).Opacity(op).Children(build)
 }
 
 // m15Cam is the camera a stop's page is drawn at this frame: its own at rest,
