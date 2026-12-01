@@ -43,7 +43,9 @@ func TestP1ParityDock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type sub interface{ SubImage(image.Rectangle) image.Image }
+	type sub interface {
+		SubImage(image.Rectangle) image.Image
+	}
 	crop := image.Rect(100, 690, 1080, 750)
 	mean, off, diff := compare(got.SubImage(crop), want.(sub).SubImage(crop))
 	writePNG(t, filepath.Join(out, "p1-dock-diff.png"), diff)
