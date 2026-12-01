@@ -135,48 +135,11 @@ func (s *Store) accountRequestsView(c *ui.Context, k Ink, w float32) {
 		accountText(c, k, v3("d11.empty", nil), w)
 	}
 	for _, row := range rows {
-		ui.Column(c).Width(w).Gap(6).Padding(6, 0).Children(func() {
-			ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(24, 24).Radius(12).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).TextColor(k.Ink)
-				})
-				ui.Column(c).Grow(1).Children(func() {
-					ui.Text(c, row.Lead).Font(Sans).FontSize(13).TextColor(k.Ink).Wrap()
-					ui.Text(c, row.Detail).Font(Sans).FontSize(11.5).TextColor(k.Muted)
-				})
-				if row.Chip != "" {
-					ui.Text(c, row.Chip).Font(Mono).FontSize(8.5).TextColor(k.Muted).NoWrap()
-				}
-			})
-			if !row.Waiting {
-				return
-			}
-			match := p.matches[row.ID]
-			if match == nil {
-				match = new(string)
-				p.matches[row.ID] = match
-			}
-			busy := p.rowBusy == row.ID
-			ready := isMatchComplete(*match)
-			id := row.ID
-			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-				in := accountField(c, k, "match-"+id, row.MatchLabel, row.MatchLabel, match, false, busy).Width(min(w*.45, 220))
-				if in.Changed() {
-					*match = digitsOnly(*match, 2)
-				}
-				if in.Submitted() && ready && !busy {
-					s.decideRequest(id, "approve")
-				}
-				acctBtn(c, k, cp("REQUEST_COPY.APPROVE"), "primary", busy || !ready, func() { s.decideRequest(id, "approve") })
-				acctBtn(c, k, cp("REQUEST_COPY.DENY"), "revoke", busy, func() { s.decideRequest(id, "deny") })
-				acctBtn(c, k, cp("REQUEST_COPY.NOT_ME"), "ghost", busy, func() { s.decideRequest(id, "not-me") })
-			})
-			if p.rowNote[0] == id {
-				accountAlert(c, k, p.rowNote[1], w)
-			}
-		})
+		s.requestRow(c, k, w, row)
 	}
-	accountHint(c, k, v3("d11.footer", nil), "dim", w)
+	ui.Box(c).Margin(10, 0, 0, 0).Width(w).Children(func() {
+		ui.Text(c, v3("d11.footer", nil)).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
+	})
 }
 
 func digitsOnly(s string, limit int) string {

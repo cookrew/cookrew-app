@@ -62,6 +62,6 @@ func p1Heading(c *ui.Context, k Ink, label string) {
 // p1Hint is .gs-hint (or .gs-foot-note) on a sheet: 11px body in muted.
 func p1Hint(c *ui.Context, k Ink, text string, w float32) {
 	ui.Box(c).Margin(5, 0, 0, 0).Width(w).Children(func() {
-		ui.Text(c, text).Font(Sans).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Wrap().Width(w)
+		ui.Text(c, text).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
 	})
 }
