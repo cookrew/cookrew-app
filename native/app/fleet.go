@@ -18,14 +18,16 @@ type FleetAttachment struct {
 }
 
 type FleetAgent struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Harness     string            `json:"harness"`
-	Orch        bool              `json:"orch"`
-	Phase       string            `json:"phase"` // idle thinking waiting replied offline
-	Task        *string           `json:"task"`
-	Reply       *string           `json:"reply"`
-	Status      *string           `json:"status"`
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	Harness string  `json:"harness"`
+	Orch    bool    `json:"orch"`
+	Phase   string  `json:"phase"` // idle thinking waiting replied offline
+	Task    *string `json:"task"`
+	Reply   *string `json:"reply"`
+	Status  *string `json:"status"`
+	// PhaseSince is when it came to its phase, on that machine's clock (shared/fleet.ts).
+	PhaseSince  *float64          `json:"phaseSince"`
 	Attachments []FleetAttachment `json:"attachments"`
 }
 
@@ -36,7 +38,9 @@ type FleetCounts struct {
 }
 
 type FleetWorkspace struct {
-	ID     string            `json:"id"`
+	ID string `json:"id"`
+	// Served: a marketplace session's workspace, a customer's (shared/fleet.ts).
+	Served bool              `json:"served"`
 	Name   string            `json:"name"`
 	Icon   *string           `json:"icon"`
 	State  string            `json:"state"` // focused | background
@@ -53,8 +57,10 @@ type MachineProfile struct {
 }
 
 type FleetSnapshot struct {
-	V       int `json:"v"`
-	Rev     int `json:"rev"`
+	V   int `json:"v"`
+	Rev int `json:"rev"`
+	// At is when the snapshot was taken, on that machine's clock.
+	At      float64 `json:"at"`
 	Machine struct {
 		Name       string         `json:"name"`
 		AppVersion *string        `json:"appVersion"`

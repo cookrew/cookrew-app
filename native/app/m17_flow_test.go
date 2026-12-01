@@ -512,3 +512,76 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 		t.Fatalf("Remove left the row at the registry: %d", left)
 	}
 }
+
+// Another machine's agent in the bar's groups: its face, its read-only card
+// "in <workspace> · on <machine>", Open going there, and a second press too.
+func TestM17BarRemoteFaces(t *testing.T) {
+	src := newM17Fake(t)
+	// The Build Server's builder wants the owner.
+	for wi := range src.fx.Machines[1].Snapshot.Workspaces {
+		ws := &src.fx.Machines[1].Snapshot.Workspaces[wi]
+		for ai := range ws.Agents {
+			if ws.Agents[ai].ID == "nb-builder" {
+				ws.Agents[ai].Phase = "waiting"
+			}
+		}
+	}
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	opened := ""
+	s.OpenMachine = func(id string) { opened = id }
+	key := m17RemoteFaceKey("demo-build", "nb-builder")
+	for i := 0; i < 60; i++ {
+		tt.Frame()
+		if s.m17.faceSeen[key] {
+			break
+		}
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !s.m17.faceSeen[key] {
+		t.Fatalf("no face of the Build Server's agent: %q", tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("Builder, needs you, in Nightly Builds, on Build Server"); err != nil {
+		t.Fatalf("no face to press: %v", err)
+	}
+	tt.Frame()
+	if s.m17.bar == nil || s.m17.bar.Machine != "demo-build" {
+		t.Fatalf("no remote card: %+v", s.m17.bar)
+	}
+	if !tt.HasText("in Nightly Builds · on Build Server") || !tt.HasText("Open on Build Server") {
+		t.Fatalf("card does not say where: %q", tt.Texts())
+	}
+	// Open goes into that machine (the desktop's door, when it has one).
+	if err := tt.Click("Open on Build Server"); err != nil {
+		t.Fatalf("no Open: %v", err)
+	}
+	if opened != "demo-build" {
+		t.Fatalf("Open went nowhere: %q", opened)
+	}
+	// The face again: opens its card, and the press after that closes it and
+	// goes into the machine (BarGroups.tsx · tapRemote).
+	opened = ""
+	tt.Frame()
+	if err := tt.Click("Builder, needs you, in Nightly Builds, on Build Server"); err != nil {
+		t.Fatalf("no face to press again: %v", err)
+	}
+	tt.Frame()
+	if s.m17.bar == nil {
+		t.Fatal("the face did not open its card again")
+	}
+	if err := tt.Click("Builder, needs you, in Nightly Builds, on Build Server"); err != nil {
+		t.Fatalf("no face for the second press: %v", err)
+	}
+	tt.Frame()
+	if s.m17.bar != nil {
+		t.Fatalf("second press kept the card: %+v", s.m17.bar)
+	}
+	if opened != "demo-build" {
+		t.Fatalf("second press went nowhere: %q", opened)
+	}
+}

@@ -255,7 +255,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `zoom/AgentLatest.tsx` (61)
 - [~] `zoom/BarCards.tsx` (246)
 - [~] `zoom/BarGroups.tsx` (498)
-- [ ] `zoom/BarRemote.tsx` (92)
+- [~] `zoom/BarRemote.tsx` (92)
 - [~] `zoom/BarWaitCard.tsx` (69)
 - [~] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)

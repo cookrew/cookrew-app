@@ -691,3 +691,47 @@ func TestM17PushRules(t *testing.T) {
 	}
 	runM17Oracle(t, qs)
 }
+
+func TestM17RemoteHitlLabels(t *testing.T) {
+	r := rand.New(rand.NewPCG(17, 17))
+	names := []string{"Builder", "İpek 🍳", "", "  ", "Triage"}
+	places := []string{"Nightly Builds", "", "工作区", "Docs"}
+	machines := []string{"Build Server", "", "mac mini"}
+	ids := []string{"nb-builder", "a_b", "中文", "x y", ""}
+	var qs []m17Q
+	for i := 0; i < 300; i++ {
+		name, ws, machine, id := names[r.IntN(len(names))], places[r.IntN(len(places))], machines[r.IntN(len(machines))], ids[r.IntN(len(ids))]
+		why := []string{"waiting", "reply"}[r.IntN(2)]
+		kind := []string{"browser", "note"}[r.IntN(2)]
+		qs = append(qs,
+			m17Q{"remoteAgentLabel", map[string]any{"entry": map[string]any{"name": name, "why": why, "workspaceName": ws, "machineName": machine}}, func() any {
+				return m17RemoteAgentLabel(m17RemoteAgent{Name: name, Why: why, m17RemotePlace: m17RemotePlace{WorkspaceName: ws, MachineName: machine}})
+			}},
+			m17Q{"remoteItemLabel", map[string]any{"entry": map[string]any{"title": name, "kind": kind, "workspaceName": ws, "machineName": machine}}, func() any {
+				return m17RemoteItemLabel(m17RemoteItem{Title: name, Kind: kind, m17RemotePlace: m17RemotePlace{WorkspaceName: ws, MachineName: machine}})
+			}},
+			m17Q{"remoteKey", map[string]any{"machine": machine, "id": id}, func() any { return m17RemoteFaceKey(machine, id) }},
+		)
+	}
+	// The one order across machines: waiting first, then newest.
+	for i := 0; i < 100; i++ {
+		entries := []any{}
+		var list []m17RemoteAgent
+		for k := r.IntN(6); k > 0; k-- {
+			key := string(rune('a' + r.IntN(6)))
+			why := []string{"waiting", "reply"}[r.IntN(2)]
+			at := float64(r.IntN(5))
+			entries = append(entries, map[string]any{"key": key, "why": why, "at": at})
+			list = append(list, m17RemoteAgent{AgentID: key, Why: why, At: at})
+		}
+		qs = append(qs, m17Q{"oneOrder", map[string]any{"entries": entries}, func() any {
+			out := m17OneOrder(append([]m17RemoteAgent{}, list...))
+			keys := make([]string, 0, len(out))
+			for _, e := range out {
+				keys = append(keys, e.AgentID)
+			}
+			return keys
+		}})
+	}
+	runM17Oracle(t, qs)
+}

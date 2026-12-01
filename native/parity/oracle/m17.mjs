@@ -17,7 +17,7 @@ export { asLogEvent, foldArtifacts, artifactInbox, EMPTY_ARTIFACTS, ARTIFACT_TYP
 export { markSeen, withCutoff, pruneBook, EMPTY_BOOK } from './src/renderer/src/zoom/bar-seen.ts'
 export { sinceWord, groupSize } from './src/renderer/src/zoom/bar-inbox.ts'
 export { badgeOf } from './src/renderer/src/zoom/bar-reach.ts'
-export { machineMark } from './src/renderer/src/zoom/remote-hitl.ts'
+export { machineMark, remoteAgentLabel, remoteItemLabel, oneOrder, remoteKey } from './src/renderer/src/zoom/remote-hitl.ts'
 export { blockedByTrust, machineTrustLine, TRUST_BUTTON } from './src/renderer/src/zoom/machine-trust.ts'
 export { barCardSpot } from './src/renderer/src/zoom/BarCards.tsx'
 export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
@@ -75,6 +75,10 @@ const FNS = {
   groupSize: (q) => m.groupSize(q.narrow),
   badgeOf: (q) => m.badgeOf(q.ws),
   machineMark: (q) => m.machineMark(q.name),
+  remoteKey: (q) => m.remoteKey(q.machine, q.id),
+  remoteAgentLabel: (q) => m.remoteAgentLabel(q.entry),
+  remoteItemLabel: (q) => m.remoteItemLabel(q.entry),
+  oneOrder: (q) => m.oneOrder(q.entries).map((e) => e.key),
   blockedByTrust: (q) => m.blockedByTrust(q.machines),
   machineTrustLine: (q) => m.machineTrustLine(q.state, q.blocked, q.platform),
   barCardSpot: (q) => m.barCardSpot(q.face, q.card, q.viewportWidth, q.floor, q.ceiling),

@@ -17,6 +17,8 @@ const (
 )
 
 func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
+	// The other machines' logs are read while a bar is on show (remote-hitl.ts).
+	s.m17RemotePump()
 	word := func(label string, on bool, stop Stop) {
 		bg, fg := ui.Transparent, k.InkSoft
 		if on {
@@ -95,11 +97,18 @@ func (s *Store) attentionStack(c *ui.Context, k Ink) {
 			}
 		}
 	}
-	if len(faces) > 4 {
-		faces = faces[:4]
+	// Five on a desk, this machine's first, then the other machines' in one
+	// order with them (bar-inbox.ts · groupSize; BarRemote.tsx · RemoteAgentFace).
+	remote := m17OneOrder(s.m17RemoteAgents())
+	if len(faces) > m17GroupSize {
+		faces = faces[:m17GroupSize]
 	}
+	if room := m17GroupSize - len(faces); len(remote) > room {
+		remote = remote[:max(0, room)]
+	}
+	n := len(faces) + len(remote)
 	w := float32(24)
-	if n := len(faces); n > 0 {
+	if n > 0 {
 		w = 24 + float32(n-1)*14
 	}
 	// Above the stage's own outside-press veil (stop_crew.go, ZIndex 40): a face
@@ -127,6 +136,32 @@ func (s *Store) attentionStack(c *ui.Context, k Ink) {
 				}
 			})
 		}
+		for i, e := range remote {
+			e := e
+			key := m17RemoteFaceKey(e.MachineID, e.AgentID)
+			label := m17RemoteAgentLabel(e)
+			status := "done"
+			if e.Why == "waiting" {
+				status = "waiting"
+			}
+			el := ui.Box(c).Absolute().Left(float32(len(faces)+i)*14).Top(0).Size(24, 24).Radius(12).Background(k.Paper).
+				Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Key("rface-" + key).
+				Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+			el.OnClick(func() {
+				s.m17BarOpenRemote("agent", key, e.MachineID, e.AgentID, s.m17.face[key], s.m17.faceSeen[key], e.At)
+			})
+			el.Draw(func(_ *ui.Painter, r ui.Rect) {
+				s.m17.face[key] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+				s.m17.faceSeen[key] = true
+			})
+			el.Children(func() {
+				Avatar(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, weightFor(22)), 22)
+				if e.Why == "waiting" {
+					ui.Box(c).Absolute().Right(-1).Top(-1).Size(7, 7).Radius(3.5).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.Paper)
+				}
+				m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName)
+			})
+		}
 	})
 }
 
@@ -141,13 +176,18 @@ func (s *Store) m17ArtifactStack(c *ui.Context, k Ink) {
 		return // its faces are the stop's own tiles
 	}
 	shown := all
-	if len(shown) > 4 {
-		shown = shown[:4]
+	if len(shown) > m17GroupSize {
+		shown = shown[:m17GroupSize]
 	}
-	if len(shown) == 0 {
+	// The other machines' news after this machine's (BarRemote.tsx · RemoteItemFace).
+	remote := s.m17RemoteItems()
+	if room := m17GroupSize - len(shown); len(remote) > room {
+		remote = remote[:max(0, room)]
+	}
+	if len(shown) == 0 && len(remote) == 0 {
 		return
 	}
-	w := float32(24 + (len(shown)-1)*14)
+	w := float32(24 + (len(shown)+len(remote)-1)*14)
 	ui.Box(c).Size(w, 24).Margin(2, 0, 0, 0).ZIndex(45).Children(func() {
 		for i, art := range shown {
 			a := art
@@ -170,6 +210,29 @@ func (s *Store) m17ArtifactStack(c *ui.Context, k Ink) {
 						ui.Text(c, "¶").Font(Mono).FontSize(10).FontWeight(700).TextColor(k.NoteText)
 					})
 				}
+			})
+		}
+		for i, e := range remote {
+			e := e
+			key := m17RemoteFaceKey(e.MachineID, e.ID)
+			label := m17RemoteItemLabel(e)
+			el := ui.Box(c).Absolute().Left(float32(len(shown)+i)*14).Top(0).Size(24, 24).Radius(12).Background(k.Paper).
+				Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Key("ritem-face-" + key).
+				Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+			el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
+			el.Draw(func(_ *ui.Painter, r ui.Rect) {
+				s.m17.face[key] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+				s.m17.faceSeen[key] = true
+			})
+			el.Children(func() {
+				if e.Kind == "browser" {
+					ui.Box(c).Size(18, 18).Radius(4).Background(tintOf(e.ID))
+				} else {
+					ui.Box(c).Size(18, 18).Radius(4).Background(k.Note).Children(func() {
+						ui.Text(c, "¶").Font(Mono).FontSize(10).FontWeight(700).TextColor(k.NoteText)
+					})
+				}
+				m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName)
 			})
 		}
 	})
