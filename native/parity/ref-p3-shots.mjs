@@ -35,6 +35,20 @@ export const shots = {
     steps: [['click', 'button[aria-label="devices"]'], ['click', '.cr-more-btn'], ['click', '.cr-more-item', 'Skin']],
     rects: '.skin-sheet, .skin-sheet *'
   },
+  'sandbox-share': {
+    early: `window.__refPatch = (api) => { api.shareStart = async () => ({ ok: false, why: 'x' }); api.sharePatch = async () => ({ ok: false }); api.shareApply = async () => ({ ok: false });
+        api.shareList = async () => [{ deviceId: 'box-2', slug: 'release-room', dir: '/work/release-room', sharedAt: 1, appliedAt: null }];
+ }`,
+    steps: [
+      ['click', 'button[aria-label="devices"]'], ['click', '.cr-more-btn'], ['click', '.cr-more-item', 'Workspaces'], ['wait', 900],
+      ['run', `api.zoomFleetMachines = async () => ({ ok: true, machines: [
+          { id: 'me', name: 'Studio Mac', current: true, online: true, sandbox: false },
+          { id: 'box-2', name: 'Night Box', current: false, online: true, sandbox: true },
+          { id: 'box-1', name: 'Cloud sandbox', current: false, online: false, sandbox: true }] })`],
+      ['click', '.cr-wsw-actions button', 'SANDBOX'], ['wait', 900]
+    ],
+    rects: '.cr-share-sheet, .cr-share-sheet *, .cr-wsw-sheet'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],

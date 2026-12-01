@@ -176,30 +176,29 @@ func (s *Store) sandboxShareView(c *ui.Context, k Ink, w, h float32) {
 		closeIt()
 		return
 	}
-	shareSheetFrame(c, k, w, h, 360, "Share into sandbox", closeIt, func(inner float32) {
-		ui.Text(c, shareHead(sh.name)).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted).Wrap().Width(inner)
-		shareSay(c, k, shareCopy["lede"], "quiet", inner)
+	p3WsFrame(c, k, w, h, 360, "Share into sandbox", closeIt, func(inner float32) {
+		p3WsHead(c, k, Caps(shareHead(sh.name)), inner)
+		p3WsSay(c, k, shareCopy["lede"], "quiet", inner)
 		switch {
 		case sh.devicesState == "loading":
-			shareSay(c, k, shareCopy["loading"], "quiet", inner)
+			p3WsSay(c, k, shareCopy["loading"], "quiet", inner)
 		case sh.devicesState == "failed":
-			shareSay(c, k, shareCopy["unreadable"], "refused", inner)
+			p3WsSay(c, k, shareCopy["unreadable"], "refused", inner)
 		case len(sh.devices) == 0:
-			shareSay(c, k, shareCopy["none"], "", inner)
+			p3WsSay(c, k, shareCopy["none"], "", inner)
 		default:
 			task := shareCopy["task"]
-			ui.TextInputBase(c.Key("share-task"), &sh.task).Label(task).Placeholder(task).PlaceholderColor(k.Muted).
-				Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3).FillWidth()
+			p3WsInput(c, k, "share-task", task, &sh.task)
 			sh.task = clipUTF16(sh.task, shareTaskMax)
 			shared := sharedTo(sh.records)
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Column(c).FillWidth().Gap(6).Role(ui.RoleList).Children(func() {
 				for _, d := range sh.devices {
 					s.shareDeviceRow(c, k, sh, d, shared[jsLower(d.ID)], inner)
 				}
 			})
 		}
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			workspaceSheetButton(c, k, shareCopy["close"], false, false, closeIt)
+		ui.Row(c).FillWidth().Children(func() {
+			p3WsButton(c, k, shareCopy["close"], false, closeIt)
 		})
 	})
 }
@@ -208,9 +207,9 @@ func (s *Store) shareDeviceRow(c *ui.Context, k Ink, sh *sandboxShare, d sandbox
 	ui.Column(c).FillWidth().Gap(4).Key("share-" + d.ID).Children(func() {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).MinWidth(0).Gap(0).Children(func() {
-				ui.Text(c, d.Name).Font(Sans).FontSize(12).FontWeight(700).TextColor(k.Ink).Wrap().MaxWidth(inner - 170)
+				ui.Text(c, d.Name).Font(Sans).FontSize(12).FontWeight(700).LineHeight(1.25).TextColor(k.Ink).Wrap().MaxWidth(inner - 170)
 				if !d.Online {
-					ui.Text(c, " · "+shareCopy["offline"]).Font(Sans).FontSize(11).TextColor(k.Muted)
+					ui.Text(c, " · "+shareCopy["offline"]).Font(Sans).FontSize(10).TextColor(k.Muted).Margin(2, 0, 0, 0)
 				}
 			})
 			label := shareCopy["share"]
@@ -222,9 +221,9 @@ func (s *Store) shareDeviceRow(c *ui.Context, k Ink, sh *sandboxShare, d sandbox
 			case shared:
 				label = shareCopy["again"]
 			}
-			workspaceSheetButton(c, k, label, false, sh.busy != "", func() { s.startShare(sh, d, sh.asking == d.ID) })
+			p3WsButton(c, k, label, sh.busy != "", func() { s.startShare(sh, d, sh.asking == d.ID) })
 			if shared {
-				workspaceSheetButton(c, k, shareCopy["changes"], false, sh.busy != "", func() { s.openShareChanges(sh, d) })
+				p3WsButton(c, k, shareCopy["changes"], sh.busy != "", func() { s.openShareChanges(sh, d) })
 			}
 		})
 		if sh.saidDevice == d.ID && sh.saidText != "" {
@@ -232,7 +231,7 @@ func (s *Store) shareDeviceRow(c *ui.Context, k Ink, sh *sandboxShare, d sandbox
 			if sh.saidBad {
 				tone = "refused"
 			}
-			shareSay(c, k, sh.saidText, tone, inner)
+			p3WsSay(c, k, sh.saidText, tone, inner)
 		}
 	})
 }
