@@ -51,8 +51,8 @@ Lines: done 37297, partial 5305, todo 0 of 42602.
 - [~] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
-- [~] `SealPeerWords.tsx` (148)
-- [~] `SealedOnlyRow.tsx` (49)
+- [x] `SealPeerWords.tsx` (148)
+- [x] `SealedOnlyRow.tsx` (49)
 - [-] `SelectionBar.tsx` (792)
 - [-] `ServedTeamCard.tsx` (226)
 - [-] `ShareOnSave.tsx` (380)
@@ -62,17 +62,17 @@ Lines: done 37297, partial 5305, todo 0 of 42602.
 - [x] `TeamGraphThumb.tsx` (130)
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
-- [~] `TelemetryRow.tsx` (58)
+- [x] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [x] `TranscriptRow.tsx` (242)
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
-- [~] `UpdateRow.tsx` (92)
+- [x] `UpdateRow.tsx` (92)
 - [~] `VoiceBar.tsx` (202)
-- [~] `WatchPairRow.tsx` (59)
-- [~] `WatchPairSheet.tsx` (290)
-- [~] `WatchSealWords.tsx` (100)
+- [x] `WatchPairRow.tsx` (59)
+- [x] `WatchPairSheet.tsx` (290)
+- [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [~] `WorkspaceMapView.tsx` (45)
@@ -537,6 +537,21 @@ Lines: done 37297, partial 5305, todo 0 of 42602.
   The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
   2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
   veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
+  Pair an Apple Watch (ref-p5.mjs watch-*, the bridge patched early: a password account, Date.now frozen, a code
+  with 5:00 left, one watch's six words): WatchPairSheet on P1's sheet kit (.gs-small 420, .gs-consequence, .gs-label +
+  .gs-input, .gs-sub, .cr-acct-joincode 22/.22em, .gs-hint, the dashed .gs-paste-error) — ask 4.25, code 2.15, digits
+  1.92; the done pane with WatchSealWords, 1.59 (.gs-words has no rule: the sheet's 16px Inter, 1em above). Ask's last
+  1px is the sheet's centring at y 255.4: Chrome draws the text on the fraction, MyGo on the pixel.
+  Another of the account's computers (ref-p5.mjs peer-words / peer-failed, sealPeersWaiting patched early, NOT THE SAME
+  answered false): SealPeerWords 3.95, Blocked only in part 2.52 — the same kit, a 25-high head with no ✕, the words'
+  16 under them taking the next paragraph's 6; the intro, the second words and the press note sit 1px higher, as
+  Chrome rounds this sheet's fractional tops (peerPara).
+  The ⋯ rows the bridge backs (ref-p5.mjs more-rows, 1180×1100 over the devices stop: an update found, the check on,
+  a watch paired, sealed only off): WatchPairRow 1.07, UpdateRow (found + check) 0.73, TelemetryRow 0.68,
+  SealedOnlyRow 0.95, each row's band alone; the menu 1.01. A tall row's label line is 13, not 12.54: Chrome rounds
+  the mono line up, and the half pixel a row lost added up down the menu (d-more's own part 3.47 → 1.15); the note's
+  glyphs stay a pixel up in the same room. SealedOnlyRow's ask is window.confirm in the renderer (no page to shoot);
+  sealed_confirm.go's sheet stands in for it.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a
