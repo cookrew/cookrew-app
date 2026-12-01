@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -55,6 +56,9 @@ type m17RemoteItem struct {
 // m17RemoteLog is one machine's log as read, and this browser's book of what
 // it has looked at there.
 type m17RemoteLog struct {
+	// mu guards the log: its read runs off the UI thread, and a read that
+	// changed nothing wakes nobody (the frame would only be redrawn as it was).
+	mu     sync.Mutex
 	art    m17Artifacts
 	book   map[string]float64
 	cutoff *float64
@@ -138,7 +142,20 @@ func (s *Store) m17RemoteItems() []m17RemoteItem {
 			continue
 		}
 		log, ok := s.m17.remoteLogs[m.ID]
-		if !ok || log.cutoff == nil {
+		if !ok {
+			continue
+		}
+		log.mu.Lock()
+		cutoff, book := log.cutoff, make(map[string]float64, len(log.book))
+		for id, at := range log.book {
+			book[id] = at
+		}
+		all := make([]m17Artifact, 0, len(log.art.entries))
+		for _, e := range log.art.entries {
+			all = append(all, e)
+		}
+		log.mu.Unlock()
+		if cutoff == nil {
 			continue
 		}
 		os := wsOS(m.OS)
@@ -148,11 +165,7 @@ func (s *Store) m17RemoteItems() []m17RemoteItem {
 			names[ws.ID] = !ws.Served
 			byID[ws.ID] = ws
 		}
-		all := make([]m17Artifact, 0, len(log.art.entries))
-		for _, e := range log.art.entries {
-			all = append(all, e)
-		}
-		for _, e := range m17InboxOf(all, log.book, log.cutoff, names, "") {
+		for _, e := range m17InboxOf(all, book, cutoff, names, "") {
 			ws, ok := byID[e.WorkspaceID]
 			if !ok {
 				continue
@@ -182,12 +195,17 @@ func (s *Store) m17RemoteRead(machineID string) {
 		log = &m17RemoteLog{book: map[string]float64{}, art: m17Artifacts{}}
 		s.m17.remoteLogs[machineID] = log
 	}
-	if log.busy || (!log.at.IsZero() && time.Since(log.at) < m17RemoteEvery) {
+	log.mu.Lock()
+	busy, at := log.busy, log.at
+	log.mu.Unlock()
+	if busy || (!at.IsZero() && time.Since(at) < m17RemoteEvery) {
 		return
 	}
+	log.mu.Lock()
 	log.busy = true
 	log.gen++
 	gen := log.gen
+	log.mu.Unlock()
 	s.wakeAfter(m17RemoteEvery)
 	go func() {
 		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
@@ -210,26 +228,37 @@ func (s *Store) m17RemoteRead(machineID string) {
 				}
 			}
 		}
-		s.update(func() {
-			q := s.m17.remoteLogs[machineID]
-			if q == nil || q.gen != gen {
-				return
-			}
-			q.busy, q.at = false, time.Now()
-			if len(events) == 0 {
-				return
-			}
-			newest := 0.0
-			for _, e := range events {
-				newest = maxFloat(newest, e.Timestamp)
-			}
-			// The first read starts the book: what was there before is not news.
-			if q.cutoff == nil {
-				at := newest
-				q.cutoff = &at
-			}
-			m17FoldInto(&q.art, events)
-		})
+		q := s.m17.remoteLogs[machineID]
+		if q == nil {
+			return
+		}
+		q.mu.Lock()
+		if q.gen != gen {
+			q.mu.Unlock()
+			return
+		}
+		q.busy, q.at = false, time.Now()
+		if len(events) == 0 {
+			q.mu.Unlock()
+			return // nothing new: no frame to redraw
+		}
+		newest := 0.0
+		for _, e := range events {
+			newest = maxFloat(newest, e.Timestamp)
+		}
+		// The first read starts the book: what was there before is not news.
+		if q.cutoff == nil {
+			at := newest
+			q.cutoff = &at
+		}
+		before := len(q.art.entries)
+		m17FoldInto(&q.art, events)
+		changed := len(q.art.entries) != before
+		q.mu.Unlock()
+		if !changed {
+			return
+		}
+		s.update(func() {})
 	}()
 }
 
@@ -256,6 +285,8 @@ func (s *Store) m17RemoteSeen(machineID, id string, at float64) {
 	if log == nil {
 		return
 	}
+	log.mu.Lock()
+	defer log.mu.Unlock()
 	if held, ok := log.book[id]; ok && held >= at {
 		return
 	}

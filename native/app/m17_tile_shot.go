@@ -46,6 +46,9 @@ func (s *Store) m17ShotOf(id string) ui.ImageSource {
 	sh.busy = true
 	s.wakeAfter(m17ShotMs)
 	go func() {
+		// A source that cannot answer (one that only borrows the interface, as a
+		// test's does) says nothing: it must not take the process down.
+		defer func() { _ = recover() }()
 		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
 		defer cancel()
 		jpeg, err := casts.BrowserStill(ctx, id)

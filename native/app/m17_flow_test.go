@@ -466,6 +466,7 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 	reg.Macs[flowMac] = mac
 	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
 	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Sign in") })
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))

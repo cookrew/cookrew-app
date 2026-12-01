@@ -50,16 +50,18 @@ func TestBrowserRowAndNode(t *testing.T) {
 			t.Fatalf("row lacks %q: %q", want, tt.Texts())
 		}
 	}
-	select {
-	case fn := <-updates:
-		fn()
-	case <-ctx.Done():
-		t.Fatal("the still never came")
+	// The still comes from another goroutine, and other updates may land first:
+	// wait for the picture itself.
+	for s.browser.stills["browser-x"].img == nil {
+		tt.Frame()
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatal("the still never came")
+		}
 	}
 	tt.Frame()
-	if s.browser.stills["browser-x"].img == nil {
-		t.Fatal("no still")
-	}
 	if _, ok := tt.Find("Docs"); !ok {
 		t.Fatal("no row")
 	}

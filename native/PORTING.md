@@ -457,12 +457,21 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
   ~7k random cases (İ, 中文, emoji, surrogates), 0 diffs. Flows on a fake desktop: app/m17_flow_test.go (the bar's
   card over a face and its second press, why it cannot start and the trust, the refusal and simple mode, an artifact
   that lands after the boot read, the proof, another machine's card and its reply and Stop).
-  Not done: BarRemote (the bar's faces of ANOTHER machine's agents and artifacts, which needs its event log read
-  per machine — remote-hitl's feed); WorkspaceTileShot (a browser's live picture inside a workspace tile);
-  routing/SetupScreen (the amber setup screen: the setup *line* runs, the xterm look is not drawn); account/LinkRows;
-  console/ConsolePushItem and console/NewerBuild; guest/GuestMachine and zoom/MachineGuestView (a machine's page
-  inside this app: cookrewd's electron shim makes `session.protocol.handle` a no-op, so the guest's scheme is served
-  by main only — blocked without touching src/main); the canvas's node components (TerminalNode, NoteNode,
-  AgentSprite, CallerAvatars, CardClose, CardPick, NodeHandles: `nodeTypes` is still built but no <ReactFlow> is ever
-  mounted, CANVAS_RETIRED); the seen book is this run's only (the renderer keeps it in localStorage). A card's launch
-  check is asked when its card opens (agents:launch-check), not read off a registry polled every few seconds.
+  The rest of the list, after it: the bar's faces of ANOTHER machine's agents and artifacts (zoom/BarRemote,
+  remote-hitl: each machine's log read at the one address its allow-list takes, folded as this one's is, every 15 s
+  while a bar is on show), a browser's picture inside a workspace tile (zoom/WorkspaceTileShot: the card's still,
+  kept 10 s), the Setup screen (routing/SetupScreen with screen-fit: the phosphor palette, its type shrunk to show the
+  screen), the console's newer-build line (console/NewerBuild, console-version: /version.json against the page's own
+  build; Update reloads, at no other time), the console's notifications (console/ConsolePushItem, console-push: the
+  registry's key, what this browser can do, and every browser the account tells with its Remove), and the SECURITY
+  tab's sign-in links (account/LinkRows: providers linked, paused and offered, the email, the first password, the
+  lock's password, the passcode and Touch ID, each under the account's proof).
+  Not done: guest/GuestMachine and zoom/MachineGuestView (a machine's page inside this app: cookrewd's electron shim
+  makes `session.protocol.handle` a no-op, so the guest's scheme is served by main only — blocked without touching
+  src/main); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
+  NodeHandles: `nodeTypes` is still built but no <ReactFlow> is ever mounted, CANVAS_RETIRED); the seen books are this
+  run's only (the renderer keeps them in localStorage); a card's launch check is asked when its card opens
+  (agents:launch-check), not read off a registry polled every few seconds; the Setup screen's fitted type reaches the
+  console's own grid (grid.SetFont), not the desktop's libghostty pane, whose size is its own; push can only be turned
+  on where a service worker holds the page, which this host does not serve (the menu says so); and none of the cards
+  above is pixel-compared yet (P2/P3).
