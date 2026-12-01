@@ -41,6 +41,9 @@ func (s *Store) View(c *ui.Context) {
 			if s.creating != nil {
 				s.workspaceCreateSheet(c, k, ww, wh)
 			}
+			if s.modelGuide.page != "" {
+				s.magpieSettingsView(c, k, ww, wh)
+			}
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
@@ -106,6 +109,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
 		}
 		s.dock(c, k, float32(w), float32(h))
+		s.accountNudgeView(c, k, float32(w))
 	})
 }
 

@@ -120,7 +120,11 @@ func (s *Store) runFirstRun(ctx context.Context) {
 		s.first.stage, s.first.task = stage, task
 		if stage == "preflight" {
 			s.checkComputer()
+		} else {
+			s.readRoute()
+			s.readAccess()
 		}
+		s.syncAccountNudge()
 	})
 }
 
@@ -138,6 +142,7 @@ func (s *Store) applyFirstRun(raw json.RawMessage) {
 	}
 	was := s.first.stage
 	s.first.stage, s.first.task = v.Stage, v.Task
+	s.syncAccountNudge()
 	if v.Stage == "preflight" && was != "preflight" {
 		s.checkComputer()
 	}
@@ -156,6 +161,7 @@ func (s *Store) advanceFirst(to string) {
 	}
 	if stageAt(to) > stageAt(f.stage) {
 		f.stage = to
+		s.syncAccountNudge()
 	}
 	if f.task != nil && f.task.State == "sent" && stageAt(f.stage) > stageAt("task") {
 		f.task = nil
@@ -177,6 +183,9 @@ func (s *Store) checkComputer() {
 		return
 	}
 	f.checking = true
+	s.readRoute()
+	s.readAccess()
+	s.readModelGuide()
 	go func() {
 		c, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 		defer cancel()
@@ -198,9 +207,24 @@ func (s *Store) checkComputer() {
 // onward leaves the check for the task: the first agent runs on the first tool found.
 func (s *Store) onward() {
 	f := s.first
-	if h := firstHarness(f.rows); h != "" {
+	h := firstHarness(f.rows)
+	if s.access.state != nil && s.access.state.Active != nil && len(s.access.state.Active.Tools) != 0 {
+		tools := s.access.state.Active.Tools
+		h = tools[0]
+	search:
+		for _, tool := range tools {
+			for _, row := range f.rows {
+				if tool == row.Name && row.State == "found" {
+					h = tool
+					break search
+				}
+			}
+		}
+	}
+	if h != "" {
 		f.harness = h
 	}
+	s.access.closeForm()
 	f.recheck = false
 	s.advanceFirst("task")
 }
