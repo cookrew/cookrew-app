@@ -39,6 +39,12 @@ func (r *routeSource) RouteSetSharedMcp(context.Context, bool) (json.RawMessage,
 	return json.RawMessage(routeFixture), nil
 }
 
+func (r *routeSource) RoutingAgentsPage(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`[{"id":"codex","name":"Codex","bin":"codex","version":"1.2.3","installed":false,"command":"codex --help","installLine":"npm i -g @openai/codex"}]`), nil
+}
+
+func (r *routeSource) OpenAgentMagpie(context.Context, string) error { return nil }
+
 func TestRoutingPanel(t *testing.T) {
 	src := &routeSource{firstSource: &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "closed"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -78,7 +84,10 @@ func TestRoutingPanel(t *testing.T) {
 	})
 	must(tt.Click("Default deepseek/v4"))
 	poll("the default", func() bool { return tt.HasText("127.0.0.1:8317 · 2 providers · 1 group · default deepseek/v4") })
-	must(tt.Click("install: Codex"))
+	must(tt.Click("Agents"))
+	poll("the agent inventory", func() bool { return tt.HasText("v1.2.3") && tt.HasText("MISSING") })
+	must(tt.Click("Install"))
+	poll("back to Routing", func() bool { return s.routing.open && s.routing.agents == nil })
 	poll("the line", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.lines) == 1 })
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
