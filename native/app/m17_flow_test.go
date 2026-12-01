@@ -1,8 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"strings"
 	"sync"
 	"testing"
@@ -28,10 +32,16 @@ type m17Fake struct {
 	proved    bool
 	cards     string
 	answering bool
+	jpeg      []byte
 }
 
 func newM17Fake(t *testing.T) *m17Fake {
-	return &m17Fake{accountSource: &accountSource{fx: loadFixture(t)}, outcome: "trusted"}
+	// One frame, for the pictures a tile asks for (stillSource's own recipe).
+	img := image.NewRGBA(image.Rect(0, 0, 160, 90))
+	img.Set(1, 1, color.RGBA{200, 10, 10, 255})
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, img, nil)
+	return &m17Fake{accountSource: &accountSource{fx: loadFixture(t)}, outcome: "trusted", jpeg: buf.Bytes()}
 }
 
 func (f *m17Fake) note(s string) {
@@ -44,6 +54,12 @@ func (f *m17Fake) seen() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+// BrowserStill is a page's picture for a workspace tile (WorkspaceTileShot.tsx).
+func (f *m17Fake) BrowserStill(context.Context, string) ([]byte, error) {
+	f.note("still")
+	return f.jpeg, nil
 }
 
 func (f *m17Fake) LaunchCheck(context.Context, string) (json.RawMessage, error) {
@@ -382,5 +398,34 @@ func TestM17RemoteAgentsCard(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/watch/card/nb-builder/stop") {
 		t.Fatalf("stop went nowhere: %v", src.seen())
+	}
+}
+
+func TestM17WorkspaceTileShowsThePage(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, updates, cancel := runM17(t, src, StopWorkspaces)
+	defer cancel()
+	// demo-ws's newest is a browser: its tile asks for the page's picture.
+	for i := 0; i < 80; i++ {
+		tt.Frame()
+		if sh := s.m17.shots["rr-phone"]; sh != nil && sh.img != nil {
+			break
+		}
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	sh := s.m17.shots["rr-phone"]
+	if sh == nil || sh.img == nil {
+		t.Fatalf("no picture asked for the tile: %+v (calls %v)", sh, src.seen())
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "still") {
+		t.Fatalf("the still was not asked: %v", src.seen())
+	}
+	tt.Frame()
+	if !tt.HasText("Release Room") {
+		t.Fatalf("tiles not drawn: %q", tt.Texts())
 	}
 }

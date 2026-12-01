@@ -159,6 +159,8 @@ type m17Cards struct {
 	// face is where a bar face last stood, in stage coordinates (m17_bar.go).
 	face     map[string]rect
 	faceSeen map[string]bool
+	// shots are the workspace tiles' pictures of their pages (m17_tile_shot.go).
+	shots map[string]*m17Shot
 	// art is the activity log's browsers and notes (m17_artifacts.go).
 	art m17Artifacts
 	// proof is this machine's proof to the registry (m17_trust_row.go).

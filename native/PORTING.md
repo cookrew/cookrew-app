@@ -274,7 +274,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
-- [ ] `zoom/WorkspaceTileShot.tsx` (15)
+- [~] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
 - [~] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)

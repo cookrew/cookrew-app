@@ -143,6 +143,12 @@ func (s *Store) deck(c *ui.Context, k Ink, ws *FleetWorkspace) {
 					}
 				})
 				if i == 0 {
+					// A browser's page is the picture itself (WorkspaceTileShot.tsx);
+					// a note keeps the drawn page.
+					if ws.Newest != nil && ws.Newest.Kind == "browser" {
+						At(s.m17TileShot(c, k, *ws.Newest, 192-off*2, 190), 0, 0)
+						return
+					}
 					ui.Column(c).Padding(8, 10).Gap(5).Children(func() {
 						ui.Box(c).Size(76, 10).Radius(3).Background(k.Seal).Opacity(0.85)
 						for j, wd := range []float32{138, 116, 140, 100, 128, 104} {
