@@ -710,3 +710,11 @@ Lines: done 39167, partial 3435, todo 209 of 42811.
   them — App.tsx keeps edgeTypes but mounts no ReactFlow, so nothing in the renderer draws it either): cableEdge is one
   quadratic dashed 7/7 from its start with round caps (the old per-step dashing drifted), 2 in #2D2A20 or 3 in
   #D97706. Each cable's band 0.26–0.86 (TestP6Cables). Nothing in the Go app calls it yet, as in the renderer.
+- P6, Header.tsx at a phone's width (header.css @media 700/480, phone-type.css; app/p6_header_phone.go): the mark
+  16×20, the device step its icon alone, the workspace's step padded 4 with its emoji at 11 and the name at 13, the
+  search folded to its magnifier with its count over the corner, More 10 in; with an agent or a page in full the
+  steps fold into a round ‹ (Georgia's, as Chrome sets it) beside the workspace's name over "N agents/artifacts"
+  (WorkspaceRoute), and the bar stands 51 — the stage under it starts there (Store.headH; the page in full's top
+  inset is 8, the 10 it had absorbed the 2). TestP6PhoneParity now always runs, each picture with its bar's own
+  band: bands 0.78–0.79 at rest, 1.31 in full; wholes 1.20–3.63. Not pictured on a phone: the account's avatar
+  (placed 46 in, the search 76), an agent in full (the same route, its count of agents), a remote machine's route.

@@ -188,7 +188,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 							Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())
 						el.OnClick(func() { s.m17OpenRemote(mid, wsID, ag.ID, s.m17.face[ag.ID], s.m17.faceSeen[ag.ID]) })
 						el.Draw(func(_ *ui.Painter, r ui.Rect) {
-							s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+							s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 							s.m17.faceSeen[ag.ID] = true
 						})
 						el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(36)), u(36)) })

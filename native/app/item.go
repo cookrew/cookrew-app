@@ -93,7 +93,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	insetX, insetY, foot := deckInset, deckInset, deckFoot
 	g := p6ItemHead{face: [2]float64{14, 10.9}, who: [2]float64{64, 7}, title: 21, line: 10.5, owner: [2]float64{68, 16.9}, del: [2]float64{32, 8}, rule: 57.7}
 	if phone {
-		insetX, insetY, foot = 8, 10, 100
+		insetX, insetY, foot = 8, 8, 100 // under a bar that stands 51 with the page in full (p6_header_phone.go)
 		g = p6ItemHead{face: [2]float64{10, 8}, who: [2]float64{57, 9}, title: 13, line: 10, owner: [2]float64{62, 14}, del: [2]float64{30, 6}, rule: 53}
 	}
 	sw, sh := w-2*insetX, h-insetY-foot

@@ -111,7 +111,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 					s.m17BarOpenRemote("agent", key, e.MachineID, e.AgentID, s.m17.face[key], s.m17.faceSeen[key], e.At)
 				})
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
-					s.m17.face[key] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+					s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 					s.m17.faceSeen[key] = true
 				})
 				el.Children(func() {
@@ -135,7 +135,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 			el.OnClick(func() { s.m17BarOpen("agent", id, away, s.m17.face[id], s.m17.faceSeen[id]) })
 			el.Draw(func(_ *ui.Painter, r ui.Rect) {
 				// Faces are drawn in window coordinates: the card stands in the stage's.
-				s.m17.face[id] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+				s.m17.face[id] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 				s.m17.faceSeen[id] = true
 			})
 			el.Children(func() {
@@ -191,7 +191,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 					s.m17BarOpen("item", a.ID, false, s.m17.face[a.ID], s.m17.faceSeen[a.ID])
 				})
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
-					s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+					s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 					s.m17.faceSeen[a.ID] = true
 				})
 				el.Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
@@ -204,7 +204,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 				Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
 			el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
 			el.Draw(func(_ *ui.Painter, r ui.Rect) {
-				s.m17.face[key] = rect{float64(r.X), float64(r.Y) - HeaderH, float64(r.W), float64(r.H)}
+				s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 				s.m17.faceSeen[key] = true
 			})
 			el.Children(func() {
