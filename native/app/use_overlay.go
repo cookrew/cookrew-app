@@ -125,7 +125,9 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 		At(ui.Row(c).Width(w).Justify(ui.Center).ZIndex(6).PassThrough().Children(func() {
 			ui.Box(c).MaxWidth(w-24).Padding(4, 10).Radius(10).Background(bg).Role(ui.RoleStatus).Label("device: " + text).Children(func() {
 				ui.Text(c, text).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(rpInk).TextAlign(ui.Center).Wrap().
-					MaxWidth(w-44).Margin(-1, 0, 1, 0)
+					// MyGo sets a line 1px lower than Chrome, and snaps the pill Chrome centres by
+					// translateX(-50%) on its fractional width: the words give both back.
+					MaxWidth(w-44).Margin(-1, -0.15, 1, 0.15)
 			})
 		}), 0, float64(top)+10)
 	}

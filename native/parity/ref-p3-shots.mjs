@@ -147,6 +147,16 @@ export const shots = {
   await mount(async (R) => R.createElement(pets.ItemPets, { workspace: ws, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), dock: null, onStage: null, onOpen() {} }))`], ['wait', 1500], ['run', `const st = await mod('activity-thumb-store.ts'); return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), busy: st.busyAgentsKey(st.activityStore.getSnapshot()) }`], ['click', '.cr-pets.left .cr-pets-grip'], ['wait', 900]],
     rects: '.cr-pets, .cr-pets *'
   },
+  'keybar-rest': {
+    steps: [['run', `for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement((await mod('RemoteKeyBar.tsx')).RemoteKeyBar, { composition: '', typed: '', mode: 'text', note: null, onPaste() {}, onCopy() {}, onSelectAll() {}, onHide() {} }))`], ['wait', 600]],
+    rects: '.remote-keybar, .remote-keybar *'
+  },
+  'keybar-composing': {
+    steps: [['run', `for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement((await mod('RemoteKeyBar.tsx')).RemoteKeyBar, { composition: 'Hello wor', typed: 'Hello ', mode: 'text', note: null, onPaste() {}, onCopy() {}, onSelectAll() {}, onHide() {} }))`], ['wait', 600]],
+    rects: '.remote-keybar, .remote-keybar *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],
