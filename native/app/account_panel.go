@@ -189,7 +189,7 @@ func (s *Store) accountPanel(c *ui.Context, k Ink, w, h float32) {
 		}
 		a.sheet = nil
 	}
-	if c.Shortcut(0, ui.KeyEscape) {
+	if (p.sec == nil || p.sec.totp == nil) && c.Shortcut(0, ui.KeyEscape) {
 		closeIt()
 		return
 	}
@@ -255,38 +255,15 @@ func (s *Store) profileSheet(c *ui.Context, k Ink, w, h float32, closeIt func())
 			s.accountWorkspacesView(c, k, inner)
 		case tabSeats:
 			s.accountSeatsView(c, k, inner)
+		case tabSecurity:
+			s.securityCardView(c, k, inner, s.securityFor(&p.sec), &p.secProblem, closeIt)
 		}
 	}, closeIt)
 }
 
-// resumeSession is the browser half of ResumeSession.tsx; the password rung is M02's.
+// resumeSession is ResumeSession.tsx (account_resume.go).
 func (s *Store) resumeSession(c *ui.Context, k Ink, w float32) {
-	p, status := s.account.sheet, s.account.status
-	if status.Passwordless {
-		accountText(c, k, cp("PROVIDER_COPY.SESSION_ENDED"), w)
-	} else {
-		accountText(c, k, cp("BROWSER_COPY.SESSION_ENDED"), w)
-	}
-	if p.onPage != "" {
-		s.browserWait(c, k, w)
-		return
-	}
-	accountAlert(c, k, p.problem, w)
-	acctBtn(c, k, cp("BROWSER_COPY.RESUME"), "primary", p.busy, func() {
-		p.onPage, p.problem = "resume", ""
-		s.accountCall("browserResume", nil, func(data []byte, err error) {
-			p.onPage = ""
-			r, err := readReply(data, err)
-			switch {
-			case err != nil:
-				p.problem = problemSentence("SIGN_IN", err)
-			case r.ok():
-				s.refreshAccount()
-			default:
-				p.problem = providerRefusal(r.Reason, r.Message)
-			}
-		})
-	})
+	s.resumeView(c, k, w, &s.account.sheet.resume)
 }
 
 // browserWait is BrowserPane.tsx · BrowserWait.

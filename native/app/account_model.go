@@ -24,8 +24,8 @@ const (
 	checkDebounce = 350 * time.Millisecond
 )
 
-// profileTabs is ProfileSheet.tsx · PROFILE_TABS without SECURITY (M02).
-var profileTabs = []string{tabProfile, tabDevices, tabRequests, tabWorkspaces, tabSeats}
+// profileTabs is ProfileSheet.tsx · PROFILE_TABS.
+var profileTabs = []string{tabProfile, tabDevices, tabRequests, tabSecurity, tabWorkspaces, tabSeats}
 
 type accountModel struct {
 	status              source.AccountStatus
@@ -43,6 +43,7 @@ type accountModel struct {
 	asking    bool
 	joinTyped string
 	join      *joinCard
+	securityState
 }
 
 type joinCard struct {
@@ -90,6 +91,7 @@ type accountSheet struct {
 	providers      []accountProvider
 	naming         *accountNaming
 	ladder         string
+	sheetSecurity
 }
 
 // accountNaming is HandleCard.tsx: a provider identity nobody has yet.
@@ -164,6 +166,8 @@ type accountReply struct {
 	Provider, Suggest string
 	Free              bool
 	Email             *string
+	// second_factor (SignInAnswer)
+	Step *secondFactorStep
 }
 
 func (r accountReply) ok() bool { return r.OK != nil && *r.OK }

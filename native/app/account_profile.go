@@ -155,7 +155,7 @@ func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 			if d.Current {
 				accountText(c, k, signOutSentence(status.Username), w)
 				s.proofRow(c, k, w, lit("ProfileSheet.tsx", "SIGN OUT"), func() {
-					s.stepAct("signOut", p.stepUp, "SIGN_OUT", func(accountReply) { s.landed() })
+					s.stepAct("signOut", p.stepUp, "SIGN_OUT", func(accountReply) { s.landed(false) })
 				})
 			} else {
 				id := d.ID
@@ -266,7 +266,7 @@ func (s *Store) deleteAccountRow(c *ui.Context, k Ink, w float32) {
 		acctBtn(c, k, lit("DeleteAccountRow.tsx", "DELETE MY ACCOUNT"), "revoke", !ready, func() {
 			input := map[string]string{"confirm": p.deleteTyped, "password": p.deletePassword}
 			p.deletePassword = ""
-			s.stepAct("delete", input, "DELETE_ACCOUNT", func(accountReply) { s.landed() })
+			s.stepAct("delete", input, "DELETE_ACCOUNT", func(accountReply) { s.landed(false) })
 		})
 		acctBtn(c, k, lit("DeleteAccountRow.tsx", "CANCEL"), "ghost", p.busy, func() {
 			p.deleting, p.deleteTyped, p.deletePassword = false, "", ""

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -43,8 +44,18 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 			})
 		}
 		if p.ladder != "" {
-			// The rungs (ResumeLadder.tsx) are M02's; the lede is said here.
-			accountText(c, k, p.ladder, inner)
+			if p.climb == nil {
+				accountText(c, k, p.ladder, inner)
+				return
+			}
+			climb := p.climb
+			s.ladderView(c, k, inner, climb, func(json.RawMessage) { s.landed(false) }, func(sentence string) {
+				// A ladder that went cold puts the password step back, with the reason.
+				p.ladder, p.climb, p.problem = "", nil, sentence
+				if climb.viaProvider {
+					p.problem = cp("PROVIDER_COPY.LADDER_OVER")
+				}
+			})
 			return
 		}
 		if p.onPage != "" {

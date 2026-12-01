@@ -115,7 +115,7 @@ func TestAccountCopyMatchesRenderer(t *testing.T) {
 
 func rendererFiles(t *testing.T) map[string]string {
 	files := map[string]string{}
-	for _, dir := range []string{"../../src/renderer/src/account", "../../src/renderer/src/new-thing"} {
+	for _, dir := range []string{"../../src/renderer/src/account", "../../src/renderer/src/new-thing", "../../src/renderer/src"} {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)

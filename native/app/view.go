@@ -68,6 +68,7 @@ func (s *Store) View(c *ui.Context) {
 			if s.inspector != nil {
 				s.detailView(c, k, ww, wh)
 			}
+			s.securityOverlays(c, k, ww, wh)
 		}()
 		ui.Column(c).Fill().Children(func() {
 			s.header(c, k, ww)

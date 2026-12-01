@@ -33,6 +33,15 @@ type AccountStatus struct {
 	} `json:"registryMismatch"`
 	EnvUsername        string `json:"envUsername"`
 	SignInAgainBecause string `json:"signInAgainBecause"`
+	// The security card and the lock (M02).
+	LockAfterMs          int64                        `json:"lockAfterMs"`
+	PasswordPending      bool                         `json:"passwordPending"`
+	UnlockBy             string                       `json:"unlockBy"`
+	LockWaits            string                       `json:"lockWaits"`
+	FromTerminal         bool                         `json:"fromTerminal"`
+	TouchID              struct{ Available, On bool } `json:"touchId"`
+	RecoveryCodesSavedAt *int64                       `json:"recoveryCodesSavedAt"`
+	RecoveryCodesLeft    *int                         `json:"recoveryCodesLeft"`
 }
 
 type AccountReader interface {

@@ -13,10 +13,13 @@ import (
 func continueLabel(label string) string { return "CONTINUE WITH " + strings.ToUpper(label) }
 func waitingLabel(id string) string     { return "Waiting for " + providerLabel[id] + "…" }
 
-// landed: a sign-in closes the sheet; a new account or password goes on (to SECURITY, M02).
-func (s *Store) landed() {
+// landed: a sign-in closes the sheet; a new account or password goes on to the security sheet (D3, shown once).
+func (s *Store) landed(created bool) {
 	s.account.sheet = nil
 	s.account.read = false
+	if created {
+		s.account.security, s.account.securityProblem, s.account.securityResume = &securityCard{}, "", nil
+	}
 	s.refreshAccount()
 }
 
@@ -68,7 +71,7 @@ func (s *Store) paneGo() {
 		case err != nil:
 			p.problem = problemSentence(doing, err)
 		case r.ok():
-			s.landed()
+			s.landed(state != "signin")
 		case state == "signin" && r.Reason != "second_factor" && (r.Reason == "bad_credentials" || r.Reason == "session-expired"):
 			// A refused password is the one moment the sign-in side asks HEAD.
 			count := 0
@@ -92,6 +95,9 @@ func (s *Store) paneGo() {
 			s.land(crossingFor("register", handle, r.Reason, r.Message, "", 0))
 		default:
 			s.land(crossingFor(state, name, r.Reason, r.Message, "", 0))
+			if r.Reason == "second_factor" {
+				p.climb = newLadder(r.Step, p.ladder, false)
+			}
 		}
 	})
 }
@@ -110,7 +116,7 @@ func (s *Store) startProvider(id string) {
 		case err != nil:
 			p.problem = problemSentence("SIGN_IN", err)
 		case r.ok():
-			s.landed()
+			s.landed(false)
 		case r.Reason == "new_identity":
 			p.naming = &accountNaming{Provider: r.Provider, Suggest: r.Suggest, Free: r.Free, Email: r.Email, value: r.Suggest}
 			p.naming.check = initialHandleCheck(p.naming)
@@ -120,6 +126,7 @@ func (s *Store) startProvider(id string) {
 				lede = cp("ACCOUNT_COPY.SESSION_SECOND_FACTOR")
 			}
 			p.ladder = lede
+			p.climb = newLadder(r.Step, lede, true)
 		default:
 			p.problem = providerRefusal(r.Reason, r.Message)
 		}
@@ -140,7 +147,7 @@ func (s *Store) startPage(intent string) {
 		case err != nil:
 			p.problem = problemSentence("SIGN_IN", err)
 		case r.ok():
-			s.landed()
+			s.landed(intent == "create")
 		case r.Reason == "unsupported":
 			s.account.pageMissing, p.page = true, false
 			if intent == "github" || intent == "google" {
@@ -190,7 +197,7 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 			case err != nil:
 				n.problem = lit("HandleCard.tsx", "That did not go through. Try again.")
 			case r.ok():
-				s.landed()
+				s.landed(true)
 			case r.Reason == "taken":
 				n.check = "taken"
 			default:

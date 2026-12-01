@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 19011, todo 15630 of 43684.
+Lines: done 9043, partial 20973, todo 13668 of 43684.
 
 
 ## (root)
@@ -46,8 +46,8 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 - [~] `NoteRow.tsx` (72)
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
-- [ ] `ReauthAccountEntry.tsx` (149)
-- [ ] `ReauthOverlay.tsx` (212)
+- [~] `ReauthAccountEntry.tsx` (149)
+- [~] `ReauthOverlay.tsx` (212)
 - [ ] `RemoteKeyBar.tsx` (93)
 - [~] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
@@ -87,7 +87,7 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 
 ## account
 
-- [ ] `account/AccountPasswordCard.tsx` (112)
+- [~] `account/AccountPasswordCard.tsx` (112)
 - [~] `account/AccountSheet.tsx` (506)
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
@@ -95,24 +95,24 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 - [~] `account/BrowserPane.tsx` (26)
 - [~] `account/DeleteAccountRow.tsx` (125)
 - [ ] `account/DevicePairing.tsx` (51)
-- [ ] `account/FactorRows.tsx` (144)
+- [~] `account/FactorRows.tsx` (144)
 - [~] `account/FirstRunCard.tsx` (84)
 - [~] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
 - [ ] `account/LinkRows.tsx` (394)
-- [ ] `account/LockScreen.tsx` (203)
-- [ ] `account/NewPasswordCard.tsx` (111)
+- [~] `account/LockScreen.tsx` (203)
+- [~] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [~] `account/ProfileSheet.tsx` (755)
 - [~] `account/ProviderButtons.tsx` (110)
 - [ ] `account/QrCode.tsx` (46)
 - [~] `account/RequestsTab.tsx` (217)
-- [ ] `account/ResumeLadder.tsx` (243)
-- [ ] `account/ResumeSession.tsx` (215)
+- [~] `account/ResumeLadder.tsx` (243)
+- [~] `account/ResumeSession.tsx` (215)
 - [~] `account/SeatsTab.tsx` (279)
-- [ ] `account/SecurityCard.tsx` (430)
+- [~] `account/SecurityCard.tsx` (430)
 - [~] `account/SheetPanes.tsx` (238)
-- [ ] `account/TotpSheet.tsx` (143)
+- [~] `account/TotpSheet.tsx` (143)
 
 ## artifact
 
@@ -338,3 +338,17 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
   card menu or vault). The pager, TurnView's block, SecretSlot's block and CableEdge have no live host: the canvas that
   drew them (TerminalNode, NoteNode, ReactFlow) is unmounted in the renderer too; the roster's rows keep M11's own turn
   line. A seal on an isolated cookrewd is refused ("the keychain is not available"): the vault says that sentence.
+- Security (M02): Profile → SECURITY and the sheet shown once after an account is created here (SecurityCard: the
+  factor rows with every passkey by name, REMOVE with the password a removal costs, recovery codes with the 5 s primary,
+  COPY / SAVE AS FILE, the lock delay and LOCK NOW; account:factors, totpEnrol/Confirm/Remove, passkeyBrowser,
+  passkeyRemove, recoveryCodes, saveRecoveryCodes, codesSaved, setLock, lock), TotpSheet (main's QR rows, the secret as
+  text, digits-only code), NewPasswordCard (the must-change banner), AccountPasswordCard (lockWaits set-password, LATER),
+  LockScreen over everything (unlock, Touch ID when on, the passcode's recovery-code rescue, who is waiting via
+  account:approvals, unlocking onto REQUESTS), ResumeSession's password rung and providers with ResumeLadder (totp /
+  recovery / ask my other device + resumeWait; also on the sign-in sheet's second_factor), ReauthOverlay and
+  ReauthAccountEntry behind a reauthDoor. The words and rules are equal to the TS on 60k random cases with İ, CJK, emoji,
+  NBSP and half UTF-8 sequences (parity/oracle/security.mjs); tokenFromInput reuses url_whatwg.go with userinfo and
+  non-special authorities allowed (pairingURL). Flows walked in Tester against fixtures. Not pixel-compared. No passkey
+  is made in-app (no WebAuthn in MyGo: the renderer's no-platform-authenticator branch, the page or the browser row).
+  LinkRows (provider link/unlink under the factor rows) is not drawn. Nothing reports a refused credential to the
+  Not paired card yet and no door is wired (the console is onConsole, where the TS draws it only for read-only).

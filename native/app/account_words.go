@@ -36,7 +36,7 @@ func jsLen(s string) int { return len(utf16.Encode([]rune(s))) }
 
 var usernameShape = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
-func normaliseUsername(raw string) string { return strings.TrimLeft(strings.TrimSpace(raw), "@") }
+func normaliseUsername(raw string) string { return strings.TrimLeft(jsTrim(raw), "@") }
 
 func usernameProblem(raw string) string {
 	name := normaliseUsername(raw)
