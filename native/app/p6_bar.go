@@ -258,7 +258,7 @@ func p6Badge(c *ui.Context, k Ink, icon *string, name string) {
 	}
 	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(4).Background(k.Ink).
 		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-		ui.Text(c, mark).Font(Mono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
+		ui.Text(c, mark).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0)
 	})
 }
 
