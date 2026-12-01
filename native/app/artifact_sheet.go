@@ -115,10 +115,16 @@ func (a *artifactSheet) save() {
 // over everything, a panel min(960) × min(900) 16 in from the window's edges
 // with a 1.5 rule and 10 round, on a phone the whole screen; its head (‹, the
 // title, ×) over a rule, the body, and the foot under a rule. A press on the
-// scrim closes it (onClose, not back), as Esc does. body gets the body's size.
+// scrim closes it (onClose, not back). body gets the body's size.
 func artifactPanel(c *ui.Context, k Ink, w, h float32, title string, onClose, onBack func(), body func(bw, bh float32), foot func()) {
+	// Esc steps back where there is a back (FilesSheet: useSheetEscape(filesSheet.back),
+	// which closes at the roots), else closes (ArtifactSheet: useSheetEscape(onClose)).
 	if c.Shortcut(0, ui.KeyEscape) {
-		onClose()
+		if onBack != nil {
+			onBack()
+		} else {
+			onClose()
+		}
 		return
 	}
 	phone := w <= p6NarrowW

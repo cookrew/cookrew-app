@@ -38,6 +38,15 @@ const MOUNT = (rel, make) => `(async () => {
 const SHEET = 'src/renderer/src/artifact/ArtifactSheet.tsx'
 const view = (state, back = false) => `(React, mod) => React.createElement(mod.ArtifactSheetView, { title: 'build-log.zip', state: ${JSON.stringify(state)}, onClose: () => {}, onSave: () => {}${back ? ', onBack: () => {}' : ''} })`
 const ready = (show, extra = {}) => ({ phase: 'ready', payload: { kind: 'file' }, show, objectUrl: 'blob:http://x/1', saveName: 'build-log.zip', saved: false, ...extra })
+const FILES = 'src/renderer/src/artifact/FilesSheet.tsx'
+const FOLDER = { kind: 'folder', root: { path: '/Users/me/Projects', name: 'Projects' }, folders: ['cookrew', 'docs'] }
+const ENTRIES = [
+  { name: 'release-notes.md', kind: 'file', size: 1200, mtimeMs: 0 },
+  { name: 'assets', kind: 'dir', size: 0, mtimeMs: 0 },
+  { name: 'agent.sock', kind: 'other', size: 0, mtimeMs: 0 },
+  { name: 'build-log.zip', kind: 'file', size: 9000, mtimeMs: 0 },
+]
+const files = (location, state) => [FILES, `(React, mod) => React.createElement(mod.FilesSheetView, { location: ${JSON.stringify(location)}, state: ${JSON.stringify(state)}, onBack: () => {}, onClose: () => {}, onOpen: () => {}, onRetry: () => {} })`]
 const scenes = {
   'art-loading': [false, view({ phase: 'loading' })],
   'art-save': [false, view(ready({ as: 'save-only' }))],
@@ -45,6 +54,11 @@ const scenes = {
   'art-link': [false, view({ ...ready({ as: 'link', url: 'https://notes.example/release-notes.html' }), payload: { kind: 'link' }, objectUrl: null })],
   'art-back': [false, view({ phase: 'failed', why: 'This could not be fetched from the computer. Try again in a moment.' }, true)],
   'art-save-phone': [true, view(ready({ as: 'save-only' }))],
+  'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
+  'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
+  'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
+  'files-failed': [false, files({ kind: 'roots' }, { phase: 'failed', why: 'The folders could not be loaded from the computer.' })],
+  'files-folder-phone': [true, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
 }
 
 const t = await tab(cdp)
@@ -60,7 +74,8 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
   await t.value(`(() => { const el = document.querySelector('button[aria-label="agents"]'); if (el) el.click(); return true })()`)
   await sleep(1500)
   await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
-  console.log(name, await t.value(MOUNT(SHEET, make)))
+  const [rel, mk] = Array.isArray(make) ? make : [SHEET, make]
+  console.log(name, await t.value(MOUNT(rel, mk)))
   await sleep(800)
   await t.shot(ref(`p6-${name}.png`))
   dump[name] = await t.value(RECTS('.cr-artifact-sheet, .cr-artifact-sheet *'))

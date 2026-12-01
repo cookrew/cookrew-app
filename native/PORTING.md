@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 36749, partial 5853, todo 0 of 42602.
+Lines: done 36911, partial 5691, todo 0 of 42602.
 
 
 ## (root)
@@ -117,7 +117,7 @@ Lines: done 36749, partial 5853, todo 0 of 42602.
 ## artifact
 
 - [x] `artifact/ArtifactSheet.tsx` (246)
-- [~] `artifact/FilesSheet.tsx` (162)
+- [x] `artifact/FilesSheet.tsx` (162)
 
 ## console
 
@@ -640,3 +640,8 @@ Lines: done 36749, partial 5853, todo 0 of 42602.
   Open as amber 36 buttons). Loading 0.06, save-only 0.73 (its note's band 3.48), saved 0.79, link 0.04, failed
   with ‹ 0.60, phone 0.94. A frame's page (a note, markdown) is drawn as markdown on the frame's white, and a PDF
   is kept to Save (no PDF renderer here): neither has a picture of its own.
+  FilesSheet [x] (references p6-files-*.png, FilesSheetView mounted in each state): the browser in the artifact
+  panel, its path a 44 row over a rule (underlined steps, muted /, the current folder plain), each entry 44 over
+  a rule with its small word right and amber under the pointer, the failure's note holding Try again, the
+  truncation's words 12 14 round; Esc steps back as filesSheet.back. Roots 0.11, folder 0.64 (listing band 1.73),
+  empty 0.37, failed 0.26, folder on a phone 1.35 (band 4.30: the rules on the same rows, the mono ≤1 px).
