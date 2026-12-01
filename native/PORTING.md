@@ -592,3 +592,8 @@ Lines: done 28592, partial 14010, todo 0 of 42602.
   RENDERER BUG, mirrored not fixed: use-zoom-motion.ts paints with layoutOf(layoutModel) and no extras while
   ZoomView sizes a screen's words over the row WITH them, so on the desktop the extra tiles stand off the screen's
   right edge and the screens' words grow by the two fits' ratio.
+- P8, ConsoleMachine (still [~]): the address and the zoom in step (zoom-sync.ts: RouteOfZoom/ZoomOfRoute agree with
+  the TS on 2000 cases; applyRoute + followZoom in app/p8_zoom_sync.go; the seat taken before the first read;
+  TestConsoleZoomSync). Not done: consoleLanding — a notification pressed while a machine is drawn (the service
+  worker's open message → switchWorkspace → that agent or artifact in full); the wasm side has no worker message
+  channel yet. setMachineOpener (another machine from inside one) is the Store's OpenMachine, already wired.
