@@ -47,6 +47,8 @@ export const shots = {
   },
   // The board searched: the kinds it found, a head per kind, why each row matched.
   'board-search': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'release'], ['wait', 1200]], rects: pop },
+  // What the box can do besides find (board-actions.ts): "new" offers New workspace over the board.
+  'board-action': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'new'], ['wait', 1200]], rects: pop },
   // A note found by its body: NoteRow with MatchLine, the word marked.
   'board-note-hit': { early: still, steps: [['run', 'api.searchTurns = async () => []'], ...open, ['type', 'ship'], ['wait', 1200]], rects: pop },
   // A browser found by its address: BrowserRow lists its sites, the words marked.

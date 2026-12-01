@@ -14,14 +14,21 @@ import (
 // p7BoardPop is .cr-board-pop: what the box can do, then RosterPanel (popover).
 func (s *Store) p7BoardPop(c *ui.Context, k Ink, b *boardPanel, w, h float32, actions []boardAction) {
 	pw := min(560, w-24)
-	ui.Column(c).Absolute().Right(12).Top(55).Width(pw).Gap(6).OnClick(func() {}).Children(func() {
+	ui.Column(c).Absolute().Right(12).Top(55).Width(pw).OnClick(func() {}).Children(func() {
+		// .cr-board-actions: flush over the panel, the rule's 2px on three sides, 6 in, rows 2 apart.
 		if len(actions) > 0 {
-			ui.Column(c).FillWidth().Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(8).Padding(4).Children(func() {
+			ui.Column(c).Width(pw).Padding(8, 8, 6, 8).Gap(2).Background(k.Card).
+				DrawOver(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, k.Rule, 0)
+					p.Fill(ui.Rect{X: r.X, Y: r.Y + 2, W: 2, H: r.H - 2}, k.Rule, 0)
+					p.Fill(ui.Rect{X: r.X + r.W - 2, Y: r.Y + 2, W: 2, H: r.H - 2}, k.Rule, 0)
+				}).Children(func() {
 				for _, a := range actions {
-					ui.Row(c).FillWidth().Padding(7, 10).Gap(8).AlignItems(ui.Center).Label(a.label).OnClick(func() { s.closeBoard(); a.run() }).Children(func() {
-						CrGlyph(c, "plus", k.Ink, 12)
-						ui.Text(c, a.label).Font(Sans).FontSize(13).FontWeight(700).TextColor(k.Ink).NoWrap()
-						ui.Text(c, a.hint).Font(Sans).FontSize(12).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
+					// .cr-board-action: 16 | the verb | its hint at .65, 8 apart, 8 in.
+					ui.Row(c).Width(pw-16).Height(31).Padding(0, 8).Gap(8).Radius(4).AlignItems(ui.Center).Label(a.label).OnClick(func() { s.closeBoard(); a.run() }).Children(func() {
+						ui.Box(c).Size(16, 16).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() { CrGlyph(c, "plus", k.Ink, 14) })
+						ui.Text(c, a.label).Font(Sans).FontSize(12).FontWeight(700).TextColor(k.Ink).NoWrap()
+						ui.Text(c, a.hint).Font(Sans).FontSize(12).TextColor(k.Ink).Opacity(.65).SingleLine().Shrink(1).MinWidth(0)
 					})
 				}
 			})

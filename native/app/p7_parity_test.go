@@ -103,6 +103,14 @@ func TestP7ParityBoardSearch(t *testing.T) {
 	p7Shot(t, "board-search", s, image.Rect(621, 129, 1155, 190), 4.5, .06)
 }
 
+// "new": the box offers New workspace over the board (board-actions.ts).
+func TestP7ParityBoardAction(t *testing.T) {
+	s := p7Board(t)
+	s.board.query = "new"
+	p7Shot(t, "board-action", s, image.Rect(608, 55, 1168, 190), 4.5, .06)
+	p7Shot(t, "board-action", s, image.Rect(608, 55, 1168, 100), 4.5, .06) // the actions alone
+}
+
 // The element rows' hits: a note by its body (MatchLine), a browser by its address (its sites).
 func TestP7ParityBoardHits(t *testing.T) {
 	for _, c := range []struct{ name, query string }{{"board-note-hit", "ship"}, {"board-site-hit", "notes.example"}} {
