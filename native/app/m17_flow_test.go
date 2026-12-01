@@ -122,12 +122,12 @@ func (f *m17Fake) CallMachine(_ context.Context, id, method, route string, body 
 // runM17 brings a store up on the fake until machines are read.
 func runM17(t *testing.T, src *m17Fake, stop Stop) (*Store, *ui.Tester, chan func(), func()) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
 	updates := make(chan func(), 256)
 	s := &Store{stop: stop}
 	s.Run(ctx, src, func(fn func()) { updates <- fn })
 	settle := func() {
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(5 * time.Second * testSlow)
 		for time.Now().Before(deadline) {
 			select {
 			case fn := <-updates:
@@ -583,7 +583,7 @@ func TestM17BarRemoteFaces(t *testing.T) {
 // The setup screen's own palette: its pane opens on phosphor, and asking for
 // the app's skin again reopens it (SetupScreen.tsx · PHOSPHOR).
 func TestM17SetupScreenPalette(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second*testSlow)
 	defer cancel()
 	src := newM17Fake(t)
 	s := &Store{ctx: ctx, src: src, keys: make(chan termKeys, 8), update: func(fn func()) { fn() }}
