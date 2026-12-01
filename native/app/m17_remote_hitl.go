@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -462,13 +463,9 @@ func (s *Store) p7HeldRemoteItems(items []m17RemoteItem) []m17RemoteItem {
 // p7UIMono is the page's ui-monospace (.zv-gf-ws, .zv-gf-mc): SF Mono on a Mac.
 const p7UIMono = "SF Mono, Menlo, monospace"
 
-// p7SealRing is .zv-gf.remote's outline: 1.5 dashed in col, 1 off the face r. Round
-// (an agent's face) it is Blink's one dashed circle (p8DashedCircle). A page's face:
-// Chrome lays a dashed outline as a dashed border (P2's p2DashedEdges): on each
-// edge, corner to corner, dashes with the gaps stretched so a whole number fit,
-// each a path so it lands where it falls; then clipped to the outline's rounded
-// ring. The 1.5 is painted 1 at x1, its rhythm 3.5 on / 1.5 off as measured
-// (within ~5 of the reference at best: PORTING.md · BarRemote).
+// p7SealRing is .zv-gf.remote's outline: 1.5 dashed in col, 1 off the face r, painted
+// 1 at x1. Round (an agent's face) it is Blink's one dashed circle (p8DashedCircle); a
+// page's face, its one dashed rounded rect (below).
 func p7SealRing(p *ui.Painter, r ui.Rect, radius float32, col ui.Color) {
 	w := float32(1) // the 1.5 is painted 1 at x1
 	o := float32(1)
@@ -477,10 +474,15 @@ func p7SealRing(p *ui.Painter, r ui.Rect, radius float32, col ui.Color) {
 		p8DashedCircle(p, r.X+r.W/2, r.Y+r.H/2, r.W/2+1+o+w/2, w, col)
 		return
 	}
+	// A page's face: Blink strokes the outline's rounded rect as one closed dashed path down the
+	// middle of the painted line (as the circle above), dashes 3w with the gap that fits a whole
+	// number round it (SelectBestDashGap), from where Skia starts a rounded rect — the top edge, past
+	// its left corner — with a dash (both shots agree: phase 0–0.25 best, 3.78 -> 2.62, 4.51 -> 3.60).
 	box := ui.Rect{X: r.X - o - w, Y: r.Y - o - w, W: r.W + 2*(o+w), H: r.H + 2*(o+w)}
-	var ring ui.Path
-	p7RoundRectPath(&ring, box.X, box.Y, box.W, box.H, radius+o+w)
-	p7RoundRectPath(&ring, box.X+w, box.Y+w, box.W-2*w, box.H-2*w, radius+o)
-	ring.FillRule(ui.EvenOdd)
-	p.ClipPath(&ring, func() { p2DashedEdges(p, box, w, 3.5, 1.5, col) })
+	rad := radius + o + w/2
+	var line ui.Path
+	p7RoundRectPath(&line, box.X+w/2, box.Y+w/2, box.W-w, box.H-w, rad)
+	length := 2*(box.W-w+box.H-w) - (8-2*math.Pi)*rad
+	gap := blinkDashGap(float64(length), 3*float64(w), 2*float64(w), true)
+	p.StrokePath(line.Cap(ui.ButtCap).Dash(0, 3*w, gap), w, col)
 }

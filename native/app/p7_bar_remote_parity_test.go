@@ -71,10 +71,9 @@ func TestP7ParityBarRemote(t *testing.T) {
 	RegisterFonts()
 	s := p7RemoteDesk(t)
 	tt := ui.NewTester(s.View, 1180, 760)
-	// Out of the budget (PORTING.md · BarRemote): the item's face, whose dashed seal
-	// ring Chrome paints at the sub-pixel (~4.8 here), and the agent among the stack's
-	// faces, drawn by the shared ink avatar (this Mac's own faces differ as much).
-	p7BarShot(t, "bar-remote", tt, image.Rect(582, 704, 634, 742), false)
+	// The item's face, its dashed seal ring Blink's one dashed rounded rect (p7SealRing).
+	p7BarShot(t, "bar-remote", tt, image.Rect(582, 704, 634, 742), true)
+	// Out of the budget (PORTING.md · BarRemote): the agent among the stack's faces.
 	p7BarShot(t, "bar-remote", tt, image.Rect(710, 704, 746, 742), false)
 	// The dock whole, as the bar's own parity holds it (p6), with the other machine's faces in it.
 	p7BarShot(t, "bar-remote", tt, image.Rect(316, 700, 864, 750), true)
@@ -107,10 +106,9 @@ func TestP7ParityBarRemoteAlone(t *testing.T) {
 		}
 	}
 	tt := ui.NewTester(s.View, 1180, 760)
-	// Out of the budget (PORTING.md · BarRemote): the item at x 624.5, its dashed ring
-	// and badge glyph on the half pixel (~5.6), and the two faces, the shared ink
-	// avatar's (~10).
-	p7BarShot(t, "bar-remote-alone", tt, image.Rect(616, 704, 668, 742), false)
+	// The item at x 624.5, its ring and coins on the half pixel.
+	p7BarShot(t, "bar-remote-alone", tt, image.Rect(616, 704, 668, 742), true)
+	// Out of the budget (PORTING.md · BarRemote): the two faces.
 	p7BarShot(t, "bar-remote-alone", tt, image.Rect(720, 704, 774, 742), false)
 	p7BarShot(t, "bar-remote-alone", tt, image.Rect(316, 700, 864, 750), true)
 }

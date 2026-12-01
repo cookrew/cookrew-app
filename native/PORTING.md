@@ -539,14 +539,12 @@ Lines: done 42622, partial 0, todo 0 of 42622.
   rows exact), the note's page (.zv-th.note with its ::before hair, its clip taking the shadow), the waiting dot,
   the order (oneOrder against this Mac's own), the +N coin (border-box, 24).
   TAKEN OUT OF THE BUDGET, for the owner to review (logged in p7_bar_remote_parity_test.go, not held):
-  (1) a remote item's face alone, 4.84 at a whole-pixel place and 5.56 at x 624.5 (budget 4.5). What is left is
-  .zv-gf.remote's 1.5 dashed outline: Chrome paints it 1px, fits its dashes edge by edge and anti-aliases them
-  (and snaps the badge's glyph) at the face's sub-pixel place. Tried, against both placements: one rhythm round
-  the ring (216 settings), per-side runs with Blink's SelectBestDashGap, and P2's per-edge path dashes
-  (p2DashedEdges) clipped to the rounded ring, which is kept — all land at ~4.7-5.7, none under 4.5.
-  (2) a remote agent's face among the stack, ~10-14: the shared ink avatar (InkAvatar, the same painter, id,
-  preset, status and weight as this Mac's faces) is softer and a pixel larger at a fractional place; this Mac's
-  own replied face (Editor) measures 7-8 the same way, so it is the avatar's drawing, not BarRemote's.
+  a remote agent's face among the stack (P8, 2026-12-02: 14.32 -> 7.05 and 10.18 -> 5.52). Not the ink avatar's
+  drawing — split by element, the avatars are ~1/7 of it; it is spread over the coins (letters and rounded-rect
+  edges a few tenths of a pixel off Chrome's anti-aliasing), the dashed rings and the faces, no one part dominant.
+  The faces' animations are not it: every one ends on its base (ink-in, zv-gf-in) and ink-blink's first frame is
+  opacity 1, as animation: none. A remote item's face is held again (2.62 / 3.60): its seal ring is Blink's one
+  closed dashed rounded rect (p7SealRing).
   Found on the way: a machine's first empty log read never started the book, so its first change after was hidden
   (remote-hitl.ts · land); an opened item's face and card now hold (bar-inbox.ts · withHeld, heldRemote).
   LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the
