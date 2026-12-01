@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 26984, todo 7657 of 43684.
+Lines: done 9043, partial 27755, todo 6886 of 43684.
 
 
 ## (root)
@@ -51,7 +51,7 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 - [~] `RemoteKeyBar.tsx` (93)
 - [~] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
-- [ ] `SealPeerWords.tsx` (148)
+- [~] `SealPeerWords.tsx` (148)
 - [ ] `SealedOnlyRow.tsx` (49)
 - [-] `SelectionBar.tsx` (792)
 - [-] `ServedTeamCard.tsx` (226)
@@ -71,8 +71,8 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 - [ ] `UpdateRow.tsx` (92)
 - [~] `VoiceBar.tsx` (202)
 - [ ] `WatchPairRow.tsx` (59)
-- [ ] `WatchPairSheet.tsx` (290)
-- [ ] `WatchSealWords.tsx` (100)
+- [~] `WatchPairSheet.tsx` (290)
+- [~] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
 - [ ] `WorkspaceMapView.tsx` (45)
@@ -215,8 +215,8 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
 
 ## sandbox-share
 
-- [ ] `sandbox-share/SandboxChangesPanel.tsx` (107)
-- [ ] `sandbox-share/SandboxShareSheet.tsx` (126)
+- [~] `sandbox-share/SandboxChangesPanel.tsx` (107)
+- [~] `sandbox-share/SandboxShareSheet.tsx` (126)
 
 ## skins
 
@@ -377,3 +377,16 @@ Lines: done 9043, partial 26984, todo 7657 of 43684.
   is made in-app (no WebAuthn in MyGo: the renderer's no-platform-authenticator branch, the page or the browser row).
   LinkRows (provider link/unlink under the factor rows) is not drawn. Nothing reports a refused credential to the
   Not paired card yet and no door is wired (the console is onConsole, where the TS draws it only for read-only).
+- Watch, words and sandbox share (M13; app/watch_*.go, sandbox_*.go, core/source/watch.go): Pair an Apple Watch (ask with
+  the account's join code and the password field where the account has one, or six digits on this network; the code's
+  countdown and the 1.5 s claim poll; GET A NEW CODE / START AGAIN once it runs out; done with the six words), opened
+  from New device → A watch over that sheet as DesktopDeviceCreation does; WatchSealWords (SAME WORDS ON THE WATCH / NOT
+  THE SAME, the changed-key note); SealPeerWords on the owner's Mac (5 s poll, LATER / NOT THE SAME / SAME WORDS, Blocked
+  only in part); SandboxShareSheet and SandboxChangesPanel (the account's sandboxes, SHARE / SHARE AGAIN / REPLACE, the
+  first task, CHANGES with files, diff and APPLY). watch-code.ts, share-client.ts, the panels' helpers and the sheets'
+  words (read off the rendered TSX) are equal to the TS on 54k random cases with İ, CJK, emoji and NBSP
+  (parity/oracle/watch.mjs); sandboxDevicesOf sorts as ICU's localeCompare: x/text collate (CLDR 23) with ICU's own
+  pictograph ranks (app/emoji-order.json, written by watch.mjs --write). Flows walked on a fake source and on a real
+  cookrewd (watch:*, seal:*, share:*; New device → A watch → six digits). Not pixel-compared. WatchPairRow is ported
+  (watchRows, forget on a second tap) but its host is M16's More menu, and the wall's SANDBOX… and HISTORY buttons and
+  the sealed-only confirm live in M16's wall and menu: they land with M16 (mygo/M13-hookup).
