@@ -6,11 +6,13 @@ import {
   REPLICA_SNAPSHOT_MAX,
   snapshotChunks,
   type ReplicaDown,
+  type ReplicaEncoding,
   type ReplicaHello,
   type ReplicaMutations,
   type ReplicaSnapshot
 } from '../../shared/replica-wire'
 import { ReplicaControls } from './replica-controls'
+import { packBatch, packSnapshot } from './replica-pack'
 
 /**
  * ONE CARD'S PAGE REPLICA, AS THE MAC KEEPS IT (design: docs/browser-native-view-design-2026-11-30.html).
@@ -32,6 +34,12 @@ import { ReplicaControls } from './replica-controls'
  * saying it could not send, or more form controls than can be indexed: the gen
  * becomes a picture (`rhello{picture:true}`) and sends nothing more, and the
  * phone falls back to the live view. The next document tries again.
+ *
+ * WHAT IS KEPT IS THE JSON; each listener hears it in the encoding it asked
+ * for (replica-pack.ts): plain, or gzip for a phone that can open it. The
+ * gzip of a snapshot or a batch is made once, the first time a listener wants
+ * it, and kept beside the JSON for the rest of the gen. Every bound above is
+ * the JSON's, whatever travels.
  *
  * Every event is sanitized here before it is kept (replica-sanitize.ts), with
  * the controls index built from the same stream (replica-controls.ts), and then
@@ -93,11 +101,21 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
   return () => clearTimeout(timer)
 }
 
+interface Listener {
+  readonly hear: (message: ReplicaDown) => void
+  readonly encoding: ReplicaEncoding
+}
+
 export class ReplicaSession {
   private currentGen = 0
   private hello: ReplicaHello | null = null
   private meta: RecorderEvent | null = null
   private chunks: readonly ReplicaSnapshot[] | null = null
+  /** The snapshot's JSON, and its chunks for a gzip reader once one has wanted them. */
+  private snapshotJson: string | null = null
+  private packedChunks: readonly ReplicaSnapshot[] | null = null
+  /** Each batch's gzip form, made the first time a gzip reader wants it. */
+  private packedBatches = new WeakMap<ReplicaMutations, ReplicaMutations>()
   private history: ReplicaMutations[] = []
   private historyBytes = 0
   private seq = 0
@@ -107,7 +125,7 @@ export class ReplicaSession {
   /** This gen's refs and the URLs they stand for; never sent. */
   private refs = new Map<string, string>()
   private readonly controls = new ReplicaControls()
-  private readonly listeners = new Set<(message: ReplicaDown) => void>()
+  private readonly listeners = new Set<Listener>()
 
   constructor(private readonly options: ReplicaSessionOptions) {}
 
@@ -124,9 +142,11 @@ export class ReplicaSession {
     return this.hello !== null && !this.picture && this.chunks !== null
   }
 
-  subscribe(listener: (message: ReplicaDown) => void): () => void {
-    this.listeners.add(listener)
-    return () => void this.listeners.delete(listener)
+  /** Hear every message as it is made, in `encoding` (plain unless the phone asked for gzip). */
+  subscribe(listener: (message: ReplicaDown) => void, encoding: ReplicaEncoding = 'plain'): () => void {
+    const entry: Listener = { hear: listener, encoding }
+    this.listeners.add(entry)
+    return () => void this.listeners.delete(entry)
   }
 
   /** The URL a ref of `gen` stands for; null for another gen, an unknown ref, or a gen shown as the picture. */
@@ -135,11 +155,11 @@ export class ReplicaSession {
     return this.refs.get(ref) ?? null
   }
 
-  /** The latest gen from its start, for a phone that joins or asks again. */
-  replay(): ReplicaDown[] {
+  /** The latest gen from its start, in `encoding`, for a phone that joins or asks again. */
+  replay(encoding: ReplicaEncoding = 'plain'): ReplicaDown[] {
     if (this.hello === null) return []
     if (this.picture) return [this.hello]
-    return [this.hello, ...(this.chunks ?? []), ...this.history]
+    return [this.hello, ...this.snapshotIn(encoding), ...this.history.map((batch) => this.batchIn(batch, encoding))]
   }
 
   /** One binding payload from the recorder. */
@@ -185,7 +205,7 @@ export class ReplicaSession {
     this.currentGen += 1
     this.hello = { t: 'rhello', v: 1, gen: this.currentGen, title, vw, vh }
     this.meta = null
-    this.chunks = null
+    this.dropSnapshot()
     this.history = []
     this.historyBytes = 0
     this.seq = 0
@@ -223,8 +243,32 @@ export class ReplicaSession {
     const events = [...(this.meta ? [this.meta] : []), sanitizeRecordedEvent(event, this.controls.lookup)].map((one) => this.tunnel(one))
     const data = JSON.stringify(events)
     if (data.length > REPLICA_SNAPSHOT_MAX) return this.toPicture()
+    this.snapshotJson = data
     this.chunks = snapshotChunks(this.currentGen, data)
-    for (const chunk of this.chunks) this.broadcast(chunk)
+    this.broadcastEach((encoding) => this.snapshotIn(encoding))
+  }
+
+  /** This gen's snapshot chunks as a reader of `encoding` gets them; none before the snapshot. */
+  private snapshotIn(encoding: ReplicaEncoding): readonly ReplicaSnapshot[] {
+    if (this.chunks === null || encoding === 'plain' || this.snapshotJson === null) return this.chunks ?? []
+    this.packedChunks ??= packSnapshot(this.currentGen, this.snapshotJson)
+    return this.packedChunks
+  }
+
+  /** One batch as a reader of `encoding` gets it. */
+  private batchIn(batch: ReplicaMutations, encoding: ReplicaEncoding): ReplicaMutations {
+    if (encoding === 'plain') return batch
+    const known = this.packedBatches.get(batch)
+    if (known) return known
+    const packed = packBatch(batch)
+    this.packedBatches.set(batch, packed)
+    return packed
+  }
+
+  private dropSnapshot(): void {
+    this.chunks = null
+    this.snapshotJson = null
+    this.packedChunks = null
   }
 
   /** One sanitized event with its resource URLs replaced by this gen's refs. */
@@ -235,7 +279,7 @@ export class ReplicaSession {
   private record(message: ReplicaMutations): void {
     this.history.push(message)
     this.historyBytes += message.ops.length
-    this.broadcast(message)
+    this.broadcastEach((encoding) => [this.batchIn(message, encoding)])
   }
 
   /** A full history asks for a checkpoint once; twice full, the checkpoint is not coming. */
@@ -253,7 +297,7 @@ export class ReplicaSession {
     this.cancelFlush?.()
     this.cancelFlush = null
     this.hello = { ...this.hello, picture: true }
-    this.chunks = null
+    this.dropSnapshot()
     this.history = []
     this.historyBytes = 0
     this.pending = []
@@ -261,6 +305,11 @@ export class ReplicaSession {
   }
 
   private broadcast(message: ReplicaDown): void {
-    for (const listener of [...this.listeners]) listener(message)
+    this.broadcastEach(() => [message])
+  }
+
+  /** Each listener hears the messages made for its encoding, in order. */
+  private broadcastEach(messagesIn: (encoding: ReplicaEncoding) => readonly ReplicaDown[]): void {
+    for (const listener of [...this.listeners]) for (const message of messagesIn(listener.encoding)) listener.hear(message)
   }
 }

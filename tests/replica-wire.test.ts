@@ -2,13 +2,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   joinSnapshot,
+  orderedSnapshot,
   readReplicaDown,
   readReplicaUp,
+  replicaEncodingAsked,
+  replicaSocketPath,
   REPLICA_MUTATION_MAX,
   REPLICA_SNAPSHOT_CHUNK,
   REPLICA_TILE_MAX,
   REPLICA_TILE_SIDE_MAX,
-  snapshotChunks
+  snapshotChunks,
+  type ReplicaSnapshot
 } from '../src/shared/replica-wire'
 
 describe('what the Mac sends', () => {
@@ -44,6 +48,74 @@ describe('what the Mac sends', () => {
     expect(joinSnapshot(chunks.slice(0, 1), 4)).toBeNull()
     expect(joinSnapshot(chunks, 5)).toBeNull()
     expect(joinSnapshot([], 4)).toBeNull()
+  })
+})
+
+describe('a compressed snapshot or batch (enc: gzip, base64 of the gzip bytes)', () => {
+  // "H4sI" is how every gzip member starts in base64 (1f 8b 08).
+  const GZ = `H4sIAAAAAAAAA${'A'.repeat(19)}`
+
+  it('takes a gzip chunk and a gzip batch, and keeps saying which they are', () => {
+    expect(readReplicaDown({ t: 'rsnap', gen: 3, part: 0, parts: 2, data: GZ, enc: 'gzip' })).toEqual({ t: 'rsnap', gen: 3, part: 0, parts: 2, data: GZ, enc: 'gzip' })
+    expect(readReplicaDown({ t: 'rsnap', gen: 3, part: 1, parts: 2, data: 'AAAA', enc: 'gzip' })).toMatchObject({ enc: 'gzip', data: 'AAAA' })
+    expect(readReplicaDown({ t: 'rmut', gen: 3, seq: 7, ops: GZ, enc: 'gzip' })).toEqual({ t: 'rmut', gen: 3, seq: 7, ops: GZ, enc: 'gzip' })
+  })
+
+  it('a message without enc is plain, exactly as before', () => {
+    const plain = readReplicaDown({ t: 'rmut', gen: 3, seq: 7, ops: '[]' })
+    expect(plain).toEqual({ t: 'rmut', gen: 3, seq: 7, ops: '[]' })
+    expect(plain && 'enc' in plain).toBe(false)
+  })
+
+  it('refuses an encoding it does not know, and gzip that is not base64 of a gzip member', () => {
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: GZ, enc: 'br' })).toBeNull()
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: '[]', enc: null })).toBeNull()
+    expect(readReplicaDown({ t: 'rsnap', gen: 1, part: 0, parts: 1, data: GZ, enc: 'deflate' })).toBeNull()
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: '[{"type":3}]', enc: 'gzip' })).toBeNull()
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: 'AAAAAAAA', enc: 'gzip' })).toBeNull()
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: `${GZ}A`, enc: 'gzip' })).toBeNull()
+    expect(readReplicaDown({ t: 'rsnap', gen: 1, part: 0, parts: 2, data: 'AAAA', enc: 'gzip' })).toBeNull()
+    expect(readReplicaDown({ t: 'rsnap', gen: 1, part: 1, parts: 2, data: '', enc: 'gzip' })).toBeNull()
+  })
+
+  it('holds compressed text to the same limits: 48 KB a chunk, 128 KB a batch', () => {
+    const chunk = (length: number): string => `H4sI${'A'.repeat(length - 4)}`
+    expect(readReplicaDown({ t: 'rsnap', gen: 1, part: 0, parts: 1, data: chunk(REPLICA_SNAPSHOT_CHUNK), enc: 'gzip' })).not.toBeNull()
+    expect(readReplicaDown({ t: 'rsnap', gen: 1, part: 0, parts: 1, data: chunk(REPLICA_SNAPSHOT_CHUNK + 4), enc: 'gzip' })).toBeNull()
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: chunk(REPLICA_MUTATION_MAX), enc: 'gzip' })).not.toBeNull()
+    expect(readReplicaDown({ t: 'rmut', gen: 1, seq: 1, ops: chunk(REPLICA_MUTATION_MAX + 4), enc: 'gzip' })).toBeNull()
+  })
+
+  it('chunks compressed text on whole base64 quads, each part decodable alone, and puts them back in order', () => {
+    const data = `H4sI${'QUJD'.repeat(REPLICA_SNAPSHOT_CHUNK / 2)}`
+    const chunks = snapshotChunks(4, data, 'gzip')
+    expect(chunks.length).toBe(3)
+    expect(chunks.every((chunk) => chunk.enc === 'gzip' && chunk.data.length % 4 === 0)).toBe(true)
+    expect(chunks.every((chunk) => readReplicaDown(chunk) !== null)).toBe(true)
+    expect(orderedSnapshot([chunks[2], chunks[0], chunks[1]] as ReplicaSnapshot[], 4)).toEqual(chunks)
+    expect(joinSnapshot(chunks, 4)).toBe(data)
+    expect(snapshotChunks(4, '[]').every((chunk) => !('enc' in chunk))).toBe(true)
+  })
+
+  it('will not put together a snapshot whose parts are in different encodings', () => {
+    const gz = snapshotChunks(4, `H4sI${'A'.repeat(REPLICA_SNAPSHOT_CHUNK)}`, 'gzip')
+    const plain = snapshotChunks(4, 'x'.repeat(REPLICA_SNAPSHOT_CHUNK + 1))
+    expect(orderedSnapshot([gz[0], plain[1]] as ReplicaSnapshot[], 4)).toBeNull()
+  })
+})
+
+describe('which encoding a phone asks for, on the socket it opens', () => {
+  it('a phone that can inflate asks for gzip in the query; one that cannot asks for nothing', () => {
+    expect(replicaSocketPath('card 1', 'gzip')).toBe('/api/browser/card%201/replica?enc=gzip')
+    expect(replicaSocketPath('card 1')).toBe('/api/browser/card%201/replica')
+    expect(replicaSocketPath('card 1', 'plain')).toBe('/api/browser/card%201/replica')
+  })
+
+  it('the Mac reads it strictly: only gzip is gzip, anything else (or nothing: an old phone) is plain', () => {
+    expect(replicaEncodingAsked(new URLSearchParams('token=t&enc=gzip'))).toBe('gzip')
+    expect(replicaEncodingAsked(new URLSearchParams('token=t'))).toBe('plain')
+    expect(replicaEncodingAsked(new URLSearchParams('enc=br'))).toBe('plain')
+    expect(replicaEncodingAsked(new URLSearchParams('enc=GZIP'))).toBe('plain')
   })
 })
 

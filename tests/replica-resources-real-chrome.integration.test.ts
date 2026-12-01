@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
+import type { Duplex } from 'node:stream'
 import { build } from 'esbuild'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
@@ -39,6 +40,8 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
   let instance: HeadlessInstance
   let browser: Browser
   let route: ReplicaRoute
+  /** The socket URLs the phone opened (path and query). */
+  const upgrades: string[] = []
 
   beforeAll(async () => {
     const bundle = (await build({ entryPoints: ['tests/support/replica-resources-fixture.ts'], bundle: true, write: false, platform: 'browser', format: 'iife' })).outputFiles[0].contents
@@ -66,7 +69,11 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
         response.writeHead(404).end()
       })
     })
-    server.on('upgrade', dispatchUpgrade(route, (_request, socket) => socket.destroy()))
+    const upgrade = dispatchUpgrade(route, (_request, socket) => socket.destroy())
+    server.on('upgrade', (request: http.IncomingMessage, socket: Duplex) => {
+      upgrades.push(request.url ?? '')
+      upgrade(request, socket)
+    })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     instance = new HeadlessInstance({
@@ -97,6 +104,10 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
       await phone.goto(`${origin}/phone`)
       await phone.evaluate(`replica.start(${JSON.stringify(CARD)}, 'tok')`)
       await phone.until('replica.phase().kind === "native"', 'the copy is mounted')
+      // This Chrome can open gzip, so it asked for it, and the copy it drew came compressed from the Mac.
+      expect(upgrades.map((url) => new URL(url, origin).searchParams.get('enc'))).toEqual(['gzip'])
+      const sent = route.hubOf(CARD)?.session.replay('gzip') ?? []
+      expect(sent.filter((m) => m.t === 'rsnap').map((m) => (m.t === 'rsnap' ? m.enc : null))).toEqual(['gzip'])
       const image = await phone.until<{ src: string; complete: boolean; naturalWidth: number }>(
         '(() => { const i = replica.image(); return i && i.complete && i.naturalWidth > 0 ? i : null })()',
         'the picture decodes in the copy'

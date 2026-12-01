@@ -15,11 +15,11 @@ import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findChrome } from '../src/main/headless-chrome'
-import { snapshotChunks } from '../src/shared/replica-wire'
+import { snapshotChunks, type ReplicaSnapshot } from '../src/shared/replica-wire'
 import { REPLICA_HOST_CSP } from '../src/renderer/src/replica/replica-host-doc'
 import { launchBrowser, type Browser, type Tab, type Viewport } from './support/chrome-driver'
 import { PIXEL_DIFF, type PixelDiff } from './support/pixel-diff'
@@ -130,7 +130,17 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
     await tab.evaluate('document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))')
   }
 
-  it('draws the recorded report page as the source page looks, before and after the recorded scroll', async () => {
+  /** What the Mac sends a phone that asked for gzip, compressed whatever its size, so Chrome's own DecompressionStream opens every one. */
+  const zipped = (text: string): string => gzipSync(Buffer.from(text, 'utf8')).toString('base64')
+  const encoded = (encoding: 'plain' | 'gzip') => ({
+    snapshot: (events: object[]): ReplicaSnapshot[] =>
+      encoding === 'gzip' ? snapshotChunks(1, zipped(JSON.stringify(events)), 'gzip') : snapshotChunks(1, JSON.stringify(events)),
+    mut: (gen: number, seq: number, ops: object[]): object =>
+      encoding === 'gzip' ? { t: 'rmut', gen, seq, ops: zipped(JSON.stringify(ops)), enc: 'gzip' } : mut(gen, seq, ops)
+  })
+
+  it.each(['plain', 'gzip'] as const)('draws the recorded report page as the source page looks, before and after the recorded scroll (%s)', async (encoding) => {
+    const wire = encoded(encoding)
     const meta = recorded[0]
     const full = recorded[1]
     expect([meta.type, full.type]).toEqual([4, 2])
@@ -157,8 +167,9 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
     try {
       await phone.goto(`${origin}/`)
       expect(await phone.evaluate('replica.start()')).toBe(true)
-      const chunks = snapshotChunks(1, JSON.stringify([meta, full]))
-      expect(chunks.length).toBeGreaterThan(1)
+      const chunks = wire.snapshot([meta, full])
+      if (encoding === 'plain') expect(chunks.length).toBeGreaterThan(1)
+      else expect(chunks.every((chunk) => chunk.enc === 'gzip')).toBe(true)
       await feed(phone, [hello(1, meta.data.width ?? 0, meta.data.height ?? 0), ...chunks])
       await phone.until('replica.phase().kind === "native" && replica.scrollY() === 0', 'the snapshot is mounted')
       await phone.evaluate('replica.settled()')
@@ -169,7 +180,7 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
       expect(first.realPct).toBeLessThan(1)
 
       // Four batches, in order, numbered from 1: the copy ends where the source page was scrolled to.
-      const batches = [0, 1, 2, 3].map((n) => mut(1, n + 1, scrolls.slice(n * 5, n * 5 + 5)))
+      const batches = [0, 1, 2, 3].map((n) => wire.mut(1, n + 1, scrolls.slice(n * 5, n * 5 + 5)))
       await feed(phone, batches)
       await phone.until('replica.scrollY() === 6000', 'the copy scrolled to 6000')
       await phone.evaluate('replica.settled()')
@@ -179,7 +190,9 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
 
       const problems = phone.problems.filter((problem) => problem.kind !== 'csp')
       expect(problems).toEqual([])
-      process.stdout.write(`replica pixel diff: first view real ${first.realPct.toFixed(3)}% (visible ${first.visiblePct.toFixed(3)}%), after scroll real ${scrolled.realPct.toFixed(3)}% (visible ${scrolled.visiblePct.toFixed(3)}%)\n`)
+      const onWire = chunks.reduce((sum, chunk) => sum + chunk.data.length, 0)
+      process.stdout.write(`replica ${encoding}: snapshot ${Buffer.byteLength(JSON.stringify([meta, full]))} bytes raw, ${onWire} on the wire in ${chunks.length} chunk(s)\n`)
+      process.stdout.write(`replica pixel diff (${encoding}): first view real ${first.realPct.toFixed(3)}% (visible ${first.visiblePct.toFixed(3)}%), after scroll real ${scrolled.realPct.toFixed(3)}% (visible ${scrolled.visiblePct.toFixed(3)}%)\n`)
     } finally {
       await phone.close()
     }

@@ -13,11 +13,15 @@
  * password value: resources are fetched by an opaque `ref`.
  */
 
-/** Snapshot chunks are at most this many bytes of JSON, so the bridge's control queue stays small. */
+/**
+ * Snapshot chunks are at most this many characters of the text that travels
+ * (JSON, or base64 of its gzip), so the bridge's control queue stays small. A
+ * multiple of 4: gzip chunks end on whole base64 quads.
+ */
 export const REPLICA_SNAPSHOT_CHUNK = 48 * 1024
-/** A snapshot larger than this is refused: the page falls back to the picture mode. */
+/** A snapshot larger than this is refused: the page falls back to the picture mode. Its JSON once opened is held to it too. */
 export const REPLICA_SNAPSHOT_MAX = 8 * 1024 * 1024
-/** One change batch is bounded the same way. */
+/** One change batch is bounded the same way, as it travels and once opened. */
 export const REPLICA_MUTATION_MAX = 128 * 1024
 /** Changes a phone may be behind before the Mac sends a fresh snapshot instead. */
 export const REPLICA_QUEUE_MAX = 400
@@ -35,14 +39,29 @@ export interface ReplicaHello {
   readonly picture?: true
 }
 
+/**
+ * HOW A SNAPSHOT OR A BATCH TRAVELS (QA 2026-12-01: a real page's snapshot was
+ * 993 KB raw, 134 KB gzipped; 6.6 s against 0.9 s to first paint at 150 KB/s).
+ *
+ * `plain` is the JSON itself, as it always was. `gzip` is the base64 of the
+ * gzip bytes of that same JSON, marked `enc: 'gzip'` on the message; the limits
+ * are on the text that travels, so more events fit in a chunk. A snapshot is
+ * compressed whole and then cut into chunks on whole base64 quads, so each part
+ * decodes alone. Only a phone that asks for gzip (`?enc=gzip` on its socket)
+ * is sent it, and even then a batch gzip would not make smaller goes plain: an
+ * old phone never asks, and an old Mac never answers in gzip.
+ */
+export type ReplicaEncoding = 'plain' | 'gzip'
+
 export interface ReplicaSnapshot {
   readonly t: 'rsnap'
   readonly gen: number
   /** 0-based chunk number, and how many chunks the snapshot has. */
   readonly part: number
   readonly parts: number
-  /** A piece of the recorded event array, as JSON. */
+  /** A piece of the recorded event array, as JSON; with enc, a piece of its gzip as base64. */
   readonly data: string
+  readonly enc?: 'gzip'
 }
 
 /** A batch of recorded changes, in order. */
@@ -50,7 +69,9 @@ export interface ReplicaMutations {
   readonly t: 'rmut'
   readonly gen: number
   readonly seq: number
+  /** The changes as JSON; with enc, their gzip as base64. */
   readonly ops: string
+  readonly enc?: 'gzip'
 }
 
 /** The phone missed a change: send gen `gen` from the start (snapshot again). */
@@ -188,6 +209,38 @@ function readDrag(raw: Record<string, unknown>, head: IntentHead): ReplicaIntent
   return { ...head, kind: 'drag', fx, fy, tx, ty }
 }
 
+/** Every gzip member starts 1f 8b 08: "H4sI" in base64. */
+const GZIP_START = 'H4sI'
+
+/**
+ * The text of a snapshot chunk or a batch, read for its encoding: plain is any
+ * text within the limit; gzip is whole base64 quads, and the start of a gzip
+ * member where the body starts. `enc` absent is plain; any other value, refused.
+ */
+function encodedText(raw: Record<string, unknown>, value: unknown, max: number, first: boolean): { text: string; enc?: 'gzip' } | null {
+  const text = boundedText(value, max)
+  if (text === null) return null
+  if (!('enc' in raw)) return { text }
+  if (raw.enc !== 'gzip' || text.length === 0 || text.length % 4 !== 0 || !BASE64.test(text)) return null
+  return first && !text.startsWith(GZIP_START) ? null : { text, enc: 'gzip' }
+}
+
+function readSnapshot(raw: Record<string, unknown>, gen: number): ReplicaSnapshot | null {
+  const part = count(raw.part, 10_000)
+  const parts = count(raw.parts, 10_000)
+  if (part === null || parts === null || parts === 0 || part >= parts) return null
+  const body = encodedText(raw, raw.data, REPLICA_SNAPSHOT_CHUNK, part === 0)
+  if (body === null) return null
+  return { t: 'rsnap', gen, part, parts, data: body.text, ...(body.enc ? { enc: body.enc } : {}) }
+}
+
+function readMutations(raw: Record<string, unknown>, gen: number): ReplicaMutations | null {
+  const seq = count(raw.seq, REPLICA_HISTORY_MAX * 10)
+  const body = encodedText(raw, raw.ops, REPLICA_MUTATION_MAX, true)
+  if (seq === null || body === null) return null
+  return { t: 'rmut', gen, seq, ops: body.text, ...(body.enc ? { enc: body.enc } : {}) }
+}
+
 /** Read one message from the Mac, or null for anything that is not one, or is too big. */
 export function readReplicaDown(raw: unknown): ReplicaDown | null {
   if (!isRecord(raw)) return null
@@ -200,19 +253,8 @@ export function readReplicaDown(raw: unknown): ReplicaDown | null {
     if (raw.v !== 1 || title === null || vw === null || vh === null) return null
     return { t: 'rhello', v: 1, gen, title, vw, vh, ...(raw.picture === true ? { picture: true as const } : {}) }
   }
-  if (raw.t === 'rsnap') {
-    const part = count(raw.part, 10_000)
-    const parts = count(raw.parts, 10_000)
-    const data = boundedText(raw.data, REPLICA_SNAPSHOT_CHUNK)
-    if (part === null || parts === null || parts === 0 || part >= parts || data === null) return null
-    return { t: 'rsnap', gen, part, parts, data }
-  }
-  if (raw.t === 'rmut') {
-    const seq = count(raw.seq, REPLICA_HISTORY_MAX * 10)
-    const ops = boundedText(raw.ops, REPLICA_MUTATION_MAX)
-    if (seq === null || ops === null) return null
-    return { t: 'rmut', gen, seq, ops }
-  }
+  if (raw.t === 'rsnap') return readSnapshot(raw, gen)
+  if (raw.t === 'rmut') return readMutations(raw, gen)
   if (raw.t === 'rtile') return readTile(raw, gen)
   return null
 }
@@ -253,30 +295,47 @@ const REPLICA_SOCKET = /^\/api\/browser\/[^/?#]+\/replica$/
 
 /**
  * Where a phone opens one card's replica: a socket beside the live view's
- * (`/stream`), owner-paired the same way, and carried by the same bridges.
+ * (`/stream`), owner-paired the same way, and carried by the same bridges. A
+ * phone that can inflate gzip says so in the query; the Mac reads it with
+ * replicaEncodingAsked.
  */
-export const replicaSocketPath = (browserId: string): string => `/api/browser/${encodeURIComponent(browserId)}/replica`
+export const replicaSocketPath = (browserId: string, encoding: ReplicaEncoding = 'plain'): string =>
+  `/api/browser/${encodeURIComponent(browserId)}/replica${encoding === 'gzip' ? '?enc=gzip' : ''}`
+
+/** What a phone's socket query asks for: gzip only when it says exactly that; an old phone says nothing. */
+export const replicaEncodingAsked = (query: URLSearchParams): ReplicaEncoding => (query.get('enc') === 'gzip' ? 'gzip' : 'plain')
 
 /** Is this pathname (no query) a card's replica socket? */
 export const isReplicaSocketPath = (pathname: string): boolean => REPLICA_SOCKET.test(pathname)
 
-/** Split a snapshot's JSON into chunks the wire accepts. */
-export function snapshotChunks(gen: number, data: string): ReplicaSnapshot[] {
+/**
+ * Split a snapshot's text into chunks the wire accepts: its JSON, or (gzip) the
+ * base64 of its gzip, which the chunk size cuts on whole quads (48 KB is a
+ * multiple of 4), so every part decodes on its own.
+ */
+export function snapshotChunks(gen: number, data: string, enc?: 'gzip'): ReplicaSnapshot[] {
   const parts = Math.max(1, Math.ceil(data.length / REPLICA_SNAPSHOT_CHUNK))
   return Array.from({ length: parts }, (_, part) => ({
     t: 'rsnap' as const,
     gen,
     part,
     parts,
-    data: data.slice(part * REPLICA_SNAPSHOT_CHUNK, (part + 1) * REPLICA_SNAPSHOT_CHUNK)
+    data: data.slice(part * REPLICA_SNAPSHOT_CHUNK, (part + 1) * REPLICA_SNAPSHOT_CHUNK),
+    ...(enc ? { enc } : {})
   }))
 }
 
-/** Put chunks back together; null until every part of one gen is present. */
-export function joinSnapshot(chunks: Iterable<ReplicaSnapshot>, gen: number): string | null {
+/** One gen's chunks in part order; null until every part is present, all of one count and one encoding. */
+export function orderedSnapshot(chunks: Iterable<ReplicaSnapshot>, gen: number): ReplicaSnapshot[] | null {
   const parts = [...chunks].filter((chunk) => chunk.gen === gen)
   const first = parts[0]
   if (!first || parts.length !== first.parts) return null
+  if (parts.some((chunk) => chunk.parts !== first.parts || chunk.enc !== first.enc)) return null
   const ordered = [...parts].sort((a, b) => a.part - b.part)
-  return ordered.every((chunk, index) => chunk.part === index) ? ordered.map((chunk) => chunk.data).join('') : null
+  return ordered.every((chunk, index) => chunk.part === index) ? ordered : null
+}
+
+/** Put chunks back together (the text as it travelled); null until every part of one gen is present. */
+export function joinSnapshot(chunks: Iterable<ReplicaSnapshot>, gen: number): string | null {
+  return orderedSnapshot(chunks, gen)?.map((chunk) => chunk.data).join('') ?? null
 }

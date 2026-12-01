@@ -15,8 +15,13 @@
  * never drawn out of order. The copy says it is native only once it is
  * mounted. Falling back, or the line moving to a newer gen, drops whatever was
  * still waiting.
+ *
+ * A compressed snapshot or batch (`enc: 'gzip'`, replica-body.ts) is opened
+ * first, the same way: it waits, and holds what is behind it, until its JSON
+ * is out. One that does not open is a broken copy.
  */
 import { readReplicaDown, type ReplicaHello, type ReplicaTile, type ReplicaUp } from '../../../shared/replica-wire'
+import { createReplicaBodies, type ReplicaBodyText } from './replica-body'
 import type { ReplicaResourceLoader } from './replica-resources'
 import {
   REPLICA_START,
@@ -105,10 +110,14 @@ export function parseRecorded(json: string, kind: 'snapshot' | 'ops'): RecordedE
   return full === (kind === 'snapshot') ? parsed : null
 }
 
-/** A step on its way to the surface, with its JSON once its refs are blob: URLs (a promise while they are fetched). */
+/**
+ * A step on its way to the surface, with its JSON once it is opened and its
+ * refs are blob: URLs (a promise while either is under way; null for a send,
+ * or a body that did not open).
+ */
 interface Queued {
   readonly step: Exclude<ReplicaStep, { kind: 'fallback' }>
-  readonly ready: string | Promise<string> | null
+  readonly ready: string | Promise<string | null> | null
 }
 
 const genOf = (step: Queued['step']): number | null => (step.kind === 'mount' ? step.hello.gen : step.kind === 'apply' ? step.gen : null)
@@ -122,6 +131,7 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
   /** Which wait is current: a fallback, or the gen moving on, makes an older one's answer nobody's. */
   let epoch = 0
   let waiting = false
+  const bodies = createReplicaBodies()
 
   const become = (next: ReplicaPhase): void => {
     phase = next
@@ -148,11 +158,13 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     return gen === null || gen === sequence.hello?.gen
   }
 
-  /** The step's JSON as the replayer should see it: refs turned into blob: URLs where the phone has them. */
+  /** The step's JSON as the replayer should see it: opened, then refs turned into blob: URLs where the phone has them. */
   const prepare = (step: Queued['step']): Queued => {
     if (step.kind === 'send') return { step, ready: null }
-    const text = step.kind === 'mount' ? step.events : step.ops
-    return { step, ready: options.resources ? options.resources.resolve(step.kind === 'mount' ? step.hello.gen : step.gen, text) : text }
+    const gen = step.kind === 'mount' ? step.hello.gen : step.gen
+    const body: ReplicaBodyText = step.kind === 'mount' ? bodies.snapshot(step.chunks) : bodies.batch(step.batch)
+    const resolve = (json: string): string | Promise<string> => (options.resources ? options.resources.resolve(gen, json) : json)
+    return { step, ready: typeof body === 'string' ? resolve(body) : body.then((json) => (json === null ? null : resolve(json))) }
   }
 
   /** Draw one step whose JSON is ready; false when it could not be drawn (the replica is then over). */
@@ -224,6 +236,7 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
       const msg = readReplicaDown(raw)
       if (msg === null) return
       if (msg.t === 'rtile') return options.onTile?.(msg)
+      if (msg.t === 'rsnap') bodies.take(msg)
       run(stepReplica(sequence, msg))
     },
     end,

@@ -210,6 +210,27 @@ describe('who may open it', () => {
     expect(route.activeCount()).toBe(0)
   })
 
+  it('a phone that asks for gzip gets the snapshot compressed; an old phone on the same card still gets it plain', async () => {
+    const { route, emit } = setup()
+    const asked = socketStub()
+    const old = socketStub()
+    route.upgrade(request(`${PATH}&enc=gzip`), asked as unknown as Duplex)
+    route.upgrade(request(PATH), old as unknown as Duplex)
+    await settle()
+    const rows = Array.from({ length: 300 }, (_, n) => ({ type: 2, tagName: 'p', attributes: { class: 'row' }, childNodes: [{ type: 3, textContent: `row ${n}`, id: 100 + n }], id: 1000 + n }))
+    emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
+    emit(JSON.stringify({ k: 'ev', e: { type: 4, data: { href: '', width: 390, height: 844 } } }))
+    emit(JSON.stringify({ k: 'ev', e: { type: 2, data: { node: { type: 0, id: 1, childNodes: rows } } } }))
+    const snapOf = (socket: ReturnType<typeof socketStub>) =>
+      serverTexts(socket.writes)
+        .map((text) => JSON.parse(text) as ReplicaDown)
+        .filter((m) => m.t === 'rsnap')
+    expect(snapOf(asked).length).toBeGreaterThan(0)
+    expect(snapOf(asked).every((m) => m.t === 'rsnap' && m.enc === 'gzip')).toBe(true)
+    expect(snapOf(old).length).toBeGreaterThan(0)
+    expect(snapOf(old).every((m) => !('enc' in m))).toBe(true)
+  })
+
   it('while an agent holds the card, a phone’s scroll does not move it and its tap is not pressed', async () => {
     const instance = fakeInstance()
     ;(instance.viewportState as { agentHeld: boolean }).agentHeld = true

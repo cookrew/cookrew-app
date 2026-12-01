@@ -7,7 +7,7 @@ import { DEFAULT_DRAIN_THRESHOLD } from '../screencast-pace'
 import { cameOverRelayLine } from '../seal-proof'
 import { acceptKey } from '../ws-frame'
 import type { ViewerWho } from '../../shared/remote-access'
-import { isReplicaSocketPath } from '../../shared/replica-wire'
+import { isReplicaSocketPath, replicaEncodingAsked, type ReplicaEncoding } from '../../shared/replica-wire'
 import { ReplicaHub, type ReplicaHubOptions } from './replica-hub'
 import { serveReplicaResource } from './replica-res-route'
 import { ReplicaSocket } from './replica-socket'
@@ -120,16 +120,18 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
         `Sec-WebSocket-Accept: ${acceptKey(request.headers['sec-websocket-key'] as string)}\r\n\r\n`
     )
     const who = deps.who?.(url.searchParams.get('token')) ?? UNNAMED_VIEWER
+    // A phone that can open gzip says so (`?enc=gzip`); an old one says nothing and is sent plain.
+    const encoding = replicaEncodingAsked(url.searchParams)
     const conn = new ReplicaSocket(socket, browserId, () => sockets.delete(conn))
     sockets.add(conn)
     if (socket.destroyed) return conn.close()
     void deps
       .getInstance(browserId)
-      .then((instance) => attach(conn, browserId, instance, who))
+      .then((instance) => attach(conn, browserId, instance, who, encoding))
       .catch(() => conn.fail('the card is not running'))
   }
 
-  async function attach(conn: ReplicaSocket, browserId: string, instance: BrowserInstance | null, who: ViewerWho): Promise<void> {
+  async function attach(conn: ReplicaSocket, browserId: string, instance: BrowserInstance | null, who: ViewerWho, encoding: ReplicaEncoding): Promise<void> {
     if (conn.closed) return
     if (!instance) return conn.fail('the card is not running')
     if (instance.refusalFor?.(who)) return conn.fail('this card is not shown to this viewer')
@@ -148,7 +150,8 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
       {
         scroll: (id, x, y) => hub.scroll(id, x, y),
         act: (intent) => hub.act(intent, maySteer),
-        maySteer
+        maySteer,
+        encoding
       }
     )
     const unhearTiles = hub.onTile((tile) => viewer.tile(tile))

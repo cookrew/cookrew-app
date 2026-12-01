@@ -20,6 +20,9 @@
  * the finger's own echoes are dropped, and any other is put on the copy at once
  * by the run, not smoothly by rrweb.
  *
+ * The line asks for the snapshot and the batches compressed when this browser
+ * can open gzip (replica-inflate.ts); an old Mac answers plain all the same.
+ *
  * The run ends four ways: the card closes (stop), the copy falls back to the
  * picture (the line is closed: the Mac stops recording for it), the line
  * closes under it (onLineClosed, so the hook can dial again), or no copy is
@@ -33,6 +36,7 @@ import type { ReplicaHint } from './replica-acting'
 import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface } from './replica-apply'
 import { createIntentCapture, type IntentCapture } from './replica-capture'
 import { createReplicaHost, type ReplicaHost } from './replica-host-doc'
+import { canInflate } from './replica-inflate'
 import { replicaPath } from './replica-line'
 import { blobOf, createResourceLoader, type ReplicaResourceLoader } from './replica-resources'
 import { createScrollPump, documentScroll, scrollCopyTo, type ScrollPoint, type ScrollPump } from './replica-scroll'
@@ -272,7 +276,8 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     apply = createReplicaApply({ surface, send, onPhase, onTile: (tile) => painter?.take(tile), ...(resources ? { resources } : {}) })
     // The line is open: from here the bound is the Mac's silence, not code loading.
     if (!over && apply.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
-    const line = options.openSocket(replicaPath(options.browserId))
+    // Compressed when this browser can open it: a heavy first snapshot is a fraction of the wait (replica-wire.ts).
+    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain'))
     socket = line
     line.onmessage = (event) => {
       if (stopped || typeof event.data !== 'string') return

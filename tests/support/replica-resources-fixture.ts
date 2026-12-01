@@ -22,7 +22,8 @@ Object.assign(window, {
       startReplicaRun({
         browserId,
         container: document.getElementById('stage') as HTMLElement,
-        openSocket: (path) => new WebSocket(`${wsBase}${path}?token=${token}`) as unknown as ReplicaSocket,
+        // The path may carry its own query (`?enc=gzip`): the token joins it, as auth-gate.ts · tokenParam does.
+        openSocket: (path) => new WebSocket(`${wsBase}${path}${path.includes('?') ? '&' : '?'}token=${token}`) as unknown as ReplicaSocket,
         fetchResource: (path, signal) => fetch(`${path}&token=${token}`, { signal }),
         loadReplayer,
         onPhase: (next) => (phase = next),
