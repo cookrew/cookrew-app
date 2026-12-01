@@ -22,7 +22,12 @@ import (
 
 func main() {
 	// A browser's page follows the system's appearance; the desktop's window is paper (main.tsx · applyColorScheme).
-	store := &app.Store{SchemeAuto: runtime.GOOS == "js"}
+	// A phone's page (no console) reloads for its machine's newer build (machine-session.ts).
+	store := &app.Store{SchemeAuto: runtime.GOOS == "js", PhonePage: runtime.GOOS == "js"}
+	// A browser page wears the skin it kept until its machine says (main.tsx · applyTheme(storedTheme())).
+	if store.PhonePage {
+		store.KeptSkin, store.KeepSkin = app.PageKeptSkin(), app.KeepPageSkin
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	src, stop, err := connect(ctx)
 	shell := consoleShell()
@@ -69,6 +74,13 @@ func main() {
 			}
 		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
+		// An installed phone app in full screen draws under the notch (fullscreen.ts · startInstalledCover).
+		if store.PhonePage {
+			app.CoverInstalledApp()
+		}
+		store.WatchBuildReload()
+		// The phone's black box: its vitals to its machine every 3 s (phone-beacon.ts).
+		store.RunBeacon(ctx, app.PageVitals)
 	})
 	runErr := mygo.App.Run()
 	cancel()

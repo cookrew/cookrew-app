@@ -256,7 +256,7 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 		screen[row] = g.runs(row-scroll, cols)
 	}
 	g.cells.RUnlock()
-	return ui.Box(c).Fill().Background(g.theme.Background).Clip().Focusable().Label(label).
+	el := ui.Box(c).Fill().Background(g.theme.Background).Clip().Focusable().Label(label).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			// The size this view fits, for the pane (it takes it while this viewer owns it).
 			fit := gridSize{max(2, int((r.W-g.padL-g.padR)/cw)), max(1, int((r.H-2*g.padY)/rh))}
@@ -301,6 +301,12 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 				})
 			}
 		})
+	// Files dropped on it: their bytes saved on the agents' machine and the paths pasted
+	// (AttachButton.tsx · attachFilesToTerminal with dropped-files.ts · pathsForFiles).
+	if files := el.DroppedFiles(); len(files) > 0 {
+		g.conn.dropFiles(files)
+	}
+	return el
 }
 
 // SetFont is the size this pane draws at (a setup screen's fitted one).

@@ -13,14 +13,15 @@ import (
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
-	k := InkOf(s.Skin, s.night(c))
+	k := InkOf(s.pageSkin(), s.night(c))
+	s.keepPageSkin()
 	ww, wh := c.Size()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
 	// Every press in the window passes the root on its way (press_hold.go).
-	ui.Box(c).Fill().Background(k.Paper).ObserveInput(s.pressWatch).Children(func() {
+	ui.Box(c).Fill().Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return

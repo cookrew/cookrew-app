@@ -46,6 +46,8 @@ const (
 	AccountRequestsChanged Kind = "account-requests"
 	AccountEvent           Kind = "account-event"
 	MagpieLiveChanged      Kind = "launch-live"
+	// BuildChanged carries the build the machine serves, {id} (mobile-api.ts · send("build")).
+	BuildChanged Kind = "build"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -438,6 +440,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					fn(Change{Kind: CardRouteChanged, Payload: e.Data})
 				case "tuning":
 					fn(Change{Kind: TuningChanged, Payload: e.Data})
+				case "build":
+					fn(Change{Kind: BuildChanged, Payload: e.Data})
 				case "skin":
 					var payload struct{ Skin json.RawMessage }
 					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {
@@ -474,4 +478,10 @@ func (r *Remote) TakeSeat(id string) {
 	r.mu.Lock()
 	r.setSeat(id)
 	r.mu.Unlock()
+}
+
+// Beacon posts the phone page's vitals to its machine (phone-beacon.ts → /api/beacon, appended
+// to the machine's black-box log).
+func (r *Remote) Beacon(ctx context.Context, vitals any) error {
+	return r.API.Do(ctx, http.MethodPost, "/api/beacon", vitals, nil)
 }

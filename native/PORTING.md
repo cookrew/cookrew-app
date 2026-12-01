@@ -1,14 +1,14 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 41835, partial 716, todo 71 of 42622.
+Lines: done 41968, partial 583, todo 71 of 42622.
 
 
 ## (root)
 
 - [x] `AgentRow.tsx` (181)
 - [x] `App.tsx` (1879)
-- [~] `AttachButton.tsx` (34)
+- [x] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [x] `BoardSearch.tsx` (188)
 - [x] `BrowserLayer.tsx` (780)
@@ -83,7 +83,7 @@ Lines: done 41835, partial 716, todo 71 of 42622.
 - [x] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
 - [x] `launch-section.tsx` (24)
-- [~] `main.tsx` (99)
+- [x] `main.tsx` (99)
 
 ## account
 
@@ -784,3 +784,13 @@ Lines: done 41835, partial 716, todo 71 of 42622.
   frame, loading and failure are MachineGuestView's (above). The Go twin of "that machine's app as the console draws
   it" exists on the console (console_app.go · Runtime.Open); bringing it into the desktop needs the account's relay
   session there, which the desktop does not hold.
+- P8, main.tsx [x]: the page's scheme (p8_scheme.go) and kept skin (p8_page_skin.go), the phone page's beacon
+  (p8_beacon.go: /api/beacon every 3 s, skipWhileOut; vitals are the viewport and the Go heap, not the DOM's counts),
+  its build watch (p8_build_watch.go: reload for a newer build when next in view; oracle 1000 runs), the window's
+  last input for the size claim (p8_user_input.go · user-input.ts), and the installed app's cover (p8_cover.go). Not
+  applicable: gpu-warmup (xterm's WebGL; MyGo draws its own), vite:preloadError (one wasm, no lazy chunks), markStage
+  (no caller). The guest machine page stays [-] (guest/).
+- P8, AttachButton [x]: attachFilesToTerminal with dropped-files.ts · pathsForFiles on both terminals — desktop paths
+  kept but a /TemporaryItems/ one saved, a browser page's files (MyGo's virtual paths) all saved
+  (TestPathsForDropped, TestFilesDroppedOnTheTerminal, TestGridTakesADrop); pasteClipboardImages on the desktop's
+  terminal (TestPicturePastedInTheTerminal; the phone has no clipboard-image API, as in TS).

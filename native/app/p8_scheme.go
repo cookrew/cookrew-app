@@ -24,4 +24,6 @@ func skinNight(id string, auto, systemDark bool) bool {
 }
 
 // night is the store's page: its skin, at its scheme (SchemeAuto), under the system's appearance.
-func (s *Store) night(c *ui.Context) bool { return skinNight(s.Skin, s.SchemeAuto, c.Theme().Dark) }
+func (s *Store) night(c *ui.Context) bool {
+	return skinNight(s.pageSkin(), s.SchemeAuto, c.Theme().Dark)
+}

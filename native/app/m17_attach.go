@@ -2,6 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +102,57 @@ func (t *termConn) pasteImages(images [][]byte) {
 		defer cancel()
 		if paths, err := saveClipboardImages(ctx, pr, images, stamp); err == nil {
 			if paste := m17BuildAttachmentPaste(paths); paste != "" {
+				t.input(paste)
+			}
+		}
+	}()
+}
+
+// isTemporaryDrop is dropped-files.ts · isTemporaryDrop: a file macOS hands over for the drag
+// alone (a screenshot's thumbnail), gone before an agent could read it.
+func isTemporaryDrop(path string) bool { return strings.Contains(path, "/TemporaryItems/") }
+
+// pathsForDropped is dropped-files.ts · pathsForFiles: a dropped file the agents' machine can
+// read where it lies keeps its path; a temporary one — and every one on a browser's page,
+// whose files are only bytes (remote) — is saved through the attach store under its own name.
+// Any refusal refuses the lot.
+func pathsForDropped(ctx context.Context, pr source.Prompting, paths []string, remote bool) ([]string, error) {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		if !remote && !isTemporaryDrop(p) {
+			out[i] = p
+			continue
+		}
+		if pr == nil {
+			return nil, errNoAttach
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		name := filepath.Base(p)
+		if name == "" || name == "." || name == "/" {
+			name = "file"
+		}
+		if out[i], err = pr.SaveAttachment(ctx, name, b); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+var errNoAttach = errors.New("this machine takes no attachments")
+
+// dropFiles is AttachButton.tsx · attachFilesToTerminal for this terminal: the files' paths,
+// as pathsForDropped has them, pasted as one bracketed paste.
+func (t *termConn) dropFiles(paths []string) {
+	pr, _ := t.src.(source.Prompting)
+	remote := runtime.GOOS == "js"
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		if got, err := pathsForDropped(ctx, pr, paths, remote); err == nil {
+			if paste := m17BuildAttachmentPaste(got); paste != "" {
 				t.input(paste)
 			}
 		}
