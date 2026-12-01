@@ -105,6 +105,42 @@ describe('runSandboxBoot', () => {
     expect(w.states[w.states.length - 1]).toEqual({ step: 'ready', deviceId: 'dev-sandbox', workspaceId: 'ws-new', cardId: 'card-1', at: 1_000 })
   })
 
+  // Owner 2026-12-02: a new cloud sandbox came up with TWO workspaces — the
+  // empty "My Workspace" store.ts seeds at first launch, and the boot's own.
+  // The boot takes the seed over instead; nothing is made and then deleted.
+  it('takes the empty seed workspace over and puts the agent in it', async () => {
+    const w = world({ workspaces: [{ id: 'ws-seed', name: 'My Workspace' }] })
+    w.deps.adoptSeed = (id, name, dir) => {
+      w.calls.push(`adopt ${id} ${name} ${dir}`)
+      return true
+    }
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(w.calls.filter((c) => !c.startsWith('join') && !c.startsWith('live') && !c.startsWith('connect') && !c.startsWith('model') && c !== 'drop code')).toEqual([
+      'mkdir /home/user/work/main',
+      'adopt ws-seed Sandbox 2 /home/user/work/main',
+      'focus ws-seed',
+      'card Claude Code Claude /home/user/work/main Say hello'
+    ])
+    expect(w.states[w.states.length - 1]).toMatchObject({ step: 'ready', workspaceId: 'ws-seed' })
+  })
+
+  it('makes its own when the lone workspace has something on it', async () => {
+    const w = world({ workspaces: [{ id: 'ws-used', name: 'My Workspace' }] })
+    w.deps.adoptSeed = () => false
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(w.calls).toContain('workspace Sandbox 2 /home/user/work/main')
+    expect(w.states[w.states.length - 1]).toMatchObject({ workspaceId: 'ws-new' })
+  })
+
+  it('takes nothing over when there is more than one workspace', async () => {
+    const w = world({ workspaces: [{ id: 'a', name: 'My Workspace' }, { id: 'b', name: 'Notes' }] })
+    const asked: string[] = []
+    w.deps.adoptSeed = (id) => (asked.push(id), true)
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(asked).toEqual([])
+    expect(w.calls).toContain('workspace Sandbox 2 /home/user/work/main')
+  })
+
   it('a restart after ready does nothing new', async () => {
     const w = world({ signedIn: true, prior: { step: 'ready', deviceId: 'dev-sandbox', at: 1 } })
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
@@ -249,5 +285,33 @@ describe('fsBootDir', () => {
     if (process.platform !== 'win32') expect(statSync(path.join(dir, 'state.json')).mode & 0o777).toBe(0o600)
     expect(existsSync(path.join(dir, 'state.json.tmp'))).toBe(false)
     expect(files.readState()).toEqual({ step: 'joined', deviceId: 'd1', at: 7 })
+  })
+})
+
+// The moves index.ts makes to take the seed over (adoptSeed), on a real store:
+// the seed ends with the boot's name and the boot's folder as its only one.
+describe('taking the seed over, on the store', () => {
+  it('renames it and makes the boot folder its one directory', async () => {
+    const { WorkspaceStore } = await import('../src/main/store')
+    const base = mkdtempSync(path.join(tmpdir(), 'cookrew-seed-'))
+    const work = path.join(base, 'work', 'main')
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(work, { recursive: true })
+    try {
+      const store = new WorkspaceStore(path.join(base, 'data'))
+      const seed = store.list().workspaces
+      expect(seed).toHaveLength(1)
+      const id = seed[0].id
+      const before = seed[0].dirs
+      store.renameWorkspace(id, 'main')
+      store.addWorkspaceDir(id, work)
+      store.setPrimaryDir(id, work)
+      for (const old of before) if (old !== work) store.removeWorkspaceDir(id, old)
+      const after = store.list().workspaces
+      expect(after).toHaveLength(1)
+      expect(after[0]).toMatchObject({ id, name: 'main', dir: work, dirs: [work] })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })

@@ -4049,6 +4049,17 @@ function startSandboxBoot(): void {
     workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
     createWorkspace: (name, folder) => createWorkspace(name, folder),
     focus: (workspaceId) => void switchWorkspace(workspaceId),
+    // The seed store.ts made before the boot ran, taken over in place: the
+    // same rename and folder moves the workspace menu makes.
+    adoptSeed: (workspaceId, name, dir) => {
+      if (store.workspaceState(workspaceId).nodes.length > 0) return false
+      const before = store.list().workspaces.find((w) => w.id === workspaceId)?.dirs ?? []
+      store.renameWorkspace(workspaceId, name)
+      addWorkspaceDir(workspaceId, dir)
+      setPrimaryDir(workspaceId, dir)
+      for (const old of before) if (old !== dir) removeWorkspaceDir(workspaceId, old)
+      return true
+    },
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
     createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
