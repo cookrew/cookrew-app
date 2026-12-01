@@ -254,7 +254,7 @@ func (s *Store) p6RoomLine(c *ui.Context, k Ink, msg source.RoomMessage, inner f
 	ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
 		ui.Column(c).MaxWidth(inner*0.8).Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Margin(0, 0, 2, 0).Children(func() {
-				p6RoomAvatar(c, k, msg.Author.Username, 16, 1, false)
+				p7RoomAvatar(c, k, msg.Author.Username, 16, false, false)
 				ui.Text(c, "@"+msg.Author.Username).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Muted).NoWrap().Translate(0, -1)
 			})
 			ui.Text(c, msg.Text).Font(Sans).FontSize(13.5).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(inner*0.8 - 24)

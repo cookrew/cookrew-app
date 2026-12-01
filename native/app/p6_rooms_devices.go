@@ -12,24 +12,6 @@ import (
 // The rows, the read and the member's place are P7's (p7_rooms_devices.go,
 // p7_member_room_place.go); only the desktop draws this.
 
-// p6RoomAvatar is RoomLines.tsx · RoomAvatar (.cr-acct-avatar.cr-acct-claimed):
-// a gold disc d across in a rule edge, its two initials in mono, and a green dot
-// on one the sandbox saw in the last minute. (P7's RoomAvatar takes its place
-// once it lands; the look is the same .cr-acct-avatar the header draws.)
-func p6RoomAvatar(c *ui.Context, k Ink, username string, d, edge float32, present bool) ui.Element {
-	fs := 8.5 * d / 24
-	return ui.Box(c).Size(d, d).Radius(d/2).Clip().Background(k.Gold).Border(edge, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
-		Label("@" + username).Children(func() {
-		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(fs).LineHeight(1).TextColor(k.Ink).NoWrap()
-		if present {
-			dot := d * 7 / 24
-			ui.Box(c).Absolute().Right(-d/12).Bottom(-d/12).Size(dot, dot).Radius(dot/2).Background(ui.Hex("#2e7d32")).Border(1.5*d/24, k.Card)
-		} else {
-			steadyGap(c)
-		}
-	})
-}
-
 // p6RoomMembers is CardRoomTools.tsx · RoomMembers: five avatars at most 4 apart, then +n.
 func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMember, present []string, S float32) ui.Element {
 	return ui.Row(c).Gap(4*S).AlignItems(ui.Center).Margin(0, 4*S, 0, 0).Children(func() {
@@ -42,7 +24,8 @@ func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMemb
 			for _, p := range present {
 				here = here || p == m.Username
 			}
-			p6RoomAvatar(c, k, m.Username, 24*S, 2*S, here)
+			// P7's RoomAvatar (p7_room_sheet.go): the room's own coin, as the sheet's member list draws it.
+			p7RoomAvatar(c, k, m.Username, 24*S, m.Username == owner, here)
 		}
 	})
 }
@@ -82,7 +65,7 @@ func (s *Store) p6MachineRoomAvatars(c *ui.Context, k Ink, m *Machine, x, y floa
 	}
 	At(ui.Row(c).Gap(4*S).AlignItems(ui.Center).Height(24*S).Width(200*S).Clip().Children(func() {
 		for _, one := range own.Members {
-			p6RoomAvatar(c, k, one.Username, 24*S, 2*S, false)
+			p7RoomAvatar(c, k, one.Username, 24*S, one.Username == own.Owner, false)
 		}
 	}), x, y)
 }
