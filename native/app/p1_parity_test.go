@@ -198,6 +198,15 @@ func TestP1ParityAskJoin(t *testing.T) {
 	h.shoot(p1Shot{"askjoin", image.Rect(14, 62, 454, 408), 4.5, 0.06})
 }
 
+// The code typed and offered: JoinCard, before it is spent.
+func TestP1ParityJoin(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.account.join = &joinCard{code: normaliseJoinCode("7kq4 m2xb")}
+	h.shoot(p1Shot{"join", image.Rect(14, 62, 454, 364), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)

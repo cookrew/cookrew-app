@@ -18,7 +18,7 @@ const only = process.argv.slice(4)
 const ref = (name) => fileURLToPath(new URL(`./ref/${name}`, import.meta.url))
 const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
 /** Shots whose surface is not a dialog: what else to dump. */
-const DUMP_EXTRA = { askjoin: '.cr-acct-firstrun, .cr-acct-firstrun *' }
+const DUMP_EXTRA = { askjoin: '.cr-acct-firstrun, .cr-acct-firstrun *', join: '.cr-acct-firstrun, .cr-acct-firstrun *' }
 
 const click = (t, sel, text) =>
   t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
@@ -79,6 +79,17 @@ export const SHOTS = {
     if (!(await click('.cr-acct-avatar'))) return false
     await sleep(1200)
     if (!(await click('button', 'Have a code from another device?'))) return false
+    await sleep(1500)
+  }],
+  // The code typed and offered: JoinCard shows it and spends it on one press.
+  'join': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'Have a code from another device?'))) return false
+    await sleep(1500)
+    await t.value(`(() => { const el = document.querySelector('.cr-acct-firstrun input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, '7kq4 m2xb'); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+    await sleep(600)
+    if (!(await click('.cr-acct-firstrun button', 'JOIN'))) return false
     await sleep(1500)
   }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.

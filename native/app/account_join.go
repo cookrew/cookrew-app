@@ -319,15 +319,16 @@ func (s *Store) joinCard(c *ui.Context, k Ink, w float32) {
 	a := &s.account
 	j := a.join
 	title := cp("ACCOUNT_COPY.JOIN_TITLE")
-	ui.Row(c).Width(w).AlignItems(ui.Center).Label(title).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(17).TextColor(k.Ink).Grow(1).Wrap()
-		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft).Padding(2, 6).Label(lit("JoinCard.tsx", "Close")).OnClick(func() { a.join = nil })
+	p1CardHead(c, k, w, title, lit("JoinCard.tsx", "Close"), func() { a.join = nil })
+	p1Consequence(c, k, cp("ACCOUNT_COPY.JOIN_LEDE"), w)
+	// .cr-acct-joincode: pixel 22 at .22em, centred, 10 under the lede.
+	ui.Box(c).Width(w).Height(29).Margin(10, 0, 0, 0).Padding(0, 0, 2, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, j.code).Font(Mono).FontSize(22).LetterSpacing(4.84).TextColor(k.Ink).NoWrap()
 	})
-	accountText(c, k, cp("ACCOUNT_COPY.JOIN_LEDE"), w)
-	ui.Text(c, j.code).Font(Mono).FontSize(22).LetterSpacing(2).TextColor(k.Ink).AlignSelf(ui.Center)
-	ui.Row(c).Width(w).Gap(8).Justify(ui.End).Children(func() {
-		acctBtn(c, k, lit("JoinCard.tsx", "NOT NOW"), "ghost", j.busy, func() { a.join = nil })
-		acctBtn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", j.busy, func() {
+	// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		p1Btn(c, k, lit("JoinCard.tsx", "NOT NOW"), "ghost", j.busy, func() { a.join = nil })
+		p1Btn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", j.busy, func() {
 			j.busy, j.problem = true, ""
 			s.accountCall("join", []any{map[string]string{"code": j.code}}, func(data []byte, err error) {
 				j.busy = false
@@ -347,6 +348,6 @@ func (s *Store) joinCard(c *ui.Context, k Ink, w float32) {
 	if j.problem != "" {
 		accountAlert(c, k, j.problem, w)
 	} else {
-		accountHint(c, k, cp("ACCOUNT_COPY.JOIN_ONCE"), "dim", w)
+		p1FootNote(c, k, cp("ACCOUNT_COPY.JOIN_ONCE"), w)
 	}
 }
