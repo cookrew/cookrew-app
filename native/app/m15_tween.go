@@ -62,7 +62,9 @@ func (s *Store) m15Path() (dir zoom.M15Dir, v float64) {
 // m15Model is the frame model of what is on the stage now.
 func (s *Store) m15Model() zoom.M15Model {
 	ws := s.openWorkspace()
-	m := zoom.M15Model{OtherMachines: max(0, len(s.Machines)-1)}
+	// The devices stop frames its row with the extra tiles in it (use-zoom-motion.ts · layoutOf(…, extras)).
+	_, _, extras := s.deviceExtras()
+	m := zoom.M15Model{OtherMachines: max(0, len(s.Machines)-1) + extras}
 	if local := s.localMachine(); local != nil && local.Snapshot != nil {
 		for _, w := range local.Snapshot.Workspaces {
 			m.Workspaces = append(m.Workspaces, w.ID)
@@ -238,7 +240,8 @@ func (s *Store) m15RestCamAt(stop Stop, w, h float64) cam {
 	case StopDevices:
 		d := zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, zoom.ScreenCols(len(ids), zoom.DefaultScreenAspect), 0, 0)
 		fw, fh := zoom.MachineFrameOf(d.Screen, false)
-		place := zoom.MachinesAt(max(0, len(s.Machines)-1), fw, fh, false)
+		_, _, extras := s.deviceExtras()
+		place := zoom.MachinesAt(max(0, len(s.Machines)-1)+extras, fw, fh, false)
 		S := zoom.FitScale(place.Box, w, h)
 		return cam{S, w/2 - S*place.CX, h/2 - S*place.Box.CY}
 	}

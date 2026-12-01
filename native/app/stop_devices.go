@@ -26,12 +26,16 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 	narrow := p6Narrow(w)
 	d := zoom.DeviceOf(ids, narrow, zoom.DefaultScreenAspect, zoom.ScreenCols(len(ids), zoom.DefaultScreenAspect), 0, 0)
 	fw, fh := zoom.MachineFrameOf(d.Screen, narrow)
-	place := zoom.MachinesAt(len(s.Machines)-1, fw, fh, narrow)
+	// The orders on their way and the new device's tile stand in the row after the machines
+	// (ZoomView.tsx · devicePlaces = machinesAt(others + extras)); the camera frames that row, and a
+	// screen's words are a card's px over its fit (agentK) — one layout for all three.
+	panel, pending, extras := s.deviceExtras()
+	place := zoom.MachinesAt(len(s.Machines)-1+extras, fw, fh, narrow)
 	S := zoom.FitScale(place.Box, w, h)
 	K := cam{S, w/2 - S*place.CX, h/2 - S*place.Box.CY}
-	// A screen's words: a workspace card's px as big as on the workspaces stop
-	// (ZoomView.tsx · agentK); the desk's were measured at its reference camera.
-	U := S / 0.71929
+	// A screen's words: a workspace card's px as big on screen as on the workspaces stop
+	// (ZoomView.tsx · agentK = tileK / fitScale(devicesBox), drawn under that same camera: tileK).
+	U := deviceCam(s.m15Device(w, h), w, h).S * zoom.SWS * zoom.TileW / zoom.TileDrawnW
 	s.p6.pinDevices = narrow
 	if narrow {
 		cols := zoom.ScreenGridCols(w, h, true, zoom.DefaultTileSize)
@@ -41,15 +45,6 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 		}
 		U = p6PhoneDeviceCam(grid, w, h).S * zoom.SWS * zoom.TileW / zoom.TileDrawnW
 	}
-	// The orders on their way and the new device's tile stand in the row after the machines
-	// (ZoomView.tsx · devicePlaces = machinesAt(others + extras)), and a screen's words are a card's px
-	// over THAT row's fit (agentK = tileK / fitScale(layout.devicesBox)). The camera frames the
-	// machines alone, as the renderer's painter does (use-zoom-motion.ts · layoutOf(layoutModel)
-	// takes no extras): so with a way to make a device the words grow by the two fits' ratio, and
-	// past two machines the tiles stand off the screen's right edge — there as here.
-	panel, pending, extras := s.deviceExtras()
-	row := zoom.MachinesAt(len(s.Machines)-1+extras, fw, fh, narrow)
-	U *= S / zoom.FitScale(row.Box, w, h)
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		p := zoom.Pos{}
@@ -73,7 +68,7 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 	// ZoomView.tsx · .zv-device-extra: each where the row puts it, after the account's machines.
 	if extras > 0 {
 		at := func(n int) (float64, float64) {
-			q := row.At[min(n, len(row.At)-1)]
+			q := place.At[min(n, len(place.At)-1)]
 			return K.X(q.X - fw/2), K.Y(q.Y - fh/2)
 		}
 		others := len(s.Machines) - 1
