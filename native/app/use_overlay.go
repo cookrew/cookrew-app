@@ -109,7 +109,8 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 	}
 	computer := st != nil && st.Use == "computer"
 	if frameIsStale(computer, v.frame != nil, live) && cover == nil {
-		box(a, 5).Background(k.Paper.Alpha(.35)).Label("stale picture")
+		// .rp-stale: the whole overlay dimmed rgb(10 10 12 / .55) while the picture is old.
+		box(fitRect{Width: float64(w), Height: float64(h)}, 5).Background(ui.RGBA(10, 10, 12, .55)).Label("stale picture")
 	}
 	text, tone := "", ""
 	if cover == nil && !(ctl != nil && st.State == "live") {
@@ -239,24 +240,30 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 	}
 	r := band.Rect
 	frame := At(ui.Box(c).Size(float32(r.Width), float32(r.Height)).ZIndex(7).Background(ui.Hex("#141418")).Label("Remote desktop"), r.Left, float64(top)+r.Top)
-	dot := k.Muted
-	if connection == "live" {
-		dot = ui.Hex("#3c8a5c")
-	}
 	if band.Place == "pill" {
+		// .rp-bar.rp-bar-pill: a column 8/5 inside, 6 apart — the link's 7px dot,
+		// the state in 11 #d4d4d8, then full-width buttons 36 tall at 11.5.
+		link := ui.Hex("#4ade80")
+		if connection != "live" {
+			link = ui.Hex("#fbbf24")
+		}
 		frame.Children(func() {
-			ui.Column(c).Fill().Padding(8, 4).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(8, 8).Radius(4).Background(dot).Label(connectionWords[connection])
+			iw := float32(r.Width) - 10
+			ui.Column(c).Fill().Padding(8, 5).Gap(6).Children(func() {
+				ui.Row(c).Width(iw).Height(7).Justify(ui.Center).Children(func() {
+					ui.Box(c).Size(7, 7).Radius(3.5).Background(link).Label(connectionWords[connection])
+				})
 				for _, l := range ls {
 					if l.Act == "" {
 						col := rpSoft
 						if l.Role == "error" {
 							col = ui.Hex("#ffb4a2")
 						}
-						ui.Text(c, l.Text).Font(rpFace).FontSize(10).TextColor(col).Wrap().Width(float32(r.Width) - 8).TextAlign(ui.Center).Label(m.PillSaid)
+						ui.Text(c, l.Text).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(col).Wrap().Width(iw).
+							TextAlign(ui.Center).Margin(-1, 0, 1, 0).Label(m.PillSaid)
 						continue
 					}
-					barButton(c, k, l, d.busy, act)
+					barPillButton(c, l, iw, d.busy, act)
 				}
 			})
 		})
@@ -323,6 +330,25 @@ func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
 	}
 	b.Children(func() {
 		ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(600).LineHeight(1.2).TextColor(fg).NoWrap().Margin(-1, 0, 1, 0)
+	})
+}
+
+// barPillButton is .rp-bar-pill .rp-bar-btn: the band's width, 36 tall, 4/2, 600 11.5.
+func barPillButton(c *ui.Context, l uline, w float32, busy bool, act func(string)) {
+	bg, fg, ring := ui.Transparent, rpInk, rpLine
+	if l.Role == "primary" {
+		bg, fg, ring = rpSeal, ui.RGB(255, 255, 255), ui.Transparent
+	}
+	b := ui.Box(c).Width(w).MinHeight(36).Padding(0, 2).Radius(8).Background(bg).Border(1, ring).AlignItems(ui.Center).Justify(ui.Center).
+		Key("rp-bar-" + l.Act).Label(barLabels[l.Act])
+	if busy && (l.Act == "take" || l.Act == "give") {
+		b.Opacity(.5)
+	} else {
+		id := l.Act
+		b.OnClick(func() { act(id) })
+	}
+	b.Children(func() {
+		ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).FontWeight(600).LineHeight(1.2).TextColor(fg).NoWrap().Margin(-1, 0, 1, 0)
 	})
 }
 
