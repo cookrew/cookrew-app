@@ -84,9 +84,13 @@ func (s *Store) agentPetMember(p pet, dim bool) petMember {
 	row := p.Row
 	return petMember{
 		ID: row.ID, Mood: p.Mood, Dim: dim, Name: row.Name, Label: row.Name + ", " + petMoodWord[p.Mood],
+		// AgentPets.tsx · GroupFace: an ink avatar at the small weight, its status the
+		// board row's (inkStatusOfRow: a done turn ticks only while unread), moving
+		// as the bar's and the crew's faces do. row.Phase is the board's phase, not
+		// a feed's: InkStatus would draw every working or done agent at rest.
 		Face: func(c *ui.Context, k Ink, size float32) {
-			status := InkStatus(row.Phase)
-			Avatar(c, FaceOf(row.ID, HarnessOf(row.Preset), status, row.Orch, weightFor(size)), size)
+			status := p4InkStatusOfRow(row.Phase, row.Unread)
+			s.avatarLive(c, FaceOf(row.ID, HarnessOf(row.Preset), status, row.Orch, "small"), size, status, s.p6FaceNow())
 		},
 	}
 }

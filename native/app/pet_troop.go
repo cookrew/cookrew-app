@@ -168,7 +168,8 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 
 	troop := ui.Column(c).Absolute().AlignItems(ui.Center).Gap(6).Padding(4).ZIndex(55).Role(ui.RoleToolbar).Label(t.label).Key("pets-" + t.key)
 	if group {
-		troop.Gap(8)
+		// .cr-pets.group: 8 apart, and the pill's 1.5px border kept but clear (Chrome draws it 1 at ×1).
+		troop.Gap(8).Border(1, ui.Transparent)
 	}
 	if t.side == "right" {
 		troop.Right(float32(spot.X)).Bottom(float32(spot.Bottom))
