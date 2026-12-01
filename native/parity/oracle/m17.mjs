@@ -22,6 +22,7 @@ export { blockedByTrust, machineTrustLine, TRUST_BUTTON } from './src/renderer/s
 export { barCardSpot } from './src/renderer/src/zoom/BarCards.tsx'
 export { buildAttachmentPaste, shellQuotePath } from './src/shared/attach.ts'
 export { canonicalExternalUrl, externalOpenMode } from './src/shared/external-url.ts'
+export { createVersionWatch } from './src/renderer/src/console/console-version.ts'
 `
 await build({
   absWorkingDir: repo,
@@ -80,7 +81,21 @@ const FNS = {
   buildAttachmentPaste: (q) => m.buildAttachmentPaste(q.paths),
   shellQuotePath: (q) => m.shellQuotePath(q.path),
   canonicalExternalUrl: (q) => m.canonicalExternalUrl(q.url),
-  externalOpenMode: (q) => m.externalOpenMode(q.bridge, q.url)
+  externalOpenMode: (q) => m.externalOpenMode(q.bridge, q.url),
+  // console-version.ts through its own state machine: is there a newer build than this page's.
+  newerCheck: async (q) => {
+    const watch = m.createVersionWatch({
+      own: q.own === '' ? null : q.own,
+      fetchVersion: async () => (q.served === '' ? null : { build: q.served }),
+      registration: async () => null,
+      controlled: () => false,
+      onControllerChange: () => undefined,
+      reload: () => undefined,
+      wait: async () => undefined
+    })
+    await watch.check()
+    return watch.get()
+  }
 }
 
 for await (const line of createInterface({ input: process.stdin })) {
@@ -93,7 +108,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   let out
   try {
-    out = { ok: fn(q) }
+    out = { ok: await fn(q) }
   } catch (e) {
     out = { error: String(e && e.message) }
   }

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"github.com/cookrew/cookrew-app/native/core/source"
 
 	"github.com/egoist/mygo/ui"
@@ -427,5 +429,26 @@ func TestM17WorkspaceTileShowsThePage(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Release Room") {
 		t.Fatalf("tiles not drawn: %q", tt.Texts())
+	}
+}
+
+// The console's "a newer build is out" line, over the sign-in page (the only
+// page with nothing else to wait for).
+func TestM17NewerBuildLine(t *testing.T) {
+	reg := consoletest.NewRegistry(t)
+	p := loadConsole(t, reg, &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}, console.DevicesRoute)
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	if p.tt.HasText("A newer console is ready.") {
+		t.Fatal("a line with nothing newer")
+	}
+	p.app.newer.newer = true
+	p.tt.Frame()
+	if !p.tt.HasText("A newer console is ready.") || !p.tt.HasText("Update") {
+		t.Fatalf("no line: %q", p.tt.Texts())
+	}
+	p.click(t, "Update")
+	p.tt.Frame()
+	if !p.tt.HasText("Updating…") {
+		t.Fatalf("Update did not say so: %q", p.tt.Texts())
 	}
 }

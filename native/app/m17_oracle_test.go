@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math/rand/v2"
+	"os"
 	"os/exec"
 	"reflect"
 	"strconv"
@@ -556,4 +557,43 @@ func TestM17AttachAndExternal(t *testing.T) {
 		}})
 	}
 	runM17Oracle(t, qs)
+}
+
+func TestM17NewerBuildSeen(t *testing.T) {
+	r := rand.New(rand.NewPCG(17, 15))
+	builds := []string{"", "abcdef012345", "abcdef012346", "ABCDEF012345", "abcdef01234", "abcdef0123456", "0123456789ab",
+		"gggggggggggg", "abcdef01234z", "0123456789abcdef", "000000000000"}
+	var qs []m17Q
+	for i := 0; i < 200; i++ {
+		// The page hands its build over only when it is one (browserVersionWatch).
+		own := m17OwnBuildOf(builds[r.IntN(len(builds))])
+		served := builds[r.IntN(len(builds))]
+		qs = append(qs, m17Q{"newerCheck", map[string]any{"own": own, "served": served}, func() any {
+			return map[string]any{"newer": m17NewerSeen(own, served), "updating": false}
+		}})
+	}
+	runM17Oracle(t, qs)
+}
+
+// The line's words are the renderer's (NewerBuild.tsx), word for word.
+func TestM17NewerCopy(t *testing.T) {
+	b, err := os.ReadFile("../../src/renderer/src/console/NewerBuild.tsx")
+	if err != nil {
+		t.Skip("renderer not here")
+	}
+	src := string(b)
+	for _, want := range []string{"A newer console is ready.", "Updating…", "Update"} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("NewerBuild.tsx lacks %q", want)
+		}
+	}
+	if text, button, ok := m17NewerWords(true, false); !ok || text != "A newer console is ready." || button != "Update" {
+		t.Fatalf("words %q %q %v", text, button, ok)
+	}
+	if text, button, ok := m17NewerWords(true, true); !ok || text != "Updating…" || button != "" {
+		t.Fatalf("updating %q %q %v", text, button, ok)
+	}
+	if _, _, ok := m17NewerWords(false, false); ok {
+		t.Fatal("a page with nothing newer shows a line")
+	}
 }

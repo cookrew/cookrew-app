@@ -126,7 +126,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `console/ConsoleMachine.tsx` (88)
 - [ ] `console/ConsolePushItem.tsx` (47)
 - [~] `console/ConsoleShell.tsx` (106)
-- [ ] `console/NewerBuild.tsx` (35)
+- [~] `console/NewerBuild.tsx` (35)
 
 ## first-run
 
