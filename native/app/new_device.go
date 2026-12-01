@@ -87,7 +87,7 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 	}
 	username := s.account.status.Username
 	surface := "desktop"
-	if _, remote := s.src.(*source.Remote); remote {
+	if _, remote := s.src.(*source.Remote); remote || s.OnConsole {
 		surface = "console"
 	}
 	offer := pickOffer(offeredProviders(p.providers))

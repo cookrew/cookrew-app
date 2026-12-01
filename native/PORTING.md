@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 26603, partial 15999, todo 0 of 42602.
+Lines: done 27022, partial 15580, todo 0 of 42602.
 
 
 ## (root)
@@ -122,11 +122,11 @@ Lines: done 26603, partial 15999, todo 0 of 42602.
 ## console
 
 - [~] `console/ConsoleDeviceCanvas.tsx` (38)
-- [~] `console/ConsoleDevicesView.tsx` (231)
+- [x] `console/ConsoleDevicesView.tsx` (231)
 - [~] `console/ConsoleMachine.tsx` (88)
-- [~] `console/ConsolePushItem.tsx` (47)
-- [~] `console/ConsoleShell.tsx` (106)
-- [~] `console/NewerBuild.tsx` (35)
+- [x] `console/ConsolePushItem.tsx` (47)
+- [x] `console/ConsoleShell.tsx` (106)
+- [x] `console/NewerBuild.tsx` (35)
 
 ## first-run
 
@@ -543,3 +543,11 @@ Lines: done 26603, partial 15999, todo 0 of 42602.
   and the stops, which still ask for the desk's layout (`narrow: false` in app/stop_*.go). The references
   (p6-phone-devices/workspaces/crew/items/frame) are shot and waiting; a phone stands at 8.6 / 15.0 / 12.5 /
   17.6 / 16.5 off today, which is the desk's picture in a phone's window.
+- P8 (console pixel parity, app/p8_console_parity_test.go against parity/ref/p8-*.png from parity/ref-p8.mjs on
+  parity/ref-fixture/console.html + console-scenes.json; fake parts over the real console-devices.ts):
+  signin 1.07, signin-line 1.33, starting 0.60, gate 3.32, devices 1.98, notice 1.91, entering 1.80, newer 2.05
+  (its line 3.98), menu 2.11 (the menu 2.54). zoom/DevicesCanvas was marked [x] but had never been ported (the console
+  borrowed the desktop's stopDevices, which centres a local machine): app/p8_canvas.go is it now (canvasOf, the
+  new-device tile and door, the bar at DEVICES, deviceCaption, "no reading"). Still [~]: console/ConsoleDeviceCanvas
+  (its pending sandbox tiles, panel line and the console's NewDeviceSheet are wired but not measured on the console)
+  and console/ConsoleMachine (it draws the app itself; its route/zoom sync is the console runtime's).

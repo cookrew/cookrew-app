@@ -97,16 +97,19 @@ func (a *ConsoleApp) m17NewerView(c *ui.Context) {
 		return
 	}
 	k := InkOf("", c.Theme().Dark)
+	// console.css · .cd-newer: one line over whatever is on screen, the page's paper with an ink
+	// line round it (--sumi-line is no colour of the palette: currentColor); the button as tall
+	// as the console's other controls, outlined in the same ink.
 	ui.Row(c).Absolute().Top(10).Left(0).Right(0).Justify(ui.Center).ZIndex(2000).PassThrough().Children(func() {
-		ui.Row(c).Height(48).Padding(4, 4, 4, 14).Gap(10).AlignItems(ui.Center).Radius(999).Background(k.Card).
-			Border(1, k.Rule).Shadow(0, 6, 18, 0, k.Shadow).Key("cd-newer").Label(text).Children(func() {
-			ui.Text(c, text).Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
+		ui.Row(c).Padding(4, 4, 4, 14).Gap(10).AlignItems(ui.Center).Radius(999).Background(k.Paper).
+			Border(1, k.Ink).Key("cd-newer").Label(text).Children(func() {
+			ui.Text(c, text).Font(Sans).FontSize(13).TextColor(k.Ink).NoWrap()
 			if button == "" {
 				return
 			}
-			ui.Box(c).Height(40).Padding(4, 14).Radius(999).Background(k.Ink).AlignItems(ui.Center).Justify(ui.Center).
+			ui.Box(c).Height(40).Padding(4, 14).Radius(999).Border(1, k.Ink).AlignItems(ui.Center).Justify(ui.Center).
 				Key("cd-newer-go").Label(button).Children(func() {
-				ui.Text(c, button).Font(Mono).FontSize(12).FontWeight(600).TextColor(k.Paper).NoWrap()
+				ui.Text(c, button).Font(Sans).FontSize(13).TextColor(k.Ink).NoWrap()
 			}).OnClick(func() { a.m17NewerUpdate() })
 		})
 	})

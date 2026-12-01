@@ -35,19 +35,24 @@ type ConsoleApp struct {
 	unwatch func()
 	busy    bool
 	line    string
+	// canvasTop is where the Devices level's canvas starts, as last laid out (under the head, the notice and the gate).
+	canvasTop float64
 	// newer is the console page's build watch (m17_newer.go): a newer build out there.
 	newer m17Newer
 	// push is the account menu's notifications (m17_push.go).
 	push m17Push
 
-	mu     sync.Mutex
-	gauges map[string]*Gauges
+	mu sync.Mutex
+	// gauges: a live machine's last reading; present and nil, asked and no reading.
+	gauges    map[string]*Gauges
+	gaugeBusy bool
 }
 
 // NewConsoleApp wraps the console's parts.
 func NewConsoleApp(c *console.Console) *ConsoleApp {
 	a := &ConsoleApp{C: c, gauges: map[string]*Gauges{}}
 	a.devices.OpenMachine = func(id string) { c.Runtime.Open(id, "", "", "") }
+	a.devices.OnConsole = true
 	return a
 }
 
@@ -119,10 +124,55 @@ func (a *ConsoleApp) machineOf(m console.ConsoleMachine) Machine {
 			out.Snapshot = &snap
 		}
 	}
+	// Under its name (captionOf): what it holds once read, else its platform and line.
+	read := out.Said == "" && out.Snapshot != nil
+	ws, agents := 0, 0
+	if read {
+		ws = len(out.Snapshot.Workspaces)
+		for _, w := range out.Snapshot.Workspaces {
+			agents += w.Counts.Agents
+		}
+	}
+	out.Caption = deviceCaption(ws, &agents, row.Online, out.OS, m.SandboxOn, m.SandboxCloud, read)
 	if row.Online {
-		out.Gauges = a.gauges[row.ID]
+		g, asked := a.gauges[row.ID]
+		out.Gauges, out.NoReading = g, asked && g == nil
 	}
 	return out
+}
+
+var devicePlatform = map[string]string{"darwin": "Mac", "linux": "Linux", "win32": "Windows"}
+
+// deviceCaption is machine-view.ts · deviceCaption: read, what it holds
+// ("2 workspaces · 8 agents"); not read, its platform and whether it holds its
+// line. A sandbox says whose it is first. agents nil: not every workspace said.
+func deviceCaption(workspaces int, agents *int, online bool, os, sandboxOn, sandboxCloud string, read bool) string {
+	whose := ""
+	switch {
+	case sandboxCloud != "":
+		whose = "Cloud sandbox · " + sandboxCloud
+	case sandboxOn != "":
+		whose = "Sandbox on " + sandboxOn
+	}
+	var parts []string
+	add := func(s string) {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	add(whose)
+	if read {
+		add(plural(workspaces, "workspace"))
+		if agents != nil {
+			add(plural(*agents, "agent"))
+		}
+	} else {
+		if whose == "" {
+			add(devicePlatform[os])
+		}
+		add(map[bool]string{true: "online", false: "offline"}[online])
+	}
+	return strings.Join(parts, " · ")
 }
 
 // followGauges reads each live machine's load under its name (RelayGaugeLine.tsx).
@@ -132,17 +182,41 @@ func (a *ConsoleApp) followGauges(ctx context.Context) {
 			if m.Standing != "live" {
 				continue
 			}
+			// Anything that is not a reading is no reading (shared/machine-gauges.ts · parseMachineGauges).
 			raw := a.C.Calls.GaugesOf(ctx, m.Row.ID)
-			var g Gauges
-			if raw == nil || json.Unmarshal(raw, &g) != nil {
-				continue
+			var g *Gauges
+			if len(raw) > 0 && raw[0] == '{' {
+				var read Gauges
+				if json.Unmarshal(raw, &read) == nil {
+					g = &read
+				}
 			}
 			a.mu.Lock()
-			a.gauges[m.Row.ID] = &g
+			a.gauges[m.Row.ID] = g
 			a.mu.Unlock()
 		}
 		a.update(func() { a.sync() })
 	}
+	// Asked as soon as a machine is live, then on the clock (RelayGaugeLine.tsx · ask, RELAY_GAUGE_POLL_MS).
+	a.C.Devices.Subscribe(func() {
+		a.mu.Lock()
+		fresh := false
+		for _, m := range a.C.Devices.Get().Machines {
+			if _, asked := a.gauges[m.Row.ID]; m.Standing == "live" && !asked {
+				fresh = true
+			}
+		}
+		if fresh && !a.gaugeBusy {
+			a.gaugeBusy = true
+			go func() {
+				read()
+				a.mu.Lock()
+				a.gaugeBusy = false
+				a.mu.Unlock()
+			}()
+		}
+		a.mu.Unlock()
+	})
 	t := time.NewTicker(remoteEvery)
 	defer t.Stop()
 	for {

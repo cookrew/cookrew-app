@@ -1,0 +1,101 @@
+// The console's page (console-main.tsx) on fake parts, for P8's references
+// (native/parity/ref-p8.mjs): /console.html?scene=<name> from console-scenes.json.
+// The machines are the real console-devices.ts over the scene's registry rows
+// and Studio's fleet; the session, gate, runtime, router and push are stores
+// that say what the scene says. Nothing here reaches a host.
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import '@repo/src/renderer/src/styles.css'
+import '@repo/src/renderer/src/night.css'
+import '@repo/src/renderer/src/zoom/ink-theme.css'
+import '@repo/src/renderer/src/zoom/root-theme.css'
+import '@repo/src/renderer/src/phone-type.css'
+import { applyColorScheme, applyTheme, storedTheme } from '@repo/src/renderer/src/color-scheme'
+import { ConsoleShell } from '@repo/src/renderer/src/console/ConsoleShell'
+import '@repo/src/renderer/src/console/console.css'
+import { NewerBuildView } from '@repo/src/renderer/src/console/NewerBuild'
+import { createConsoleDevices } from '@repo/src/renderer/src/console/console-devices'
+import { parseAccountMachines } from '@repo/src/shared/zoom-fleet'
+import data from './console-scenes.json'
+
+type Scene = { view: string; gate?: string; line?: boolean; notice?: boolean; menu?: boolean; newer?: boolean }
+const name = new URLSearchParams(location.search).get('scene') ?? 'signin'
+const scene = (data.scenes as Record<string, Scene>)[name]
+if (!scene) throw new Error(`no scene ${name}`)
+
+const store = <T,>(value: T) => {
+  const listeners = new Set<() => void>()
+  return {
+    get: () => value,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    }
+  }
+}
+const nothing = async (): Promise<void> => undefined
+
+const gateOpen = scene.gate === 'open'
+const devices = createConsoleDevices({
+  account: async () => {
+    const machines = parseAccountMachines(data.desktops, null)
+    return machines ? { ok: true, machines } : { ok: false, reason: 'malformed' }
+  },
+  fleetOf: async (id) => (id === data.studio ? data.fleet : null),
+  why: () => null,
+  gateOpen: () => gateOpen,
+  onReproof: () => undefined,
+  onSignedOut: () => undefined
+})
+devices.start()
+devices.gateChanged()
+
+const view =
+  scene.view === 'devices' ? { kind: 'devices', wants: null } : scene.view === 'entering' ? { kind: 'entering', machine: data.studio } : { kind: scene.view }
+const runtime = {
+  ...store({ view, notice: scene.notice ? data.notice : null }),
+  boot: nothing,
+  signIn: async () => ({ ok: false, message: data.signInLine }),
+  signOut: nothing,
+  open: () => undefined,
+  leave: () => undefined,
+  keyRefused: () => undefined,
+  dismissNotice: () => undefined
+}
+const signedIn = scene.view !== 'sign-in' && scene.view !== 'starting'
+const session = {
+  ...store(signedIn ? { status: 'signed-in', username: data.username } : { status: 'signed-out' }),
+  token: () => 'token',
+  fresh: async () => 'token',
+  refused: () => undefined,
+  boot: nothing
+}
+const gate = {
+  ...store(gateOpen ? { status: 'open', until: Date.now() + 3_600_000 } : { status: 'closed', ways: { passkey: false, password: true }, line: null, busy: false }),
+  check: nothing,
+  withPasskey: nothing,
+  withPassword: nothing
+}
+const push = {
+  ...store({ status: 'blocked', line: null, rows: data.pushRows }),
+  check: nothing,
+  turnOn: nothing,
+  turnOff: nothing,
+  remove: nothing
+}
+const router = { ...store({ kind: 'devices' }), go: () => undefined }
+// The sandbox panel asks the registry for the account's cloud sandboxes: none.
+const registry = async () => ({ status: 200, body: [] })
+const parts = { config: { apiOrigin: 'https://api.example', authOrigin: data.authOrigin }, registry, session, gate, devices, router, runtime, paths: {}, push } as never
+
+applyColorScheme(true)
+applyTheme(storedTheme())
+document.body.classList.add('cr-ink')
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <ConsoleShell parts={parts} />
+    <NewerBuildView newer={!!scene.newer} updating={false} onUpdate={() => undefined} />
+  </React.StrictMode>
+)
+// The sign-in line is the button's own answer: pressed once.
+if (scene.line) setTimeout(() => (document.querySelector('.cd-primary') as HTMLButtonElement | null)?.click(), 400)

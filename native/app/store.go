@@ -91,6 +91,8 @@ type Store struct {
 	Skin      string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
+	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
+	OnConsole bool
 	// Machines is the devices level: this machine first (its own feed), then the account's others.
 	Machines []Machine
 
