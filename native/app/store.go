@@ -92,11 +92,15 @@ type Store struct {
 	Machines []Machine
 
 	PickWorkspaceFolder func() (string, error)
-	creating            *workspaceCreate
-	wall                *workspaceWall
-	moreOpen            bool
-	board               *boardPanel
-	inspector           *detailPanel
+	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
+	PickFiles func() ([]string, error)
+	// pr is the global prompt (prompt_state.go).
+	pr        promptBox
+	creating  *workspaceCreate
+	wall      *workspaceWall
+	moreOpen  bool
+	board     *boardPanel
+	inspector *detailPanel
 	// first is the first run (firstrun.go); nil until main says its stage.
 	first  *firstRun
 	hints  *firstHints
@@ -224,7 +228,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				var a Activity
 				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
 					s.putActivity(a)
+					s.heardActivity(a)
 				}
+			case source.ListenChanged:
+				s.onListen(c.Payload)
 			case source.SubagentsChanged, source.MonitorsChanged:
 				s.applyWatch(c)
 			case source.RemoteHostChanged, source.UnlockGrantsChanged:

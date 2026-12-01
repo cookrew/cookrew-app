@@ -169,6 +169,8 @@ func watchKind(name string) (Kind, bool) {
 		return RemoteHostChanged, true
 	case "unlock-grants":
 		return UnlockGrantsChanged, true
+	case "listen:event":
+		return ListenChanged, true
 	}
 	return "", false
 }

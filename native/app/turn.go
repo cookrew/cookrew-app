@@ -29,6 +29,9 @@ type Activity struct {
 	Glance       *Glance  `json:"glance"`
 	Title        *string  `json:"title"`
 	TurnCount    int      `json:"turnCount"`
+	// WaitChoice is the menu a waiting agent shows (shared/wait-choice.ts), read by the prompt (prompt_wait.go).
+	WaitChoice json.RawMessage `json:"waitChoice,omitempty"`
+	UpdatedAt  float64         `json:"updatedAt,omitempty"`
 	// The rest of the wire (waitChoice, updatedAt…) is kept as it came, for mergeActivity.
 	Rest map[string]json.RawMessage `json:"-"`
 }
