@@ -68,7 +68,7 @@ export const shots = {
     rects: '.fr-accounts, .fr-accounts *'
   },
   // The launch nudge over the canvas (first-run/AccountNudge.tsx; P1's): its view, mounted as App mounts it.
-  nudge: {
+  acctnudge: {
     steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/AccountNudge.tsx'); const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(React.createElement(m.AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 1200]],
     rects: '.fr-nudge, .fr-nudge *'
   },

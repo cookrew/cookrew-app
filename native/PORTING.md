@@ -522,7 +522,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   The authenticator sheet once enrolment answers (?scene=totpqr): QrCode and the secret, 1.20.
   The tool check's foot (ref-p5.mjs ways, ?fresh=gaps): AccountWays, 2.78 — .fr-access-head, .fr-why, MagpieSwitches as
   .mg-switches (Chrome's checkbox, .mg-configure), each way an .fr-access-row (frRow, bare), the endpoint rows.
-  The launch nudge (ref-p5.mjs nudge, its view mounted as App mounts it): AccountNudge, 3.45 — outside .zv-root,
+  The launch nudge (ref-p5.mjs acctnudge, its view mounted as App mounts it): AccountNudge, 3.45 — outside .zv-root,
   so on the tokens' fallbacks, fixed at left 50% and so shrunk to half the window, its parts wrapping.
   Two account events (ref-p5.mjs toasts, a second AccountToasts fired by hand): AccountToasts, 3.07 — bottom-left
   14, 340 across, the cream card in a 2px line with the 3/3 shadow, revoked/not-me on a 4px rose edge.
