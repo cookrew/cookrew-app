@@ -32,6 +32,12 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 			ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
 				Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
+				// The phone's or the console's path, worn as a dot on the device step (HeaderRoute · PathDot).
+				if s.PathRelayed {
+					p7PathDot(c, k, s.pathView())
+				} else {
+					steadyGap(c)
+				}
 				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })

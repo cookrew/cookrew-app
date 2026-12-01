@@ -234,6 +234,8 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			})
 			if len(mine.Conflicts) > 0 {
 				p7MenuHint(c, k, "Resolve in the lane, commit, then LAND again: "+strings.Join(mine.Conflicts, ", "))
+			} else {
+				steadyGap(c) // the hint comes and goes with a read: LAND keeps its place
 			}
 			ui.Row(c).Width(p7LaneW).Wrap().Gap(6).Children(func() {
 				word := "LAND"
@@ -278,6 +280,8 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			ui.Box(c).Width(p7LaneW).Height(14*lines+14).Padding(6, 9).Radius(3).Background(k.Paper).InsetShadow(0, 0, 0, 1, edge).Label("status").Children(func() {
 				ui.Text(c, words).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(p7LaneW - 18).Height(14 * lines)
 			})
+		} else {
+			steadyGap(c)
 		}
 	})
 }

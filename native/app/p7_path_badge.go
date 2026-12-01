@@ -1,9 +1,14 @@
 package app
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/egoist/mygo/ui"
 )
 
 // shared/path-badge.ts (and the part of shared/reach-names.ts it reads): what
@@ -328,4 +333,71 @@ func p7PathBadgeView(in p7PathInput) p7PathView {
 		v.switchURL = &in.machinesURL
 	}
 	return v
+}
+
+// p7PathPill is PathBadge as HeaderMore's Connection row wears it
+// (styles.css · .cr-path, header.css · .cr-more-item .cr-path): 20 high on a
+// 2px rule, 6 in, the dot in the path's colour, the word in 9.5px caps.
+func p7PathPill(c *ui.Context, k Ink, v p7PathView) ui.Element {
+	word := k.Ink
+	if v.state == "OFFLINE" {
+		word = k.Muted
+	}
+	return ui.Row(c).Height(20).Padding(0, 6).Gap(5).Background(k.Card).Border(2, k.Rule).AlignItems(ui.Center).Shrink(0).
+		Label("Connection: " + v.word).Children(func() {
+		p7PathDot(c, k, v)
+		ui.Text(c, v.word).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(word).NoWrap()
+	})
+}
+
+// pathView is this app's badge (path-link.ts · currentPathBadge): the console
+// reaches its machine through the relay and nothing else, so a machine page
+// is relayed on the relay's plane; the link's health outranks it.
+func (s *Store) pathView() p7PathView {
+	in := p7PathInput{origin: s.PathOrigin, relayed: s.PathRelayed, desktopName: s.PathDesktop}
+	if in.origin == "" {
+		in.origin = p7PageOrigin()
+	}
+	switch api.StreamState(s.Link) {
+	case api.Live:
+		in.link = "live"
+	case api.Reconnecting:
+		in.link = "reconnecting"
+	case api.Failed:
+		in.link = "failed"
+	default:
+		in.link, in.probing = "live", true
+	}
+	if s.PathRelayed {
+		in.machinesURL = "/" // the account's machines are one level out
+	}
+	return p7PathBadgeView(in)
+}
+
+// p7PathPulse is the probing dot's phase clock (cr-path-pulse, 1.2s); tests pin it.
+var p7PathPulse = func() float64 { return float64(time.Now().UnixMilli()%1200) / 1200 }
+
+// p7PathDot is .cr-path-dot: 7 across in the path's colour — green direct and
+// local, blue direct and elsewhere (TURN ringed amber for the hop), amber the
+// relay, grey not reachable; probing pulses to a quarter and back.
+func p7PathDot(c *ui.Context, k Ink, v p7PathView) {
+	dot := k.Muted
+	switch v.state {
+	case "LAN":
+		dot = ui.RGB(63, 143, 79)
+	case "TAILNET", "TURN":
+		dot = ui.RGB(58, 110, 165)
+	case "RELAY":
+		dot = k.Gold
+	}
+	d := ui.Box(c).Size(7, 7).Radius(3.5).Background(dot).Shrink(0)
+	if v.state == "TURN" {
+		d.Shadow(0, 0, 0, 1, k.Gold)
+	}
+	if v.pulsing {
+		t := p7PathPulse()
+		// ease-in-out between 1 and .25 at the half.
+		e := (1 - math.Cos(2*math.Pi*t)) / 2
+		d.Opacity(float32(1 - .75*e)).Draw(func(p *ui.Painter, _ ui.Rect) { p.After(33 * time.Millisecond) })
+	}
 }

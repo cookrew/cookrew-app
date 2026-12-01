@@ -5,47 +5,40 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
-func (s *Store) pathStatus() (word, detail string) {
-	switch api.StreamState(s.Link) {
-	case api.Live:
-		if _, ok := s.src.(*source.Owner); ok {
-			return "LOCAL", "Connected to Cookrew on this device."
-		}
-		return "CONNECTED", "The workspace stream is connected."
-	case api.Reconnecting:
-		return "RECONNECTING", "The workspace stream is reconnecting."
-	case api.Failed:
-		return "OFFLINE", "The workspace stream is unavailable."
-	default:
-		return "CONNECTING", "Waiting for the workspace stream."
-	}
-}
-
 func (s *Store) pathBadge(c *ui.Context, k Ink) {
-	word, _ := s.pathStatus()
-	ui.Text(c, word).Font(Mono).FontSize(9).Padding(3, 5).Radius(3).Background(k.Paper2).TextColor(k.Ink)
+	p7PathPill(c, k, s.pathView())
 }
 
+// openConnection is PathSheet: the machine's name, the path's sentence, the
+// round trip, and on the console the way out to the account's machines.
 func (s *Store) openConnection() {
-	p := s.openDetails("Connection")
+	v := s.pathView()
+	title := "This desktop"
+	if v.desktopName != nil {
+		title = *v.desktopName
+	}
+	p := s.openDetails(title)
 	p.body = func(c *ui.Context, k Ink) {
-		_, detail := s.pathStatus()
-		s.pathBadge(c, k)
-		ui.Text(c, detail).Font(Serif).FontSize(14).TextColor(k.Ink).Wrap()
-		if s.Err != "" {
-			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Wrap()
+		v := s.pathView()
+		ui.Text(c, v.sentence).Font(Sans).FontSize(14).TextColor(k.Ink).Wrap()
+		latency := "Latency not measured yet."
+		if v.latencyMs != nil {
+			latency = jsNumber(*v.latencyMs) + " ms round trip"
+		}
+		ui.Text(c, latency).Font(Mono).FontSize(9.5).LetterSpacing(.57).TextColor(k.Muted)
+		if v.switchURL != nil {
+			ui.Text(c, "YOUR MACHINES").Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).Label("Your machines").OnClick(func() {
+				s.closeDetails()
+				s.goStop(StopDevices)
+			})
 		}
 	}
 }
 
-// gitChip is GitChip.tsx (styles.css · .cr-git): the branch pill with the
-// fork, an amber dot for uncommitted changes, and ▲ahead ▼behind in mono.
-// onCream is the directory manager's ink-on-cream pill; the card's is dark.
 func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 	if git == nil || !git.IsRepo || git.Error != "" {
 		return
