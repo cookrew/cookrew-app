@@ -160,12 +160,15 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 	}
 	width := min(float32(360), w-32)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(closeSheet).Children(func() {
-		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(8).Background(k.Card).Border(2, k.Rule).Radius(4).
-			Shadow(4, 4, 0, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
-			ui.Text(c, "NEW WORKSPACE").Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted)
+		// NewSheet.tsx in the ink (.cr-ws-new.cr-new-sheet): the card, its hairline (inset,
+		// so 13 in for the CSS 1 + 12), radius 12, the lift; its parts 10 apart.
+		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(12).
+			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
+			ui.Text(c, "NEW WORKSPACE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).Height(14)
 			input := func(key, label, placeholder string, value *string) ui.Element {
 				return ui.TextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-					Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3).Disabled(f.busy)
+					Height(30).Padding(0, 9).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(3).Disabled(f.busy)
 			}
 			name := input("workspace-new-name", "Workspace name", "workspace name", &f.name).FillWidth().AutoFocus()
 			if name.Changed() {
@@ -201,25 +204,11 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 				}
 			})
 			if len(f.templates) > 0 {
-				ui.Text(c, "FROM TEMPLATE").Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted)
-				ui.Scroll(c).FillWidth().MaxHeight(106).Children(func() {
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						workspaceSheetButton(c, k, "Empty workspace", f.team == "", f.busy, func() { f.team = "" })
-						for _, team := range f.templates {
-							templateThumb(c, k, team)
-							workspaceSheetButton(c, k, team.Name, team.Name == f.team, f.busy, func() {
-								f.team = team.Name
-								if strings.TrimSpace(f.name) == "" {
-									f.name = team.Name
-									s.checkNewWorkspace(f)
-								}
-							})
-						}
-					})
-				})
+				s.p7TemplateGrid(c, k, f, width-26)
 			}
 			if strings.TrimSpace(f.name) == "" {
-				ui.Text(c, "Give it a name to create it.").Font(Sans).FontSize(12).TextColor(k.Muted)
+				// .cr-ws-say.quiet: the soft ink at .7.
+				ui.Text(c, "Give it a name to create it.").Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.InkSoft).Opacity(.7)
 			} else if f.checked {
 				for _, note := range f.verdict.Notes {
 					ui.Text(c, note).Font(Sans).FontSize(12).TextColor(k.Ink).Wrap().Width(width - 28)
@@ -232,8 +221,9 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 			if problem != "" {
 				ui.Text(c, problem).Font(Sans).FontSize(12).TextColor(k.Wait).Wrap().Width(width - 28)
 			}
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
-				workspaceSheetButton(c, k, "Cancel", false, f.busy || f.picking, closeSheet)
+			// .cr-ws-new-foot: CANCEL on the hairline, CREATE in gold (at .55 while it cannot).
+			ui.Row(c).FillWidth().Gap(8).Children(func() {
+				p7SheetFootButton(c, k, "Cancel", false, f.busy || f.picking, closeSheet)
 				label := "Create"
 				if f.team != "" {
 					label = "Create from " + f.team
@@ -241,7 +231,7 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 				if f.busy {
 					label = "Creating…"
 				}
-				workspaceSheetButton(c, k, label, true, f.busy || f.picking || strings.TrimSpace(f.name) == "" || f.checked && !f.verdict.OK, func() { s.submitWorkspace(f) }).Grow(1).MinWidth(0)
+				p7SheetFootButton(c, k, label, true, f.busy || f.picking || strings.TrimSpace(f.name) == "" || f.checked && !f.verdict.OK, func() { s.submitWorkspace(f) }).Grow(1).MinWidth(0)
 			})
 			if submit {
 				s.submitWorkspace(f)

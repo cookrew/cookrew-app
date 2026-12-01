@@ -104,7 +104,9 @@ func teamGraphThumb(c *ui.Context, k Ink, key string, g source.TeamGraph, w, h f
 		state = &graphThumb{}
 		thumbs[key] = state
 	}
-	return ui.Box(c).Size(w, h).Key("thumb-" + key).Draw(func(p *ui.Painter, r ui.Rect) {
+	// .team-graph: the paper with its hairline; the svg sits inside the 1px edge.
+	return ui.Box(c).Size(w, h).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Key("thumb-" + key).Draw(func(p *ui.Painter, r ui.Rect) {
+		r.X, r.Y = r.X+1, r.Y+1
 		for _, cable := range g.Cables {
 			a, okA := at[cable.A]
 			b, okB := at[cable.B]
@@ -113,31 +115,37 @@ func teamGraphThumb(c *ui.Context, k Ink, key string, g source.TeamGraph, w, h f
 			}
 			col, width := k.InkSoft, float32(1.2)
 			if state.hot != "" && (cable.A == state.hot || cable.B == state.hot) {
-				col, width = k.Gold, 2
+				col, width = k.SealText, 2 // --amber-deep
 			}
-			dashed(p, r.X+float32(a[0]), r.Y+float32(a[1]), r.X+float32(b[0]), r.Y+float32(b[1]), width, col)
+			// strokeDasharray="3 3", butt ends, antialiased as the svg draws it.
+			line := new(ui.Path).MoveTo(r.X+float32(a[0]), r.Y+float32(a[1])).LineTo(r.X+float32(b[0]), r.Y+float32(b[1])).
+				Cap(ui.ButtCap).Dash(0, 3, 3)
+			p.StrokePath(line, width, col)
 		}
+		// The dots as paths: a filled rect here would land on whole pixels, the svg's do not.
 		for _, d := range dots {
 			size := float32(3.6)
 			if state.hot == d.Item.ID {
 				size = 4.6
 			}
-			box := ui.Rect{X: r.X + float32(d.X) - size, Y: r.Y + float32(d.Y) - size, W: size * 2, H: size * 2}
+			x, y := r.X+float32(d.X), r.Y+float32(d.Y)
+			square := new(ui.Path).MoveTo(x-size, y-size).LineTo(x+size, y-size).LineTo(x+size, y+size).LineTo(x-size, y+size).Close().Join(ui.MiterJoin)
 			switch d.Item.Kind {
 			case "note":
-				p.Fill(box, k.Gold, size)
-				p.Stroke(box, k.Ink, size, 1.2)
+				disc := new(ui.Path).Circle(x, y, size)
+				p.FillPath(disc, k.Gold)
+				p.StrokePath(disc, 1.2, k.Ink)
 			case "browser":
-				p.Fill(box, k.Card, 0)
-				p.Stroke(box, k.Ink, 0, 1.4)
+				p.FillPath(square, k.Card)
+				p.StrokePath(square, 1.4, k.Ink)
 			default:
-				p.Fill(box, k.Ink, 0)
+				p.FillPath(square, k.Ink)
 			}
 		}
 	}).Children(func() {
 		for _, d := range dots {
 			id := d.Item.ID
-			ui.Box(c).Absolute().Left(float32(d.X)-10).Top(float32(d.Y)-10).Size(20, 20).Label(d.Item.Name).
+			ui.Box(c).Absolute().Left(float32(d.X)-9).Top(float32(d.Y)-9).Size(20, 20).Label(d.Item.Name).
 				OnClick(func() { state.hot = map[bool]string{true: "", false: id}[state.hot == id] })
 			if state.hot == id {
 				ui.Text(c, d.Item.Name).Font(Mono).FontSize(9).TextColor(k.Card).Padding(1, 4).Background(k.Ink).Radius(2).NoWrap().
@@ -145,19 +153,6 @@ func teamGraphThumb(c *ui.Context, k Ink, key string, g source.TeamGraph, w, h f
 			}
 		}
 	})
-}
-
-// dashed is strokeDasharray="3 3".
-func dashed(p *ui.Painter, x0, y0, x1, y1, width float32, col ui.Color) {
-	length := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
-	if length == 0 {
-		return
-	}
-	dx, dy := (x1-x0)/length, (y1-y0)/length
-	for t := float32(0); t < length; t += 6 {
-		e := min(t+3, length)
-		p.Line(x0+dx*t, y0+dy*t, x0+dx*e, y0+dy*e, width, col)
-	}
 }
 
 // templateThumb is WorkspaceCreateSheet.tsx's template icon: the team's shape, when it was saved with one.

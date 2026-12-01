@@ -21,7 +21,22 @@ const fork = [
   ['click', '.roster-edit-bar button', 'FORK TEAM']
 ]
 
+// Templates for New workspace · FROM TEMPLATE: one saved with its shape (TeamGraphThumb), one without.
+export const preview = `{ items: [
+  { id: 'p', kind: 'terminal', name: 'Planner', position: { x: 0, y: 0 }, size: { width: 300, height: 200 } },
+  { id: 'r', kind: 'terminal', name: 'Reviewer', position: { x: 420, y: 40 }, size: { width: 300, height: 200 } },
+  { id: 'n', kind: 'note', name: 'release-checklist', position: { x: 160, y: 320 }, size: { width: 240, height: 160 } },
+  { id: 'b', kind: 'browser', name: 'Release notes', position: { x: 620, y: 300 }, size: { width: 400, height: 300 } }
+], cables: [{ a: 'p', b: 'r' }, { a: 'p', b: 'n' }, { a: 'r', b: 'b' }] }`
+export const templates = `[{ name: 'Release crew', savedAt: 2000, nodeCount: 4, terminalCount: 2, preview: ${preview} }, { name: 'Docs Site', savedAt: 1000, nodeCount: 2, terminalCount: 1 }]`
+
 export const shots = {
+  // New workspace with templates: the shape of the one saved with it (TeamGraphThumb).
+  'new-template': {
+    early: still,
+    steps: [['run', `api.teamList = async () => ${templates}`], ['click', 'button', 'New workspace'], ['wait', 1200]],
+    rects: 'dialog, [role=dialog], [role=dialog] *, .cr-sheet, .cr-sheet *'
+  },
   // TeamTurnChooser: Planner's mode chip opened on its three checkpoints.
   'team-turns': { early: still, steps: [...fork, ['click', '.tf-mode-chip', 'LATEST'], ['wait', 600]], rects: '.tf-scrim, .tf-scrim *' },
   // ASSEMBLE: the turns become a pick, the first and third ticked.

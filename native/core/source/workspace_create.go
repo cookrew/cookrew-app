@@ -20,9 +20,13 @@ type WorkspaceCheck struct {
 	SuggestedDir string   `json:"suggestedDir"`
 }
 
+// WorkspaceTemplate is a saved team as team:list / GET /api/teams answers it
+// (TeamMeta): its name, its shape, and what templateLabel reads.
 type WorkspaceTemplate struct {
-	Name    string     `json:"name"`
-	Preview *TeamGraph `json:"preview,omitempty"`
+	Name          string     `json:"name"`
+	SavedAt       float64    `json:"savedAt,omitempty"`
+	TerminalCount int        `json:"terminalCount,omitempty"`
+	Preview       *TeamGraph `json:"preview,omitempty"`
 }
 
 func (o *Owner) CheckWorkspace(ctx context.Context, name, dir string) (WorkspaceCheck, error) {

@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 18660, partial 23942, todo 0 of 42602.
+Lines: done 18790, partial 23812, todo 0 of 42602.
 
 
 ## (root)
@@ -59,7 +59,7 @@ Lines: done 18660, partial 23942, todo 0 of 42602.
 - [-] `SnapGuides.tsx` (40)
 - [~] `StrayPanes.tsx` (89)
 - [x] `TeamForkPicker.tsx` (456)
-- [~] `TeamGraphThumb.tsx` (130)
+- [x] `TeamGraphThumb.tsx` (130)
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
 - [~] `TelemetryRow.tsx` (58)
