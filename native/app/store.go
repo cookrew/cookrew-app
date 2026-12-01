@@ -58,9 +58,10 @@ type CardForkOf struct {
 }
 
 type Workspace struct {
-	Name        string `json:"name"`
-	Dir         string `json:"dir"`
-	Nodes       []Card `json:"nodes"`
+	Name        string   `json:"name"`
+	Dir         string   `json:"dir"`
+	Dirs        []string `json:"dirs,omitempty"`
+	Nodes       []Card   `json:"nodes"`
 	Connections []struct {
 		A string `json:"a"`
 		B string `json:"b"`

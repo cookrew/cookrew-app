@@ -1,0 +1,178 @@
+package app
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"unicode/utf16"
+)
+
+// new-thing/'s pure half: the New device sheet's sources (device-sources.tsx),
+// the order list's rules (sandbox-panel.ts · pendingSandboxes, removingOf;
+// routing/cloud-sandboxes-view.ts · offeredProviders) and shared/cloud.ts ·
+// shownSentence. The words are SANDBOX_ORDER_WORDS and ORDER_STATE_WORDS.
+
+// newSource is NewSheet.tsx · NewSource; Icon names a CrIcon.
+type newSource struct {
+	ID, Name, Meta, Icon, Consequence, Primary, Refusal string
+}
+
+type providerOffer struct {
+	Account   string `json:"account"`
+	DeviceID  string `json:"deviceId"`
+	Name      string `json:"name"`
+	Official  bool   `json:"official"`
+	Online    bool   `json:"online"`
+	Sandboxes *struct {
+		Capacity   int     `json:"capacity"`
+		Free       int     `json:"free"`
+		LifetimeMs float64 `json:"lifetimeMs"`
+	} `json:"sandboxes"`
+}
+
+type sandboxOrder struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	State    string  `json:"state"`
+	DeviceID *string `json:"deviceId"`
+	Error    *string `json:"error"`
+}
+
+const firstTaskMax = 2000 // shared/cloud-sandboxes.ts · FIRST_TASK_MAX
+
+func sandboxWords(key string) string { return mkt("SANDBOX_ORDER_WORDS." + key) }
+
+func orderStateWords(state string) string { return mkt("ORDER_STATE_WORDS." + state) }
+
+func sandboxFree(free, capacity int) string { return fmt.Sprintf("%d of %d free", free, capacity) }
+func sandboxEnded(name string) string       { return name + " ended." }
+func sandboxAlreadyEnded(name string) string {
+	return name + " had already ended."
+}
+
+var controlChars = regexp.MustCompile(`[\x{0000}-\x{001f}\x{007f}-\x{009f}]`)
+
+// shownSentence: control characters out, trimmed, 200 UTF-16 units at most; "" for none.
+func shownSentence(v *string) string {
+	if v == nil {
+		return ""
+	}
+	clean := jsTrim(controlChars.ReplaceAllString(*v, " "))
+	if u := utf16.Encode([]rune(clean)); len(u) > 200 {
+		// slice(0, 200) can split a surrogate pair; JS keeps the lone half, Go a U+FFFD.
+		return string(utf16.Decode(u[:200]))
+	}
+	return clean
+}
+
+func strp(s string) *string { return &s }
+
+func offeredProviders(rows []providerOffer) []providerOffer {
+	var out []providerOffer
+	for _, p := range rows {
+		if p.Official && p.Sandboxes != nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// pickOffer is NewDeviceSheet.tsx's offer: one with room, else one online, else the first.
+func pickOffer(offers []providerOffer) *providerOffer {
+	for i, p := range offers {
+		if p.Online && p.Sandboxes != nil && p.Sandboxes.Free > 0 {
+			return &offers[i]
+		}
+	}
+	for i, p := range offers {
+		if p.Online {
+			return &offers[i]
+		}
+	}
+	if len(offers) > 0 {
+		return &offers[0]
+	}
+	return nil
+}
+
+type deviceSourceOptions struct {
+	Surface  string `json:"surface"`
+	Username string `json:"username"` // "" for none
+	Watch    bool   `json:"watch"`
+}
+
+func deviceSources(o deviceSourceOptions, offer *providerOffer, offersProblem string, loading bool) []newSource {
+	console := o.Surface == "console"
+	var room *struct {
+		Capacity   int     `json:"capacity"`
+		Free       int     `json:"free"`
+		LifetimeMs float64 `json:"lifetimeMs"`
+	}
+	provider := "Cookrew Cloud"
+	if offer != nil {
+		if offer.Online {
+			room = offer.Sandboxes
+		}
+		if s := shownSentence(&offer.Name); s != "" {
+			provider = s
+		}
+	}
+	refusal := offersProblem
+	switch {
+	case refusal != "":
+	case loading:
+		refusal = "Checking availability…"
+	case o.Username == "":
+		refusal = "Sign in to order a cloud sandbox."
+	case room == nil:
+		refusal = sandboxWords("noProviders")
+	case room.Free == 0:
+		refusal = sandboxWords("full")
+	}
+	consequence := mkt("CLOUD_CONSEQUENCE.CLOUD_CONSEQUENCE")
+	if provider != "Cookrew Cloud" {
+		consequence += " Hosted by " + provider + "."
+	}
+	meta := "Cookrew Cloud · free · 24 h"
+	if room != nil {
+		meta += " · " + sandboxFree(room.Free, room.Capacity)
+	}
+	sources := []newSource{{ID: "cloud", Name: "Cloud sandbox", Icon: "remote-desktop", Meta: meta, Consequence: consequence, Primary: "START CLOUD SANDBOX", Refusal: refusal}}
+	computer := newSource{ID: "computer", Name: "A computer", Icon: "device"}
+	phone := newSource{ID: "phone", Name: "A phone", Icon: "mobile"}
+	if console {
+		user := o.Username
+		computer.Meta, computer.Primary = "Sign in on it, or a code from a desktop", "DONE"
+		computer.Consequence = "Install Cookrew on it and sign in to @" + shownSentence(&user) + ", or show a join code from a desktop."
+		phone.Meta, phone.Consequence, phone.Primary = "Sign in on the phone", "Open console.cookrew.dev on the phone and sign in.", "DONE"
+	} else {
+		computer.Meta = "With a one-time join code"
+		if o.Username != "" {
+			computer.Consequence, computer.Primary = "Verify your account to show a one-time join code for the other computer.", "SHOW A JOIN CODE"
+		} else {
+			computer.Consequence, computer.Primary = "Sign in to show a join code for the other computer.", "SIGN IN"
+		}
+		phone.Meta, phone.Consequence, phone.Primary = "With a QR code from this computer", "Show a QR code to open Cookrew on this phone.", "PAIR THIS PHONE"
+	}
+	sources = append(sources, computer, phone)
+	if !console && o.Watch {
+		sources = append(sources, newSource{ID: "watch", Name: "A watch", Icon: "watch", Meta: "With a code typed on the watch", Consequence: "Show a pairing code to enter on your watch.", Primary: "PAIR THIS WATCH"})
+	}
+	return sources
+}
+
+// pendingSandboxes: orders not over, not dismissed, and not yet a machine on the page.
+func pendingSandboxes(orders []sandboxOrder, dismissed, machineIDs []string) []sandboxOrder {
+	var out []sandboxOrder
+	for _, o := range orders {
+		if o.State == "ended" || slices.Contains(dismissed, o.ID) {
+			continue
+		}
+		if o.DeviceID == nil || !slices.Contains(machineIDs, *o.DeviceID) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func removingOf(busy, id string) bool { return busy == "end:"+id }
