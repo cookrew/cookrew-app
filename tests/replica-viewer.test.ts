@@ -72,14 +72,23 @@ function clock() {
   }
 }
 
-function viewer(options: { maySteer?: () => boolean; gen?: number } = {}) {
+function viewer(options: { maySteer?: () => boolean; gen?: number; tellsNative?: boolean } = {}) {
   const session = fakeSession(options.gen)
   const line = fakeLine()
   const time = clock()
   const scroll = vi.fn()
   const act = vi.fn()
-  const v = new ReplicaViewer(line.line, session, { scroll, act, maySteer: options.maySteer ?? (() => true), now: time.now, schedule: time.schedule })
-  return { v, session, line, time, scroll, act }
+  const onNative = vi.fn()
+  const v = new ReplicaViewer(line.line, session, {
+    scroll,
+    act,
+    maySteer: options.maySteer ?? (() => true),
+    now: time.now,
+    schedule: time.schedule,
+    onNative,
+    ...(options.tellsNative === undefined ? {} : { tellsNative: options.tellsNative })
+  })
+  return { v, session, line, time, scroll, act, onNative }
 }
 
 describe('what a phone is sent', () => {
@@ -253,5 +262,73 @@ describe('tiles: the newest picture of each node, beside the gen and never queue
     v.close()
     v.tile(tile(7, 1))
     expect(line.sent.some((m) => m.t === 'rtile')).toBe(false)
+  })
+})
+
+describe('tiles only once this phone has drawn the copy (rnative), and never one it already has', () => {
+  const tile = (id: number, seq: number, data = '/9j/AAAA', gen = 3, w = 10) => ({ t: 'rtile' as const, gen, id, seq, w, h: 10, data })
+  const tilesSent = (sent: readonly ReplicaDown[]): string[] => sent.flatMap((m) => (m.t === 'rtile' ? [`${m.id}/${m.seq}`] : []))
+
+  it('a phone that says when it draws gets no tile before it says so for the gen on screen, and says so once', () => {
+    const { v, line, onNative } = viewer({ tellsNative: true })
+    v.start()
+    expect(v.drawn(3)).toBe(false)
+    v.tile(tile(7, 1))
+    v.handle({ t: 'rnative', gen: 2 })
+    v.tile(tile(7, 2, '/9j/BBBB'))
+    expect(tilesSent(line.sent)).toEqual([])
+    expect(onNative).not.toHaveBeenCalled()
+    v.handle({ t: 'rnative', gen: 3 })
+    expect(v.drawn(3)).toBe(true)
+    expect(onNative).toHaveBeenCalledTimes(1)
+    v.tile(tile(7, 3, '/9j/CCCC'))
+    expect(tilesSent(line.sent)).toEqual(['7/3'])
+  })
+
+  it('says it drew even while an agent holds the card: drawing is not steering', () => {
+    const { v, onNative } = viewer({ tellsNative: true, maySteer: () => false })
+    v.start()
+    v.handle({ t: 'rnative', gen: 3 })
+    expect(v.drawn(3)).toBe(true)
+    expect(onNative).toHaveBeenCalledTimes(1)
+  })
+
+  it('an old phone, which never says it, has its copy drawn as far as tiles go (as before)', () => {
+    const { v, line } = viewer()
+    v.start()
+    expect(v.drawn(3)).toBe(true)
+    v.tile(tile(7, 1))
+    expect(tilesSent(line.sent)).toEqual(['7/1'])
+  })
+
+  it('a tile whose size and picture this phone already has is not sent again; a changed one is', () => {
+    const { v, line } = viewer()
+    v.start()
+    v.tile(tile(7, 1))
+    v.tile(tile(7, 2))
+    v.tile(tile(7, 3, '/9j/BBBB'))
+    v.tile(tile(7, 4, '/9j/BBBB', 3, 20))
+    v.tile(tile(9, 5))
+    expect(tilesSent(line.sent)).toEqual(['7/1', '7/3', '7/4', '9/5'])
+  })
+
+  it('a picture that changed and changed back while the line was busy is not sent: the phone already has it', () => {
+    const { v, line } = viewer()
+    v.start()
+    v.tile(tile(7, 1))
+    line.block()
+    v.tile(tile(7, 2, '/9j/BBBB'))
+    v.tile(tile(7, 3))
+    line.drain()
+    expect(tilesSent(line.sent)).toEqual(['7/1'])
+  })
+
+  it('a new gen is a new copy: its first picture goes even if the bytes are the old gen’s', () => {
+    const { v, line, session } = viewer()
+    v.start()
+    v.tile(tile(7, 1))
+    session.gen = 4
+    v.tile(tile(7, 1, '/9j/AAAA', 4))
+    expect(tilesSent(line.sent)).toEqual(['7/1', '7/1'])
   })
 })

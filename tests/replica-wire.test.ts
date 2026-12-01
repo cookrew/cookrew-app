@@ -7,6 +7,7 @@ import {
   readReplicaUp,
   replicaEncodingAsked,
   replicaSocketPath,
+  replicaTellsNative,
   REPLICA_MUTATION_MAX,
   REPLICA_SNAPSHOT_CHUNK,
   REPLICA_TILE_MAX,
@@ -116,6 +117,27 @@ describe('which encoding a phone asks for, on the socket it opens', () => {
     expect(replicaEncodingAsked(new URLSearchParams('token=t'))).toBe('plain')
     expect(replicaEncodingAsked(new URLSearchParams('enc=br'))).toBe('plain')
     expect(replicaEncodingAsked(new URLSearchParams('enc=GZIP'))).toBe('plain')
+  })
+})
+
+describe('a phone that says when its copy is drawn (rnative), on the socket it opens', () => {
+  it('says so in the query beside its encoding; an old phone says nothing', () => {
+    expect(replicaSocketPath('card 1', 'gzip', true)).toBe('/api/browser/card%201/replica?enc=gzip&native=1')
+    expect(replicaSocketPath('card 1', 'plain', true)).toBe('/api/browser/card%201/replica?native=1')
+    expect(replicaSocketPath('card 1', 'gzip', false)).toBe('/api/browser/card%201/replica?enc=gzip')
+  })
+
+  it('the Mac reads it strictly: only native=1 is a phone that will say it', () => {
+    expect(replicaTellsNative(new URLSearchParams('token=t&enc=gzip&native=1'))).toBe(true)
+    expect(replicaTellsNative(new URLSearchParams('token=t&enc=gzip'))).toBe(false)
+    expect(replicaTellsNative(new URLSearchParams('native=true'))).toBe(false)
+  })
+
+  it('takes rnative for a gen, and refuses one without a gen', () => {
+    expect(readReplicaUp({ t: 'rnative', gen: 4 })).toEqual({ t: 'rnative', gen: 4 })
+    expect(readReplicaUp({ t: 'rnative', gen: 4, extra: 'x' })).toEqual({ t: 'rnative', gen: 4 })
+    expect(readReplicaUp({ t: 'rnative' })).toBeNull()
+    expect(readReplicaUp({ t: 'rnative', gen: -1 })).toBeNull()
   })
 })
 

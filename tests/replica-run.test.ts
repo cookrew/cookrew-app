@@ -116,7 +116,7 @@ describe('the finger on a mounted copy', () => {
     const doc = m.frames[0]
     doc.fire('pointerdown', m.button)
     doc.fire('click', m.button)
-    expect(m.socket.sent).toEqual([{ t: 'rintent', gen: 3, aid: 1, kind: 'tap', id: 40 }])
+    expect(m.socket.sent.filter((one) => one.t === 'rintent')).toEqual([{ t: 'rintent', gen: 3, aid: 1, kind: 'tap', id: 40 }])
   })
 
   it("a typed-in field's own echo is taken out of the Mac's batch before rrweb draws it", async () => {
@@ -131,7 +131,7 @@ describe('the finger on a mounted copy', () => {
     m.receive({ t: 'rmut', gen: 1, seq: 1, ops: JSON.stringify([inputEvent(20, 'a'), textEvent]) })
     await ticks()
     expect(m.drawn.slice(before)).toEqual([textEvent])
-    expect(m.socket.sent.map((one) => (one.t === 'rintent' ? `${one.kind} ${one.value ?? one.id}` : one.t))).toEqual(['focus 20', 'input a'])
+    expect(m.socket.sent.flatMap((one) => (one.t === 'rintent' ? [`${one.kind} ${one.value ?? one.id}`] : []))).toEqual(['focus 20', 'input a'])
   })
 
   it('says read-only when a tap on a control is never answered', async () => {
@@ -140,6 +140,32 @@ describe('the finger on a mounted copy', () => {
     m.frames[0].fire('click', m.button)
     m.clock.advance(REPLICA_ACK_MS)
     expect(m.hints.at(-1)).toBe('readonly')
+  })
+})
+
+describe('the Mac is told when a copy is drawn (rnative): its tiles start only then', () => {
+  it('nothing is said before the copy is drawn; once it is, rnative for its gen, once', async () => {
+    const m = rig()
+    r = m
+    await ticks()
+    m.receive(hello(3))
+    await ticks()
+    expect(m.socket.sent.filter((one) => one.t === 'rnative')).toEqual([])
+    for (const message of snapshotChunks(3, JSON.stringify([META, FULL]))) m.receive(message)
+    await ticks()
+    m.receive({ t: 'rmut', gen: 3, seq: 1, ops: JSON.stringify([textEvent]) })
+    await ticks()
+    expect(m.socket.sent.filter((one) => one.t === 'rnative')).toEqual([{ t: 'rnative', gen: 3 }])
+  })
+
+  it('each new gen drawn says so again, for that gen', async () => {
+    const m = await mounted(3)
+    for (const message of [hello(4), ...snapshotChunks(4, JSON.stringify([META, FULL]))]) m.receive(message)
+    await ticks()
+    expect(m.socket.sent.filter((one) => one.t === 'rnative')).toEqual([
+      { t: 'rnative', gen: 3 },
+      { t: 'rnative', gen: 4 }
+    ])
   })
 })
 

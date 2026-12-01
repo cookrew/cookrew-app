@@ -1,4 +1,5 @@
 import { REPLICA_TILE_MAX, REPLICA_TILE_SIDE_MAX, type ReplicaTile } from '../../shared/replica-wire'
+import { tileKey } from './replica-tile-key'
 
 /**
  * THE PIXELS A REPLICA CANNOT COPY, FROM THE CARD'S OWN PAGE (design section 4).
@@ -9,21 +10,28 @@ import { REPLICA_TILE_MAX, REPLICA_TILE_SIDE_MAX, type ReplicaTile } from '../..
  * own box (renderer replica-tiles.ts). Alignment comes from the box, not from
  * coordinates agreeing between the two ends.
  *
- * One round every REPLICA_TILE_MS, while a viewer watches and the gen has a
- * copy to paint on (`gen`), one round at a time:
+ * One round every REPLICA_TILE_MS, while a viewer has DRAWN the gen's copy
+ * (`gen` is null until one has, replica-hub.ts: the screenshots never compete
+ * with the snapshot on a slow line), one round at a time:
  *
  *   1. the recorder says which ROI nodes touch the viewport (tile-script.ts ·
  *      rois), in viewport CSS pixels;
  *   2. the first REPLICA_TILE_NODES of them that lie WHOLLY inside the viewport
  *      are captured with `Page.captureScreenshot({clip})` on the card page,
  *      one capture per node per round. The clip is the box in page
- *      coordinates (the scroll added), scaled so the JPEG has one pixel per CSS
- *      pixel. A box partly off screen is not captured: Chrome paints only the
- *      viewport, and the rest of the clip would come out blank (measured). The
- *      phone keeps that node's last tile meanwhile;
- *   3. a picture equal to the node's last one is not sent again; a new gen
- *      starts the count (`seq`) and the memory over; `refresh` forgets the
- *      memory, so a viewer that joins gets every tile on the next round.
+ *      coordinates (the scroll added), scaled so the JPEG has `density` pixels
+ *      per CSS pixel: the viewer's own ratio, at most REPLICA_TILE_DENSITY_MAX
+ *      (sharp on a 3x phone, and four times the pixels at most), and lower for
+ *      a box whose side would pass REPLICA_TILE_SIDE_MAX. Above 1x the JPEG
+ *      quality drops to REPLICA_TILE_QUALITY_DENSE, so the bytes stay near a
+ *      1x tile's. A box partly off screen is not captured: Chrome paints only
+ *      the viewport, and the rest of the clip would come out blank (measured).
+ *      The phone keeps that node's last tile meanwhile;
+ *   3. a picture whose size and bytes equal the node's last one is not sent
+ *      again (replica-tile-key.ts); a new gen starts the count (`seq`) and the
+ *      memory over; `refresh` forgets the memory, so a viewer that has just
+ *      drawn its copy gets every tile on the next round (the others drop what
+ *      they already have, replica-viewer.ts).
  *
  * A capture that finishes after the gen moved on, or after stop, is dropped.
  * Nothing outside the card's page is ever captured: the screenshot is the card
@@ -33,8 +41,10 @@ import { REPLICA_TILE_MAX, REPLICA_TILE_SIDE_MAX, type ReplicaTile } from '../..
 export const REPLICA_TILE_MS = 400
 export const REPLICA_TILE_NODES = 4
 export const REPLICA_TILE_QUALITY = 60
-/** Image pixels per CSS pixel: the phone stretches the tile over the box anyway. */
-const DENSITY = 1
+/** The JPEG quality above 1x: twice the pixels each way at about the same bytes. */
+export const REPLICA_TILE_QUALITY_DENSE = 50
+/** The most image pixels per CSS pixel a tile has: a 3x phone gets 2x. */
+export const REPLICA_TILE_DENSITY_MAX = 2
 /** Layout rounding: a box this far over a viewport edge is still inside it. */
 const EDGE = 0.5
 const JPEG_START = '/9j/'
@@ -68,13 +78,15 @@ export interface RoiView {
 /** The card page as the pump uses it (replica-tap.ts: a control, and a capture). */
 export interface TilePage {
   rois(): Promise<unknown>
-  capture(clip: TileClip): Promise<string | null>
+  capture(clip: TileClip, quality: number): Promise<string | null>
 }
 
 export interface TilePumpOptions {
   readonly page: TilePage
-  /** The gen tiles are for now; null while there is no copy to paint on. */
+  /** The gen tiles are for now; null while no viewer has a copy of it drawn to paint on. */
   readonly gen: () => number | null
+  /** The viewer's device pixels per CSS pixel (tileDensity bounds it); 1 when absent. */
+  readonly density?: () => number
   readonly send: (tile: ReplicaTile) => void
   readonly intervalMs?: number
   readonly schedule?: (run: () => void, ms: number) => () => void
@@ -103,12 +115,20 @@ export function readRois(raw: unknown): RoiView | null {
   return { sx, sy, vw, vh, dpr, boxes: boxes.map(readBox).filter((box): box is RoiBox => box !== null) }
 }
 
-/** The capture of one box, or null when the box is not wholly on screen (or too small, or too big to send). */
-export function clipFor(box: RoiBox, view: Omit<RoiView, 'boxes'>): TileClip | null {
-  if (box.w < 1 || box.h < 1 || box.w * DENSITY > REPLICA_TILE_SIDE_MAX || box.h * DENSITY > REPLICA_TILE_SIDE_MAX) return null
+/** A tile's image pixels per CSS pixel for a viewer of this ratio: in [1, REPLICA_TILE_DENSITY_MAX]. */
+export function tileDensity(dpr: number): number {
+  return Number.isFinite(dpr) && dpr > 1 ? Math.min(dpr, REPLICA_TILE_DENSITY_MAX) : 1
+}
+
+/** The density one box is taken at: the pump's, lowered so neither side passes REPLICA_TILE_SIDE_MAX. */
+const boxDensity = (box: RoiBox, density: number): number => Math.min(density, REPLICA_TILE_SIDE_MAX / box.w, REPLICA_TILE_SIDE_MAX / box.h)
+
+/** The capture of one box, or null when the box is not wholly on screen (or too small, or too big to send even at 1x). */
+export function clipFor(box: RoiBox, view: Omit<RoiView, 'boxes'>, density = 1): TileClip | null {
+  if (box.w < 1 || box.h < 1 || box.w > REPLICA_TILE_SIDE_MAX || box.h > REPLICA_TILE_SIDE_MAX) return null
   const inside = box.x >= -EDGE && box.y >= -EDGE && box.x + box.w <= view.vw + EDGE && box.y + box.h <= view.vh + EDGE
   if (!inside) return null
-  return { x: box.x + view.sx, y: box.y + view.sy, width: box.w, height: box.h, scale: DENSITY / view.dpr }
+  return { x: box.x + view.sx, y: box.y + view.sy, width: box.w, height: box.h, scale: boxDensity(box, density) / view.dpr }
 }
 
 const sendable = (data: string | null): data is string => data !== null && data.startsWith(JPEG_START) && data.length <= REPLICA_TILE_MAX
@@ -126,15 +146,18 @@ export function startTilePump(options: TilePumpOptions): TilePump {
   let cancel: (() => void) | null = null
   let gen: number | null = null
   let seq = 0
-  /** The last picture sent per node, for this gen. */
+  /** The last picture sent per node, for this gen, as its key (replica-tile-key.ts). */
   let last = new Map<number, string>()
 
-  const capture = async (box: RoiBox, clip: TileClip, at: number): Promise<void> => {
-    const data = await options.page.capture(clip)
-    if (stopped || options.gen() !== at || !sendable(data) || last.get(box.id) === data) return
-    last = new Map(last).set(box.id, data)
-    seq += 1
-    options.send({ t: 'rtile', gen: at, id: box.id, seq, w: Math.round(box.w * DENSITY), h: Math.round(box.h * DENSITY), data })
+  const capture = async (box: RoiBox, clip: TileClip, at: number, density: number): Promise<void> => {
+    const data = await options.page.capture(clip, density > 1 ? REPLICA_TILE_QUALITY_DENSE : REPLICA_TILE_QUALITY)
+    if (stopped || options.gen() !== at || !sendable(data)) return
+    const tile: ReplicaTile = { t: 'rtile', gen: at, id: box.id, seq: seq + 1, w: Math.round(box.w * density), h: Math.round(box.h * density), data }
+    const key = tileKey(tile)
+    if (last.get(box.id) === key) return
+    last = new Map(last).set(box.id, key)
+    seq = tile.seq
+    options.send(tile)
   }
 
   const round = async (): Promise<void> => {
@@ -147,14 +170,15 @@ export function startTilePump(options: TilePumpOptions): TilePump {
     }
     const view = readRois(await options.page.rois())
     if (view === null || stopped) return
+    const density = tileDensity(options.density?.() ?? 1)
     const shots = view.boxes
-      .map((box) => ({ box, clip: clipFor(box, view) }))
+      .map((box) => ({ box, clip: clipFor(box, view, density) }))
       .filter((shot): shot is { box: RoiBox; clip: TileClip } => shot.clip !== null)
       .slice(0, REPLICA_TILE_NODES)
     // One at a time: each is a screenshot of the same page.
     for (const shot of shots) {
       if (stopped || options.gen() !== at) return
-      await capture(shot.box, shot.clip, at)
+      await capture(shot.box, shot.clip, at, boxDensity(shot.box, density))
     }
   }
 

@@ -27,6 +27,7 @@ function setup(targets: (ReplicaCdp | null)[] = [{ send: vi.fn(), on: vi.fn(), o
   let active = 0
   const tabListeners = new Set<() => void>()
   const source = {
+    viewportState: { scale: undefined as number | undefined },
     replicaTarget: vi.fn(() => targets[active] ?? null),
     onActiveTab: (listener: () => void) => {
       tabListeners.add(listener)
@@ -214,13 +215,14 @@ describe('the card’s tiles (replica-tiles.ts)', () => {
     expect(pumps).toHaveLength(1)
     await pumps[0].options.page.rois()
     expect(taps[0].tap.control).toHaveBeenCalledWith('rois', [])
-    await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 })
-    expect(taps[0].tap.capture).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4, scale: 1 })
+    await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 }, 60)
+    expect(taps[0].tap.capture).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4, scale: 1 }, 60)
   })
 
   it('tiles are for a gen with a copy to paint on: none before its snapshot, none once it is the picture', async () => {
     const { hub, pumps, taps } = withPumps()
     await hub.enter()
+    hub.onTile(() => undefined, () => true)
     const gen = pumps[0].options.gen
     expect(gen()).toBeNull()
     taps[0].emit(HELLO)
@@ -229,6 +231,49 @@ describe('the card’s tiles (replica-tiles.ts)', () => {
     expect(gen()).toBe(1)
     taps[0].emit(JSON.stringify({ k: 'over' }))
     expect(gen()).toBeNull()
+  })
+
+  it('no viewer has drawn the gen’s copy: the pump has no gen, so it takes no screenshot; the first that draws it starts it', async () => {
+    const { hub, pumps, taps } = withPumps()
+    await hub.enter()
+    await hub.enter()
+    taps[0].emit(HELLO)
+    taps[0].emit(SNAPSHOT)
+    const gen = pumps[0].options.gen
+    expect(gen()).toBeNull()
+    const drawn = { a: null as number | null, b: null as number | null }
+    hub.onTile(() => undefined, (g) => drawn.a === g)
+    const stopB = hub.onTile(() => undefined, (g) => drawn.b === g)
+    expect(gen()).toBeNull()
+    drawn.b = 1
+    expect(gen()).toBe(1)
+    stopB()
+    expect(gen()).toBeNull()
+    drawn.a = 0
+    expect(gen()).toBeNull()
+  })
+
+  it('a viewer that has just drawn its copy has the pump send every tile again on its next round', async () => {
+    const { hub, pumps } = withPumps()
+    await hub.enter()
+    pumps[0].pump.refresh.mockClear()
+    hub.refreshTiles()
+    expect(pumps[0].pump.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('the pump’s density is the viewer’s ratio from the card’s viewport (1 when it has none)', async () => {
+    const { hub, pumps, source } = withPumps()
+    await hub.enter()
+    expect(pumps[0].options.density?.()).toBe(1)
+    source.viewportState.scale = 3
+    expect(pumps[0].options.density?.()).toBe(3)
+  })
+
+  it('a capture goes to the recorder’s page at the quality the pump asks', async () => {
+    const { hub, pumps, taps } = withPumps()
+    await hub.enter()
+    await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 }, 50)
+    expect(taps[0].tap.capture).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4, scale: 1 }, 50)
   })
 
   it('a tile reaches every viewer listening, and none after it stops listening', async () => {
@@ -263,7 +308,7 @@ describe('the card’s tiles (replica-tiles.ts)', () => {
     vi.mocked(taps[0].tap.input).mockImplementationOnce(() => new Promise<void>((done) => (release = done)))
     hub.act({ t: 'rintent', gen: 1, aid: 1, kind: 'tap', id: 9 })
     await flush()
-    expect(await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 })).toBeNull()
+    expect(await pumps[0].options.page.capture({ x: 1, y: 2, width: 3, height: 4, scale: 1 }, 60)).toBeNull()
     expect(taps[0].tap.capture).not.toHaveBeenCalled()
     release()
   })

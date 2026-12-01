@@ -7,13 +7,17 @@ import { describe, expect, it } from 'vitest'
 import {
   clipFor,
   readRois,
+  REPLICA_TILE_DENSITY_MAX,
   REPLICA_TILE_MS,
   REPLICA_TILE_NODES,
+  REPLICA_TILE_QUALITY,
+  REPLICA_TILE_QUALITY_DENSE,
   startTilePump,
+  tileDensity,
   type TileClip,
   type TilePage
 } from '../src/main/replica/replica-tiles'
-import { REPLICA_TILE_MAX, type ReplicaTile } from '../src/shared/replica-wire'
+import { REPLICA_TILE_MAX, REPLICA_TILE_SIDE_MAX, type ReplicaTile } from '../src/shared/replica-wire'
 
 const VIEW = { sx: 0, sy: 300, vw: 390, vh: 844, dpr: 2 }
 const box = (id: number, x: number, y: number, w = 300, h = 200) => ({ id, x, y, w, h })
@@ -42,21 +46,23 @@ function clock() {
 
 function fakePage(rois: () => unknown, picture: (clip: TileClip, call: number) => string | null = (_clip, call) => `/9j/${String(call).padStart(4, 'A')}`) {
   const clips: TileClip[] = []
+  const qualities: number[] = []
   const page: TilePage = {
     rois: async () => rois(),
-    capture: async (clip) => {
+    capture: async (clip, quality) => {
       clips.push(clip)
+      qualities.push(quality)
       return picture(clip, clips.length)
     }
   }
-  return { page, clips }
+  return { page, clips, qualities }
 }
 
-function pump(page: TilePage, gen: { value: number | null } = { value: 4 }) {
+function pump(page: TilePage, gen: { value: number | null } = { value: 4 }, dpr: { value: number } = { value: 1 }) {
   const time = clock()
   const sent: ReplicaTile[] = []
-  const running = startTilePump({ page, gen: () => gen.value, send: (tile) => sent.push(tile), schedule: time.schedule })
-  return { time, sent, running, gen }
+  const running = startTilePump({ page, gen: () => gen.value, density: () => dpr.value, send: (tile) => sent.push(tile), schedule: time.schedule })
+  return { time, sent, running, gen, dpr }
 }
 
 describe('what the recorder says is on screen', () => {
@@ -86,6 +92,32 @@ describe('the clip of one box', () => {
   it('takes a box whose edges sit on the viewport’s, give or take half a pixel of layout rounding', () => {
     expect(clipFor(box(7, 0, 0, 390.4, 844), VIEW)).not.toBeNull()
   })
+
+  it('at density 2, two image pixels per CSS pixel, whatever the card page’s own ratio', () => {
+    expect(clipFor(box(7, 20, 100), VIEW, 2)).toEqual({ x: 20, y: 400, width: 300, height: 200, scale: 1 })
+    expect(clipFor(box(7, 20, 100), { ...VIEW, dpr: 3 }, 2)).toEqual({ x: 20, y: 400, width: 300, height: 200, scale: 2 / 3 })
+  })
+
+  it('a side never comes out over REPLICA_TILE_SIDE_MAX: a dense box that would is taken at the density that fits, a box too big at 1x not at all', () => {
+    const wide = { ...VIEW, vw: 2400, vh: 2400, dpr: 1 }
+    const clip = clipFor(box(7, 0, 0, 2100, 100), wide, 2)
+    expect(clip?.scale).toBeCloseTo(REPLICA_TILE_SIDE_MAX / 2100)
+    expect(Math.round(2100 * (clip?.scale ?? 0))).toBeLessThanOrEqual(REPLICA_TILE_SIDE_MAX)
+    expect(clipFor(box(7, 0, 0, 100, 2100), wide, 2)?.scale).toBeCloseTo(REPLICA_TILE_SIDE_MAX / 2100)
+    expect(clipFor(box(7, 0, 0, REPLICA_TILE_SIDE_MAX + 1, 10), { ...wide, vw: 5000 }, 2)).toBeNull()
+  })
+})
+
+describe('the density of a tile', () => {
+  it('is the viewer’s ratio, at most REPLICA_TILE_DENSITY_MAX (2), never under 1', () => {
+    expect(REPLICA_TILE_DENSITY_MAX).toBe(2)
+    expect(tileDensity(3)).toBe(2)
+    expect(tileDensity(2)).toBe(2)
+    expect(tileDensity(1.5)).toBe(1.5)
+    expect(tileDensity(1)).toBe(1)
+    expect(tileDensity(0.5)).toBe(1)
+    expect(tileDensity(Number.NaN)).toBe(1)
+  })
 })
 
 describe('the pump', () => {
@@ -101,6 +133,22 @@ describe('the pump', () => {
       { t: 'rtile', gen: 4, id: 7, seq: 1, w: 300, h: 200, data: '/9j/AAA1' },
       { t: 'rtile', gen: 4, id: 9, seq: 2, w: 100, h: 50, data: '/9j/AAA2' }
     ])
+  })
+
+  it('a 3x viewer gets a 2x tile, at the dense quality; a 1x viewer a 1x tile at the usual one', async () => {
+    expect(REPLICA_TILE_QUALITY).toBe(60)
+    expect(REPLICA_TILE_QUALITY_DENSE).toBe(50)
+    const { page, clips, qualities } = fakePage(() => ({ ...VIEW, boxes: [box(7, 20, 100)] }))
+    const { time, sent, dpr } = pump(page, { value: 4 }, { value: 3 })
+    await time.advance(0)
+    expect(clips.at(-1)).toEqual({ x: 20, y: 400, width: 300, height: 200, scale: 1 })
+    expect(qualities.at(-1)).toBe(REPLICA_TILE_QUALITY_DENSE)
+    expect(sent.at(-1)).toMatchObject({ w: 600, h: 400 })
+    dpr.value = 1
+    await time.advance(REPLICA_TILE_MS)
+    expect(clips.at(-1)).toEqual({ x: 20, y: 400, width: 300, height: 200, scale: 0.5 })
+    expect(qualities.at(-1)).toBe(REPLICA_TILE_QUALITY)
+    expect(sent.at(-1)).toMatchObject({ w: 300, h: 200 })
   })
 
   it('runs every REPLICA_TILE_MS, between 300 and 500 ms, one capture per node per round', async () => {
@@ -144,10 +192,30 @@ describe('the pump', () => {
     expect(sent.map((tile) => tile.seq)).toEqual([1, 2])
   })
 
+  it('a node whose box and picture are both unchanged is not sent again; a new box size with the same bytes is', async () => {
+    const size = { w: 300 }
+    const { page } = fakePage(() => ({ ...VIEW, boxes: [box(7, 20, 100, size.w)] }), () => '/9j/SAME')
+    const { time, sent } = pump(page)
+    await time.advance(0)
+    await time.advance(REPLICA_TILE_MS)
+    expect(sent).toHaveLength(1)
+    size.w = 200
+    await time.advance(REPLICA_TILE_MS)
+    expect(sent.map((tile) => [tile.seq, tile.w])).toEqual([
+      [1, 300],
+      [2, 200]
+    ])
+  })
+
   it('sends nothing while there is no gen to paint, and starts its count again for a new gen', async () => {
     const { page, clips } = fakePage(() => ({ ...VIEW, boxes: [box(7, 20, 100)] }), () => '/9j/SAME')
-    const { time, sent, gen } = pump(page, { value: null })
+    const rois = { asked: 0 }
+    const counted: TilePage = { rois: async () => ((rois.asked += 1), page.rois()), capture: page.capture }
+    const { time, sent, gen } = pump(counted, { value: null })
     await time.advance(0)
+    await time.advance(REPLICA_TILE_MS * 3)
+    // No copy drawn anywhere: the page is not even asked where its nodes are, and no screenshot is taken.
+    expect(rois.asked).toBe(0)
     expect(clips).toHaveLength(0)
     gen.value = 4
     await time.advance(REPLICA_TILE_MS)

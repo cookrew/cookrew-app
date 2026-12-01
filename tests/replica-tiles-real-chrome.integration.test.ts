@@ -10,6 +10,10 @@
 // sends back is forwarded to the Mac. Every claim is read from where it
 // happens: the tile's JPEG, the phone's pixels, and the frame's own listeners
 // (each event's isTrusted, as the frame itself saw it).
+//
+// The card's viewport is a 3x phone's: tiles come at 2x (REPLICA_TILE_DENSITY_MAX).
+// The phone's socket says it will tell when its copy is drawn (`native=1`), and
+// the card page takes no screenshot until its `rnative` reaches the Mac.
 import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
 import { createReplicaRoute, dispatchUpgrade, type ReplicaRoute } from '../src/main/replica/replica-route'
 import { REPLICA_DRAG_STEPS } from '../src/main/replica/replica-drag'
-import { REPLICA_TILE_MS } from '../src/main/replica/replica-tiles'
+import { REPLICA_TILE_DENSITY_MAX, REPLICA_TILE_MS, REPLICA_TILE_QUALITY } from '../src/main/replica/replica-tiles'
 import { joinSnapshot, type ReplicaDown, type ReplicaIntent, type ReplicaSnapshot, type ReplicaTile } from '../src/shared/replica-wire'
 import { launchBrowser, type Browser, type Tab } from './support/chrome-driver'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -31,6 +35,9 @@ const chrome = findChrome()
 const enabled = process.env.COOKREW_REAL_CHROME_TEST === '1' && chrome !== null
 const PHONE = { width: 390, height: 844, mobile: true }
 const CARD = 'card-1'
+/** A 3x phone's screen; its tiles come at 2x. */
+const PHONE_SCALE = 3
+const D = REPLICA_TILE_DENSITY_MAX
 
 /** The other site's frame: red on the left, blue on the right, a counter that keeps its picture changing, and listeners that tell the parent what reached them. */
 const INNER = `<!doctype html><style>html,body{margin:0;height:100%}#l,#r{position:absolute;top:0;width:50%;height:100%}#l{left:0;background:#f00}#r{right:0;background:#00f}#n{position:absolute;left:4px;top:4px;font:10px monospace;color:#fff}</style>
@@ -121,6 +128,8 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
   let captures = 0
   let ids = new Map<string, number>()
   let gen = 0
+  /** Screenshots the card page took before the phone said its copy was drawn. */
+  let capturesBeforeNative = -1
 
   /** Colours at fractions of a picture, read by a real decoder (the card's Chrome; the picture is only data). */
   const colours = (data: string, type: string, points: readonly [number, number][]): Promise<{ w: number; h: number; at: Rgb[] }> =>
@@ -181,7 +190,7 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
     })
     await instance.start()
     instance.registerViewportViewer('test')
-    instance.claimViewport('test', { ...PHONE, scale: 2 })
+    instance.claimViewport('test', { ...PHONE, scale: PHONE_SCALE })
     await until(async () => (await instance.evaluate('document.readyState')) === 'complete', 'the card page loads')
     await until(async () => (await instance.evaluate(`document.getElementById('xframe').getBoundingClientRect().width`)) === 300, 'the frame is laid out')
     // Count the card page's screenshots: the pump must take none once nobody watches.
@@ -198,7 +207,7 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
     await phone.goto(`http://127.0.0.1:${port}/phone`)
     await phone.until('window.tiles && tiles.ready()', 'the phone’s replica run is up')
 
-    socket = new WebSocket(`ws://127.0.0.1:${port}/api/browser/${CARD}/replica?token=tok`)
+    socket = new WebSocket(`ws://127.0.0.1:${port}/api/browser/${CARD}/replica?token=tok&native=1`)
     socket.addEventListener('message', (event) => {
       const text = String(event.data)
       said.push(JSON.parse(text) as ReplicaDown)
@@ -210,6 +219,11 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
     gen = await until(() => (latest() > 0 && snapshotFor(latest()) ? latest() : 0), 'the snapshot arrives')
     ids = idsOf(snapshotFor(gen) as string)
     await phone.until(`tiles.phase().kind === 'native'`, 'the phone draws the copy')
+    // The phone's rnative is held back a few pump rounds: until the Mac hears it, no tile round runs.
+    const native = await until(async () => ((await phone.evaluate<unknown[]>('tiles.sent()')) as { t: string; gen?: number }[]).find((m) => m.t === 'rnative' && m.gen === gen), 'the phone says its copy is drawn')
+    await sleep(REPLICA_TILE_MS * 3)
+    capturesBeforeNative = captures
+    socket.send(JSON.stringify(native))
   }, 90_000)
 
   afterAll(async () => {
@@ -221,11 +235,15 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
     rmSync(root, { recursive: true, force: true })
   })
 
-  it('the Mac sends a tile of the other site’s frame at its CSS size, with its real pixels, and of the canvas, the video and the marked element; none of the same-origin frame', async () => {
+  it('no screenshot is taken before the phone says its copy is drawn', () => {
+    expect(capturesBeforeNative).toBe(0)
+  })
+
+  it('the Mac sends a tile of the other site’s frame at 2x its CSS size for a 3x phone, with its real pixels, and of the canvas, the video and the marked element; none of the same-origin frame', async () => {
     expect(ids.get('xframe')).toBeGreaterThan(0)
     const frameTile = await until(() => tilesOf(ids.get('xframe'))[0], 'a tile of the frame arrives')
-    expect([frameTile.w, frameTile.h]).toEqual([300, 200])
-    expect(jpegSize(frameTile.data)).toEqual({ width: 300, height: 200 })
+    expect([frameTile.w, frameTile.h]).toEqual([300 * D, 200 * D])
+    expect(jpegSize(frameTile.data)).toEqual({ width: 300 * D, height: 200 * D })
     const frame = await colours(frameTile.data, 'image/jpeg', [
       [0.1, 0.6],
       [0.9, 0.6]
@@ -234,22 +252,38 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
     expect(bluish(frame.at[1] as Rgb), `right ${frame.at[1]}`).toBe(true)
 
     const chartTile = await until(() => tilesOf(ids.get('canvas'))[0], 'a tile of the canvas arrives')
-    expect(jpegSize(chartTile.data)).toEqual({ width: 120, height: 80 })
+    expect(jpegSize(chartTile.data)).toEqual({ width: 120 * D, height: 80 * D })
     expect(greenish((await colours(chartTile.data, 'image/jpeg', [[0.5, 0.5]])).at[0] as Rgb)).toBe(true)
 
     // The page's own marker, and a video: ROI nodes too (tile-script.ts).
     const markTile = await until(() => tilesOf(ids.get('mark'))[0], 'a tile of the marked element arrives')
-    expect(jpegSize(markTile.data)).toEqual({ width: 80, height: 40 })
+    expect(jpegSize(markTile.data)).toEqual({ width: 80 * D, height: 40 * D })
     const [r, g, b] = (await colours(markTile.data, 'image/jpeg', [[0.5, 0.5]])).at[0] as Rgb
     expect(r > 140 && g < 60 && b > 200, `marker ${[r, g, b]}`).toBe(true)
     const videoTile = await until(() => tilesOf(ids.get('video'))[0], 'a tile of the video arrives')
-    expect(jpegSize(videoTile.data)).toEqual({ width: 80, height: 40 })
+    expect(jpegSize(videoTile.data)).toEqual({ width: 80 * D, height: 40 * D })
 
     // The frame's picture keeps changing (its counter): it keeps coming, at the pump's pace.
+    // The canvas does not change: the phone already has it, and it is not sent again.
     const before = tilesOf(ids.get('xframe')).length
+    const charts = tilesOf(ids.get('canvas')).length
     await sleep(REPLICA_TILE_MS * 4)
     expect(tilesOf(ids.get('xframe')).length).toBeGreaterThan(before)
+    expect(tilesOf(ids.get('canvas')).length).toBe(charts)
     expect(tilesOf(ids.get('same'))).toEqual([])
+  }, 60_000)
+
+  it('a 2x tile at the dense quality costs about what a 1x tile at the usual quality does (the frame’s box)', async () => {
+    const frameTile = tilesOf(ids.get('xframe')).at(-1) as ReplicaTile
+    const cdp = instance.replicaTarget()
+    if (!cdp) throw new Error('the card has no page')
+    const box = (await instance.evaluate(`(() => { const r = document.getElementById('xframe').getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height } })()`)) as { x: number; y: number; width: number; height: number }
+    const oneX = (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: REPLICA_TILE_QUALITY, clip: { ...box, scale: 1 / PHONE_SCALE }, captureBeyondViewport: false, fromSurface: true })) as { data: string }
+    expect(jpegSize(oneX.data)).toEqual({ width: 300, height: 200 })
+    const dense = Buffer.from(frameTile.data, 'base64').length
+    const plain = Buffer.from(oneX.data, 'base64').length
+    // Four times the pixels; the quality step keeps it well under four times the bytes.
+    expect(dense / plain, `2x q50 ${dense} B, 1x q60 ${plain} B`).toBeLessThan(3)
   }, 60_000)
 
   it('the phone paints each tile as its own element’s background, 100% 100%, and the frame’s pixels show through on screen', async () => {

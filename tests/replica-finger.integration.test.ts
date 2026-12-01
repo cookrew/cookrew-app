@@ -178,8 +178,10 @@ describe.skipIf(!enabled)("the finger on the phone's copy, in Chrome", () => {
       await sleep(400)
       expect(await intents(tab)).toHaveLength(sent.length)
       expect(await tab.evaluate('card.value("#q")')).toBe('hello world')
-      // No socket message was ever anything but an intent (no scroll moved): the Mac gets these and nothing else.
-      expect(await tab.evaluate('card.replica().sent.length')).toBe(sent.length)
+      // No socket message was ever anything but an intent (no scroll moved), beside the one
+      // rnative that said the copy was drawn: the Mac gets these and nothing else.
+      expect(await tab.evaluate('card.replica().sent.filter((m) => m.t !== "rintent")')).toEqual([{ t: 'rnative', gen: 1 }])
+      expect(await tab.evaluate('card.replica().sent.length')).toBe(sent.length + 1)
       const thrown = tab.problems.filter((problem) => (problem.kind === 'exception' || problem.kind === 'rejection') && /replica|rrweb|Replayer/i.test(problem.text))
       expect(thrown).toEqual([])
     } finally {

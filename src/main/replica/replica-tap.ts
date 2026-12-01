@@ -52,10 +52,11 @@ export interface ReplicaTap {
   input(method: ReplicaInputMethod, params: Record<string, unknown>): Promise<void>
   /**
    * The card page's own pixels in `clip` (page CSS pixels), a JPEG as base64,
-   * for a tile (replica-tiles.ts); null once stopped or when the page gave none.
+   * for a tile (replica-tiles.ts), at `quality` (REPLICA_TILE_QUALITY unless
+   * the pump asks another); null once stopped or when the page gave none.
    * Never beyond the viewport: that would resize the page under its scripts.
    */
-  capture(clip: TileClip): Promise<string | null>
+  capture(clip: TileClip, quality?: number): Promise<string | null>
 }
 
 /** The input a phone's intent may become: a mouse press, text, a key. */
@@ -140,11 +141,11 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
     input: async (method, params) => {
       if (!stopped) await cdp.send(method, params)
     },
-    capture: async (clip) => {
+    capture: async (clip, quality = REPLICA_TILE_QUALITY) => {
       if (stopped) return null
       const shot = (await cdp.send('Page.captureScreenshot', {
         format: 'jpeg',
-        quality: REPLICA_TILE_QUALITY,
+        quality,
         clip,
         captureBeyondViewport: false,
         fromSurface: true
