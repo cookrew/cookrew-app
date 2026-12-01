@@ -1,10 +1,9 @@
-// THE PHONE TURNS EACH REF INTO A blob: URL BEFORE rrweb SEES IT (renderer/replica/replica-resources.ts).
+// THE PHONE ASKS FOR EACH REF AND SAYS WHEN IT CAME; NOTHING WAITS ON IT (renderer/replica/replica-resources.ts).
 import { describe, expect, it, vi } from 'vitest'
-import { blobOf, createResourceLoader, REPLICA_RESOURCE_WAIT_MS } from '../src/renderer/src/replica/replica-resources'
+import { blobOf, createResourceLoader, REPLICA_RESOURCE_CAP_MS } from '../src/renderer/src/replica/replica-resources'
 import { REPLICA_RESOURCE_MAX } from '../src/shared/replica-resources'
 
 const REF = (n: number): string => n.toString(16).padStart(8, '0')
-const named = (...refs: string[]): string => JSON.stringify([{ type: 2, data: { node: { childNodes: refs.map((ref) => ({ attributes: { src: `cookrewref:${ref}` } })) } } }])
 
 /** Object URLs as a list: made in order, revoked by name. */
 function urls() {
@@ -25,22 +24,17 @@ function urls() {
 
 /** A fetch the test settles by hand, per ref. */
 function manualFetch() {
-  const waiting = new Map<string, { resolve: (blob: Blob | null) => void; reject: (error: unknown) => void; signal: AbortSignal }>()
+  const waiting = new Map<string, { resolve: (blob: Blob | null) => void; signal: AbortSignal }>()
   let inFlight = 0
   let most = 0
   const fetch = vi.fn((gen: number, ref: string, signal: AbortSignal) => {
     inFlight += 1
     most = Math.max(most, inFlight)
-    return new Promise<Blob | null>((resolve, reject) => {
-      const done = (): void => void (inFlight -= 1)
+    return new Promise<Blob | null>((resolve) => {
       waiting.set(`${gen}:${ref}`, {
         resolve: (blob) => {
-          done()
+          inFlight -= 1
           resolve(blob)
-        },
-        reject: (error) => {
-          done()
-          reject(error)
         },
         signal
       })
@@ -54,85 +48,106 @@ function manualFetch() {
   return { fetch, waiting, most: () => most, give }
 }
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+const settle = async (): Promise<void> => {
+  for (let n = 0; n < 3; n += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+}
 
-describe('refs to blob: URLs', () => {
-  it('every ref a snapshot names is fetched and replaced by its blob: URL; a JSON with none is handed back at once', async () => {
-    const objectUrls = urls()
-    const fetch = vi.fn(async (_gen: number, _ref: string, _signal: AbortSignal) => new Blob(['png'], { type: 'image/png' }))
-    const loader = createResourceLoader({ fetch, urls: objectUrls })
-    expect(loader.resolve(1, '[{"type":2}]')).toBe('[{"type":2}]')
-    const text = await loader.resolve(1, named(REF(1), REF(2), REF(1)))
-    expect(text).not.toContain('cookrewref:')
-    expect(text).toContain('blob:phone/1')
-    expect(text).toContain('blob:phone/2')
-    expect(fetch).toHaveBeenCalledTimes(2)
-    expect(fetch.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+function listened(loader: ReturnType<typeof createResourceLoader>): [string, string | null][] {
+  const heard: [string, string | null][] = []
+  loader.listen((ref, url) => void heard.push([ref, url]))
+  return heard
+}
+
+describe('asking for refs', () => {
+  it('returns at once with the refs on their way, and says each one’s blob: URL when it comes', async () => {
+    const pending = manualFetch()
+    const loader = createResourceLoader({ fetch: pending.fetch, urls: urls() })
+    const heard = listened(loader)
+    const coming = loader.want(1, [REF(1), REF(2), REF(1)])
+    expect([...coming]).toEqual([REF(1), REF(2)])
+    expect(loader.urlOf(REF(1))).toBeNull()
+    await settle()
+    expect(pending.fetch.mock.calls.map((call) => [call[0], call[1]])).toEqual([
       [1, REF(1)],
       [1, REF(2)]
     ])
+    pending.give(1, REF(2))
+    await settle()
+    expect(heard).toEqual([[REF(2), 'blob:phone/1']])
+    expect(loader.urlOf(REF(2))).toBe('blob:phone/1')
+    // Held: asked again, it is not on its way, and nothing is fetched.
+    expect([...loader.want(1, [REF(2)])]).toEqual([])
+    // On its way: asked again, it is still coming, and fetched once.
+    expect([...loader.want(1, [REF(1)])]).toEqual([REF(1)])
+    expect(pending.fetch).toHaveBeenCalledTimes(2)
   })
 
-  it('a failed or refused fetch leaves that ref where it was (it draws nothing) and does not hold the rest', async () => {
+  it('a failed or refused fetch is said as null, and is not asked again in that gen', async () => {
     const fetch = vi.fn(async (_gen: number, ref: string) => {
       if (ref === REF(1)) throw new Error('offline')
       return ref === REF(2) ? null : new Blob(['ok'], { type: 'image/png' })
     })
     const loader = createResourceLoader({ fetch, urls: urls() })
-    const text = await loader.resolve(1, named(REF(1), REF(2), REF(3)))
-    expect(text).toContain(`cookrewref:${REF(1)}`)
-    expect(text).toContain(`cookrewref:${REF(2)}`)
-    expect(text).not.toContain(`cookrewref:${REF(3)}`)
-    // Failed once in this gen: a later batch of the same gen does not ask again.
-    await loader.resolve(1, named(REF(1)))
+    const heard = listened(loader)
+    loader.want(1, [REF(1), REF(2), REF(3)])
+    await settle()
+    expect([...heard].sort()).toEqual([
+      [REF(1), null],
+      [REF(2), null],
+      [REF(3), 'blob:phone/1']
+    ])
+    expect([...loader.want(1, [REF(1)])]).toEqual([])
     expect(fetch).toHaveBeenCalledTimes(3)
   })
 
-  it('a fetch that never answers holds the mount REPLICA_RESOURCE_WAIT_MS at most', async () => {
+  it('a fetch that never answers is given up after REPLICA_RESOURCE_CAP_MS (10 s): aborted, said as null', async () => {
     vi.useFakeTimers()
     try {
+      expect(REPLICA_RESOURCE_CAP_MS).toBe(10_000)
       const pending = manualFetch()
       const loader = createResourceLoader({ fetch: pending.fetch, urls: urls() })
-      let done: string | null = null
-      void (loader.resolve(1, named(REF(1))) as Promise<string>).then((text) => (done = text))
-      await vi.advanceTimersByTimeAsync(REPLICA_RESOURCE_WAIT_MS - 1)
-      expect(done).toBeNull()
+      const heard = listened(loader)
+      loader.want(1, [REF(1)])
+      await vi.advanceTimersByTimeAsync(REPLICA_RESOURCE_CAP_MS - 1)
+      expect(heard).toEqual([])
+      const signal = pending.waiting.get(`1:${REF(1)}`)?.signal
       await vi.advanceTimersByTimeAsync(2)
-      expect(done).toContain(`cookrewref:${REF(1)}`)
+      expect(heard).toEqual([[REF(1), null]])
+      expect(signal?.aborted).toBe(true)
+      // Bytes that come after the cap make nothing.
+      pending.give(1, REF(1))
+      await vi.advanceTimersByTimeAsync(1)
+      expect(loader.urlOf(REF(1))).toBeNull()
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('at most six at a time, and at most REPLICA_RESOURCES_MAX for one gen', async () => {
+  it('at most six at a time, and at most `max` asked for one gen', async () => {
     const pending = manualFetch()
     const loader = createResourceLoader({ fetch: pending.fetch, urls: urls(), max: 10 })
     const refs = Array.from({ length: 14 }, (_, i) => REF(i + 1))
-    const text = loader.resolve(1, named(...refs)) as Promise<string>
+    expect(loader.want(1, refs).size).toBe(10)
     await settle()
     expect(pending.fetch).toHaveBeenCalledTimes(6)
     for (let round = 0; round < 4; round += 1) {
       for (const ref of refs) pending.give(1, ref)
       await settle()
     }
-    const out = await text
     expect(pending.most()).toBe(6)
     expect(pending.fetch).toHaveBeenCalledTimes(10)
-    expect(out.match(/cookrewref:/g)?.length).toBe(4)
   })
 
-  it('a ref the phone already holds is not fetched again; another gen keeps it and lets the rest go once it is on screen', async () => {
+  it('a ref the phone already holds is used again by a later gen; blobs no gen on screen names are let go', async () => {
     const objectUrls = urls()
     const fetch = vi.fn(async () => new Blob(['ok'], { type: 'image/png' }))
     const loader = createResourceLoader({ fetch, urls: objectUrls })
-    await loader.resolve(1, named(REF(1), REF(2)))
+    loader.want(1, [REF(1), REF(2)])
+    await settle()
     loader.mounted(1)
-    await loader.resolve(1, named(REF(2)))
-    expect(fetch).toHaveBeenCalledTimes(2)
-    const second = await loader.resolve(2, named(REF(2), REF(3)))
-    expect(second).toContain('blob:phone/2')
+    expect([...loader.want(2, [REF(2), REF(3)])]).toEqual([REF(3)])
+    await settle()
     expect(fetch).toHaveBeenCalledTimes(3)
-    // Gen 1 still on screen until gen 2 mounts: nothing it shows is revoked yet.
     expect(objectUrls.revoked).toEqual([])
     loader.mounted(2)
     expect(objectUrls.revoked).toEqual(['blob:phone/1'])
@@ -140,19 +155,21 @@ describe('refs to blob: URLs', () => {
     expect([...objectUrls.revoked].sort()).toEqual(['blob:phone/1', 'blob:phone/2', 'blob:phone/3'])
   })
 
-  it('closing aborts what is in flight and makes nothing afterwards', async () => {
+  it('closing aborts what is in flight, makes nothing and says nothing afterwards', async () => {
     const objectUrls = urls()
     const pending = manualFetch()
     const loader = createResourceLoader({ fetch: pending.fetch, urls: objectUrls })
-    const text = loader.resolve(1, named(REF(1))) as Promise<string>
+    const heard = listened(loader)
+    loader.want(1, [REF(1)])
     await settle()
     const signal = pending.waiting.get(`1:${REF(1)}`)?.signal
     loader.close()
     expect(signal?.aborted).toBe(true)
     pending.give(1, REF(1))
-    await text
+    await settle()
     expect(objectUrls.createObjectURL).not.toHaveBeenCalled()
-    expect(loader.resolve(2, named(REF(2)))).toBe(named(REF(2)))
+    expect(heard).toEqual([])
+    expect([...loader.want(2, [REF(2)])]).toEqual([])
   })
 })
 

@@ -107,21 +107,24 @@ describe('a compressed snapshot', () => {
     expect(r.log).toEqual(['mount gen=1 types=4,2'])
   })
 
-  it('its refs are resolved after it is opened: the loader sees the JSON, not the compressed text', async () => {
-    const seen: string[] = []
+  it('its refs are asked for after it is opened: the loader sees the refs the JSON names, not the compressed text', async () => {
+    const asked: [number, string[]][] = []
     const resources: ReplicaResourceLoader = {
-      resolve: (_gen, json) => {
-        seen.push(json)
-        return json
+      urlOf: () => null,
+      want: (gen, refs) => {
+        asked.push([gen, [...refs]])
+        return new Set()
       },
+      listen: () => () => undefined,
       mounted: () => undefined,
       close: () => undefined
     }
+    const withPicture = { ...FULL, data: { ...FULL.data, node: { type: 0, id: 1, childNodes: [{ type: 2, id: 2, tagName: 'img', attributes: { src: 'cookrewref:0000abcd' }, childNodes: [] }] } } }
     const r = rig(resources)
-    r.take(hello(1), ...gzSnapshot(1), gzMut(1, 1))
+    r.take(hello(1), ...gzSnapshot(1, [META, withPicture]), gzMut(1, 1))
     await opened()
-    // Each is handed over as soon as it is open (a small batch may open first); drawing keeps the order they came in.
-    expect([...seen].sort()).toEqual([JSON.stringify([META, FULL]), JSON.stringify([op(1)])].sort())
+    expect(asked).toEqual([[1, ['0000abcd']]])
+    // Drawing keeps the order they came in.
     expect(r.log).toEqual(['mount gen=1 types=4,2', 'apply 100'])
   })
 })
