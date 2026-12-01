@@ -149,9 +149,27 @@ export function startTilePump(options: TilePumpOptions): TilePump {
   /** The last picture sent per node, for this gen, as its key (replica-tile-key.ts). */
   let last = new Map<number, string>()
 
-  const capture = async (box: RoiBox, clip: TileClip, at: number, density: number): Promise<void> => {
+  /**
+   * THE PAGE MOVED BETWEEN THE BOXES AND THE PICTURE (owner 2026-12-01: 滑动之后
+   * 两个画面混杂). Boxes are read, then up to four screenshots are taken one by
+   * one; the finger's scroll keeps scrolling the real page meanwhile, and Chrome
+   * turns a clip back into screen coordinates at the moment of capture. A stale
+   * clip lands on other content, and that picture is painted over the element in
+   * the copy: the same text twice, at different offsets. A picture is only
+   * sent when the page has not moved since its box was read.
+   */
+  const stillThere = async (used: RoiView, box: RoiBox): Promise<boolean> => {
+    const view = readRois(await options.page.rois())
+    if (view === null) return false
+    if (view.sx !== used.sx || view.sy !== used.sy || view.vw !== used.vw || view.vh !== used.vh) return false
+    const after = view.boxes.find((one) => one.id === box.id)
+    return after !== undefined && after.x === box.x && after.y === box.y && after.w === box.w && after.h === box.h
+  }
+
+  const capture = async (box: RoiBox, clip: TileClip, at: number, density: number, used: RoiView): Promise<void> => {
     const data = await options.page.capture(clip, density > 1 ? REPLICA_TILE_QUALITY_DENSE : REPLICA_TILE_QUALITY)
     if (stopped || options.gen() !== at || !sendable(data)) return
+    if (!(await stillThere(used, box))) return
     const tile: ReplicaTile = { t: 'rtile', gen: at, id: box.id, seq: seq + 1, w: Math.round(box.w * density), h: Math.round(box.h * density), data }
     const key = tileKey(tile)
     if (last.get(box.id) === key) return
@@ -178,7 +196,7 @@ export function startTilePump(options: TilePumpOptions): TilePump {
     // One at a time: each is a screenshot of the same page.
     for (const shot of shots) {
       if (stopped || options.gen() !== at) return
-      await capture(shot.box, shot.clip, at, boxDensity(shot.box, density))
+      await capture(shot.box, shot.clip, at, boxDensity(shot.box, density), view)
     }
   }
 

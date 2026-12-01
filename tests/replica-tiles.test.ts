@@ -65,6 +65,51 @@ function pump(page: TilePage, gen: { value: number | null } = { value: 4 }, dpr:
   return { time, sent, running, gen, dpr }
 }
 
+// CMHK, 2026-12-01: 滑动之后两个画面混杂. Boxes are read, then the screenshots are
+// taken one by one while the finger keeps scrolling the real page, and a clip is
+// turned into screen coordinates at capture time: a stale clip lands on other
+// content and is painted over the element in the copy. A picture whose page
+// moved since its box was read is not sent.
+describe('a page that moved between the boxes and the picture', () => {
+  const pumps = (answers: unknown[]) => {
+    let call = 0
+    const { page, clips } = fakePage(() => answers[Math.min(call++, answers.length - 1)])
+    const time = clock()
+    const sent: ReplicaTile[] = []
+    const gen = { value: 1 as number | null }
+    const running = startTilePump({ page, gen: () => gen.value, density: () => 1, send: (tile) => sent.push(tile), schedule: time.schedule })
+    return { time, sent, running, clips }
+  }
+
+  it('sends nothing when the scroll moved before the picture was taken', async () => {
+    const first = { ...VIEW, boxes: [box(7, 20, 100)] }
+    const scrolled = { ...VIEW, sy: 700, boxes: [box(7, 20, 100)] }
+    const p = pumps([first, scrolled])
+    await p.time.advance(REPLICA_TILE_MS)
+    expect(p.clips).toHaveLength(1)
+    expect(p.sent).toEqual([])
+    p.running.stop()
+  })
+
+  it('sends nothing when the box itself moved', async () => {
+    const first = { ...VIEW, boxes: [box(7, 20, 100)] }
+    const moved = { ...VIEW, boxes: [box(7, 20, 104)] }
+    const p = pumps([first, moved])
+    await p.time.advance(REPLICA_TILE_MS)
+    expect(p.sent).toEqual([])
+    p.running.stop()
+  })
+
+  it('sends the picture when nothing moved, and when the box is gone nobody hears of it', async () => {
+    const still = { ...VIEW, boxes: [box(7, 20, 100)] }
+    const p = pumps([still, still])
+    await p.time.advance(REPLICA_TILE_MS)
+    expect(p.sent).toHaveLength(1)
+    expect(p.sent[0]).toMatchObject({ t: 'rtile', gen: 1, id: 7 })
+    p.running.stop()
+  })
+})
+
 describe('what the recorder says is on screen', () => {
   it('reads the viewport and every box strictly, dropping a box that is not one', () => {
     expect(readRois({ ...VIEW, boxes: [box(7, 20, 100), { id: 0, x: 0, y: 0, w: 1, h: 1 }, { id: 8, x: 'left', y: 0, w: 1, h: 1 }, null] })).toEqual({
