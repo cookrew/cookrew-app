@@ -32,6 +32,7 @@ func (s *Store) openRouting() {
 	s.readRoute()
 	s.readAccess()
 	s.readModelGuide()
+	s.readShare()
 }
 
 func (s *Store) readRoute() {

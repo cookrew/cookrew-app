@@ -175,6 +175,15 @@ type AccountMachine struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"workspaces"`
+	// Sandbox is the registry's mark on a sandbox device (shared/zoom-fleet.ts · SandboxMark).
+	Sandbox *struct {
+		By       string  `json:"by"`
+		At       float64 `json:"at"`
+		HostedBy *struct {
+			Account string `json:"account"`
+			OrderID string `json:"orderId"`
+		} `json:"hostedBy"`
+	} `json:"sandbox"`
 }
 
 // nameOf is a machine's name: its own feed's, else the registry's, else its id.

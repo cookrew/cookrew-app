@@ -104,6 +104,12 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					ui.Text(c, "ACTIVITY…").Font(Mono).FontSize(10).TextColor(k.Ink)
 				})
 			}
+			if _, ok := s.src.(source.LaunchSettings); ok {
+				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Launch settings").OnClick(s.openLaunchSettings).Children(func() {
+					ui.Text(c, ">_").Font(Mono).FontSize(11).TextColor(k.Ink)
+					ui.Text(c, "LAUNCH SETTINGS").Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Ink)
+				})
+			}
 			if _, ok := s.src.(source.Routing); ok {
 				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(9).AlignItems(ui.Center).Label("Routing").OnClick(s.openRouting).Children(func() {
 					ui.Text(c, "⇄").Font(Mono).FontSize(13).TextColor(k.Ink)

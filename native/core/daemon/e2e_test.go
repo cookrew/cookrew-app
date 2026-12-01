@@ -494,4 +494,55 @@ func TestRealCookrewd(t *testing.T) {
 		t.Fatal(err)
 	}
 	poll("the sheet closes", func() bool { return !view.HasText("Your Cookrew account") })
+	// Launch settings over the owner link: a draft, discarded, then saved into the isolated HOME.
+	poll("the remove sheet closes", func() bool { return !view.HasText("REMOVING…") && !view.HasText("Remove workspace") })
+	for view.HasText("← → PICK · ENTER OPEN · ESC CANCEL") {
+		view.Key(0, ui.KeyEscape)
+		view.Frame()
+	}
+	view = ui.NewTester(store.View, 1180, 2400)
+	view.Frame()
+	if err := view.Click("More"); err != nil {
+		t.Fatalf("%v: %q", err, view.Texts())
+	}
+	view.Frame()
+	if err := view.Click("Launch settings"); err != nil {
+		t.Fatal(err)
+	}
+	poll("launch settings", func() bool {
+		return view.HasText("Terminal host") && view.HasText("Use Magpie") && view.HasText("DEVICES")
+	})
+	if err := view.Click("Run workspaces independently"); err != nil {
+		t.Fatal(err)
+	}
+	poll("the draft", func() bool { return view.HasText("1 change") })
+	if err := view.Click("Discard"); err != nil {
+		t.Fatal(err)
+	}
+	poll("discarded", func() bool { return !view.HasText("1 change") })
+	if err := view.Click("Run workspaces independently"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if err := view.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	poll("saved", func() bool { return view.HasText("Saved. Restart Cookrew to use these.") })
+	saved, err := d.Link.Invoke(ctx, "launch-settings:status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values, _ := saved.(map[string]any)["values"].(map[string]any); values == nil || values["multiInstance"] != false {
+		t.Fatalf("main kept %v", saved)
+	}
+	view.Key(0, ui.KeyEscape)
+	view.Frame()
+	// Routing draws Share with my devices from route:share-list.
+	for _, label := range []string{"More", "Routing"} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+	}
+	poll("share", func() bool { return view.HasText("SHARE WITH MY DEVICES") })
 }
