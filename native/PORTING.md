@@ -111,7 +111,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [~] `account/ResumeSession.tsx` (215)
 - [x] `account/SeatsTab.tsx` (279)
 - [x] `account/SecurityCard.tsx` (430)
-- [~] `account/SheetPanes.tsx` (238)
+- [x] `account/SheetPanes.tsx` (238)
 - [x] `account/TotpSheet.tsx` (143)
 
 ## artifact
@@ -507,3 +507,5 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   SheetPanes (the password forms) and BrowserPane (the wait) are not on that picture and stay [~].
   Locked (?scene=locked): LockScreen, 1.04 — the ink veil at .86, the paper card, the waiting line, UNLOCK and USE TOUCH ID.
   Totp opened from SECURITY (?scene=signed-in): TotpSheet, 2.74, and accountLabel is .gs-label.
+  The forms behind the browser page (?scene=signed-out, a registry with no page): SheetPanes, 3.40 (sign in)
+  and 2.45 (create account) — .gs-label, the reserved .cr-acct-tag, .cr-acct-lede, and the repeat field with no label.

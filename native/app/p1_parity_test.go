@@ -176,6 +176,29 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// The forms behind the browser page, and the register pane beside them.
+func TestP1ParitySignInPanes(t *testing.T) {
+	for _, tc := range []struct {
+		state string
+		sh    p1Shot
+	}{
+		{"signin", p1Shot{"signin", image.Rect(370, 135, 810, 625), 4.5, 0.06}},
+		{"register", p1Shot{"register", image.Rect(370, 90, 810, 680), 4.5, 0.06}},
+	} {
+		t.Run(tc.sh.name, func(t *testing.T) {
+			h := newP1Store(t, "signed-out", StopWorkspaces)
+			h.s.refreshAccount()
+			h.settle()
+			h.s.openAccount()
+			// A registry with no sign-in page: the sheet falls back to its forms.
+			h.s.account.sheet.page = false
+			h.s.account.sheet.state = tc.state
+			h.settle()
+			h.shoot(tc.sh)
+		})
+	}
+}
+
 // The authenticator sheet, over the SECURITY tab it was opened from.
 func TestP1ParityTotp(t *testing.T) {
 	h := newP1Store(t, "signed-in", StopWorkspaces)

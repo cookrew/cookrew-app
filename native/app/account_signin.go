@@ -135,17 +135,55 @@ func (s *Store) paneView() paneView {
 // fieldRow is SheetPanes.tsx · FieldRow: the label, the input with its tag, the note.
 func fieldRow(c *ui.Context, k Ink, label string, view fieldView, w float32, input func() ui.Element) ui.Element {
 	accountLabel(c, k, label)
+	return fieldRowNoLabel(c, k, view, w, input)
+}
+
+// fieldRowNoLabel is the same row without its .gs-label (the repeat field).
+func fieldRowNoLabel(c *ui.Context, k Ink, view fieldView, w float32, input func() ui.Element) ui.Element {
 	var el ui.Element
 	ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
 		el = input().Grow(1)
-		if view.Tag != "" {
-			accountHint(c, k, view.Tag, view.Tone, 80)
-		}
+		// .cr-acct-tag: 62 across whether it says anything or not, so a verdict
+		// appearing as the name is typed does not push the field around.
+		ui.Box(c).MinWidth(62).AlignItems(ui.Center).Children(func() {
+			if view.Tag != "" {
+				ui.Text(c, Caps(view.Tag)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(toneInk(k, view.Tone)).NoWrap()
+			}
+		})
 	})
 	if view.Note != "" {
-		accountHint(c, k, view.Note, view.Tone, w)
+		p1ToneHint(c, k, view.Note, view.Tone, w)
 	}
 	return el
+}
+
+// toneInk is .cr-acct-dim / -good / -bad.
+func toneInk(k Ink, tone string) ui.Color {
+	switch tone {
+	case "good":
+		return routeOK
+	case "bad":
+		return routeRose
+	}
+	return k.Muted
+}
+
+// p1ToneHint is a .gs-hint in one of the field's tones.
+func p1ToneHint(c *ui.Context, k Ink, text, tone string, w float32) {
+	ui.Box(c).Margin(5, 0, 0, 0).Width(w).Children(func() {
+		ui.Text(c, text).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(toneInk(k, tone)).Wrap().Width(w)
+	})
+}
+
+// p1Lede is .cr-acct-lede: the sheet's opening sentence, 12.5/1.5 in ink-soft,
+// 14 above and 12 under.
+func p1Lede(c *ui.Context, k Ink, text string, w float32) {
+	// 6 above: .cr-sheet .gs-consequence's own margin wins over the lede's 14.
+	// None under it: its 12 collapses into the .gs-label's 16 below, and MyGo
+	// adds margins instead of collapsing them.
+	ui.Box(c).Margin(6, 0, 0, 0).Width(w).Children(func() {
+		ui.Text(c, text).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w)
+	})
 }
 
 func (s *Store) usernameRow(c *ui.Context, k Ink, view fieldView, w float32) {
@@ -161,7 +199,7 @@ func (s *Store) usernameRow(c *ui.Context, k Ink, view fieldView, w float32) {
 func (s *Store) signInPane(c *ui.Context, k Ink, w float32) {
 	p := s.account.sheet
 	view := s.paneView()
-	accountText(c, k, view.Lede, w)
+	p1Lede(c, k, view.Lede, w)
 	s.usernameRow(c, k, view.Username, w)
 	pass := fieldRow(c, k, lit("SheetPanes.tsx", "Password"), view.Password, w, func() ui.Element {
 		return accountField(c, k, "password", "Password", "", &p.password, true, p.busy)
@@ -176,23 +214,19 @@ func (s *Store) passwordPair(c *ui.Context, k Ink, view paneView, w float32) {
 	fieldRow(c, k, lit("SheetPanes.tsx", "Password"), view.Password, w, func() ui.Element {
 		return accountField(c, k, "password", "Password", "", &p.password, true, p.busy)
 	})
-	ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-		in := accountField(c, k, "confirm", lit("SheetPanes.tsx", "Repeat the password"), "", &p.confirm, true, p.busy).Grow(1)
-		if in.Submitted() {
-			s.paneGo()
-		}
-		if view.Confirm.Tag != "" {
-			accountHint(c, k, view.Confirm.Tag, view.Confirm.Tone, 80)
-		}
+	// The repeat field has no label of its own: it is the password row again,
+	// and the sheet says so once (SheetPanes.tsx's register pane).
+	confirm := fieldRowNoLabel(c, k, view.Confirm, w, func() ui.Element {
+		return accountField(c, k, "confirm", lit("SheetPanes.tsx", "Repeat the password"), "", &p.confirm, true, p.busy)
 	})
-	if view.Confirm.Note != "" {
-		accountHint(c, k, view.Confirm.Note, view.Confirm.Tone, w)
+	if confirm.Submitted() {
+		s.paneGo()
 	}
 }
 
 func (s *Store) registerPane(c *ui.Context, k Ink, w float32) {
 	view := s.paneView()
-	accountText(c, k, view.Lede, w)
+	p1Lede(c, k, view.Lede, w)
 	s.usernameRow(c, k, view.Username, w)
 	s.passwordPair(c, k, view, w)
 }

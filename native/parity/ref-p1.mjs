@@ -47,6 +47,22 @@ export const SHOTS = {
     if (!hit) return false
     await sleep(1500)
   }],
+  // The forms behind the browser page: a registry with no sign-in page answers
+  // unsupported, and the sheet falls back to SheetPanes (sign-in + register).
+  'signin': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(2500)
+  }],
+  'register': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(2500)
+    if (!(await click('.cr-acct-tab', 'CREATE ACCOUNT'))) return false
+    await sleep(1800)
+  }],
   // Locked: the lock covers everything, sheets too (LockScreen).
   'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).
