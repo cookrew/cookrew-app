@@ -169,7 +169,8 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h
 	page.Children(func() {
 		ui.Row(c).Height(L(15)).Padding(0, L(6)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).
 			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-			ui.Box(c).Size(L(7), L(7)).Radius(L(3.5)).Background(tint)
+			// .dm-bar i is 7 round, but .dm-page i (later, as specific) makes it 4 tall at radius 2: a pill.
+			ui.Box(c).Size(L(7), L(4)).Radius(L(2)).Background(tint)
 			host := t.Title
 			if t.Host != nil && *t.Host != "" {
 				host = *t.Host
@@ -181,7 +182,8 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h
 		})
 		if front {
 			if img := s.m17ShotOf(t.ID); img != nil {
-				ui.Image(c, img).FillWidth().Grow(1).Fit(ui.Cover)
+				// workspace-tile.css · .dm-shot: the rest of the page under its bar, covered from the top.
+				ui.Image(c, img).FillWidth().Grow(1).Fit(ui.Cover).ObjectPosition(0.5, 0)
 				return
 			}
 		}

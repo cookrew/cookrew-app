@@ -159,6 +159,13 @@ const scenes = {
     await sleep(2500)
     dump.failure = await rects('.chat-failure, .chat-failure *')
   },
+  // The workspaces stop with Release notes' still in its tile (zoom/WorkspaceTileShot · dm-page shot).
+  tileshot: async () => {
+    await click('button[aria-label="workspaces"]')
+    await sleep(6500) // the stop's tween, and a snapshot tick (App · BROWSER_SNAPSHOT_MS) after the tile claims it
+    await t.value(`document.getAnimations().forEach((a) => { if (a.animationName === 'ink-blink' || a.animationName === 'ink-lap') { a.pause(); a.currentTime = 0 } })`)
+    dump.tileshot = await rects('.dm-page.shot, .dm-page.shot *')
+  },
   // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
   tune: async () => {
     await click('.pf-face')
@@ -300,6 +307,10 @@ const scenes = {
 
 // Bridge patches by scene (the presets the who picker lists).
 const patches = {
+  // A page's still for the tile (ref-fixture/p2-tile-still.png: release-notes.html, rr-browser's own page,
+  // shot by Chrome at 1280×800): the bridge's snapshot of rr-browser.
+  // rr-browser last on the board, so the deck (its nodes newest first) holds it in front.
+  tileshot: `(api) => { api.getWorkspace().then((ws) => { const i = ws.nodes.findIndex((x) => x.id === 'rr-browser'); ws.nodes.push(...ws.nodes.splice(i, 1)) }); api.browserSnapshot = async (id) => (id === 'rr-browser' ? 'data:image/png;base64,${readFileSync(fileURLToPath(new URL('./ref-fixture/p2-tile-still.png', import.meta.url))).toString('base64')}' : null) }`,
   // Checker cannot start (parity/ref-fixture/p4-failure.json, as ref-p4.mjs · cardfailure).
   failure: `(api) => {
     const failure = ${readFileSync(fileURLToPath(new URL('./ref-fixture/p4-failure.json', import.meta.url)), 'utf8').trim()}

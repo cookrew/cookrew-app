@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42246, partial 376, todo 0 of 42622.
+Lines: done 42622, partial 0, todo 0 of 42622.
 
 
 ## (root)
@@ -268,22 +268,27 @@ Lines: done 42246, partial 376, todo 0 of 42622.
 - [x] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
-- [~] `zoom/RemotePickCard.tsx` (265)
+- [x] `zoom/RemotePickCard.tsx` (265)
   P4: the waiting menu 7.12 → 4.91 (still [~]: mean 0.41 over; off 5.7% inside its 6%). Rings are paths now
   (p4_ring.go · p4Ring): a 1.5 CSS px line at the card's 1.4 keeps the fractions a snapped fill drops — the menu's ring
   lands on the renderer's pixels (515/874), each row's sits a shade under its box as Chrome draws it. The rows' text
   ink and gaps match to the pixel (ink weight within 1%); what is left is glyph antialiasing at 16.8px.
+  P4: the waiting menu 4.91 → 3.23 / 4.1% (held). It was no font-size or whole-menu shift (a 0.25px grid search
+  found 0/0 best); single lines sat a pixel high or low, each its own way. The card is a CSS scale(1.4): Chrome sets
+  its text on the card's own pixels and scales them, so each wrapped label line (p4GridLines) and each mono key/hint
+  (p4Snap) is snapped on that grid (p4Frame: the menu's top, L(1) a pixel) — on the window's grid it read 3.65, unsnapped 4.91.
+  RemotePickCard [x]: card 1.88 / 1.74 / 2.77, Stop 4.25 / 4.37, menu 3.23.
 - [x] `zoom/ShelfCard.tsx` (196)
 - [x] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
-- [~] `zoom/WorkspaceTileShot.tsx` (15)
+- [x] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
 - [x] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)
 - [x] `zoom/gauge-row.tsx` (51)
-- [~] `zoom/page-parts.tsx` (96)
+- [x] `zoom/page-parts.tsx` (96)
 - [x] `zoom/quick-reply.tsx` (180)
 
 ## Notes
@@ -417,8 +422,7 @@ Lines: done 42246, partial 376, todo 0 of 42622.
   .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
   ten more than a shape: the theme's page/note icons are drawn smaller and a rule short, so Counts now uses
   page-parts.tsx's own PAGE_GLYPH (p4_page_glyph.go) and NOTE_GLYPH, the 0.06em track and a zero left out; 10.70 → 8.22,
-  the numbers a pixel up (p4CntNumLift). What is left is two 11px SVG glyphs' antialiasing at 1× — a path-drawn pair
-  read worse (11.38) — logged. The crew's hover fold (zoom-frame.ts: the hovered
+  the numbers a pixel up (p4CntNumLift). P6 took it to [x] (below: Counts in the crew's head, held at three scales). The crew's hover fold (zoom-frame.ts: the hovered
   face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
   the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
   machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk
@@ -628,6 +632,12 @@ Lines: done 42246, partial 376, todo 0 of 42622.
   attach's sentence on the session line (traceStatus, served sessions only); the slim header
   (zoomSlots.bar === null: the cookrew.dev embed only). A failed translation's words are --amber-soft on
   the card, as the renderer has them (about 1.1:1) — copied, reported.
+  WorkspaceTileShot (ref-p2.mjs tileshot: rr-browser last on the board so it fronts Release Room's deck, the
+  bridge's snapshot of it rr-browser's own page at 1280×800, ref-fixture/p2-tile-still.png): 1.58 — the still
+  1.08 (object-fit cover from the top), the pocket 1.19. The pocket names the deck's front, not the feed's newest,
+  and counts ▭n ▤n in words; a browser sheet's dot is .dm-page i's 7×4 pill. A synthetic still of 3px stripes
+  measures 8–9 whatever the Go side does (MyGo's bilinear vs the composited sheet's Skia mip sampling; geometry
+  within 0.4px) — not the component's drawing.
   CheckpointTimeline (ref-p1-full.mjs ckpttag, 1180×460, the chat read from T1): 1.69. TerminalOverlay mounts it
   only with tagOnly, so the tag is all of it that is reached — the 31-tall row on the rail's T1 fraction, its
   marquee title (6s alternate, frozen at 0 in the shot), the dot, the amber edge and progress line. Rail, ticks,
@@ -829,3 +839,17 @@ Lines: done 42246, partial 376, todo 0 of 42622.
   kept but a /TemporaryItems/ one saved, a browser page's files (MyGo's virtual paths) all saved
   (TestPathsForDropped, TestFilesDroppedOnTheTerminal, TestGridTakesADrop); pasteClipboardImages on the desktop's
   terminal (TestPicturePastedInTheTerminal; the phone has no clipboard-image API, as in TS).
+
+- P6, zoom/page-parts · Counts in the crew's head [x] (app/p6_counts.go, TestP6HeadCountsParity): it was not the SVG's
+  antialiasing. The head is inside .zv-scene, scaled by the camera (0.9897 at the card frame), and Go drew it at a
+  flat 11 on whole pixels. Now the name and .zv-tot are laid out from the group's origin in CSS px × S (seal 24 in
+  the flow, 8, the name's button = its tracked capitals + 4, 8, 4 of margin; border 1, padding 10/4, glyph 11, 3,
+  the number, 8) and painted on one Draw: the glyphs as page-parts' own paths, the name and numbers letter by letter
+  on Chrome's baseline — Blink rounds JetBrains Mono's ascent/descent (1.02/0.3 em) to whole px, centres them in the
+  11 line, ×S, and Skia puts the baseline on a whole device row (no per-size constant). Two fitted constants remain,
+  one pair for every scale: MyGo's stroke coverage sits 0.2 right / 0.4 down short of Skia's and inks ~7% heavier
+  (drawn 0.9); the border-left is whole in --zv-hair-2 at S 1 (Chrome snaps the box) and lighter when scaled.
+  Counts 8.22 → 3.71 at S 0.9897 (p4-cardpages.png), 3.71 at S 0.869 (p6-head-counts-1040.png); held out from the
+  glyph fit, S 1 (p6-head-counts-1320.png) 4.38. The rest of the head's pictures moved with it: agents 1.95 → 1.85,
+  guest-open-agents 1.85 → 1.79, the others ±0.01. The workspace tiles' counts and the items stop's head keep the
+  row (countsSpaced); the seal stays the row's.
