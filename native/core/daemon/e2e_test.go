@@ -71,6 +71,30 @@ func checkEndpointFlow(t *testing.T, view *ui.Tester, look, gone func(string)) {
 	look("Use your own endpoint")
 }
 
+// holdViewer attaches to a terminal over the owner link (preload's ptyAttach, without a
+// tap: the frames go unread), which counts as a subscriber to the session drain. pty:attach
+// answers false while the pane's mirror is not resident yet; it is asked again.
+func holdViewer(ctx context.Context, t *testing.T, d *Daemon, id string) {
+	t.Helper()
+	for attempt := 0; ; attempt++ {
+		ok, err := d.Link.Invoke(ctx, "pty:attach", id)
+		if err != nil {
+			t.Fatalf("pty:attach %s: %v", id, err)
+		}
+		if ok != false {
+			return
+		}
+		if attempt == 9 {
+			t.Fatalf("pty:attach %s: the pane never became resident", id)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(time.Duration(min(300*(attempt+1), 1500)) * time.Millisecond):
+		}
+	}
+}
+
 // TestRealCookrewd launches the repository's cookrewd, isolated, and reads
 // the workspace over the owner link as the desktop app does.
 //
@@ -146,6 +170,12 @@ func TestRealCookrewd(t *testing.T) {
 	if err := json.Unmarshal(scoutJSON, &scout); err != nil || scout.ID == "" {
 		t.Fatalf("scout card: %s (%v)", createdScout, err)
 	}
+	// A viewer holds the scout, as a phone or popout watching it would. Without one, leaving
+	// Parity sample lets the session drain release it 15–20 s later (session-drain.ts: no
+	// window, no subscriber, no work), and on the isolated daemon's direct backend that ends
+	// the shell itself (ptys.detachWorkspace); the 30 s liveness sweep then retires the scout
+	// and the board no longer finds it. herdr and tmux keep a drained pane running.
+	holdViewer(ctx, t, d, scout.ID)
 	if _, err := owner.SwitchWorkspace(ctx, before.ActiveID); err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +294,12 @@ func TestRealCookrewd(t *testing.T) {
 		t.Fatal(err)
 	}
 	view.Type("Board scout")
+	// The board opens on the loaded workspace (agent-facets.ts · defaultFilter, owner ruling
+	// 2026-09-06) and searches what that shows: the scout, in Parity sample, is one CLEAR away.
+	view.Frame()
+	if err := view.Click("CLEAR"); err != nil {
+		t.Fatalf("%v: %q", err, view.Texts())
+	}
 	settle := func(what string, ready func() bool) {
 		t.Helper()
 		deadline := time.After(30 * time.Second)
@@ -277,9 +313,10 @@ func TestRealCookrewd(t *testing.T) {
 			}
 		}
 	}
-	// The scout row: its harness chip (AgentRow.tsx's cr-chip) is only drawn once the roster has answered.
+	// The scout row: its harness chip (AgentRow.tsx's cr-chip) is only drawn once the roster has answered,
+	// in caps (.cr-chip's text-transform; p7Chip draws Caps and carries no label).
 	settle("the roster row", func() bool {
-		return view.HasText("Board scout") && view.HasText("Shell")
+		return view.HasText("Board scout") && view.HasText("SHELL")
 	})
 	if err := view.Click("Board scout"); err != nil {
 		t.Fatal(err)
@@ -290,13 +327,47 @@ func TestRealCookrewd(t *testing.T) {
 	// A press outside the card closes it, as on the crew.
 	view.ClickAt(20, 300)
 	view.Frame()
-	if err := view.Click("workspaces"); err != nil {
-		t.Fatal(err)
+	// The zoom walks between its stops on the wall clock (m15_tween.go), asking for frames until
+	// it rests. The dock is pressed at rest: pressed mid-walk, "workspaces" was lost in 2 of 10
+	// fast runs (the stage stayed on the crew, and the same press again worked), and in none of
+	// 10 pressed at rest. Suspected: the walk's m15-next box, drawn before the dock only while
+	// moving (view.go), shifts the dock under a press whose release lands after the walk ends.
+	rest := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for view.Frame(); view.FramePending(); view.Frame() {
+			if time.Now().After(deadline) {
+				t.Fatalf("the stage never rests: %q", view.Texts())
+			}
+			time.Sleep(16 * time.Millisecond)
+		}
+	}
+	// toTiles goes to the workspaces from the dock, and through one tile's door once it shows.
+	toTiles := func(door string) {
+		t.Helper()
+		rest()
+		if err := view.Click("workspaces"); err != nil {
+			t.Fatal(err)
+		}
+		poll := time.After(10 * time.Second)
+		for view.Frame(); ; view.Frame() {
+			if _, ok := view.Find(door); ok {
+				if err := view.Click(door); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			select {
+			case update := <-updates:
+				update()
+			case <-time.After(50 * time.Millisecond):
+			case <-poll:
+				t.Fatalf("no %q: %q", door, view.Texts())
+			}
+		}
 	}
 	// A tile's agents door brings its workspace to the front (the desktop's focus) and opens its crew.
-	if err := view.Click("Open Parity sample agents"); err != nil {
-		t.Fatal(err)
-	}
+	toTiles("Open Parity sample agents")
 	wait(func() bool {
 		return store.Workspace != nil && store.Workspace.Name == "Parity sample" && store.List.ActiveID != before.ActiveID
 	})
@@ -305,18 +376,13 @@ func TestRealCookrewd(t *testing.T) {
 		t.Fatalf("crew: %q", view.Texts())
 	}
 	// Back to the tiles from the dock, and into the first workspace's artifacts.
-	if err := view.Click("workspaces"); err != nil {
-		t.Fatal(err)
-	}
-	view = ui.NewTester(store.View, 1180, 760)
-	if err := view.Click("Open " + name + " artifacts"); err != nil {
-		t.Fatal(err)
-	}
+	toTiles("Open " + name + " artifacts")
 	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == name })
 	if store.List.ActiveID != before.ActiveID {
 		t.Fatalf("active workspace after back: %q", store.List.ActiveID)
 	}
 
+	rest()
 	if err := view.Click("workspaces"); err != nil {
 		t.Fatal(err)
 	}
