@@ -29,9 +29,14 @@ func (s *Store) openRouting() {
 	}
 	s.routing.open, s.routing.err, s.routing.addOpen = true, "", false
 	s.readRoute()
+	s.readAccess()
+	s.readModelGuide()
 }
 
 func (s *Store) readRoute() {
+	if s.routing == nil {
+		s.routing = &routing{}
+	}
 	r := s.routing
 	rt, ok := s.src.(source.Routing)
 	if !ok {
@@ -51,7 +56,7 @@ func (s *Store) readRoute() {
 				}
 				return
 			}
-			r.available = true
+			r.err = ""
 			s.applyRoute(raw)
 		})
 	}()
@@ -67,6 +72,7 @@ func (s *Store) applyRoute(raw json.RawMessage) {
 		return
 	}
 	s.routing.state, s.routing.read, s.routing.available = &st, true, true
+	s.syncAccountNudge()
 }
 
 func (s *Store) routeDo(do func(context.Context, source.Routing) (json.RawMessage, error)) {

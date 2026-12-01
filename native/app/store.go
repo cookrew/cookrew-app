@@ -13,6 +13,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type CardTab struct {
+	ID    string `json:"id"`
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
 type Card struct {
 	Position struct {
 		X float32 `json:"x"`
@@ -31,14 +37,11 @@ type Card struct {
 	Orch    bool    `json:"orch,omitempty"`
 	Cwd     string  `json:"cwd,omitempty"`
 	// A browser's page and tabs, a note's words.
-	URL  string `json:"url,omitempty"`
-	Tabs []struct {
-		ID    string `json:"id"`
-		URL   string `json:"url"`
-		Title string `json:"title"`
-	} `json:"tabs,omitempty"`
-	Content string `json:"content,omitempty"`
-	Locked  bool   `json:"locked,omitempty"`
+	URL         string    `json:"url,omitempty"`
+	Tabs        []CardTab `json:"tabs,omitempty"`
+	ActiveTabID string    `json:"activeTabId,omitempty"`
+	Content     string    `json:"content,omitempty"`
+	Locked      bool      `json:"locked,omitempty"`
 }
 
 type Workspace struct {
@@ -86,6 +89,9 @@ type Store struct {
 	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
 	setupRun      *setupRun
 	routing       *routing
+	access        accessRows
+	nudge         accountNudge
+	modelGuide    modelGuide
 	firstAutoName string
 	directories   *workspaceDirs
 
@@ -158,6 +164,18 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyFleet(c.Payload)
 			case source.RouteChanged:
 				s.applyRoute(c.Payload)
+			case source.DeviceAccountChanged:
+				if s.firstShowing() || (s.routing != nil && s.routing.open) {
+					s.readModelGuide()
+				}
+			case source.MagpieLiveChanged:
+				var values source.MagpieValues
+				if json.Unmarshal(c.Payload, &values) == nil {
+					if s.modelGuide.live == nil {
+						s.modelGuide.live = &source.MagpieLive{}
+					}
+					s.modelGuide.live.Values = &values
+				}
 			case source.FirstRunChanged:
 				s.applyFirstRun(c.Payload)
 			case source.ActivityChanged:
