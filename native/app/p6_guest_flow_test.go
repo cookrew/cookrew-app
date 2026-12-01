@@ -27,7 +27,7 @@ type guestDesk struct {
 }
 
 func (g *guestDesk) GuestBoot(context.Context, string) (string, error) { return g.key, nil }
-func (g *guestDesk) GuestDoor() http.RoundTripper                       { return guestRewrite{g} }
+func (g *guestDesk) GuestDoor() http.RoundTripper                      { return guestRewrite{g} }
 
 // guestRewrite carries a call on the guest's door to the fake machine: the
 // relay's path form on the guest's origin, as main's door reads it.
