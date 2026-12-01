@@ -516,5 +516,299 @@
         "device": true
       }
     ]
+  },
+  "handle": {
+    "account:status": {
+      "username": null,
+      "displayName": "",
+      "avatar": null,
+      "locked": false,
+      "lockAfterMs": 900000,
+      "requests": 0,
+      "envUsername": null,
+      "legacy": null,
+      "sessionExpired": false,
+      "passwordPending": false,
+      "passwordless": false,
+      "unlockBy": "password",
+      "lockWaits": null,
+      "fromTerminal": false,
+      "touchId": {
+        "available": false,
+        "on": false
+      }
+    },
+    "account:oauthProviders": [
+      {
+        "id": "github",
+        "label": "GitHub",
+        "device": true
+      }
+    ],
+    "account:browserSignIn": {
+      "ok": false,
+      "reason": "unsupported"
+    },
+    "account:oauthStart": {
+      "ok": false,
+      "reason": "new_identity",
+      "provider": "github",
+      "suggest": "octo",
+      "free": false,
+      "email": "octo@example.com"
+    },
+    "account:check": "taken",
+    "account:oauthCancel": true
+  },
+  "onpage": {
+    "account:status": {
+      "username": null,
+      "displayName": "",
+      "avatar": null,
+      "locked": false,
+      "lockAfterMs": 900000,
+      "requests": 0,
+      "envUsername": null,
+      "legacy": null,
+      "sessionExpired": false,
+      "passwordPending": false,
+      "passwordless": false,
+      "unlockBy": "password",
+      "lockWaits": null,
+      "fromTerminal": false,
+      "touchId": {
+        "available": false,
+        "on": false
+      }
+    },
+    "account:oauthProviders": [
+      {
+        "id": "github",
+        "label": "GitHub",
+        "device": true
+      }
+    ],
+    "account:browserSignIn": "$pending"
+  },
+  "ladder": {
+    "account:status": {
+      "username": "fixture",
+      "displayName": "Fixture Person",
+      "avatar": null,
+      "locked": false,
+      "lockAfterMs": 900000,
+      "requests": 0,
+      "envUsername": null,
+      "legacy": null,
+      "sessionExpired": true,
+      "passwordPending": false,
+      "passwordless": false,
+      "unlockBy": "password",
+      "lockWaits": null,
+      "fromTerminal": false,
+      "touchId": {
+        "available": false,
+        "on": false
+      },
+      "recoveryCodesSavedAt": "$ago:86400000",
+      "recoveryCodesLeft": 10,
+      "workspacesReachable": true
+    },
+    "account:profile": {
+      "ok": true,
+      "value": {
+        "username": "fixture",
+        "displayName": "Fixture Person",
+        "avatar": null,
+        "claimedAt": "$ago:2592000000",
+        "devices": [
+          {
+            "id": "mac",
+            "kind": "desktop",
+            "name": "Studio.local",
+            "addedAt": "$ago:2592000000",
+            "lastSeenAt": "$ago:0",
+            "current": true
+          }
+        ],
+        "desktops": [],
+        "recoveryCodesLeft": 10,
+        "hasPassword": true,
+        "email": null,
+        "links": []
+      }
+    },
+    "account:oauthProviders": [
+      {
+        "id": "github",
+        "label": "GitHub",
+        "device": true
+      }
+    ],
+    "account:factors": {
+      "ok": true,
+      "value": {
+        "totp": false,
+        "passkeys": [],
+        "mustChangePassword": false,
+        "registry": "cookrew.dev"
+      }
+    },
+    "account:admittedDevices": [],
+    "account:browserResume": {
+      "ok": false,
+      "reason": "unsupported"
+    },
+    "account:resume": {
+      "ok": false,
+      "reason": "second_factor",
+      "step": {
+        "pending": "pend-1",
+        "next": [
+          "totp",
+          "recovery",
+          "approve"
+        ],
+        "expiresAt": "$ago:-600000",
+        "match": "42"
+      }
+    }
+  },
+  "launch": {
+    "account:status": {
+      "username": "fixture",
+      "displayName": "Fixture Person",
+      "avatar": null,
+      "locked": false,
+      "lockAfterMs": 900000,
+      "requests": 1,
+      "envUsername": null,
+      "legacy": null,
+      "sessionExpired": false,
+      "passwordPending": false,
+      "passwordless": false,
+      "unlockBy": "password",
+      "lockWaits": null,
+      "fromTerminal": false,
+      "touchId": {
+        "available": false,
+        "on": false
+      },
+      "recoveryCodesSavedAt": "$ago:86400000",
+      "recoveryCodesLeft": 10,
+      "workspacesReachable": true
+    },
+    "account:profile": {
+      "ok": true,
+      "value": {
+        "username": "fixture",
+        "displayName": "Fixture Person",
+        "avatar": null,
+        "claimedAt": "$ago:2592000000",
+        "devices": [
+          {
+            "id": "mac",
+            "kind": "desktop",
+            "name": "Studio.local",
+            "addedAt": "$ago:2592000000",
+            "lastSeenAt": "$ago:0",
+            "current": true
+          },
+          {
+            "id": "phone",
+            "kind": "phone",
+            "name": "Pocket",
+            "addedAt": "$ago:864000000",
+            "lastSeenAt": "$ago:180000",
+            "current": false
+          }
+        ],
+        "desktops": [],
+        "recoveryCodesLeft": 10,
+        "hasPassword": true,
+        "email": null,
+        "links": []
+      }
+    },
+    "account:admittedDevices": [
+      {
+        "deviceId": "phone"
+      }
+    ],
+    "account:seats": {
+      "ok": true,
+      "value": {
+        "serving": [
+          {
+            "serviceId": "s",
+            "slug": "support",
+            "title": "Support",
+            "team": "@fixture/support",
+            "access": "account",
+            "seats": []
+          }
+        ],
+        "held": []
+      }
+    },
+    "account:teamSeats": {
+      "ok": true,
+      "value": []
+    },
+    "account:requests": {
+      "pending": [
+        {
+          "id": "r1",
+          "kind": "join",
+          "device": "Fixture phone",
+          "address": "",
+          "at": "$ago:300000",
+          "expiresAt": "$ago:-300000",
+          "state": "waiting"
+        }
+      ],
+      "answered": []
+    },
+    "account:factors": {
+      "ok": true,
+      "value": {
+        "totp": false,
+        "passkeys": [],
+        "mustChangePassword": false,
+        "registry": "cookrew.dev"
+      }
+    },
+    "account:oauthProviders": [
+      {
+        "id": "github",
+        "label": "GitHub",
+        "device": true
+      }
+    ],
+    "launch-settings:status": {
+      "values": {
+        "registry": "https://api.cookrew.dev",
+        "interactiveBrowser": true,
+        "multiInstance": true,
+        "multiplexer": "herdr",
+        "magpie": true,
+        "magpieRemote": false
+      },
+      "running": {
+        "registry": "https://api.cookrew.dev",
+        "interactiveBrowser": true,
+        "multiInstance": true,
+        "multiplexer": "herdr",
+        "magpie": true,
+        "magpieRemote": false
+      },
+      "pinned": [],
+      "restart": false,
+      "signedIn": true
+    },
+    "launch-settings:live": {
+      "magpie": true,
+      "magpieRemote": false
+    }
   }
 }

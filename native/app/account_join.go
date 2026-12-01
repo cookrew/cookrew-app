@@ -175,15 +175,23 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 	n := p.naming
 	name := normaliseUsername(n.value)
 	canGo, note, tone := handleView(name, n.check)
-	ui.Text(c, cp("PROVIDER_COPY.HANDLE_TITLE")).Font(Mono).FontSize(11).LetterSpacing(1).TextColor(k.Ink)
+	// .cr-acct-cardhead: pixel 11, 700, .06em, upper; 10 under it.
+	ui.Box(c).Width(w).Margin(0, 0, 10, 0).Children(func() {
+		ui.Text(c, Caps(cp("PROVIDER_COPY.HANDLE_TITLE"))).Label(cp("PROVIDER_COPY.HANDLE_TITLE")).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(w)
+	})
 	who := lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + "."
 	if n.Email != nil {
 		who = lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + " as " + *n.Email + "."
 	}
-	accountHint(c, k, who+" "+cp("PROVIDER_COPY.HANDLE_WHY"), "dim", w)
+	ui.Box(c).Width(w).Children(func() {
+		ui.Text(c, who+" "+cp("PROVIDER_COPY.HANDLE_WHY")).Font(Sans).FontSize(11).LineHeight(1.27).TextColor(k.Muted).Wrap().Width(w)
+	})
 	accountLabel(c, k, lit("HandleCard.tsx", "Username"))
 	in := accountField(c, k, "handle", "Username", "", &n.value, false, n.busy).Width(w)
-	accountHint(c, k, note, tone, w)
+	// .cr-sheet .gs-hint wears the sheet's muted whatever its tone (the ink
+	// theme's rule outranks .cr-acct-bad), so the verdict reads in the hint's ink.
+	_ = tone
+	p1Hint(c, k, note, w)
 	accountAlert(c, k, n.problem, w)
 	claim := func() {
 		if n.busy || !canGo {
@@ -211,11 +219,12 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 	if in.Submitted() {
 		claim()
 	}
-	ui.Row(c).Width(w).Gap(8).Justify(ui.End).Children(func() {
-		acctBtn(c, k, lit("HandleCard.tsx", "BACK"), "ghost", n.busy, func() { p.naming = nil })
-		acctBtn(c, k, lit("HandleCard.tsx", "CREATE ACCOUNT"), "primary", n.busy || !canGo, claim)
+	// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		p1Btn(c, k, lit("HandleCard.tsx", "BACK"), "ghost", n.busy, func() { p.naming = nil })
+		p1Btn(c, k, lit("HandleCard.tsx", "CREATE ACCOUNT"), "primary", n.busy || !canGo, claim)
 	})
-	accountHint(c, k, cp("PROVIDER_COPY.ALREADY_HAVE"), "dim", w)
+	p1FootNote(c, k, cp("PROVIDER_COPY.ALREADY_HAVE"), w)
 }
 
 func (s *Store) checkHandle(n *accountNaming) {
@@ -258,25 +267,24 @@ func (s *Store) accountCards(c *ui.Context, k Ink, w float32) {
 	if a.status.Username != "" || (!a.asking && a.join == nil) {
 		return
 	}
-	cw := min(float32(420), w-32)
-	ui.Column(c).Absolute().Left(16).Top(HeaderH+12).Width(cw).Padding(16).Gap(9).Background(k.Card).Border(2, k.Rule).
-		Shadow(4, 4, 0, 0, k.Rule).ZIndex(108).Children(func() {
+	// .cr-acct-firstrun: a .gs-sheet.gs-small on the canvas itself, 72 down and
+	// 24 in, no scrim — the paper card that lifts, 22/24 in.
+	cw := min(float32(420), w-48)
+	ui.Column(c).Absolute().Left(24).Top(72).Width(cw).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
+		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).ZIndex(108).Children(func() {
 		if a.join != nil {
-			s.joinCard(c, k, cw-32)
+			s.joinCard(c, k, cw-50)
 			return
 		}
-		s.firstRunJoin(c, k, cw-32)
+		s.firstRunJoin(c, k, cw-50)
 	})
 }
 
 func (s *Store) firstRunJoin(c *ui.Context, k Ink, w float32) {
 	a := &s.account
 	title := cp("ACCOUNT_COPY.ASK_JOIN_TITLE")
-	ui.Row(c).Width(w).AlignItems(ui.Center).Label(title).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(17).TextColor(k.Ink).Grow(1).Wrap()
-		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft).Padding(2, 6).Label(lit("FirstRunCard.tsx", "Close")).OnClick(func() { a.asking = false })
-	})
-	accountText(c, k, cp("ACCOUNT_COPY.ASK_JOIN_LEDE"), w)
+	p1CardHead(c, k, w, title, lit("FirstRunCard.tsx", "Close"), func() { a.asking = false })
+	p1Consequence(c, k, cp("ACCOUNT_COPY.ASK_JOIN_LEDE"), w)
 	accountLabel(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_ASK"))
 	code := normaliseJoinCode(a.joinTyped)
 	offer := func() {
@@ -284,23 +292,25 @@ func (s *Store) firstRunJoin(c *ui.Context, k Ink, w float32) {
 			a.join, a.joinTyped = &joinCard{code: code}, ""
 		}
 	}
-	ui.Row(c).Width(w).Gap(8).Children(func() {
+	// .cr-acct-row: the field and JOIN, 10 apart, the button centred on it.
+	ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
 		in := accountField(c, k, "join-code", cp("ACCOUNT_COPY.JOIN_FIELD_LABEL"), "7KQ4-M2XB", &a.joinTyped, false, false).Grow(1)
 		if in.Submitted() {
 			offer()
 		}
-		acctBtn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", code == "", offer)
+		p1Btn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", code == "", offer)
 	})
-	accountHint(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_HOW"), "dim", w)
-	ui.Row(c).Width(w).Gap(8).Wrap().Children(func() {
+	p1Hint(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_HOW"), w)
+	// .gs-sheet-foot.cr-acct-firstrun-foot: wrapped, at the right, 10 apart both ways.
+	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Wrap().Justify(ui.End).Children(func() {
 		open := func(state string) {
 			a.asking = false
 			s.openAccount()
 			s.account.sheet.state = state
 		}
-		acctBtn(c, k, lit("account-store.ts", "SIGN IN WITH PASSWORD"), "primary", false, func() { open("signin") })
-		acctBtn(c, k, lit("account-store.ts", "CREATE AN ACCOUNT"), "primary", false, func() { open("register") })
-		acctBtn(c, k, lit("account-store.ts", "NOT NOW"), "ghost", false, func() { a.asking = false })
+		p1Btn(c, k, lit("account-store.ts", "SIGN IN WITH PASSWORD"), "primary", false, func() { open("signin") })
+		p1Btn(c, k, lit("account-store.ts", "CREATE AN ACCOUNT"), "primary", false, func() { open("register") })
+		p1Btn(c, k, lit("account-store.ts", "NOT NOW"), "ghost", false, func() { a.asking = false })
 	})
 }
 
@@ -309,15 +319,16 @@ func (s *Store) joinCard(c *ui.Context, k Ink, w float32) {
 	a := &s.account
 	j := a.join
 	title := cp("ACCOUNT_COPY.JOIN_TITLE")
-	ui.Row(c).Width(w).AlignItems(ui.Center).Label(title).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(17).TextColor(k.Ink).Grow(1).Wrap()
-		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft).Padding(2, 6).Label(lit("JoinCard.tsx", "Close")).OnClick(func() { a.join = nil })
+	p1CardHead(c, k, w, title, lit("JoinCard.tsx", "Close"), func() { a.join = nil })
+	p1Consequence(c, k, cp("ACCOUNT_COPY.JOIN_LEDE"), w)
+	// .cr-acct-joincode: pixel 22 at .22em, centred, 10 under the lede.
+	ui.Box(c).Width(w).Height(29).Margin(10, 0, 0, 0).Padding(0, 0, 2, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, j.code).Font(Mono).FontSize(22).LetterSpacing(4.84).TextColor(k.Ink).NoWrap()
 	})
-	accountText(c, k, cp("ACCOUNT_COPY.JOIN_LEDE"), w)
-	ui.Text(c, j.code).Font(Mono).FontSize(22).LetterSpacing(2).TextColor(k.Ink).AlignSelf(ui.Center)
-	ui.Row(c).Width(w).Gap(8).Justify(ui.End).Children(func() {
-		acctBtn(c, k, lit("JoinCard.tsx", "NOT NOW"), "ghost", j.busy, func() { a.join = nil })
-		acctBtn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", j.busy, func() {
+	// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
+	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		p1Btn(c, k, lit("JoinCard.tsx", "NOT NOW"), "ghost", j.busy, func() { a.join = nil })
+		p1Btn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", j.busy, func() {
 			j.busy, j.problem = true, ""
 			s.accountCall("join", []any{map[string]string{"code": j.code}}, func(data []byte, err error) {
 				j.busy = false
@@ -337,6 +348,6 @@ func (s *Store) joinCard(c *ui.Context, k Ink, w float32) {
 	if j.problem != "" {
 		accountAlert(c, k, j.problem, w)
 	} else {
-		accountHint(c, k, cp("ACCOUNT_COPY.JOIN_ONCE"), "dim", w)
+		p1FootNote(c, k, cp("ACCOUNT_COPY.JOIN_ONCE"), w)
 	}
 }

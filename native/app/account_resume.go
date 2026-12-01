@@ -261,33 +261,39 @@ func (s *Store) ladderView(c *ui.Context, k Ink, w float32, l *ladderCard, signe
 		})
 	}
 	other := otherRung(l.rung, l.step.Next)
-	ui.Column(c).Width(w).Gap(8).Children(func() {
-		accountText(c, k, l.lede, w)
+	// .cr-acct-ladder inside the resume card: the registry's sentence (a
+	// .gs-consequence, no margins of its own here), the rung's .gs-label 8 under
+	// it, the field with VERIFY centred on it, the .gs-hint, then the other ways
+	// in as boxed ghosts, 10 under and 10 apart.
+	ui.Column(c).Width(w).Children(func() {
+		ui.Text(c, l.lede).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w)
 		if l.rung != "approve" {
 			label, hint, placeholder := cp("ACCOUNT_COPY.LADDER_TOTP_LABEL"), cp("ACCOUNT_COPY.LADDER_TOTP_HINT"), lit("ResumeLadder.tsx", "123456")
 			if l.rung == "recovery" {
 				label, hint, placeholder = cp("ACCOUNT_COPY.LADDER_RECOVERY_LABEL"), cp("ACCOUNT_COPY.LADDER_RECOVERY_HINT"), lit("ResumeLadder.tsx", "ABCD-EFGH")
 			}
-			accountLabel(c, k, label)
-			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Height(10).Margin(8, 0, 5, 0).Children(func() {
+				ui.Text(c, Caps(label)).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
+			})
+			ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
 				in := accountField(c, k, "ladder-"+l.rung, label, placeholder, &l.code, false, false).Grow(1).AutoFocus()
 				if in.Submitted() {
 					verify()
 				}
-				acctBtn(c, k, lit("ResumeLadder.tsx", "VERIFY"), "primary", l.busy || jsTrim(l.code) == "", verify)
+				p1Btn(c, k, lit("ResumeLadder.tsx", "VERIFY"), "primary", l.busy || jsTrim(l.code) == "", verify)
 			})
-			accountHint(c, k, hint, "dim", w)
+			p1Hint(c, k, hint, w)
 		}
-		ui.Row(c).Width(w).Gap(8).Wrap().Children(func() {
+		ui.Row(c).Width(w).Margin(10, 0, 0, 0).Gap(10).Wrap().Children(func() {
 			if other != "" {
 				verb := lit("ResumeLadder.tsx", "Use the authenticator")
 				if other == "recovery" {
 					verb = lit("ResumeLadder.tsx", "Use a recovery code")
 				}
-				acctBtn(c, k, verb, "ghost", l.busy, func() { l.code, l.said, l.rung = "", "", other })
+				p1Btn(c, k, verb, "ghost", l.busy, func() { l.code, l.said, l.rung = "", "", other })
 			}
 			if hasFactor(l.step.Next, "approve") && !l.asked {
-				acctBtn(c, k, cp("ACCOUNT_COPY.LADDER_ASK"), "ghost", l.busy, ask)
+				p1Btn(c, k, cp("ACCOUNT_COPY.LADDER_ASK"), "ghost", l.busy, ask)
 			}
 		})
 		accountAlert(c, k, l.said, w)

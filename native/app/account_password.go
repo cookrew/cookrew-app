@@ -91,7 +91,7 @@ func (s *Store) totpSheetView(c *ui.Context, k Ink, w, h float32, sec *securityC
 	}
 	title := lit("TotpSheet.tsx", "Authenticator app")
 	p1SheetFrame(c, k, w, h, 420, title, func() {
-		p1Title(c, k, title)
+		p1HeadTitle(c, k, title)
 	}, func(inner float32) {
 		if t.trip && s.account.status.Passwordless {
 			p1Hint(c, k, cp("PROVIDER_COPY.WAITING"), inner)
@@ -241,7 +241,7 @@ func (s *Store) accountPasswordView(c *ui.Context, k Ink, w, h float32) {
 	}
 	title := cp("PROVIDER_COPY.ACCOUNT_PASSWORD_TITLE")
 	p1SheetFrameHead(c, k, w, h, 420, 25, title, func() {
-		p1Title(c, k, title)
+		p1HeadTitle(c, k, title)
 	}, func(inner float32) {
 		p1Hint(c, k, cp("PROVIDER_COPY.ACCOUNT_PASSWORD_WHY"), inner)
 		p1Hint(c, k, lit("AccountPasswordCard.tsx", "Signed in as @")+a.status.Username+".", inner)

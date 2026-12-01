@@ -18,7 +18,7 @@ const only = process.argv.slice(4)
 const ref = (name) => fileURLToPath(new URL(`./ref/${name}`, import.meta.url))
 const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
 /** Shots whose surface is not a dialog: what else to dump. */
-const DUMP_EXTRA = {}
+const DUMP_EXTRA = { askjoin: '.cr-acct-firstrun, .cr-acct-firstrun *', join: '.cr-acct-firstrun, .cr-acct-firstrun *' }
 
 const click = (t, sel, text) =>
   t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
@@ -65,6 +65,58 @@ export const SHOTS = {
   }],
   // A new machine that has no password yet: the card that asks for one (over everything).
   'setpass': ['?scene=setpass', async () => {}],
+  // A provider identity nobody has claimed: HandleCard asks for a name.
+  'handle': ['?scene=handle', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(2500)
+    if (!(await click('button', 'CONTINUE WITH GITHUB'))) return false
+    await sleep(2500)
+  }],
+  // A code from another device: the account sheet's last button opens FirstRunCard on its join half.
+  'askjoin': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'Have a code from another device?'))) return false
+    await sleep(1500)
+  }],
+  // The code typed and offered: JoinCard shows it and spends it on one press.
+  'join': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'Have a code from another device?'))) return false
+    await sleep(1500)
+    await t.value(`(() => { const el = document.querySelector('.cr-acct-firstrun input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, '7kq4 m2xb'); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+    await sleep(600)
+    if (!(await click('.cr-acct-firstrun button', 'JOIN'))) return false
+    await sleep(1500)
+  }],
+  // The browser trip out: BrowserPane's wait, until the page answers.
+  'onpage': ['?scene=onpage', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(1500)
+  }],
+  // The password was right and the account wants a second factor: the ladder in the resume card.
+  'ladder': ['?scene=ladder', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN AGAIN IN YOUR BROWSER'))) return false
+    await sleep(1500)
+    await t.value(`(() => { const el = document.querySelector('.cr-acct-resume input[type=password]'); if (!el) return false; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, 'a long enough password'); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+    await sleep(500)
+    if (!(await click('.cr-acct-resume button', 'CARRY ON'))) return false
+    await sleep(1500)
+  }],
+  // ⋯ → Launch settings: this machine's launch choices (LaunchSettingsSheet).
+  'launch': ['?scene=launch', async (t, click) => {
+    if (!(await click('.cr-more-btn'))) return false
+    await sleep(900)
+    if (!(await click('.cr-more-item', 'Launch settings'))) return false
+    await sleep(1500)
+  }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // A password the registry demands changing: NewPasswordCard at the card's head.

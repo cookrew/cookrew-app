@@ -176,6 +176,82 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	}
 }
 
+// A provider identity nobody has claimed: HandleCard, its suggestion taken.
+func TestP1ParityHandle(t *testing.T) {
+	h := newP1Store(t, "handle", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.s.account.sheet.page = false
+	h.settle()
+	h.s.startProvider("github")
+	h.settle()
+	h.shoot(p1Shot{"handle", image.Rect(370, 215, 810, 545), 4.5, 0.06})
+}
+
+// A code from another device: FirstRunCard's join half, on the canvas.
+func TestP1ParityAskJoin(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.account.asking = true
+	h.shoot(p1Shot{"askjoin", image.Rect(14, 62, 454, 408), 4.5, 0.06})
+}
+
+// The code typed and offered: JoinCard, before it is spent.
+func TestP1ParityJoin(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.account.join = &joinCard{code: normaliseJoinCode("7kq4 m2xb")}
+	h.shoot(p1Shot{"join", image.Rect(14, 62, 454, 364), 4.5, 0.06})
+}
+
+// The browser trip out: BrowserPane's wait, in the account sheet.
+func TestP1ParityOnPage(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	h.s.account.sheet.onPage = "sign-in"
+	h.shoot(p1Shot{"onpage", image.Rect(370, 283, 810, 477), 4.5, 0.06})
+}
+
+// The password was right and the account wants a second factor: the ladder in the resume card.
+func TestP1ParityLadder(t *testing.T) {
+	h := newP1Store(t, "ladder", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	r := h.s.account.sheet.resume
+	if r == nil {
+		t.Fatal("no resume card")
+	}
+	r.page = false
+	r.password = "a long enough password"
+	h.settle()
+	h.s.account.status.SessionExpired = true
+	view := ui.NewTester(h.s.View, 1180, 760)
+	view.Frame()
+	if err := view.Click(lit("ResumeSession.tsx", "CARRY ON")); err != nil {
+		t.Fatalf("carry on: %v; visible %q", err, view.Texts())
+	}
+	h.settle()
+	h.shoot(p1Shot{"ladder", image.Rect(300, 160, 880, 600), 4.5, 0.06})
+}
+
+// ⋯ → Launch settings: this machine's launch choices.
+func TestP1ParityLaunch(t *testing.T) {
+	h := newP1Store(t, "launch", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openLaunchSettings()
+	h.settle()
+	h.shoot(p1Shot{"launch", image.Rect(350, 28, 830, 700), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)

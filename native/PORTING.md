@@ -36,7 +36,7 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
 - [~] `LanePane.tsx` (171)
-- [~] `LaunchSettingsSheet.tsx` (367)
+- [x] `LaunchSettingsSheet.tsx` (367)
 - [~] `LineagePanel.tsx` (189)
 - [-] `LodOverlays.tsx` (159)
 - [x] `MarkdownText.tsx` (181)
@@ -92,13 +92,13 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
 - [x] `account/Avatar.tsx` (55)
-- [~] `account/BrowserPane.tsx` (26)
+- [x] `account/BrowserPane.tsx` (26)
 - [x] `account/DeleteAccountRow.tsx` (125)
 - [x] `account/DevicePairing.tsx` (51)
 - [x] `account/FactorRows.tsx` (144)
-- [~] `account/FirstRunCard.tsx` (84)
-- [~] `account/HandleCard.tsx` (124)
-- [~] `account/JoinCard.tsx` (92)
+- [x] `account/FirstRunCard.tsx` (84)
+- [x] `account/HandleCard.tsx` (124)
+- [x] `account/JoinCard.tsx` (92)
 - [x] `account/LinkRows.tsx` (394)
 - [x] `account/LockScreen.tsx` (203)
 - [x] `account/NewPasswordCard.tsx` (111)
@@ -107,7 +107,7 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [x] `account/ProviderButtons.tsx` (110)
 - [~] `account/QrCode.tsx` (46)
 - [x] `account/RequestsTab.tsx` (217)
-- [~] `account/ResumeLadder.tsx` (243)
+- [x] `account/ResumeLadder.tsx` (243)
 - [x] `account/ResumeSession.tsx` (215)
 - [x] `account/SeatsTab.tsx` (279)
 - [x] `account/SecurityCard.tsx` (430)
@@ -512,7 +512,17 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
   The forms behind the browser page (?scene=signed-out, a registry with no page): SheetPanes, 3.40 (sign in)
   and 2.45 (create account) — .gs-label, the reserved .cr-acct-tag, .cr-acct-lede, and the repeat field with no label.
   A password the registry demands (?scene=mustchange): NewPasswordCard, 1.39.
+  A provider identity nobody has (?scene=handle): HandleCard, 4.37, its suggestion taken. A title alone in a
+  sheet head sits on the head's top (p1HeadTitle): account 3.26, signin 2.99, register 2.10, totp 3.79.
+  A code from another device (the account sheet's last button): FirstRunCard's join half, 4.17 — on the canvas at
+  (24,72), no scrim, the wrapped .cr-acct-firstrun-foot (3.14). JoinCard in the same card, the code typed and
+  offered: 2.84.
+  The browser trip out (?scene=onpage, browserSignIn never answers): BrowserPane's wait, 1.69.
+  The second factor a resume asks for (?scene=ladder): ResumeLadder on its authenticator rung, 2.05.
+  ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
+  (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
+  DEVICES section, which is SheetDevices (P5).
   A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
   an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own
-  content, which still draws from the status. ResumeLadder (the second-factor rungs inside it) has no picture yet.
+  content, which still draws from the status.

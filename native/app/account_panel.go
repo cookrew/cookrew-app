@@ -298,9 +298,13 @@ func (s *Store) resumeSession(c *ui.Context, k Ink, w float32) {
 
 // browserWait is BrowserPane.tsx · BrowserWait.
 func (s *Store) browserWait(c *ui.Context, k Ink, w float32) {
-	accountText(c, k, cp("BROWSER_COPY.WAITING"), w)
-	accountHint(c, k, cp("BROWSER_COPY.WAITING_WHY"), "dim", w)
-	acctBtn(c, k, lit("BrowserPane.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
+	// .cr-acct-providers: 12 under what is above, 8 apart — the sentence
+	// (.gs-consequence), why (.gs-hint) and a full-width CANCEL.
+	ui.Column(c).Width(w).Margin(12, 0, 0, 0).Gap(8).Children(func() {
+		p1Consequence(c, k, cp("BROWSER_COPY.WAITING"), w)
+		p1Hint(c, k, cp("BROWSER_COPY.WAITING_WHY"), w)
+		p1Btn(c, k, lit("BrowserPane.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser).Width(w).Justify(ui.Center)
+	})
 }
 
 // tpl fills a component's ${...} template, as written in its file.

@@ -20,7 +20,7 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 		title = lit("AccountSheet.tsx", "Set a password")
 	}
 	p1SheetFrame(c, k, w, h, 420, title, func() {
-		p1Title(c, k, title)
+		p1HeadTitle(c, k, title)
 	}, func(inner float32) {
 		if !s.account.read {
 			return
