@@ -16,6 +16,7 @@ import (
 // renderer draws it on a desktop window, and so it is drawn here.
 func (s *Store) accountNudgeView(c *ui.Context, k Ink, w float32) {
 	if !s.nudge.settled || !s.nudgeEligible() || (s.routing != nil && s.routing.open) {
+		steadyGap(c) // it comes and goes by itself (steady.go)
 		return
 	}
 	const (
