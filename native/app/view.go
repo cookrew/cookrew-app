@@ -94,6 +94,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.item != "":
 			s.stageItem(c, k, w, h)
 			if s.item != "" {
+				s.promptCorner(c, k, w, h)
 				return
 			}
 			s.stopArtifacts(c, k, w, h)

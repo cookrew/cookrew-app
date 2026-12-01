@@ -1,0 +1,164 @@
+package app
+
+import (
+	"github.com/egoist/mygo/ui"
+)
+
+// The box's words and its tray (GlobalPrompt.tsx · the input; PromptExtras.tsx;
+// VoiceBar.tsx · TermKeys; extras-pref.ts).
+
+func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, menu *WaitChoice, waiting bool, d *string, svc ui.Services) {
+	p := &s.pr
+	ph := ""
+	if s.listening() {
+		ph = earSays("mac", p.ear.phase, p.ear.heard)
+	}
+	if ph == "" {
+		var agent *placeholderAgent
+		if to != "" {
+			agent = &placeholderAgent{Name: name, Status: row.Status}
+		}
+		ws := ""
+		if f := s.frontWorkspace(); f != nil {
+			ws = f.Name
+		}
+		item := ""
+		if it := s.attachedItem(to); it != nil {
+			item = it.Name
+		}
+		ph = promptPlaceholder(agent, s.stopWord(), ws, item, waiting && menu == nil, hasWordsRow(menu))
+	}
+	key, label := "prompt-new", "Prompt for a new agent"
+	if to != "" {
+		key, label = "prompt-"+to, "Prompt "+name
+	}
+	in := ui.TextInputBase(c.Key(key), &p.shown).Placeholder(ph).Font(Mono).FontSize(13).
+		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(60).Label(label).
+		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
+	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
+	in.OnTextKey(func(tk ui.TextKey) bool {
+		switch tk.Key {
+		case ui.KeyEnter:
+			// Enter while listening closes the ear: the words land, the next Enter sends them.
+			if s.listening() {
+				s.toggleEar(to)
+				return true
+			}
+		case ui.KeyEscape:
+			// The picker closes first, then the menu's Esc, then the box folds.
+			if p.who || p.tuneOpen {
+				p.who, p.tuneOpen = false, false
+				return true
+			}
+			if to != "" && tk.Text() == "" && s.waitKeyed(to, "Escape") {
+				return true
+			}
+			if s.full == "" {
+				s.foldPrompt()
+				return true
+			}
+		case ui.KeyBackspace:
+			// No words: the last picture goes, then the agent is let go.
+			if tk.Text() == "" && *d != "" {
+				*d = withoutLastPicture(*d)
+				p.bufSet = false
+				return true
+			}
+			if tk.Text() == "" && to != "" && *d == "" {
+				s.letGo(to)
+				return true
+			}
+		}
+		return false
+	})
+	if in.Submitted() && !s.listening() {
+		rows := s.promptRows()
+		if planSend(*d, to, s.full, mentionTarget(*d, rows)).Kind != "none" && !p.busy {
+			s.promptSubmit(to, rows)
+		}
+	}
+	if p.focus {
+		p.focus = false
+		in.Focus()
+	}
+}
+
+// promptTray is the tools: behind one ^, 📎, 🔊 and, with an agent in the box, its keys.
+func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w float64, svc ui.Services) {
+	p := &s.pr
+	if f := to + "|" + map[bool]string{true: "w", false: ""}[waiting]; p.toolsFor != f {
+		p.toolsPick, p.toolsFor = nil, f
+	}
+	saved := p.toolsSaved
+	if !p.toolsSet {
+		saved = w > 700 // a phone's width folds them until a pick is made
+	}
+	shown := toolsOpen(p.toolsPick, saved, to != "" && waiting)
+	tray := func(icon, label, tip string, ring bool, do func()) ui.Element {
+		bg, fg := k.Paper2, k.Ink
+		if ring {
+			bg, fg = k.Card, k.InkSoft
+		}
+		b := ui.Box(c).Size(26, 26).Radius(13).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			if icon == "Esc" {
+				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
+				return
+			}
+			Glyph(c, icon, fg, 13)
+		}).Key("tray-" + label).Label(label).Tooltip(tip)
+		if ring {
+			b.InsetShadow(0, 0, 0, 1, k.Hair2)
+		}
+		if icon == "Esc" {
+			b.Width(38.5)
+		}
+		if do != nil {
+			b.OnClick(do)
+		}
+		return b
+	}
+	if shown {
+		a := tray("attach", "Attach files", "Attach files: their paths go into the prompt", true, func() { s.pickFiles(to) })
+		if p.attaching > 0 {
+			a.Opacity(0.5)
+		}
+		v := &p.voice
+		tip := "Speak replies aloud"
+		switch {
+		case v.on && v.reading:
+			tip = "Reading the reply: tap to stop reading"
+		case v.on:
+			tip = "Spoken replies on: tap to turn off"
+		}
+		sp := tray("speak", "Speak replies aloud", tip, !v.on, s.toggleSpeak)
+		if v.on {
+			sp.Background(k.Gold)
+		}
+		if to != "" {
+			ui.Box(c).Size(1, 18).Background(k.Hair2)
+			key := func(seq string) func() { return func() { s.trayKey(to, seq) } }
+			tray("Esc", "Escape", "Escape", false, key("\x1b"))
+			tray("key-left", "Arrow left", "Arrow left", false, key("\x1b[D"))
+			tray("key-down", "Arrow down", "Arrow down", false, key("\x1b[B"))
+			tray("key-up", "Arrow up", "Arrow up", false, key("\x1b[A"))
+			tray("key-right", "Arrow right", "Arrow right", false, key("\x1b[C"))
+			tray("paste", "Paste from the clipboard", "Paste from the clipboard", false, func() { s.pasteKey(svc, to) })
+		}
+	}
+	tip := "Show the tools: attach, spoken replies, the agent's keys"
+	switch {
+	case shown:
+		tip = "Hide the tools"
+	case p.voice.on:
+		tip = "Show the tools: attach, spoken replies (on), the agent's keys"
+	}
+	more := ui.Box(c).Size(26, 26).Radius(13).Background(k.Ink).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		Glyph(c, "more-tools", k.Paper, 13)
+	}).Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
+		next := !shown
+		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
+	})
+	if p.voice.on && !shown {
+		more.Background(k.Gold)
+	}
+}

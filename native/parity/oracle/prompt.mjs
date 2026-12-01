@@ -20,7 +20,9 @@ const entry = [
   `export { answerView, keyAction } from '${p}wait-answer.ts'`,
   `export { keysWord, rowLabel, subWords, footWords } from '${p}WaitChoices.tsx'`,
   `export { sendPlan } from '${p}send-plan.ts'`,
-  `export { promptPlaceholder } from '${p}prompt-words.ts'`,
+  `export { promptPlaceholder, withItemRef } from '${p}prompt-words.ts'`,
+  `export { artifactRefs, agentRefs, expandRefs } from '${p}artifact-refs.ts'`,
+  `export { mentionTarget } from '${p}prompt-target.ts'`,
   `export { toolsOpen } from '${p}extras-pref.ts'`,
   `export { sentLine } from '${p}SentToast.tsx'`,
   `export { tipPlace } from '${p}face-tip.ts'`,
@@ -101,6 +103,16 @@ const fns = {
   speak: (md) => {
     const text = v.speakableText(md)
     return { text, short: v.speakableText(md, 80), chunks: v.speechChunks(text), cjk: v.hasCjk(md) }
+  },
+  refs: (text, arts, agents, to, item) => {
+    const refs = v.artifactRefs(text, arts)
+    const mates = v.agentRefs(text, agents.filter((a) => a.id !== to))
+    return {
+      said: v.expandRefs(text, refs, mates),
+      ids: refs.map((r) => [r.artifact.id, r.start, r.end]),
+      withItem: v.withItemRef(text, arts.find((a) => a.id === item) ?? null, arts),
+      mention: v.mentionTarget(text, agents)
+    }
   },
   heard: (draft, heard, ear, phase) => [v.withHeard(draft, heard), v.earSays(ear || null, phase, heard) ?? ''],
   attach: (draft, paths, path, mime) => ({

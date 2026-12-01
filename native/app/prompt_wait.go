@@ -67,15 +67,11 @@ var answerFailed = map[string]string{
 
 // waitChoiceOf is the menu an agent's activity carries, while it waits on one (useWaitChoice).
 func waitChoiceOf(a Activity) *WaitChoice {
-	if a.Phase != "waiting" || a.Rest == nil {
-		return nil
-	}
-	raw, ok := a.Rest["waitChoice"]
-	if !ok || string(raw) == "null" {
+	if a.Phase != "waiting" || len(a.WaitChoice) == 0 || string(a.WaitChoice) == "null" {
 		return nil
 	}
 	var c WaitChoice
-	if json.Unmarshal(raw, &c) != nil || len(c.Options) == 0 {
+	if json.Unmarshal(a.WaitChoice, &c) != nil || len(c.Options) == 0 {
 		return nil
 	}
 	return &c

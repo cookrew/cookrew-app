@@ -1,0 +1,341 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+)
+
+// What the box does (GlobalPrompt.tsx · deliver, makeNew; wait-answer.ts;
+// VoiceBar.tsx; use-prompt-attach.ts): words to an agent's line, a new agent
+// made from them, a menu answered, the keys a thumb lacks, the clipboard and
+// files put into the draft.
+
+// promptSubmit is Enter or Send (send-plan.ts): "@Other …" goes to Other, words to the
+// box's agent, and with nobody in the box they make a new agent. "#Name" and a teammate's
+// "@Name" are said as the commands that reach them; an item nobody used rides ahead.
+func (s *Store) promptSubmit(to string, rows []whoRow) {
+	p := &s.pr
+	p.err = ""
+	d := s.promptDraft(to)
+	text := *d
+	arts, item := s.promptArtifacts(), s.attachedItem(to)
+	plan := planSend(text, to, s.full, mentionTarget(text, rows))
+	switch plan.Kind {
+	case "mention":
+		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
+		*d = ""
+		s.sendWords(plan.ID, out, func() {
+			if *s.promptDraft(to) == "" {
+				*s.promptDraft(to) = text
+			}
+		})
+		s.leaveToast(s.agentName(plan.ID, rows), shownWords(plan.Words))
+	case "agent":
+		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
+		if menu := s.liveMenu(to); menu != nil && jsTrim(out) != "" {
+			// Words typed at a menu would land as keys, and their Enter would pick a row.
+			if !hasWordsRow(menu) {
+				s.promptError("Answer the menu first: a row, or Esc.")
+				return
+			}
+			*d = ""
+			s.answerMenu(to, menu, map[string]any{"kind": "words", "text": out}, func() {
+				if *s.draftOf(to) == "" {
+					*s.draftOf(to) = plan.Words
+				}
+			})
+			s.leaveToast(s.agentName(to, rows), shownWords(plan.Words))
+			return
+		}
+		if jsTrim(out) == "" {
+			// A bare Enter where the agent's terminal is in sight.
+			s.noteInput(to)
+			s.typeKeys(to, "\r")
+			return
+		}
+		*d = ""
+		s.sendWords(to, out, func() {
+			if *s.draftOf(to) == "" {
+				*s.draftOf(to) = text
+			}
+		})
+		s.leaveToast(s.agentName(to, rows), shownWords(plan.Words))
+	case "new":
+		if !p.busy {
+			s.makeNew(plan.Words, item, arts, rows)
+		}
+	}
+	p.bufSet = false
+}
+
+// sendWords types the words into the agent's line and presses Enter (live-line.ts · submitLine);
+// the card says what was sent for a moment. Nothing typed: back calls the words back.
+func (s *Store) sendWords(id, text string, back func()) {
+	if s.src == nil {
+		return
+	}
+	s.noteInput(id)
+	if s.sent == nil {
+		s.sent = map[string]sentReply{}
+	}
+	s.sent[id] = sentReply{jsTrim(text), time.Now()}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		err := s.src.Input(ctx, id, text)
+		if err == nil {
+			err = s.src.Input(ctx, id, "\r")
+		}
+		if err != nil {
+			s.update(func() {
+				delete(s.sent, id)
+				back()
+				s.promptError("Not sent: " + err.Error())
+			})
+		}
+	}()
+}
+
+// makeNew makes an agent named from the words typed, on the harness and tune picked; the box follows it.
+func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact, rows []whoRow) {
+	makers, ok := s.src.(source.Makers)
+	if !ok {
+		s.promptError("This build cannot create an agent.")
+		return
+	}
+	harness := s.promptHarness()
+	tune := offeredPick(s.pr.tunes[harness], s.offerOf(harness), s.promptGateway())
+	var cards []Card
+	if s.Workspace != nil {
+		cards = s.Workspace.Nodes
+	}
+	x, y := nextSpot(cards)
+	prompt, _ := saidAs(withItemRef(raw, item, arts), "", arts, rows)
+	named, _ := saidAs(raw, "", arts, rows)
+	opts := map[string]any{"name": NameFromPrompt(named), "preset": harness, "position": map[string]float64{"x": x, "y": y},
+		"orch": false, "prompt": prompt, "autoName": true}
+	if tune != (LaunchTune{}) {
+		opts["tune"] = tune
+	}
+	s.pr.busy, s.pr.err = true, ""
+	at := s.promptViewKey()
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
+		defer cancel()
+		res, err := makers.CreateTerminal(ctx, opts)
+		var made struct {
+			ID string `json:"id"`
+		}
+		if err == nil {
+			json.Unmarshal(res, &made)
+		}
+		s.update(func() {
+			s.pr.busy = false
+			if err != nil {
+				s.promptError("That agent could not be made: " + err.Error())
+				return
+			}
+			*s.draftOf(newDraftKey) = ""
+			s.pr.bufSet = false
+			if made.ID != "" {
+				s.pr.released, s.pr.standIn, s.pr.standAt = "", made.ID, at
+			}
+			s.leaveToast("New "+harness+" agent", shownWords(raw))
+		})
+	}()
+}
+
+// liveMenu is the menu the agent waits on, if any.
+func (s *Store) liveMenu(id string) *WaitChoice {
+	if id == "" {
+		return nil
+	}
+	if a, ok := s.Activity[id]; ok {
+		return waitChoiceOf(a)
+	}
+	return nil
+}
+
+// waitViewOf is what the box over the prompt shows for the agent.
+func (s *Store) waitViewOf(id string) *waitView {
+	return answerView(s.liveMenu(id), s.pr.answers[id], time.Now())
+}
+
+// answerMenu sends "this menu, this act"; main checks it against the screen.
+func (s *Store) answerMenu(id string, menu *WaitChoice, act map[string]any, onRefused func()) {
+	pr, ok := s.src.(source.Prompting)
+	if !ok {
+		return
+	}
+	answer := source.MenuAnswer{Menu: choiceID(menu), Brief: briefID(menu.About), Act: act}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+		defer cancel()
+		res, err := pr.AnswerMenu(ctx, id, answer)
+		if err == nil && res.OK {
+			return
+		}
+		reason := "refused"
+		if err == nil && res.Reason == "moved" {
+			reason = "moved"
+		}
+		s.update(func() {
+			delete(s.pr.answers, id)
+			s.pr.failed, s.pr.failAt = answerFailed[reason], time.Now()
+			s.wakeAfter(waitFailed)
+			if onRefused != nil {
+				onRefused()
+			}
+		})
+	}()
+}
+
+// answerRow sends a row (index -1: a bare Esc); a row that changes the menu leaves it up.
+func (s *Store) answerRow(id string, v *waitView, index int, keys string) {
+	act := map[string]any{"kind": "row", "index": index}
+	if keys == keyEsc {
+		act = map[string]any{"kind": "esc"}
+	}
+	s.answerMenu(id, v.choice, act, nil)
+	if staysOpen(v.choice.option(index)) {
+		return
+	}
+	if s.pr.answers == nil {
+		s.pr.answers = map[string]*waitAnswer{}
+	}
+	s.pr.answers[id] = &waitAnswer{choiceSig(v.choice), index, v.choice, time.Now()}
+	s.wakeAfter(waitFill)
+	s.wakeAfter(waitRetry)
+}
+
+// tapRow is a row tapped (or Enter on it).
+func (s *Store) tapRow(id string, index int) {
+	v := s.waitViewOf(id)
+	if v == nil || v.sent != noneSent {
+		return
+	}
+	if _, ok := choiceKeys(v.choice, index); ok {
+		s.answerRow(id, v, index, "")
+	}
+}
+
+// waitKeyed answers the menu with a row's key typed into an empty box (or Esc); true when it did.
+func (s *Store) waitKeyed(id, key string) bool {
+	v := s.waitViewOf(id)
+	if v == nil || (hasWordsRow(v.choice) && key != "Escape") {
+		return false
+	}
+	index, keys, ok := keyAction(v, key)
+	if !ok {
+		return false
+	}
+	s.answerRow(id, v, index, keys)
+	return true
+}
+
+// trayKey is a key from the tray: the menu's way while one stands, else the terminal's.
+func (s *Store) trayKey(id, seq string) {
+	if menu := s.liveMenu(id); menu != nil {
+		s.answerMenu(id, menu, map[string]any{"kind": "key", "seq": seq}, nil)
+		return
+	}
+	s.noteInput(id)
+	s.typeKeys(id, seq)
+}
+
+// pasteKey pastes the clipboard into the agent's terminal as a bracketed paste (terminal-paste-bus.ts):
+// a block of lines arrives as one, not as one prompt a line. A picture goes into the draft instead.
+func (s *Store) pasteKey(svc ui.Services, id string) {
+	if s.takeClipboardPictures(svc, id) {
+		return
+	}
+	if text := svc.ReadClipboard(); text != "" {
+		s.noteInput(id)
+		s.typeKeys(id, "\x1b[200~"+text+"\x1b[201~")
+	}
+}
+
+// takeClipboardPictures saves the clipboard's pictures and puts them in the draft; false when there are none.
+func (s *Store) takeClipboardPictures(svc ui.Services, to string) bool {
+	data := svc.ReadClipboardData(transfer.PNG)
+	var images [][]byte
+	for _, item := range data.Items() {
+		if b, err := item.Read(transfer.PNG); err == nil && len(b) > 0 {
+			images = append(images, b)
+		}
+	}
+	if len(images) == 0 {
+		return false
+	}
+	stamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	s.attachInto(to, func(ctx context.Context, pr source.Prompting) ([]string, error) {
+		var paths []string
+		for i, b := range images {
+			st := stamp
+			if len(images) > 1 {
+				st += "-" + strconv.Itoa(i+1)
+			}
+			p, err := pr.SaveAttachment(ctx, imageAttachmentName("image/png", st), b)
+			if err != nil {
+				return paths, err
+			}
+			paths = append(paths, p)
+		}
+		return paths, nil
+	})
+	return true
+}
+
+// pickFiles is the paperclip: the native file dialog, its picks into the draft as paths.
+func (s *Store) pickFiles(to string) {
+	if s.pr.attaching > 0 {
+		return
+	}
+	if s.PickFiles == nil {
+		s.promptError("Could not open the file dialog: this window has none yet.")
+		return
+	}
+	go func() {
+		paths, err := s.PickFiles()
+		s.update(func() {
+			if err != nil {
+				s.promptError("Could not open the file dialog: " + err.Error())
+				return
+			}
+			if len(paths) > 0 {
+				d := s.promptDraft(to)
+				*d = withAttached(*d, paths)
+			}
+		})
+	}()
+}
+
+// attachInto saves what save makes and puts the paths into the draft the box had then.
+func (s *Store) attachInto(to string, save func(context.Context, source.Prompting) ([]string, error)) {
+	pr, ok := s.src.(source.Prompting)
+	if !ok {
+		return
+	}
+	s.pr.attaching++
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
+		defer cancel()
+		paths, err := save(ctx, pr)
+		s.update(func() {
+			s.pr.attaching--
+			if len(paths) > 0 {
+				d := s.promptDraft(to)
+				*d = withAttached(*d, paths)
+			}
+			if err != nil {
+				s.promptError("Could not attach: " + err.Error())
+			}
+		})
+	}()
+}

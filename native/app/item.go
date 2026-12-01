@@ -136,10 +136,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}), w/2-52.4, 10)
 
 	s.itemPager(c, k, ids, things, w, deckInset+sh+6)
-	if len(t.owners) > 0 {
-		a := byID[t.owners[0]]
-		s.prompt(c, k, &a, w, h)
-	}
+	// The prompt: its latest user holds it open, nobody's item folds it into the corner (view.go · promptCorner).
 }
 
 // itemFace is an item's face (zoom.css · .zv-fv-face): a note's ¶, a page's initial on its tint.

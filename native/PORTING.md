@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 19011, todo 15630 of 43684.
+Lines: done 9043, partial 20391, todo 14250 of 43684.
 
 
 ## (root)
@@ -69,7 +69,7 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
 - [ ] `UpdateRow.tsx` (92)
-- [ ] `VoiceBar.tsx` (202)
+- [~] `VoiceBar.tsx` (202)
 - [ ] `WatchPairRow.tsx` (59)
 - [ ] `WatchPairSheet.tsx` (290)
 - [ ] `WatchSealWords.tsx` (100)
@@ -188,16 +188,16 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 
 ## prompt
 
-- [ ] `prompt/FaceTip.tsx` (98)
+- [~] `prompt/FaceTip.tsx` (98)
 - [~] `prompt/GlobalPrompt.tsx` (1158)
-- [ ] `prompt/HarnessGlyph.tsx` (34)
-- [ ] `prompt/ItemRefChip.tsx` (20)
-- [ ] `prompt/NewAgentTune.tsx` (155)
-- [ ] `prompt/PromptExtras.tsx` (108)
-- [ ] `prompt/PromptFace.tsx` (227)
-- [ ] `prompt/SentToast.tsx` (65)
-- [ ] `prompt/WaitChoices.tsx` (208)
-- [ ] `prompt/WhoPicker.tsx` (263)
+- [~] `prompt/HarnessGlyph.tsx` (34)
+- [~] `prompt/ItemRefChip.tsx` (20)
+- [~] `prompt/NewAgentTune.tsx` (155)
+- [~] `prompt/PromptExtras.tsx` (108)
+- [~] `prompt/PromptFace.tsx` (227)
+- [~] `prompt/SentToast.tsx` (65)
+- [~] `prompt/WaitChoices.tsx` (208)
+- [~] `prompt/WhoPicker.tsx` (263)
 
 ## routing
 
@@ -288,7 +288,32 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
   of app/term_grid.go in the browser (MyGo's terminal does not run on js/wasm). Its chat and log looks read the
   transcript (stream:* / /stream*); older turns past the newest 30 do not page in yet, and the checkpoint rail,
   translations, pictures in prompts and pins are not drawn.
-- GlobalPrompt: its words and the terminal keys work; attach, speak, paste, more tools and dictate are drawn only.
+- The prompt (M09; app/prompt_*.go): who the words go to (the full view's agent or an item's latest user, never the crew's shelf card;
+  a pick or × lasting until the zoom's next deliberate move, as prompt-target.ts), the chip and its who-picker (Send to…
+  filter, ↑ ↓ ⏎ Esc; needs you / recent or used it / new agent), × and Backspace let go, the new agent made from the
+  words (terminal:create with nameFromPrompt, the harness picked, the tune chip's model · effort, the box following the
+  made agent), "@Name the rest" to another agent, "#Name" and a teammate's "@Name" said as `cookrew note/browser/ask`,
+  the item nobody used riding as a #ref chip. The menu a waiting agent shows stands over the box (WaitChoices: face,
+  NEEDS YOU, steps, brief, review, rows with their keys, the footer); a tap, a row's key typed into the empty box or Esc
+  answers it through menu:answer (/api/terminal/:id/menu), the row fills, and a refusal says why. The tools behind ^
+  (open by themselves while the agent waits): 📎 (the native dialog; files as escaped paths, pictures kept at the
+  draft's end with a × chip each), 🔊 spoken replies (speak:available / speak:audio chunk by chunk, played by MyGo's
+  audio, AAC in MP4 or WAV), Esc ← ↓ ↑ → (the menu's road while one stands), paste (a bracketed paste of the clipboard's
+  text; a picture is saved through attach:save into the draft; ⌘V of a picture in the box does the same), the mic (the
+  Mac's ear: listen:start/stop and listen:event, the partial words shown, the final ones into the draft they were for),
+  Send and the sent toast. Folded, the box is the face at the bar's end (→ an agent, ＋ a new one, a dot for waiting
+  words, a hover tip); in a browser's or a note's full view it stands in the corner; Esc folds it. The pure parts equal
+  the TS on ~11k random cases with İ, Σ, CJK and emoji (parity/oracle/prompt.mjs: who-keys, item-user, wait-choice,
+  wait-answer, WaitChoices' words, send-plan, prompt-words, extras-pref, SentToast, face-tip, launch-pref,
+  NewAgentTune, launch-tune, new-agent-pick, speakable, dictation, attach, draft-pictures, clipboard-image,
+  artifact-refs, mentionTarget). Not yet: the folded face's and the box's flights (face-flip, fold-flight), drops on the
+  box or the face, Enter opening a folded box, a press outside folding it, ⌘-hold to talk, the browser's and the phone's
+  ears (the console shows no mic), a spoken sentence to Sous, the browser's voice when the Mac's is missing (it says so),
+  the console's 📎 (no picker on js), the "@"/"#" suggestion list, wiring a #ref to the agent (connectNodes), the first
+  screen's box (first-run keeps its own), the harness and tune picks surviving a restart, ＋ menu's OPEN NOW rows, the
+  folded face's custom tip styling (the theme's tooltip draws it). Not pixel-compared yet: no reference capture of the
+  open picker or the folded face; the wait box is drawn to wait-choices.css's numbers and sits in item-note's
+  reference (3.43 / 255 with the frame's mask).
 - Workspaces: create (with templates and the folder check), the wall (keys, snapshots, the live map), rename and icon,
   directories and brief and each terminal's cwd, on both ends. Not yet: remove, sandbox share, history, the wall's 3D
   tilt and swipe, and More's other items.

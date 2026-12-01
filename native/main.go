@@ -45,6 +45,9 @@ func main() {
 					}
 					return paths[0], nil
 				}
+				store.PickFiles = func() ([]string, error) {
+					return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
+				}
 			}
 		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })

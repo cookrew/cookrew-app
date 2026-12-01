@@ -246,75 +246,11 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	}), w/2-(dotsW+2*24+12)/2, y)
 }
 
-// prompt is the global prompt at the foot (prompt/GlobalPrompt.tsx): its
-// words for the agent in front, and the keys a terminal wants under a thumb.
+// prompt is the global prompt at the foot (prompt/GlobalPrompt.tsx, prompt_box.go):
+// an agent's full view holds it open.
 func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
-	pw := min(promptW, w-32)
-	draft := s.draftOf(a.ID)
-	At(ui.Row(c).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8).AlignItems(ui.Center).Radius(24).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.Shadow).Children(func() {
-		// Who the words go to.
-		ui.Row(c).Height(28).Padding(0, 6, 0, 2).Gap(7).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
-				Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 21.6)
-			})
-			ui.Text(c, a.Name).Font(Serif).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted).Key("prompt-off").Label("Stop prompting " + a.Name).OnClick(func() { s.openFull("") })
-		})
-		// model · effort: the one tune button, aimed at this agent (card_tune.go).
-		s.cardTune(c, k, a.ID, float32(w), float32(h))
-		in := ui.TextInputBase(c.Key("prompt-"+a.ID), draft).Placeholder("Reply to " + a.Name + "…").Font(Mono).FontSize(13).
-			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(60).Label("Prompt " + a.Name)
-		if in.Submitted() {
-			s.sendReply(a.ID)
-		}
-		tray := func(icon, label string, ring bool, do func()) {
-			bg, fg := k.Paper2, k.Ink
-			if ring {
-				bg, fg = k.Card, k.InkSoft
-			}
-			b := ui.Box(c).Size(26, 26).Radius(13).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				if icon == "Esc" {
-					ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
-					return
-				}
-				Glyph(c, icon, fg, 13)
-			}).Key("tray-" + label).Label(label)
-			if ring {
-				b.InsetShadow(0, 0, 0, 1, k.Hair2)
-			}
-			if icon == "Esc" {
-				b.Width(38.5)
-			}
-			if do != nil {
-				b.OnClick(do)
-			}
-		}
-		key := func(seq string) func() {
-			return func() {
-				s.noteInput(a.ID)
-				s.typeKeys(a.ID, seq)
-			}
-		}
-		tray("attach", "Attach files", true, nil)
-		tray("speak", "Speak replies aloud", true, nil)
-		ui.Box(c).Size(1, 18).Background(k.Hair2)
-		tray("Esc", "Escape", false, key("\x1b"))
-		tray("key-left", "Arrow left", false, key("\x1b[D"))
-		tray("key-down", "Arrow down", false, key("\x1b[B"))
-		tray("key-up", "Arrow up", false, key("\x1b[A"))
-		tray("key-right", "Arrow right", false, key("\x1b[C"))
-		tray("paste", "Paste from the clipboard", false, nil)
-		ui.Box(c).Size(26, 26).Radius(13).Background(k.Ink).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Glyph(c, "more-tools", k.Paper, 13)
-		}).Key("tray-more").Label("More tools")
-		ui.Box(c).Size(32, 24).Radius(6).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Glyph(c, "mic", k.Ink, 13)
-		}).Key("tray-mic").Label("Dictate")
-		ui.Box(c).Size(32, 24).Radius(6).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Glyph(c, "send", k.Ink, 13)
-		}).Key("prompt-send").Label("Send").OnClick(func() { s.sendReply(a.ID) })
-	}), (w-pw)/2, h-48-promptFoot+0.5).Key("prompt")
+	s.pr.pinned = true
+	s.globalPrompt(c, k, w, h, h-48-promptFoot+0.5)
 }
 
 // typeKeys sends keys to an agent's terminal, in order with what its view types.

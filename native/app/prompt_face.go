@@ -1,0 +1,165 @@
+package app
+
+import (
+	"embed"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The faces of the prompt (prompt/PromptFace.tsx, FaceTip.tsx,
+// HarnessGlyph.tsx, ItemRefChip.tsx, WhoPicker.tsx · NewFace): who the words
+// go to, folded on the zoom's bar (or alone in a corner over an item) with a
+// badge for what a tap leads to and a dot for words waiting; the newer
+// harnesses' own marks; the item riding the words as a #ref chip.
+
+//go:embed brand/harness
+var harnessLogoFS embed.FS
+
+var (
+	harnessLogoOnce sync.Once
+	harnessLogos    = map[string]ui.ImageSource{}
+)
+
+var harnessLogoFile = map[string]string{"agy": "agy.png", "devin": "devin.png", "dsh": "deepseek.svg", "alma": "alma.png"}
+
+// harnessLogo is a harness's own artwork (agy, devin, dsh, alma); nil keeps the ink mark.
+func harnessLogo(preset string) ui.ImageSource {
+	harnessLogoOnce.Do(func() {
+		for id, name := range harnessLogoFile {
+			b, err := harnessLogoFS.ReadFile("brand/harness/" + name)
+			if err != nil {
+				continue
+			}
+			if strings.HasSuffix(name, ".svg") {
+				if svg, err := ui.ParseSVG(b); err == nil {
+					harnessLogos[id] = svg
+				}
+			} else if img, err := ui.DecodeImage(b); err == nil {
+				harnessLogos[id] = img
+			}
+		}
+	})
+	return harnessLogos[HarnessOf(preset)]
+}
+
+// HarnessGlyph is a harness's own logo, or nothing.
+func HarnessGlyph(c *ui.Context, preset string, size float32) bool {
+	src := harnessLogo(preset)
+	if src == nil {
+		return false
+	}
+	ui.Image(c, src).Size(size, size)
+	return true
+}
+
+// newFace is what a row (or the chip) shows for a new agent: its harness's logo, else the ink mark.
+func newFace(c *ui.Context, harness string, size float32) {
+	if HarnessGlyph(c, harness, size*0.82) {
+		return
+	}
+	Avatar(c, FaceOf("new:"+harness, HarnessOf(harness), "idle", false, weightFor(size)), size)
+}
+
+// promptFaceView is the folded face: a tap opens the box. A hover (or the focus) shows its tip.
+func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
+	to, rows := s.promptTo()
+	harness := s.promptHarness()
+	draft := *s.promptDraft(to) != ""
+	var label, tip string
+	if to != "" {
+		name := s.agentName(to, rows)
+		label, tip = "Reply to "+name, "Reply to "+name+" · click, or press ⏎"
+	} else {
+		label, tip = "New "+harness+" agent", "New "+harness+" agent · click, or press ⏎"
+	}
+	return ui.Box(c).Size(34, 34).Children(func() {
+		ring := ui.Box(c).Size(30, 30).Radius(15).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			if to != "" {
+				r := rowOf(rows, to)
+				Avatar(c, FaceOf(to, HarnessOf(r.Preset), r.Status, r.Orch, "small"), 24)
+				return
+			}
+			newFace(c, harness, 20)
+		})
+		if to != "" {
+			ring.Background(k.Paper).Border(1, k.Hair2)
+		} else {
+			ring.Border(1, k.Rule).BorderStyle(ui.BorderDashed)
+		}
+		// The verb: → for an agent, ＋ for a new one.
+		verb := "+"
+		if to != "" {
+			verb = "→"
+		}
+		ui.Text(c, verb).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnGold).Size(14, 14).TextAlign(ui.Center).
+			LineHeight(1.35).Radius(7).Background(k.Gold).Absolute().Right(-3).Bottom(-3)
+		// A seal dot: words wait in its draft.
+		if draft {
+			ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal).Shadow(0, 0, 0, 1.5, k.Card).Absolute().Right(-1).Top(-1)
+		}
+		if s.listening() {
+			ui.Box(c).Size(34, 34).Radius(17).Border(2, k.Wait).Absolute().Left(0).Top(0)
+		}
+	}).Key(key).Label(label).Tooltip(tip).OnClick(func() {
+		if s.listening() {
+			s.toggleEar(to)
+		}
+		s.openPrompt()
+	})
+}
+
+func rowOf(rows []whoRow, id string) whoRow {
+	for _, r := range rows {
+		if r.ID == id {
+			return r
+		}
+	}
+	return whoRow{ID: id, Status: "idle"}
+}
+
+// openPrompt opens the box and puts the caret in it.
+func (s *Store) openPrompt() { s.pr.open, s.pr.focus = true, true }
+
+// foldPrompt folds it back into its face, the words kept.
+func (s *Store) foldPrompt() { s.pr.open, s.pr.who, s.pr.tuneOpen = false, false, false }
+
+// promptCorner is the face alone in a corner over a browser's or a note's full view, and the box when open.
+func (s *Store) promptCorner(c *ui.Context, k Ink, w, h float64) {
+	// The item's latest user in the box holds it open, as an agent does over the bar.
+	if to, _ := s.promptTo(); to != "" {
+		s.pr.pinned = true
+	} else if s.pr.pinned {
+		s.pr.pinned, s.pr.open = false, false
+	}
+	if s.pr.open || s.pr.pinned {
+		s.globalPrompt(c, k, w, h, h-48-promptFoot+0.5)
+		return
+	}
+	At(s.promptFaceView(c, k, "prompt-face"), w-34-18, h-34-18)
+}
+
+// itemRefChip is the item riding the words: × leaves it out until the view moves.
+func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact) {
+	ui.Row(c).Height(26).Padding(0, 4, 0, 8).Gap(5).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
+		Tooltip("The " + a.Kind + " \"" + a.Name + "\" goes with the words").Children(func() {
+		Glyph(c, a.Kind, k.InkSoft, 12)
+		ui.Text(c, "#"+a.Name).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap().MaxWidth(140)
+		ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted).Key("ref-off").Label("Leave " + a.Name + " out").
+			Tooltip("Leave it out").OnClick(func() { s.pr.itemLeftOut = s.promptViewKey() })
+	})
+}
+
+// attachedItem is the item in view that nobody has used: it rides the words, until left out.
+func (s *Store) attachedItem(to string) *promptArtifact {
+	if s.item == "" || to != "" || s.pr.itemLeftOut == s.promptViewKey() {
+		return nil
+	}
+	for _, a := range s.promptArtifacts() {
+		if a.ID == s.item {
+			return &a
+		}
+	}
+	return nil
+}

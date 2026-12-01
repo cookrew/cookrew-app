@@ -46,17 +46,19 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 				}).Key("group-agents").OnClick(func() { s.goStop(StopAgents) })
 			})
 			ui.Box(c).Size(1, 24).Background(k.Hair2)
-			// The new agent's slot: a dashed face and a plus.
-			ui.Box(c).Size(34, 34).Children(func() {
-				ui.Box(c).Size(30, 30).Radius(15).Border(1, k.Rule).BorderStyle(ui.BorderDashed).Absolute().Left(2).Top(2).
-					AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					Avatar(c, FaceOf("new", "claude", "idle", false, "small"), 20)
-				})
-				ui.Text(c, "+").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.OnGold).Size(14, 14).TextAlign(ui.Center).
-					LineHeight(1.25).Radius(7).Background(k.Gold).Absolute().Right(-3).Bottom(-3)
-			})
+			// The prompt, folded into the face of whoever the words go to (PromptFace.tsx).
+			s.promptFaceView(c, k, "prompt-face")
 		})
 	})
+	// An agent in the box holds it open over the bar (prompt-fold.ts · boxFold); let go, it may fold.
+	if to, _ := s.promptTo(); to != "" {
+		s.pr.pinned = true
+	} else if s.pr.pinned {
+		s.pr.pinned, s.pr.open = false, false
+	}
+	if s.pr.open || s.pr.pinned {
+		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom-48-12)
+	}
 }
 
 // attentionStack is the faces in the agents group: everyone who wants the
