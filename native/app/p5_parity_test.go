@@ -170,7 +170,7 @@ func TestP5Parity(t *testing.T) {
 		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
 		s.setupRun = &setupRun{card: "setup-1", line: "brew install codex"}
 		ui.Render(s.View, 1180, 1900, 1) // opens the pane; the attach answers on its own goroutine
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(testSlow * 300 * time.Millisecond)
 		settle()
 		// The Setup line's screen alone (.cr-routing-screen); Preflight places it.
 		p5ShotAt(t, "setup", "Setup pane", s, 1180, 1900, image.Pt(280, 996), image.Pt(620, 200), 4.5, 0.06)
