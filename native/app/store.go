@@ -58,9 +58,10 @@ type CardForkOf struct {
 }
 
 type Workspace struct {
-	Name        string `json:"name"`
-	Dir         string `json:"dir"`
-	Nodes       []Card `json:"nodes"`
+	Name        string   `json:"name"`
+	Dir         string   `json:"dir"`
+	Dirs        []string `json:"dirs,omitempty"`
+	Nodes       []Card   `json:"nodes"`
 	Connections []struct {
 		A string `json:"a"`
 		B string `json:"b"`
@@ -154,6 +155,8 @@ type Store struct {
 	deep fullDeep
 	// cards is the agent cards' controls: dials, route, menu, renames, pages, vault (cards.go).
 	cards cardControls
+	// teams is the M12 sheets: fork, save, import and its gate, new device, artifact and files (sheet_kit.go).
+	teams teamSheets
 
 	ctx      context.Context
 	src      source.Source
@@ -198,6 +201,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyRoute(c.Payload)
 			case source.AccountChanged:
 				s.refreshAccount()
+				s.gateAccountChanged()
 				if s.firstShowing() || (s.routing != nil && s.routing.open) {
 					s.readModelGuide()
 				}

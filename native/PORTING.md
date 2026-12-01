@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 23995, todo 10646 of 43684.
+Lines: done 9043, partial 26984, todo 7657 of 43684.
 
 
 ## (root)
@@ -27,14 +27,14 @@ Lines: done 9043, partial 23995, todo 10646 of 43684.
 - [ ] `ErrorBoundary.tsx` (61)
 - [ ] `EventToast.tsx` (181)
 - [-] `ExportToggle.tsx` (152)
-- [ ] `GateSheet.tsx` (411)
+- [~] `GateSheet.tsx` (411)
 - [~] `GitChip.tsx` (70)
 - [-] `GrantPanel.tsx` (485)
 - [~] `Header.tsx` (152)
 - [~] `HeaderMore.tsx` (273)
 - [~] `HeaderRoute.tsx` (205)
-- [ ] `ImportGate.tsx` (636)
-- [ ] `ImportServedSheet.tsx` (401)
+- [~] `ImportGate.tsx` (636)
+- [~] `ImportServedSheet.tsx` (401)
 - [~] `LanePane.tsx` (171)
 - [~] `LaunchSettingsSheet.tsx` (367)
 - [~] `LineagePanel.tsx` (189)
@@ -58,10 +58,10 @@ Lines: done 9043, partial 23995, todo 10646 of 43684.
 - [-] `ShareOnSave.tsx` (380)
 - [-] `SnapGuides.tsx` (40)
 - [~] `StrayPanes.tsx` (89)
-- [ ] `TeamForkPicker.tsx` (456)
-- [ ] `TeamGraphThumb.tsx` (130)
-- [ ] `TeamSaveBar.tsx` (56)
-- [ ] `TeamTurnChooser.tsx` (139)
+- [~] `TeamForkPicker.tsx` (456)
+- [~] `TeamGraphThumb.tsx` (130)
+- [~] `TeamSaveBar.tsx` (56)
+- [~] `TeamTurnChooser.tsx` (139)
 - [ ] `TelemetryRow.tsx` (58)
 - [~] `TerminalOverlay.tsx` (1602)
 - [ ] `TerminalSessionNotice.tsx` (97)
@@ -116,8 +116,8 @@ Lines: done 9043, partial 23995, todo 10646 of 43684.
 
 ## artifact
 
-- [ ] `artifact/ArtifactSheet.tsx` (246)
-- [ ] `artifact/FilesSheet.tsx` (162)
+- [~] `artifact/ArtifactSheet.tsx` (246)
+- [~] `artifact/FilesSheet.tsx` (162)
 
 ## console
 
@@ -146,11 +146,11 @@ Lines: done 9043, partial 23995, todo 10646 of 43684.
 
 ## new-thing
 
-- [ ] `new-thing/DesktopDeviceCreation.tsx` (88)
-- [ ] `new-thing/DeviceTiles.tsx` (74)
-- [ ] `new-thing/NewDeviceSheet.tsx` (73)
-- [ ] `new-thing/NewSheet.tsx` (73)
-- [ ] `new-thing/device-sources.tsx` (44)
+- [~] `new-thing/DesktopDeviceCreation.tsx` (88)
+- [~] `new-thing/DeviceTiles.tsx` (74)
+- [~] `new-thing/NewDeviceSheet.tsx` (73)
+- [~] `new-thing/NewSheet.tsx` (73)
+- [~] `new-thing/device-sources.tsx` (44)
 
 ## nodes
 

@@ -9,7 +9,7 @@ func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
 	k := InkOf(s.Skin, c.Theme().Dark)
 	ww, wh := c.Size()
-	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
@@ -62,6 +62,7 @@ func (s *Store) View(c *ui.Context) {
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
+			s.teamSheetsView(c, k, ww, wh)
 			if s.board != nil {
 				s.boardView(c, k, ww, wh)
 			}
@@ -181,6 +182,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		}
 		popout()
 	})
+	if s.stop == StopDevices {
+		s.deviceTiles(c, k)
+	}
 	if s.stop == StopWorkspaces {
 		ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).
 			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {

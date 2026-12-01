@@ -206,6 +206,7 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						workspaceSheetButton(c, k, "Empty workspace", f.team == "", f.busy, func() { f.team = "" })
 						for _, team := range f.templates {
+							templateThumb(c, k, team)
 							workspaceSheetButton(c, k, team.Name, team.Name == f.team, f.busy, func() {
 								f.team = team.Name
 								if strings.TrimSpace(f.name) == "" {
