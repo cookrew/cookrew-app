@@ -110,6 +110,9 @@ export const shots = {
     steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/AccountNudge.tsx'); const el = document.createElement('div'); document.querySelector('.cr-app').appendChild(el); createRoot(el).render(React.createElement(m.AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 1200]],
     rects: '.fr-nudge, .fr-nudge *'
   },
+  // The two hint cards after the first turns (first-run/FirstRunHints.tsx · HintCard), mounted in .cr-app as App mounts them.
+  'hint-phone': { steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/FirstRunHints.tsx'); const el = document.createElement('div'); document.querySelector('.cr-app').appendChild(el); createRoot(el).render(React.createElement(m.HintCard, { kind: 'phone', onGo() {}, onClose() {} }))`], ['wait', 900]], rects: '.fr-hint, .fr-hint *' },
+  'hint-second': { steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/FirstRunHints.tsx'); const el = document.createElement('div'); document.querySelector('.cr-app').appendChild(el); createRoot(el).render(React.createElement(m.HintCard, { kind: 'second', onGo() {}, onClose() {} }))`], ['wait', 900]], rects: '.fr-hint, .fr-hint *' },
   // Two account events, one plain and one a consequence (account/AccountToasts.tsx; P1's): a second
   // AccountToasts on the page's own React, its events fired by hand.
   toasts: {

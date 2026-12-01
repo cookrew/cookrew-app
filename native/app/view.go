@@ -59,6 +59,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			}
 			if s.hints != nil && s.hints.shown != "" {
 				s.hintCard(c, k, ww, wh)
+			} else {
+				steadyGap(c) // the card comes by itself, after a turn settles (steady.go)
 			}
 			if s.hints != nil && s.hints.pairing {
 				s.pairSheet(c, k, ww, wh)

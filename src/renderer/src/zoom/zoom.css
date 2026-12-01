@@ -17,12 +17,14 @@
    makes no stacking context, so sheets opened from the stage keep theirs. */
 
 /* The ink tokens: the zoom's, the agent card's where it floats (AgentCard.tsx),
-   and the launch nudge's (first-run/AccountNudge.tsx): App mounts it in .cr-app,
+   and the first run's two floating parts, the launch nudge and the hint cards
+   (first-run/AccountNudge.tsx, FirstRunHints.tsx): App mounts them in .cr-app,
    beside the zoom and not inside it, so without them here every --zv-* fell
-   back (ui-monospace, Set one up with no fill). */
+   back (ui-monospace, Set one up with no fill, Not now in ink). */
 .zv-root,
 .ag-ink,
-.fr-nudge {
+.fr-nudge,
+.fr-hint {
   --zv-paper: var(--sumi-paper, #f4efe4);
   --zv-paper-2: var(--sumi-paper-2, #ebe3d3);
   --zv-card: var(--sumi-card, #fbf8f1);

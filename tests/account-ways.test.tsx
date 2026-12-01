@@ -106,10 +106,10 @@ describe('AccountNudgeView', () => {
 
   // App mounts it in .cr-app, outside .zv-root: the ink tokens have to reach it there,
   // and a fixed pill at left 50% has to size itself, not shrink into the window's right half.
-  it('carries the ink tokens and its own width where App mounts it', () => {
+  it('carries the ink tokens (with the hint cards, mounted beside it) and its own width where App mounts it', () => {
     const zoom = readFileSync('src/renderer/src/zoom/zoom.css', 'utf8')
     const tokens = zoom.slice(0, zoom.indexOf('{', zoom.indexOf('.zv-root,')))
-    expect(tokens).toMatch(/\.fr-nudge\s*$/)
+    expect(tokens).toMatch(/\.fr-nudge,\s*\.fr-hint\s*$/)
     const css = readFileSync('src/renderer/src/first-run/first-run.css', 'utf8')
     const nudge = css.slice(css.indexOf('.fr-nudge {'), css.indexOf('}', css.indexOf('.fr-nudge {')))
     expect(nudge).toContain('width: max-content')
