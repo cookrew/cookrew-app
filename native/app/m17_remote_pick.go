@@ -390,7 +390,7 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 				ui.Column(c).FillWidth().Gap(L(5)).Children(func() {
 					for i := range choice.Options {
 						index := i
-						row := waitRowLook(c, k, L, v, i)
+						row := waitRowLook(c, k, L, v, i, false)
 						if filled != noneSent {
 							continue
 						}

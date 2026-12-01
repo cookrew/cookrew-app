@@ -8,7 +8,8 @@ import (
 
 // TestP4BarAgentParity is the bar's agent card (zoom/BarCards.tsx ·
 // BarAgentCard), opened from the agent's face in the bar at the artifacts
-// stop: Checker, done, as the crew's plate (baragent) — at its own rect in
+// stop: Checker, done, as the crew's plate (baragent), and Planner, waiting on
+// its menu, as BarWaitCard (barwait) — each at its own rect in
 // parity/ref/p4-<name>.png (ref-p4.mjs · barAgentScene).
 func TestP4BarAgentParity(t *testing.T) {
 	for _, tc := range []struct {
@@ -17,6 +18,7 @@ func TestP4BarAgentParity(t *testing.T) {
 		card     image.Rectangle
 	}{
 		{"baragent", "rr-checker", rect{712.3125, 655 - HeaderH, 24, 24}, image.Rect(529, 294, 893, 636)},
+		{"barwait", "rr-planner", rect{684.3125, 655 - HeaderH, 24, 24}, image.Rect(526, 413, 866, 637)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, settle := p2Store(t)

@@ -241,7 +241,7 @@ func (s *Store) agentPetCard(c *ui.Context, k Ink, a FleetAgent, ctl petControls
 	// AgentPetCard.tsx: waiting on a menu, the bar's wait card with its rows;
 	// otherwise AgentCard at its own size, as the bar's card is at the crew's.
 	if v := s.m17BarWait(a); v != nil {
-		s.m17WaitCard(c, k, a, v, 0, 0, cardW)
+		s.waitCardLook(c, k, a, v, 0)
 		return
 	}
 	s.agentCardScaled(c, k, a, 0, 0, 1, ctl.Open)

@@ -169,15 +169,15 @@ func (s *Store) m17BarAgent(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 		s.m17BarAway(c, k, b, face, w, h)
 		return
 	}
+	// Waiting on a menu: the card carries its rows (BarWaitCard.tsx), at 1.
+	if v := s.m17BarWait(*a); v != nil {
+		s.m17WaitCard(c, k, b, *a, v, face, w, h)
+		return
+	}
 	cw, ch := cardW*cardS, cardH*cardS
 	// BarCardFrame: the remove mark hanging past the corner (markOverhang) is
 	// part of what must fit, on the right and under the stage's top.
 	x, y := m17BarSpot(face, cw+cardOverRight, ch, w, s.m17BarFloor(h, w), cardOverTop)
-	// Waiting on a menu: the card carries its rows (BarWaitCard.tsx).
-	if v := s.m17BarWait(*a); v != nil {
-		s.m17WaitCard(c, k, *a, v, x, y, cw)
-		return
-	}
 	s.agentCardAt(c, k, *a, x, y)
 }
 
@@ -194,56 +194,91 @@ func (s *Store) m17BarWait(a FleetAgent) *waitView {
 	return answerView(ch, s.pr.answers[a.ID], time.Now())
 }
 
-// m17WaitCard is BarWaitCard.tsx: its face and NEEDS YOU, the question, the
-// steps, what it asks, its rows, and its two feet.
-func (s *Store) m17WaitCard(c *ui.Context, k Ink, a FleetAgent, v *waitView, x, y, cw float64) {
-	ch := v.choice
-	how, what := footWords(v)
-	if s.pr.failed != "" {
-		how = s.pr.failed
+// m17WaitCard is BarWaitCard.tsx in the pet card's frame (wait-choices.css ·
+// .cr-pet-card.wc-card): at 1, 340 wide, as tall as it reads — its face and
+// NEEDS YOU with the ×, the question, the steps, its rows (small), and its
+// foot — measured first and stood by barCardSpot over the face.
+func (s *Store) m17WaitCard(c *ui.Context, k Ink, b *m17BarCard, a FleetAgent, v *waitView, face rect, w, h float64) {
+	const cw = 340.0
+	floor := s.m17BarFloor(h, w)
+	cardH := b.p4H
+	x, y := m17BarSpot(face, cw, cardH, w, floor, 0)
+	shown := cardH > 0
+	card := At(s.waitCardLook(c, k, a, v, float32(math.Max(180, floor-20))).ZIndex(55).
+		Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown), x, y).Key("bar-card-" + a.ID).Label(a.Name + " needs you")
+	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
+		b.p4H = float64(r.H)
+		c.Invalidate()
 	}
-	At(ui.Column(c).Size(float32(cw), float32(cardH*cardS)).ZIndex(55).Padding(16*cardS, 16*cardS).Gap(8*cardS).
-		Background(k.Card).Radius(14*cardS).Border(1.5, k.Wait).Shadow(0, 14, 36, 0, k.Shadow).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(40, 40).Radius(20).Background(k.Paper).Children(func() {
-				Avatar(c, FaceOf(a.ID, a.Harness, "waiting", a.Orch, "small"), 40)
+}
+
+// waitCardLook is the card itself (BarWaitCard.tsx · .cr-pet-card.wc-card),
+// as tall as it reads up to maxH (0: no bound): the bar's, and a pet's.
+func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, maxH float32) ui.Element {
+	ch := v.choice
+	const cw = 340.0
+	card := ui.Column(c).Width(cw).Padding(10, 12, 12, 12).Gap(8).
+		Background(k.Card).Radius(14).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Clip()
+	if maxH > 0 {
+		card.MaxHeight(maxH)
+	}
+	return card.Children(func() {
+		// .cr-pet-card-head: the face (36), who (9 after), the × in its corner.
+		ui.Row(c).FillWidth().Height(36).Gap(9).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(36, 36).Children(func() {
+				Avatar(c, FaceOf(a.ID, a.Harness, "waiting", a.Orch, "regular"), 36)
 			}).Label("Open " + a.Name + " in full").OnClick(func() { s.m17BarClose(); s.openFull(a.ID) })
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, a.Name).Font(Mono).FontSize(12).TextColor(k.Wait).SingleLine()
-				ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9).FontWeight(600).LetterSpacing(0.72).TextColor(k.Wait)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, a.Name).Font(Serif).FontSize(15).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Height(18).Translate(0, -2)
+				ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).FontWeight(600).LetterSpacing(0.95).LineHeight(1.3).TextColor(k.Wait).NoWrap().Height(12.35).Translate(0, -1)
 			})
-			ui.Text(c, "×").Font(Mono).FontSize(15).TextColor(k.Ink).Key("bar-wait-x").Label("Close " + a.Name + "'s card").OnClick(s.m17BarClose)
+			ui.Box(c).Size(28, 28).Margin(-4, -6, 0, 0).AlignSelf(ui.Start).Radius(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
+			}).Key("bar-wait-x").Label("Close " + a.Name + "'s card").OnClick(s.m17BarClose)
 		})
-		ui.Text(c, ch.Question).Font(Serif).FontSize(13).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).MaxLines(3)
-		if ch.Steps != nil {
-			step := func(glyph, label string, dir int) {
-				ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Key("bar-wait-" + label).Label(label).OnClick(func() {
-					s.answerMenu(a.ID, ch, map[string]any{"kind": "step", "dir": dir}, nil)
-					delete(s.pr.answers, a.ID)
+		// .wc-card-ask: the question, the steps, the rows, 6 apart.
+		ui.Column(c).FillWidth().Gap(6).Shrink(1).MinHeight(0).Children(func() {
+			p4Lines(c, ch.Question, ui.Span{Font: Serif, Size: 13, Weight: 600, Color: k.Ink}, float32(cw-24-2), 13*1.3, 2)
+			if ch.Steps != nil {
+				step := func(glyph, label string, dir int) {
+					ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Key("bar-wait-" + label).Label(label).OnClick(func() {
+						s.answerMenu(a.ID, ch, map[string]any{"kind": "step", "dir": dir}, nil)
+						delete(s.pr.answers, a.ID)
+					})
+				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					step("‹", "Previous question", -1)
+					ui.Text(c, itoa(ch.Steps.Done)+" of "+itoa(ch.Steps.Total)+" answered").Font(Mono).FontSize(10).TextColor(k.InkSoft)
+					step("›", "Next question", 1)
 				})
 			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				step("‹", "Previous question", -1)
-				ui.Text(c, itoa(ch.Steps.Done)+" of "+itoa(ch.Steps.Total)+" answered").Font(Mono).FontSize(10).TextColor(k.InkSoft)
-				step("›", "Next question", 1)
+			ui.Scroll(c).FillWidth().Shrink(1).MinHeight(0).Children(func() {
+				ui.Column(c).FillWidth().Gap(5).Children(func() {
+					for i := range ch.Options {
+						r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i, true)
+						if v.sent != noneSent {
+							continue
+						}
+						index := i
+						r.OnClick(func() { s.tapRow(a.ID, index) })
+					}
+				})
 			})
-		}
-		ui.Scroll(c).MaxHeight(300).Children(func() {
-			ui.Column(c).Gap(5).Children(func() {
-				for i := range ch.Options {
-					s.waitRow(c, k, a.ID, v, i)
-				}
-			})
+			if s.pr.failed != "" {
+				ui.Text(c, s.pr.failed).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap()
+			}
 		})
-		ui.Row(c).Justify(ui.SpaceBetween).Children(func() {
-			ui.Text(c, Caps(how)).Font(Mono).FontSize(8.5).TextColor(k.Muted).SingleLine()
-			ui.Text(c, Caps(what)).Font(Mono).FontSize(8.5).TextColor(k.Muted)
+		// .wc-foot.wc-card-foot: the full view and the hand-over to the box, apart.
+		ui.Row(c).FillWidth().Padding(0, 2).Justify(ui.SpaceBetween).Children(func() {
+			foot := func(word, label string, tap func()) {
+				ui.Box(c).Padding(2, 0).Label(label).OnClick(tap).Children(func() {
+					ui.Text(c, Caps(word)).Font(Mono).FontSize(9).LineHeight(1.4).LetterSpacing(0.54).TextColor(k.Muted).NoWrap().Height(12.6).Translate(0, -1)
+				})
+			}
+			foot("full view ↗", "full view", func() { s.m17BarClose(); s.openFull(a.ID) })
+			foot("reply · the box ↓", "reply · the box", s.promptFocusBar)
 		})
-		ui.Row(c).Gap(8).Children(func() {
-			petCardButton(c, k, "full view ↗", 0).Label("full view").OnClick(func() { s.m17BarClose(); s.openFull(a.ID) })
-			petCardButton(c, k, "reply · the box ↓", 0).Label("reply · the box").OnClick(s.promptFocusBar)
-		})
-	}), x, y).Key("bar-card-" + a.ID).Label(a.Name + " needs you")
+	})
 }
 
 // promptFocusBar hands the box the agent the bar card selected (BarWaitCard's reply).

@@ -256,7 +256,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 - [~] `zoom/BarCards.tsx` (246)
 - [x] `zoom/BarGroups.tsx` (498)
 - [~] `zoom/BarRemote.tsx` (92)
-- [~] `zoom/BarWaitCard.tsx` (69)
+- [x] `zoom/BarWaitCard.tsx` (69)
 - [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
@@ -395,7 +395,10 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   p4-baragent.png at 4.07: the bar's card stands by barCardSpot with the remove mark's overhang and over the box
   its agent opens (GlobalPrompt.tsx · viewed: the bar's agent), the controls risen over the box as the renderer's;
   the plate's words 4 lines at 16 over its pages (64; 132 with none), cut with the fade and more; the pages in
-  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main).
+  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main). P4: zoom/BarWaitCard against p4-barwait.png at 2.63: the
+  pet card's frame at 1 (340, as tall as it reads, measured, hair-ringed), its head (36 face, the name, NEEDS YOU,
+  the ×), the question, the rows in their small form (waitRowLook · small), the foot apart; one look for the bar and
+  a pet (waitCardLook).
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
