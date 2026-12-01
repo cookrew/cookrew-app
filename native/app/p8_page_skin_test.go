@@ -16,7 +16,7 @@ func TestPageWearsItsKeptSkinUntilTheMachineSays(t *testing.T) {
 	defer cancel()
 	updates := make(chan func(), 256)
 	var kept []string
-	s := &Store{stop: StopWorkspaces, PhonePage: true, KeptSkin: "riso", KeepSkin: func(id string) { kept = append(kept, id) }}
+	s := &Store{stop: StopWorkspaces, PhonePage: true, KeptSkin: "obsidian", KeepSkin: func(id string) { kept = append(kept, id) }}
 	s.Run(ctx, src, func(fn func()) { updates <- fn })
 	for s.localMachine() == nil || s.localMachine().Snapshot == nil {
 		select {
@@ -36,7 +36,7 @@ func TestPageWearsItsKeptSkinUntilTheMachineSays(t *testing.T) {
 	near := func(a, b ui.Color) bool {
 		return abs(int(a.R)-int(b.R)) < 24 && abs(int(a.G)-int(b.G)) < 24 && abs(int(a.B)-int(b.B)) < 24
 	}
-	if got := paper(); !near(got, InkOf("riso", false).Paper) || len(kept) != 0 {
+	if got := paper(); !near(got, InkOf("obsidian", true).Paper) || len(kept) != 0 {
 		t.Fatalf("before the machine says: %v (riso's %v), kept %q", got, InkOf("riso", false).Paper, kept)
 	}
 	s.Skin = "sakura" // SkinChanged
