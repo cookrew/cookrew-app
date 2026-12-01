@@ -94,7 +94,7 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
 	// The sheet.
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
+	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
 		// Its head: face, name and state, the tools, and the ×.
 		face := At(ui.Box(c).Size(46, 46).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(46)), 46)

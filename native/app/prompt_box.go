@@ -158,9 +158,10 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 			Tooltip("What the new agent runs — or open a shell").OnClick(toggle)
 		return
 	}
-	ui.Row(c).Height(28).Padding(0, 6, 0, 2).Gap(7).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
+	// prompt-face.css · .cr-prompt-to.pf-chip: 2px in on the left only; the who 2 short of the ×.
+	ui.Row(c).Height(28).Padding(0, 0, 0, 2).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
 				Avatar(c, FaceOf(to, HarnessOf(row.Preset), row.Status, row.Orch, "mini"), 21.6)
 			})

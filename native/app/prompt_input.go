@@ -118,6 +118,16 @@ func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w floa
 		return b
 	}
 	if shown {
+		// global-prompt.css · .voice-bar: its tools 6 apart, the row's 8 round it.
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { s.promptTrayShown(c, k, to, svc, tray) })
+	}
+	s.promptTrayMore(c, k, shown)
+}
+
+// promptTrayShown is the tray's tools when shown: 📎, 🔊 and, with an agent in the box, its keys.
+func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services, tray func(icon, label, tip string, ring bool, do func()) ui.Element) {
+	p := &s.pr
+	{
 		a := tray("attach", "Attach files", "Attach files: their paths go into the prompt", true, func() { s.pickFiles(to) })
 		if p.attaching > 0 {
 			a.Opacity(0.5)
@@ -145,6 +155,11 @@ func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w floa
 			tray("paste", "Paste from the clipboard", "Paste from the clipboard", false, func() { s.pasteKey(svc, to) })
 		}
 	}
+}
+
+// promptTrayMore is the one ^ that shows and hides the tray.
+func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown bool) {
+	p := &s.pr
 	tip := "Show the tools: attach, spoken replies, the agent's keys"
 	switch {
 	case shown:

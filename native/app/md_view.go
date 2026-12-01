@@ -122,6 +122,12 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 				mdTable(c, k, b, w, gap)
 			}
 		}
+		// A list that ends the reply keeps its last item's .1em under it: the
+		// reply is a flex item, so the margin collapses through the list and
+		// stops at the reply's edge (styles.css · .ctx-block-reply li).
+		if n := len(blocks); n > 0 && blocks[n-1].Type == "list" && len(blocks[n-1].Items) > 0 {
+			ui.Box(c).Height(mdSize * 0.1)
+		}
 	})
 }
 

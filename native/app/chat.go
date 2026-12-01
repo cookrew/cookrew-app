@@ -156,32 +156,35 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 		ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
 		})
-		ui.Column(c).MaxWidth(bubbleMax).Padding(10, 13).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
+		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
 			if len(fold.Steps) > 0 {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Row(c).Padding(2, 4).Radius(6).Gap(6).Children(func() {
+				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
+				ui.Row(c).Padding(2, 8, 2, 4).Radius(6).Gap(8).AlignItems(ui.Start).Children(func() {
+					ui.Row(c).Children(func() {
 						arrow := "▸"
 						if unfolded {
 							arrow = "▾"
 						}
-						ui.Text(c, arrow+" "+ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted).NoWrap()
-					}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
+						ui.Text(c, arrow).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Width(13.2).NoWrap()
+						ui.Text(c, ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).NoWrap()
+					})
 					if fold.Answer == "" {
 						if now := LatestStepLine(fold.Steps); now != "" {
-							ui.Text(c, now).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
+							ui.Text(c, now).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
 						}
 					}
-				})
+				}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
 				if unfolded {
 					s.steps(c, k, fold.Steps, bubbleMax-26)
 				}
 			}
 			if fold.Answer != "" && translated {
 				ui.Box(c).Padding(0, 0, 0, 8).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText).Children(func() {
-					Markdown(c, k, fold.Answer, bubbleMax-36)
+					Markdown(c, k, fold.Answer, bubbleMax-34)
 				})
 			} else if fold.Answer != "" {
-				Markdown(c, k, fold.Answer, bubbleMax-26)
+				Markdown(c, k, fold.Answer, bubbleMax-24)
 			}
 			if len(fold.After) > 0 {
 				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted)
