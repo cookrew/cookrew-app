@@ -66,7 +66,20 @@ const doorFeed = `globalThis.__refPatch = (a) => { a.servingMoved = async () => 
 // Terminals under a herdr server from an earlier login (TerminalSessionNotice): the Go test's numbers.
 export const oldLogin = `{ stale: true, serverPid: 4242, serverStartedAt: 1796000000000, loginAt: 1796030000000 }`
 
+// LanePane in the card menu (CardMenu → LANE), its lanes from laneList; the Go test's numbers.
+export const lanes = `[{ path: '/w/release', branch: 'main', base: 'main', isMain: true, dirty: false, conflicts: [], ahead: 0, behind: 0 },
+  { path: '/w/release/.lanes/scout', branch: 'lane/scout', base: 'main', isMain: false, dirty: true, conflicts: ['notes.md'], ahead: 2, behind: 1 }]`
+const laneMenu = (cwd, last) => [['run', mount(`const { CardMenu } = await mod('CardMenu.tsx')
+  const node = { id: 'scout-1', kind: 'terminal', name: 'Scout', cwd: '${cwd}', command: 'claude', laneLast: ${last}, x: 0, y: 0, width: 300, height: 200 }
+  createRoot(host).render(React.createElement(CardMenu, { anchor: { nodeId: 'scout-1', x: 400, y: 120 }, workspace: { name: 'Release Room', nodes: [node], connections: [] }, onClose: () => {} }))`)],
+  ['wait', 300], ['click', '.cr-cardmenu-item', 'LANE'], ['wait', 500]]
+const laneFeed = `${still}; globalThis.__refPatch = (a) => { a.laneList = async () => ${lanes} }`
+
 export const shots = {
+  // LanePane in the shared tree: the hint, the name, OPEN LANE.
+  'lane-open': { early: laneFeed, steps: laneMenu('/w/release', 'undefined'), rects: '.cr-cardmenu, .cr-cardmenu *' },
+  // LanePane inside a lane: its state, the conflict, LAND / LAND & CLOSE / CLOSE, AUTO-LAND, the last answer.
+  'lane-in': { early: laneFeed, steps: laneMenu('/w/release/.lanes/scout', `{ ok: false, reason: 'conflict', files: ['notes.md'] }`), rects: '.cr-cardmenu, .cr-cardmenu *' },
   // GitChip: the card's dark pill and the directory manager's on-cream one (dirty, 2 ahead, 1 behind),
   // and a clean branch with nothing to push.
   'git-chip': {
