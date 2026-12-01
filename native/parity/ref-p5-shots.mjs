@@ -106,6 +106,12 @@ export const shots = {
     steps: [['click', 'button', 'New workspace'], ['wait', 1500]],
     rects: '.cr-wsw-solo, .cr-wsw-solo *'
   },
+  // The account's way in on the pairing gate (ReauthAccountEntry.tsx; P1's): ReauthOverlay's card as it
+  // leads with the account, the entry on deps that land in the password phase.
+  reauthenter: {
+    steps: [['run', `const res = performance.getEntriesByType('resource').map((e) => e.name); const pick = (part) => res.find((n) => n.includes(part)); const React = (await import(pick('/deps/react.js'))).default; const rd = await import(pick('/deps/react-dom_client.js')); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('ReauthAccountEntry.tsx'); const g = await mod('auth-gate.ts'); const h = React.createElement; const deps = { machine: { get: async () => ({ status: 500, body: null }), post: async () => ({ status: 500, body: null }) }, registry: { get: async () => ({ status: 500, body: null }), post: async () => ({ status: 200, body: { methods: { password: true, passkey: false }, passkey: null, needsPassword: false } }) }, device: async () => ({ id: 'dev-1', jwk: {}, name: 'Fixture phone', sign: async () => new Uint8Array(64) }), passkey: null, grants: { read: () => null, write: () => {}, clear: () => {} } }; const offer = { offered: true, desktopId: 'desk-1', platform: 'darwin' }; const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(h('div', { className: 'cr-reauth' }, h('div', { className: 'cr-reauth-card' }, h('h2', { className: 'cr-reauth-title' }, g.REAUTH_COPY.title), h(m.ReauthAccountEntry, { offer, deps, handle: null, onEntered: async () => false }), h('details', { className: 'cr-reauth-fold' }, h('summary', null, g.REAUTH_COPY.enterToken)))))`], ['wait', 1500]],
+    rects: '.cr-reauth, .cr-reauth *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',

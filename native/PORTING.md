@@ -46,7 +46,7 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
 - [x] `NoteRow.tsx` (72)
 - [~] `PathBadge.tsx` (177)
 - [-] `PaymentSettingsSheet.tsx` (152)
-- [~] `ReauthAccountEntry.tsx` (149)
+- [x] `ReauthAccountEntry.tsx` (149)
 - [x] `ReauthOverlay.tsx` (212)
 - [~] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
@@ -533,6 +533,10 @@ Lines: done 32506, partial 10096, todo 0 of 42602.
   The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
   2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
   veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
+  ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
+  that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
+  (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a
+  relay while pairOffer is in flight. Ported as written; reported, not changed.
   An account just created here (?scene=created, the page's create landing signed in): AccountSurface's own
   security sheet, 3.78 — a headless .gs-small, SecurityCard at 370 (its rows flex-wrap: RESCUE's state and SHOW NEW
   take a line of their own), DONE in .gs-sheet-foot. The rest of AccountSurface is the sheets it mounts, all [x].

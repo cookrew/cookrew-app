@@ -104,10 +104,7 @@ func (s *Store) reauthTokenForm(c *ui.Context, k Ink, w float32, readOnly bool) 
 			}
 		})
 	}
-	// .cr-reauth-label: 600 10 at .06em, upper, 6 under.
-	ui.Box(c).Height(12).Margin(0, 0, 6, 0).Children(func() {
-		ui.Text(c, Caps(sc("REAUTH_COPY.label"))).Font(Sans).FontSize(10).FontWeight(600).LetterSpacing(.6).TextColor(p1GateDim).NoWrap()
-	})
+	p1GateLabel(c, sc("REAUTH_COPY.label"))
 	// .cr-reauth-input: 41 tall, 10/12 in, a #d9d2c4 line, radius 8, the monospace at 16.
 	in := ui.TextInputBase(c.Key("account-field-reauth"), &g.pasted).Label(sc("REAUTH_COPY.label")).Placeholder(sc("REAUTH_COPY.placeholder")).
 		PlaceholderColor(ui.Hex("#757575")).Height(41).Padding(0, 12).Font(Mono).FontSize(16).TextColor(p1GateInk).
@@ -134,7 +131,7 @@ func (s *Store) reauthTokenForm(c *ui.Context, k Ink, w float32, readOnly bool) 
 
 // p1SmBtn is .cr-btn.sm in the ink theme: 20 tall, 3/8 in, radius 5, mono 8.5
 // at .08em upper; cream in a 1px rule, or (primary) gold with no line.
-func p1SmBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func()) {
+func p1SmBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func()) ui.Element {
 	bg, line := k.Card, k.Rule
 	if primary {
 		bg, line = k.Gold, ui.Transparent
@@ -143,8 +140,16 @@ func p1SmBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
 	})
 	if disabled {
-		b.Opacity(.45)
+		b.Opacity(.35) // .cr-btn:disabled
 	} else {
 		b.OnClick(do)
 	}
+	return b
+}
+
+// p1GateLabel is .cr-reauth-label: 600 10 at .06em, upper, 6 under.
+func p1GateLabel(c *ui.Context, text string) {
+	ui.Box(c).Height(12).Margin(0, 0, 6, 0).Children(func() {
+		ui.Text(c, Caps(text)).Font(Sans).FontSize(10).FontWeight(600).LetterSpacing(.6).TextColor(p1GateDim).NoWrap()
+	})
 }

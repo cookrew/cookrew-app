@@ -3,8 +3,6 @@ package app
 import (
 	"context"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // ReauthOverlay.tsx and ReauthAccountEntry.tsx: the Not paired card, the one
@@ -202,43 +200,4 @@ func (s *Store) reauthProve(e *reauthEntry, typed *string) {
 			}
 		}
 	})
-}
-
-func (s *Store) reauthEntryView(c *ui.Context, k Ink, w float32, e *reauthEntry) {
-	g := &s.account.reauth
-	switch e.phase {
-	case "entering":
-		accountText(c, k, sc("REAUTH_COPY.enterEntering"), w)
-		return
-	case "said":
-		accountText(c, k, e.sentence, w)
-		return
-	}
-	accountText(c, k, machineSentence(sc("REAUTH_COPY.enterLede"), g.platform), w)
-	if e.options.Passkey && e.options.PasskeyOffered {
-		acctBtn(c, k, sc("REAUTH_COPY.enterPasskey"), "primary", e.busy, func() { s.reauthProve(e, nil) })
-	}
-	if e.options.Password {
-		submit := func() {
-			if !e.busy && e.password != "" {
-				typed := e.password
-				s.reauthProve(e, &typed)
-			}
-		}
-		accountLabel(c, k, sc("REAUTH_COPY.enterPassword"))
-		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			in := accountField(c, k, "reauth-password", sc("REAUTH_COPY.enterPassword"), "", &e.password, true, false).Grow(1)
-			if in.Submitted() {
-				submit()
-			}
-			verb := sc("REAUTH_COPY.enterGo")
-			if e.busy {
-				verb = sc("REAUTH_COPY.checking")
-			}
-			acctBtn(c, k, verb, "primary", e.busy || e.password == "", submit)
-		})
-	}
-	if e.line != "" {
-		accountHint(c, k, e.line, "bad", w)
-	}
 }

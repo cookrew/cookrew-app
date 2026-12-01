@@ -31,3 +31,18 @@ func TestP1ParityReauth(t *testing.T) {
 		})
 	}
 }
+
+// The gate leading with the account's way in, in its password phase: the state
+// ReauthOverlay draws when the offer says this machine has the account
+// (ReauthAccountEntry). Set directly — in both renderers that phase needs the
+// console scope, under which the overlay itself stands aside (see PORTING.md).
+func TestP1ParityReauthEntry(t *testing.T) {
+	s, settle := p5Store(t)
+	s.stop = StopWorkspaces
+	settle()
+	g := &s.account.reauth
+	g.door, g.blocked = &p1TokenDoor{}, "none"
+	g.readFor, g.kind, g.platform = "none", "enter", "darwin"
+	g.entry = &reauthEntry{phase: "proving", options: grantOptions{Password: true}}
+	p5Shot(t, "reauthenter", s, 1180, 760, image.Rect(380, 253, 800, 507), 4.5, 0.06)
+}
