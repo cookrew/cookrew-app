@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 9043, partial 19011, todo 15630 of 43684.
+Lines: done 9043, partial 20653, todo 13988 of 43684.
 
 
 ## (root)
@@ -48,7 +48,7 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [ ] `ReauthAccountEntry.tsx` (149)
 - [ ] `ReauthOverlay.tsx` (212)
-- [ ] `RemoteKeyBar.tsx` (93)
+- [~] `RemoteKeyBar.tsx` (93)
 - [~] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
 - [ ] `SealPeerWords.tsx` (148)
@@ -236,16 +236,16 @@ Lines: done 9043, partial 19011, todo 15630 of 43684.
 
 ## use
 
-- [ ] `use/RemoteHostBanner.tsx` (11)
-- [ ] `use/RemotePanel.tsx` (276)
-- [ ] `use/RemoteSwitch.tsx` (68)
-- [ ] `use/SourcePicker.tsx` (149)
-- [ ] `use/SourceSheet.tsx` (123)
-- [ ] `use/UnlockDialog.tsx` (46)
-- [ ] `use/UnlockGrantPrompt.tsx` (97)
-- [ ] `use/UnlockGrantSheet.tsx` (102)
-- [ ] `use/UnlockSheet.tsx` (360)
-- [ ] `use/UseOverlay.tsx` (317)
+- [~] `use/RemoteHostBanner.tsx` (11)
+- [~] `use/RemotePanel.tsx` (276)
+- [~] `use/RemoteSwitch.tsx` (68)
+- [~] `use/SourcePicker.tsx` (149)
+- [~] `use/SourceSheet.tsx` (123)
+- [~] `use/UnlockDialog.tsx` (46)
+- [~] `use/UnlockGrantPrompt.tsx` (97)
+- [~] `use/UnlockGrantSheet.tsx` (102)
+- [~] `use/UnlockSheet.tsx` (360)
+- [~] `use/UseOverlay.tsx` (317)
 
 ## zoom
 

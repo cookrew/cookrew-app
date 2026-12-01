@@ -51,13 +51,15 @@ type HostDesk interface {
 }
 
 // UnlockGrants is shared/unlock-grant.ts over the console's routes: setting
-// up this browser (ask/reveal/status) and approving another (pending/decide).
+// up this browser (ask/reveal/status). Plain relay is fine for these: the
+// exchange's words prove nothing stood between. Approving another device
+// (pending/decide) is not here on purpose: the renderer only does that on the
+// Mac's own page or inside the sealed session (unlock-grant-approve.ts), so a
+// relay can neither change the words nor say yes in its place.
 type UnlockGrants interface {
 	GrantAsk(ctx context.Context, commit string) (json.RawMessage, error)
 	GrantReveal(ctx context.Context, id, key, nonce string) (json.RawMessage, error)
 	GrantStatus(ctx context.Context, id string) (json.RawMessage, error)
-	GrantPending(ctx context.Context) (json.RawMessage, error)
-	GrantDecide(ctx context.Context, id string, allow bool) (json.RawMessage, error)
 }
 
 // answer turns a transport failure into the renderer's refusal, where it does (.catch(refusal)).
@@ -162,12 +164,4 @@ func (r *Remote) GrantReveal(ctx context.Context, id, key, nonce string) (json.R
 
 func (r *Remote) GrantStatus(ctx context.Context, id string) (json.RawMessage, error) {
 	return r.call(ctx, "GET", unlockGrantPath+"/status?id="+url.QueryEscape(id), nil)
-}
-
-func (r *Remote) GrantPending(ctx context.Context) (json.RawMessage, error) {
-	return r.call(ctx, "GET", unlockGrantPath+"/pending", nil)
-}
-
-func (r *Remote) GrantDecide(ctx context.Context, id string, allow bool) (json.RawMessage, error) {
-	return r.call(ctx, "POST", unlockGrantPath+"/decide", map[string]any{"id": id, "allow": allow})
 }

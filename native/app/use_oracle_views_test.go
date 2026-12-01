@@ -9,8 +9,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 // The views' words against the renderer's markup, and the unlock's arithmetic
@@ -272,5 +270,3 @@ func TestUnlockCryptoMatchesRenderer(t *testing.T) {
 	}
 	t.Logf("%d cases agree, and both seals open on the other side", len(calls))
 }
-
-var _ = source.RemoteState{}
