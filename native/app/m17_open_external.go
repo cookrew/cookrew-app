@@ -111,7 +111,10 @@ func (s *Store) m17ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 // literally: they are percent-encoded, not refused (parseWebURL takes a URL
 // already written that way).
 func m17URLEncoded(raw string) string {
-	// `new URL` drops C0 controls and spaces at either end (the URL parser's own trim).
+	// `new URL` removes every ASCII tab or newline FIRST, anywhere in the
+	// input, then drops C0 controls and spaces at either end — which is why
+	// "ht\ntps://x" is a URL to it and not a scheme of its own.
+	raw = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(raw)
 	raw = strings.TrimFunc(raw, func(r rune) bool { return r <= 0x20 })
 	bad := func(c byte) bool {
 		return c <= 0x20 || c == 0x7f || strings.IndexByte("\"<>`{}|^", c) >= 0

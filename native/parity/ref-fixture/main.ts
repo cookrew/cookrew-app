@@ -46,4 +46,7 @@ api.streamBlocks = async (id: string, cursor: { after?: string; before?: string;
 api.streamTail = async (id: string) => tail(id)
 api.streamMarks = async () => ({})
 api.streamMark = async () => ({ ok: true })
+// A shot that must change the api before the app first reads it (ref-p3.mjs · early) leaves its patch here.
+const early = (globalThis as { __refPatch?: (a: Record<string, unknown>) => void }).__refPatch
+if (early) early(api)
 await import('@repo/src/renderer/src/main.tsx')

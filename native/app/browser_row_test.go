@@ -90,7 +90,7 @@ func TestBrowserRowAndNode(t *testing.T) {
 		}
 	}
 	nt := ui.NewTester(view(false), 400, 300)
-	for _, want := range []string{"Docs", "example.org", "BROWSER · 5 TABS", "CLICK TO ZOOM ⤢"} {
+	for _, want := range []string{"Docs", "example.org", "BROWSER · 5 TABS", "CLICK TO ZOOM", "Open in your browser", "Close this card"} {
 		if !nt.HasText(want) {
 			t.Fatalf("card lacks %q: %q", want, nt.Texts())
 		}
