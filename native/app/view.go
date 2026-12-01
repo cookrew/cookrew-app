@@ -13,7 +13,7 @@ import (
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
 	RegisterFonts()
-	k := InkOf(s.Skin, c.Theme().Dark)
+	k := InkOf(s.Skin, s.night(c))
 	ww, wh := c.Size()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)

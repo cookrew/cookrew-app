@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 38624, partial 3978, todo 209 of 42811.
+Lines: done 38994, partial 3608, todo 209 of 42811.
 
 
 ## (root)
@@ -69,7 +69,7 @@ Lines: done 38624, partial 3978, todo 209 of 42811.
 - [x] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
 - [x] `UpdateRow.tsx` (92)
-- [~] `VoiceBar.tsx` (202)
+- [x] `VoiceBar.tsx` (202)
 - [x] `WatchPairRow.tsx` (59)
 - [x] `WatchPairSheet.tsx` (290)
 - [x] `WatchSealWords.tsx` (100)
@@ -80,9 +80,9 @@ Lines: done 38624, partial 3978, todo 209 of 42811.
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [~] `console-main.tsx` (46)
+- [x] `console-main.tsx` (46)
 - [x] `icons.tsx` (337)
-- [~] `launch-section.tsx` (24)
+- [x] `launch-section.tsx` (24)
 - [~] `main.tsx` (99)
 
 ## account
@@ -188,7 +188,7 @@ Lines: done 38624, partial 3978, todo 209 of 42811.
 
 ## prompt
 
-- [~] `prompt/FaceTip.tsx` (98)
+- [x] `prompt/FaceTip.tsx` (98)
 - [x] `prompt/GlobalPrompt.tsx` (1158)
 - [x] `prompt/HarnessGlyph.tsx` (34)
 - [x] `prompt/ItemRefChip.tsx` (20)
@@ -677,3 +677,21 @@ Lines: done 38624, partial 3978, todo 209 of 42811.
   a rule with its small word right and amber under the pointer, the failure's note holding Try again, the
   truncation's words 12 14 round; Esc steps back as filesSheet.back. Roots 0.11, folder 0.64 (listing band 1.73),
   empty 0.37, failed 0.26, folder on a phone 1.35 (band 4.30: the rules on the same rows, the mono ≤1 px).
+- P8, VoiceBar [x]: the tray with an agent in the box, from the app's own page (parity/ref/p8-voice*.png, Reviewer in
+  full): 0.88 / 0.87 (spoken replies on). TermKeys' gesture (touch-key-gesture.ts) ported — keys on release, slide-off
+  sends nothing, held arrows repeat 450/70 ms, Escape and paste single — oracle 1505 runs, TestTrayKeysGesture.
+- P8, main.tsx (still [~]): applyColorScheme ported — the desktop's window is always light, a browser's page follows
+  the system (Store.SchemeAuto, skinNight = color-scheme.ts · isNight; TestSchemeFollowsThePage). Not ported, none
+  drawn: phone-beacon.ts (the phone page's vitals to the server every 3 s), machine-session.ts's build watch (reload on
+  a new build; the console has its NewerBuild line), user-input.ts, gpu-warmup, vite:preloadError reload, and the
+  guest machine page (guest/, [-]).
+- P8, FaceTip [x]: parity/ref/p8-facetip.png (the agents stop, pointer resting on the folded face) 4.37 / 4.4% —
+  tipPlace's spot, the inline-flex's collapsed edge spaces, the serif's inherited letter-spacing, MyGo's mono/serif
+  lifts. TIP_DELAY_MS 450 and hide-on-press (TestP8ParityFaceTip, TestFaceTipGoesWithAPress). Not ported: Escape
+  hiding it and the below-the-face flip of tipPlace (the folded face never sits within 45 px of the top).
+- P8, console-main.tsx [x]: scheme auto (p8_scheme.go), the kept skin and a machine's taken and kept
+  (p8_console_skin.go, TestConsoleWearsTheKeptSkin), ConsoleShell + NewerBuild (their references), boot, and the
+  worker registered (console_web.go · registerConsoleWorker — builds and vets for wasm, not run in a browser). The
+  "not built to reach Cookrew" page does not apply: one wasm serves both pages and picks the console by its meta.
+- P8, launch-section [x]: the two heads as their own bands of parity/ref/p1-launch.png — 3.20 / 0.91
+  (TestLaunchSectionHeads). routing_options.go's lsSection (SheetDevices' DEVICES head, no badge) is a second copy.
