@@ -751,3 +751,10 @@ Lines: done 39831, partial 2909, todo 71 of 42811.
   and a tag MyGo has no twin for, so the Go desktop asks for nothing and every visit ends in the failure the
   renderer shows when the load fails (TestP6MachineGuestFlow). Not ported with it: the entry's clip-path opening
   from the frame (ENTRY_MS), the guest's reports (crumbs on the title line, leftWords' why), commands to it.
+- P6, guest/GuestMachine [ ] (left undone, on purpose): it draws nothing of its own — it is <App/> for the other
+  machine plus that page's wiring (takeSeat, zoom-sync with guestRouter so the outermost stop reports a leave, the
+  entry's item, no-key / key-refused reports, the window's commands). It runs only inside the page at
+  cookrew-machine://, which only src/main serves; with no page there is no state of it to picture or test, and its
+  frame, loading and failure are MachineGuestView's (above). The Go twin of "that machine's app as the console draws
+  it" exists on the console (console_app.go · Runtime.Open); bringing it into the desktop needs the account's relay
+  session there, which the desktop does not hold.
