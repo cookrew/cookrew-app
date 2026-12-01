@@ -11,11 +11,19 @@
  * The Mac's own changes scroll the copy too (an agent scrolls the real tab, a
  * recorded scroll is applied): such a position is noted as the Mac's, and the
  * scroll events it causes are not sent back. Within 1 px counts as the same,
- * since a phone's fractional scroll offsets round either way.
+ * since a phone's fractional scroll offsets round either way. The note lasts
+ * until the finger sends a position of its own: after that, coming back to the
+ * Mac's old position is a move like any other.
+ *
+ * Every position sent is remembered for a while (recent): what comes back
+ * from the Mac at one of them is the finger's own echo (replica-scroll-echo.ts).
  */
 
 export const REPLICA_SCROLL_GAP_MS = 50
 const ECHO_PX = 1
+/** How long a sent position is remembered, and at most how many: far past any echo window. */
+const SENT_KEEP_MS = 5000
+const SENT_KEEP_MAX = 128
 
 export interface ScrollPoint {
   readonly x: number
@@ -39,13 +47,11 @@ export interface ScrollPump {
   /** The Mac put the copy here. */
   noteRemote(x: number, y: number): void
   /**
-   * Did this copy send a scroll of its own within `ms`? While it did, an incoming
-   * scroll change is the Mac's echo of the finger: drawing it back would move the
-   * page under the finger a moment after it was dragged (owner, 2026-11-30).
+   * Every position this copy sent within the last `ms`, oldest first. What comes
+   * back from the Mac at one of them is the finger's own echo: drawing it would
+   * move the page under the finger (owner, 2026-11-30 and 2026-12-01).
    */
-  ownRecently(ms: number): boolean
-  /** The position this copy last sent, if it sent one. */
-  last(): ScrollPoint | null
+  recent(ms: number): readonly ScrollPoint[]
   dispose(): void
 }
 
@@ -57,14 +63,30 @@ export function documentScroll(doc: Document | null | undefined): ScrollPoint | 
   return { x: Math.round(element.scrollLeft), y: Math.round(element.scrollTop) }
 }
 
+/**
+ * Put the copy's document at `to` at once. "instant", not the default: a copied
+ * page's own `scroll-behavior: smooth` would otherwise animate it, and the
+ * position read right after would be where it started, not where it is going.
+ */
+export function scrollCopyTo(doc: Document | null | undefined, to: ScrollPoint): void {
+  const element = doc ? (doc.scrollingElement ?? doc.documentElement) : null
+  if (typeof element?.scrollTo !== 'function') return
+  element.scrollTo({ left: to.x, top: to.y, behavior: 'instant' })
+}
+
 const near = (a: ScrollPoint | null, b: ScrollPoint): boolean =>
   a !== null && Math.abs(a.x - b.x) <= ECHO_PX && Math.abs(a.y - b.y) <= ECHO_PX
+
+interface Sent extends ScrollPoint {
+  readonly at: number
+}
 
 export function createScrollPump(deps: ScrollPumpDeps): ScrollPump {
   let frame: unknown = null
   let timer: unknown = null
   let lastSent: ScrollPoint | null = null
   let lastSentAt = Number.NEGATIVE_INFINITY
+  let sent: readonly Sent[] = []
   let remote: ScrollPoint | null = null
   let disposed = false
 
@@ -75,8 +97,11 @@ export function createScrollPump(deps: ScrollPumpDeps): ScrollPump {
     if (at === null) return
     if (lastSent !== null && lastSent.x === at.x && lastSent.y === at.y) return
     if (near(remote, at)) return
+    const now = deps.now()
     lastSent = at
-    lastSentAt = deps.now()
+    lastSentAt = now
+    remote = null
+    sent = [...sent.filter((one) => now - one.at < SENT_KEEP_MS).slice(-(SENT_KEEP_MAX - 1)), { x: at.x, y: at.y, at: now }]
     deps.send(at.x, at.y)
   }
 
@@ -95,9 +120,13 @@ export function createScrollPump(deps: ScrollPumpDeps): ScrollPump {
     },
     noteRemote: (x, y) => {
       remote = { x, y }
+      // The Mac moved the page off the finger's last position: going back there is a move to send.
+      lastSent = null
     },
-    ownRecently: (ms) => deps.now() - lastSentAt < ms,
-    last: () => lastSent,
+    recent: (ms) => {
+      const now = deps.now()
+      return sent.filter((one) => now - one.at < ms).map(({ x, y }) => ({ x, y }))
+    },
     dispose: () => {
       disposed = true
       if (frame !== null) deps.cancelFrame(frame)

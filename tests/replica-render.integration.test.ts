@@ -275,6 +275,102 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
       }
     }, 60_000)
 
+    const mountCopy = async (tab: Tab): Promise<void> => {
+      await tab.evaluate('card.replica().open()')
+      const snapshot = snapshotChunks(1, JSON.stringify(syntheticSnapshot(null, Date.now())))
+      for (const message of [hello(1, 390, 700), ...snapshot]) await tab.evaluate(`card.replica().receive(${JSON.stringify(message)})`)
+      await tab.until('card.face() === "native" && card.stageShown()', 'the copy is drawn')
+    }
+
+    // 划不动 (owner, 2026-12-01): a real finger drag, against a Mac that echoes every
+    // position a round trip later. Before the fix the copy was pulled back to the
+    // echoes mid-drag (124 -> 27) and the Mac was left somewhere else.
+    it('a finger drag scrolls the copy natively: it never jumps back to an echo, and the Mac ends where the finger did', async () => {
+      const tab = await browser.open(PHONE)
+      try {
+        await openCard(tab)
+        await tab.until('card.replica() !== undefined', 'the replica line dialed')
+        await mountCopy(tab)
+        await tab.evaluate('card.watchScroll(); card.echoMac(150, 0)')
+        await tab.cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 350, yDistance: -400, gestureSourceType: 'touch', speed: 800 }, 20_000)
+        await new Promise((done) => setTimeout(done, 1500))
+        const trace = await tab.evaluate<number[]>('card.trace')
+        const finalY = await tab.evaluate<number>('card.scrollY()')
+        const sent = await tab.evaluate<{ y: number }[]>('card.replica().sent.filter((m) => m.t === "rscroll")')
+        process.stdout.write(`replica finger drag: trace ${JSON.stringify(trace)}, sent ${JSON.stringify(sent.map((m) => m.y))}\n`)
+        expect(finalY).toBeGreaterThan(300)
+        const backwards = trace.slice(1).filter((y, n) => y < trace[n] - 2)
+        expect(backwards).toEqual([])
+        expect(sent.map((m) => m.y)).toEqual([...sent.map((m) => m.y)].sort((a, b) => a - b))
+        expect(sent.at(-1)?.y).toBe(finalY)
+        expect(await tab.evaluate('card.face()')).toBe('native')
+      } finally {
+        await tab.close()
+      }
+    }, 60_000)
+
+    // 黑屏或白屏 (owner, 2026-12-01): a replica that never comes is the picture, never an empty card.
+    it('a replica line that never says hello is the picture after four seconds, said why; the replica line closes', async () => {
+      const tab = await browser.open(PHONE)
+      try {
+        await openCard(tab)
+        await tab.until('card.replica() !== undefined', 'the replica line dialed')
+        const dialed = Date.now()
+        await tab.evaluate('card.replica().open()')
+        expect(await tab.evaluate('card.badge()')).toBe('画面 · 载入中')
+        await tab.until('card.face() === "picture"', 'the picture after the bound', 8000)
+        const waited = Date.now() - dialed
+        expect(waited).toBeGreaterThan(3000)
+        expect(waited).toBeLessThan(6500)
+        expect(await tab.evaluate('card.badge()')).toBe('画面 · 原生载入超时')
+        expect(await tab.evaluate('card.replica().readyState')).toBe(3)
+        await tab.until('card.stream() !== undefined && card.stream().readyState !== 3', 'the picture line dialed on fallback')
+        // Not dialled again: the replica is not there on this line.
+        await new Promise((done) => setTimeout(done, 1500))
+        expect(await tab.evaluate('card.replicaLines()')).toBe(1)
+      } finally {
+        await tab.close()
+      }
+    }, 30_000)
+
+    it('a replica line that fails before a copy is drawn is the picture at once, said why', async () => {
+      const tab = await browser.open(PHONE)
+      try {
+        await openCard(tab)
+        await tab.until('card.replica() !== undefined', 'the replica line dialed')
+        await tab.evaluate('card.replica().fail()')
+        await tab.until('card.face() === "picture"', 'the picture at once', 1000)
+        expect(await tab.evaluate('card.badge()')).toBe('画面 · 原生线路未接通')
+        await tab.until('card.stream() !== undefined && card.stream().readyState !== 3', 'the picture line dialed on fallback')
+        await new Promise((done) => setTimeout(done, 1500))
+        expect(await tab.evaluate('card.replicaLines()')).toBe(1)
+        expect(await tab.evaluate('card.face()')).toBe('picture')
+      } finally {
+        await tab.close()
+      }
+    }, 30_000)
+
+    it('a drawn copy that loses its line is the picture at once, and stays the picture while the line is dialled again', async () => {
+      const tab = await browser.open(PHONE)
+      try {
+        await openCard(tab)
+        await tab.until('card.replica() !== undefined', 'the replica line dialed')
+        await mountCopy(tab)
+        await tab.evaluate('card.replica().close()')
+        await tab.until('card.face() === "picture"', 'the picture at once', 1000)
+        expect(await tab.evaluate('card.badge()')).toBe('画面 · 原生线路断开')
+        await tab.until('card.stream() !== undefined && card.stream().readyState !== 3', 'the picture line dialed on fallback')
+        // The redial (1 s): a second replica line, and the card never blank meanwhile.
+        await tab.until('card.replicaLines() === 2', 'the replica line dialed again', 4000)
+        expect(await tab.evaluate('card.face()')).toBe('picture')
+        // The new line draws a copy: native again, and the picture's line goes.
+        await mountCopy(tab)
+        expect(await tab.evaluate('card.badge()')).toBe('原生')
+      } finally {
+        await tab.close()
+      }
+    }, 30_000)
+
     it('with the flag off opens no replica line and shows no badge', async () => {
       const tab = await browser.open(PHONE)
       try {

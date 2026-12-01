@@ -30,6 +30,13 @@ class TestSocket {
     this.readyState = 3
     this.onclose?.()
   }
+  /** The line fails, as a refused or broken socket does: an error, then the close. */
+  fail(): void {
+    if (this.readyState === 3) return
+    this.readyState = 3
+    this.onerror?.()
+    this.onclose?.()
+  }
   send(json: string): void {
     this.sent.push(JSON.parse(json))
   }
@@ -43,7 +50,8 @@ localStorage.setItem(REPLICA_FLAG, location.search.includes('off') ? '0' : '1')
 
 Object.assign(window, { COOKREW_MOBILE: 1, WebSocket: TestSocket })
 
-const byPath = (part: string): TestSocket | undefined => sockets.find((socket) => socket.url.includes(part))
+/** The newest socket on that path: a line dialled again is the one that counts. */
+const byPath = (part: string): TestSocket | undefined => [...sockets].reverse().find((socket) => socket.url.includes(part))
 const stage = (): HTMLElement | null => document.querySelector('.replica-stage')
 const innerDoc = (): Document | null => {
   const host = stage()?.querySelector('iframe')?.contentDocument
@@ -77,6 +85,34 @@ Object.assign(window, {
     value: (selector: string) => innerDoc()?.querySelector<HTMLInputElement>(selector)?.value ?? null,
     scrollTo: (y: number) => innerDoc()?.scrollingElement?.scrollTo(0, y),
     scrollY: () => innerDoc()?.scrollingElement?.scrollTop ?? null,
+    replicaLines: () => sockets.filter((socket) => socket.url.includes('/replica')).length,
+    /** Every position the copy's document scrolled through, from now on. */
+    trace: [] as number[],
+    watchScroll: () => {
+      const doc = innerDoc()
+      doc?.addEventListener('scroll', () => (window as unknown as { card: { trace: number[] } }).card.trace.push(Math.round(doc.scrollingElement?.scrollTop ?? -1)), { passive: true })
+    },
+    /**
+     * A Mac that does what the finger asks and echoes it: every rscroll comes
+     * back `ms` later as a recorded scroll change of the document (id 1), the
+     * change batches numbered on from `after`.
+     */
+    echoMac: (ms: number, after: number) => {
+      let seq = after
+      let seen = 0
+      setInterval(() => {
+        const line = byPath('/replica')
+        if (!line) return
+        const scrolls = line.sent.filter((message) => message.t === 'rscroll')
+        for (const message of scrolls.slice(seen)) {
+          setTimeout(() => {
+            seq += 1
+            line.receive({ t: 'rmut', gen: 1, seq, ops: JSON.stringify([{ type: 3, timestamp: Date.now(), data: { source: 3, id: 1, x: 0, y: message.y } }]) })
+          }, ms)
+        }
+        seen = scrolls.length
+      }, 10)
+    },
     text: (selector: string) => innerDoc()?.querySelector(selector)?.textContent ?? null
   }
 })

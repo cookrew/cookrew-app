@@ -117,6 +117,10 @@ export function ReplicaFrame(props: FrameProps): React.JSX.Element {
         would otherwise stream pixels nobody looks at, and a card opening would
         load two views at once. While the copy loads, the stage holds a plain
         placeholder; the fallback mounts the picture at the moment it is needed.
+        NEVER BLANK (owner, 2026-12-01): the placeholder lasts at most
+        REPLICA_MOUNT_MS (replica-run.ts), a line that fails before a copy is the
+        picture at once, and a card showing the picture keeps it while its replica
+        line is dialled again (replica-redial.ts).
       */}
       {view.kind === 'picture' || view.kind === 'off' ? <MobileBrowserFrame {...props} /> : null}
       <div ref={stageRef} className="replica-stage nodrag nowheel" aria-hidden={fit === null} style={stageStyle(fit)} />

@@ -83,12 +83,20 @@ describe('the badge', () => {
 
   it('says picture, and why, otherwise', () => {
     expect(replicaBadge({ kind: 'loading' })?.text).toBe('画面')
-    for (const reason of ['page', 'overflow', 'unsteady', 'broken', 'closed', 'unsealed'] as const) {
+    const reasons = ['page', 'overflow', 'unsteady', 'broken', 'closed', 'unsealed', 'timeout', 'refused'] as const
+    for (const reason of reasons) {
       const badge = replicaBadge({ kind: 'picture', reason })
       expect(badge?.text, reason).toBe('画面')
       expect(badge?.why, reason).toBeTruthy()
     }
-    expect(replicaBadge({ kind: 'picture', reason: 'page' })?.why).not.toBe(replicaBadge({ kind: 'picture', reason: 'overflow' })?.why)
+    // Every reason says something of its own.
+    expect(new Set(reasons.map((reason) => replicaBadge({ kind: 'picture', reason })?.why)).size).toBe(reasons.length)
+  })
+
+  it('says what kept the copy from being drawn: too slow, or a line that never connected', () => {
+    expect(replicaBadge({ kind: 'picture', reason: 'timeout' })?.why).toBe('原生载入超时')
+    expect(replicaBadge({ kind: 'picture', reason: 'refused' })?.why).toBe('原生线路未接通')
+    expect(replicaBadge({ kind: 'picture', reason: 'closed' })?.why).toBe('原生线路断开')
   })
 
   it('is not shown at all with the replica off', () => {
