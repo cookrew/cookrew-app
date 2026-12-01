@@ -4,6 +4,7 @@ package app
 
 import (
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,6 +29,21 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 		Padding:         pad,
 		// Files dropped on the pane: their quoted paths as one bracketed paste the agent reads them
 		// from (AttachButton.tsx · attachFilesToTerminal), not the widget's own bare typing.
+		// A paste with pictures in it: they go to the agent's machine as files, their paths pasted
+		// (AttachButton.tsx · pasteClipboardImages); words paste as words.
+		OnPaste: func(d transfer.Data) bool {
+			var images [][]byte
+			for _, item := range d.Items() {
+				if b, err := item.Read(transfer.PNG); err == nil && len(b) > 0 {
+					images = append(images, b)
+				}
+			}
+			if len(images) == 0 {
+				return false
+			}
+			conn.pasteImages(images)
+			return true
+		},
 		OnDrop: func(paths []string) bool {
 			if paste := m17BuildAttachmentPaste(paths); paste != "" {
 				conn.input(paste)
