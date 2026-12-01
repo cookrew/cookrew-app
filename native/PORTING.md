@@ -154,9 +154,9 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 
 ## nodes
 
-- [~] `nodes/AgentAvatar.tsx` (31)
+- [x] `nodes/AgentAvatar.tsx` (31)
 - [-] `nodes/AgentSprite.tsx` (139)
-- [~] `nodes/BrowserNode.tsx` (123)
+- [x] `nodes/BrowserNode.tsx` (123)
 - [-] `nodes/CallerAvatars.tsx` (170)
 - [-] `nodes/CardClose.tsx` (23)
 - [-] `nodes/CardPick.tsx` (49)
@@ -165,15 +165,15 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
 - [x] `nodes/ModelDial.tsx` (190)
 - [-] `nodes/NodeHandles.tsx` (14)
 - [-] `nodes/NoteNode.tsx` (203)
-- [~] `nodes/OpenExternal.tsx` (82)
+- [x] `nodes/OpenExternal.tsx` (82)
 - [x] `nodes/RoleAvatar.tsx` (104)
-- [~] `nodes/SecretSlot.tsx` (124)
+- [x] `nodes/SecretSlot.tsx` (124)
 - [x] `nodes/SecretVault.tsx` (292)
 - [-] `nodes/TerminalNode.tsx` (275)
 - [x] `nodes/TuneMenu.tsx` (98)
 - [x] `nodes/TuneRail.tsx` (241)
 - [x] `nodes/TurnPager.tsx` (214)
-- [~] `nodes/TurnView.tsx` (100)
+- [x] `nodes/TurnView.tsx` (100)
 
 ## pets
 
@@ -386,8 +386,10 @@ Lines: done 17588, partial 25014, todo 0 of 42602.
   press-and-hold selection, copy/paste, pinch-zoom of the picture, the key bar, H.264, the mobile viewport offer, and
   AttachTabs (a terminal's side tabs, in TerminalOverlay).
 - Board (Roster): a browser's row is BrowserRow — chips, still, showing page; searched, its sites with the words marked
-  (site-lines.ts equal to the TS on 1200 cases). nodes/BrowserNode is drawn as a part (browserNode: chrome, still, foot,
-  mini); the canvas that holds cards, its resizer, handles, pick and open-external are not ported.
+  (site-lines.ts equal to the TS on 1200 cases). nodes/BrowserNode is drawn as a part (browserNode: chrome with OpenExternal
+  and CardClose, still, foot, mini; P4 parity 2.88); the canvas that holds cards, its resizer, handles and pick are not
+  ported (the canvas is retired). P4: a roster row wears AgentAvatar and TurnView (parity ≤3.6); SecretSlot is drawn as
+  a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
   equal to the TS on 1500 prompts), the wait, Look around first. Not yet: the check's account, endpoint, devices and

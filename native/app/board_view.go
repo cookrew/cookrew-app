@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -189,43 +188,24 @@ func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
 		})
 		return
 	}
-	// What it runs on beside what it is (DialTag); a saved role wears its coin (RoleAvatar).
-	meta := []string{r.preset, r.role, r.workspaceName, r.phase}
-	if r.orch {
-		meta = append(meta, "ORCH")
-	}
-	if !r.active {
-		meta = append(meta, "INACTIVE")
-	}
-	if b.opening == r.id {
-		meta = append(meta, "OPENING…")
-	}
-	ui.Row(c).FillWidth().Padding(5, 7).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Radius(4).Children(func() {
+	// A row as AgentRow draws it (nodes/AgentAvatar, nodes/TurnView, P4): the
+	// agent's ink face carrying its status, its name with the chips that say
+	// what runs it, and its turn under them.
+	tv := s.p4RowTurn(r)
+	ui.Row(c).FillWidth().AlignItems(ui.Start).Background(k.Paper2).Radius(4).Key("board-agent-" + r.id).Label(r.name).OnClick(func() {
 		if editing {
-			boardTick(c, k, b.pick.has(r.id))
+			s.boardPickAgent(b, r)
+			return
 		}
-		if r.role != "" {
-			RoleAvatar(c, k, r.role, 24).Label("role " + r.role)
+		s.openBoardRow(b, r)
+	}).Children(func() {
+		if editing {
+			ui.Box(c).Padding(9, 0, 0, 7).Children(func() { boardTick(c, k, b.pick.has(r.id)) })
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Label(r.name).OnClick(func() {
-			if editing {
-				s.boardPickAgent(b, r)
-				return
-			}
-			s.openBoardRow(b, r)
-		}).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, r.name).Font(Serif).FontWeight(700).FontSize(15).TextColor(k.Ink).SingleLine().Shrink(1)
-				s.dialTag(c, k, r.id, 10, false)
-			})
-			ui.Text(c, strings.Join(slices.DeleteFunc(meta, func(m string) bool { return strings.TrimSpace(m) == "" }), " · ")).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine()
-			for _, text := range []string{r.brief, r.detail} {
-				if text != "" {
-					ui.Text(c, text).Font(Serif).FontSize(13).TextColor(k.Ink).MaxLines(2)
-				}
-			}
-			if r.turn != nil {
-				matchLine(c, k, *r.turn)
+		chips := p4RowChips(r, b.opening == r.id)
+		s.p4BoardRowBody(c, k, r, tv, func(c *ui.Context) {
+			for _, chip := range chips {
+				chip(c)
 			}
 		})
 		if _, ok := s.src.(source.Roster); ok && !r.active && !editing {
@@ -233,9 +213,62 @@ func (s *Store) boardResult(c *ui.Context, k Ink, b *boardPanel, r boardRow) {
 			if b.recovering == r.id {
 				label = "Recovering…"
 			}
-			wallButton(c, k, label, false, func() { s.recoverBoardAgent(b, r) })
+			ui.Box(c).Padding(8, 6, 0, 0).Children(func() {
+				wallButton(c, k, label, false, func() { s.recoverBoardAgent(b, r) })
+			})
 		}
 	})
+}
+
+// p4RowChips is what an AgentRow's name line wears beside the name
+// (AgentRow.tsx): its harness, its dial, ORCH, its saved role, its workspace,
+// INACTIVE, and where it is going.
+func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
+	type chipSpec struct {
+		label string
+		tone  string
+	}
+	var specs []chipSpec
+	if r.preset != "" {
+		specs = append(specs, chipSpec{r.preset, ""})
+	}
+	if r.orch {
+		specs = append(specs, chipSpec{"ORCH", "amber"})
+	}
+	if r.role != "" {
+		specs = append(specs, chipSpec{r.role, ""})
+	}
+	if r.workspaceName != "" && !opening {
+		specs = append(specs, chipSpec{r.workspaceName, "violet"})
+	}
+	if opening {
+		specs = append(specs, chipSpec{"OPENING " + r.workspaceName + "…", "violet"})
+	}
+	if !r.active {
+		specs = append(specs, chipSpec{"INACTIVE", ""})
+	}
+	out := make([]func(*ui.Context), 0, len(specs))
+	for _, sp := range specs {
+		sp := sp
+		out = append(out, func(c *ui.Context) {
+			k := InkOf("ink", false)
+			switch sp.tone {
+			case "amber":
+				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Background(k.Gold).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+				})
+			case "violet":
+				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Background(k.Violet).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Card).NoWrap()
+				})
+			default:
+				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Border(1.5, k.Rule).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+				})
+			}
+		})
+	}
+	return out
 }
 
 func matchLine(c *ui.Context, k Ink, turn source.BoardTurn) {
