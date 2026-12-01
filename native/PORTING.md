@@ -696,6 +696,6 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - P8, launch-section [x]: the two heads as their own bands of parity/ref/p1-launch.png — 3.20 / 0.91
   (TestLaunchSectionHeads). routing_options.go's lsSection (SheetDevices' DEVICES head, no badge) is a second copy.
 - P8, AttachButton (still [~]): files dropped on the live terminal paste as attachFilesToTerminal does (the terminal's
-  OnDrop, TestFilesDroppedOnTheTerminal). Not ported: pasteClipboardImages (a picture pasted into the terminal itself
-  saved and its path pasted; the box's paste key already takes pictures into the draft) and a browser page's drop
-  (uploads through dropped-files.ts · pathsForFiles; the console's grid terminal takes no drop).
+  OnDrop, TestFilesDroppedOnTheTerminal), and a picture pasted in it is saved and its path pasted (OnPaste ·
+  pasteClipboardImages, TestPicturePastedInTheTerminal). Not ported: a browser page's drop (uploads through
+  dropped-files.ts · pathsForFiles; the console's grid terminal takes no drop or picture paste).
