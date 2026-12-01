@@ -92,6 +92,13 @@ export const SHOTS = {
     if (!(await click('.cr-acct-firstrun button', 'JOIN'))) return false
     await sleep(1500)
   }],
+  // The browser trip out: BrowserPane's wait, until the page answers.
+  'onpage': ['?scene=onpage', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'SIGN IN IN YOUR BROWSER'))) return false
+    await sleep(1500)
+  }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],
   // A password the registry demands changing: NewPasswordCard at the card's head.

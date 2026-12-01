@@ -559,5 +559,35 @@
     },
     "account:check": "taken",
     "account:oauthCancel": true
+  },
+  "onpage": {
+    "account:status": {
+      "username": null,
+      "displayName": "",
+      "avatar": null,
+      "locked": false,
+      "lockAfterMs": 900000,
+      "requests": 0,
+      "envUsername": null,
+      "legacy": null,
+      "sessionExpired": false,
+      "passwordPending": false,
+      "passwordless": false,
+      "unlockBy": "password",
+      "lockWaits": null,
+      "fromTerminal": false,
+      "touchId": {
+        "available": false,
+        "on": false
+      }
+    },
+    "account:oauthProviders": [
+      {
+        "id": "github",
+        "label": "GitHub",
+        "device": true
+      }
+    ],
+    "account:browserSignIn": "$pending"
   }
 }

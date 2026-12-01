@@ -92,7 +92,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
 - [x] `account/Avatar.tsx` (55)
-- [~] `account/BrowserPane.tsx` (26)
+- [x] `account/BrowserPane.tsx` (26)
 - [x] `account/DeleteAccountRow.tsx` (125)
 - [x] `account/DevicePairing.tsx` (51)
 - [x] `account/FactorRows.tsx` (144)
@@ -515,6 +515,7 @@ Lines: done 17268, partial 25334, todo 0 of 42602.
   A code from another device (the account sheet's last button): FirstRunCard's join half, 4.17 — on the canvas at
   (24,72), no scrim, the wrapped .cr-acct-firstrun-foot (3.14). JoinCard in the same card, the code typed and
   offered: 2.84.
+  The browser trip out (?scene=onpage, browserSignIn never answers): BrowserPane's wait, 1.69.
   A machine with no password yet (?scene=setpass): AccountPasswordCard, 3.65, and a sheet head is 27 tall with
   an avatar and 25 without (p1SheetFrameHead).
   A session that ended (?scene=expired): ResumeSession, 1.65 — the rose card (.cr-acct-resume) above the tabs' own

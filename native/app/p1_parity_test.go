@@ -207,6 +207,17 @@ func TestP1ParityJoin(t *testing.T) {
 	h.shoot(p1Shot{"join", image.Rect(14, 62, 454, 364), 4.5, 0.06})
 }
 
+// The browser trip out: BrowserPane's wait, in the account sheet.
+func TestP1ParityOnPage(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.openAccount()
+	h.settle()
+	h.s.account.sheet.onPage = "sign-in"
+	h.shoot(p1Shot{"onpage", image.Rect(370, 283, 810, 477), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)

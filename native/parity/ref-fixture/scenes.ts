@@ -30,6 +30,7 @@ export function installScene(api: Record<string, unknown>, name: string | null):
   for (const [channel, value] of Object.entries(scene)) {
     if (!channel.includes(':')) continue
     const v = dated(value, now)
-    api[methodOf(channel)] = () => Promise.resolve(v)
+    // "$pending": a call that never answers (a browser trip still out).
+    api[methodOf(channel)] = v === '$pending' ? () => new Promise(() => undefined) : () => Promise.resolve(v)
   }
 }
