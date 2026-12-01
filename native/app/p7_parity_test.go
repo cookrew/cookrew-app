@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -61,6 +62,37 @@ var p7Pop = image.Rect(608, 55, 1168, 603)
 
 // The box on the bar, open (BoardSearch.tsx · .cr-board-search.open).
 var p7Box = image.Rect(800, 6, 1130, 42)
+
+// p7DeskTeams is the reference desk with a team bridge: the edit bar's acts are live.
+type p7DeskTeams struct {
+	parityDeskSource
+	source.Teams
+}
+
+// p7Selecting is the board in SELECT with Planner ticked (ref-p7-shots.mjs · select).
+func p7Selecting(t *testing.T) *Store {
+	s := p7Board(t)
+	s.src = p7DeskTeams{}
+	s.board.pick.editing = true
+	s.board.pick.toggle("rr-planner")
+	return s
+}
+
+func TestP7ParityBoardSelect(t *testing.T) {
+	p7Shot(t, "board-select", p7Selecting(t), p7Pop, 4.5, .06)
+	// The edit bar on its own (.roster-edit-bar, under a list cut 52 shorter).
+	p7Shot(t, "board-select", p7Selecting(t), image.Rect(621, 553, 1155, 589), 4.5, .06)
+}
+
+// SAVE TEAM: TeamSaveBar under the edit bar.
+func TestP7ParityBoardSave(t *testing.T) {
+	s := p7Selecting(t)
+	s.board.p7.save = &teamSave{ids: []string{"rr-planner"}}
+	p7Shot(t, "board-save", s, p7Pop, 4.5, .06)
+	// The edit bar and TeamSaveBar on their own.
+	p7Shot(t, "board-save", s, image.Rect(621, 501, 1155, 537), 4.5, .06)
+	p7Shot(t, "board-save", s, image.Rect(621, 547, 1155, 589), 4.5, .06)
+}
 
 func TestP7ParityBoard(t *testing.T) {
 	p7Shot(t, "board", p7Board(t), p7Pop, 4.5, .06)

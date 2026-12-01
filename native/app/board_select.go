@@ -62,11 +62,12 @@ func (s *Store) boardPickAgent(b *boardPanel, r boardRow) {
 
 // boardTick is AgentRow's .ags-tick: 16 square, amber when on.
 func boardTick(c *ui.Context, k Ink, on bool) {
-	bg := k.Paper
+	bg := k.Card
 	if on {
 		bg = k.Gold
 	}
-	ui.Box(c).Size(16, 16).Background(bg).Border(1.5, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	// align-self: center in the row; the ink's 1px rule.
+	ui.Box(c).Size(16, 16).Background(bg).InsetShadow(0, 0, 0, 1, k.Rule).AlignSelf(ui.Center).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if on {
 			ui.Text(c, "✓").Font(Mono).FontSize(9).TextColor(k.Ink)
 		}
@@ -80,8 +81,9 @@ func (s *Store) boardEditBar(c *ui.Context, k Ink, b *boardPanel) {
 	}
 	n := len(b.pick.picked)
 	_, teams := s.src.(source.Teams)
-	ui.Row(c).FillWidth().Padding(7, 9).Gap(8).AlignItems(ui.Center).Background(k.Paper2).Border(1.5, k.Rule).Key("board-edit-bar").Children(func() {
-		ui.Text(c, fmt.Sprintf("%d", n)+tsw("RosterPanel.tsx", " SELECTED")).Font(Mono).FontSize(8.5).LetterSpacing(.5).TextColor(k.Muted).NoWrap()
+	// 36 high on the paper's third tone, the ink's 1px rule (inset, so the CSS padding + 1).
+	ui.Row(c).FillWidth().Height(36).Padding(8, 10).Gap(8).AlignItems(ui.Center).Background(k.Paper3).InsetShadow(0, 0, 0, 1, k.Rule).Key("board-edit-bar").Children(func() {
+		ui.Text(c, fmt.Sprintf("%d", n)+tsw("RosterPanel.tsx", " SELECTED")).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Muted).NoWrap()
 		ui.Box(c).Grow(1)
 		boardSmallButton(c, k, tsw("RosterPanel.tsx", "SAVE TEAM"), false, n == 0 || !teams, func() {
 			if b.p7.save == nil {
