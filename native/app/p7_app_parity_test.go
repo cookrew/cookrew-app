@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"image"
 	"testing"
@@ -31,6 +32,37 @@ func p7Desk(t *testing.T) *Store {
 	return s
 }
 
+// HeaderRoute with an agent in full: device / workspace (not current, its edge
+// unseen) / the agent (parity/ref/d-full.png, the full view on Reviewer).
+func TestP7ParityRouteAgent(t *testing.T) {
+	fx := loadFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: &accountSource{fx: fx}, ctx: ctx, update: func(func()) {}}
+	for _, a := range fx.Activity {
+		s.putActivity(a)
+	}
+	s.openFull("rr-reviewer")
+	s.look = LookLive
+	ui.Render(s.View, 1180, 760, 1)
+	got := ui.Render(s.View, 1180, 760, 1)
+	ref, err := readPNG("../parity/ref/d-full.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crop := image.Rect(0, 0, 460, 48)
+	sub := func(img image.Image) image.Image {
+		return img.(interface {
+			SubImage(image.Rectangle) image.Image
+		}).SubImage(crop)
+	}
+	mean, off, _ := compare(sub(got), sub(ref))
+	t.Logf("route-agent %v mean |Δ| %.2f / 255, %.1f%% off", crop, mean, off*100)
+	if mean > 4.5 || off > .06 {
+		t.Errorf("route with an agent drifted: mean %.2f, off %.1f%%", mean, off*100)
+	}
+}
+
 func TestP7ParityAppFrame(t *testing.T) {
 	s := p7Desk(t)
 	ui.Render(s.View, 1180, 760, 1)
@@ -47,6 +79,7 @@ func TestP7ParityAppFrame(t *testing.T) {
 		off  float64
 	}{
 		{"bar", image.Rect(300, 0, 1180, 48), 2.5, .02},
+		{"route", image.Rect(0, 0, 320, 48), 4.5, .06}, // the mark and HeaderRoute's pills
 		{"dock", image.Rect(0, 660, 1180, 760), 4.0, .05},
 		{"desk", image.Rect(0, 0, 1180, 760), 2.5, .03},
 	} {

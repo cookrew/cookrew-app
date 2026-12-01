@@ -25,7 +25,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			if k.Dark {
 				btn = k.Ink
 			}
-			ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).
+			ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
 				Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
 				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
@@ -33,16 +33,18 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			if ws := s.frontWorkspace(); ws != nil {
 				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 				agent, _ := s.fullAgent()
-				wsStep := ui.Row(c).Height(28).Padding(0, 9).Gap(6).AlignItems(ui.Center).Radius(6).Children(func() {
-					ui.Text(c, iconOf(ws)).FontSize(12)
+				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(6).Children(func() {
+					ui.Text(c, iconOf(ws)).FontSize(12).Width(15.1).NoWrap() // .cr-route-emoji: 12px, 15.1 wide
 					ui.Text(c, ws.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
+				// .cr-route-btn in the ink: always its 1px edge, drawn only while current.
 				if agent == nil {
 					wsStep.Background(k.Paper2).Border(1, k.Hair2)
 				} else {
+					wsStep.Border(1, ui.Color{})
 					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
 					ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-					ui.Row(c).Height(28).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
+					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
 						Glyph(c, "agent", k.Ink, 13)
 						ui.Text(c, agent.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 					}).Key("route-agent")

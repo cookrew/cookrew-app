@@ -34,6 +34,8 @@ export const templates = `[{ name: 'Release crew', savedAt: 2000, nodeCount: 4, 
 export const strays = `[{ session: 'cr-7f3a', name: 'Scout', terminalId: 'scout-1', workspaceName: 'Release Room', cwd: '~/release', proved: true }, { session: 'tmux-old-2', name: null, terminalId: null, workspaceName: null, cwd: null, proved: false }]`
 
 export const shots = {
+  // The bar at the workspaces stop: the mark, the route, the box, More (Header.tsx, HeaderRoute.tsx).
+  'header': { early: still, steps: [['wait', 300]], rects: '.cr-header, .cr-header *' },
   // StrayPanes: under BOARD's head, over the facets.
   'board-strays': { early: still, steps: [['run', `api.listStrayPanes = async () => ${strays}`], ...open], rects: pop },
   // New workspace with templates: the shape of the one saved with it (TeamGraphThumb).
