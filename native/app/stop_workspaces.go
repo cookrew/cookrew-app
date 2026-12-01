@@ -39,20 +39,36 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 	for i, ws := range wss {
 		ids[i] = ws.ID
 	}
-	cols := zoom.ScreenGridCols(w, h, false, zoom.DefaultTileSize)
-	d := zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, cols)
+	narrow := p6Narrow(w)
+	cols := zoom.ScreenGridCols(w, h, narrow, zoom.DefaultTileSize)
+	d := zoom.DeviceOf(ids, narrow, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, cols)
 	if !d.Fill {
-		d = zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, 0)
+		d = zoom.DeviceOf(ids, narrow, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, 0)
 	}
-	k2 := s.m15Cam(StopWorkspaces, deviceCam(d, w, h))
+	rest := deviceCam(d, w, h)
+	if narrow {
+		rest = p6PhoneDeviceCam(d, w, h)
+	}
+	k2 := s.m15Cam(StopWorkspaces, rest)
 	tileW, tileH := k2.L(zoom.SWS*zoom.TileW), k2.L(zoom.SWS*d.TileH)
 	left := k2.X(d.Left)
 
 	// The machine's name over its tiles.
-	At(ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(22).FontWeight(600).TextColor(k.Ink).NoWrap()
-		ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
-	}), left, k2.Y(d.TitleBottom)-24.2)
+	if narrow {
+		// A phone draws it 1:1 on screen at its own type (zoom-camera.ts · deviceWords:
+		// titleK = 1 / cam; phone-type.css · .zv-device-label b 14, span 10), its foot on
+		// the line 12 px over the grid (zoom-frame.ts · paint: titleY, TITLE_LIFT_PX),
+		// 12 between the name and the count.
+		At(ui.Row(c).Gap(12).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(14).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
+			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+		}), left, k2.Y(d.GridTop)-12-15.4-3) // MyGo's line box for Iowan sits 3 below Chrome's
+	} else {
+		At(ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(22).FontWeight(600).TextColor(k.Ink).NoWrap()
+			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+		}), left, k2.Y(d.TitleBottom)-24.2)
+	}
 
 	for i := range wss {
 		ws := &wss[i]

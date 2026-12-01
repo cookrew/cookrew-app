@@ -119,4 +119,14 @@ func TestP6Parity(t *testing.T) {
 		s, settle := p6Store(t, StopArtifacts)
 		p6DrawAs(t, s, settle, "phone-items", "phone-items-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
 	})
+	// The workspaces stop on a phone: its title 1:1 over the grid, the per-row pill without
+	// the tile type (a desk's pick), and the door above the bar.
+	t.Run("phone-ws-head", func(t *testing.T) {
+		s, settle := p6Store(t, StopWorkspaces)
+		p6DrawAs(t, s, settle, "phone-workspaces", "phone-ws-head", 390, 844, image.Rect(0, 55, 390, 103), 4.5, 0.06)
+	})
+	t.Run("phone-ws-door", func(t *testing.T) {
+		s, settle := p6Store(t, StopWorkspaces)
+		p6DrawAs(t, s, settle, "phone-workspaces", "phone-ws-door", 390, 844, image.Rect(100, 712, 290, 760), 4.5, 0.06)
+	})
 }

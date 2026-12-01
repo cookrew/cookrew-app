@@ -217,11 +217,22 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		s.deviceTiles(c, k)
 	}
 	if s.stop == StopWorkspaces {
-		ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).
-			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {
-			ui.Text(c, "+").Font(Mono).FontSize(12).TextColor(k.Ink)
-			ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink)
-		}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+		door := func() ui.Element {
+			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
+			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
+			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
+				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+			}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+		}
+		// On a phone the top corner is the device's own title: the door sits above the
+		// bar, 92 up, centred (zoom.css · .zv-new-workspace @media max-width 700px).
+		if ww, _ := c.Size(); ww <= p6NarrowW {
+			ui.Row(c).Absolute().Left(0).Right(0).Bottom(92).Justify(ui.Center).Children(func() { door() })
+		} else {
+			door().Absolute().Left(12).Top(12)
+		}
 	}
 }
 
@@ -260,7 +271,10 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 				}
 			})
 		case StopWorkspaces:
-			seg([]string{"A", "A", "A"}, 0, func(int) {})
+			// The tile's type is a desk's pick only (ZoomView.tsx · tileSizeAt: !narrow).
+			if !narrow {
+				seg([]string{"A", "A", "A"}, 0, func(int) {})
+			}
 		}
 		s.remoteDeskButton(c, k)
 	})
