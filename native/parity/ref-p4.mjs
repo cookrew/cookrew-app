@@ -1,0 +1,129 @@
+// P4's references: the nodes/ parts below the canopy — a roster row's ink
+// avatar and its turn block (nodes/AgentAvatar.tsx, nodes/TurnView.tsx), a
+// browser card's chrome and its "open in your browser" (nodes/BrowserNode.tsx,
+// nodes/OpenExternal.tsx), and the sealed slot (nodes/SecretSlot.tsx), which
+// the renderer mounts only inside the retired canvas card, so it is mounted
+// here on a page of its own.
+//
+//   REF_PORT=5405 node native/parity/ref-serve.mjs &
+//   Chrome --headless=new --remote-debugging-port=9345 --user-data-dir=/tmp/crn-ref-mygo-p4
+//   node native/parity/ref-p4.mjs [scene …]
+//
+// Writes parity/ref/p4-<scene>.png and parity/out/p4-<scene>-rects.json.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
+
+const here = realpathSync(path.dirname(fileURLToPath(import.meta.url)))
+const repo = path.resolve(here, '../..')
+const server = Number(process.env.REF ?? 5405)
+const cdp = Number(process.env.CDP ?? 9345)
+const ref = (name) => path.join(here, 'ref', name)
+const out = (name) => path.join(here, 'out', name)
+mkdirSync(path.join(here, 'out'), { recursive: true })
+
+// What a shot of the rects reads: a box, its type and its colours.
+const RECTS = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { tag: e.tagName, cls: String(e.className?.baseVal ?? e.className ?? '').slice(0, 60), text: (e.childElementCount ? '' : (e.textContent || '')).slice(0, 90), x: +b.x.toFixed(2), y: +b.y.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2), font: s.fontSize + ' ' + s.fontWeight + ' ' + s.fontFamily.split(',')[0], lh: s.lineHeight, color: s.color, bg: s.backgroundColor, border: s.borderTopWidth + ' ' + s.borderLeftWidth + ' ' + s.borderBottomWidth, pad: s.padding, gap: s.gap, radius: s.borderRadius, tt: s.textTransform, ls: s.letterSpacing, op: s.opacity } })`
+
+// A part mounted on a page of its own: the renderer's own module, the same
+// React (and, for the card, the same @xyflow/react) the app is holding.
+const MOUNT = (rel, make, box = '') => `
+  const pick = (m, k) => m[k] ?? (m.default && m.default[k])
+  const React = (await import('/@id/react')).default
+  const createRoot = pick(await import('/@id/react-dom/client'), 'createRoot')
+  const mod = await import(${JSON.stringify('/@fs' + repo + '/' + rel)})
+  const xyUrl = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /xyflow_react\\.js/.test(u))
+  const flow = xyUrl ? await import(xyUrl) : null
+  const dom = document.createElement('div')
+  dom.style.cssText = ${JSON.stringify('position:fixed;left:60px;top:210px;z-index:9999;')} + ${JSON.stringify(box)}
+  document.body.appendChild(dom)
+  createRoot(dom).render((${make})(React, mod, flow))
+  return 'mounted'`
+
+async function open(t) {
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
+  // Faces at rest: a working agent's lap turns and a waiting one's mark
+  // blinks, and a shot of either is a shot of a random frame (zoom.css stops
+  // both under reduce, which is the state the native drawing is in).
+  await t.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] })
+  // Not every blinking thing honours reduced motion (a pulsing dot does not), and
+  // a shot of a blink is a shot of a random frame: stop them all, so every part
+  // is drawn in its lit state.
+  await t.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*, *::before, *::after { animation: none !important; transition: none !important }'; document.head.appendChild(s) })"
+  })
+  await t.go(`http://127.0.0.1:${server}/`)
+  await sleep(8000)
+}
+
+const browserCard = {
+  id: 'rr-release-notes',
+  kind: 'browser',
+  name: 'Release notes',
+  url: 'https://notes.example/release-notes.html',
+  x: 0,
+  y: 0,
+  width: 320,
+  height: 220,
+  tabs: []
+}
+
+const scenes = {
+  // The roster (a row's avatar and turn block), opened from the header's search.
+  board: {
+    run: async (t) => {
+      await t.click('.cr-board-search')
+      await sleep(2500)
+      return { rects: await t.value(RECTS('.tf-panel, .tf-panel *')) }
+    },
+    shot: 'page'
+  },
+  // A browser card's chrome, mounted at its own size.
+  card: {
+    run: async (t) => {
+      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/nodes/BrowserNode.tsx', `(React, mod, flow) => React.createElement(flow.ReactFlowProvider, null, React.createElement(mod.BrowserNode, { data: { node: ${JSON.stringify(browserCard)} }, selected: false }))`, 'width:384px;height:240px')} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(1200)
+      const box = await t.value(`(() => { const b = document.querySelector('.browser-node').getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      return { rects: await t.value(RECTS('.browser-node, .browser-node *')), clip: box }
+    }
+  },
+  // The sealed slot, empty (the shape a note line `🔒 <name>` draws).
+  slot: {
+    run: async (t) => {
+      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/nodes/SecretSlot.tsx', `(React, mod) => React.createElement('div', { className: 'cr-secret-slots', style: { width: '320px', background: 'var(--cream-hi)' } }, React.createElement(mod.SecretSlot, { name: 'openai-key', entry: null, put: () => Promise.reject(new Error('no store')) }))`)} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(800)
+      const box = await t.value(`(() => { const e = document.querySelector('.cr-secret-slot'); const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      return { rects: await t.value(RECTS('.cr-secret-slot, .cr-secret-slot *')), clip: { x: box.x - 12, y: box.y - 8, width: Math.ceil(box.width) + 24, height: Math.ceil(box.height) + 16 } }
+    }
+  },
+  // The eaten state: set ✓ · updated <when> · served ✓, the field empty.
+  setslot: {
+    run: async (t) => {
+      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/nodes/SecretSlot.tsx', `(React, mod) => React.createElement('div', { className: 'cr-secret-slots', style: { width: '320px', background: 'var(--cream-hi)' } }, React.createElement(mod.SecretSlot, { name: 'openai-key', entry: { name: 'openai-key', updatedAt: Date.parse('2026-11-29T13:49:00+08:00'), served: true }, put: () => Promise.reject(new Error('no store')) }))`)} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(800)
+      const box = await t.value(`(() => { const e = document.querySelector('.cr-secret-slot'); const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      return { rects: await t.value(RECTS('.cr-secret-slot, .cr-secret-slot *')), clip: { x: box.x - 12, y: box.y - 8, width: Math.ceil(box.width) + 24, height: Math.ceil(box.height) + 16 } }
+    }
+  }
+}
+
+const wanted = process.argv.slice(2)
+for (const [name, scene] of Object.entries(scenes)) {
+  if (wanted.length && !wanted.includes(name)) continue
+  const t = await tab(cdp)
+  await open(t)
+  const info = await scene.run(t)
+  await sleep(700)
+  await t.shot(ref(`p4-${name}.png`), info.clip)
+  writeFileSync(out(`p4-${name}-rects.json`), JSON.stringify({ clip: info.clip ?? null, rects: info.rects }, null, 1))
+  console.log('shot', name, t.errors.length ? t.errors.slice(0, 2) : '')
+  t.errors.length = 0
+  await t.close()
+}
+process.exit(0)

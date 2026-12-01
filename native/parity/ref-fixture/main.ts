@@ -11,6 +11,13 @@ const api = cookrew() as unknown as Record<string, unknown>
 await seed(api as never, { page: `http://notes.example/release-notes.html` })
 // P1 (ref-p1.mjs): ?scene=<name> answers the account and settings channels from account-scenes.json.
 installScene(api, new URLSearchParams(location.search).get('scene'))
+// P5 (ref-p5.mjs): ?fresh=gaps is the browser demo's fresh install, and nothing on this
+// canvas is seen working, so its first run stays on its own screens (FirstRunScreens ·
+// otherAgentEnds would step past preflight seeing the fixture's agents at work).
+if (new URLSearchParams(location.search).get('fresh')) {
+  api.listActivity = () => Promise.resolve([])
+  api.onTerminalActivity = () => () => undefined
+}
 
 const of = (id: string): { blocks: Block[]; final: boolean } | null => (transcript.terminals as Record<string, { blocks: Block[]; final: boolean }>)[id] ?? null
 const checkpoint = (b: Block) => ({ identity: b.id, ordinal: b.ordinal, startedAt: b.startedAt, endedAt: b.endedAt, promptHead: b.prompt.split('\n')[0], compacted: false, file: b.file })
@@ -39,4 +46,7 @@ api.streamBlocks = async (id: string, cursor: { after?: string; before?: string;
 api.streamTail = async (id: string) => tail(id)
 api.streamMarks = async () => ({})
 api.streamMark = async () => ({ ok: true })
+// A shot that must change the api before the app first reads it (ref-p3.mjs · early) leaves its patch here.
+const early = (globalThis as { __refPatch?: (a: Record<string, unknown>) => void }).__refPatch
+if (early) early(api)
 await import('@repo/src/renderer/src/main.tsx')

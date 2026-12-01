@@ -15,7 +15,23 @@ var (
 	routeOKBg   = ui.Hex("#dcefd3")
 	routeTickBg = ui.Hex("#eef7e9")
 	routeRose   = ui.Hex("#c0392b")
+	routeAmber  = ui.Hex("#8f5520") // --amber-deep: the panel's shadow, a chip's "on"
+	routeRed    = ui.Hex("#b42318") // --red: a chip's "off"
 )
+
+// routeChip is .cr-agents-chip: a state word in the panel's own frame.
+func routeChip(c *ui.Context, k Ink, label, kind string) ui.Element {
+	bg, fg, border := k.Card, k.Ink, k.Rule
+	switch kind {
+	case "on":
+		fg, border = routeAmber, routeAmber
+	case "off":
+		fg, border = routeRed, routeRed
+	}
+	return ui.Box(c).Height(17).Padding(0, 6).Background(bg).Border(1, border).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
+	})
+}
 
 // routeBtn is .cr-routing-btn: pixel caps, a hard shadow; primary is amber.
 func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func()) ui.Element {
@@ -23,8 +39,9 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 	if primary {
 		bg, fg = k.Gold, k.OnGold
 	}
-	b := ui.Box(c).Padding(4, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.7).TextColor(fg).NoWrap()
+	// 24 tall: the label's own line plus the padding and the 2px frame.
+	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(fg).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.8)

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,13 +16,13 @@ func (s *Store) shareChangesView(c *ui.Context, k Ink, w, h float32, sh *sandbox
 		closeIt()
 		return
 	}
-	shareSheetFrame(c, k, w, h, 760, "Changes from "+ch.device.Name, closeIt, func(inner float32) {
-		ui.Text(c, "CHANGES FROM "+jsUpperCase(ch.device.Name)).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted).Wrap().Width(inner)
+	p3WsFrame(c, k, w, h, 760, "Changes from "+ch.device.Name, closeIt, func(inner float32) {
+		p3WsHead(c, k, "CHANGES FROM "+jsUpperCase(ch.device.Name), inner)
 		switch ch.state {
 		case "loading":
-			shareSay(c, k, "Asking the sandbox…", "quiet", inner)
+			p3WsSay(c, k, "Asking the sandbox…", "quiet", inner)
 		case "refused":
-			shareSay(c, k, ch.why, "refused", inner)
+			p3WsSay(c, k, ch.why, "refused", inner)
 		case "ready":
 			changesBody(c, k, *ch.review, inner, h)
 		}
@@ -29,7 +31,7 @@ func (s *Store) shareChangesView(c *ui.Context, k Ink, w, h float32, sh *sandbox
 			if !ch.result.OK {
 				tone = "refused"
 			}
-			shareSay(c, k, shareApplyWords(*ch.result), tone, inner)
+			p3WsSay(c, k, shareApplyWords(*ch.result), tone, inner)
 			if !ch.result.OK && len(ch.result.Conflicts) > 0 {
 				ui.Column(c).FillWidth().Gap(2).Children(func() {
 					for _, file := range ch.result.Conflicts {
@@ -38,14 +40,15 @@ func (s *Store) shareChangesView(c *ui.Context, k Ink, w, h float32, sh *sandbox
 				})
 			}
 		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(6).Children(func() {
-			workspaceSheetButton(c, k, shareCopy["close"], false, false, closeIt)
+		// .cr-ws-new-foot: a grid of auto 1fr — CLOSE, then APPLY across the rest.
+		ui.Row(c).FillWidth().Gap(6).Children(func() {
+			p3WsButton(c, k, shareCopy["close"], false, closeIt)
 			label := "APPLY"
 			if ch.applying {
 				label = "APPLYING…"
 			}
 			done := ch.result != nil && ch.result.OK
-			workspaceSheetButton(c, k, label, true, ch.state != "ready" || ch.applying || done, func() { s.applyShareChanges(sh, ch) })
+			p3WsCreate(c, k, label, ch.state != "ready" || ch.applying || done, func() { s.applyShareChanges(sh, ch) }).Grow(1)
 		})
 	})
 }
@@ -53,23 +56,24 @@ func (s *Store) shareChangesView(c *ui.Context, k Ink, w, h float32, sh *sandbox
 // changesBody is ChangesBody: the file list (at most 140 tall) and the diff (46% of the window).
 func changesBody(c *ui.Context, k Ink, r shareReview, inner, h float32) {
 	if r.BaseChanged {
-		shareSay(c, k, changesBaseChanged, "quiet", inner)
+		p3WsSay(c, k, changesBaseChanged, "quiet", inner)
 	}
 	ui.Scroll(c).Width(inner).MaxHeight(140).Children(func() {
 		ui.Column(c).Width(inner).Gap(6).Children(func() {
 			for _, f := range r.Files {
-				ui.Row(c).FillWidth().Gap(8).Key("file-" + f.Path).Children(func() {
-					ui.Text(c, f.Path).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Grow(1).MinWidth(0).Width(inner - 96)
-					ui.Text(c, shareCount(f.Adds, "+")).Font(Mono).FontSize(11).TextColor(routeOK)
-					ui.Text(c, shareCount(f.Dels, "−")).Font(Mono).FontSize(11).TextColor(routeRose)
+				ui.Row(c).FillWidth().Height(14).Gap(8).Key("file-" + f.Path).Children(func() {
+					ui.Text(c, f.Path).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(k.Ink).Wrap().Grow(1).MinWidth(0).Width(inner - 96)
+					ui.Text(c, shareCount(f.Adds, "+")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#2e7d32"))
+					ui.Text(c, shareCount(f.Dels, "−")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#b3261e"))
 				})
 			}
 		})
 	})
-	ui.Scroll(c).Width(inner).MaxHeight(h*.46).Background(k.Paper).Border(1.5, k.Rule).Radius(3).Children(func() {
-		ui.Text(c, r.Text).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Padding(8).NoWrap()
+	// .cr-share-diff: a <pre>, whose last newline draws no line.
+	ui.Scroll(c).Width(inner).MaxHeight(h*.46).Background(k.Paper).Border(1, k.Hair2).Radius(3).Children(func() {
+		ui.Text(c, strings.TrimSuffix(r.Text, "\n")).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Padding(8).NoWrap()
 	})
 	if r.Cut {
-		shareSay(c, k, changesCut, "quiet", inner)
+		p3WsSay(c, k, changesCut, "quiet", inner)
 	}
 }
