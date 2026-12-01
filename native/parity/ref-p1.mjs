@@ -123,6 +123,16 @@ export const SHOTS = {
   'mustchange': ['?scene=mustchange', profileTab('SECURITY')],
   // The authenticator sheet once enrolment answers: the QR (QrCode) and the secret.
   'totpqr': ['?scene=totpqr', (t, click) => SHOTS.totp[1](t, click)],
+  // An account just created here: AccountSurface's own security sheet (SecurityCard, then DONE).
+  'created': ['?scene=created', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('.cr-acct-tab', 'CREATE ACCOUNT'))) return false
+    await sleep(900)
+    const hit = await t.value(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((x) => /BROWSER/.test(x.textContent || '')); if (!b) return false; b.click(); return true })()`)
+    if (!hit) return false
+    await sleep(2500)
+  }],
   // Locked: the lock covers everything, sheets too (LockScreen).
   'lock': ['?scene=locked', async () => {}],
   // Signed out: the avatar's door is the account sheet (AccountSheet + SheetPanes + ProviderButtons).

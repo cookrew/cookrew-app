@@ -49,7 +49,7 @@ func (s *Store) accountSignInSheet(c *ui.Context, k Ink, w, h float32, closeIt f
 				return
 			}
 			climb := p.climb
-			s.ladderView(c, k, inner, climb, func(json.RawMessage) { s.landed(false) }, func(sentence string) {
+			s.ladderView(c, k, inner, climb, func(raw json.RawMessage) { s.landed(false, raw) }, func(sentence string) {
 				// A ladder that went cold puts the password step back, with the reason.
 				p.ladder, p.climb, p.problem = "", nil, sentence
 				if climb.viaProvider {

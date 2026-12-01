@@ -1,8 +1,11 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -14,12 +17,21 @@ func continueLabel(label string) string { return "CONTINUE WITH " + strings.ToUp
 func waitingLabel(id string) string     { return "Waiting for " + providerLabel[id] + "…" }
 
 // landed: a sign-in closes the sheet; a new account or password goes on to the security sheet (D3, shown once).
-func (s *Store) landed(created bool) {
+//
+// The act answers with the status it left (AccountSheet.tsx · onDone(result.value)),
+// and that is the status, as AccountSurface's setStatus makes it; only an
+// answer that carries none sends the surface back to read it.
+func (s *Store) landed(created bool, value json.RawMessage) {
 	s.account.sheet = nil
-	s.account.read = false
 	if created {
 		s.account.security, s.account.securityProblem, s.account.securityResume = &securityCard{}, "", nil
 	}
+	var next source.AccountStatus
+	if value != nil && json.Unmarshal(value, &next) == nil && next.Username != "" {
+		s.takeStatus(value)
+		return
+	}
+	s.account.read = false
 	s.refreshAccount()
 }
 
@@ -71,7 +83,7 @@ func (s *Store) paneGo() {
 		case err != nil:
 			p.problem = problemSentence(doing, err)
 		case r.ok():
-			s.landed(state != "signin")
+			s.landed(state != "signin", r.Value)
 		case state == "signin" && r.Reason != "second_factor" && (r.Reason == "bad_credentials" || r.Reason == "session-expired"):
 			// A refused password is the one moment the sign-in side asks HEAD.
 			count := 0
@@ -116,7 +128,7 @@ func (s *Store) startProvider(id string) {
 		case err != nil:
 			p.problem = problemSentence("SIGN_IN", err)
 		case r.ok():
-			s.landed(false)
+			s.landed(false, r.Value)
 		case r.Reason == "new_identity":
 			p.naming = &accountNaming{Provider: r.Provider, Suggest: r.Suggest, Free: r.Free, Email: r.Email, value: r.Suggest}
 			p.naming.check = initialHandleCheck(p.naming)
@@ -147,7 +159,7 @@ func (s *Store) startPage(intent string) {
 		case err != nil:
 			p.problem = problemSentence("SIGN_IN", err)
 		case r.ok():
-			s.landed(intent == "create")
+			s.landed(intent == "create", r.Value)
 		case r.Reason == "unsupported":
 			s.account.pageMissing, p.page = true, false
 			if intent == "github" || intent == "google" {
@@ -205,7 +217,7 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 			case err != nil:
 				n.problem = lit("HandleCard.tsx", "That did not go through. Try again.")
 			case r.ok():
-				s.landed(true)
+				s.landed(true, r.Value)
 			case r.Reason == "taken":
 				n.check = "taken"
 			default:

@@ -28,18 +28,27 @@ func p1SheetFrame(c *ui.Context, k Ink, w, h, width float32, label string, head 
 func p1SheetFrameHead(c *ui.Context, k Ink, w, h, width, headH float32, label string, head func(), body func(inner float32), closeIt func()) {
 	pw := min(width, w-40)
 	inner := pw - 50
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(closeIt).Children(func() {
+	// A nil closeIt is a sheet the scrim does not close (and with no ✕): the
+	// scrim still takes the click, as a modal's does.
+	scrim := func() {
+		if closeIt != nil {
+			closeIt()
+		}
+	}
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(scrim).Children(func() {
 		ui.Column(c).Width(pw).MaxHeight(h*0.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
 			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
 			// .gs-sheet-head aligns its h2 and the x on their baselines: 27 tall at least.
-			ui.Row(c).Width(inner).MinHeight(headH).AlignItems(ui.Center).Children(func() {
-				head()
-				ui.Spacer(c)
-				if closeIt != nil {
-					p1Close(c, k, closeIt)
-				}
-			})
+			if head != nil {
+				ui.Row(c).Width(inner).MinHeight(headH).AlignItems(ui.Center).Children(func() {
+					head()
+					ui.Spacer(c)
+					if closeIt != nil {
+						p1Close(c, k, closeIt)
+					}
+				})
+			}
 			ui.Scroll(c).Width(inner).MaxHeight(max(80, h*0.9-90)).Children(func() {
 				ui.Column(c).Width(inner).Children(func() { body(inner) })
 			})

@@ -235,8 +235,12 @@ func (s *Store) secRow(c *ui.Context, k Ink, w float32, kind, label, state strin
 		state = "✓ " + state
 	}
 	ui.Column(c).Width(w).Children(func() {
+		// flex-wrap: wrap, 10 apart both ways: when the state and the act do not
+		// fit beside the label they take a line of their own under it.
 		ui.Box(c).Width(w).Padding(9, 0).Children(func() {
-			p1RowHead(c, k, w, kind, label, func() {
+			ui.Row(c).Width(w).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+				ui.Text(c, kind).Font(Mono).FontSize(11).TextColor(k.Muted).MinWidth(58).NoWrap()
+				ui.Text(c, label).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).NoWrap()
 				if state != "" {
 					p1State(c, k, state, false)
 				}

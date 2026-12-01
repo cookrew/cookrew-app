@@ -956,5 +956,69 @@
         ]
       }
     }
+  },
+  "created": {
+    "account:status": {
+      "username": null,
+      "displayName": "",
+      "avatar": null,
+      "locked": false,
+      "lockAfterMs": 900000,
+      "requests": 0,
+      "envUsername": null,
+      "legacy": null,
+      "sessionExpired": false,
+      "passwordPending": false,
+      "passwordless": false,
+      "unlockBy": "password",
+      "lockWaits": null,
+      "fromTerminal": false,
+      "touchId": {
+        "available": false,
+        "on": false
+      }
+    },
+    "account:oauthProviders": [
+      {
+        "id": "github",
+        "label": "GitHub",
+        "device": true
+      }
+    ],
+    "account:browserSignIn": {
+      "ok": true,
+      "value": {
+        "username": "fixture",
+        "displayName": "Fixture Person",
+        "avatar": null,
+        "locked": false,
+        "lockAfterMs": 900000,
+        "requests": 1,
+        "envUsername": null,
+        "legacy": null,
+        "sessionExpired": false,
+        "passwordPending": false,
+        "passwordless": false,
+        "unlockBy": "password",
+        "lockWaits": null,
+        "fromTerminal": false,
+        "touchId": {
+          "available": false,
+          "on": false
+        },
+        "recoveryCodesSavedAt": "$ago:86400000",
+        "recoveryCodesLeft": 10,
+        "workspacesReachable": true
+      }
+    },
+    "account:factors": {
+      "ok": true,
+      "value": {
+        "totp": false,
+        "passkeys": [],
+        "mustChangePassword": false,
+        "registry": "cookrew.dev"
+      }
+    }
   }
 }

@@ -89,7 +89,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 
 - [x] `account/AccountPasswordCard.tsx` (112)
 - [x] `account/AccountSheet.tsx` (506)
-- [~] `account/AccountSurface.tsx` (338)
+- [x] `account/AccountSurface.tsx` (338)
 - [x] `account/AccountToasts.tsx` (70)
 - [x] `account/Avatar.tsx` (55)
 - [x] `account/BrowserPane.tsx` (26)
@@ -529,6 +529,9 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   The pairing gate (ref-p5.mjs reauth/reauthro, an AuthError reported to authStore): ReauthOverlay, 3.06 unpaired /
   2.76 read-only — auth-gate.css's own fallbacks, cropped to the card. Gap: the renderer blurs the canvas behind the
   veil 6px (backdrop-filter); MyGo has no backdrop filter, so the veil is flat.
+  An account just created here (?scene=created, the page's create landing signed in): AccountSurface's own
+  security sheet, 3.78 — a headless .gs-small, SecurityCard at 370 (its rows flex-wrap: RESCUE's state and SHOW NEW
+  take a line of their own), DONE in .gs-sheet-foot. The rest of AccountSurface is the sheets it mounts, all [x].
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).
