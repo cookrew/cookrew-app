@@ -4,19 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
+// The account surface (account/AccountSurface.tsx): the avatar's status, the
+// sheets it opens, and the toasts. The desktop reads and writes through the
+// account:* channels (main/account-ipc.ts); the console only reads the
+// public face at GET /api/account.
+
 const (
-	accountProfile  = "Profile"
-	accountDevices  = "Devices"
-	accountSeats    = "Seats & Teams"
-	accountRequests = "Requests"
+	tabProfile    = "PROFILE"
+	tabDevices    = "DEVICES"
+	tabRequests   = "REQUESTS"
+	tabWorkspaces = "WORKSPACES"
+	tabSeats      = "SEATS & TEAMS"
+	// The username check waits this long after the last key (AccountSheet.tsx, HandleCard.tsx).
+	checkDebounce = 350 * time.Millisecond
 )
+
+// profileTabs is ProfileSheet.tsx · PROFILE_TABS without SECURITY (M02).
+var profileTabs = []string{tabProfile, tabDevices, tabRequests, tabWorkspaces, tabSeats}
 
 type accountModel struct {
 	status              source.AccountStatus
@@ -27,12 +36,192 @@ type accountModel struct {
 	sheet               *accountSheet
 	face                source.AccountFace
 	toasts              []accountToast
+	// pageMissing is browser-auth-store.ts · missing: a registry said it has no page.
+	pageMissing bool
+	// asking is the first-run card's join half (FirstRunCard with accountAskView('join'));
+	// joining is the code JoinCard spends.
+	asking    bool
+	joinTyped string
+	join      *joinCard
+}
+
+type joinCard struct {
+	code, problem string
+	busy          bool
 }
 
 type accountToast struct {
 	Sentence string
 	expires  time.Time
 }
+
+// accountSheet is AccountSheet.tsx (signed out) or ProfileSheet.tsx (signed in).
+type accountSheet struct {
+	tab, problem   string
+	busy, loaded   bool
+	loadRev        uint64
+	profile        accountProfileData
+	admitted       []accountAdmitted
+	seats          accountSeatData
+	requests       accountQueue
+	editing        *string
+	confirming     string // "self", a device id, or ""
+	stepUp         string
+	deleting       bool
+	deleteTyped    string
+	deletePassword string
+	trip           bool // an act waits on a browser (a passwordless step-up)
+	granting       string
+	grantName      string
+	matches        map[string]*string
+	rowBusy        string
+	rowNote        [2]string // id, sentence
+	state          string    // signin, register, legacy
+	username       string
+	password       string
+	confirm        string
+	check          string
+	checkRev       uint64
+	crossed        [2]string // sentence, name
+	tries          [2]any    // name, count
+	page           bool
+	onPage         string
+	waiting        string // the provider a trip is out to
+	providers      []accountProvider
+	naming         *accountNaming
+	ladder         string
+}
+
+// accountNaming is HandleCard.tsx: a provider identity nobody has yet.
+type accountNaming struct {
+	Provider, Suggest string
+	Email             *string
+	Free              bool
+	value, check      string
+	checkRev          uint64
+	busy              bool
+	problem           string
+}
+
+type accountProfileData struct {
+	source.AccountFace
+	ClaimedAt int64
+	Devices   []accountDevice
+}
+
+type accountDevice struct {
+	ID, Kind, Name      string
+	AddedAt, LastSeenAt int64
+	Current             bool
+}
+
+type accountAdmitted struct {
+	DeviceID, Name string
+	LastSeenAt     int64
+}
+
+type accountProvider struct{ ID, Label string }
+
+type accountSeatData struct {
+	Serving []accountServing
+	Held    []struct{ Seat accountSeat }
+}
+
+type accountServing struct {
+	ServiceID, Slug, Title, Team, Access, PriceUSD, Error string
+	Seats                                                 []accountSeat
+}
+
+type accountSeat struct {
+	ID, Team, Account, Source, By string
+	CreatedAt, ExpiresAt          int64
+	EndedAt                       *int64
+}
+
+type accountQueue struct {
+	Pending  []accountPending
+	Answered []accountAnswered
+}
+
+type accountPending struct {
+	ID, Device, Address, State string
+	At, ExpiresAt              int64
+}
+
+type accountAnswered struct {
+	ID, Subject, Outcome string
+	At                   int64
+}
+
+// accountReply is an AccountResult (shared/account-v2.ts) with the extra
+// fields its refusals carry.
+type accountReply struct {
+	OK              *bool
+	Value           json.RawMessage
+	Reason, Message string
+	TriesLeft       *int
+	// new_identity (ProviderSignInAnswer)
+	Provider, Suggest string
+	Free              bool
+	Email             *string
+}
+
+func (r accountReply) ok() bool { return r.OK != nil && *r.OK }
+
+var errNoAnswer = errors.New("the app got no reason back")
+
+func readReply(data json.RawMessage, err error) (accountReply, error) {
+	var r accountReply
+	if err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(data, &r); err != nil || r.OK == nil {
+		return r, errNoAnswer
+	}
+	return r, nil
+}
+
+// accountCall runs one channel off the UI thread and hands its answer back on it.
+func (s *Store) accountCall(channel string, args []any, then func([]byte, error)) {
+	owner, ok := s.src.(source.AccountOwner)
+	if !ok {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 8*time.Minute)
+		defer cancel()
+		data, err := owner.AccountCall(ctx, channel, args...)
+		s.update(func() {
+			if s.ctx.Err() == nil {
+				then(data, err)
+			}
+		})
+	}()
+}
+
+func accountRead[T any](ctx context.Context, owner source.AccountOwner, channel string, wrapped bool, args ...any) (T, error) {
+	var result T
+	data, err := owner.AccountCall(ctx, channel, args...)
+	if err != nil {
+		return result, err
+	}
+	if wrapped {
+		r, err := readReply(data, nil)
+		if err != nil {
+			return result, err
+		}
+		if !r.ok() {
+			return result, refusal{r.Reason, r.Message}
+		}
+		data = r.Value
+	}
+	return result, json.Unmarshal(data, &result)
+}
+
+// refusal is an AccountResult that said no, kept apart from a thrown error.
+type refusal struct{ reason, message string }
+
+func (r refusal) Error() string { return r.reason }
 
 func (s *Store) addAccountToast(payload json.RawMessage) {
 	var toast accountToast
@@ -43,119 +232,6 @@ func (s *Store) addAccountToast(payload json.RawMessage) {
 	a := &s.account
 	a.toasts = append([]accountToast{toast}, a.toasts...)
 	a.toasts = a.toasts[:min(3, len(a.toasts))]
-}
-
-type accountSheet struct {
-	tab, mode, problem, notice              string
-	busy, loaded, browser                   bool
-	loadRev                                 uint64
-	profile                                 accountProfileData
-	providers                               []accountProvider
-	providerNaming                          bool
-	admitted                                []accountAdmitted
-	joinCode                                accountJoinCode
-	seats                                   accountSeatData
-	requests                                accountQueue
-	username, password, code, displayName   string
-	proof, confirm, operation, target, slug string
-	grantNames                              map[string]*string
-	matches                                 map[string]*string
-}
-
-type accountProfileData struct {
-	source.AccountFace
-	Email *struct{ Address string }
-	Links []struct {
-		Provider, Login string
-		Paused          bool
-	}
-	Devices []struct {
-		ID, Name, Kind string
-		Current        bool
-	}
-}
-
-type accountAdmitted struct{ DeviceID, Name string }
-type accountJoinCode struct {
-	Code, URL string
-	ExpiresAt int64
-}
-type accountProvider struct{ ID, Label string }
-type accountSeatData struct {
-	Serving []struct {
-		Slug, Title, Team, Access, PriceUSD, Error string
-		Seats                                      []accountSeat
-	}
-	Held []struct{ Seat accountSeat }
-}
-type accountSeat struct {
-	ID, Team, Account, Source string
-	ExpiresAt                 int64
-}
-type accountQueue struct {
-	Pending []struct {
-		ID, Device, Address, State string
-		ExpiresAt                  int64
-	}
-	Answered []struct{ ID, Subject, Outcome string }
-}
-
-type accountReply struct {
-	OK              *bool
-	Value           json.RawMessage
-	Reason, Message string
-	Suggest         string
-	TriesLeft       *int
-}
-
-func (r accountReply) err() error {
-	if r.OK == nil {
-		return errors.New("The desktop returned an invalid account response.")
-	}
-	if *r.OK {
-		return nil
-	}
-	if r.TriesLeft != nil {
-		return fmt.Errorf("The numbers did not match. Attempts left: %d", *r.TriesLeft)
-	}
-	if r.Message != "" {
-		return errors.New(r.Message)
-	}
-	switch r.Reason {
-	case "second_factor":
-		return errors.New("This sign-in needs another verification step. Continue in your browser.")
-	case "unsupported":
-		return errors.New("The registry does not support this action.")
-	case "bad_credentials":
-		return errors.New("Check your username and password and try again.")
-	case "session-expired":
-		return errors.New("Your session expired. Sign in again to continue.")
-	case "locked":
-		return errors.New("Unlock this desktop first.")
-	}
-	if r.Reason == "" {
-		return errors.New("The account action failed.")
-	}
-	return fmt.Errorf("The account action failed (%s).", strings.ReplaceAll(r.Reason, "_", " "))
-}
-
-func accountRead[T any](ctx context.Context, owner source.AccountOwner, channel string, wrapped bool) (T, error) {
-	var result T
-	data, err := owner.AccountCall(ctx, channel)
-	if err != nil {
-		return result, err
-	}
-	if wrapped {
-		var reply accountReply
-		if err := json.Unmarshal(data, &reply); err != nil {
-			return result, err
-		}
-		if err := reply.err(); err != nil {
-			return result, err
-		}
-		data = reply.Value
-	}
-	return result, json.Unmarshal(data, &result)
 }
 
 func (s *Store) refreshAccount() {
@@ -175,42 +251,49 @@ func (s *Store) refreshAccount() {
 				return
 			}
 			if err != nil {
-				a.problem = "Could not read the account from this desktop."
+				a.problem = problemSentence("PROFILE", err)
 				return
 			}
-			if a.status.Username != status.Username {
-				a.face = source.AccountFace{}
-			}
-			if !a.read || a.status.Username != status.Username || a.status.Locked != status.Locked || a.status.SessionExpired != status.SessionExpired || string(a.status.RegistryMismatch) != string(status.RegistryMismatch) {
-				if p := a.sheet; p != nil {
-					a.sheet = newAccountSheet()
-					if !a.read || (a.status.Username != "" && a.status.Username == status.Username) {
-						a.sheet.tab = p.tab
-					}
-					if status.Legacy != nil && status.Username == "" {
-						a.sheet.mode = "Set a password"
-					}
-				}
-			}
-			a.status, a.read, a.problem = status, true, ""
-			s.loadAccountTab()
+			s.applyAccountStatus(status)
 		})
 	}()
 }
 
-func newAccountSheet() *accountSheet {
-	return &accountSheet{tab: accountProfile, mode: "Sign in", grantNames: map[string]*string{}, matches: map[string]*string{}}
+// applyAccountStatus takes a status; who the sheet is about changing starts it again.
+func (s *Store) applyAccountStatus(status source.AccountStatus) {
+	a := &s.account
+	if a.status.Username != status.Username {
+		a.face = source.AccountFace{}
+	}
+	changed := !a.read || a.status.Username != status.Username || a.status.Locked != status.Locked || a.status.SessionExpired != status.SessionExpired
+	a.status, a.read, a.problem = status, true, ""
+	if status.Username != "" {
+		a.asking, a.join = false, nil
+	}
+	if p := a.sheet; p != nil && changed {
+		next := s.newAccountSheet(p.tab)
+		if p.state == "register" && status.Username == "" {
+			next.state = "register"
+		}
+		a.sheet = next
+	}
+	s.loadAccountTab()
 }
 
-func (s *Store) openAccount() { s.openAccountTab(accountProfile) }
+func (s *Store) newAccountSheet(tab string) *accountSheet {
+	p := &accountSheet{tab: tab, matches: map[string]*string{}, state: "signin", check: "invalid", page: !s.account.pageMissing}
+	if s.account.status.Legacy != nil && s.account.status.Username == "" {
+		p.state = "legacy"
+	}
+	return p
+}
+
+// openAccount is the avatar's door: the profile when signed in, the account sheet when not.
+func (s *Store) openAccount() { s.openAccountTab(tabProfile) }
 
 func (s *Store) openAccountTab(tab string) {
 	s.moreOpen = false
-	s.account.sheet = newAccountSheet()
-	s.account.sheet.tab = tab
-	if s.account.status.Legacy != nil && s.account.status.Username == "" {
-		s.account.sheet.mode = "Set a password"
-	}
+	s.account.sheet = s.newAccountSheet(tab)
 	s.refreshAccount()
 }
 
@@ -218,13 +301,14 @@ func (s *Store) loadAccountTab() {
 	owner, ok := s.src.(source.AccountOwner)
 	a := &s.account
 	p := a.sheet
-	if !ok || p == nil || p.busy || !a.read || a.status.Locked || a.status.SessionExpired || accountRegistryMismatch(a.status) {
+	if !ok || p == nil || !a.read || a.status.Locked {
+		return
+	}
+	signedOut := a.status.Username == ""
+	if !signedOut && (a.status.SessionExpired || a.status.RegistryMismatch != nil) {
 		return
 	}
 	tab := p.tab
-	if a.status.Username == "" {
-		tab = "Sign in"
-	}
 	p.loadRev++
 	rev := p.loadRev
 	go func() {
@@ -232,148 +316,58 @@ func (s *Store) loadAccountTab() {
 		defer cancel()
 		var apply func()
 		var err error
-		switch tab {
-		case "Sign in":
-			var offers []accountProvider
-			offers, err = accountRead[[]accountProvider](ctx, owner, "oauthProviders", false)
+		doing := "PROFILE"
+		switch {
+		case signedOut:
+			offers, _ := accountRead[[]accountProvider](ctx, owner, "oauthProviders", false)
 			apply = func() { p.providers = offers }
-		case accountProfile, accountDevices:
+		case tab == tabProfile || tab == tabDevices:
 			var profile accountProfileData
 			profile, err = accountRead[accountProfileData](ctx, owner, "profile", true)
-			var offers []accountProvider
 			var admitted []accountAdmitted
-			if err == nil && tab == accountDevices {
+			if err == nil && tab == tabDevices {
+				doing = "DEVICES"
 				admitted, _ = accountRead[[]accountAdmitted](ctx, owner, "admittedDevices", false)
 			}
-			if err == nil && tab == accountProfile {
-				offers, _ = accountRead[[]accountProvider](ctx, owner, "oauthProviders", false)
-			}
 			apply = func() {
-				if p.displayName == p.profile.DisplayName {
-					p.displayName = profile.DisplayName
-				}
-				p.profile, p.providers, p.admitted = profile, offers, admitted
+				p.profile, p.admitted = profile, admitted
 				if profile.Username == a.status.Username {
 					a.face = profile.AccountFace
 				}
 			}
-		case "Workspaces":
-			apply = func() {}
-		case accountSeats:
+		case tab == tabSeats:
+			doing = "SEATS"
 			var seats accountSeatData
 			seats, err = accountRead[accountSeatData](ctx, owner, "seats", true)
 			apply = func() { p.seats = seats }
-		case accountRequests:
+		case tab == tabRequests:
 			var requests accountQueue
 			requests, err = accountRead[accountQueue](ctx, owner, "requests", false)
 			apply = func() { p.requests = requests }
+		default:
+			apply = func() {}
 		}
 		s.update(func() {
 			if a.sheet != p || p.loadRev != rev || s.ctx.Err() != nil {
 				return
 			}
+			p.loaded = true
 			if err != nil {
-				if tab != "Sign in" {
-					p.problem = err.Error()
-				}
+				p.problem = s.accountProblem(doing, err)
 				return
 			}
 			apply()
-			p.loaded = true
 		})
 	}()
 }
 
-func accountRegistryMismatch(status source.AccountStatus) bool {
-	return len(status.RegistryMismatch) > 0 && string(status.RegistryMismatch) != "null"
-}
-
-func (s *Store) accountAction(channel string, browser bool, args ...any) {
-	owner, ok := s.src.(source.AccountOwner)
-	p := s.account.sheet
-	if !ok || p == nil || p.busy {
-		return
+// accountProblem says an error: a refusal in the copy table's words, a throw with what was attempted.
+func (s *Store) accountProblem(doing string, err error) string {
+	var r refusal
+	if errors.As(err, &r) {
+		return refusalSentence(r.reason, r.message, s.account.status.Username)
 	}
-	p.busy, p.browser, p.problem, p.notice = true, browser, "", ""
-	p.loadRev++
-	p.password, p.proof = "", ""
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 8*time.Minute)
-		defer cancel()
-		var reply accountReply
-		data, err := owner.AccountCall(ctx, channel, args...)
-		if err == nil {
-			switch channel {
-			case "workspacesReachable":
-				var status source.AccountStatus
-				err = json.Unmarshal(data, &status)
-			case "forgetAdmitted":
-				var forgotten bool
-				err = json.Unmarshal(data, &forgotten)
-				if err == nil && !forgotten {
-					err = errors.New("This phone is already disconnected.")
-				}
-			default:
-				err = json.Unmarshal(data, &reply)
-				if err == nil && channel == "browserSignIn" && reply.Reason == "unsupported" {
-					if provider, _ := args[0].(string); provider == "github" || provider == "google" {
-						data, err = owner.AccountCall(ctx, "oauthStart", provider)
-						if err == nil {
-							reply = accountReply{}
-							err = json.Unmarshal(data, &reply)
-						}
-					}
-				}
-				if err == nil {
-					err = reply.err()
-				}
-			}
-		}
-		s.update(func() {
-			if s.account.sheet != p || s.ctx.Err() != nil {
-				return
-			}
-			p.busy, p.browser = false, false
-			if reply.Reason == "new_identity" {
-				p.providerNaming, p.username = true, reply.Suggest
-				return
-			}
-			if err != nil {
-				if reply.Reason != "cancelled" {
-					p.problem = err.Error()
-				}
-				return
-			}
-			if channel == "joinCode" {
-				if err := json.Unmarshal(reply.Value, &p.joinCode); err != nil {
-					p.problem = "Could not read the sign-in code."
-				}
-				return
-			}
-			p.operation, p.target, p.confirm, p.code = "", "", "", ""
-			switch channel {
-			case "grantSeat":
-				delete(p.grantNames, args[0].(map[string]string)["slug"])
-				p.loaded = false
-			case "decideRequest", "endSeat", "revoke", "forgetAdmitted":
-				if channel == "decideRequest" {
-					delete(p.matches, args[0].(map[string]string)["id"])
-				}
-				p.loaded = false
-			case "delete", "signOut", "browserResume", "browserSignIn", "join", "signIn", "claim", "migrate", "oauthClaim":
-				s.account.read = false
-			}
-			p.notice = "Saved."
-			if channel == "setProfile" {
-				var profile accountProfileData
-				if json.Unmarshal(reply.Value, &profile) == nil {
-					p.profile, p.displayName = profile, profile.DisplayName
-					s.account.face = profile.AccountFace
-				}
-			}
-			s.refreshAccount()
-		})
-	}()
+	return problemSentence(doing, err)
 }
 
 func (s *Store) cancelAccountBrowser() {

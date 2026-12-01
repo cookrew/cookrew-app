@@ -1,152 +1,233 @@
 package app
 
 import (
-	"fmt"
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func accountListTitle(c *ui.Context, k Ink, title string) {
-	ui.Text(c, Caps(title)).Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(k.Muted)
-}
+// SeatsTab.tsx and RequestsTab.tsx.
 
 func (s *Store) accountSeatsView(c *ui.Context, k Ink, w float32) {
-	p := s.account.sheet
-	accountListTitle(c, k, "Teams you're serving")
-	if len(p.seats.Serving) == 0 {
-		accountText(c, k, "No teams are being served by this desktop.", w)
+	p, status := s.account.sheet, s.account.status
+	if p.trip {
+		accountHint(c, k, cp("PROVIDER_COPY.WAITING"), "dim", w)
+		acctBtn(c, k, lit("ProviderButtons.tsx", "CANCEL"), "ghost", false, s.cancelAccountBrowser)
 	}
-	for _, team := range p.seats.Serving {
-		ui.Column(c).FillWidth().Gap(8).Padding(10).Border(1, k.Hair2).Children(func() {
-			accountText(c, k, team.Title, w-22)
-			if team.Team == "" {
-				accountText(c, k, "This team has no published address.", w-22)
-				return
-			}
-			detail := team.Team
-			if team.Access == "paid" && team.PriceUSD != "" {
-				detail += " · $" + team.PriceUSD
-			}
-			accountText(c, k, detail, w-22)
-			if team.Error != "" {
-				accountText(c, k, "Could not load this team's seats ("+team.Error+").", w-22)
-			}
-			for _, seat := range team.Seats {
-				accountText(c, k, accountSeatLabel("@"+seat.Account, seat), w-22)
-				if p.operation == "endSeat" && p.target == seat.ID && p.slug == team.Slug {
-					accountText(c, k, "End this person's seat at "+team.Team+"?", w-22)
-					ui.Row(c).Gap(8).Wrap().Children(func() {
-						routeBtn(c, k, "Cancel", false, p.busy, func() { p.startOperation("", "") })
-						routeBtn(c, k, "End seat", true, p.busy, func() {
-							s.accountAction("endSeat", s.account.status.Passwordless, map[string]string{"slug": team.Slug, "id": seat.ID})
-						})
-					})
+	for i := range p.seats.Serving {
+		row := &p.seats.Serving[i]
+		ui.Column(c).Width(w).Gap(6).Padding(6, 0).Children(func() {
+			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, lit("SeatsTab.tsx", "SERVING")).Font(Mono).FontSize(8.5).TextColor(k.Muted).Width(64)
+				ui.Text(c, servingLine(*row)).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).Wrap()
+				if row.Team == "" {
+					ui.Text(c, lit("SeatsTab.tsx", "NOT PUBLISHED")).Font(Mono).FontSize(8.5).TextColor(k.Muted).NoWrap()
 				} else {
-					routeBtn(c, k, "End seat for @"+seat.Account, false, p.busy, func() {
-						p.startOperation("endSeat", seat.ID)
-						p.slug = team.Slug
-					})
+					slug := row.Slug
+					acctBtn(c, k, lit("SeatsTab.tsx", "GRANT A SEAT"), "revoke", false, func() { p.granting, p.grantName = slug, "" })
 				}
-			}
-			name := accountDraft(p.grantNames, team.Slug)
-			accountField(c, k, "grant-"+team.Slug, "Username to grant a seat", name, false, p.busy).FillWidth()
-			username := strings.TrimPrefix(strings.TrimSpace(*name), "@")
-			routeBtn(c, k, "Grant seat", true, p.busy || username == "", func() {
-				s.accountAction("grantSeat", false, map[string]string{"slug": team.Slug, "username": username})
 			})
+			if row.Error != "" {
+				accountText(c, k, refusalSentence(row.Error, "", status.Username), w)
+			}
+			if row.Team == "" {
+				accountText(c, k, cp("SEATS.UNPUBLISHED"), w)
+			}
+			if p.granting == row.Slug {
+				ui.Row(c).Width(w).Gap(8).Children(func() {
+					label := tpl(lit("SeatsTab.tsx", "Grant a seat at ${row.title} by username"), "row.title", row.Title)
+					in := accountField(c, k, "grant-"+row.Slug, label, lit("SeatsTab.tsx", "username"), &p.grantName, false, p.busy).Grow(1).AutoFocus()
+					if in.Submitted() {
+						s.grantSeat(row.Slug)
+					}
+					acctBtn(c, k, lit("SeatsTab.tsx", "GRANT"), "revoke", p.busy, func() { s.grantSeat(row.Slug) })
+				})
+			}
+			for _, seat := range activeSeats(row.Seats) {
+				slug, id := row.Slug, seat.ID
+				ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 72).Children(func() {
+					ui.Text(c, "@"+seat.Account+" · "+seatSentence(seat)).Font(Sans).FontSize(12.5).TextColor(k.Ink).Grow(1)
+					acctBtn(c, k, lit("SeatsTab.tsx", "END"), "revoke", p.busy, func() { s.endSeat(slug, id) }).Label("END @" + seat.Account)
+				})
+			}
 		})
 	}
-	accountListTitle(c, k, "Seats you hold")
-	if len(p.seats.Held) == 0 {
-		accountText(c, k, "You don't hold any seats at other teams.", w)
-	}
 	for _, held := range p.seats.Held {
-		accountText(c, k, accountSeatLabel(held.Seat.Team, held.Seat), w)
-		routeBtn(c, k, "Copy team address", false, false, func() { c.WriteClipboard(held.Seat.Team) })
+		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, lit("SeatsTab.tsx", "SEAT")).Font(Mono).FontSize(8.5).TextColor(k.Muted).Width(64)
+			ui.Text(c, heldLine(held.Seat)).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1)
+		})
 	}
+	if len(p.seats.Serving) == 0 && len(p.seats.Held) == 0 {
+		accountHint(c, k, cp("ACCOUNT_COPY.NO_SEATS"), "dim", w)
+	}
+	accountAlert(c, k, p.problem, w)
 }
 
-func accountSeatLabel(name string, seat accountSeat) string {
-	label := name
-	if seat.Source != "" {
-		label += " · " + seat.Source
+func (s *Store) grantSeat(slug string) {
+	p := s.account.sheet
+	name := strings.TrimSpace(p.grantName)
+	if name == "" || p.busy {
+		return
 	}
-	if seat.ExpiresAt > 0 {
-		label += " · Until " + time.UnixMilli(seat.ExpiresAt).Format("2 Jan 2006")
-	}
-	return label
+	p.busy, p.problem = true, ""
+	s.accountCall("grantSeat", []any{map[string]string{"slug": slug, "username": name}}, func(data []byte, err error) {
+		p.busy = false
+		r, err := readReply(data, err)
+		switch {
+		case err != nil:
+			p.problem = problemSentence("SEAT", err)
+		case !r.ok():
+			p.problem = seatRefusal(r.Reason, r.Message, name)
+		default:
+			p.granting, p.grantName = "", ""
+			s.refreshTeamSeats(slug)
+		}
+	})
 }
 
-func accountDraft(values map[string]*string, id string) *string {
-	if values[id] == nil {
-		values[id] = new(string)
-	}
-	return values[id]
+func (s *Store) endSeat(slug, id string) {
+	p, status := s.account.sheet, s.account.status
+	p.busy, p.problem, p.trip = true, "", status.Passwordless
+	s.accountCall("endSeat", []any{map[string]string{"slug": slug, "id": id}}, func(data []byte, err error) {
+		p.busy, p.trip = false, false
+		r, err := readReply(data, err)
+		switch {
+		case err != nil:
+		case !r.ok():
+			if r.Reason != "cancelled" {
+				p.problem = seatRefusal(r.Reason, r.Message, status.Username)
+			}
+		default:
+			s.refreshTeamSeats(slug)
+		}
+	})
+}
+
+// refreshTeamSeats redraws ONE team after a grant or an END (account:teamSeats).
+func (s *Store) refreshTeamSeats(slug string) {
+	p := s.account.sheet
+	s.accountCall("teamSeats", []any{slug}, func(data []byte, err error) {
+		r, err := readReply(data, err)
+		if err != nil || !r.ok() {
+			return
+		}
+		var seats []accountSeat
+		if json.Unmarshal(r.Value, &seats) != nil {
+			return
+		}
+		for i := range p.seats.Serving {
+			if p.seats.Serving[i].Slug == slug {
+				p.seats.Serving[i].Seats, p.seats.Serving[i].Error = seats, ""
+			}
+		}
+	})
 }
 
 func (s *Store) accountRequestsView(c *ui.Context, k Ink, w float32) {
-	p := s.account.sheet
-	accountListTitle(c, k, fmt.Sprintf("Pending requests · %d", len(p.requests.Pending)))
-	if len(p.requests.Pending) == 0 {
-		accountText(c, k, "No devices are waiting to sign in.", w)
+	p, status := s.account.sheet, s.account.status
+	c.After(time.Second) // the rows' "ago" ticks, as RequestsTab's interval does
+	rows := queueRows(p.requests, status.Username, time.Now().UnixMilli())
+	if len(rows) == 0 {
+		accountText(c, k, v3("d11.empty", nil), w)
 	}
-	for _, row := range p.requests.Pending {
-		ui.Column(c).FillWidth().Gap(8).Padding(10).Border(1, k.Hair2).Children(func() {
-			device := row.Device
-			if device == "" {
-				device = "A device"
-			}
-			accountText(c, k, device+" wants to sign in.", w-22)
-			if row.Address != "" {
-				accountText(c, k, row.Address, w-22)
-			}
-			if row.ExpiresAt > 0 && row.ExpiresAt <= time.Now().UnixMilli() {
-				accountText(c, k, "This request expired.", w-22)
+	for _, row := range rows {
+		ui.Column(c).Width(w).Gap(6).Padding(6, 0).Children(func() {
+			ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(24, 24).Radius(12).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).TextColor(k.Ink)
+				})
+				ui.Column(c).Grow(1).Children(func() {
+					ui.Text(c, row.Lead).Font(Sans).FontSize(13).TextColor(k.Ink).Wrap()
+					ui.Text(c, row.Detail).Font(Sans).FontSize(11.5).TextColor(k.Muted)
+				})
+				if row.Chip != "" {
+					ui.Text(c, row.Chip).Font(Mono).FontSize(8.5).TextColor(k.Muted).NoWrap()
+				}
+			})
+			if !row.Waiting {
 				return
 			}
-			match := accountDraft(p.matches, row.ID)
-			accountField(c, k, "match-"+row.ID, "Number shown on the other device", match, false, p.busy).FillWidth()
-			value := strings.TrimSpace(*match)
-			ready := len(value) == 2 && value[0] >= '1' && value[0] <= '9' && value[1] >= '0' && value[1] <= '9'
-			decide := func(action string) {
-				fields := map[string]string{"id": row.ID, "action": action}
-				if action == "approve" {
-					fields["match"] = value
-				}
-				s.accountAction("decideRequest", s.account.status.Passwordless && action == "not-me", fields)
+			match := p.matches[row.ID]
+			if match == nil {
+				match = new(string)
+				p.matches[row.ID] = match
 			}
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				routeBtn(c, k, "Approve", true, p.busy || !ready, func() { decide("approve") })
-				routeBtn(c, k, "Deny", false, p.busy, func() { decide("deny") })
-				routeBtn(c, k, "Not me", false, p.busy, func() { decide("not-me") })
+			busy := p.rowBusy == row.ID
+			ready := isMatchComplete(*match)
+			id := row.ID
+			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
+				in := accountField(c, k, "match-"+id, row.MatchLabel, row.MatchLabel, match, false, busy).Width(min(w*.45, 220))
+				if in.Changed() {
+					*match = digitsOnly(*match, 2)
+				}
+				if in.Submitted() && ready && !busy {
+					s.decideRequest(id, "approve")
+				}
+				acctBtn(c, k, cp("REQUEST_COPY.APPROVE"), "primary", busy || !ready, func() { s.decideRequest(id, "approve") })
+				acctBtn(c, k, cp("REQUEST_COPY.DENY"), "revoke", busy, func() { s.decideRequest(id, "deny") })
+				acctBtn(c, k, cp("REQUEST_COPY.NOT_ME"), "ghost", busy, func() { s.decideRequest(id, "not-me") })
 			})
+			if p.rowNote[0] == id {
+				accountAlert(c, k, p.rowNote[1], w)
+			}
 		})
 	}
-	if len(p.requests.Answered) > 0 {
-		accountListTitle(c, k, "Recently answered")
-		for _, row := range p.requests.Answered {
-			label := "Denied here"
-			if row.Outcome == "joined" {
-				label = "Approved here"
-			}
-			accountText(c, k, row.Subject+" · "+label, w)
-		}
-	}
+	accountHint(c, k, v3("d11.footer", nil), "dim", w)
 }
 
-func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
-	p := s.account.sheet
-	if len(s.List.Workspaces) == 0 {
-		accountText(c, k, "No workspaces on this desktop.", w)
+func digitsOnly(s string, limit int) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' && b.Len() < limit {
+			b.WriteRune(r)
+		}
 	}
-	for _, ws := range s.List.Workspaces {
-		accountText(c, k, ws.Name, w)
+	return b.String()
+}
+
+func (s *Store) decideRequest(id, action string) {
+	p, status := s.account.sheet, s.account.status
+	if p.rowBusy != "" {
+		return
 	}
-	label := "Make workspaces reachable from my other devices"
-	if s.account.status.WorkspacesReachable {
-		label = "Stop sharing workspace access with my other devices"
+	input := map[string]string{"id": id, "action": action}
+	if m := p.matches[id]; m != nil && *m != "" {
+		input["match"] = *m
 	}
-	routeBtn(c, k, label, false, p.busy, func() { s.accountAction("workspacesReachable", false, !s.account.status.WorkspacesReachable) })
+	p.rowBusy, p.rowNote = id, [2]string{}
+	s.accountCall("decideRequest", []any{input}, func(data []byte, err error) {
+		p.rowBusy = ""
+		r, err := readReply(data, err)
+		reload := func() {
+			s.accountCall("requests", nil, func(data []byte, err error) {
+				var q accountQueue
+				if err == nil && json.Unmarshal(data, &q) == nil {
+					p.requests = q
+				}
+			})
+		}
+		switch {
+		case err != nil:
+			p.rowNote = [2]string{id, problemSentence("DECIDE", err)}
+		case r.ok():
+			*p.matches[id] = ""
+			s.refreshAccount()
+			reload()
+		case r.Reason == "bad_match":
+			left := 0
+			if r.TriesLeft != nil {
+				left = *r.TriesLeft
+			}
+			*p.matches[id] = ""
+			p.rowNote = [2]string{id, badMatchNote(left, r.Message)}
+			if left <= 0 {
+				reload()
+			}
+		default:
+			p.rowNote = [2]string{id, refusalSentence(r.Reason, r.Message, status.Username)}
+		}
+	})
 }

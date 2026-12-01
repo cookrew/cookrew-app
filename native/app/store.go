@@ -76,7 +76,6 @@ type Store struct {
 	Machines []Machine
 
 	PickWorkspaceFolder func() (string, error)
-	PickAccountAvatar   func() (string, error)
 	creating            *workspaceCreate
 	wall                *workspaceWall
 	moreOpen            bool
@@ -166,7 +165,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			case source.AccountRequestsChanged:
 				var id string
 				if json.Unmarshal(c.Payload, &id) == nil && id != "" && (s.account.sheet == nil || !s.account.sheet.busy) {
-					s.openAccountTab(accountRequests)
+					s.openAccountTab(tabRequests)
 				} else {
 					s.refreshAccount()
 				}

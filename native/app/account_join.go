@@ -1,0 +1,335 @@
+package app
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The acts of AccountSheet.tsx, then HandleCard.tsx, FirstRunCard.tsx (the
+// join half) and JoinCard.tsx.
+
+func continueLabel(label string) string { return "CONTINUE WITH " + strings.ToUpper(label) }
+func waitingLabel(id string) string     { return "Waiting for " + providerLabel[id] + "…" }
+
+// landed: a sign-in closes the sheet; a new account or password goes on (to SECURITY, M02).
+func (s *Store) landed() {
+	s.account.sheet = nil
+	s.account.read = false
+	s.refreshAccount()
+}
+
+func (s *Store) land(l landing) {
+	p := s.account.sheet
+	switch l.Kind {
+	case "stay":
+		p.problem = l.Sentence
+	case "ladder":
+		p.ladder = l.Sentence
+	default:
+		p.problem = ""
+		p.crossed = [2]string{l.Sentence, normaliseUsername(p.username)}
+		p.password, p.confirm = "", ""
+		p.state = l.To
+		if l.To == "register" {
+			s.checkUsername()
+		}
+	}
+}
+
+func (s *Store) paneGo() {
+	p := s.account.sheet
+	view := s.paneView()
+	name := normaliseUsername(p.username)
+	if p.busy || p.waiting != "" || !view.CanGo {
+		return
+	}
+	if view.CrossesToSignIn {
+		s.land(crossingFor("register", name, "taken", "", "", 0))
+		return
+	}
+	channel, input, doing := "signIn", map[string]string{"username": name, "password": p.password}, "SIGN_IN"
+	switch p.state {
+	case "register":
+		channel, doing = "claim", "CLAIM"
+	case "legacy":
+		channel, input, doing = "migrate", map[string]string{"password": p.password}, "CLAIM"
+	}
+	p.busy, p.problem = true, ""
+	state := p.state
+	s.accountCall(channel, []any{input}, func(data []byte, err error) {
+		p.busy = false
+		if state == "signin" {
+			p.password = ""
+		}
+		r, err := readReply(data, err)
+		switch {
+		case err != nil:
+			p.problem = problemSentence(doing, err)
+		case r.ok():
+			s.landed()
+		case state == "signin" && r.Reason != "second_factor" && (r.Reason == "bad_credentials" || r.Reason == "session-expired"):
+			// A refused password is the one moment the sign-in side asks HEAD.
+			count := 0
+			if p.tries[0] == name {
+				count, _ = p.tries[1].(int)
+			}
+			count++
+			p.tries = [2]any{name, count}
+			s.accountCall("check", []any{name}, func(data []byte, err error) {
+				check := ""
+				if err == nil {
+					check = strings.Trim(string(data), `"`)
+				}
+				s.land(crossingFor("signin", name, r.Reason, r.Message, check, count))
+			})
+		case state == "legacy":
+			handle := ""
+			if l := s.account.status.Legacy; l != nil {
+				handle = l.Handle
+			}
+			s.land(crossingFor("register", handle, r.Reason, r.Message, "", 0))
+		default:
+			s.land(crossingFor(state, name, r.Reason, r.Message, "", 0))
+		}
+	})
+}
+
+// startProvider is the provider's own trip (oauthStart).
+func (s *Store) startProvider(id string) {
+	p := s.account.sheet
+	if p.busy || p.waiting != "" {
+		return
+	}
+	p.waiting, p.problem = id, ""
+	s.accountCall("oauthStart", []any{id}, func(data []byte, err error) {
+		p.waiting = ""
+		r, err := readReply(data, err)
+		switch {
+		case err != nil:
+			p.problem = problemSentence("SIGN_IN", err)
+		case r.ok():
+			s.landed()
+		case r.Reason == "new_identity":
+			p.naming = &accountNaming{Provider: r.Provider, Suggest: r.Suggest, Free: r.Free, Email: r.Email, value: r.Suggest}
+			p.naming.check = initialHandleCheck(p.naming)
+		case r.Reason == "second_factor":
+			lede := r.Message
+			if lede == "" {
+				lede = cp("ACCOUNT_COPY.SESSION_SECOND_FACTOR")
+			}
+			p.ladder = lede
+		default:
+			p.problem = providerRefusal(r.Reason, r.Message)
+		}
+	})
+}
+
+// startPage is the trip to the page (browser-auth-store.ts · runPageTrip).
+func (s *Store) startPage(intent string) {
+	p := s.account.sheet
+	if p.busy || p.waiting != "" || p.onPage != "" {
+		return
+	}
+	p.onPage, p.problem = intent, ""
+	s.accountCall("browserSignIn", []any{intent}, func(data []byte, err error) {
+		p.onPage = ""
+		r, err := readReply(data, err)
+		switch {
+		case err != nil:
+			p.problem = problemSentence("SIGN_IN", err)
+		case r.ok():
+			s.landed()
+		case r.Reason == "unsupported":
+			s.account.pageMissing, p.page = true, false
+			if intent == "github" || intent == "google" {
+				s.startProvider(intent)
+			}
+		default:
+			p.problem = providerRefusal(r.Reason, r.Message)
+		}
+	})
+}
+
+func initialHandleCheck(n *accountNaming) string {
+	switch {
+	case n.Free:
+		return "free"
+	case n.Suggest == "":
+		return "invalid"
+	}
+	return "taken"
+}
+
+// handleCard is HandleCard.tsx: choose a name for a provider identity, checked as it is typed.
+func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
+	p := s.account.sheet
+	n := p.naming
+	name := normaliseUsername(n.value)
+	canGo, note, tone := handleView(name, n.check)
+	ui.Text(c, cp("PROVIDER_COPY.HANDLE_TITLE")).Font(Mono).FontSize(11).LetterSpacing(1).TextColor(k.Ink)
+	who := lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + "."
+	if n.Email != nil {
+		who = lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + " as " + *n.Email + "."
+	}
+	accountHint(c, k, who+" "+cp("PROVIDER_COPY.HANDLE_WHY"), "dim", w)
+	accountLabel(c, k, lit("HandleCard.tsx", "Username"))
+	in := accountField(c, k, "handle", "Username", "", &n.value, false, n.busy).Width(w)
+	accountHint(c, k, note, tone, w)
+	accountAlert(c, k, n.problem, w)
+	claim := func() {
+		if n.busy || !canGo {
+			return
+		}
+		n.busy, n.problem = true, ""
+		s.accountCall("oauthClaim", []any{name}, func(data []byte, err error) {
+			n.busy = false
+			r, err := readReply(data, err)
+			switch {
+			case err != nil:
+				n.problem = lit("HandleCard.tsx", "That did not go through. Try again.")
+			case r.ok():
+				s.landed()
+			case r.Reason == "taken":
+				n.check = "taken"
+			default:
+				n.problem = providerRefusal(r.Reason, r.Message)
+			}
+		})
+	}
+	if in.Changed() {
+		s.checkHandle(n)
+	}
+	if in.Submitted() {
+		claim()
+	}
+	ui.Row(c).Width(w).Gap(8).Justify(ui.End).Children(func() {
+		acctBtn(c, k, lit("HandleCard.tsx", "BACK"), "ghost", n.busy, func() { p.naming = nil })
+		acctBtn(c, k, lit("HandleCard.tsx", "CREATE ACCOUNT"), "primary", n.busy || !canGo, claim)
+	})
+	accountHint(c, k, cp("PROVIDER_COPY.ALREADY_HAVE"), "dim", w)
+}
+
+func (s *Store) checkHandle(n *accountNaming) {
+	name := normaliseUsername(n.value)
+	n.checkRev++
+	if name == n.Suggest {
+		n.check = initialHandleCheck(n)
+		return
+	}
+	if usernameProblem(name) != "ok" {
+		n.check = "invalid"
+		return
+	}
+	n.check = "checking"
+	rev := n.checkRev
+	time.AfterFunc(checkDebounce, func() {
+		s.update(func() {
+			if n.checkRev != rev {
+				return
+			}
+			s.accountCall("check", []any{name}, func(data []byte, err error) {
+				if n.checkRev != rev {
+					return
+				}
+				n.check = "unknown"
+				if err == nil {
+					if answer := strings.Trim(string(data), `"`); answer != "" {
+						n.check = answer
+					}
+				}
+			})
+		})
+	})
+}
+
+// accountCards draws what is over the canvas without a scrim: the first-run
+// card's join half, and the JoinCard that spends a code.
+func (s *Store) accountCards(c *ui.Context, k Ink, w float32) {
+	a := &s.account
+	if a.status.Username != "" || (!a.asking && a.join == nil) {
+		return
+	}
+	cw := min(float32(420), w-32)
+	ui.Column(c).Absolute().Left(16).Top(HeaderH+12).Width(cw).Padding(16).Gap(9).Background(k.Card).Border(2, k.Rule).
+		Shadow(4, 4, 0, 0, k.Rule).ZIndex(108).Children(func() {
+		if a.join != nil {
+			s.joinCard(c, k, cw-32)
+			return
+		}
+		s.firstRunJoin(c, k, cw-32)
+	})
+}
+
+func (s *Store) firstRunJoin(c *ui.Context, k Ink, w float32) {
+	a := &s.account
+	title := cp("ACCOUNT_COPY.ASK_JOIN_TITLE")
+	ui.Row(c).Width(w).AlignItems(ui.Center).Label(title).Children(func() {
+		ui.Text(c, title).Font(Serif).FontSize(17).TextColor(k.Ink).Grow(1).Wrap()
+		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft).Padding(2, 6).Label(lit("FirstRunCard.tsx", "Close")).OnClick(func() { a.asking = false })
+	})
+	accountText(c, k, cp("ACCOUNT_COPY.ASK_JOIN_LEDE"), w)
+	accountLabel(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_ASK"))
+	code := normaliseJoinCode(a.joinTyped)
+	offer := func() {
+		if code != "" {
+			a.join, a.joinTyped = &joinCard{code: code}, ""
+		}
+	}
+	ui.Row(c).Width(w).Gap(8).Children(func() {
+		in := accountField(c, k, "join-code", cp("ACCOUNT_COPY.JOIN_FIELD_LABEL"), "7KQ4-M2XB", &a.joinTyped, false, false).Grow(1)
+		if in.Submitted() {
+			offer()
+		}
+		acctBtn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", code == "", offer)
+	})
+	accountHint(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_HOW"), "dim", w)
+	ui.Row(c).Width(w).Gap(8).Wrap().Children(func() {
+		open := func(state string) {
+			a.asking = false
+			s.openAccount()
+			s.account.sheet.state = state
+		}
+		acctBtn(c, k, lit("account-store.ts", "SIGN IN WITH PASSWORD"), "primary", false, func() { open("signin") })
+		acctBtn(c, k, lit("account-store.ts", "CREATE AN ACCOUNT"), "primary", false, func() { open("register") })
+		acctBtn(c, k, lit("account-store.ts", "NOT NOW"), "ghost", false, func() { a.asking = false })
+	})
+}
+
+// joinCard is JoinCard.tsx: the code shown, not editable, and one press that spends it.
+func (s *Store) joinCard(c *ui.Context, k Ink, w float32) {
+	a := &s.account
+	j := a.join
+	title := cp("ACCOUNT_COPY.JOIN_TITLE")
+	ui.Row(c).Width(w).AlignItems(ui.Center).Label(title).Children(func() {
+		ui.Text(c, title).Font(Serif).FontSize(17).TextColor(k.Ink).Grow(1).Wrap()
+		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft).Padding(2, 6).Label(lit("JoinCard.tsx", "Close")).OnClick(func() { a.join = nil })
+	})
+	accountText(c, k, cp("ACCOUNT_COPY.JOIN_LEDE"), w)
+	ui.Text(c, j.code).Font(Mono).FontSize(22).LetterSpacing(2).TextColor(k.Ink).AlignSelf(ui.Center)
+	ui.Row(c).Width(w).Gap(8).Justify(ui.End).Children(func() {
+		acctBtn(c, k, lit("JoinCard.tsx", "NOT NOW"), "ghost", j.busy, func() { a.join = nil })
+		acctBtn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", j.busy, func() {
+			j.busy, j.problem = true, ""
+			s.accountCall("join", []any{map[string]string{"code": j.code}}, func(data []byte, err error) {
+				j.busy = false
+				r, err := readReply(data, err)
+				switch {
+				case err != nil:
+					j.problem = problemSentence("JOIN", err)
+				case r.ok():
+					a.join = nil
+					s.refreshAccount()
+				default:
+					j.problem = joinRefusalSentence(r.Reason, r.Message)
+				}
+			})
+		})
+	})
+	if j.problem != "" {
+		accountAlert(c, k, j.problem, w)
+	} else {
+		accountHint(c, k, cp("ACCOUNT_COPY.JOIN_ONCE"), "dim", w)
+	}
+}

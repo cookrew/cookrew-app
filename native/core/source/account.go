@@ -27,7 +27,12 @@ type AccountStatus struct {
 	Legacy              *struct {
 		Handle string `json:"handle"`
 	} `json:"legacy"`
-	RegistryMismatch json.RawMessage `json:"registryMismatch"`
+	RegistryMismatch *struct {
+		SignedInAt string `json:"signedInAt"`
+		PointedAt  string `json:"pointedAt"`
+	} `json:"registryMismatch"`
+	EnvUsername        string `json:"envUsername"`
+	SignInAgainBecause string `json:"signInAgainBecause"`
 }
 
 type AccountReader interface {

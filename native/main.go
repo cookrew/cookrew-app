@@ -38,13 +38,6 @@ func main() {
 		}
 		win.Update(func() {
 			if runtime.GOOS != "js" {
-				store.PickAccountAvatar = func() (string, error) {
-					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose an account avatar", Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif"}}}})
-					if err != nil || len(paths) == 0 {
-						return "", err
-					}
-					return paths[0], nil
-				}
 				store.PickWorkspaceFolder = func() (string, error) {
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose a folder", Directory: true, CreateDirectories: true})
 					if err != nil || len(paths) == 0 {

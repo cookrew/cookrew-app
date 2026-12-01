@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 4495, partial 13753, todo 25436 of 43684.
+Lines: done 4495, partial 14552, todo 24637 of 43684.
 
 
 ## (root)
@@ -92,26 +92,26 @@ Lines: done 4495, partial 13753, todo 25436 of 43684.
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
 - [~] `account/Avatar.tsx` (55)
-- [ ] `account/BrowserPane.tsx` (26)
-- [ ] `account/DeleteAccountRow.tsx` (125)
+- [~] `account/BrowserPane.tsx` (26)
+- [~] `account/DeleteAccountRow.tsx` (125)
 - [ ] `account/DevicePairing.tsx` (51)
 - [ ] `account/FactorRows.tsx` (144)
-- [ ] `account/FirstRunCard.tsx` (84)
-- [ ] `account/HandleCard.tsx` (124)
-- [ ] `account/JoinCard.tsx` (92)
+- [~] `account/FirstRunCard.tsx` (84)
+- [~] `account/HandleCard.tsx` (124)
+- [~] `account/JoinCard.tsx` (92)
 - [ ] `account/LinkRows.tsx` (394)
 - [ ] `account/LockScreen.tsx` (203)
 - [ ] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [~] `account/ProfileSheet.tsx` (755)
-- [ ] `account/ProviderButtons.tsx` (110)
+- [~] `account/ProviderButtons.tsx` (110)
 - [ ] `account/QrCode.tsx` (46)
 - [~] `account/RequestsTab.tsx` (217)
 - [ ] `account/ResumeLadder.tsx` (243)
 - [ ] `account/ResumeSession.tsx` (215)
 - [~] `account/SeatsTab.tsx` (279)
 - [ ] `account/SecurityCard.tsx` (430)
-- [ ] `account/SheetPanes.tsx` (238)
+- [~] `account/SheetPanes.tsx` (238)
 - [ ] `account/TotpSheet.tsx` (143)
 
 ## artifact
