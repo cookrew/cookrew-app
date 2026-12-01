@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42154, partial 468, todo 0 of 42622.
+Lines: done 42169, partial 453, todo 0 of 42622.
 
 
 ## (root)
@@ -278,7 +278,7 @@ Lines: done 42154, partial 468, todo 0 of 42622.
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
-- [~] `zoom/WorkspaceTileShot.tsx` (15)
+- [x] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
 - [x] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)
@@ -619,6 +619,12 @@ Lines: done 42154, partial 468, todo 0 of 42622.
   attach's sentence on the session line (traceStatus, served sessions only); the slim header
   (zoomSlots.bar === null: the cookrew.dev embed only). A failed translation's words are --amber-soft on
   the card, as the renderer has them (about 1.1:1) — copied, reported.
+  WorkspaceTileShot (ref-p2.mjs tileshot: rr-browser last on the board so it fronts Release Room's deck, the
+  bridge's snapshot of it rr-browser's own page at 1280×800, ref-fixture/p2-tile-still.png): 1.58 — the still
+  1.08 (object-fit cover from the top), the pocket 1.19. The pocket names the deck's front, not the feed's newest,
+  and counts ▭n ▤n in words; a browser sheet's dot is .dm-page i's 7×4 pill. A synthetic still of 3px stripes
+  measures 8–9 whatever the Go side does (MyGo's bilinear vs the composited sheet's Skia mip sampling; geometry
+  within 0.4px) — not the component's drawing.
   CheckpointTimeline (ref-p1-full.mjs ckpttag, 1180×460, the chat read from T1): 1.69. TerminalOverlay mounts it
   only with tagOnly, so the tag is all of it that is reached — the 31-tall row on the rail's T1 fraction, its
   marquee title (6s alternate, frozen at 0 in the shot), the dot, the amber edge and progress line. Rail, ticks,

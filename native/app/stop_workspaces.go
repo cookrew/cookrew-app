@@ -133,15 +133,30 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			})
 			ui.Row(c).Height(L(34)).FillWidth().Padding(0, L(10)).Gap(L(6)).AlignItems(ui.Center).Background(k.Card).
 				Shadow(0, -L(1), L(3), 0, k.ShadowSm).Children(func() {
+				// WorkspaceTile.tsx · dm-pocket: the deck's front sheet names it, and its place among them
+				// (front = items[artifacts.index], 0 here), not the feed's newest.
+				deck := s.p6TileDeck(ws)
 				title := ""
-				if ws.Newest != nil {
-					title = ws.Newest.Title
+				if len(deck) > 0 {
+					title = deck[0].Title
 				}
-				ui.Text(c, title).Font(Serif).FontSize(L(12.5)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-				if n := ws.Counts.Browsers + ws.Counts.Notes; n > 0 {
-					ui.Text(c, fmt.Sprintf("1/%d", n)).Font(Mono).FontSize(L(11)).TextColor(k.InkSoft).NoWrap()
-					counts(c, k, ws.Counts, L(10))
-				}
+				// MyGo sets the pocket's serif and mono a pixel under Chrome's: lifted (the card's edge measured equal).
+				ui.Text(c, title).Font(Serif).FontSize(L(12.5)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).Translate(0, -1)
+				// .dm-count.items: the place in muted (its em), then ▭n and ▤n as words, each when there are any.
+				ui.Row(c).Gap(L(6)).AlignItems(ui.Center).Translate(0, -1).Children(func() {
+					word := func(t string, col ui.Color) {
+						ui.Text(c, t).Font(Mono).FontSize(L(11)).LineHeight(1).TextColor(col).NoWrap()
+					}
+					if n := len(deck); n > 0 {
+						word(fmt.Sprintf("1/%d", n), k.Muted)
+					}
+					if n := ws.Counts.Browsers; n > 0 {
+						word(fmt.Sprintf("▭%d", n), k.InkSoft)
+					}
+					if n := ws.Counts.Notes; n > 0 {
+						word(fmt.Sprintf("▤%d", n), k.InkSoft)
+					}
+				})
 			})
 		}).Key("door-items").Label("Open " + ws.Name + " artifacts").OnClick(func() { s.openArtifacts(ws.ID) })
 	})
