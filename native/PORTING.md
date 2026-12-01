@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39870, partial 2543, todo 209 of 42622.
+Lines: done 40075, partial 2338, todo 209 of 42622.
 
 
 ## (root)
@@ -32,7 +32,7 @@ Lines: done 39870, partial 2543, todo 209 of 42622.
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
 - [x] `HeaderMore.tsx` (273)
-- [~] `HeaderRoute.tsx` (205)
+- [x] `HeaderRoute.tsx` (205)
 - [x] `ImportGate.tsx` (636)
 - [x] `ImportServedSheet.tsx` (401)
 - [x] `LanePane.tsx` (171)
@@ -513,6 +513,11 @@ Lines: done 39870, partial 2543, todo 209 of 42622.
   registry's key, what this browser can do, and every browser the account tells with its Remove), and the SECURITY
   tab's sign-in links (account/LinkRows: providers linked, paused and offered, the email, the first password, the
   lock's password, the passcode and Touch ID, each under the account's proof).
+  HeaderRoute (P7): every desktop state against the renderer — the workspaces stop, an agent's and an item's full
+  view, and inside another machine (remote-machine-store driven in the reference: at its workspaces 0.66, in a
+  workspace 0.97, on an agent 1.28). Native draws that last from Store.p7Inside and sends its steps' commands to
+  Store.p7GuestCommand; only MachineGuestView sets them, and it is still todo (below). reportGuestRoute is the guest
+  side (guest/GuestMachine). The phone's bar is P6's.
   LineagePanel is [-] (P7, owner's call 2026-12-01): it cannot be opened in the renderer. Its one way in is the
   segment-boundary tick on the checkpoint rail (CheckpointTimeline · cr-ckpt-tick.lineage), drawn only when the rail
   is not tagOnly, and the rail's one mount (TerminalOverlay) always passes tagOnly. So native has no way in either:

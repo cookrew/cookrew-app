@@ -101,11 +101,17 @@ type Store struct {
 	p7CompanionOpen bool
 	// p7PathOpen is PathSheet, from More → Connection.
 	p7PathOpen bool
-	Workspace  *Workspace
-	List       WorkspaceList
-	Err        string
-	Skin       string
-	hold       pressHold // shapes held still under a press (press_hold.go)
+	// p7Inside is HeaderRoute.tsx · remoteRoute: inside another machine, its name and
+	// what its guest reports (remote-machine-store · heard); nil outside every machine.
+	// Only MachineGuestView sets it, and that is not ported yet (PORTING.md).
+	p7Inside *p7RemoteRoute
+	// p7GuestCommand is remotePlace.command: the route's steps ask the guest to go there.
+	p7GuestCommand func(kind string)
+	Workspace      *Workspace
+	List           WorkspaceList
+	Err            string
+	Skin           string
+	hold           pressHold // shapes held still under a press (press_hold.go)
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).

@@ -30,6 +30,10 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			if k.Dark {
 				btn = k.Ink
 			}
+			if in := s.p7Inside; in != nil {
+				s.p7RemoteRouteSteps(c, k, in, btn)
+				return
+			}
 			ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
 				Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
 				// The phone's or the console's path, worn as a dot on the device step (HeaderRoute · PathDot).
@@ -124,4 +128,59 @@ func (s *Store) routeWorkspace() *FleetWorkspace {
 		return &FleetWorkspace{Name: s.Workspace.Name}
 	}
 	return nil
+}
+
+// p7RemoteRoute is HeaderRoute.tsx · RemoteRoute.
+type p7RemoteRoute struct {
+	device, workspace, agent string // "" for a step the guest has not named
+}
+
+// p7RemoteRouteSteps is the route inside another machine (.cr-route-remote):
+// that machine where this one's name was, then its workspace and agent as its
+// own app names them, every label in the seal's text colour.
+func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn ui.Color) {
+	command := func(kind string) func() {
+		return func() {
+			if s.p7GuestCommand != nil {
+				s.p7GuestCommand(kind)
+			}
+		}
+	}
+	ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).
+		Key("route-device").Label(in.device + ": its workspaces, and again every device").OnClick(command("device")).Children(func() {
+		if s.PathRelayed {
+			p7PathDot(c, k, s.pathView())
+		} else {
+			steadyGap(c)
+		}
+		ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
+		ui.Text(c, in.device).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.SealText).NoWrap()
+	})
+	if in.workspace == "" {
+		steadyGap(c)
+		steadyGap(c)
+	} else {
+		ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+		ws := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(6).Key("route-workspace").
+			Label("back to the workspace").OnClick(command("workspace")).Children(func() {
+			ui.Text(c, "🗂").FontSize(12).Width(15.1).NoWrap()
+			ui.Text(c, in.workspace).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
+		})
+		if in.agent == "" {
+			ws.Background(k.Paper2).Border(1, k.Hair2) // aria-current: here
+		} else {
+			ws.Border(1, ui.Color{})
+		}
+	}
+	if in.agent == "" {
+		steadyGap(c)
+		steadyGap(c)
+		return
+	}
+	ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+	ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).
+		Key("route-agent").Label(in.agent).Children(func() {
+		Glyph(c, "agent", k.Ink, 13)
+		ui.Text(c, in.agent).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
+	})
 }

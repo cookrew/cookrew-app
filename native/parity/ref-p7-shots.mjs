@@ -85,7 +85,16 @@ const companion = (open) => [['run', mount(`const { CompanionAvatar } = await mo
   createRoot(b).render(React.createElement('button', { type: 'button', className: 'cr-acct-avatar cr-acct-claimed', 'aria-label': 'Account DR' }, React.createElement('span', { className: 'cr-acct-initials' }, 'DR')))`)],
   ['wait', 400], ...(open ? [['click', '.cr-acct-none', ''], ['wait', 400]] : [])]
 
+// HeaderRoute inside another machine (remote-machine-store): Studio Mini, then what its guest reports.
+const inside = (ws, agent) => [['run', `const { remotePlace } = await mod('zoom/remote-machine-store.ts')
+  remotePlace.enter({ id: 'm-studio', name: 'Studio Mini', os: 'mac' })
+  ${ws === null ? '' : `remotePlace.heard({ kind: 'route', workspace: ${JSON.stringify(ws)}, agent: ${JSON.stringify(agent)} })`}
+  return document.body.className`], ['wait', 600]]
+
 export const shots = {
+  'route-remote': { early: still, steps: inside(null, null), rects: '.cr-route, .cr-route *' },
+  'route-remote-ws': { early: still, steps: inside('Ops', null), rects: '.cr-route, .cr-route *' },
+  'route-remote-agent': { early: still, steps: inside('Ops', 'Scout'), rects: '.cr-route, .cr-route *' },
   'companion': { early: still, steps: companion(false), rects: '.cr-acct-avatar, .cr-acct-avatar *' },
   'companion-sheet': { early: still, steps: companion(true), rects: '.cr-path-sheet, .cr-path-sheet *' },
   // PathSheet for a phone on the Wi-Fi, 42 ms, on the console (Your machines).

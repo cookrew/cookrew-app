@@ -107,3 +107,34 @@ func TestP7RouteFallsBackToTheLoadedWorkspace(t *testing.T) {
 		t.Fatalf("route without a fleet: %q", tt.Texts())
 	}
 }
+
+// HeaderRoute inside another machine (ref-p7-shots.mjs · route-remote*): at its
+// workspaces, in a workspace, on an agent; and its steps command the guest.
+func TestP7ParityRouteRemote(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   p7RemoteRoute
+	}{
+		{"route-remote", p7RemoteRoute{device: "Studio Mini"}},
+		{"route-remote-ws", p7RemoteRoute{device: "Studio Mini", workspace: "Ops"}},
+		{"route-remote-agent", p7RemoteRoute{device: "Studio Mini", workspace: "Ops", agent: "Scout"}},
+	} {
+		s := p7Desk(t)
+		in := tc.in
+		s.p7Inside = &in
+		p7Shot(t, tc.name, s, image.Rect(0, 0, 340, 48), 4.5, .06)
+	}
+	s := p7Desk(t)
+	s.p7Inside = &p7RemoteRoute{device: "Studio Mini", workspace: "Ops", agent: "Scout"}
+	var asked []string
+	s.p7GuestCommand = func(kind string) { asked = append(asked, kind) }
+	tt := ui.NewTester(s.View, 1180, 760)
+	if !tt.HasText("Ops") || !tt.HasText("Scout") {
+		t.Fatalf("remote route: %q", tt.Texts())
+	}
+	must(t, tt.Click("Studio Mini: its workspaces, and again every device"))
+	must(t, tt.Click("back to the workspace"))
+	if len(asked) != 2 || asked[0] != "device" || asked[1] != "workspace" {
+		t.Fatalf("commands: %v", asked)
+	}
+}
