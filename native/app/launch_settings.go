@@ -141,16 +141,19 @@ func (s *Store) saveLaunch(l *launchSheet) {
 }
 
 func lsHint(c *ui.Context, k Ink, text string, w float32) {
-	ui.Text(c, text).Font(Sans).FontSize(12).TextColor(k.Muted).Wrap().Width(w)
+	// .ls-sheet .ls-row .gs-hint: 11.5px over 1.4.
+	ui.Text(c, text).Font(Sans).FontSize(11.5).LineHeight(1.39).TextColor(k.Muted).Wrap().Width(w)
 }
 
 // lsSection is launch-section.tsx: a title and when it applies.
 func lsSection(c *ui.Context, k Ink, title, when string, w float32) {
-	ui.Row(c).Width(w).Margin(12, 0, 2, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, Caps(title)).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.InkSoft)
+	// .ls-sec: margin 16px 0 6px, its name 600 10px mono, its badge 9.5.
+	ui.Row(c).Width(w).Margin(16, 0, 6, 0).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, Caps(title)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.Muted)
 		if when != "" {
+			ui.Box(c).Grow(1)
 			ui.Box(c).Padding(1, 6).Border(1, k.Hair2).Children(func() {
-				ui.Text(c, when).Font(Mono).FontSize(9.5).TextColor(k.Muted).NoWrap()
+				ui.Text(c, when).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
 			})
 		}
 	})
@@ -201,15 +204,17 @@ func (s *Store) launchSettingsView(c *ui.Context, k Ink, w, h float32) {
 	if l.status == nil {
 		return
 	}
-	pw := min(float32(620), w-32)
-	inner := pw - 32
+	// .gs-sheet.gs-small.cr-sheet.ls-sheet: min(460px, 100%), padding 22px 24px
+	// (nothing under the foot), a 2px frame and the house's 4px shadow.
+	pw := min(float32(460), w-32)
+	inner := pw - 50
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(110).Padding(16).Background(ui.RGB(45, 42, 32).Alpha(.35)).
 		AlignItems(ui.Center).OnClick(closeIt).Children(func() {
-		ui.Scroll(c).Width(pw).MaxHeight(h-32).Background(k.Card).Border(2, k.Rule).Shadow(5, 5, 0, 0, k.Rule).
+		ui.Scroll(c).Width(pw).MaxHeight(h-32).Background(k.Card).Border(2, k.Rule).Shadow(4, 4, 0, 0, k.Rule).
 			OnClick(func() {}).Label("Launch settings").Children(func() {
-			ui.Column(c).Width(pw - 4).Padding(14).Gap(6).Children(func() {
+			ui.Column(c).Width(pw-4).Padding(22, 24, 0, 24).Gap(6).Children(func() {
 				ui.Row(c).Width(inner).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "Launch settings").Font(Sans).FontSize(17).FontWeight(700).TextColor(k.Ink).Grow(1)
+					ui.Text(c, Caps("Launch settings")).Font(Mono).FontSize(11).LetterSpacing(0.88).TextColor(k.Ink).Grow(1)
 					routeBtn(c, k, "✕", false, false, closeIt).Label("Close")
 				})
 				lsSection(c, k, "This computer", "On next start", inner)
