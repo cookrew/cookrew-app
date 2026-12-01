@@ -19,6 +19,7 @@ const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
 mkdirSync(fileURLToPath(new URL('./out', import.meta.url)), { recursive: true })
 const t = await tab(cdp)
 const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+const clickNth = (sel, n) => t.value(`(() => { const el = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; if (!el) return false; el.click(); return true })()`)
 const rects = (sel) => t.value(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: String(e.className?.baseVal ?? e.className ?? ''), tag: e.tagName, text: (e.innerText || e.getAttribute('aria-label') || '').slice(0, 60).replace(/\\n/g, ' '), x: b.x, y: b.y, w: b.width, h: b.height, font: s.font, color: s.color, bg: s.backgroundColor } })`)
 
 // Every scene starts as a fresh install, as walk.mjs does.
@@ -65,6 +66,12 @@ const scenes = {
     await sleep(1500)
     dump.wait = await rects('.cr-prompt, .cr-prompt *, .wc-box, .wc-box *')
   },
+  // An agent's card with its browsers and notes as side tabs (AttachTabs): Checker's.
+  tabs: async () => {
+    await click('.zv-av', 'Checker')
+    await sleep(1500)
+    dump.tabs = await rects('.attach-tabs, .attach-tabs *, .popout-side, .zv-card, .zv-card *')
+  },
   // An agent in full: the chat (as d-chat.png) and the log look.
   full: async () => {
     await click('.zv-av', 'Reviewer')
@@ -91,6 +98,17 @@ const scenes = {
     await click('.cr-deck-pip', 'Checker')
     await sleep(1500)
     dump.arts = await rects('.cr-deck, .cr-deck *')
+  },
+  // The page in full: Checker's, opened from its artifacts column (d-item-browser.png).
+  itembrowser: async () => {
+    await click('.zv-av', 'Checker')
+    await sleep(1000)
+    await click('button[aria-label="Open Checker in full"]')
+    await sleep(1500)
+    // The third thumb is the notes page; the buttons carry titles, not words.
+    await clickNth('.zv-fv-art', 2)
+    await sleep(1800)
+    dump.itembrowser = await rects('.cr-deck, .cr-deck *, .browser-lod, .browser-lod *')
   },
   // The note and the page in full (d-item-note.png, d-item-browser.png keep their own names).
   item: async () => {
