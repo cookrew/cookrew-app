@@ -61,6 +61,17 @@ func TestItemParity(t *testing.T) {
 			if mean > tc.budget || off > 0.04 {
 				t.Errorf("drift: mean %.2f off %.3f", mean, off)
 			}
+			// HeaderRoute over an item's full view (device / workspace), on its own (P7).
+			{
+				route := image.Rect(0, 0, 460, 48)
+				rm, ro, _ := compare(got.SubImage(route), want.(interface {
+					SubImage(image.Rectangle) image.Image
+				}).SubImage(route))
+				t.Logf("%s route %v mean |Δ| %.2f / 255, %.1f%% off", tc.name, route, rm, ro*100)
+				if rm > 4.5 || ro > .06 {
+					t.Errorf("%s route drifted: mean %.2f off %.3f", tc.name, rm, ro)
+				}
+			}
 			// The page's own chrome (BrowserLayer · the head's title row and the address row), measured
 			// on its own: a frame-wide mean dilutes it (it read 7.4 while the frame read 2.6).
 			if tc.name == "item-browser" {

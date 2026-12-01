@@ -19,7 +19,6 @@ type boardPanel struct {
 	loading, searching, inactive                                 bool
 	strays                                                       []source.StrayPane
 	ending                                                       string
-	confirmStray                                                 string
 	scroll                                                       ui.ScrollState
 	pick                                                         boardPick // RosterPanel's selection mode (board_select.go)
 	p7                                                           p7BoardState
