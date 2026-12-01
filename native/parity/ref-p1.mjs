@@ -18,7 +18,7 @@ const only = process.argv.slice(4)
 const ref = (name) => fileURLToPath(new URL(`./ref/${name}`, import.meta.url))
 const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
 /** Shots whose surface is not a dialog: what else to dump. */
-const DUMP_EXTRA = {}
+const DUMP_EXTRA = { askjoin: '.cr-acct-firstrun, .cr-acct-firstrun *' }
 
 const click = (t, sel, text) =>
   t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
@@ -73,6 +73,13 @@ export const SHOTS = {
     await sleep(2500)
     if (!(await click('button', 'CONTINUE WITH GITHUB'))) return false
     await sleep(2500)
+  }],
+  // A code from another device: the account sheet's last button opens FirstRunCard on its join half.
+  'askjoin': ['?scene=signed-out', async (t, click) => {
+    if (!(await click('.cr-acct-avatar'))) return false
+    await sleep(1200)
+    if (!(await click('button', 'Have a code from another device?'))) return false
+    await sleep(1500)
   }],
   // A session that ended: the resume card sits under the tabs, above every tab's own reads.
   'resume': ['?scene=expired', profileTab('PROFILE')],

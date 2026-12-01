@@ -126,3 +126,21 @@ func p1Sub(c *ui.Context, k Ink, text string) ui.Element {
 func p1HeadTitle(c *ui.Context, k Ink, title string) {
 	p1Title(c, k, title).AlignSelf(ui.Start)
 }
+
+// p1CardHead is a card's .gs-sheet-head whose title may wrap: the serif title
+// and the ✕ on the head's top (baseline-aligned there), the ✕ 1 lower.
+func p1CardHead(c *ui.Context, k Ink, w float32, title, closeLabel string, closeIt func()) {
+	ui.Row(c).Width(w).AlignItems(ui.Start).Label(title).Children(func() {
+		ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).LineHeight(1.39).TextColor(k.Ink).Wrap().Width(w - 29)
+		ui.Box(c).Margin(1, 0, 0, 0).Height(26).Width(28).AlignItems(ui.Center).Justify(ui.Center).Label(closeLabel).OnClick(closeIt).Children(func() {
+			ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft)
+		})
+	})
+}
+
+// p1Consequence is .cr-sheet .gs-consequence: 12.5/1.5 in ink-soft, 6 above.
+func p1Consequence(c *ui.Context, k Ink, text string, w float32) {
+	ui.Box(c).Width(w).Margin(6, 0, 0, 0).Children(func() {
+		ui.Text(c, text).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w)
+	})
+}

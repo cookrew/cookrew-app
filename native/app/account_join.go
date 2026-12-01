@@ -267,25 +267,24 @@ func (s *Store) accountCards(c *ui.Context, k Ink, w float32) {
 	if a.status.Username != "" || (!a.asking && a.join == nil) {
 		return
 	}
-	cw := min(float32(420), w-32)
-	ui.Column(c).Absolute().Left(16).Top(HeaderH+12).Width(cw).Padding(16).Gap(9).Background(k.Card).Border(2, k.Rule).
-		Shadow(4, 4, 0, 0, k.Rule).ZIndex(108).Children(func() {
+	// .cr-acct-firstrun: a .gs-sheet.gs-small on the canvas itself, 72 down and
+	// 24 in, no scrim — the paper card that lifts, 22/24 in.
+	cw := min(float32(420), w-48)
+	ui.Column(c).Absolute().Left(24).Top(72).Width(cw).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
+		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).ZIndex(108).Children(func() {
 		if a.join != nil {
-			s.joinCard(c, k, cw-32)
+			s.joinCard(c, k, cw-50)
 			return
 		}
-		s.firstRunJoin(c, k, cw-32)
+		s.firstRunJoin(c, k, cw-50)
 	})
 }
 
 func (s *Store) firstRunJoin(c *ui.Context, k Ink, w float32) {
 	a := &s.account
 	title := cp("ACCOUNT_COPY.ASK_JOIN_TITLE")
-	ui.Row(c).Width(w).AlignItems(ui.Center).Label(title).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(17).TextColor(k.Ink).Grow(1).Wrap()
-		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft).Padding(2, 6).Label(lit("FirstRunCard.tsx", "Close")).OnClick(func() { a.asking = false })
-	})
-	accountText(c, k, cp("ACCOUNT_COPY.ASK_JOIN_LEDE"), w)
+	p1CardHead(c, k, w, title, lit("FirstRunCard.tsx", "Close"), func() { a.asking = false })
+	p1Consequence(c, k, cp("ACCOUNT_COPY.ASK_JOIN_LEDE"), w)
 	accountLabel(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_ASK"))
 	code := normaliseJoinCode(a.joinTyped)
 	offer := func() {
@@ -293,23 +292,25 @@ func (s *Store) firstRunJoin(c *ui.Context, k Ink, w float32) {
 			a.join, a.joinTyped = &joinCard{code: code}, ""
 		}
 	}
-	ui.Row(c).Width(w).Gap(8).Children(func() {
+	// .cr-acct-row: the field and JOIN, 10 apart, the button centred on it.
+	ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
 		in := accountField(c, k, "join-code", cp("ACCOUNT_COPY.JOIN_FIELD_LABEL"), "7KQ4-M2XB", &a.joinTyped, false, false).Grow(1)
 		if in.Submitted() {
 			offer()
 		}
-		acctBtn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", code == "", offer)
+		p1Btn(c, k, cp("ACCOUNT_COPY.JOIN_GO"), "primary", code == "", offer)
 	})
-	accountHint(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_HOW"), "dim", w)
-	ui.Row(c).Width(w).Gap(8).Wrap().Children(func() {
+	p1Hint(c, k, cp("ACCOUNT_COPY.FIRST_RUN_JOIN_HOW"), w)
+	// .gs-sheet-foot.cr-acct-firstrun-foot: wrapped, at the right, 10 apart both ways.
+	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Wrap().Justify(ui.End).Children(func() {
 		open := func(state string) {
 			a.asking = false
 			s.openAccount()
 			s.account.sheet.state = state
 		}
-		acctBtn(c, k, lit("account-store.ts", "SIGN IN WITH PASSWORD"), "primary", false, func() { open("signin") })
-		acctBtn(c, k, lit("account-store.ts", "CREATE AN ACCOUNT"), "primary", false, func() { open("register") })
-		acctBtn(c, k, lit("account-store.ts", "NOT NOW"), "ghost", false, func() { a.asking = false })
+		p1Btn(c, k, lit("account-store.ts", "SIGN IN WITH PASSWORD"), "primary", false, func() { open("signin") })
+		p1Btn(c, k, lit("account-store.ts", "CREATE AN ACCOUNT"), "primary", false, func() { open("register") })
+		p1Btn(c, k, lit("account-store.ts", "NOT NOW"), "ghost", false, func() { a.asking = false })
 	})
 }
 

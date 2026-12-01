@@ -189,6 +189,15 @@ func TestP1ParityHandle(t *testing.T) {
 	h.shoot(p1Shot{"handle", image.Rect(370, 215, 810, 545), 4.5, 0.06})
 }
 
+// A code from another device: FirstRunCard's join half, on the canvas.
+func TestP1ParityAskJoin(t *testing.T) {
+	h := newP1Store(t, "signed-out", StopWorkspaces)
+	h.s.refreshAccount()
+	h.settle()
+	h.s.account.asking = true
+	h.shoot(p1Shot{"askjoin", image.Rect(14, 62, 454, 408), 4.5, 0.06})
+}
+
 // The registry demanding a new password: NewPasswordCard at the SECURITY card's head.
 func TestP1ParityMustChange(t *testing.T) {
 	h := newP1Store(t, "mustchange", StopWorkspaces)
