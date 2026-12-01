@@ -36,7 +36,7 @@ func TestP4ItemCardParity(t *testing.T) {
 // p4Draw renders the whole window (frames enough for what lays out before it
 // stands: the bar's cards measure first) and compares crop with the same
 // crop of parity/ref/p4-<name>.png.
-func p4Draw(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle) {
+func p4Draw(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle) image.Image {
 	t.Helper()
 	view := ui.NewTester(s.View, 1180, 760)
 	for i := 0; i < 4; i++ {
@@ -45,5 +45,7 @@ func p4Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 		settle()
 	}
 	view.Frame()
-	p4Compare(t, view.Image(), name, "p4-"+name+".png", crop, crop, 4.5, 0.06)
+	got := view.Image()
+	p4Compare(t, got, name, "p4-"+name+".png", crop, crop, 4.5, 0.06)
+	return got
 }

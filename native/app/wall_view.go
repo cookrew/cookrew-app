@@ -60,7 +60,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 	wall := s.wall
 	// A thumb, not a mouse (coarsePointer): the HUD says what a thumb does.
 	wall.touch = c.Preferences().Pointer == ui.PointerCoarse
-	w, h := ww, wh-HeaderH
+	w, h := ww, wh-s.headH()
 	view := s.wallModel(wall, w, h)
 	count := len(view.Screens)
 	wall.screens = view.Screens
@@ -94,7 +94,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 	tier := view.Tier
 	cx, cy := w/2, h*0.43
 	leaving := wall.leaving != ""
-	root := ui.Box(c).Absolute().Top(HeaderH).Left(0).Size(w, h).ZIndex(101).Clip().Label("Switch workspace")
+	root := ui.Box(c).Absolute().Top(s.headH()).Left(0).Size(w, h).ZIndex(101).Clip().Label("Switch workspace")
 	if moving {
 		root.Children(func() {
 			ui.Box(c).Absolute().Size(1, 1).PassThrough().Draw(func(p *ui.Painter, _ ui.Rect) { p.AnimationFrame() })

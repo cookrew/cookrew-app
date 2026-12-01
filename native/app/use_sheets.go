@@ -28,6 +28,7 @@ func (s *Store) useLayers(c *ui.Context, k Ink, ww, wh float32) {
 	if s.use.confirm != nil {
 		s.useConfirmView(c, k, ww, wh)
 	}
+	s.p3KeyLayer(c, k, ww, wh)
 }
 
 // sourcePickerView is SourcePicker over SourceSheet.

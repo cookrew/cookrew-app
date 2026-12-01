@@ -1,0 +1,9 @@
+[
+  { "kind": "terminal", "position": { "x": 0, "y": 0 }, "size": { "width": 640, "height": 420 } },
+  { "kind": "terminal", "position": { "x": 700, "y": 0 }, "size": { "width": 640, "height": 420 } },
+  { "kind": "terminal", "position": { "x": 0, "y": 480 }, "size": { "width": 640, "height": 420 } },
+  { "kind": "note", "position": { "x": 1400, "y": 0 }, "size": { "width": 280, "height": 260 } },
+  { "kind": "browser", "position": { "x": 1400, "y": 320 }, "size": { "width": 520, "height": 380 } },
+  { "kind": "note", "position": { "x": 700, "y": 480 }, "size": { "width": 4, "height": 300 } },
+  { "kind": "browser", "position": { "x": 760, "y": 520 }, "size": { "width": 560, "height": 300 } }
+]

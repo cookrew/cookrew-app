@@ -88,11 +88,16 @@ type Store struct {
 	// desktop's window is always light (main.tsx · applyColorScheme; p8_scheme.go).
 	SchemeAuto bool
 	Link       string
-	Workspace  *Workspace
-	List       WorkspaceList
-	Err        string
-	Skin       string
-	hold       pressHold // shapes held still under a press (press_hold.go)
+	// The path badge's facts (p7_path_badge.go · pathView): the page's origin,
+	// whether it rides the relay (the console's machine), and that machine's name.
+	PathOrigin  string
+	PathRelayed bool
+	PathDesktop string
+	Workspace   *Workspace
+	List        WorkspaceList
+	Err         string
+	Skin        string
+	hold        pressHold // shapes held still under a press (press_hold.go)
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).

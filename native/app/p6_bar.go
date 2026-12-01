@@ -16,6 +16,8 @@ import (
 
 // p6State is the groups' own: the page each stack is turned to (BarGroups.tsx · usePage).
 type p6State struct {
+	// headerH is the bar's height as this frame drew it (p6_header_phone.go: 51 on a phone with something in full).
+	headerH             float32
 	agentPage, itemPage int
 	// narrow is the bar as a phone's (p6_bar_narrow.go), as the last frame drew it.
 	narrow bool

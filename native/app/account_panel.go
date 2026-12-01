@@ -108,7 +108,10 @@ func (a *accountAvatar) draw(c *ui.Context, k Ink, face source.AccountFace, size
 }
 
 // accountAvatarButton is AccountAvatar: the one door, with the rose badge.
-func (s *Store) accountAvatarButton(c *ui.Context, k Ink) {
+func (s *Store) accountAvatarButton(c *ui.Context, k Ink) { s.accountAvatarButtonAt(c, k, 54) }
+
+// accountAvatarButtonAt is the avatar right from the header's right edge (a phone's bar is tighter).
+func (s *Store) accountAvatarButtonAt(c *ui.Context, k Ink, right float32) {
 	status := s.account.status
 	face := status.AccountFace
 	if s.account.face.Username != "" && s.account.face.Username == status.Username && !status.Locked {
@@ -119,7 +122,7 @@ func (s *Store) accountAvatarButton(c *ui.Context, k Ink) {
 	if owner {
 		requests = status.Requests
 	}
-	b := ui.Box(c).Absolute().Right(54).Top(12).Size(24, 24).Label(avatarTitle(status.Username, requests)).Children(func() {
+	b := ui.Box(c).Absolute().Right(right).Top(12).Size(24, 24).Label(avatarTitle(status.Username, requests)).Children(func() {
 		s.account.avatar.draw(c, k, face, 24)
 		if requests > 0 && !status.Locked {
 			ui.Box(c).Absolute().Right(-8).Top(-6).Padding(1, 4).Radius(8).Background(k.Wait).Children(func() {

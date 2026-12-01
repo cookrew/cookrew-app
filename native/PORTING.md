@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 38994, partial 3608, todo 209 of 42811.
+Lines: done 39693, partial 2909, todo 209 of 42811.
 
 
 ## (root)
@@ -13,7 +13,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [x] `BoardSearch.tsx` (188)
 - [x] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
-- [~] `CableEdge.tsx` (38)
+- [x] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
 - [x] `CardMenu.tsx` (419)
 - [x] `CheckpointRowView.tsx` (108)
@@ -48,7 +48,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [-] `PaymentSettingsSheet.tsx` (152)
 - [x] `ReauthAccountEntry.tsx` (149)
 - [x] `ReauthOverlay.tsx` (212)
-- [~] `RemoteKeyBar.tsx` (93)
+- [x] `RemoteKeyBar.tsx` (93)
 - [x] `RosterPanel.tsx` (877)
 - [-] `SaveRoleInline.tsx` (59)
 - [x] `SealPeerWords.tsx` (148)
@@ -75,7 +75,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
-- [~] `WorkspaceMapView.tsx` (45)
+- [x] `WorkspaceMapView.tsx` (45)
 - [x] `WorkspaceRemoveSheet.tsx` (63)
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
@@ -230,7 +230,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
-- [~] `stage/StageTerminal.tsx` (90)
+- [x] `stage/StageTerminal.tsx` (90)
 - [x] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
@@ -251,12 +251,12 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 
 - [x] `zoom/AgentCard.tsx` (185)
 - [x] `zoom/AgentFace.tsx` (29)
-- [~] `zoom/AgentFailure.tsx` (55)
+- [x] `zoom/AgentFailure.tsx` (55)
 - [x] `zoom/AgentLatest.tsx` (61)
-- [~] `zoom/BarCards.tsx` (246)
+- [x] `zoom/BarCards.tsx` (246)
 - [x] `zoom/BarGroups.tsx` (498)
 - [~] `zoom/BarRemote.tsx` (92)
-- [~] `zoom/BarWaitCard.tsx` (69)
+- [x] `zoom/BarWaitCard.tsx` (69)
 - [x] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
@@ -270,7 +270,7 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
 - [~] `zoom/RelayGaugeLine.tsx` (46)
 - [~] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
-- [~] `zoom/TurnRefused.tsx` (63)
+- [x] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
@@ -395,7 +395,25 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
   p4-baragent.png at 4.07: the bar's card stands by barCardSpot with the remove mark's overhang and over the box
   its agent opens (GlobalPrompt.tsx · viewed: the bar's agent), the controls risen over the box as the renderer's;
   the plate's words 4 lines at 16 over its pages (64; 132 with none), cut with the fade and more; the pages in
-  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main).
+  attachmentIndex's order, an opaque host read as new URL reads it (screen://main → main). P4: zoom/BarWaitCard against p4-barwait.png at 2.63: the
+  pet card's frame at 1 (340, as tall as it reads, measured, hair-ringed), its head (36 face, the name, NEEDS YOU,
+  the ×), the question, the rows in their small form (waitRowLook · small), the foot apart; one look for the bar and
+  a pet (waitCardLook). P4: zoom/BarCards · BarAwayCard against p4-baraway.png at 4.26:
+  .zv-away-card 280 at 12/14, 8 apart, measured and stood by barCardSpot; the 32 face, Inter 16/700 over "in <ws>",
+  `${word} · ${lineOf}` at 13/1.4 (three lines), the inked way there. With BarAgentCard 4.07, BarWaitCard 2.63 and
+  BarItemCard 3.83/1.04, BarCards [x]. P4: zoom/TurnRefused against p4-cardrefused.png at 3.76
+  (Checker's reply the service's 400, the crew's card at the agents stop): the sentence, What it said folded; and
+  the agent reads failed, not done, wherever the crew draws its state (statusOf · agent-rows.ts · phaseOf). P4: zoom/AgentFailure against p4-cardfailure.png at 3.74
+  (Checker failed by the registry — failure and active false — its folder untrusted): the word could not start
+  (failureWord) in .zv-st's soft ink (stateColor follows zoom.css: soft by default, ink working, seal done, red
+  waiting), why / Trust this folder / fix / last lines flush at the latest's 16, cut with more; wrapped lines stand
+  at round(i·lh) as Chrome's do (p4Lines); the send ➜ falls back in both and is set where Chrome's lands. P4: zoom/page-parts · Page against p4-cardpages.png at 3.02
+  (Planner's card at the agents stop, a note's sheet among its pages: its first line, or empty note; its lines at
+  their CSS boxes); the browser's page is held in every plate above. Still [~]: Counts in the crew's head (the
+  .zv-tot spacing now: 10 from its hairline, 8 between, 3 to a number, a zero left out) is 10.70 at its own 63×19,
+  two 11px SVG glyphs at 1× and digits at sub-pixel x — logged. The crew's hover fold (zoom-frame.ts: the hovered
+  face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
+  the face without a pointer.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
 - First run: the computer's check (rows, fixes typed into the Setup card and watched to their end, its pane, Continue /
   Skip), the first task (folder, examples, the first agent made patient and orchestrating, named as nameFromPrompt does:
@@ -695,3 +713,30 @@ Lines: done 38994, partial 3608, todo 209 of 42811.
   "not built to reach Cookrew" page does not apply: one wasm serves both pages and picks the console by its meta.
 - P8, launch-section [x]: the two heads as their own bands of parity/ref/p1-launch.png — 3.20 / 0.91
   (TestLaunchSectionHeads). routing_options.go's lsSection (SheetDevices' DEVICES head, no badge) is a second copy.
+  StageTerminal [x] (reference p6-stage-wait.png: StageTerminal mounted with no local card in the full view's
+  body box, with StageView's stage.css): only the loaded canvas's terminals open in the full view; another's
+  agent shows .cr-stage-wait ("That agent is not in this workspace…", 10 px mono, 0.1em, capitals, muted) and
+  its terminal is not opened (box 0.08, its words' band 0.64). The live terminal is TerminalOverlay's. Not
+  ported: opening a just-popped item in the lower half once — its input is stage-pick.ts's 'popped' target,
+  which the Go stage does not pick (the zoom's jumps pin an agent with no item).
+- P6, WorkspaceMapView [x] (reference p6-wall-map.png: the view in a flat .cr-wsw-glass 400×260 with
+  parity/p6-map-nodes.json, run through shared/workspace-map.ts on the page; TestP6WallMap draws the same nodes):
+  workspaceMap ported (1000 span, rounded, ≥3, kept in the box), the svg 7% in by the width on all sides, meet,
+  clipped to its box, fills by kind (an unnamed kind black), the rule 6 units centred on each edge. 1.04 / 1.5%
+  (MyGo snaps the fills to whole pixels; Chrome's sit at 249.3). The tilted wall: 2.79→2.75.
+- P6, CableEdge [x] (reference p6-cables.png: CableEdge mounted in an svg of its own with four cables, a hot one among
+  them — App.tsx keeps edgeTypes but mounts no ReactFlow, so nothing in the renderer draws it either): cableEdge is one
+  quadratic dashed 7/7 from its start with round caps (the old per-step dashing drifted), 2 in #2D2A20 or 3 in
+  #D97706. Each cable's band 0.26–0.86 (TestP6Cables). Nothing in the Go app calls it yet, as in the renderer.
+- P6, Header.tsx at a phone's width (header.css @media 700/480, phone-type.css; app/p6_header_phone.go): the mark
+  16×20, the device step its icon alone, the workspace's step padded 4 with its emoji at 11 and the name at 13, the
+  search folded to its magnifier with its count over the corner, More 10 in; with an agent or a page in full the
+  steps fold into a round ‹ (Georgia's, as Chrome sets it) beside the workspace's name over "N agents/artifacts"
+  (WorkspaceRoute), and the bar stands 51 — the stage under it starts there (Store.headH; the page in full's top
+  inset is 8, the 10 it had absorbed the 2). TestP6PhoneParity now always runs, each picture with its bar's own
+  band: bands 0.78–0.79 at rest, 1.31 in full; wholes 1.20–3.63. Not pictured on a phone: the account's avatar
+  (placed 46 in, the search 76), an agent in full (the same route, its count of agents), a remote machine's route.
+- P8, AttachButton (still [~]): files dropped on the live terminal paste as attachFilesToTerminal does (the terminal's
+  OnDrop, TestFilesDroppedOnTheTerminal), and a picture pasted in it is saved and its path pasted (OnPaste ·
+  pasteClipboardImages, TestPicturePastedInTheTerminal). Not ported: a browser page's drop (uploads through
+  dropped-files.ts · pathsForFiles; the console's grid terminal takes no drop or picture paste).

@@ -746,3 +746,46 @@ func TestM17SecurityLinks(t *testing.T) {
 		t.Fatalf("the unlink did not go: %q", unlinked)
 	}
 }
+
+// Send on another machine's card, pressed as the card's answer brings its pages:
+// the words still go (press_across_frames_test.go).
+func TestM17RemoteSendAsThePagesCome(t *testing.T) {
+	src := newM17Fake(t)
+	src.answering = true
+	src.cards = `{"cards":[{"id":"nb-builder","name":"Builder","preset":"codex","orch":false,
+	 "workspace":{"id":"demo-nightly","name":"Nightly Builds"},"status":"idle","word":"idle",
+	 "words":{"text":"Done","tone":"done"},"about":null,"choice":null,"items":[],"browsers":0,"notes":0}],
+	 "workspaces":[{"id":"demo-nightly","name":"Nightly Builds","active":true,"agents":2,"waiting":0,"working":0,"done":1}],"platform":"linux"}`
+	s, tt, updates, cancel := runM17(t, src, StopDevices)
+	defer cancel()
+	tt.Frame()
+	tt.Frame()
+	pressFace(tt, s.m17.face["nb-builder"])
+	for i := 0; i < 60*int(testSlow) && (s.m17.remote == nil || s.m17.remote.card() == nil); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+	}
+	card := s.m17.remote.card()
+	if card == nil {
+		t.Fatal("no remote card")
+	}
+	s.m17.remote.draft = "ship it"
+	tt.Frame()
+	heldAcross(t, tt, "Send", func() {
+		card.Items = append(card.Items, RemoteItem{ID: "nb-page", Kind: "browser", Title: "Nightly log"})
+	})
+	for i := 0; i < 60*int(testSlow) && !strings.Contains(strings.Join(src.seen(), " "), "/input"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/terminal/nb-builder/input") {
+		t.Fatalf("the press on Send was lost: %v", src.seen())
+	}
+}

@@ -16,6 +16,8 @@ func (s *Store) p1DeckCards(c *ui.Context, k Ink, crew []FleetAgent, w, h, sw, s
 	d.reduced = c.Preferences().ReduceMotion
 	if len(d.deck) == 0 {
 		front()
+		steadyGap(c)
+		steadyGap(c)
 		return
 	}
 	now := time.Now()
@@ -25,15 +27,16 @@ func (s *Store) p1DeckCards(c *ui.Context, k Ink, crew []FleetAgent, w, h, sw, s
 	}
 	x, _ := p1SheetPose(off, sw)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).Translate(float32(x), 0).HitTest(p1PassEmpty).Children(front)
-	if off == 0 {
-		return
-	}
+	// The two neighbour slots are always there: a picture while the card is off-centre,
+	// steadyGap otherwise, so what follows in the stage keeps its ids (steady.go).
 	for _, i := range []int{d.at - 1, d.at + 1} {
-		if i < 0 || i >= len(d.deck) {
+		if off == 0 || i < 0 || i >= len(d.deck) {
+			steadyGap(c)
 			continue
 		}
 		px, shown := p1SheetPose(float64(i-d.at)+off, sw)
 		if !shown {
+			steadyGap(c)
 			continue
 		}
 		card := d.deck[i]

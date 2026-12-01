@@ -76,6 +76,23 @@ const laneMenu = (cwd, last) => [['run', mount(`const { CardMenu } = await mod('
 const laneFeed = `${still}; globalThis.__refPatch = (a) => { a.laneList = async () => ${lanes} }`
 
 export const shots = {
+  // PathBadge as HeaderMore's Connection row wears it (.cr-more-item .cr-path), every state, stacked.
+  'path-badges': {
+    early: still,
+    steps: [['run', mount(`const { PathBadge } = await mod('PathBadge.tsx')
+      const { pathBadgeView } = await mod('../../shared/path-badge.ts')
+      host.style.cssText = 'position:fixed;left:40px;top:40px;display:flex;flex-direction:column;gap:10px;align-items:flex-start'
+      const views = [
+        { origin: 'https://192-168-2-40.0f3a9b2c7d.d.cookrew.dev', link: 'live' },
+        { origin: 'https://my-mac.ts.net', link: 'live' },
+        { origin: 'https://cookrew.dev', link: 'live', relayed: true },
+        { origin: 'https://cookrew.dev', link: 'live', relayed: true, plane: 'TURN' },
+        { origin: 'https://cookrew.dev', link: 'reconnecting' },
+        { origin: 'https://cookrew.dev', link: 'failed' }].map(pathBadgeView)
+      createRoot(host).render(React.createElement(React.Fragment, null, ...views.map((view, i) =>
+        React.createElement('span', { key: i, className: 'cr-more-item', style: { all: 'unset', display: 'block' } }, React.createElement(PathBadge, { view })))))`)], ['wait', 500]],
+    rects: '.cr-path, .cr-path *'
+  },
   // LanePane in the shared tree: the hint, the name, OPEN LANE.
   'lane-open': { early: laneFeed, steps: laneMenu('/w/release', 'undefined'), rects: '.cr-cardmenu, .cr-cardmenu *' },
   // LanePane inside a lane: its state, the conflict, LAND / LAND & CLOSE / CLOSE, AUTO-LAND, the last answer.

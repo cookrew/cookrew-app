@@ -51,6 +51,7 @@ type castView struct {
 	fingerDown bool         // a finger presses the page now
 	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
 	frameAt    float64      // when the last frame was painted, ms
+	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -266,6 +267,22 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 // viewWith is the frame with its own buttons over the page's foot right
 // (MobileBrowserFrame.tsx · browser-frame-actions): the full view's hand-over.
 func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, actions func()) {
+	ui.Box(c).Size(w, h).Children(func() {
+		v.pageView(c, k, label, w, h)
+		// The frame's buttons stand over the page, beside it in the tree rather than in it: the
+		// page's own input handler takes every press on its box (as the renderer's buttons stop
+		// the pointer reaching the page's handlers), so inside it they never got a click.
+		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
+			v.p3FrameKeys(c)
+			if actions != nil {
+				actions()
+			}
+		})
+	})
+}
+
+// pageView is the page itself: its picture (or what the line is doing) and what is done on it.
+func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	v.fit(w, h)
 	pic, pw, ph := v.frame, v.frameW, v.frameH
 	// What is drawn is letterboxed by its own size: the still's until a live frame's (onLoad · natural).
@@ -320,9 +337,6 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 		// The live dot keeps the corner to itself (.browser-frame-live).
 		if state == "live" && v.device == nil {
 			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(4.5).Background(p6LiveDot).ZIndex(2)
-		}
-		if actions != nil {
-			ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(actions)
 		}
 	}).HandleInput(func(ev ui.InputEvent) bool {
 		if v.fingerInput(ev) {
