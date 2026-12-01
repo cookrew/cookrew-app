@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { snapshotChunks } from '../src/shared/replica-wire'
 import type { RecordedEvent } from '../src/renderer/src/replica/replica-apply'
-import { REPLICA_MOUNT_MS } from '../src/renderer/src/replica/replica-run'
+import { REPLICA_LOAD_MS, REPLICA_MOUNT_MS } from '../src/renderer/src/replica/replica-run'
 import { DOC_ID, runRig, ticks, type RunRig } from './support/replica-run-rig'
 
 const META = { type: 4, timestamp: 1, data: { href: '', width: 390, height: 700 } }
@@ -119,8 +119,24 @@ describe('the finger scrolls the copy', () => {
 })
 
 describe('a card is never blank', () => {
-  it('is bounded at four seconds', () => {
-    expect(REPLICA_MOUNT_MS).toBe(4000)
+  // Owner 2026-12-01: 原生载入超时 on a phone. The bound is SILENCE, not elapsed
+  // time: a heavy first snapshot on a slow line arrives in pieces, and every
+  // piece restarts it; only a line with nothing arriving falls back.
+  it('is bounded at eight silent seconds, and code loading gets its own longer bound', () => {
+    expect(REPLICA_MOUNT_MS).toBe(8000)
+    expect(REPLICA_LOAD_MS).toBe(20_000)
+  })
+
+  it('a line that keeps sending is not timed out, however long the snapshot takes', async () => {
+    const r = runRig()
+    await ticks()
+    for (let part = 0; part < 6; part += 1) {
+      r.receive(hello(1))
+      r.clock.advance(REPLICA_MOUNT_MS - 100)
+      expect(r.phases).toEqual([])
+    }
+    r.clock.advance(REPLICA_MOUNT_MS)
+    expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
   })
 
   it('no copy drawn within the bound: the picture, said why, and the replica line closed', async () => {
@@ -142,10 +158,10 @@ describe('a card is never blank', () => {
     expect(r.phases.map((p) => p.kind)).toEqual(['native'])
   })
 
-  it('the host or rrweb not ready by the bound: the picture, and no line is opened later', async () => {
+  it('the host or rrweb not ready by their own bound: the picture, and no line is opened later', async () => {
     const r = runRig({ held: true })
     await ticks()
-    r.clock.advance(REPLICA_MOUNT_MS)
+    r.clock.advance(REPLICA_LOAD_MS)
     expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
     r.ready()
     await ticks()

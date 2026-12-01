@@ -310,7 +310,7 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
     }, 60_000)
 
     // 黑屏或白屏 (owner, 2026-12-01): a replica that never comes is the picture, never an empty card.
-    it('a replica line that never says hello is the picture after four seconds, said why; the replica line closes', async () => {
+    it('a replica line that never says hello is the picture after eight silent seconds, said why; the replica line closes', async () => {
       const tab = await browser.open(PHONE)
       try {
         await openCard(tab)
@@ -318,10 +318,10 @@ describe.skipIf(!enabled)('the page replica in Chrome', () => {
         const dialed = Date.now()
         await tab.evaluate('card.replica().open()')
         expect(await tab.evaluate('card.badge()')).toBe('画面 · 载入中')
-        await tab.until('card.face() === "picture"', 'the picture after the bound', 8000)
+        await tab.until('card.face() === "picture"', 'the picture after the bound', 14000)
         const waited = Date.now() - dialed
-        expect(waited).toBeGreaterThan(3000)
-        expect(waited).toBeLessThan(6500)
+        expect(waited).toBeGreaterThan(7000)
+        expect(waited).toBeLessThan(12500)
         expect(await tab.evaluate('card.badge()')).toBe('画面 · 原生载入超时')
         expect(await tab.evaluate('card.replica().readyState')).toBe(3)
         await tab.until('card.stream() !== undefined && card.stream().readyState !== 3', 'the picture line dialed on fallback')
