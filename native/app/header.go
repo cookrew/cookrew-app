@@ -67,7 +67,11 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		searchRight := float32(54)
 		if _, ok := s.src.(source.AccountReader); ok {
 			searchRight = 90
-			s.accountAvatarButton(c, k)
+			if s.isCompanion() {
+				s.p7CompanionAvatar(c, k, 54) // no owner surface here: the companion's
+			} else {
+				s.accountAvatarButton(c, k)
+			}
 		}
 		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
 			Background(k.Card).Radius(6).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {

@@ -265,7 +265,7 @@ func (a *ConsoleApp) enter(id string) {
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
 	st := &Store{SchemeAuto: true, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
-	st.PathRelayed = true
+	st.PathRelayed, st.PathMachines = true, true
 	for _, m := range a.C.Devices.Get().Machines {
 		if row := a.machineOf(m); row.ID == id {
 			st.PathDesktop = row.Name

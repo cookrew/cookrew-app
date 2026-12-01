@@ -75,7 +75,28 @@ const laneMenu = (cwd, last) => [['run', mount(`const { CardMenu } = await mod('
   ['wait', 300], ['click', '.cr-cardmenu-item', 'LANE'], ['wait', 500]]
 const laneFeed = `${still}; globalThis.__refPatch = (a) => { a.laneList = async () => ${lanes} }`
 
+// CompanionAvatar at (100,100) on the paper: the real component (not remote here, so nobody: "?"), and
+// beside it at (140,100) its claimed face as it renders for "Drej Ren" (its own markup, the page's CSS).
+const companion = (open) => [['run', mount(`const { CompanionAvatar } = await mod('PathBadge.tsx')
+  host.style.cssText = 'position:fixed;inset:0'
+  const a = document.createElement('div'); a.style.cssText = 'position:fixed;left:100px;top:100px'; host.append(a)
+  const b = document.createElement('div'); b.style.cssText = 'position:fixed;left:140px;top:100px'; host.append(b)
+  createRoot(a).render(React.createElement(CompanionAvatar))
+  createRoot(b).render(React.createElement('button', { type: 'button', className: 'cr-acct-avatar cr-acct-claimed', 'aria-label': 'Account DR' }, React.createElement('span', { className: 'cr-acct-initials' }, 'DR')))`)],
+  ['wait', 400], ...(open ? [['click', '.cr-acct-none', ''], ['wait', 400]] : [])]
+
 export const shots = {
+  'companion': { early: still, steps: companion(false), rects: '.cr-acct-avatar, .cr-acct-avatar *' },
+  'companion-sheet': { early: still, steps: companion(true), rects: '.cr-path-sheet, .cr-path-sheet *' },
+  // PathSheet for a phone on the Wi-Fi, 42 ms, on the console (Your machines).
+  'path-sheet': {
+    early: still,
+    steps: [['run', mount(`const { PathSheet } = await mod('PathBadge.tsx')
+      const { pathBadgeView } = await mod('../../shared/path-badge.ts')
+      const view = pathBadgeView({ origin: 'https://192-168-2-40.0f3a9b2c7d.d.cookrew.dev', link: 'live', latencyMs: 42, desktopName: 'Studio Mac', machinesUrl: '/' })
+      createRoot(host).render(React.createElement(PathSheet, { view, onClose: () => {} }))`)], ['wait', 500]],
+    rects: '.cr-path-sheet, .cr-path-sheet *'
+  },
   // PathBadge as HeaderMore's Connection row wears it (.cr-more-item .cr-path), every state, stacked.
   'path-badges': {
     early: still,
