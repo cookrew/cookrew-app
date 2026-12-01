@@ -97,7 +97,7 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
 	// The sheet.
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
+	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
 		// Its head: face, name and state, the tools, and the ×.
 		face := At(ui.Box(c).Size(46, 46).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(46)), 46)
@@ -134,7 +134,8 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
 		}), 7, 66)
-		s.agentArtifacts(c, k, a, f(sw-7)-aw, 66, aw, f(sh-69))
+		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
+		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
 		s.monitorsPanel(c, k, a, f(sw))
 		s.secretMaker(c, k, a, 74, 54)
 	}), deckInset, deckInset).Key("full-sheet")
@@ -167,8 +168,16 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 		// The look's toggle (transcript-look.ts); a plain shell keeps no record, and has none.
 		if !s.recordless(a) {
 			look := s.lookOf(a)
-			ui.Box(c).Size(48, 28).Radius(6).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(k.Ink)
+			// header.css · .cr-look-toggle.cr-look-corner: inked in log, the seal's ring in live.
+			bg, fg, ring := k.Card, k.Ink, k.Hair2
+			switch look {
+			case LookLog:
+				bg, fg = k.Ink, k.Card
+			case LookLive:
+				fg, ring = k.Seal, k.Seal
+			}
+			ui.Box(c).Size(48, 28).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
 		s.makeTool(c, k, a, "note", "fv-note")

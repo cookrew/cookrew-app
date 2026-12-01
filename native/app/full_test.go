@@ -150,6 +150,8 @@ func TestChatParity(t *testing.T) {
 		s.putActivity(a)
 	}
 	s.openFull("rr-reviewer")
+	// The reference's desktop has an ear: the prompt draws the mic.
+	s.pr.ear.asked, s.pr.ear.avail = true, true
 	ui.Render(s.View, 1180, 760, 1)
 	for s.chat == nil || !s.chat.loaded {
 		select {
@@ -168,7 +170,8 @@ func TestChatParity(t *testing.T) {
 	}
 	mean, off, _ := compare(got, want)
 	t.Logf("chat       mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", mean, off*100)
-	if mean > 5.6 || off > 0.052 {
+	// 2.89/255, 2.7% when it was last brought closer (2026-12-01).
+	if mean > 3.3 || off > 0.034 {
 		t.Errorf("drift: mean %.2f off %.3f", mean, off)
 	}
 }

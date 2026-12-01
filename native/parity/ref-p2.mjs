@@ -1,0 +1,109 @@
+// The P2 references: the full view (chat, log), the prompt's states (a new
+// agent, the who picker, the model list), an agent's sheet with its
+// artifacts, and the item views. Shot from the renderer on the fixture
+// (ref-serve.mjs), 1180×760, ×1, light, as the other references.
+//
+//   node native/parity/ref-serve.mjs 5402 &
+//   Chrome --headless=new --remote-debugging-port=9342 --user-data-dir=/tmp/crn-ref-mygo-p2
+//   node native/parity/ref-p2.mjs [cdp port] [server port]
+//
+// Writes parity/ref/p2-<scene>.png and parity/out/p2-rects.json.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
+
+const cdp = Number(process.argv[2] ?? 9342)
+const port = Number(process.argv[3] ?? 5402)
+const ref = (name) => fileURLToPath(new URL(`./ref/${name}`, import.meta.url))
+const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
+mkdirSync(fileURLToPath(new URL('./out', import.meta.url)), { recursive: true })
+const t = await tab(cdp)
+const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
+const rects = (sel) => t.value(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { cls: String(e.className?.baseVal ?? e.className ?? ''), tag: e.tagName, text: (e.innerText || e.getAttribute('aria-label') || '').slice(0, 60).replace(/\\n/g, ' '), x: b.x, y: b.y, w: b.width, h: b.height, font: s.font, color: s.color, bg: s.backgroundColor } })`)
+
+// Every scene starts as a fresh install, as walk.mjs does.
+async function start() {
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
+  await t.go(`http://127.0.0.1:${port}/`)
+  await sleep(8000)
+  await click('button[aria-label="agents"]')
+  await sleep(1500)
+}
+const dump = {}
+const only = process.argv[4]
+const scenes = {
+  // The prompt with nobody in it: ＋ harness, the model it would start on, the tools.
+  newagent: async () => {
+    await click('.pf-face')
+    await sleep(1000)
+    dump.newagent = await rects('.cr-prompt, .cr-prompt *')
+  },
+  // The who picker over an agent's prompt (a new agent's chip chooses a harness, not a who).
+  who: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('.pf-chip-who')
+    await sleep(1000)
+    dump.who = await rects('.cr-prompt, .cr-prompt *')
+  },
+  // The model list the new agent's tune opens (prompt/NewAgentTune.tsx).
+  tune: async () => {
+    await click('.pf-face')
+    await sleep(800)
+    await click('.cr-prompt-tune')
+    await sleep(1200)
+    dump.tune = await rects('.cr-prompt, .cr-prompt *')
+  },
+  // An agent in full: the chat (as d-chat.png) and the log look.
+  full: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    dump.full = await rects('.cr-deck, .cr-deck *, .cr-prompt, .cr-prompt *')
+  },
+  log: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('.cr-look-toggle')
+    await sleep(1500)
+    dump.log = await rects('.cr-deck, .cr-deck *')
+  },
+  // Checker's sheet: no conversation, its three artifacts in a column.
+  arts: async () => {
+    await click('.zv-av', 'Reviewer')
+    await sleep(1000)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(1500)
+    await click('.cr-deck-pip', 'Checker')
+    await sleep(1500)
+    dump.arts = await rects('.cr-deck, .cr-deck *')
+  },
+  // The note and the page in full (d-item-note.png, d-item-browser.png keep their own names).
+  item: async () => {
+    await click('.zv-av', 'Notes')
+    await sleep(1000)
+    await click('button[aria-label="Open Notes in full"]')
+    await sleep(1500)
+    dump.item = await rects('.cr-deck, .cr-deck *')
+  },
+}
+
+for (const [name, run] of Object.entries(scenes)) {
+  if (only && only !== name) continue
+  await start()
+  await run()
+  await sleep(800)
+  await t.shot(ref(`p2-${name}.png`))
+  const errs = t.errors.length
+  t.errors.length = 0
+  console.log('shot p2-' + name + '.png', errs ? `${errs} page errors` : '')
+}
+writeFileSync(out('p2-rects.json'), JSON.stringify(dump, null, 1))
+await t.close()
+process.exit(0)

@@ -63,6 +63,15 @@ func mdMargins(b MdBlock) (top, bottom float32) {
 // Markdown draws src, at most w wide: it takes the width its lines need, as
 // a bubble shrinks to its words.
 func Markdown(c *ui.Context, k Ink, src string, w float32) {
+	markdownIn(c, k, src, w, Sans, mdLine, false)
+}
+
+// markdownIn is Markdown with the list items' face and the line height given:
+// the log look sets the whole reply in the serif at 1.45 (full-views.css ·
+// .look-log .ctx-block-reply *). inlineFirst: a first paragraph is inline
+// there (transcript-paper.css · .look-log .md > p:first-child), so its bottom
+// margin is not kept.
+func markdownIn(c *ui.Context, k Ink, src string, w float32, itemFont string, line float32, inlineFirst bool) {
 	blocks := ParseMarkdown(src)
 	ui.Column(c).MaxWidth(w).Children(func() {
 		prevBottom := float32(0)
@@ -73,9 +82,12 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 				gap = 0 // the reply's first child has no margin (.md > :first-child)
 			}
 			prevBottom = bottom
+			if i == 0 && inlineFirst && b.Type == "paragraph" {
+				prevBottom = 0
+			}
 			switch b.Type {
 			case "paragraph":
-				ui.RichText(c, mdSpans(k, b.Children, Serif, 400, false, k.Ink)...).LineHeight(mdLine).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+				ui.RichText(c, mdSpans(k, b.Children, Serif, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
 			case "heading":
 				size := map[int]float32{1: 1.15, 2: 1.07}[b.Level]
 				if size == 0 {
@@ -102,15 +114,15 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 							itemGap = 0
 						}
 						ui.Row(c).MaxWidth(w).Margin(itemGap, 0, 0, 0).AlignItems(ui.Start).Children(func() {
-							ui.Box(c).Width(indent).Height(mdSize * mdLine).Children(func() {
+							ui.Box(c).Width(indent).Height(mdSize * line).Children(func() {
 								if b.Ordered {
-									ui.Text(c, marker).Font(Sans).FontSize(mdSize).LineHeight(mdLine).TextColor(k.Muted)
+									ui.Text(c, marker).Font(Sans).FontSize(mdSize).LineHeight(line).TextColor(k.Muted)
 								} else {
 									// JetBrains Mono has ▸; Inter does not, and a browser has no font to fall back on.
-									ui.Text(c, marker).Font(Mono).FontSize(9).LineHeight(mdSize * mdLine / 9).TextColor(k.Muted)
+									ui.Text(c, marker).Font(Mono).FontSize(9).LineHeight(mdSize * line / 9).TextColor(k.Muted)
 								}
 							})
-							ui.RichText(c, mdSpans(k, item, Sans, 400, false, k.Ink)...).LineHeight(mdLine).Wrap().MaxWidth(w - indent)
+							ui.RichText(c, mdSpans(k, item, itemFont, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w - indent)
 						})
 					}
 				})
@@ -121,6 +133,12 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 			case "table":
 				mdTable(c, k, b, w, gap)
 			}
+		}
+		// A list that ends the reply keeps its last item's .1em under it: the
+		// reply is a flex item, so the margin collapses through the list and
+		// stops at the reply's edge (styles.css · .ctx-block-reply li).
+		if n := len(blocks); n > 0 && blocks[n-1].Type == "list" && len(blocks[n-1].Items) > 0 {
+			ui.Box(c).Height(mdSize * 0.1)
 		}
 	})
 }

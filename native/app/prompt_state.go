@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 // The global prompt's state (prompt/GlobalPrompt.tsx): who the words go to,
@@ -18,6 +19,11 @@ const newDraftKey = "+new"
 
 type promptBox struct {
 	open bool // folded at the stops until opened; an agent's full view holds it open
+	// inRef is the words' field: the box's ring is the seal's while it has the focus
+	// (global-prompt.css · .cr-prompt:focus-within).
+	inRef ui.Ref
+	// tuneX is the new agent's tune chip's left, from the box's, as last drawn: its menu rises from there.
+	tuneX, boxX float32
 	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
 	pinned bool
 
@@ -88,7 +94,7 @@ func (s *Store) promptRows() []whoRow {
 	for _, a := range ws.Agents {
 		var at float64
 		if act, ok := s.Activity[a.ID]; ok {
-			at = act.UpdatedAt
+			at = p2SortKeyOf(act)
 		}
 		rows = append(rows, whoRow{ID: a.ID, Name: a.Name, Preset: a.Harness, Orch: a.Orch, Status: InkStatus(a.Phase), LastActivityAt: at})
 	}

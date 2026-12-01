@@ -31,6 +31,18 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap()
 		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
 	}
+	// An agent in the box holds it open over the bar (prompt-fold.ts · boxFold); let go, it may fold.
+	if to, _ := s.promptTo(); to != "" {
+		s.pr.pinned = true
+	} else if s.pr.pinned {
+		s.pr.pinned, s.pr.open = false, false
+	}
+	// The box open takes the bar's place (the renderer's .cr-dock holds the
+	// prompt and the bar's own controls give way to it).
+	if s.pr.open || s.pr.pinned {
+		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
+		return
+	}
 	ui.Row(c).Absolute().Bottom(dockBottom).Left(0).Right(0).Justify(ui.Center).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
@@ -57,15 +69,6 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			s.promptFaceView(c, k, "prompt-face")
 		})
 	})
-	// An agent in the box holds it open over the bar (prompt-fold.ts · boxFold); let go, it may fold.
-	if to, _ := s.promptTo(); to != "" {
-		s.pr.pinned = true
-	} else if s.pr.pinned {
-		s.pr.pinned, s.pr.open = false, false
-	}
-	if s.pr.open || s.pr.pinned {
-		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom-48-12)
-	}
 }
 
 // attentionStack is the faces in the agents group: everyone who wants the
