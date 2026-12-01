@@ -68,8 +68,6 @@ func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
 		switch {
 		case b.p7.save != nil:
 			b.p7.save = nil
-		case b.confirmStray != "":
-			b.confirmStray = ""
 		case b.query != "":
 			b.query = ""
 		default:

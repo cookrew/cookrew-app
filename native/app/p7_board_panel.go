@@ -131,10 +131,9 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 			ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).TextAlign(ui.End).Grow(1).Basis(0).SingleLine().Margin(0, 4, 0, 0)
 			s.boardSelectButton(c, k, b)
 		})
-		// StrayPanes
-		if !searching && len(b.strays) > 0 {
-			ui.Column(c).Width(inner).Gap(6).Children(func() { s.boardStrays(c, k, b) })
-			chrome += 10 + 40*float32(len(b.strays)) + 16
+		// StrayPanes, searching or not.
+		if h := s.boardStrays(c, k, b, inner); h > 0 {
+			chrome += 10 + h
 		}
 		// FacetBar: the popover is the hot search; at rest only the chips that are on.
 		if s.p7FacetBar(c, k, st, groups, inner) {
