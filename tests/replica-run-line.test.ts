@@ -127,6 +127,20 @@ describe('a card is never blank', () => {
     expect(REPLICA_LOAD_MS).toBe(20_000)
   })
 
+  // A tile is a picture of a node, not the copy arriving: a mount stuck behind
+  // its pictures must still time out on silence.
+  it('a line sending only tiles is still silent for the mount bound', async () => {
+    const r = runRig()
+    await ticks()
+    r.receive(hello(1))
+    for (let round = 0; round < 4; round += 1) {
+      r.clock.advance(REPLICA_MOUNT_MS - 200)
+      r.receive({ t: 'rtile', gen: 1, id: 5, seq: round, w: 10, h: 10, data: 'AA==' })
+    }
+    r.clock.advance(200)
+    expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
+  })
+
   it('a line that keeps sending is not timed out, however long the snapshot takes', async () => {
     const r = runRig()
     await ticks()

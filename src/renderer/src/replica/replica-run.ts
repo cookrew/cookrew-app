@@ -283,8 +283,11 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
         return
       }
       apply?.take(raw)
-      // Something arrived: the Mac is working. Only silence may time a card out.
-      if (!over && apply?.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
+      // Progress that means the copy is on its way: a hello, a snapshot chunk, a
+      // change. A tile is a picture of something else and must not mask a mount
+      // that is still stuck.
+      const kind = (raw as { t?: unknown }).t
+      if (kind !== 'rtile' && !over && apply?.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
     }
     // Before a copy is drawn the line never was the replica's ('refused'); after, it dropped ('closed').
     // A copy already back to the picture closed its own line: this is not called then.
