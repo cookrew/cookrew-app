@@ -41,7 +41,10 @@ const (
 	// FirstRunChanged carries the first run's {stage, task} (first-run:changed).
 	FirstRunChanged Kind = "first-run"
 	// RouteChanged carries the whole RouteState (route).
-	RouteChanged Kind = "route"
+	RouteChanged           Kind = "route"
+	AccountChanged         Kind = "account"
+	AccountRequestsChanged Kind = "account-requests"
+	AccountEvent           Kind = "account-event"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -117,6 +120,12 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = FirstRunChanged
 	case "route":
 		kind = RouteChanged
+	case "account:changed", "account:locked":
+		kind = AccountChanged
+	case "account:requests":
+		kind = AccountRequestsChanged
+	case "account:event":
+		kind = AccountEvent
 	default:
 		return
 	}

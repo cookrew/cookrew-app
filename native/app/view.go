@@ -11,6 +11,10 @@ func (s *Store) View(c *ui.Context) {
 	ww, wh := c.Size()
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		defer func() {
+			s.accountToasts(c, k, ww)
+			if s.account.sheet != nil && (s.hints == nil || !s.hints.pairing) {
+				s.accountPanel(c, k, ww, wh)
+			}
 			if s.moreOpen {
 				s.workspaceMoreMenu(c, k, ww, wh)
 			}
