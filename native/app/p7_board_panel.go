@@ -126,7 +126,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		}
 		// The kinds a search found.
 		if searching && len(filtered)+len(items) > 0 {
-			chrome += 10 + 23
+			chrome += 10 + 22
 			ui.Row(c).Width(inner).Gap(4).Wrap().Children(func() {
 				for _, kd := range append([]string{"all"}, p7KindOrder...) {
 					if kd != "all" && counts[kd] == 0 {
@@ -216,7 +216,7 @@ func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w f
 		}
 		s.p7NoteRow(c, k, b, r, card, w, open)
 	case "head":
-		ui.Row(c).Width(w).Padding(6, 10, 4, 10).Gap(8).AlignItems(ui.End).Background(k.Card).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
+		ui.Row(c).Width(w).Height(28).Padding(6, 10, 4, 10).Gap(8).AlignItems(ui.End).Background(k.Card).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 			word := p7KindMany[e.of]
 			ui.Text(c, strings.ToUpper(word[:1])+word[1:]).Font(Serif).FontSize(13).FontWeight(600).LetterSpacing(.13).TextColor(k.Ink).NoWrap()
 			ui.Text(c, fmt.Sprint(e.count)).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
@@ -284,7 +284,7 @@ func (s *Store) p7KindChip(c *ui.Context, k Ink, b *boardPanel, label string, n 
 	if on {
 		bg, fg, edge, num = k.Ink, k.Paper, k.Ink, k.Paper3
 	}
-	ui.Row(c).Height(23).Padding(0, 8).Gap(6).Radius(11.5).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
+	ui.Row(c).Height(22).Padding(0, 9).Gap(6).Radius(11).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
 		Label(label).OnClick(func() { b.p7.kind = kd; b.scroll.Y = 0 }).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(.44).TextColor(fg).NoWrap()
 		ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(11).TextColor(num).NoWrap()

@@ -94,6 +94,15 @@ func TestP7ParityBoardSave(t *testing.T) {
 	p7Shot(t, "board-save", s, image.Rect(621, 547, 1155, 589), 4.5, .06)
 }
 
+// The board searched for "release" (BoardSearch's query): kinds, heads, rows.
+func TestP7ParityBoardSearch(t *testing.T) {
+	s := p7Board(t)
+	s.board.query = "release"
+	p7Shot(t, "board-search", s, p7Pop, 4.5, .06)
+	// The kind chips and the first head on their own.
+	p7Shot(t, "board-search", s, image.Rect(621, 129, 1155, 190), 4.5, .06)
+}
+
 func TestP7ParityBoard(t *testing.T) {
 	p7Shot(t, "board", p7Board(t), p7Pop, 4.5, .06)
 	p7Shot(t, "board", p7Board(t), p7Box, 4.5, .06)
