@@ -182,14 +182,19 @@ func p7RoomRig(t *testing.T, src source.Source) (*Store, chan func(), *ui.Tester
 	return s, updates, nil
 }
 
-// p7Pump runs updates until done says so (deadline ×testSlow).
+// p7Pump runs updates until done says so (deadline ×testSlow). done is also
+// asked on its own tick: some of what it waits for (the fake's ChatWatch, on the
+// store's own goroutine) lands with no update after it to wake the loop.
 func p7Pump(t *testing.T, updates chan func(), what string, done func() bool) {
 	t.Helper()
 	deadline := time.After(5 * time.Second * testSlow)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
 	for !done() {
 		select {
 		case fn := <-updates:
 			fn()
+		case <-tick.C:
 		case <-deadline:
 			t.Fatalf("waiting for %s", what)
 		}
