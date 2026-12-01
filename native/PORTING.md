@@ -91,26 +91,26 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
 - [~] `account/AccountSheet.tsx` (506)
 - [~] `account/AccountSurface.tsx` (338)
 - [~] `account/AccountToasts.tsx` (70)
-- [~] `account/Avatar.tsx` (55)
+- [x] `account/Avatar.tsx` (55)
 - [~] `account/BrowserPane.tsx` (26)
-- [~] `account/DeleteAccountRow.tsx` (125)
-- [~] `account/DevicePairing.tsx` (51)
-- [~] `account/FactorRows.tsx` (144)
+- [x] `account/DeleteAccountRow.tsx` (125)
+- [x] `account/DevicePairing.tsx` (51)
+- [x] `account/FactorRows.tsx` (144)
 - [~] `account/FirstRunCard.tsx` (84)
 - [~] `account/HandleCard.tsx` (124)
 - [~] `account/JoinCard.tsx` (92)
-- [~] `account/LinkRows.tsx` (394)
+- [x] `account/LinkRows.tsx` (394)
 - [~] `account/LockScreen.tsx` (203)
 - [~] `account/NewPasswordCard.tsx` (111)
 - [x] `account/PairPhoneSheet.tsx` (142)
-- [~] `account/ProfileSheet.tsx` (755)
+- [x] `account/ProfileSheet.tsx` (755)
 - [~] `account/ProviderButtons.tsx` (110)
 - [~] `account/QrCode.tsx` (46)
-- [~] `account/RequestsTab.tsx` (217)
+- [x] `account/RequestsTab.tsx` (217)
 - [~] `account/ResumeLadder.tsx` (243)
 - [~] `account/ResumeSession.tsx` (215)
-- [~] `account/SeatsTab.tsx` (279)
-- [~] `account/SecurityCard.tsx` (430)
+- [x] `account/SeatsTab.tsx` (279)
+- [x] `account/SecurityCard.tsx` (430)
 - [~] `account/SheetPanes.tsx` (238)
 - [~] `account/TotpSheet.tsx` (143)
 
@@ -495,3 +495,11 @@ Lines: done 9648, partial 32954, todo 0 of 42602.
   console's own grid (grid.SetFont), not the desktop's libghostty pane, whose size is its own; push can only be turned
   on where a service worker holds the page, which this host does not serve (the menu says so); and none of the cards
   above is pixel-compared yet (P2/P3).
+
+- P1 parity (app/p1_parity_test.go, references parity/ref/p1-*.png from parity/ref-p1.mjs on the reference
+  fixture with ?scene=signed-in): the profile sheet on each of its six tabs, cropped to the sheet, all within
+  mean 4.5 / 6% — profile 1.43, devices 3.42, requests 1.51, workspaces 1.95, seats 1.65, security 3.08. That
+  covers ProfileSheet, RequestsTab (a waiting row), SeatsTab (a serving row, no seats), SecurityCard,
+  FactorRows, LinkRows (an offered provider), DevicePairing, Avatar (44) and DeleteAccountRow (closed). The
+  states the scene does not show (a step-up open, the delete form, a paused link, the codes card) are drawn
+  with the same kit but have no picture of their own.
