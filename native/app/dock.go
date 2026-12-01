@@ -31,6 +31,25 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
 		return
 	}
+	// A phone (zoom.css · @media (max-width: 700px)): the pill takes the width, 8 in
+	// from each side, 44 high with 5 round the way back, 22 round; the stops give
+	// the groups their room (p6_bar.go · p6BarNarrow).
+	s.p6.narrow = stageW <= p6NarrowW
+	if s.p6.narrow {
+		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
+		ui.Row(c).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
+			Background(k.Card).Radius(22).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
+			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink)
+			}).Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
+			s.p6BarNarrow(c, k, ctlW, stageW)
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(1, 20).Margin(0, 7, 0, 1).Background(k.Hair2)
+				s.promptFaceView(c, k, "prompt-face")
+			})
+		})
+		return
+	}
 	ui.Row(c).Absolute().Bottom(dockBottom).Left(0).Right(0).Justify(ui.Center).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
@@ -59,14 +78,15 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 	if len(faces) == 0 {
 		return
 	}
-	w := 24 + float32(len(faces)-1)*14
+	step := s.p6FaceStep()
+	w := 24 + float32(len(faces)-1)*step
 	// Above the stage's own outside-press veil (stop_crew.go, ZIndex 40): a face
 	// stays pressable while a card is up, and a second press goes to its full view.
 	ui.Box(c).Size(w, 24).ZIndex(45).Translate(s.p6Unsnap(s.p6.stackX), 0).
 		Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
 		for i, f := range faces {
 			// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
-			el := ui.Box(c).Absolute().Left(float32(i)*14).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+			el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
 			if e := f.remote; e != nil {
 				key := m17RemoteFaceKey(e.MachineID, e.AgentID)
 				label := m17RemoteAgentLabel(*e)
@@ -145,13 +165,14 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 		return
 	}
 	// An artifact's face is its page, 36 by 24, the next 24 over it (bar-groups.css · .zv-gf.item).
-	ui.Box(c).Size(36+float32(n-1)*12, 24).ZIndex(45).Children(func() {
+	istep := s.p6ItemStep()
+	ui.Box(c).Size(36+float32(n-1)*istep, 24).ZIndex(45).Children(func() {
 		for j := start; j < end; j++ {
 			i := j - start
 			if j < len(shown) {
 				a := shown[j]
 				label := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"] + ": " + a.Title + ", " + a.WorkspaceName + ", new"
-				el := ui.Box(c).Absolute().Left(float32(i)*12).Top(0).Size(36, 24).Radius(4).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
+				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
 					Clip().Key("bar-item-face-" + a.ID).Label(label)
 				el.OnClick(func() {
 					s.m17Seen(a.ID, a.At)
@@ -167,7 +188,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 			e := remote[j-len(shown)]
 			key := m17RemoteFaceKey(e.MachineID, e.ID)
 			label := m17RemoteItemLabel(e)
-			el := ui.Box(c).Absolute().Left(float32(i)*12).Top(0).Size(36, 24).Radius(4).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
+			el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)).
 				Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
 			el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
 			el.Draw(func(_ *ui.Painter, r ui.Rect) {

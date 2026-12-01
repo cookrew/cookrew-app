@@ -17,6 +17,12 @@ import (
 // p6State is the groups' own: the page each stack is turned to (BarGroups.tsx · usePage).
 type p6State struct {
 	agentPage, itemPage int
+	// narrow is the bar as a phone's (p6_bar_narrow.go), as the last frame drew it.
+	narrow bool
+	// narrowStage is the artifacts stop drawn as a phone's (stop_crew.go · stopArtifacts).
+	narrowStage bool
+	// pinDevices is the devices stop drawn as a phone's: its words held on screen (stop_devices.go).
+	pinDevices bool
 	// faceAt, when set, is the instant the moving faces are drawn at (a test's
 	// fixed frame); else the clock's.
 	faceAt func() float64

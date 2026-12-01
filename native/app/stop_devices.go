@@ -22,11 +22,24 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 			ids = append(ids, ws.ID)
 		}
 	}
-	d := zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, zoom.ScreenCols(len(ids), zoom.DefaultScreenAspect), 0, 0)
-	fw, fh := zoom.MachineFrameOf(d.Screen, false)
-	place := zoom.MachinesAt(len(s.Machines)-1, fw, fh, false)
+	narrow := p6Narrow(w)
+	d := zoom.DeviceOf(ids, narrow, zoom.DefaultScreenAspect, zoom.ScreenCols(len(ids), zoom.DefaultScreenAspect), 0, 0)
+	fw, fh := zoom.MachineFrameOf(d.Screen, narrow)
+	place := zoom.MachinesAt(len(s.Machines)-1, fw, fh, narrow)
 	S := zoom.FitScale(place.Box, w, h)
 	K := cam{S, w/2 - S*place.CX, h/2 - S*place.Box.CY}
+	// A screen's words: a workspace card's px as big as on the workspaces stop
+	// (ZoomView.tsx · agentK); the desk's were measured at its reference camera.
+	U := S / 0.71929
+	s.p6.pinDevices = narrow
+	if narrow {
+		cols := zoom.ScreenGridCols(w, h, true, zoom.DefaultTileSize)
+		grid := zoom.DeviceOf(ids, true, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, cols)
+		if !grid.Fill {
+			grid = zoom.DeviceOf(ids, true, zoom.DefaultScreenAspect, 0, zoom.DefaultTileSize, 0)
+		}
+		U = p6PhoneDeviceCam(grid, w, h).S * zoom.SWS * zoom.TileW / zoom.TileDrawnW
+	}
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		p := zoom.Pos{}
@@ -38,7 +51,7 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 		if !m.Local && !m.Online {
 			dim = 0.55 // zoom.css · .zv-other.off
 		}
-		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, S/0.71929, false).Opacity(dim), x, y).Key("machine-" + m.ID).OnClick(func() {
+		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, U, false).Opacity(dim), x, y).Key("machine-" + m.ID).OnClick(func() {
 			if m.Local {
 				s.goStop(StopWorkspaces)
 			} else if s.OpenMachine != nil {
@@ -87,10 +100,12 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		})
 	}
 	return box.Children(func() {
-		// The deck under the lid: wider, its thumb notch in the middle.
-		ui.Box(c).Absolute().Left(-L(54)).Top(h+L(7.9)).Size(w+L(108), L(16)).Radius(L(3), L(3), L(12), L(12)).
+		// The deck under the lid: 9% of the lid wider each side (zoom.css ·
+		// .zv-machine-deck: left/right −9% of its padding box), its thumb notch in the middle.
+		side := (w - L(4)) * 0.09
+		ui.Box(c).Absolute().Left(-side).Top(h+L(7.9)).Size(w+2*side, L(16)).Radius(L(3), L(3), L(12), L(12)).
 			Border(L(2), k.Ink).Background(k.Paper).Children(func() {
-			ui.Box(c).Absolute().Left(w/2+L(54)-L(43)).Top(0).Size(L(86), L(4)).Radius(0, 0, L(3), L(3)).Border(L(1.4), k.Ink).Background(k.Paper)
+			ui.Box(c).Absolute().Left(w/2+side-L(43)).Top(0).Size(L(86), L(4)).Radius(0, 0, L(3), L(3)).Border(L(1.4), k.Ink).Background(k.Paper)
 		})
 		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Padding(u(8.7)).Children(func() {
 			ui.Column(c).Fill().Radius(u(6)).Background(k.Paper).Padding(u(12), u(14)).Gap(u(10.4)).Clip().
@@ -179,6 +194,13 @@ func (s *Store) machineSay(c *ui.Context, k Ink, m *Machine, say string, w float
 // (zoom.css · .zv-machine-label, .zv-gauge), in scene units through the camera.
 func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Element {
 	L := func(v float64) float32 { return K.L(v) }
+	// A phone holds the name at title and the rest at caption on screen, whatever
+	// the camera (phone-type.css · .zv-machine-label b, small, .zv-gauge-line); the
+	// gauges' own labels, bars and gaps are the line's px, and scale with it.
+	nameSz, wordsSz, valueSz := L(18), L(11), L(12)
+	if s.p6.pinDevices {
+		nameSz, wordsSz, valueSz = 14, 10, 10
+	}
 	return ui.Column(c).Children(func() {
 		name, nws, nag := m.nameOf(), len(m.Listed), 0
 		if m.Snapshot != nil {
@@ -187,7 +209,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 				nag += len(ws.Agents)
 			}
 		}
-		ui.Text(c, name).Font(Serif).FontSize(L(18)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
+		ui.Text(c, name).Font(Serif).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
 		words := plural(nws, "workspace")
 		if m.Snapshot != nil {
 			words += " · " + plural(nag, "agent")
@@ -195,7 +217,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		if m.Caption != "" {
 			words = m.Caption
 		}
-		ui.Text(c, words).Font(Mono).FontSize(L(11)).LetterSpacing(L(0.44)).
+		ui.Text(c, words).Font(Mono).FontSize(wordsSz).LetterSpacing(wordsSz * 0.04).
 			LineHeight(1.2).TextColor(k.InkSoft).NoWrap().MarginY(L(5))
 		g := m.Gauges
 		if g == nil && m.NoReading {
@@ -205,34 +227,77 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		if g == nil {
 			return
 		}
-		gauge := func(label, value, sub string, frac float64, none bool) {
-			ui.Column(c).Children(func() {
-				ui.Text(c, label).Font(Mono).FontSize(L(10)).LetterSpacing(L(0.8)).LineHeight(1.25).TextColor(k.Muted).NoWrap()
-				ui.Text(c, value).Font(Mono).FontSize(L(12)).LineHeight(1.25).TextColor(k.Ink).NoWrap()
-				if sub != "" {
-					ui.Text(c, sub).Font(Mono).FontSize(L(12)).LineHeight(1.25).TextColor(k.InkSoft).NoWrap()
+		// One cell (gauge-row.tsx · Cell; gauges.css · .zv-gauge): a grid of its
+		// label, value, sub and track, 2 apart, stretched to the line's tallest
+		// cell: what is left over goes to each of its rows alike, each row's
+		// words at its top (the auto tracks of a grid taller than they are).
+		type cell struct {
+			label, value, sub string
+			frac              float64
+			none              bool
+		}
+		var cells []cell
+		if g.CPUPercent != nil {
+			cells = append(cells, cell{"CPU", fmt.Sprintf("%.0f%%", *g.CPUPercent), "", *g.CPUPercent / 100, false})
+		}
+		if mem := g.Memory; mem != nil {
+			cells = append(cells, cell{"MEM", fmt.Sprintf("%s/%.0f GB", gb(mem.UsedBytes), mem.TotalBytes/(1<<30)), fmt.Sprintf("swap %.0f GB", mem.SwapUsedBytes/(1<<30)), mem.UsedBytes / mem.TotalBytes, false})
+		}
+		if disk := g.Disk; disk != nil {
+			cells = append(cells, cell{"DISK", sizeFree(disk.FreeBytes), "", 1 - disk.FreeBytes/disk.TotalBytes, false})
+		}
+		if g.GPUAbsent || g.GPUPercent == nil {
+			cells = append(cells, cell{"GPU", "none", "", 0, true})
+		} else {
+			cells = append(cells, cell{"GPU", fmt.Sprintf("%.0f%%", *g.GPUPercent), "", *g.GPUPercent / 100, false})
+		}
+		labelH, lineH, trackH, gap := L(12.5), valueSz*1.25, L(3), L(2)
+		rowsOf := func(ce cell) []float32 {
+			rows := []float32{labelH, lineH}
+			if ce.sub != "" {
+				rows = append(rows, lineH)
+			}
+			if !ce.none {
+				rows = append(rows, trackH)
+			}
+			return rows
+		}
+		heightOf := func(rows []float32) float32 {
+			h := gap * float32(len(rows)-1)
+			for _, r := range rows {
+				h += r
+			}
+			return h
+		}
+		tall := float32(0)
+		for _, ce := range cells {
+			tall = max(tall, heightOf(rowsOf(ce)))
+		}
+		gauge := func(ce cell) {
+			rows := rowsOf(ce)
+			extra := (tall - heightOf(rows)) / float32(len(rows))
+			ui.Column(c).Gap(gap).Children(func() {
+				ui.Text(c, ce.label).Font(Mono).FontSize(L(10)).LetterSpacing(L(0.8)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Padding(0, 0, extra, 0)
+				valueCol := k.Ink
+				if ce.none {
+					valueCol = k.Muted
 				}
-				if !none {
-					ui.Box(c).FillWidth().Height(L(3)).Background(k.Hair2).MarginY(L(2)).Children(func() {
-						ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, frac)))).Background(k.InkSoft)
+				ui.Text(c, ce.value).Font(Mono).FontSize(valueSz).LineHeight(1.25).TextColor(valueCol).NoWrap().Padding(0, 0, extra, 0)
+				if ce.sub != "" {
+					ui.Text(c, ce.sub).Font(Mono).FontSize(valueSz).LineHeight(1.25).TextColor(k.InkSoft).NoWrap().Padding(0, 0, extra, 0)
+				}
+				if !ce.none {
+					ui.Box(c).FillWidth().Height(trackH + extra).Children(func() {
+						ui.Box(c).FillWidth().Height(trackH).Radius(L(2)).Background(k.Hair2).Clip().Children(func() {
+							ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, ce.frac)))).Background(k.InkSoft)
+						})
 					})
 				}
 			})
 		}
-		ui.Row(c).Gap(L(18)).AlignItems(ui.Start).Children(func() {
-			if g.CPUPercent != nil {
-				gauge("CPU", fmt.Sprintf("%.0f%%", *g.CPUPercent), "", *g.CPUPercent/100, false)
-			}
-			if mem := g.Memory; mem != nil {
-				gauge("MEM", fmt.Sprintf("%s/%.0f GB", gb(mem.UsedBytes), mem.TotalBytes/(1<<30)), fmt.Sprintf("swap %.0f GB", mem.SwapUsedBytes/(1<<30)), mem.UsedBytes/mem.TotalBytes, false)
-			}
-			if disk := g.Disk; disk != nil {
-				gauge("DISK", sizeFree(disk.FreeBytes), "", 1-disk.FreeBytes/disk.TotalBytes, false)
-			}
-			if g.GPUAbsent || g.GPUPercent == nil {
-				gauge("GPU", "none", "", 0, true)
-			} else {
-				gauge("GPU", fmt.Sprintf("%.0f%%", *g.GPUPercent), "", *g.GPUPercent/100, false)
+		ui.Row(c).Gap(L(18)).AlignItems(ui.Start).Margin(L(4), 0, 0, 0).Children(func() {
+			for _, ce := range cells {
+				gauge(ce)
 			}
 		})
 	})

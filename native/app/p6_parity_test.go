@@ -50,6 +50,12 @@ func p6Store(t *testing.T, stop Stop) (*Store, func()) {
 // reads) and compares a crop of it with parity/ref/p6-<name>.png.
 func p6Draw(t *testing.T, s *Store, settle func(), name string, w, h int, crop image.Rectangle, mean, off float64) {
 	t.Helper()
+	p6DrawAs(t, s, settle, name, name, w, h, crop, mean, off)
+}
+
+// p6DrawAs compares against parity/ref/p6-<ref>.png, writing parity/out/p6-<name>*.png.
+func p6DrawAs(t *testing.T, s *Store, settle func(), ref, name string, w, h int, crop image.Rectangle, mean, off float64) {
+	t.Helper()
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	view := ui.NewTester(s.View, w, h)
@@ -59,14 +65,14 @@ func p6Draw(t *testing.T, s *Store, settle func(), name string, w, h int, crop i
 	view.Frame()
 	got := view.Image()
 	writePNG(t, filepath.Join(out, "p6-"+name+".png"), got)
-	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+name+".png"))
+	refImg, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+ref+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p6.mjs", name, err)
 	}
 	type subImager interface {
 		SubImage(image.Rectangle) image.Image
 	}
-	m, o, diff := compare(got.SubImage(crop), ref.(subImager).SubImage(crop))
+	m, o, diff := compare(got.SubImage(crop), refImg.(subImager).SubImage(crop))
 	writePNG(t, filepath.Join(out, "p6-"+name+"-diff.png"), diff)
 	t.Logf("%-16s %v mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", name, crop, m, o*100)
 	if m > mean || o > off {
@@ -93,5 +99,34 @@ func TestP6Parity(t *testing.T) {
 		s.closeCast()
 		s.openItem("rr-browser")
 		p6Draw(t, s, settle, "frame", 1180, 760, image.Rect(15, 176, 1165, 655), 4.5, 0.06)
+	})
+	// The bar on a phone (zoom.css · max-width 700, 400): cropped to the pill, at two stops.
+	t.Run("phone-bar-crew", func(t *testing.T) {
+		s, settle := p6Store(t, StopAgents)
+		p6DrawAs(t, s, settle, "phone-crew", "phone-bar-crew", 390, 844, image.Rect(8, 786, 382, 830), 4.5, 0.06)
+	})
+	t.Run("phone-bar-devices", func(t *testing.T) {
+		s, settle := p6Store(t, StopDevices)
+		p6DrawAs(t, s, settle, "phone-devices", "phone-bar-devices", 390, 844, image.Rect(8, 786, 382, 830), 4.5, 0.06)
+	})
+	// The crew on a phone (ZoomView.tsx narrow · phoneCamera): under the header, over the bar.
+	t.Run("phone-crew-scene", func(t *testing.T) {
+		s, settle := p6Store(t, StopAgents)
+		p6DrawAs(t, s, settle, "phone-crew", "phone-crew-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
+	})
+	// The artifacts on a phone (phoneThumbs): under the header, over the bar.
+	t.Run("phone-items-scene", func(t *testing.T) {
+		s, settle := p6Store(t, StopArtifacts)
+		p6DrawAs(t, s, settle, "phone-items", "phone-items-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
+	})
+	// The workspaces stop on a phone: its title 1:1 over the grid, the per-row pill without
+	// the tile type (a desk's pick), and the door above the bar.
+	t.Run("phone-ws-head", func(t *testing.T) {
+		s, settle := p6Store(t, StopWorkspaces)
+		p6DrawAs(t, s, settle, "phone-workspaces", "phone-ws-head", 390, 844, image.Rect(0, 55, 390, 103), 4.5, 0.06)
+	})
+	t.Run("phone-ws-door", func(t *testing.T) {
+		s, settle := p6Store(t, StopWorkspaces)
+		p6DrawAs(t, s, settle, "phone-workspaces", "phone-ws-door", 390, 844, image.Rect(100, 712, 290, 760), 4.5, 0.06)
 	})
 }

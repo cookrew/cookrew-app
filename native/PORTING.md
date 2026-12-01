@@ -551,11 +551,21 @@ Lines: done 28133, partial 14469, todo 0 of 42602.
   interactiveBrowserEnabled), has none to give, so the frame stands on its own surface — the dark phos ground,
   the browser's mark and its kicker, the live dot, the page as a rounded sheet, the hand-over button in the
   foot's right corner.
-  THE PHONE IS NOT DRAWN YET (app/p6_phone_parity_test.go, behind P6_PHONE=1): ZoomView.tsx's narrow camera and
-  words (zoom-camera.ts · phoneCamera/phoneThumbs, scene-words.ts), its bar and header (@media max-width 700),
-  and the stops, which still ask for the desk's layout (`narrow: false` in app/stop_*.go). The references
-  (p6-phone-devices/workspaces/crew/items/frame) are shot and waiting; a phone stands at 8.6 / 15.0 / 12.5 /
-  17.6 / 16.5 off today, which is the desk's picture in a phone's window.
+  THE PHONE (ZoomView.tsx narrow), second pass: the bar (phone-bar crew 3.14, devices 3.14: the pill 8 in,
+  stops as marks at ≤400, three faces a group, the groups growing twice a stop, 11 px at 0.02 em), the crew
+  (phone-crew-scene 3.06: zoom-camera.ts · phoneCamera ported exactly — S 0.8927, Planner at 190.5/266.1 —
+  the two-line label at 10/11, names pinned at 11, 2–5 a row from 2), the artifacts (phone-items-scene 3.97:
+  phoneThumbs, words pinned at 11/10), the workspaces stop's head and door (1.96, 1.73: deviceCam narrow, the
+  title 1:1 at 14 over gridTop − 12, no tile type to pick, the door 92 above the bar), and every machine
+  (stacked, words held on screen, gauge rows stretched, the deck 9% wider: 6.60, gated behind P6_PHONE).
+  Fixed on the way, desk too: a working face lost its glyph (m15CutFace cuts it, avatarLive drew it back only
+  for waiting); the wash was its box's size, not 1352×692 over a 1200×540 middle (agents 3.27→2.08, artifacts
+  →2.28, card →2.31); the folded face's ring is Chrome's short dashes and its verb a drawn mark; no New device
+  where the bridge has no sandboxes; the New workspace door as zoom.css draws it.
+  Still open on a phone: the header (Header.tsx narrow: the route's marks, search folded to a 30 button), a
+  workspace tile's density (WorkspaceTile at snug/compact: Go draws the desk's look at any size), the frames'
+  0.6 px lines, and a page in full in its phone card (phone-frame 16.5: MobileBrowserFrame's surface is drawn,
+  the card round it is the desk's). P6_PHONE=1 go test ./app -run P6PhoneParity -v shows where each stands.
 - P8 (console pixel parity, app/p8_console_parity_test.go against parity/ref/p8-*.png from parity/ref-p8.mjs on
   parity/ref-fixture/console.html + console-scenes.json; fake parts over the real console-devices.ts):
   signin 1.07, signin-line 1.33, starting 0.60, gate 3.32, devices 1.98, notice 1.91, entering 1.80, newer 2.05

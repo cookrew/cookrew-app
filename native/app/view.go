@@ -1,6 +1,12 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/cookrew/cookrew-app/native/app/zoom"
+	"github.com/egoist/mygo/ui"
+)
 
 // View is the window: the top bar, and under it the zoom's stage at one of
 // its rest stops, with the dock at its foot. Motion between the stops is not
@@ -211,27 +217,64 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		s.deviceTiles(c, k)
 	}
 	if s.stop == StopWorkspaces {
-		ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).Radius(999).
-			Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 6, 0, k.ShadowSm).Children(func() {
-			ui.Text(c, "+").Font(Mono).FontSize(12).TextColor(k.Ink)
-			ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink)
-		}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+		door := func() ui.Element {
+			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
+			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
+			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
+				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+			}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+		}
+		// On a phone the top corner is the device's own title: the door sits above the
+		// bar, 92 up, centred (zoom.css · .zv-new-workspace @media max-width 700px).
+		if ww, _ := c.Size(); ww <= p6NarrowW {
+			ui.Row(c).Absolute().Left(0).Right(0).Bottom(92).Justify(ui.Center).Children(func() { door() })
+		} else {
+			door().Absolute().Left(12).Top(12)
+		}
 	}
 }
 
 func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on int, pick func(int))) {
-	ui.Row(c).Absolute().Right(12).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
+	// A phone stands it 16 from the right and offers 2 to 5 a row, 2 by default
+	// (crew-cols.ts · perRowChoices, zoom-layout.ts · CREW_COLS).
+	ww, _ := c.Size()
+	narrow := p6Narrow(float64(ww))
+	right := float32(12)
+	if narrow {
+		right = 16
+	}
+	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.ShadowSm).Children(func() {
 		switch s.stop {
 		case StopAgents:
-			on := map[int]int{3: 1, 4: 2, 5: 3, 0: 3}[s.crewCols]
-			seg([]string{"grid", "3", "4", "5"}, on, func(i int) {
+			choices := []int{3, 4, 5}
+			if narrow {
+				choices = []int{2, 3, 4, 5}
+			}
+			cols := s.crewCols
+			if !slices.Contains(choices, cols) {
+				cols = zoom.DefaultCrewCols(narrow)
+			}
+			labels := []string{"grid"}
+			on := 0
+			for i, n := range choices {
+				labels = append(labels, fmt.Sprint(n))
+				if n == cols {
+					on = i + 1
+				}
+			}
+			seg(labels, on, func(i int) {
 				if i > 0 {
-					s.crewCols = i + 2
+					s.crewCols = choices[i-1]
 				}
 			})
 		case StopWorkspaces:
-			seg([]string{"A", "A", "A"}, 0, func(int) {})
+			// The tile's type is a desk's pick only (ZoomView.tsx · tileSizeAt: !narrow).
+			if !narrow {
+				seg([]string{"A", "A", "A"}, 0, func(int) {})
+			}
 		}
 		s.remoteDeskButton(c, k)
 	})

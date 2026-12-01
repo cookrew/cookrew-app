@@ -71,7 +71,7 @@ const scenes = {
     await sleep(1500)
     await click('.zv-group.agents .zv-group-stop')
     await sleep(2000)
-    dump['phone-crew'] = await rects('.zv-root *')
+    dump['phone-crew'] = await rects('.zv-root *, .cr-header, .cr-header *')
   }],
   // The artifacts on a phone.
   'phone-items': [true, async () => {
