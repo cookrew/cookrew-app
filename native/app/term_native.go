@@ -58,9 +58,7 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 			return true
 		},
 		OnDrop: func(paths []string) bool {
-			if paste := m17BuildAttachmentPaste(paths); paste != "" {
-				conn.input(paste)
-			}
+			conn.dropFiles(paths)
 			return true
 		},
 	})
