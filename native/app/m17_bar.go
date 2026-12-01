@@ -36,6 +36,9 @@ type m17BarCard struct {
 	hasFace bool
 	// at is when it opened: the face it came from is good for a moment.
 	at time.Time
+	// p4H is the card's height as the last frame laid it out: BarCards.tsx
+	// measures the card before it stands it over the face (hidden until then).
+	p4H float64
 }
 
 // m17BarOpen opens a card; the same card tapped again closes it and goes on
@@ -295,7 +298,9 @@ func (s *Store) m17AwayAgent(id string) (*FleetWorkspace, *FleetAgent) {
 	return nil, nil
 }
 
-// m17BarItem is BarItemCard: the troop's item card, and how long ago it changed.
+// m17BarItem is BarItemCard: ItemCard (p4_item_card.go) in the .item-card
+// frame, and how long ago it changed. As BarCards.tsx does, it is laid out
+// unseen first and stood over its face once its height is known.
 func (s *Store) m17BarItem(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h float64) {
 	art, ok := s.m17ArtifactByID(b.ID)
 	if !ok {
@@ -303,22 +308,32 @@ func (s *Store) m17BarItem(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 		return
 	}
 	it := s.m17ItemFace(art)
-	cw := 340.0 * cardS
-	x, y := m17BarSpot(face, cw, 330, w, s.m17BarFloor(h, w), 0)
 	crew := map[string]FleetAgent{}
 	if ws := s.frontWorkspace(); ws != nil {
 		for _, a := range ws.Agents {
 			crew[a.ID] = a
 		}
 	}
-	at := art.At
-	At(ui.Column(c).Width(float32(cw)).ZIndex(55).Padding(12, 12).Gap(9).Background(k.Card).Radius(14*cardS).
-		Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Children(func() {
-		s.itemPetCard(c, k, it, crew, petControls{
+	var since string
+	if art.At > 0 {
+		at := art.At
+		since = m17Since(&at, float64(time.Now().UnixMilli()))
+	} else {
+		since = m17Since(nil, 0)
+	}
+	cardH := b.p4H
+	x, y := m17BarSpot(face, p4ItemCardW, cardH, w, s.m17BarFloor(h, w), 0)
+	card := At(ui.Column(c).Width(p4ItemCardW).ZIndex(55).Padding(14).Gap(12).Background(k.Card).Radius(14).
+		Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Opacity(map[bool]float32{true: 1, false: 0}[cardH > 0]).IgnoreInput(cardH == 0).Children(func() {
+		s.p4ItemCard(c, k, it, crew, petControls{
 			Open:  func() { s.m17BarClose(); s.openItem(art.ID) },
 			Close: s.m17BarClose,
-		}, func(id string) { s.m17BarClose(); s.openFull(id) }, m17Since(&at, float64(time.Now().UnixMilli())))
+		}, func(id string) { s.m17BarClose(); s.openFull(id) }, since, p4ItemCardW-30)
 	}), x, y).Key("bar-item-" + art.ID).Label(art.Title)
+	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
+		b.p4H = float64(r.H)
+		c.Invalidate()
+	}
 }
 
 // m17ArtifactByID is an artifact the bar knows, changed or not.
@@ -340,6 +355,13 @@ func (s *Store) m17ArtifactByID(id string) (m17Artifact, bool) {
 
 // m17ItemFace is an artifact as the troop's item card draws it.
 func (s *Store) m17ItemFace(art m17Artifact) itemFace {
+	// On the open canvas: the card itself, as BarGroups.tsx reads it
+	// (itemFaceOf(cardNode, owners)) — its note's words and its page's line.
+	if card := s.itemCard(art.ID); card != nil {
+		if it, ok := itemFaceOf(*card, s.petOwners()[art.ID]); ok {
+			return it
+		}
+	}
 	it := itemFace{ID: art.ID, Kind: art.Kind, Title: art.Title}
 	for _, ws := range s.localWorkspaces() {
 		for _, at := range ws.Loose {

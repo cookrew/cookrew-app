@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -41,6 +42,10 @@ type m17RemotePick struct {
 	noteAt time.Time
 	busy   bool
 	gen    uint64
+	// p4Under is how far what hangs under the card (Stop, or its menu) reaches
+	// past its foot, as the last frame laid it out; p4Placed: measured once.
+	p4Under  float64
+	p4Placed bool
 	// rows filled: the menu's row picked, and the menu it was picked on.
 	filled    int
 	filledSig string
@@ -195,84 +200,159 @@ func (s *Store) m17RemoteCardView(c *ui.Context, k Ink, w, h float64) {
 	if !p.hasFace {
 		face = rect{w / 2, h / 2, 2, 0}
 	}
-	under := 0.0
 	choice := (*RemoteChoice)(nil)
 	if card != nil && card.Choice != nil {
 		choice = card.Choice
-		under = 180 * cardS
-	} else if card != nil && card.Status == "working" {
-		under = 60
 	}
 	cw, ch := cardW*cardS, cardH*cardS
-	x, y := m17BarSpot(face, cw, ch+under, w, s.m17BarFloor(h, w), 0)
+	// ShelfCard.tsx · useFloatSpot: under the face if the card and what hangs
+	// under it fit in the stage, else above; measured, so laid out unseen first.
+	x, y := p4RemoteSpot(face, cw, ch, p.p4Under, w, h)
 	L := func(v float64) float32 { return float32(v * cardS) }
 	status := "offline"
 	if card != nil {
 		status = card.Status
 	}
-	At(ui.Column(c).Size(L(cardW), L(cardH)).ZIndex(55).Background(k.Card).Radius(L(14)).Border(1, k.Hair2).
-		Shadow(0, 14, 36, 0, k.Shadow).Children(func() {
-		// Its face: that machine's agent in full, there.
-		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
-			Avatar(c, FaceOf(p.AgentID, m17PresetOf(card), "waiting", m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62))
-		}), 15.15*cardS, 15.15*cardS).Key("rm-face").Label("Open " + name + " in full")
-		At(ui.Column(c).Width(L(180)).Children(func() {
-			ui.Text(c, name).Font(Serif).FontSize(L(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
-			ui.Text(c, Caps(m17RemoteWord(card, status))).Font(Mono).FontSize(L(10)).LetterSpacing(L(1.2)).TextColor(k.Muted).NoWrap()
-		}), 65*cardS, 9.2*cardS)
-		// Its latest words.
-		At(ui.Column(c).Width(L(228)).Children(func() {
-			words := "Ready"
-			tone := k.Ink
-			if card != nil && card.Words != nil && jsTrim(card.Words.Text) != "" {
-				words = card.Words.Text
-				tone = map[string]ui.Color{"working": k.SealText, "waiting": k.Wait, "done": k.Ink}[card.Words.Tone]
-			} else if p.asking && card == nil {
-				words = "Asking " + machine + "…"
-			} else if card == nil {
-				words = machine + " isn’t answering."
-			}
-			if p.sent != "" && time.Since(p.sentAt) < 4*time.Second {
-				ui.Text(c, "You: "+p.sent).Font(Mono).FontSize(L(11.5)).TextColor(k.InkSoft).Wrap().MaxLines(2)
-			} else {
-				ui.Text(c, words).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(tone).Wrap().MaxLines(5)
-			}
-			if card != nil {
-				ui.Row(c).Gap(L(8)).Children(func() {
-					ui.Text(c, "▭ "+itoa(card.Browsers)+" ▤ "+itoa(card.Notes)).Font(Mono).FontSize(L(10)).TextColor(k.Muted)
-				})
-			}
-			if p.note != "" && time.Since(p.noteAt) < 4*time.Second {
-				ui.Text(c, p.note).Font(Mono).FontSize(L(10)).TextColor(k.Wait).Wrap().MaxLines(2)
-			}
-		}), 17*cardS, 67*cardS)
-		// The reply box: its words go to that machine.
-		At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
-			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
-			in := ui.TextInputBase(c.Key("rm-reply"), &p.draft).Placeholder("Reply to " + name + "…").Font(Mono).FontSize(L(11))
-			in.TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4))
-			in.Label("Quick reply to " + name)
-			if in.Submitted() {
-				s.m17RemoteReply()
-			}
-			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(k.Ink).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(k.Paper)
-			}).Key("rm-send").Label("Send").OnClick(s.m17RemoteReply)
-		}), 17*cardS, 205*cardS)
-		xBtn := ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted).Key("rm-x").Label("Close " + name + "'s card")
-		xBtn.OnClick(func() { s.m17.remote = nil })
+	shown := p.p4Placed
+	frame := At(ui.Box(c).Size(L(cardW), L(cardH)).ZIndex(55).Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown).Children(func() {
+		s.p4RemotePlate(c, k, L, p, card, name, machine, status)
 	}), x, y).Key("rm-card").Label(name + "'s card on " + machine)
 	// Under it: the menu it waits on (answered there), or Stop while it works.
+	var hang ui.Element
 	if choice != nil {
-		s.m17RemoteMenu(c, k, L, p, card, choice, x, y+ch, cw)
+		hang = s.m17RemoteMenu(c, k, L, p, card, choice, x, y)
+		hang.Opacity(map[bool]float32{true: 1, false: 0}[shown])
 	} else if card != nil && card.Status == "working" {
-		At(ui.Box(c).Width(float32(cw)).Margin(6, 0, 0, 0).Children(func() {
-			petCardButton(c, k, "Stop "+name, 0).Label("Stop " + name).OnClick(func() {
-				call := m17StopCall(p.AgentID)
-				s.m17RemoteSend(call, nil)
-			})
-		}), x, y+ch)
+		// devices-agents.css · .zv-pick-under: inside the card's 1px rule, 8 under it, at the card's scale.
+		hang = At(p4PickStop(c, k, L, "Stop "+name).Opacity(map[bool]float32{true: 1, false: 0}[shown]).OnClick(func() {
+			call := m17StopCall(p.AgentID)
+			s.m17RemoteSend(call, nil)
+		}), x+float64(L(1)), y+float64(L(cardH-1+8)))
 	}
+	under := 0.0
+	if hang.Valid() {
+		// useFloatSpot: how far it reaches past the card's foot, both read off the
+		// last frame in the window's coordinates.
+		if r, f := hang.Bounds(), frame.Bounds(); r.H > 0 && f.H > 0 {
+			under = math.Max(0, math.Ceil(float64((r.Y+r.H)-(f.Y+f.H))))
+		}
+	}
+	if r := frame.Bounds(); r.H > 0 && (!shown || math.Abs(under-p.p4Under) > 0.5) {
+		p.p4Under, p.p4Placed = under, true
+		c.Invalidate()
+	}
+}
+
+// p4FullLine is agent-card.css · .ag-full.waiting: the words in full, the
+// dot floated at the first line's start (an inline object keeps its room on
+// that line alone, so the next ones run back under it).
+func p4FullLine(c *ui.Context, k Ink, L func(float64) float32, text string, col ui.Color, weight int) {
+	ui.Box(c).Width(L(228)).Children(func() {
+		ui.RichText(c,
+			ui.Span{Text: "\uFFFC", ObjectWidth: L(12), ObjectHeight: L(6)},
+			ui.Span{Text: text, Font: Mono, Size: L(11.5), Weight: weight, Color: col},
+		).LineHeight(1.39).Width(L(228)).Wrap()
+		ui.Box(c).Absolute().Left(0).Top(L(5)).Size(L(6), L(6)).Radius(L(3)).Background(col)
+	})
+}
+
+// m17OpenRemoteAt goes into that machine (ZoomView.tsx · openRemote), for
+// its agent in full or one of its pages: the way in (OpenMachine) takes the
+// machine; where to land inside it is that machine's own first view.
+func (s *Store) m17OpenRemoteAt(p *m17RemotePick) {
+	s.m17.remote = nil
+	if s.OpenMachine != nil {
+		s.OpenMachine(p.MachineID)
+	}
+}
+
+// m17OpenRemoteItem is a page tapped on the card: into its machine.
+func (s *Store) m17OpenRemoteItem(p *m17RemotePick, _ string) { s.m17OpenRemoteAt(p) }
+
+// p4RemoteSpot is where the picked card stands: shelfCardSpot over the
+// stage (ShelfCard.tsx), its height with what hangs under it.
+func p4RemoteSpot(face rect, cw, ch, under, stageW, stageH float64) (float64, float64) {
+	return cardSpot(face, cw, ch+under, stageW, 0, stageH)
+}
+
+// p4PickStop is .zv-pick-stop: a pill on the card's paper, hair-ringed,
+// lifted, its words 11px mono — all at the card's scale.
+func p4PickStop(c *ui.Context, k Ink, L func(float64) float32, label string) ui.Element {
+	// Over the bar, as the card it hangs from is (a portal on the page's top).
+	return ui.Row(c).ZIndex(56).Padding(L(6), L(12)).Radius(L(30)).Background(k.Card).Border(L(1), k.Hair2).Shadow(0, L(4), L(14), 0, k.Shadow).
+		AlignItems(ui.Center).Label(label).Children(func() {
+		ui.Text(c, label).Font(Mono).FontSize(L(11)).LineHeight(1.2).LetterSpacing(L(0.44)).TextColor(k.Ink).NoWrap().Height(L(11*1.2)).Translate(0, -2)
+	})
+}
+
+// p4RemotePlate is AgentCard.tsx · AgentCardPlate for another machine's
+// agent (RemotePickCard.tsx): its face in its own state, its name as words,
+// its word in its state's colour, what it says now, its pages, the box.
+func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *m17RemotePick, card *RemoteCard, name, machine, status string) {
+	ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
+	At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
+		Avatar(c, FaceOf(p.AgentID, HarnessOf(m17PresetOf(card)), status, m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62))
+	}), 15.15*cardS, 15.15*cardS).Key("rm-face").Label("Open " + name + " in full").OnClick(func() { s.m17OpenRemoteAt(p) })
+	At(ui.Column(c).Children(func() {
+		ui.Text(c, name).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)
+		col, weight := stateColor(k, status)
+		ui.Text(c, Caps(m17RemoteWord(card, status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
+			LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
+	}), 65*cardS, 9.2*cardS)
+	// What it says now (remote-machine.ts · remoteAgentView: the card's words).
+	At(ui.Column(c).Width(L(228)).Children(func() {
+		if p.sent != "" && time.Since(p.sentAt) < 4*time.Second {
+			ui.Text(c, "You: "+p.sent).Font(Mono).FontSize(L(11.5)).TextColor(k.InkSoft).Wrap().MaxLines(2)
+			return
+		}
+		switch {
+		case card != nil && card.Words != nil && jsTrim(card.Words.Text) != "" && card.Words.Tone == "working":
+			nowLine(c, k, L, card.Words.Text, k.SealText, 400)
+		case card != nil && card.Words != nil && jsTrim(card.Words.Text) != "" && card.Words.Tone == "waiting":
+			p4FullLine(c, k, L, card.Words.Text, k.Wait, 600)
+		case card != nil && card.Words != nil && jsTrim(card.Words.Text) != "":
+			body := card.Words.Text
+			if card.Words.Full != nil && *card.Words.Full != "" {
+				body = *card.Words.Full
+			}
+			ui.Text(c, body).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(5)
+		case p.asking && card == nil:
+			ui.Text(c, "Asking "+machine+"…").Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
+		case card == nil:
+			ui.Text(c, machine+" isn’t answering.").Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
+		default:
+			ui.Text(c, "Ready").Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
+		}
+		if p.note != "" && time.Since(p.noteAt) < 4*time.Second {
+			ui.Text(c, p.note).Font(Mono).FontSize(L(10)).TextColor(k.Wait).Wrap().MaxLines(2)
+		}
+	}), 17*cardS, 67*cardS)
+	// Its pages: into that machine, at the one tapped.
+	if card != nil {
+		var thumbs []p4Thumb
+		for _, it := range card.Items {
+			thumbs = append(thumbs, p4Thumb{ID: it.ID, Kind: it.Kind, Title: it.Title, Host: it.Host, Tint: it.Tint, Initial: it.Initial})
+		}
+		p4CardThumbs(c, k, L, thumbs, func(id string) { s.m17OpenRemoteItem(p, id) })
+	}
+	// The reply box: its words go to that machine.
+	ready := p.draft != ""
+	At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+		InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
+		in := ui.TextInputBase(c.Key("rm-reply"), &p.draft).Placeholder("Reply to " + name + "…").Font(Mono).FontSize(L(11))
+		in.TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4))
+		in.Label("Quick reply to " + name)
+		if in.Submitted() {
+			s.m17RemoteReply()
+		}
+		bg, fg := k.Paper2, k.Dim
+		if ready {
+			bg, fg = k.Ink, k.Paper
+		}
+		ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
+		}).Key("rm-send").Label("Send").OnClick(s.m17RemoteReply)
+	}), 17*cardS, 205*cardS)
 }
 
 func m17PresetOf(c *RemoteCard) string {
@@ -293,42 +373,43 @@ func m17RemoteWord(c *RemoteCard, status string) string {
 }
 
 // m17RemoteMenu is the menu a remote agent waits on, its rows answered there.
-func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *m17RemotePick, card *RemoteCard, choice *RemoteChoice, x, y, cw float64) {
-	filled := -1
+func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *m17RemotePick, card *RemoteCard, choice *RemoteChoice, x, y float64) ui.Element {
+	filled := noneSent
 	if p.filledSig == choiceSig(&choice.WaitChoice) && time.Since(p.filledAt) < 2400*time.Millisecond {
 		filled = p.filled
 	}
-	At(ui.Column(c).Width(float32(cw)).ZIndex(55).Margin(6, 0, 0, 0).Padding(10).Gap(6).Background(k.Card).Radius(12).
-		Border(1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Children(func() {
-		ui.Text(c, choice.Question).Font(Serif).FontSize(13).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).Wrap().MaxLines(3)
-		for i := range choice.Options {
-			index := i
-			mark := choice.Options[i].Key
-			if filled == i {
-				mark = "✓"
-			}
-			row := ui.Row(c).MinHeight(30).Padding(4, 9).Gap(8).AlignItems(ui.Center).Radius(9).Background(k.Paper2).
-				Key("rm-row-" + itoa(i)).Label(rowLabel(&choice.WaitChoice, i)).Children(func() {
-				ui.Box(c).MinWidth(20).Height(20).Padding(0, 4).Radius(6).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, mark).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink)
+	v := &waitView{choice: &choice.WaitChoice, sent: filled}
+	// devices-agents.css · .zv-pick-menu + remote-machine.css · .rm-menu: inside
+	// the card's rule, 8 under it and 12 more, as wide as the card, ringed in
+	// the wait red, at the card's scale; past 320 it scrolls.
+	return At(ui.Column(c).Width(L(cardW-2)).ZIndex(56).Padding(L(10)).Radius(L(12)).Background(k.Card).
+		InsetShadow(0, 0, 0, L(1.5), k.Wait).Shadow(0, L(8), L(22), 0, k.Shadow).Children(func() {
+		ui.Scroll(c).MaxHeight(L(320 - 20)).Children(func() {
+			ui.Column(c).FillWidth().Children(func() {
+				ui.Text(c, choice.Question).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).Wrap().Margin(0, 0, L(8), 0).Translate(0, -1)
+				ui.Column(c).FillWidth().Gap(L(5)).Children(func() {
+					for i := range choice.Options {
+						index := i
+						row := waitRowLook(c, k, L, v, i)
+						if filled != noneSent {
+							continue
+						}
+						row.Key("rm-row-" + itoa(i)).OnClick(func() {
+							act := map[string]any{"kind": "row", "index": index}
+							if isAt(choice.EscIndex, index) {
+								act = map[string]any{"kind": "esc"}
+							}
+							if !staysOpen(choice.option(index)) {
+								q := s.m17.remote
+								q.filled, q.filledSig, q.filledAt = index, choiceSig(&choice.WaitChoice), time.Now()
+							}
+							s.m17RemoteSend(m17MenuCall(p.AgentID, choice, act), nil)
+						})
+					}
 				})
-				ui.Text(c, choice.Options[i].Label).Font(Sans).FontSize(12).TextColor(k.Ink).Wrap().MaxLines(2)
 			})
-			row.OnClick(func() {
-				index := index
-				act := map[string]any{"kind": "row", "index": index}
-				if isAt(choice.EscIndex, index) {
-					act = map[string]any{"kind": "esc"}
-				}
-				if !staysOpen(choice.option(index)) {
-					q := s.m17.remote
-					q.filled, q.filledSig, q.filledAt = index, choiceSig(&choice.WaitChoice), time.Now()
-				}
-				call := m17MenuCall(p.AgentID, choice, act)
-				s.m17RemoteSend(call, nil)
-			})
-		}
-	}), x, y)
+		})
+	}), x+float64(L(1)), y+float64(L(cardH-1+8+12)))
 }
 
 // m17RemoteReply sends the box's words there (replyCall: words to the agent, or

@@ -1,0 +1,4 @@
+{"cards":[{"id":"nb-builder","name":"Builder","preset":"codex","orch":false,"workspace":{"id":"demo-nightly","name":"Nightly Builds"},"status":"waiting","word":"needs you","words":{"text":"Allow this edit to CHANGELOG.md?","tone":"waiting"},"about":null,
+ "choice":{"id":"nb-builder:1","kind":"menu","question":"Allow this edit to CHANGELOG.md?","sub":"Edit · CHANGELOG.md · +18 −0","cursor":0,"escIndex":2,"options":[{"key":"1","label":"Yes","detail":null},{"key":"2","label":"Yes, and don’t ask again this session","detail":null},{"key":"3","label":"No, and tell Builder what to do differently","detail":null}]},
+ "items":[{"id":"nb-ci","kind":"browser","title":"Nightly CI","host":"ci.example/nightly","tint":"","initial":""}],"browsers":1,"notes":0}],
+ "workspaces":[{"id":"demo-nightly","name":"Nightly Builds","active":true,"agents":2,"waiting":1,"working":0,"done":0}],"platform":"linux"}

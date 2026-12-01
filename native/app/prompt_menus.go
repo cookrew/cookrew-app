@@ -90,8 +90,26 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	})
 }
 
-// waitRow is one option (wait-choices.css · .wc-row): its key in a pill, its words, the Esc row's hint.
+// waitRow is one option (wait-choices.css · .wc-row) on this machine's own
+// menu: its look (waitRowLook) and the tap that answers it here.
 func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
+	r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i)
+	if v.sent != noneSent {
+		return
+	}
+	ch, o := v.choice, v.choice.Options[i]
+	r.OnClick(func() {
+		s.tapRow(to, i)
+		if isAt(ch.EscIndex, i) || o.Role == "type" {
+			s.pr.focus = true
+		}
+	})
+}
+
+// waitRowLook is one option as wait-choices.css draws it, at scale L (1 on
+// this machine's box; another machine's card draws its menu at the card's):
+// its key in a pill, its words, the Esc row's hint; filled once sent.
+func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i int) ui.Element {
 	ch, o := v.choice, v.choice.Options[i]
 	filled := v.sent == i
 	mark := o.Key
@@ -102,32 +120,40 @@ func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
 		mark = "↵"
 	}
 	// .wc-row: a hairline ring over the second paper, the cursor's ring replacing it.
-	r := ui.Row(c).MinHeight(32).Padding(4, 9, 4, 6).Gap(9).AlignItems(ui.Center).Radius(9).Background(k.Paper2).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-		ui.Box(c).MinWidth(22).Height(22).Padding(0, 4).Radius(6).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, mark).Font(Mono).FontSize(11).FontWeight(600).LineHeight(1).TextColor(k.Ink)
+	r := ui.Row(c).MinHeight(L(32)).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(L(9)).Background(k.Paper2).
+		InsetShadow(0, 0, 0, L(1), k.Hair2).Children(func() {
+		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(L(6)).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			key := ui.Text(c, mark).Font(Mono).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
+			if L(1) > 1 {
+				key.Translate(0, -2) // JetBrains Mono, as the label above: two pixels low at the card's scale
+			}
 		})
-		ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, o.Label).Font(Sans).FontSize(12).LineHeight(1.3).TextColor(k.Ink)
+		ui.Column(c).Gap(L(1)).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+			label := ui.Text(c, o.Label).Font(Sans).FontSize(L(12)).LineHeight(1.3).TextColor(k.Ink)
+			if L(1) > 1 {
+				// Drawn larger (another machine's card, at its scale), MyGo's Inter sits
+				// a whole pixel under Chrome's; at 1 it is under half of one.
+				label.Translate(0, -1)
+			}
 			if o.Detail != nil {
-				ui.Text(c, *o.Detail).Font(Sans).FontSize(10).TextColor(k.Muted)
+				ui.Text(c, *o.Detail).Font(Sans).FontSize(L(10)).TextColor(k.Muted)
 			}
 		})
 		if o.Checked != nil {
-			ui.Text(c, map[bool]string{true: "✓", false: ""}[*o.Checked]).Font(Mono).FontSize(12).TextColor(k.Seal).Width(14)
+			ui.Text(c, map[bool]string{true: "✓", false: ""}[*o.Checked]).Font(Mono).FontSize(L(12)).TextColor(k.Seal).Width(L(14))
 		}
 		if isAt(ch.EscIndex, i) {
-			ui.Text(c, "esc · then type").Font(Mono).FontSize(9.5).TextColor(k.Muted)
+			ui.Text(c, "esc · then type").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
 		}
 		if o.Role == "type" {
-			ui.Text(c, "type · the box ↓").Font(Mono).FontSize(9.5).TextColor(k.Muted)
+			ui.Text(c, "type · the box ↓").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
 		}
 	}).Key("wait-row-" + strconv.Itoa(i)).Label(rowLabel(ch, i))
 	switch {
 	case filled:
 		r.Background(k.Gold)
 	case o.Role == "type":
-		r.Background(ui.Transparent).Border(1, k.Muted).BorderStyle(ui.BorderDashed)
+		r.Background(ui.Transparent).Border(L(1), k.Muted).BorderStyle(ui.BorderDashed)
 	case o.Role == "submit":
 		r.Background(k.Gold)
 	}
@@ -135,20 +161,14 @@ func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
 		if !filled {
 			r.Opacity(0.4)
 		}
-		return
+		return r
 	}
 	if isAt(ch.Cursor, i) {
-		r.InsetShadow(0, 0, 0, 1.5, k.Ink)
+		r.InsetShadow(0, 0, 0, L(1.5), k.Ink)
 	}
-	r.OnClick(func() {
-		s.tapRow(to, i)
-		if isAt(ch.EscIndex, i) || o.Role == "type" {
-			s.pr.focus = true
-		}
-	})
+	return r
 }
 
-// whoPicker is who the words go to: who waits on you, the most recent, a new agent on each harness.
 func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harness string, pw float64) {
 	p := &s.pr
 	first := usersInView(map[bool]string{true: "items", false: "agents"}[s.stop == StopArtifacts], 0, map[bool]string{true: "item", false: ""}[s.item != ""], s.item, s.promptArtifacts())
