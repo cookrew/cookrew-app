@@ -168,7 +168,12 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 
 	troop := ui.Column(c).Absolute().AlignItems(ui.Center).Gap(6).Padding(4).ZIndex(55).Role(ui.RoleToolbar).Label(t.label).Key("pets-" + t.key)
 	if group {
-		troop.Gap(8)
+		// .cr-pets.group: 8 apart, and the pill's 1.5px border kept but clear (Chrome draws it 1 at ×1).
+		troop.Gap(8).Border(1, ui.Transparent)
+	}
+	if !group {
+		// .cr-pets:not(.right) under the ink skin: paper, a hairline, the soft lift.
+		troop.Border(1, k.Hair2).Radius(999).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow)
 	}
 	if t.side == "right" {
 		troop.Right(float32(spot.X)).Bottom(float32(spot.Bottom))
@@ -217,10 +222,19 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 	if t.open != "" && card != nil {
 		if f, ok := t.faces[t.open]; ok {
 			cw := min(float32(340), vw-16)
+			if group {
+				// The agents' card is AgentCard itself (.cr-pet-card.ag-card): its own 260 × 244 frame,
+				// known before it is drawn.
+				cw = cardW
+				t.card = [2]float32{cardW, cardH}
+			}
 			left, top := cardPlacement(f, float64(cw), float64(t.card[1]), W, H, t.side, 10, float64(bandTop), float64(floor))
-			frame := ui.Column(c).Absolute().Left(float32(left)).Top(float32(top)).Width(cw).Gap(8).Padding(10, 12, 12, 12).
-				Background(k.Card).Border(1.5, k.Rule).Radius(14).Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.22)).ZIndex(56).
-				Role(ui.RoleDialog).Key("pet-card-" + t.open)
+			frame := ui.Column(c).Absolute().Left(float32(left)).Top(float32(top)).Width(cw).ZIndex(56).Role(ui.RoleDialog).Key("pet-card-" + t.open)
+			if group {
+				frame.Height(cardH)
+			} else {
+				frame.Gap(8).Padding(10, 12, 12, 12).Background(k.Card).Border(1.5, k.Rule).Radius(14).Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.22))
+			}
 			if t.card[1] == 0 {
 				frame.Opacity(0) // unplaced: measured first, as visibility: hidden
 			}

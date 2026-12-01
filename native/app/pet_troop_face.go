@@ -8,9 +8,10 @@ import (
 
 // A troop's faces (pets.css · .cr-pet) and what fills them.
 
-// petCoin is a .cr-pet: a ring d across on the paper.
+// petCoin is .cr-pet under the ink skin (ink-theme.css): a hairline ring on the card, a small lift.
 func petCoin(c *ui.Context, k Ink, d float32) ui.Element {
-	return ui.Box(c).Size(d, d).Radius(d/2).Border(2, k.Hair2).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center)
+	return ui.Box(c).Size(d, d).Radius(d/2).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 6, 0, k.ShadowSm).
+		AlignItems(ui.Center).Justify(ui.Center)
 }
 
 // face is one member: a coin (or, in the agents' strip, the bare 36 px face),
@@ -23,9 +24,9 @@ func (t *petTroop) face(c *ui.Context, k Ink, m petMember, group bool, onOpen fu
 		d = 36
 		e = ui.Box(c).Size(d, d).AlignItems(ui.Center).Justify(ui.Center)
 	case m.Kind == "note":
-		e = petCoin(c, k, d).Border(2, ui.Hex("#fcd34d")).Background(k.Note).Clip()
+		e = petCoin(c, k, d).Border(1, ui.Hex("#fcd34d")).Background(k.Note).Clip()
 	case m.Kind == "browser":
-		e = petCoin(c, k, d).Border(2, ui.Hex("#93c5fd")).Clip()
+		e = petCoin(c, k, d).Border(1, ui.Hex("#93c5fd")).Clip()
 	default:
 		e = petCoin(c, k, d)
 	}
@@ -38,11 +39,11 @@ func (t *petTroop) face(c *ui.Context, k Ink, m petMember, group bool, onOpen fu
 	if !(group && m.Kind == "") {
 		switch {
 		case t.hover == m.ID:
-			// .named: a ring of the soft gold, the rim darkens, the face stays put (no lift).
-			e.Shadow(0, 0, 0, 3, k.GoldSoft).Border(2, k.Rule)
+			// .named under the ink skin: the soft gold ring and a lift, the face stays put.
+			e.Shadow(0, 0, 0, 3, k.GoldSoft).Shadow(0, 4, 12, 0, k.Shadow)
 		case t.open == m.ID:
-			// .open: up 3 px, 1.08×, the ring.
-			e.Translate(0, -3).Scale(1.08, 1.08).Shadow(0, 0, 0, 3, k.GoldSoft)
+			// .open: up 3 px, 1.08×, the ring and the lift.
+			e.Translate(0, -3).Scale(1.08, 1.08).Shadow(0, 0, 0, 3, k.GoldSoft).Shadow(0, 4, 12, 0, k.Shadow)
 		}
 	}
 	if m.Mine {
@@ -84,9 +85,13 @@ func (s *Store) agentPetMember(p pet, dim bool) petMember {
 	row := p.Row
 	return petMember{
 		ID: row.ID, Mood: p.Mood, Dim: dim, Name: row.Name, Label: row.Name + ", " + petMoodWord[p.Mood],
+		// AgentPets.tsx · GroupFace: an ink avatar at the small weight, its status the
+		// board row's (inkStatusOfRow: a done turn ticks only while unread), moving
+		// as the bar's and the crew's faces do. row.Phase is the board's phase, not
+		// a feed's: InkStatus would draw every working or done agent at rest.
 		Face: func(c *ui.Context, k Ink, size float32) {
-			status := InkStatus(row.Phase)
-			Avatar(c, FaceOf(row.ID, HarnessOf(row.Preset), status, row.Orch, weightFor(size)), size)
+			status := p4InkStatusOfRow(row.Phase, row.Unread)
+			s.avatarLive(c, FaceOf(row.ID, HarnessOf(row.Preset), status, row.Orch, "small"), size, status, s.p6FaceNow())
 		},
 	}
 }
@@ -109,11 +114,15 @@ func itemPetMember(it itemFace, onStage string, dim bool) petMember {
 	return petMember{
 		ID: it.ID, Kind: it.Kind, Mine: mine, Dim: dim, Name: it.Title, Label: kind + ": " + it.Title,
 		Face: func(c *ui.Context, k Ink, size float32) {
+			// .cr-pet-note-face under the ink skin: a note's letter in the serif, a
+			// browser's on the item coin's own 22 px seal.
 			if it.Kind == "note" {
-				ui.Text(c, petNoteLetter(it.Title)).Font(Mono).FontSize(14).FontWeight(700).TextColor(k.NoteText)
+				ui.Text(c, petNoteLetter(it.Title)).Font(Serif).FontSize(15).FontWeight(700).TextColor(k.Ink)
 				return
 			}
-			ui.Text(c, petBrowserLetter(it.Title)).Font(Mono).FontSize(14).FontWeight(700).TextColor(k.NoteText)
+			ui.Box(c).Size(22, 22).Radius(11).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, petBrowserLetter(it.Title)).Font(Serif).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
+			})
 		},
 	}
 }

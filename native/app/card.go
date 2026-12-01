@@ -69,8 +69,17 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 
 // agentCardAt draws a's card with its top left corner at (x, y).
 func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
-	w, h := cardW*cardS, cardH*cardS
-	L := func(v float64) float32 { return float32(v * cardS) }
+	s.agentCardScaled(c, k, a, x, y, cardS, nil)
+}
+
+// agentCardScaled is AgentCard at sc times its 260×244 (the crew's and bar's 1.4; a pet's 1);
+// open is its onOpen (nil: the agent's full view).
+func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc float64, open func()) {
+	if open == nil {
+		open = func() { s.openFull(a.ID) }
+	}
+	w, h := cardW*sc, cardH*sc
+	L := func(v float64) float32 { return float32(v * sc) }
 	status := InkStatus(a.Phase)
 	turn := TurnViewOf(s.activityOf(a))
 	if sent, ok := s.sent[a.ID]; ok {
@@ -86,7 +95,7 @@ func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
 		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(L(64*0.62))), L(64*0.62))
-		}), 15.15*cardS, 15.15*cardS).Key("card-face").Label("Open " + a.Name + " in full").OnClick(func() { s.openFull(a.ID) })
+		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
 		// Its name and its state.
 		At(ui.Column(c).Children(func() {
 			// Its name renames on a double-click, as the crew's does (name_edit.go).
@@ -96,14 +105,14 @@ func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
 			col, weight := stateColor(k, status)
 			ui.Text(c, Caps(StatusWord(status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 				LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
-		}), 65*cardS, 9.2*cardS)
+		}), 65*sc, 9.2*sc)
 		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
 			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
 				if _, ok := s.src.(source.Lanes); ok {
 					wallButton(c, k, "Lane", false, func() { s.openLane(a.ID) })
 				}
 				gitChip(c, k, card.Git)
-			}), 15*cardS, 48*cardS)
+			}), 15*sc, 48*sc)
 		}
 		// The latest turn: its title, what was asked, the last tool, and where it is now.
 		At(ui.Column(c).Width(L(228)).Children(func() {
@@ -157,7 +166,7 @@ func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
 				}
 				ui.Text(c, body).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(5)
 			}
-		}), 17*cardS, 67*cardS)
+		}), 17*sc, 67*sc)
 		// The reply box: Enter or the arrow sends (quick-reply.tsx).
 		draft := s.draftOf(a.ID)
 		At(ui.Row(c).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
@@ -180,7 +189,7 @@ func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
 			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
 			}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
-		}), 17*cardS, 205*cardS)
+		}), 17*sc, 205*sc)
 		// The × that removes the agent hangs off the corner (the app's confirm asks first).
 		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {

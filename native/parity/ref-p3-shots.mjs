@@ -117,6 +117,36 @@ export const shots = {
     steps: [['run', `await mount(async (R) => R.createElement('div', { style: { position: 'fixed', inset: 0, zIndex: 9999, background: '#16161a' } }, R.createElement((await mod('use/UseOverlay.tsx')).UseOverlay, { card: 'c1', box: { left: 0, top: 0, width: 1180, height: 760 }, status: { state: 'live', message: null, use: 'computer', input: true, control: { switchOn: true, until: null, heldBy: null, awake: false, machine: 'darwin' } }, reconnecting: false, lastFrameAt: null, onEnd() {}, live: false, hasPicture: true, band: { place: 'row', rect: { left: 0, top: 0, width: 1180, height: 44 } } })))`], ['wait', 600]],
     rects: '.rp-stale, .rp-bar, .rp-bar *'
   },
+  'agent-pets': {
+    steps: [['run', `const crewMod = await mod('stage/crew-rows.ts'); const pets = await mod('pets/AgentPets.tsx'); const att = await mod('terminal-attachments.ts');
+  const ws = await api.getWorkspace(); window.__p3ws = { id: ws.id ?? null, nodes: ws.nodes.length };
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(crewMod.CrewProvider, { workspace: ws, workspaceId: ws.id ?? null },
+      R.createElement(crewMod.WithCrew, null, (crew) => (window.__p3crew = { now: crew.now, rows: crew.crew.map((r) => ({ id: r.id, name: r.name, phase: r.phase, unread: r.unread, active: r.active, last: r.lastActivityAt })) }, R.createElement(pets.AgentPets, { crew, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), onOpen() {} })))))`], ['wait', 1500], ['run', `return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), crew: window.__p3crew }`],
+      ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['wait', 200]],
+    rects: '.cr-pet-troop, .cr-pet-troop *, [class*="cr-pet"]'
+  },
+  'agent-pet-card': {
+    steps: [['run', `const crewMod = await mod('stage/crew-rows.ts'); const pets = await mod('pets/AgentPets.tsx'); const att = await mod('terminal-attachments.ts');
+  const ws = await api.getWorkspace(); window.__p3ws = { id: ws.id ?? null, nodes: ws.nodes.length };
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(crewMod.CrewProvider, { workspace: ws, workspaceId: ws.id ?? null },
+      R.createElement(crewMod.WithCrew, null, (crew) => (window.__p3crew = { now: crew.now, rows: crew.crew.map((r) => ({ id: r.id, name: r.name, phase: r.phase, unread: r.unread, active: r.active, last: r.lastActivityAt })) }, R.createElement(pets.AgentPets, { crew, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), onOpen() {}, onDelete() {} })))))`], ['wait', 1500], ['run', `return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), crew: window.__p3crew }`],
+      ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['click', '.cr-pet.working'], ['wait', 900], ['run', `for (const a of document.getAnimations()) if (/ink-(blink|lap)/.test(a.animationName ?? '')) { a.pause(); a.currentTime = 0 }`], ['wait', 200]],
+    rects: '.cr-pet-card, .cr-pet-card *'
+  },
+  'item-pets': {
+    steps: [['run', `const pets = await mod('pets/ItemPets.tsx'); const att = await mod('terminal-attachments.ts'); const ws = await api.getWorkspace();
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(pets.ItemPets, { workspace: ws, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), dock: null, onStage: null, onOpen() {} }))`], ['wait', 1500], ['run', `const st = await mod('activity-thumb-store.ts'); return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), busy: st.busyAgentsKey(st.activityStore.getSnapshot()) }`]],
+    rects: '.cr-pets, .cr-pets *'
+  },
+  'item-pets-tucked': {
+    steps: [['run', `const pets = await mod('pets/ItemPets.tsx'); const att = await mod('terminal-attachments.ts'); const ws = await api.getWorkspace();
+  for (const el of document.body.children) el.style.visibility = 'hidden'; document.body.style.background = '#f4efe4';
+  await mount(async (R) => R.createElement(pets.ItemPets, { workspace: ws, attachIndex: att.attachmentIndex(ws.nodes, ws.connections ?? []), dock: null, onStage: null, onOpen() {} }))`], ['wait', 1500], ['run', `const st = await mod('activity-thumb-store.ts'); return { floor: (await mod('pets/stage-floor.ts')).stageFloorNow(), busy: st.busyAgentsKey(st.activityStore.getSnapshot()) }`], ['click', '.cr-pets.left .cr-pets-grip'], ['wait', 900]],
+    rects: '.cr-pets, .cr-pets *'
+  },
   'team-fork': {
     steps: [
       ['run', `api.teamList = async () => ${teams}`],
