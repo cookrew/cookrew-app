@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/cookrew/cookrew-app/native/core/console"
 )
 
@@ -98,4 +100,44 @@ func TestConsoleLanding(t *testing.T) {
 		t.Fatal("a landing in the machine drawn entered it again")
 	}
 	p.until(t, "the switch asked", func() bool { return st.List.ActiveID == "w2" || st.Err != "" || !st.pending })
+}
+
+// console-main.tsx · applyTheme(storedTheme()) with skin-sync.ts: the Devices page wears the kept
+// skin; a machine entered says its own, and the page takes it and keeps it for the next load.
+func TestConsoleWearsTheKeptSkin(t *testing.T) {
+	d := p8Load(t)
+	p := p8Console(t, d, "open")
+	paperAt := func() ui.Color {
+		p.tt.Frame()
+		r, g, b, _ := p.tt.Image().At(40, 620).RGBA() // bare page, left of the machines
+		return ui.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	}
+	near := func(a, b ui.Color) bool {
+		return abs(int(a.R)-int(b.R)) < 24 && abs(int(a.G)-int(b.G)) < 24 && abs(int(a.B)-int(b.B)) < 24
+	}
+	if got := paperAt(); !near(got, InkOf("ink", false).Paper) {
+		t.Fatalf("no kept skin: %v, not the ink's paper", got)
+	}
+	p.app.Skin = "riso"
+	if got := paperAt(); !near(got, InkOf("riso", false).Paper) {
+		t.Fatalf("kept riso: %v, not its paper %v", got, InkOf("riso", false).Paper)
+	}
+	p.app.Skin = "no-such-skin"
+	if got := paperAt(); !near(got, InkOf("ink", false).Paper) {
+		t.Fatalf("an unknown skin: %v, not the ink's paper", got)
+	}
+
+	var kept []string
+	p.app.KeepSkin = func(id string) { kept = append(kept, id) }
+	p.app.C.Router.Go(console.Route{Kind: "machine", Machine: d.Studio, Side: "agents"})
+	p.until(t, "the machine", func() bool { v, _ := p.app.C.Runtime.State(); return v.Kind == "machine" && p.app.machine != nil })
+	p.app.machine.Skin = "obsidian" // what the machine says it wears (/api/skin)
+	p.tt.Frame()
+	if p.app.Skin != "obsidian" || len(kept) != 1 || kept[0] != "obsidian" {
+		t.Fatalf("the machine's skin was not taken: page %q, kept %q", p.app.Skin, kept)
+	}
+	p.tt.Frame()
+	if len(kept) != 1 {
+		t.Fatalf("kept again on the next frame: %q", kept)
+	}
 }
