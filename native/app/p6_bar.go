@@ -224,9 +224,10 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 		stop("devices", StopDevices, devW)
 		stop("workspaces", StopWorkspaces, wsW)
-		// The two groups, in one outline 1 px off them (outline-offset: 1px).
+		// The two groups, in one outline 1 px off them (outline-offset: 1px), under the faces: a coin
+		// at a face's foot (and its 1.5 of paper) covers it there (ZIndex -1; it was drawn over them).
 		ui.Row(c).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).HitTest(p6NoHit)
+			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).HitTest(p6NoHit).ZIndex(-1)
 			s.p6Group(c, k, "artifacts", StopArtifacts, itemsW, iEnd-iStart, iMore, iMoreLabel, func() { s.p6.itemPage++ }, func() {
 				s.m17ArtifactFaces(c, k, items, ritems, iStart, iEnd)
 			})
