@@ -35,6 +35,10 @@ type cardMenu struct {
 	loadErr string
 	picked  *source.TurnRecord
 	role    string
+	// LanePane (p7_lane_pane.go): the lanes, asked once a visit, and the last answer.
+	p7Lanes      []source.LaneInfo
+	p7LanesAsked bool
+	p7Answer     *source.LandResult
 }
 
 // cardCan is card-affordances.ts · CardAffordances.
@@ -159,26 +163,22 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 	top := max(8, min(m.y, wh-menuH-8))
 	close := func() { s.cards.menu = nil }
 	title := map[string]string{"root": n.Name, "rename": "RENAME", "role": "SAVE ROLE", "fork": "FORK FROM CHECKPOINT", "workdir": "WORKDIR", "lane": "LANE"}[m.mode]
-	menu := ui.Column(c).Absolute().Left(left).Top(top).Width(menuW).ZIndex(130).Background(k.Card).Radius(12).Border(1, k.Hair2).
-		Shadow(0, 12, 32, 0, k.Shadow).Key("card-menu").Label("Edit " + n.Name)
+	// .cr-cardmenu (the ink leaves it alone): square, on a 2px rule, the rule's 3px offset shadow.
+	menu := ui.Column(c).Absolute().Left(left).Top(top).Width(menuW).ZIndex(130).Background(k.Card).Border(2, k.Rule).
+		Shadow(3, 3, 0, 0, k.Rule).Key("card-menu").Label("Edit " + n.Name)
 	menu.Children(func() {
 		ui.Row(c).FillWidth().Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if m.mode != "root" {
-				ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }).Children(func() { CrGlyph(c, "prev", k.InkSoft, 12) })
+				ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }).Children(func() { CrGlyph(c, "prev", k.InkSoft, 14) })
 			}
 			ui.Text(c, Caps(title)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close).Children(func() { CrGlyph(c, "close", k.InkSoft, 12) })
+			ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close).Children(func() { CrGlyph(c, "close", k.InkSoft, 14) })
 		})
-		ui.Box(c).FillWidth().Height(1).Background(k.Rule)
+		ui.Box(c).FillWidth().Height(2).Background(k.Rule) // .cr-cardmenu-head's 2px rule
 		switch m.mode {
 		case "root":
 			item := func(key, word, sub, mode string) {
 				r := ui.Row(c).FillWidth().Padding(9, 10).Gap(8).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Key(key).Label(word + " " + sub).OnClick(func() {
-					if mode == "lane" {
-						close()
-						s.openLane(n.ID)
-						return
-					}
 					m.goTo(mode, n)
 				})
 				if r.Hovered() {
@@ -211,6 +211,8 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 			s.checkpointPick(c, k, m, n, "FORK", "No checkpoints recorded yet — forking starts from a finished turn.")
 		case "workdir":
 			s.workdirPane(c, k, m, n)
+		case "lane":
+			s.p7LanePane(c, k, m, n)
 		}
 		if m.error != "" {
 			ui.Text(c, m.error).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap().Padding(0, 10, 8, 10).Label("alert: " + m.error)
