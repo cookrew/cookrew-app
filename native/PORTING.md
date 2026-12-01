@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 33419, partial 9183, todo 0 of 42602.
+Lines: done 35931, partial 6671, todo 0 of 42602.
 
 
 ## (root)
@@ -276,7 +276,7 @@ Lines: done 33419, partial 9183, todo 0 of 42602.
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
 - [~] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
-- [~] `zoom/ZoomView.tsx` (1314)
+- [x] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)
 - [x] `zoom/gauge-row.tsx` (51)
 - [~] `zoom/page-parts.tsx` (96)
@@ -587,9 +587,14 @@ Lines: done 33419, partial 9183, todo 0 of 42602.
   30 buttons, the pager without arrows, no floating way back. MobileBrowserFrame [x]: its surface on the desk
   (frame 0.17) and on a phone; the live path's input is covered by the cast flow tests (cast_touch_*); the
   keyboard bar, the copy chip and the stalled chip have no picture of their own.
-  Still open on a phone, ZoomView [~]: the header (Header.tsx narrow), a workspace tile's density (snug/compact:
-  Go draws the desk's tile at any size), and every machine's 0.6 px frame lines (phone-devices-scene 6.60).
-  P6_PHONE=1 go test ./app -run P6PhoneParity -v shows where each stands.
+  Third pass: a workspace tile is one 260 drawing times its stop's scale (a phone's 171), and its deck is
+  WorkspaceTile's own — the deck's things (the canvas's, else the feed's deckOf) at deckDepth, each sheet's look
+  by its id, a note's corner cut, the bag 14% in and each sheet turned about its foot (desk workspaces
+  1.80→1.13, phone-ws-scene 1.12); every machine on a phone with its pinned caption lifted to Chrome's line
+  boxes (phone-devices-scene 3.42). ZoomView [x]: the desk's four stops (TestParityStops), the phone's four and a
+  page in full (phone-*-scene, phone-frame-sheet), the bar both ways. Not pictured: the swipe across sides,
+  the keys' reveal and the shelf's sideways swipe (flow-tested only). The whole phone pictures
+  (P6_PHONE=1 … P6PhoneParity) differ only by the app's header, Header.tsx at narrow, which is not ZoomView's.
 - P8 (console pixel parity, app/p8_console_parity_test.go against parity/ref/p8-*.png from parity/ref-p8.mjs on
   parity/ref-fixture/console.html + console-scenes.json; fake parts over the real console-devices.ts):
   signin 1.07, signin-line 1.33, starting 0.60, gate 3.32, devices 1.98, notice 1.91, entering 1.80, newer 2.05

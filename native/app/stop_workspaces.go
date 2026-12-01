@@ -81,99 +81,69 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 // tile is one workspace: its name and what needs you, its crew's faces and
 // their count, and its artifacts' deck with the newest's name.
 func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.Element {
+	// The tile is one 260 wide drawing the camera scales (workspace-tile.css ·
+	// .dm-tile): a desk sees it at 260, a phone at its stop's scale (171 at 390).
+	// Every size inside is the drawing's, times f; nothing is transformed, so a
+	// press lands where it is drawn.
+	f := w / zoom.TileDrawnW
+	L := func(v float32) float32 { return v * f }
 	waiting := 0
 	for _, a := range ws.Agents {
 		if a.Phase == "waiting" {
 			waiting++
 		}
 	}
-	return ui.Column(c).Size(w, h).Background(k.Card).Radius(12).Clip().
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 3, 0, k.ShadowSm).Children(func() {
+	return ui.Column(c).Size(w, h).Background(k.Card).Radius(L(12)).Clip().
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.ShadowSm).Children(func() {
 		// Its name.
-		ui.Row(c).Height(30).Padding(9, 10, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
-			room := w - 20
+		ui.Row(c).Height(L(30)).Padding(L(9), L(10), 0, L(10)).Gap(L(6)).AlignItems(ui.Center).Children(func() {
+			room := w - L(20)
 			if waiting > 0 {
-				room -= 24
+				room -= L(24)
 			}
-			ui.Text(c, ws.Name).Font(Serif).FontSize(17).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
+			ui.Text(c, ws.Name).Font(Serif).FontSize(L(17)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
 			if waiting > 0 {
-				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
-					Size(18, 18).TextAlign(ui.Center).LineHeight(1.8).Radius(9).Background(k.Wait)
+				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.Card).
+					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(L(9)).Background(k.Wait)
 			}
 		})
 		// The crew row: faces from the left, the count's seal on the right.
-		ui.Box(c).Height(52).FillWidth().Children(func() {
+		ui.Box(c).Height(L(52)).FillWidth().Children(func() {
 			for i, a := range ByStatus(ws.Agents) {
 				if i >= 5 {
 					break
 				}
-				At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), 36), 12+float64(i)*42, 7.5).Key("head-" + a.ID).
+				At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), L(36)), float64(L(12+float32(i)*42)), float64(L(7.5))).Key("head-" + a.ID).
 					OnClick(func() { s.openCrew(ws.ID) })
 			}
-			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
-				Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill).
-				Absolute().Right(10).Top(17)
+			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
+				Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(L(2)).Background(k.SealFill).
+				Absolute().Right(L(10)).Top(L(17))
 		}).Key("door-agents").Label("Open " + ws.Name + " agents").OnClick(func() { s.openCrew(ws.ID) })
 		// The folder: the deck over the paper, a pocket with the newest's name.
 		ui.Column(c).FillWidth().Grow(1).BorderWidth(1, 0, 0, 0).BorderColor(k.Rule).Children(func() {
-			ui.Box(c).FillWidth().Grow(1).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				items := ws.Counts.Browsers + ws.Counts.Notes
-				if items == 0 {
-					ui.Text(c, "no artifacts").Font(Mono).FontSize(12).Italic().TextColor(k.Muted)
+			// The fan's view: what the folder leaves over its 34 pocket (.dm-fan: top 83, bottom 34).
+			viewH := h - L(30+52) - 1 - L(34)
+			ui.Box(c).FillWidth().Height(viewH).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				if len(s.p6TileDeck(ws)) == 0 {
+					ui.Text(c, "no artifacts").Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
 					return
 				}
-				s.deck(c, k, ws)
+				s.p6Deck(c, k, ws, w, viewH, f)
 			})
-			ui.Row(c).Height(34).FillWidth().Padding(0, 10).Gap(6).AlignItems(ui.Center).Background(k.Card).
-				Shadow(0, -1, 3, 0, k.ShadowSm).Children(func() {
+			ui.Row(c).Height(L(34)).FillWidth().Padding(0, L(10)).Gap(L(6)).AlignItems(ui.Center).Background(k.Card).
+				Shadow(0, -L(1), L(3), 0, k.ShadowSm).Children(func() {
 				title := ""
 				if ws.Newest != nil {
 					title = ws.Newest.Title
 				}
-				ui.Text(c, title).Font(Serif).FontSize(12.5).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				ui.Text(c, title).Font(Serif).FontSize(L(12.5)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				if n := ws.Counts.Browsers + ws.Counts.Notes; n > 0 {
-					ui.Text(c, fmt.Sprintf("1/%d", n)).Font(Mono).FontSize(11).TextColor(k.InkSoft).NoWrap()
-					counts(c, k, ws.Counts, 10)
+					ui.Text(c, fmt.Sprintf("1/%d", n)).Font(Mono).FontSize(L(11)).TextColor(k.InkSoft).NoWrap()
+					counts(c, k, ws.Counts, L(10))
 				}
 			})
 		}).Key("door-items").Label("Open " + ws.Name + " artifacts").OnClick(func() { s.openArtifacts(ws.ID) })
-	})
-}
-
-// deck is the folder's fan at rest: the newest page in front, two behind it,
-// each a browser's frame with its bar (workspace-tile.css · .dm-bag).
-func (s *Store) deck(c *ui.Context, k Ink, ws *FleetWorkspace) {
-	ui.Box(c).Size(200, 176).Children(func() {
-		for i := 2; i >= 0; i-- {
-			off := float32(i)
-			ui.Column(c).Absolute().Left(32+off*9).Top(16-off*7).Size(192-off*2, 190).Radius(4).Background(k.Card).
-				InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 2, 0, k.Shadow).Clip().Children(func() {
-				ui.Row(c).Height(20).Padding(0, 6).Gap(5).AlignItems(ui.Center).Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-					ui.Box(c).Size(7, 7).Radius(3.5).Background(k.Violet)
-					if i == 0 && ws.Newest != nil {
-						host := ws.Newest.Title
-						if ws.Newest.Host != nil && *ws.Newest.Host != "" {
-							host = *ws.Newest.Host
-						}
-						ui.Text(c, host).Font(Mono).FontSize(8).TextColor(k.InkSoft).NoWrap()
-					}
-				})
-				if i == 0 {
-					// A browser's page is the picture itself (WorkspaceTileShot.tsx);
-					// a note keeps the drawn page.
-					if ws.Newest != nil && ws.Newest.Kind == "browser" {
-						At(s.m17TileShot(c, k, *ws.Newest, 192-off*2, 190), 0, 0)
-						return
-					}
-					ui.Column(c).Padding(8, 10).Gap(5).Children(func() {
-						ui.Box(c).Size(76, 10).Radius(3).Background(k.Seal).Opacity(0.85)
-						for j, wd := range []float32{138, 116, 140, 100, 128, 104} {
-							ui.Box(c).Size(wd, 4).Radius(2).Background(k.Hair2).MarginStart(float32(j%3) * 6)
-						}
-					})
-				}
-			})
-		}
 	})
 }
 
