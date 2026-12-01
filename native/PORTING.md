@@ -146,9 +146,9 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 
 ## new-thing
 
-- [~] `new-thing/DesktopDeviceCreation.tsx` (88)
+- [x] `new-thing/DesktopDeviceCreation.tsx` (88)
 - [x] `new-thing/DeviceTiles.tsx` (74)
-- [~] `new-thing/NewDeviceSheet.tsx` (73)
+- [x] `new-thing/NewDeviceSheet.tsx` (73)
 - [x] `new-thing/NewSheet.tsx` (73)
 - [x] `new-thing/device-sources.tsx` (44)
 
@@ -292,7 +292,7 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 - [x] `zoom/quick-reply.tsx` (180)
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
-- [ ] `new-thing/PairCodePane.tsx` (206)
+- [x] `new-thing/PairCodePane.tsx` (206)
 - [ ] `replica/ReplicaFrame.tsx` (139)
 - [ ] `room-invite/InviteLinkRow.tsx` (124)
 - [ ] `room-chat/RoomLines.tsx` (69)
@@ -633,6 +633,12 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
   One pair code (dev 0.6.109, P5): device-sources' tiles say pair code on the desktop and point the console's phone at
   console.cookrew.dev/pair (teams.mjs · deviceSources, 300 cases); pair-code.ts' PAIR_COPY and dashedCode (JS's \\s, the
   full upper-case mapping, UTF-16 length) in app/p5_pair_code.go, 1,500 random codes (TestP5PairCodeMatchesRenderer).
+  One pair code in the New device dialog (ref-p5.mjs pair-*, signed in on the devices stop, Date.now frozen, watch:*
+  and phone-pair:* answered as p5_pair_flow_test.go / p5_pair_parity_test.go do): the password field where the account
+  has one, SHOW A PAIR CODE, then PairCodePane — the code at 30/600 mono, the countdown, the phone's six words, the
+  stranger's REMOVE IT, the computer's joined line, the watch's words. ask 2.31, computer 2.42, phone 2.99, watch 2.83,
+  words 3.89, joined 1.24, stranger 2.22. The dialog's padding is the CSS's own 4 above / 2 below; .cr-ws-say takes the
+  window's face (Inter on the desktop, the console page's serif), a pixel up as p1Consequence does.
   ReauthAccountEntry (ref-p5.mjs reauthenter: ReauthOverlay's card as it leads with the account, the entry on deps
   that land in the password phase): 3.50. Reach: both renderers ask for the account's way in only when unpaired
   (!scopeNeedsMachine) and then hand it out only under scopeNeedsMachine — so it shows only if the scope gains a

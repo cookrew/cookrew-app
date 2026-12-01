@@ -52,7 +52,7 @@ func (s *Store) watchRows() []watchRow {
 	if st.failed {
 		label = "Apple Watch · try again"
 	}
-	rows := []watchRow{{Icon: "watch", Label: label, Title: machineCopy("Pair an Apple Watch with this Mac", s.watchPlatform(st.platform)), Do: func() { s.openWatchPair(false) }}}
+	rows := []watchRow{{Icon: "watch", Label: label, Title: machineCopy("Pair an Apple Watch with this Mac", s.watchPlatform(st.platform)), Do: func() { s.p5PairDoor("watch", func() { s.openWatchPair(false) }) }}}
 	if st.paired {
 		forget := "Forget the watch"
 		if st.forgetting {

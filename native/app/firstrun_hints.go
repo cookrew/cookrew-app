@@ -184,7 +184,8 @@ func (s *Store) hintCard(c *ui.Context, k Ink, w, h float32) {
 			hintButton(c, k, goLabel, true, func() {
 				hs.shown = ""
 				if phone {
-					s.openPairing()
+					// HeaderMore/FirstRunHints on dev: the New device dialog on the phone, where there is one.
+					s.p5PairDoor("phone", s.openPairing)
 				}
 			})
 			if phone {
