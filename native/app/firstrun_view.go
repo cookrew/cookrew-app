@@ -239,9 +239,10 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			ui.Text(c, run.err).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(ui.Hex("#b3392f")).Wrap().Width(w).Margin(12, 0, 0, 0)
 		}
 		if run.card != "" {
-			ui.Text(c, "Installing here. It may ask you a question.").Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Muted).Margin(16, 0, 6, 0)
-			// Its own screen, in the phosphor, fitted to the box (SetupScreen.tsx).
-			ui.Box(c).Size(w, 200).Radius(8).Clip().Children(func() {
+			// .fr-setup: 16 above; its title 11.5px, 6 above the screen.
+			ui.Text(c, "Installing here. It may ask you a question.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Margin(16, 0, 6, 0)
+			// Its own screen, fitted to the box (SetupScreen.tsx).
+			ui.Box(c).Size(w, 200).Radius(8).Clip().Background(TermTheme(m17SetupScreen, false).Background).Children(func() {
 				s.m17SetupPane(c, k, run.card, w, 200, run.asking == "password")
 			})
 		}

@@ -52,7 +52,7 @@ func (s *Store) fullAgent() (*FleetAgent, []FleetAgent) {
 // termOf is the full view's terminal, started on first sight.
 func (s *Store) termOf(a *FleetAgent, k Ink) *liveTerm { return s.termOfSkin(a, k, s.Skin) }
 
-// termOfSkin is termOf with a palette of its own (the setup screen's phosphor).
+// termOfSkin is termOf with a palette of its own (the setup screen's, m17SetupScreen).
 func (s *Store) termOfSkin(a *FleetAgent, k Ink, skin string) *liveTerm {
 	if s.term != nil && s.term.id == a.ID && s.term.skin == skin {
 		return s.term

@@ -588,13 +588,17 @@ func TestM17SetupScreenPalette(t *testing.T) {
 	src := newM17Fake(t)
 	s := &Store{ctx: ctx, src: src, keys: make(chan termKeys, 8), update: func(fn func()) { fn() }}
 	k := InkOf("ink", false)
-	phosphor := TermTheme("phosphor", false)
+	phosphor := TermTheme(m17SetupScreen, false)
 	ink := TermTheme("ink", false)
-	if phosphor.Background == ink.Background {
-		t.Skip("no phosphor palette in this build")
+	// SetupScreen.tsx · PHOSPHOR, not the Phosphor skin's terminal.
+	if phosphor.Background != ui.Hex("#14110a") || phosphor.Foreground != ui.Hex("#e9b949") || phosphor.Palette[2] != ui.Hex("#4e9a06") {
+		t.Fatalf("the setup palette: %+v", phosphor)
 	}
-	t1 := s.termOfSkin(&FleetAgent{ID: "setup-1"}, k, "phosphor")
-	if t1.skin != "phosphor" {
+	if phosphor.Background == ink.Background {
+		t.Fatal("the setup palette is the app's")
+	}
+	t1 := s.termOfSkin(&FleetAgent{ID: "setup-1"}, k, m17SetupScreen)
+	if t1.skin != m17SetupScreen {
 		t.Fatalf("the setup pane is not phosphor: %q", t1.skin)
 	}
 	if t1.Scr == nil {
@@ -602,7 +606,7 @@ func TestM17SetupScreenPalette(t *testing.T) {
 	}
 	// The app's own view of the same terminal asks for its skin, and gets a new screen.
 	t2 := s.termOf(&FleetAgent{ID: "setup-1"}, k)
-	if t2.skin == "phosphor" {
+	if t2.skin == m17SetupScreen {
 		t.Fatal("the app's view kept the phosphor")
 	}
 }

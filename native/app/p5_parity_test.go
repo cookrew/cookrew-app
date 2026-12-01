@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -141,6 +142,18 @@ func TestP5Parity(t *testing.T) {
 		// The head and what the asking came to: the rest of the panel is empty paper.
 		p5Shot(t, "magpie", s, 1180, 760, image.Rect(22, 22, 1158, 110), 4.5, 0.06)
 	})
+	t.Run("setup", func(t *testing.T) {
+		s, settle := p5Store(t)
+		s.src = p5SetupSource{s.src.(p2DeskSource)}
+		s.stop = StopWorkspaces
+		s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+		s.setupRun = &setupRun{card: "setup-1", line: "brew install codex"}
+		ui.Render(s.View, 1180, 1900, 1) // opens the pane; the attach answers on its own goroutine
+		time.Sleep(300 * time.Millisecond)
+		settle()
+		// The Setup line's screen alone (.cr-routing-screen); Preflight places it.
+		p5ShotAt(t, "setup", "Setup pane", s, 1180, 1900, image.Pt(280, 996), image.Pt(620, 200), 4.5, 0.06)
+	})
 	t.Run("devices", func(t *testing.T) {
 		s, settle := p5Store(t)
 		s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
@@ -249,4 +262,15 @@ func p5PreflightRows(t *testing.T) []PreflightRow {
 		t.Fatal(err)
 	}
 	return rows
+}
+
+// p5SetupSource is the reference page's bridge for the Setup card: the browser
+// demo's simulated shell (demo-api.ts · ptyAttach), its banner and its prompt,
+// on a pane xterm fitted to 84×13 (the demo sends no size of its own).
+type p5SetupSource struct{ p2DeskSource }
+
+func (p5SetupSource) Attach(ctx context.Context, id string, s source.PtyStream) {
+	s.OnHello(source.Hello{Cols: 84, Rows: 13})
+	s.OnData("\x1b[90mCookrew browser demo — simulated shell (the desktop app runs real PTYs)\x1b[0m\r\n\x1b[32m➜\x1b[0m \x1b[36mdemo\x1b[0m $ ")
+	<-ctx.Done()
 }

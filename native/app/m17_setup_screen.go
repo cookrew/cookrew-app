@@ -7,17 +7,25 @@ import (
 )
 
 // M17 · routing/SetupScreen.tsx (with routing/screen-fit.ts): a Setup card's
-// line runs in a terminal of its own, in the phosphor palette, and the pane
+// line runs in a terminal of its own, in its PHOSPHOR palette, and the pane
 // SHRINKS ITS TYPE TO SHOW THE SCREEN: `whole` for a question, `width` for a
 // shell. It is its own screen because the first run has no other terminal on
 // screen, and a young shell's prompt is far above the bottom of a tall grid
 // (the pane keeps the cursor's row when the pane stops on a password prompt).
 
 const (
-	m17SetupBase   = 12.0 // SetupScreen.tsx · FONT_SIZE
-	m17SetupSmall  = 6.0  // screen-fit.ts · SMALLEST
-	m17SetupStep   = 0.5  // screen-fit.ts · STEP
-	m17SetupScreen = "phosphor"
+	m17SetupBase  = 12.0 // SetupScreen.tsx · FONT_SIZE
+	m17SetupSmall = 6.0  // screen-fit.ts · SMALLEST
+	m17SetupStep  = 0.5  // screen-fit.ts · STEP
+	// m17SetupScreen is the screen's palette in term-themes.json: SetupScreen.tsx ·
+	// PHOSPHOR over xterm's defaults (parity/oracle/term-themes.mjs), not the skin
+	// of that name.
+	m17SetupScreen = "setup"
+	// .cr-routing-screen's padding: 6px 0 6px 8px.
+	m17SetupPadX, m17SetupPadY = 8.0, 6.0
+	// What a row and a cell of JetBrains Mono take, per point of type: its advance
+	// is 600/1000 em, and xterm sets a row at the face's ascent and descent.
+	m17SetupAdvance, m17SetupRow = 0.6, 1.23
 )
 
 // m17FitFontSize is screen-fit.ts · fitFontSize.
@@ -48,7 +56,7 @@ func m17CursorScrollTop(cursorRow, rows, screenHeight, boxHeight, padding float6
 	return math.Max(0, foot-boxHeight)
 }
 
-// m17SetupPane is the line's terminal: the phosphor screen, fitted to the box
+// m17SetupPane is the line's terminal: its own screen, fitted to the box
 // it stands in, its own keys.
 func (s *Store) m17SetupPane(c *ui.Context, k Ink, terminalID string, w, h float32, prompting bool) ui.Element {
 	t := s.termOfSkin(&FleetAgent{ID: terminalID}, k, m17SetupScreen)
@@ -60,7 +68,10 @@ func (s *Store) m17SetupPane(c *ui.Context, k Ink, terminalID string, w, h float
 	if f, ok := t.Scr.(interface{ SetFont(float32) }); ok {
 		cols, rows := t.Scr.Size()
 		whole := prompting || s.setupRunAsking(terminalID)
-		size := m17ShrunkFontSize(float64(cols), float64(rows), float64(w)-20, float64(h)-16, m17SetupBase, m17SetupBase, whole)
+		// The screen as drawn at full size, against the box inside its padding:
+		// screen-fit.ts measures pixels, not cells.
+		screenW, screenH := float64(cols)*m17SetupAdvance*m17SetupBase, float64(rows)*m17SetupRow*m17SetupBase
+		size := m17ShrunkFontSize(screenW, screenH, float64(w)-m17SetupPadX, float64(h)-2*m17SetupPadY, m17SetupBase, m17SetupBase, whole)
 		f.SetFont(float32(size))
 	}
 	return t.Scr.View(c.Key("setup-term-"+terminalID), "Setup pane")

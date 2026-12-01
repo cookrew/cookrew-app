@@ -107,7 +107,7 @@ type liveTerm struct {
 	id    string
 	night bool
 	// skin is the palette it was opened with ("" for the app's own): a setup
-	// screen wants its phosphor (SetupScreen.tsx · PHOSPHOR).
+	// screen wants its own (SetupScreen.tsx · PHOSPHOR, m17SetupScreen).
 	skin   string
 	src    source.Terminals
 	input  func(string) // to the agent's terminal, in order
