@@ -45,11 +45,18 @@ const OPEN = 1
 const FULL_SNAPSHOT = 2
 
 /**
- * How long a card may wait for its copy, from the run starting (the card
- * opening: the host, rrweb's chunk and the line all count) to the copy drawn.
- * Past it the card is the picture.
+ * How long a card may wait with NOTHING ARRIVING (owner 2026-12-01: 原生载入超时
+ * on a phone). The Mac answering anything — a hello, a snapshot chunk, a change
+ * — is progress and restarts it: a heavy first snapshot on a slow line is not a
+ * failure, a silent line is. Past it the card is the picture.
  */
-export const REPLICA_MOUNT_MS = 4000
+export const REPLICA_MOUNT_MS = 8000
+/**
+ * How long the run may wait for its own pieces (the host frame, rrweb's chunk)
+ * before the line can even open. Separate and longer, since that is code
+ * loading, not the Mac.
+ */
+export const REPLICA_LOAD_MS = 20_000
 
 /** The socket as this run uses it: a WebSocket, a bridged one, or one on the data channel. */
 export interface ReplicaSocket {
@@ -181,13 +188,18 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     options.onPhase(phase)
   }
 
-  // NEVER BLANK: no copy by the bound, and the card is the picture, whatever is still on its way.
-  deadline = timing.later(() => {
-    deadline = null
-    if (stopped || over) return
-    if (apply === null) onPhase({ kind: 'picture', reason: 'timeout' })
-    else if (apply.phase().kind === 'loading') apply.end('timeout')
-  }, options.mountMs ?? REPLICA_MOUNT_MS)
+  // NEVER BLANK, and never early: past the bound with nothing arriving, the card
+  // is the picture. Every message or tile from the Mac restarts it.
+  const arm = (ms: number): void => {
+    endDeadline()
+    deadline = timing.later(() => {
+      deadline = null
+      if (stopped || over) return
+      if (apply === null) onPhase({ kind: 'picture', reason: 'timeout' })
+      else if (apply.phase().kind === 'loading') apply.end('timeout')
+    }, ms)
+  }
+  arm(options.mountMs ?? REPLICA_LOAD_MS)
 
   const begin = (doc: Document, make: ReplayerMaker): void => {
     let frameDoc: Document | null = null
@@ -258,6 +270,8 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
         })
       : null
     apply = createReplicaApply({ surface, send, onPhase, onTile: (tile) => painter?.take(tile), ...(resources ? { resources } : {}) })
+    // The line is open: from here the bound is the Mac's silence, not code loading.
+    if (!over && apply.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
     const line = options.openSocket(replicaPath(options.browserId))
     socket = line
     line.onmessage = (event) => {
@@ -269,6 +283,11 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
         return
       }
       apply?.take(raw)
+      // Progress that means the copy is on its way: a hello, a snapshot chunk, a
+      // change. A tile is a picture of something else and must not mask a mount
+      // that is still stuck.
+      const kind = (raw as { t?: unknown }).t
+      if (kind !== 'rtile' && !over && apply?.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
     }
     // Before a copy is drawn the line never was the replica's ('refused'); after, it dropped ('closed').
     // A copy already back to the picture closed its own line: this is not called then.
