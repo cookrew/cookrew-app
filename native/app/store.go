@@ -211,6 +211,8 @@ type Store struct {
 	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
 	m17 m17Cards
 	p6  p6State
+	// p7Room is the rooms this window holds (p7_room_store.go).
+	p7Room p7Rooms
 	// noCast is a bridge with no browser stream (the renderer's demo client): a
 	// page in full stands on its unavailable surface (cast.go).
 	noCast bool
@@ -254,6 +256,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				}
 			case source.LinkChanged:
 				json.Unmarshal(c.Payload, &s.Link)
+			case source.ChatEventChanged:
+				s.p7RoomPushed(c.Payload)
 			case source.SkinChanged:
 				json.Unmarshal(c.Payload, &s.Skin)
 			case source.BuildChanged:
