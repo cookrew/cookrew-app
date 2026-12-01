@@ -102,8 +102,8 @@ func (s *Store) stepAct(channel string, input any, doing string, done func(accou
 func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 	p, status := s.account.sheet, s.account.status
 	now := time.Now().UnixMilli()
-	// NEW DEVICE opens new-thing/DesktopDeviceCreation, which is not drawn here yet.
-	acctBtn(c, k, "＋ "+lit("DevicePairing.tsx", "NEW DEVICE"), "ghost", true, func() {})
+	// NEW DEVICE opens new-thing/DesktopDeviceCreation (DevicePairing.tsx).
+	acctBtn(c, k, "＋ "+lit("DevicePairing.tsx", "NEW DEVICE"), "ghost", false, s.openNewDevice)
 	accountLabel(c, k, lit("ProfileSheet.tsx", "Paired devices"))
 	onAccount, admittedHere := map[string]bool{}, map[string]bool{}
 	for _, d := range p.profile.Devices {

@@ -1,0 +1,386 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// M17's flows on a fake desktop: the bar's card over a face, why a card cannot
+// start and the trust it asks for, the ARTIFACTS group's inbox, the proof the
+// devices stop asks for, and another machine's agent's card.
+
+type m17Fake struct {
+	*accountSource
+	mu        sync.Mutex
+	calls     []string
+	events    []map[string]any
+	failure   json.RawMessage
+	outcome   string
+	trusted   *bool
+	proved    bool
+	cards     string
+	answering bool
+}
+
+func newM17Fake(t *testing.T) *m17Fake {
+	return &m17Fake{accountSource: &accountSource{fx: loadFixture(t)}, outcome: "trusted"}
+}
+
+func (f *m17Fake) note(s string) {
+	f.mu.Lock()
+	f.calls = append(f.calls, s)
+	f.mu.Unlock()
+}
+
+func (f *m17Fake) seen() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
+}
+
+func (f *m17Fake) LaunchCheck(context.Context, string) (json.RawMessage, error) {
+	return f.failure, nil
+}
+
+func (f *m17Fake) TrustFolder(_ context.Context, id string) (json.RawMessage, error) {
+	f.note("trust " + id)
+	b, _ := json.Marshal(map[string]any{"outcome": f.outcome, "failure": nil})
+	return b, nil
+}
+
+func (f *m17Fake) SimpleOffer(context.Context, string) (bool, error) { return true, nil }
+
+func (f *m17Fake) UseSimple(_ context.Context, id string) (json.RawMessage, error) {
+	f.note("simple " + id)
+	return json.RawMessage(`{"ok":true,"restarted":true}`), nil
+}
+
+func (f *m17Fake) TrustState(context.Context) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.trusted == nil {
+		return json.RawMessage(`null`), nil
+	}
+	return json.Marshal(map[string]any{"trusted": *f.trusted})
+}
+
+func (f *m17Fake) ProveMachine(context.Context) (bool, error) {
+	f.note("prove")
+	f.mu.Lock()
+	f.proved = true
+	f.mu.Unlock()
+	return true, nil
+}
+
+func (f *m17Fake) QueryEvents(context.Context, map[string]any) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	for _, e := range f.events {
+		b, _ := json.Marshal(e)
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func (f *m17Fake) CallMachine(_ context.Context, id, method, route string, body map[string]any) source.MachineAnswer {
+	f.note(method + " " + id + " " + route)
+	if method == "GET" && strings.HasPrefix(route, "api/watch/cards") {
+		if !f.answering {
+			return source.MachineAnswer{Status: 0}
+		}
+		return source.MachineAnswer{Status: 200, Body: json.RawMessage(f.cards)}
+	}
+	return source.MachineAnswer{Status: 200, Body: json.RawMessage(`{"ok":true}`)}
+}
+
+// runM17 brings a store up on the fake until machines are read.
+func runM17(t *testing.T, src *m17Fake, stop Stop) (*Store, *ui.Tester, chan func(), func()) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	updates := make(chan func(), 256)
+	s := &Store{stop: stop}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	settle := func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+				if len(s.Machines) > 1 && s.Machines[0].Snapshot != nil && s.Machines[1].Snapshot != nil {
+					if len(updates) == 0 {
+						return
+					}
+				}
+			}
+		}
+	}
+	settle()
+	return s, ui.NewTester(s.View, 1400, 900), updates, cancel
+}
+
+// pressFace taps the middle of a face the bar (or a machine's screen) drew.
+func pressFace(tt *ui.Tester, f rect) {
+	tt.ClickAt(float32(f.X+f.W/2), float32(f.Y+HeaderH+f.H/2))
+}
+
+func TestM17BarCardOpensOnAFace(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	pump := func() {
+		for {
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(30 * time.Millisecond):
+				return
+			}
+		}
+	}
+	if !tt.HasText("Planner") {
+		t.Fatalf("no crew on the stage: %q", tt.Texts())
+	}
+	pressFace(tt, s.m17.face["rr-planner"])
+	tt.Frame()
+	pump()
+	tt.Frame()
+	if s.m17.bar == nil || s.m17.bar.ID != "rr-planner" {
+		t.Fatalf("card not open: %+v", s.m17.bar)
+	}
+	// A waiting agent's card carries its menu (BarWaitCard).
+	if !tt.HasText("NEEDS YOU") && !tt.HasText("Planner") {
+		t.Fatalf("card drew nothing: %q", tt.Texts())
+	}
+	// A second tap on the face goes to its full view.
+	pressFace(tt, s.m17.face["rr-planner"])
+	tt.Frame()
+	if s.full != "rr-planner" {
+		t.Fatalf("second tap took no full view: card=%+v full=%q", s.m17.bar, s.full)
+	}
+}
+
+func TestM17CardSaysWhyItCannotStart(t *testing.T) {
+	src := newM17Fake(t)
+	// agents:launch-check answers the failure itself (main/index.ts · checkLaunch).
+	src.failure = json.RawMessage(`{"kind":"folder-untrusted","why":"Claude has not been told to trust /Users/drej","fix":"Trust the folder.","blocked":true,"exitCode":null,"lastLines":["line"],"at":1}`)
+	// Planner is not running, as the machine reads it.
+	for wi := range src.fx.Machines[0].Snapshot.Workspaces {
+		ws := &src.fx.Machines[0].Snapshot.Workspaces[wi]
+		for ai := range ws.Agents {
+			if ws.Agents[ai].ID == "rr-planner" {
+				ws.Agents[ai].Phase = "offline"
+			}
+		}
+	}
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	s.card = "rr-planner"
+	for i := 0; i < 50 && s.m17.failure["rr-planner"] == nil; i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+	}
+	tt.Frame()
+	if s.m17.failure["rr-planner"] == nil {
+		t.Fatalf("no failure asked of the card")
+	}
+	if !tt.HasText("Claude has not been told to trust /Users/drej") || !tt.HasText("Trust this folder") {
+		t.Fatalf("card does not say why: %q", tt.Texts())
+	}
+	if err := tt.Click("Trust this folder"); err != nil {
+		t.Fatalf("no Trust this folder: %v", err)
+	}
+	for i := 0; i < 50 && !strings.Contains(strings.Join(src.seen(), " "), "trust rr-planner"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "trust rr-planner") {
+		t.Fatalf("trust was not asked: %v", src.seen())
+	}
+}
+
+func TestM17TurnRefusedOffersSimpleMode(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	act := s.Activity["rr-planner"]
+	act.Phase = "replied"
+	act.Reply = ptr("API Error: 400 bad request")
+	s.Activity["rr-planner"] = act
+	s.card = "rr-planner"
+	for i := 0; i < 40; i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+		if tt.HasText("Use simple mode") {
+			break
+		}
+	}
+	if !tt.HasText("The model service refused this request.") {
+		t.Fatalf("no refusal: %q", tt.Texts())
+	}
+	if err := tt.Click("Use simple mode"); err != nil {
+		t.Fatalf("no simple mode button: %v", err)
+	}
+	for i := 0; i < 50 && !strings.Contains(strings.Join(src.seen(), " "), "simple rr-planner"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "simple rr-planner") {
+		t.Fatalf("simple mode was not asked: %v", src.seen())
+	}
+}
+
+func TestM17ArtifactInboxInTheBar(t *testing.T) {
+	src := newM17Fake(t)
+	src.events = []map[string]any{{"type": "note.created", "entityId": "rr-note", "entityName": "release-checklist",
+		"workspaceId": "demo-ws-1796031256500-1", "workspaceName": "Docs Site", "actor": "agent", "timestamp": 1000.0}}
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	for i := 0; i < 60 && !s.m17art().ready; i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	// A change that lands after the boot read is news (hitl-artifacts.ts · the cutoff).
+	s.m17Event(json.RawMessage(`{"type":"note.created","entityId":"rr-note","entityName":"release-checklist",
+	 "workspaceId":"demo-ws-1796031256500-1","workspaceName":"Docs Site","actor":"agent","timestamp":2000}`))
+	for i := 0; i < 60 && len(s.m17ArtifactInbox()) == 0; i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if inbox := s.m17ArtifactInbox(); len(inbox) != 1 || inbox[0].ID != "rr-note" {
+		t.Fatalf("inbox %+v", inbox)
+	}
+	tt.Frame()
+	pressFace(tt, s.m17.face["rr-note"])
+	tt.Frame()
+	if s.m17.bar == nil || s.m17.bar.ID != "rr-note" {
+		t.Fatalf("no item card: %+v", s.m17.bar)
+	}
+	if err := tt.Click("OPEN"); err != nil {
+		t.Fatalf("no OPEN: %v", err)
+	}
+	tt.Frame()
+	if s.item != "rr-note" {
+		t.Fatalf("OPEN took no full view: %q", s.item)
+	}
+}
+
+func TestM17DevicesAskForTheProof(t *testing.T) {
+	src := newM17Fake(t)
+	no := false
+	src.trusted = &no
+	s, tt, updates, cancel := runM17(t, src, StopDevices)
+	defer cancel()
+	for i := 0; i < 60 && !tt.HasText("Prove it’s you on this Mac to see your other machines"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+	}
+	if !tt.HasText("Prove it’s you on this Mac to see your other machines") {
+		t.Fatalf("no proof row: %q", tt.Texts())
+	}
+	if err := tt.Click("Prove it’s you on this Mac to see your other machines"); err != nil {
+		t.Fatalf("no button: %v", err)
+	}
+	for i := 0; i < 50 && !strings.Contains(strings.Join(src.seen(), " "), "prove"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "prove") {
+		t.Fatalf("proof not asked: %v", src.seen())
+	}
+	_ = s
+}
+
+func TestM17RemoteAgentsCard(t *testing.T) {
+	src := newM17Fake(t)
+	src.answering = true
+	src.cards = `{"cards":[{"id":"nb-builder","name":"Builder","preset":"codex","orch":false,
+	 "workspace":{"id":"demo-nightly","name":"Nightly Builds"},"status":"working","word":"working",
+	 "words":{"text":"Building the nightly","tone":"working"},"about":null,"choice":null,"items":[],"browsers":1,"notes":2}],
+	 "workspaces":[{"id":"demo-nightly","name":"Nightly Builds","active":true,"agents":2,"waiting":0,"working":1,"done":0}],"platform":"linux"}`
+	s, tt, updates, cancel := runM17(t, src, StopDevices)
+	defer cancel()
+	tt.Frame()
+	tt.Frame()
+	pressFace(tt, s.m17.face["nb-builder"])
+	for i := 0; i < 60 && (s.m17.remote == nil || s.m17.remote.card() == nil); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+		tt.Frame()
+	}
+	tt.Frame()
+	if s.m17.remote == nil || s.m17.remote.card() == nil {
+		t.Fatalf("no remote card: %+v", s.m17.remote)
+	}
+	if !tt.HasText("Building the nightly") || !tt.HasText("Builder") {
+		t.Fatalf("card says nothing: %q", tt.Texts())
+	}
+	// Its words go to that machine.
+	s.m17.remote.draft = "ship it"
+	s.m17RemoteReply()
+	for i := 0; i < 60 && !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/terminal/nb-builder/input"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/terminal/nb-builder/input") {
+		t.Fatalf("reply went nowhere: %v", src.seen())
+	}
+	// Stop, while it works.
+	if err := tt.Click("rm-card"); err == nil {
+		// the card itself is no button
+	}
+	tt.Frame()
+	if err := tt.Click("Stop Builder"); err != nil {
+		t.Fatalf("no Stop: %v", err)
+	}
+	for i := 0; i < 60 && !strings.Contains(strings.Join(src.seen(), " "), "stop"); i++ {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(strings.Join(src.seen(), " "), "POST demo-build api/watch/card/nb-builder/stop") {
+		t.Fatalf("stop went nowhere: %v", src.seen())
+	}
+}

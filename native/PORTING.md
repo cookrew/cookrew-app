@@ -8,7 +8,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 - [~] `AgentRow.tsx` (181)
 - [~] `App.tsx` (1879)
-- [ ] `AttachButton.tsx` (34)
+- [~] `AttachButton.tsx` (34)
 - [~] `AttachPanel.tsx` (260)
 - [~] `BoardSearch.tsx` (188)
 - [~] `BrowserLayer.tsx` (780)
@@ -81,9 +81,9 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `WorkspaceWall.tsx` (605)
 - [~] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
-- [ ] `icons.tsx` (337)
-- [ ] `launch-section.tsx` (24)
-- [ ] `main.tsx` (99)
+- [~] `icons.tsx` (337)
+- [~] `launch-section.tsx` (24)
+- [~] `main.tsx` (99)
 
 ## account
 
@@ -94,7 +94,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `account/Avatar.tsx` (55)
 - [~] `account/BrowserPane.tsx` (26)
 - [~] `account/DeleteAccountRow.tsx` (125)
-- [ ] `account/DevicePairing.tsx` (51)
+- [~] `account/DevicePairing.tsx` (51)
 - [~] `account/FactorRows.tsx` (144)
 - [~] `account/FirstRunCard.tsx` (84)
 - [~] `account/HandleCard.tsx` (124)
@@ -105,7 +105,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `account/PairPhoneSheet.tsx` (142)
 - [~] `account/ProfileSheet.tsx` (755)
 - [~] `account/ProviderButtons.tsx` (110)
-- [ ] `account/QrCode.tsx` (46)
+- [~] `account/QrCode.tsx` (46)
 - [~] `account/RequestsTab.tsx` (217)
 - [~] `account/ResumeLadder.tsx` (243)
 - [~] `account/ResumeSession.tsx` (215)
@@ -142,7 +142,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 ## guest
 
-- [ ] `guest/GuestMachine.tsx` (71)
+- [-] `guest/GuestMachine.tsx` (71)
 
 ## new-thing
 
@@ -154,22 +154,22 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 ## nodes
 
-- [ ] `nodes/AgentAvatar.tsx` (31)
-- [ ] `nodes/AgentSprite.tsx` (139)
+- [~] `nodes/AgentAvatar.tsx` (31)
+- [-] `nodes/AgentSprite.tsx` (139)
 - [~] `nodes/BrowserNode.tsx` (123)
-- [ ] `nodes/CallerAvatars.tsx` (170)
-- [ ] `nodes/CardClose.tsx` (23)
-- [ ] `nodes/CardPick.tsx` (49)
+- [-] `nodes/CallerAvatars.tsx` (170)
+- [-] `nodes/CardClose.tsx` (23)
+- [-] `nodes/CardPick.tsx` (49)
 - [x] `nodes/CardTune.tsx` (95)
 - [x] `nodes/DialTag.tsx` (50)
 - [x] `nodes/ModelDial.tsx` (190)
-- [ ] `nodes/NodeHandles.tsx` (14)
-- [ ] `nodes/NoteNode.tsx` (203)
-- [ ] `nodes/OpenExternal.tsx` (82)
+- [-] `nodes/NodeHandles.tsx` (14)
+- [-] `nodes/NoteNode.tsx` (203)
+- [~] `nodes/OpenExternal.tsx` (82)
 - [x] `nodes/RoleAvatar.tsx` (104)
 - [~] `nodes/SecretSlot.tsx` (124)
 - [x] `nodes/SecretVault.tsx` (292)
-- [ ] `nodes/TerminalNode.tsx` (275)
+- [-] `nodes/TerminalNode.tsx` (275)
 - [x] `nodes/TuneMenu.tsx` (98)
 - [x] `nodes/TuneRail.tsx` (241)
 - [x] `nodes/TurnPager.tsx` (214)
@@ -230,7 +230,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [x] `stage/MonitorsPanel.tsx` (84)
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
-- [ ] `stage/StageTerminal.tsx` (90)
+- [~] `stage/StageTerminal.tsx` (90)
 - [~] `stage/StageView.tsx` (453)
 - [x] `stage/SubagentSheet.tsx` (141)
 
@@ -251,26 +251,26 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 
 - [x] `zoom/AgentCard.tsx` (185)
 - [x] `zoom/AgentFace.tsx` (29)
-- [ ] `zoom/AgentFailure.tsx` (55)
+- [~] `zoom/AgentFailure.tsx` (55)
 - [x] `zoom/AgentLatest.tsx` (61)
-- [ ] `zoom/BarCards.tsx` (246)
+- [~] `zoom/BarCards.tsx` (246)
 - [~] `zoom/BarGroups.tsx` (498)
 - [ ] `zoom/BarRemote.tsx` (92)
-- [ ] `zoom/BarWaitCard.tsx` (69)
+- [~] `zoom/BarWaitCard.tsx` (69)
 - [~] `zoom/CardBody.tsx` (87)
 - [x] `zoom/DevicesAgents.tsx` (104)
 - [x] `zoom/DevicesCanvas.tsx` (274)
-- [ ] `zoom/DevicesPickCard.tsx` (20)
+- [~] `zoom/DevicesPickCard.tsx` (20)
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [ ] `zoom/MachineGuestView.tsx` (138)
-- [ ] `zoom/MachineTrustRow.tsx` (69)
+- [-] `zoom/MachineGuestView.tsx` (138)
+- [~] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [~] `zoom/RelayGaugeLine.tsx` (46)
-- [ ] `zoom/RemotePickCard.tsx` (265)
+- [~] `zoom/RemotePickCard.tsx` (265)
 - [x] `zoom/ShelfCard.tsx` (196)
-- [ ] `zoom/TurnRefused.tsx` (63)
+- [~] `zoom/TurnRefused.tsx` (63)
 - [x] `zoom/ViewTools.tsx` (89)
 - [x] `zoom/WorkspaceTile.tsx` (301)
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
@@ -279,7 +279,7 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
 - [~] `zoom/ZoomView.tsx` (1314)
 - [x] `zoom/agents-group.tsx` (38)
 - [x] `zoom/gauge-row.tsx` (51)
-- [ ] `zoom/page-parts.tsx` (96)
+- [~] `zoom/page-parts.tsx` (96)
 - [x] `zoom/quick-reply.tsx` (180)
 
 ## Notes
@@ -441,3 +441,28 @@ Lines: done 9648, partial 30501, todo 3535 of 43684.
   (ConsolePushItem, console-push), NewerBuild, the service worker; handed connect codes from the fragment
   (handed-code.ts) and seal successor/replaced proofs; relay nodes (relay-node-*); guest/, MachineGuestView,
   MachineTrustRow; the account avatar inside a machine on the console.
+
+- **The rest (M17).** The bar's cards (zoom/BarCards, BarWaitCard, BarAwayCard: a dock face opens the crew's own
+  card over the bar, the menu a waiting agent shows inside it, another workspace's read-only "in <workspace>"; a second
+  press goes to its full view), why a card cannot start and the Trust this folder it asks for (zoom/AgentFailure), a
+  turn the model service refused and Use simple mode (zoom/TurnRefused), the ARTIFACTS group's inbox folded from the
+  activity log with its seen book (zoom/hitl-artifacts, bar-seen), the devices stop's proof (zoom/MachineTrustRow,
+  machine-trust), and another machine's agent's card (zoom/RemotePickCard, DevicesPickCard, remote-machine: read from
+  that machine every 3 s while it is up, its words sent there, Stop, its menu's rows). One call on another machine
+  (source.MachineCalls: zoom-fleet:call on the desktop, the console's door on the relay) carries all of it.
+  Pure rules vs TS: parity/oracle/m17.mjs (turnFailure · refusalKind · REFUSED_COPY · launchFailureOf ·
+  parseRemoteCards · sendRefusal · replyCall/menuCall/stopCall/trustCall/launch-check route · foldArtifacts ·
+  markSeen/withCutoff · artifactInbox · sinceWord · groupSize · badgeOf · machineMark · blockedByTrust ·
+  machineTrustLine · barCardSpot · buildAttachmentPaste/shellQuotePath · canonicalExternalUrl/externalOpenMode),
+  ~7k random cases (İ, 中文, emoji, surrogates), 0 diffs. Flows on a fake desktop: app/m17_flow_test.go (the bar's
+  card over a face and its second press, why it cannot start and the trust, the refusal and simple mode, an artifact
+  that lands after the boot read, the proof, another machine's card and its reply and Stop).
+  Not done: BarRemote (the bar's faces of ANOTHER machine's agents and artifacts, which needs its event log read
+  per machine — remote-hitl's feed); WorkspaceTileShot (a browser's live picture inside a workspace tile);
+  routing/SetupScreen (the amber setup screen: the setup *line* runs, the xterm look is not drawn); account/LinkRows;
+  console/ConsolePushItem and console/NewerBuild; guest/GuestMachine and zoom/MachineGuestView (a machine's page
+  inside this app: cookrewd's electron shim makes `session.protocol.handle` a no-op, so the guest's scheme is served
+  by main only — blocked without touching src/main); the canvas's node components (TerminalNode, NoteNode,
+  AgentSprite, CallerAvatars, CardClose, CardPick, NodeHandles: `nodeTypes` is still built but no <ReactFlow> is ever
+  mounted, CANVAS_RETIRED); the seen book is this run's only (the renderer keeps it in localStorage). A card's launch
+  check is asked when its card opens (agents:launch-check), not read off a registry polled every few seconds.

@@ -84,7 +84,10 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				ui.Text(c, p.toast.words).Font(Mono).FontSize(11).TextColor(k.Paper).NoWrap().MaxWidth(float32(pw) - 160).PassThrough()
 			})
 		}
-		if to != "" {
+		// The menu the agent waits on stands down while the bar's card holds its rows
+		// (BarCards.tsx · BarWaitCard: the card carries them, the box's own stand down).
+		held := s.m17.bar != nil && s.m17.bar.Kind == "agent" && s.m17.bar.ID == to
+		if to != "" && !held {
 			if v := s.waitViewOf(to); v != nil {
 				s.waitBox(c, k, to, name, row, v, pw)
 			}

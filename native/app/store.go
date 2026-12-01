@@ -165,6 +165,8 @@ type Store struct {
 	shell shellState
 	// m13 is the watch's pairing, the six words, another computer's words and the sandbox share (watch_sheet.go).
 	m13 m13Sheets
+	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
+	m17 m17Cards
 
 	ctx      context.Context
 	src      source.Source

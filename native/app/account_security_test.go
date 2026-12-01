@@ -65,6 +65,9 @@ func TestSecurityTab(t *testing.T) {
 			}
 			locked = false
 			return map[string]any{"ok": true}
+		case "events:query":
+			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
+			return []any{}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil

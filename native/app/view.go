@@ -155,7 +155,10 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		if s.Err != "" && len(s.Machines) > 0 {
 			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
 		}
+		s.m17TrustRowView(c, k, w)
 		s.dock(c, k, float32(w), float32(h))
+		s.m17BarCardView(c, k, w, h)
+		s.m17RemoteCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 	})
 }
