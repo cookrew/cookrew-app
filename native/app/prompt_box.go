@@ -72,11 +72,26 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	pw := min(promptW, w-32)
 	x := (w - pw) / 2
 	svc := c.Services()
+	// A phone (global-prompt.css · max-width 700): the pill keeps one row, chip · words · 🎤 ·
+	// Send; model · effort, the item and the tools float as a row of chips of their own, 8 over
+	// the pill, while the box has the focus, listens or the tools are open (THE TRAY FLOATS).
+	narrow := w <= 700
+	p.narrow = narrow
+	if narrow {
+		// The phone's dock holds the pill 8 over the screen's foot (.cr-dock: padding-bottom 8).
+		pw, x, y = w-16, 8, h-8-48
+	}
+	focused := c.FocusWithin(p.inRef)
+	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
+	lift := 0.0 // --cr-tray-lift: what stands over the box stands over the tray too
+	if trayUp {
+		lift = 32 + 8
+	}
 
 	// Over the box, the nearest last.
 	// What stands over the box (the wait choices, the toast, the pickers) is measured against the
 	// renderer half a pixel lower than the box's own edge, which sits on the pixel as Chrome's does.
-	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5)).Gap(8).PassThrough().Children(func() {
+	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
@@ -113,39 +128,33 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	// prompt/global-prompt.css · .cr-prompt: a 1.5px inset ring, the seal's while the words have the focus,
 	// and the box's two shadows.
 	ring := k.Hair2
-	if c.FocusWithin(p.inRef) {
+	if focused {
 		ring = k.Seal
 	}
-	At(ui.Row(c).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8).AlignItems(ui.Center).Radius(24).Background(k.Card).
+	box := ui.Row(c).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
+	if narrow {
+		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
+	}
+	At(box.AlignItems(ui.Center).Radius(24).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, ui.RGB(40, 30, 15).Alpha(0.2)).Shadow(0, 1, 3, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Children(func() {
 		s.promptChip(c, k, to, name, row, harness)
-		if to != "" {
-			// model · effort: the one tune button, aimed at this agent (card_tune.go).
-			s.cardTune(c, k, to, float32(w), float32(h))
-		} else if offer := s.offerOf(harness); offer != nil {
-			label := newTuneLabel(offeredPick(p.tunes[harness], offer, s.promptGateway()), offer, s.promptGateway())
-			// global-prompt.css · .cr-prompt-tune: 26 tall, a seal dot, the words and the caret.
-			// Open, it is ringed in the soft ink and reads in the seal (.cr-prompt-tune[aria-expanded='true']).
-			ring, fg := k.Hair2, k.Ink
-			if p.tuneOpen {
-				ring, fg = k.InkSoft, k.Seal
+		if !narrow {
+			s.promptTune(c, k, to, harness, w, h)
+			if it := s.attachedItem(to); it != nil {
+				s.itemRefChip(c, k, *it, float32(pw))
 			}
-			ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).Radius(13).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
-				Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(k.Seal)
-				ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
-			}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
-				Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
-				OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
-		}
-		if it := s.attachedItem(to); it != nil {
-			s.itemRefChip(c, k, *it, float32(pw))
 		}
 		s.promptInput(c, k, to, name, row, menu, waiting, d, svc)
-		s.promptTray(c, k, to, waiting, w, svc)
+		if !narrow {
+			s.promptTray(c, k, to, waiting, w, svc)
+		}
+		bw, bh, br, ic := float32(32), float32(24), float32(6), float32(13)
+		if narrow {
+			bw, bh, br, ic = 36, 28, 8, 16 // global-prompt.css · max-width 700: 36×28, 8 round, icons 16
+		}
 		if p.ear.avail {
-			mic := ui.Box(c).Size(32, 24).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				Glyph(c, "mic", k.Ink, 13)
+			mic := ui.Box(c).Size(bw, bh).Shrink(0).Radius(br).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				Glyph(c, "mic", k.Ink, ic)
 			}).Key("tray-mic").OnClick(func() { s.toggleEar(to) })
 			if s.listening() {
 				mic.Background(k.Wait).Label("Stop dictating").Tooltip("Stop: the words go into the prompt")
@@ -153,8 +162,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				mic.Background(k.Card).Border(1, k.Rule).Label("Dictate").Tooltip("Dictate into the prompt")
 			}
 		}
-		send := ui.Box(c).Size(32, 24).Radius(6).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Glyph(c, "send", k.Ink, 13)
+		send := ui.Box(c).Size(bw, bh).Shrink(0).Radius(br).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			Glyph(c, "send", k.Ink, ic)
 		}).Key("prompt-send").Label("Send").OnClick(func() {
 			if canSend {
 				s.promptSubmit(to, rows)
@@ -169,9 +178,29 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			send.Opacity(0.45)
 		}
 	}), x, y).Key("prompt").Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
-	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip sits 11 in).
+	// The phone's tray: its chips 8 over the pill, packed from the left (model · effort, the item,
+	// ^, then what ^ opens), see-through between them; its place kept while it is not there.
+	if trayUp {
+		// It runs past the pill to the screen's edges (left/right -8, 6 8 inside for the chips'
+		// shadows) and swipes sideways with no scrollbar: a chip cut at the edge says there is more.
+		At(ui.ScrollHorizontal(c).Size(float32(w), 32+12).Padding(6, 8).Gap(6).AlignItems(ui.End).Scrollbars(false).KeepFocus().Key("prompt-tray").Children(func() {
+			s.promptTune(c, k, to, harness, w, h)
+			if it := s.attachedItem(to); it != nil {
+				s.itemRefChip(c, k, *it, float32(pw))
+			}
+			s.promptTrayPhone(c, k, to, waiting, w, svc)
+		}), 0, y-8-32-6)
+	} else {
+		steadyGap(c)
+	}
+	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip
+	// sits 11 in the box, or 8 over it in the phone's tray).
 	if p.tuneOpen && to == "" && p.tuneX > 0 {
-		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-y-11+6))
+		top := y + 11
+		if narrow {
+			top = y - 8 - 32
+		}
+		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-top+6))
 	}
 }
 
@@ -182,13 +211,19 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	if to == "" {
 		// global-prompt.css · .cr-prompt-harness: 5px 8px round a 24 face (the dashed one 6 more
 		// before the words), 600 11.5px.
-		ui.Row(c).Height(34).Padding(5, 8).Gap(4).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
+		// A phone draws it 30 tall, 0 10 in, its face 22 and its words 11 (global-prompt.css · max-width 700).
+		ht, face, fs, gap, pad := float32(34), float32(24), float32(11.5), float32(4), [4]float32{5, 8, 5, 8}
+		if p.narrow {
+			// display: block there: no flex gap, the face 6 before the words.
+			ht, face, fs, gap, pad = 30, 22, 11, 0, [4]float32{0, 10, 0, 4}
+		}
+		ui.Row(c).Height(ht).Shrink(0).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
 			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
-			ui.Box(c).Size(24, 24).Radius(12).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				p2DashedRing(c, 24, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
-				newFace(c, harness, 24*0.76)
+			ui.Box(c).Size(face, face).Radius(face/2).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
+				newFace(c, harness, face*0.76)
 			})
-			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(11.5).FontWeight(600).LetterSpacing(0.23).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(fs).FontWeight(600).LetterSpacing(fs * 0.02).TextColor(k.InkSoft).NoWrap()
 		}).Key("prompt-harness").Label("New " + harness + " agent · choose what it runs").
 			Tooltip("What the new agent runs — or open a shell").OnClick(toggle)
 		return
@@ -254,4 +289,41 @@ func (s *Store) promptPictures(c *ui.Context, k Ink, d *string) {
 			})
 		}
 	})
+}
+
+// promptTune is model · effort: the agent's own tune (card_tune.go), or the new agent's chip.
+func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float64) {
+	p := &s.pr
+	if to != "" {
+		s.cardTune(c, k, to, float32(w), float32(h))
+		return
+	}
+	offer := s.offerOf(harness)
+	if offer == nil {
+		steadyGap(c)
+		return
+	}
+	label := newTuneLabel(offeredPick(p.tunes[harness], offer, s.promptGateway()), offer, s.promptGateway())
+	// global-prompt.css · .cr-prompt-tune: 26 tall (a phone's thumb 32), a seal dot, the words and the caret.
+	// Open, it is ringed in the soft ink and reads in the seal (.cr-prompt-tune[aria-expanded='true']).
+	ring, fg := k.Hair2, k.Ink
+	if p.tuneOpen {
+		ring, fg = k.InkSoft, k.Seal
+	}
+	// A phone's is a thumb's 32 whose 2px border is transparent and its paper clipped inside it
+	// (.cr-btn): 28 drawn, 2 clear all round.
+	ht, m := float32(26), float32(0)
+	if w <= 700 {
+		ht, m = 28, 2
+	}
+	tune := ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(ht/2).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
+		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
+		ui.Box(c).Size(6, 6).Radius(3).Background(k.Seal)
+		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
+	}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
+		Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
+		OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
+	if m > 0 {
+		p3TrayLift(tune)
+	}
 }
