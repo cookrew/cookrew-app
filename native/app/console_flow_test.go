@@ -29,7 +29,7 @@ func (p *consolePage) settle() {
 		select {
 		case fn := <-p.updates:
 			fn()
-		case <-time.After(150 * time.Millisecond):
+		case <-time.After(150 * time.Millisecond * testSlow):
 			p.tt.Frame()
 			return
 		}
@@ -39,7 +39,7 @@ func (p *consolePage) settle() {
 // until settles until ok, or fails with what the page says.
 func (p *consolePage) until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(20 * time.Second * testSlow)
 	for p.settle(); !ok(); p.settle() {
 		if time.Now().After(deadline) {
 			t.Fatalf("waiting for %s; the page says %q", what, p.tt.Texts())

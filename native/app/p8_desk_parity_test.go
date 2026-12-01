@@ -54,7 +54,7 @@ func TestP8ParityDesk(t *testing.T) {
 			view := ui.NewTester(s.View, 1180, 760)
 			for i := 0; i < 4; i++ {
 				view.Frame()
-				time.Sleep(50 * time.Millisecond)
+				time.Sleep(50 * time.Millisecond * testSlow)
 				settle()
 			}
 			view.Frame()
