@@ -113,50 +113,53 @@ func (s *Store) filesView(c *ui.Context, k Ink, w, h float32) {
 	if f.at.Kind == "folder" {
 		onBack = back
 	}
-	artifactPanel(c, k, w, h, "Files", closeIt, onBack, func(inner float32) {
-		if f.at.Kind == "folder" {
-			s.filesPath(c, k, f)
-		}
-		note := func(t string) { sheetLine(c, k, t, inner, k.InkSoft) }
-		switch f.phase {
-		case "loading":
-			note(tsw(filesTSX, "Loading…"))
-		case "failed":
-			note(f.why)
-			workspaceSheetButton(c, k, tsw(filesTSX, "Try again"), false, false, func() { at := f.at; s.filesGo(&at) })
-		case "roots":
-			if len(f.roots) == 0 {
-				note(tsw(filesTSX, "This computer has no shared folders."))
+	artifactPanel(c, k, w, h, "Files", closeIt, onBack, func(bw, _ float32) {
+		inner := bw - 28
+		ui.Column(c).Width(bw).Padding(14).Gap(8).Children(func() {
+			if f.at.Kind == "folder" {
+				s.filesPath(c, k, f)
 			}
-			for _, r := range f.roots {
-				root := r
-				filesRow(c, k, root.Name, "", func() { s.filesGo(&filesLocation{Kind: "folder", Root: &root, Folders: []string{}}) })
-			}
-		case "folder":
-			if len(f.entries) == 0 {
-				note(tsw(filesTSX, "This folder is empty."))
-			}
-			ordered := append([]fileEntry{}, f.entries...)
-			sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Kind == "dir" && ordered[j].Kind != "dir" })
-			for _, e := range ordered {
-				name, at := e.Name, f.at
-				switch e.Kind {
-				case "other":
-					filesRow(c, k, name, tsw(filesTSX, "Unavailable"), nil)
-				case "dir":
-					filesRow(c, k, name, tsw(filesTSX, "Folder"), func() {
-						s.filesGo(&filesLocation{Kind: "folder", Root: at.Root, Folders: append(append([]string{}, at.Folders...), name)})
-					})
-				default:
-					filesRow(c, k, name, "", func() {
-						s.filesGo(&filesLocation{Kind: "file", Root: at.Root, Folders: append([]string{}, at.Folders...), Name: name})
-					})
+			note := func(t string) { sheetLine(c, k, t, inner, k.InkSoft) }
+			switch f.phase {
+			case "loading":
+				note(tsw(filesTSX, "Loading…"))
+			case "failed":
+				note(f.why)
+				workspaceSheetButton(c, k, tsw(filesTSX, "Try again"), false, false, func() { at := f.at; s.filesGo(&at) })
+			case "roots":
+				if len(f.roots) == 0 {
+					note(tsw(filesTSX, "This computer has no shared folders."))
+				}
+				for _, r := range f.roots {
+					root := r
+					filesRow(c, k, root.Name, "", func() { s.filesGo(&filesLocation{Kind: "folder", Root: &root, Folders: []string{}}) })
+				}
+			case "folder":
+				if len(f.entries) == 0 {
+					note(tsw(filesTSX, "This folder is empty."))
+				}
+				ordered := append([]fileEntry{}, f.entries...)
+				sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Kind == "dir" && ordered[j].Kind != "dir" })
+				for _, e := range ordered {
+					name, at := e.Name, f.at
+					switch e.Kind {
+					case "other":
+						filesRow(c, k, name, tsw(filesTSX, "Unavailable"), nil)
+					case "dir":
+						filesRow(c, k, name, tsw(filesTSX, "Folder"), func() {
+							s.filesGo(&filesLocation{Kind: "folder", Root: at.Root, Folders: append(append([]string{}, at.Folders...), name)})
+						})
+					default:
+						filesRow(c, k, name, "", func() {
+							s.filesGo(&filesLocation{Kind: "file", Root: at.Root, Folders: append([]string{}, at.Folders...), Name: name})
+						})
+					}
+				}
+				if f.truncated {
+					note(tsw(filesTSX, "Only part of this folder is shown."))
 				}
 			}
-			if f.truncated {
-				note(tsw(filesTSX, "Only part of this folder is shown."))
-			}
-		}
+		})
 	}, nil)
 }
 

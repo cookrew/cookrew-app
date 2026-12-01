@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 36415, partial 6187, todo 0 of 42602.
+Lines: done 36749, partial 5853, todo 0 of 42602.
 
 
 ## (root)
@@ -116,7 +116,7 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
 
 ## artifact
 
-- [~] `artifact/ArtifactSheet.tsx` (246)
+- [x] `artifact/ArtifactSheet.tsx` (246)
 - [~] `artifact/FilesSheet.tsx` (162)
 
 ## console
@@ -632,3 +632,11 @@ Lines: done 36415, partial 6187, todo 0 of 42602.
   navigator.serviceWorker message, caches note at boot and on visibilitychange) builds and vets; it has not been run
   against a real service worker in a browser. keyRefused (keyWatch) and setMachineOpener (Store.OpenMachine) were
   already wired.
+
+- P6 sheets (app/p6_sheets_parity_test.go, references parity/ref/p6-art-*.png from parity/ref-p6b.mjs, which mounts
+  ArtifactSheetView itself in each state): ArtifactSheet [x] — the panel as artifact-sheet.css draws it (a 0.55 ink
+  scrim, min(960) × min(900) 16 in, a 1.5 rule and 10 round, the whole screen on a phone; the head and the foot
+  over and under rules, 32 buttons, the title in 14 mono, the note centred at 46ch with its 24 inside, Save and
+  Open as amber 36 buttons). Loading 0.06, save-only 0.73 (its note's band 3.48), saved 0.79, link 0.04, failed
+  with ‹ 0.60, phone 0.94. A frame's page (a note, markdown) is drawn as markdown on the frame's white, and a PDF
+  is kept to Save (no PDF renderer here): neither has a picture of its own.
