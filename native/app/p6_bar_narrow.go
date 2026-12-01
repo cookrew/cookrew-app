@@ -145,11 +145,13 @@ func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w f
 	}
 	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(999).Background(bg).Children(func() {
 		if n == 0 {
-			ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Grow(1).TextAlign(ui.Center).Padding(0, 0, 1, 0)
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Grow(1).TextAlign(ui.Center).Padding(0, 0, 1, 0).IgnoreInput(true)
 			return
 		}
-		ui.Box(c).Width(6).Height(28)
-		ui.Box(c).PaddingEnd(4).Children(faces)
+		// The sliver and the faces' box are the pill's: a finger on them is on it, not aimed at the
+		// nearest face (touch_aim_test.go).
+		ui.Box(c).Width(6).Height(28).HitTest(p6NoHit)
+		ui.Box(c).PaddingEnd(4).HitTest(p6NoHit).Children(faces)
 		if more != "" {
 			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 4).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).

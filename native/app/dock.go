@@ -94,7 +94,9 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 	w := 24 + float32(len(faces)-1)*step
 	// Above the stage's own outside-press veil (stop_crew.go, ZIndex 40): a face
 	// stays pressable while a card is up, and a second press goes to its full view.
-	ui.Box(c).Size(w, 24).ZIndex(45).Translate(s.p6Unsnap(s.p6.stackX), 0).
+	// The stack itself takes no pointer, its faces do: a finger between two faces is on the
+	// group under them, as the mouse is (touch_aim_test.go).
+	ui.Box(c).Size(w, 24).ZIndex(45).Translate(s.p6Unsnap(s.p6.stackX), 0).HitTest(p6NoHit).
 		Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
 		for i, f := range faces {
 			// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
@@ -160,12 +162,13 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 // absolutes stand inside the border, so that is 1 − b from there.
 func (s *Store) p6FaceAt(c *ui.Context, face func()) {
 	at := 1 - s.p6Border(1.5)
-	ui.Box(c).Absolute().Left(at).Top(at).Size(22, 22).HitTest(p6NoHit).Children(face)
+	// What a face draws takes no pointer, all the way in (touch_aim_test.go): a finger on it is on the face.
+	ui.Box(c).Absolute().Left(at).Top(at).Size(22, 22).IgnoreInput(true).Children(face)
 }
 
 // p6Dot is the waiting face's dot (bar-groups.css · .zv-gf-dot): 7 across, 2 past its top right, ringed in paper.
 func p6Dot(c *ui.Context, k Ink) {
-	ui.Box(c).Absolute().Right(-2).Top(-2).Size(7, 7).Radius(3.5).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.Paper)
+	ui.Box(c).Absolute().Right(-2).Top(-2).Size(7, 7).Radius(3.5).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.Paper).IgnoreInput(true)
 }
 
 // m17ArtifactFaces is the artifacts group's stack: what agents changed and no
