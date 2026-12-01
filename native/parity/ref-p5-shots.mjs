@@ -72,6 +72,12 @@ export const shots = {
     steps: [['run', `const React = (await import('/@id/react')).default; const rd = await import('/@id/react-dom/client'); const createRoot = rd.createRoot ?? rd.default.createRoot; const m = await mod('first-run/AccountNudge.tsx'); const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(React.createElement(m.AccountNudgeView, { onOpen() {}, onLater() {} }))`], ['wait', 1200]],
     rects: '.fr-nudge, .fr-nudge *'
   },
+  // Two account events, one plain and one a consequence (account/AccountToasts.tsx; P1's): a second
+  // AccountToasts on the page's own React, its events fired by hand.
+  toasts: {
+    steps: [['run', `const res = performance.getEntriesByType('resource').map((e) => e.name); const pick = (part) => res.find((n) => n.includes(part)); const React = (await import(pick('/deps/react.js'))).default; const rd = await import(pick('/deps/react-dom_client.js')); const createRoot = rd.createRoot ?? rd.default.createRoot; let fire = null; api.onAccountEvent = (cb) => { fire = cb; return () => {} }; const m = await mod('account/AccountToasts.tsx'); const el = document.createElement('div'); document.body.appendChild(el); createRoot(el).render(React.createElement(m.AccountToasts)); await new Promise((r) => setTimeout(r, 400)); fire({ kind: 'joined', sentence: 'Fixture phone joined your account.' }); await new Promise((r) => setTimeout(r, 100)); fire({ kind: 'revoked', sentence: 'Old laptop was signed out of your account. It can no longer reach this Mac.' })`], ['wait', 900]],
+    rects: '.cr-acct-toasts, .cr-acct-toasts *'
+  },
   // The own-endpoint rows inside it (first-run/AccessRows.tsx).
   access: {
     q: '?fresh=gaps',

@@ -52,6 +52,7 @@ type joinCard struct {
 }
 
 type accountToast struct {
+	Kind     string // revoked and not-me wear the rose edge (AccountToasts.tsx)
 	Sentence string
 	expires  time.Time
 }

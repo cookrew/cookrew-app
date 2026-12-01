@@ -90,7 +90,7 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
 - [x] `account/AccountPasswordCard.tsx` (112)
 - [x] `account/AccountSheet.tsx` (506)
 - [~] `account/AccountSurface.tsx` (338)
-- [~] `account/AccountToasts.tsx` (70)
+- [x] `account/AccountToasts.tsx` (70)
 - [x] `account/Avatar.tsx` (55)
 - [x] `account/BrowserPane.tsx` (26)
 - [x] `account/DeleteAccountRow.tsx` (125)
@@ -524,6 +524,8 @@ Lines: done 27022, partial 15580, todo 0 of 42602.
   .mg-switches (Chrome's checkbox, .mg-configure), each way an .fr-access-row (frRow, bare), the endpoint rows.
   The launch nudge (ref-p5.mjs nudge, its view mounted as App mounts it): AccountNudge, 3.45 — outside .zv-root,
   so on the tokens' fallbacks, fixed at left 50% and so shrunk to half the window, its parts wrapping.
+  Two account events (ref-p5.mjs toasts, a second AccountToasts fired by hand): AccountToasts, 3.07 — bottom-left
+  14, 340 across, the cream card in a 2px line with the 3/3 shadow, revoked/not-me on a 4px rose edge.
   ⋯ → Launch settings (?scene=launch): LaunchSettingsSheet, 4.44 — .ls-sec with its ↻/● badge, .ls-group rows
   (.ls-seg, the square .ls-toggle, .ls-more), .ls-advanced and the sheet's Magpie switches; cropped above the
   DEVICES section, which is SheetDevices (P5).
