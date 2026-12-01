@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"image"
+	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
@@ -139,4 +141,51 @@ func TestP6StageWait(t *testing.T) {
 	s2, settle2 := p6NotLocal(t)
 	p6Draw(t, s2, settle2, "stage-wait", 1180, 760, image.Rect(29, 137, 951, 480), 4.5, 0.06) // over the dock's waiting card, which is the prompt's
 	p6Band(t, "stage-wait", image.Rect(29, 370, 951, 412))
+}
+
+// TestP6WallMap: a live screen's shape (WorkspaceMapView) against
+// parity/ref/p6-wall-map.png — the nodes of parity/p6-map-nodes.json in a
+// .cr-wsw-glass 400×260 at 200,200, on both sides.
+func TestP6WallMap(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "parity", "p6-map-nodes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nodes []Card
+	if err := json.Unmarshal(raw, &nodes); err != nil {
+		t.Fatal(err)
+	}
+	s, settle := p6Store(t, StopAgents)
+	s.Workspace = &Workspace{Name: "Map", Nodes: nodes}
+	k := InkOf(s.Skin, false)
+	glass := func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Children(func() {
+			ui.Column(c).Absolute().Left(200).Top(200).Size(400, 260).Radius(2).Clip().Background(k.Paper).Children(func() {
+				if !s.drawWorkspaceMap(c, k) {
+					t.Error("nothing drawn for the map's nodes")
+				}
+			})
+		})
+	}
+	settle()
+	view := ui.NewTester(glass, 1180, 760)
+	view.Frame()
+	view.Frame()
+	got := view.Image()
+	out := filepath.Join("..", "parity", "out")
+	writePNG(t, filepath.Join(out, "p6-wall-map.png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-wall-map.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type subImager interface {
+		SubImage(image.Rectangle) image.Image
+	}
+	crop := image.Rect(200, 200, 600, 460)
+	m, o, diff := compare(got.SubImage(crop), ref.(subImager).SubImage(crop))
+	writePNG(t, filepath.Join(out, "p6-wall-map-diff.png"), diff)
+	t.Logf("wall-map %v mean |Δ| %.2f, %.1f%% off", crop, m, o*100)
+	if m > 4.5 || o > 0.06 {
+		t.Errorf("wall-map drifted from the renderer: mean %.2f, off %.1f%%", m, o*100)
+	}
 }

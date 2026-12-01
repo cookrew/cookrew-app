@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 39084, partial 3518, todo 209 of 42811.
+Lines: done 39129, partial 3473, todo 209 of 42811.
 
 
 ## (root)
@@ -75,7 +75,7 @@ Lines: done 39084, partial 3518, todo 209 of 42811.
 - [x] `WatchSealWords.tsx` (100)
 - [x] `WorkspaceCreateSheet.tsx` (204)
 - [x] `WorkspaceEditSheet.tsx` (73)
-- [~] `WorkspaceMapView.tsx` (45)
+- [x] `WorkspaceMapView.tsx` (45)
 - [x] `WorkspaceRemoveSheet.tsx` (63)
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
@@ -701,3 +701,8 @@ Lines: done 39084, partial 3518, todo 209 of 42811.
   its terminal is not opened (box 0.08, its words' band 0.64). The live terminal is TerminalOverlay's. Not
   ported: opening a just-popped item in the lower half once — its input is stage-pick.ts's 'popped' target,
   which the Go stage does not pick (the zoom's jumps pin an agent with no item).
+- P6, WorkspaceMapView [x] (reference p6-wall-map.png: the view in a flat .cr-wsw-glass 400×260 with
+  parity/p6-map-nodes.json, run through shared/workspace-map.ts on the page; TestP6WallMap draws the same nodes):
+  workspaceMap ported (1000 span, rounded, ≥3, kept in the box), the svg 7% in by the width on all sides, meet,
+  clipped to its box, fills by kind (an unnamed kind black), the rule 6 units centred on each edge. 1.04 / 1.5%
+  (MyGo snaps the fills to whole pixels; Chrome's sit at 249.3). The tilted wall: 2.79→2.75.

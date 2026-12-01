@@ -114,33 +114,89 @@ func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) 
 	})
 }
 
+// drawWorkspaceMap is WorkspaceMapView: the live canvas as its field of
+// rectangles (shared/workspace-map.ts), in an svg 7% in from the glass's
+// sides (the padding is the width's, top and bottom too), fitted and centred
+// (xMidYMid meet) and clipped to that box, each node filled by its kind with a
+// 6-unit rule centred on its edge (workspace-wall.css · .cr-wsw-map). False
+// when there is nothing to draw.
 func (s *Store) drawWorkspaceMap(c *ui.Context, k Ink) bool {
-	if s.Workspace == nil || len(s.Workspace.Nodes) == 0 {
+	if s.Workspace == nil {
 		return false
 	}
-	cards := s.Workspace.Nodes
+	m := workspaceMapOf(s.Workspace.Nodes)
+	if len(m.cells) == 0 {
+		return false
+	}
 	ui.Box(c).Fill().Background(k.Paper).Draw(func(p *ui.Painter, r ui.Rect) {
-		left, top, right, bottom := float32(math.MaxFloat32), float32(math.MaxFloat32), float32(-math.MaxFloat32), float32(-math.MaxFloat32)
-		for _, card := range cards {
-			left, top = min(left, card.Position.X), min(top, card.Position.Y)
-			right, bottom = max(right, card.Position.X+max(1, card.Size.Width)), max(bottom, card.Position.Y+max(1, card.Size.Height))
+		pad := r.W * 0.07
+		box := ui.Rect{X: r.X + pad, Y: r.Y + pad, W: r.W - 2*pad, H: r.H - 2*pad}
+		if box.W <= 0 || box.H <= 0 {
+			return
 		}
-		scale := min(r.W*.86/(right-left), r.H*.86/(bottom-top))
-		x, y := r.X+(r.W-(right-left)*scale)/2, r.Y+(r.H-(bottom-top)*scale)/2
-		for _, card := range cards {
-			fill := k.Card
-			switch card.Kind {
-			case "terminal":
-				fill = k.Ink
-			case "note":
-				fill = k.Note
+		scale := min(box.W/m.width, box.H/m.height)
+		ox, oy := box.X+(box.W-m.width*scale)/2, box.Y+(box.H-m.height*scale)/2
+		var clip ui.Path
+		clip.MoveTo(box.X, box.Y).LineTo(box.X+box.W, box.Y).LineTo(box.X+box.W, box.Y+box.H).LineTo(box.X, box.Y+box.H).Close()
+		sw := 6 * scale
+		p.ClipPath(&clip, func() {
+			for _, cell := range m.cells {
+				fill := ui.RGB(0, 0, 0) // a kind the stylesheet does not name: the svg's own black
+				switch cell.kind {
+				case "terminal":
+					fill = k.Ink
+				case "note":
+					fill = k.Note
+				case "browser":
+					fill = k.Card
+				}
+				at := ui.Rect{X: ox + cell.x*scale, Y: oy + cell.y*scale, W: cell.w * scale, H: cell.h * scale}
+				p.Fill(at, fill, 0)
+				// The Painter strokes inside its rect: the rect grown by half a stroke centres it on the edge.
+				p.Stroke(ui.Rect{X: at.X - sw/2, Y: at.Y - sw/2, W: at.W + sw, H: at.H + sw}, k.Rule, 0, sw)
 			}
-			box := ui.Rect{X: x + (card.Position.X-left)*scale, Y: y + (card.Position.Y-top)*scale, W: max(1, card.Size.Width) * scale, H: max(1, card.Size.Height) * scale}
-			p.Fill(box, fill, 2)
-			p.Stroke(box, k.Rule, 2, 1)
-		}
+		})
 	})
 	return true
+}
+
+type workspaceMapCell struct {
+	x, y, w, h float32
+	kind       string
+}
+
+type workspaceMap struct {
+	width, height float32
+	cells         []workspaceMapCell
+}
+
+// workspaceMapOf is workspaceMap (shared/workspace-map.ts): the nodes
+// normalised into a box of the canvas's own aspect, its longer side 1000,
+// every cell rounded, at least 3, and kept inside the box.
+func workspaceMapOf(nodes []Card) workspaceMap {
+	if len(nodes) == 0 {
+		return workspaceMap{}
+	}
+	left, top := math.Inf(1), math.Inf(1)
+	right, bottom := math.Inf(-1), math.Inf(-1)
+	for _, n := range nodes {
+		w, h := math.Max(1, float64(n.Size.Width)), math.Max(1, float64(n.Size.Height))
+		x, y := float64(n.Position.X), float64(n.Position.Y)
+		left, top = math.Min(left, x), math.Min(top, y)
+		right, bottom = math.Max(right, x+w), math.Max(bottom, y+h)
+	}
+	spanX, spanY := math.Max(1, right-left), math.Max(1, bottom-top)
+	scale := 1000 / math.Max(spanX, spanY)
+	width, height := math.Max(1, jsRound(spanX*scale)), math.Max(1, jsRound(spanY*scale))
+	m := workspaceMap{width: float32(width), height: float32(height)}
+	for _, n := range nodes {
+		x := jsRound((float64(n.Position.X) - left) * scale)
+		y := jsRound((float64(n.Position.Y) - top) * scale)
+		w := math.Min(math.Max(3, jsRound(math.Max(1, float64(n.Size.Width))*scale)), width-x)
+		h := math.Min(math.Max(3, jsRound(math.Max(1, float64(n.Size.Height))*scale)), height-y)
+		m.cells = append(m.cells, workspaceMapCell{float32(x), float32(y), float32(w), float32(h), n.Kind})
+	}
+	return m
 }
 
 var workspaceIcons = []string{"🗂", "🚀", "🧪", "🛠", "📚", "🎨", "🌱", "🔒", "⭐", "🐛", "🎮", "🏠"}
