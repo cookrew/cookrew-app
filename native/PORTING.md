@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 41968, partial 583, todo 71 of 42622.
+Lines: done 42039, partial 583, todo 0 of 42622.
 
 
 ## (root)
@@ -142,7 +142,7 @@ Lines: done 41968, partial 583, todo 71 of 42622.
 
 ## guest
 
-- [ ] `guest/GuestMachine.tsx` (71)
+- [x] `guest/GuestMachine.tsx` (71)
 
 ## new-thing
 
@@ -524,8 +524,7 @@ Lines: done 41968, partial 583, todo 71 of 42622.
   segment-boundary tick on the checkpoint rail (CheckpointTimeline · cr-ckpt-tick.lineage), drawn only when the rail
   is not tagOnly, and the rail's one mount (TerminalOverlay) always passes tagOnly. So native has no way in either:
   the full view's own "Lineage" button (and openLineage) is gone.
-  Not done: guest/GuestMachine (a machine's page inside this app: cookrewd's electron shim makes
-  `session.protocol.handle` a no-op, so the guest's scheme is served by main only — see P6's MachineGuestView note); the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
+  Not done: the canvas's node components (TerminalNode, NoteNode, AgentSprite, CallerAvatars, CardClose, CardPick,
   NodeHandles: `nodeTypes` is still built but no <ReactFlow> is ever mounted, CANVAS_RETIRED); the seen books are this
   run's only (the renderer keeps them in localStorage); a card's launch check is asked when its card opens
   (agents:launch-check), not read off a registry polled every few seconds; the Setup screen's fitted type reaches the
@@ -770,20 +769,27 @@ Lines: done 41968, partial 583, todo 71 of 42622.
   Back to devices (out to this window's devices stop); Esc and the account's lock leave too. Stage 0.15 / 0.24 /
   phone 0.22, note bands 3.75 / 3.87 / 3.94. The desktop now enters another machine here from its frame, its pick
   card's second press, the bar's remote face and Open on (Store.enterMachine; the console keeps its router).
-  WHAT IS NOT THERE, AND WHY: the open state. The page is that machine's app at cookrew-machine://<id>/ in a
-  <webview>, a scheme only src/main serves (main/machine-guest.ts; cookrewd's shim makes protocol.handle a no-op)
-  and a tag MyGo has no twin for, so the Go desktop asks for nothing and every visit ends in the failure the
-  renderer shows when the load fails (TestP6MachineGuestFlow). Not ported with it: the entry's clip-path opening
-  from the frame (ENTRY_MS), the guest's reports (crumbs on the title line, leftWords' why), commands to it.
-  Inside it, the title line is P7's HeaderRoute remote route (Store.p7Inside, set on entry, cleared on every way
-  out): header band 1.02 against the same references. Its steps' commands go to no page (p7GuestCommand nil).
-- P6, guest/GuestMachine [ ] (left undone, on purpose): it draws nothing of its own — it is <App/> for the other
-  machine plus that page's wiring (takeSeat, zoom-sync with guestRouter so the outermost stop reports a leave, the
-  entry's item, no-key / key-refused reports, the window's commands). It runs only inside the page at
-  cookrew-machine://, which only src/main serves; with no page there is no state of it to picture or test, and its
-  frame, loading and failure are MachineGuestView's (above). The Go twin of "that machine's app as the console draws
-  it" exists on the console (console_app.go · Runtime.Open); bringing it into the desktop needs the account's relay
-  session there, which the desktop does not hold.
+  The open state is GuestMachine's (below). Not ported: the entry's clip-path opening from the frame (ENTRY_MS).
+  Inside it, the title line is P7's HeaderRoute remote route (Store.p7Inside): header band 1.02 / 1.20.
+- P6, guest/GuestMachine [x] — the guest drawn here, with no webview (app/p6_machine_guest.go, core/source/guest.go;
+  references p6-guest-open*.png: the renderer's window entered at Build Box, its guest page the same app booted as
+  the guest — body.cr-guest, its own storage — standing where the webview does, on that machine's workspaces and in
+  its Release Room). The renderer's guest is this app's page at cookrew-machine://<id>/ whose `/api/m/<id>/…` main
+  carries down the account's relay with the session added there. Native asks main's SAME door over the owner link
+  (src/main: machine-guest:boot → the key main writes into the guest's page; machine-guest:fetch → the door's
+  handle, answered on a $port — head, chunks, end; closing it aborts — main/machine-guest.ts · answerGuestFetch,
+  tests/machine-guest-fetch.test.ts), so every check of the door holds (that machine only, the relay path only,
+  nothing while locked, a refused key dropped) and the session never reaches the window. On it: an api.Client with
+  the machine's key (source.GuestTransport), a Remote source, and a Store of its own with no title line
+  (guest.css), drawn in .mg-stage. GuestMachine's wiring: entered at that machine's workspaces, its outermost stop
+  the way out (guestRouter), the title line naming its workspace and agent and its steps stepping it
+  (runGuestCommand), no key / a refused key / the sign-in gone leaving with machine-guest-words' sentence over the
+  bar. Whole 1.08 / 1.85, title line 1.02 / 1.20, the guest's stage 1.09 / 1.94, its bar 2.55 / 2.72
+  (TestP6GuestOpenParity); flows TestP6GuestOpensTheMachinesApp / WithNoKey / KeyRefused; end to end
+  TestRealCookrewdGuestMachine (two isolated cookrewds, the far one behind consoletest's relay). Not ported: an
+  entry at a workspace, agent or artifact (enterMachine takes the machine; the renderer's bar faces ask for more),
+  the guest's keys focus (Esc is the guest's once open; ⌘W is not wired), and the console's seal (the guest goes
+  the relay's plain way, as the renderer's guest does).
 - P8, main.tsx [x]: the page's scheme (p8_scheme.go) and kept skin (p8_page_skin.go), the phone page's beacon
   (p8_beacon.go: /api/beacon every 3 s, skipWhileOut; vitals are the viewport and the Go heap, not the DOM's counts),
   its build watch (p8_build_watch.go: reload for a newer build when next in view; oracle 1000 runs), the window's
