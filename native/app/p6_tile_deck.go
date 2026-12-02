@@ -166,10 +166,14 @@ func (s *Store) p6Deck(c *ui.Context, k Ink, items []FleetAttachment, position f
 		}
 		front := math.Abs(sh.off) < 0.5
 		t := items[sh.i]
-		ui.Box(c).Absolute().Left(bx+bw*float32(pct)/100+L(float32(x))).Top(by+L(float32(y))).Size(bw, bh).
+		sheet := ui.Box(c).Absolute().Left(bx+bw*float32(pct)/100+L(float32(x))).Top(by+L(float32(y))).Size(bw, bh).
 			TransformOrigin(0.5, 1).Rotate(float32(rot)).Opacity(float32(op)).
-			Shadow(0, L(1), L(2), 0, k.Shadow).HitTest(p6NoHit).Key("sheet-" + t.ID).
-			Children(func() { s.p6Page(c, k, t, front, open, bw, bh, f) })
+			Shadow(0, L(1), L(2), 0, k.Shadow).HitTest(p6NoHit).Key("sheet-" + t.ID)
+		if front {
+			// The sheet painted in front says so (.dm-bag-sheet.front): what a press on the open fan opens.
+			sheet.Label("In front: " + t.Title)
+		}
+		sheet.Children(func() { s.p6Page(c, k, t, front, open, bw, bh, f) })
 	}
 }
 
