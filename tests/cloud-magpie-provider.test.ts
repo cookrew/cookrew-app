@@ -85,7 +85,8 @@ describe('cloudProviderWriter · write', () => {
     const entry = magpie.read().providers.find((p) => p.id === 'cookrew')
     expect(entry?.key).toBe(PASS)
     expect(writer.read()).toEqual({ origin: ORIGIN, models: ['DeepSeek-V4.1-Flash-HS'], pass: PASS })
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX modes: the private-mode claim is POSIX's to keep (0.7.x CI).
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 
   it('never puts the pass on a command line', async () => {

@@ -136,6 +136,7 @@ describe('fileCloudRecord', () => {
     const file = path.join(dir, 'cloud-models.json')
     fileCloudRecord(file).write({ owner: { ...ANN, at: 5 }, revoke: { registry: ANN.registry, deviceId: 'dev-0', at: 4 } })
     expect(fileCloudRecord(file).read()).toEqual({ owner: { ...ANN, at: 5 }, revoke: { registry: ANN.registry, deviceId: 'dev-0', at: 4 } })
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX modes: the private-mode claim is POSIX's to keep (0.7.x CI).
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 })

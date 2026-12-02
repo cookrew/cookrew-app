@@ -13,8 +13,11 @@ describe('the state root', () => {
   })
 
   it('is COOKREW_HOME when one is given, resolved', () => {
-    expect(cookrewHome({ COOKREW_HOME: '/tmp/side/cookrew' })).toBe('/tmp/side/cookrew')
-    expect(cookrewHome({ COOKREW_HOME: '/tmp/side/../side/cookrew' })).toBe('/tmp/side/cookrew')
+    // path.resolve is the platform's: '/' is a root on POSIX and a drive-relative
+    // name on Windows, so the expectation is built the same way (0.7.x CI, win).
+    const given = path.join('/tmp', 'side', 'cookrew')
+    expect(cookrewHome({ COOKREW_HOME: given })).toBe(path.resolve(given))
+    expect(cookrewHome({ COOKREW_HOME: path.join('/tmp', 'side', '..', 'side', 'cookrew') })).toBe(path.resolve(given))
   })
 
   it('ignores an empty one rather than resolving it to the working directory', () => {
