@@ -50,12 +50,23 @@ function buildMyGo(platform, version, identifier, outDir) {
   fs.writeFileSync(config, JSON.stringify(built, null, 2) + '\n')
   try {
     // Ad hoc here: electron-builder signs the whole bundle after this hook.
-    run('go', ['tool', 'mygo', 'build', '-platform', platform, '-skip-dmg', '-skip-build-command', '-skip-notarize', '-sign', '-', '-o', outDir], { cwd: NATIVE })
+    // The secrets sealer is the Keychain API (native/keychain_darwin_cgo.go): a
+    // build without cgo compiles, runs, and answers "this build has no keychain
+    // access" — so darwin is built with cgo, and the binary is checked for it.
+    const env = platform.startsWith('darwin') ? { ...process.env, CGO_ENABLED: '1' } : process.env
+    run('go', ['tool', 'mygo', 'build', '-platform', platform, '-skip-dmg', '-skip-build-command', '-skip-notarize', '-sign', '-', '-o', outDir], { cwd: NATIVE, env })
   } finally {
     fs.writeFileSync(config, original)
   }
   const app = path.join(outDir, platform.replace('/', '-'), 'Cookrew.app')
-  if (!fs.existsSync(path.join(app, 'Contents', 'MacOS', 'Cookrew'))) throw new Error(`mygo build made no ${app}`)
+  const exe = path.join(app, 'Contents', 'MacOS', 'Cookrew')
+  if (!fs.existsSync(exe)) throw new Error(`mygo build made no ${app}`)
+  if (platform.startsWith('darwin')) {
+    const syms = execFileSync('/usr/bin/strings', ['-a', exe], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    if (!syms.includes('SecItemCopyMatching')) {
+      throw new Error('the MyGo app was built without the Keychain (cgo): the secrets sealer would be dead')
+    }
+  }
   return app
 }
 
