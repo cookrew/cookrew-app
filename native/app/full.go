@@ -235,7 +235,19 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh floa
 // fullTools is the head's tools: the look, a new note, browser or secret of
 // this agent's, and its remote desktop.
 func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
-	At(ui.Row(c).Height(28).Gap(6).Children(func() {
+	room := s.p7CardRoom(a.ID, a.Name)
+	var share func()
+	var roomWidth float32
+	if room != nil {
+		if room.Room.Role == "owner" && s.p4ShareToWindow() {
+			share = s.p4ReportShare
+		}
+		roomWidth = p7CardRoomToolsWidth(c, room.Room, share != nil)
+	}
+	At(ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Children(func() {
+		if room != nil {
+			p7CardRoomTools(c, k, room.Room, share)
+		}
 		// The look's toggle (transcript-look.ts); a plain shell keeps no record, and has none.
 		if !s.recordless(a) {
 			look := s.lookOf(a)
@@ -255,7 +267,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 		s.makeTool(c, k, a, "browser", "fv-browser")
 		s.makeTool(c, k, a, "secret", "fv-secret")
 		s.stageDeskTool(c, k)
-	}), sw-233, 20)
+	}), sw-233-float64(roomWidth), 20)
 }
 
 // fullPager is the deck's pager (deck.css · .cr-deck-pager).

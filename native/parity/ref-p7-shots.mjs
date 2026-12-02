@@ -299,7 +299,7 @@ export const shots = {
     steps: [['run', mount(`const { RoomShareSheet } = await mod('room-chat/RoomShareSheet.tsx')
       ${roomApi()}
       createRoot(host).render(React.createElement(RoomShareSheet, { api: rapi, deviceId: 'box-2', initial: shotRoom, onClose: () => undefined }))`)], ['wait', 800],
-      ['run', `(() => { const el = document.querySelector('.cr-room-sheet'); el.scrollTop = el.scrollHeight })()`], ['wait', 400]],
+      ['run', `const el = document.querySelector('.cr-room-sheet'); const r = (e) => e ? [Math.round(e.getBoundingClientRect().top), Math.round(e.offsetHeight)] : null; const box = { scrollH: el.scrollHeight, clientH: el.clientHeight, grants: r(document.querySelector('.cr-room-grants')), foot: r(document.querySelector('.cr-ws-new-foot')), said: r(document.querySelector('.cr-ws-new-foot + *')) }; el.scrollTop = el.scrollHeight; return JSON.stringify(box)`], ['wait', 400]],
     rects: '.cr-room-grants, .cr-room-grants *'
   },
   // The room's lines in a card's chat: a member's prompt bubble with who said it, the agent's answer.
@@ -324,8 +324,7 @@ export const shots = {
     steps: [['run', mount(`const { RoomMembers } = await mod('room-chat/CardRoomTools.tsx')
       const room = { owner: 'drej', members: [{ username: 'drej' }, { username: 'mira' }, { username: 'carol' }, { username: 'tom' }, { username: 'ann' }, { username: 'ben' }], present: ['mira', 'tom'] }
       host.style.cssText = 'position:fixed;left:40px;top:40px;display:flex;align-items:center;gap:8px;background:var(--cream-hi);padding:10px'
-      createRoot(host).render(React.createElement(React.Fragment, null, React.createElement(RoomMembers, { room }),
-        React.createElement('button', { type: 'button', className: 'cr-look-toggle cr-look-corner', title: 'Share this room' }, 'SHARE')))`)], ['wait', 600]],
+      createRoot(host).render(React.createElement(RoomMembers, { room }))`)], ['wait', 600]],
     rects: '.cr-room-members, .cr-room-members *'
   }
 }

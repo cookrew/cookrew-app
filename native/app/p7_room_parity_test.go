@@ -73,10 +73,8 @@ func TestP7ParityRoomSheetMember(t *testing.T) {
 func TestP7ParityRoomCollab(t *testing.T) {
 	RegisterFonts()
 	d, tt := p7RoomShot(t)
-	d.s.p7RoomScroll.Y = 289 // the reference's scrollIntoView: the panel's top 113 into the sheet (content at 29)
-	// Logged, not held: the panel's words all land within 2px, but its confirm row (Chrome's
-	// own 13px checkbox border, and a label that wraps at 15 over 15 where MyGo's text wants
-	// 18) and the button under it are 6 lower here (PORTING.md · room-chat).
+	// Where the reference's scrollIntoView landed: the panel's border box at the sheet's top.
+	d.s.p7RoomScroll.Y = 289 // the reference's scrollIntoView: the panel's border box at the sheet's top
 	p7BarShot(t, "room-collab", tt, image.Rect(393, 142, 787, 483), false)
 }
 
