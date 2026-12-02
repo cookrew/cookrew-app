@@ -1050,10 +1050,18 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   navigate/type/key), the picture's press as the page's fraction (ObserveInput), the refusal said under the card;
   the frames are asked again 600 ms after an action. TestP6RoomActions: the ⋯ opens the sheet on the room's device,
   GO navigates, ↵/⌫ are keys, TYPE a line — each at the sandbox, through the fake source.
-  Numbers (ref-p6c.mjs + p6-rooms.json, 1180×760): room-member stage 2.49 → 1.91, room-ended 2.00 → 1.42; the head
+  Numbers (ref-p6c.mjs + p6-rooms.json, 1180×760; on P1's baseline: every 12–16 px Inter line here goes through
+  p1BodyLift with its CSS line height — the lede, the sentence a send is refused with, a browser's "View only", a note's
+  refusal, a card's name, the room's lines — which took room-member 1.91 → 1.56 and its chat column 1.52 → 0.75):
+  room-member stage 2.49 → 1.56, room-ended 2.00 → 1.12; the head
   band 6.93 → 1.92 (the lede is 12 px at a fixed 16 px line — MyGo's LineHeight multiplies the font's natural line,
   not the size — and the banner carries its 1 px rule, which was missing); the two columns 1.52+2.29 and
   1.53+1.16; Shared with you 4.14 → 3.76 with the coin's rim taken as 2×S (p6RoomCoin, the camera's scale; P7's own
-  24 keeps its device pixel). MachineRoomRow stays [~]: its row band is 8.62 logged, its coins' and SHARE label's
-  ink boxes match the renderer's within a pixel — what is left is the devices caption's own words 2–6 px low on the
-  merged renderer (both cards' captions, not this row: reported) and a 17 px coin's coverage against Skia's.
+  24 keeps its device pixel). MachineRoomRow stays [~], and its bands say where the rest is: on the row's
+  area (645,606)-(840,634) 5.33, of which the two coins 15.27, SHARE 7.95, and above it the caption's own strip
+  (645,600)-(840,606) 23.99 and its block 19.67. The coins are P7's avatar at 17.26 px: their ink boxes and the SHARE
+  label's match the renderer's within a pixel, and sweeping the initials' tracking (0 / 0.17 / 0.5) and the row's
+  translate (0 / 1 / 2 px) leaves 15.27 the best — the rest is coverage at that size. The caption is machineCaption's
+  and not this lane's: with this row's SHARE taken out of the caption the local card's name still sits at 539 where
+  the renderer's is 536, on both cards, and it is not the 12 px Inter baseline (the gauge's words are mono at 10–12 px
+  through the camera). Reported; not forced.
