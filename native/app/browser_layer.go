@@ -77,6 +77,17 @@ func (s *Store) patchBrowser(id string, patch map[string]any) {
 		defer cancel()
 		if err := nodes.UpdateNode(ctx, id, patch); err != nil {
 			s.update(func() { s.Err = "Could not change the browser: " + err.Error() })
+			return
+		}
+		// A tab brought to the front: its stream was dialled in the frame of the
+		// click, possibly before the Mac had the tab in front, and a line keeps the
+		// page it was attached to. Now that the Mac has it, dial that tab again.
+		if front, ok := patch["activeTabId"].(string); ok {
+			s.update(func() {
+				if v := s.cast; v != nil && v.id == id && v.tab == front {
+					s.closeCast()
+				}
+			})
 		}
 	}()
 }
@@ -256,7 +267,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		ui.Box(c).Absolute().Left(0).Top(top+32).Size(w, 1).Background(k.Rule)
 		top += 33
 	}
-	v := s.castOf(t.ID)
+	v := s.castFor(t.ID, active.ID) // the open tab's own stream (BrowserTabView · key)
 	if v.device == nil {
 		At(ui.Box(c).Size(w, h-top).Children(func() {
 			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.m17ExternalButton(c, k, active.URL) })
