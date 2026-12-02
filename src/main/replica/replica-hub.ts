@@ -44,6 +44,12 @@ import { startTilePump, type TilePump, type TilePumpOptions } from './replica-ti
  * Captures and a phone's intents share one lane (replica-lane.ts): a
  * screenshot taken during trusted input into another site's frame loses that
  * input, so no capture is taken while an intent is pressing the page.
+ *
+ * LOW DATA is per viewer, but the pump is per card. A viewer that asked for it
+ * (`data=low`) is counted while it watches; the pump runs the low plan only
+ * while EVERY viewer asked low (allLow). One viewer asking for today's plan
+ * keeps today's plan for the whole card, so a phone that said nothing is never
+ * throttled by another phone's choice.
  */
 
 export const REPLICA_LINGER_MS = 15_000
@@ -82,6 +88,8 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
 export class ReplicaHub {
   readonly session: ReplicaSession
   private viewers = 0
+  /** How many of `viewers` asked for the low-data tile plan. */
+  private lowViewers = 0
   private tap: ReplicaTap | null = null
   private fetcher: ReplicaFetcher | null = null
   private readonly resources: ReplicaResources
@@ -120,15 +128,20 @@ export class ReplicaHub {
     return this.resources.get(gen, ref)
   }
 
-  /** A viewer arrives. False: this card cannot be recorded (no page, or the recorder would not go in). */
-  async enter(): Promise<boolean> {
+  /**
+   * A viewer arrives; `dataLow` is what its socket asked for (replica-wire.ts ·
+   * replicaDataAsked). False: this card cannot be recorded (no page, or the
+   * recorder would not go in).
+   */
+  async enter(dataLow = false): Promise<boolean> {
     if (this.closed) return false
     this.viewers += 1
+    if (dataLow) this.lowViewers += 1
     this.cancelLinger?.()
     this.cancelLinger = null
     const running = await this.ensureTap()
     if (!running) {
-      this.leave()
+      this.leave(dataLow)
       return false
     }
     this.tiles?.refresh()
@@ -152,10 +165,11 @@ export class ReplicaHub {
     this.tiles?.refresh()
   }
 
-  /** A viewer leaves; the last one starts the linger. */
-  leave(): void {
+  /** A viewer leaves (`dataLow` must match what it entered with); the last one starts the linger. */
+  leave(dataLow = false): void {
     if (this.viewers === 0) return
     this.viewers -= 1
+    if (dataLow && this.lowViewers > 0) this.lowViewers -= 1
     if (this.viewers === 0) this.stopTiles()
     if (this.viewers > 0 || this.closed || this.cancelLinger) return
     this.cancelLinger = (this.options.schedule ?? defaultSchedule)(() => {
@@ -261,11 +275,21 @@ export class ReplicaHub {
     return false
   }
 
+  /**
+   * The stricter tile plan runs only while EVERY viewer asked low. One viewer
+   * that asked for today's plan (or said nothing: an old phone) keeps it for
+   * the whole card, so no phone is throttled by another's choice.
+   */
+  private allLow(): boolean {
+    return this.viewers > 0 && this.lowViewers === this.viewers
+  }
+
   /** A pump for the running recorder, once, while someone watches. */
   private startTiles(): void {
     if (this.tiles || !this.tileSource || this.viewers === 0 || this.closed) return
     this.tiles = (this.options.startTiles ?? startTilePump)({
       ...this.tileSource,
+      low: () => this.allLow(),
       send: (tile) => {
         for (const listener of [...this.tileListeners]) listener.hear(tile)
       },
