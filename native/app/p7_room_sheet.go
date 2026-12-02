@@ -77,7 +77,10 @@ func (s *Store) p7RoomSheetOpen(deviceID string) {
 
 func (s *Store) p7RoomSheetClose() {
 	s.p7RoomUI = p7RoomUI{}
-	s.p4GuestShareDone()
+	// The visit's share is forgotten here, not through p4GuestShareDone: that one
+	// closes this sheet, and closing would close forever (a stack overflow in the
+	// merged tree, 0.7.0).
+	s.p4Guest.sharing = nil
 	s.p7RoomsAgain()
 	if s.p7RoomAgain != nil {
 		s.p7RoomAgain()
