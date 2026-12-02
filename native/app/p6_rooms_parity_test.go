@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,9 +21,10 @@ type p6RoomSource struct {
 	p2DeskSource
 	fx    p6RoomsFixture
 	ended bool
-	said  []string
-	// browsed: each member action a browser was sent (chat:card-browse).
-	browsed []string
+	// The fake answers on its own goroutines: everything it records is behind this (a test reads it).
+	mu sync.Mutex
+	// said, browsed: the lines and member actions it was sent.
+	said, browsed []string
 }
 
 type p6RoomsFixture struct {
@@ -44,6 +46,20 @@ func p6LoadRooms(t *testing.T) p6RoomsFixture {
 		t.Fatal(err)
 	}
 	return fx
+}
+
+// record keeps one thing the fake was sent (its goroutines run beside the test's).
+func (r *p6RoomSource) record(what string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.said = append(r.said, what)
+}
+
+// browsed is the member actions it was sent, by now.
+func (r *p6RoomSource) actions() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.said...)
 }
 
 func p6Ok[T any](v T) source.ChatAnswer[T] { return source.ChatAnswer[T]{OK: true, Value: v} }
@@ -68,11 +84,11 @@ func (r *p6RoomSource) ChatRoom(_ context.Context, id string, after int64) (sour
 	return p6Ok(source.ChatRoomRead{Room: room, Messages: msgs}), nil
 }
 func (r *p6RoomSource) ChatPost(_ context.Context, _ string, text string) (source.ChatAnswer[source.RoomMessage], error) {
-	r.said = append(r.said, "post:"+text)
+	r.record("post:" + text)
 	return p6Ok(source.RoomMessage{ID: 99, At: 1764633900000, Author: source.RoomAuthor{Username: "drej", Role: "guest"}, Text: text}), nil
 }
 func (r *p6RoomSource) ChatSend(_ context.Context, _ string, text string) (source.ChatAnswer[source.RoomMessage], error) {
-	r.said = append(r.said, "send:"+text)
+	r.record("send:" + text)
 	return source.ChatAnswer[source.RoomMessage]{Error: "agent_owner_only"}, nil
 }
 func (r *p6RoomSource) ChatWatch(context.Context, string, *int64) (bool, error) { return true, nil }
@@ -100,10 +116,10 @@ func (r *p6RoomSource) ChatCardCall(_ context.Context, channel string, args ...a
 		return answer(r.fx.Notes[args[1].(string)])
 	case "chat:card-browse":
 		raw, _ := json.Marshal(args[2])
-		r.browsed = append(r.browsed, string(raw))
+		r.record(string(raw))
 		return answer(true)
 	case "chat:card-note-write":
-		r.said = append(r.said, "note:"+args[2].(string))
+		r.record("note:" + args[2].(string))
 		return answer(map[string]any{"id": args[1], "name": "Launch checklist", "content": args[2], "author": "drej"})
 	}
 	return json.Marshal(map[string]any{"ok": false, "error": "failed"})
@@ -255,12 +271,12 @@ func TestP6RoomActions(t *testing.T) {
 	if err := view.Click("GO"); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 6 && len(src.browsed) == 0; i++ {
+	for i := 0; i < 6 && len(src.actions()) == 0; i++ {
 		view.Frame()
 		time.Sleep(40 * testSlow * time.Millisecond)
 	}
-	if len(src.browsed) == 0 || !strings.Contains(src.browsed[0], `"kind":"navigate"`) || !strings.Contains(src.browsed[0], "notes.example/two") {
-		t.Fatalf("GO sent %q", src.browsed)
+	if len(src.actions()) == 0 || !strings.Contains(src.actions()[0], `"kind":"navigate"`) || !strings.Contains(src.actions()[0], "notes.example/two") {
+		t.Fatalf("GO sent %q", src.actions())
 	}
 	// Enter and Backspace are keys; TYPE is a line.
 	view.Frame()
@@ -274,11 +290,11 @@ func TestP6RoomActions(t *testing.T) {
 	if err := view.Click("TYPE"); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 6 && len(src.browsed) < 4; i++ {
+	for i := 0; i < 6 && len(src.actions()) < 4; i++ {
 		view.Frame()
 		time.Sleep(40 * testSlow * time.Millisecond)
 	}
-	joined := strings.Join(src.browsed, "\n")
+	joined := strings.Join(src.actions(), "\n")
 	for _, want := range []string{`"key":"Enter"`, `"key":"Backspace"`, `"text":"hello"`} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no %s among %q", want, joined)

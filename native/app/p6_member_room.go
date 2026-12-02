@@ -77,7 +77,10 @@ func (s *Store) p6CardCall(channel string, args []any, then func(p6CardAnswer)) 
 			if err != nil || json.Unmarshal(raw, &a) != nil {
 				a = p6CardAnswer{Error: "offline"}
 			}
-			then(a)
+			if s.update == nil {
+				return
+			}
+			s.update(func() { then(a) })
 		})
 }
 
@@ -93,6 +96,21 @@ func (s *Store) p6MemberCardsRead(deviceID string) {
 		return chat.ChatCards(ctx, deviceID)
 	},
 		func(a source.ChatAnswer[source.MemberCards], err error) {
+			if s.update == nil {
+				return
+			}
+			s.update(func() { s.p6CardsLanded(deviceID, a, err) })
+		})
+}
+
+// p6CardsLanded is the cards read's answer, on the UI's own turn.
+func (s *Store) p6CardsLanded(deviceID string, a source.ChatAnswer[source.MemberCards], err error) {
+	m := &s.p6.member
+	if s.update == nil {
+		return
+	}
+	{
+		{
 			if p := s.p7MemberPlace(); p == nil || p.DeviceID != deviceID {
 				return
 			}
@@ -106,7 +124,8 @@ func (s *Store) p6MemberCardsRead(deviceID string) {
 				v := a.Value
 				m.cards, m.cardsErr = &v, ""
 			}
-		})
+		}
+	}
 }
 
 // p6MemberRoomView is MemberRoomView over the stage (w × h, under the window's title line).
@@ -286,16 +305,21 @@ func (s *Store) p6MemberSend(key, deviceID string, closed bool) {
 		}
 		return chat.ChatPost(ctx, deviceID, words)
 	}, func(a source.ChatAnswer[source.RoomMessage], err error) {
-		m.busy = false
-		switch {
-		case err != nil:
-			m.said = "offline"
-		case !a.OK:
-			m.said = a.Error
-		default:
-			m.draft = ""
-			s.roomHeard(key, a.Value)
+		if s.update == nil {
+			return
 		}
+		s.update(func() {
+			m.busy = false
+			switch {
+			case err != nil:
+				m.said = "offline"
+			case !a.OK:
+				m.said = a.Error
+			default:
+				m.draft = ""
+				s.roomHeard(key, a.Value)
+			}
+		})
 	})
 }
 
