@@ -312,7 +312,7 @@ func (s *Store) p7TeamSaveBar(c *ui.Context, k Ink, b *boardPanel, w float32) {
 	t := b.p7.save
 	cancel := func() { b.p7.save = nil }
 	ui.Row(c).Width(w).Padding(6, 10).Gap(6).Wrap().AlignItems(ui.Center).Key("board-team-save").Children(func() {
-		in := ui.TextInputBase(c.Key("board-team-name"), &t.name).AutoFocus().Label("Team name").Placeholder(tsw(file, "Team name")).
+		in := imeTextInputBase(c.Key("board-team-name"), &t.name).AutoFocus().Label("Team name").Placeholder(tsw(file, "Team name")).
 			PlaceholderColor(k.Muted).CaretColor(k.Ink).Font(Mono).FontSize(12).TextColor(k.Ink).Height(30).Padding(0, 9).
 			Background(k.Paper).Radius(3).InsetShadow(0, 0, 0, 1, k.SealText).Grow(1).Basis(160).MinWidth(0)
 		if in.Submitted() {

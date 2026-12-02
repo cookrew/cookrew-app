@@ -192,7 +192,7 @@ func (s *Store) m17LinkedRows(c *ui.Context, k Ink, w float32, closeIt func()) {
 		// The sheet's own small label, in its words (gs-label): the sentence is read, not a heading.
 		ui.Text(c, why).Font(Mono).FontSize(11).LineHeight(1.35).TextColor(k.InkSoft).Width(w).Wrap().Label(why)
 		held := map[bool]string{true: "recovery code", false: "account password"}[ask.Rescue]
-		in := ui.TextInputBase(c.Key("link-pass"), &l.current).Placeholder(held).Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8).
+		in := imeTextInputBase(c.Key("link-pass"), &l.current).Placeholder(held).Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8).
 			Label(held)
 		_ = kind
 		if in.Submitted() && l.current != "" {
@@ -218,9 +218,9 @@ func (s *Store) m17LinkedRows(c *ui.Context, k Ink, w float32, closeIt func()) {
 	}
 	if f := l.first; f != nil {
 		accountLabel(c, k, "New account password")
-		ui.TextInputBase(c.Key("first-pass"), &f.next).Placeholder("new account password").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
+		imeTextInputBase(c.Key("first-pass"), &f.next).Placeholder("new account password").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
 		accountLabel(c, k, "New account password again")
-		ui.TextInputBase(c.Key("first-pass-2"), &f.confirm).Placeholder("new account password again").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
+		imeTextInputBase(c.Key("first-pass-2"), &f.confirm).Placeholder("new account password again").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
 		ui.Row(c).Gap(10).Children(func() {
 			acctBtn(c, k, "SET", "primary", l.busy || !m17FirstPasswordCanGo(f.next, f.confirm), func() { s.m17SaveFirstPassword() })
 			acctBtn(c, k, "CANCEL", "ghost", false, func() { l.first = nil })
@@ -229,7 +229,7 @@ func (s *Store) m17LinkedRows(c *ui.Context, k Ink, w float32, closeIt func()) {
 	// The lock, waiting for the account's password once.
 	if a.status.LockWaits == "type-password" && !a.status.Passwordless {
 		accountHint(c, k, cp("PROVIDER_COPY.LOCK_WAITS_TYPE"), "dim", w)
-		ui.TextInputBase(c.Key("lock-adopt"), &l.typed).Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
+		imeTextInputBase(c.Key("lock-adopt"), &l.typed).Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
 		acctBtn(c, k, "TURN THE LOCK ON", "primary", l.busy || l.typed == "", s.m17AdoptPassword)
 	}
 	if a.status.LockWaits == "set-password" {
@@ -242,11 +242,11 @@ func (s *Store) m17LinkedRows(c *ui.Context, k Ink, w float32, closeIt func()) {
 	}
 	if pc := l.passcode; pc != nil {
 		accountLabel(c, k, "Current passcode")
-		ui.TextInputBase(c.Key("pc-current"), &pc.current).Placeholder("current passcode").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
+		imeTextInputBase(c.Key("pc-current"), &pc.current).Placeholder("current passcode").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
 		accountLabel(c, k, "New passcode")
-		ui.TextInputBase(c.Key("pc-next"), &pc.next).Placeholder("new passcode").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
+		imeTextInputBase(c.Key("pc-next"), &pc.next).Placeholder("new passcode").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
 		accountLabel(c, k, "New passcode again")
-		ui.TextInputBase(c.Key("pc-confirm"), &pc.confirm).Placeholder("new passcode again").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
+		imeTextInputBase(c.Key("pc-confirm"), &pc.confirm).Placeholder("new passcode again").Font(Mono).FontSize(13).TextColor(k.Ink).Width(w - 8)
 		ui.Row(c).Gap(10).Children(func() {
 			acctBtn(c, k, "SAVE", "primary", l.busy || !m17PasscodeCanGo(pc.next, pc.confirm), func() { s.m17SavePasscode() })
 			acctBtn(c, k, "CANCEL", "ghost", false, func() { l.passcode = nil })

@@ -40,7 +40,7 @@ func p3WsSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 // p3WsInput is .cr-ws-input: mono 12 on paper, a hair, rounded 3, 30 tall.
 func p3WsInput(c *ui.Context, k Ink, key, label string, value *string) ui.Element {
 	// The placeholder is unstyled in the CSS: Chromium's own grey.
-	return ui.TextInputBase(c.Key(key), value).Label(label).Placeholder(label).PlaceholderColor(ui.RGB(117, 117, 117)).
+	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(label).PlaceholderColor(ui.RGB(117, 117, 117)).
 		Height(30).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).FillWidth()
 }
 

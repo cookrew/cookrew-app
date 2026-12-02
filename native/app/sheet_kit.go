@@ -98,6 +98,6 @@ func sheetLine(c *ui.Context, k Ink, s string, w float32, col ui.Color) {
 
 // sheetInput is the sheets' one-line field.
 func sheetInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
-	return ui.TextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
+	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
 		Height(32).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3)
 }

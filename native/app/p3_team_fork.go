@@ -44,7 +44,7 @@ func p3ForkCheck(c *ui.Context, k Ink, on bool) {
 }
 
 func p3ForkInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
-	return ui.TextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
+	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
 		Height(28).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Card).Border(1, k.Rule)
 }
 
