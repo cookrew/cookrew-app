@@ -376,10 +376,26 @@ jobs:
       # package gets to run code of its own in this job.
       - run: npm ci --ignore-scripts
 
+      # THE CONSOLE IS THE MYGO APP, compiled to WebAssembly (0.7.2): the same Go
+      # UI as the desktop's, `go tool mygo build -platform web`, made into static
+      # files by scripts/console-wasm.mjs (the module in content-named parts under
+      # Pages' 25 MiB a file, pinned scripts, the console's config and policy).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+
       - name: Build the console, and hold its first load to the size gate
         run: |
-          COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" npm run console:build
+          (cd native && go tool mygo build -platform web)
+          rm -rf out/console
+          COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" node scripts/console-wasm.mjs native/build/web out/console
+          # The scripts the page loads before the module: the same gate the React console had.
           npm run console:size
+          # What the host takes: no file over 25 MiB, and the version the tag names.
+          test -z "$(find out/console -type f -size +25M)"
+          test "$(node -p "require('./out/console/version.json').version")" = "${GITHUB_REF_NAME#v}"
+          ls out/console/assets/wasm/*.wasm >/dev/null
 
       - name: Build the site for this release
         env:
