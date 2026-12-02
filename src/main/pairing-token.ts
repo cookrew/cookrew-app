@@ -21,10 +21,11 @@ import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 /** Persisted beside the other cookrew state; owner-read/write only. */
 export function pairingTokenFile(baseDir?: string): string {
-  return path.join(baseDir ?? path.join(homedir(), '.cookrew'), 'pairing-token')
+  return path.join(baseDir ?? cookrewHome(), 'pairing-token')
 }
 
 function mint(file: string): string {

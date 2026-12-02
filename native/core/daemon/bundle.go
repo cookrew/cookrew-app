@@ -5,6 +5,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -71,17 +72,36 @@ func (b Bundle) Isolated(base string, port int) (Options, error) {
 	return o, nil
 }
 
-// LiveAt is Live with another userData: a test copy of the app ("Cookrew MyGo",
-// identifier …app.side) keeps its own account, workspaces and keys while the
-// app in use keeps its own — both running at once, side by side.
-func (b Bundle) LiveAt(userData string) (Options, error) {
+// Side is Live for a copy of the app that runs BESIDE the app in use ("Cookrew
+// MyGo", identifier …app.side): a release-shaped daemon, on the person's own
+// environment (HOME stays theirs, so the agents keep their logins, git and ssh),
+// with everything that would otherwise be shared made its own:
+//
+//	userData        base/userdata            Chromium's, and first-run, as the app in use has
+//	COOKREW_HOME    base/cookrew             account, session, machine keys, workspaces,
+//	                                         the agents' registry, caller keys, the socket
+//	HERDR_SOCKET_PATH base/herdr/cookrew.sock  its own herdr server and session, not the
+//	                                         live one (herdr-session-claim.ts: 56 panes once)
+//	ports           its own phone ports      the app in use holds 8639 and 8643
+//
+// base is the copy's own folder, ~/Library/Application Support/cookrew-side.
+func (b Bundle) Side(base string) (Options, error) {
 	o, err := b.Live()
 	if err != nil {
 		return o, err
 	}
-	o.UserData = userData
+	o.UserData = filepath.Join(base, "userdata")
+	o.Env = append(o.Env,
+		"COOKREW_HOME="+filepath.Join(base, "cookrew"),
+		"HERDR_SOCKET_PATH="+filepath.Join(base, "herdr", "cookrew.sock"),
+		"COOKREW_MOBILE_PORT="+strconv.Itoa(sideMobilePort),
+		"COOKREW_MOBILE_HTTPS_PORT="+strconv.Itoa(sideMobilePort+4),
+	)
 	return o, nil
 }
+
+// The side copy's phone ports: the app in use's (mobile-ports.ts · 8639, 8643) plus ten.
+const sideMobilePort = 8649
 
 // Live is the bundle's daemon as the app in use: the user's own environment,
 // the userData the Electron app kept (~/Library/Application Support/cookrew,

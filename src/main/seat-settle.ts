@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { AccountResult } from '../shared/account-v2'
 import type { SeatFace } from '../shared/seats'
 
@@ -42,7 +43,7 @@ export interface UnsettledSeat {
 
 /** Where unsettled receipts wait. `base` exists so tests never touch a real home. */
 export function unsettledSeatsPath(base?: string): string {
-  return path.join(base ?? path.join(homedir(), '.cookrew'), 'seats-unsettled.json')
+  return path.join(base ?? cookrewHome(), 'seats-unsettled.json')
 }
 
 /** Three tries, then the file keeps it for the next boot. */

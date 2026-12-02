@@ -27,6 +27,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic, withFileLock } from './atomic-file'
 import {
   SPILL_DIR_NAME,
@@ -42,7 +43,7 @@ import type { SpillRecord } from '../shared/lineage-spill-format.d.mts'
 export type { SpillRecord }
 
 export function defaultSpillDir(): string {
-  return path.join(homedir(), '.cookrew', SPILL_DIR_NAME)
+  return path.join(cookrewHome(), SPILL_DIR_NAME)
 }
 
 export interface SpillResult {

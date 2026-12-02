@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import {
   LAUNCH_DEFAULTS,
   LAUNCH_ENV,
@@ -55,7 +56,7 @@ export interface LaunchSettings {
   readonly onLive: (listener: (values: LiveValues) => void) => () => void
 }
 
-export const launchSettingsPath = (home: string): string => path.join(home, '.cookrew', 'launch-settings.json')
+export const launchSettingsPath = (root: string = cookrewHome()): string => path.join(root, 'launch-settings.json')
 
 export function readLaunchChoices(file: string): LaunchChoices {
   try {

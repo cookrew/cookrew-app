@@ -3,8 +3,9 @@ import { promises as fs } from 'node:fs'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
-const CONFIG_FILE = path.join(homedir(), '.cookrew', 'voice.json')
+const CONFIG_FILE = path.join(cookrewHome(), 'voice.json')
 
 interface VoiceConfig {
   enabled: boolean

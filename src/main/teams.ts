@@ -23,6 +23,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type {
   AgentRole,
   CanvasNode,
@@ -198,7 +199,7 @@ function metaOf(snapshot: TeamSnapshot): TeamMeta {
 
 export class TeamStore {
   constructor(
-    private dir = path.join(homedir(), '.cookrew', 'teams'),
+    private dir = path.join(cookrewHome(), 'teams'),
     /** Override for tests; defaults to ~/.claude/projects. */
     private projectsDir?: string
   ) {}

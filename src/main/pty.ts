@@ -1,6 +1,7 @@
 import { tscGateEnv } from './tsc-gate'
 import { EventEmitter } from 'node:events'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { mkdirSync, copyFileSync, chmodSync, cpSync, existsSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import pty, { IPty } from 'node-pty'
@@ -59,7 +60,7 @@ const { Terminal: HeadlessTerminal } = xtermHeadless as unknown as {
 export const TMUX_LABEL = TMUX_LABEL_CONST
 
 /** Stable per-user dir; the socket pointer lives here for the PATH-installed CLI. */
-const COOKREW_HOME = path.join(homedir(), '.cookrew')
+const COOKREW_HOME = cookrewHome()
 let sharedPaneSizes: ReturnType<typeof createPaneSizes> | null = null
 /** The sizes panes last had, kept in ~/.cookrew (pane-sizes.ts). */
 export const paneSizes = (): ReturnType<typeof createPaneSizes> => (sharedPaneSizes ??= createPaneSizes(path.join(COOKREW_HOME, 'pane-sizes.json')))

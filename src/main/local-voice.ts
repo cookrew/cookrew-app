@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { readFile } from 'node:fs/promises'
 import { homedir, platform, tmpdir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import readline from 'node:readline'
 
 /**
@@ -23,7 +24,7 @@ import readline from 'node:readline'
  * 2.4 MB as WAV and ~0.4 MB as AAC, which matters on the phone's relay.
  */
 
-export const VOICE_HOME = path.join(homedir(), '.cookrew', 'tts')
+export const VOICE_HOME = path.join(cookrewHome(), 'tts')
 /** One request's text: a chunk is 240 characters (shared/speakable.ts); this is the ceiling. */
 export const SPEAK_REQUEST_MAX_CHARS = 600
 const MODEL_FILE = path.join('kokoro-multi-lang-v1_1', 'model.onnx')

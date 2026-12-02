@@ -16,8 +16,9 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
-export const RTC_TURN_SETTING_FILE = path.join(homedir(), '.cookrew', 'rtc-turn.json')
+export const RTC_TURN_SETTING_FILE = path.join(cookrewHome(), 'rtc-turn.json')
 const SETTING_MAX = 4 * 1024
 
 const isMissing = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'ENOENT'

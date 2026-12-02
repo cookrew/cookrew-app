@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { LaunchFailure } from '../shared/launch-failure'
 
 export interface AgentRegistryEntry {
@@ -60,7 +61,7 @@ export class AgentRegistry {
   private entries: AgentRegistryEntry[]
   private readonly listeners = new Set<(entry: AgentRegistryEntry) => void>()
 
-  constructor(private file = path.join(homedir(), '.cookrew', 'agents.json')) {
+  constructor(private file = path.join(cookrewHome(), 'agents.json')) {
     this.entries = this.load()
   }
 

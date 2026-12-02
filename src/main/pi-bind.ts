@@ -17,6 +17,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { HARNESS_CARDS } from '../shared/harness-catalog'
 import { shellQuotePath } from '../shared/attach'
 
@@ -92,7 +93,7 @@ export function piNodeSessionDir(
   terminalId: string,
   options: { rootDir?: string } = {}
 ): string {
-  const root = path.resolve(resolveHome(options.rootDir ?? path.join(homedir(), '.cookrew', 'pi-sessions')))
+  const root = path.resolve(resolveHome(options.rootDir ?? path.join(cookrewHome(), 'pi-sessions')))
   const key = createHash('sha256').update(terminalId).digest('hex')
   return path.join(root, key)
 }

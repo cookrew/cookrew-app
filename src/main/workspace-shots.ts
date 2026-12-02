@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 /**
  * A PICTURE OF EACH WORKSPACE'S CANVAS — the only thing the screen wall draws.
@@ -68,7 +69,7 @@ export class WorkspaceShots {
 
   constructor(deps: { capturer: Capturer | null; base?: string; now?: () => number }) {
     this.capturer = deps.capturer
-    this.dir = path.join(deps.base ?? path.join(homedir(), '.cookrew'), 'workspace-shots')
+    this.dir = path.join(deps.base ?? cookrewHome(), 'workspace-shots')
     this.now = deps.now ?? ((): number => Date.now())
   }
 

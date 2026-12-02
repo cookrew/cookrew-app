@@ -3,7 +3,7 @@ package app
 import "github.com/egoist/mygo/ui"
 
 // p2LogTurn draws the flat record defined by full-views.css's look-log rules.
-func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w float32, last bool) {
+func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w float32, last bool, room p7RowRoom) {
 	w = min(w-28, 820)
 	ui.Column(c).Width(w).Margin(0, 0, 0, 14).Padding(12, 0, 14, 0).Gap(10).Children(func() {
 		prompt := func(words string) {
@@ -42,12 +42,9 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Wrap().MaxWidth(w)
 		} else {
-			words := b.Prompt
-			if tPrompt != nil {
-				words = *tPrompt
-			}
-			if words == "" {
-				words = "(empty prompt)"
+			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
+			if room.Facts != nil {
+				p4RoomTag(c, k, room.Facts.Tag, "")
 			}
 			prompt(words)
 		}
@@ -78,5 +75,6 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 				prompt(q + "  · queued")
 			}
 		}
+		s.p4TranscriptRoomLines(c, k, a, w, room.Lines)
 	})
 }

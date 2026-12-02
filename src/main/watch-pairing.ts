@@ -25,6 +25,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 export const WATCH_CODE_TTL_MS = 5 * 60 * 1000
 export const WATCH_CODE_GUESSES = 5
@@ -89,7 +90,7 @@ export class WatchPairing {
   private claimed = 0
 
   constructor(options: WatchPairingOptions = {}) {
-    this.file = options.file ?? path.join(homedir(), '.cookrew', 'watch-token')
+    this.file = options.file ?? path.join(cookrewHome(), 'watch-token')
     this.now = options.now ?? Date.now
     this.token = this.read()
   }

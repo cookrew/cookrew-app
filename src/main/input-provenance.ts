@@ -42,6 +42,7 @@
 // already-dirty box never touches the disk.
 
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { homedir } from 'node:os'
 import {
   readFileSync,
@@ -108,7 +109,7 @@ interface PersistedShapeV1 {
  * per-user dir every Cookrew process can find without guessing.
  */
 export function defaultInputProvenancePath(): string {
-  return path.join(homedir(), '.cookrew', 'input-provenance.json')
+  return path.join(cookrewHome(), 'input-provenance.json')
 }
 
 /**
