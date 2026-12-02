@@ -62,6 +62,10 @@ func (n *e2eNative) Window() ([]byte, error)              { return windowShot(),
 func (n *e2eNative) Message(m shell.Message) (int, error) { return m.Default, nil }
 func (n *e2eNative) ScreenRecording() bool                { return true }
 func (n *e2eNative) Accessibility() bool                  { return true }
+func (n *e2eNative) AccessibilityAsk() bool               { return true }
+func (n *e2eNative) Identity() shell.Identity {
+	return shell.Identity{Name: "Cookrew", Bundle: "dev.cookrew.app", Packaged: true}
+}
 func (n *e2eNative) SecretsAvailable() bool               { return true }
 func (n *e2eNative) SecretsKey() (string, error)          { return "a2V5", nil }
 func (n *e2eNative) Seal(plain string) (string, error)    { return "c2VhbGVk", nil }

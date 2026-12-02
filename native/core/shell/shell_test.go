@@ -16,6 +16,7 @@ type fakeNative struct {
 	tray    *Tray
 	trays   int
 	focused int
+	asked2  []string // asks that reached the app
 	ax      bool
 	asked   []Message
 }
@@ -48,6 +49,10 @@ func (f *fakeNative) Message(m Message) (int, error) {
 }
 func (f *fakeNative) ScreenRecording() bool  { return true }
 func (f *fakeNative) Accessibility() bool    { return f.ax }
+func (f *fakeNative) AccessibilityAsk() bool { f.asked2 = append(f.asked2, "ax"); return f.ax }
+func (f *fakeNative) Identity() Identity {
+	return Identity{Name: "Cookrew", Bundle: "dev.cookrew.app", Exe: "/Applications/Cookrew.app/Contents/MacOS/Cookrew", Packaged: true}
+}
 func (f *fakeNative) SecretsAvailable() bool { return true }
 func (f *fakeNative) SecretsKey() (string, error) {
 	return "a2V5", nil
@@ -261,5 +266,39 @@ func TestAskGrants(t *testing.T) {
 	}
 	if _, err := b.Ask("$shell:grant", []any{map[string]any{"name": "microphone"}}); err == nil {
 		t.Fatal("a grant nothing answers was answered")
+	}
+}
+
+// Asking for Accessibility WITH the prompt is the call that lists the app in
+// Settings (isTrustedAccessibilityClient(true)); without it, only the status.
+func TestAskAccessibilityPrompt(t *testing.T) {
+	b, n, _ := bridge()
+	n.ax = true
+	out, err := b.Ask("$shell:grant", []any{map[string]any{"name": "accessibility", "prompt": true}})
+	if err != nil || out.(map[string]any)["status"] != "granted" {
+		t.Fatalf("prompted %+v %v", out, err)
+	}
+	if len(n.asked2) != 1 {
+		t.Fatalf("the app was not asked to prompt: %v", n.asked2)
+	}
+	// A plain status read must not raise anything.
+	if _, err := b.Ask("$shell:grant", []any{map[string]any{"name": "accessibility"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.asked2) != 1 {
+		t.Fatalf("a status read raised the prompt: %v", n.asked2)
+	}
+}
+
+// Who the app is, as System Settings lists it (the bundle's file name).
+func TestAskIdentity(t *testing.T) {
+	b, _, _ := bridge()
+	out, err := b.Ask("$shell:identity", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	if m["name"] != "Cookrew" || m["bundle"] != "dev.cookrew.app" || m["packaged"] != true || m["exe"] == "" {
+		t.Fatalf("identity %+v", m)
 	}
 }

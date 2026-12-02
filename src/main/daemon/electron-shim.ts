@@ -191,6 +191,17 @@ const quitEvent = (): QuitEvent => {
 }
 
 class DaemonApp extends EventEmitter {
+  /**
+   * The app's own name, bundle and executable, as it answered (core/shell ·
+   * Identity). The daemon's process is the runtime; System Settings lists the
+   * bundle's file name, so the desk's "turn it on there" must not say Electron.
+   * Real Electron has no such method, and main asks for it defensively.
+   */
+  shellIdentity(): { name: string; bundle: string; exe: string; packaged: boolean } | null {
+    refreshIdentity()
+    return shellIdent
+  }
+
   /** Packaged when this bundle runs from inside Cookrew.app (isolation.ts · bundledResources). */
   readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
@@ -263,6 +274,8 @@ class DaemonApp extends EventEmitter {
 
 export const app = loud('app', new DaemonApp())
 
+
+
 /** A daemon quits as Electron's app does on a signal: the quit events run, then the process ends. */
 if (launch.isDaemon) {
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => app.quit())
@@ -310,7 +323,11 @@ export function setShellAsk(fn: ShellAsk | null): void {
   // The secrets key is warmed now rather than at the first write: main's
   // sealing calls are synchronous, and one that arrives before the ask's answer
   // would be refused (a secret the owner meant to keep, dropped once).
-  if (fn !== null) refreshSecretsKey()
+  if (fn !== null) {
+    refreshSecretsKey()
+    // Who the app is, before main first asks (remoteBuild's name for Settings).
+    refreshIdentity()
+  }
 }
 
 /**
@@ -319,6 +336,30 @@ export function setShellAsk(fn: ShellAsk | null): void {
  * draws its own screens and never answers an ask, so waiting on one would
  * stall a cast for the whole timeout).
  */
+/** The app's own identity, asked once at connect (core/shell · Identity). */
+let shellIdent: { name: string; bundle: string; exe: string; packaged: boolean } | null = null
+let identAsking = false
+
+const refreshIdentity = (): void => {
+  if (!launch.nativeShell || identAsking || shellIdent !== null) return
+  identAsking = true
+  void askShell('$shell:identity', [])
+    .then((answer) => {
+      const a = answer as { name?: unknown; bundle?: unknown; exe?: unknown; packaged?: unknown } | null
+      if (typeof a?.name !== 'string' || a.name === '') return
+      shellIdent = {
+        name: a.name,
+        bundle: typeof a.bundle === 'string' ? a.bundle : '',
+        exe: typeof a.exe === 'string' ? a.exe : '',
+        packaged: a.packaged === true
+      }
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      identAsking = false
+    })
+}
+
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
   if (!launch.nativeShell) return Promise.reject(new Error(`${channel}: this owner answers no asks`))
   const ask = shellAsk
@@ -919,6 +960,7 @@ const GRANT_TTL_MS = 5_000
 let axStatus: boolean | null = null
 let axAt = 0
 let axAsking = false
+let axPromptAsking = false
 let grantStatus: string | null = null
 let grantAt = 0
 let grantAsking = false
@@ -953,8 +995,25 @@ export const systemPreferences = loud('systemPreferences', {
    * AXIsProcessTrusted): remote control's clicks and keystrokes are offered or
    * refused on this answer, and the daemon has no grant of its own.
    */
-  isTrustedAccessibilityClient: (_prompt?: boolean): boolean => {
+  isTrustedAccessibilityClient: (prompt?: boolean): boolean => {
     if (!launch.nativeShell) return false
+    // Asking with the prompt is what puts the app in the Settings list: it is
+    // a different call from the status read (Electron does the same).
+    if (prompt === true && axStatus !== true) {
+      if (!axPromptAsking) {
+        axPromptAsking = true
+        void askShell('$shell:grant', [{ name: 'accessibility', prompt: true }])
+          .then((answer) => {
+            axStatus = (answer as { status?: unknown } | null)?.status === 'granted'
+            axAt = Date.now()
+          })
+          .catch((error: unknown) => console.error(`[cookrewd] the accessibility prompt failed: ${String(error)}`))
+          .finally(() => {
+            axPromptAsking = false
+          })
+      }
+      return axStatus ?? false
+    }
     if (axStatus !== null && Date.now() - axAt < GRANT_TTL_MS) return axStatus
     if (!axAsking) {
       axAsking = true

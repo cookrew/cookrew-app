@@ -8103,12 +8103,17 @@ if (process.platform === 'darwin') {
 let heldUnlockKey: SealKeyPair | null = null
 const unlockKey = (): SealKeyPair => (heldUnlockKey ??= loadUnlockKey(path.join(cookrewHome(), 'unlock-key.json')))
 function currentBuild(): RemoteBuild {
+  // Under the native shell this process is the runtime inside the app's bundle:
+  // the app itself says who it is (core/shell · Identity, electron-shim's
+  // shellIdentity), so the desk names the row System Settings actually lists —
+  // "Cookrew", not "Electron" or whichever app launched the daemon.
+  const mine = (app as unknown as { shellIdentity?: () => { name: string; bundle: string; exe: string; packaged: boolean } | null }).shellIdentity?.() ?? null
   return remoteBuild({
-    execPath: process.execPath,
-    packaged: app.isPackaged,
+    execPath: mine?.exe || process.execPath,
+    packaged: mine ? mine.packaged : app.isPackaged,
     persists: multiplexer()?.capabilities.persistsAcrossRestart === true,
     servedLive: servedSpawnContexts.size > 0,
-    listedApp
+    listedApp: listedApp ?? (mine && mine.name !== '' ? `${mine.name}.app` : null)
   })
 }
 let keepAwakeId: number | null = null

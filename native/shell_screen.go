@@ -152,6 +152,9 @@ func decodePNG(b []byte) (image.Image, error) { return png.Decode(bytes.NewReade
 // grant remote control's clicks and keystrokes are refused without.
 func (n *nShell) Accessibility() bool { return accessibilityTrusted() }
 
+// AccessibilityAsk raises macOS's own question, which lists the app in Settings.
+func (n *nShell) AccessibilityAsk() bool { return accessibilityAsk() }
+
 // ScreenRecording says whether this app may record the screen: one pixel is
 // asked for, which the system refuses without the grant. The daemon never
 // records, but remote control is offered or refused on the answer.
