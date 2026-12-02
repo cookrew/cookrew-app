@@ -44,7 +44,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	}
 	if s.p6.narrow {
 		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
-		ui.Row(c).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
+		ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(k.Card).Radius(22).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
 			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink)
@@ -63,7 +63,8 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	if boxOpen {
 		bottom += dockH + 8
 	}
-	ui.Row(c).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).
+	// Stage pages can add or remove siblings while the pointer is down.
+	ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).
