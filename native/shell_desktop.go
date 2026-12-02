@@ -151,8 +151,11 @@ func relaunch(bundle string) {
 // attachDesk is the desktop shell's listeners, once the window exists: the
 // window's focus, notification clicks, cookrew:// links, power, a second
 // launch, and a daemon that went (main's own listeners in the Electron app).
-func attachDesk(w *mygo.Window) {
+func attachDesk(w *mygo.Window, cmdW func() bool) {
 	deskShell.attach(w)
+	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
+	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
+	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { cmdW() }) }))
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		if daemonBridge != nil {
@@ -241,3 +244,18 @@ func (n *nShell) SecretsAvailable() bool { return appSealer.Available() }
 func (n *nShell) Seal(plain string) (string, error) { return appSealer.Seal(plain) }
 
 func (n *nShell) Unseal(sealed string) (string, error) { return appSealer.Unseal(sealed) }
+
+// cookrewMenu is the app menu, with ONE change from MyGo's default: Close (⌘W)
+// closes the frontmost card instead of the window (App.tsx · cmdWRef). ⌘Q, Edit,
+// View and Window are the default roles.
+func cookrewMenu(closeTopmost func()) *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Role: mygo.RoleFileMenu, Submenu: []*mygo.MenuItem{
+			{Label: "Close", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { closeTopmost() }},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleViewMenu},
+		{Role: mygo.RoleWindowMenu},
+	})
+}

@@ -70,7 +70,7 @@ func main() {
 			return
 		}
 		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
-		attachDesk(win)
+		attachDesk(win, store.CmdW)
 		win.Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
