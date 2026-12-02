@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,6 +37,11 @@ func nextLook(l string) string {
 // line under a working turn (TerminalOverlay.tsx).
 func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	m := s.chatOf(a.ID)
+	var rooms map[int]p7RowRoom
+	var before []source.RoomMessage
+	if room := s.p7CardRoom(a.ID, a.Name); room != nil {
+		rooms, before = p7RoomRowsOf(m.index, room.Messages, room.Room.Owner)
+	}
 	act := s.activityOf(*a)
 	phase := a.Phase
 	if act != nil {
@@ -53,7 +59,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case m.err != "":
 			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		case len(m.blocks) == 0 && len(m.index) == 0:
+		case len(m.blocks) == 0 && len(m.index) == 0 && len(before) == 0:
 			if phase != "thinking" && s.p2FailureOf(a) == nil { // a failure says why instead (p2_failure.go)
 				s.chatEmpty(c, k, w, h)
 			}
@@ -72,7 +78,12 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 					m.mu.Unlock()
 				}).Children(func() {
 				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Children(func() {
-					s.chatRows(c, k, a, m, w-32)
+					if len(before) > 0 {
+						ui.Column(c.Key("room-before")).Width(w).Padding(14, 16, 10, 16).Gap(8).Children(func() {
+							s.p4TranscriptRoomLines(c, k, a, w-32, before)
+						})
+					}
+					s.chatRows(c, k, a, m, w-32, rooms)
 				})
 			})
 			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):
@@ -109,8 +120,12 @@ func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 // chatTurn is one turn (TranscriptRow.tsx): your words, then each stretch of
 // the agent's work and words, cut where you added words while it worked.
 func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool) {
+	s.chatTurnRoom(c, k, a, m, b, w, last, p7RowRoom{})
+}
+
+func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool, room p7RowRoom) {
 	if s.lookOf(a) == LookLog {
-		s.p2LogTurn(c, k, a, b, w, last)
+		s.p2LogTurn(c, k, a, b, w, last, room)
 		return
 	}
 	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
@@ -128,14 +143,12 @@ func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b Tr
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
 		} else {
-			words := b.Prompt
-			if tPrompt != nil {
-				words = *tPrompt
+			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
+			if room.Facts != nil {
+				p4RoomPrompt(c, k, w, words, room.Facts, tPrompt != nil)
+			} else {
+				prompt(words, tPrompt != nil)
 			}
-			if words == "" {
-				words = "(empty prompt)"
-			}
-			prompt(words, tPrompt != nil)
 		}
 		s.pictureStrip(c, k, picturesOfTurn(b, a.ID), w)
 		legs := ChatLegsOf(b)
@@ -161,6 +174,7 @@ func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b Tr
 				prompt(q+"  · queued", false)
 			}
 		}
+		s.p4TranscriptRoomLines(c, k, a, w, room.Lines)
 	})
 }
 

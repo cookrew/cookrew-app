@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -26,12 +28,15 @@ func p4RoomTag(c *ui.Context, k Ink, text, username string) ui.Element {
 func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.RoomMessage, face func() ui.Element) {
 	for _, one := range lines {
 		if one.Author.Role == "agent" {
-			ui.Row(c).Width(w).AlignItems(ui.Start).Gap(8).Children(func() {
+			// .ctx-chat-agent: its face (30, a disc even with none in this view), 8, the bubble.
+			ui.Row(c).Width(w).AlignItems(ui.Start).Gap(8).Padding(0, 0, 0, 4).Children(func() {
 				if face != nil {
 					face()
+				} else {
+					ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2)
 				}
-				ui.Column(c).MaxWidth(w*0.8).Padding(9, 12).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
-					ui.Text(c, one.Text).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap()
+				ui.Column(c).MaxWidth(w-38).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+					markdownIn(c, k, one.Text, w-38-26, Sans, 1.45, false)
 				})
 			})
 			continue
@@ -51,7 +56,7 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 func p4RoomPrompt(c *ui.Context, k Ink, w float32, words string, facts *p7TurnRoomFacts, marked bool) {
 	ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
 		ui.Column(c).MaxWidth(w*0.62).Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16).Children(func() {
-			p4RoomTag(c, k, facts.Tag, p4WhoOf(facts.Tag))
+			p4RoomTag(c, k, facts.Tag, "")
 			t := ui.Text(c, words).Font(Sans).FontSize(13.5).LineHeight(1.45).TextColor(k.Ink).Wrap()
 			if marked {
 				t.Padding(0, 0, 0, 6).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
@@ -60,17 +65,33 @@ func p4RoomPrompt(c *ui.Context, k Ink, w float32, words string, facts *p7TurnRo
 	})
 }
 
-// p4WhoOf is the username a room's tag names: '@mira asked' → 'mira', ” for a
-// tag that names nobody.
-func p4WhoOf(tag string) string {
-	if len(tag) < 2 || tag[0] != '@' {
-		return ""
+func p4TranscriptPrompt(prompt string, translated *string, facts *p7TurnRoomFacts) string {
+	if translated != nil {
+		prompt = *translated
+	} else if facts != nil {
+		prompt = p7ShownRoomPrompt(prompt, facts)
 	}
-	rest := tag[1:]
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == ' ' || rest[i] == '·' {
-			return rest[:i]
+	if prompt == "" {
+		return "(empty prompt)"
+	}
+	return prompt
+}
+
+func (s *Store) p4TranscriptRoomLines(c *ui.Context, k Ink, a *FleetAgent, w float32, lines []source.RoomMessage) {
+	if s.lookOf(a) == LookLog {
+		for _, msg := range lines {
+			ui.Column(c.Key("room-line-" + fmt.Sprint(msg.ID))).Width(w).Children(func() {
+				if msg.Author.Role != "agent" {
+					p4RoomTag(c, k, "@"+msg.Author.Username, msg.Author.Username)
+				}
+				markdownIn(c, k, msg.Text, w, Serif, 1.45, true)
+			})
 		}
+		return
 	}
-	return rest
+	s.p4RoomLines(c, k, w, lines, func() ui.Element {
+		return ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
+		})
+	})
 }
