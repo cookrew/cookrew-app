@@ -308,8 +308,14 @@ export function setShellAsk(fn: ShellAsk | null): void {
   shellAsk = fn
 }
 
-/** askShell is one ask, refused where nothing can answer it. */
+/**
+ * askShell is one ask, refused at once where nothing can answer it: no link,
+ * or an owner that is not the native shell (the Electron shell of the move
+ * draws its own screens and never answers an ask, so waiting on one would
+ * stall a cast for the whole timeout).
+ */
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
+  if (!launch.nativeShell) return Promise.reject(new Error(`${channel}: this owner answers no asks`))
   const ask = shellAsk
   if (ask === null) return Promise.reject(new Error(`${channel}: the app is not there to answer`))
   return timeoutMs === undefined ? ask(channel, args) : (ask as (c: string, a: readonly unknown[], t: number) => Promise<unknown>)(channel, args, timeoutMs)
