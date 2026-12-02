@@ -412,8 +412,11 @@ func TestRealCookrewd(t *testing.T) {
 	if !view.HasText("PARITY SAMPLE") {
 		t.Fatalf("crew: %q", view.Texts())
 	}
-	// Back to the tiles from the dock, and into the first workspace's artifacts.
-	toTiles("Open " + name + " artifacts")
+	// Back to the tiles from the dock, and into the first workspace. Its tile has no
+	// artifacts door: a workspace with nothing in it offers none (WorkspaceTile.tsx ·
+	// itemsDoor), and since the tile's fan (29bd36ad) the native one is the same —
+	// before, its folder opened an empty artifacts stop. So through its agents door.
+	toTiles("Open " + name + " agents")
 	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == name })
 	if store.List.ActiveID != before.ActiveID {
 		t.Fatalf("active workspace after back: %q", store.List.ActiveID)
