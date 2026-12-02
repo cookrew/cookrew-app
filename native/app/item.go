@@ -137,12 +137,12 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 				// The page's copy, drawn over the canvas (p2_replica.go): the face is under the
 				// card's own head and the browser's, in window coordinates. Off unless asked.
 				if s.replica.on {
-					s.p2ReplicaOpen(t.ID)
+					s.replica.seen = true
 					head := float32(browserHeadH)
 					if ww, _ := c.Size(); ww <= p6NarrowW {
 						head = 44.4
 					}
-					s.p2ReplicaFace(p2Box{X: float32(insetX), Y: float32(insetY + g.rule + 1 + float64(head)), W: f(sw), H: body - head})
+					s.p2ReplicaRect(t.ID, ui.Rect{X: float32(insetX), Y: float32(insetY + g.rule + 1 + float64(head)), W: f(sw), H: body - head})
 				}
 			}
 		}), 0, g.rule+1)

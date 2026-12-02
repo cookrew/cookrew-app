@@ -20,39 +20,16 @@ const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot',
 // The console's replica socket (`/api/socket-bridge?path=/api/browser/<id>/replica`) answered
 // with one hand-built page: a hello and a full snapshot of a heading, a paragraph and a button.
 // It is not a Mac; it exists so the copy's drawing and the finger's way to it can be looked at.
-const p2Page = {
-  t: 'rhello', v: 1, gen: 1, title: 'Replica prototype', vw: 640, vh: 420
-}
-const p2Node = (over) => ({ type: 1, name: 'div', publicId: '', systemId: '', id: 2, ...over })
-const p2Snapshot = [{
-  type: 2,
-  timestamp: 1,
-  data: {
-    node: {
-      type: 0,
-      id: 1,
-      childNodes: [{
-        type: 1, name: 'html', publicId: '', systemId: '', id: 2, childNodes: [{
-          type: 1, name: 'head', publicId: '', systemId: '', id: 3, childNodes: []
-        }, {
-          type: 1, name: 'body', publicId: '', systemId: '', id: 4, attributes: { style: 'margin:0;font:16px/1.4 -apple-system,system-ui,sans-serif;background:#fbf8f1;color:#1d1a16' }, childNodes: [
-            p2Node({ id: 5, attributes: { style: 'padding:24px' }, childNodes: [
-              { type: 1, name: 'h1', publicId: '', systemId: '', id: 6, attributes: { style: 'font:600 28px/1.2 inherit;margin:0 0 12px' }, childNodes: [{ type: 3, id: 7, textContent: 'A native copy, over the canvas' }] },
-              { type: 1, name: 'p', publicId: '', systemId: '', id: 8, attributes: { style: 'margin:0 0 16px' }, childNodes: [{ type: 3, id: 9, textContent: 'This page is the renderer’s replica: rrweb replaying a snapshot into a sandboxed frame, told where the card is by Go.' }] },
-              { type: 1, name: 'button', publicId: '', systemId: '', id: 10, attributes: { id: 'tap', style: 'font:inherit;padding:8px 14px;border:1px solid #1d1a16;border-radius:8px;background:#fff' }, childNodes: [{ type: 3, id: 11, textContent: 'TAP ME' }] }
-            ] })
-          ]
-        }]
-      }]
-    }
-  }
-}]
+const p2Page = { t: 'rhello', v: 1, gen: 1, title: 'Replica prototype', vw: 640, vh: 420 }
+// A page rrweb itself recorded (native/replica/record.ts, then ref-fixture/p2-replica.json):
+// the copy in the console is fed a real snapshot, not a hand-built tree.
+const p2Snapshot = JSON.parse(await readFile(new URL('./ref-fixture/p2-replica.json', import.meta.url), 'utf8'))
 const p2ReplicaSocket = (res, path) => {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
   const put = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
   put('id', { id: 'p2-replica-' + Date.now(), v: 2 })
-  setTimeout(() => put('c', [1, JSON.stringify(p2Page)]), 30)
-  setTimeout(() => put('c', [2, JSON.stringify({ t: 'rsnap', gen: 1, part: 0, parts: 1, data: JSON.stringify(p2Snapshot) })]), 60)
+  setTimeout(() => put('c', [1, JSON.stringify(p2Page)]), 40)
+  setTimeout(() => put('c', [2, JSON.stringify({ t: 'rsnap', gen: 1, part: 0, parts: 1, data: JSON.stringify(p2Snapshot) })]), 80)
   console.log('p2 replica socket for', path)
 }
 
@@ -162,9 +139,20 @@ createServer(async (req, res) => {
     return json(res, { ok: true })
   }
   switch (`${req.method} ${path}`) {
+    case 'GET /p2-record.html': {
+      // The recorder page the snapshot above came from (native/replica/record.js).
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      return res.end('<!doctype html><html><body><script src="/p2-record.js"></script></body></html>')
+    }
+    case 'GET /p2-record.js': {
+      const js = await readFile(new URL('../replica/record.js', import.meta.url), 'utf8')
+      res.writeHead(200, { 'content-type': 'text/javascript' })
+      return res.end(js)
+    }
     case 'GET /api/socket-bridge': {
       // P2 prototype: only the replica's path is answered here.
-      if (String(url.searchParams.get('path') ?? '').endsWith('/replica')) return p2ReplicaSocket(res, url.searchParams.get('path'))
+      // The renderer asks with `?enc=gzip&native=1` after the socket path, so the path CONTAINS '/replica'.
+      if (String(url.searchParams.get('path') ?? '').includes('/replica')) return p2ReplicaSocket(res, url.searchParams.get('path'))
       break
     }
     case 'GET /api/workspace': return json(res, canvas(seat))

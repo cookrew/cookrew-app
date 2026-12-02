@@ -115,16 +115,7 @@ func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).Background(k.Card).ZIndex(400).Key("browser-full").Children(func() {
 		s.browserPage(c, k, t, *card, ww, wh)
-		// The page's copy, drawn over the canvas (p2_replica.go): the face is the page's own box,
-		// window coordinates here. Off unless the page asked for it.
-		if s.replica.on {
-			s.p2ReplicaOpen(s.item)
-			_, head := 0.0, float32(browserHeadH)
-			if _, w := c.Size(); w <= p6NarrowW {
-				head = 44.4
-			}
-			s.p2ReplicaFace(p2Box{X: 0, Y: head, W: ww, H: wh - head})
-		}
+
 	})
 }
 

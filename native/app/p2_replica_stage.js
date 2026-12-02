@@ -1,8 +1,6 @@
 var P2ReplicaBundle = (() => {
   var __defProp = Object.defineProperty;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
   var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __esm = (fn, res) => function __init() {
     return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
   };
@@ -10,15 +8,6 @@ var P2ReplicaBundle = (() => {
     for (var name in all)
       __defProp(target, name, { get: all[name], enumerable: true });
   };
-  var __copyProps = (to, from, except, desc) => {
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (let key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(to, key) && key !== except)
-          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-    }
-    return to;
-  };
-  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
   // src/renderer/src/replica/rrweb.vendor.ts
   var rrweb_vendor_exports = {};
@@ -37,21 +26,21 @@ var P2ReplicaBundle = (() => {
     takeFullSnapshot: () => takeFullSnapshot,
     utils: () => utils_exports
   });
-  function angularZoneUnpatchedAlternative$2(key) {
-    const angularUnpatchedVersionSymbol = globalThis?.Zone?.__symbol__?.(key);
+  function angularZoneUnpatchedAlternative$2(key2) {
+    const angularUnpatchedVersionSymbol = globalThis?.Zone?.__symbol__?.(key2);
     if (angularUnpatchedVersionSymbol && globalThis[angularUnpatchedVersionSymbol]) return globalThis[angularUnpatchedVersionSymbol];
     else return;
   }
-  function getUntaintedPrototype$2(key) {
-    if (untaintedBasePrototype$2[key]) return untaintedBasePrototype$2[key];
-    const defaultObj = angularZoneUnpatchedAlternative$2(key) || globalThis[key];
+  function getUntaintedPrototype$2(key2) {
+    if (untaintedBasePrototype$2[key2]) return untaintedBasePrototype$2[key2];
+    const defaultObj = angularZoneUnpatchedAlternative$2(key2) || globalThis[key2];
     const defaultPrototype = defaultObj.prototype;
-    const accessorNames = key in testableAccessors$2 ? testableAccessors$2[key] : void 0;
+    const accessorNames = key2 in testableAccessors$2 ? testableAccessors$2[key2] : void 0;
     const isUntaintedAccessors = Boolean(accessorNames && accessorNames.every((accessor) => Boolean(Object.getOwnPropertyDescriptor(defaultPrototype, accessor)?.get?.toString().includes("[native code]"))));
-    const methodNames = key in testableMethods$2 ? testableMethods$2[key] : void 0;
+    const methodNames = key2 in testableMethods$2 ? testableMethods$2[key2] : void 0;
     const isUntaintedMethods = Boolean(methodNames && methodNames.every((method) => typeof defaultPrototype[method] === "function" && defaultPrototype[method]?.toString().includes("[native code]")));
     if (isUntaintedAccessors && isUntaintedMethods) {
-      untaintedBasePrototype$2[key] = defaultObj.prototype;
+      untaintedBasePrototype$2[key2] = defaultObj.prototype;
       return defaultObj.prototype;
     }
     try {
@@ -60,7 +49,7 @@ var P2ReplicaBundle = (() => {
       document.body.appendChild(iframeEl);
       const win = iframeEl.contentWindow;
       if (!win) return defaultObj.prototype;
-      const untaintedObject = win[key].prototype;
+      const untaintedObject = win[key2].prototype;
       if (!untaintedObject) {
         iframeEl.remove();
         return defaultPrototype;
@@ -69,26 +58,26 @@ var P2ReplicaBundle = (() => {
       if (ua.includes("Safari") && !ua.includes("Chrome")) {
         iframeEl.classList.add("rr-block");
         iframeEl.setAttribute("__rrwebUntaintedMutationObserver", "");
-        untaintedBaseIframeCleanup$2[key] = () => iframeEl.remove();
+        untaintedBaseIframeCleanup$2[key2] = () => iframeEl.remove();
       } else iframeEl.remove();
-      return untaintedBasePrototype$2[key] = untaintedObject;
+      return untaintedBasePrototype$2[key2] = untaintedObject;
     } catch {
       return defaultPrototype;
     }
   }
-  function getUntaintedAccessor$2(key, instance, accessor) {
-    const cached = untaintedAccessorCache$2[key]?.[accessor];
+  function getUntaintedAccessor$2(key2, instance, accessor) {
+    const cached = untaintedAccessorCache$2[key2]?.[accessor];
     if (cached) return cached.call(instance);
-    const untaintedPrototype = getUntaintedPrototype$2(key);
+    const untaintedPrototype = getUntaintedPrototype$2(key2);
     const untaintedAccessor = Object.getOwnPropertyDescriptor(untaintedPrototype, accessor)?.get;
     if (!untaintedAccessor) return instance[accessor];
-    (untaintedAccessorCache$2[key] ||= {})[accessor] = untaintedAccessor;
+    (untaintedAccessorCache$2[key2] ||= {})[accessor] = untaintedAccessor;
     return untaintedAccessor.call(instance);
   }
-  function getUntaintedMethod$2(key, instance, method) {
-    const cacheKey = `${key}.${String(method)}`;
+  function getUntaintedMethod$2(key2, instance, method) {
+    const cacheKey = `${key2}.${String(method)}`;
     if (untaintedMethodCache$2[cacheKey]) return untaintedMethodCache$2[cacheKey].bind(instance);
-    const untaintedMethod = getUntaintedPrototype$2(key)[method];
+    const untaintedMethod = getUntaintedPrototype$2(key2)[method];
     if (typeof untaintedMethod !== "function") return instance[method];
     untaintedMethodCache$2[cacheKey] = untaintedMethod;
     return untaintedMethod.bind(instance);
@@ -667,8 +656,8 @@ var P2ReplicaBundle = (() => {
     let attributes = {};
     const len = n2.attributes.length;
     for (let i2 = 0; i2 < len; i2++) {
-      const attr = n2.attributes[i2];
-      if (!ignoreAttribute(tagName, attr.name, attr.value)) attributes[attr.name] = transformAttribute(doc, tagName, toLowerCase(attr.name), attr.value);
+      const attr2 = n2.attributes[i2];
+      if (!ignoreAttribute(tagName, attr2.name, attr2.value)) attributes[attr2.name] = transformAttribute(doc, tagName, toLowerCase(attr2.name), attr2.value);
     }
     if (tagName === "link" && inlineStylesheet) {
       const stylesheet = Array.from(doc.styleSheets).find((s2) => {
@@ -1312,21 +1301,21 @@ var P2ReplicaBundle = (() => {
     sandboxedRebuildDocuments.add(doc);
     return iframe;
   }
-  function angularZoneUnpatchedAlternative$1(key) {
-    const angularUnpatchedVersionSymbol = globalThis?.Zone?.__symbol__?.(key);
+  function angularZoneUnpatchedAlternative$1(key2) {
+    const angularUnpatchedVersionSymbol = globalThis?.Zone?.__symbol__?.(key2);
     if (angularUnpatchedVersionSymbol && globalThis[angularUnpatchedVersionSymbol]) return globalThis[angularUnpatchedVersionSymbol];
     else return;
   }
-  function getUntaintedPrototype$1(key) {
-    if (untaintedBasePrototype$1[key]) return untaintedBasePrototype$1[key];
-    const defaultObj = angularZoneUnpatchedAlternative$1(key) || globalThis[key];
+  function getUntaintedPrototype$1(key2) {
+    if (untaintedBasePrototype$1[key2]) return untaintedBasePrototype$1[key2];
+    const defaultObj = angularZoneUnpatchedAlternative$1(key2) || globalThis[key2];
     const defaultPrototype = defaultObj.prototype;
-    const accessorNames = key in testableAccessors$1 ? testableAccessors$1[key] : void 0;
+    const accessorNames = key2 in testableAccessors$1 ? testableAccessors$1[key2] : void 0;
     const isUntaintedAccessors = Boolean(accessorNames && accessorNames.every((accessor) => Boolean(Object.getOwnPropertyDescriptor(defaultPrototype, accessor)?.get?.toString().includes("[native code]"))));
-    const methodNames = key in testableMethods$1 ? testableMethods$1[key] : void 0;
+    const methodNames = key2 in testableMethods$1 ? testableMethods$1[key2] : void 0;
     const isUntaintedMethods = Boolean(methodNames && methodNames.every((method) => typeof defaultPrototype[method] === "function" && defaultPrototype[method]?.toString().includes("[native code]")));
     if (isUntaintedAccessors && isUntaintedMethods) {
-      untaintedBasePrototype$1[key] = defaultObj.prototype;
+      untaintedBasePrototype$1[key2] = defaultObj.prototype;
       return defaultObj.prototype;
     }
     try {
@@ -1335,7 +1324,7 @@ var P2ReplicaBundle = (() => {
       document.body.appendChild(iframeEl);
       const win = iframeEl.contentWindow;
       if (!win) return defaultObj.prototype;
-      const untaintedObject = win[key].prototype;
+      const untaintedObject = win[key2].prototype;
       if (!untaintedObject) {
         iframeEl.remove();
         return defaultPrototype;
@@ -1344,26 +1333,26 @@ var P2ReplicaBundle = (() => {
       if (ua.includes("Safari") && !ua.includes("Chrome")) {
         iframeEl.classList.add("rr-block");
         iframeEl.setAttribute("__rrwebUntaintedMutationObserver", "");
-        untaintedBaseIframeCleanup$1[key] = () => iframeEl.remove();
+        untaintedBaseIframeCleanup$1[key2] = () => iframeEl.remove();
       } else iframeEl.remove();
-      return untaintedBasePrototype$1[key] = untaintedObject;
+      return untaintedBasePrototype$1[key2] = untaintedObject;
     } catch {
       return defaultPrototype;
     }
   }
-  function getUntaintedAccessor$1(key, instance, accessor) {
-    const cached = untaintedAccessorCache$1[key]?.[accessor];
+  function getUntaintedAccessor$1(key2, instance, accessor) {
+    const cached = untaintedAccessorCache$1[key2]?.[accessor];
     if (cached) return cached.call(instance);
-    const untaintedPrototype = getUntaintedPrototype$1(key);
+    const untaintedPrototype = getUntaintedPrototype$1(key2);
     const untaintedAccessor = Object.getOwnPropertyDescriptor(untaintedPrototype, accessor)?.get;
     if (!untaintedAccessor) return instance[accessor];
-    (untaintedAccessorCache$1[key] ||= {})[accessor] = untaintedAccessor;
+    (untaintedAccessorCache$1[key2] ||= {})[accessor] = untaintedAccessor;
     return untaintedAccessor.call(instance);
   }
-  function getUntaintedMethod$1(key, instance, method) {
-    const cacheKey = `${key}.${String(method)}`;
+  function getUntaintedMethod$1(key2, instance, method) {
+    const cacheKey = `${key2}.${String(method)}`;
     if (untaintedMethodCache$1[cacheKey]) return untaintedMethodCache$1[cacheKey].bind(instance);
-    const untaintedMethod = getUntaintedPrototype$1(key)[method];
+    const untaintedMethod = getUntaintedPrototype$1(key2)[method];
     if (typeof untaintedMethod !== "function") return instance[method];
     untaintedMethodCache$1[cacheKey] = untaintedMethod;
     return untaintedMethod.bind(instance);
@@ -1937,21 +1926,21 @@ var P2ReplicaBundle = (() => {
         };
     }
   }
-  function angularZoneUnpatchedAlternative(key) {
-    const angularUnpatchedVersionSymbol = globalThis?.Zone?.__symbol__?.(key);
+  function angularZoneUnpatchedAlternative(key2) {
+    const angularUnpatchedVersionSymbol = globalThis?.Zone?.__symbol__?.(key2);
     if (angularUnpatchedVersionSymbol && globalThis[angularUnpatchedVersionSymbol]) return globalThis[angularUnpatchedVersionSymbol];
     else return;
   }
-  function getUntaintedPrototype(key) {
-    if (untaintedBasePrototype[key]) return untaintedBasePrototype[key];
-    const defaultObj = angularZoneUnpatchedAlternative(key) || globalThis[key];
+  function getUntaintedPrototype(key2) {
+    if (untaintedBasePrototype[key2]) return untaintedBasePrototype[key2];
+    const defaultObj = angularZoneUnpatchedAlternative(key2) || globalThis[key2];
     const defaultPrototype = defaultObj.prototype;
-    const accessorNames = key in testableAccessors ? testableAccessors[key] : void 0;
+    const accessorNames = key2 in testableAccessors ? testableAccessors[key2] : void 0;
     const isUntaintedAccessors = Boolean(accessorNames && accessorNames.every((accessor) => Boolean(Object.getOwnPropertyDescriptor(defaultPrototype, accessor)?.get?.toString().includes("[native code]"))));
-    const methodNames = key in testableMethods ? testableMethods[key] : void 0;
+    const methodNames = key2 in testableMethods ? testableMethods[key2] : void 0;
     const isUntaintedMethods = Boolean(methodNames && methodNames.every((method) => typeof defaultPrototype[method] === "function" && defaultPrototype[method]?.toString().includes("[native code]")));
     if (isUntaintedAccessors && isUntaintedMethods) {
-      untaintedBasePrototype[key] = defaultObj.prototype;
+      untaintedBasePrototype[key2] = defaultObj.prototype;
       return defaultObj.prototype;
     }
     try {
@@ -1960,7 +1949,7 @@ var P2ReplicaBundle = (() => {
       document.body.appendChild(iframeEl);
       const win = iframeEl.contentWindow;
       if (!win) return defaultObj.prototype;
-      const untaintedObject = win[key].prototype;
+      const untaintedObject = win[key2].prototype;
       if (!untaintedObject) {
         iframeEl.remove();
         return defaultPrototype;
@@ -1969,26 +1958,26 @@ var P2ReplicaBundle = (() => {
       if (ua.includes("Safari") && !ua.includes("Chrome")) {
         iframeEl.classList.add("rr-block");
         iframeEl.setAttribute("__rrwebUntaintedMutationObserver", "");
-        untaintedBaseIframeCleanup[key] = () => iframeEl.remove();
+        untaintedBaseIframeCleanup[key2] = () => iframeEl.remove();
       } else iframeEl.remove();
-      return untaintedBasePrototype[key] = untaintedObject;
+      return untaintedBasePrototype[key2] = untaintedObject;
     } catch {
       return defaultPrototype;
     }
   }
-  function getUntaintedAccessor(key, instance, accessor) {
-    const cached = untaintedAccessorCache[key]?.[accessor];
+  function getUntaintedAccessor(key2, instance, accessor) {
+    const cached = untaintedAccessorCache[key2]?.[accessor];
     if (cached) return cached.call(instance);
-    const untaintedPrototype = getUntaintedPrototype(key);
+    const untaintedPrototype = getUntaintedPrototype(key2);
     const untaintedAccessor = Object.getOwnPropertyDescriptor(untaintedPrototype, accessor)?.get;
     if (!untaintedAccessor) return instance[accessor];
-    (untaintedAccessorCache[key] ||= {})[accessor] = untaintedAccessor;
+    (untaintedAccessorCache[key2] ||= {})[accessor] = untaintedAccessor;
     return untaintedAccessor.call(instance);
   }
-  function getUntaintedMethod(key, instance, method) {
-    const cacheKey = `${key}.${String(method)}`;
+  function getUntaintedMethod(key2, instance, method) {
+    const cacheKey = `${key2}.${String(method)}`;
     if (untaintedMethodCache[cacheKey]) return untaintedMethodCache[cacheKey].bind(instance);
-    const untaintedMethod = getUntaintedPrototype(key)[method];
+    const untaintedMethod = getUntaintedPrototype(key2)[method];
     if (typeof untaintedMethod !== "function") return instance[method];
     untaintedMethodCache[cacheKey] = untaintedMethod;
     return untaintedMethod.bind(instance);
@@ -2113,15 +2102,15 @@ var P2ReplicaBundle = (() => {
       }, remaining);
     };
   }
-  function hookSetter(target, key, d, isRevoked, win = window) {
-    const original = win.Object.getOwnPropertyDescriptor(target, key);
-    win.Object.defineProperty(target, key, isRevoked ? d : { set(value) {
+  function hookSetter(target, key2, d, isRevoked, win = window) {
+    const original = win.Object.getOwnPropertyDescriptor(target, key2);
+    win.Object.defineProperty(target, key2, isRevoked ? d : { set(value) {
       setTimeout(() => {
         d.set.call(this, value);
       }, 0);
       if (original && original.set) original.set.call(this, value);
     } });
-    return () => hookSetter(target, key, original || {}, true);
+    return () => hookSetter(target, key2, original || {}, true);
   }
   function getWindowScroll(win) {
     const doc = win.document;
@@ -2440,7 +2429,7 @@ var P2ReplicaBundle = (() => {
         });
       };
     };
-    Object.keys(MouseInteractions).filter((key) => Number.isNaN(Number(key)) && !key.endsWith("_Departed") && disableMap[key] !== false).forEach((eventKey) => {
+    Object.keys(MouseInteractions).filter((key2) => Number.isNaN(Number(key2)) && !key2.endsWith("_Departed") && disableMap[key2] !== false).forEach((eventKey) => {
       let eventName = toLowerCase(eventKey);
       const handler = getHandler(eventKey);
       if (window.PointerEvent) switch (MouseInteractions[eventKey]) {
@@ -2707,15 +2696,15 @@ var P2ReplicaBundle = (() => {
       });
     });
   }
-  function initAdoptedStyleSheetObserver({ mirror: mirror2, stylesheetManager }, host3) {
+  function initAdoptedStyleSheetObserver({ mirror: mirror2, stylesheetManager }, host2) {
     let hostId = null;
-    if (host3.nodeName === "#document") hostId = mirror2.getId(host3);
-    else hostId = mirror2.getId(src_default.host(host3));
-    const patchTarget = host3.nodeName === "#document" ? host3.defaultView?.Document : host3.ownerDocument?.defaultView?.ShadowRoot;
+    if (host2.nodeName === "#document") hostId = mirror2.getId(host2);
+    else hostId = mirror2.getId(src_default.host(host2));
+    const patchTarget = host2.nodeName === "#document" ? host2.defaultView?.Document : host2.ownerDocument?.defaultView?.ShadowRoot;
     const originalPropertyDescriptor = patchTarget?.prototype ? Object.getOwnPropertyDescriptor(patchTarget?.prototype, "adoptedStyleSheets") : void 0;
     if (hostId === null || hostId === -1 || !patchTarget || !originalPropertyDescriptor) return () => {
     };
-    Object.defineProperty(host3, "adoptedStyleSheets", {
+    Object.defineProperty(host2, "adoptedStyleSheets", {
       configurable: originalPropertyDescriptor.configurable,
       enumerable: originalPropertyDescriptor.enumerable,
       get() {
@@ -2731,7 +2720,7 @@ var P2ReplicaBundle = (() => {
       }
     });
     return callbackWrapper(() => {
-      Object.defineProperty(host3, "adoptedStyleSheets", {
+      Object.defineProperty(host2, "adoptedStyleSheets", {
         configurable: originalPropertyDescriptor.configurable,
         enumerable: originalPropertyDescriptor.enumerable,
         get: originalPropertyDescriptor.get,
@@ -3233,13 +3222,13 @@ var P2ReplicaBundle = (() => {
       }
       if (inEmittingFrame) emit?.(eventProcessor(e2), isCheckout);
       else if (passEmitsToParent) {
-        const message = {
+        const message2 = {
           type: "rrweb",
           event: eventProcessor(e2),
           origin: window.location.origin,
           isCheckout
         };
-        window.parent.postMessage(message, "*");
+        window.parent.postMessage(message2, "*");
       }
       if (e2.type === EventType.FullSnapshot) {
         lastFullSnapshotEvent = e2;
@@ -4269,7 +4258,7 @@ var P2ReplicaBundle = (() => {
   function indicatesTouchDevice(e2) {
     return e2.type == EventType.IncrementalSnapshot && (e2.data.source == IncrementalSource.TouchMove || e2.data.source == IncrementalSource.MouseInteraction && e2.data.type == MouseInteractions.TouchStart);
   }
-  var __defProp$2, __exportAll, __create$1, __defProp$1, __getOwnPropDesc$1, __getOwnPropNames$1, __getProtoOf$1, __hasOwnProp$1, __commonJSMin$1, __copyProps$1, __toESM$1, NodeType$3, testableAccessors$2, testableMethods$2, untaintedBasePrototype$2, untaintedBaseIframeCleanup$2, mutationObserverUsers$2, untaintedAccessorCache$2, untaintedMethodCache$2, nowTimestamp$2, src_default$2, Mirror$2, ORIGINAL_ATTRIBUTE_NAME, URL_IN_CSS_REF, URL_PROTOCOL_MATCH, URL_WWW_MATCH, DATA_URI, BLOB_URI, cssNormalizeBase$1, cssNormalizeRe, cssNormalizeReNoPx, _id, tagNameRegex, canvasService, canvasCtx, SRCSET_NOT_SPACES, SRCSET_COMMAS_OR_SPACES, cachedDocument, MEDIA_SELECTOR_GLOBAL, mediaSelectorPlugin, pseudoClassPlugin, require_picocolors_browser$1, require___vite_browser_external$1, require_css_syntax_error$1, require_stringifier$1, require_stringify$1, require_symbols$1, require_node$1, require_comment$1, require_declaration$1, require_container$1, require_at_rule$1, require_document$1, require_non_secure$1, require_previous_map$1, require_input$1, require_root$1, require_list$1, require_rule$1, require_fromJSON$1, require_map_generator$1, require_tokenize$1, require_parser$1, require_parse$1, require_warning$1, require_result$1, require_warn_once$1, require_lazy_result$1, require_no_work_result$1, require_processor$1, import_postcss$1, postcss_default, tagMap, REBUILD_TARGET_ERROR, SANDBOXED_IFRAME_ROOT_ERROR, sandboxedRebuildDocuments, __create, __defProp2, __getOwnPropDesc2, __getOwnPropNames2, __getProtoOf, __hasOwnProp2, __commonJSMin, __copyProps2, __toESM, testableAccessors$1, testableMethods$1, untaintedBasePrototype$1, untaintedBaseIframeCleanup$1, mutationObserverUsers$1, untaintedAccessorCache$1, untaintedMethodCache$1, nowTimestamp$1, src_default$1, Mirror$1, cssNormalizeBase, require_picocolors_browser, require___vite_browser_external, require_css_syntax_error, require_stringifier, require_stringify, require_symbols, require_node, require_comment, require_declaration, require_container, require_at_rule, require_document, require_non_secure, require_previous_map, require_input, require_root, require_list, require_rule, require_fromJSON, require_map_generator, require_tokenize, require_parser, require_parse, require_warning, require_result, require_warn_once, require_lazy_result, require_no_work_result, require_processor, import_postcss, NodeType$1, camelizeRE, CUSTOM_PROPERTY_REGEX, camelize, hyphenateRE, hyphenate, BaseRRNode, BaseRRDocument, BaseRRDocumentType, BaseRRElement, BaseRRMediaElement, BaseRRDialogElement, BaseRRText, BaseRRComment, BaseRRCDATASection, ClassList, NodeType$2, NAMESPACES, SVGTagMap, createdNodeSet, RRDocument, RRDocumentType, RRElement, RRMediaElement, RRDialogElement, RRCanvasElement, RRStyleElement, RRIFrameElement, RRText, RRComment, RRCDATASection, Mirror, testableAccessors, testableMethods, untaintedBasePrototype, untaintedBaseIframeCleanup, mutationObserverUsers, untaintedAccessorCache, untaintedMethodCache, nowTimestamp, src_default, utils_exports, DEPARTED_MIRROR_ACCESS_WARNING, _mirror, StyleSheetMirror, EventType, IncrementalSource, MouseInteractions, PointerTypes, CanvasContext, MediaInteractions, ReplayerEvents, NodeType, moveKey, MutationBuffer, errorHandler, callbackWrapper, mutationBuffers, INPUT_TAGS, lastInputValueMap, CrossOriginIframeMirror, IframeManager, ShadowDomManager, chars, lookup, i$1, encode, decode, canvasVarMap, saveWebGLVar, serializeArgs, isInstanceOfWebGLObject, jsContent, blob, CanvasManager, StylesheetManager, ProcessedNodeManager, wrappedEmit, takeFullSnapshot$1, canvasManager, recording, mirror, mitt_exports, Timer, n, e, l, rules, webGLVarMap, WebGLVariableConstructorsNames, MediaManager, SKIP_TIME_INTERVAL, mitt, REPLAY_CONSOLE_PREFIX, defaultMouseTailConfig, Replayer, addCustomEvent, addAnnotation, freezePage, takeFullSnapshot;
+  var __defProp$2, __exportAll, __create$1, __defProp$1, __getOwnPropDesc$1, __getOwnPropNames$1, __getProtoOf$1, __hasOwnProp$1, __commonJSMin$1, __copyProps$1, __toESM$1, NodeType$3, testableAccessors$2, testableMethods$2, untaintedBasePrototype$2, untaintedBaseIframeCleanup$2, mutationObserverUsers$2, untaintedAccessorCache$2, untaintedMethodCache$2, nowTimestamp$2, src_default$2, Mirror$2, ORIGINAL_ATTRIBUTE_NAME, URL_IN_CSS_REF, URL_PROTOCOL_MATCH, URL_WWW_MATCH, DATA_URI, BLOB_URI, cssNormalizeBase$1, cssNormalizeRe, cssNormalizeReNoPx, _id, tagNameRegex, canvasService, canvasCtx, SRCSET_NOT_SPACES, SRCSET_COMMAS_OR_SPACES, cachedDocument, MEDIA_SELECTOR_GLOBAL, mediaSelectorPlugin, pseudoClassPlugin, require_picocolors_browser$1, require___vite_browser_external$1, require_css_syntax_error$1, require_stringifier$1, require_stringify$1, require_symbols$1, require_node$1, require_comment$1, require_declaration$1, require_container$1, require_at_rule$1, require_document$1, require_non_secure$1, require_previous_map$1, require_input$1, require_root$1, require_list$1, require_rule$1, require_fromJSON$1, require_map_generator$1, require_tokenize$1, require_parser$1, require_parse$1, require_warning$1, require_result$1, require_warn_once$1, require_lazy_result$1, require_no_work_result$1, require_processor$1, import_postcss$1, postcss_default, tagMap, REBUILD_TARGET_ERROR, SANDBOXED_IFRAME_ROOT_ERROR, sandboxedRebuildDocuments, __create, __defProp2, __getOwnPropDesc, __getOwnPropNames2, __getProtoOf, __hasOwnProp, __commonJSMin, __copyProps, __toESM, testableAccessors$1, testableMethods$1, untaintedBasePrototype$1, untaintedBaseIframeCleanup$1, mutationObserverUsers$1, untaintedAccessorCache$1, untaintedMethodCache$1, nowTimestamp$1, src_default$1, Mirror$1, cssNormalizeBase, require_picocolors_browser, require___vite_browser_external, require_css_syntax_error, require_stringifier, require_stringify, require_symbols, require_node, require_comment, require_declaration, require_container, require_at_rule, require_document, require_non_secure, require_previous_map, require_input, require_root, require_list, require_rule, require_fromJSON, require_map_generator, require_tokenize, require_parser, require_parse, require_warning, require_result, require_warn_once, require_lazy_result, require_no_work_result, require_processor, import_postcss, NodeType$1, camelizeRE, CUSTOM_PROPERTY_REGEX, camelize, hyphenateRE, hyphenate, BaseRRNode, BaseRRDocument, BaseRRDocumentType, BaseRRElement, BaseRRMediaElement, BaseRRDialogElement, BaseRRText, BaseRRComment, BaseRRCDATASection, ClassList, NodeType$2, NAMESPACES, SVGTagMap, createdNodeSet, RRDocument, RRDocumentType, RRElement, RRMediaElement, RRDialogElement, RRCanvasElement, RRStyleElement, RRIFrameElement, RRText, RRComment, RRCDATASection, Mirror, testableAccessors, testableMethods, untaintedBasePrototype, untaintedBaseIframeCleanup, mutationObserverUsers, untaintedAccessorCache, untaintedMethodCache, nowTimestamp, src_default, utils_exports, DEPARTED_MIRROR_ACCESS_WARNING, _mirror, StyleSheetMirror, EventType, IncrementalSource, MouseInteractions, PointerTypes, CanvasContext, MediaInteractions, ReplayerEvents, NodeType, moveKey, MutationBuffer, errorHandler, callbackWrapper, mutationBuffers, INPUT_TAGS, lastInputValueMap, CrossOriginIframeMirror, IframeManager, ShadowDomManager, chars, lookup, i$1, encode, decode, canvasVarMap, saveWebGLVar, serializeArgs, isInstanceOfWebGLObject, jsContent, blob, CanvasManager, StylesheetManager, ProcessedNodeManager, wrappedEmit, takeFullSnapshot$1, canvasManager, recording, mirror, mitt_exports, Timer, n, e, l, rules, webGLVarMap, WebGLVariableConstructorsNames, MediaManager, SKIP_TIME_INTERVAL, mitt, REPLAY_CONSOLE_PREFIX, defaultMouseTailConfig, Replayer, addCustomEvent, addAnnotation, freezePage, takeFullSnapshot;
   var init_rrweb_vendor = __esm({
     "src/renderer/src/replica/rrweb.vendor.ts"() {
       __defProp$2 = Object.defineProperty;
@@ -4290,11 +4279,11 @@ var P2ReplicaBundle = (() => {
       __hasOwnProp$1 = Object.prototype.hasOwnProperty;
       __commonJSMin$1 = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
       __copyProps$1 = (to, from, except, desc) => {
-        if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames$1(from), i2 = 0, n2 = keys.length, key; i2 < n2; i2++) {
-          key = keys[i2];
-          if (!__hasOwnProp$1.call(to, key) && key !== except) __defProp$1(to, key, {
-            get: ((k) => from[k]).bind(null, key),
-            enumerable: !(desc = __getOwnPropDesc$1(from, key)) || desc.enumerable
+        if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames$1(from), i2 = 0, n2 = keys.length, key2; i2 < n2; i2++) {
+          key2 = keys[i2];
+          if (!__hasOwnProp$1.call(to, key2) && key2 !== except) __defProp$1(to, key2, {
+            get: ((k) => from[k]).bind(null, key2),
+            enumerable: !(desc = __getOwnPropDesc$1(from, key2)) || desc.enumerable
           });
         }
         return to;
@@ -4510,10 +4499,10 @@ var P2ReplicaBundle = (() => {
         var pico = require_picocolors_browser$1();
         var terminalHighlight = require___vite_browser_external$1();
         var CssSyntaxError = class CssSyntaxError2 extends Error {
-          constructor(message, line, column, source, file, plugin) {
-            super(message);
+          constructor(message2, line, column, source, file, plugin) {
+            super(message2);
             this.name = "CssSyntaxError";
-            this.reason = message;
+            this.reason = message2;
             if (file) this.file = file;
             if (source) this.source = source;
             if (plugin) this.plugin = plugin;
@@ -4615,16 +4604,16 @@ var P2ReplicaBundle = (() => {
         }
         function pushBody(str, stack, node) {
           let nodes = node.nodes;
-          let last = nodes.length - 1;
-          while (last > 0) {
-            if (nodes[last].type !== "comment") break;
-            last -= 1;
+          let last2 = nodes.length - 1;
+          while (last2 > 0) {
+            if (nodes[last2].type !== "comment") break;
+            last2 -= 1;
           }
           let semicolon = str.raw(node, "semicolon");
           let isDocument = node.type === "document";
           for (let i2 = nodes.length - 1; i2 >= 0; i2--) {
             let child = nodes[i2];
-            let childSemicolon = last !== i2 || semicolon;
+            let childSemicolon = last2 !== i2 || semicolon;
             if (!childSemicolon && i2 < nodes.length - 1 && (child.type === "atrule" && !child.nodes || child.type === "decl" && isCustomProperty(child))) childSemicolon = true;
             stack.push({
               document: isDocument,
@@ -5089,10 +5078,10 @@ var P2ReplicaBundle = (() => {
             this.parent.insertBefore(this, cloned);
             return cloned;
           }
-          error(message, opts = {}) {
+          error(message2, opts = {}) {
             if (this.source) {
               let { end: end2, start } = this.rangeBy(opts);
-              return this.source.input.error(message, {
+              return this.source.input.error(message2, {
                 column: start.column,
                 line: start.line
               }, {
@@ -5100,7 +5089,7 @@ var P2ReplicaBundle = (() => {
                 line: end2.line
               }, opts);
             }
-            return new CssSyntaxError(message);
+            return new CssSyntaxError(message2);
           }
           getProxyProcessor() {
             return {
@@ -5252,9 +5241,9 @@ var P2ReplicaBundle = (() => {
               0
             ]];
             for (let step = 0; step < queue.length; step++) {
-              let [node, holder, key] = queue[step];
+              let [node, holder, key2] = queue[step];
               let fixed2 = {};
-              holder[key] = fixed2;
+              holder[key2] = fixed2;
               for (let name in node) {
                 if (!Object.prototype.hasOwnProperty.call(node, name))
                   continue;
@@ -5749,7 +5738,7 @@ var P2ReplicaBundle = (() => {
       });
       require_previous_map$1 = /* @__PURE__ */ __commonJSMin$1((exports, module) => {
         var { existsSync, readFileSync, realpathSync } = require___vite_browser_external$1();
-        var { dirname, isAbsolute, join, relative, sep } = require___vite_browser_external$1();
+        var { dirname, isAbsolute: isAbsolute2, join, relative, sep } = require___vite_browser_external$1();
         var { SourceMapConsumer, SourceMapGenerator } = require___vite_browser_external$1();
         function realPath(path) {
           try {
@@ -5809,7 +5798,7 @@ var P2ReplicaBundle = (() => {
               if (!/\.map$/i.test(path)) return void 0;
               if (!cssFile) return void 0;
               let rel = relative(realPath(dirname(cssFile)), realPath(path));
-              if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return;
+              if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute2(rel)) return;
             }
             this.root = dirname(path);
             if (existsSync(path)) {
@@ -5858,7 +5847,7 @@ var P2ReplicaBundle = (() => {
       });
       require_input$1 = /* @__PURE__ */ __commonJSMin$1((exports, module) => {
         var { nanoid } = require_non_secure$1();
-        var { isAbsolute, resolve } = require___vite_browser_external$1();
+        var { isAbsolute: isAbsolute2, resolve } = require___vite_browser_external$1();
         var { SourceMapConsumer, SourceMapGenerator } = require___vite_browser_external$1();
         var { fileURLToPath, pathToFileURL } = require___vite_browser_external$1();
         var CssSyntaxError = require_css_syntax_error$1();
@@ -5866,7 +5855,7 @@ var P2ReplicaBundle = (() => {
         var terminalHighlight = require___vite_browser_external$1();
         var lineToIndexCache = Symbol("lineToIndexCache");
         var sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
-        var pathAvailable = Boolean(resolve && isAbsolute);
+        var pathAvailable = Boolean(resolve && isAbsolute2);
         function getLineToIndex(input) {
           if (input[lineToIndexCache]) return input[lineToIndexCache];
           let lines = input.css.split("\n");
@@ -5893,7 +5882,7 @@ var P2ReplicaBundle = (() => {
             this.document = this.css;
             if (opts.document) this.document = opts.document.toString();
             if (opts.from) {
-              if (!pathAvailable || /^\w+:\/\//.test(opts.from) || isAbsolute(opts.from)) this.file = opts.from;
+              if (!pathAvailable || /^\w+:\/\//.test(opts.from) || isAbsolute2(opts.from)) this.file = opts.from;
               else this.file = resolve(opts.from);
             }
             if (pathAvailable && sourceMapAvailable) {
@@ -5907,7 +5896,7 @@ var P2ReplicaBundle = (() => {
             if (!this.file) this.id = "<input css " + nanoid(6) + ">";
             if (this.map) this.map.file = this.from;
           }
-          error(message, line, column, opts = {}) {
+          error(message2, line, column, opts = {}) {
             let endColumn, endLine, endOffset, offset, result;
             if (line && typeof line === "object") {
               let start = line;
@@ -5939,14 +5928,14 @@ var P2ReplicaBundle = (() => {
               column = pos.col;
             } else offset = this.fromLineAndColumn(line, column);
             let origin = this.origin(line, column, endLine, endColumn);
-            if (origin) result = new CssSyntaxError(message, origin.endLine === void 0 ? origin.line : {
+            if (origin) result = new CssSyntaxError(message2, origin.endLine === void 0 ? origin.line : {
               column: origin.column,
               line: origin.line
             }, origin.endLine === void 0 ? origin.column : {
               column: origin.endColumn,
               line: origin.endLine
             }, origin.source, origin.file, opts.plugin);
-            else result = new CssSyntaxError(message, endLine === void 0 ? line : {
+            else result = new CssSyntaxError(message2, endLine === void 0 ? line : {
               column,
               line
             }, endLine === void 0 ? column : {
@@ -6015,7 +6004,7 @@ var P2ReplicaBundle = (() => {
               if (toPosition.source) to = toPosition;
             }
             let fromUrl;
-            if (isAbsolute(from.source)) fromUrl = pathToFileURL(from.source);
+            if (isAbsolute2(from.source)) fromUrl = pathToFileURL(from.source);
             else fromUrl = new URL(from.source, pathToFileURL(this.map.mapFile || resolve(".") + "/"));
             let result = {
               column: from.column + 1,
@@ -6107,7 +6096,7 @@ var P2ReplicaBundle = (() => {
               "	"
             ]);
           },
-          split(string, separators, last) {
+          split(string, separators, last2) {
             if (typeof string !== "string") return [];
             let array = [];
             let current = "";
@@ -6148,13 +6137,13 @@ var P2ReplicaBundle = (() => {
               }
               if (split) {
                 let value2 = current.trim();
-                if (last || value2 !== "") array.push(value2);
+                if (last2 || value2 !== "") array.push(value2);
                 current = "";
                 split = false;
               } else current += letter;
             }
             let value = current.trim();
-            if (last || value !== "") array.push(value);
+            if (last2 || value !== "") array.push(value);
             return array;
           }
         };
@@ -6386,7 +6375,7 @@ var P2ReplicaBundle = (() => {
               },
               source: ""
             };
-            let last, lines;
+            let last2, lines;
             this.stringify(this.root, (str, node, type) => {
               this.css += str;
               if (node && type !== "end") {
@@ -6407,8 +6396,8 @@ var P2ReplicaBundle = (() => {
               lines = str.match(/\n/g);
               if (lines) {
                 line += lines.length;
-                last = str.lastIndexOf("\n");
-                column = str.length - last;
+                last2 = str.lastIndexOf("\n");
+                column = str.length - last2;
               } else column += str.length;
               if (node && type !== "start") {
                 let p = node.parent || { raws: {} };
@@ -6817,7 +6806,7 @@ var P2ReplicaBundle = (() => {
             let type;
             let prev;
             let shift;
-            let last = false;
+            let last2 = false;
             let open = false;
             let params = [];
             let brackets = [];
@@ -6851,7 +6840,7 @@ var P2ReplicaBundle = (() => {
                 } else params.push(token);
               } else params.push(token);
               if (this.tokenizer.endOfFile()) {
-                last = true;
+                last2 = true;
                 break;
               }
             }
@@ -6859,7 +6848,7 @@ var P2ReplicaBundle = (() => {
             if (params.length) {
               node.raws.afterName = this.spacesAndCommentsFromStart(params);
               this.raw(node, "params", params);
-              if (last) {
+              if (last2) {
                 token = params[params.length - 1];
                 node.source.end = this.getPosition(token[3] || token[2]);
                 node.source.end.offset++;
@@ -6929,12 +6918,12 @@ var P2ReplicaBundle = (() => {
           decl(tokens, customProperty) {
             let node = new Declaration();
             this.init(node, tokens[0][2]);
-            let last = tokens[tokens.length - 1];
-            if (last[0] === ";") {
+            let last2 = tokens[tokens.length - 1];
+            if (last2[0] === ";") {
               this.semicolon = true;
               tokens.pop();
             }
-            node.source.end = this.getPosition(last[3] || last[2] || findLastWithPosition(tokens));
+            node.source.end = this.getPosition(last2[3] || last2[2] || findLastWithPosition(tokens));
             node.source.end.offset++;
             let start = 0;
             while (tokens[start][0] !== "word") {
@@ -7144,7 +7133,7 @@ var P2ReplicaBundle = (() => {
             let token, type;
             let length = tokens.length;
             let value = "";
-            let last = "";
+            let last2 = "";
             let clean = true;
             let next, prev;
             for (let i2 = 0; i2 < length; i2 += 1) {
@@ -7155,15 +7144,15 @@ var P2ReplicaBundle = (() => {
                 prev = tokens[i2 - 1] ? tokens[i2 - 1][0] : "empty";
                 next = tokens[i2 + 1] ? tokens[i2 + 1][0] : "empty";
                 if (!SAFE_COMMENT_NEIGHBOR[prev] && !SAFE_COMMENT_NEIGHBOR[next]) {
-                  if (last === ",") clean = false;
+                  if (last2 === ",") clean = false;
                   else {
                     value += token[1];
-                    last = token[1].slice(-1);
+                    last2 = token[1].slice(-1);
                   }
                 } else clean = false;
               } else {
                 value += token[1];
-                last = token[1].slice(-1);
+                last2 = token[1].slice(-1);
               }
             }
             if (!clean) {
@@ -7327,10 +7316,10 @@ var P2ReplicaBundle = (() => {
       });
       require_warn_once$1 = /* @__PURE__ */ __commonJSMin$1((exports, module) => {
         var printed = {};
-        module.exports = function warnOnce(message) {
-          if (printed[message]) return;
-          printed[message] = true;
-          if (typeof console !== "undefined" && console.warn) console.warn(message);
+        module.exports = function warnOnce(message2) {
+          if (printed[message2]) return;
+          printed[message2] = true;
+          if (typeof console !== "undefined" && console.warn) console.warn(message2);
         };
       });
       require_lazy_result$1 = /* @__PURE__ */ __commonJSMin$1((exports, module) => {
@@ -7379,22 +7368,22 @@ var P2ReplicaBundle = (() => {
           return typeof obj === "object" && typeof obj.then === "function";
         }
         function getEvents(node) {
-          let key = false;
+          let key2 = false;
           let type = TYPE_TO_CLASS_NAME[node.type];
-          if (node.type === "decl") key = node.prop.toLowerCase();
-          else if (node.type === "atrule") key = node.name.toLowerCase();
-          if (key && node.append) return [
+          if (node.type === "decl") key2 = node.prop.toLowerCase();
+          else if (node.type === "atrule") key2 = node.name.toLowerCase();
+          if (key2 && node.append) return [
             type,
-            type + "-" + key,
+            type + "-" + key2,
             CHILDREN,
             type + "Exit",
-            type + "Exit-" + key
+            type + "Exit-" + key2
           ];
-          else if (key) return [
+          else if (key2) return [
             type,
-            type + "-" + key,
+            type + "-" + key2,
             type + "Exit",
-            type + "Exit-" + key
+            type + "Exit-" + key2
           ];
           else if (node.append) return [
             type,
@@ -8078,22 +8067,22 @@ var P2ReplicaBundle = (() => {
       sandboxedRebuildDocuments = /* @__PURE__ */ new WeakSet();
       __create = Object.create;
       __defProp2 = Object.defineProperty;
-      __getOwnPropDesc2 = Object.getOwnPropertyDescriptor;
+      __getOwnPropDesc = Object.getOwnPropertyDescriptor;
       __getOwnPropNames2 = Object.getOwnPropertyNames;
       __getProtoOf = Object.getPrototypeOf;
-      __hasOwnProp2 = Object.prototype.hasOwnProperty;
+      __hasOwnProp = Object.prototype.hasOwnProperty;
       __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
-      __copyProps2 = (to, from, except, desc) => {
-        if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames2(from), i2 = 0, n2 = keys.length, key; i2 < n2; i2++) {
-          key = keys[i2];
-          if (!__hasOwnProp2.call(to, key) && key !== except) __defProp2(to, key, {
-            get: ((k) => from[k]).bind(null, key),
-            enumerable: !(desc = __getOwnPropDesc2(from, key)) || desc.enumerable
+      __copyProps = (to, from, except, desc) => {
+        if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames2(from), i2 = 0, n2 = keys.length, key2; i2 < n2; i2++) {
+          key2 = keys[i2];
+          if (!__hasOwnProp.call(to, key2) && key2 !== except) __defProp2(to, key2, {
+            get: ((k) => from[k]).bind(null, key2),
+            enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable
           });
         }
         return to;
       };
-      __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps2(isNodeMode || !mod || !mod.__esModule || !__hasOwnProp2.call(mod, "default") ? __defProp2(target, "default", {
+      __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(isNodeMode || !mod || !mod.__esModule || !__hasOwnProp.call(mod, "default") ? __defProp2(target, "default", {
         value: mod,
         enumerable: true
       }) : target, mod));
@@ -8260,10 +8249,10 @@ var P2ReplicaBundle = (() => {
         var pico = require_picocolors_browser();
         var terminalHighlight = require___vite_browser_external();
         var CssSyntaxError = class CssSyntaxError2 extends Error {
-          constructor(message, line, column, source, file, plugin) {
-            super(message);
+          constructor(message2, line, column, source, file, plugin) {
+            super(message2);
             this.name = "CssSyntaxError";
-            this.reason = message;
+            this.reason = message2;
             if (file) this.file = file;
             if (source) this.source = source;
             if (plugin) this.plugin = plugin;
@@ -8365,16 +8354,16 @@ var P2ReplicaBundle = (() => {
         }
         function pushBody(str, stack, node) {
           let nodes = node.nodes;
-          let last = nodes.length - 1;
-          while (last > 0) {
-            if (nodes[last].type !== "comment") break;
-            last -= 1;
+          let last2 = nodes.length - 1;
+          while (last2 > 0) {
+            if (nodes[last2].type !== "comment") break;
+            last2 -= 1;
           }
           let semicolon = str.raw(node, "semicolon");
           let isDocument = node.type === "document";
           for (let i2 = nodes.length - 1; i2 >= 0; i2--) {
             let child = nodes[i2];
-            let childSemicolon = last !== i2 || semicolon;
+            let childSemicolon = last2 !== i2 || semicolon;
             if (!childSemicolon && i2 < nodes.length - 1 && (child.type === "atrule" && !child.nodes || child.type === "decl" && isCustomProperty(child))) childSemicolon = true;
             stack.push({
               document: isDocument,
@@ -8839,10 +8828,10 @@ var P2ReplicaBundle = (() => {
             this.parent.insertBefore(this, cloned);
             return cloned;
           }
-          error(message, opts = {}) {
+          error(message2, opts = {}) {
             if (this.source) {
               let { end: end2, start } = this.rangeBy(opts);
-              return this.source.input.error(message, {
+              return this.source.input.error(message2, {
                 column: start.column,
                 line: start.line
               }, {
@@ -8850,7 +8839,7 @@ var P2ReplicaBundle = (() => {
                 line: end2.line
               }, opts);
             }
-            return new CssSyntaxError(message);
+            return new CssSyntaxError(message2);
           }
           getProxyProcessor() {
             return {
@@ -9002,9 +8991,9 @@ var P2ReplicaBundle = (() => {
               0
             ]];
             for (let step = 0; step < queue.length; step++) {
-              let [node, holder, key] = queue[step];
+              let [node, holder, key2] = queue[step];
               let fixed2 = {};
-              holder[key] = fixed2;
+              holder[key2] = fixed2;
               for (let name in node) {
                 if (!Object.prototype.hasOwnProperty.call(node, name))
                   continue;
@@ -9499,7 +9488,7 @@ var P2ReplicaBundle = (() => {
       });
       require_previous_map = /* @__PURE__ */ __commonJSMin((exports, module) => {
         var { existsSync, readFileSync, realpathSync } = require___vite_browser_external();
-        var { dirname, isAbsolute, join, relative, sep } = require___vite_browser_external();
+        var { dirname, isAbsolute: isAbsolute2, join, relative, sep } = require___vite_browser_external();
         var { SourceMapConsumer, SourceMapGenerator } = require___vite_browser_external();
         function realPath(path) {
           try {
@@ -9559,7 +9548,7 @@ var P2ReplicaBundle = (() => {
               if (!/\.map$/i.test(path)) return void 0;
               if (!cssFile) return void 0;
               let rel = relative(realPath(dirname(cssFile)), realPath(path));
-              if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return;
+              if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute2(rel)) return;
             }
             this.root = dirname(path);
             if (existsSync(path)) {
@@ -9608,7 +9597,7 @@ var P2ReplicaBundle = (() => {
       });
       require_input = /* @__PURE__ */ __commonJSMin((exports, module) => {
         var { nanoid } = require_non_secure();
-        var { isAbsolute, resolve } = require___vite_browser_external();
+        var { isAbsolute: isAbsolute2, resolve } = require___vite_browser_external();
         var { SourceMapConsumer, SourceMapGenerator } = require___vite_browser_external();
         var { fileURLToPath, pathToFileURL } = require___vite_browser_external();
         var CssSyntaxError = require_css_syntax_error();
@@ -9616,7 +9605,7 @@ var P2ReplicaBundle = (() => {
         var terminalHighlight = require___vite_browser_external();
         var lineToIndexCache = Symbol("lineToIndexCache");
         var sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
-        var pathAvailable = Boolean(resolve && isAbsolute);
+        var pathAvailable = Boolean(resolve && isAbsolute2);
         function getLineToIndex(input) {
           if (input[lineToIndexCache]) return input[lineToIndexCache];
           let lines = input.css.split("\n");
@@ -9643,7 +9632,7 @@ var P2ReplicaBundle = (() => {
             this.document = this.css;
             if (opts.document) this.document = opts.document.toString();
             if (opts.from) {
-              if (!pathAvailable || /^\w+:\/\//.test(opts.from) || isAbsolute(opts.from)) this.file = opts.from;
+              if (!pathAvailable || /^\w+:\/\//.test(opts.from) || isAbsolute2(opts.from)) this.file = opts.from;
               else this.file = resolve(opts.from);
             }
             if (pathAvailable && sourceMapAvailable) {
@@ -9657,7 +9646,7 @@ var P2ReplicaBundle = (() => {
             if (!this.file) this.id = "<input css " + nanoid(6) + ">";
             if (this.map) this.map.file = this.from;
           }
-          error(message, line, column, opts = {}) {
+          error(message2, line, column, opts = {}) {
             let endColumn, endLine, endOffset, offset, result;
             if (line && typeof line === "object") {
               let start = line;
@@ -9689,14 +9678,14 @@ var P2ReplicaBundle = (() => {
               column = pos.col;
             } else offset = this.fromLineAndColumn(line, column);
             let origin = this.origin(line, column, endLine, endColumn);
-            if (origin) result = new CssSyntaxError(message, origin.endLine === void 0 ? origin.line : {
+            if (origin) result = new CssSyntaxError(message2, origin.endLine === void 0 ? origin.line : {
               column: origin.column,
               line: origin.line
             }, origin.endLine === void 0 ? origin.column : {
               column: origin.endColumn,
               line: origin.endLine
             }, origin.source, origin.file, opts.plugin);
-            else result = new CssSyntaxError(message, endLine === void 0 ? line : {
+            else result = new CssSyntaxError(message2, endLine === void 0 ? line : {
               column,
               line
             }, endLine === void 0 ? column : {
@@ -9765,7 +9754,7 @@ var P2ReplicaBundle = (() => {
               if (toPosition.source) to = toPosition;
             }
             let fromUrl;
-            if (isAbsolute(from.source)) fromUrl = pathToFileURL(from.source);
+            if (isAbsolute2(from.source)) fromUrl = pathToFileURL(from.source);
             else fromUrl = new URL(from.source, pathToFileURL(this.map.mapFile || resolve(".") + "/"));
             let result = {
               column: from.column + 1,
@@ -9857,7 +9846,7 @@ var P2ReplicaBundle = (() => {
               "	"
             ]);
           },
-          split(string, separators, last) {
+          split(string, separators, last2) {
             if (typeof string !== "string") return [];
             let array = [];
             let current = "";
@@ -9898,13 +9887,13 @@ var P2ReplicaBundle = (() => {
               }
               if (split) {
                 let value2 = current.trim();
-                if (last || value2 !== "") array.push(value2);
+                if (last2 || value2 !== "") array.push(value2);
                 current = "";
                 split = false;
               } else current += letter;
             }
             let value = current.trim();
-            if (last || value !== "") array.push(value);
+            if (last2 || value !== "") array.push(value);
             return array;
           }
         };
@@ -10136,7 +10125,7 @@ var P2ReplicaBundle = (() => {
               },
               source: ""
             };
-            let last, lines;
+            let last2, lines;
             this.stringify(this.root, (str, node, type) => {
               this.css += str;
               if (node && type !== "end") {
@@ -10157,8 +10146,8 @@ var P2ReplicaBundle = (() => {
               lines = str.match(/\n/g);
               if (lines) {
                 line += lines.length;
-                last = str.lastIndexOf("\n");
-                column = str.length - last;
+                last2 = str.lastIndexOf("\n");
+                column = str.length - last2;
               } else column += str.length;
               if (node && type !== "start") {
                 let p = node.parent || { raws: {} };
@@ -10567,7 +10556,7 @@ var P2ReplicaBundle = (() => {
             let type;
             let prev;
             let shift;
-            let last = false;
+            let last2 = false;
             let open = false;
             let params = [];
             let brackets = [];
@@ -10601,7 +10590,7 @@ var P2ReplicaBundle = (() => {
                 } else params.push(token);
               } else params.push(token);
               if (this.tokenizer.endOfFile()) {
-                last = true;
+                last2 = true;
                 break;
               }
             }
@@ -10609,7 +10598,7 @@ var P2ReplicaBundle = (() => {
             if (params.length) {
               node.raws.afterName = this.spacesAndCommentsFromStart(params);
               this.raw(node, "params", params);
-              if (last) {
+              if (last2) {
                 token = params[params.length - 1];
                 node.source.end = this.getPosition(token[3] || token[2]);
                 node.source.end.offset++;
@@ -10679,12 +10668,12 @@ var P2ReplicaBundle = (() => {
           decl(tokens, customProperty) {
             let node = new Declaration();
             this.init(node, tokens[0][2]);
-            let last = tokens[tokens.length - 1];
-            if (last[0] === ";") {
+            let last2 = tokens[tokens.length - 1];
+            if (last2[0] === ";") {
               this.semicolon = true;
               tokens.pop();
             }
-            node.source.end = this.getPosition(last[3] || last[2] || findLastWithPosition(tokens));
+            node.source.end = this.getPosition(last2[3] || last2[2] || findLastWithPosition(tokens));
             node.source.end.offset++;
             let start = 0;
             while (tokens[start][0] !== "word") {
@@ -10894,7 +10883,7 @@ var P2ReplicaBundle = (() => {
             let token, type;
             let length = tokens.length;
             let value = "";
-            let last = "";
+            let last2 = "";
             let clean = true;
             let next, prev;
             for (let i2 = 0; i2 < length; i2 += 1) {
@@ -10905,15 +10894,15 @@ var P2ReplicaBundle = (() => {
                 prev = tokens[i2 - 1] ? tokens[i2 - 1][0] : "empty";
                 next = tokens[i2 + 1] ? tokens[i2 + 1][0] : "empty";
                 if (!SAFE_COMMENT_NEIGHBOR[prev] && !SAFE_COMMENT_NEIGHBOR[next]) {
-                  if (last === ",") clean = false;
+                  if (last2 === ",") clean = false;
                   else {
                     value += token[1];
-                    last = token[1].slice(-1);
+                    last2 = token[1].slice(-1);
                   }
                 } else clean = false;
               } else {
                 value += token[1];
-                last = token[1].slice(-1);
+                last2 = token[1].slice(-1);
               }
             }
             if (!clean) {
@@ -11077,10 +11066,10 @@ var P2ReplicaBundle = (() => {
       });
       require_warn_once = /* @__PURE__ */ __commonJSMin((exports, module) => {
         var printed = {};
-        module.exports = function warnOnce(message) {
-          if (printed[message]) return;
-          printed[message] = true;
-          if (typeof console !== "undefined" && console.warn) console.warn(message);
+        module.exports = function warnOnce(message2) {
+          if (printed[message2]) return;
+          printed[message2] = true;
+          if (typeof console !== "undefined" && console.warn) console.warn(message2);
         };
       });
       require_lazy_result = /* @__PURE__ */ __commonJSMin((exports, module) => {
@@ -11129,22 +11118,22 @@ var P2ReplicaBundle = (() => {
           return typeof obj === "object" && typeof obj.then === "function";
         }
         function getEvents(node) {
-          let key = false;
+          let key2 = false;
           let type = TYPE_TO_CLASS_NAME[node.type];
-          if (node.type === "decl") key = node.prop.toLowerCase();
-          else if (node.type === "atrule") key = node.name.toLowerCase();
-          if (key && node.append) return [
+          if (node.type === "decl") key2 = node.prop.toLowerCase();
+          else if (node.type === "atrule") key2 = node.name.toLowerCase();
+          if (key2 && node.append) return [
             type,
-            type + "-" + key,
+            type + "-" + key2,
             CHILDREN,
             type + "Exit",
-            type + "Exit-" + key
+            type + "Exit-" + key2
           ];
-          else if (key) return [
+          else if (key2) return [
             type,
-            type + "-" + key,
+            type + "-" + key2,
             type + "Exit",
-            type + "Exit-" + key
+            type + "Exit-" + key2
           ];
           else if (node.append) return [
             type,
@@ -12030,8 +12019,8 @@ var P2ReplicaBundle = (() => {
           if (this.attributes[name] === void 0) return null;
           return this.attributes[name];
         }
-        setAttribute(name, attribute) {
-          this.attributes[name] = attribute;
+        setAttribute(name, attribute2) {
+          this.attributes[name] = attribute2;
         }
         setAttributeNS(_namespace, qualifiedName, value) {
           this.setAttribute(qualifiedName, value);
@@ -12058,7 +12047,7 @@ var P2ReplicaBundle = (() => {
         }
         toString() {
           let attributeString = "";
-          for (const attribute in this.attributes) attributeString += `${attribute}="${this.attributes[attribute]}" `;
+          for (const attribute2 in this.attributes) attributeString += `${attribute2}="${this.attributes[attribute2]}" `;
           return `${this.tagName} ${attributeString}`;
         }
       };
@@ -12706,8 +12695,8 @@ var P2ReplicaBundle = (() => {
             "stylesheetManager",
             "shadowDomManager",
             "processedNodeManager"
-          ].forEach((key) => {
-            this[key] = options[key];
+          ].forEach((key2) => {
+            this[key2] = options[key2];
           });
         }
         freeze() {
@@ -12863,20 +12852,20 @@ var P2ReplicaBundle = (() => {
                 value: text.value
               };
             }).filter((text) => !addedIds.has(text.id)).filter((text) => this.mirror.has(text.id)),
-            attributes: this.attributes.map((attribute) => {
-              const { attributes } = attribute;
+            attributes: this.attributes.map((attribute2) => {
+              const { attributes } = attribute2;
               if (typeof attributes.style === "string") {
-                const diffAsStr = JSON.stringify(attribute.styleDiff);
-                const unchangedAsStr = JSON.stringify(attribute._unchangedStyles);
+                const diffAsStr = JSON.stringify(attribute2.styleDiff);
+                const unchangedAsStr = JSON.stringify(attribute2._unchangedStyles);
                 if (diffAsStr.length < attributes.style.length) {
-                  if ((diffAsStr + unchangedAsStr).split("var(").length === attributes.style.split("var(").length) attributes.style = attribute.styleDiff;
+                  if ((diffAsStr + unchangedAsStr).split("var(").length === attributes.style.split("var(").length) attributes.style = attribute2.styleDiff;
                 }
               }
               return {
-                id: this.mirror.getId(attribute.node),
+                id: this.mirror.getId(attribute2.node),
                 attributes
               };
-            }).filter((attribute) => !addedIds.has(attribute.id)).filter((attribute) => this.mirror.has(attribute.id)),
+            }).filter((attribute2) => !addedIds.has(attribute2.id)).filter((attribute2) => this.mirror.has(attribute2.id)),
             removes: this.removes,
             adds
           };
@@ -13130,7 +13119,7 @@ var P2ReplicaBundle = (() => {
         loadListener;
         unloadListener;
         attachedWindows = /* @__PURE__ */ new Map();
-        messageHandler = (message) => this.handleMessage(message);
+        messageHandler = (message2) => this.handleMessage(message2);
         stylesheetManager;
         recordCrossOriginIframes;
         constructor(options) {
@@ -13194,11 +13183,11 @@ var P2ReplicaBundle = (() => {
             this.unloadListener?.(doc);
           }, win));
         }
-        handleMessage(message) {
-          const crossOriginMessageEvent = message;
+        handleMessage(message2) {
+          const crossOriginMessageEvent = message2;
           if (crossOriginMessageEvent.data.type !== "rrweb" || crossOriginMessageEvent.origin !== crossOriginMessageEvent.data.origin) return;
-          if (!message.source) return;
-          const iframeEl = this.crossOriginIframeMap.get(message.source);
+          if (!message2.source) return;
+          const iframeEl = this.crossOriginIframeMap.get(message2.source);
           if (!iframeEl) return;
           const transformedEvent = this.transformCrossOriginEvent(iframeEl, crossOriginMessageEvent.data.event);
           if (transformedEvent) this.wrappedEmit(transformedEvent, crossOriginMessageEvent.data.isCheckout);
@@ -13307,10 +13296,10 @@ var P2ReplicaBundle = (() => {
           return false;
         }
         replace(iframeMirror, obj, iframeEl, keys) {
-          for (const key of keys) {
-            if (!Array.isArray(obj[key]) && typeof obj[key] !== "number") continue;
-            if (Array.isArray(obj[key])) obj[key] = iframeMirror.getIds(iframeEl, obj[key]);
-            else obj[key] = iframeMirror.getId(iframeEl, obj[key]);
+          for (const key2 of keys) {
+            if (!Array.isArray(obj[key2]) && typeof obj[key2] !== "number") continue;
+            if (Array.isArray(obj[key2])) obj[key2] = iframeMirror.getIds(iframeEl, obj[key2]);
+            else obj[key2] = iframeMirror.getId(iframeEl, obj[key2]);
           }
           return obj;
         }
@@ -14127,8 +14116,8 @@ var P2ReplicaBundle = (() => {
               }
               this.virtualDom.destroyTree();
               this.usingVirtualDom = false;
-              if (Object.keys(this.legacy_missingNodeRetryMap).length) for (const key in this.legacy_missingNodeRetryMap) try {
-                const value = this.legacy_missingNodeRetryMap[key];
+              if (Object.keys(this.legacy_missingNodeRetryMap).length) for (const key2 in this.legacy_missingNodeRetryMap) try {
+                const value = this.legacy_missingNodeRetryMap[key2];
                 const realNode = createOrGetNode(value.node, this.mirror, this.virtualDom.mirror);
                 diff(realNode, value.node, replayerHandler, this.virtualDom.mirror);
                 value.node = realNode;
@@ -14229,9 +14218,9 @@ var P2ReplicaBundle = (() => {
           return this;
         }
         setConfig(config) {
-          Object.keys(config).forEach((key) => {
-            config[key];
-            this.config[key] = config[key];
+          Object.keys(config).forEach((key2) => {
+            config[key2];
+            this.config[key2] = config[key2];
           });
           if (!this.config.skipInactive) this.backToNormal();
           if (typeof config.speed !== "undefined") this.speedService.send({
@@ -14878,8 +14867,8 @@ var P2ReplicaBundle = (() => {
           if (this.config.useVirtualDom && !this.usingVirtualDom && isSync) {
             this.usingVirtualDom = true;
             buildFromDom(this.iframe.contentDocument, this.mirror, this.virtualDom);
-            if (Object.keys(this.legacy_missingNodeRetryMap).length) for (const key in this.legacy_missingNodeRetryMap) try {
-              const value = this.legacy_missingNodeRetryMap[key];
+            if (Object.keys(this.legacy_missingNodeRetryMap).length) for (const key2 in this.legacy_missingNodeRetryMap) try {
+              const value = this.legacy_missingNodeRetryMap[key2];
               const virtualNode = buildFromNode(value.node, this.virtualDom, this.mirror);
               if (virtualNode) value.node = virtualNode;
             } catch (error) {
@@ -15346,20 +15335,25 @@ var P2ReplicaBundle = (() => {
     }
   });
 
-  // native/replica/stage.ts
-  var stage_exports = {};
-  __export(stage_exports, {
-    p2Debug: () => p2Debug,
-    p2End: () => p2End,
-    p2Mount: () => p2Mount,
-    p2Take: () => p2Take,
-    p2Unmount: () => p2Unmount
-  });
+  // src/renderer/src/replica/replica-face.ts
+  function replicaFit(box, vw, vh) {
+    if (vw <= 0 || vh <= 0) return { scale: 1, left: 0, top: 0, width: Math.max(box.w, 0), height: Math.max(box.h, 0) };
+    if (box.w <= 0 || box.h <= 0) return { scale: 1, left: 0, top: 0, width: vw, height: vh };
+    const scale = Math.min(box.w / vw, box.h / vh);
+    return { scale, left: (box.w - vw * scale) / 2, top: (box.h - vh * scale) / 2, width: vw, height: vh };
+  }
 
   // src/shared/replica-resources.ts
   var REPLICA_REF_PREFIX = "cookrewref:";
   var REPLICA_RESOURCE_MAX = 4 * 1024 * 1024;
   var REPLICA_RESOURCES_MAX = 400;
+  var replicaResourcePath = (browserId, gen, ref) => `/api/browser/${encodeURIComponent(browserId)}/replica/res?gen=${gen}&ref=${ref}`;
+  var SERVABLE = /^(image\/[\w.+-]+|font\/[\w.+-]+|text\/css|application\/(octet-stream|font-[\w.+-]+|x-font-[\w.+-]+|vnd\.ms-fontobject))$/;
+  function servableType(contentType) {
+    const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+    if (type === "") return "application/octet-stream";
+    return SERVABLE.test(type) ? type : null;
+  }
 
   // src/shared/replica-wire.ts
   var REPLICA_SNAPSHOT_CHUNK = 48 * 1024;
@@ -15371,6 +15365,9 @@ var P2ReplicaBundle = (() => {
   var REPLICA_TILE_SIDE_MAX = 4096;
   var BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
   var JPEG_START = "/9j/";
+  var REPLICA_KEYS = ["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"];
+  var REPLICA_VALUE_MAX = 4096;
+  var isReplicaKey = (value) => typeof value === "string" && REPLICA_KEYS.includes(value);
   var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
   var boundedText = (value, max) => typeof value === "string" && value.length <= max ? value : null;
   var count = (value, max) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : null;
@@ -15425,6 +15422,10 @@ var P2ReplicaBundle = (() => {
     if (raw.t === "rtile") return readTile(raw, gen);
     return null;
   }
+  var replicaSocketPath = (browserId, encoding = "plain", tellsNative = false) => {
+    const query = [...encoding === "gzip" ? ["enc=gzip"] : [], ...tellsNative ? ["native=1"] : []].join("&");
+    return `/api/browser/${encodeURIComponent(browserId)}/replica${query ? `?${query}` : ""}`;
+  };
   function orderedSnapshot(chunks, gen) {
     const parts = [...chunks].filter((chunk) => chunk.gen === gen);
     const first = parts[0];
@@ -15486,18 +15487,18 @@ var P2ReplicaBundle = (() => {
 
   // src/renderer/src/replica/replica-body.ts
   function createReplicaBodies() {
-    const decoded = /* @__PURE__ */ new WeakMap();
-    const bytesOf = (chunk) => {
-      if (!decoded.has(chunk)) decoded.set(chunk, fromBase64(chunk.data));
-      return decoded.get(chunk) ?? null;
+    const decoded2 = /* @__PURE__ */ new WeakMap();
+    const bytesOf2 = (chunk) => {
+      if (!decoded2.has(chunk)) decoded2.set(chunk, fromBase64(chunk.data));
+      return decoded2.get(chunk) ?? null;
     };
     return {
       take: (chunk) => {
-        if (chunk.enc === "gzip") bytesOf(chunk);
+        if (chunk.enc === "gzip") bytesOf2(chunk);
       },
       snapshot: (chunks) => {
         if (chunks[0]?.enc !== "gzip") return chunks.map((chunk) => chunk.data).join("");
-        const pieces = chunks.map(bytesOf);
+        const pieces = chunks.map(bytesOf2);
         return pieces.every((piece) => piece !== null) ? inflateText(pieces, REPLICA_SNAPSHOT_MAX) : Promise.resolve(null);
       },
       batch: (batch) => {
@@ -15553,10 +15554,10 @@ var P2ReplicaBundle = (() => {
     const record2 = value;
     const id = typeof record2.id === "number" ? record2.id : null;
     let out = null;
-    for (const [key, inner] of Object.entries(record2)) {
-      const bag = key === "attributes" && typeof inner === "object" && inner !== null && !Array.isArray(inner);
+    for (const [key2, inner] of Object.entries(record2)) {
+      const bag = key2 === "attributes" && typeof inner === "object" && inner !== null && !Array.isArray(inner);
       const next = bag ? drawBag(inner, id, walk) : visit(inner, walk);
-      if (next !== inner) out = { ...out ?? record2, [key]: next };
+      if (next !== inner) out = { ...out ?? record2, [key2]: next };
     }
     return out ?? record2;
   }
@@ -15575,19 +15576,19 @@ var P2ReplicaBundle = (() => {
     const byRef = /* @__PURE__ */ new Map();
     const css = /* @__PURE__ */ new Set();
     const arrived = /* @__PURE__ */ new Map();
-    const drop = (key) => {
-      const site = sites.get(key);
+    const drop = (key2) => {
+      const site = sites.get(key2);
       if (site === void 0) return;
-      sites.delete(key);
-      for (const ref of site.refs) byRef.get(ref)?.delete(key);
+      sites.delete(key2);
+      for (const ref of site.refs) byRef.get(ref)?.delete(key2);
     };
-    const stillWaits = (key, site) => site.refs.some((ref) => byRef.get(ref)?.has(key) === true);
+    const stillWaits = (key2, site) => site.refs.some((ref) => byRef.get(ref)?.has(key2) === true);
     const file = (site, coming) => {
       const refs = site.refs.filter((ref) => coming.has(ref));
       if (refs.length === 0 || sites.size >= REPLICA_PATCH_SITES_MAX) return;
-      const key = keyOf(site);
-      sites.set(key, { ...site, refs });
-      for (const ref of refs) byRef.set(ref, (byRef.get(ref) ?? /* @__PURE__ */ new Set()).add(key));
+      const key2 = keyOf(site);
+      sites.set(key2, { ...site, refs });
+      for (const ref of refs) byRef.set(ref, (byRef.get(ref) ?? /* @__PURE__ */ new Set()).add(key2));
     };
     return {
       gen: () => gen,
@@ -15600,7 +15601,7 @@ var P2ReplicaBundle = (() => {
       },
       waiting: () => sites.size > 0 || css.size > 0,
       record: (placed, coming) => {
-        for (const key of placed.touched) drop(key);
+        for (const key2 of placed.touched) drop(key2);
         for (const site of placed.sites) file(site, coming);
         for (const ref of placed.css) if (coming.has(ref) && css.size < REPLICA_RESOURCES_MAX) css.add(ref);
       },
@@ -15614,11 +15615,11 @@ var P2ReplicaBundle = (() => {
         for (const [ref, url] of arrived) {
           const keys = [...byRef.get(ref) ?? []];
           byRef.delete(ref);
-          for (const key of keys) {
-            const site = sites.get(key);
+          for (const key2 of keys) {
+            const site = sites.get(key2);
             if (site === void 0) continue;
-            if (url !== null) redraw.set(key, site);
-            if (!stillWaits(key, site)) sites.delete(key);
+            if (url !== null) redraw.set(key2, site);
+            if (!stillWaits(key2, site)) sites.delete(key2);
           }
           if (css.delete(ref) && url !== null) cssUrls.set(ref, url);
         }
@@ -15681,13 +15682,13 @@ var P2ReplicaBundle = (() => {
     const chunks = orderedSnapshot(next.parts ?? [], chunk.gen);
     if (chunks === null || state.hello === null) return nothing(next);
     const mounted = { ...next, parts: null, bytes: 0, held: [], mounted: true, last: 0 };
-    const mount = { kind: "mount", hello: state.hello, chunks };
+    const mount2 = { kind: "mount", hello: state.hello, chunks };
     return next.held.reduce(
       (done, batch) => {
         const after = onBatch(done.state, batch);
         return { state: after.state, steps: [...done.steps, ...after.steps] };
       },
-      { state: mounted, steps: [mount] }
+      { state: mounted, steps: [mount2] }
     );
   }
   function onBatch(state, batch) {
@@ -15736,8 +15737,8 @@ var P2ReplicaBundle = (() => {
     let phase = { kind: "loading" };
     let mounted = null;
     let queue = [];
-    let epoch = 0;
-    let waiting2 = false;
+    let epoch2 = 0;
+    let waiting = false;
     const bodies = createReplicaBodies();
     const patches = createRefPatches();
     let flushing = false;
@@ -15765,8 +15766,8 @@ var P2ReplicaBundle = (() => {
       if (phase.kind === "picture") return;
       mounted = null;
       queue = [];
-      epoch += 1;
-      waiting2 = false;
+      epoch2 += 1;
+      waiting = false;
       patches.reset(null);
       options.resources?.close();
       try {
@@ -15816,14 +15817,14 @@ var P2ReplicaBundle = (() => {
       return true;
     };
     const pump = () => {
-      while (!waiting2 && queue.length > 0) {
+      while (!waiting && queue.length > 0) {
         const [next, ...rest] = queue;
         if (next.ready instanceof Promise) {
-          waiting2 = true;
-          const at = epoch;
+          waiting = true;
+          const at = epoch2;
           void next.ready.then((text) => {
-            if (at !== epoch) return;
-            waiting2 = false;
+            if (at !== epoch2) return;
+            waiting = false;
             queue = [{ step: next.step, ready: text }, ...queue.slice(1)];
             pump();
           });
@@ -15835,21 +15836,21 @@ var P2ReplicaBundle = (() => {
         return;
       }
     };
-    const run = (result) => {
+    const run2 = (result) => {
       sequence = result.state;
       const fallback = result.steps.find((step) => step.kind === "fallback");
       if (fallback) return fallBack(fallback.reason);
       if (patches.gen() !== null && patches.gen() !== sequence.hello?.gen) patches.reset(null);
       const kept = queue.filter((entry) => current(entry.step));
-      if (waiting2 && kept[0] !== queue[0]) {
-        epoch += 1;
-        waiting2 = false;
+      if (waiting && kept[0] !== queue[0]) {
+        epoch2 += 1;
+        waiting = false;
       }
       const arrived = result.steps.map((step) => prepare(step));
       queue = [...kept, ...arrived];
       pump();
     };
-    const end2 = (reason) => run(endReplica(sequence, reason));
+    const end2 = (reason) => run2(endReplica(sequence, reason));
     return {
       take: (raw) => {
         if (sequence.ended !== null) return;
@@ -15857,11 +15858,379 @@ var P2ReplicaBundle = (() => {
         if (msg === null) return;
         if (msg.t === "rtile") return options.onTile?.(msg);
         if (msg.t === "rsnap") bodies.take(msg);
-        run(stepReplica(sequence, msg));
+        run2(stepReplica(sequence, msg));
       },
       end: end2,
       phase: () => phase,
       mountedGen: () => mounted
+    };
+  }
+
+  // src/renderer/src/replica/replica-acting.ts
+  var REPLICA_ACK_MS = 1500;
+  var REPLICA_HINT_MS = 2500;
+  var WAITING_MAX = 16;
+  function createActingWatch(deps) {
+    let acting = "unknown";
+    let waiting = [];
+    let ackTimer = null;
+    let hint = null;
+    let hintTimer = null;
+    let disposed = false;
+    const show = (next) => {
+      if (hintTimer !== null) deps.cancelLater(hintTimer);
+      hintTimer = next === null ? null : deps.later(() => show(null), REPLICA_HINT_MS);
+      if (next === null && hint === null) return;
+      hint = next;
+      deps.onHint(next);
+    };
+    const answered = () => {
+      acting = "on";
+      if (hint === "readonly") show(null);
+    };
+    const arm = () => {
+      const first = waiting.find((one) => !one.late);
+      if (first === void 0 || ackTimer !== null) return;
+      ackTimer = deps.later(check, Math.max(0, first.at + REPLICA_ACK_MS - deps.now()));
+    };
+    function check() {
+      ackTimer = null;
+      if (disposed) return;
+      const now = deps.now();
+      const due = (one) => !one.late && one.at + REPLICA_ACK_MS <= now;
+      if (waiting.some(due)) {
+        waiting = waiting.map((one) => due(one) ? { ...one, late: true } : one);
+        acting = "off";
+        show("readonly");
+      }
+      arm();
+    }
+    return {
+      expect: (kind, id) => {
+        if (disposed) return;
+        if (kind === "tap" && acting === "off") show("readonly");
+        waiting = [...waiting, { kind, id, at: deps.now(), late: false }].slice(-WAITING_MAX);
+        arm();
+      },
+      changed: (echoed) => {
+        if (disposed || waiting.length === 0) return;
+        const left = waiting.filter((one) => one.kind === "input" && !echoed.has(one.id));
+        if (left.length === waiting.length) return;
+        waiting = left;
+        answered();
+      },
+      newDocument: () => {
+        if (disposed || waiting.length === 0) return;
+        waiting = [];
+        answered();
+      },
+      say: (next) => {
+        if (!disposed) show(next);
+      },
+      state: () => acting,
+      dispose: () => {
+        if (disposed) return;
+        if (ackTimer !== null) deps.cancelLater(ackTimer);
+        ackTimer = null;
+        waiting = [];
+        show(null);
+        disposed = true;
+      }
+    };
+  }
+
+  // src/shared/replica-sanitize.ts
+  var SECRET_AUTOCOMPLETE = /^(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)/i;
+  var attribute = (node, name) => {
+    const value = node.attributes?.[name];
+    return typeof value === "string" ? value : value === void 0 || value === null ? "" : String(value);
+  };
+  var isInput = (node) => (node.tagName ?? "").toLowerCase() === "input" || (node.tagName ?? "").toLowerCase() === "textarea";
+  var isSecretControl = (node) => {
+    if (!isInput(node)) return false;
+    const type = attribute(node, "type").toLowerCase();
+    return type === "password" || type === "hidden" || SECRET_AUTOCOMPLETE.test(attribute(node, "autocomplete"));
+  };
+
+  // src/renderer/src/replica/replica-node.ts
+  var ELEMENT = 1;
+  var asNode = (node) => node;
+  function ownId(node, mirror2) {
+    if (node === null) return null;
+    const id = mirror2.getId(asNode(node));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+  function recordedId(node, mirror2) {
+    for (let at = node; at !== null; at = at.parentNode) {
+      const id = ownId(at, mirror2);
+      if (id !== null) return id;
+    }
+    return null;
+  }
+  var nameOf = (node) => node?.nodeType === ELEMENT ? node.localName ?? "" : "";
+  var attr = (node, name) => (node.getAttribute?.(name) ?? "").toLowerCase();
+  var TOGGLES = /* @__PURE__ */ new Set(["checkbox", "radio"]);
+  var NO_TEXT = /* @__PURE__ */ new Set(["button", "submit", "reset", "image", "file", "hidden"]);
+  var PICKED = /* @__PURE__ */ new Set(["range", "color", "date", "datetime-local", "month", "time", "week", "file"]);
+  function fieldKind(node) {
+    const name = nameOf(node);
+    if (name === "textarea") return "text";
+    if (name === "select") return "select";
+    if (name !== "input" || node === null) return "none";
+    const type = attr(node, "type");
+    if (TOGGLES.has(type)) return "toggle";
+    return NO_TEXT.has(type) ? "none" : "text";
+  }
+  function editsText(node) {
+    if (node === null) return false;
+    if (node.isContentEditable === true) return true;
+    return fieldKind(node) === "text" && node.readOnly !== true && node.disabled !== true;
+  }
+  var isTextArea = (node) => nameOf(node) === "textarea";
+  var isSelect = (node) => nameOf(node) === "select";
+  function pickedOnPhone(node) {
+    if (isSelect(node)) return true;
+    return nameOf(node) === "input" && node !== null && PICKED.has(attr(node, "type"));
+  }
+  function isSecretField(node) {
+    const name = nameOf(node);
+    if (node === null || name !== "input" && name !== "textarea") return false;
+    return isSecretControl({ tagName: name, attributes: { type: attr(node, "type"), autocomplete: attr(node, "autocomplete") } });
+  }
+  var CONTROL_TAGS = /* @__PURE__ */ new Set(["a", "button", "input", "select", "textarea", "label", "summary", "option"]);
+  var CONTROL_ROLES = /* @__PURE__ */ new Set(["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "option"]);
+  function isControl(node) {
+    for (let at = node; at !== null; at = at.parentNode) {
+      const name = nameOf(at);
+      if (name === "") continue;
+      if (CONTROL_TAGS.has(name) || CONTROL_ROLES.has(attr(at, "role"))) return true;
+    }
+    return false;
+  }
+  function copyWouldAct(node) {
+    for (let at = node; at !== null; at = at.parentNode) {
+      const name = nameOf(at);
+      if ((name === "a" || name === "area") && at.hasAttribute?.("href") === true) return true;
+      if (name === "button" && (attr(at, "type") === "submit" || attr(at, "type") === "")) return true;
+      if (name === "input" && (attr(at, "type") === "submit" || attr(at, "type") === "image")) return true;
+    }
+    return false;
+  }
+
+  // src/renderer/src/replica/replica-typing.ts
+  var REPLICA_TYPING_GAP_MS = 150;
+  var RECENT_SENT = 8;
+  var FRESH = { lastSentAt: Number.NEGATIVE_INFINITY, pending: null, timer: null, known: void 0, recent: [] };
+  function createTypingPump(deps) {
+    let fields = /* @__PURE__ */ new Map();
+    let disposed = false;
+    const stateOf = (id) => fields.get(id) ?? FRESH;
+    const put = (id, next) => {
+      fields = new Map(fields).set(id, next);
+    };
+    const sendNow = (id) => {
+      const field = stateOf(id);
+      if (field.timer !== null) deps.cancelLater(field.timer);
+      const value = field.pending;
+      const settled = { ...field, pending: null, timer: null };
+      if (disposed || value === null || value === field.known) return put(id, settled);
+      if (!deps.send(id, value)) return put(id, settled);
+      put(id, { ...settled, lastSentAt: deps.now(), known: value, recent: [...field.recent, value].slice(-RECENT_SENT) });
+    };
+    return {
+      typed: (id, value) => {
+        if (disposed) return;
+        const field = { ...stateOf(id), pending: value };
+        put(id, field);
+        if (field.timer !== null) return;
+        const wait = field.lastSentAt + REPLICA_TYPING_GAP_MS - deps.now();
+        if (wait <= 0) return sendNow(id);
+        put(id, { ...field, timer: deps.later(() => sendNow(id), wait) });
+      },
+      flush: (id) => {
+        const ids = id === void 0 ? [...fields.keys()] : [id];
+        for (const one of ids) if (stateOf(one).pending !== null) sendNow(one);
+      },
+      agree: (id, value) => put(id, { ...stateOf(id), known: value }),
+      known: (id) => stateOf(id).known,
+      sentBefore: (id, value) => stateOf(id).recent.includes(value),
+      dispose: () => {
+        disposed = true;
+        for (const field of fields.values()) if (field.timer !== null) deps.cancelLater(field.timer);
+        fields = /* @__PURE__ */ new Map();
+      }
+    };
+  }
+
+  // src/renderer/src/replica/replica-capture.ts
+  var EDIT_KEYS = /* @__PURE__ */ new Set(["Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+  var PICK_KEYS = /* @__PURE__ */ new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+  var IME_KEY_CODE = 229;
+  function keyStaysOnPhone(key2, node) {
+    if (key2 === "Enter") return isTextArea(node) || node?.isContentEditable === true;
+    if (editsText(node)) return EDIT_KEYS.has(key2);
+    return isSelect(node) && PICK_KEYS.has(key2);
+  }
+  var INCREMENTAL = 3;
+  var INPUT_SOURCE = 5;
+  var inputChange = (event) => {
+    if (event.type !== INCREMENTAL) return null;
+    const data = event.data;
+    if (data?.source !== INPUT_SOURCE || typeof data.id !== "number" || typeof data.text !== "string") return null;
+    return { id: data.id, text: data.text };
+  };
+  function createIntentCapture(options) {
+    let aid = 0;
+    let mirror2 = null;
+    let unhook = null;
+    let armed = false;
+    let editing = null;
+    let masks = /* @__PURE__ */ new Map();
+    const acting = createActingWatch({ ...options.timing, onHint: (hint) => options.onHint?.(hint) });
+    const emit = (body) => {
+      const gen = options.gen();
+      if (gen === null) return false;
+      aid += 1;
+      options.send({ t: "rintent", gen, aid, ...body });
+      return true;
+    };
+    const makeTyping = () => createTypingPump({
+      ...options.timing,
+      send: (id, value) => {
+        if (value.length > REPLICA_VALUE_MAX) {
+          acting.say("long");
+          return false;
+        }
+        if (!emit({ kind: "input", id, value })) return false;
+        acting.expect("input", id);
+        return true;
+      }
+    });
+    let typing = makeTyping();
+    const withoutMask = (id) => new Map([...masks].filter(([key2]) => key2 !== id));
+    const nodeOf = (event) => event.target ?? null;
+    const idAt = (node) => mirror2 === null ? null : recordedId(node, mirror2);
+    const ownIdOf = (node) => mirror2 === null ? null : ownId(node, mirror2);
+    const onClick = (event) => {
+      const node = nodeOf(event);
+      if (copyWouldAct(node)) event.preventDefault();
+      if (!armed) return;
+      armed = false;
+      const id = idAt(node);
+      if (id === null || pickedOnPhone(node)) return;
+      typing.flush();
+      if (emit({ kind: "tap", id }) && isControl(node)) acting.expect("tap", id);
+    };
+    const onFocusIn = (event) => {
+      const node = nodeOf(event);
+      const id = idAt(node);
+      if (id === null || node === null) return;
+      const shown = node.value ?? "";
+      if (isSecretField(node) && shown !== "" && shown !== typing.known(id)) {
+        masks = new Map(masks).set(id, shown);
+        node.value = "";
+      }
+      typing.flush();
+      emit({ kind: "focus", id });
+    };
+    const onFocusOut = (event) => {
+      const node = nodeOf(event);
+      const id = ownIdOf(node);
+      if (id === null || node === null) return;
+      typing.flush(id);
+      const mask = masks.get(id);
+      masks = withoutMask(id);
+      if (mask !== void 0 && editing?.id !== id && (node.value ?? "") === "") node.value = mask;
+      if (editing?.id === id) editing = null;
+    };
+    const typedAt = (node) => {
+      const id = fieldKind(node) === "text" ? ownIdOf(node) : null;
+      if (id === null || node === null) return;
+      editing = { id, secret: isSecretField(node) };
+      masks = withoutMask(id);
+      typing.typed(id, node.value ?? "");
+    };
+    const onInput = (event) => {
+      if (event.isComposing === true) return;
+      typedAt(nodeOf(event));
+    };
+    const onChange = (event) => {
+      const node = nodeOf(event);
+      const id = isSelect(node) ? ownIdOf(node) : null;
+      if (id === null || node === null) return;
+      const value = node.value ?? "";
+      if (value === typing.known(id)) return;
+      if (value.length > REPLICA_VALUE_MAX) return acting.say("long");
+      typing.flush();
+      if (emit({ kind: "select", id, value })) typing.agree(id, value);
+    };
+    const onKeyDown = (event) => {
+      const key2 = event;
+      if (key2.isComposing === true || key2.keyCode === IME_KEY_CODE || key2.ctrlKey || key2.metaKey || key2.altKey) return;
+      if (!isReplicaKey(key2.key)) return;
+      const node = nodeOf(event);
+      if (keyStaysOnPhone(key2.key, node)) return;
+      const id = idAt(node);
+      if (id === null) return;
+      if (key2.key === "Enter" && fieldKind(node) === "text") event.preventDefault();
+      typing.flush();
+      emit({ kind: "key", id, value: key2.key });
+    };
+    const listeners2 = [
+      ["pointerdown", () => void (armed = true)],
+      ["pointercancel", () => void (armed = false)],
+      ["pointerup", () => typing.flush()],
+      ["click", onClick],
+      ["focusin", onFocusIn],
+      ["focusout", onFocusOut],
+      ["input", onInput],
+      ["compositionend", (event) => typedAt(nodeOf(event))],
+      ["change", onChange],
+      ["keydown", onKeyDown]
+    ];
+    const detach = () => {
+      unhook?.();
+      unhook = null;
+      typing.dispose();
+      typing = makeTyping();
+      armed = false;
+      editing = null;
+      masks = /* @__PURE__ */ new Map();
+    };
+    return {
+      attach: (doc, nextMirror) => {
+        detach();
+        mirror2 = nextMirror;
+        for (const [type, listener] of listeners2) doc.addEventListener(type, listener, true);
+        unhook = () => {
+          for (const [type, listener] of listeners2) doc.removeEventListener(type, listener, true);
+        };
+        acting.newDocument();
+      },
+      remote: (events) => {
+        if (events.length === 0) return events;
+        const echoed = /* @__PURE__ */ new Set();
+        const kept = events.filter((event) => {
+          const change = inputChange(event);
+          if (change === null) return true;
+          echoed.add(change.id);
+          if (editing?.id === change.id && (editing.secret || typing.sentBefore(change.id, change.text))) return false;
+          typing.agree(change.id, change.text);
+          return true;
+        });
+        acting.changed(echoed);
+        return kept;
+      },
+      point: (gesture) => {
+        typing.flush();
+        return emit(gesture);
+      },
+      dispose: () => {
+        detach();
+        typing.dispose();
+        mirror2 = null;
+        acting.dispose();
+      }
     };
   }
 
@@ -15890,7 +16259,7 @@ var P2ReplicaBundle = (() => {
     frame.style.height = "100%";
     frame.style.background = "#fff";
     let onLoad = null;
-    const ready2 = new Promise((resolve) => {
+    const ready = new Promise((resolve) => {
       onLoad = () => {
         const doc = frame.contentDocument;
         if (!carriesPolicy(doc)) return;
@@ -15907,7 +16276,7 @@ var P2ReplicaBundle = (() => {
     container.appendChild(frame);
     return {
       frame,
-      ready: ready2,
+      ready,
       dispose: () => {
         if (onLoad) frame.removeEventListener("load", onLoad);
         frame.remove();
@@ -15916,11 +16285,2943 @@ var P2ReplicaBundle = (() => {
     };
   }
 
+  // src/shared/machine-relay.ts
+  var RELAY_SESSION_HEADER = "x-cookrew-session";
+  var MACHINE_RELAY_PREFIX = "/api/m";
+  var MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  var isMachineId = (value) => typeof value === "string" && MACHINE_ID.test(value);
+  var RELAYED_ROOTS = /* @__PURE__ */ new Set(["api", "~seal"]);
+  function isRelayedRoute(route) {
+    const path = route.split("?")[0];
+    if (/%2f|%5c|%2e|\\/i.test(path)) return false;
+    const segments = path.split("/");
+    if (!RELAYED_ROOTS.has(segments[0])) return false;
+    return !segments.some((segment) => segment === ".." || segment === ".");
+  }
+  function isSealedRelayRoute(route) {
+    const bare = route.replace(/^\/+/, "");
+    return isRelayedRoute(bare) && bare.split(/[/?]/)[0] === "~seal";
+  }
+  var RELAY_NODE_SEALED_ONLY = "sealed-only";
+  var RELAY_NODE_BAD_ORIGIN = "bad_origin";
+  var RELAY_NODE_NOT_FOUND = "not_found";
+  function machineRelayPath(machineId, route) {
+    const id = machineId.toLowerCase();
+    const bare = route.replace(/^\/+/, "");
+    if (!MACHINE_ID.test(id) || !isRelayedRoute(bare)) return null;
+    return `${MACHINE_RELAY_PREFIX}/${id}/${bare}`;
+  }
+  var RELAY_MACHINE_HEADER = "x-cookrew-machine";
+  var RELAY_ROUTE_HEADER = "x-cookrew-route";
+  var RELAY_ROUTE_MAX = 4096;
+  var ROUTE_CHARS = /^[\x21-\x22\x24-\x7e]+$/;
+  function relayAtOneAddress(url, apiOrigin) {
+    let parsed;
+    let api;
+    try {
+      parsed = new URL(url);
+      api = new URL(apiOrigin);
+    } catch {
+      return null;
+    }
+    if (parsed.origin !== api.origin) return null;
+    const found = /^\/api\/m\/([^/]+)\/(.+)$/.exec(parsed.pathname);
+    if (found === null) return null;
+    const machine = found[1].toLowerCase();
+    const route = `${found[2]}${parsed.search}`;
+    if (relayPathFromHeaders(machine, route) === null) return null;
+    return { url: `${api.origin}${MACHINE_RELAY_PREFIX}`, headers: { [RELAY_MACHINE_HEADER]: machine, [RELAY_ROUTE_HEADER]: route } };
+  }
+  function relayPathFromHeaders(machine, route) {
+    if (!isMachineId(machine) || typeof route !== "string") return null;
+    if (route.length === 0 || route.length > RELAY_ROUTE_MAX || !ROUTE_CHARS.test(route)) return null;
+    return machineRelayPath(machine, route);
+  }
+
+  // src/renderer/src/machine-scope.ts
+  var injectedSlug = () => {
+    const injected = globalThis.COOKREW_SLUG;
+    return typeof injected === "string" ? injected : "";
+  };
+  var ownPage = () => ({ machineId: null, relay: null, slug: injectedSlug() });
+  var scope = ownPage();
+  var epoch = 0;
+  var states = /* @__PURE__ */ new Map();
+  var machineScope = () => scope;
+  var scopeEpoch = () => epoch;
+  var scopeNeedsMachine = (current = scope) => current.relay !== null;
+  var trimmed = (origin) => origin.replace(/\/+$/, "");
+  function machineBaseOf(machineId, current = scope) {
+    const id = machineId.toLowerCase();
+    if (current.relay === null || !isMachineId(id)) return null;
+    return `${trimmed(current.relay.origin)}${MACHINE_RELAY_PREFIX}/${id}`;
+  }
+  function scopeBase(current = scope) {
+    return current.machineId === null ? "" : machineBaseOf(current.machineId, current) ?? "";
+  }
+  function relayHeadersFor(current = scope) {
+    const session = current.relay?.session() ?? null;
+    return session === null || session === "" ? {} : { [RELAY_SESSION_HEADER]: session };
+  }
+  function relayHeadersForUrl(url, current = scope) {
+    if (current.relay === null) return {};
+    return url.startsWith(`${trimmed(current.relay.origin)}${MACHINE_RELAY_PREFIX}/`) ? relayHeadersFor(current) : {};
+  }
+  var plainHeaders = (headers) => {
+    const out = {};
+    new Headers(headers).forEach((value, key2) => void (out[key2] = value));
+    return out;
+  };
+  function relayRequestFor(url, headers, current = scope) {
+    const own = plainHeaders(headers);
+    if (current.relay === null) return { url, headers: own };
+    const session = relayHeadersForUrl(url, current);
+    const folded = relayAtOneAddress(url, current.relay.origin);
+    if (folded === null) return { url, headers: { ...own, ...session } };
+    return { url: folded.url, headers: { ...own, ...session, ...folded.headers } };
+  }
+  var sealedRoute = () => null;
+  var setSealedRoute = (route) => {
+    sealedRoute = route;
+  };
+  function registerScopeState(name, reset, phase = "clear") {
+    states.set(name, { phase, reset });
+  }
+
+  // src/renderer/src/data-plane.ts
+  var RELAY_PLANE = { origin: "", kind: "relay" };
+  var plane = RELAY_PLANE;
+  var listeners = /* @__PURE__ */ new Set();
+  var setDataPlane = (next) => {
+    const normalized = {
+      origin: next.kind === "relay" || next.transport === "rtc" ? "" : next.origin.replace(/\/+$/, ""),
+      kind: next.kind,
+      ...next.hint ? { hint: next.hint } : {},
+      ...next.transport === "rtc" && next.kind !== "relay" ? { transport: "rtc" } : {}
+    };
+    if (normalized.origin === plane.origin && normalized.kind === plane.kind && normalized.hint === plane.hint && normalized.transport === plane.transport) {
+      return;
+    }
+    plane = normalized;
+    for (const listener of listeners) listener(plane);
+  };
+  registerScopeState("data plane", () => setDataPlane(RELAY_PLANE), "stop");
+  var CROSS_ORIGIN_NO_COOKIE = { mode: "cors", credentials: "omit" };
+  var isAbsolute = (base) => /^https?:\/\//i.test(base);
+
+  // src/renderer/src/api-base.ts
+  var clientBase = () => scopeBase();
+
+  // src/shared/seal2/http.ts
+  var HTTP_KIND = "http";
+  var TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+  var CONTROL = /[\u0000-\u001f\u007f]/;
+  var isLocalPath = (path) => typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") && !path.includes("#") && !CONTROL.test(path) && !path.includes(" ");
+  function plainHeaders2(fields, answer = false) {
+    const out = {};
+    for (const [name, value] of Object.entries(fields)) {
+      if (name.startsWith(":")) continue;
+      const checked = answer && name === "set-cookie" ? value.replace(/\n/g, "") : value;
+      if (!TOKEN.test(name) || CONTROL.test(checked)) return null;
+      out[name] = value;
+    }
+    return out;
+  }
+  function requestFields(method, path, headers = {}) {
+    if (!TOKEN.test(method) || !isLocalPath(path)) throw new Error("Not a request this seal carries");
+    const lowered = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+    return { ...lowered, ":method": method, ":path": path };
+  }
+  var bodyBytes = (body) => typeof body === "string" ? new TextEncoder().encode(body) : body;
+  async function sendBody(stream, body) {
+    if (body instanceof ReadableStream) {
+      await body.pipeTo(stream.writable);
+      return;
+    }
+    const writer = stream.writable.getWriter();
+    if (body !== void 0 && body !== null && bodyBytes(body).length > 0) await writer.write(bodyBytes(body));
+    await writer.close();
+  }
+  async function sealedFetch(connection, request) {
+    const stream = connection.openStream(HTTP_KIND, requestFields(request.method, request.path, request.headers));
+    const stop = () => stream.abort(1, "the caller stopped");
+    if (request.signal?.aborted) stop();
+    request.signal?.addEventListener("abort", stop, { once: true });
+    void stream.closed.finally(() => request.signal?.removeEventListener("abort", stop)).catch(() => void 0);
+    void sendBody(stream, request.body).catch(() => stream.abort(1, "the request body failed"));
+    const head = await stream.head.catch((error) => {
+      if (request.signal?.aborted) throw request.signal.reason ?? new DOMException("The request was aborted", "AbortError");
+      throw error;
+    });
+    const headers = plainHeaders2(head.fields, true);
+    if (headers === null) {
+      stream.abort(8, "an answer with unreadable headers");
+      throw new Error("The far end answered with headers that cannot be read");
+    }
+    return { status: head.status, headers, body: stream.readable, stream };
+  }
+
+  // src/renderer/src/pairing-scope.ts
+  var PAIRING_TOKEN_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
+  var isPairingToken = (value) => PAIRING_TOKEN_SHAPE.test(value);
+  var ROOT_TOKEN_KEY = "cookrew-pairing-token";
+  var DESKTOP_TOKEN_PREFIX = "cr_token:";
+  var UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+  var DESKTOP_IN_BASE = new RegExp(`${MACHINE_RELAY_PREFIX}/(${UUID})/?$`, "i");
+  var desktopIdFromBase = (base) => {
+    const match = DESKTOP_IN_BASE.exec(base);
+    return match ? match[1].toLowerCase() : null;
+  };
+  var tokenKeyForBase = (base) => {
+    const trimmed2 = base.replace(/\/+$/, "");
+    if (trimmed2.length === 0) return ROOT_TOKEN_KEY;
+    return `${DESKTOP_TOKEN_PREFIX}${desktopIdFromBase(trimmed2) ?? trimmed2}`;
+  };
+  var TOKEN_PARAM = "token";
+  var PAIR_PARAM = "pair";
+  var CODE_PARAM = "code";
+  var CONNECT_CODE_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+  var codeKeyForBase = (base) => {
+    const trimmed2 = base.replace(/\/+$/, "");
+    return trimmed2.length === 0 ? "cr_code" : `cr_code:${desktopIdFromBase(trimmed2) ?? trimmed2}`;
+  };
+  var nextCodeKey = (codeKey) => `${codeKey}.next`;
+  var FROM_PARAM = "from";
+  var FROM_RELAY = "relay";
+  var splitHash = (hash) => {
+    const body = hash.startsWith("#") ? hash.slice(1) : hash;
+    const prefix = body.startsWith("/") ? "/" : "";
+    return { prefix, params: new URLSearchParams(prefix ? body.slice(1) : body) };
+  };
+  var tokenFromFragment = (hash) => {
+    if (!hash || !hash.includes(PAIR_PARAM)) return null;
+    try {
+      const found = splitHash(hash).params.get(PAIR_PARAM);
+      return found && isPairingToken(found) ? found : null;
+    } catch {
+      return null;
+    }
+  };
+  var connectCodeFromFragment = (hash) => {
+    if (!hash || !hash.includes(CODE_PARAM)) return null;
+    try {
+      const found = splitHash(hash).params.get(CODE_PARAM);
+      return found && CONNECT_CODE_SHAPE.test(found) ? found : null;
+    } catch {
+      return null;
+    }
+  };
+  var stripPairFragment = (hash) => {
+    if (!hash) return hash;
+    try {
+      const { prefix, params } = splitHash(hash);
+      if (!params.has(PAIR_PARAM) && !params.has(CODE_PARAM)) return hash;
+      params.delete(PAIR_PARAM);
+      params.delete(CODE_PARAM);
+      const rest = params.toString();
+      return rest.length === 0 ? "" : `#${prefix}${rest}`;
+    } catch {
+      return hash;
+    }
+  };
+  var scrubPairingFromUrl = (href) => {
+    try {
+      const url = new URL(href);
+      const hadToken = url.searchParams.has(TOKEN_PARAM);
+      const hadFrom = url.searchParams.get(FROM_PARAM) === FROM_RELAY;
+      const nextHash = stripPairFragment(url.hash);
+      if (!hadToken && !hadFrom && nextHash === url.hash) return null;
+      url.searchParams.delete(TOKEN_PARAM);
+      if (hadFrom) url.searchParams.delete(FROM_PARAM);
+      url.hash = nextHash;
+      return url.toString();
+    } catch {
+      return null;
+    }
+  };
+
+  // src/renderer/src/path/relay-node-book.ts
+  var RELAY_NODE_UNHEALTHY_MS = 6e4;
+  var setup = null;
+  var book = /* @__PURE__ */ new Map();
+  var unhealthy = /* @__PURE__ */ new Map();
+  var key = (machineId, nodeId) => `${machineId}
+${nodeId}`;
+  function relayNodeFor(machineId) {
+    if (setup === null) return null;
+    const id = machineId.toLowerCase();
+    const allowed = setup.allowed;
+    const node = (book.get(id) ?? []).find((one) => allowed.has(one.origin));
+    if (node === void 0) return null;
+    const until = unhealthy.get(key(id, node.id));
+    if (until !== void 0 && setup.now() < until) return null;
+    return { node, passes: setup.passes };
+  }
+  function markRelayNodeUnhealthy(machineId, nodeId) {
+    if (setup === null) return;
+    unhealthy = new Map(unhealthy).set(key(machineId.toLowerCase(), nodeId), setup.now() + RELAY_NODE_UNHEALTHY_MS);
+  }
+
+  // src/renderer/src/path/relay-node-line.ts
+  var NODE_403 = /* @__PURE__ */ new Set([RELAY_NODE_SEALED_ONLY, RELAY_NODE_BAD_ORIGIN]);
+  var NEVER_TO_A_NODE = /* @__PURE__ */ new Set([RELAY_SESSION_HEADER, "authorization", "cookie"]);
+  var isAbort = (error) => error?.name === "AbortError";
+  var replayable = (body) => !(typeof ReadableStream !== "undefined" && body instanceof ReadableStream);
+  var wordOf = async (response) => {
+    const said = await response.clone().json().catch(() => null);
+    return said?.error;
+  };
+  async function nodeRefused(response) {
+    if (response.status >= 500) return true;
+    if (response.status === 403) return NODE_403.has(await wordOf(response));
+    if (response.status === 404) return await wordOf(response) === RELAY_NODE_NOT_FOUND;
+    return false;
+  }
+  var discard = (response) => void response?.body?.cancel().catch(() => void 0);
+  function nodeHeaders(own, folded, pass) {
+    const out = {};
+    new Headers(own).forEach((value, name) => {
+      if (!NEVER_TO_A_NODE.has(name.toLowerCase())) out[name.toLowerCase()] = value;
+    });
+    return { ...out, ...folded, [RELAY_SESSION_HEADER]: pass };
+  }
+  async function tryNode(node, init, folded, pass) {
+    try {
+      const response = await fetch(`${node.origin}${MACHINE_RELAY_PREFIX}`, { ...init, mode: "cors", credentials: "omit", headers: nodeHeaders(init.headers, folded, pass) });
+      if (response.status === 401) return { kind: "pass-refused", response };
+      return await nodeRefused(response) ? { kind: "failed", response, error: null } : { kind: "answer", response };
+    } catch (error) {
+      if (isAbort(error) || init.signal?.aborted) throw error;
+      return { kind: "failed", response: null, error };
+    }
+  }
+  async function atNode({ node, passes }, init, folded) {
+    const pass = await passes.get(node.id, node.origin);
+    if (pass === null) return null;
+    const first = await tryNode(node, init, folded, pass);
+    if (first.kind === "failed" && first.response?.status === 404) passes.drop(node.id, pass);
+    if (first.kind !== "pass-refused") return first;
+    passes.drop(node.id, pass);
+    const again = replayable(init.body) ? await passes.get(node.id, node.origin) : null;
+    if (again === null) return { kind: "failed", response: first.response, error: null };
+    discard(first.response);
+    const second = await tryNode(node, init, folded, again);
+    if (second.kind !== "pass-refused") return second;
+    passes.drop(node.id, again);
+    return { kind: "failed", response: second.response, error: null };
+  }
+  var asItCame = (failed) => {
+    if (failed.response !== null) return failed.response;
+    throw failed.error instanceof Error ? failed.error : new TypeError("the relay node did not answer");
+  };
+  async function onTheNode(line, machineId, init, folded) {
+    const settled = await atNode(line, init, folded);
+    if (settled === null) throw new TypeError("no pass for the relay node this session is on");
+    if (settled.kind === "answer") return settled.response;
+    markRelayNodeUnhealthy(machineId, line.node.id);
+    return asItCame(settled);
+  }
+  function relayNodeLine(registry) {
+    let line = { kind: "open" };
+    const decide = async (machineId, input, init, folded) => {
+      const picked = relayNodeFor(machineId);
+      const onNode = picked === null ? null : { kind: "node", ...picked };
+      const settled = onNode === null ? null : await atNode(onNode, init, folded);
+      if (onNode !== null && settled !== null) {
+        if (settled.kind === "answer") {
+          line = onNode;
+          return settled.response;
+        }
+        markRelayNodeUnhealthy(machineId, onNode.node.id);
+        if (!replayable(init.body)) return asItCame(settled);
+        discard(settled.response);
+      }
+      line = { kind: "registry" };
+      return registry(input, init);
+    };
+    return async (input, init = {}) => {
+      const relay = machineScope().relay;
+      const folded = relay === null ? null : relayAtOneAddress(String(input), relay.origin);
+      const route = folded?.headers[RELAY_ROUTE_HEADER];
+      if (folded === null || route === void 0 || !isSealedRelayRoute(route) || line.kind === "registry") return registry(input, init);
+      const machineId = folded.headers[RELAY_MACHINE_HEADER];
+      if (line.kind === "node") return onTheNode(line, machineId, init, folded.headers);
+      return decide(machineId, input, init, folded.headers);
+    };
+  }
+
+  // src/renderer/src/use/seal-fetch.ts
+  function sealFetchFor(base) {
+    if (!isAbsolute(base)) return (input, init) => fetch(input, init);
+    const registry = (input, init) => {
+      const sent = relayRequestFor(String(input), init?.headers);
+      const headers = init?.headers !== void 0 || Object.keys(sent.headers).length > 0 ? { headers: sent.headers } : {};
+      return fetch(sent.url, { ...init, ...CROSS_ORIGIN_NO_COOKIE, ...headers });
+    };
+    return relayNodeLine(registry);
+  }
+
+  // src/shared/machine-words.ts
+  var machineWord = (platform) => {
+    if (platform === "darwin") return "Mac";
+    return platform === "win32" ? "PC" : "machine";
+  };
+  var HOME_REGISTRY = /* @__PURE__ */ new Set(["api.cookrew.dev", "cookrew.dev"]);
+  function registryWord(origin) {
+    if (!origin) return void 0;
+    try {
+      const { host: host2 } = new URL(origin);
+      return host2 === "" || HOME_REGISTRY.has(host2) ? void 0 : host2;
+    } catch {
+      return void 0;
+    }
+  }
+  function registryCopy(sentence, word) {
+    return word === void 0 ? sentence : sentence.replace(/(?<![/\w.-])cookrew\.dev\b/g, word);
+  }
+  function hostRegistry() {
+    const held = globalThis.cookrewRegistry;
+    return typeof held === "string" ? registryWord(held) : void 0;
+  }
+  function machineCopy(sentence, platform) {
+    const said = registryCopy(sentence, hostRegistry());
+    if (platform === void 0 || platform === "darwin") return said;
+    const word = machineWord(platform);
+    return said.replace(/\bMac\b/g, word).replace(/\bMAC\b/g, word.toUpperCase());
+  }
+  function machineTable(table, platform) {
+    if ((platform === void 0 || platform === "darwin") && hostRegistry() === void 0) return table;
+    const rewritten = Object.entries(table).map(([key2, sentence]) => [key2, machineCopy(sentence, platform)]);
+    return Object.fromEntries(rewritten);
+  }
+  function hostPlatform() {
+    const held = globalThis.cookrewPlatform;
+    return typeof held === "string" ? held : void 0;
+  }
+
+  // src/shared/account-copy.ts
+  var V3_COPY = machineTable({
+    /** D1 hover with no account. Replaces "Claim a username — …". */
+    "avatar.no-account": "Sign in \u2014 or create an account. Serve teams and reach this Mac from anywhere. Everything here works without one.",
+    /** D9, the sign-in side of the one door. */
+    "d9.signin.lede": "A username and a password. This Mac becomes a device on your account.",
+    /** D9, the create side. The site never asks for an email, so the lede says so. */
+    "d9.create.lede": "This Mac becomes your first device. A username and a password \u2014 nothing else is asked for.",
+    /**
+     * D9, typing a name that exists while on CREATE. It is not a refusal: the
+     * person is one field away from the thing they wanted, so the sentence hands
+     * them the other door instead of telling them to think of another name.
+     */
+    "d9.crossing.taken": "@{handle} already exists \u2014 sign in with your password.",
+    /**
+     * D9, a deleted name on CREATE. Unlike a taken one there is nobody to sign in
+     * as, so it hands over no door: it only asks for another name.
+     */
+    "d9.crossing.retired": "@{handle} cannot be used. Choose another name.",
+    /**
+     * D9, the label on the way out of a taken name (V3-UI1 · F2).
+     *
+     * A real-interface pass found CREATE showing "@magpie already exists — sign
+     * in with your password." beside a DISABLED primary, with nothing anywhere
+     * to press: the sentence named the way out and the sheet offered no way to
+     * take it. The button becomes the crossing, and says so — a primary that
+     * still read CREATE and then signed somebody in would be worse than the
+     * dead end it replaced.
+     */
+    "d9.crossing.taken-primary": "SIGN IN AS @{handle}",
+    /**
+     * D4 · THE ENVIRONMENT STILL NAMES SOMETHING, AND THE ACCOUNT WINS
+     * (V3-UI1 · F5).
+     *
+     * The old sentence read "COOKREW_HANDLE names @drej; this Mac serves as
+     * @magpie." A real-interface pass read that on a profile showing @magpie and
+     * called it a contradiction — and the second clause is in fact the untrue
+     * one, for a reason the screen could not see: the serving handle is resolved
+     * ONCE at boot (relayHandle, main), so a Mac that started local-only and
+     * signed in afterwards is still serving under whatever the environment or
+     * its old key said. The sheet cannot know that, so it no longer claims it.
+     *
+     * What is left is what this surface does know and the phase-6 ruling it is
+     * here to state: the account is the name, and COOKREW_HANDLE is a
+     * development override.
+     */
+    "d4.env-override": "This launch names @{env}. Your account is @{handle}, and the account is the name \u2014 the launch setting is a development override.",
+    /** D9, typing a free name while on SIGN IN. The mirror of the above. */
+    "d9.crossing.unknown": "There is no @{handle} yet \u2014 take it now.",
+    /** D10, the lede. Replaces "Your session ended…", which is kept for resume. */
+    "d10.join.lede": "@{handle} is already on another device. Prove it is you and this Mac joins.",
+    /** D10 after asking. The number is on THIS Mac and typed on the other one. */
+    "d10.asked": "Asked. On your phone or other Mac, type the number below to let this Mac in.",
+    /** D10, the honest half: where to look. Nobody is pushed a notification. */
+    "d10.asked.honest": "Open cookrew.dev on your phone, or look at your other Mac.",
+    /** D10, a wrong number. Spent, not "invalid" — and the next step is to ask again. */
+    "d10.mismatch": "The number typed on your other device did not match. Ask again \u2014 this one is spent.",
+    /** D11, the join request, as the approver reads it. */
+    "d11.join-row": "What number is on that Mac?",
+    /**
+     * D11, someone asking for a seat.
+     *
+     * NO SUCH ROW ARRIVES ANY MORE (0.6.0): the registry has no route to ask on
+     * and the app has no row for it. The sentence stays because the account
+     * page still hands it to its script (registry/src/site-account.ts,
+     * `data-seat-row`), which keeps a branch for a row of that kind.
+     */
+    "d11.seat-row": "@{handle} asks for a seat at {team}.",
+    /**
+     * D11, the join row's own lead, above the number field. The device names
+     * ITSELF here — the sentence quotes what a stranger's machine calls itself,
+     * so it reads as a claim being made rather than as our description of it.
+     */
+    "d11.join-lead": "{device} wants to join @{handle}",
+    /** D11 over-state, a device that is on the account now. */
+    "d11.join-done": "{device} joined @{handle}",
+    /**
+     * D11, a sign-in somebody disowned. It names WHERE it was answered, because
+     * the owner reading this a day later needs to know which of their devices
+     * they were holding when they said no.
+     */
+    "d11.denied": "A sign-in as @{handle} was denied on {device}",
+    /** D11, an empty queue. The ordinary state, and it says what would land here. */
+    "d11.empty": "Nothing is waiting. Devices asking to join land here.",
+    /** D11, what each button in the queue actually does — including NOT ME. */
+    "d11.footer": "APPROVE needs the number. NOT ME signs every other device out and locks the password until you change it.",
+    /** The event every device is told about, with the way to disown it. */
+    "joined.event": "{device} joined @{handle} from {place} \xB7 {ago} \u2014 NOT YOU?",
+    /**
+     * D12 revoke — THE SENTENCE IS THE SECURITY CONTRACT.
+     *
+     * The architecture's own line: revoking kills the session now, the door
+     * tokens within their TTL, and the LAN admission on every Mac within a
+     * minute. The v2 sentence promised less than the system does ("it keeps
+     * working on this Wi-Fi until re-paired"), which is the worse direction for
+     * a security control to be wrong in: someone revoking a lost phone was told
+     * it still had their keyboard. This says all three places at once.
+     */
+    "d12.revoke": "The {device} stops opening this account within a minute \u2014 here, at every door, and on every Mac's Wi-Fi. Anything it asked for is dropped.",
+    /**
+     * THE SAME MOMENT, WHILE THE MECHANISM IS NOT THERE YET (H2).
+     *
+     * The sentence above is the contract, and it was being said in builds that
+     * did not keep it: the root pairing token still opened every route, so a
+     * revoked phone still had this Mac's keyboard on this Wi-Fi. Which of the
+     * two is shown is decided by the one fact both the gate and the copy read
+     * (shared/lan-token-mode.ts), so the promise cannot outrun the mechanism a
+     * second time.
+     *
+     * It names ROTATION rather than FORGET deliberately. Forgetting removes the
+     * admitted row, and while the root opens everything the row is not the
+     * credential the phone is using — so FORGET here would be a second sentence
+     * that does not do what it says. `cookrew mobile --rotate` ends it, at the
+     * cost the pairing sheet already names: every phone re-pairs.
+     */
+    "d12.revoke.lan-pending": "The {device} stops opening this account within a minute \u2014 here and at every door. On this Mac it keeps working on this Wi-Fi until you run `cookrew mobile --rotate`, which re-pairs every phone.",
+    /** D12 sign out. What leaves, what stays, and what goes quiet. */
+    "d12.sign-out": "This Mac leaves @{handle}. Everything on the canvas stays. The doors it serves go offline until it signs in again.",
+    /**
+     * D12, the last device. The v2 sentence said the button could not be used;
+     * this says what would be lost, which is the only version that helps — the
+     * next step is to add a device, not to accept a disabled control.
+     */
+    "d12.last-device": "This is the last device on @{handle} \u2014 add another first, or the account has no way back in.",
+    /**
+     * NOT FROM THE TABLE, and the only key here that is not.
+     *
+     * refusalSentence() maps a reason to a sentence and is sometimes called
+     * before the account's name is known. The table's sentence opens with
+     * "@{handle}", and "@" with nothing after it is a worse thing to ship than
+     * one extra key — so this is the same sentence with the subject unnamed.
+     * Any surface that HAS the handle must use the table key above.
+     */
+    "d12.last-device.unnamed": "This is the last device on the account \u2014 add another first, or there is no way back in.",
+    /** D12, minting a join code for a second Mac. Life and blast radius, up front. */
+    "d12.add-a-mac": "Open Cookrew on the new Mac and type this. It works once, for ten minutes. Every device will be told when the Mac joins.",
+    /** D13, on the lock screen: the lock knows who is waiting behind it. */
+    "d13.lock": "{device} is waiting to join \u2014 unlock to answer.",
+    /** D14, a serving device whose session is running out. */
+    "d14.expiring": "@{handle}'s doors go offline on {day} unless {device} renews \u2014 open Cookrew there once.",
+    /** D14, a door another Mac already holds. Replaces a silent name-taken. */
+    "d14.held": "{door} is served by {device} since {day}. A door has one holder.",
+    /** D14, the door moved away from here. */
+    "d14.moved": "{door} moved to {device}. This Mac stopped serving it.",
+    /**
+     * M5, the companion's Not paired card, when the account cannot be used here.
+     *
+     * Owner 2026-11-09: the account's password or a passkey enters a machine of
+     * the account, with nobody at it (account-pair.ts). This sentence is what is
+     * left for a machine with no account — or a page that cannot ask it — and it
+     * names only doors that work there: the QR, and the token `cookrew mobile
+     * --token` prints. USE WI-FI is gone from it: it was answered at the machine.
+     */
+    "m5.unpaired": "Scan the QR on the Mac\u2019s avatar \u2192 Pair a phone, or paste the link `cookrew mobile --token` printed.",
+    /**
+     * M5, the card on a machine of the account: the way in that needs nobody
+     * there. Owner 2026-11-09: one verification opens every machine of the
+     * account for twelve hours.
+     */
+    "m5.enter.lede": "Enter this Mac with your account \u2014 a passkey, or the account password. Every machine of your account then lets this browser in for twelve hours.",
+    "m5.enter.entering": "Entering with your account\u2026",
+    "m5.enter.passkey": "Use a passkey",
+    "m5.enter.password": "Account password",
+    "m5.enter.go": "Enter",
+    /** M5, a browser with no cookrew.dev device key: the account cannot vouch for it yet. */
+    "m5.enter.signin": "This browser is not signed in to your account. Open this Mac from console.cookrew.dev: you sign in there.",
+    /** M5, a machine of the account reached on a page that cannot use the account (a direct address). */
+    "m5.enter.elsewhere": "Open this Mac from console.cookrew.dev: you sign in there and prove it\u2019s you once, with a passkey or the account password.",
+    /** M5, ruling 3: a provider-only account with no passkey sets an account password first. */
+    "m5.enter.setpassword": "Set an account password first: this account signs in with Google or GitHub and has no password or passkey yet. Set one at auth.cookrew.dev/account, then come back.",
+    /** M5, cookrew.dev could not be asked for the pass. */
+    "m5.enter.unreachable": "cookrew.dev cannot be reached just now. Try again in a minute, or pair with a token instead.",
+    /** M5, a token was minted and then refused: rare, and said rather than silent. */
+    "m5.enter.kept": "This Mac let this browser in but then refused it. Try again.",
+    /** M5, the token, kept for a machine with no account, folded away below the account. */
+    "m5.enter.token": "Pair with a token instead",
+    /**
+     * G1 identify — replaces the passkey sentence.
+     *
+     * "@username" is literal here, not a placeholder: it is the shape of the
+     * thing the person types, shown to them at the moment they type it.
+     */
+    "g1.identify": "Sign in with your Cookrew account \u2014 @username and your password, or a code from your phone. Seats and sessions follow the account.",
+    /** G2, no seat. Two next steps, and the reason to prefer neither. */
+    "g2.no-seat": "@{handle} has no seat at @{owner}/{team}. Ask @{owner} for one, or buy one \u2014 either way it follows you.",
+    /**
+     * G2, the owner's lending cap. The sheet retries itself, so the sentence
+     * says so — otherwise the person sits refreshing something that is already
+     * waiting for them.
+     */
+    "g2.budget": "@{owner} is lending as much as they allow right now. Try again in a while \u2014 this sheet will, on its own, in 15 minutes.",
+    /**
+     * G3, the direct door — the one place a caller key remains. Replaces the
+     * six-word ceremony's instruction: v3 identifies this Mac by its own key, so
+     * there is nothing for two people to read to each other.
+     */
+    "g3.direct": "Direct connection \xB7 no account needed. This door is not listed at cookrew.dev. This Mac's own key identifies you to it; nothing follows you elsewhere.",
+    /**
+     * W4 · W5 — THE WEB SAYS "BROWSER" WHERE THE DESKTOP SAYS "MAC".
+     *
+     * These four are the D10/D11 sentences rewritten for the side that is a tab
+     * and not an application. They are separate keys rather than placeholders in
+     * the desktop ones because the difference is not a noun to substitute: on
+     * the Mac the asking device IS the thing the person is standing at, and on
+     * the web it is one of many tabs they may close. A sentence that hedged
+     * ("this device") to serve both would be vaguer on both.
+     */
+    /**
+     * M4, the page a join QR lands on. It says what is about to happen and what
+     * is NOT being asked for, because the whole promise of a code is that the
+     * password is never typed on a machine the account has not met.
+     */
+    "m4.join-lede": "A code from one of your devices. Joining makes this one a device on the same account \u2014 no password is typed here.",
+    /** M4, the other door, for somebody who has a password and no code. */
+    "m4.join-instead": "Sign in with your password instead",
+    /** M4, arrived with no code in the fragment — a bare /join, or a stripped link. */
+    "m4.no-code": "This link carries no code. Open Devices on a Mac you already use, choose PAIR A PHONE, and scan the picture it shows.",
+    /** W4, the line under the tabs. The other half of "sign in or create". */
+    "w4.join-offer": "Have a code from another device?",
+    /** W4, the join panel. Says what is NOT asked for, which is the whole point. */
+    "w4.join-lede": "Type the code from a device already on your account. No password is asked for here \u2014 the code is the permission.",
+    /** W4 after asking, the number rung. The number is HERE and typed THERE. */
+    "w4.asked": "Asked. On your other device, type the number below to let this browser in.",
+    /**
+     * W4, a code that did not work.
+     *
+     * NOT the registry's own 401 sentence. /v2/join answers `bad_credentials`
+     * on purpose — a wrong code and a code for an account nobody has must be
+     * one answer — but that sentence reads "That name and password do not go
+     * together", and this sheet has asked for neither. Passing it through named
+     * two fields that were not on screen. The refusal a person can act on is
+     * the one about the thing they typed.
+     */
+    "w4.join-refused": "That code did not work. Ask the device you minted it on for a fresh one \u2014 a code works once, for ten minutes.",
+    /** W5, the question over the approver's number field (D11's, for any device). */
+    "w5.join-row": "What number is on that device?",
+    /**
+     * M6, a reach row seen somewhere that cannot answer it.
+     *
+     * NO SUCH ROW ARRIVES ANY MORE (0.6.0): the registry opens none. The
+     * sentence stays because the account page still hands it to its script
+     * (registry/src/site-account.ts, `data-wifi-row`), which keeps a branch for
+     * a row of that kind.
+     */
+    "w5.reach-elsewhere": "{device} asked to reach that Mac on Wi-Fi. Answer it on the Mac itself.",
+    /** W5, the two ADD buttons. Where the code is typed, and how long it lives. */
+    "w5.add-lede": "On the new device open cookrew.dev, choose \u201CJoin with a code\u201D, and type this. It works once, for ten minutes.",
+    /**
+     * W5, under the Requests heading: the web's queue, which is sign-ins.
+     *
+     * NOT `d11.footer`: this one says who is asking, because the page is read
+     * by somebody who may not be at a Mac. It names the buttons a reader of the
+     * page can see and no other: a footer describing buttons that are not there
+     * teaches people to stop reading footers.
+     */
+    "w5.requests-footer": "A device asking to sign in as @{handle}. APPROVE needs the number showing on that device; NOT ME signs every other device out and locks the password until you change it."
+  }, hostPlatform());
+  function fillCopy(template, vars = {}) {
+    return template.replace(/\{(\w+)\}/g, (_match, name) => {
+      const value = vars[name];
+      if (value === void 0) throw new Error(`copy: no value for {${name}}`);
+      return String(value);
+    });
+  }
+  function accountCopy(id, vars = {}) {
+    return fillCopy(V3_COPY[id], vars);
+  }
+
+  // src/renderer/src/auth-gate.ts
+  var TOKEN_KEY = ROOT_TOKEN_KEY;
+  var REAUTH_COPY = {
+    title: "Not paired",
+    /**
+     * V3-07. The account-less Mac still pairs by QR — `unpaired` below is kept
+     * verbatim for exactly that Mac. What is new is the OTHER reason this card
+     * appears: a Mac whose account lives on another device, which does not want
+     * a QR at all, it wants to prove it is you (D10).
+     */
+    /** A FUNCTION, not a constant: this sentence names the account, and a
+     *  template rendered raw would put "@{handle}" on screen. */
+    joinLede: (handle) => accountCopy("d10.join.lede", { handle }),
+    joinAsked: V3_COPY["d10.asked"],
+    joinWhere: V3_COPY["d10.asked.honest"],
+    joinMismatch: V3_COPY["d10.mismatch"],
+    readOnlyTitle: "Read-only device",
+    /**
+     * The old doors, for a machine with no account (or a page that cannot ask
+     * the account). Owner 2026-11-09: on a machine of the account the card leads
+     * with the account (`enter*` below) and this sentence moves under a fold.
+     */
+    unpaired: V3_COPY["m5.unpaired"],
+    enterLede: V3_COPY["m5.enter.lede"],
+    enterEntering: V3_COPY["m5.enter.entering"],
+    enterPasskey: V3_COPY["m5.enter.passkey"],
+    enterPassword: V3_COPY["m5.enter.password"],
+    enterGo: V3_COPY["m5.enter.go"],
+    enterSignIn: V3_COPY["m5.enter.signin"],
+    enterElsewhere: V3_COPY["m5.enter.elsewhere"],
+    enterSetPassword: V3_COPY["m5.enter.setpassword"],
+    enterUnreachable: V3_COPY["m5.enter.unreachable"],
+    enterKept: V3_COPY["m5.enter.kept"],
+    enterToken: V3_COPY["m5.enter.token"],
+    readOnly: "This device is paired read-only. Open the pairing URL from the desktop to make changes.",
+    label: "Pairing URL or token",
+    placeholder: "https://cookrew.dev/\u2026#pair=\u2026",
+    pair: "Pair",
+    checking: "Checking\u2026",
+    continueReadOnly: "Continue read-only",
+    shape: "That is not a pairing URL or token. Paste the whole line the Mac printed.",
+    refused: "The Mac did not take that token. It may have been rotated \u2014 `cookrew mobile --token` on the Mac prints the current one."
+  };
+  function createAuthStore(input) {
+    const listeners2 = /* @__PURE__ */ new Set();
+    let blocked = null;
+    const base = input.base ?? clientBase();
+    const key2 = tokenKeyForBase(base);
+    const atRoot = key2 === ROOT_TOKEN_KEY;
+    let token = (() => {
+      const fromQuery = input.search ? new URLSearchParams(input.search).get("token") : null;
+      const fromUrl = fromQuery || tokenFromFragment(input.hash ?? "");
+      if (fromUrl) {
+        input.local.setItem(key2, fromUrl);
+        return fromUrl;
+      }
+      const stored = input.local.getItem(key2);
+      if (stored) return stored;
+      if (!atRoot) return null;
+      const legacy = input.session?.getItem(key2) ?? null;
+      if (legacy) input.local.setItem(key2, legacy);
+      return legacy;
+    })();
+    const codeKey = codeKeyForBase(base);
+    let code = (() => {
+      const fromUrl = connectCodeFromFragment(input.hash ?? "");
+      if (fromUrl) input.local.setItem(codeKey, fromUrl);
+      return fromUrl ?? input.local.getItem(codeKey);
+    })();
+    const notify = () => {
+      for (const listener of listeners2) listener(blocked);
+    };
+    return {
+      token: () => token,
+      connectCode: () => code,
+      saveConnectCode: (next) => {
+        if (next === null) return;
+        code = next;
+        input.local.setItem(codeKey, next);
+      },
+      save: (next) => {
+        token = next;
+        input.local.setItem(key2, next);
+        if (blocked) {
+          blocked = null;
+          notify();
+        }
+      },
+      clear: () => {
+        token = null;
+        code = null;
+        input.local.removeItem(key2);
+        input.local.removeItem(codeKey);
+        input.session?.removeItem(key2);
+      },
+      blocked: () => blocked,
+      report: (error) => {
+        if (blocked?.scope === error.scope) return;
+        blocked = error;
+        notify();
+      },
+      resolve: () => {
+        if (!blocked) return;
+        blocked = null;
+        notify();
+      },
+      subscribe: (listener) => {
+        listeners2.add(listener);
+        return () => listeners2.delete(listener);
+      }
+    };
+  }
+  function browserStore() {
+    const missing = {
+      getItem: () => null,
+      setItem: () => void 0,
+      removeItem: () => void 0
+    };
+    const safe = (pick) => {
+      try {
+        const storage2 = pick();
+        storage2.getItem(TOKEN_KEY);
+        return storage2;
+      } catch {
+        return missing;
+      }
+    };
+    const fromAddress = !scopeNeedsMachine();
+    const store = createAuthStore({
+      local: safe(() => window.localStorage),
+      session: safe(() => window.sessionStorage),
+      search: fromAddress ? window.location.search : "",
+      hash: fromAddress ? window.location.hash : ""
+    });
+    try {
+      const clean = fromAddress ? scrubPairingFromUrl(window.location.href) : null;
+      if (clean) window.history.replaceState(null, "", clean);
+    } catch {
+    }
+    return store;
+  }
+  var singleton = null;
+  function authStore() {
+    const epoch2 = scopeEpoch();
+    if (singleton === null || singleton.epoch !== epoch2) singleton = { store: browserStore(), epoch: epoch2 };
+    return singleton.store;
+  }
+  registerScopeState("pairing token store", () => {
+    singleton = null;
+  });
+
+  // src/shared/canvas-seal.ts
+  var SEAL_LABEL = "cookrew-canvas-seal/1";
+  var SEAL_CODE_BYTES = 32;
+  var SEAL_RECORD_MAX = 256 * 1024;
+  var KEY_BYTES = 32;
+  var ID_BYTES = 16;
+  var TAG_BYTES = 16;
+  var NONCE_BYTES = 12;
+  var SEQ_LIMIT = 2 ** 48;
+  var PKCS8_PREFIX = Uint8Array.from([48, 46, 2, 1, 0, 48, 5, 6, 3, 43, 101, 110, 4, 34, 4, 32]);
+  var encoder = new TextEncoder();
+  var concat = (...parts) => {
+    const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+    parts.reduce((at, part) => {
+      out.set(part, at);
+      return at + part.length;
+    }, 0);
+    return out;
+  };
+  var toBase64Url = (data) => btoa(String.fromCharCode(...data)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  var fromBase64Url = (text) => {
+    if (typeof text !== "string" || !/^[A-Za-z0-9_-]+$/.test(text)) return null;
+    try {
+      const bytes = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+      return toBase64Url(bytes) === text ? bytes : null;
+    } catch {
+      return null;
+    }
+  };
+  var hkdf = async (ikm, salt, info, length) => {
+    const key2 = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(info) }, key2, length * 8));
+  };
+  var checkedCode = (code) => {
+    if (code.length !== SEAL_CODE_BYTES) throw new Error(`A connect code is ${SEAL_CODE_BYTES} bytes`);
+    return concat(code);
+  };
+  var idBytes = (code) => hkdf(code, new Uint8Array(0), `${SEAL_LABEL} id`, ID_BYTES);
+  var connectCodeId = async (code) => toBase64Url(await idBytes(checkedCode(code)));
+  var replacedKeyOf = (code) => hkdf(checkedCode(code), new Uint8Array(0), `${SEAL_LABEL} replaced`, KEY_BYTES);
+  var replacedMessage = (hello) => encoder.encode(`${SEAL_LABEL} replaced
+${hello.id}
+${hello.e}`);
+  var replacedHmac = (key2, usage) => crypto.subtle.importKey("raw", key2, { name: "HMAC", hash: "SHA-256" }, false, [usage]);
+  async function checkReplaced(code, hello, proof) {
+    const raw = typeof proof === "string" ? fromBase64Url(proof) : null;
+    if (raw === null || raw.length !== KEY_BYTES) return false;
+    return crypto.subtle.verify("HMAC", await replacedHmac(await replacedKeyOf(code), "verify"), raw, replacedMessage(hello));
+  }
+  async function ephemeralKey(fixed) {
+    if (fixed === void 0) {
+      const pair = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
+      return { key: pair.privateKey, raw: new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+    }
+    const key2 = await crypto.subtle.importKey("pkcs8", concat(PKCS8_PREFIX, fixed), { name: "X25519" }, true, ["deriveBits"]);
+    const jwk = await crypto.subtle.exportKey("jwk", key2);
+    const raw = fromBase64Url(jwk.x);
+    if (raw === null) throw new Error("This key has no public half");
+    return { key: key2, raw };
+  }
+  async function sharedSecret(mine, theirs) {
+    if (theirs === null || theirs.length !== KEY_BYTES) return null;
+    try {
+      const key2 = await crypto.subtle.importKey("raw", theirs, { name: "X25519" }, false, []);
+      const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: key2 }, mine, KEY_BYTES * 8));
+      return secret.some((byte) => byte !== 0) ? secret : null;
+    } catch {
+      return null;
+    }
+  }
+  var nonceOf = (seq) => {
+    const nonce = new Uint8Array(NONCE_BYTES);
+    const view = new DataView(nonce.buffer);
+    view.setUint32(0, Math.floor(seq / 4294967296));
+    view.setUint32(4, seq % 4294967296);
+    return nonce;
+  };
+  function createSession(id, sendKey, openKey) {
+    let next = 0;
+    return {
+      id,
+      async seal(plain) {
+        if (plain.length > SEAL_RECORD_MAX) throw new Error("This record is too large");
+        if (next >= SEQ_LIMIT) throw new Error("This session is used up");
+        const seq = next;
+        next += 1;
+        const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonceOf(seq), tagLength: TAG_BYTES * 8 }, sendKey, plain);
+        return { seq, box: new Uint8Array(box) };
+      },
+      async open({ seq, box }) {
+        if (!Number.isSafeInteger(seq) || seq < 0 || seq >= SEQ_LIMIT) return null;
+        try {
+          return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonceOf(seq), tagLength: TAG_BYTES * 8 }, openKey, box));
+        } catch {
+          return null;
+        }
+      }
+    };
+  }
+  async function derive(code, id, initiator, responder, secret) {
+    const transcript = new Uint8Array(await crypto.subtle.digest("SHA-256", concat(encoder.encode(SEAL_LABEL), id, initiator, responder)));
+    const keys = await hkdf(concat(secret, code), transcript, `${SEAL_LABEL} keys`, KEY_BYTES * 3);
+    const aes = (from) => crypto.subtle.importKey("raw", keys.subarray(from, from + KEY_BYTES), "AES-GCM", false, ["encrypt", "decrypt"]);
+    const confirm = await crypto.subtle.importKey("raw", keys.subarray(KEY_BYTES * 2), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+    const message2 = (who) => concat(encoder.encode(who), transcript);
+    return {
+      sessionId: toBase64Url(transcript.subarray(0, ID_BYTES)),
+      toResponder: await aes(0),
+      toInitiator: await aes(KEY_BYTES),
+      prove: async (who) => toBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", confirm, message2(who)))),
+      check: async (who, proof) => {
+        const raw = fromBase64Url(proof);
+        return raw !== null && crypto.subtle.verify("HMAC", confirm, raw, message2(who));
+      }
+    };
+  }
+  async function startHandshake(code, options = {}) {
+    const secretCode = checkedCode(code);
+    const id = await idBytes(secretCode);
+    const mine = await ephemeralKey(options.ephemeral);
+    let done = null;
+    return {
+      hello: { v: 1, id: toBase64Url(id), e: toBase64Url(mine.raw) },
+      async finish(accept) {
+        if (done !== null) return done;
+        const theirs = fromBase64Url(accept?.e);
+        const secret = await sharedSecret(mine.key, theirs);
+        if (theirs === null || secret === null) return null;
+        const derived = await derive(secretCode, id, mine.raw, theirs, secret);
+        if (!await derived.check("responder", accept.proof)) return null;
+        const proof = await derived.prove("initiator");
+        done ??= { session: createSession(derived.sessionId, derived.toResponder, derived.toInitiator), finish: { proof } };
+        return done;
+      }
+    };
+  }
+
+  // src/shared/canvas-seal-wire.ts
+  var SEAL_WINDOW = 1024;
+  var SEAL_INBOX_BYTES = 16 * 1024 * 1024;
+  var LENGTH_BYTES = 4;
+  var SEQ_BYTES = 8;
+  var TAG_BYTES2 = 16;
+  var FRAME_HEAD_BYTES = 5;
+  var SEAL_DATA_MAX = SEAL_RECORD_MAX - FRAME_HEAD_BYTES;
+  var encoder2 = new TextEncoder();
+  var decoder = new TextDecoder();
+  function encodeRecord(record2) {
+    const head = new Uint8Array(LENGTH_BYTES + SEQ_BYTES);
+    const view = new DataView(head.buffer);
+    view.setUint32(0, SEQ_BYTES + record2.box.length);
+    view.setUint32(LENGTH_BYTES, Math.floor(record2.seq / 4294967296));
+    view.setUint32(LENGTH_BYTES + 4, record2.seq % 4294967296);
+    return concat(head, record2.box);
+  }
+  function createRecordReader() {
+    const largest = SEQ_BYTES + SEAL_RECORD_MAX + TAG_BYTES2;
+    let store = new Uint8Array(4096);
+    let start = 0;
+    let end2 = 0;
+    let dead = false;
+    const append = (chunk) => {
+      const live = end2 - start;
+      if (end2 + chunk.length > store.length) {
+        const next = live + chunk.length > store.length ? new Uint8Array(Math.max(store.length * 2, live + chunk.length)) : store;
+        if (next === store) next.copyWithin(0, start, end2);
+        else next.set(store.subarray(start, end2), 0);
+        store = next;
+        start = 0;
+        end2 = live;
+      }
+      store.set(chunk, end2);
+      end2 += chunk.length;
+    };
+    const fail = () => {
+      dead = true;
+      store = new Uint8Array(0);
+      start = 0;
+      end2 = 0;
+      throw new Error("This record is too large, or too small to be one");
+    };
+    return {
+      push(chunk) {
+        if (dead) throw new Error("This stream already failed");
+        append(chunk);
+        const records = [];
+        const view = new DataView(store.buffer);
+        while (end2 - start >= LENGTH_BYTES) {
+          const length = view.getUint32(start);
+          if (length > largest || length < SEQ_BYTES + TAG_BYTES2) fail();
+          if (end2 - start < LENGTH_BYTES + length) break;
+          const seq = view.getUint32(start + LENGTH_BYTES) * 4294967296 + view.getUint32(start + LENGTH_BYTES + 4);
+          records.push({ seq, box: store.slice(start + LENGTH_BYTES + SEQ_BYTES, start + LENGTH_BYTES + length) });
+          start += LENGTH_BYTES + length;
+        }
+        if (start === end2) {
+          start = 0;
+          end2 = 0;
+        }
+        return records;
+      }
+    };
+  }
+  var haveInbox = /* @__PURE__ */ new WeakSet();
+  function createInbox(session, deliver, onError = () => void 0) {
+    if (haveInbox.has(session)) throw new Error("A session has one inbox");
+    haveInbox.add(session);
+    const held = /* @__PURE__ */ new Map();
+    let heldBytes = 0;
+    let next = 0;
+    let queue = Promise.resolve();
+    const drain = () => {
+      for (let ready = held.get(next); ready !== void 0; ready = held.get(next)) {
+        held.delete(next);
+        heldBytes -= ready.length;
+        next += 1;
+        try {
+          deliver(ready);
+        } catch (error) {
+          onError(error);
+        }
+      }
+    };
+    const take = async (record2) => {
+      if (record2.seq < next || held.has(record2.seq)) return "duplicate";
+      if (record2.seq >= next + SEAL_WINDOW) return "ahead";
+      if (record2.seq !== next && heldBytes + record2.box.length > SEAL_INBOX_BYTES) return "ahead";
+      const plain = await session.open(record2);
+      if (plain === null) return "forged";
+      held.set(record2.seq, plain);
+      heldBytes += plain.length;
+      drain();
+      return "taken";
+    };
+    return {
+      accept(record2) {
+        const answer = queue.then(() => take(record2));
+        queue = answer.catch(() => void 0);
+        return answer;
+      },
+      next: () => next
+    };
+  }
+  var KINDS = ["open", "head", "data", "end", "abort", "ack", "ping"];
+  var payloadOf = (frame) => {
+    switch (frame.kind) {
+      case "open":
+        return encoder2.encode(JSON.stringify({ method: frame.method, path: frame.path, headers: frame.headers }));
+      case "head":
+        return encoder2.encode(JSON.stringify({ status: frame.status, headers: frame.headers }));
+      case "data":
+        return frame.data;
+      case "abort":
+        return encoder2.encode(frame.reason);
+      case "ack":
+        return encoder2.encode(JSON.stringify({ next: frame.next }));
+      case "end":
+      case "ping":
+        return new Uint8Array(0);
+    }
+  };
+  function encodeFrame(frame) {
+    const head = new Uint8Array(FRAME_HEAD_BYTES);
+    head[0] = KINDS.indexOf(frame.kind) + 1;
+    new DataView(head.buffer).setUint32(1, frame.stream);
+    return concat(head, payloadOf(frame));
+  }
+  var readJson = (payload) => {
+    try {
+      const value = JSON.parse(decoder.decode(payload));
+      return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
+    } catch {
+      return null;
+    }
+  };
+  var TOKEN2 = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+  var CONTROL2 = /[\u0000-\u001f\u007f]/;
+  var readHeaders = (value, kind) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const plain = (name, item) => kind === "head" && name.toLowerCase() === "set-cookie" ? item.replace(/\n/g, "") : item;
+    const fine = Object.entries(value).every(([name, item]) => TOKEN2.test(name) && typeof item === "string" && !CONTROL2.test(plain(name, item)));
+    return fine ? value : null;
+  };
+  var isLocalPath2 = (path) => typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") && !CONTROL2.test(path) && !path.includes(" ");
+  var isStatus = (status) => typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599;
+  function readExchange(kind, stream, payload) {
+    const json = readJson(payload);
+    const headers = readHeaders(json?.headers, kind);
+    if (json === null || headers === null) return null;
+    if (kind === "head") return isStatus(json.status) ? { kind, stream, status: json.status, headers } : null;
+    const { method, path } = json;
+    return typeof method === "string" && TOKEN2.test(method) && isLocalPath2(path) ? { kind, stream, method, path, headers } : null;
+  }
+  function decodeFrame(raw) {
+    if (raw.length < FRAME_HEAD_BYTES) return null;
+    const kind = KINDS[raw[0] - 1];
+    const stream = new DataView(raw.buffer, raw.byteOffset, raw.byteLength).getUint32(1);
+    const payload = raw.subarray(FRAME_HEAD_BYTES);
+    switch (kind) {
+      case "open":
+      case "head":
+        return readExchange(kind, stream, payload);
+      case "data":
+        return { kind, stream, data: payload.slice() };
+      case "abort":
+        return { kind, stream, reason: decoder.decode(payload) };
+      case "end":
+        return payload.length === 0 ? { kind, stream } : null;
+      case "ping":
+        return stream === 0 && payload.length === 0 ? { kind, stream } : null;
+      case "ack": {
+        const next = readJson(payload)?.next;
+        return stream === 0 && Number.isSafeInteger(next) && next >= 0 ? { kind, stream, next } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  // src/shared/key-fingerprint.ts
+  var WORDS_IN_FINGERPRINT = 6;
+  var BITS_PER_WORD = 11;
+  var FINGERPRINT_BITS = WORDS_IN_FINGERPRINT * BITS_PER_WORD;
+
+  // src/shared/seal2/bytes.ts
+  var encoder3 = new TextEncoder();
+  var strictDecoder = new TextDecoder("utf-8", { fatal: true });
+  var utf8 = (text) => encoder3.encode(text);
+  var fromUtf8 = (bytes) => {
+    try {
+      return strictDecoder.decode(bytes);
+    } catch {
+      return null;
+    }
+  };
+  var concat2 = (...parts) => {
+    const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+    parts.reduce((at, part) => {
+      out.set(part, at);
+      return at + part.length;
+    }, 0);
+    return out;
+  };
+  var u8 = (value) => Uint8Array.of(value & 255);
+  var u16 = (value) => {
+    const out = new Uint8Array(2);
+    new DataView(out.buffer).setUint16(0, value);
+    return out;
+  };
+  var u32 = (value) => {
+    const out = new Uint8Array(4);
+    new DataView(out.buffer).setUint32(0, value);
+    return out;
+  };
+  var u64 = (value) => {
+    const out = new Uint8Array(8);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, Math.floor(value / 4294967296));
+    view.setUint32(4, value % 4294967296);
+    return out;
+  };
+  var readU64 = (view, at) => {
+    const high = view.getUint32(at);
+    if (high >= 2097152) return null;
+    return high * 4294967296 + view.getUint32(at + 4);
+  };
+  var toB64u = (data) => {
+    let binary = "";
+    for (let at = 0; at < data.length; at += 32768) binary += String.fromCharCode(...data.subarray(at, at + 32768));
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  var fromB64u = (text) => {
+    if (typeof text !== "string" || !/^[A-Za-z0-9_-]*$/.test(text)) return null;
+    try {
+      const bytes = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+      return toB64u(bytes) === text ? bytes : null;
+    } catch {
+      return null;
+    }
+  };
+  var sha256 = async (...parts) => new Uint8Array(await crypto.subtle.digest("SHA-256", concat2(...parts)));
+  var hkdf2 = async (ikm, salt, info, length) => {
+    const key2 = await crypto.subtle.importKey("raw", concat2(ikm), "HKDF", false, ["deriveBits"]);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: concat2(salt), info: utf8(info) }, key2, length * 8));
+  };
+
+  // src/shared/seal2/spec.ts
+  var SEAL2_LABEL = "cookrew-seal/2";
+  var SEAL2_VERSION = 2;
+  var MODE_CODE = 1;
+  var EPOCH_RECORDS = 2 ** 16;
+  var SEQ_LIMIT2 = 2 ** 48;
+  var RECORD_MAX = 256 * 1024;
+  var FRAME_HEAD_BYTES2 = 5;
+  var DATA_MAX = RECORD_MAX - FRAME_HEAD_BYTES2;
+  var STREAM_WINDOW = 1024 * 1024;
+  var CREDIT_STEP = 64 * 1024;
+  var MAX_STREAMS = 64;
+  var HIGH_WATER = 8 * 1024 * 1024;
+  var HARD_LIMIT = 32 * 1024 * 1024;
+  var PING_MS = 2e4;
+  var SILENT_MS = 9e4;
+  var ACK_DELAY_MS = 20;
+  var FIELDS_MAX_BYTES = 64 * 1024;
+  var FIELDS_MAX_COUNT = 128;
+  var REASON_MAX_BYTES = 256;
+  var ABORT = {
+    none: 0,
+    cancel: 1,
+    refused: 2,
+    flow: 3,
+    tooLarge: 4,
+    timeout: 5,
+    internal: 6,
+    busy: 7,
+    protocol: 8,
+    unknownKind: 9,
+    upstream: 10,
+    ended: 11
+  };
+
+  // src/shared/seal2/records.ts
+  var TAG_BITS = 128;
+  var NONCE_BYTES2 = 12;
+  var DIRECTION_BYTE = { toResponder: 1, toInitiator: 2 };
+  var nextEpochSecret = (secret) => hkdf2(secret, new Uint8Array(0), `${SEAL2_LABEL} next`, 32);
+  async function epochKeyBytes(secret) {
+    const none = new Uint8Array(0);
+    return { key: await hkdf2(secret, none, `${SEAL2_LABEL} key`, 32), iv: await hkdf2(secret, none, `${SEAL2_LABEL} iv`, NONCE_BYTES2) };
+  }
+  async function epochKey(secret) {
+    const { key: key2, iv } = await epochKeyBytes(secret);
+    return { key: await crypto.subtle.importKey("raw", key2, "AES-GCM", false, ["encrypt", "decrypt"]), iv };
+  }
+  var nonceOf2 = (iv, seq) => {
+    const counter = concat2(new Uint8Array(4), u64(seq));
+    return Uint8Array.from(iv, (byte, at) => byte ^ counter[at]);
+  };
+  var aadOf = (direction, seq) => concat2(utf8(SEAL2_LABEL), u8(DIRECTION_BYTE[direction]), u64(seq));
+  function createKeyChain(first) {
+    let floor = 0;
+    let floorSecret = concat2(first);
+    const keys = /* @__PURE__ */ new Map();
+    const forgetBelow = async (epoch2) => {
+      while (floor < epoch2) {
+        keys.delete(floor);
+        floorSecret = await nextEpochSecret(floorSecret);
+        floor += 1;
+      }
+    };
+    let walking = Promise.resolve();
+    const at = (epoch2) => {
+      const result = walking.then(async () => {
+        if (epoch2 < floor) return null;
+        const held = keys.get(epoch2);
+        if (held) return held;
+        let secret = floorSecret;
+        for (let step = floor; step < epoch2; step += 1) secret = await nextEpochSecret(secret);
+        const made = epochKey(secret);
+        keys.set(epoch2, made);
+        return made;
+      });
+      walking = result.catch(() => void 0);
+      return result;
+    };
+    const advance = (epoch2) => {
+      const result = walking.then(() => forgetBelow(epoch2));
+      walking = result.catch(() => void 0);
+      return result;
+    };
+    return { at, advance };
+  }
+  function createSeal2Session(id, sendSecret, openSecret, sends) {
+    const opens = sends === "toResponder" ? "toInitiator" : "toResponder";
+    const sendChain = createKeyChain(sendSecret);
+    const openChain = createKeyChain(openSecret);
+    let next = 0;
+    let highestOpened = -1;
+    return {
+      id,
+      version: 2,
+      async seal(plain) {
+        if (plain.length > RECORD_MAX) throw new Error("This record is too large");
+        if (next >= SEQ_LIMIT2) throw new Error("This session is used up");
+        const seq = next;
+        next += 1;
+        const epoch2 = Math.floor(seq / EPOCH_RECORDS);
+        await sendChain.advance(epoch2);
+        const key2 = await sendChain.at(epoch2);
+        if (key2 === null) throw new Error("This epoch is gone");
+        const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonceOf2(key2.iv, seq), additionalData: aadOf(sends, seq), tagLength: TAG_BITS }, key2.key, plain);
+        return { seq, box: new Uint8Array(box) };
+      },
+      async open({ seq, box }) {
+        if (!Number.isSafeInteger(seq) || seq < 0 || seq >= SEQ_LIMIT2) return null;
+        const epoch2 = Math.floor(seq / EPOCH_RECORDS);
+        const key2 = await openChain.at(epoch2);
+        if (key2 === null) return null;
+        let plain;
+        try {
+          plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonceOf2(key2.iv, seq), additionalData: aadOf(opens, seq), tagLength: TAG_BITS }, key2.key, box));
+        } catch {
+          return null;
+        }
+        if (seq > highestOpened) {
+          highestOpened = seq;
+          await openChain.advance(Math.floor(Math.max(0, seq - SEAL_WINDOW) / EPOCH_RECORDS));
+        }
+        return plain;
+      }
+    };
+  }
+
+  // src/shared/seal2/handshake.ts
+  var CODE_BYTES = 32;
+  var KEY_BYTES2 = 32;
+  var ID_BYTES2 = 16;
+  var V1_ID_LABEL = "cookrew-canvas-seal/1 id";
+  var PKCS8_PREFIX2 = Uint8Array.from([48, 46, 2, 1, 0, 48, 5, 6, 3, 43, 101, 110, 4, 34, 4, 32]);
+  var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+  async function ephemeralKey2(fixed) {
+    const secret = fixed === void 0 ? crypto.getRandomValues(new Uint8Array(KEY_BYTES2)) : concat2(fixed);
+    if (secret.length !== KEY_BYTES2) throw new Error("An X25519 key is 32 bytes");
+    const key2 = await crypto.subtle.importKey("pkcs8", concat2(PKCS8_PREFIX2, secret), { name: "X25519" }, true, ["deriveBits"]);
+    const raw = fromB64u((await crypto.subtle.exportKey("jwk", key2)).x);
+    if (raw === null) throw new Error("This key has no public half");
+    return { key: key2, raw, secret };
+  }
+  async function sharedSecret2(mine, theirs) {
+    if (theirs === null || theirs.length !== KEY_BYTES2) return null;
+    try {
+      const key2 = await crypto.subtle.importKey("raw", theirs, { name: "X25519" }, false, []);
+      const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: key2 }, mine, KEY_BYTES2 * 8));
+      return secret.some((byte) => byte !== 0) ? secret : null;
+    } catch {
+      return null;
+    }
+  }
+  var transcriptOf = (input) => sha256(utf8(SEAL2_LABEL), u8(0), u8(input.mode), u8(SEAL2_VERSION), u8(input.offered.length), Uint8Array.from(input.offered), input.context, input.initiator, input.responder);
+  async function schedule(ikm, input) {
+    const transcript = await transcriptOf(input);
+    const keys = await hkdf2(ikm, transcript, `${SEAL2_LABEL} keys`, KEY_BYTES2 * 3);
+    const confirm = await crypto.subtle.importKey("raw", keys.slice(KEY_BYTES2 * 2), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+    const message2 = (who) => concat2(utf8(who), transcript);
+    return {
+      transcript,
+      sessionId: toB64u(transcript.subarray(0, ID_BYTES2)),
+      toResponder: keys.slice(0, KEY_BYTES2),
+      toInitiator: keys.slice(KEY_BYTES2, KEY_BYTES2 * 2),
+      prove: async (who) => toB64u(new Uint8Array(await crypto.subtle.sign("HMAC", confirm, message2(who)))),
+      check: async (who, proof) => {
+        const raw = fromB64u(proof);
+        return raw !== null && raw.length === 32 && crypto.subtle.verify("HMAC", confirm, raw, message2(who));
+      }
+    };
+  }
+  var initiatorSession = (s2) => createSeal2Session(s2.sessionId, s2.toResponder, s2.toInitiator, "toResponder");
+  var checkedCode2 = (code) => {
+    if (code.length !== CODE_BYTES) throw new Error(`A connect code is ${CODE_BYTES} bytes`);
+    return concat2(code);
+  };
+  async function startCodeHandshake(code, options = {}) {
+    const secretCode = checkedCode2(code);
+    const id = await hkdf2(secretCode, new Uint8Array(0), V1_ID_LABEL, ID_BYTES2);
+    const mine = await ephemeralKey2(options.ephemeral);
+    const offered = [SEAL2_VERSION];
+    const v1 = options.allowV1 === false ? null : await startHandshake(secretCode, { ephemeral: mine.secret });
+    let done = null;
+    const finishV2 = async (accept) => {
+      const theirs = fromB64u(accept.e);
+      const secret = await sharedSecret2(mine.key, theirs);
+      if (theirs === null || secret === null) return null;
+      const s2 = await schedule(concat2(secret, secretCode), { mode: MODE_CODE, offered, context: id, initiator: mine.raw, responder: theirs });
+      if (!await s2.check("responder", accept.proof)) return null;
+      const proof = await s2.prove("initiator");
+      done ??= { version: 2, session: initiatorSession(s2), finish: { proof } };
+      return done;
+    };
+    return {
+      hello: { v: 1, vs: offered, id: toB64u(id), e: toB64u(mine.raw) },
+      async finish(accept) {
+        if (done !== null) return done;
+        if (!isRecord2(accept)) return null;
+        if (accept.v === SEAL2_VERSION) return finishV2(accept);
+        if (accept.v !== void 0 || v1 === null) return null;
+        const old = await v1.finish(accept);
+        if (old === null) return null;
+        done ??= { version: 1, session: old.session, finish: old.finish };
+        return done;
+      }
+    };
+  }
+
+  // src/shared/seal2/frames.ts
+  var TYPES = ["open", "head", "data", "end", "abort", "ack", "ping", "credit", "goaway"];
+  var SESSION_KINDS = /* @__PURE__ */ new Set(["ack", "ping", "goaway"]);
+  var STREAM_KIND = /^[a-z][a-z0-9-]{0,31}$/;
+  var FIELD_NAME = /^:?[!#$%&'*+.^_`|~0-9a-z-]+$/;
+  var RESERVED = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+  var RESERVED_KINDS = /* @__PURE__ */ new Set([...RESERVED, "hasownproperty", "tostring", "valueof"]);
+  var isStreamKind = (kind) => STREAM_KIND.test(kind) && !RESERVED_KINDS.has(kind);
+  function encodeFields(fields) {
+    const entries = Object.entries(fields);
+    if (entries.length > FIELDS_MAX_COUNT) throw new Error("Too many fields");
+    const parts = [u16(entries.length)];
+    for (const [name, value] of entries) {
+      if (!FIELD_NAME.test(name) || RESERVED.has(name)) throw new Error(`Not a field name: ${name}`);
+      const nameBytes = utf8(name);
+      const valueBytes = utf8(value);
+      parts.push(u16(nameBytes.length), nameBytes, u32(valueBytes.length), valueBytes);
+    }
+    const out = concat2(...parts);
+    if (out.length > FIELDS_MAX_BYTES) throw new Error("These fields are too large");
+    return out;
+  }
+  function decodeFields(bytes) {
+    if (bytes.length > FIELDS_MAX_BYTES || bytes.length < 2) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const count2 = view.getUint16(0);
+    if (count2 > FIELDS_MAX_COUNT) return null;
+    const out = /* @__PURE__ */ Object.create(null);
+    let at = 2;
+    for (let index = 0; index < count2; index += 1) {
+      if (at + 2 > bytes.length) return null;
+      const nameLength = view.getUint16(at);
+      at += 2;
+      if (at + nameLength + 4 > bytes.length) return null;
+      const name = fromUtf8(bytes.subarray(at, at + nameLength));
+      at += nameLength;
+      const valueLength = view.getUint32(at);
+      at += 4;
+      if (at + valueLength > bytes.length) return null;
+      const value = fromUtf8(bytes.subarray(at, at + valueLength));
+      at += valueLength;
+      if (name === null || value === null || !FIELD_NAME.test(name) || RESERVED.has(name) || name in out) return null;
+      out[name] = value;
+    }
+    return at === bytes.length ? { ...out } : null;
+  }
+  var coded = (code, reason) => {
+    const text = utf8(reason);
+    if (text.length > REASON_MAX_BYTES) throw new Error("This reason is too long");
+    return concat2(u16(code), text);
+  };
+  function bodyOf(frame) {
+    switch (frame.kind) {
+      case "open": {
+        if (!isStreamKind(frame.type)) throw new Error(`Not a stream kind: ${frame.type}`);
+        return concat2(u8(frame.type.length), utf8(frame.type), encodeFields(frame.fields));
+      }
+      case "head":
+        return concat2(u16(frame.status), encodeFields(frame.fields));
+      case "data":
+        if (frame.data.length === 0 || frame.data.length > DATA_MAX) throw new Error("A data frame carries 1 to DATA_MAX bytes");
+        return frame.data;
+      case "abort":
+      case "goaway":
+        return coded(frame.code, frame.reason);
+      case "ack":
+        return u64(frame.next);
+      case "credit":
+        return u32(frame.bytes);
+      case "end":
+      case "ping":
+        return new Uint8Array(0);
+    }
+  }
+  function encodeFrame2(frame) {
+    const sessionWide = SESSION_KINDS.has(frame.kind);
+    if (sessionWide !== (frame.stream === 0)) throw new Error(`A ${frame.kind} frame cannot name stream ${frame.stream}`);
+    if (!Number.isInteger(frame.stream) || frame.stream < 0 || frame.stream > 4294967295) throw new Error("Not a stream id");
+    return concat2(u8(TYPES.indexOf(frame.kind) + 1), u32(frame.stream), bodyOf(frame));
+  }
+  var readCoded = (body) => {
+    if (body.length < 2 || body.length > 2 + REASON_MAX_BYTES) return null;
+    const reason = fromUtf8(body.subarray(2));
+    return reason === null ? null : { code: body[0] << 8 | body[1], reason };
+  };
+  var isStatus2 = (status) => status >= 100 && status <= 599;
+  function decodeStreamFrame(kind, stream, body) {
+    switch (kind) {
+      case "open": {
+        const length = body[0] ?? 0;
+        const type = String.fromCharCode(...body.subarray(1, 1 + length));
+        if (body.length < 1 + length || !isStreamKind(type) || type.length !== length) return null;
+        const fields = decodeFields(body.subarray(1 + length));
+        return fields === null ? null : { kind, stream, type, fields };
+      }
+      case "head": {
+        if (body.length < 2) return null;
+        const status = body[0] << 8 | body[1];
+        const fields = decodeFields(body.subarray(2));
+        return fields === null || !isStatus2(status) ? null : { kind, stream, status, fields };
+      }
+      case "data":
+        return body.length === 0 || body.length > DATA_MAX ? null : { kind, stream, data: body.slice() };
+      case "end":
+        return body.length === 0 ? { kind, stream } : null;
+      case "abort": {
+        const read = readCoded(body);
+        return read === null ? null : { kind, stream, ...read };
+      }
+      case "credit": {
+        if (body.length !== 4) return null;
+        const bytes = new DataView(body.buffer, body.byteOffset, 4).getUint32(0);
+        return bytes === 0 ? null : { kind, stream, bytes };
+      }
+      default:
+        return null;
+    }
+  }
+  function decodeSessionFrame(kind, body) {
+    switch (kind) {
+      case "ack": {
+        if (body.length !== 8) return null;
+        const next = readU64(new DataView(body.buffer, body.byteOffset, 8), 0);
+        return next === null ? null : { kind, stream: 0, next };
+      }
+      case "ping":
+        return body.length === 0 ? { kind, stream: 0 } : null;
+      case "goaway": {
+        const read = readCoded(body);
+        return read === null ? null : { kind, stream: 0, ...read };
+      }
+      default:
+        return null;
+    }
+  }
+  function decodeFrame2(raw) {
+    if (raw.length < FRAME_HEAD_BYTES2) return null;
+    const kind = TYPES[raw[0] - 1];
+    if (kind === void 0) return null;
+    const stream = new DataView(raw.buffer, raw.byteOffset, raw.byteLength).getUint32(1);
+    const body = raw.subarray(FRAME_HEAD_BYTES2);
+    if (SESSION_KINDS.has(kind)) return stream === 0 ? decodeSessionFrame(kind, body) : null;
+    return stream === 0 ? null : decodeStreamFrame(kind, stream, body);
+  }
+
+  // src/shared/seal2/stream.ts
+  var Seal2StreamError = class extends Error {
+    constructor(code, reason, remote) {
+      super(`The sealed stream ended: ${reason} (${code})`);
+      this.code = code;
+      this.reason = reason;
+      this.remote = remote;
+    }
+  };
+  var settledQuietly = (promise) => {
+    promise.catch(() => void 0);
+    return promise;
+  };
+  function createStream(host2, id, kind, fields, opened) {
+    let sendCredit = host2.window;
+    let receiveAllowance = host2.window;
+    let uncredited = 0;
+    const queue = [];
+    let headSeen = opened === "there";
+    let headSent = opened === "here";
+    let localEnded = false;
+    let remoteEnded = false;
+    let failure = null;
+    let waiters = [];
+    let readController = null;
+    let lastTaken = host2.now();
+    let writeController = null;
+    let headDone;
+    const head = settledQuietly(new Promise((resolve, reject) => headDone = { resolve, reject }));
+    let closedDone;
+    const closed = settledQuietly(new Promise((resolve, reject) => closedDone = { resolve, reject }));
+    const wake = () => {
+      const woken = waiters;
+      waiters = [];
+      for (const waiter of woken) waiter.resolve();
+    };
+    const waitFor = () => new Promise((resolve) => waiters.push({ resolve }));
+    const finishIfDone = () => {
+      if (failure !== null || !localEnded || !remoteEnded || !headSeen || !headSent) return;
+      host2.retire(id);
+      closedDone.resolve();
+    };
+    const fail = (error) => {
+      if (failure !== null) return;
+      failure = error;
+      host2.retire(id);
+      headDone.reject(error);
+      closedDone.reject(error);
+      queue.length = 0;
+      readController?.error(error);
+      writeController?.error(error);
+      wake();
+    };
+    const abort = (code = ABORT.cancel, reason = "cancelled") => {
+      if (failure !== null) return;
+      host2.send({ kind: "abort", stream: id, code, reason });
+      fail(new Seal2StreamError(code, reason, false));
+    };
+    const violation = (reason) => abort(ABORT.protocol, reason);
+    const consumed = (bytes) => {
+      uncredited += bytes;
+      if (remoteEnded || failure !== null || uncredited < Math.min(CREDIT_STEP, host2.window / 2)) return;
+      receiveAllowance += uncredited;
+      host2.send({ kind: "credit", stream: id, bytes: uncredited });
+      uncredited = 0;
+    };
+    const readable = new ReadableStream(
+      {
+        start: (controller) => {
+          readController = controller;
+        },
+        pull: async (controller) => {
+          while (queue.length === 0 && !remoteEnded && failure === null) await waitFor();
+          if (failure !== null) return;
+          const chunk = queue.shift();
+          if (chunk !== void 0) {
+            lastTaken = host2.now();
+            controller.enqueue(chunk);
+            consumed(chunk.length);
+            return;
+          }
+          controller.close();
+        },
+        cancel: () => abort(ABORT.cancel, "the reader stopped")
+      },
+      { highWaterMark: 0 }
+    );
+    const alive = () => {
+      if (failure !== null) throw failure;
+    };
+    const writable = new WritableStream({
+      start: (controller) => {
+        writeController = controller;
+      },
+      write: async (chunk) => {
+        alive();
+        if (!headSent) throw new Error("Respond before writing to a stream the far end opened");
+        if (localEnded) throw new Error("This side of the stream has ended");
+        for (let at = 0; at < chunk.length; ) {
+          while (sendCredit <= 0 && failure === null) await waitFor();
+          await host2.room();
+          alive();
+          const size = Math.min(chunk.length - at, sendCredit, DATA_MAX);
+          sendCredit -= size;
+          host2.send({ kind: "data", stream: id, data: chunk.subarray(at, at + size) });
+          at += size;
+        }
+      },
+      close: () => {
+        alive();
+        if (!headSent) throw new Error("Respond before ending a stream the far end opened");
+        localEnded = true;
+        host2.send({ kind: "end", stream: id });
+        finishIfDone();
+      },
+      abort: () => abort(ABORT.cancel, "the writer stopped")
+    });
+    const stream = {
+      id,
+      kind,
+      fields,
+      head,
+      respond(status, responseFields = {}) {
+        alive();
+        if (headSent) throw new Error("This stream has its head already");
+        headSent = true;
+        host2.send({ kind: "head", stream: id, status, fields: responseFields });
+        finishIfDone();
+      },
+      readable,
+      writable,
+      abort,
+      closed
+    };
+    return {
+      stream,
+      onHead(status, headFields) {
+        if (headSeen) return violation("a second head");
+        headSeen = true;
+        headDone.resolve({ status, fields: headFields });
+        finishIfDone();
+      },
+      onData(data) {
+        if (!headSeen) return violation("data before the head");
+        if (remoteEnded) return violation("data after the end");
+        if (data.length > receiveAllowance) return abort(ABORT.flow, "sent past its credit");
+        receiveAllowance -= data.length;
+        queue.push(data);
+        wake();
+      },
+      onEnd() {
+        if (!headSeen) return violation("an end before the head");
+        if (remoteEnded) return violation("a second end");
+        remoteEnded = true;
+        wake();
+        finishIfDone();
+      },
+      onCredit(bytes) {
+        if (sendCredit + bytes > 2 ** 32) return violation("credit past any window");
+        sendCredit += bytes;
+        wake();
+      },
+      onAbort(code, reason) {
+        fail(new Seal2StreamError(code, reason, true));
+      },
+      fail,
+      stalled: (at, ms) => failure === null && !remoteEnded && receiveAllowance <= 0 && queue.length > 0 && at - lastTaken > ms
+    };
+  }
+
+  // src/shared/seal2/connection.ts
+  var CONTROL_KINDS = /* @__PURE__ */ new Set(["ack", "credit", "ping", "goaway"]);
+  var DEFAULT_LIMITS = {
+    maxStreams: MAX_STREAMS,
+    streamWindow: STREAM_WINDOW,
+    highWater: HIGH_WATER,
+    hardLimit: HARD_LIMIT,
+    pingMs: PING_MS,
+    silentMs: SILENT_MS,
+    ackDelayMs: ACK_DELAY_MS,
+    stallMs: 12e4
+  };
+  function createSeal2Connection(options) {
+    const { session, role } = options;
+    const limits = { ...DEFAULT_LIMITS, ...options.limits };
+    const now = options.now ?? Date.now;
+    const log = options.log ?? (() => void 0);
+    const backlog = options.backlog ?? (() => 0);
+    const streams = /* @__PURE__ */ new Map();
+    const waitingOpens = [];
+    const mine = role === "initiator" ? 1 : 0;
+    let nextOwn = role === "initiator" ? 1 : 2;
+    let highestTheirs = 0;
+    let kept = [];
+    let keptHead = 0;
+    let retained = 0;
+    let queued = 0;
+    let sealedCount = 0;
+    let acked = 0;
+    let tail = Promise.resolve();
+    let roomWaiters = [];
+    let lastHeard = now();
+    let lastPing = now();
+    let ackTimer = null;
+    let closed = false;
+    let leaving = false;
+    let theyLeave = false;
+    let goodbye = "";
+    const pressure = () => retained + queued + backlog();
+    const releaseRoom = () => {
+      if (pressure() > limits.highWater && !closed) return;
+      const waiting = roomWaiters;
+      roomWaiters = [];
+      for (const resolve of waiting) resolve();
+    };
+    const close = (why, clean = false) => {
+      if (closed) return;
+      closed = true;
+      if (ackTimer !== null) clearTimeout(ackTimer);
+      for (const waiting of waitingOpens.splice(0)) waiting.let();
+      for (const control of [...streams.values()]) control.fail(new Seal2StreamError(ABORT.ended, `the session ended: ${why}`, false));
+      streams.clear();
+      kept = [];
+      keptHead = 0;
+      retained = 0;
+      releaseRoom();
+      log(`seal2: session ended, ${why}`);
+      options.onClose?.(why, clean);
+    };
+    const put = async (plain, urgent) => {
+      const record2 = await session.seal(plain);
+      queued -= plain.length;
+      if (closed) return;
+      const wire = encodeRecord(record2);
+      kept.push({ seq: record2.seq, wire });
+      retained += wire.length;
+      sealedCount = record2.seq + 1;
+      options.send(wire, { seq: record2.seq, urgent });
+    };
+    const send = (frame) => {
+      if (closed) return;
+      const plain = encodeFrame2(frame);
+      const urgent = !CONTROL_KINDS.has(frame.kind);
+      queued += plain.length;
+      if (retained + queued > limits.hardLimit) return close("the far end fell too far behind");
+      tail = tail.then(() => put(plain, urgent)).catch((error) => close(`sealing failed: ${String(error)}`));
+    };
+    const maybeLeave = () => {
+      if ((leaving || theyLeave) && streams.size === 0 && !closed) void tail.then(() => close(goodbye, true));
+    };
+    const ownOpen = () => [...streams.keys()].filter((id) => id % 2 === mine && !waitingOpens.some((waiting) => waiting.id === id)).length;
+    const letWaitingIn = () => {
+      while (waitingOpens.length > 0 && ownOpen() < limits.maxStreams && !closed) {
+        const next = waitingOpens.shift();
+        if (next === void 0) return;
+        send(next.open);
+        for (const frame of next.held) send(frame);
+        next.let();
+      }
+    };
+    const room = () => pressure() <= limits.highWater || closed ? Promise.resolve() : new Promise((resolve) => roomWaiters.push(resolve));
+    const retire = (id) => {
+      streams.delete(id);
+      const waiting = waitingOpens.findIndex((entry) => entry.id === id);
+      if (waiting >= 0) waitingOpens.splice(waiting, 1)[0].let();
+      letWaitingIn();
+      maybeLeave();
+    };
+    const host2 = { send, window: limits.streamWindow, room, retire, now };
+    const hostFor = (id) => ({
+      ...host2,
+      room: async () => {
+        await waitingOpens.find((entry) => entry.id === id)?.sent;
+        return room();
+      },
+      send: (frame) => {
+        const waiting = waitingOpens.find((entry) => entry.id === id);
+        if (waiting === void 0) return send(frame);
+        if (frame.kind !== "abort") waiting.held.push(frame);
+      }
+    });
+    const sendAck = () => {
+      if (ackTimer !== null) clearTimeout(ackTimer);
+      ackTimer = null;
+      send({ kind: "ack", stream: 0, next: inbox.next() });
+    };
+    const ackSoon = () => {
+      if (limits.ackDelayMs <= 0) return sendAck();
+      ackTimer ??= setTimeout(sendAck, limits.ackDelayMs);
+    };
+    const acknowledged = (next) => {
+      if (next > sealedCount || next <= acked) return;
+      acked = next;
+      while (keptHead < kept.length && kept[keptHead].seq < next) {
+        retained -= kept[keptHead].wire?.length ?? 0;
+        kept[keptHead].wire = null;
+        keptHead += 1;
+      }
+      if (keptHead > 1024) {
+        kept = kept.slice(keptHead);
+        keptHead = 0;
+      }
+      releaseRoom();
+    };
+    const opened = (frame) => {
+      const id = frame.stream;
+      if (id % 2 === mine || id <= highestTheirs) return close("protocol: a stream id out of turn");
+      highestTheirs = id;
+      if (leaving) return send({ kind: "abort", stream: id, code: ABORT.refused, reason: "going away" });
+      const theirs = [...streams.keys()].filter((open) => open % 2 !== mine).length;
+      if (theirs >= limits.maxStreams) return send({ kind: "abort", stream: id, code: ABORT.busy, reason: "too many streams" });
+      if (options.onStream === void 0) return send({ kind: "abort", stream: id, code: ABORT.unknownKind, reason: "no streams here" });
+      const control = createStream(host2, id, frame.type, frame.fields, "there");
+      streams.set(id, control);
+      try {
+        options.onStream(control.stream);
+      } catch (error) {
+        control.stream.abort(ABORT.internal, "the handler failed");
+        log(`seal2: a stream handler failed: ${String(error)}`);
+      }
+    };
+    const heard = (frame) => {
+      if (closed) return;
+      if (frame.kind === "open") return opened(frame);
+      if (frame.kind === "ack") return acknowledged(frame.next);
+      if (frame.kind === "ping") return;
+      if (frame.kind === "goaway") {
+        theyLeave = true;
+        goodbye = frame.reason;
+        return maybeLeave();
+      }
+      const control = streams.get(frame.stream);
+      if (control === void 0) return;
+      if (frame.kind === "head") control.onHead(frame.status, frame.fields);
+      else if (frame.kind === "data") control.onData(frame.data);
+      else if (frame.kind === "end") control.onEnd();
+      else if (frame.kind === "credit") control.onCredit(frame.bytes);
+      else if (frame.kind === "abort") control.onAbort(frame.code, frame.reason);
+    };
+    let wantsAck = false;
+    const inbox = createInbox(
+      session,
+      (plain) => {
+        const frame = decodeFrame2(plain);
+        if (frame === null) return close("protocol: a frame that is not one");
+        if (frame.kind !== "ack") wantsAck = true;
+        heard(frame);
+      },
+      (error) => log(`seal2: a frame failed: ${String(error)}`)
+    );
+    return {
+      id: session.id,
+      get closed() {
+        return closed;
+      },
+      openStream(kind, fields = {}) {
+        if (closed) throw new Error("The sealed session has ended");
+        if (leaving || theyLeave) throw new Error("The sealed session is going away");
+        if (!isStreamKind(kind)) throw new Error(`Not a stream kind: ${kind}`);
+        const id = nextOwn;
+        nextOwn += 2;
+        const open = { kind: "open", stream: id, type: kind, fields };
+        const full = waitingOpens.length > 0 || ownOpen() >= limits.maxStreams;
+        encodeFrame2(open);
+        if (full) {
+          let lets = () => void 0;
+          const sent = new Promise((resolve) => lets = resolve);
+          waitingOpens.push({ id, open, held: [], let: () => lets(), sent });
+        }
+        const control = createStream(hostFor(id), id, kind, fields, "here");
+        streams.set(id, control);
+        if (!full) send(open);
+        return control.stream;
+      },
+      async receive(records) {
+        const answers = [];
+        for (const record2 of records) {
+          if (closed) break;
+          const answer = await inbox.accept(record2);
+          answers.push(answer);
+          if (answer === "taken") lastHeard = now();
+          if (answer === "duplicate") wantsAck = true;
+          if (answer === "forged") break;
+        }
+        if (wantsAck && !closed) {
+          wantsAck = false;
+          ackSoon();
+        }
+        return answers;
+      },
+      replay: (from) => kept.slice(keptHead).flatMap(({ seq, wire }) => seq >= from && wire !== null ? [wire] : []),
+      expecting: () => inbox.next(),
+      drained: releaseRoom,
+      ping() {
+        lastPing = now();
+        send({ kind: "ping", stream: 0 });
+      },
+      tick(at = now()) {
+        if (closed) return;
+        if (at - lastHeard > limits.silentMs) return close("the far end went silent");
+        for (const control of [...streams.values()]) if (control.stalled(at, limits.stallMs)) control.stream.abort(ABORT.timeout, "nobody read the answer");
+        releaseRoom();
+        if (at - lastPing < limits.pingMs) return;
+        lastPing = at;
+        send({ kind: "ping", stream: 0 });
+      },
+      goaway(reason) {
+        if (closed || leaving) return;
+        leaving = true;
+        goodbye = reason;
+        send({ kind: "goaway", stream: 0, code: ABORT.none, reason });
+        maybeLeave();
+      },
+      close: (why) => close(why),
+      lastHeard: () => lastHeard,
+      stats: () => ({ streams: streams.size, retained, queued, sent: sealedCount })
+    };
+  }
+
+  // src/shared/seal2/http-link.ts
+  var RETRY_MS = 1e3;
+  var UP_MS = 2e4;
+  var UP_TRIES = 6;
+  var DOWN_TRIES = 8;
+  var TICK_MS = 5e3;
+  var UP_BATCH = 1024 * 1024;
+  var UP_IN_FLIGHT = 8;
+  var UP_SEQ_SPAN = 768;
+  var UP_BYTES_IN_FLIGHT = 2 * 1024 * 1024;
+  var UP_GATHER_MS = 4;
+  var Seal2RefusedError = class extends Error {
+    constructor(why, message2) {
+      super(message2);
+      this.why = why;
+    }
+  };
+  var fetcher = (deps) => deps.fetchFn ?? ((input, init) => fetch(input, init));
+  async function shakeHandsOverHttp(deps, started, onRefused) {
+    const fetchFn = fetcher(deps);
+    const post = (path, body) => fetchFn(deps.url(path), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const hello = await post("/~seal/hello", started.hello);
+    if (hello.status === 403) throw await onRefused(await hello.json().catch(() => null));
+    if (!hello.ok) throw new Error(`The sealed session did not open (${hello.status}).`);
+    const answer = await hello.json().catch(() => null);
+    const done = await started.finish(answer?.accept).catch(() => null);
+    if (done === null || typeof answer?.session !== "string") throw new Seal2RefusedError("proof", "The other end could not prove who it is.");
+    const finish = await post("/~seal/finish", { session: answer.session, ...done.finish });
+    if (finish.status === 403) throw new Seal2RefusedError("proof", "The other end could not prove who it is.");
+    if (!finish.ok) throw new Error(`The sealed session did not open (${finish.status}).`);
+    return done;
+  }
+  var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  function runSeal2Link(deps, session, options = {}) {
+    const fetchFn = fetcher(deps);
+    const retryMs = deps.retryMs ?? RETRY_MS;
+    const stop = new AbortController();
+    const outgoing = [];
+    let urgentWaiting = 0;
+    let outgoingBytes = 0;
+    const inFlight = /* @__PURE__ */ new Set();
+    let bytesInFlight = 0;
+    let ended = false;
+    let failed = false;
+    let ticker = null;
+    const end2 = () => {
+      if (ended) return;
+      ended = true;
+      stop.abort();
+      if (ticker !== null) clearInterval(ticker);
+      if (gathering !== null) clearTimeout(gathering);
+    };
+    const connection = createSeal2Connection({
+      ...options,
+      session,
+      role: "initiator",
+      send: (wire, { seq, urgent }) => {
+        outgoing.push({ wire, seq, urgent });
+        outgoingBytes += wire.length;
+        if (urgent) urgentWaiting += 1;
+        if (urgent || inFlight.size === 0) gather();
+      },
+      backlog: () => outgoingBytes,
+      onClose: (why, clean) => {
+        void drainedOrLate().then(end2);
+        options.onClose?.(why, clean);
+      }
+    });
+    const drainedOrLate = async () => {
+      const deadline = Date.now() + retryMs;
+      while (!failed && (outgoing.length > 0 || inFlight.size > 0) && Date.now() < deadline) await sleep(20);
+    };
+    const fail = (why) => {
+      failed = true;
+      connection.close(why);
+    };
+    const at = (path) => deps.url(`${path}${path.includes("?") ? "&" : "?"}s=${encodeURIComponent(connection.id)}`);
+    const postBatch = async (body) => {
+      const hung = new AbortController();
+      const timer = setTimeout(() => hung.abort(), deps.upMs ?? UP_MS);
+      const release = () => hung.abort();
+      stop.signal.addEventListener("abort", release, { once: true });
+      try {
+        const up = await fetchFn(at("/~seal/up"), { method: "POST", headers: { "content-type": "application/octet-stream" }, body, signal: hung.signal });
+        await up.arrayBuffer().catch(() => void 0);
+        return up.status;
+      } catch {
+        return 0;
+      } finally {
+        clearTimeout(timer);
+        stop.signal.removeEventListener("abort", release);
+      }
+    };
+    const oldestUnanswered = () => [...inFlight].reduce((oldest, batch) => Math.min(oldest, batch.first), outgoing[0]?.seq ?? Infinity);
+    const batchLength = () => {
+      const alone = inFlight.size === 0;
+      const bytesRoom = Math.min(UP_BATCH, UP_BYTES_IN_FLIGHT - bytesInFlight);
+      const spanEnd = oldestUnanswered() + UP_SEQ_SPAN;
+      let count2 = 0;
+      let size = 0;
+      for (; count2 < outgoing.length; count2 += 1) {
+        const { wire, seq } = outgoing[count2];
+        if (seq >= spanEnd) break;
+        if (size + wire.length > bytesRoom && !(alone && count2 === 0)) break;
+        size += wire.length;
+      }
+      return count2;
+    };
+    const takeBatch = () => {
+      const count2 = batchLength();
+      if (count2 === 0) return null;
+      const taken2 = outgoing.splice(0, count2);
+      const body = new Uint8Array(taken2.reduce((size, { wire }) => size + wire.length, 0));
+      taken2.reduce((offset, { wire }) => (body.set(wire, offset), offset + wire.length), 0);
+      urgentWaiting -= taken2.filter(({ urgent }) => urgent).length;
+      return { first: taken2[0].seq, body };
+    };
+    let gathering = null;
+    function gather() {
+      if (gathering !== null) return;
+      gathering = setTimeout(() => {
+        gathering = null;
+        flush();
+      }, UP_GATHER_MS);
+    }
+    const mayOpen = () => !ended && !failed && outgoing.length > 0 && (inFlight.size === 0 || urgentWaiting > 0 && inFlight.size < UP_IN_FLIGHT);
+    function flush() {
+      while (mayOpen()) {
+        const batch = takeBatch();
+        if (batch === null) return;
+        inFlight.add(batch);
+        bytesInFlight += batch.body.length;
+        void carry(batch).finally(() => {
+          inFlight.delete(batch);
+          bytesInFlight -= batch.body.length;
+          flush();
+        });
+      }
+    }
+    async function carry({ body }) {
+      for (let tries = 0; !ended && !failed; ) {
+        const status = await postBatch(body);
+        if (status >= 200 && status < 300) {
+          outgoingBytes -= body.length;
+          connection.drained();
+          return;
+        }
+        if (status === 404) return fail("the far end has no such session");
+        if (status === 400 || status === 413) return fail(`the far end refused a record (${status})`);
+        tries = status === 409 ? 0 : tries + 1;
+        if (tries > UP_TRIES) return fail("the line up stopped answering");
+        await sleep(retryMs * Math.min(tries + 1, 5));
+      }
+    }
+    const readDown = async () => {
+      const down = await fetchFn(at(`/~seal/down?from=${connection.expecting()}`), { signal: stop.signal });
+      if (down.status === 404) {
+        fail("the far end has no such session");
+        return false;
+      }
+      if (!down.ok || down.body === null) return false;
+      const reader = createRecordReader();
+      const stream = down.body.getReader();
+      for (; ; ) {
+        const { done, value } = await stream.read();
+        if (done) return true;
+        const answers = await connection.receive(reader.push(value));
+        if (answers.includes("forged")) {
+          connection.close("a record was tampered with");
+          return true;
+        }
+      }
+    };
+    const listen = async () => {
+      for (let misses = 0; !ended; ) {
+        const opened = await readDown().catch(() => false);
+        misses = opened ? 0 : misses + 1;
+        if (misses >= DOWN_TRIES) return connection.close("the line down closed");
+        if (!ended) await sleep(retryMs);
+      }
+    };
+    ticker = setInterval(() => connection.tick(), TICK_MS);
+    void listen();
+    return {
+      connection,
+      close() {
+        if (ended) return;
+        connection.goaway("closing");
+        setTimeout(() => connection.close("closed here"), retryMs);
+      }
+    };
+  }
+
+  // src/renderer/src/path/seal-client.ts
+  var PING_MS2 = 6e4;
+  var REQUEST_MS = 6e4;
+  var RETRY_MS2 = 1e3;
+  var UP_MS2 = 2e4;
+  var DOWN_TRIES2 = 8;
+  var SealDowngradedError = class extends Error {
+    constructor() {
+      super("The sealed session was downgraded on its way to the Mac. Try again.");
+    }
+  };
+  var SEAL_VERSION_PATH = "/~seal/version";
+  var VERSION_ASK_MS = 5e3;
+  var REFUSED = {
+    code: "This Mac no longer knows that connect code.",
+    // Said only when the Mac PROVED it with the old code (canvas-seal.ts · checkReplaced): its word, not a relay's.
+    replaced: "That machine\u2019s connect code was changed. Scan the code on its screen again.",
+    proof: "The other end could not prove the connect code."
+  };
+  var SealRefusedError = class extends Seal2RefusedError {
+    constructor(why, successor, helloE) {
+      super(why, REFUSED[why]);
+      this.why = why;
+      this.successor = successor;
+      this.helloE = helloE;
+    }
+  };
+  var codeBytes = (encoded) => {
+    const standard = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    return Uint8Array.from(atob(standard), (letter) => letter.charCodeAt(0));
+  };
+  var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function shakeHands(deps, fetchFn) {
+    const code = codeBytes(deps.code);
+    const started = await startCodeHandshake(code, { allowV1: !(deps.pin?.v2() ?? false) });
+    const http = { url: deps.url, fetchFn, retryMs: deps.retryMs, upMs: deps.upMs };
+    const done = await shakeHandsOverHttp(http, started, async (said) => {
+      const replaced = said !== null && await checkReplaced(code, started.hello, said.replaced).catch(() => false);
+      const successor = replaced && typeof said?.successor === "string" ? said.successor : void 0;
+      return new SealRefusedError(replaced ? "replaced" : "code", successor, started.hello.e);
+    }).catch((error) => {
+      throw error instanceof Seal2RefusedError && !(error instanceof SealRefusedError) ? new SealRefusedError("proof") : error;
+    });
+    if (done.version === 2) deps.pin?.sawV2();
+    return done;
+  }
+  async function macSpeaksV2(client) {
+    try {
+      const answer = await Promise.race([
+        client.request({ method: "GET", path: SEAL_VERSION_PATH, headers: {} }),
+        new Promise((_resolve, reject) => setTimeout(() => reject(new Error("no answer")), VERSION_ASK_MS))
+      ]);
+      if (answer.status === 404) return "no";
+      const said = JSON.parse(new TextDecoder().decode(answer.body));
+      return Array.isArray(said.versions) && said.versions.includes(2) ? "yes" : "no";
+    } catch {
+      return "unknown";
+    }
+  }
+  async function openSealSession(deps) {
+    const fetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
+    const done = await shakeHands(deps, fetchFn);
+    if (done.version === 2) return { version: 2, link: runSeal2Link({ url: deps.url, fetchFn, retryMs: deps.retryMs, upMs: deps.upMs }, done.session) };
+    const client = seal1Client(deps, fetchFn, done.session);
+    const said = await macSpeaksV2(client);
+    if (said === "yes") {
+      deps.pin?.sawV2();
+      client.close();
+      throw new SealDowngradedError();
+    }
+    return { version: 1, client, mac: said === "no" ? "no-v2" : "unknown" };
+  }
+  function seal1Client(deps, fetchFn, session) {
+    const waiting = /* @__PURE__ */ new Map();
+    const stop = new AbortController();
+    let closed = false;
+    let nextStream = 1;
+    let tail = Promise.resolve();
+    const settle = (stream) => {
+      const held = waiting.get(stream);
+      if (!held) return null;
+      clearTimeout(held.timer);
+      waiting.delete(stream);
+      return held;
+    };
+    const end2 = (why) => {
+      if (closed) return;
+      closed = true;
+      stop.abort();
+      clearInterval(pinger);
+      for (const stream of [...waiting.keys()]) settle(stream)?.failed(new Error(why));
+    };
+    const send = (frames) => {
+      const sent = tail.then(async () => {
+        if (closed) throw new Error("The sealed session has ended.");
+        const records = [];
+        for (const frame of frames) records.push(await session.seal(encodeFrame(frame)));
+        const hung = new AbortController();
+        const timer = setTimeout(() => hung.abort(), deps.upMs ?? UP_MS2);
+        const release = () => hung.abort();
+        stop.signal.addEventListener("abort", release, { once: true });
+        const up = await fetchFn(deps.url(`/~seal/up?s=${session.id}`), { method: "POST", body: concat(...records.map(encodeRecord)), signal: hung.signal }).finally(() => {
+          clearTimeout(timer);
+          stop.signal.removeEventListener("abort", release);
+        });
+        if (!up.ok) throw new Error("The sealed session has ended.");
+      });
+      tail = sent.catch(() => end2("The sealed session has ended."));
+      return sent;
+    };
+    const heard = (frame) => {
+      if (frame.kind === "ping" || frame.kind === "ack" || frame.kind === "open") return;
+      const held = waiting.get(frame.stream);
+      if (!held) return;
+      if (frame.kind === "head") held.status = frame.status;
+      else if (frame.kind === "data") held.parts.push(frame.data);
+      else if (frame.kind === "abort") settle(frame.stream)?.failed(new Error(`The Mac could not answer (${frame.reason}).`));
+      else if (frame.kind === "end") {
+        settle(frame.stream)?.done({ status: held.status ?? 502, body: concat(...held.parts) });
+        void send([{ kind: "ack", stream: 0, next: inbox.next() }]).catch(() => void 0);
+      }
+    };
+    const inbox = createInbox(session, (plain) => {
+      const frame = decodeFrame(plain);
+      if (frame) heard(frame);
+    });
+    const readDown = async () => {
+      const down = await fetchFn(deps.url(`/~seal/down?s=${session.id}&from=${inbox.next()}`), { signal: stop.signal });
+      if (down.status === 404) {
+        end2("The sealed session has ended.");
+        return false;
+      }
+      if (!down.ok || !down.body) return false;
+      const reader = createRecordReader();
+      const stream = down.body.getReader();
+      for (; ; ) {
+        const { done, value } = await stream.read();
+        if (done) return true;
+        for (const record2 of reader.push(value)) {
+          if (await inbox.accept(record2) === "forged") {
+            end2("The sealed session has ended: a record was tampered with.");
+            return false;
+          }
+        }
+      }
+    };
+    const listen = async (opened) => {
+      let misses = 0;
+      while (!closed) {
+        opened();
+        const held = await readDown().catch(() => false);
+        misses = held ? 0 : misses + 1;
+        if (misses >= DOWN_TRIES2) return end2("The line to the Mac closed.");
+        if (!closed) await sleep2(deps.retryMs ?? RETRY_MS2);
+      }
+    };
+    const pinger = setInterval(() => void send([{ kind: "ping", stream: 0 }]).catch(() => void 0), PING_MS2);
+    void listen(() => void 0);
+    return {
+      version: 1,
+      request(input) {
+        if (closed) return Promise.reject(new Error("The sealed session has ended."));
+        const stream = nextStream;
+        nextStream += 1;
+        const answer = new Promise((done, failed) => {
+          const timer = setTimeout(() => settle(stream)?.failed(new Error("No answer from the Mac.")), deps.requestMs ?? REQUEST_MS);
+          waiting.set(stream, { status: null, parts: [], done, failed, timer });
+        });
+        const body = input.body === void 0 ? [] : [{ kind: "data", stream, data: new TextEncoder().encode(input.body) }];
+        void send([{ kind: "open", stream, method: input.method, path: input.path, headers: input.headers }, ...body, { kind: "end", stream }]).catch((error) => {
+          settle(stream)?.failed(error instanceof Error ? error : new Error(String(error)));
+        });
+        return answer;
+      },
+      close: () => end2("The sealed session was closed.")
+    };
+  }
+
+  // src/shared/seal2/successor.ts
+  var LABEL = "cookrew-seal/2 successor";
+  var hmacKey = (key2, usage) => crypto.subtle.importKey("raw", key2, { name: "HMAC", hash: "SHA-256" }, false, [usage]);
+  var message = (oldId, newId, helloE) => utf8(`${LABEL}
+${oldId}
+${newId}
+${helloE}`);
+  async function checkSuccessor(old, next, proof, helloE) {
+    const raw = fromB64u(proof);
+    if (raw === null || raw.length !== 32) return false;
+    const [oldId, newId] = [await connectCodeId(old), await connectCodeId(next)];
+    return crypto.subtle.verify("HMAC", await hmacKey(await replacedKeyOf(old), "verify"), raw, message(oldId, newId, helloE));
+  }
+
+  // src/renderer/src/path/seal-next-code.ts
+  var CODE_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+  var bytesOf = (encoded) => Uint8Array.from(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")), (c2) => c2.charCodeAt(0));
+  async function vouchedNextCode(storage2, codeKey, held, failure) {
+    if (!(failure instanceof SealRefusedError) || failure.why !== "replaced" || failure.successor === void 0 || failure.helloE === void 0) return null;
+    let waiting = null;
+    try {
+      waiting = storage2.getItem(nextCodeKey(codeKey));
+    } catch {
+      return null;
+    }
+    if (waiting === null || !CODE_SHAPE.test(waiting) || !CODE_SHAPE.test(held)) return null;
+    if (!await checkSuccessor(bytesOf(held), bytesOf(waiting), failure.successor, failure.helloE).catch(() => false)) return null;
+    try {
+      storage2.removeItem(nextCodeKey(codeKey));
+    } catch {
+    }
+    return waiting;
+  }
+
+  // src/renderer/src/path/seal-pin.ts
+  var pinKey = (codeKey) => `${codeKey}:seal2`;
+  function sealPinFor(codeKey, storage2 = window.localStorage) {
+    return {
+      v2: () => {
+        try {
+          return storage2.getItem(pinKey(codeKey)) !== null;
+        } catch {
+          return false;
+        }
+      },
+      sawV2: () => {
+        try {
+          storage2.setItem(pinKey(codeKey), "2");
+        } catch {
+        }
+      }
+    };
+  }
+
+  // src/renderer/src/path/seal-plane.ts
+  var NO_BODY = /* @__PURE__ */ new Set([204, 205, 304]);
+  var CODE_SHAPE2 = /^[A-Za-z0-9_-]{43}$/;
+  var DEFAULT_TIMING = { now: () => Date.now(), retryMs: 5e3, maxRetryMs: 3e5, oldMacMs: 6e5, refusedMs: 1e4, explicitMs: 5e3 };
+  var timing = DEFAULT_TIMING;
+  var links = /* @__PURE__ */ new Map();
+  var probes = /* @__PURE__ */ new Map();
+  var oldMacs = /* @__PURE__ */ new Set();
+  var failures = /* @__PURE__ */ new Map();
+  var staleCodes = /* @__PURE__ */ new Map();
+  var ownRefusals = /* @__PURE__ */ new WeakMap();
+  var askedAt = /* @__PURE__ */ new Map();
+  var refusalOf = (error) => error.why === "replaced" ? "replaced" : "unverified";
+  var pinnedListeners = /* @__PURE__ */ new Set();
+  var generation = 0;
+  var storage = () => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  function machineBaseFor(url) {
+    const relay = machineScope().relay;
+    if (relay === null) return null;
+    const prefix = `${relay.origin.replace(/\/+$/, "")}${MACHINE_RELAY_PREFIX}/`;
+    if (!url.startsWith(prefix)) return null;
+    const id = url.slice(prefix.length).split(/[/?#]/)[0];
+    const base = machineBaseOf(id);
+    return base !== null && url.startsWith(`${base}/`) ? base : null;
+  }
+  var pinned = (base) => {
+    for (const listener of pinnedListeners) {
+      try {
+        listener(base);
+      } catch {
+      }
+    }
+  };
+  var sessionFor = (base, code) => openSealSession({ url: (path) => `${base}${path}`, code, fetchFn: sealFetchFor(base), pin: sealPinFor(codeKeyForBase(base)) });
+  var keep = (base, entry) => {
+    const before = links.get(base);
+    links.set(base, entry);
+    if (before !== void 0 && before !== entry) void before.link.then((link) => link.close()).catch(() => void 0);
+  };
+  var refusedAnswer = (why) => {
+    const answer = new Response(JSON.stringify({ error: "This machine no longer knows the connect code held here. Scan its code again." }), {
+      status: 401,
+      headers: { "content-type": "application/json" }
+    });
+    ownRefusals.set(answer, why);
+    return answer;
+  };
+  var failureKey = (base, code) => `${base}
+${code}`;
+  var remember = (base, code, answer, ms) => {
+    failures.set(failureKey(base, code), { until: timing.now() + ms, answer });
+  };
+  var adopt = (base, vouched) => {
+    if (base === scopeBase()) authStore().saveConnectCode(vouched);
+    else storage()?.setItem(codeKeyForBase(base), vouched);
+  };
+  var putBack = (base, vouched) => {
+    try {
+      storage()?.setItem(nextCodeKey(codeKeyForBase(base)), vouched);
+    } catch {
+    }
+  };
+  var taken = (base, vouched) => {
+    try {
+      adopt(base, vouched);
+      return true;
+    } catch {
+      putBack(base, vouched);
+      return false;
+    }
+  };
+  async function openPinned(base, code) {
+    const gen = generation;
+    try {
+      const opened = await sessionFor(base, code);
+      if (opened.version !== 2) {
+        if (opened.version === 1) opened.client.close();
+        throw new Error("This machine did not answer on the sealed session.");
+      }
+      if (gen !== generation) {
+        opened.link.close();
+        throw new Error("the machine was left");
+      }
+      return opened.link;
+    } catch (error) {
+      if (!(error instanceof SealRefusedError) || error.why !== "code" && error.why !== "replaced") throw error;
+      const store = storage();
+      const codeKey = codeKeyForBase(base);
+      const vouched = store === null ? null : await vouchedNextCode(store, codeKey, code, error);
+      if (vouched !== null && gen !== generation) putBack(base, vouched);
+      if (vouched === null || gen !== generation || !taken(base, vouched)) throw new CodeRefused(refusalOf(error));
+      throw new RetryWithCode(vouched);
+    }
+  }
+  var CodeRefused = class extends Error {
+    constructor(why) {
+      super("the held code was refused");
+      this.why = why;
+    }
+  };
+  var RetryWithCode = class extends Error {
+    constructor(code) {
+      super("a vouched code is tried");
+      this.code = code;
+    }
+  };
+  var linkFor = (base, code) => {
+    const held = links.get(base);
+    if (held !== void 0 && held.code === code) {
+      return held.link.then((link2) => {
+        if (!link2.connection.closed) return link2;
+        if (links.get(base) === held) links.delete(base);
+        return linkFor(base, code);
+      });
+    }
+    const link = openPinned(base, code);
+    const entry = { code, link };
+    keep(base, entry);
+    link.catch(() => {
+      if (links.get(base) === entry) links.delete(base);
+    });
+    return link;
+  };
+  function probe(base, code) {
+    const key2 = `${base}
+${code}`;
+    const held = probes.get(key2);
+    if (held?.running || held !== void 0 && timing.now() < held.at) return;
+    const gen = generation;
+    oldMacs.delete(key2);
+    const after = (delay, wait) => {
+      if (gen === generation) probes.set(key2, { at: timing.now() + wait, delay, running: null });
+    };
+    const running = sessionFor(base, code).then((opened) => {
+      if (opened.version === 1) {
+        opened.client.close();
+        if (opened.mac === "no-v2") {
+          if (gen === generation) oldMacs.add(key2);
+          return after(0, timing.oldMacMs);
+        }
+        return after(nextDelay(held), nextDelay(held));
+      }
+      if (gen !== generation) return opened.link.close();
+      oldMacs.delete(key2);
+      staleCodes.delete(key2);
+      keep(base, { code, link: Promise.resolve(opened.link) });
+      probes.delete(key2);
+      pinned(base);
+    }).catch(async (error) => {
+      try {
+        if (await refused(error)) return;
+      } catch {
+      }
+      after(nextDelay(held), nextDelay(held));
+    });
+    const refused = async (error) => {
+      if (error instanceof SealDowngradedError) {
+        probes.delete(key2);
+        if (gen === generation) pinned(base);
+        return true;
+      }
+      if (!(error instanceof SealRefusedError) || error.why !== "code" && error.why !== "replaced") return false;
+      const store = storage();
+      const vouched = store === null ? null : await vouchedNextCode(store, codeKeyForBase(base), code, error);
+      if (gen !== generation) {
+        if (vouched !== null) putBack(base, vouched);
+        return true;
+      }
+      if (vouched !== null && taken(base, vouched)) {
+        probes.delete(key2);
+        probe(base, vouched);
+        return true;
+      }
+      staleCodes.set(key2, refusalOf(error));
+      return false;
+    };
+    probes.set(key2, { at: 0, delay: held?.delay ?? 0, running });
+  }
+  var nextDelay = (held) => Math.min(Math.max((held?.delay ?? 0) * 2, timing.retryMs), timing.maxRetryMs);
+  var decoded = (headers, body) => {
+    if (headers.get("content-encoding") !== "gzip" || typeof DecompressionStream === "undefined") return body;
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+    return body.pipeThrough(new DecompressionStream("gzip"));
+  };
+  var toResponse = (status, fields, body) => {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(fields)) {
+      for (const one of name === "set-cookie" ? value.split("\n") : [value]) headers.append(name, one);
+    }
+    if (status < 200 || status > 599) {
+      void body.cancel().catch(() => void 0);
+      return new Response(null, { status: 502, headers });
+    }
+    if (NO_BODY.has(status)) {
+      void body.cancel().catch(() => void 0);
+      return new Response(null, { status, headers });
+    }
+    return new Response(decoded(headers, body), { status, headers });
+  };
+  async function linkOrAnswer(base, code, call) {
+    try {
+      return await linkFor(base, code);
+    } catch (error) {
+      if (error instanceof RetryWithCode) return sendSealed(base, error.code, call, false);
+      if (error instanceof CodeRefused) {
+        staleCodes.set(failureKey(base, code), error.why);
+        remember(base, code, () => refusedAnswer(error.why), timing.refusedMs);
+        return refusedAnswer(error.why);
+      }
+      const failed = error instanceof Error ? error : new Error(String(error));
+      remember(base, code, () => failed, timing.retryMs);
+      throw failed;
+    }
+  }
+  async function sendSealed(base, code, call, again) {
+    const known = failures.get(failureKey(base, code));
+    if (known !== void 0 && timing.now() < known.until) {
+      const answer = known.answer();
+      if (answer instanceof Error) throw answer;
+      return answer;
+    }
+    const link = await linkOrAnswer(base, code, call);
+    if (link instanceof Response) return link;
+    failures.delete(failureKey(base, code));
+    staleCodes.delete(failureKey(base, code));
+    try {
+      const answer = await sealedFetch(link.connection, call);
+      return toResponse(answer.status, answer.headers, answer.body);
+    } catch (error) {
+      const read = call.method === "GET" || call.method === "HEAD";
+      if (!again || !read || !link.connection.closed || call.signal?.aborted) throw error;
+      return sendSealed(base, code, call, false);
+    }
+  }
+  function viaSeal(url) {
+    const base = machineBaseFor(url);
+    const store = storage();
+    if (base === null || store === null) return null;
+    const codeKey = codeKeyForBase(base);
+    const code = store.getItem(codeKey);
+    if (code === null || !CODE_SHAPE2.test(code)) return null;
+    if (!sealPinFor(codeKey, store).v2()) {
+      probe(base, code);
+      return null;
+    }
+    return { path: url.slice(base.length).split("#")[0], request: (call) => sendSealed(base, code, call, true) };
+  }
+  async function sealableBody(method, init) {
+    const hasBody = init.body !== void 0 && init.body !== null && method !== "GET" && method !== "HEAD";
+    const asked = new Request("https://sealed.invalid/", { method, headers: init.headers, ...hasBody ? { body: init.body, duplex: "half" } : {} });
+    const headers = {};
+    asked.headers.forEach((value, name) => void (headers[name.toLowerCase()] = value));
+    delete headers[RELAY_SESSION_HEADER];
+    if (typeof DecompressionStream !== "undefined" && method !== "HEAD") headers["accept-encoding"] = "gzip";
+    const bytes = asked.body === null ? null : new Uint8Array(await asked.arrayBuffer());
+    return { body: bytes, headers };
+  }
+  function sealedFetchFor(url, init = {}) {
+    const route = viaSeal(url);
+    if (route === null) return null;
+    const method = (init.method ?? "GET").toUpperCase();
+    return sealableBody(method, init).then(({ body, headers }) => route.request({ method, path: route.path, headers, body, ...init.signal ? { signal: init.signal } : {} }));
+  }
+  setSealedRoute(sealedFetchFor);
+  registerScopeState(
+    "sealed sessions",
+    () => {
+      generation += 1;
+      for (const [base, held] of links) {
+        links.delete(base);
+        void held.link.then((link) => link.close()).catch(() => void 0);
+      }
+      probes.clear();
+      oldMacs.clear();
+      failures.clear();
+      staleCodes.clear();
+      askedAt.clear();
+    },
+    "clear"
+  );
+
+  // src/renderer/src/replica/replica-line.ts
+  var replicaPath = (browserId, encoding = "plain", tellsNative = false) => replicaSocketPath(browserId, encoding, tellsNative);
+
+  // src/renderer/src/replica/replica-resources.ts
+  var REPLICA_RESOURCE_CONCURRENCY = 6;
+  var REPLICA_RESOURCE_CAP_MS = 1e4;
+  async function blobOf(response) {
+    const type = response.ok ? servableType(response.headers.get("content-type")) : null;
+    const length = Number(response.headers.get("content-length") ?? Number.NaN);
+    if (type === null || Number.isFinite(length) && length > REPLICA_RESOURCE_MAX) {
+      await response.body?.cancel().catch(() => void 0);
+      return null;
+    }
+    const body = await response.arrayBuffer();
+    return body.byteLength > REPLICA_RESOURCE_MAX ? null : new Blob([body], { type });
+  }
+  function createResourceLoader(options) {
+    const urls = options.urls ?? URL;
+    const max = options.max ?? REPLICA_RESOURCES_MAX;
+    const concurrency = options.concurrency ?? REPLICA_RESOURCE_CONCURRENCY;
+    const capMs = options.capMs ?? REPLICA_RESOURCE_CAP_MS;
+    const abort = new AbortController();
+    const held = /* @__PURE__ */ new Map();
+    const asked = /* @__PURE__ */ new Map();
+    let listeners2 = [];
+    let waiting = [];
+    let active = 0;
+    let tickets = 0;
+    let closed = false;
+    const tell = (ref, url) => {
+      for (const listener of listeners2) {
+        try {
+          listener(ref, url);
+        } catch {
+        }
+      }
+    };
+    const inSlot = (work) => {
+      const go = () => {
+        active += 1;
+        void work().finally(() => {
+          active -= 1;
+          const [next, ...rest] = waiting;
+          waiting = rest;
+          next?.();
+        });
+      };
+      if (active < concurrency) go();
+      else waiting = [...waiting, go];
+    };
+    const fetchCapped = (gen, ref) => {
+      const own = new AbortController();
+      const stop = () => own.abort();
+      abort.signal.addEventListener("abort", stop);
+      let timer;
+      const cap = new Promise((resolve) => {
+        timer = setTimeout(() => {
+          own.abort();
+          resolve(null);
+        }, capMs);
+      });
+      const bytes = options.fetch(gen, ref, own.signal).catch(() => null);
+      return Promise.race([bytes, cap]).finally(() => {
+        clearTimeout(timer);
+        abort.signal.removeEventListener("abort", stop);
+      });
+    };
+    const fetchOne = (gen, ref, ticket) => inSlot(async () => {
+      const mine = () => {
+        const now2 = held.get(ref);
+        return !closed && now2 !== void 0 && now2.ticket === ticket ? now2 : null;
+      };
+      if (mine() === null) return;
+      const blob2 = await fetchCapped(gen, ref);
+      const now = mine();
+      if (now === null) return;
+      const url = blob2 === null ? null : urls.createObjectURL(blob2);
+      held.set(ref, { ...now, url, failedIn: url === null ? gen : now.failedIn, ticket: null });
+      tell(ref, url);
+    });
+    const ask = (gen, ref) => {
+      const known = held.get(ref);
+      const entry = known ? { ...known, gen: Math.max(known.gen, gen) } : { url: null, gen, failedIn: null, ticket: null };
+      held.set(ref, entry);
+      if (entry.url !== null) return false;
+      if (entry.ticket !== null) return true;
+      const count2 = asked.get(gen) ?? 0;
+      if (entry.failedIn === gen || count2 >= max) return false;
+      asked.set(gen, count2 + 1);
+      tickets += 1;
+      held.set(ref, { ...entry, ticket: tickets });
+      fetchOne(gen, ref, tickets);
+      return true;
+    };
+    return {
+      urlOf: (ref) => held.get(ref)?.url ?? null,
+      want: (gen, refs) => {
+        const coming = /* @__PURE__ */ new Set();
+        if (closed) return coming;
+        for (const ref of refs) if (ask(gen, ref)) coming.add(ref);
+        return coming;
+      },
+      listen: (listener) => {
+        listeners2 = [...listeners2, listener];
+        return () => {
+          listeners2 = listeners2.filter((one) => one !== listener);
+        };
+      },
+      mounted: (gen) => {
+        for (const [ref, entry] of [...held]) {
+          if (entry.gen >= gen) continue;
+          if (entry.url !== null) urls.revokeObjectURL(entry.url);
+          held.delete(ref);
+        }
+        for (const old of [...asked.keys()]) if (old < gen) asked.delete(old);
+      },
+      close: () => {
+        if (closed) return;
+        closed = true;
+        abort.abort();
+        waiting = [];
+        listeners2 = [];
+        for (const entry of held.values()) if (entry.url !== null) urls.revokeObjectURL(entry.url);
+        held.clear();
+        asked.clear();
+      }
+    };
+  }
+
+  // src/renderer/src/replica/replica-scroll.ts
+  var REPLICA_SCROLL_GAP_MS = 50;
+  var ECHO_PX = 1;
+  var SENT_KEEP_MS = 5e3;
+  var SENT_KEEP_MAX = 128;
+  function documentScroll(doc) {
+    if (!doc) return null;
+    const element = doc.scrollingElement ?? doc.documentElement;
+    if (!element) return null;
+    return { x: Math.round(element.scrollLeft), y: Math.round(element.scrollTop) };
+  }
+  function scrollCopyTo(doc, to) {
+    const element = doc ? doc.scrollingElement ?? doc.documentElement : null;
+    if (typeof element?.scrollTo !== "function") return;
+    element.scrollTo({ left: to.x, top: to.y, behavior: "instant" });
+  }
+  var near = (a2, b) => a2 !== null && Math.abs(a2.x - b.x) <= ECHO_PX && Math.abs(a2.y - b.y) <= ECHO_PX;
+  function createScrollPump(deps) {
+    let frame = null;
+    let timer = null;
+    let lastSent = null;
+    let lastSentAt = Number.NEGATIVE_INFINITY;
+    let sent = [];
+    let remote = null;
+    let disposed = false;
+    const sendNow = () => {
+      timer = null;
+      if (disposed) return;
+      const at = deps.read();
+      if (at === null) return;
+      if (lastSent !== null && lastSent.x === at.x && lastSent.y === at.y) return;
+      if (near(remote, at)) return;
+      const now = deps.now();
+      lastSent = at;
+      lastSentAt = now;
+      remote = null;
+      sent = [...sent.filter((one) => now - one.at < SENT_KEEP_MS).slice(-(SENT_KEEP_MAX - 1)), { x: at.x, y: at.y, at: now }];
+      deps.send(at.x, at.y);
+    };
+    const onFrame = () => {
+      frame = null;
+      if (disposed || timer !== null) return;
+      const wait = lastSentAt + REPLICA_SCROLL_GAP_MS - deps.now();
+      if (wait <= 0) sendNow();
+      else timer = deps.later(sendNow, wait);
+    };
+    return {
+      poke: () => {
+        if (disposed || frame !== null) return;
+        frame = deps.frame(onFrame);
+      },
+      noteRemote: (x, y) => {
+        remote = { x, y };
+        lastSent = null;
+      },
+      recent: (ms) => {
+        const now = deps.now();
+        return sent.filter((one) => now - one.at < ms).map(({ x, y }) => ({ x, y }));
+      },
+      dispose: () => {
+        disposed = true;
+        if (frame !== null) deps.cancelFrame(frame);
+        if (timer !== null) deps.cancelLater(timer);
+        frame = null;
+        timer = null;
+      }
+    };
+  }
+
+  // src/renderer/src/replica/replica-scroll-echo.ts
+  var ECHO_MS = 600;
+  var ECHO_PX2 = 2;
+  var INCREMENTAL2 = 3;
+  var SCROLL = 3;
+  var FULL_SNAPSHOT2 = 2;
+  var finite = (value) => typeof value === "number" && Number.isFinite(value);
+  function documentScrollOf(event, isDocument) {
+    if (event.type !== INCREMENTAL2) return null;
+    const data = event.data;
+    if (data?.source !== SCROLL || !finite(data.id) || !isDocument(data.id)) return null;
+    const x = data.x === void 0 ? 0 : data.x;
+    if (!finite(x) || !finite(data.y)) return null;
+    return { x, y: data.y };
+  }
+  var echoes = (at, sent) => sent.some((one) => Math.abs(one.x - at.x) <= ECHO_PX2 && Math.abs(one.y - at.y) <= ECHO_PX2);
+  function splitDocumentScroll(events, isDocument, sent) {
+    const scrolls = events.map((event) => documentScrollOf(event, isDocument));
+    const last2 = scrolls.filter((at) => at !== null).at(-1) ?? null;
+    return {
+      events: events.filter((_, index) => scrolls[index] === null),
+      scroll: last2 === null || echoes(last2, sent) ? null : last2
+    };
+  }
+  function initialOffsetOf(events) {
+    const full = events.find((event) => event.type === FULL_SNAPSHOT2);
+    const offset = full?.data?.initialOffset;
+    if (!offset || !finite(offset.left) || !finite(offset.top)) return null;
+    return { x: offset.left, y: offset.top };
+  }
+
   // src/renderer/src/replica/replica-patch.ts
   var REPLICA_PATCH_RULES_MAX = 2e4;
-  var ELEMENT = 1;
+  var ELEMENT2 = 1;
   var REF_TEXT2 = /cookrewref:([0-9a-f]{8})/g;
-  var isSettable = (node) => typeof node === "object" && node !== null && node.nodeType === ELEMENT && typeof node.setAttribute === "function";
+  var isSettable = (node) => typeof node === "object" && node !== null && node.nodeType === ELEMENT2 && typeof node.setAttribute === "function";
   function patchAttributes(mirror2, attributes) {
     let done = 0;
     for (const { id, name, value } of attributes) {
@@ -15993,10 +19294,10 @@ var P2ReplicaBundle = (() => {
   };
   var LIVE_BASELINE = Number.MAX_SAFE_INTEGER;
   var META = 4;
-  var FULL_SNAPSHOT2 = 2;
+  var FULL_SNAPSHOT3 = 2;
   function withMeta(hello, events) {
     if (events.some((event) => event.type === META)) return events;
-    const full = events.find((event) => event.type === FULL_SNAPSHOT2);
+    const full = events.find((event) => event.type === FULL_SNAPSHOT3);
     const meta = { type: META, timestamp: full?.timestamp ?? 0, data: { href: "", width: hello.vw, height: hello.vh } };
     return [meta, ...events];
   }
@@ -16041,6 +19342,379 @@ var P2ReplicaBundle = (() => {
     };
   }
 
+  // src/renderer/src/replica/replica-tile-touch.ts
+  var TILE_TAP_SLOP = 10;
+  var clamp01 = (value) => Math.min(Math.max(value, 0), 1);
+  var fraction = (at, start, size) => size > 0 ? clamp01((at - start) / size) : 0;
+  var round = (value) => Math.round(value * 1e4) / 1e4;
+  var inside = (box, x, y) => x >= box.left && y >= box.top && x <= box.left + box.width && y <= box.top + box.height;
+  var firstTouch = (event) => event.touches?.[0] ?? null;
+  function createTileTouch(options) {
+    let press = null;
+    let swallowClick = false;
+    let unhook = null;
+    const hit = (x, y) => {
+      for (const target of options.targets()) if (inside(target.box(), x, y)) return target;
+      return null;
+    };
+    const own = (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    const onDown = (event) => {
+      const { clientX: x, clientY: y, pointerId } = event;
+      const target = hit(x, y);
+      swallowClick = false;
+      if (target === null) return;
+      press = { id: target.id, pointerId, box: target.box, x, y, lastX: x, lastY: y };
+      own(event);
+    };
+    const onMove = (event) => {
+      const pointer = event;
+      if (press === null || pointer.pointerId !== press.pointerId) return;
+      press.lastX = pointer.clientX;
+      press.lastY = pointer.clientY;
+      own(event);
+    };
+    const onUp = (event) => {
+      const pointer = event;
+      if (press === null || pointer.pointerId !== press.pointerId) return;
+      const done = press;
+      press = null;
+      swallowClick = true;
+      own(event);
+      const box = done.box();
+      const fx = round(fraction(done.x, box.left, box.width));
+      const fy = round(fraction(done.y, box.top, box.height));
+      const moved = Math.hypot(pointer.clientX - done.x, pointer.clientY - done.y);
+      if (moved < TILE_TAP_SLOP) return options.send({ kind: "tap", id: done.id, fx, fy });
+      const tx = round(fraction(pointer.clientX, box.left, box.width));
+      const ty = round(fraction(pointer.clientY, box.top, box.height));
+      options.send({ kind: "drag", id: done.id, fx, fy, tx, ty });
+    };
+    const onCancel = (event) => {
+      if (press !== null && event.pointerId === press.pointerId) press = null;
+    };
+    const onClick = (event) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      own(event);
+    };
+    const onTouchStart = (event) => {
+      const touch = firstTouch(event);
+      if (touch !== null && hit(touch.clientX, touch.clientY) !== null) event.preventDefault();
+    };
+    const onTouchMove = (event) => {
+      if (press !== null) event.preventDefault();
+    };
+    const listeners2 = [
+      ["pointerdown", onDown],
+      ["pointermove", onMove],
+      ["pointerup", onUp],
+      ["pointercancel", onCancel],
+      ["click", onClick],
+      ["touchstart", onTouchStart],
+      ["touchmove", onTouchMove]
+    ];
+    const LISTEN = { capture: true, passive: false };
+    const detach = () => {
+      unhook?.();
+      unhook = null;
+      press = null;
+      swallowClick = false;
+    };
+    return {
+      attach: (win) => {
+        detach();
+        for (const [type, listener] of listeners2) win.addEventListener(type, listener, LISTEN);
+        unhook = () => {
+          for (const [type, listener] of listeners2) win.removeEventListener(type, listener, LISTEN);
+        };
+      },
+      dispose: detach
+    };
+  }
+
+  // src/renderer/src/replica/replica-tiles.ts
+  var ELEMENT3 = 1;
+  function tileBytes(data) {
+    const text = atob(data);
+    return Uint8Array.from(text, (char) => char.charCodeAt(0));
+  }
+  var blobTileUrls = {
+    make: (tile) => URL.createObjectURL(new Blob([tileBytes(tile.data)], { type: "image/jpeg" })),
+    revoke: (url) => URL.revokeObjectURL(url)
+  };
+  var imageOf = (url) => `url("${url}")`;
+  var paintOn = (element, url) => {
+    const style = element.style;
+    if (style.getPropertyValue("background-image") === imageOf(url) && style.getPropertyValue("pointer-events") === "none") return;
+    style.setProperty("background-image", imageOf(url), "important");
+    style.setProperty("background-size", "100% 100%", "important");
+    style.setProperty("background-repeat", "no-repeat", "important");
+    style.setProperty("background-origin", "border-box", "important");
+    style.setProperty("background-position", "0 0", "important");
+    style.setProperty("pointer-events", "none", "important");
+  };
+  function createTilePainter(options = {}) {
+    const urls = options.urls ?? blobTileUrls;
+    let disposed = false;
+    let heldGen = -1;
+    let held = /* @__PURE__ */ new Map();
+    let copy = null;
+    const elementOf = (id) => {
+      const node = copy?.mirror.getNode?.(id);
+      return node && node.nodeType === ELEMENT3 && node.isConnected && node.style ? node : null;
+    };
+    const paint = (id) => {
+      const painted = held.get(id);
+      const element = copy !== null && copy.gen === heldGen ? elementOf(id) : null;
+      if (painted && element) paintOn(element, painted.url);
+    };
+    const letGo = () => {
+      for (const painted of held.values()) urls.revoke(painted.url);
+      held = /* @__PURE__ */ new Map();
+    };
+    return {
+      take: (tile) => {
+        if (disposed || tile.gen < heldGen || copy !== null && tile.gen < copy.gen) return;
+        if (tile.gen > heldGen) {
+          letGo();
+          heldGen = tile.gen;
+        }
+        const before = held.get(tile.id);
+        if (before && before.seq >= tile.seq) return;
+        held = new Map(held).set(tile.id, { seq: tile.seq, url: urls.make(tile) });
+        paint(tile.id);
+        if (before) urls.revoke(before.url);
+      },
+      attach: (_doc, mirror2, gen) => {
+        if (disposed) return;
+        copy = { mirror: mirror2, gen };
+        if (heldGen < gen) {
+          letGo();
+          heldGen = gen;
+        }
+        for (const id of held.keys()) paint(id);
+      },
+      repaint: () => {
+        for (const id of held.keys()) paint(id);
+      },
+      targets: () => {
+        if (copy === null || copy.gen !== heldGen) return [];
+        return [...held.keys()].flatMap((id) => {
+          const element = elementOf(id);
+          return element ? [{ id, box: () => element.getBoundingClientRect() }] : [];
+        });
+      },
+      dispose: () => {
+        disposed = true;
+        letGo();
+        copy = null;
+      }
+    };
+  }
+
+  // src/renderer/src/replica/replica-run.ts
+  var OPEN = 1;
+  var FULL_SNAPSHOT4 = 2;
+  var REPLICA_MOUNT_MS = 8e3;
+  var REPLICA_LOAD_MS = 2e4;
+  var browserTiming = {
+    now: () => performance.now(),
+    frame: (run2) => requestAnimationFrame(run2),
+    cancelFrame: (handle) => cancelAnimationFrame(handle),
+    later: (run2, ms) => setTimeout(run2, ms),
+    cancelLater: (handle) => clearTimeout(handle)
+  };
+  function startReplicaRun(options) {
+    const host2 = (options.createHost ?? createReplicaHost)(options.container);
+    const timing2 = options.timing ?? browserTiming;
+    let stopped = false;
+    let socket2 = null;
+    let apply = null;
+    let surface = null;
+    let pump = null;
+    let capture = null;
+    let resources = null;
+    let painter = null;
+    let touch = null;
+    let unwatch = null;
+    const send = (msg) => {
+      if (socket2?.readyState === OPEN) socket2.send(JSON.stringify(msg));
+    };
+    const closeLine = () => {
+      const line = socket2;
+      socket2 = null;
+      if (!line) return;
+      line.onmessage = null;
+      line.onclose = null;
+      line.onerror = null;
+      line.close();
+    };
+    const quiet = () => {
+      unwatch?.();
+      unwatch = null;
+      pump?.dispose();
+      pump = null;
+      capture?.dispose();
+      capture = null;
+      touch?.dispose();
+      touch = null;
+      painter?.dispose();
+      painter = null;
+    };
+    const watch = (frame) => {
+      unwatch?.();
+      const doc = frame.contentDocument;
+      const poke = () => pump?.poke();
+      doc?.addEventListener("scroll", poke, { passive: true });
+      unwatch = () => doc?.removeEventListener("scroll", poke);
+    };
+    let deadline = null;
+    let over = false;
+    const endDeadline = () => {
+      if (deadline !== null) timing2.cancelLater(deadline);
+      deadline = null;
+    };
+    const onPhase = (phase) => {
+      if (stopped) return;
+      if (phase.kind !== "loading") endDeadline();
+      if (phase.kind === "native") send({ t: "rnative", gen: phase.gen });
+      if (phase.kind === "picture") {
+        over = true;
+        closeLine();
+        quiet();
+      }
+      options.onPhase(phase);
+    };
+    const arm = (ms) => {
+      endDeadline();
+      deadline = timing2.later(() => {
+        deadline = null;
+        if (stopped || over) return;
+        if (apply === null) onPhase({ kind: "picture", reason: "timeout" });
+        else if (apply.phase().kind === "loading") apply.end("timeout");
+      }, ms);
+    };
+    arm(options.mountMs ?? REPLICA_LOAD_MS);
+    const begin = (doc, make) => {
+      let frameDoc = null;
+      let docId = null;
+      let wanted = null;
+      const isDocument = (id) => id === docId;
+      const gen = () => apply?.mountedGen() ?? null;
+      const onHint = (hint) => {
+        if (!stopped) options.onHint?.(hint);
+      };
+      capture = createIntentCapture({ gen, send, timing: timing2, onHint });
+      const tiles = createTilePainter(options.tileUrls ? { urls: options.tileUrls } : {});
+      painter = tiles;
+      touch = createTileTouch({ targets: () => tiles.targets(), send: (gesture) => void capture?.point(gesture) });
+      pump = createScrollPump({
+        ...timing2,
+        read: () => documentScroll(frameDoc),
+        send: (x, y) => {
+          const gen2 = apply?.mountedGen();
+          if (gen2 !== null && gen2 !== void 0) send({ t: "rscroll", gen: gen2, id: 0, x, y });
+        }
+      });
+      const drawn = createRrwebSurface({
+        root: () => doc.body,
+        make,
+        onMounted: (frame, mirror2) => {
+          frameDoc = frame.contentDocument;
+          watch(frame);
+          if (frameDoc) capture?.attach(frameDoc, mirror2);
+          const mountedGen = apply?.mountedGen();
+          if (frameDoc && mountedGen !== null && mountedGen !== void 0) painter?.attach(frameDoc, mirror2, mountedGen);
+          if (frame.contentWindow) touch?.attach(frame.contentWindow);
+        },
+        // The Mac's position, put on the copy at once and noted as the Mac's: its scroll event is not sent back.
+        // Nothing else is noted: a batch without a scroll says nothing about where the finger is.
+        onApplied: (frame) => {
+          const to = wanted;
+          wanted = null;
+          if (to !== null) {
+            scrollCopyTo(frame.contentDocument, to);
+            const at = documentScroll(frame.contentDocument);
+            if (at) pump?.noteRemote(at.x, at.y);
+          }
+          painter?.repaint();
+        }
+      });
+      surface = {
+        mount: (hello, events) => {
+          const full = events.find((event) => event.type === FULL_SNAPSHOT4);
+          const root = full?.data?.node?.id;
+          docId = typeof root === "number" ? root : null;
+          wanted = initialOffsetOf(events) ?? { x: 0, y: 0 };
+          drawn.mount(hello, events);
+        },
+        apply: (events) => {
+          const split = splitDocumentScroll(events, isDocument, pump?.recent(ECHO_MS) ?? []);
+          if (split.scroll !== null) wanted = split.scroll;
+          drawn.apply(capture ? capture.remote(split.events) : split.events);
+        },
+        patch: (patch2) => drawn.patch?.(patch2),
+        close: drawn.close
+      };
+      const fetchResource = options.fetchResource;
+      resources = fetchResource ? createResourceLoader({
+        fetch: async (gen2, ref, signal) => blobOf(await fetchResource(replicaResourcePath(options.browserId, gen2, ref), signal))
+      }) : null;
+      apply = createReplicaApply({ surface, send, onPhase, onTile: (tile) => painter?.take(tile), ...resources ? { resources } : {} });
+      if (!over && apply.phase().kind === "loading") arm(options.mountMs ?? REPLICA_MOUNT_MS);
+      const line = options.openSocket(replicaPath(options.browserId, canInflate() ? "gzip" : "plain", true));
+      socket2 = line;
+      line.onmessage = (event) => {
+        if (stopped || typeof event.data !== "string") return;
+        let raw;
+        try {
+          raw = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        apply?.take(raw);
+        const kind = raw.t;
+        if (kind !== "rtile" && !over && apply?.phase().kind === "loading") arm(options.mountMs ?? REPLICA_MOUNT_MS);
+      };
+      const lost = () => {
+        if (stopped || socket2 !== line) return;
+        const afterMount = apply?.phase().kind === "native";
+        apply?.end(afterMount ? "closed" : "refused");
+        options.onLineClosed(afterMount);
+      };
+      line.onclose = lost;
+      line.onerror = lost;
+    };
+    Promise.all([host2.ready, options.loadReplayer()]).then(
+      ([doc, make]) => {
+        if (stopped || over) return;
+        try {
+          begin(doc, make);
+        } catch {
+          onPhase({ kind: "picture", reason: "broken" });
+        }
+      },
+      () => {
+        if (!stopped && !over) onPhase({ kind: "picture", reason: "broken" });
+      }
+    );
+    return {
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        endDeadline();
+        closeLine();
+        quiet();
+        surface?.close();
+        resources?.close();
+        host2.dispose();
+      }
+    };
+  }
+
   // src/renderer/src/replica/rrweb-replayer.ts
   var loading = null;
   function loadReplayer() {
@@ -16057,57 +19731,49 @@ var P2ReplicaBundle = (() => {
   }
 
   // native/replica/stage.ts
-  var host2 = null;
-  var apply = null;
-  var ready = null;
-  var waiting = [];
-  function p2Mount(el, hooks) {
-    p2Unmount();
-    ready = (async () => {
-      try {
-        host2 = createReplicaHost(el);
-        const doc = await host2.ready;
-        const make = await loadReplayer();
-        if (host2 === null) return false;
-        const surface = createRrwebSurface({ root: () => doc.body, make });
-        apply = createReplicaApply({
-          surface,
-          send: (msg) => hooks.send(JSON.stringify(msg)),
-          onPhase: (phase) => hooks.phase(JSON.stringify(phase))
-        });
-        for (const json of waiting.splice(0)) apply.take(JSON.parse(json));
-        return true;
-      } catch (error) {
-        hooks.failed(error instanceof Error ? error.message : String(error));
-        return false;
+  var run;
+  var last = "none";
+  var socket;
+  var openedPath = "";
+  function unmount() {
+    run?.stop();
+    run = void 0;
+    socket = void 0;
+  }
+  function mount(container, browserId, hooks) {
+    unmount();
+    const stage = document.createElement("div");
+    Object.assign(stage.style, { position: "absolute", transformOrigin: "0 0", overflow: "hidden", background: "#fff", borderRadius: "10px" });
+    container.replaceChildren(stage);
+    run = startReplicaRun({
+      browserId,
+      container: stage,
+      loadReplayer,
+      openSocket(path) {
+        openedPath = path;
+        socket = { readyState: 1, onmessage: null, onclose: null, onerror: null, send: hooks.send, close: hooks.close };
+        hooks.open(path);
+        return socket;
+      },
+      onPhase(phase) {
+        last = JSON.stringify(phase);
+        container.dataset.phase = phase.kind;
+        container.style.visibility = phase.kind === "native" ? "visible" : "hidden";
+        if (phase.kind !== "native") return;
+        const fit = replicaFit({ w: container.clientWidth, h: container.clientHeight }, phase.vw, phase.vh);
+        Object.assign(stage.style, { left: `${fit.left}px`, top: `${fit.top}px`, width: `${fit.width}px`, height: `${fit.height}px`, transform: `scale(${fit.scale})` });
+      },
+      onLineClosed() {
       }
-    })();
-    return ready;
+    });
   }
-  function p2Take(json) {
-    if (apply === null) {
-      waiting.push(json);
-      if (waiting.length > 64) waiting.shift();
-      return;
-    }
-    apply.take(JSON.parse(json));
-  }
-  function p2End(reason) {
-    apply?.end(reason);
-  }
-  function p2Unmount() {
-    waiting.length = 0;
-    apply?.end("closed");
-    apply = null;
-    host2?.dispose();
-    host2 = null;
-    ready = null;
-  }
-  function p2Debug() {
-    return JSON.stringify({ mounted: apply !== null, waiting: waiting.length, phase: apply ? apply.phase() : null });
-  }
-  globalThis.p2Replica = { mount: p2Mount, take: p2Take, end: p2End, unmount: p2Unmount, debug: p2Debug };
-  return __toCommonJS(stage_exports);
+  Object.assign(globalThis, { p2Replica: {
+    mount,
+    unmount,
+    take: (data) => socket?.onmessage?.({ data }),
+    debug: () => JSON.stringify({ phase: last, socket: !!socket, opened: openedPath }),
+    closed: () => socket?.onclose?.()
+  } });
 })();
 /*! *****************************************************************************
 Copyright (c) Microsoft Corporation.

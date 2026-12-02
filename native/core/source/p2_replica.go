@@ -29,12 +29,24 @@ func openBridgeAt(c *api.Client, path string, h CastHandlers) *bridgeLine {
 }
 
 // OpenReplica opens the copy's line for a browser card.
-func (r *Remote) OpenReplica(browserID string, h CastHandlers) CastLine {
-	return openBridgeAt(r.API, replicaSocketPath(browserID), h)
+func (r *Remote) OpenReplica(browserID, path string, local bool, h CastHandlers) CastLine {
+	// The prototype answers only a page served from this machine: a real console
+	// goes through cookrew.dev's relay, where the copy's text must leave sealed
+	// (replica-line.ts · replicaLineAllowed) and this bridge cannot say so yet.
+	if !local {
+		h.OnClose()
+		return nil
+	}
+	socket, err := url.ParseRequestURI(path)
+	if err != nil || socket.IsAbs() || socket.EscapedPath() != replicaSocketPath(browserID) {
+		h.OnClose()
+		return nil
+	}
+	return openBridgeAt(r.API, path, h)
 }
 
 // ReplicaLines is a source that can open a card's copy line (the console's
 // Remote; a desktop shows the copy in a web view instead).
 type ReplicaLines interface {
-	OpenReplica(browserID string, h CastHandlers) CastLine
+	OpenReplica(browserID, path string, local bool, h CastHandlers) CastLine
 }

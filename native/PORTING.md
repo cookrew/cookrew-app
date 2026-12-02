@@ -986,8 +986,17 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
 - JS: native/replica/stage.ts bundles the renderer's own apply/host/surface/rrweb into
   native/app/p2_replica_stage.js (embedded); native/replica/record.ts makes a real rrweb snapshot for the
   fixture; parity/preview.mjs answers the copy socket with a hello and that snapshot.
-- Seen working: the stage lands on the card's box, the bundle mounts, rrweb's host frame and replay frame
-  are built, and the apply reports phase native when fed hello+snapshot. NOT yet: the copy stays blank —
-  rrweb throws `Cannot read properties of null (reading 'insertBefore')` in insertStyleRules rebuilding its
-  frame from the snapshot; and the walk to a card / the boot link did not reproduce after a Chrome
-  restart, so the finger's reach into the copy is unproven.
+- The stage now runs the renderer's own life cycle (replica-run.ts · startReplicaRun): the socket asks for
+  `?enc=gzip&native=1`, the fit is replicaFit's, and the copy's phases are the phone's. Its page is the
+  item sheet's browser body, placed in window coordinates (item.go).
+- The line answers only a page served from this machine: a real console goes through the relay, where the
+  copy's text must leave sealed (replica-line.ts · replicaLineAllowed) and this bridge cannot say so yet.
+  Off loopback it refuses and the card stays the picture.
+- `parity/preview.mjs` answers the copy socket itself (the renderer appends `?enc=gzip&native=1` to the
+  path, so it matches on `/replica` inside it) with hello + a snapshot rrweb recorded
+  (ref-fixture/p2-replica.json, made by replica/record.ts), so no Mac is needed to look at the copy.
+- Seen working: the stage lands on the card's box (14,125 1152×482), the bundle mounts, the host frame is
+  built, and the bridge dials `/api/browser/<id>/replica` and reaches the fake Mac. NOT yet: the copy falls
+  back to the picture (phase `closed`) before it mounts — the socket answers both messages, yet the run
+  ends the copy, so either the bridge hands them over already closed or the apply refuses them. The
+  finger's reach into the copy is therefore still unproven, and so is a real Mac's line.
