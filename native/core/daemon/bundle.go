@@ -71,6 +71,18 @@ func (b Bundle) Isolated(base string, port int) (Options, error) {
 	return o, nil
 }
 
+// LiveAt is Live with another userData: a test copy of the app ("Cookrew MyGo",
+// identifier …app.side) keeps its own account, workspaces and keys while the
+// app in use keeps its own — both running at once, side by side.
+func (b Bundle) LiveAt(userData string) (Options, error) {
+	o, err := b.Live()
+	if err != nil {
+		return o, err
+	}
+	o.UserData = userData
+	return o, nil
+}
+
 // Live is the bundle's daemon as the app in use: the user's own environment,
 // the userData the Electron app kept (~/Library/Application Support/cookrew,
 // so workspaces, keys and grants carry over), and COOKREWD_RELEASE, which the
