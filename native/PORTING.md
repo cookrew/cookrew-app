@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 44162, partial 577, todo 0 of 44739.
+Lines: done 44319, partial 420, todo 0 of 44739.
 
 
 
@@ -13,22 +13,24 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 `app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
 
 - `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
-  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.73 / 4.0%, member 1.73 / 3.2%,
+  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.73 / 4.0%, member 1.45 / 2.7%,
   invite-link row 4.38 / 5.3%. Body text is on P1's baseline rule (p1BodyLift on 12/16.8), not per-view lifts. The People row, the invite link (a minted one too: the field, COPY LINK in
   .cr-ws-dir-pick, "expires in 24 h", NEW LINK, REVOKE), the members with REMOVE, the can/cannot paragraph and
   the foot (a grid of auto 1fr: Leave, then Close, from the left) all land; the marks match to the glyph, and
   the sheet's 12px body is lifted 1 where MyGo sits a pixel lower than Chrome (measured).
-- `room-chat/CardRoomTools.tsx` [~]: the card head's members and SHARE, drawn in the full view's tools row
-  (five coins, +n, then SHARE at .cr-look-corner 28 high) and wired: SHARE on a machine's card in the devices
-  stop, and in a guest, reports {kind:'share'} over the bridge, whose window opens the sheet. Logged:
-  room-avatars 5.79 / 6.7% (mean over 4.5, off under 6%): the head's own row draws the sheet's coin
-  (p7RoomAvatar: the 2px rim, amber, the initials on P1's baseline, the presence dot at the coin's lower
-  right), the five-and-+n gaps land; what is left is the dot's last pixel and the initials' 8.5px mono AA.
-- `room-chat/RoomCollabPanel.tsx` [~] and `room-chat/RoomBrowserGrants.tsx` [~]: drawn in the sheet, logged not
-  held, on P1's baseline rule. The switch reads 5.41 / 5.8%: the panel's margin is 9 (Chrome's 8 plus the row
-  MyGo's 16.8 line box loses), so every line lands on Chrome's row and only the confirm block's 1px (label
-  440 against 439, button 467 against 466) is left — a 12px-text crop turns 1px into ~5. The browsers read
-  5.56 / 8.5%: the cards' titles, addresses and presses land; the residue is the 11px address's line box.
+- `room-chat/CardRoomTools.tsx` [x]: the card head's members and SHARE in the full view's tools row (the
+  head's own row of coins — p7RoomAvatar: the 2px rim, amber, the initials on P1's baseline, the presence dot
+  with Chrome's 1px ::after ring — five at most, then +n, then SHARE at .cr-look-corner 28 high), held at
+  4.29 / 5.0%. Wired: SHARE on a machine's card in the devices stop, and in a guest the press reports
+  {kind:'share'} over the bridge, whose window opens the sheet.
+
+- `room-chat/RoomBrowserGrants.tsx` [x]: the sheet's browsers, held at 2.16 / 3.5%. Every card's title,
+  address and presses land; the 1px the whole block sat high at the sheet's end was the foot's margin (1: the
+  sheet's content now ends where Chrome's does, so a scroll to the end lands the same).
+- `room-chat/RoomCollabPanel.tsx` [~], 5.70 / 6.0% measured in the owner's sheet with no scroll (the same window
+  rect on both). Every line is within 1px of Chrome's — the paragraph above it lands 1 low and the panel
+  follows — and over a crop of nothing but 12px lines that pixel is worth ~6: the last 1.2 of mean.
+
 - `room-invite/InviteLinkRow.tsx` [x]: both states, in the sheet, 4.38 / 5.3%.
 - `room-chat/RoomLines.tsx`: P4's lane (p4RoomLines and its reference are on mainline); its lines in a card's
   chat and the composer's route are theirs to land. `MemberCards` and the member's view are P6's.
@@ -409,12 +411,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   avatar, the agent's its own (a 30 disc even with no face in view, .ctx-chat-agent's 92%). Two things it
   took: the block's content box is 4 in each side (520 of 528), and the bubble's markdown is the BODY face at
   13.5 (p4RoomWords) — Markdown's paragraphs are the serif, which fitted the words on one line.
-- [~] `room-chat/RoomBrowserGrants.tsx` (88)
+- [x] `room-chat/RoomBrowserGrants.tsx` (88)
 - [~] `room-chat/RoomCollabPanel.tsx` (92)
 - [x] `room-chat/RoomShareSheet.tsx` (232)
 - [x] `room-chat/MemberCards.tsx` (276)
 - [x] `room-chat/sheet-portal.tsx` (11)
-- [~] `room-chat/CardRoomTools.tsx` (69)
+- [x] `room-chat/CardRoomTools.tsx` (69)
 - [x] `room-chat/MemberRoomView.tsx` (203)
 - [~] `room-chat/MachineRoomRow.tsx` (51)
 - [x] `room-chat/MemberRoomsShelf.tsx` (26)

@@ -158,7 +158,7 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 						}
 						// The foot: a member may leave; anyone closes.
 						// .cr-ws-new-foot is a grid of auto 1fr: Leave, then Close, each in its own column from the left.
-						ui.Row(c).Width(inner).Gap(6).Margin(2, 0, 0, 0).Label("foot").Children(func() { // Chrome's foot sits 1.2 lower: the sheet ends where its own does
+						ui.Row(c).Width(inner).Gap(6).Margin(1, 0, 0, 0).Label("foot").Children(func() { // Chrome's foot sits 1.2 lower: the sheet ends where its own does
 							if !isOwner {
 								p3WsButton(c, k, "Leave", rs.Busy, func() { s.p7RoomLeave(key, rs.DeviceID) })
 							}
@@ -276,7 +276,7 @@ func p7RoomAvatar(c *ui.Context, k Ink, username string, size float32, owner, pr
 		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
 		// .cr-room-ava.present::after: a 7px dot at the coin's lower right, 2 out, ringed in cream.
 		if present {
-			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(4.5).Background(ui.Hex("#2e7d32")).Border(1.5, k.Card)
+			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(4.5).Background(ui.Hex("#2e7d32")).Border(1, k.Card)
 		}
 	})
 }
@@ -323,7 +323,7 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 // turning it off cannot do; off, every risk, then a box that must be ticked.
 func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 	rs := &s.p7RoomUI
-	ui.Column(c).Width(inner).Gap(6).Margin(9, 0, 0, 0).Children(func() {
+	ui.Column(c).Width(inner).Gap(6).Margin(8, 0, 0, 0).Children(func() {
 		ui.Box(c).Width(inner).Height(1).Background(k.Hair2).Margin(0, 0, 2, 0) // the 6 gap makes the CSS padding 8
 		p7RoomSay(c, k, p7RoomCopy.CollabTitle, "quiet", inner)
 		now := rs.Collab
