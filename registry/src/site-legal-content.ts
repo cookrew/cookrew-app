@@ -1,9 +1,11 @@
 import { FUNNEL_EVENTS, FUNNEL_PAYLOAD_KEYS, TELEMETRY_DEFAULT_ON } from '../../src/shared/funnel-events'
+import { USAGE_EVENTS, USAGE_PAYLOAD_KEYS } from '../../src/shared/usage-events'
 import { DELETE_ACCOUNT_KEEPS, DELETE_ACCOUNT_TAKES } from '../../src/shared/account-delete'
 import { GITHUB_REPO, FACTS } from './site-content'
 import { REACH_TTL_MS as DNS_CARD_TTL_MS } from './dns-zone'
 import { KEEP_DAYS as FUNNEL_KEEP_DAYS } from './funnel-counts'
 import { KEEP_DAYS as PULSE_KEEP_DAYS } from './pulse'
+import { USAGE_KEEP_DAYS } from './usage-counts'
 import { EXPIRED_RETENTION_MS } from './terms'
 import { REVOKED_MAX, SESSIONS_MAX } from './v2-accounts'
 import { PER_ACCOUNT as EVENTS_KEPT } from './v2-events'
@@ -197,6 +199,33 @@ export const PRIVACY: LegalDoc = {
         },
         {
           p: 'The registry checks the install ID and then drops it. It keeps only a daily total per step, OS family and app version, so it cannot say which install got how far. The registry uses your network address for rate limiting in a keyed form that dies with the process, and never writes it down. The web logs described under “Server logs” are separate.'
+        }
+      ]
+    },
+    {
+      id: 'usage',
+      heading: 'Daily counts from the app',
+      blocks: [
+        {
+          p: `The same ⋯ row covers a second, daily count of the app’s core actions: ${USAGE_EVENTS.join(', ')}. The app adds them up on your machine and, once a UTC day is over, sends that day as one request, once. If it does not arrive it is not sent again. Days counted while the row is off stay on your machine and are never sent later.`
+        },
+        {
+          p: `Each request carries exactly ${USAGE_PAYLOAD_KEYS.length} fields (${USAGE_PAYLOAD_KEYS.join(', ')}): the app version, the OS family, which desktop app counted it (mygo or electron), the same random install ID, the UTC day, and a number for each of the actions above. The registry refuses anything with more, including any action not on that list. Prompts, paths, names and output are never part of it.`
+        },
+        {
+          p: `As with the setup steps, the registry checks the install ID and then drops it. It keeps a daily total per action, OS family, app version and desktop app, and how many installs reported that day, for ${USAGE_KEEP_DAYS} days.`
+        }
+      ]
+    },
+    {
+      id: 'crash',
+      heading: 'Crash reports',
+      blocks: [
+        {
+          p: 'When the app quits unexpectedly it writes a crash report on your machine: the app version, which desktop app, the OS version, the time, the kind of failure, the stack trace and the last lines of the app’s own log. Before the report is written, your home folder is shortened to ~ and anything shaped like a token, a key, an email address or a web address’s query is removed.'
+        },
+        {
+          p: 'Nothing is sent on its own. The next time the app is open it asks: you can read the whole report, add a note, and send it or not. You can also choose to always send or never be asked. Reports go to Cookrew’s own crash-report server, which we run ourselves, not to the registry and not to a third party, and are used to find and fix the bug. Reporting a problem from the ⋯ menu sends only your note and the same environment details.'
         }
       ]
     },

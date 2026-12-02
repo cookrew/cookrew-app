@@ -1,0 +1,39 @@
+package app
+
+import "github.com/egoist/mygo/ui"
+
+// p1FoldedKeys is GlobalPrompt.tsx's two window listeners while the box is
+// folded (enter-opens.ts), P1: Enter opens the box, and a picture pasted
+// opens it with the picture attached. Both only while nothing that takes keys
+// has them — TS's TAKES_KEYS: a field that takes text (FocusTakesText), and a
+// focused button or link, which MyGo gives Enter before any shortcut — and
+// never behind a dialog (MyGo's shortcuts are not heard there, as TS checks
+// aria-modal). The face's own tip says "click, or press ⏎".
+func (s *Store) p1FoldedKeys(c *ui.Context) {
+	if s.pr.open || s.pr.pinned || c.FocusTakesText() || !s.p1NothingOver() {
+		return
+	}
+	if c.Shortcut(0, ui.KeyEnter) && !c.ShortcutRepeated() {
+		s.openPrompt()
+		return
+	}
+	if c.Shortcut(ui.Super, ui.KeyV) {
+		// The picture goes where the box's words go: the draft of whoever it is to.
+		to, _ := s.promptTo()
+		if s.takeClipboardPictures(c.Services(), to) {
+			s.openPrompt()
+		}
+	}
+}
+
+// p1NothingOver: no sheet, panel, wall or card stands over the stop — where TS
+// would find aria-modal, or a takes-keys element under the key. The list the
+// window's "/" asks (view.go), with what "/" can ignore and Enter cannot: the
+// ⋯ menu, the account sheet, the room's sheet, the close confirmation, the
+// Activity panel and a hint card (each has an Enter, or a field, of its own).
+func (s *Store) p1NothingOver() bool {
+	return s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil &&
+		s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() &&
+		(s.routing == nil || !s.routing.open) && !s.moreOpen && s.account.sheet == nil && !s.p7RoomUI.Open &&
+		s.closing == "" && s.metrics == nil && (s.hints == nil || s.hints.shown == "")
+}

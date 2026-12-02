@@ -48,6 +48,9 @@ type Native interface {
 	SetTray(t *Tray)
 	// Focus brings the window to the front.
 	Focus()
+	// Identity is the app's own name, bundle identifier and executable: the
+	// daemon's process is the runtime, not the app (shell_identity.go).
+	Identity() Identity
 	// Displays are the screens, as the daemon maps a cast to them.
 	Displays() []Display
 	// Frames captures every display, each fitted to maxSide.
@@ -62,6 +65,12 @@ type Native interface {
 	// ScreenRecording says whether this app may record the screen, as the
 	// system answers today (it is the grant the app holds, not the daemon's).
 	ScreenRecording() bool
+	// Accessibility says whether this app may drive other apps' windows:
+	// remote control's clicks and keystrokes need it (isTrustedAccessibilityClient).
+	Accessibility() bool
+	// AccessibilityAsk raises the system's own question first, which is what
+	// adds the app to the Accessibility list; it answers whether it is trusted.
+	AccessibilityAsk() bool
 	// SecretsAvailable says the app can seal values: the key in its login
 	// keychain is there, or can be made.
 	SecretsAvailable() bool
@@ -72,6 +81,14 @@ type Native interface {
 	// SecretsKey is the key itself, base64: the daemon's safeStorage seals
 	// synchronously, and an ask is not — the same bytes, the same AES-GCM.
 	SecretsKey() (string, error)
+}
+
+// Identity is who the app is, as the system lists it: the bundle's file name
+// (System Settings shows that, not CFBundleName), its identifier, and whether
+// it is a packaged bundle at all.
+type Identity struct {
+	Name, Bundle, Exe string
+	Packaged          bool
 }
 
 // Message is a question only a person can answer (dialog.showMessageBox).
@@ -120,6 +137,9 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 	case "$shell:screen":
 		m, _ := first(args).(map[string]any)
 		return b.screen(str(m["op"]), m)
+	case "$shell:identity":
+		id := b.Native.Identity()
+		return map[string]any{"name": id.Name, "bundle": id.Bundle, "exe": id.Exe, "packaged": id.Packaged}, nil
 	case "$shell:capture":
 		return b.capture(first(args))
 	case "$shell:dialog":
@@ -168,10 +188,19 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		}
 		return nil, fmt.Errorf("shell: no secrets op %q", str(m2(args, "op")))
 	case "$shell:grant":
-		if str(m2(args, "name")) != "screen" {
-			return nil, fmt.Errorf("shell: no grant %q", str(m2(args, "name")))
+		switch name := str(m2(args, "name")); name {
+		case "screen":
+			return map[string]any{"status": grantWords(b.Native.ScreenRecording())}, nil
+		case "accessibility":
+			// prompt: raise the system's own question first, which is what puts
+			// the app in the Accessibility list (Electron's isTrustedAccessibilityClient(true)).
+			if m2(args, "prompt") == true {
+				return map[string]any{"status": grantWords(b.Native.AccessibilityAsk())}, nil
+			}
+			return map[string]any{"status": grantWords(b.Native.Accessibility())}, nil
+		default:
+			return nil, fmt.Errorf("shell: no grant %q", name)
 		}
-		return map[string]any{"status": map[bool]string{true: "granted", false: "denied"}[b.Native.ScreenRecording()]}, nil
 	}
 	return nil, fmt.Errorf("shell: nothing hears %s", channel)
 }
@@ -421,4 +450,12 @@ func shrinkPNG(src []byte, maxWidth int) ([]byte, int, int, error) {
 func m2(args []any, key string) any {
 	m, _ := first(args).(map[string]any)
 	return m[key]
+}
+
+// grantWords is a grant as Electron's getMediaAccessStatus words it.
+func grantWords(on bool) string {
+	if on {
+		return "granted"
+	}
+	return "denied"
 }

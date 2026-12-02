@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -24,11 +25,14 @@ func clampViewport(px float32) int {
 }
 
 type castView struct {
-	id    string
-	line  source.CastLine
-	open  bool
-	ended bool
-	src   source.Source // the source this cast was opened on: a new one is a new cast
+	id   string
+	tab  string // the tab it was opened for: a tab's page is its own stream (BrowserTabView · key)
+	line source.CastLine
+	// attempt counts redials of a line that dropped (useBrowserStream.ts · attemptRef).
+	attempt int
+	open    bool
+	ended   bool
+	src     source.Source // the source this cast was opened on: a new one is a new cast
 	// The page's viewport as the cast says it: its size, and the revision input must carry.
 	w, h      int
 	revision  int
@@ -55,19 +59,40 @@ type castView struct {
 }
 
 // castOf is the full view's browser stream, opened on first sight.
-func (s *Store) castOf(id string) *castView {
-	if s.cast != nil && s.cast.id == id && s.cast.src == s.src {
+func (s *Store) castOf(id string) *castView { return s.castFor(id, "") }
+
+// castFor is the stream of one tab of a card. The renderer mounts a frame per
+// tab and only the open tab's (BrowserLayer.tsx · BrowserTabView, keyed by the
+// tab): switching tabs ends one stream and starts the next, which the Mac
+// attaches to the page now in front. One stream for the card kept painting the
+// tab left behind.
+func (s *Store) castFor(id, tab string) *castView {
+	if s.cast != nil && s.cast.id == id && s.cast.tab == tab && s.cast.src == s.src {
 		return s.cast
 	}
 	s.closeCast()
+	return s.openCast(id, tab, nil)
+}
+
+// openCast dials a card's stream. prev is the line this one replaces after it
+// dropped: its picture stays up until the new line paints (useBrowserStream.ts ·
+// keepFrameRef), and its attempts count on.
+func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	casts, ok := s.src.(source.Casts)
 	if !ok || s.noCast {
 		// A bridge with no stream to give (the demo's, browser-stream.ts · the
 		// demo client): the frame stands on its unavailable surface.
-		return &castView{id: id, ended: true}
+		return &castView{id: id, tab: tab, ended: true}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	v := &castView{id: id, cancel: cancel, src: s.src}
+	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src}
+	if prev != nil {
+		v.attempt = prev.attempt + 1
+		v.still = prev.still
+		if prev.frame != nil {
+			v.still = prev.frame // the last picture, not live: no input is bound to it
+		}
+	}
 	s.cast = v
 	v.line = casts.OpenCast(id, source.CastHandlers{
 		OnOpen: func() {
@@ -101,9 +126,24 @@ func (s *Store) castOf(id string) *castView {
 		},
 		OnClose: func() {
 			s.update(func() {
-				if s.cast == v {
-					v.open, v.ended = false, true
+				if s.cast != v {
+					return
 				}
+				v.open, v.ended = false, true
+				// The Mac ends a card's lines when its page is replaced (browser-cast-ipc.ts ·
+				// drop: "each reopens on the new one"), and a line can drop on its own: dial
+				// again by itself, as useBrowserStream.ts · fail does, the last picture kept.
+				time.AfterFunc(castRedial(v.attempt), func() {
+					if ctx.Err() != nil {
+						return
+					}
+					s.update(func() {
+						if s.cast == v && v.ended {
+							v.cancel()
+							s.openCast(v.id, v.tab, v)
+						}
+					})
+				})
 			})
 		},
 	})
@@ -124,6 +164,11 @@ func (s *Store) castOf(id string) *castView {
 		}
 	}()
 	return v
+}
+
+// castRedial is browser-stream.ts · reconnectDelayMs: 1 s doubling, 10 s at most.
+func castRedial(attempt int) time.Duration {
+	return time.Duration(min(10_000, 1000<<max(0, min(attempt, 4)))) * time.Millisecond
 }
 
 func (s *Store) closeCast() {
@@ -156,6 +201,14 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		}
 		if r, ok := num(m, "revision"); ok {
 			v.revision, v.hasRev = int(r), true
+		}
+		// ready is the viewer attached to the page. An offer made before it (on open,
+		// while a cold engine was still starting) found no page and was dropped
+		// (cast-viewer.ts · onMessage: no instance, nothing), which left the page at
+		// the card's size, letterboxed, and every input bound to a revision that was
+		// never painted. Offer the view's size again now that there is a page.
+		if v.asked.cols > 0 && (v.asked.cols != v.w || v.asked.rows != v.h) {
+			v.offer(false)
 		}
 	case "viewport-state":
 		if r, ok := num(m, "revision"); ok {
@@ -315,6 +368,10 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 		return math.Round(px*10) / 10, math.Round(py*10) / 10
 	}
 	state := v.p6Surface(pic != nil)
+	// AppKit can mark a mouse/trackpad event as touch, but MyGo's macOS
+	// surface has no touchscreen contacts. The paired touch path is used
+	// by touchscreen surfaces, including tests with touch preferences.
+	macPointer := runtime.GOOS == "darwin" && c.Preferences().AnyPointer != ui.PointerCoarse
 	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
 		if pic != nil {
 			// The page as a rounded sheet in its letterbox (.browser-frame-img).
@@ -339,7 +396,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(4.5).Background(p6LiveDot).ZIndex(2)
 		}
 	}).HandleInput(func(ev ui.InputEvent) bool {
-		if v.fingerInput(ev) {
+		if !macPointer && v.fingerInput(ev) {
 			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
 		}
 		switch ev.Kind {

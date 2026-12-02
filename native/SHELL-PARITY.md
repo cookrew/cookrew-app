@@ -26,7 +26,7 @@ hands, and the plan is noted. **现版已不用** — nothing calls it.
 | ⌘W closes the topmost card | shell · appShortcuts → `app:cmd-w` | 要做 | MyGo's ⌘W closes the window; the app needs a shortcut that closes the topmost closeable thing first (one handler in the Go view) |
 | Single instance, second launch focuses | shell · requestSingleInstanceLock, `second-instance` | 本次 | `oneInstance()` (name "Cookrew"; a sandbox run is its own), `app.OnSecondInstance` → the daemon's and the window's |
 | Quit waits for the daemon's drain | shell · afterDaemon (15 s) | 本次 | `quitsWithTheDaemon()`: leash, wait, 15 s limit |
-| Daemon gone → say so, then quit | shell · daemonGone | 本次 | logged at the next launch; the window stays (the Electron shell showed an error box — a sheet in the Go view is the next step) |
+| Daemon gone → say so, then quit | shell · daemonGone | 本次 | the window stays and the crash sheet asks then (app/crash_sheet.go, P10): the exit code/signal + the log's last 200 lines become a report, sent only if the person says so |
 | Menu bar item for remote control | remote-tray.ts (Tray, Menu) | 本次 | `$shell:tray` → `mygo.NewTray`; rows, Stop included, click back as `$shell:tray-click` |
 | Desktop notifications (agents, account) | index.ts · notifier, requests | 本次 | `$shell:notify` → `mygo.NewNotification`; click/failed back by id → `$shell:notification` |
 | Notifications quiet while focused | notifier · focused | 本次 | the shim answered "focused" forever, so none ever went out; the window's focus now goes over the link (`window focus/blur`) |

@@ -280,7 +280,7 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 	ui.Box(c).Absolute().Left(0).Top(31).Size(w, 1).Background(k.Hair2)
 	if editing {
 		e := s.noteEdit
-		area := ui.TextAreaBase(c.Key("note-edit-"+t.ID), &e.draft).Label("Note text").Font(Mono).FontSize(13).LineHeight(1.5).
+		area := imeTextAreaBase(c.Key("note-edit-"+t.ID), &e.draft).Label("Note text").Font(Mono).FontSize(13).LineHeight(1.5).
 			TextColor(k.Ink).CaretColor(k.Ink).Absolute().Left(14).Top(40).Size(w-28, h-50).AutoFocus()
 		if c.Shortcut(0, ui.KeyEscape) {
 			if len(secretSlotsOf(content)) > 0 {

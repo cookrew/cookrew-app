@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 44319, partial 420, todo 0 of 44739.
+Lines: done 44549, partial 190, todo 0 of 44739.
 
 
 
@@ -13,7 +13,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 `app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
 
 - `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
-  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.73 / 4.0%, member 1.45 / 2.7%,
+  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.18 / 3.5%, member 1.43 / 2.6%,
   invite-link row 4.38 / 5.3%. Body text is on P1's baseline rule (p1BodyLift on 12/16.8), not per-view lifts. The People row, the invite link (a minted one too: the field, COPY LINK in
   .cr-ws-dir-pick, "expires in 24 h", NEW LINK, REVOKE), the members with REMOVE, the can/cannot paragraph and
   the foot (a grid of auto 1fr: Leave, then Close, from the left) all land; the marks match to the glyph, and
@@ -27,9 +27,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - `room-chat/RoomBrowserGrants.tsx` [x]: the sheet's browsers, held at 2.16 / 3.5%. Every card's title,
   address and presses land; the 1px the whole block sat high at the sheet's end was the foot's margin (1: the
   sheet's content now ends where Chrome's does, so a scroll to the end lands the same).
-- `room-chat/RoomCollabPanel.tsx` [~], 5.70 / 6.0% measured in the owner's sheet with no scroll (the same window
-  rect on both). Every line is within 1px of Chrome's — the paragraph above it lands 1 low and the panel
-  follows — and over a crop of nothing but 12px lines that pixel is worth ~6: the last 1.2 of mean.
+- `room-chat/RoomCollabPanel.tsx` [x]: held at 4.40 / 5.0% in the owner's sheet with no scroll, using the same
+  window rectangle (393,431)–(787,744). The confirmation row and its following button move up one pixel;
+  the warning list draws the renderer's disc markers in its 18px indent.
 
 - `room-invite/InviteLinkRow.tsx` [x]: both states, in the sheet, 4.38 / 5.3%.
 - `room-chat/RoomLines.tsx`: P4's lane (p4RoomLines and its reference are on mainline); its lines in a card's
@@ -365,10 +365,11 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [~] `zoom/MachineGuestView.tsx` (138)
-  P4 (dev 0.6.109): the guest's SHARE — {kind: 'share'} over its bridge (p4_guest_share.go) — opens the window's
-  RoomShareSheet for that machine over the guest (P7's sheet, s.p7RoomUI), closes with it, and dies with its visit
-  (TestP4GuestShare). Pixels: P7's room-sheet references.
+- [x] `zoom/MachineGuestView.tsx` (138)
+  The guest's SHARE report opens the host's RoomShareSheet, which closes with the visit (TestP4GuestShare).
+  `p6-guest-share.png` exercises the renderer's report handler over the loaded iframe stand-in
+  (`ref-p6b.mjs`, guest-share). `TestP7GuestShareParity` holds the frame at 1.58 / 1.5% and the sheet at
+  3.68 / 3.7%. The room backdrop uses the wall's scrim and leaves the host's route bar undimmed.
 - [x] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
@@ -402,7 +403,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [x] `new-thing/PairCodePane.tsx` (206)
-- [~] `replica/ReplicaFrame.tsx` (139) — blocked on the console (no web views on wasm; the DOM stage that replaces one costs the overlay order). What is and is not done, and the decision, are fixed in the P2 prototype note below.
+- [~] `replica/ReplicaFrame.tsx` (139)
 - [x] `room-invite/InviteLinkRow.tsx` (124)
 - [x] `room-chat/RoomLines.tsx` (69)
   P4 (dev 0.6.109): [x], 3.71 / 3.3% against p4-roomlines.png (ref-p4.mjs · roomlines, the nesting
@@ -412,7 +413,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   took: the block's content box is 4 in each side (520 of 528), and the bubble's markdown is the BODY face at
   13.5 (p4RoomWords) — Markdown's paragraphs are the serif, which fitted the words on one line.
 - [x] `room-chat/RoomBrowserGrants.tsx` (88)
-- [~] `room-chat/RoomCollabPanel.tsx` (92)
+- [x] `room-chat/RoomCollabPanel.tsx` (92)
 - [x] `room-chat/RoomShareSheet.tsx` (232)
 - [x] `room-chat/MemberCards.tsx` (276)
 - [x] `room-chat/sheet-portal.tsx` (11)
@@ -1143,7 +1144,16 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
     (Iowan 18) sat 3 px low in MyGo (measured 539 against the renderer's 536 on the devices stop, and in
     p8-desk-tiles too) — lifted, its box kept, as the serif elsewhere here is; the room's stage went 2.98 → 2.89 and
     the caption's block 19.67 → 16.97, with p8-desk-tiles unmoved (1.38 → 1.39) and P2's and P8's references green.
-  Depends on M15/M17's device caption, still open there: its words' and gauges' mono rows — the small line (11 px on
-  1.2) is 5 px low and the gauge row (10–12 px) 6–8, not the 12 px Inter baseline and not the name's box (setting the
-  name's row to Chrome's 12.83 left the small where it was): the caption's own mono line boxes and p2_gauges' row are
-  theirs to fix, and this row does not add to them.
+  P6 follow-up: `native/app/stop_devices.go` · `(*Store).machineCaption` now lifts the desktop small line by
+  7 scene px and the gauges by another 2 scene px. These offsets correct the stacked line boxes and scale
+  with the camera. At the reference scale the small line's 5 px error is gone, and the 6–8 px gauge text
+  error is within 1 px. The original (645,600)-(840,634) band improves from 8.62 to 3.30 and is now held
+  at 4.50 / 6%; the caption block is 10.27 and the devices stage 2.58. The row-only band is 2.07.
+  MachineRoomRow remains [~] for the tighter cuts of `p6MachineRoomAvatars` (9.83) and `p6MachineShare`
+  (8.42) in `native/app/p6_rooms_devices.go`.
+  Last attempt (21:00, after main 31fd0a5d): both drawn as vector paths at Chrome's fractional places — the coin as
+  a filled disc + a 2×S rim ring (p4RoundRect/p4RingPath) with the initials on Blink's baseline (p6PaintMono), SHARE as
+  a rounded card + a 1×S inset ring with letters at 7.4×S advance — measured worse (coins 9.83 → 11.64, SHARE
+  8.42 → 9.15, the held row band 3.30 → 3.60) and was reverted. Shift sweeps on both cuts put the best at (0, 0):
+  the boxes and glyph positions already match, what is left is MyGo's coverage of a 17 px ring and 7 px glyphs and of
+  a 0.72 px hairline against Skia's. Kept [~] with those two numbers; the held (645,600)-(840,634) band stays 3.30.

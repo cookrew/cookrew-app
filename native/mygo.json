@@ -10,6 +10,7 @@
     "minSdk": 26
   },
   "urlSchemes": [
-    "cookrew"
+    "cookrew",
+    "cookrew-machine"
   ]
 }

@@ -174,6 +174,17 @@ func TestRealCookrewd(t *testing.T) {
 	if err := json.Unmarshal(scoutJSON, &scout); err != nil || scout.ID == "" {
 		t.Fatalf("scout card: %s (%v)", createdScout, err)
 	}
+	// The live view's history and the record's push are the daemon's to answer over the
+	// owner link (FEATURE-GAPS A5, A4): pty:seed for a shell on the direct backend has no
+	// history to give (false, not "no handler"); the latest watch is taken and let go.
+	if ok, err := owner.Seed(ctx, scout.ID, "", "e2e-seed-1", 100); err != nil || ok {
+		t.Fatalf("pty:seed on a direct shell: %v, %v", ok, err)
+	}
+	for _, ch := range []string{"trace:latest-watch", "trace:latest-unwatch"} {
+		if _, err := d.Link.Invoke(ctx, ch, scout.ID); err != nil {
+			t.Fatalf("%s: %v", ch, err)
+		}
+	}
 	var shells []int
 	for deadline := time.Now().Add(10 * time.Second); len(shells) == 0; time.Sleep(100 * time.Millisecond) {
 		if shells = shellsOf(t, d.cmd.Process.Pid); len(shells) == 0 && time.Now().After(deadline) {
@@ -401,8 +412,11 @@ func TestRealCookrewd(t *testing.T) {
 	if !view.HasText("PARITY SAMPLE") {
 		t.Fatalf("crew: %q", view.Texts())
 	}
-	// Back to the tiles from the dock, and into the first workspace's artifacts.
-	toTiles("Open " + name + " artifacts")
+	// Back to the tiles from the dock, and into the first workspace. Its tile has no
+	// artifacts door: a workspace with nothing in it offers none (WorkspaceTile.tsx ·
+	// itemsDoor), and since the tile's fan (29bd36ad) the native one is the same —
+	// before, its folder opened an empty artifacts stop. So through its agents door.
+	toTiles("Open " + name + " agents")
 	wait(func() bool { return store.Workspace != nil && store.Workspace.Name == name })
 	if store.List.ActiveID != before.ActiveID {
 		t.Fatalf("active workspace after back: %q", store.List.ActiveID)

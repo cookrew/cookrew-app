@@ -180,6 +180,8 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 							Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), u(36))
 							continue
 						}
+						// A store that never drew the bar (the console entering a machine) has no maps yet.
+						s.m17.ensure()
 						ag, wsID, mid := a, ws.ID, m.ID
 						el := ui.Box(c).Size(u(36), u(36)).Radius(u(18)).Key("dv-face-" + ag.ID).
 							Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())
@@ -225,9 +227,15 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 	// the camera (phone-type.css · .zv-machine-label b, small, .zv-gauge-line); the
 	// gauges' own labels, bars and gaps are the line's px, and scale with it.
 	nameSz, wordsSz, valueSz := L(18), L(11), L(12)
-	// MyGo's line boxes for the pinned 14 serif and 10 mono stand lower than
-	// Chrome's (measured on the phone's devices stop): each row is lifted back.
+	// The desktop caption is a grid in the renderer. MyGo's text boxes push
+	// its small line and the gauges down when stacked in a column. Correct
+	// their starts in scene units so the offsets follow the devices camera.
+	// Phone and console captions have their own offsets.
 	var lift, wordsLift, rowLift float32
+	if !s.p6.pinDevices && !s.p6.consoleCaption {
+		wordsLift = L(7)
+		rowLift = L(2)
+	}
 	if s.p6.pinDevices {
 		nameSz, wordsSz, valueSz = 14, 10, 10
 		lift, wordsLift, rowLift = 3, 2, 1

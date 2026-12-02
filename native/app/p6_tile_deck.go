@@ -55,20 +55,32 @@ func utf16Units(s string) []uint16 {
 	return out
 }
 
-// p6SheetPose is sheetPose at rest (position 0): the sheet offset sheets
-// behind the front, its shift, turn (degrees) and opacity.
-func p6SheetPose(offset, depth int) (x, y, rot, opacity float64) {
-	back := max(0, depth-1)
-	behind := float64(min(offset, back))
+// p6SheetPose is sheetPose: the sheet offset sheets from the front (fractions
+// while the deck moves), its shift (percent of its width, then px), turn
+// (degrees) and opacity. Behind the front they stack up and right; a sheet
+// paged past (offset < 0) leaves to the left, turning, fading late.
+func p6SheetPose(offset float64, depth int) (pct, x, y, rot, opacity float64) {
+	opacity = 1
+	if offset < 0 {
+		leaving := math.Min(1.2, -offset)
+		pct = -leaving * 128
+		y = leaving * 4
+		rot = -1.5 - leaving*9
+		if leaving >= 0.55 {
+			opacity = math.Max(0, 1-(leaving-0.55)/0.45)
+		}
+		return
+	}
+	back := float64(max(0, depth-1))
+	behind := math.Min(offset, back)
 	x, y = behind*7, behind*-5
 	if behind < 1 {
 		rot = -1.5 + behind*3.7
 	} else {
 		rot = behind * 2.2
 	}
-	opacity = 1
 	if offset > back {
-		entering := math.Min(1, float64(offset-back))
+		entering := math.Min(1, offset-back)
 		x += entering * 7
 		y -= entering * 5
 		rot += entering * 2.2
@@ -123,32 +135,57 @@ func (s *Store) p6TileDeck(ws *FleetWorkspace) []FleetAttachment {
 	return out
 }
 
-// p6Deck draws the bag in a fan view w × h (stage px) at the tile's scale f.
-func (s *Store) p6Deck(c *ui.Context, k Ink, ws *FleetWorkspace, w, h, f float32) {
-	items := s.p6TileDeck(ws)
+// p6Deck draws the bag (Fan) in a fan view w × h (stage px) at the tile's scale f,
+// the deck standing at position (sheets): at rest 14% in from the sides, 12 under
+// its top to 12 past its foot; opened (.dm-fan.open .dm-bag) 10 in, 24 from the
+// right, 20 down, 10 up from the foot.
+func (s *Store) p6Deck(c *ui.Context, k Ink, items []FleetAttachment, position float64, open bool, w, h, f float32) {
 	L := func(v float32) float32 { return v * f }
 	depth := max(1, p6DeckDepth(len(items)))
-	n := min(len(items), depth+1)
-	bx, bw := w*0.14, w*0.72
-	// Back to front, so the front is drawn last (zIndex 100 − offset·10).
-	for off := n - 1; off >= 0; off-- {
-		t := items[off]
-		x, y, rot, op := p6SheetPose(off, depth)
+	base := int(math.Floor(position))
+	first := max(0, base-1)
+	last := min(len(items), base+depth+1)
+	bx, bw, by, bh := w*0.14, w*0.72, L(12), h
+	if open {
+		bx, bw, by, bh = L(10), w-L(34), L(20), h-L(30)
+	}
+	type sheet struct {
+		i   int
+		off float64
+	}
+	var shown []sheet
+	for i := first; i < last; i++ {
+		shown = append(shown, sheet{i, float64(i) - position})
+	}
+	// Back to front: the zIndex is 100 − offset·10, so the lowest offset is drawn last.
+	for j := len(shown) - 1; j >= 0; j-- {
+		sh := shown[j]
+		pct, x, y, rot, op := p6SheetPose(sh.off, depth)
 		if op <= 0 {
 			continue
 		}
-		front := off == 0
-		sheet := ui.Box(c).Absolute().Left(bx+L(float32(x))).Top(L(12)+L(float32(y))).Size(bw, h).
+		front := math.Abs(sh.off) < 0.5
+		t := items[sh.i]
+		sheet := ui.Box(c).Absolute().Left(bx+bw*float32(pct)/100+L(float32(x))).Top(by+L(float32(y))).Size(bw, bh).
 			TransformOrigin(0.5, 1).Rotate(float32(rot)).Opacity(float32(op)).
-			Shadow(0, L(1), L(2), 0, k.Shadow).HitTest(p6NoHit)
-		sheet.Children(func() { s.p6Page(c, k, t, front, bw, h, f) })
+			Shadow(0, L(1), L(2), 0, k.Shadow).HitTest(p6NoHit).Key("sheet-" + t.ID)
+		if front {
+			// The sheet painted in front says so (.dm-bag-sheet.front): what a press on the open fan opens.
+			sheet.Label("In front: " + t.Title)
+		}
+		sheet.Children(func() { s.p6Page(c, k, t, front, open, bw, bh, f) })
 	}
 }
 
 // p6Page is one sheet (Thumb, or Shot for the front browser with a picture):
 // a note's page with its corner cut, or a browser's bar over its sketch.
-func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h, f float32) {
+func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool, w, h, f float32) {
 	L := func(v float32) float32 { return v * f }
+	// .dm-fan.open: a taller bar, bigger words, thicker lines, more room between them.
+	barH, barSz, lineH, gap, padY, padX, block := L(15), L(8), L(4), L(5), L(8), L(10), L(40)
+	if open {
+		barH, barSz, lineH, gap, padY, padX, block = L(20), L(10), L(6), L(8), L(12), L(14), L(34)
+	}
 	page := ui.Column(c).Size(w, h).Background(k.Card).Radius(L(6), L(6), 0, 0).InsetShadow(0, 0, 0, 1, k.Hair2).Clip()
 	if t.Kind == "note" {
 		page.Padding(L(10)).Gap(L(5)).Children(func() {
@@ -167,7 +204,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h
 	}
 	tint := tintOf(t.ID)
 	page.Children(func() {
-		ui.Row(c).Height(L(15)).Padding(0, L(6)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).
+		ui.Row(c).Height(barH).Padding(0, L(6)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).
 			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 			// .dm-bar i is 7 round, but .dm-page i (later, as specific) makes it 4 tall at radius 2: a pill.
 			ui.Box(c).Size(L(7), L(4)).Radius(L(2)).Background(tint)
@@ -177,7 +214,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h
 			}
 			// A sheet behind the front keeps its bar, not its words (.dm-bag-sheet:not(.front) span).
 			if front {
-				ui.Text(c, host).Font(Mono).FontSize(L(8)).LineHeight(1).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, host).Font(Mono).FontSize(barSz).LineHeight(1).TextColor(k.InkSoft).NoWrap()
 			}
 		})
 		if front {
@@ -187,16 +224,16 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h
 				return
 			}
 		}
-		inner := w - L(20)
+		inner := w - 2*padX
 		bar := func(width, height float32) ui.Element {
 			return ui.Box(c).Size(width, height).Radius(L(3)).Background(tint).Opacity(0.85)
 		}
 		line := func(width float32) ui.Element {
-			return ui.Box(c).Size(width, L(4)).Radius(L(2)).Background(k.Hair2)
+			return ui.Box(c).Size(width, lineH).Radius(L(2)).Background(k.Hair2)
 		}
 		switch p6Look(t.ID) {
 		case "code":
-			ui.Column(c).Padding(L(8), L(10)).Gap(L(5)).Children(func() {
+			ui.Column(c).Padding(padY, padX).Gap(gap).Children(func() {
 				bar(inner*0.45, L(10))
 				for i, pct := range []float32{0.9, 0.7, 0.84, 0.4, 0.76, 0.62} {
 					el := line(inner * pct)
@@ -206,20 +243,20 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front bool, w, h
 				}
 			})
 		case "dash":
-			ui.Column(c).Padding(L(8), L(10)).Gap(L(5)).Children(func() {
-				bar(inner, L(18))
-				cell := (inner - 2*L(5)) / 3
-				ui.Row(c).Gap(L(5)).Children(func() {
+			ui.Column(c).Padding(padY, padX).Gap(gap).Children(func() {
+				bar(inner, map[bool]float32{false: L(18), true: L(34)}[open])
+				cell := (inner - 2*gap) / 3
+				ui.Row(c).Gap(gap).Children(func() {
 					for range 3 {
-						ui.Box(c).Size(cell, L(40)).Radius(L(3)).Background(k.Hair2)
+						ui.Box(c).Size(cell, block).Radius(L(3)).Background(k.Hair2)
 					}
 				})
 				line(inner)
 				line(inner)
 			})
 		default:
-			ui.Column(c).Padding(L(8), L(10)).Gap(L(5)).Children(func() {
-				bar(inner, L(40))
+			ui.Column(c).Padding(padY, padX).Gap(gap).Children(func() {
+				bar(inner, block)
 				for _, pct := range []float32{1, 1, 0.7, 1, 0.55} {
 					line(inner * pct)
 				}

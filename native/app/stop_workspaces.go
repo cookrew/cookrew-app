@@ -2,7 +2,9 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
@@ -93,9 +95,39 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			waiting++
 		}
 	}
-	return ui.Column(c).Size(w, h).Background(k.Card).Radius(L(12)).Clip().
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.ShadowSm).Children(func() {
-		// Its name.
+	t := s.p6TileOf(ws.ID)
+	deck := s.p6TileDeck(ws)
+	n := len(deck)
+	t.index = min(t.index, max(0, n-1))
+	if n == 0 {
+		t.open = false
+	}
+	var front *FleetAttachment
+	if n > 0 {
+		front = &deck[t.index]
+	}
+	// itemsDoor: the counts are known and there is something to open.
+	itemsDoor := ws.Counts.Browsers+ws.Counts.Notes > 0 || n > 0
+	agents := ByStatus(ws.Agents)
+	var picked *FleetAgent
+	sel := 0
+	if t.agentMode {
+		for i := range agents {
+			if agents[i].ID == t.agent {
+				picked, sel = &agents[i], i
+			}
+		}
+		if picked == nil {
+			t.agentMode = false
+		}
+	}
+	// The engine's clock (c.Now), which c.After wakes by: the lingers and the flick read it, not the wall's.
+	now := c.Now()
+	tile := ui.Column(c).Size(w, h).Background(k.Card).Radius(L(12)).Clip().
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.ShadowSm).
+		ObserveInput(s.p6TileWatch(t))
+	tile.Children(func() {
+		// Its name: always the crew (owner, 2026-11-28: the name is the workspace).
 		ui.Row(c).Height(L(30)).Padding(L(9), L(10), 0, L(10)).Gap(L(6)).AlignItems(ui.Center).Children(func() {
 			room := w - L(20)
 			if waiting > 0 {
@@ -106,39 +138,71 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.Card).
 					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(L(9)).Background(k.Wait)
 			}
+		}).Key("tile-name").Label("Open " + ws.Name + " agents").OnClick(func() {
+			if t.tapped() {
+				s.openCrew(ws.ID)
+			}
 		})
-		// The crew row: faces from the left, the count's seal on the right.
-		ui.Box(c).Height(L(52)).FillWidth().Children(func() {
-			for i, a := range ByStatus(ws.Agents) {
-				if i >= 5 {
-					break
+		// The crew row: faces from the left (the picked one first, the rest after its card's
+		// head), the count's seal on the right; the row itself is the crew.
+		row := ui.Box(c).Height(L(52)).FillWidth().Clip().Children(func() {
+			for i := range agents {
+				a := agents[i]
+				d := float32(i - sel)
+				if d < -1.5 || d > 14 {
+					continue
 				}
-				At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), L(36)), float64(L(12+float32(i)*42)), float64(L(7.5))).Key("head-" + a.ID).
-					OnClick(func() { s.openCrew(ws.ID) })
+				x := 12 + d*42
+				if t.agentMode {
+					x += max(0, min(1, d)) * 176
+				}
+				op := float32(math.Max(0, math.Min(1, 1-math.Max(0, float64(-d))*1.4)))
+				At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), L(36)), float64(L(x)), float64(L(7.5))).
+					Opacity(op).Key("head-" + a.ID).Label(a.Name).OnClick(func() { s.p6TileFace(ws, t, a.ID) })
+			}
+			if picked != nil {
+				a := *picked
+				// .dm-card-head: its name and its word, beside its face; a press goes to it.
+				ui.Column(c).Absolute().Left(L(54)).Top(L(8)).Width(L(160)).Height(L(36)).Justify(ui.Center).Gap(L(1)).
+					Key("card-head").Label("Open " + a.Name).OnClick(func() {
+					if t.tapped() {
+						s.p6OpenAgent(ws.ID, a.ID, false)
+					}
+				}).Children(func() {
+					ui.Text(c, a.Name).Font(Serif).FontSize(L(13)).FontWeight(600).TextColor(k.Ink).SingleLine().Width(L(160))
+					ui.Text(c, Caps(StatusWord(InkStatus(a.Phase)))).Font(Mono).FontSize(L(9)).LetterSpacing(L(0.9)).TextColor(k.InkSoft).NoWrap()
+				})
 			}
 			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
 				Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(L(2)).Background(k.SealFill).
 				Absolute().Right(L(10)).Top(L(17))
-		}).Key("door-agents").Label("Open " + ws.Name + " agents").OnClick(func() { s.openCrew(ws.ID) })
-		// The folder: the deck over the paper, a pocket with the newest's name.
-		ui.Column(c).FillWidth().Grow(1).BorderWidth(1, 0, 0, 0).BorderColor(k.Rule).Children(func() {
-			// The fan's view: what the folder leaves over its 34 pocket (.dm-fan: top 83, bottom 34).
-			viewH := h - L(30+52) - 1 - L(34)
-			ui.Box(c).FillWidth().Height(viewH).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				if len(s.p6TileDeck(ws)) == 0 {
-					ui.Text(c, "no artifacts").Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
-					return
-				}
-				s.p6Deck(c, k, ws, w, viewH, f)
-			})
+		}).Key("tile-row").OnClick(func() {
+			if t.tapped() {
+				s.openCrew(ws.ID)
+			}
+		})
+		// The folder: the fan's room over the pocket (.dm-fan: top 83, bottom 34; the fan
+		// itself is drawn over the tile below, so that opened it can rise to the whole tile).
+		viewH := h - L(30+52) - 1 - L(34)
+		folder := ui.Column(c).FillWidth().Grow(1).BorderWidth(1, 0, 0, 0).BorderColor(k.Rule)
+		folder.Children(func() {
+			ui.Box(c).FillWidth().Height(viewH).Background(k.Paper2)
+			// WorkspaceTile.tsx · dm-pocket: the front sheet's name and its place among them (1/N).
 			ui.Row(c).Height(L(34)).FillWidth().Padding(0, L(10)).Gap(L(6)).AlignItems(ui.Center).Background(k.Card).
-				Shadow(0, -L(1), L(3), 0, k.ShadowSm).Children(func() {
-				// WorkspaceTile.tsx · dm-pocket: the deck's front sheet names it, and its place among them
-				// (front = items[artifacts.index], 0 here), not the feed's newest.
-				deck := s.p6TileDeck(ws)
+				Shadow(0, -L(1), L(3), 0, k.ShadowSm).Key("tile-pocket").Label("Open " + ws.Name + " artifacts").
+				OnClick(func() {
+					if !t.tapped() || !itemsDoor {
+						return
+					}
+					id := ""
+					if front != nil {
+						id = front.ID
+					}
+					s.p6OpenItems(ws.ID, id, false)
+				}).Children(func() {
 				title := ""
-				if len(deck) > 0 {
-					title = deck[0].Title
+				if front != nil {
+					title = front.Title
 				}
 				// MyGo sets the pocket's serif and mono a pixel under Chrome's: lifted (the card's edge measured equal).
 				ui.Text(c, title).Font(Serif).FontSize(L(12.5)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).Translate(0, -1)
@@ -147,8 +211,8 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					word := func(t string, col ui.Color) {
 						ui.Text(c, t).Font(Mono).FontSize(L(11)).LineHeight(1).TextColor(col).NoWrap()
 					}
-					if n := len(deck); n > 0 {
-						word(fmt.Sprintf("1/%d", n), k.Muted)
+					if n > 0 {
+						word(fmt.Sprintf("%d/%d", t.index+1, n), k.Muted)
 					}
 					if n := ws.Counts.Browsers; n > 0 {
 						word(fmt.Sprintf("▭%d", n), k.InkSoft)
@@ -158,8 +222,52 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					}
 				})
 			})
-		}).Key("door-items").Label("Open " + ws.Name + " artifacts").OnClick(func() { s.openArtifacts(ws.ID) })
+		})
+		// The fan (.dm-fan): at rest in the folder's room, opened over the whole tile.
+		fanTop, fanH := L(83)+1, viewH
+		if t.open {
+			fanTop, fanH = 0, h
+		}
+		fan := ui.Box(c).Absolute().Left(0).Top(fanTop).Width(w).Height(fanH).Background(k.Paper2).Clip().
+			ZIndex(p6FanZ(t.open)).Key("tile-fan").Label(ws.Name + " artifacts deck")
+		if t.open {
+			fan.Radius(L(12))
+		}
+		s.p6FanDrag(fan, t, n, f, now)
+		fan.HandleInput(s.p6FanWheel(t, n))
+		fan.OnClick(func() { s.p6FanClick(ws, t, deck, itemsDoor) }).Children(func() {
+			if n == 0 {
+				ui.Box(c).Size(w, fanH).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Text(c, "no artifacts").Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
+				})
+				return
+			}
+			s.p6Deck(c, k, deck, t.pos(n, f), t.open, w, fanH, f)
+			if !t.open || front == nil {
+				return
+			}
+			// .dm-fan-tied: the agents that hold the front sheet, top right; a press brings one up.
+			ui.Row(c).Absolute().Top(L(6)).Right(L(6)).Gap(L(3)).Children(func() {
+				for _, a := range p6TileTied(ws, front.ID) {
+					a := a
+					ui.Box(c).Padding(L(2)).Radius(L(17)).Background(k.Card).Shadow(0, L(1), L(3), 0, k.Shadow).
+						Key("tied-" + a.ID).Label(a.Name + ", " + StatusWord(InkStatus(a.Phase))).OnClick(func() {
+						t.open, t.linger = false, time.Time{}
+						t.agentMode, t.agent = true, a.ID
+					}).Children(func() {
+						Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(30)), L(30))
+					})
+				}
+			})
+		})
+		s.p6FanHover(c, t, fan.Hovered(), now)
+		// .dm-ov-layer: the picked agent's card over the folder; a press on it opens the agent in full.
+		if picked != nil {
+			a := *picked
+			s.p6TileCard(c, k, ws, t, a, L(83)+1, w, viewH, f, row.Hovered())
+		}
 	})
+	return tile
 }
 
 func plural(n int, word string) string {

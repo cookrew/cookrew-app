@@ -204,8 +204,9 @@ func updateRows(st UpdateStatus) (rows []moreRow, press string) {
 	return rows, press
 }
 
-const telemetryRowNote = "When on, sends five setup steps (installed, checks passed, first turn, phone paired, paid) with the app version, " +
-	"OS family, a random ID and the day. Never prompts, paths, names or output. When off, they are counted on this machine only."
+const telemetryRowNote = "When on, sends five setup steps (installed, checks passed, first turn, phone paired, paid) and daily counts of core " +
+	"actions, with the app version, OS family, shell, a random ID and the day. Never prompts, paths, names or output. " +
+	"When off, they are counted on this machine only."
 
 func telemetryRow(on, locked bool) moreRow {
 	row := moreRow{label: "Usage data off", note: telemetryRowNote, on: on, enabled: !locked, tall: true}

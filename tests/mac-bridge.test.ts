@@ -173,8 +173,15 @@ describe.skipIf(process.platform !== 'darwin')('readMacListedApp', () => {
 
   // Advisory, never a gate: asked of the running app, it answers a bundle when macOS can attribute that launch.
   it('on the running app, answers a .app path or nothing', async () => {
-    const listed = execFileSync('/usr/bin/pgrep', ['-f', '^/Applications/Cookrew.app/Contents/MacOS/Cookrew'], { encoding: 'utf8' }).trim().split('\n')[0]
-    const pid = Number(listed)
+    // pgrep exits 1 when nothing matches — an installed-app run has it, CI has not
+    // (0.7.x CI, macos): the throw is the "no app here" answer, not a failure.
+    let listed = ''
+    try {
+      listed = execFileSync('/usr/bin/pgrep', ['-f', '^/Applications/Cookrew.app/Contents/MacOS/Cookrew'], { encoding: 'utf8' })
+    } catch {
+      return
+    }
+    const pid = Number(listed.trim().split('\n')[0])
     if (!Number.isSafeInteger(pid) || pid <= 0) return
     const answer = await readMacListedApp(4000, pid)
     if (answer !== null) expect(answer).toMatch(/^\/.+\.app$/)

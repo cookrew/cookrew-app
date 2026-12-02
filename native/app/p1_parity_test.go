@@ -347,6 +347,8 @@ func TestP1ParityLock(t *testing.T) {
 	h := newP1Store(t, "locked", StopWorkspaces)
 	h.s.refreshAccount()
 	h.settle()
+	// Who is waiting is a second read (approvals), after the status: wait for it.
+	h.until("the waiting device's name", func() bool { l := h.s.account.lock; return l != nil && len(l.names) > 0 })
 	h.shoot(p1Shot{"lock", image.Rect(400, 190, 780, 570), 4.5, 0.06})
 }
 

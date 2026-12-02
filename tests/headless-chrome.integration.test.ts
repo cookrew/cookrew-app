@@ -23,6 +23,15 @@ describe.skipIf(!enabled)('HeadlessInstance real Chromium', () => {
   beforeAll(async () => {
     server = http.createServer((request, response) => {
       const page = request.url?.slice(1) || 'a'
+      // slow-*: the first navigation is still in flight when the card attaches,
+      // as on a cold start against a real site (D-P2-2).
+      if (page.startsWith('slow-')) {
+        setTimeout(() => {
+          response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+          response.end(`<!doctype html><title>${page.toUpperCase()}</title><h1>${page}</h1>`)
+        }, 1500)
+        return
+      }
       if (page.startsWith('file-')) {
         response.writeHead(200, {
           'content-type': 'application/octet-stream',
@@ -47,6 +56,34 @@ describe.skipIf(!enabled)('HeadlessInstance real Chromium', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
     rmSync(profileDir, { recursive: true, force: true })
   })
+
+  // D-P2-2: Chrome reports the initial about:blank until the card's first
+  // navigation commits; that was written back over the card's address, so a
+  // restart left every browser card blank.
+  it('keeps the card\'s address through a cold start, never writing the initial about:blank', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'cookrew-headless-cold-'))
+    const url = `${origin}/slow-cold`
+    const instance = new HeadlessInstance({
+      executablePath: chrome as string,
+      profileDir: path.join(root, 'profile'),
+      width: 720,
+      height: 480,
+      tabs: [{ id: 'tab-a', url, title: '' }],
+      activeTabId: 'tab-a'
+    })
+    const states: string[] = []
+    instance.onPageState = (_tab, state) => states.push(state.url)
+    try {
+      await instance.start()
+      await waitFor(async () => (await instance.evaluate('document.title')) === 'SLOW-COLD')
+      await waitFor(() => states.at(-1) === url || states.length === 0)
+      expect(states).not.toContain('about:blank')
+      expect((await instance.pageInfo()).url).toBe(url)
+    } finally {
+      await instance.stop()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30000)
 
   it('saves a page\'s files into the card directory under their own names, never over each other', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'cookrew-headless-downloads-'))

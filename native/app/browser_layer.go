@@ -31,6 +31,16 @@ type browserChrome struct {
 	tabCount int
 	// The cards' stills for the board's rows and the cards (browser_row.go), kept across pages.
 	stills map[string]*rowStill
+	// host is where the page in full screen came from, claimed in each frame by the
+	// place that shows the card (browserBody: its own sheet, or the panel under an
+	// agent's transcript) and let go by browserFullView, later in the same frame.
+	host *browserHost
+}
+
+// browserHost is the card in full screen and its entry, as the place showing it has them.
+type browserHost struct {
+	t    thing
+	card Card
 }
 
 // chromeFor is the chrome's state for a card, fresh when the card changes.
@@ -77,6 +87,17 @@ func (s *Store) patchBrowser(id string, patch map[string]any) {
 		defer cancel()
 		if err := nodes.UpdateNode(ctx, id, patch); err != nil {
 			s.update(func() { s.Err = "Could not change the browser: " + err.Error() })
+			return
+		}
+		// A tab brought to the front: its stream was dialled in the frame of the
+		// click, possibly before the Mac had the tab in front, and a line keeps the
+		// page it was attached to. Now that the Mac has it, dial that tab again.
+		if front, ok := patch["activeTabId"].(string); ok {
+			s.update(func() {
+				if v := s.cast; v != nil && v.id == id && v.tab == front {
+					s.closeCast()
+				}
+			})
 		}
 	}()
 }
@@ -86,7 +107,9 @@ func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h floa
 	if card == nil {
 		card = &Card{ID: t.ID, Kind: "browser", Name: t.Title}
 	}
-	if s.chromeFor(*card).full {
+	if b := s.chromeFor(*card); b.full {
+		// The page is over the window (browserFullView); this place keeps its room.
+		b.host = &browserHost{t: t, card: *card}
 		ui.Box(c).Size(w, h).Background(k.Paper2).Children(func() {
 			ui.Text(c, "Full screen").Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		})
@@ -96,26 +119,31 @@ func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h floa
 
 }
 
-// browserFullView is the page over the whole window (.browser-full).
+// browserFullView is the page over the whole window (.browser-full), from either place
+// that shows it: its own sheet, or the panel under an agent's transcript — BrowserLayer.tsx's
+// embedded 'full' is the attach view's as much as the item's. (Before 12-02 only the sheet's
+// came over the window: from an agent's page the panel said "Full screen" and nothing
+// covered the window, and the Esc that ends it lives here.) A full screen that no place
+// shows any more — its sheet or its agent's page closed — ends, as the renderer's embed
+// goes with its view.
 func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
-	if s.item == "" || !s.browser.full || s.browser.id != s.item {
+	b := &s.browser
+	host := b.host
+	b.host = nil
+	if !b.full {
 		return
 	}
-	_, things, _ := s.itemDeck()
-	t, ok := things[s.item]
-	card := s.itemCard(s.item)
-	if !ok || card == nil {
-		s.browser.full = false
+	if host == nil || host.card.ID != b.id {
+		b.full = false
 		return
 	}
 	// Esc leaves full screen first; it must not also leave the page.
 	// The address field's own Esc is the field's (it stops there).
-	if !s.browser.editing && c.Shortcut(0, ui.KeyEscape) {
-		s.browser.full = false
+	if !b.editing && c.Shortcut(0, ui.KeyEscape) {
+		b.full = false
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).Background(k.Card).ZIndex(400).Key("browser-full").Children(func() {
-		s.browserPage(c, k, t, *card, ww, wh)
-
+		s.browserPage(c, k, host.t, host.card, ww, wh)
 	})
 }
 
@@ -168,7 +196,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			// styles.css · .browser-address(:focus): 10.5px mono in ink, 3 8 in, a 1.5px amber-deep line,
 			// 6 round in the sheet (full-views.css); 2 more after the dot, as the plate. The line is 1 here: MyGo
 			// lays 1.5 over two whole rows, Chrome over one.
-			ui.TextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
+			imeTextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
 				Height(22).Grow(1).MinWidth(0).Padding(0, 8).Background(k.Card).Radius(6).Border(1, k.SealText).AutoFocus().
 				OnSubmit(func() {
 					if resolved, ok := resolveAddress(b.address); ok {
@@ -256,7 +284,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		ui.Box(c).Absolute().Left(0).Top(top+32).Size(w, 1).Background(k.Rule)
 		top += 33
 	}
-	v := s.castOf(t.ID)
+	v := s.castFor(t.ID, active.ID) // the open tab's own stream (BrowserTabView · key)
 	if v.device == nil {
 		At(ui.Box(c).Size(w, h-top).Children(func() {
 			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.m17ExternalButton(c, k, active.URL) })

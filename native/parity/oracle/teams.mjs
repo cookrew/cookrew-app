@@ -27,6 +27,7 @@ export { ORDER_STATE_WORDS, SANDBOX_ORDER_WORDS } from './src/shared/cloud-words
 export { shownSentence } from './src/shared/cloud.ts'
 export { pendingSandboxes, removingOf } from '${r}/new-thing/sandbox-panel.ts'
 export { deviceSources, CLOUD_CONSEQUENCE } from '${r}/new-thing/device-sources.tsx'
+export { readSandboxHosts, createOn, destroyOn, SANDBOX_HOST_COPY } from '${r}/routing/sandbox-hosts.ts'
 export { dashedCode, PAIR_COPY } from '${r}/new-thing/pair-code.ts'
 export { PAIR_PAGE_COPY, canonicalCode } from '${r}/console/console-pair.ts'
 export {
@@ -62,6 +63,15 @@ const stub = {
 const { outputFiles: [out] } = await build({
   absWorkingDir: repo, stdin: { contents: entry, resolveDir: repo, loader: 'ts' }, bundle: true, format: 'esm',
   platform: 'node', write: false, logLevel: 'error', jsx: 'automatic', plugins: [stub],
+})
+// The renderer's SandboxApi as a case says: each call present or absent, the
+// answers the case gives.
+const sandboxApiOf = (c) => ({
+  ...(c.hasMachines ? { zoomFleetMachines: async () => ({ ok: true, machines: c.machines }) } : {}),
+  ...(c.hasList ? { sandboxList: async () => c.local } : {}),
+  ...(c.hasCreate ? { sandboxCreate: async () => c.createAnswer } : {}),
+  ...(c.hasDestroy ? { sandboxDestroy: async () => c.destroyAnswer } : {}),
+  ...(c.hasCall ? { callMachine: async (id, method, route) => c.answers?.[id] ?? { status: 404, body: { error: 'not a sandbox host' } } } : {})
 })
 const v = await import(`data:text/javascript;base64,${Buffer.from(out.contents).toString('base64')}`)
 
@@ -148,6 +158,14 @@ const fns = {
   handoffAddressOf: (url, machine, origin) => v.handoffAddress({ url, machine }, origin),
   readClaim: (body) => { const r = v.readClaimAnswer(body); return r === null ? null : { mac: Buffer.from(r.mac).toString('base64url'), nonce: Buffer.from(r.nonce).toString('base64url'), machine: r.machine } },
   commit: async (pubB64, secretB64) => Buffer.from(await v.commitOf(Buffer.from(pubB64, 'base64url'), Buffer.from(secretB64, 'base64url'))).toString('base64url'),
+  // The sandbox hosts' flow, over a fake api built from the case (both sides read the same case).
+  sandboxHosts: async (c) => {
+    const api = sandboxApiOf(c)
+    const hosts = await v.readSandboxHosts(api, c.thisName, c.only === null ? undefined : new Set(c.only))
+    return hosts.map((h) => ({ machineId: h.machineId, name: h.name, local: h.local, rows: h.rows.map((r) => r.sandboxId), problem: h.problem ?? null }))
+  },
+  sandboxCreate: async (c) => v.createOn(sandboxApiOf(c), { machineId: c.host.machineId, name: '', local: c.host.local, rows: [], problem: null }, { firstTask: c.task }),
+  sandboxDestroy: async (c) => v.destroyOn(sandboxApiOf(c), { machineId: c.host.machineId, name: '', local: c.host.local, rows: [], problem: null }, c.id),
   dashedCode: (code) => v.dashedCode(code),
   // PAIR_COPY with its sentences applied to one name (pair-code.ts).
   pairCopy: (name) => Object.fromEntries(Object.entries(v.PAIR_COPY).map(([k, x]) => [k, typeof x === 'function' ? x(name) : x])),

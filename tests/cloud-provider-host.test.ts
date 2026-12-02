@@ -286,7 +286,8 @@ describe('fileOrderLedger', () => {
     one.put('ord-2', { sandboxId: null, deviceId: null, at: 6, registry: 'r', provider: 'p', phase: 'creating' })
     one.forget('ord-2')
     expect(fileOrderLedger(file).all()).toEqual({ 'ord-1': { sandboxId: 'isb-1', deviceId: 'dev-ann', at: 5, registry: 'r', provider: 'p', phase: 'booted' } })
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX modes: the private-mode claim is POSIX's to keep (0.7.x CI).
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(readFileSync(file, 'utf8')).not.toContain('CODE')
   })
 })
