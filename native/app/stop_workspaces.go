@@ -121,10 +121,11 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			t.agentMode = false
 		}
 	}
-	now := time.Now()
+	// The engine's clock (c.Now), which c.After wakes by: the lingers and the flick read it, not the wall's.
+	now := c.Now()
 	tile := ui.Column(c).Size(w, h).Background(k.Card).Radius(L(12)).Clip().
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.ShadowSm).
-		ObserveInput(s.p6TileWatch(t, n, time.Now))
+		ObserveInput(s.p6TileWatch(t))
 	tile.Children(func() {
 		// Its name: always the crew (owner, 2026-11-28: the name is the workspace).
 		ui.Row(c).Height(L(30)).Padding(L(9), L(10), 0, L(10)).Gap(L(6)).AlignItems(ui.Center).Children(func() {
@@ -233,6 +234,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			fan.Radius(L(12))
 		}
 		s.p6FanDrag(fan, t, n, f, now)
+		fan.HandleInput(s.p6FanWheel(t, n))
 		fan.OnClick(func() { s.p6FanClick(ws, t, deck, itemsDoor) }).Children(func() {
 			if n == 0 {
 				ui.Box(c).Size(w, fanH).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
