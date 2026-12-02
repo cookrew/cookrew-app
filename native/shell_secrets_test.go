@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"os"
 	"os/exec"
@@ -58,10 +59,14 @@ func TestUnsealRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Flip a byte in the body: the tag fails, and nothing is returned.
-	cut := []byte(good)
-	cut[len(cut)/2] ^= 0x01
-	if _, err := s.Unseal(string(cut)); err == nil || !strings.Contains(err.Error(), "another key") {
+	// Flip a byte of the sealed bytes (not of their base64 text, which can turn
+	// into a character base64 refuses): the tag fails, and nothing is returned.
+	box, err := base64.StdEncoding.DecodeString(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box[len(box)/2] ^= 0x01
+	if _, err := s.Unseal(base64.StdEncoding.EncodeToString(box)); err == nil || !strings.Contains(err.Error(), "another key") {
 		t.Fatalf("a tampered value: %v", err)
 	}
 	for _, bad := range []string{"", "AAAA", "not base64!", "c2hvcnQ="} {
