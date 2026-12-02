@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -39,7 +40,10 @@ describe('FEATURE-GAPS A2: the served callers are read by no drawn card', () => 
 
   it('only TerminalNode mounts the callers, and only the callers store subscribes', () => {
     const root = fileURLToPath(new URL('../src/renderer/src/', import.meta.url))
-    const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+    const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+      // Windows names them with backslashes (dev CI 2026-12-03); the expectations below use '/'.
+      .map((f) => f.split(sep).join('/'))
     const users = (pattern: RegExp): string[] =>
       files.filter((f) => pattern.test(code(f))).sort()
     expect(users(/from '\.{1,2}\/(nodes\/)?CallerAvatars'/)).toEqual(['nodes/TerminalNode.tsx'])
