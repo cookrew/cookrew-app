@@ -128,7 +128,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			s.useLayers(c, k, ww, wh)
 			s.securityOverlays(c, k, ww, wh)
 		}()
-		ui.Column(c).Fill().Children(func() {
+		// Keep the main view's identity when a sibling overlay appears or closes.
+		ui.Column(c.Key("window-content")).Fill().Children(func() {
 			s.header(c, k, ww)
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
 				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
