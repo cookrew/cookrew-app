@@ -36,6 +36,13 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
 | B6 | Browser cards: per-card session / cookie vault story | P9 |
 | B7 | Encoder / capture-host / settings-guide windows (guide:* channels) | P9 |
 
+## D. 交互（owner 21:59）
+
+| # | 现象 | 根因 | 修复 | Lane |
+|---|------|------|------|------|
+| D1 | 工作区墙 tile 上的 artifacts 点不动：点扇面直接跳 ARTIFACTS 停点，扇面不展开、不能翻、点不开具体那一页；pocket 永远 1/N（0.7.1 真机复现，`/tmp/p6-tileqa/repro-*.png`） | 不是被别的命中区盖住（Tester 点 fan/pocket 都落在 `door-items`）：Go 的 `stop_workspaces.go · tile` 把整个 folder 做成**一扇门** `openArtifacts`，WorkspaceTile.tsx 的扇面状态（useSwipe、showFan/peeking、closeSoon 1s、pocket 的 front、faceTapOpensAgent）一样都没移植 | `29bd36ad`：`p6_tile_fan.go` 每张 tile 自己的状态；第一下打开扇面（升到整张 tile）、横拖/甩/横向滚轮翻页、再点开当前页（`openItem`）、鼠标离开 1s 收起；pocket → 该页所在的 artifacts（n/N）；头像第一下在 tile 里出 agent 卡、第二下进 agent；T3 的 >8px / ≥400ms 不算点击、悬停不展开。`p6_tile_fan_test.go` 5 条 Tester 真实点击路径（变异验证：去掉 8px/400ms/扇面状态都会挂）。真机修后 `/tmp/p6-tileqa/fixed-*.png` | P6 |
+| D2 | T3 的 12px 死区环与 44px 下限 | workspace-card-demo 是 11-28 的 430×404 旧 tile；11-29 TS 改成 260 绘制、名字条 30、pocket 34 —— 44px 和死区环与现行 TS 几何冲突 | 未做，等 owner 定：要改就先改 TS 的 workspace-tile.css，再跟 | — |
+
 ## Rules for every lane
 
 - Behaviour as Electron's: read the renderer and `src/main` handler, port the

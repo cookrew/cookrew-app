@@ -403,7 +403,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [x] `new-thing/PairCodePane.tsx` (206)
-- [~] `replica/ReplicaFrame.tsx` (139) — blocked on the console (no web views on wasm; the DOM stage that replaces one costs the overlay order). What is and is not done, and the decision, are fixed in the P2 prototype note below.
+- [~] `replica/ReplicaFrame.tsx` (139)
 - [x] `room-invite/InviteLinkRow.tsx` (124)
 - [x] `room-chat/RoomLines.tsx` (69)
   P4 (dev 0.6.109): [x], 3.71 / 3.3% against p4-roomlines.png (ref-p4.mjs · roomlines, the nesting
@@ -1151,3 +1151,9 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   at 4.50 / 6%; the caption block is 10.27 and the devices stage 2.58. The row-only band is 2.07.
   MachineRoomRow remains [~] for the tighter cuts of `p6MachineRoomAvatars` (9.83) and `p6MachineShare`
   (8.42) in `native/app/p6_rooms_devices.go`.
+  Last attempt (21:00, after main 31fd0a5d): both drawn as vector paths at Chrome's fractional places — the coin as
+  a filled disc + a 2×S rim ring (p4RoundRect/p4RingPath) with the initials on Blink's baseline (p6PaintMono), SHARE as
+  a rounded card + a 1×S inset ring with letters at 7.4×S advance — measured worse (coins 9.83 → 11.64, SHARE
+  8.42 → 9.15, the held row band 3.30 → 3.60) and was reverted. Shift sweeps on both cuts put the best at (0, 0):
+  the boxes and glyph positions already match, what is left is MyGo's coverage of a 17 px ring and 7 px glyphs and of
+  a 0.72 px hairline against Skia's. Kept [~] with those two numbers; the held (645,600)-(840,634) band stays 3.30.
