@@ -21,8 +21,16 @@ function watched() {
     session.accept(JSON.stringify({ k: 'ev', e: event }))
     session.flush()
   }
+  // For a document nested deeper than the bound: JSON.stringify recurses and a
+  // CI runner's smaller stack overflows on 3 000 levels before the session ever
+  // sees the payload (0.7.0's CI: "Maximum call stack size exceeded" in this
+  // test's own helper). The text is built here instead.
+  const sendJSON = (raw: string): void => {
+    session.accept(raw)
+    session.flush()
+  }
   const text = (): string => said.map((m) => JSON.stringify(m)).join('\n').replace(/\\"/g, '"')
-  return { session, said, hello, send, text }
+  return { session, said, hello, send, sendJSON, text }
 }
 
 /** A page with a password field that has a key (5, name=pw) and an unrelated text field (6). */
@@ -87,16 +95,19 @@ describe('who is speaking', () => {
 })
 
 describe('untrusted recorder output', () => {
-  const nested = (depth: number): RecorderNode => {
-    let node: RecorderNode = el('b', {}, depth + 10)
-    for (let n = 0; n < depth; n += 1) node = el('div', {}, n + 10, [node])
-    return node
+  /** A div nested depth deep round a leaf, as JSON text (stringify would recurse). */
+  const deepNodeJSON = (depth: number): string => {
+    let out = ''
+    for (let n = 0; n < depth; n += 1) out += `{"type":2,"tagName":"div","attributes":{},"id":${n + 10},"childNodes":[`
+    out += `{"type":2,"tagName":"b","attributes":{},"id":${depth + 10},"childNodes":[]}`
+    return out + ']}'.repeat(depth)
   }
 
   it('a snapshot deeper than the bound is the picture, checked without recursion, never thrown', () => {
     const w = watched()
     w.hello({ doc: 'A', rec: 'r1', store: 'new' })
-    expect(() => w.send(snapshot(el('html', {}, 1, [nested(REPLICA_EVENT_DEPTH_MAX + 50)])))).not.toThrow()
+    const deep = '{"k":"ev","e":{"type":2,"data":{"node":' + deepNodeJSON(REPLICA_EVENT_DEPTH_MAX + 50) + ',"initialOffset":{"top":0,"left":0}}}}'
+    expect(() => w.sendJSON(deep)).not.toThrow()
     expect(w.session.picture).toBe(true)
   })
 
@@ -104,7 +115,8 @@ describe('untrusted recorder output', () => {
     const w = watched()
     w.hello({ doc: 'A', rec: 'r1', store: 'new' })
     w.send(snapshot(signIn()))
-    w.send(mutation({ adds: [{ parentId: 2, nextId: null, node: nested(REPLICA_EVENT_DEPTH_MAX + 5) }] }))
+    const deepAdd = '{"k":"ev","e":{"type":3,"data":{"source":0,"adds":[{"parentId":2,"nextId":null,"node":' + deepNodeJSON(REPLICA_EVENT_DEPTH_MAX + 5) + '}],"removes":[],"texts":[],"attributes":[]}}}'
+    w.sendJSON(deepAdd)
     expect(w.session.picture).toBe(true)
     w.hello({ doc: 'C', rec: 'c1', store: 'new' })
     w.send(snapshot(signIn()))
