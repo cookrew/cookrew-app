@@ -62,6 +62,11 @@ func cookrewHomeOf(opts daemon.Options) string {
 			home = v
 		}
 	}
+	if !opts.Clean {
+		if root := os.Getenv("COOKREW_HOME"); root != "" {
+			return root
+		}
+	}
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	}

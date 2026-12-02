@@ -32,7 +32,10 @@ func ParseDSN(raw string) (DSN, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User == nil || u.User.Username() == "" || u.Host == "" {
-		return DSN{}, fmt.Errorf("crash: %q is not a DSN", raw)
+		return DSN{}, errors.New("crash: invalid report server DSN")
+	}
+	if _, hasPassword := u.User.Password(); hasPassword || u.RawQuery != "" || u.Fragment != "" {
+		return DSN{}, errors.New("crash: expected a public report server DSN")
 	}
 	path := strings.Trim(u.Path, "/")
 	i := strings.LastIndex(path, "/")
@@ -41,7 +44,7 @@ func ParseDSN(raw string) (DSN, error) {
 		prefix, project = "/"+path[:i], path[i+1:]
 	}
 	if project == "" {
-		return DSN{}, fmt.Errorf("crash: %q names no project", raw)
+		return DSN{}, errors.New("crash: report server DSN has no project")
 	}
 	return DSN{Raw: raw, PublicKey: u.User.Username(), Endpoint: fmt.Sprintf("%s://%s%s/api/%s/envelope/", u.Scheme, u.Host, prefix, project)}, nil
 }
@@ -109,7 +112,12 @@ func (o Outgoing) Envelope(id string, dsn DSN, now time.Time) []byte {
 // Send posts one envelope; nil means the server took it.
 func Send(ctx context.Context, client *http.Client, dsn DSN, id string, o Outgoing, version string) error {
 	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+		client = &http.Client{
+			Timeout: 20 * time.Second,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dsn.Endpoint, bytes.NewReader(o.Envelope(id, dsn, time.Now())))
 	if err != nil {

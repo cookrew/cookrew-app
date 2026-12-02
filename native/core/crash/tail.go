@@ -36,6 +36,25 @@ func (t *Tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// daemonDiagnostics keeps known fixed messages. Other log lines may include
+// arbitrary prompts or output, so preserve only their position in the tail.
+func daemonDiagnostics(tail string) string {
+	if tail == "" {
+		return ""
+	}
+	lines := strings.Split(tail, "\n")
+	lines = lines[max(0, len(lines)-logTailLines):]
+	for i, line := range lines {
+		switch line {
+		case "[cookrewd] the owner stopped reading: closing the owner link",
+			"[cookrewd] owner sent a line that is not a frame; ignored", "":
+		default:
+			lines[i] = "[log line omitted]"
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // String is the kept lines (and an unfinished last one).
 func (t *Tail) String() string {
 	t.mu.Lock()

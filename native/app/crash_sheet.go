@@ -125,7 +125,7 @@ func (s *Store) crashAnswered(a *crashAsk) {
 // crashDontSend forgets this report, and asks about the next one if any.
 func (s *Store) crashDontSend() {
 	a := s.crashAsk
-	if a == nil {
+	if a == nil || a.sending {
 		return
 	}
 	s.crashAnswered(a)
