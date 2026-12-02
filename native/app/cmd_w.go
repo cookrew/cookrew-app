@@ -19,16 +19,27 @@ func (s *Store) CmdW() bool {
 	}
 	// A card's page over the whole window: its active tab first, when it has
 	// more than one (Browsers' tabs stay theirs to close).
-	if s.browser.full && s.item != "" {
-		if card := s.itemCard(s.item); card != nil {
+	// The card in full screen is s.browser.id wherever it is shown: the item sheet
+	// (s.item) or the panel under an agent's transcript, where s.item is "" and the
+	// page over the window was skipped, so ⌘W closed the agent's page under it.
+	fullID := s.browser.id
+	if fullID == "" {
+		fullID = s.item
+	}
+	if s.browser.full && fullID != "" {
+		if card := s.itemCard(fullID); card != nil {
 			if card.Kind == "browser" {
 				if tabs := browserTabs(*card); len(tabs) > 1 {
 					s.patchBrowser(card.ID, closeTabPatch(*card, activeBrowserTab(*card).ID))
 					return true
 				}
 			}
-			// One tab, or a note: the card itself goes, back to the canvas.
-			s.browser.full, s.item = false, ""
+			// One tab, or a note: out of full screen; from the sheet, the card goes too,
+			// back to the canvas. An agent's page stays (its panel showed the card).
+			s.browser.full = false
+			if s.item == card.ID {
+				s.item = ""
+			}
 			return true
 		}
 	}
