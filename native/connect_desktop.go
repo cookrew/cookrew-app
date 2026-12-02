@@ -16,9 +16,11 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/daemon"
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -131,12 +133,51 @@ func daemonGone() bool {
 	}
 }
 
+// watchDaemon says so in the window when the daemon goes while the app runs
+// (shell/index.ts · daemonGone, app/daemon_sheet.go): the line closing, or the
+// process ending. A quit of ours is not that: quitting is set first.
+func watchDaemon(d *daemon.Daemon, win *mygo.Window, store *app.Store) {
+	gone := func(reason string) {
+		if quitting.Load() {
+			return
+		}
+		win.Update(func() { store.DaemonGone(reason) })
+	}
+	go func() {
+		select {
+		case <-d.Exited():
+			gone(reasonOf(d))
+		case <-d.Link.Done():
+			// The line went: the process may still be exiting, or hang behind a
+			// closed link — either way the app has nothing left to drive.
+			select {
+			case <-d.Exited():
+				gone(reasonOf(d))
+			case <-time.After(5 * time.Second):
+				gone("closed its line to the app")
+			}
+		}
+	}()
+}
+
+// reasonOf is the daemon's end in the words the box used: "exited (1)".
+func reasonOf(d *daemon.Daemon) string {
+	if err := d.Err(); err != nil {
+		return err.Error()
+	}
+	return "exited"
+}
+
+// quitting marks a quit of ours: the daemon going then is expected, and no sheet.
+var quitting atomic.Bool
+
 // quitsWithTheDaemon is stop: the leash drops, and the app waits for the daemon's own
 // drain before it goes (the Electron shell's afterDaemon, DAEMON_DRAIN_MS).
 func quitsWithTheDaemon() {
 	if deskDaemon == nil {
 		return
 	}
+	quitting.Store(true)
 	deskDaemon.Stop()
 	select {
 	case <-deskDaemon.Exited():

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/update"
 	"github.com/egoist/mygo"
@@ -151,11 +152,15 @@ func relaunch(bundle string) {
 // attachDesk is the desktop shell's listeners, once the window exists: the
 // window's focus, notification clicks, cookrew:// links, power, a second
 // launch, and a daemon that went (main's own listeners in the Electron app).
-func attachDesk(w *mygo.Window, cmdW func() bool) {
+func attachDesk(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
 	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
 	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
-	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { cmdW() }) }))
+	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
+	// And the daemon going while the app runs: said in the window (B2).
+	if deskDaemon != nil {
+		watchDaemon(deskDaemon, w, store)
+	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		if daemonBridge != nil {
