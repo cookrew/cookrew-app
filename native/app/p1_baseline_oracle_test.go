@@ -120,3 +120,65 @@ func TestP1BodyBaselineOracle(t *testing.T) {
 	}
 	_ = png.Encode
 }
+
+// P1 (P1_LINES=1): one 12/16.8 paragraph wrapped over ten lines, beside Chrome's
+// own picture (parity/oracle/p1-lines.mjs). MyGo advances 16.8 a line as Chrome
+// does — the rows differ only in which line takes the 0.8, and the last line lands
+// on the same row — so FixedLineHeight must not be rounded to 17.
+func TestP1LinesProbe(t *testing.T) {
+	if os.Getenv("P1_LINES") == "" {
+		t.Skip("P1_LINES=1")
+	}
+	RegisterFonts()
+	view := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Absolute().Left(0).Top(0).Size(1180, 760).Background(ui.RGB(255, 255, 255)).Children(func() {
+			ui.Box(c).Absolute().Left(60).Top(40).Width(60).Children(func() {
+				p1BodyLift(ui.Text(c, "HHHH HHHH HHHH HHHH HHHH HHHH HHHH HHHH HHHH HHHH").Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(ui.RGB(0, 0, 0)).Wrap().Width(60), 12, 16.8)
+			})
+		})
+	}, 1180, 760)
+	for i := 0; i < 3; i++ {
+		view.Frame()
+		time.Sleep(40 * time.Millisecond)
+	}
+	got := view.Image()
+	writePNG(t, filepath.Join("..", "parity", "out", "p1-lines.png"), got)
+	ref, err := readPNG(filepath.Join("..", "parity", "out", "p1-lines-chrome.png"))
+	if err != nil {
+		t.Skipf("Chrome's rows: %v (parity/oracle/p1-lines.mjs)", err)
+	}
+	rows := func(img image.Image) []int {
+		var out []int
+		in := false
+		for y := 30; y < 760; y++ {
+			n := 0
+			for x := 55; x < 130; x++ {
+				r, _, _, _ := img.At(x, y).RGBA()
+				if 255-int64(r>>8) > 40 {
+					n++
+				}
+			}
+			if n > 3 && !in {
+				out = append(out, y)
+				in = true
+			} else if n <= 3 {
+				in = false
+			}
+		}
+		return out
+	}
+	gr, rr := rows(got), rows(ref)
+	if len(gr) < 8 || len(gr) != len(rr) {
+		t.Fatalf("lines: MyGo %v, Chrome %v", gr, rr)
+	}
+	// Each line within a pixel, and the last on the same row: 16.8 a line in both.
+	for i := range gr {
+		if d := gr[i] - rr[i]; d < -1 || d > 1 {
+			t.Errorf("line %d: MyGo %d, Chrome %d", i+1, gr[i], rr[i])
+		}
+	}
+	if gr[len(gr)-1] != rr[len(rr)-1] {
+		t.Errorf("the last line: MyGo %d, Chrome %d (a line height rounded to 17 would drift)", gr[len(gr)-1], rr[len(rr)-1])
+	}
+	t.Logf("%d lines: %v vs Chrome %v", len(gr), gr, rr)
+}

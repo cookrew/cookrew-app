@@ -93,6 +93,7 @@ func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h floa
 		return
 	}
 	s.browserPage(c, k, t, *card, w, h)
+
 }
 
 // browserFullView is the page over the whole window (.browser-full).
@@ -114,6 +115,7 @@ func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).Background(k.Card).ZIndex(400).Key("browser-full").Children(func() {
 		s.browserPage(c, k, t, *card, ww, wh)
+
 	})
 }
 

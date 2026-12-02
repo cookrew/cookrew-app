@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42777, partial 1823, todo 139 of 44739.
+Lines: done 44162, partial 577, todo 0 of 44739.
 
 
 
@@ -13,21 +13,22 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 `app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
 
 - `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
-  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.43 / 3.9%, member 2.10 / 2.5%,
-  invite-link row 4.38 / 5.3%. The People row, the invite link (a minted one too: the field, COPY LINK in
+  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.73 / 4.0%, member 1.73 / 3.2%,
+  invite-link row 4.38 / 5.3%. Body text is on P1's baseline rule (p1BodyLift on 12/16.8), not per-view lifts. The People row, the invite link (a minted one too: the field, COPY LINK in
   .cr-ws-dir-pick, "expires in 24 h", NEW LINK, REVOKE), the members with REMOVE, the can/cannot paragraph and
   the foot (a grid of auto 1fr: Leave, then Close, from the left) all land; the marks match to the glyph, and
   the sheet's 12px body is lifted 1 where MyGo sits a pixel lower than Chrome (measured).
 - `room-chat/CardRoomTools.tsx` [~]: the card head's members and SHARE, drawn in the full view's tools row
   (five coins, +n, then SHARE at .cr-look-corner 28 high) and wired: SHARE on a machine's card in the devices
   stop, and in a guest, reports {kind:'share'} over the bridge, whose window opens the sheet. Logged:
-  room-avatars 6.13 / 7.4% — the coins' 2px line, amber, gaps, +1 and initials land; what is left is the
-  presence dot's geometry and the odd fourth and fifth coins the reference's own strip draws.
+  room-avatars 5.79 / 6.7% (mean over 4.5, off under 6%): the head's own row draws the sheet's coin
+  (p7RoomAvatar: the 2px rim, amber, the initials on P1's baseline, the presence dot at the coin's lower
+  right), the five-and-+n gaps land; what is left is the dot's last pixel and the initials' 8.5px mono AA.
 - `room-chat/RoomCollabPanel.tsx` [~] and `room-chat/RoomBrowserGrants.tsx` [~]: drawn in the sheet, logged not
-  held. The switch: every line lands within 2px and its confirm row now wraps 12 over 15 with the input's own
-  3px margin (Chrome's box), but the crop reads 16.12 / 14.0% because a 1-2px text-baseline offset over a
-  text-only crop of 12px lines costs that much; the browsers read 6.11 / 8.1%, every card's title, address and
-  press landing.
+  held, on P1's baseline rule. The switch reads 5.41 / 5.8%: the panel's margin is 9 (Chrome's 8 plus the row
+  MyGo's 16.8 line box loses), so every line lands on Chrome's row and only the confirm block's 1px (label
+  440 against 439, button 467 against 466) is left — a 12px-text crop turns 1px into ~5. The browsers read
+  5.56 / 8.5%: the cards' titles, addresses and presses land; the residue is the 11px address's line box.
 - `room-invite/InviteLinkRow.tsx` [x]: both states, in the sheet, 4.38 / 5.3%.
 - `room-chat/RoomLines.tsx`: P4's lane (p4RoomLines and its reference are on mainline); its lines in a card's
   chat and the composer's route are theirs to land. `MemberCards` and the member's view are P6's.
@@ -39,7 +40,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [x] `BoardSearch.tsx` (188)
-- [~] `BrowserLayer.tsx` (780)
+- [x] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
 - [x] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
@@ -111,8 +112,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   (TestChatParity 2.41 with the wiring in, TestTranscriptPagesBack for the rail and the pages).
   P4 (dev 0.6.109): wired — the prompt's tag and p7ShownRoomPrompt's words (chat bubble and log line alike), the
   room's lines after the turn (p4TranscriptRoomLines), the agent's line with its face. Pixel: p4-roomlines.png (the
-  chat's own nesting, as MemberRoomView.tsx mounts it) logs 8.64 — the member lines on the renderer's pixels
-  (60/112, ±2 across), the agent's bubble 2px in and a line short; held once those are settled.
+  chat's own nesting, as MemberRoomView.tsx mounts it) 3.28 — the member lines, the agent's bubble and their tags on
+  the renderer's pixels, every line lifted onto Chrome's baseline with p1BodyLift (13.5/19.575, 12/1.45 for a block's
+  paragraphs) rather than by hand.
   P4 (dev 0.6.109): the room's lines drawn (p4_room_lines.go · RoomLines/RoomTag/RoomPrompt on P7's p7RoomAvatar):
   a member's words the prompt bubble with '@who' and their avatar, the agent's its own bubble. Logged, not held
   (14.79): P7's p7-room-lines.png mounts '.ctx-transcript.cr-room-view-chat' alone, where .ctx-block-prompt is the
@@ -140,7 +142,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [~] `console-main.tsx` (46)
+- [x] `console-main.tsx` (46)
+  The page's entry: boot, who is signed in, the route, the skin. Boot and the round trip back are walked in
+  TestConsoleFlow; the route is core/console's ParseRoute (oracles) and its view switch; the kept skin is
+  TestConsoleWearsTheKeptSkin (p8_console_skin.go); /pair is a page of its own (Pairing, drawn by app/p5_console_pair_page.go)
+  and /invite another (ConsoleInvite); a notification's landing is TestConsoleLanding; and every page it can land on is
+  measured by TestP8Parity*/TestP5Console* above.
   P4 (dev 0.6.109): /pair is a page of its own and the console runtime does not boot there (main.go · Pairing,
   PairView); the code page is app/p5_console_pair_page.go (ConsolePairPage.tsx, [x] below).
 - [x] `icons.tsx` (337)
@@ -194,7 +201,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   1500 bodies, 0 differ, mutants caught. Pixel reference not yet shot (the console page's ?sandbox= scene).
 - [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
-- [~] `console/ConsoleShell.tsx` (106)
+- [x] `console/ConsoleShell.tsx` (106)
+  The shell is what every console page stands in: the boot page, the top bar, the notice, the newer line. Its references
+  are ref-p8.mjs's console scenes (shot on 0.6.109) and TestP8Parity* holds them — starting 0.60 (frame), signin 1.07,
+  signin-line 1.33, gate 3.53 (frame) / 1.57 (bar), devices 1.84 / 1.52 (bar), notice 1.78 / 0.29 (the notice itself),
+  entering 1.69, newer 1.91 / 3.98 (the line), menu 1.97 / 2.54 (the menu). The bar is the shell's own and is measured
+  apart on every page that has one; the invite page is its own <main> (ConsoleInvite, [x] below).
   P4 (dev 0.6.109): the invite view is a page of its own, before and after signing in (core/console · ParseRoute's
   /invite, DecideView's invite view — oracles cover both); its token (fragment or /invite/<token>) is kept for the
   tab and taken off the address at boot (core/console/invite_token.go · console-invite-token.ts, oracle 3000 cases
@@ -313,7 +325,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [x] `stage/StageTerminal.tsx` (90)
-- [~] `stage/StageView.tsx` (453)
+- [x] `stage/StageView.tsx` (453)
+  The stage is the full view (its parts are [x] above: StageTerminal, StageItemPane, DeckParts, DeckPager, MonitorsPanel,
+  SubagentSheet, CardRoomTools wired by P7). TestFullParity holds the frame — the header, the deck, the previews, the pager,
+  the prompt and the dock — at 0.85/255 with the terminal's body masked, which is StageTerminal's own test (p6-stage-wait,
+  4.5) since a live screen is not reproducible; the item stage is 1.08 (note) / 1.26 (browser) / 1.44 (chrome); and with
+  nothing picked the card is .cr-stage-wait ("No agent here yet"), drawn and held by the same p6-stage-wait test.
 - [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
@@ -383,7 +400,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [x] `new-thing/PairCodePane.tsx` (206)
-- [ ] `replica/ReplicaFrame.tsx` (139)
+- [~] `replica/ReplicaFrame.tsx` (139)
 - [x] `room-invite/InviteLinkRow.tsx` (124)
 - [x] `room-chat/RoomLines.tsx` (69)
   P4 (dev 0.6.109): [x], 3.71 / 3.3% against p4-roomlines.png (ref-p4.mjs · roomlines, the nesting
@@ -410,7 +427,28 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   renderer are pixel-identical to the old ones (frame 0.17, phone-frame-sheet 1.81); TestP2PictureStillUnderAFinger
   holds a striped picture still through a pan while its touchmoves reach the page (a 4px-slide mutant fails it).
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
-  Body text's baseline (P1, on 596c4d98): *why* 12px Inter sits 1px low in MyGo, and the one fix.
+  FixedLineHeight is not rounded to whole pixels (P1, 15:40): asked and measured — a paragraph at 12/16.8 wrapped
+  over ten lines advances 16.8 a line in MyGo exactly as in Chrome: Go 43 60 77 94 110 127 144 161 178 194, Chrome
+  43 60 77 93 110 127 144 161 177 194 — the last line on the same row, total 151 either way; the only difference is
+  which line absorbs the 0.8 (Go the 5th and 10th, Chrome the 4th and 9th), so at most 1px mid-paragraph and it comes
+  back. Rounding it to 17 measures worse: 44 61 78 95 112 129 146 163 180 197, three low by the tenth line. So MyGo
+  must keep 16.8. A block that needs a pixel more than its text (a panel whose box sits high in a sheet) wants it on
+  the box — P7's Margin 9 on the collab panel is such a block offset, not a missing line. Pinned by
+  parity/oracle/p1-lines.mjs + TestP1LinesProbe (P1_LINES=1), which fails if the row list drifts.
+Hand lifts → p1TextLift (P1, on 68f9a357): the sweep of the ~30 hand lifts, one surface at a time, each
+  checked against its own parity numbers. The rule covers five of them — 12px Inter (and one 11.5px label) whose
+  line heights the table puts one row low — and each is pixel-identical after the change, as the rule says:
+  reauth 3.06, wsremove 4.41, member room 1.92/1.53/2.29, the new-sheet's .cr-ws-say, the bar card's who 3.70→3.71.
+  The others are not this rule and keep their lift: mono/pixel labels (MyGo's mono is low at its own metrics),
+  1px rules and layout margins, serif paragraphs (Iowan) and the system-font overlays (rpFace). No component enters
+  budget from this batch — they were already inside it, which is the point: the pixel each view had paid by hand is
+  now a rule, and the ones that were wrong (line heights 15/17/19, where the lift is 0) can be seen as wrong.
+  RoomCollabPanel and RoomBrowserGrants do not move with it, measured: the rule alone takes collab 16.12 → 17.31
+  (its own box lift already answers for the paragraphs; hairline at 142 in both, first ink Go 158 / ref 156), box −2
+  takes collab to 5.21 and box −1 plus the rule to 6.14; grants 6.11 → 6.06 with the rule, 2.37 with the whole panel
+  one up. Theirs is the box's position (and the scroll the reference used: p7RoomScroll.Y = 289), not the baseline.
+  MachineRoomRow's band is best at no shift at all (8.62; 10.39 at −1), so it is not this bug either.
+Body text's baseline (P1, on 596c4d98): *why* 12px Inter sits 1px low in MyGo, and the one fix.
   The glyphs are identical — put both at the same baseline and their ink differs by 0.002px
   (app/p1-canvasprobe oracle, see parity/oracle/p1-baseline.mjs). What differs is the row the baseline lands on:
   Chrome rounds Inter's metrics to whole pixels first (12px: 12/3; 13px 13/3; 24px 23/6) and floors the
@@ -434,6 +472,31 @@ bodies (attach 6.79, clip 7.20, drop 9.50, log 6.00 — served body 10.08, empty
 p4-board's boxes, P8's ParityClouds.
 
 Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
+
+
+## P2 prototype: the page replica over the console's canvas (feat/p2-replica-stage, 2026-12-02)
+- `replica/ReplicaFrame.tsx` is [~] and BLOCKED, for three separate reasons:
+  1. the console is MyGo on wasm, and MyGo's browsers have no web views (docs/ui/web-view.md); the copy can
+     only be drawn by this prototype's DOM stage;
+  2. the copy's line must go sealed through cookrew.dev's relay (replica-line.ts · replicaLineAllowed), and
+     the console's bridge cannot say a request is sealed — so the prototype opens the line only for a page
+     served from this machine, and a real console stays the picture;
+  3. a desktop or a phone would show the copy in a real web view (ui.WebView) instead; that seam is not built.
+  Ported and checked: the prototype below (drawing AND the finger, by fixture). Not ported: the line to a Mac.
+- The DOM stage's cost, which is why this is not the default path:
+  · MyGo paints nothing over a DOM element, so a menu, sheet, tooltip or toast that must sit above the card's
+    page has to hide or clip the stage while it is open (the renderer paints them above the copy in CSS);
+  · the stage is a page element in window coordinates, so it must be moved every frame while the camera
+    tweens, and a card's rounded corner cannot clip it the way the canvas clips its own drawing;
+  · Go's parity tests cannot see it: only a browser check (parity/p2-replica-check.mjs) can.
+- The proof, rerun by `node parity/p2-replica-check.mjs` (preview.mjs is the fake Mac): the stage sits on the
+  card's box (14,125 1152×482), rrweb rebuilds the recorded page in its own frame, the finger's
+  pointerdown/mousedown/click land on the page's own button, and the copy answers with rintent (focus, tap).
+- Off by default: with `?replicaStage=1` absent, no stage and no bundle; the canvas draws the picture as before.
+- Go: app/p2_replica.go (state, boot link, fixture flag), p2_replica_js.go (the stage div, the bundle, the
+  feed, the line), p2_replica_desktop.go (nothing off the console); core/source/p2_replica.go (the copy's
+  socket through the cast's bridge, loopback only). JS: replica/stage.ts runs replica-run.ts, bundled into
+  app/p2_replica_stage.js; replica/record.ts made ref-fixture/p2-replica.json; ?replicaFixture=1 feeds it.
 
 ## Notes
 

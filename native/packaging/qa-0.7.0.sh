@@ -55,7 +55,10 @@ echo
 echo "── 1. the window, first start (sandbox: no account, no owner data)"
 S="$TMP/sandbox"
 PORT=18731
-("$APP/Contents/MacOS/Cookrew MyGo" -sandbox "$S" -port $PORT --remote-debugging-port=$((PORT+2480)) > "$TMP/window.log" 2>&1 &)
+# MYGO_SINGLE_INSTANCE=1: the lock is the bundle's identifier, so this copy would
+# be refused while the owner runs Cookrew MyGo.app of the same id (measured 0.7.0:
+# the window never came up and the log stayed empty). The env is mygo's own test seam.
+(MYGO_SINGLE_INSTANCE=1 "$APP/Contents/MacOS/Cookrew MyGo" -sandbox "$S" -port $PORT --remote-debugging-port=$((PORT+2480)) > "$TMP/window.log" 2>&1 &)
 STATE=""
 for i in $(seq 1 40); do
   STATE=$(curl -s -m2 "http://127.0.0.1:$((PORT+2480))/debug/state")

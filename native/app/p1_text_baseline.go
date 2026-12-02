@@ -29,6 +29,15 @@ import (
 // lift is whole pixels — but it is one rule for every view rather than a guess
 // per paragraph.
 //
+// What this file is NOT for: line height rounding. A paragraph at
+// FixedLineHeight(16.8) advances 16.8 per line in both — measured over ten
+// wrapped lines, both end on the same row (43 60 77 94 110 127 144 161 178 194
+// against 43 60 77 93 110 127 144 161 177 194); they differ only in which line
+// absorbs the 0.8, at most 1px, and it comes back. Rounding FixedLineHeight to
+// 17 would add 0.2 a line and lose that. A block that needs a pixel more than
+// the text inside it (a panel whose box sits high) wants the pixel on the box —
+// not on the line height, and not in p1TextLift.
+//
 // Oracle: parity/oracle/p1-baseline.mjs shoots Chrome's rows for
 // parity/p1-baseline-cases.json; p1_baseline_oracle_test.go scans that picture
 // beside MyGo's, row by row.

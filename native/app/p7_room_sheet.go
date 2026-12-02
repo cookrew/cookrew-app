@@ -137,7 +137,7 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 							if owner.Collab {
 								p7RoomSay(c, k, p7RoomCopy.CollabOn, "", inner)
 							} else {
-								ui.Box(c).Width(inner).Margin(-1, 0, 1, 0).Children(func() { p7RoomSay(c, k, p7RoomCopy.CanDo+" "+p7RoomCopy.CannotDo, "quiet", inner) }) // lifted 1, the flow kept its own length
+								p7RoomSay(c, k, p7RoomCopy.CanDo+" "+p7RoomCopy.CannotDo, "quiet", inner)
 							}
 							if owner.State != "ended" {
 								s.p7RoomCollab(c, k, inner)
@@ -158,7 +158,7 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 						}
 						// The foot: a member may leave; anyone closes.
 						// .cr-ws-new-foot is a grid of auto 1fr: Leave, then Close, each in its own column from the left.
-						ui.Row(c).Width(inner).Height(26).Gap(6).Children(func() {
+						ui.Row(c).Width(inner).Gap(6).Margin(2, 0, 0, 0).Label("foot").Children(func() { // Chrome's foot sits 1.2 lower: the sheet ends where its own does
 							if !isOwner {
 								p3WsButton(c, k, "Leave", rs.Busy, func() { s.p7RoomLeave(key, rs.DeviceID) })
 							}
@@ -276,7 +276,7 @@ func p7RoomAvatar(c *ui.Context, k Ink, username string, size float32, owner, pr
 		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
 		// .cr-room-ava.present::after: a 7px dot at the coin's lower right, 2 out, ringed in cream.
 		if present {
-			ui.Box(c).Absolute().Right(-3).Bottom(-3).Size(9, 9).Radius(4.5).Background(ui.Hex("#2e7d32")).Border(1.5, k.Card)
+			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(4.5).Background(ui.Hex("#2e7d32")).Border(1.5, k.Card)
 		}
 	})
 }
@@ -310,7 +310,7 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 			})
 		}
 		ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, said).Font(Sans).FontSize(12).TextColor(k.InkSoft).Opacity(.7).NoWrap().Grow(1)
+			p1BodyLift(ui.Text(c, said).Font(Sans).FontSize(12).FixedLineHeight(p7BodyLine).TextColor(k.InkSoft).Opacity(.7).NoWrap().Grow(1), 12, p7BodyLine)
 			p3WsButton(c, k, "NEW LINK", rs.LinkBusy, func() { s.p7RoomNewLink(room) })
 			if live {
 				p3WsButton(c, k, "REVOKE", rs.LinkBusy, func() { s.p7RoomRevokeLink(room) })
@@ -323,62 +323,59 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 // turning it off cannot do; off, every risk, then a box that must be ticked.
 func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 	rs := &s.p7RoomUI
-	// Its own box starts where the CSS margin puts it; its ink is lifted 1 inside (the body text), the flow kept.
-	ui.Box(c).Width(inner).Margin(-1, 0, 1, 0).Children(func() {
-		ui.Column(c).Width(inner).Gap(6).Margin(8, 0, 0, 0).Children(func() {
-			ui.Box(c).Width(inner).Height(1).Background(k.Hair2).Margin(0, 0, 2, 0) // the 6 gap makes the CSS padding 8
-			p7RoomSay(c, k, p7RoomCopy.CollabTitle, "quiet", inner)
-			now := rs.Collab
-			if now == nil {
-				p7RoomSay(c, k, "Reading…", "quiet", inner)
-				return
-			}
-			if now.On {
-				p7RoomSay(c, k, p7RoomCopy.CollabOn, "", inner)
-				p7RoomSay(c, k, p7RoomCopy.CollabRevoke, "refused", inner)
-				ui.Row(c).Width(inner).Children(func() {
-					p3WsButton(c, k, "TURN OFF", rs.Busy, func() { s.p7RoomSetCollab(c, false) }).Width(inner)
-				})
-				return
-			}
-			p7RoomSay(c, k, p7RoomCopy.CollabOff, "", inner)
-			// The warning's lines: 12 over 18, a bullet 18 in from the edge.
-			ui.Column(c).Width(inner).Children(func() {
-				for _, line := range p7RoomCopy.CollabWarning {
-					ui.Row(c).Width(inner).AlignItems(ui.Start).Children(func() {
-						ui.Box(c).Width(18).Height(18).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, "•").Font(Sans).FontSize(12).TextColor(k.Ink)
-						})
-						p7SayAt(c, k, line, k.Ink, inner-18, 18)
+	ui.Column(c).Width(inner).Gap(6).Margin(9, 0, 0, 0).Children(func() {
+		ui.Box(c).Width(inner).Height(1).Background(k.Hair2).Margin(0, 0, 2, 0) // the 6 gap makes the CSS padding 8
+		p7RoomSay(c, k, p7RoomCopy.CollabTitle, "quiet", inner)
+		now := rs.Collab
+		if now == nil {
+			p7RoomSay(c, k, "Reading…", "quiet", inner)
+			return
+		}
+		if now.On {
+			p7RoomSay(c, k, p7RoomCopy.CollabOn, "", inner)
+			p7RoomSay(c, k, p7RoomCopy.CollabRevoke, "refused", inner)
+			ui.Row(c).Width(inner).Children(func() {
+				p3WsButton(c, k, "TURN OFF", rs.Busy, func() { s.p7RoomSetCollab(c, false) }).Width(inner)
+			})
+			return
+		}
+		p7RoomSay(c, k, p7RoomCopy.CollabOff, "", inner)
+		// The warning's lines: 12 over 18, a bullet 18 in from the edge.
+		ui.Column(c).Width(inner).Children(func() {
+			for _, line := range p7RoomCopy.CollabWarning {
+				ui.Row(c).Width(inner).AlignItems(ui.Start).Children(func() {
+					ui.Box(c).Width(18).Height(18).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "•").Font(Sans).FontSize(12).TextColor(k.Ink)
 					})
+					p7SayAt(c, k, line, k.Ink, inner-18, 18)
+				})
+			}
+		})
+		hosted := now.Hosted == "verified"
+		if !hosted {
+			p7RoomSay(c, k, p7RoomCopy.CollabNotHosted, "refused", inner)
+		}
+		ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Start).Children(func() {
+			ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(3).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
+				Disabled(!hosted).OnClick(func() {
+				if hosted {
+					rs.Understood = !rs.Understood
+				}
+			}).Children(func() {
+				if rs.Understood {
+					ui.Text(c, "✓").Font(Sans).FontSize(10).TextColor(k.Gold)
 				}
 			})
-			hosted := now.Hosted == "verified"
-			if !hosted {
-				p7RoomSay(c, k, p7RoomCopy.CollabNotHosted, "refused", inner)
-			}
-			ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(3).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
-					Disabled(!hosted).OnClick(func() {
-					if hosted {
-						rs.Understood = !rs.Understood
-					}
-				}).Children(func() {
-					if rs.Understood {
-						ui.Text(c, "✓").Font(Sans).FontSize(10).TextColor(k.Gold)
-					}
-				})
-				p7SayAt(c, k, p7RoomCopy.CollabConfirm, k.Ink, inner-28, 15) // 12 over 15, its own lines (input 4+13+3, gap 8)
-			})
-			ui.Row(c).Width(inner).Children(func() {
-				// Disabled in the sheet's meaning, not its fade: Chrome draws .cr-ws-cancel:disabled undimmed.
-				// A flex column stretches its buttons: the sheet's own are the panel's width.
-				p3WsButton(c, k, "TURN ON COLLABORATION", false, func() {
-					if hosted && rs.Understood && !rs.Busy {
-						s.p7RoomSetCollab(c, true)
-					}
-				}).Width(inner)
-			})
+			p7SayAt(c, k, p7RoomCopy.CollabConfirm, k.Ink, inner-28, 15) // 12 over 15, its own lines (input 4+13+3, gap 8)
+		})
+		ui.Row(c).Width(inner).Children(func() {
+			// Disabled in the sheet's meaning, not its fade: Chrome draws .cr-ws-cancel:disabled undimmed.
+			// A flex column stretches its buttons: the sheet's own are the panel's width.
+			p3WsButton(c, k, "TURN ON COLLABORATION", false, func() {
+				if hosted && rs.Understood && !rs.Busy {
+					s.p7RoomSetCollab(c, true)
+				}
+			}).Width(inner)
 		})
 	})
 }
@@ -425,11 +422,11 @@ func (s *Store) p7RoomGrants(c *ui.Context, k Ink, inner float32, members []stri
 // p7Say is .cr-ws-say in a colour of its own: 12 over 16.8 (the lines' own
 // height, pinned: MyGo's LineHeight multiplies the font's line, not its size).
 func p7Say(c *ui.Context, k Ink, text string, col ui.Color, inner float32) {
-	p7SayAt(c, k, text, col, inner, 16.8)
+	p7SayAt(c, k, text, col, inner, p7BodyLine)
 }
 
 func p7SayAt(c *ui.Context, k Ink, text string, col ui.Color, inner, line float32) {
-	ui.Text(c, text).Font(Sans).FontSize(12).FixedLineHeight(line).TextColor(col).Width(inner)
+	p1BodyLift(ui.Text(c, text).Font(Sans).FontSize(12).FixedLineHeight(line).TextColor(col).Width(inner), 12, line)
 }
 
 // p7RoomSay is p3WsSay with its line pinned: quiet is ink-soft at 0.7, refused the danger rose.
@@ -441,7 +438,7 @@ func p7RoomSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 	case "refused":
 		col = ui.Hex("#b3261e")
 	}
-	ui.Text(c, text).Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(col).Opacity(alpha).Width(inner)
+	p1BodyLift(ui.Text(c, text).Font(Sans).FontSize(12).FixedLineHeight(p7BodyLine).TextColor(col).Opacity(alpha).Width(inner), 12, p7BodyLine)
 }
 
 // p7RoomWho is a grant's press: .cr-ws-cancel, and when it is on, the border in
@@ -476,3 +473,8 @@ func p7RoomPick(c *ui.Context, k Ink, label string, busy bool, click func()) {
 		ui.Text(c, label).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Ink).NoWrap()
 	})
 }
+
+// p7BodyLine is .cr-ws-say's 12 over 1.4 (16.8) at the whole-pixel line MyGo
+// keeps: it floors a fractional fixed line to the pixel row, so 16.8 becomes a
+// 16 line, a pixel short of Chrome's and one short per line of flow. Its own line is the CSS one: P1's lift puts the ink on Chrome's row.
+const p7BodyLine = 16.8
