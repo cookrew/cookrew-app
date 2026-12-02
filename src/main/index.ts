@@ -1297,7 +1297,7 @@ let machineTrustLearn: (() => Promise<unknown>) | null = null
  * calls, never while this file is still being evaluated.
  */
 const skins = createSkinStore({
-  file: skinPath(homedir()),
+  file: skinPath(),
   account: {
     read: async () => {
       if (accounts.account() === null) return undefined
@@ -8981,7 +8981,7 @@ app.whenReady().then(() => {
         const anchor = besideId ? (nodes.find((n) => n.id === besideId) ?? null) : null
         const position = placeBeside(anchor, nodes, DEFAULT_TERMINAL_SIZE)
         // A chore works outside the repo: ~/.cookrew/chores, 0700, never the tree.
-        const choresDir = path.join(app.getPath('home'), '.cookrew', 'chores')
+        const choresDir = path.join(cookrewHome(), 'chores')
         // Created 0700 and pre-trusted in ~/.claude.json: a fresh chore card must not stop at Claude's trust dialog.
         if (cwd === 'chores') prepareChoresDir(choresDir, claudePrep().claudeJson)
         const node = createTerminal({ name, preset, position, ...(cwd === 'chores' ? { cwd: choresDir } : {}) })
@@ -10837,7 +10837,7 @@ function registerIpc(handlers: RestoreHandlers): void {
         installer: shellUpdates ? undefined : electronUpdateInstaller()
       })
     : null
-  const launchSettings = createLaunchSettings({ file: launchSettingsPath(homedir()), boot: launchBoot, signedIn: () => accounts.account() !== null })
+  const launchSettings = createLaunchSettings({ file: launchSettingsPath(), boot: launchBoot, signedIn: () => accounts.account() !== null })
   launchLive = launchSettings.live
   launchSetLive = (values) => launchSettings.setLive(values).ok
   // Turning Magpie or Magpie remote off cuts other computers' answers still streaming here, at once.

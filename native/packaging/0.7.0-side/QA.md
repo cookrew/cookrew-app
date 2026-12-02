@@ -11,7 +11,8 @@ Bundle: `release-side/Cookrew MyGo.app`, 0.7.0, built by `npm run dist:mac:side`
 | bundle id | `dev.cookrew.app` | `dev.cookrew.app.side` |
 | daemon userData | `~/Library/Application Support/cookrew` | `…/cookrew-side/userdata` |
 | **state root** | `~/.cookrew` | `…/cookrew-side/cookrew` (`COOKREW_HOME`) |
-| account | `@anvztor`, 11-25 13:19, sha `78f9763a5ce8` | `@qaf09ed3`, 12-02 13:12, sha `6628d1476030` |
+| account | `@anvztor` (11-25, never written by a QA run) | `@qa…` (a test account made per run) |
+| skin, launch settings | `~/.cookrew/{skin,launch-settings}.json` | `…/cookrew-side/cookrew/{skin,launch-settings}.json` |
 | workspaces | `~/.cookrew/workspaces` | `…/cookrew-side/cookrew/workspaces` (its own) |
 | machine keys / certs | `~/.cookrew/machine-keys.json`, `certs/` | `…/cookrew-side/cookrew/{machine-keys.json,certs/}` — its own CA |
 | caller keys, socket | `~/.cookrew/…` | `…/cookrew-side/cookrew/…` |
@@ -23,7 +24,7 @@ Bundle: `release-side/Cookrew MyGo.app`, 0.7.0, built by `npm run dist:mac:side`
 
 Both ran at once: the app in use kept its four processes and its window (shot 02), the
 side copy opened its own (shot 01). `~/Library/Application Support/Cookrew` kept mtime
-08:32 — the side wrote nothing there. The owner's `~/.cookrew/{account,machine-keys,agents}.json`
+08:32 — the side wrote nothing there. The owner's `~/.cookrew/{account,machine-keys,agents,skin,launch-settings}.json`
 were byte for byte identical before and after every run (the QA test asserts this).
 
 ## Account: registration → login, on the side copy

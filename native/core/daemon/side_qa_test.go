@@ -221,7 +221,7 @@ func stateFingerprints(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
-	for _, name := range []string{"account.json", "machine-keys.json", "agents.json"} {
+	for _, name := range []string{"account.json", "machine-keys.json", "agents.json", "skin.json", "launch-settings.json"} {
 		path := filepath.Join(home, ".cookrew", name)
 		b, err := os.ReadFile(path)
 		if err != nil {
