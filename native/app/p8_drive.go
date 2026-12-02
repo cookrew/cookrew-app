@@ -69,14 +69,41 @@ func (s *Store) Drive(line string) string {
 			if err == nil {
 				err = json.Unmarshal(raw, &made)
 			}
-			s.update(func() {
-				if err != nil || made.ID == "" {
-					s.Err = "drive: shell: " + strings.TrimSpace(p8DriveErr(err))
-					return
+			if err != nil || made.ID == "" {
+				s.update(func() { s.Err = "drive: shell: " + strings.TrimSpace(p8DriveErr(err)) })
+				return
+			}
+			// Opened only once the card is on the crew: the full view closes itself on a
+			// card it cannot find (stageFull), and the fleet's update can come after the
+			// create's answer.
+			for ctx.Err() == nil {
+				opened := make(chan bool, 1)
+				s.update(func() {
+					on := false
+					if ws := s.openWorkspace(); ws != nil {
+						for _, a := range ws.Agents {
+							on = on || a.ID == made.ID
+						}
+					}
+					if on {
+						s.openFull(made.ID)
+						s.look = LookLive
+					}
+					opened <- on
+				})
+				select {
+				case on := <-opened:
+					if on {
+						return
+					}
+				case <-ctx.Done():
 				}
-				s.openFull(made.ID)
-				s.look = LookLive
-			})
+				select {
+				case <-time.After(200 * time.Millisecond):
+				case <-ctx.Done():
+				}
+			}
+			s.update(func() { s.Err = "drive: shell: the card never reached the crew" })
 		}()
 	case "type", "enter":
 		if s.term == nil || s.term.input == nil {
