@@ -315,11 +315,18 @@ const toShell = (name: string, ...args: unknown[]): void => toOwner(`$shell:${na
 
 /** The daemon's own asks (owner-link.ts · ask), wired by entry.ts: what only the app's hands can do. */
 type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<unknown>
-let shellAsk: ShellAsk | null = null
+
+/**
+ * Kept on globalThis, not in a module variable: the bundle can hold two copies
+ * of this module — main imports `electron` (aliased here) while entry.ts
+ * imports this file — and the asks then went to one copy while main's calls
+ * read the other, so every ask from main said "the app is not there".
+ */
+const askSlot = globalThis as unknown as { __cookrewShellAsk?: ShellAsk | null }
 
 /** setShellAsk makes the app's hands reachable: a screen frame, its window's picture, a question. */
 export function setShellAsk(fn: ShellAsk | null): void {
-  shellAsk = fn
+  askSlot.__cookrewShellAsk = fn
   // The secrets key is warmed now rather than at the first write: main's
   // sealing calls are synchronous, and one that arrives before the ask's answer
   // would be refused (a secret the owner meant to keep, dropped once).
@@ -362,7 +369,7 @@ const refreshIdentity = (): void => {
 
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
   if (!launch.nativeShell) return Promise.reject(new Error(`${channel}: this owner answers no asks`))
-  const ask = shellAsk
+  const ask = askSlot.__cookrewShellAsk ?? null
   if (ask === null) return Promise.reject(new Error(`${channel}: the app is not there to answer`))
   return timeoutMs === undefined ? ask(channel, args) : (ask as (c: string, a: readonly unknown[], t: number) => Promise<unknown>)(channel, args, timeoutMs)
 }
@@ -882,7 +889,9 @@ const refreshSecretsKey = (): void => {
     })
     .catch((error: unknown) => {
       secretsFailed = true
-      console.error(`[cookrewd] the app has no secrets key: ${String(error)}`)
+      const why = String(error)
+      // Before entry.ts has the line, there is nobody to ask: not news.
+      if (!why.includes('not there to answer')) console.error(`[cookrewd] the app has no secrets key: ${why}`)
     })
     .finally(() => {
       secretsAsking = false

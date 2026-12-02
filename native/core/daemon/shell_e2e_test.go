@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,10 +23,12 @@ import (
 )
 
 type e2eNative struct {
-	mu      sync.Mutex
-	notes   []shell.Note
-	clicked map[string]func()
-	focused int
+	axAsked    int32 // how many times the app was asked to raise the Accessibility prompt
+	identAsked int32 // asks that reached the app at all (identity: warmed at connect)
+	mu         sync.Mutex
+	notes      []shell.Note
+	clicked    map[string]func()
+	focused    int
 }
 
 func (n *e2eNative) Notify(note shell.Note, clicked func(), _ func(string)) {
@@ -62,8 +65,12 @@ func (n *e2eNative) Window() ([]byte, error)              { return windowShot(),
 func (n *e2eNative) Message(m shell.Message) (int, error) { return m.Default, nil }
 func (n *e2eNative) ScreenRecording() bool                { return true }
 func (n *e2eNative) Accessibility() bool                  { return true }
-func (n *e2eNative) AccessibilityAsk() bool               { return true }
+func (n *e2eNative) AccessibilityAsk() bool {
+	atomic.AddInt32(&n.axAsked, 1)
+	return true
+}
 func (n *e2eNative) Identity() shell.Identity {
+	atomic.AddInt32(&n.identAsked, 1)
 	return shell.Identity{Name: "Cookrew", Bundle: "dev.cookrew.app", Packaged: true}
 }
 func (n *e2eNative) SecretsAvailable() bool               { return true }
@@ -272,5 +279,81 @@ func TestRealCookrewdWindowShot(t *testing.T) {
 	// Cropped to the canvas' rect (860×516), never wider than the wall draws.
 	if b := img.Bounds(); b.Dx() != 860 || b.Dy() != 516 {
 		t.Fatalf("shot %v, want 860×516", b)
+	}
+}
+
+// THE ALLOW CLICK REACHES THE PROMPTING CALL (D1). The panel's "Allow" goes to
+// main's use:screen-settings, and from there to
+// isTrustedAccessibilityClient(true) — the call that makes macOS list the app —
+// not to a status read. Real daemon, real IPC; the app's hands are the fake.
+func TestRealCookrewdAccessibilityPrompt(t *testing.T) {
+	if os.Getenv("COOKREW_NATIVE_E2E") != "1" {
+		t.Skip("set COOKREW_NATIVE_E2E=1")
+	}
+	if runtime.GOOS != "darwin" {
+		t.Skip("darwin only for now")
+	}
+	repo, _ := filepath.Abs("../../..")
+	base, err := os.MkdirTemp("/tmp", "crw-ax-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(base)
+	opts, err := Isolated(base, repo, 18745)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+	var logs syncBuffer
+	opts.Stdout, opts.Stderr = &logs, &logs
+	owner := source.NewOwner()
+	native := &e2eNative{}
+	b := &shell.Bridge{Native: native}
+	opts.OnEvent = func(ch string, args []any) {
+		if !b.Event(ch, args) {
+			owner.Dispatch(ch, args)
+		}
+	}
+	d, err := Launch(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		d.Stop()
+		<-d.Exited()
+		if t.Failed() {
+			t.Logf("cookrewd log:\n%s", logs.String())
+		}
+	}()
+	owner.Link = d.Link
+	b.Send, b.Window = d.Link.Send, d.Link.Window
+	d.Link.SetAsk(b.Ask)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := owner.Workspace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Link.Invoke(ctx, "use:remote-access"); err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&native.axAsked); got != 0 {
+		t.Fatalf("the prompt was raised just by reading the state (%d)", got)
+	}
+	t.Logf("asks that reached the app before the settings call: identity=%d", atomic.LoadInt32(&native.identAsked))
+	out, err := d.Link.Invoke(ctx, "use:screen-settings", "accessibility")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := out.(map[string]any)["ok"].(bool); !ok {
+		t.Fatalf("the settings door refused: %v\n%s", out, logs.String())
+	}
+	// The ask is asynchronous by nature (main does not wait for a person);
+	// it must arrive, once.
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) && atomic.LoadInt32(&native.axAsked) == 0 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := atomic.LoadInt32(&native.axAsked); got != 1 {
+		t.Fatalf("the app was asked to prompt %d times\n%s", got, logs.String())
 	}
 }
