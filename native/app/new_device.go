@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"math"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -15,13 +17,21 @@ import (
 type newDeviceSheet struct {
 	choice string // "" until a source is picked
 	task   string
+	// One pair code for a computer, a phone and a watch, shown here (pair-code.ts): desktop only.
+	password      string
+	needsPassword bool // until watchState says the account is passwordless
+	minting       bool
+	pairProblem   string
+	pairing       *p5Pairing
 }
 
 // newSheetView is NewSheet.tsx (new-sheet.css): its heading, fields, the FROM
 // grid of two columns of cards (icon, name, meta; the chosen one amber with the
 // deep amber's double edge, as p7TemplateGrid draws a template's), what the
 // choice does, a refusal, CANCEL and the choice's primary in an auto/1fr foot.
-func newSheetView(c *ui.Context, k Ink, inner float32, title string, fields func(), sources []newSource, selected, problem string, busy bool,
+// face is the type the dialog inherits: Inter in the desktop's window, the
+// console page's serif there (.cr-ws-say sets no font of its own).
+func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, fields func(), sources []newSource, selected, problem string, busy bool,
 	onSelect func(string), onCancel, onPrimary func()) {
 	const file = "new-thing/NewSheet.tsx"
 	var choice *newSource
@@ -30,7 +40,7 @@ func newSheetView(c *ui.Context, k Ink, inner float32, title string, fields func
 			choice = &sources[i]
 		}
 	}
-	ui.Text(c, Caps(title)).Font(Mono).FontSize(11).LetterSpacing(1.1).LineHeight(14.0 / 11).TextColor(k.Ink)
+	newSheetHead(c, k, Caps(title))
 	if fields != nil {
 		fields()
 	}
@@ -68,12 +78,7 @@ func newSheetView(c *ui.Context, k Ink, inner float32, title string, fields func
 			}
 		})
 	}
-	say := func(text string, col ui.Color) {
-		// MyGo sets this serif a pixel lower again than its mono: lifted by one.
-		ui.Box(c).Padding(0, 0, 1, 0).Margin(-1, 0, 0, 0).Children(func() {
-			ui.Text(c, text).Font(Serif).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner)
-		})
-	}
+	say := func(text string, col ui.Color) { newSheetSay(c, k, face, text, col, inner) }
 	if choice != nil && choice.Consequence != "" {
 		say(choice.Consequence, k.Ink)
 	}
@@ -94,6 +99,25 @@ func newSheetView(c *ui.Context, k Ink, inner float32, title string, fields func
 	})
 }
 
+// newSheetHead is .cr-ws-new-head: 11 mono at .1em.
+func newSheetHead(c *ui.Context, k Ink, head string) {
+	// 14 high, as Chrome lays the line; MyGo's mono line comes out 14.52 and the dialog half a pixel taller.
+	ui.Text(c, head).Font(Mono).FontSize(11).LetterSpacing(1.1).LineHeight(14.0 / 11).TextColor(k.Ink).Height(14)
+}
+
+// newSheetSay is .cr-ws-say (and .refused, in col): 12/1.4 across the sheet, in the inherited face.
+func newSheetSay(c *ui.Context, k Ink, face, text string, col ui.Color, inner float32) {
+	if face != Serif {
+		// Inter's lines sit a pixel lower in MyGo than in Chrome at 12/1.4, as p1Consequence has it.
+		ui.Text(c, text).Font(face).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner).Translate(0, -1)
+		return
+	}
+	// MyGo sets this serif a pixel lower again than its mono: lifted by one.
+	ui.Box(c).Padding(0, 0, 1, 0).Margin(-1, 0, 0, 0).Children(func() {
+		ui.Text(c, text).Font(face).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner)
+	})
+}
+
 // newDeviceDialog is new-sheet.css · .cr-new-device-dialog: a modal 460 wide (at most the window less
 // 32), centred, 16 in with a 2px rule round it and a hard 4/4 shadow, over a dark backdrop; the
 // sheet inside 4 in, its parts 10 apart. Escape closes it.
@@ -106,21 +130,40 @@ func newDeviceDialog(c *ui.Context, k Ink, w, h float32, dismiss func(), body fu
 	inner := width - 2*16 - 2*2 - 2*4
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).Background(ui.RGB(16, 13, 8).Alpha(.58)).AlignItems(ui.Center).Justify(ui.Center).
 		OnClick(func() {}).Children(func() {
-		// 4 in at the top in the renderer; MyGo sets mono a pixel lower than Chrome does.
-		ui.Column(c).Width(width).Padding(16+2+3, 16+2+4, 16+2+3, 16+2+4).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 2, k.Rule).Radius(8).
-			Shadow(4, 4, 0, 0, ui.RGB(45, 42, 32).Alpha(.18)).Label("New device").OnClick(func() {}).Children(func() { body(inner) })
+		// The dialog's 16 and 2px rule, the sheet's own 4 above and 2 below (new-sheet.css).
+		ui.Column(c).Width(width).Padding(16+2+4, 16+2+4, 16+2+2, 16+2+4).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 2, k.Rule).Radius(8).
+			Shadow(4, 4, 0, 0, ui.RGB(45, 42, 32).Alpha(.18)).Label("New device").OnClick(func() {}).
+			Children(func() { body(inner) })
 	})
 }
 
+// openNewDevice opens the New device dialog; DesktopDeviceCreation's open(choice)
+// (p4OpenNewDeviceOn) names the tile it opens on.
 func (s *Store) openNewDevice() {
 	s.moreOpen = false
-	s.teams.device = &newDeviceSheet{}
+	d := &newDeviceSheet{needsPassword: true}
+	s.teams.device = d
+	// A passwordless account is stepped up by its provider instead: no field to type in.
+	if w, ok := s.watchSource(); ok && s.p5PairsHere() {
+		later(s, 15*time.Second, w.WatchState, func(raw json.RawMessage, err error) {
+			var st watchStateView
+			if err == nil && json.Unmarshal(raw, &st) == nil {
+				d.needsPassword = st.Account != "passwordless"
+			}
+		})
+	}
 	if p, _ := s.sandboxes(); p != nil {
 		p.problem = ""
 		if s.account.status.Username != "" {
 			s.loadSandboxProviders(p)
 		}
 	}
+}
+
+// p5PairsHere: the codes are shown in this dialog on a signed-in desktop only.
+func (s *Store) p5PairsHere() bool {
+	_, remote := s.src.(*source.Remote)
+	return !remote && !s.OnConsole && s.account.status.Username != ""
 }
 
 func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
@@ -151,11 +194,34 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 			chosen = &sources[i]
 		}
 	}
-	busy := p.busy != ""
+	busy := p.busy != "" || d.minting
+	pairsHere := surface == "desktop" && username != ""
+	isPair := selected == "computer" || selected == "phone" || selected == "watch"
 	closeIt := func() {
 		if !busy {
 			s.teams.device = nil
+			// A device paired here joins the account a moment later: the lists read again
+			// (pairRevision); a phone's claim nobody answered is dropped (the pane's unmount).
+			s.m13.row.read = false
+			if d.pairing != nil {
+				s.p5ClearPhonePair()
+			}
 		}
+	}
+	mint := func(kind string) {
+		if d.needsPassword && d.password == "" {
+			d.pairProblem = "Type your account password first."
+			return
+		}
+		d.minting, d.pairProblem = true, ""
+		s.p5MintPairCode(kind, d.password, func(code string, expiresAt, seen float64, problem string) {
+			d.minting, d.password = false, ""
+			if problem != "" {
+				d.pairProblem = problem
+				return
+			}
+			d.pairing = &p5Pairing{kind: kind, code: code, expiresAt: expiresAt, seen: seen, after: "waiting"}
+		})
 	}
 	submit := func() {
 		if busy || (chosen != nil && chosen.Refusal != "") {
@@ -168,22 +234,21 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 					s.teams.device = nil
 				}
 			})
-		case selected == "computer":
+		case isPair && pairsHere:
+			mint(selected)
+		case isPair:
+			// Reached only signed out (or on the console): every pair code is the account's, so signing in comes first.
 			s.teams.device = nil
 			if surface == "desktop" {
-				s.openAccountTab(tabDevices)
+				s.openAccount()
 			}
-		case selected == "phone":
-			s.teams.device = nil
-			if surface == "desktop" {
-				s.openPairing()
-			}
-		case selected == "watch":
-			s.teams.device = nil
-			s.openWatchPair(true)
 		}
 	}
 	newDeviceDialog(c, k, w, h, closeIt, func(inner float32) {
+		if d.pairing != nil {
+			s.p5PairPaneView(c, k, d, d.pairing, inner, closeIt)
+			return
+		}
 		var fields func()
 		if selected == "cloud" {
 			fields = func() {
@@ -196,9 +261,24 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 					d.task = string(u[:firstTaskMax])
 				}
 			}
+		} else if isPair && pairsHere && d.needsPassword {
+			fields = func() {
+				if sheetInput(c, k, "pair-password", p5PairPassword, p5PairPassword, &d.password).Password().Height(30).Border(1, k.Hair2).FillWidth().Submitted() {
+					submit()
+				}
+			}
 		}
-		newSheetView(c, k, inner, "New device", fields, sources, selected, p.problem, busy, func(id string) {
+		problem := p.problem
+		if problem == "" {
+			problem = d.pairProblem
+		}
+		face := Sans
+		if surface == "console" {
+			face = Serif
+		}
+		newSheetView(c, k, inner, face, "New device", fields, sources, selected, problem, busy, func(id string) {
 			d.choice = id
+			d.pairProblem = ""
 			p.problem = ""
 		}, closeIt, submit)
 	})

@@ -19,6 +19,7 @@ func (s *Store) View(c *ui.Context) {
 // viewSized is View in a box of its own size: the window's, or a guest
 // machine's place under this window's title line (p6_machine_guest.go).
 func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
+	s.p7RoomPass() // a room no part drew last frame is let go
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	s.keepPageSkin()
@@ -33,6 +34,10 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			return
 		}
 		s.guard(c, func() { s.window(c, k, ww, wh) })
+		// The room's share sheet is the window's modal: over everything (p7_room_sheet.go).
+		if s.p7RoomUI.Open {
+			s.p7RoomSheetView(c, ww, wh, k)
+		}
 	})
 	s.pressPassDone()
 }
@@ -73,6 +78,9 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			}
 			if s.remote != nil && s.remote.confirm && s.remote.access != nil {
 				s.restartAsk(c, k, ww, wh)
+			}
+			if s.shell.upd.confirm {
+				s.updateRestartAsk(c, k, ww, wh)
 			}
 			if s.routing != nil && s.routing.open {
 				s.routingPanel(c, k, ww, wh)
@@ -198,6 +206,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.m17RemoteCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 		s.p6GuestView(c, k, w, h)
+		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)
+		s.p6RoomShelf(c, k, w)
+		s.p6MemberRoomView(c, k, w, h)
 	})
 }
 

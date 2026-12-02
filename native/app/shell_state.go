@@ -17,6 +17,7 @@ import (
 // read stays nil and its row or card is not drawn, as in the renderer.
 type shellState struct {
 	update    *UpdateStatus
+	upd       shellUpdate // the shell's installer's side of it (update_install.go)
 	telemetry *source.TelemetryStatus
 	// notify is on, off or not decided (nil); notifyKnown says whether the source has the switch at all.
 	notify      *bool
@@ -120,7 +121,7 @@ func (s *Store) runShell(ctx context.Context) {
 		ask(func(c context.Context) {
 			if raw, err := u.UpdateStatus(c); err == nil {
 				st := parseUpdateStatus(raw)
-				s.update(func() { s.shell.update = st })
+				s.update(func() { s.shell.update = st; s.learnUpdates(); s.takeUpdate() })
 			}
 		})
 	}
@@ -181,6 +182,7 @@ func (s *Store) shellChange(c source.Change) bool {
 		s.m17Event(c.Payload)
 	case source.UpdateStatusChanged:
 		s.shell.update = parseUpdateStatus(c.Payload)
+		s.takeUpdate()
 	case source.DoorMoved:
 		var door source.MovedDoor
 		if json.Unmarshal(c.Payload, &door) == nil && door.Slug != "" {

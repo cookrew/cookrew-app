@@ -27,7 +27,14 @@ func main() {
 	if store.PhonePage {
 		store.KeptSkin, store.KeepSkin = app.PageKeptSkin(), app.KeepPageSkin
 	}
+	// A signed desktop bundle installs its own updates (core/update); the restart quits after the swap.
+	if u := shellUpdater(); u != nil {
+		store.Updater, store.Quit = u, func() { mygo.App.Quit() }
+	}
 	ctx, cancel := context.WithCancel(context.Background())
+	if !oneInstance() {
+		return // another Cookrew has the launch, its command line, and its link
+	}
 	src, stop, err := connect(ctx)
 	// The app's own files (window-state.json, shell-prefs.json): prefsDir says where.
 	if dir, err := prefsDir(); err == nil {
@@ -49,6 +56,8 @@ func main() {
 			Content:   content,
 		})
 		sandboxHooks(win, store.Drive)
+		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
+		startDebug(win, store)
 		if shell != nil {
 			// The console: the account's machines, and each machine through the relay (console-main.tsx).
 			win.Update(func() { shell.Run(ctx, func(fn func()) { win.Update(fn) }) })
@@ -58,6 +67,8 @@ func main() {
 			win.Update(func() { store.Err = err.Error() })
 			return
 		}
+		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
+		attachDesk(win)
 		win.Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
@@ -90,6 +101,14 @@ func main() {
 	cancel()
 	if stop != nil {
 		stop()
+	}
+	// The daemon quit on its own (or for a restart): said at the next launch, and restarted if it said so.
+	if daemonGone() {
+		if daemonBridge != nil && daemonBridge.Relaunching() {
+			relaunch(runBundle())
+		} else {
+			log.Print("cookrew: the daemon stopped; start Cookrew again")
+		}
 	}
 	if runErr != nil {
 		log.Fatal(runErr)

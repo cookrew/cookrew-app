@@ -99,7 +99,9 @@ func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
 
 func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 	ui.Column(c).Absolute().Left(0).Top(0).Size(w, h).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "No conversation yet.").Font(Sans).FontSize(13).LineHeight(1.4).TextColor(k.Muted)
+		// full-views.css · .zv-fullview .chat-empty: the full view's serif, 13 on the body's 1.4.
+		// Iowan sets a pixel low in MyGo, as the mono faces do.
+		ui.Text(c, "No conversation yet.").Font(Serif).FontSize(13).LineHeight(1.4).TextColor(k.Muted).Translate(0, -1)
 		s.p2OpenTerminal(c, k, "chat-open-terminal")
 	})
 }

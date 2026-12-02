@@ -18,6 +18,10 @@ import (
 type p6State struct {
 	// guest is the machine this window is inside (p6_machine_guest.go); visits counts the entries.
 	guest *p6Guest
+	// p6RoomSheet is the device whose RoomShareSheet is asked for (p6_rooms_devices.go); member is the open
+	// member view's own (p6_member_room.go). The rows themselves are P7's (p7_rooms_devices.go).
+	sheet  string
+	member p6Member
 	// guestIn: this Store is a guest machine app inside another window (no title line of its own).
 	guestIn bool
 	// left is why the last machine was left, when it was not by a step out (machine-guest-words.ts).

@@ -120,10 +120,7 @@ func randIndex(r *rand.Rand) []StreamCheckpoint {
 	for i, n := 0, r.IntN(10); i < n; i++ {
 		e := StreamCheckpoint{Identity: fmt.Sprintf("id%d", i), Ordinal: i + 1 + r.IntN(2), PromptHead: []string{"", "  ", "Fix the build", "<task-notification>\n<task-id>x</task-id>\n<status>completed</status>\n<summary>Background command done</summary>\n</task-notification>"}[r.IntN(4)], Compacted: r.IntN(3) == 0, RolledBack: r.IntN(5) == 0}
 		if r.IntN(2) == 0 {
-			e.Marks = &struct {
-				Title  *string  `json:"title,omitempty"`
-				SeenAt *float64 `json:"seenAt,omitempty"`
-			}{}
+			e.Marks = &StreamMarks{}
 			title := []string{"", "Sous title", "  "}[r.IntN(3)]
 			e.Marks.Title = &title
 		}

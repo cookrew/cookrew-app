@@ -194,6 +194,15 @@ func (s *Session) keep(next *held) []func() {
 	return fns
 }
 
+// Joined keeps the session a join answered with (console-session.ts · joined):
+// the code a computer showed has just joined this browser to the account.
+func (s *Session) Joined(token string, exp float64, username, deviceID string) {
+	s.mu.Lock()
+	fns := s.keep(&held{Token: token, Exp: exp, Username: username, DeviceID: deviceID})
+	s.mu.Unlock()
+	call(fns)
+}
+
 func (s *Session) readKept() *held {
 	raw, ok := s.d.Kept.Get(SessionKey)
 	if !ok {

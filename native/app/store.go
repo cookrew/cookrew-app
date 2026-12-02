@@ -117,11 +117,21 @@ type Store struct {
 	p7Inside *p7RemoteRoute
 	// p7GuestCommand is remotePlace.command: the route's steps ask the guest to go there.
 	p7GuestCommand func(kind string)
-	Workspace      *Workspace
-	List           WorkspaceList
-	Err            string
-	Skin           string
-	hold           pressHold // shapes held still under a press (press_hold.go)
+	// p4Guest is MachineGuestView's share report (p4_guest_share.go): on a guest's
+	// Store, report tells its window SHARE was pressed; on the window, sharing is
+	// the visit whose room's sheet is up.
+	p4Guest struct {
+		report  func()
+		sharing *p6Guest
+	}
+	Workspace *Workspace
+	List      WorkspaceList
+	Err       string
+	Skin      string
+	hold      pressHold // shapes held still under a press (press_hold.go)
+	// Updater installs releases on a signed desktop bundle (core/update), nil elsewhere; Quit ends the app after.
+	Updater AppUpdater
+	Quit    func()
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
@@ -211,6 +221,21 @@ type Store struct {
 	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
 	m17 m17Cards
 	p6  p6State
+	// p7Room is the rooms this window holds (p7_room_store.go).
+	p7Room p7Rooms
+	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
+	p7Devices    p7DevicesRooms
+	p7MemberOpen *source.RoomRow
+	// p7RoomUI is the room's sheet (p7_room_sheet.go), and p7RoomCopied the link it copied last.
+	p7RoomUI p7RoomUI
+	// p7RoomScroll is the room sheet's scroll place (a test pins it to measure a part where the reference has it).
+	p7RoomScroll   ui.ScrollState
+	p7RoomCopied   bool
+	p7RoomCopiedAt float64
+	// p7RoomClock is the instant the sheet's "expires in …" reads (a test pins it); nil is now.
+	p7RoomClock func() float64
+	// p7RoomAgain, set by the devices stop, reads its rooms again when the sheet closes.
+	p7RoomAgain func()
 	// noCast is a bridge with no browser stream (the renderer's demo client): a
 	// page in full stands on its unavailable surface (cast.go).
 	noCast bool
@@ -254,6 +279,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				}
 			case source.LinkChanged:
 				json.Unmarshal(c.Payload, &s.Link)
+			case source.ChatEventChanged:
+				s.p7RoomPushed(c.Payload)
 			case source.SkinChanged:
 				json.Unmarshal(c.Payload, &s.Skin)
 			case source.BuildChanged:

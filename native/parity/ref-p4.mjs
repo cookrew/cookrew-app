@@ -42,7 +42,7 @@ const MOUNT = (rel, make, box = '') => `
   createRoot(dom).render((${make})(React, mod, flow))
   return 'mounted'`
 
-async function open(t, early, size = [1180, 760]) {
+async function open(t, early, size = [1180, 760], page = '/') {
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${early ?? 'undefined'}` })
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
   await t.size(size[0], size[1], { mobile: false, dsf: 1, scheme: 'light' })
@@ -56,7 +56,7 @@ async function open(t, early, size = [1180, 760]) {
   await t.send('Page.addScriptToEvaluateOnNewDocument', {
     source: "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*, *::before, *::after { animation: none !important; transition: none !important }'; document.head.appendChild(s) })"
   })
-  await t.go(`http://127.0.0.1:${server}/`)
+  await t.go(`http://127.0.0.1:${server}${page}`)
   await sleep(8000)
 }
 
@@ -169,7 +169,78 @@ function barAgentScene(who, early) {
   }
 }
 
+// Dev 0.6.109's pairing door (new-thing/DesktopDeviceCreation.tsx): the app signed in (P1's scene), its
+// bridge ordering cloud sandboxes (ref-p8.mjs's providers) and pairing a watch, so the New device dialog is
+// there; ⋯ → Apple Watch… opens it on the watch (HeaderMore.tsx). The dialog's box is the shot's.
+const p4Scenes = JSON.parse(readFileSync(path.join(here, 'ref-fixture', 'console-scenes.json'), 'utf8'))
+const newDeviceEarly = `(api) => {
+  const ok = (value) => async () => ({ ok: true, value })
+  api.cloudSandboxProviders = ok(${JSON.stringify(p4Scenes.providers)})
+  api.cloudSandboxOrders = ok([])
+  api.cloudSandboxOrder = async () => ({ ok: false, why: 'not here' })
+  api.cloudSandboxEnd = async () => ({ ok: true, value: null })
+  api.watchState = async () => ({ paired: false, pending: null, account: 'password', sealed: true, claims: 0, platform: 'darwin' })
+  api.watchCode = async () => ({ code: '482915', expiresAt: Date.now() + 300000, claims: 0, bases: [] })
+}`
+async function newDeviceBox(t) {
+  const box = await t.value(`(() => { const e = document.querySelector('.cr-new-device-dialog'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+  if (!box) throw new Error('no New device dialog')
+  const chosen = await t.value(`[...document.querySelectorAll('.cr-new-device-dialog [aria-pressed="true"], .cr-new-device-dialog .on, .cr-new-device-dialog [aria-checked="true"]')].map((e) => e.textContent.trim().slice(0, 30))`)
+  console.log('dialog', JSON.stringify(box), 'chosen', JSON.stringify(chosen))
+  return { rects: await t.value(RECTS('.cr-new-device-dialog, .cr-new-device-dialog *')), box }
+}
+
 const scenes = {
+  // console/SelectedSandbox.tsx (dev 0.6.109): console.cookrew.dev/?sandbox=<id>, a sandbox another account
+  // shared with this one — the notice under the gate says whose, and the × clears it. Shot from the console's
+  // own fixture page (ref-fixture/console.html · scene 'sandbox').
+  sandbox: {
+    page: '/console.html?scene=sandbox',
+    run: async (t) => {
+      await sleep(2500)
+      const box = await t.value(`(() => { const e = [...document.querySelectorAll('.cd-notice')].find((n) => (n.getAttribute('aria-label') || '') === 'Selected sandbox'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, text: e.textContent } })()`)
+      console.log('sandbox notice', JSON.stringify(box))
+      if (!box) throw new Error('no selected sandbox notice')
+      return { rects: await t.value(RECTS('.cd-notice, .cd-notice *')), box }
+    }
+  },
+  // zoom/TranscriptRow.tsx on dev 0.6.109 (Room UX v5), mounted as itself: a turn of a shared card's chat —
+  // the room tag over its prompt (@mira asked), the room's lines said while it was the newest. P4's wiring of
+  // room-chat/RoomLines into the row; shot as a component, as the browser card's chrome is (card).
+  roomrow: {
+    run: async (t) => {
+      const block = {
+        id: 'r1', index: 7, prompt: 'Ship the release notes for 1.4 and check the anchors.', reply: 'Done: twelve links, none broken.',
+        activity: [], startedAt: 1764590000000, endedAt: 1764590060000
+      }
+      const room = {
+        facts: { tag: '@mira asked', trigger: null, fromRoom: true },
+        lines: [
+          { id: 41, at: 1764590001000, author: { username: 'mira', role: 'member' }, text: 'Looks right — thanks!' },
+          { id: 42, at: 1764590002000, author: { username: 'drej', role: 'owner' }, text: 'Ship it.' }
+        ]
+      }
+      const r = await t.value(`(async () => { ${MOUNT('src/renderer/src/TranscriptRow.tsx', `(React, mod) => React.createElement('div', { style: { width: '640px', background: 'var(--cream, #f7f3ea)' } }, React.createElement(mod.TranscriptRow, { id: 7, block: ${JSON.stringify(block)}, active: false, placeholderHeight: 120, titleMode: 'title', translated: null, terminalId: null, last: true, room: ${JSON.stringify(room)} }))`, 'width:640px')} })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(1200)
+      const box = await t.value(`(() => { const e = document.querySelector('.ctx-block'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      if (!box) throw new Error('no row')
+      return { rects: await t.value(RECTS('.ctx-block, .ctx-block *')), box }
+    }
+  },
+  // HeaderMore.tsx (dev 0.6.109): ⋯ → Apple Watch… opens New device on the watch.
+  morewatch: {
+    page: '/?scene=signed-in',
+    early: newDeviceEarly,
+    run: async (t) => {
+      const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && (e.getAttribute('aria-label') || e.textContent || '').includes(${JSON.stringify(text)})); if (!el) return false; el.click(); return true })()`)
+      if (!(await click('button', 'More'))) throw new Error('no More')
+      await sleep(900)
+      if (!(await click('button, [role=menuitem]', 'Apple Watch'))) throw new Error('no Apple Watch row: ' + (await t.value(`[...document.querySelectorAll('.cr-more-item')].map((e) => e.textContent.trim()).join(' | ')`)))
+      await sleep(1500)
+      return newDeviceBox(t)
+    }
+  },
   baragent: barAgentScene('Checker'),
   barwait: barAgentScene('Planner'),
   baraway: barAgentScene('Editor'),
@@ -281,7 +352,7 @@ const wanted = process.argv.slice(2)
 for (const [name, scene] of Object.entries(scenes)) {
   if (wanted.length && !wanted.includes(name)) continue
   const t = await tab(cdp)
-  await open(t, scene.early, scene.size)
+  await open(t, scene.early, scene.size, scene.page)
   const info = await scene.run(t)
   await sleep(700)
   await t.shot(ref(`p4-${name}.png`), info.clip)

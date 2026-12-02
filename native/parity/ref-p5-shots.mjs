@@ -71,6 +71,37 @@ const moreEarly = `window.__refPatch = (api) => {
   api.watchCode = async () => ({ code: '482915', expiresAt: Date.now() + 300000, claims: 1, bases: [] })
   api.watchForget = async () => true
 }`
+// ONE PAIR CODE (new-thing/NewDeviceSheet.tsx · PairCodePane.tsx): the devices stop signed in, the bridge
+// offering cloud sandboxes (so the New device dialog is there, as ref-p8.mjs gives it), the clock frozen, and
+// the pair channels answered as p5_pair_parity_test.go answers them.
+const pairEarly = ({ account = 'passwordless', waiting = null, answer = null, joins = false, claims = false } = {}) => `
+  { const now = ${WATCH_NOW}; Date.now = () => now }
+  window.__refPatch = (api) => {
+    const ok = (value) => async () => ({ ok: true, value })
+    api.cloudSandboxProviders = ok([])
+    api.cloudSandboxOrders = ok([])
+    api.cloudSandboxOrder = async () => ({ ok: false, why: 'not here' })
+    api.cloudSandboxEnd = ok(null)
+    const expiresAt = ${WATCH_NOW} + 300000
+    let watchAsked = 0, profileAsked = 0
+    api.watchState = async () => ({ paired: false, pending: null, account: '${account}', sealed: true, claims: ${claims ? '(watchAsked++ > 1 ? 1 : 0)' : '0'}, platform: 'darwin' })
+    api.watchCode = async () => ({ code: '482915', expiresAt, claims: 0, bases: [] })
+    api.watchInvite = async () => ({ ok: true, code: 'wq7m2xpd', expiresAt, claims: 0 })
+    api.watchSealPending = async () => []
+    api.accountJoinCode = async () => ({ ok: true, value: { code: 'KQ7M2XPD', expiresAt, url: 'https://cookrew.dev/j' } })
+    api.phonePairInvite = async () => ({ ok: true, code: 'PH4N-3C0D', expiresAt, url: 'https://console.cookrew.dev/pair' })
+    api.phonePairWaiting = async () => (${JSON.stringify(waiting)})
+    api.phonePairAnswer = async () => (${JSON.stringify(answer)})
+    api.phonePairClear = async () => undefined
+    const desk = (id, name) => ({ id, kind: 'desktop', name, addedAt: 0, lastSeenAt: 0, current: id === 'd1' })
+    api.accountProfile = async () => ({ ok: true, value: { username: 'fixture', devices: ${joins ? '(profileAsked++ > 0 ? [desk("d1", "Studio Mac"), desk("d2", "Denis’s MacBook")] : [desk("d1", "Studio Mac")])' : '[desk("d1", "Studio Mac")]'} } })
+  }`
+const openNewDevice = [['click', 'button[aria-label="devices"]'], ['wait', 5000], ['click', '.cr-device-tile-add'], ['wait', 900]]
+const pick = (tile) => [['click', '.cr-ws-template-item', tile], ['wait', 500]]
+const mint = [['click', '.cr-ws-create', 'SHOW A PAIR CODE'], ['wait', 1200]]
+const pairShot = (early, steps) => ({ q: '?scene=signed-in', early, steps: [...openNewDevice, ...steps], rects: 'dialog, dialog *' })
+const phoneRow = { deviceId: 'p9', name: 'Pixel 9', words: ['amber', 'canyon', 'lantern', 'meadow', 'quartz', 'harbor'] }
+
 const openWatch = [['click', '.cr-more-btn'], ['wait', 500], ['click', '.cr-more-item', 'Apple Watch'], ['wait', 900]]
 
 export const shots = {
@@ -187,6 +218,13 @@ export const shots = {
   'peer-words': { early: peerEarly, steps: [['wait', 1200]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   'peer-failed': { early: peerEarly, steps: [['wait', 1200], ['click', '.gs-ghost', 'NOT THE SAME'], ['wait', 900]], rects: '[role=alertdialog] .gs-sheet, [role=alertdialog] .gs-sheet *' },
   'more-rows': { early: moreEarly, h: 1100, steps: [['click', 'button[aria-label="devices"]'], ['wait', 1500], ['click', '.cr-more-btn'], ['wait', 900]], rects: '.cr-more-menu, .cr-more-item, .cr-more-item *' },
+  'pair-ask': pairShot(pairEarly({ account: 'password' }), pick('A phone')),
+  'pair-computer': pairShot(pairEarly(), [...pick('A computer'), ...mint]),
+  'pair-phone': pairShot(pairEarly(), [...pick('A phone'), ...mint]),
+  'pair-watch': pairShot(pairEarly(), [...pick('A watch'), ...mint]),
+  'pair-words': pairShot(pairEarly({ waiting: phoneRow }), [...pick('A phone'), ...mint, ['wait', 2500]]),
+  'pair-joined': pairShot(pairEarly({ joins: true }), [...pick('A computer'), ...mint, ['wait', 3500]]),
+  'pair-stranger': pairShot(pairEarly({ waiting: phoneRow, answer: { ok: false, joined: 'Pixel 9' } }), [...pick('A phone'), ...mint, ['wait', 2500], ['click', '.cr-ws-cancel', 'NOT THE SAME'], ['wait', 900]]),
   'watch-ask': { early: watchEarly('password', false), steps: openWatch, rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   'watch-code': { early: watchEarly('passwordless', false), steps: [...openWatch, ['click', '.gs-primary', 'GET A CODE'], ['wait', 900]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },
   'watch-digits': { early: watchEarly('password', false), steps: [...openWatch, ['click', '.gs-ghost', 'USE SIX DIGITS'], ['wait', 900]], rects: '[role=dialog] .gs-sheet, [role=dialog] .gs-sheet *' },

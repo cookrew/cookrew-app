@@ -104,6 +104,7 @@ func (s *Store) applyAccount(list []AccountMachine) {
 			m.OS = a.Profile.OS
 		}
 		m.Listed = a.Workspaces
+		m.sandboxDevice = a.Sandbox != nil
 		if !a.Online {
 			m.Snapshot, m.Gauges, m.Reading = nil, nil, false
 		}

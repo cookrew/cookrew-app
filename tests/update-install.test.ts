@@ -1,7 +1,7 @@
 // WHO MAY INSTALL ITS OWN UPDATE. A Mac only swaps in a build for a signed one,
 // so an unsigned build must say so and keep to the release page.
 import { describe, expect, it, vi } from 'vitest'
-import { autoUpdaterOf, canUpdateItself, type InstallFacts } from '../src/main/update-install'
+import { autoUpdaterOf, canUpdateItself, shellInstallsUpdates, type InstallFacts } from '../src/main/update-install'
 
 const facts = (over: Partial<InstallFacts>): InstallFacts => ({
   platform: 'darwin',
@@ -63,5 +63,16 @@ describe('autoUpdaterOf', () => {
 
   it('says so rather than failing on a property of undefined', () => {
     expect(() => autoUpdaterOf({})).toThrow('no autoUpdater')
+  })
+})
+
+describe('shellInstallsUpdates', () => {
+  it('is the daemon electron\'s word alone', () => {
+    expect(shellInstallsUpdates({ shellInstallsUpdates: true })).toBe(true)
+    expect(shellInstallsUpdates({ shellInstallsUpdates: false })).toBe(false)
+    expect(shellInstallsUpdates({ shellInstallsUpdates: 'yes' })).toBe(false)
+    // Electron's own app has no such member.
+    expect(shellInstallsUpdates({ isPackaged: true })).toBe(false)
+    expect(shellInstallsUpdates(null)).toBe(false)
   })
 })

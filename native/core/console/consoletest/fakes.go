@@ -73,10 +73,13 @@ func (w LogWriter) Write(p []byte) (int, error) {
 // proof and PKCE, Sessions renewed with the key, the account's Desktops, the
 // device pass, and the relay at /api/m in front of the Macs.
 type Registry struct {
-	t          *testing.T
-	Srv        *httptest.Server
-	AuthOrigin string
-	Username   string
+	// Rooms is GET /v2/me/rooms (shared/rooms.ts · RoomView rows); GuestPasses the passes minted, "user→owner/device".
+	Rooms       []map[string]any
+	GuestPasses []string
+	t           *testing.T
+	Srv         *httptest.Server
+	AuthOrigin  string
+	Username    string
 
 	Mu       sync.Mutex
 	Requests map[string]*authRequest
@@ -96,6 +99,9 @@ type Registry struct {
 	// Providers and Orders are the cloud sandboxes it offers and this user's orders (shared/cloud-sandboxes.ts).
 	Providers []map[string]any
 	Orders    []map[string]any
+
+	// Rooms is also what GET /v2/me/rooms answers (shared/rooms.ts · RoomView): the rooms this account owns or
+	// is a member of, nil for a registry that says nothing (console/SelectedSandbox.tsx reads them).
 	n         int
 	SessionMs int64
 }
@@ -281,6 +287,30 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		}
 		r.Mu.Unlock()
 		w.WriteHeader(204)
+	case p == "/v2/me/rooms":
+		// The rooms this account is in (shared/rooms.ts · RoomView): set by the test.
+		if _, _, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+			return
+		}
+		r.Mu.Lock()
+		rooms := append([]map[string]any{}, r.Rooms...)
+		r.Mu.Unlock()
+		writeJSON(w, 200, map[string]any{"rooms": rooms})
+	case p == "/v2/guest-pass" && req.Method == "POST":
+		// A pass into a room as a guest (account-v2.ts · guestPass); the fake sandbox takes any.
+		if _, row, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+		} else {
+			// The body was read once, as every /v2/ call's is (serve's prelude).
+			owner, _ := body["owner"].(string)
+			device, _ := body["deviceId"].(string)
+			asked := struct{ Owner, DeviceID string }{owner, device}
+			r.Mu.Lock()
+			r.GuestPasses = append(r.GuestPasses, row.Username+"→"+asked.Owner+"/"+asked.DeviceID)
+			r.Mu.Unlock()
+			writeJSON(w, 200, map[string]any{"pass": "pass-" + asked.DeviceID, "exp": time.Now().Add(10 * time.Minute).UnixMilli()})
+		}
 	case p == "/v2/me/desktops":
 		if _, _, ok := r.session(req); !ok {
 			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
@@ -290,6 +320,15 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		rows := r.Desktops
 		r.Mu.Unlock()
 		writeJSON(w, 200, rows)
+	case p == "/v2/me/rooms" && req.Method == "GET":
+		if _, _, ok := r.session(req); !ok {
+			writeJSON(w, 401, map[string]any{"error": "unauthenticated"})
+			return
+		}
+		r.Mu.Lock()
+		rooms := append([]map[string]any{}, r.Rooms...)
+		r.Mu.Unlock()
+		writeJSON(w, 200, map[string]any{"rooms": rooms})
 	case p == "/v2/providers" && req.Method == "GET":
 		r.Mu.Lock()
 		rows := append([]map[string]any{}, r.Providers...)

@@ -8,15 +8,19 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/daemon"
+	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo"
 )
@@ -45,24 +49,155 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 		return nil, nil, err
 	}
 	owner := source.NewOwner()
-	opts.OnEvent = owner.Dispatch
+	// The shell's own services (notifications, tray, focus, relaunch) cross as $shell:* (core/shell).
+	bridge := &shell.Bridge{Native: deskShell}
+	opts.OnEvent = func(channel string, args []any) {
+		if bridge.Event(channel, args) {
+			return
+		}
+		owner.Dispatch(channel, args)
+	}
 	d, err := daemon.Launch(opts)
 	if err != nil {
 		return nil, nil, err
 	}
 	owner.Link = d.Link
-	return owner, d.Stop, nil
+	bridge.Send, bridge.Window = d.Link.Send, d.Link.Window
+	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
+	daemonBridge, deskDaemon = bridge, d
+	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
+	return owner, quitsWithTheDaemon, nil
+}
+
+// The daemon and the shell's words to it: the window's focus, links, second launches, power.
+var (
+	deskDaemon   *daemon.Daemon
+	daemonBridge *shell.Bridge
+)
+
+/**
+ * ONE COOKREW AT A TIME (app.requestSingleInstanceLock). The lock is the app's name: an
+ * installed bundle is Cookrew; a sandbox run (connect's -sandbox) is its own, so several
+ * can run side by side. A second launch of the same one hands its command line over and
+ * goes (mygo's single-instance lock), and its cookrew:// link with it.
+ */
+func oneInstance() bool {
+	if os.Getenv("MYGO_SINGLE_INSTANCE") == "1" || strings.HasPrefix(flag.Arg(0), "-test.") {
+		return true
+	}
+	name := "Cookrew"
+	if *repoFlag == "" && *baseFlag == "" && sideBundle() {
+		name = "Cookrew MyGo" // the side copy: its own lock, so both apps run at once
+	}
+	if base := *baseFlag; base != "" && *repoFlag != "" {
+		name = "Cookrew sandbox " + filepath.Base(base)
+	}
+	mygo.App.SetName(name)
+	if !mygo.App.RequestSingleInstanceLock() {
+		return false
+	}
+	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		if daemonBridge != nil {
+			daemonBridge.SecondInstance(args)
+			daemonBridge.Focused(true)
+		}
+		deskShell.Focus()
+	})
+	return true
+}
+
+// daemonGone says the daemon ended on its own (its line closed, it crashed or refused to
+// start), as the Electron shell's daemonGone did; nil Daemon: none to lose.
+func daemonGone() bool {
+	if deskDaemon == nil {
+		return false
+	}
+	select {
+	case <-deskDaemon.Exited():
+		return true
+	default:
+		return false
+	}
+}
+
+// quitsWithTheDaemon is stop: the leash drops, and the app waits for the daemon's own
+// drain before it goes (the Electron shell's afterDaemon, DAEMON_DRAIN_MS).
+func quitsWithTheDaemon() {
+	if deskDaemon == nil {
+		return
+	}
+	deskDaemon.Stop()
+	select {
+	case <-deskDaemon.Exited():
+	case <-time.After(15 * time.Second):
+		// The shell's 15 s (DAEMON_DRAIN_MS): the daemon goes on its own, and this app with it.
+		log.Print("cookrew: the daemon did not finish within 15 s")
+	}
+}
+
+// sideBundle says this app is the side copy ("Cookrew MyGo", identifier
+// dev.cookrew.app.side), which runs beside the app in use: its own account,
+// its own userData, its own single-instance name. The identifier is where it
+// says so, so a plain bundle (the app in use) is never mistaken for one.
+func sideBundle() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	b, ok := daemon.BundleOf(exe)
+	if !ok {
+		return false
+	}
+	return strings.HasSuffix(plistIdentifier(filepath.Join(b.Resources, "..", "Info.plist")), ".side")
+}
+
+var plistID = regexp.MustCompile(`<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>`)
+
+func plistIdentifier(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	if strings.HasPrefix(string(b), "bplist") {
+		out, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-", path).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if m := plistID.FindSubmatch(b); m != nil {
+		return strings.TrimSpace(string(m[1]))
+	}
+	return ""
 }
 
 // daemonOptions is which cookrewd to run: the bundle's when this app is one
 // (live, or isolated under -sandbox), else the checkout's, isolated.
 func daemonOptions() (daemon.Options, error) {
+	opts, err := daemonOptions0()
+	// The native (MyGo) app serves the shell's services over `$shell:*` (shell.Bridge, P9):
+	// notifications, the tray, focus, relaunch. The daemon reads it (electron-shim.ts · nativeShell).
+	opts.Env = append(opts.Env, "COOKREW_SHELL=native")
+	return opts, err
+}
+
+func daemonOptions0() (daemon.Options, error) {
 	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if b, ok := daemon.BundleOf(exe); ok {
 			if *baseFlag != "" {
-				return b.Isolated(*baseFlag, *portFlag)
+				opts, err := b.Isolated(*baseFlag, *portFlag)
+				return opts, err
 			}
-			return b.Live()
+			if sideBundle() {
+				// The side copy: a release-shaped app with its own account and workspaces.
+				home, _ := os.UserHomeDir()
+				opts, err := b.LiveAt(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
+				return opts, err
+			}
+			// Live, this app installs releases itself (core/update): the daemon looks for them.
+			opts, err := b.Live()
+			opts.Env = append(opts.Env, "COOKREWD_UPDATES=1")
+			return opts, err
 		}
 	}
 	repo, err := repository(*repoFlag)
@@ -141,7 +276,11 @@ func prefsDir() (string, error) {
 	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
 			home, err := os.UserHomeDir()
-			return filepath.Join(home, "Library", "Application Support", "cookrew", "mygo"), err
+			dir := "cookrew"
+			if sideBundle() {
+				dir = "cookrew-side"
+			}
+			return filepath.Join(home, "Library", "Application Support", dir, "mygo"), err
 		}
 	}
 	dir, err := os.UserConfigDir()

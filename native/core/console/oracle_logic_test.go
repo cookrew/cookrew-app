@@ -95,7 +95,8 @@ func TestDecideViewOracle(t *testing.T) {
 	r := rand.New(rand.NewSource(13))
 	ids := []string{someIDs[0], someIDs[2]}
 	for i := 0; i < 4000; i++ {
-		route := pick(r, DevicesRoute, Route{Kind: "machine", Machine: pick(r, ids...), Side: "agents"})
+		route := pick(r, DevicesRoute, Route{Kind: "machine", Machine: pick(r, ids...), Side: "agents"}, InviteRoute,
+			Route{Kind: "devices", SelectedSandbox: pick(r, ids...)})
 		machines := []NavMachine{}
 		for _, id := range ids {
 			if r.Intn(3) != 0 {
@@ -130,6 +131,9 @@ func TestDecideViewOracle(t *testing.T) {
 			tsEntered = entered
 		}
 		tsRoute := map[string]any{"kind": route.Kind}
+		if route.SelectedSandbox != "" {
+			tsRoute["selectedSandbox"] = route.SelectedSandbox
+		}
 		if route.Kind == "machine" {
 			tsRoute = map[string]any{"kind": "machine", "machine": route.Machine, "workspace": nil, "agent": nil, "side": "agents"}
 		}
@@ -142,6 +146,9 @@ func TestDecideViewOracle(t *testing.T) {
 			gv["wants"] = nil
 			if view.Wants != "" {
 				gv["wants"] = view.Wants
+			}
+			if view.SelectedSandbox != "" {
+				gv["selectedSandbox"] = view.SelectedSandbox
 			}
 		case "entering", "machine":
 			gv["machine"] = view.Machine
