@@ -83,17 +83,26 @@ var (
  * can run side by side. A second launch of the same one hands its command line over and
  * goes (mygo's single-instance lock), and its cookrew:// link with it.
  */
+
+// instanceName is the single-instance lock's name: the app in use is "Cookrew";
+// the side copy "Cookrew MyGo"; and ANY run under -sandbox is its own, whatever
+// it was built from — a sandbox copy of a bundle used to take "Cookrew" and
+// exit silently beside the app in use (measured on the packaged QA, 0.7.0).
+func instanceName() string {
+	if base := *baseFlag; base != "" {
+		return "Cookrew sandbox " + filepath.Base(base)
+	}
+	if *repoFlag == "" && sideBundle() {
+		return "Cookrew MyGo"
+	}
+	return "Cookrew"
+}
+
 func oneInstance() bool {
 	if os.Getenv("MYGO_SINGLE_INSTANCE") == "1" || strings.HasPrefix(flag.Arg(0), "-test.") {
 		return true
 	}
-	name := "Cookrew"
-	if *repoFlag == "" && *baseFlag == "" && sideBundle() {
-		name = "Cookrew MyGo" // the side copy: its own lock, so both apps run at once
-	}
-	if base := *baseFlag; base != "" && *repoFlag != "" {
-		name = "Cookrew sandbox " + filepath.Base(base)
-	}
+	name := instanceName()
 	mygo.App.SetName(name)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return false
