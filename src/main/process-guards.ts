@@ -197,6 +197,12 @@ export interface ProcessGuardDeps {
   log?: (message: string) => void
   /** Run `fn` once a fault's window closes; defaults to an unref'd timer. */
   schedule?: (fn: () => void, ms: number) => void
+  /**
+   * Write a crash report to disk (crash-report.ts · captureCrash). Never sent
+   * from here: the person decides, in the MyGo app's sheet. Synchronous, so the
+   * report lands before `exit`.
+   */
+  crash?: (kind: 'js-exception' | 'js-rejection', value: unknown) => void
 }
 
 /**
@@ -274,10 +280,20 @@ export function installProcessGuards(deps: ProcessGuardDeps): { releaseHeld: () 
     }
   }
 
+  /** The report on disk, isolated like the rest: writing it must never be the second fault. */
+  const crashSafely = (kind: 'js-exception' | 'js-rejection', value: unknown): void => {
+    try {
+      deps.crash?.(kind, value)
+    } catch {
+      // See reportSafely.
+    }
+  }
+
   target.on('unhandledRejection', (reason: unknown) => {
     // Logged and SURVIVED. This is the whole point: a background promise
     // nobody awaited must not be able to end every agent's session.
     reportSafely(summarizeFault('unhandledRejection', reason, now()), reason)
+    crashSafely('js-rejection', reason)
   })
 
   let exiting = false
@@ -289,6 +305,7 @@ export function installProcessGuards(deps: ProcessGuardDeps): { releaseHeld: () 
     exiting = true
     reportSafely(summarizeFault('uncaughtException', error, now()), error)
     if (reentered) return
+    crashSafely('js-exception', error)
     // What the storm held back is said before the log is flushed for the last time.
     releaseHeld()
     try {

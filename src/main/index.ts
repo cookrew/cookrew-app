@@ -229,6 +229,7 @@ import { SeatSettleQueue } from './seat-settle'
 import { emit, isFreshInstall, resumeTelemetry, setTelemetryOn, startTelemetry, telemetryInstallId, telemetryOn, telemetryStatus } from './telemetry'
 import { countUsage, flushUsage, sendUsage, startUsage } from './usage'
 import { countedPairDoor, countedRoomInvites } from './usage-sites'
+import { captureCrash, startCrashReports } from './crash-report'
 import { TELEMETRY_DEFAULT_ON } from '../shared/funnel-events'
 import { createV2CallTokenVerifier, v2KeysOverHttp } from './v2-call-token'
 import type { ServedCallersRow } from '../shared/seats'
@@ -585,6 +586,8 @@ const freshInstall = isFreshInstall()
 startTelemetry({ appVersion: app.getVersion(), defaultOn: app.isPackaged && TELEMETRY_DEFAULT_ON })
 // The core flows' daily counts (usage.ts): the same switch, the same install id, one row a finished day.
 startUsage({ appVersion: app.getVersion(), isOn: telemetryOn, installId: telemetryInstallId })
+// Crash reports: written to <COOKREW_HOME>/crash-reports, sent only by the person's choice (crash-report.ts).
+startCrashReports({ appVersion: app.getVersion() })
 
 const store = bootStep(() => new WorkspaceStore(), bootFailed)
 /** Version pins per terminal (§10) — what the rail's third marker class draws. */
@@ -3803,6 +3806,8 @@ function registerDeepLinkScheme(): void {
 // exits, but flushes the durable witnesses on the way out.
 const faultGuards = installProcessGuards({
   append: (event) => events.append(event),
+  // The report on disk, for the person to send or not (crash-report.ts; the MyGo app asks).
+  crash: (kind, value) => void captureCrash(kind, value),
   workspace: () => {
     const meta = store.activeMeta()
     return { id: meta.id, name: meta.name }

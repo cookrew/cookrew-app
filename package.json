@@ -41,6 +41,7 @@
     "install-cli": "node scripts/install-cli.mjs"
   },
   "dependencies": {
+    "@sentry/core": "11.22.0",
     "@xterm/addon-clipboard": "^0.2.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-serialize": "^0.14.0",
