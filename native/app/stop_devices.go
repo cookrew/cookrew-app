@@ -248,7 +248,9 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 				nag += len(ws.Agents)
 			}
 		}
-		ui.Text(c, name).Font(Serif).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
+		// Iowan sits three pixels low in MyGo's line box at 18 px (measured on the devices stop against the
+		// renderer's 536, and again in p8-desk-tiles): lifted, the box kept, as the serif text elsewhere is.
+		ui.Text(c, name).Font(Serif).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap().Translate(0, -3)
 		words := plural(nws, "workspace")
 		if m.Snapshot != nil {
 			words += " · " + plural(nag, "agent")
