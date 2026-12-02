@@ -19,10 +19,12 @@ import { sealOutcome } from '../path/seal-plane'
  * The card's replica socket; `gzip` asks the Mac to compress the snapshot and
  * the batches (only a phone that can open them asks: replica-inflate.ts ·
  * canInflate); `tellsNative` promises an `rnative` once each copy is drawn, so
- * the Mac's tiles wait for it. An old Mac ignores both and is drawn as always.
+ * the Mac's tiles wait for it; `dataLow` asks for the low-data tile plan
+ * (path/replica-flag.ts). An old Mac ignores all three and is drawn as
+ * always.
  */
-export const replicaPath = (browserId: string, encoding: ReplicaEncoding = 'plain', tellsNative = false): string =>
-  replicaSocketPath(browserId, encoding, tellsNative)
+export const replicaPath = (browserId: string, encoding: ReplicaEncoding = 'plain', tellsNative = false, dataLow = false): string =>
+  replicaSocketPath(browserId, encoding, tellsNative, dataLow)
 
 export interface ReplicaLineFacts {
   /** The plane is the direct data channel (STUN or TURN, end-to-end encrypted). */

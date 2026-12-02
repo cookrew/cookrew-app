@@ -72,6 +72,13 @@ export { REPLICA_DRAG_MS, REPLICA_DRAG_STEPS } from './replica-drag'
 export interface ReplicaIntentsOptions {
   /** The gen this page's intents may act on now; null while it has none. */
   readonly current: () => number | null
+  /**
+   * Is this field masked on the phone's copy (replica-session.ts · masked)? A
+   * field once secret stays masked after the page turns it to text, so the page
+   * script cannot tell from the field itself: told here, it reads the phone's
+   * value as an edit of the mask (intent-script.ts · edit).
+   */
+  readonly masked?: (id: number) => boolean
   /** Where the card's Chrome runs (its editing keys differ on macOS). */
   readonly platform?: NodeJS.Platform
   /** Waits between a drag's steps; setTimeout unless a test brings its own. */
@@ -211,7 +218,9 @@ export function createReplicaIntents(page: ReplicaPage, options: ReplicaIntentsO
       case 'focus':
         return (await page.control('focus', [intent.id])) === true ? 'done' : 'gone'
       case 'input': {
-        const edit = editOf(await page.control('edit', [intent.id, value]))
+        const masked = options.masked?.(intent.id) === true
+        // A control call takes whole numbers and text only: 1 says "the phone's value is an edit of the mask".
+        const edit = editOf(await page.control('edit', masked ? [intent.id, value, 1] : [intent.id, value]))
         if (edit === null) return 'gone'
         if (edit.kind === 'locked') return 'refused'
         if (edit.kind !== 'text') return edit.kind === 'same' ? 'same' : 'done'

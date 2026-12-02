@@ -45,6 +45,38 @@ export function replicaBadge(view: ReplicaView): ReplicaBadge | null {
   return { text: '画面', why: WHY[view.kind === 'loading' ? 'loading' : view.reason] }
 }
 
+/**
+ * WHAT THIS CARD HAS COST, AS THE BADGE SAYS IT (owner 2026-12-02: the phone
+ * spent 2.22 GB of a 2 GB plan in two days, and the owner could not see where
+ * it went). B, KB or MB, one decimal past the first thousand; nothing at all
+ * before the first byte.
+ */
+export function replicaTrafficText(bytes: number): string | null {
+  if (!Number.isFinite(bytes) || bytes <= 0) return null
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${kb.toFixed(1)} KB`
+  return `${(kb / 1024).toFixed(1)} MB`
+}
+
+export interface ReplicaBadgeFacts {
+  /** Text received on the replica socket since the card opened (replica-traffic.ts). */
+  readonly bytes: number
+  /** Did this phone ask for the low-data plan (path/replica-flag.ts)? */
+  readonly lowData: boolean
+}
+
+/** The badge's whole line: the face, why the picture, what it cost, and whether low data was asked for. */
+export function replicaBadgeText(view: ReplicaView, facts: ReplicaBadgeFacts): string | null {
+  const badge = replicaBadge(view)
+  if (badge === null) return null
+  const parts = badge.why === null ? [badge.text] : [badge.text, badge.why]
+  const traffic = replicaTrafficText(facts.bytes)
+  if (traffic !== null) parts.push(traffic)
+  if (facts.lowData) parts.push('低流量')
+  return parts.join(' · ')
+}
+
 export interface ReplicaFit {
   /** The copy is laid out at the page's own viewport, and scaled by this to fit the card. */
   readonly scale: number

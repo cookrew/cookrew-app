@@ -8,6 +8,12 @@
 // so draws the picture only if the tunnel carried it. Proven: the image decodes
 // (naturalWidth > 0) from a blob: URL, the stylesheet's background is a blob:,
 // a link is inert, and the phone's tab never asked the site for anything.
+//
+// The phone is there before the page loads (the card starts blank and goes to
+// the page once the copy is up): the Mac serves only bytes it watched the page
+// load (replica-fetch.ts). The page also names a picture its own policy blocks
+// and a data-src it never loads; the phone's copy names both as refs, and the
+// site must never be asked for either, by anyone.
 import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,8 +34,9 @@ const CARD = 'card-1'
 /** A 1x1 PNG. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
-const SITE = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pictures</title>
+const site = (other: string): string => `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pictures</title>
 <link rel="stylesheet" href="/site/s.css"><img id="pic" src="/site/pic.png" width="40" height="40"><div class="b" style="width:40px;height:40px"></div>
+<img id="blocked" src="${other}/site/blocked.png" width="10" height="10"><img id="lazy" data-src="/site/private.png" width="10" height="10">
 <a id="out" href="/site/logout">out</a>`
 
 describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
@@ -57,8 +64,14 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
         if (handled) return
         const url = new URL(request.url ?? '/', 'http://x')
         if (url.pathname.startsWith('/site/')) siteHits.push(`${request.headers['user-agent']?.includes('Headless') ? 'card' : 'other'} ${url.pathname}`)
-        if (url.pathname === '/site/page') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(SITE)
-        if (url.pathname === '/site/pic.png' || url.pathname === '/site/bg.png') return void response.writeHead(200, { 'content-type': 'image/png' }).end(PNG)
+        if (url.pathname === '/site/page') {
+          // Pictures only from this origin: the same server under `localhost` is blocked.
+          return void response
+            .writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "img-src 'self'" })
+            .end(site(origin.replace('127.0.0.1', 'localhost')))
+        }
+        if (url.pathname === '/site/blank') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Blank</title><p>blank</p>')
+        if (['/site/pic.png', '/site/bg.png', '/site/blocked.png', '/site/private.png'].includes(url.pathname)) return void response.writeHead(200, { 'content-type': 'image/png' }).end(PNG)
         if (url.pathname === '/site/s.css') return void response.writeHead(200, { 'content-type': 'text/css' }).end('.b{background-image:url(/site/bg.png)}')
         if (url.pathname === '/phone.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end(bundle)
         if (url.pathname === '/phone') {
@@ -81,7 +94,7 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
       profileDir: path.join(root, 'profile'),
       width: PHONE.width,
       height: PHONE.height,
-      tabs: [{ id: 'tab-a', url: `${origin}/site/page`, title: '' }],
+      tabs: [{ id: 'tab-a', url: `${origin}/site/blank`, title: '' }],
       activeTabId: 'tab-a'
     })
     await instance.start()
@@ -104,6 +117,9 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
       await phone.goto(`${origin}/phone`)
       await phone.evaluate(`replica.start(${JSON.stringify(CARD)}, 'tok')`)
       await phone.until('replica.phase().kind === "native"', 'the copy is mounted')
+      // Now, with the phone watching, the card goes to the page with pictures.
+      await instance.evaluate(`location.href = ${JSON.stringify(`${origin}/site/page`)}`)
+      await phone.until('replica.phase().kind === "native" && replica.image() !== null', 'the picture page’s copy is mounted')
       // This Chrome can open gzip, so it asked for it, and the copy it drew came compressed from the Mac.
       expect(upgrades.map((url) => new URL(url, origin).searchParams.get('enc'))).toEqual(['gzip'])
       const sent = route.hubOf(CARD)?.session.replay('gzip') ?? []
@@ -125,6 +141,11 @@ describe.skipIf(!enabled)('a page replica’s pictures in real Chrome', () => {
       expect(asked.filter((one) => one.endsWith('/replica/res')).length).toBeGreaterThanOrEqual(2)
       // The card fetched the logout link never: only what the page itself loads was read.
       expect(siteHits.some((hit) => hit.endsWith('/site/logout'))).toBe(false)
+      // The picture the page's policy blocked, and the data-src it never loaded: the site is never asked, by anyone.
+      const blocked = await phone.evaluate<string | null>("(() => { const f = document.querySelector('#stage iframe')?.contentDocument?.querySelector('iframe')?.contentDocument; return f?.querySelector('#blocked')?.getAttribute('src') ?? null })()")
+      expect(blocked ?? '').not.toContain('localhost')
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(siteHits.filter((hit) => hit.endsWith('/site/blocked.png') || hit.endsWith('/site/private.png'))).toEqual([])
       process.stdout.write(`replica resources: image ${image.naturalWidth}px from ${image.src.slice(0, 20)}…, site hits ${JSON.stringify(siteHits)}\n`)
     } finally {
       await phone.close()

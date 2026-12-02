@@ -1,6 +1,7 @@
 import {
   CHECKPOINT_EXPRESSION,
   CONTROL_FUNCTION,
+  REMOVED_FUNCTION,
   REPLICA_BINDING,
   REPLICA_WORLD,
   STOP_EXPRESSION,
@@ -8,6 +9,7 @@ import {
   scrollExpression,
   type ReplicaControlName
 } from './recorder-script'
+import { ClosedRootGuard } from './closed-root-guard'
 import { REPLICA_TILE_QUALITY, type TileClip } from './replica-tiles'
 
 /**
@@ -79,8 +81,60 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
   let context: number | null = null
   let scriptId: string | null = null
 
+  /** A closed shadow root appeared: the session is told at once (in CDP order, before what follows) and the page sealed. */
+  const onClosed = (): void => {
+    if (stopped) return
+    onPayload('{"k":"over"}')
+    void control('seal', []).catch(() => undefined)
+  }
+  // CLOSED SHADOW ROOTS (closed-root-guard.ts): one capped read per document, then only what each batch touched.
+  const guard = new ClosedRootGuard(cdp, { context: () => context, removedFunction: REMOVED_FUNCTION, onClosed })
+  /** One decision at a time, in the order asked: a ready, then each check. */
+  let decisions: Promise<void> = Promise.resolve()
+  /** The recorder said it is ready: it begins unsealed only when the guard can read the document and finds no closed root. */
+  const onReady = (): void => {
+    decisions = decisions.then(async () => {
+      if (stopped) return
+      const clean = domWatched && (await guard.start().catch(() => false))
+
+      if (stopped) return
+      // A sealed begin: the recorder still says hello, then only that nothing can be sent (the picture).
+      await control('begin', [clean ? 0 : 1]).catch(() => undefined)
+    })
+  }
+  /**
+   * THE VERIFY GATE (recorder-script.ts): the recorder holds its events and asks. They go only when everything
+   * observed for them was inspected in time and no closed root was in it; otherwise they are dropped and sealed.
+   */
+  const onVerify = (payload: string): void => {
+    let token: unknown
+    let frames: unknown
+    try {
+      const raw = JSON.parse(payload) as { t?: unknown; frames?: unknown }
+      token = raw.t
+      frames = raw.frames
+    } catch {
+      return
+    }
+    if (typeof token !== 'number' || !Number.isSafeInteger(token)) return
+    const at = context
+    decisions = decisions.then(async () => {
+      if (stopped) return
+      // The frames the page put in and reported with this check: a same-origin one (or one that cannot be told
+      // apart) seals before anything held for it is released (closed-root-guard.ts · framesProven).
+      const framesClean = Array.isArray(frames) ? guard.framesProven(frames as never[]) : false
+      const clean = framesClean && domWatched && (await guard.check(token as number))
+      // A check for the document before the navigation must not reach the one after it (its world holds another
+      // recorder, and sealing it there would make the new page the picture for no reason).
+      if (stopped || context !== at) return
+      if (!clean && !guard.sealed) onClosed()
+      await control('release', [token as number, clean ? 0 : 1]).catch(() => undefined)
+    })
+  }
   const onBinding = (params: Record<string, unknown>): void => {
     if (stopped || params.name !== REPLICA_BINDING || typeof params.payload !== 'string') return
+    if (params.payload.startsWith('{"k":"ready"')) return onReady()
+    if (params.payload.startsWith('{"k":"verify"')) return onVerify(params.payload)
     onPayload(params.payload)
   }
   const onContext = (params: Record<string, unknown>): void => {
@@ -95,6 +149,15 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
   cdp.on('Runtime.bindingCalled', onBinding)
   cdp.on('Runtime.executionContextCreated', onContext)
   cdp.on('Runtime.executionContextsCleared', onCleared)
+  // CDP's view of the DOM, shadow roots included (closed-roots.ts). Without it nothing proves a page has none: every begin is sealed.
+  let domWatched = false
+  const unwatchClosed = (): void => guard.stop()
+  try {
+    await cdp.send('DOM.enable')
+    domWatched = true
+  } catch (error) {
+    console.error('The page replica cannot watch the card page for closed shadow roots; it stays the picture:', error)
+  }
 
   const inWorld = async (expression: string): Promise<void> => {
     if (context === null) return
@@ -119,6 +182,7 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
     cdp.off('Runtime.bindingCalled', onBinding)
     cdp.off('Runtime.executionContextCreated', onContext)
     cdp.off('Runtime.executionContextsCleared', onCleared)
+    unwatchClosed()
     throw error
   }
 
@@ -160,11 +224,13 @@ export async function startReplicaTap(cdp: ReplicaCdp, onPayload: (payload: stri
       cdp.off('Runtime.bindingCalled', onBinding)
       cdp.off('Runtime.executionContextCreated', onContext)
       cdp.off('Runtime.executionContextsCleared', onCleared)
+      unwatchClosed()
       // Each step on its own: a page that went away mid-stop must not keep the rest from running.
       const steps = [
         scriptId === null ? null : cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId }),
         context === null ? null : cdp.send('Runtime.evaluate', { expression: STOP_EXPRESSION, contextId: context }),
-        cdp.send('Runtime.removeBinding', { name: REPLICA_BINDING })
+        cdp.send('Runtime.removeBinding', { name: REPLICA_BINDING }),
+        domWatched ? cdp.send('DOM.disable') : null
       ]
       await Promise.allSettled(steps.filter((step) => step !== null))
     }

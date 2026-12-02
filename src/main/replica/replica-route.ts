@@ -7,7 +7,7 @@ import { DEFAULT_DRAIN_THRESHOLD } from '../screencast-pace'
 import { cameOverRelayLine } from '../seal-proof'
 import { acceptKey } from '../ws-frame'
 import type { ViewerWho } from '../../shared/remote-access'
-import { isReplicaSocketPath, replicaEncodingAsked, replicaTellsNative, type ReplicaEncoding } from '../../shared/replica-wire'
+import { isReplicaSocketPath, replicaDataAsked, replicaEncodingAsked, replicaTellsNative, type ReplicaEncoding } from '../../shared/replica-wire'
 import { ReplicaHub, type ReplicaHubOptions } from './replica-hub'
 import { serveReplicaResource } from './replica-res-route'
 import { ReplicaSocket } from './replica-socket'
@@ -36,6 +36,10 @@ import { ReplicaViewer } from './replica-viewer'
  *
  * The live view is untouched: `dispatchUpgrade` hands every other path to the
  * cast exactly as before, switch on or off.
+ *
+ * The query also carries what this phone asked for: `enc=gzip`, `native=1`, and
+ * `data=low` (the low-data tile plan, replica-hub.ts). Each is read strictly; a
+ * phone that says nothing gets today's plan.
  *
  * Beside the socket, `…/replica/res` serves a ref's bytes (replica-res-route.ts)
  * by the same rules, from the hub the socket started.
@@ -92,6 +96,14 @@ const browserIdOf = (pathname: string): string | null => {
 export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
   const hubs = new Map<string, ReplicaHub>()
   const sockets = new Set<ReplicaSocket>()
+  /**
+   * A card's hub being closed (a viewer left, the card was dropped). Its stop removes the page's binding, its
+   * control and the DOM watch: a new hub started in that page meanwhile would lose them, its hello never
+   * arrive, and every intent be stale. So a new hub waits for the last one to finish closing.
+   */
+  const closing = new Map<string, Promise<void>>()
+
+  const settled = (browserId: string): Promise<void> => closing.get(browserId) ?? Promise.resolve()
 
   const hubFor = (browserId: string, instance: BrowserInstance): ReplicaHub => {
     const known = hubs.get(browserId)
@@ -99,6 +111,16 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     const hub = new ReplicaHub(instance, deps.hub)
     hubs.set(browserId, hub)
     return hub
+  }
+
+  /** Close a hub after taking it out of the map, and remember until its stop is done (settled, above). */
+  const closeHub = (browserId: string, hub: ReplicaHub): void => {
+    hubs.delete(browserId)
+    const done = Promise.resolve(hub.close()).catch(() => undefined)
+    closing.set(browserId, done)
+    void done.then(() => {
+      if (closing.get(browserId) === done) closing.delete(browserId)
+    })
   }
 
   const admitted = (request: IncomingMessage, url: URL, browserId: string | null): browserId is string =>
@@ -124,12 +146,14 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     const encoding = replicaEncodingAsked(url.searchParams)
     // A phone that will say when its copy is drawn (`native=1`) gets tiles only from then on.
     const tellsNative = replicaTellsNative(url.searchParams)
+    // A phone that wants the low-data plan (`data=low`) is counted while it watches (replica-hub.ts).
+    const dataLow = replicaDataAsked(url.searchParams)
     const conn = new ReplicaSocket(socket, browserId, () => sockets.delete(conn))
     sockets.add(conn)
     if (socket.destroyed) return conn.close()
     void deps
       .getInstance(browserId)
-      .then((instance) => attach(conn, browserId, instance, who, { encoding, tellsNative }))
+      .then((instance) => attach(conn, browserId, instance, who, { encoding, tellsNative, dataLow }))
       .catch(() => conn.fail('the card is not running'))
   }
 
@@ -138,14 +162,16 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     browserId: string,
     instance: BrowserInstance | null,
     who: ViewerWho,
-    asked: { readonly encoding: ReplicaEncoding; readonly tellsNative: boolean }
+    asked: { readonly encoding: ReplicaEncoding; readonly tellsNative: boolean; readonly dataLow: boolean }
   ): Promise<void> {
     if (conn.closed) return
     if (!instance) return conn.fail('the card is not running')
     if (instance.refusalFor?.(who)) return conn.fail('this card is not shown to this viewer')
+    await settled(browserId)
+    if (conn.closed) return
     const hub = hubFor(browserId, instance)
-    if (!(await hub.enter())) return conn.picture()
-    if (conn.closed) return hub.leave()
+    if (!(await hub.enter(asked.dataLow))) return conn.picture()
+    if (conn.closed) return hub.leave(asked.dataLow)
     // One rule for a phone's scroll and its intents, asked when each arrives and again as an intent runs.
     const maySteer = (): boolean => !instance.viewportState.agentHeld && (instance.mayDrive?.(who) ?? true)
     const viewer = new ReplicaViewer(
@@ -170,7 +196,7 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     )
     conn.serve(viewer, () => {
       unhearTiles()
-      hub.leave()
+      hub.leave(asked.dataLow)
     })
     viewer.start()
   }
@@ -191,13 +217,11 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     drop: (browserId) => {
       for (const conn of [...sockets]) if (conn.browserId === browserId) conn.close()
       const hub = hubs.get(browserId)
-      hubs.delete(browserId)
-      void hub?.close()
+      if (hub) closeHub(browserId, hub)
     },
     shutdown: () => {
       for (const conn of [...sockets]) conn.close()
-      for (const hub of hubs.values()) void hub.close()
-      hubs.clear()
+      for (const [browserId, hub] of hubs) closeHub(browserId, hub)
     },
     activeCount: () => sockets.size
   }

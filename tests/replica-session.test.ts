@@ -14,7 +14,7 @@ import {
   type ReplicaSnapshot
 } from '../src/shared/replica-wire'
 
-const hello = (title = 'Report', vw = 390, vh = 844): string => JSON.stringify({ k: 'hello', title, vw, vh })
+const hello = (title = 'Report', vw = 390, vh = 844): string => JSON.stringify({ k: 'hello', title, vw, vh, doc: 'doc-1', rec: 'rec-1', store: 'new' })
 const ev = (e: unknown): string => JSON.stringify({ k: 'ev', e })
 const meta = { type: 4, data: { href: '', width: 390, height: 844 }, timestamp: 1 }
 
@@ -400,7 +400,7 @@ describe('what the recorder says is read strictly', () => {
     session.accept(JSON.stringify(['hello']))
     session.accept(ev(meta))
     expect(said).toHaveLength(0)
-    session.accept(JSON.stringify({ k: 'hello', title: 't'.repeat(2000), vw: 1e9, vh: -4 }))
+    session.accept(JSON.stringify({ k: 'hello', title: 't'.repeat(2000), vw: 1e9, vh: -4, doc: 'doc-1', rec: 'rec-1', store: 'new' }))
     const first = of(said, 'rhello')[0]
     expect(first.title).toHaveLength(512)
     expect(readReplicaDown(first)).not.toBeNull()

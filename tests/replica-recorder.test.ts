@@ -28,10 +28,15 @@ describe('the recorder', () => {
     expect(REPLICA_RECORD_OPTIONS).toMatchObject({
       recordCanvas: false,
       inlineStylesheet: true,
+      // Every input value goes through the page's own mask, which decides per element (sensitive-script.ts);
+      // listed type by type, because rrweb's maskAllInputs leaves hidden fields out.
       maskAllInputs: false,
+      maskInputOptions: expect.objectContaining({ password: true, hidden: true, text: true, textarea: true, select: true }),
       collectFonts: false,
       recordCrossOriginIframes: false
     })
+    expect(recorderScript()).toContain('options.maskInputFn = maskInput')
+    expect(recorderScript()).not.toContain("k: 'secrets'")
     expect(REPLICA_RECORD_OPTIONS.blockSelector).toContain('video')
     expect(REPLICA_RECORD_OPTIONS.blockSelector).toContain('canvas')
   })
@@ -87,7 +92,10 @@ describe('the recorder', () => {
   })
 
   it('knows a secret field by the sanitizer’s own rule, so a phone’s edit of a mask is mapped onto the real value', () => {
-    expect(recorderScript()).toContain(SECRET_AUTOCOMPLETE.source)
+    // Embedded as a JSON string literal (intent-script.ts · new RegExp(..., 'i')): its backslashes are escaped there.
+    expect(recorderScript()).toContain(`new RegExp(${JSON.stringify(SECRET_AUTOCOMPLETE.source)}, 'i')`)
+    // A secret textarea (an OTP box) is masked on the phone too, so its edits are mapped onto the real value as well.
+    expect(recorderScript()).toContain('(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && (el.type === \'password\'')
   })
 })
 
@@ -117,7 +125,11 @@ function fakeCdp() {
     for (const cb of [...(listeners.get(method) ?? [])]) cb(params)
   }
   const count = (): number => [...listeners.values()].reduce((sum, set) => sum + set.size, 0)
-  return { cdp, sent, fire, count }
+  /** What the page answers to `method` from now on. */
+  const answer = (method: string, value: unknown): void => {
+    answers[method] = value
+  }
+  return { cdp, sent, fire, count, answer }
 }
 
 describe('putting the recorder into a card page', () => {
@@ -126,16 +138,101 @@ describe('putting the recorder into a card page', () => {
     await startReplicaTap(cdp, () => undefined)
     const methods = sent.map((one) => one.method)
     expect(methods).toEqual([
+      // CDP's view of the DOM first: closed shadow roots are looked for before any recording begins (closed-roots.ts).
+      'DOM.enable',
       'Runtime.addBinding',
       'Page.addScriptToEvaluateOnNewDocument',
       'Page.getFrameTree',
       'Page.createIsolatedWorld',
       'Runtime.evaluate'
     ])
-    expect(sent[0].params).toEqual({ name: REPLICA_BINDING, executionContextName: REPLICA_WORLD })
-    expect(sent[1].params).toMatchObject({ worldName: REPLICA_WORLD })
-    expect(sent[3].params).toMatchObject({ frameId: 'top', worldName: REPLICA_WORLD })
-    expect(sent[4].params).toMatchObject({ contextId: 41 })
+    expect(sent[1].params).toEqual({ name: REPLICA_BINDING, executionContextName: REPLICA_WORLD })
+    expect(sent[2].params).toMatchObject({ worldName: REPLICA_WORLD })
+    expect(sent[4].params).toMatchObject({ frameId: 'top', worldName: REPLICA_WORLD })
+    expect(sent[5].params).toMatchObject({ contextId: 41 })
+  })
+
+  it('a ready recorder begins only after CDP shows no closed shadow root; with one, or a document it cannot read, it begins sealed', async () => {
+    for (const [root, sealed] of [
+      [{ nodeName: '#document', children: [{ nodeName: 'DIV', shadowRoots: [{ shadowRootType: 'open', children: [] }] }] }, 0],
+      [{ nodeName: '#document', children: [{ nodeName: 'DIV', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] }, 1],
+      [{ nodeName: '#document', children: [{ nodeName: 'IFRAME', contentDocument: { children: [{ shadowRoots: [{ shadowRootType: 'closed' }] }] } }] }, 1],
+      [undefined, 1]
+    ] as const) {
+      const { cdp, sent, fire, answer } = fakeCdp()
+      // The guard's start: a cheap count in the recorder's world, then the one whole read (closed-root-guard.ts).
+      answer('Runtime.evaluate', { result: { value: 120 } })
+      answer('DOM.getDocument', root === undefined ? {} : { root })
+      const heard: string[] = []
+      await startReplicaTap(cdp, (payload) => void heard.push(payload))
+      fire('Runtime.bindingCalled', { name: REPLICA_BINDING, payload: '{"k":"ready","doc":"1","rec":"r"}' })
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const nameOf = (one: { params: Record<string, unknown> }): unknown => (one.params.arguments as { value?: unknown }[] | undefined)?.[0]?.value
+      const begin = sent.filter((one) => one.method === 'Runtime.callFunctionOn').find((one) => nameOf(one) === 'begin')
+      expect(begin?.params.arguments, JSON.stringify(root)).toEqual([{ value: 'begin' }, { value: sealed }])
+      // The ready itself is the tap's: never handed to the session.
+      expect(heard).toEqual([])
+    }
+  })
+
+  it('the verify gate: a check releases (0) or seals (1) on what was observed of its batch, and is never handed on', async () => {
+    const { cdp, sent, fire, answer } = fakeCdp()
+    const heard: string[] = []
+    await startReplicaTap(cdp, (payload) => void heard.push(payload))
+    const releases = (): unknown[] =>
+      sent
+        .filter((one) => one.method === 'Runtime.callFunctionOn')
+        .map((one) => one.params.arguments)
+        .filter((args) => (args as { value?: unknown }[])[0]?.value === 'release')
+    // A clean batch: the removed list is empty. No whole-document read per check (the guard read it once at start).
+    answer('Runtime.callFunctionOn', { result: { objectId: 'list-1' } })
+    answer('Runtime.getProperties', { result: [{ name: 'length', value: { type: 'number', value: 0 } }] })
+    fire('Runtime.bindingCalled', { name: REPLICA_BINDING, payload: '{"k":"verify","t":1,"frames":[]}' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(releases()).toEqual([[{ value: 'release' }, { value: 1 }, { value: 0 }]])
+    expect(heard).toEqual([])
+    expect(sent.filter((one) => one.method === 'DOM.getDocument')).toEqual([])
+    // A removed element with a closed root on it: sealed, and the session told.
+    answer('Runtime.getProperties', { result: [{ name: '0', value: { objectId: 'node-1', subtype: 'node' } }] })
+    answer('DOM.describeNode', { node: { nodeName: 'P', shadowRoots: [{ shadowRootType: 'closed' }] } })
+    fire('Runtime.bindingCalled', { name: REPLICA_BINDING, payload: '{"k":"verify","t":2,"frames":[]}' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(releases().at(-1)).toEqual([{ value: 'release' }, { value: 2 }, { value: 1 }])
+    expect(heard).toEqual(['{"k":"over"}'])
+    // A token the page no longer waits on (a late answer): released as sealed too, nothing else sent.
+    fire('Runtime.bindingCalled', { name: REPLICA_BINDING, payload: '{"k":"verify","t":3,"frames":[]}' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(releases().at(-1)).toEqual([{ value: 'release' }, { value: 3 }, { value: 1 }])
+  })
+
+  it('a frame the page reports as same-origin in a verify seals it: no release, the session told', async () => {
+    const { cdp, sent, fire } = fakeCdp()
+    const heard: string[] = []
+    await startReplicaTap(cdp, (payload) => void heard.push(payload))
+    fire('Runtime.bindingCalled', { name: REPLICA_BINDING, payload: '{"k":"verify","t":1,"frames":[{"token":"f1","src":"http://127.0.0.1:8080/inner"}]}' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const release = sent.filter((one) => one.method === 'Runtime.callFunctionOn').map((one) => one.params.arguments).at(-1)
+    expect(release).toEqual([{ value: 'release' }, { value: 1 }, { value: 1 }])
+    expect(heard).toEqual(['{"k":"over"}'])
+  })
+
+  it('a closed shadow root pushed later: the session hears it at once, and the page is sealed', async () => {
+    const { cdp, sent, fire, answer } = fakeCdp()
+    answer('Runtime.evaluate', { result: { value: 120 } })
+    answer('DOM.getDocument', { root: { nodeName: '#document' } })
+    const heard: string[] = []
+    await startReplicaTap(cdp, (payload) => void heard.push(payload))
+    fire('Runtime.bindingCalled', { name: REPLICA_BINDING, payload: '{"k":"ready","doc":"1","rec":"r"}' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    fire('DOM.shadowRootPushed', { hostId: 5, root: { shadowRootType: 'closed', children: [] } })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(heard).toEqual(['{"k":"over"}'])
+    const lastControl = (): unknown => sent.filter((one) => one.method === 'Runtime.callFunctionOn').at(-1)?.params.arguments
+    expect((lastControl() as { value?: unknown }[])[0]?.value).toBe('seal')
+    fire('DOM.shadowRootPushed', { hostId: 6, root: { shadowRootType: 'open', children: [] } })
+    fire('DOM.childNodeInserted', { parentNodeId: 1, node: { nodeName: 'X-CARD', shadowRoots: [{ shadowRootType: 'closed' }] } })
+    // Said once (closed-root-guard.ts · closed): later roots in a sealed document have nothing to add.
+    expect(heard).toEqual(['{"k":"over"}'])
   })
 
   it('never evaluates anything in the page’s own world', async () => {

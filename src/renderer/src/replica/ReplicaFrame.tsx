@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { MobileBrowserFrame } from '../MobileBrowserFrame'
 import { REPLICA_HINT_TEXT } from './replica-acting'
-import { replicaBadge, replicaFit, type ReplicaFit } from './replica-face'
+import { replicaBadgeText, replicaFit, type ReplicaFit } from './replica-face'
 import { useReplicaStream } from './use-replica-stream'
 
 type FrameProps = Parameters<typeof MobileBrowserFrame>[0]
@@ -97,11 +97,11 @@ function useBoxSize(ref: React.RefObject<HTMLElement | null>): { w: number; h: n
 export function ReplicaFrame(props: FrameProps): React.JSX.Element {
   const faceRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const { view, hint } = useReplicaStream(props.browserId, props.open, stageRef)
+  const { view, hint, bytes, lowData } = useReplicaStream(props.browserId, props.open, stageRef)
   const box = useBoxSize(faceRef)
   const fit = view.kind === 'native' ? replicaFit(box, view.vw, view.vh) : null
-  const badge = props.open ? replicaBadge(view) : null
-  const said = badge === null ? null : badge.why === null ? badge.text : `${badge.text} · ${badge.why}`
+  // The face, why the picture, what the card has cost so far, and whether low data was asked for.
+  const said = props.open ? replicaBadgeText(view, { bytes, lowData }) : null
 
   return (
     <div

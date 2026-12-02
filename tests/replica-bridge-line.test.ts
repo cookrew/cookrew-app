@@ -30,7 +30,7 @@ function bridge() {
     deps = d
     return upstream
   })
-  return { b: createSocketBridge({ dial }), dial, opened: () => deps?.onOpen() }
+  return { b: createSocketBridge({ dial }), dial, upstream, opened: () => deps?.onOpen() }
 }
 
 const REPLICA = '/api/browser/b1/replica'
@@ -60,6 +60,44 @@ describe('the socket bridge and the replica', () => {
     first.close()
     expect(b.resume(id, 0, fakeResponse().response, 'tok', true)).toBe(false)
     expect(b.resume(id, 0, fakeResponse().response, 'tok', false)).toBe(true)
+  })
+
+  it('takes no POST for a replica session from the plain line, v2 or v1, and still takes the sealed one', () => {
+    for (const v of [1, 2]) {
+      const { b, opened, upstream } = bridge()
+      const first = fakeResponse()
+      expect(b.open(REPLICA, first.response, 'tok', { v, plainLine: false })).toBe(true)
+      opened()
+      const id = (JSON.parse(first.events().find((e) => e.event === 'id')?.data ?? '{}') as { id: string }).id
+      expect(b.post(id, { s: 1, m: ['{"t":"tap","id":4}'] }, 'tok', true), `v${v}`).toBe(false)
+      expect(upstream.send, `v${v}`).not.toHaveBeenCalled()
+      expect(b.post(id, { s: 1, m: ['{"t":"tap","id":4}'] }, 'tok', false), `v${v}`).toBe(true)
+      expect(upstream.send, `v${v}`).toHaveBeenCalledWith('{"t":"tap","id":4}')
+    }
+  })
+
+  it('a plain-line POST that only ends a replica session or acks is refused too', () => {
+    const { b, opened, upstream } = bridge()
+    const first = fakeResponse()
+    expect(b.open(REPLICA, first.response, 'tok', { v: 2 })).toBe(true)
+    opened()
+    const id = (JSON.parse(first.events().find((e) => e.event === 'id')?.data ?? '{}') as { id: string }).id
+    expect(b.post(id, { a: 3 }, 'tok', true)).toBe(false)
+    expect(b.post(id, { end: true }, 'tok', true)).toBe(false)
+    expect(upstream.close).not.toHaveBeenCalled()
+    expect(b.size()).toBe(1)
+  })
+
+  it('a live view still takes POSTs from the plain line', () => {
+    for (const v of [1, 2]) {
+      const { b, opened, upstream } = bridge()
+      const first = fakeResponse()
+      expect(b.open('/api/browser/b1/stream', first.response, 'tok', { v, plainLine: true })).toBe(true)
+      opened()
+      const id = (JSON.parse(first.events().find((e) => e.event === 'id')?.data ?? '{}') as { id: string }).id
+      expect(b.post(id, { s: 1, m: ['{"t":"key"}'] }, 'tok', true), `v${v}`).toBe(true)
+      expect(upstream.send, `v${v}`).toHaveBeenCalledWith('{"t":"key"}')
+    }
   })
 
   it('resumes a live view onto the plain line as before', () => {

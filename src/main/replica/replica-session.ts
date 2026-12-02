@@ -1,5 +1,5 @@
 import { tunnelEvent } from '../../shared/replica-resources'
-import { sanitizeRecordedEvent, type RecorderEvent } from '../../shared/replica-sanitize'
+import { sanitizeRecordedEvent, scrubSecrets, type RecorderEvent } from '../../shared/replica-sanitize'
 import {
   REPLICA_HISTORY_MAX,
   REPLICA_MUTATION_MAX,
@@ -12,6 +12,7 @@ import {
   type ReplicaSnapshot
 } from '../../shared/replica-wire'
 import { ReplicaControls } from './replica-controls'
+import { REPLICA_DOCUMENTS_MAX, StickySecrets } from './replica-sticky'
 import { packBatch, packSnapshot } from './replica-pack'
 
 /**
@@ -50,7 +51,24 @@ import { packBatch, packSnapshot } from './replica-pack'
  */
 
 export const REPLICA_FLUSH_MS = 16
+/**
+ * A field that turns secret after the snapshot: the phone holds it drawn in the
+ * clear (a value, an option drawn as chosen), so the gen becomes the picture at
+ * once and a checkpoint is asked to draw it masked. One ask per gen (shared with
+ * the history's own), and across gens at most one per this gap: a page that
+ * flips a field's secrecy on every gen costs one full snapshot per gap, not one
+ * per flip. A later ask waits for the gap and is dropped if a new document
+ * arrived meanwhile. A checkpoint that never comes leaves the picture.
+ */
+export const REPLICA_SECRET_CHECKPOINT_GAP_MS = 5000
+/**
+ * How deep one recorded event may nest (objects and arrays): about a DOM 1500
+ * elements deep. Deeper is the picture (the recursive steps after reading would
+ * otherwise exhaust the stack on a page built to do so).
+ */
+export const REPLICA_EVENT_DEPTH_MAX = 3000
 const TITLE_MAX = 512
+const DOC_MAX = 64
 const VIEWPORT_MAX = 20_000
 
 const META = 4
@@ -66,33 +84,82 @@ export interface ReplicaSessionOptions {
   readonly flushMs?: number
   /** Run once after `ms`; the answer cancels it. setTimeout by default. */
   readonly schedule?: (run: () => void, ms: number) => () => void
+  /** The clock for REPLICA_SECRET_CHECKPOINT_GAP_MS; Date.now by default. */
+  readonly now?: () => number
+}
+
+/**
+ * Who is speaking (recorder-script.ts): `doc` the document (its timeOrigin, the
+ * same in every world of it), `rec` this recorder incarnation (its ids are its
+ * own), `store` whether the page's own sensitivity store was there before it
+ * ('kept') or is new. Any of them missing: not known (fail closed).
+ */
+interface Identity {
+  readonly doc: string
+  readonly rec: string
+  readonly store: 'kept' | 'new'
 }
 
 type RecorderMessage =
-  | { readonly k: 'hello'; readonly title: string; readonly vw: number; readonly vh: number }
+  | { readonly k: 'hello'; readonly title: string; readonly vw: number; readonly vh: number; readonly who: Identity | null }
   | { readonly k: 'ev'; readonly e: RecorderEvent }
-  | { readonly k: 'over' }
+  /** `doc`: the document it came from (recorder-script.ts · sayOver): its hello may still be held behind it. */
+  | { readonly k: 'over'; readonly doc: string | null }
 
 const bounded = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(Math.round(value), 0), VIEWPORT_MAX) : 0
 
-/** One message from the recorder, read strictly; null for anything else. */
+const token = (value: unknown): string | null => (typeof value === 'string' && value !== '' && value.length <= DOC_MAX ? value : null)
+
+function identityOf(message: Record<string, unknown>): Identity | null {
+  const doc = token(message.doc)
+  const rec = token(message.rec)
+  const store = message.store === 'kept' || message.store === 'new' ? message.store : null
+  return doc === null || rec === null || store === null ? null : { doc, rec, store }
+}
+
+/**
+ * Nested deeper than REPLICA_EVENT_DEPTH_MAX (arrays and objects), checked with
+ * a stack of its own: every later step (sanitizing, tunnelling, JSON) recurses,
+ * and a page's DOM is the page's to make as deep as it likes.
+ */
+function tooDeep(value: unknown): boolean {
+  const stack: { readonly value: unknown; readonly depth: number }[] = [{ value, depth: 0 }]
+  while (stack.length > 0) {
+    const { value: one, depth } = stack.pop() as { value: unknown; depth: number }
+    if (typeof one !== 'object' || one === null) continue
+    if (depth >= REPLICA_EVENT_DEPTH_MAX) return true
+    for (const inner of Array.isArray(one) ? one : Object.values(one)) {
+      if (typeof inner === 'object' && inner !== null) stack.push({ value: inner, depth: depth + 1 })
+    }
+  }
+  return false
+}
+
+/**
+ * One message from the recorder, read strictly; null for anything that is not
+ * one. What does not parse (malformed, or nested past what the parser can take)
+ * or nests past the bound is `over`: the gen becomes the picture, fail closed.
+ */
 function readRecorderMessage(payload: string): RecorderMessage | null {
   let raw: unknown
   try {
     raw = JSON.parse(payload)
   } catch {
-    return null
+    return { k: 'over', doc: null }
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
   const message = raw as Record<string, unknown>
   if (message.k === 'hello') {
     const title = typeof message.title === 'string' ? message.title.slice(0, TITLE_MAX) : ''
-    return { k: 'hello', title, vw: bounded(message.vw), vh: bounded(message.vh) }
+    return { k: 'hello', title, vw: bounded(message.vw), vh: bounded(message.vh), who: identityOf(message) }
   }
-  if (message.k === 'over') return { k: 'over' }
+  if (message.k === 'over') return { k: 'over', doc: token(message.doc) }
+  if (message.k !== 'ev') return null
   const event = message.e as RecorderEvent | undefined
-  if (message.k === 'ev' && typeof event === 'object' && event !== null && typeof event.type === 'number') return { k: 'ev', e: event }
+  // An event that is not one, or nests past the bound: the recorder is not saying what it should. Fail closed.
+  if (typeof event !== 'object' || event === null || Array.isArray(event) || typeof event.type !== 'number' || tooDeep(event)) return { k: 'over', doc: typeof message.doc === 'string' ? token(message.doc) : null }
+  if (message.k === 'ev') return { k: 'ev', e: event }
   return null
 }
 
@@ -122,6 +189,19 @@ export class ReplicaSession {
   private pending: string[] = []
   private cancelFlush: (() => void) | null = null
   private checkpointAsked = false
+  /** When a field turning secret last asked for a checkpoint, and the later ask waiting for the gap. */
+  private secretAskedAt = Number.NEGATIVE_INFINITY
+  private secretAskLater: (() => void) | null = null
+  /** The gen a field turning secret made the picture. */
+  private secretGen = -1
+  /** The document the recorder's last hello named (identify); null before one did. */
+  private doc: string | null = null
+  /** A document that said it cannot be sent before its hello arrived (markOver): its hello is the picture. */
+  private overNext: string | null = null
+  /** The recorder incarnation the last hello named. */
+  private rec: string | null = null
+  /** Each recent document's sensitivity, newest last (identify). */
+  private readonly documents = new Map<string, StickySecrets>()
   /** This gen's refs and the URLs they stand for; never sent. */
   private refs = new Map<string, string>()
   private readonly controls = new ReplicaControls()
@@ -162,13 +242,34 @@ export class ReplicaSession {
     return [this.hello, ...this.snapshotIn(encoding), ...this.history.map((batch) => this.batchIn(batch, encoding))]
   }
 
-  /** One binding payload from the recorder. */
+  /**
+   * One binding payload from the recorder. The recorder runs in a page, so what
+   * it says is untrusted: anything that goes wrong reading or processing it is
+   * the picture for the gen, never an exception out of here (the main process
+   * must not fall over for a page). The error is logged without the payload.
+   */
   accept(payload: string): void {
+    try {
+      this.take(payload)
+    } catch (error) {
+      console.error('The page replica could not process what the recorder said; the card shows the picture:', (error as Error)?.name ?? 'Error')
+      try {
+        this.toPicture()
+      } catch {
+        // Nothing more to do: the gen sends nothing.
+      }
+    }
+  }
+
+  private take(payload: string): void {
     const message = readRecorderMessage(payload)
     if (message === null) return
-    if (message.k === 'hello') return this.begin(message.title, message.vw, message.vh)
+    if (message.k === 'hello') {
+      const proven = this.identify(message.who)
+      return this.begin(message.title, message.vw, message.vh, !proven)
+    }
+    if (message.k === 'over') return this.markOver(message.doc)
     if (this.hello === null || this.picture) return
-    if (message.k === 'over') return this.toPicture()
     this.event(message.e)
   }
 
@@ -199,11 +300,60 @@ export class ReplicaSession {
     this.bound()
   }
 
-  private begin(title: string, vw: number, vh: number): void {
+  /**
+   * WHO opens this gen, and may its copy be drawn (false: the picture, for good).
+   *
+   *   unknown              a hello without document, recorder or store: false.
+   *   the document         its own sensitivity (replica-sticky.ts), kept for the
+   *                        last REPLICA_DOCUMENTS_MAX documents: A -> B -> A, or
+   *                        a page back from the back/forward cache, finds A's.
+   *   a new recorder       (another `rec`) numbers its nodes anew: the old ids
+   *                        name nothing (forgetIds), keys and values stay.
+   *   its store is new     the page lost what it knew was secret (its world was
+   *                        made again) while this Mac knows the document had
+   *                        secrets: nothing proves the copy safe, false.
+   */
+  private identify(who: Identity | null): boolean {
+    if (who === null) return false
+    const known = this.documents.get(who.doc)
+    const sticky = known ?? new StickySecrets()
+    // Newest last; the oldest document is forgotten past the bound.
+    this.documents.delete(who.doc)
+    this.documents.set(who.doc, sticky)
+    while (this.documents.size > REPLICA_DOCUMENTS_MAX) this.documents.delete(this.documents.keys().next().value as string)
+    const fresh = who.doc !== this.doc || who.rec !== this.rec
+    if (who.doc !== this.doc) this.controls.useDocument(sticky)
+    if (fresh) sticky.forgetIds()
+    this.doc = who.doc
+    this.rec = who.rec
+    // A document that ever showed a payment field stays the picture, whoever records it now.
+    if (sticky.payment) return false
+    return !(fresh && who.store === 'new' && !sticky.isEmpty())
+  }
+
+  /** Is this id's field masked on the copy (secret, or ever secret in this document)? For the intents' edits. */
+  masked(id: number): boolean {
+    return this.controls.masked(id)
+  }
+
+  /** A new gen; `picture`: it may not be drawn at all (identify), said so in its hello and nothing more sent. */
+  private begin(title: string, vw: number, vh: number, picture = false): void {
+    if (this.overNext !== null && this.overNext === this.doc) {
+      this.overNext = null
+      picture = true
+    }
     this.cancelFlush?.()
     this.cancelFlush = null
     this.currentGen += 1
-    this.hello = { t: 'rhello', v: 1, gen: this.currentGen, title, vw, vh }
+    this.hello = {
+      t: 'rhello',
+      v: 1,
+      gen: this.currentGen,
+      title: scrubSecrets(title, this.controls.secretValues()),
+      vw,
+      vh,
+      ...(picture ? { picture: true as const } : {})
+    }
     this.meta = null
     this.dropSnapshot()
     this.history = []
@@ -228,8 +378,11 @@ export class ReplicaSession {
     }
     if (this.chunks === null || !CHANGES.has(event.type)) return
     this.controls.update(event)
-    if (this.controls.overflowed) return this.toPicture()
-    const text = JSON.stringify(this.tunnel(sanitizeRecordedEvent(event, this.controls.lookup)))
+    // A payment field in the document: picture-only, this event not sent (shared/replica-sanitize.ts · isPaymentField).
+    if (this.controls.overflowed || this.controls.paymentSeen) return this.toPicture()
+    // A field that became secret after the snapshot: the phone holds it in the clear (REPLICA_SECRET_CHECKPOINT_GAP_MS).
+    if (this.controls.takeBecameSecret()) return this.turnedSecret()
+    const text = JSON.stringify(this.tunnel(sanitizeRecordedEvent(event, this.controls.lookup, this.controls.stuck)))
     if (text.length + 2 > REPLICA_MUTATION_MAX) return this.toPicture()
     this.pending.push(text)
     if (this.cancelFlush === null) {
@@ -239,8 +392,9 @@ export class ReplicaSession {
 
   private snapshot(event: RecorderEvent): void {
     this.controls.update(event)
-    if (this.controls.overflowed) return this.toPicture()
-    const events = [...(this.meta ? [this.meta] : []), sanitizeRecordedEvent(event, this.controls.lookup)].map((one) => this.tunnel(one))
+    // A payment field in the document: picture-only, this event not sent (shared/replica-sanitize.ts · isPaymentField).
+    if (this.controls.overflowed || this.controls.paymentSeen) return this.toPicture()
+    const events = [...(this.meta ? [this.meta] : []), sanitizeRecordedEvent(event, this.controls.lookup, this.controls.stuck)].map((one) => this.tunnel(one))
     const data = JSON.stringify(events)
     if (data.length > REPLICA_SNAPSHOT_MAX) return this.toPicture()
     this.snapshotJson = data
@@ -271,15 +425,50 @@ export class ReplicaSession {
     this.packedChunks = null
   }
 
-  /** One sanitized event with its resource URLs replaced by this gen's refs. */
+  /** One sanitized event with its resource URLs replaced by this gen's refs, and the document's secret values blanked (the backstop). */
   private tunnel(event: RecorderEvent): unknown {
-    return tunnelEvent(event, this.options.salt ?? '', this.refs).event
+    return scrubSecrets(tunnelEvent(event, this.options.salt ?? '', this.refs).event, this.controls.secretValues())
   }
 
   private record(message: ReplicaMutations): void {
     this.history.push(message)
     this.historyBytes += message.ops.length
     this.broadcastEach((encoding) => [this.batchIn(message, encoding)])
+  }
+
+  /** The picture now; a checkpoint once per gen and at most once per gap (REPLICA_SECRET_CHECKPOINT_GAP_MS). */
+  private turnedSecret(): void {
+    // For now, not for good: every path below leads to a checkpoint (asked now, later, or already), a fresh gen.
+    this.toPicture(true)
+    this.secretGen = this.currentGen
+    if (this.checkpointAsked || this.secretAskLater !== null) return
+    const now = (this.options.now ?? Date.now)()
+    const wait = this.secretAskedAt + REPLICA_SECRET_CHECKPOINT_GAP_MS - now
+    if (wait <= 0) return this.askSecretCheckpoint(now)
+    this.secretAskLater = (this.options.schedule ?? defaultSchedule)(() => {
+      this.secretAskLater = null
+      // Only while the gen on screen is one a secret field turned into the picture: a new document needs no repair.
+      if (this.secretGen === this.currentGen && this.picture && !this.checkpointAsked) this.askSecretCheckpoint((this.options.now ?? Date.now)())
+    }, wait)
+  }
+
+  private askSecretCheckpoint(now: number): void {
+    this.secretAskedAt = now
+    this.checkpointAsked = true
+    this.options.checkpoint()
+  }
+
+  /**
+   * The recorder says nothing more of this document can be sent (too big, unsafe). For the document on screen
+   * that is now; for another one whose hello is still held (the verify gate keeps it until the Mac's check) it is
+   * remembered, and that document's hello is the picture (begin).
+   */
+  private markOver(doc: string | null): void {
+    if (doc !== null && doc !== this.doc) {
+      this.overNext = doc
+      return
+    }
+    this.toPicture()
   }
 
   /** A full history asks for a checkpoint once; twice full, the checkpoint is not coming. */
@@ -292,11 +481,16 @@ export class ReplicaSession {
     }
   }
 
-  private toPicture(): void {
+  /**
+   * The gen sends nothing more. `pending`: only until the checkpoint a field
+   * turning secret asked for (ReplicaHello · pending, the phone keeps its line);
+   * otherwise for good, and the phone stops.
+   */
+  private toPicture(pending = false): void {
     if (this.hello === null || this.picture) return
     this.cancelFlush?.()
     this.cancelFlush = null
-    this.hello = { ...this.hello, picture: true }
+    this.hello = { ...this.hello, picture: true, ...(pending ? { pending: true as const } : {}) }
     this.dropSnapshot()
     this.history = []
     this.historyBytes = 0

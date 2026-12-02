@@ -5,7 +5,7 @@ import { ReplicaHub } from '../src/main/replica/replica-hub'
 import type { ReplicaCdp, ReplicaTap } from '../src/main/replica/replica-tap'
 import { joinSnapshot, type ReplicaSnapshot } from '../src/shared/replica-wire'
 
-const HELLO = JSON.stringify({ k: 'hello', title: 'Feed', vw: 390, vh: 844 })
+const HELLO = JSON.stringify({ k: 'hello', title: 'Feed', vw: 390, vh: 844, doc: 'doc-1', rec: 'rec-1', store: 'new' })
 const snapshotWith = (src: string): string =>
   JSON.stringify({
     k: 'ev',

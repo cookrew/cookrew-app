@@ -52,7 +52,6 @@ const outer = (port: number): string => `<!doctype html><meta name="viewport" co
 <style>body{margin:0}#xframe{display:block;border:0;width:300px;height:200px;margin:60px 0 0 20px}#chart{display:block;width:120px;height:80px;margin:20px}#same{display:block;border:0;width:100px;height:60px}#tail{height:3000px}</style>
 <iframe id="xframe" src="http://localhost:${port}/inner"></iframe>
 <canvas id="chart" width="120" height="80"></canvas>
-<iframe id="same" src="/same"></iframe>
 <div id="mark" data-cookrew-roi="1" style="width:80px;height:40px;background:#a0f"></div>
 <video id="clip" width="80" height="40" style="display:block;background:#fa0"></video>
 <div id="tail"></div>
@@ -165,7 +164,6 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
       const url = request.url ?? '/'
       const html = (body: string, headers: Record<string, string> = {}) => response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers }).end(body)
       if (url === '/inner') return html(INNER)
-      if (url === '/same') return html('<!doctype html><body style="margin:0;background:#ff0">same origin</body>')
       if (url === '/card') return html(outer(port))
       if (url === '/tile.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end(fixture)
       if (url === '/phone') {
@@ -270,7 +268,9 @@ describe.skipIf(!enabled)('tiles in real Chrome: another site’s frame, painted
     await sleep(REPLICA_TILE_MS * 4)
     expect(tilesOf(ids.get('xframe')).length).toBeGreaterThan(before)
     expect(tilesOf(ids.get('canvas')).length).toBe(charts)
-    expect(tilesOf(ids.get('same'))).toEqual([])
+    // A page with a same-origin child frame is picture-only (closed-root-guard.ts · frame origin), so a drawn
+    // copy has none: this page carries only the cross-origin frame and the ROIs, and that frame is tiled.
+    expect(ids.has('same')).toBe(false)
   }, 60_000)
 
   it('a 2x tile at the dense quality costs about what a 1x tile at the usual quality does (the frame’s box)', async () => {

@@ -44,6 +44,12 @@ import { startTilePump, type TilePump, type TilePumpOptions } from './replica-ti
  * Captures and a phone's intents share one lane (replica-lane.ts): a
  * screenshot taken during trusted input into another site's frame loses that
  * input, so no capture is taken while an intent is pressing the page.
+ *
+ * LOW DATA is per viewer, but the pump is per card. A viewer that asked for it
+ * (`data=low`) is counted while it watches; the pump runs the low plan only
+ * while EVERY viewer asked low (allLow). One viewer asking for today's plan
+ * keeps today's plan for the whole card, so a phone that said nothing is never
+ * throttled by another phone's choice.
  */
 
 export const REPLICA_LINGER_MS = 15_000
@@ -82,6 +88,8 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
 export class ReplicaHub {
   readonly session: ReplicaSession
   private viewers = 0
+  /** How many of `viewers` asked for the low-data tile plan. */
+  private lowViewers = 0
   private tap: ReplicaTap | null = null
   private fetcher: ReplicaFetcher | null = null
   private readonly resources: ReplicaResources
@@ -93,6 +101,8 @@ export class ReplicaHub {
   /** The card page's hands (intents) and eyes (tile captures), never at once. */
   private readonly lane = createPageLane()
   private starting: Promise<boolean> | null = null
+  /** The last stop, and the queue of them: a start waits for it, so the epoch never moves under a new recorder. */
+  private stopping: Promise<void> = Promise.resolve()
   /** Which recorder may still speak: a replaced one's late payloads are dropped. */
   private epoch = 0
   private cancelLinger: (() => void) | null = null
@@ -120,15 +130,23 @@ export class ReplicaHub {
     return this.resources.get(gen, ref)
   }
 
-  /** A viewer arrives. False: this card cannot be recorded (no page, or the recorder would not go in). */
-  async enter(): Promise<boolean> {
+  /**
+   * A viewer arrives; `dataLow` is what its socket asked for (replica-wire.ts ·
+   * replicaDataAsked). False: this card cannot be recorded (no page, or the
+   * recorder would not go in).
+   */
+  async enter(dataLow = false): Promise<boolean> {
     if (this.closed) return false
     this.viewers += 1
+    if (dataLow) this.lowViewers += 1
     this.cancelLinger?.()
     this.cancelLinger = null
+    // A stop still running (the linger of the viewer before, inline at 0 ms) would move the epoch under the
+    // recorder that is about to start: every intent would then be stale (replica-intents.ts · current). Wait it out.
+    await this.stopping
     const running = await this.ensureTap()
     if (!running) {
-      this.leave()
+      this.leave(dataLow)
       return false
     }
     this.tiles?.refresh()
@@ -152,15 +170,16 @@ export class ReplicaHub {
     this.tiles?.refresh()
   }
 
-  /** A viewer leaves; the last one starts the linger. */
-  leave(): void {
+  /** A viewer leaves (`dataLow` must match what it entered with); the last one starts the linger. */
+  leave(dataLow = false): void {
     if (this.viewers === 0) return
     this.viewers -= 1
+    if (dataLow && this.lowViewers > 0) this.lowViewers -= 1
     if (this.viewers === 0) this.stopTiles()
     if (this.viewers > 0 || this.closed || this.cancelLinger) return
     this.cancelLinger = (this.options.schedule ?? defaultSchedule)(() => {
       this.cancelLinger = null
-      if (this.viewers === 0) void this.stopTap()
+      if (this.viewers === 0) void this.queueStop()
     }, this.options.lingerMs ?? REPLICA_LINGER_MS)
   }
 
@@ -181,7 +200,14 @@ export class ReplicaHub {
     this.cancelLinger = null
     this.unwatchTabs?.()
     this.unwatchTabs = null
-    await this.stopTap()
+    await this.queueStop()
+  }
+
+  /** Stops one after another (a linger and a close may both want one), so none runs beside a start. */
+  private queueStop(): Promise<void> {
+    const next = this.stopping.then(() => this.stopTap())
+    this.stopping = next.catch(() => undefined)
+    return next
   }
 
   private ensureTap(): Promise<boolean> {
@@ -237,7 +263,8 @@ export class ReplicaHub {
    */
   private intentsFor(tap: ReplicaTap, epoch: number, before: number): ReplicaIntents {
     return createReplicaIntents(tap, {
-      current: () => (epoch === this.epoch && this.session.gen > before ? this.session.gen : null)
+      current: () => (epoch === this.epoch && this.session.gen > before ? this.session.gen : null),
+      masked: (id) => this.session.masked(id)
     })
   }
 
@@ -261,11 +288,21 @@ export class ReplicaHub {
     return false
   }
 
+  /**
+   * The stricter tile plan runs only while EVERY viewer asked low. One viewer
+   * that asked for today's plan (or said nothing: an old phone) keeps it for
+   * the whole card, so no phone is throttled by another's choice.
+   */
+  private allLow(): boolean {
+    return this.viewers > 0 && this.lowViewers === this.viewers
+  }
+
   /** A pump for the running recorder, once, while someone watches. */
   private startTiles(): void {
     if (this.tiles || !this.tileSource || this.viewers === 0 || this.closed) return
     this.tiles = (this.options.startTiles ?? startTilePump)({
       ...this.tileSource,
+      low: () => this.allLow(),
       send: (tile) => {
         for (const listener of [...this.tileListeners]) listener.hear(tile)
       },
@@ -281,7 +318,7 @@ export class ReplicaHub {
   /** The card shows another tab: its page is the one recorded now. */
   private async followTab(): Promise<void> {
     if (this.closed || this.viewers === 0) return
-    await this.stopTap()
+    await this.queueStop()
     await this.ensureTap()
   }
 

@@ -50,6 +50,10 @@ export interface RunRig {
   readonly sockets: TestSocket[]
   readonly docs: ScrollingDocument[]
   readonly drawn: RecordedEvent[]
+  /** The path each replica socket was opened on. */
+  readonly paths: string[]
+  /** Each byte total the run reported (replica-traffic.ts), in order. */
+  readonly bytes: number[]
   readonly clock: FakeClock
   socket(): TestSocket
   receive(message: object): void
@@ -85,7 +89,20 @@ function testSocket(): TestSocket {
   return socket
 }
 
-export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOptions, 'mountMs'>> = {}): RunRig {
+/**
+ * `held`: the host and rrweb wait for ready(); `unopenable`: opening the socket throws; `loadThrows`:
+ * asking for rrweb throws at once; `opensLater`: the socket is still connecting (readyState 0) until the
+ * test sets it open.
+ */
+export interface RunRigOptions extends Partial<Pick<ReplicaRunOptions, 'mountMs' | 'earlyLimits'>> {
+  readonly held?: boolean
+  readonly unopenable?: boolean
+  readonly loadThrows?: boolean
+  readonly opensLater?: boolean
+  readonly dataLow?: boolean
+}
+
+export function runRig(options: RunRigOptions = {}): RunRig {
   const clock = fakeClock()
   const frames: (() => void)[] = []
   const phases: ReplicaPhase[] = []
@@ -93,6 +110,8 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
   const sockets: TestSocket[] = []
   const docs: ScrollingDocument[] = []
   const drawn: RecordedEvent[] = []
+  const paths: string[] = []
+  const bytes: number[] = []
   let release: () => void = () => undefined
   const gate = options.held ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve()
   const make: ReplayerMaker = () => {
@@ -113,14 +132,21 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
   const run = startReplicaRun({
     browserId: 'r1',
     container: {} as HTMLElement,
-    openSocket: () => {
+    openSocket: (path) => {
+      paths.push(path)
+      if (options.unopenable) throw new Error('no socket for this path')
       const socket = testSocket()
+      if (options.opensLater) socket.readyState = 0
       sockets.push(socket)
       return socket
     },
-    loadReplayer: () => gate.then(() => make),
+    loadReplayer: () => {
+      if (options.loadThrows) throw new Error('no import() here')
+      return gate.then(() => make)
+    },
     onPhase: (phase) => void phases.push(phase),
     onLineClosed: (afterMount) => void closedLines.push(afterMount),
+    onBytes: (total) => void bytes.push(total),
     createHost: () => ({ frame: {} as HTMLIFrameElement, ready: Promise.resolve({ body: {} } as Document), dispose: () => undefined }),
     timing: {
       ...clock.timing,
@@ -130,7 +156,9 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
       },
       cancelFrame: () => undefined
     },
-    ...(options.mountMs === undefined ? {} : { mountMs: options.mountMs })
+    ...(options.mountMs === undefined ? {} : { mountMs: options.mountMs }),
+    ...(options.dataLow === undefined ? {} : { dataLow: options.dataLow }),
+    ...(options.earlyLimits === undefined ? {} : { earlyLimits: options.earlyLimits })
   })
   return {
     run,
@@ -139,6 +167,8 @@ export function runRig(options: { held?: boolean } & Partial<Pick<ReplicaRunOpti
     sockets,
     docs,
     drawn,
+    paths,
+    bytes,
     clock,
     socket: () => {
       const last = sockets.at(-1)
