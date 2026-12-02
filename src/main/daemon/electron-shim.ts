@@ -307,6 +307,10 @@ let shellAsk: ShellAsk | null = null
 /** setShellAsk makes the app's hands reachable: a screen frame, its window's picture, a question. */
 export function setShellAsk(fn: ShellAsk | null): void {
   shellAsk = fn
+  // The secrets key is warmed now rather than at the first write: main's
+  // sealing calls are synchronous, and one that arrives before the ask's answer
+  // would be refused (a secret the owner meant to keep, dropped once).
+  if (fn !== null) refreshSecretsKey()
 }
 
 /**
