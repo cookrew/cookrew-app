@@ -16,6 +16,23 @@ const local = fx.machines.find((m) => m.local)
 const snap = local.snapshot
 const fleetListeners = new Set()
 const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
+// ---- P2 prototype: a card's page copy (p2_replica.go) -------------------------------------
+// The console's replica socket (`/api/socket-bridge?path=/api/browser/<id>/replica`) answered
+// with one hand-built page: a hello and a full snapshot of a heading, a paragraph and a button.
+// It is not a Mac; it exists so the copy's drawing and the finger's way to it can be looked at.
+const p2Page = { t: 'rhello', v: 1, gen: 1, title: 'Replica prototype', vw: 640, vh: 420 }
+// A page rrweb itself recorded (native/replica/record.ts, then ref-fixture/p2-replica.json):
+// the copy in the console is fed a real snapshot, not a hand-built tree.
+const p2Snapshot = JSON.parse(await readFile(new URL('./ref-fixture/p2-replica.json', import.meta.url), 'utf8'))
+const p2ReplicaSocket = (res, path) => {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+  const put = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+  put('id', { id: 'p2-replica-' + Date.now(), v: 2 })
+  setTimeout(() => put('c', [1, JSON.stringify(p2Page)]), 40)
+  setTimeout(() => put('c', [2, JSON.stringify({ t: 'rsnap', gen: 1, part: 0, parts: 1, data: JSON.stringify(p2Snapshot) })]), 80)
+  console.log('p2 replica socket for', path)
+}
+
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png' }
 const list = (active, seat) => ({ activeId: active, ...(seat ? { seat } : {}), workspaces: snap.workspaces.map((w) => ({ id: w.id, name: w.name, icon: w.icon, dir: w.dir ?? "~", dirs: w.dirs ?? [w.dir ?? "~"], brief: w.brief })) })
 const canvas = (seat) => (!seat || seat === snap.focusedWorkspaceId)
@@ -122,6 +139,22 @@ createServer(async (req, res) => {
     return json(res, { ok: true })
   }
   switch (`${req.method} ${path}`) {
+    case 'GET /p2-record.html': {
+      // The recorder page the snapshot above came from (native/replica/record.js).
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      return res.end('<!doctype html><html><body><script src="/p2-record.js"></script></body></html>')
+    }
+    case 'GET /p2-record.js': {
+      const js = await readFile(new URL('../replica/record.js', import.meta.url), 'utf8')
+      res.writeHead(200, { 'content-type': 'text/javascript' })
+      return res.end(js)
+    }
+    case 'GET /api/socket-bridge': {
+      // P2 prototype: only the replica's path is answered here.
+      // The renderer asks with `?enc=gzip&native=1` after the socket path, so the path CONTAINS '/replica'.
+      if (String(url.searchParams.get('path') ?? '').includes('/replica')) return p2ReplicaSocket(res, url.searchParams.get('path'))
+      break
+    }
     case 'GET /api/workspace': return json(res, canvas(seat))
     case 'GET /api/workspaces': return json(res, list(seat ?? snap.focusedWorkspaceId))
     case 'GET /api/skin': return json(res, { skin: 'ink' })

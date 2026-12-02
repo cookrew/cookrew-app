@@ -19,7 +19,9 @@ func (s *Store) View(c *ui.Context) {
 // viewSized is View in a box of its own size: the window's, or a guest
 // machine's place under this window's title line (p6_machine_guest.go).
 func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
-	s.p7RoomPass() // a room no part drew last frame is let go
+	s.p7RoomPass()    // a room no part drew last frame is let go
+	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
+	s.p2ReplicaBoot()
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	s.keepPageSkin()

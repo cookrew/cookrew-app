@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42777, partial 1823, todo 139 of 44739.
+Lines: done 43557, partial 1182, todo 0 of 44739.
 
 
 
@@ -40,7 +40,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `AttachButton.tsx` (34)
 - [x] `AttachPanel.tsx` (260)
 - [x] `BoardSearch.tsx` (188)
-- [~] `BrowserLayer.tsx` (780)
+- [x] `BrowserLayer.tsx` (780)
 - [x] `BrowserRow.tsx` (149)
 - [x] `CableEdge.tsx` (38)
 - [-] `CableHarness.tsx` (382)
@@ -384,7 +384,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [x] `new-thing/PairCodePane.tsx` (206)
-- [ ] `replica/ReplicaFrame.tsx` (139)
+- [~] `replica/ReplicaFrame.tsx` (139)
 - [x] `room-invite/InviteLinkRow.tsx` (124)
 - [x] `room-chat/RoomLines.tsx` (69)
   P4 (dev 0.6.109): [x], 3.71 / 3.3% against p4-roomlines.png (ref-p4.mjs · roomlines, the nesting
@@ -456,6 +456,31 @@ bodies (attach 6.79, clip 7.20, drop 9.50, log 6.00 — served body 10.08, empty
 p4-board's boxes, P8's ParityClouds.
 
 Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
+
+
+## P2 prototype: the page replica over the console's canvas (feat/p2-replica-stage, 2026-12-02)
+- `replica/ReplicaFrame.tsx` is [~] and BLOCKED, for three separate reasons:
+  1. the console is MyGo on wasm, and MyGo's browsers have no web views (docs/ui/web-view.md); the copy can
+     only be drawn by this prototype's DOM stage;
+  2. the copy's line must go sealed through cookrew.dev's relay (replica-line.ts · replicaLineAllowed), and
+     the console's bridge cannot say a request is sealed — so the prototype opens the line only for a page
+     served from this machine, and a real console stays the picture;
+  3. a desktop or a phone would show the copy in a real web view (ui.WebView) instead; that seam is not built.
+  Ported and checked: the prototype below (drawing AND the finger, by fixture). Not ported: the line to a Mac.
+- The DOM stage's cost, which is why this is not the default path:
+  · MyGo paints nothing over a DOM element, so a menu, sheet, tooltip or toast that must sit above the card's
+    page has to hide or clip the stage while it is open (the renderer paints them above the copy in CSS);
+  · the stage is a page element in window coordinates, so it must be moved every frame while the camera
+    tweens, and a card's rounded corner cannot clip it the way the canvas clips its own drawing;
+  · Go's parity tests cannot see it: only a browser check (parity/p2-replica-check.mjs) can.
+- The proof, rerun by `node parity/p2-replica-check.mjs` (preview.mjs is the fake Mac): the stage sits on the
+  card's box (14,125 1152×482), rrweb rebuilds the recorded page in its own frame, the finger's
+  pointerdown/mousedown/click land on the page's own button, and the copy answers with rintent (focus, tap).
+- Off by default: with `?replicaStage=1` absent, no stage and no bundle; the canvas draws the picture as before.
+- Go: app/p2_replica.go (state, boot link, fixture flag), p2_replica_js.go (the stage div, the bundle, the
+  feed, the line), p2_replica_desktop.go (nothing off the console); core/source/p2_replica.go (the copy's
+  socket through the cast's bridge, loopback only). JS: replica/stage.ts runs replica-run.ts, bundled into
+  app/p2_replica_stage.js; replica/record.ts made ref-fixture/p2-replica.json; ?replicaFixture=1 feeds it.
 
 ## Notes
 
