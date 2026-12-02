@@ -103,7 +103,14 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 	if isOwner {
 		title = "Share this room"
 	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(closeIt).Children(func() {
+	var veilTop float32
+	if s.p4GuestSheetOwner() != "" {
+		// MachineGuestView keeps the host's route bar above its backdrop.
+		veilTop = s.headH()
+	}
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Children(func() {
+		// workspace-wall.css · .cr-wsw-sheet
+		ui.Box(c).Absolute().Left(0).Top(veilTop).Size(w, h-veilTop).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(closeIt)
 		sheetW := min(float32(420), w-32)
 		const pad, gap = float32(12), float32(8)
 		inner := sheetW - 2*pad - 2
@@ -344,8 +351,9 @@ func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 		ui.Column(c).Width(inner).Children(func() {
 			for _, line := range p7RoomCopy.CollabWarning {
 				ui.Row(c).Width(inner).AlignItems(ui.Start).Children(func() {
-					ui.Box(c).Width(18).Height(18).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "•").Font(Sans).FontSize(12).TextColor(k.Ink)
+					ui.Box(c).Width(18).Height(18).Children(func() {
+						// The list marker is a disc in the 18px CSS indent.
+						ui.Box(c).Absolute().Left(3).Top(7).Size(4, 4).Radius(2).Background(k.Ink)
 					})
 					p7SayAt(c, k, line, k.Ink, inner-18, 18)
 				})
@@ -355,7 +363,9 @@ func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 		if !hosted {
 			p7RoomSay(c, k, p7RoomCopy.CollabNotHosted, "refused", inner)
 		}
-		ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Start).Children(func() {
+		// The checkbox label uses the browser's normal 15px line box. Its
+		// first baseline sits a row above the preceding fixed-line paragraphs.
+		ui.Row(c).Width(inner).Gap(8).Margin(-1, 0, 0, 0).AlignItems(ui.Start).Children(func() {
 			ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(3).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
 				Disabled(!hosted).OnClick(func() {
 				if hosted {
