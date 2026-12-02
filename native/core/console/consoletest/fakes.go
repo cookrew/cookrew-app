@@ -99,9 +99,9 @@ type Registry struct {
 	// Providers and Orders are the cloud sandboxes it offers and this user's orders (shared/cloud-sandboxes.ts).
 	Providers []map[string]any
 	Orders    []map[string]any
-	// Rooms is what GET /v2/me/rooms answers (shared/rooms.ts · RoomView): the rooms this account owns or is a
-	// member of, nil for a registry that says nothing (console/SelectedSandbox.tsx reads them).
-	Rooms     []map[string]any
+
+	// Rooms is also what GET /v2/me/rooms answers (shared/rooms.ts · RoomView): the rooms this account owns or
+	// is a member of, nil for a registry that says nothing (console/SelectedSandbox.tsx reads them).
 	n         int
 	SessionMs int64
 }
