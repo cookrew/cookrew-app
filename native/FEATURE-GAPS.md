@@ -123,3 +123,15 @@ Recording / Accessibility / notifications, `guide:open`).
 - Not done here because: the guide is small but the other two are projects, and
   the owner asked for plans on this row.
 
+## D. 交互（owner 21:59）
+
+| # | 现象 | 根因 | SHA |
+|---|---|---|---|
+| D1 | 远程控制的授权走不通：点「Allow」后系统设置会开，但 Cookrew 在**辅助功能**列表里根本没有一行，开关无处可点；屏幕录制那行点完也没有出现系统自己的询问 | ① Electron 的 `openAccessibilitySettings` 调的是 `isTrustedAccessibilityClient(true)`——**带 prompt 的那次调用才会弹系统询问并把 app 加进列表**；shim 忽略了参数、只读状态，于是面板让 owner 去开一个 Settings 里不存在的 app。② `settingsName` 来自 `readMacListedApp()`（读进程的 bundle），daemon 的进程是 bundle 里的 Electron 运行时，实测报出 **“Alma”**（启动它的 app），于是面板让人去开一个不存在的 app，且 `packaged` 也据此错了（restart 说 by-hand） | bd7f6fed |
+| D2 | 授权后状态不刷新 | 面板本来就有「Check again」（每次操作后也会 `readRemote()` 重读），链路在；真正被 D1 挡住的是「先能授权」。shim 的 grant 缓存 5 s，重读即可拿到新状态 | bd7f6fed（无改动，核对） |
+| D3 | 远端请求控制时「本机的同意弹窗」 | Electron 的远程台**没有**按请求弹窗：本机的同意就是「Allow remote desktop」开关 + 它自己的 unlock sheet（远程解锁要 Mac 的密码/救援码），Go 侧同样已有。不是缺失，是设计如此 | — |
+
+Real-device evidence (one `-sandbox` instance, windowed, own data dir and port; the owner's app untouched): 0.7.1 daemon answered `use:screen-settings("accessibility")` with `{ok:true}` in 0.1 s (the pane opens) while `use:remote-access` said `control.accessibility:false` and `build.settingsName:"Alma"` — the two roots above. After the fix the same button first raises macOS's own question (`AXIsProcessTrustedWithOptions`, so the app joins the Accessibility list) and the rows name Cookrew.
+
+Not automatable here: the final switch in System Settings is a person's click; the QA step is — open the remote rows, press Allow on Accessibility (macOS asks; the app appears in the list), switch it on, return, press Check again; `control.accessibility` goes true.
+
