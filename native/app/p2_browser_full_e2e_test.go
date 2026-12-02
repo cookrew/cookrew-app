@@ -112,6 +112,12 @@ func TestP2BrowserFullViewAgainstRealCookrewd(t *testing.T) {
 		_, ok := view.Find("Full screen")
 		return ok && s.item == "p2-full" && s.cast != nil && s.cast.canDrive() && s.cast.w == s.cast.asked.cols
 	})
+	// D-P2-2: the engine's cold start must not have written its initial
+	// about:blank over the card's address (headless-chrome.ts · observedUrl).
+	card := s.itemCard("p2-full")
+	if card == nil || card.URL != page || len(card.Tabs) != 1 || card.Tabs[0].URL != page {
+		t.Fatalf("the card's address changed under a cold start: %+v", card)
+	}
 }
 
 // p2PageTitle is the title of the card's page, read from its headless Chrome

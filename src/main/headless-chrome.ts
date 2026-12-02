@@ -13,7 +13,7 @@ import path from 'node:path'
 import { shareInstallationDirs } from './browser-scope'
 import { DownloadWatcher, type ArrivingDownload } from './browser-downloads'
 import type { BrowserTab } from '../shared/model'
-import { observedBrowserUrl } from '../shared/browser-navigation'
+import { BLANK_BROWSER_PAGE, observedBrowserUrl } from '../shared/browser-navigation'
 import type { CdpInputCommand } from '../shared/cast-input'
 import { VIEWPORT_SCALE_MAX, type ViewportMetrics } from '../shared/cast-viewport'
 import { castTuning } from './cast-tuning'
@@ -268,6 +268,13 @@ interface PageBinding extends HeadlessPageState {
   cdp: CdpClient
   closing: boolean
   screencasting: boolean
+  /**
+   * Whether the page's first real navigation has committed. Until then Chrome
+   * reports the initial about:blank document (location.href, targetInfo) while
+   * the card's address is still on its way, and that must not reach the card
+   * (D-P2-2: a cold start wrote about:blank over every browser card).
+   */
+  committed: boolean
   /** The quality and size the running screencast was started with (ensureScreencast). */
   castKey?: string
 }
@@ -576,7 +583,8 @@ export class HeadlessInstance {
       url: target.url || tab.url,
       title: tab.title,
       closing: false,
-      screencasting: false
+      screencasting: false,
+      committed: false
     }
     cdp.onClose = () => {
       if (this.closed || page.closing) return
@@ -594,10 +602,17 @@ export class HeadlessInstance {
 
     cdp.on('Page.screencastFrame', (params) => this.onScreencastFrame(page, params))
     cdp.on('Page.frameNavigated', (params) => {
-      const frame = params.frame as { parentId?: string } | undefined
-      if (!frame?.parentId) void this.refreshPageState(page)
+      const frame = params.frame as { parentId?: string; url?: string } | undefined
+      if (frame?.parentId) return
+      // A main-frame commit of a real address: from here the page's own
+      // address is the truth, about:blank included.
+      if (frame?.url && frame.url !== BLANK_BROWSER_PAGE) page.committed = true
+      void this.refreshPageState(page)
     })
-    cdp.on('Page.navigatedWithinDocument', () => void this.refreshPageState(page))
+    cdp.on('Page.navigatedWithinDocument', () => {
+      page.committed = true
+      void this.refreshPageState(page)
+    })
     cdp.on('Page.loadEventFired', () => void this.refreshPageState(page))
     cdp.on('Runtime.bindingCalled', (params) => this.onBindingCalled(page, params))
 
@@ -689,7 +704,7 @@ export class HeadlessInstance {
     const tabId = this.targetToTab.get(info.targetId)
     const page = tabId ? this.pages.get(tabId) : undefined
     if (!page) return
-    const url = observedBrowserUrl(page.url, info.url || page.url)
+    const url = this.observedUrl(page, info.url || page.url)
     const title = typeof info.title === 'string' ? info.title : page.title
     if (url === page.url && title === page.title) return
     page.url = url
@@ -1073,10 +1088,7 @@ export class HeadlessInstance {
       )
       if (typeof value === 'object' && value !== null) {
         const state = value as { url?: unknown; title?: unknown }
-        const url = observedBrowserUrl(
-          page.url,
-          typeof state.url === 'string' ? state.url : page.url
-        )
+        const url = this.observedUrl(page, typeof state.url === 'string' ? state.url : page.url)
         const title = typeof state.title === 'string' ? state.title : page.title
         if (url !== page.url || title !== page.title) {
           page.url = url
@@ -1088,6 +1100,17 @@ export class HeadlessInstance {
       // The execution context disappears during navigation; load will retry.
     }
     return { url: page.url, title: page.title }
+  }
+
+  /**
+   * The address Chrome reports, as the card should keep it: never a private
+   * error page, and never the initial about:blank before the first real
+   * navigation commits (the card's own address stands until then).
+   */
+  private observedUrl(page: PageBinding, observed: string): string {
+    const url = observedBrowserUrl(page.url, observed)
+    if (!page.committed && url === BLANK_BROWSER_PAGE && page.url !== BLANK_BROWSER_PAGE) return page.url
+    return url
   }
 
   private async evaluateOn(page: PageBinding, expression: string): Promise<unknown> {
@@ -1134,6 +1157,8 @@ export class HeadlessInstance {
       throw new Error(result.errorText)
     }
     page.url = url
+    // Asked for by name: whatever it is, about:blank too, it is the card's now.
+    page.committed = true
     this.onPageState(page.tabId, { url, title: page.title })
     if (waitForLoad) {
       await Promise.race([loaded, sleep(NAVIGATION_TIMEOUT_MS)])
