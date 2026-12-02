@@ -73,8 +73,15 @@ QA hazard (not an app gap): the Electron copy run from `~/.cookrew/staged/0.7.1/
 downloads 0.7.1 and arms Squirrel's ShipIt (`~/Library/Caches/dev.cookrew.app.ShipIt`,
 shared by bundle id) to replace **previous.app** on exit. Disarmed at 22:12
 (launchctl remove + state moved to /tmp/p1-rq/shipit-removed; previous.app still
-0.6.111). Compare on an APFS clone with its own id and an ad-hoc signature
-(`dev.cookrew.app.qaold`): canUpdateItself is false there.
+0.6.111). Second hazard, worse: Electron with a sandbox `HOME` has no login keychain, so its
+first safeStorage write (SecItemAdd) asks macOS, which shows **"Keychain Not Found"
+(Cancel / Reset To Defaults) on the owner's desktop** and blocks main (no window:
+the ad-hoc clone at 22:12 and the repo build at 22:20 both hung there; sampled).
+One such dialog was left up; computer-use may not touch SecurityAgent, so the owner
+dismisses it with **Cancel** (never Reset To Defaults). Until a keychain-safe way is
+agreed (e.g. a throwaway keychain made the default only for that process, or the
+owner's go-ahead to use the real HOME), the Electron side of D is compared by
+reading the renderer and src/main, not by running it; D1 stays "to verify".
 
 ## Rules for every lane
 
