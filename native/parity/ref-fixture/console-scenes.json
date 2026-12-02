@@ -175,6 +175,11 @@
      "harbor"
     ]
    }
+  },
+  "sandbox": {
+   "view": "devices",
+   "gate": "open",
+   "sandbox": "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601"
   }
  },
  "providers": [
@@ -229,5 +234,28 @@
   },
   "gpuPercent": null,
   "gpuAbsent": true
- }
+ },
+ "rooms": [
+  {
+   "id": "rm-1",
+   "deviceId": "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601",
+   "account": "mira",
+   "workspace": "main",
+   "owner": "mira",
+   "members": [
+    {
+     "username": "mira",
+     "role": "owner"
+    },
+    {
+     "username": "drej",
+     "role": "member"
+    }
+   ],
+   "state": "open",
+   "createdAt": 1764590000000,
+   "endsAt": 1764676400000,
+   "lastMessageAt": 1764590500000
+  }
+ ]
 }

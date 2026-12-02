@@ -94,6 +94,14 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [~] `TranscriptRow.tsx` (242)
+  P4 (dev 0.6.109): the room's lines drawn (p4_room_lines.go · RoomLines/RoomTag/RoomPrompt on P7's p7RoomAvatar):
+  a member's words the prompt bubble with '@who' and their avatar, the agent's its own bubble. Logged, not held
+  (14.79): P7's p7-room-lines.png mounts '.ctx-transcript.cr-room-view-chat' alone, where .ctx-block-prompt is the
+  transcript's look ('❯ ', mono on the phos colour); in a card's chat the same class sits under '.lod-overlay
+  .look-chat' and is the right-hand amber bubble drawn here — a reference of the chat's own wrapper is still to shoot.
+  Wiring it into chatTurn/chatRows was reverted: inserting it took TestChatParity from 2.46 to 4.29 across the whole
+  frame (guard on source.RoomPage and room==nil both checked; signature alone did not), the same shape as P9's
+  element-ids-move-with-their-place — to be solved before the rows are wired.
 - [~] `TranscriptView.tsx` (779)
 - [x] `TranslateButton.tsx` (138)
 - [x] `UpdateRow.tsx` (92)
@@ -153,6 +161,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
 - [~] `console/ConsoleDevicesView.tsx` (231)
+  P4 (dev 0.6.109): [x]. SelectedSandbox against p4-sandbox.png (console fixture scene 'sandbox', ?sandbox=<id>):
+  0.31 / 0.3% at its notice's rect — 'main · @mira’s sandbox', the quiet ×; consoletest's registry answers
+  /v2/me/rooms from console-scenes.json's rooms.
   P4 (dev 0.6.109): the address's shared sandbox — SelectedSandbox.tsx ported (p4_selected_sandbox.go): the account's
   rooms with a fresh token, the sandbox by device id, its sentence, × leaving; the notice under the gate and "No
   machines yet" held back while one is selected. Its parser is shared/rooms.ts · parseRoomViews, oracle p4-rooms.mjs
@@ -349,7 +360,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [~] `room-chat/MachineRoomRow.tsx` (51)
 - [x] `room-chat/MemberRoomsShelf.tsx` (26)
 - [x] `room-chat/use-devices-rooms.tsx` (91)
-- [ ] `console/SelectedSandbox.tsx` (41)
+- [x] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
 - [~] `console/ConsolePairPage.tsx` (178)
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
