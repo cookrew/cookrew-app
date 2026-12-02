@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { chmodSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
 import { ask, chat, makeWorld, PRICE, worstCase, type World } from './support/world'
 
 /**
@@ -101,9 +102,8 @@ describe('reserve and settle', () => {
 
   it('admits nothing when the ledger cannot be written', async () => {
     const w = await open()
-    chmodSync(w.stateDir, 0o500)
+    mkdirSync(path.join(w.stateDir, 'ledger.json'))
     const answer = await ask(w.origin, '/v1/chat/completions', { headers: bearer(w.signer.mint()), body: chat() })
-    chmodSync(w.stateDir, 0o700)
     expect(answer.status).toBe(503)
     expect(w.seen()).toHaveLength(0)
   })

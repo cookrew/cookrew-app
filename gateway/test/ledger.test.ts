@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { dayKey, openLedger, type LedgerOptions } from '../src/ledger'
@@ -9,7 +9,6 @@ const AT = Date.UTC(2026, 10, 29, 10, 0)
 const dirs: string[] = []
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
-    chmodSync(dir, 0o700)
     rmSync(dir, { recursive: true, force: true })
   }
 })
@@ -66,8 +65,10 @@ describe('the daily ledger', () => {
     const ledger = open()
     const held = ledger.reserve('ada', 300)
     if (held.ok) ledger.settle(held.id, 250)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
-    expect(statSync(path.join(dir, 'state')).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') {
+      expect(statSync(file).mode & 0o777).toBe(0o600)
+      expect(statSync(path.join(dir, 'state')).mode & 0o777).toBe(0o700)
+    }
     expect(open().spent('ada')).toBe(250)
     expect(JSON.parse(readFileSync(file, 'utf8')).days['2026-11-29'].settled).toEqual({ ada: 250 })
   })
@@ -116,11 +117,12 @@ describe('the daily ledger', () => {
   })
 
   it('admits nothing when it cannot write, and nothing is counted for the refusal', () => {
-    const { open, dir } = setup()
+    const { open, file } = setup()
     const ledger = open()
-    chmodSync(path.join(dir, 'state'), 0o500)
+    // An existing directory at the destination blocks the atomic rename on any platform.
+    mkdirSync(file)
     expect(ledger.reserve('ada', 10)).toEqual({ ok: false, code: 'unwritable' })
-    chmodSync(path.join(dir, 'state'), 0o700)
+    rmdirSync(file)
     expect(ledger.spent('ada')).toBe(0)
     expect(ledger.reserve('ada', 10).ok).toBe(true)
   })

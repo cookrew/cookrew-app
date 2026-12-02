@@ -22,8 +22,10 @@ describe('the sub-key store', () => {
     expect(store.get('ada')).toBeNull()
     store.put('ada', KEY)
     store.put('bob', NEVER)
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
-    expect(statSync(path.join(dir, 'sub-keys.json')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      expect(statSync(path.join(dir, 'sub-keys.json')).mode & 0o777).toBe(0o600)
+    }
     expect(openKeyStore(path.join(dir, 'sub-keys.json')).get('ada')).toEqual(KEY)
     expect(openKeyStore(path.join(dir, 'sub-keys.json')).get('bob')).toEqual(NEVER)
   })

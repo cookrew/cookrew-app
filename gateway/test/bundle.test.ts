@@ -77,11 +77,15 @@ describe('the bundle', () => {
     const imports = [...text.matchAll(/^import .* from ["']([^"']+)["']/gm)].map((match) => match[1])
     expect(imports.length).toBeGreaterThan(0)
     expect(imports.filter((specifier) => !specifier.startsWith('node:'))).toEqual([])
-    expect(statSync(bundle).mode & 0o111).not.toBe(0)
+    if (process.platform !== 'win32') expect(statSync(bundle).mode & 0o111).not.toBe(0)
   })
 
-  it('says its version, and checks its config and token file', () => {
+  it('says its version', () => {
     expect(spawnSync(process.execPath, [bundle, '--version'], { encoding: 'utf8', env: env() }).stdout).toMatch(/^cookrew-gateway \d+\.\d+\.\d+/)
+  })
+
+  // The deployed CLI requires a POSIX-private token file.
+  it.skipIf(process.platform === 'win32')('checks its config and token file', () => {
     const good = spawnSync(process.execPath, [bundle, 'check-config'], { encoding: 'utf8', env: env() })
     expect(good.status).toBe(0)
     expect(good.stdout + good.stderr).not.toContain(TOKEN)
@@ -93,7 +97,7 @@ describe('the bundle', () => {
     expect(open.stderr).toMatch(/readable by others/)
   })
 
-  it('serves: health, a streamed call with the user’s sub-key, and stops on SIGTERM', async () => {
+  it.skipIf(process.platform === 'win32')('serves: health, a streamed call with the user’s sub-key, and stops on SIGTERM', async () => {
     const port = await new Promise<number>((resolve) => {
       const probe = http.createServer().listen(0, '127.0.0.1', () => {
         const free = (probe.address() as AddressInfo).port
