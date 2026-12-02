@@ -30,9 +30,9 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
 |---|---|---|
 | B1 | ⌘W closes the topmost card before the window (app:cmd-w) | P9 — **done** db932aa7: the menu's Close runs Store.CmdW (guest → browser tab → window-card → agent page → item → card → board), the window never closes on ⌘W |
 | B2 | Daemon gone → a sheet in the Go view, not only a log line | P9 — **done** b79b9e01: the box's words ("Cookrew stopped" / "Cookrew's background process {reason}. Start Cookrew again.") as a sheet with one way out; a quit of ours shows none |
-| B3 | Accessibility status for remote control (isTrustedAccessibilityClient) | P9 — **done** (below): asked of the app (AXIsProcessTrusted through cgo), `$shell:grant` · accessibility, cached 5 s in the shim |
+| B3 | Accessibility status for remote control (isTrustedAccessibilityClient) | P9 — **done** 5b1c8621: asked of the app (AXIsProcessTrusted through cgo), `$shell:grant` · accessibility, cached 5 s in the shim |
 | B4 | Touch ID unlock (LocalAuthentication via cgo, promptTouchID over the ask) | P9 — **plan** (below) |
-| B5 | `cookrew-machine://` scheme registered by the app | P9 — **done** (below): declared in mygo.json (so the bundle's CFBundleURLTypes carries it), registered at launch, and a link of that shape goes into that machine |
+| B5 | `cookrew-machine://` scheme registered by the app | P9 — **done** 5b1c8621: declared in mygo.json (so the bundle's CFBundleURLTypes carries it), registered at launch, and a link of that shape goes into that machine |
 | B6 | Browser cards: per-card session / cookie vault story | P9 — **plan** (below); the vault itself seals again now (safeStorage is real) |
 | B7 | Encoder / capture-host / settings-guide windows (guide:* channels) | P9 — **plan** (below) |
 
