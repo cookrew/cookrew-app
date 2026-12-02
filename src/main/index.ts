@@ -226,7 +226,9 @@ import {
 } from './door-seats'
 import { Factors } from './factors'
 import { SeatSettleQueue } from './seat-settle'
-import { emit, isFreshInstall, resumeTelemetry, setTelemetryOn, startTelemetry, telemetryStatus } from './telemetry'
+import { emit, isFreshInstall, resumeTelemetry, setTelemetryOn, startTelemetry, telemetryInstallId, telemetryOn, telemetryStatus } from './telemetry'
+import { countUsage, flushUsage, sendUsage, startUsage } from './usage'
+import { countedPairDoor, countedRoomInvites } from './usage-sites'
 import { TELEMETRY_DEFAULT_ON } from '../shared/funnel-events'
 import { createV2CallTokenVerifier, v2KeysOverHttp } from './v2-call-token'
 import type { ServedCallersRow } from '../shared/seats'
@@ -581,6 +583,8 @@ installLineageSpill(new LineageSpill())
 // like an upgrade, and `installed` must not fire for everyone already here.
 const freshInstall = isFreshInstall()
 startTelemetry({ appVersion: app.getVersion(), defaultOn: app.isPackaged && TELEMETRY_DEFAULT_ON })
+// The core flows' daily counts (usage.ts): the same switch, the same install id, one row a finished day.
+startUsage({ appVersion: app.getVersion(), isOn: telemetryOn, installId: telemetryInstallId })
 
 const store = bootStep(() => new WorkspaceStore(), bootFailed)
 /** Version pins per terminal (§10) — what the rail's third marker class draws. */
@@ -1831,7 +1835,7 @@ setTimeout(() => {
   setInterval(() => void collectMachineKeys().catch(() => undefined), MACHINE_KEYS_EVERY_MS).unref()
 }, 30_000).unref()
 
-const accountPairDoor = createAccountPairDoor({
+const accountPairDoor = countedPairDoor(createAccountPairDoor({
   account: () => accounts.account(),
   grants: async (token) => (v2CallTokens === null ? null : v2CallTokens.grant(token)),
   admitted: admittedDevices,
@@ -1842,7 +1846,7 @@ const accountPairDoor = createAccountPairDoor({
   ...blockedLanes.door,
   refusedPhone: (deviceId, since) => refusedPhones.refuses(deviceId, since),
   log: (message: string) => console.error(`[cookrew] ${message}`)
-})
+}))
 
 /**
  * REACH v2.1 — THIS MAC'S OWN TRUSTED CERTIFICATE.
@@ -5971,6 +5975,7 @@ function createWorkspace(name: string, dir: string, options: { stay?: boolean } 
   // After the checks passed: a refused folder is trusted nowhere. A Conductor seeded
   // meanwhile was trusted at its own spawn (prepareClaudeCard).
   trustChosenWorkspaceFolder(meta.dir)
+  countUsage('workspace_created')
   return meta
 }
 
@@ -6444,6 +6449,7 @@ function withCreator<T extends CanvasNode>(node: T): T {
 function addNode(node: CanvasNode, workspaceId?: string): CanvasNode {
   const added = store.addNode(withCreator(node), workspaceId)
   adoptLiveNode(added)
+  if (added.kind === 'browser') countUsage('browser_card_opened')
   return added
 }
 
@@ -7185,6 +7191,8 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   if (opts.patient === true && harnessHas('firstBootPrep', terminal.command)) trustDirectory(realDir(terminal.cwd), claudePrep().claudeJson)
   const added = store.addNode(placed)
   spawnTracked(added as TerminalNodeData)
+  countUsage('terminal_opened')
+  if (terminal.command.trim() !== '') countUsage('agent_started')
   // A bare shell takes no first prompt: typed into zsh, the words would run as a command.
   const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
   const boot = [role ? buildRoleBootMessage(role.name, role.rolePrompt) : '', first].filter(Boolean).join('\n\n')
@@ -7418,6 +7426,7 @@ async function createWorkspaceFromTeam(
   if (!verdict.ok) throw new Error(verdict.reason)
   const meta = await workspaceFromTemplate(forkDepsFor(options), { name, dir: verdict.dir, team })
   trustChosenWorkspaceFolder(verdict.dir)
+  countUsage('workspace_created')
   return meta
 }
 
@@ -8785,6 +8794,9 @@ app.whenReady().then(() => {
     void serveGate.resumePending().catch(() => undefined)
     // Whatever the last run left queued for the funnel; off, it stays home.
     void resumeTelemetry()
+    // The usage counts' finished days, now and every six hours of a long run (usage.ts).
+    void sendUsage()
+    setInterval(() => void sendUsage(), 6 * 3_600_000).unref?.()
   }, 5_000)
 
   // Reclaim what the stores leaked. Deferred rather than awaited: it walks
@@ -9875,6 +9887,7 @@ app.on('before-quit', (event) => {
   appShutdownStarted = true
   // A fault storm's held-back count is said before the log closes (process-guards.ts).
   faultGuards.releaseHeld()
+  flushUsage()
   // Before anything is torn down: an open dispatch is commissioned work whose
   // outcome this process was the only witness to. Stamping it interrupted is
   // what separates "we lost sight of it" from "it never happened" for whoever
@@ -10072,7 +10085,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   registerRoomCardsIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), createRoomCardsClient(roomChat))
 
   // A room's invite links (room-invites-ipc.ts): the owner's window only, as whoever is signed in here.
-  registerRoomInviteIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), accounts)
+  registerRoomInviteIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(countedRoomInvites(channel, handler))), accounts)
 
   // ---- the owner's account (identity v2) ----
   //

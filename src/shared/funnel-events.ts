@@ -42,10 +42,11 @@ export const FUNNEL_PAYLOAD_KEYS = ['event', 'appVersion', 'osFamily', 'installI
 /** Where an install posts an event, and where the owner reads the totals. */
 export const FUNNEL_ROUTE = '/v1/funnel'
 
-/** What the ⋯ row shows, in the open: the same list this file enforces. */
+/** What the ⋯ row shows, in the open: this file's list, and usage-events.ts's under the same switch. */
 export const TELEMETRY_ROW_NOTE =
-  'When on, sends five setup steps (installed, checks passed, first turn, phone paired, paid) with the app version, ' +
-  'OS family, a random ID and the day. Never prompts, paths, names or output. When off, they are counted on this machine only.'
+  'When on, sends five setup steps (installed, checks passed, first turn, phone paired, paid) and daily counts of core ' +
+  'actions, with the app version, OS family, shell, a random ID and the day. Never prompts, paths, names or output. ' +
+  'When off, they are counted on this machine only.'
 
 /** What the ⋯ row needs to know. `locked` means the row cannot change it. */
 export interface TelemetryStatus {

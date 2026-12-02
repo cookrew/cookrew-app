@@ -24,6 +24,8 @@
 //   GET  /v2/me/desktops/:id/cert    pending / issued / failed
 //   POST /v1/funnel                  one onboarding event, into daily sums
 //   GET  /v1/funnel                  the totals, for the --funnel-owner account
+//   POST /v1/usage                   one install's finished day of core-flow counts
+//   GET  /v1/usage                   the totals, for --usage-owner (else the funnel's owner)
 //
 // REACH v2.1 flags, ALL OPTIONAL and off by default:
 //   --dns-port 8753          bind UDP+TCP DNS on this port. Absent → no listener.
@@ -66,6 +68,7 @@ import { DoorStore } from './doors'
 import { StarStore } from './stars'
 import { Pulse } from './pulse'
 import { FunnelCounts } from './funnel-counts'
+import { UsageCounts } from './usage-counts'
 import { createV2 } from './v2-routes'
 import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
@@ -401,6 +404,12 @@ createRegistry({
   funnel: {
     counts: new FunnelCounts(DATA),
     owner: flag('funnel-owner', process.env.FUNNEL_OWNER ?? ''),
+    trustedProxies: flag('funnel-proxies', process.env.FUNNEL_PROXIES ?? '').split(',').filter(Boolean)
+  },
+  // The core flows' daily counts (shared/usage-events.ts), read by the same owner unless named apart.
+  usage: {
+    counts: new UsageCounts(DATA),
+    owner: flag('usage-owner', process.env.USAGE_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? '')),
     trustedProxies: flag('funnel-proxies', process.env.FUNNEL_PROXIES ?? '').split(',').filter(Boolean)
   },
   // IDENTITY v2 — a username and a password, with devices attached. Built
