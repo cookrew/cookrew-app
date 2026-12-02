@@ -22,7 +22,7 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
 | A5 | Terminal overlay scroll seed (TerminalOverlay.tsx, live-scroll.ts) | pty:seed | P4 |
 | A6 | Browser layer live stream token (BrowserLayer.tsx) | browser:stream-token | P4 |
 | A7 | Card menu folder pick (CardMenu.tsx) | dir:pick | P4 (MyGo Dialog.Open exists: wire it) |
-| A8 | Cloud sandbox hosts: create / destroy / list (routing/sandbox-hosts.ts) | sandbox:create, sandbox:destroy, sandbox:list | P5 |
+| A8 | Cloud sandbox hosts: create / destroy / list (routing/sandbox-hosts.ts) | sandbox:create, sandbox:destroy, sandbox:list | P5 — flow done `743b04b5`; host + UI open (below) |
 
 ## B. Shell (from SHELL-PARITY.md, 要做)
 
@@ -35,6 +35,28 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
 | B5 | `cookrew-machine://` scheme registered by the app | P9 |
 | B6 | Browser cards: per-card session / cookie vault story | P9 |
 | B7 | Encoder / capture-host / settings-guide windows (guide:* channels) | P9 |
+| B8 | The sandbox host service behind `sandbox:list/create/destroy` (src/main/sandbox-host: E2B sessions, ledger, api/sandboxes, vm-boot) | unassigned — A8's flow is ported and waits on it |
+
+### A8 in detail (P5, 2026-12-02)
+
+- **Done (`743b04b5`)**: the renderer's module itself — `readSandboxHosts` (this computer over
+  `sandbox:list`, every other online machine over `callMachine GET api/sandboxes`, 404/nothing is
+  no host, 502 is a host that could not list), `createOn` (201 elsewhere), `destroyOn` (200
+  elsewhere), its copy and `parseSandboxRows` — ported to `app/p5_sandbox_hosts.go` with
+  `core/source/sandbox_hosts.go` (the three channels on the owner link) and the bridge in
+  `app/p5_sandbox_hosts_bridge.go`. Held by `TestP5SandboxHostsMatchesRenderer` (1200 cases
+  against the module through `teams.mjs`) and `TestP5SandboxHostsFlow` (a fake desktop: hosts here
+  and on another machine, create and destroy on both, 404 / 502 / null).
+- **Not done, and not this flow's**: `src/main/sandbox-host/` — the host service behind those three
+  channels (E2B Embed sessions from `~/.e2b-embed/env.sh`, its ledger, `api/sandboxes` routes,
+  `vm-boot`). The MyGo app answers nothing for them, so a read comes back as "this computer makes
+  none" and a machine that never answers is not shown: the flow degrades as the module does, it
+  does not lie. Porting the host is its own piece of work (an HTTP client to E2B plus a ledger and
+  a boot script), and cannot be exercised here without the owner's E2B credentials.
+- **No UI to drive**: nothing in `src/renderer/src` imports `routing/sandbox-hosts.ts` any more —
+  only `tests/sandbox-hosts.test.ts` does — since the devices view moved to the canvas. So there is
+  no screen to compare, and no Tester test that could show one; a panel that draws it is a
+  component's to add, and this flow is what it would call.
 
 ## Rules for every lane
 
