@@ -34,6 +34,8 @@ async function click(page: CdpPage, selector: string): Promise<void> {
   await page.send('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', button: 'left', clickCount: 1 })
 }
 
+// Polled as long as waitFor polls (12 s, not expect.poll's 1 s): a loaded CI Mac can take
+// over a second to draw the stage after the click (dev CI, 2026-12-03: null at 1 s, twice).
 function selectedTitle(page: CdpPage): Promise<string | null> {
   return page.evaluate(`document.querySelector(${JSON.stringify(stageTitle)})?.textContent ?? null`)
 }
@@ -69,7 +71,7 @@ describe.skipIf(!chrome)('remote desktop in the browser', () => {
       await waitFor(page, `document.querySelector('${screen}')?.textContent.includes('Release notes')`)
       expect(await page.evaluate<number>('window.remoteDesktopPicks()')).toBe(0)
       await click(page, screen)
-      await expect.poll(() => selectedTitle(page)).toBe('Safari — Release notes')
+      await expect.poll(() => selectedTitle(page), { timeout: 12_000 }).toBe('Safari — Release notes')
     } finally {
       page.close()
     }
@@ -87,7 +89,7 @@ describe.skipIf(!chrome)('remote desktop in the browser', () => {
         source: 'window:101',
         phoneScreen: await page.evaluate('({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})')
       })
-      await expect.poll(() => selectedTitle(page)).toBe('Safari — Release notes')
+      await expect.poll(() => selectedTitle(page), { timeout: 12_000 }).toBe('Safari — Release notes')
     } finally {
       page.close()
     }
@@ -115,7 +117,7 @@ describe.skipIf(!chrome)('remote desktop in the browser', () => {
       await waitFor(page, `document.querySelector('${screen}')?.textContent.includes('Main display')`)
       expect(await page.evaluate<number>('window.remoteDesktopPicks()')).toBe(0)
       await click(page, screen)
-      await expect.poll(() => selectedTitle(page)).toBe('Main display')
+      await expect.poll(() => selectedTitle(page), { timeout: 12_000 }).toBe('Main display')
     } finally {
       page.close()
     }
