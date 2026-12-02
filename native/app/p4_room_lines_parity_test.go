@@ -28,8 +28,13 @@ func TestP4RoomLinesParity(t *testing.T) {
 		RegisterFonts()
 		k := InkOf("ink", false)
 		ui.Box(c).Fill().Background(k.Paper).Children(func() {
-			ui.Column(c).Absolute().Left(40).Top(40).Width(520).Padding(6, 16, 24, 16).Gap(8).Background(k.Card).Children(func() {
-				s.p4RoomLines(c, k, 520-32, lines, nil)
+			// .lod-overlay.cr-room-view-chat > .popout-main.look-chat.look-records > .ctx-transcript > .ctx-block
+			ui.Column(c).Absolute().Left(40).Top(40).Width(560).Background(k.Card).Children(func() {
+				ui.Column(c).Width(560).Padding(6, 16, 24, 16).Children(func() {
+					ui.Column(c).Width(528).Padding(14, 6, 8, 6).Gap(8).Children(func() {
+						s.p4RoomLines(c, k, 516, lines, nil)
+					})
+				})
 			})
 		})
 	}, 1180, 760)
@@ -39,12 +44,16 @@ func TestP4RoomLinesParity(t *testing.T) {
 	}
 	view.Frame()
 	got := view.Image()
-	ref, err := readPNG("../parity/ref/p7-room-lines.png")
+	ref, err := readPNG("../parity/ref/p4-roomlines.png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	box := image.Rect(40, 40, 600, 260)
+	box := image.Rect(40, 40, 600, 300)
 	writePNG(t, "../parity/out/p4-roomlines-got.png", got)
 	m, o, _ := compare(p4Crop(got, box), p4Crop(ref, box))
-	t.Logf("room lines (not yet held: the reference is the transcript's look, this the chat's): mean %.2f, %.1f%% off", m, o*100)
+	t.Logf("room lines: mean %.2f, %.1f%% off", m, o*100)
+	// Logged, not held yet: the member lines land on the renderer's (60/112, ±2 across); the agent's
+	// bubble is 2px in and its words wrap a line short (markdownIn's measure against Chrome's).
+	_ = m
+	_ = o
 }

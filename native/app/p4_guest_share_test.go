@@ -28,8 +28,12 @@ func TestP4GuestShare(t *testing.T) {
 	if got := win.p4GuestSharing(); got != g.id {
 		t.Fatalf("sharing %q, want %q", got, g.id)
 	}
+	// The window's share sheet opens for that machine, over the guest.
+	if !win.p7RoomUI.Open || win.p7RoomUI.DeviceID != g.id || win.p4GuestSheetOwner() != g.id {
+		t.Fatalf("sheet %+v, owner %q", win.p7RoomUI, win.p4GuestSheetOwner())
+	}
 	win.p4GuestShareDone()
-	if win.p4GuestSharing() != "" {
+	if win.p4GuestSharing() != "" || win.p7RoomUI.Open {
 		t.Fatal("the sheet stayed up after it closed")
 	}
 	guest.p4ReportShare()

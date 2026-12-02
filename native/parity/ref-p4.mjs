@@ -191,17 +191,36 @@ async function newDeviceBox(t) {
 }
 
 const scenes = {
-  // console/SelectedSandbox.tsx (dev 0.6.109): console.cookrew.dev/?sandbox=<id>, a sandbox another account
-  // shared with this one — the notice under the gate says whose, and the × clears it. Shot from the console's
-  // own fixture page (ref-fixture/console.html · scene 'sandbox').
-  sandbox: {
-    page: '/console.html?scene=sandbox',
+  // room-chat/RoomLines.tsx in a card's CHAT (dev 0.6.109): the nesting the app draws it in
+  // (MemberRoomView.tsx: .lod-overlay.cr-room-view-chat > .popout-main.look-chat.look-records >
+  // .ctx-transcript > .ctx-block), a guest's line, the owner's, and the agent's answer.
+  roomlines: {
     run: async (t) => {
-      await sleep(2500)
-      const box = await t.value(`(() => { const e = [...document.querySelectorAll('.cd-notice')].find((n) => (n.getAttribute('aria-label') || '') === 'Selected sandbox'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, text: e.textContent } })()`)
-      console.log('sandbox notice', JSON.stringify(box))
-      if (!box) throw new Error('no selected sandbox notice')
-      return { rects: await t.value(RECTS('.cd-notice, .cd-notice *')), box }
+      const lines = [
+        { id: 1, at: 1796000000000, author: { username: 'mira', role: 'guest' }, text: 'The deploy is green — notes are in the ops folder.' },
+        { id: 2, at: 1796000060000, author: { username: 'drej', role: 'owner' }, text: 'Thanks. @agent draft the release note from it.' },
+        { id: 3, at: 1796000120000, author: { username: 'agent', role: 'agent' }, text: 'Drafted it as **v1.4 — ops** in the ops folder; two lines need your eyes.' }
+      ]
+      const r = await t.value(`(async () => {
+        const pick = (m, k) => m[k] ?? (m.default && m.default[k])
+        const React = (await import('/@id/react')).default
+        const createRoot = pick(await import('/@id/react-dom/client'), 'createRoot')
+        const mod = await import(${JSON.stringify('/@fs' + repo + '/src/renderer/src/room-chat/RoomLines.tsx')})
+        const host = document.createElement('div')
+        host.className = 'lod-overlay cr-room-view-chat'
+        host.style.cssText = 'position:fixed;left:40px;top:40px;z-index:9999;width:560px;height:400px;background:var(--cream-hi)'
+        host.innerHTML = '<div class="popout-main look-chat look-records"><div class="ctx-transcript"><div class="ctx-block"></div></div></div>'
+        document.body.append(host)
+        const root = document.getElementById('root')
+        if (root) root.style.visibility = 'hidden'
+        createRoot(host.querySelector('.ctx-block')).render(React.createElement(mod.RoomLines, { lines: ${JSON.stringify(lines)} }))
+        return 'mounted'
+      })().catch((e) => 'ERR ' + String(e).slice(0, 300))`)
+      if (r !== 'mounted') throw new Error(r)
+      await sleep(1200)
+      const box = await t.value(`(() => { const e = document.querySelector('.cr-room-view-chat'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height } })()`)
+      if (!box) throw new Error('no mount')
+      return { rects: await t.value(RECTS('.cr-room-view-chat, .cr-room-view-chat *')), box }
     }
   },
   // zoom/TranscriptRow.tsx on dev 0.6.109 (Room UX v5), mounted as itself: a turn of a shared card's chat —

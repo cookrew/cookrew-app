@@ -431,7 +431,7 @@ func (m *chatModel) offsetOf(id int, seen map[int]ui.Rect) float32 {
 }
 
 // chatRows draws the identity space: a turn where it is held, a placeholder where it is not.
-func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w float32) {
+func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w float32, rooms map[int]p7RowRoom) {
 	sp := m.space()
 	newest := 0
 	if len(m.blocks) > 0 {
@@ -455,7 +455,7 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 		f := id != newest || m.final
 		blk.Final = &f
 		ui.Box(c).Width(w+32).Padding(0, 16).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
-			s.chatTurn(c, k, a, m, blk, w, id == sp[len(sp)-1])
+			s.chatTurnRoom(c, k, a, m, blk, w, id == sp[len(sp)-1], rooms[id])
 		})
 	}
 }
