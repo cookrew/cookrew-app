@@ -47,6 +47,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
 - [~] `Dock.tsx` (330)
+  P4 (dev 0.6.109): a member's room open steps the bar aside as another machine does. The renderer tells the dock
+  (Dock.tsx · useMemberRoomOpen); natively the member's room draws a full-stage box at ZIndex 46 over it
+  (p6_member_room.go), so nothing of the bar shows — the same result, drawn the other way.
 - [x] `DoorMovedNotice.tsx` (111)
 - [-] `EnrolSheet.tsx` (206)
 - [x] `ErrorBoundary.tsx` (61)
@@ -95,6 +98,10 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [~] `TerminalOverlay.tsx` (1602)
 - [x] `TerminalSessionNotice.tsx` (97)
 - [~] `TranscriptRow.tsx` (242)
+  P4 (dev 0.6.109): wired — the prompt's tag and p7ShownRoomPrompt's words (chat bubble and log line alike), the
+  room's lines after the turn (p4TranscriptRoomLines), the agent's line with its face. Pixel: p4-roomlines.png (the
+  chat's own nesting, as MemberRoomView.tsx mounts it) logs 8.64 — the member lines on the renderer's pixels
+  (60/112, ±2 across), the agent's bubble 2px in and a line short; held once those are settled.
   P4 (dev 0.6.109): the room's lines drawn (p4_room_lines.go · RoomLines/RoomTag/RoomPrompt on P7's p7RoomAvatar):
   a member's words the prompt bubble with '@who' and their avatar, the agent's its own bubble. Logged, not held
   (14.79): P7's p7-room-lines.png mounts '.ctx-transcript.cr-room-view-chat' alone, where .ctx-block-prompt is the
@@ -104,6 +111,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   frame (guard on source.RoomPage and room==nil both checked; signature alone did not), the same shape as P9's
   element-ids-move-with-their-place — to be solved before the rows are wired.
 - [~] `TranscriptView.tsx` (779)
+  P4 (dev 0.6.109): roomBefore (the room's lines said before its first turn) is its own .ctx-block above the rows, and
+  each row carries its p7RowRoom; an empty conversation says nothing when the room has lines before it
+  (TerminalOverlay.tsx). TestChatParity 2.41 with the wiring in.
 - [x] `TranslateButton.tsx` (138)
 - [x] `UpdateRow.tsx` (92)
 - [x] `VoiceBar.tsx` (202)
@@ -320,6 +330,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
 - [~] `zoom/MachineGuestView.tsx` (138)
+  P4 (dev 0.6.109): the guest's SHARE — {kind: 'share'} over its bridge (p4_guest_share.go) — opens the window's
+  RoomShareSheet for that machine over the guest (P7's sheet, s.p7RoomUI), closes with it, and dies with its visit
+  (TestP4GuestShare). Pixels: P7's room-sheet references.
 - [x] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
@@ -341,6 +354,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
 - [~] `zoom/ZoomView.tsx` (1314)
+  P4 (dev 0.6.109): the devices stop's rooms — another account's sandbox shelf, a card's SHARE and avatars, the
+  member's room as a view — are P6/P7's drawing reached through ZoomView: view.go calls p7RoomsShow / p6RoomShelf /
+  p6MemberRoomView, held by P6 against p6-rooms-*.png.
 - [x] `zoom/agents-group.tsx` (38)
 - [x] `zoom/gauge-row.tsx` (51)
 - [x] `zoom/page-parts.tsx` (96)
