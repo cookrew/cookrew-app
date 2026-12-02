@@ -24,9 +24,15 @@ const rects = (sel) => t.value(`[...document.querySelectorAll(${JSON.stringify(s
 
 // Every scene starts as a fresh install, as walk.mjs does.
 async function start(patch) {
-  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
+  // Fresh localStorage on EVERY scene, not once per tab: the renderer keeps the transcript look
+  // (cookrew.transcript-look) and other choices there, and a scene that switched the look left every
+  // later scene in it (attach shot live, its reference showing the terminal where chat belongs).
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.clear() } catch {}" })
   // A scene that needs the bridge changed before the app reads it (ref-fixture/main.ts · __refPatch).
-  if (patch) await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${patch}` })
+  // EVERY scene registers one, null included: the scripts accumulate on the tab and run in the order
+  // they were added, so the last one wins — leaving a patched scene's script in place would leak its
+  // patch into every scene after it (shot in one run: served's session line turned up in clip).
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__refPatch = ${patch ?? 'null'}` })
   await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
   await t.go(`http://127.0.0.1:${port}/`)
   await sleep(8000)
