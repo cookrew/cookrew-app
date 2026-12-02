@@ -133,3 +133,36 @@ func TestP1DeckPagerEnds(t *testing.T) {
 	view.Frame()
 	p1DeckWait(t, s, view, settle, last) // › at the last does nothing
 }
+
+// ⌥] and ⌥[ page the deck as StageView's keys do; a field that takes text keeps them.
+func TestP1DeckKeys(t *testing.T) {
+	s, settle := p2Store(t)
+	s.openFull("rr-reviewer")
+	view := ui.NewTester(s.View, 1180, 760)
+	for i := 0; i < 4; i++ {
+		view.Frame()
+		time.Sleep(30 * time.Millisecond * testSlow)
+		settle()
+	}
+	deck := s.deckOf(func() []FleetAgent { _, c := s.fullAgent(); return c }())
+	at := s.deckAt(deck)
+	next, prev := deck[at+1].id, "rr-reviewer"
+	view.Key(ui.Alt, ui.KeyBracketRight)
+	p1DeckWait(t, s, view, settle, next)
+	view.Key(ui.Alt, ui.KeyBracketLeft)
+	p1DeckWait(t, s, view, settle, prev)
+	// In the prompt the keys are the field's: no page turns.
+	if err := view.Click("Prompt Reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	view.Key(ui.Alt, ui.KeyBracketRight)
+	for i := 0; i < 5; i++ {
+		view.Frame()
+		time.Sleep(20 * time.Millisecond * testSlow)
+		settle()
+	}
+	if s.full != prev || s.p1deck.pendingKey != "" {
+		t.Fatalf("a key typed in the prompt turned the deck: in full %q, pending %q", s.full, s.p1deck.pendingKey)
+	}
+}
