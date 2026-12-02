@@ -125,6 +125,6 @@ func p1SpaceWrapped(c *ui.Context, text string, col ui.Color, w float32) {
 		lines = append(lines, cur)
 	}
 	// One block, the breaks as newlines, so the lines keep Chrome's 16.8 apart;
-	// Inter sits a pixel low in MyGo, so the words are drawn one up.
-	ui.Text(c, strings.Join(lines, "\n")).Label(text).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(w).Translate(0, -1)
+	// the first on Chrome's baseline (p1TextLift: 12/16.8 is one row low in MyGo).
+	p1BodyLift(ui.Text(c, strings.Join(lines, "\n")).Label(text).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(w), 12, 16.8)
 }
