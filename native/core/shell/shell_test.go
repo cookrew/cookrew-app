@@ -15,6 +15,7 @@ type fakeNative struct {
 	tray    *Tray
 	trays   int
 	focused int
+	asked   []Message
 }
 
 func (f *fakeNative) Notify(n Note, clicked func(), failed func(string)) {
@@ -37,6 +38,13 @@ func (f *fakeNative) Frames(maxSide int) ([]Frame, error) {
 }
 func (f *fakeNative) Rect(r Rect, maxSide int) ([]byte, error) { return []byte{0xff, 0xd9}, nil }
 func (f *fakeNative) Window() ([]byte, error)                  { return []byte{0x89, 'P'}, nil }
+func (f *fakeNative) Message(m Message) (int, error) {
+	f.mu.Lock()
+	f.asked = append(f.asked, m)
+	f.mu.Unlock()
+	return m.Default, nil
+}
+func (f *fakeNative) ScreenRecording() bool { return true }
 
 type sent struct {
 	channel string
@@ -159,5 +167,36 @@ func TestAsks(t *testing.T) {
 	}
 	if _, err := b.Ask("$shell:nothing", nil); err == nil {
 		t.Fatal("an unknown channel was answered")
+	}
+}
+
+// A question is put to the person, and their button comes back; the screen
+// grant is the app's own answer.
+func TestAskDialogAndGrant(t *testing.T) {
+	b, n, _ := bridge()
+	out, err := b.Ask("$shell:dialog", []any{map[string]any{
+		"op": "message", "type": "question", "title": "Restart Cookrew?", "text": "Agents keep running.",
+		"detail": "Asks in flight are cut off.", "buttons": []any{"Restart Cookrew", "Later"}, "defaultId": 0.0, "cancelId": 1.0,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.(map[string]any)["response"] != 0 {
+		t.Fatalf("answer %+v", out)
+	}
+	if len(n.asked) != 1 || !n.asked[0].Question || n.asked[0].Title != "Restart Cookrew?" || n.asked[0].Text != "Agents keep running." ||
+		len(n.asked[0].Buttons) != 2 || n.asked[0].Buttons[1] != "Later" || n.asked[0].Cancel != 1 {
+		t.Fatalf("asked %+v", n.asked)
+	}
+
+	out, err = b.Ask("$shell:grant", []any{map[string]any{"name": "screen"}})
+	if err != nil || out.(map[string]any)["status"] != "granted" {
+		t.Fatalf("grant %+v %v", out, err)
+	}
+	if _, err := b.Ask("$shell:grant", []any{map[string]any{"name": "camera"}}); err == nil {
+		t.Fatal("a grant nothing answers was answered")
+	}
+	if _, err := b.Ask("$shell:dialog", []any{map[string]any{"op": "save"}}); err == nil {
+		t.Fatal("a dialog op nothing answers was answered")
 	}
 }

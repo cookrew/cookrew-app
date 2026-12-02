@@ -56,6 +56,20 @@ type Native interface {
 	Rect(r Rect, maxSide int) ([]byte, error)
 	// Window captures the app's own window (PNG): the wall's pictures, the phone's app shot.
 	Window() ([]byte, error)
+	// Ask puts a question to the person (a restart, a payment over its limit):
+	// the index of the button chosen.
+	Message(m Message) (int, error)
+	// ScreenRecording says whether this app may record the screen, as the
+	// system answers today (it is the grant the app holds, not the daemon's).
+	ScreenRecording() bool
+}
+
+// Message is a question only a person can answer (dialog.showMessageBox).
+type Message struct {
+	Title, Text, Detail string
+	Buttons             []string
+	Default, Cancel     int
+	Question            bool
 }
 
 // Note is a notification the daemon asked for.
@@ -98,6 +112,30 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		return b.screen(str(m["op"]), m)
 	case "$shell:capture":
 		return b.capture(first(args))
+	case "$shell:dialog":
+		m, _ := first(args).(map[string]any)
+		if str(m["op"]) != "message" {
+			return nil, fmt.Errorf("shell: no dialog op %q", str(m["op"]))
+		}
+		q := Message{Title: str(m["title"]), Text: str(m["text"]), Detail: str(m["detail"]), Question: m["type"] == "question"}
+		q.Default, q.Cancel = num(m["defaultId"], 0), num(m["cancelId"], -1)
+		if list, ok := m["buttons"].([]any); ok {
+			for _, b := range list {
+				if label := str(b); label != "" {
+					q.Buttons = append(q.Buttons, label)
+				}
+			}
+		}
+		n, err := b.Native.Message(q)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"response": n}, nil
+	case "$shell:grant":
+		if str(m2(args, "name")) != "screen" {
+			return nil, fmt.Errorf("shell: no grant %q", str(m2(args, "name")))
+		}
+		return map[string]any{"status": map[bool]string{true: "granted", false: "denied"}[b.Native.ScreenRecording()]}, nil
 	}
 	return nil, fmt.Errorf("shell: nothing hears %s", channel)
 }
@@ -341,4 +379,10 @@ func shrinkPNG(src []byte, maxWidth int) ([]byte, int, int, error) {
 		return nil, 0, 0, err
 	}
 	return buf.Bytes(), w, h, nil
+}
+
+// m2 is one key of an ask's first argument, or nil.
+func m2(args []any, key string) any {
+	m, _ := first(args).(map[string]any)
+	return m[key]
 }

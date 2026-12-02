@@ -58,8 +58,10 @@ var windowShot = sync.OnceValue(func() []byte {
 	return buf.Bytes()
 })
 
-func (n *e2eNative) Window() ([]byte, error) { return windowShot(), nil }
-func (n *e2eNative) SetTray(*shell.Tray)     {}
+func (n *e2eNative) Window() ([]byte, error)              { return windowShot(), nil }
+func (n *e2eNative) Message(m shell.Message) (int, error) { return m.Default, nil }
+func (n *e2eNative) ScreenRecording() bool                { return true }
+func (n *e2eNative) SetTray(*shell.Tray)                  {}
 func (n *e2eNative) Focus() {
 	n.mu.Lock()
 	n.focused++

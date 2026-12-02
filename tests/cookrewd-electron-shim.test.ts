@@ -368,6 +368,36 @@ describe('cookrewd electron shim', () => {
       expect([...shot.toJPEG()]).toEqual([0xff, 0xd8, 9])
     })
 
+    it('puts a question to the person through the app, and hears the screen grant', async () => {
+      const { shim, settle } = await native()
+      const asked: Array<[string, readonly unknown[]]> = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push([channel, args])
+        if (channel === '$shell:grant') return { status: 'granted' }
+        return { response: 1 }
+      })
+      const answer = await shim.dialog.showMessageBox({
+        type: 'question',
+        title: 'Restart Cookrew?',
+        message: 'Agents keep running.',
+        detail: 'Asks in flight are cut off.',
+        buttons: ['Restart Cookrew', 'Later'],
+        defaultId: 0,
+        cancelId: 1
+      })
+      expect(asked.at(-1)).toEqual(['$shell:dialog', [{
+        op: 'message', type: 'question', title: 'Restart Cookrew?', text: 'Agents keep running.',
+        detail: 'Asks in flight are cut off.', buttons: ['Restart Cookrew', 'Later'], defaultId: 0, cancelId: 1
+      }]])
+      expect(answer).toEqual({ response: 1, checkboxChecked: false })
+
+      // The grant is a cache main reads synchronously: unknown until the app answers.
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('unknown')
+      await settle()
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('granted')
+      expect(shim.systemPreferences.getMediaAccessStatus('camera')).toBe('unknown')
+    })
+
     it('asks the shell to focus the window and to relaunch', async () => {
       const { shim, sent } = await native()
       shim.app.relaunch()

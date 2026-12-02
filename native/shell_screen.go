@@ -147,3 +147,13 @@ func fit(img image.Image, maxSide int) image.Image {
 
 // decodePNG is png.Decode behind a name, for toShot's test.
 func decodePNG(b []byte) (image.Image, error) { return png.Decode(bytes.NewReader(b)) }
+
+// ScreenRecording says whether this app may record the screen: one pixel is
+// asked for, which the system refuses without the grant. The daemon never
+// records, but remote control is offered or refused on the answer.
+func (n *nShell) ScreenRecording() bool {
+	if _, err := grab(shell.Rect{X: 0, Y: 0, W: 1, H: 1}, 1); err != nil {
+		return false
+	}
+	return true
+}

@@ -600,7 +600,32 @@ export const daemonIpcChannels = (): readonly string[] => [...handlers.keys()]
 export const dialog = loud('dialog', {
   showOpenDialog: (): Promise<{ canceled: true; filePaths: string[] }> => Promise.resolve({ canceled: true, filePaths: [] }),
   showSaveDialog: (): Promise<{ canceled: true; filePath: undefined }> => Promise.resolve({ canceled: true, filePath: undefined }),
-  showMessageBox: (): Promise<never> => Promise.reject(new Error('cookrewd has no screen to ask on')),
+  /**
+   * A question only a person can answer is put to them by the app (core/shell ·
+   * Message): the restart that stops agents, a payment over its limit. The
+   * window argument Electron takes is optional here; a daemon has one window.
+   */
+  showMessageBox: async (...asked: unknown[]): Promise<{ response: number; checkboxChecked: boolean }> => {
+    const options = (asked.length > 1 ? asked[1] : asked[0]) as
+      | { type?: unknown; title?: unknown; message?: unknown; detail?: unknown; buttons?: unknown; defaultId?: unknown; cancelId?: unknown }
+      | undefined
+    if (!launch.nativeShell) throw new Error('cookrewd has no screen to ask on')
+    const buttons = Array.isArray(options?.buttons) ? options.buttons.filter((b): b is string => typeof b === 'string') : []
+    const answer = (await askShell('$shell:dialog', [
+      {
+        op: 'message',
+        type: typeof options?.type === 'string' ? options.type : '',
+        title: typeof options?.title === 'string' ? options.title : '',
+        text: typeof options?.message === 'string' ? options.message : '',
+        detail: typeof options?.detail === 'string' ? options.detail : '',
+        buttons,
+        defaultId: typeof options?.defaultId === 'number' ? options.defaultId : 0,
+        cancelId: typeof options?.cancelId === 'number' ? options.cancelId : -1
+      }
+    ])) as { response?: unknown } | null
+    const response = Number(answer?.response)
+    return { response: Number.isFinite(response) ? response : -1, checkboxChecked: false }
+  },
   showErrorBox: (title: string, content: string): void => console.error(`[cookrewd] ${title}: ${content}`)
 })
 
@@ -818,8 +843,37 @@ export const clipboard = loud('clipboard', {
   }
 })
 
+/** The screen grant, as the app last answered (getMediaAccessStatus). */
+const GRANT_TTL_MS = 5_000
+let grantStatus: string | null = null
+let grantAt = 0
+let grantAsking = false
+
 export const systemPreferences = loud('systemPreferences', {
-  getMediaAccessStatus: (): string => 'unknown',
+  /**
+   * The screen grant is the app's, and the app answers for it (core/shell ·
+   * ScreenRecording): the daemon records nothing itself, but remote control is
+   * refused or offered on this answer, so "unknown" would hide the switch.
+   */
+  getMediaAccessStatus: (media: string): string => {
+    if (media !== 'screen' || !launch.nativeShell) return 'unknown'
+    // Synchronous to main's code, so it is a cache the app fills as it answers.
+    if (grantStatus !== null && Date.now() - grantAt < GRANT_TTL_MS) return grantStatus
+    if (!grantAsking) {
+      grantAsking = true
+      void askShell('$shell:grant', [{ name: 'screen' }])
+        .then((answer) => {
+          const status = (answer as { status?: unknown } | null)?.status
+          grantStatus = typeof status === 'string' ? status : 'unknown'
+          grantAt = Date.now()
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          grantAsking = false
+        })
+    }
+    return grantStatus ?? 'unknown'
+  },
   isTrustedAccessibilityClient: (): boolean => false,
   canPromptTouchID: (): boolean => false,
   promptTouchID: (): Promise<never> => Promise.reject(new Error('cookrewd has no Touch ID to ask')),

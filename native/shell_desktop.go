@@ -204,3 +204,32 @@ func power(event string) {
 		daemonBridge.Power(event)
 	}
 }
+
+// Message puts a question to the person in the app's own dialog
+// (dialog.showMessageBox): the restart that stops agents, a payment over its
+// limit. It blocks the ask's goroutine until they answer, never the app.
+func (n *nShell) Message(m shell.Message) (int, error) {
+	buttons := m.Buttons
+	if len(buttons) == 0 {
+		buttons = []string{"OK"}
+	}
+	kind := mygo.MessageInfo
+	if m.Question {
+		kind = mygo.MessageQuestion
+	}
+	// Not onWindow: the dialog runs its own loop, and queuing it to the thread
+	// that draws would wait on itself.
+	answer, err := mygo.Dialog.Message(mygo.MessageOptions{
+		Type:          kind,
+		Title:         m.Title,
+		Message:       m.Text,
+		Detail:        m.Detail,
+		Buttons:       buttons,
+		DefaultButton: m.Default,
+		CancelButton:  m.Cancel,
+	})
+	if err != nil {
+		return -1, err
+	}
+	return answer.Button, nil
+}
