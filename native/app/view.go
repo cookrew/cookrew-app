@@ -25,7 +25,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	s.keepPageSkin()
-	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
@@ -39,6 +39,10 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 		// The room's share sheet is the window's modal: over everything (p7_room_sheet.go).
 		if s.p7RoomUI.Open {
 			s.p7RoomSheetView(c, ww, wh, k)
+		}
+		// What went wrong last time, for the person to send or not: over everything (crash_sheet.go).
+		if s.crashAsk != nil {
+			s.crashSheetView(c, k, ww, wh)
 		}
 	})
 	s.pressPassDone()

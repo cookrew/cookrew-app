@@ -48,6 +48,8 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// This daemon's crash folder, watched from here on; its log's last lines kept (crash_desktop.go).
+	armCrashes(&opts)
 	owner := source.NewOwner()
 	// The shell's own services (notifications, tray, focus, relaunch) cross as $shell:* (core/shell).
 	bridge := &shell.Bridge{Native: deskShell}
@@ -67,6 +69,8 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	d.Link.SetAsk(bridge.Ask)
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
+	// A daemon that ends on its own leaves a report, and the sheet asks then (app/crash_sheet.go).
+	watchDaemonDeath(d, bridge.Relaunching)
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
 	return owner, quitsWithTheDaemon, nil
 }
@@ -137,6 +141,7 @@ func quitsWithTheDaemon() {
 	if deskDaemon == nil {
 		return
 	}
+	crashStopping()
 	deskDaemon.Stop()
 	select {
 	case <-deskDaemon.Exited():

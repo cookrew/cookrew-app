@@ -132,6 +132,9 @@ type Store struct {
 	// Sealer is the app's keychain sealer (native/shell_secrets.go): the trial
 	// hooks seal and open through it; nothing draws with it.
 	Sealer Sealer
+	// Crashes is the desktop's crash folder (crash_sheet.go); nil: no sheet, no ⋯ row.
+	Crashes  CrashReports
+	crashAsk *crashAsk
 	// Updater installs releases on a signed desktop bundle (core/update), nil elsewhere; Quit ends the app after.
 	Updater AppUpdater
 	Quit    func()
