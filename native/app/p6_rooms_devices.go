@@ -51,7 +51,7 @@ func (s *Store) p6MachineShare(c *ui.Context, k Ink, m *Machine, S float32) {
 		title = "Share this room"
 	}
 	id := m.ID
-	p6LookCorner(c, k, "SHARE", title, S, func() { s.p6.sheet = id }).Absolute().Top(18 * S).Right(24 * S)
+	p6LookCorner(c, k, "SHARE", title, S, func() { s.p7RoomSheetOpen(id) }).Absolute().Top(18 * S).Right(24 * S)
 }
 
 // p6MachineRoomAvatars is MachineRoomRow's avatars at (.zv-machine-label's left, 69.57 CSS px under its
@@ -100,7 +100,8 @@ func (s *Store) p6RoomShelf(c *ui.Context, k Ink, w float64) {
 }
 
 // p6RoomSheet is the device whose RoomShareSheet is asked for (SHARE on a card, ⋯ in the member's view); "" for none.
-func (s *Store) p6Sheet(deviceID string) { s.p6.sheet = deviceID }
+// The sheet itself is P7's, over the whole window (p7_room_sheet.go).
+func (s *Store) p6Sheet(deviceID string) { s.p7RoomSheetOpen(deviceID) }
 
 // p6LeaveRoom is memberRoomPlace.close, and the view's own drafts go with it.
 func (s *Store) p6LeaveRoom() {

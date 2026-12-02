@@ -14,6 +14,7 @@ func (s *Store) p4WireGuest(g *p6Guest, st *Store) {
 		s.update(func() {
 			if s.p6.guest == g {
 				s.p4Guest.sharing = g
+				s.p7RoomSheetOpen(g.id)
 			}
 		})
 	}

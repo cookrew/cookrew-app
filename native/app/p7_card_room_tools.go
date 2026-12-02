@@ -1,0 +1,35 @@
+package app
+
+import (
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// p7CardRoomToolsWidth reserves the room controls to the left of the usual
+// tools, keeping their right edge at the full view's existing inset.
+func p7CardRoomToolsWidth(c *ui.Context, room source.ChatRoomNow, share bool) float32 {
+	var width float32
+	if count := min(5, len(room.Members)); count > 0 {
+		width = float32(count)*28 + 6 // coins, their gaps, the trailing margin and the tools gap
+		if more := len(room.Members) - count; more > 0 {
+			text, _ := c.MeasureText(0, ui.Span{Text: "+" + itoa(more), Font: Mono, Size: 10})
+			width += 4 + text
+		}
+	}
+	if share {
+		width += 54 // 48px button plus the tools gap
+	}
+	return width
+}
+
+func p7CardRoomTools(c *ui.Context, k Ink, room source.ChatRoomNow, share func()) {
+	if len(room.Members) > 0 {
+		// p6RoomMembers keeps a 4px top for the device rows it sits in; the head's row centres it.
+		ui.Box(c).Margin(0, -4, 0, 0).Children(func() {
+			p6RoomMembers(c, k, room.Owner, room.Members, room.Present, 1)
+		})
+	}
+	if share != nil {
+		p6LookCorner(c, k, "SHARE", "Share this room", 1, share).Height(28)
+	}
+}
