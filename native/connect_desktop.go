@@ -191,10 +191,10 @@ func daemonOptions0() (daemon.Options, error) {
 				return opts, err
 			}
 			if sideBundle() {
-				// The side copy: a release-shaped app with its own account and workspaces.
+				// The side copy: a release-shaped app with its own account, keys, workspaces,
+				// herdr session and ports (core/daemon · Bundle.Side), beside the app in use.
 				home, _ := os.UserHomeDir()
-				opts, err := b.LiveAt(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
-				return opts, err
+				return b.Side(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
 			}
 			// Live, this app installs releases itself (core/update): the daemon looks for them.
 			opts, err := b.Live()
@@ -289,18 +289,26 @@ func prefsDir() (string, error) {
 	return filepath.Join(dir, "Cookrew"), err
 }
 
-// sandboxHooks: under -sandbox only, how a trial build is looked at and driven
-// from outside, without a screen grant and without taking the owner's keyboard:
-// each SIGUSR1 writes what the window shows (Window.CapturePage) to
-// <sandbox>/shots/<n>.png; each SIGUSR2 runs <sandbox>/drive.txt a line at a time
-// (app · Store.Drive; "sleep <seconds>" waits), noting each in drive.log.
-// The app in use installs none of it.
+// sandboxHooks: how a trial build is looked at and driven from outside, without a
+// screen grant and without taking the owner's keyboard: each SIGUSR1 writes what the
+// window shows (Window.CapturePage) to <dir>/shots/<n>.png; each SIGUSR2 runs
+// <dir>/drive.txt a line at a time (app · Store.Drive; "sleep <seconds>" waits),
+// noting each in drive.log.
+//
+// <dir> is the sandbox's folder for -sandbox, or COOKREW_TEST_HOOKS when a QA run of
+// a bundle that must stay "live" (the side copy beside the app in use) needs them.
+// A release installs none of it: no flag, no variable, no handlers.
 func sandboxHooks(win *mygo.Window, drive func(string) string) {
-	if *baseFlag == "" {
+	base := *baseFlag
+	if base == "" {
+		base = os.Getenv(hooksEnv)
+	}
+	if base == "" {
 		return
 	}
+	hookedAt = base
 	driveOnSignal(win, drive)
-	dir := filepath.Join(*baseFlag, "shots")
+	dir := filepath.Join(base, "shots")
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGUSR1)
 	go func() {
@@ -345,7 +353,7 @@ func driveOnSignal(win *mygo.Window, drive func(string) string) {
 	signal.Notify(sig, syscall.SIGUSR2)
 	go func() {
 		for range sig {
-			script, err := os.ReadFile(filepath.Join(*baseFlag, "drive.txt"))
+			script, err := os.ReadFile(filepath.Join(hookedAt, "drive.txt"))
 			if err != nil {
 				continue
 			}
@@ -365,7 +373,13 @@ func driveOnSignal(win *mygo.Window, drive func(string) string) {
 				win.Update(func() { done <- drive(line) })
 				fmt.Fprintf(&log, "%s\t%s\n", line, <-done)
 			}
-			os.WriteFile(filepath.Join(*baseFlag, "drive.log"), []byte(log.String()), 0o600)
+			os.WriteFile(filepath.Join(hookedAt, "drive.log"), []byte(log.String()), 0o600)
 		}
 	}()
 }
+
+// hooksEnv names the folder COOKREW_TEST_HOOKS gives a live bundle's capture and drive
+// hooks (sandboxHooks); hookedAt is where they were armed, "" when they were not.
+const hooksEnv = "COOKREW_TEST_HOOKS"
+
+var hookedAt string

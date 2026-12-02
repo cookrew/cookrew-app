@@ -2,6 +2,7 @@ import { X509Certificate, createPrivateKey, createPublicKey, type KeyObject } fr
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { mintNameKey } from './csr-build'
 
 /**
@@ -33,7 +34,7 @@ import { mintNameKey } from './csr-build'
 
 /** Beside cert.ts's self-signed pair, in its own directory. */
 export const namesCertDir = (base?: string): string =>
-  path.join(base ?? path.join(homedir(), '.cookrew'), 'certs', 'names')
+  path.join(base ?? cookrewHome(), 'certs', 'names')
 
 export interface HeldCert {
   /** The private key, PEM. Never logged, never sent, never leaves this Mac. */

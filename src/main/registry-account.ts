@@ -2,6 +2,7 @@ import { createHash, createPrivateKey, generateKeyPairSync, sign } from 'node:cr
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 /**
  * THE OWNER'S ACCOUNT AT A REGISTRY.
@@ -55,7 +56,7 @@ const B64 = 'base64url' as const
  */
 function accountFile(origin: string, base?: string): string {
   const host = new URL(origin).host.replace(/[^a-z0-9.-]/gi, '_')
-  return path.join(base ?? path.join(homedir(), '.cookrew'), 'registry', `${host}.json`)
+  return path.join(base ?? cookrewHome(), 'registry', `${host}.json`)
 }
 
 /**

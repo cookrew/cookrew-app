@@ -35,12 +35,19 @@ const PLATFORMS = { arm64: 'darwin/arm64', x64: 'darwin/amd64', universal: 'darw
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], ...opts })
 const plist = (file, args) => run('/usr/bin/plutil', [...args, file])
 
+/** A side copy: it must never claim cookrew:// (the app in use's links and updates are its own). */
+const isSide = (identifier) => identifier.endsWith('.side')
+
 /** Builds the MyGo app for platform at version and identifier; returns its .app. */
 function buildMyGo(platform, version, identifier, outDir) {
   const config = path.join(NATIVE, 'mygo.json')
   const original = fs.readFileSync(config, 'utf8')
   const parsed = JSON.parse(original)
-  fs.writeFileSync(config, JSON.stringify({ ...parsed, version, identifier }, null, 2) + '\n')
+  const built = { ...parsed, version, identifier }
+  // The side copy declares no URL scheme: registering cookrew:// would take the app in
+  // use's links (and its updates' install step) away from it.
+  if (isSide(identifier)) delete built.urlSchemes
+  fs.writeFileSync(config, JSON.stringify(built, null, 2) + '\n')
   try {
     // Ad hoc here: electron-builder signs the whole bundle after this hook.
     run('go', ['tool', 'mygo', 'build', '-platform', platform, '-skip-dmg', '-skip-build-command', '-skip-notarize', '-sign', '-', '-o', outDir], { cwd: NATIVE })
@@ -53,7 +60,7 @@ function buildMyGo(platform, version, identifier, outDir) {
 }
 
 /** Grafts the MyGo app into the packed bundle at app. */
-function graft(app, mygoApp, version) {
+function graft(app, mygoApp, version, identifier) {
   const contents = path.join(app, 'Contents')
   const macos = path.join(contents, 'MacOS')
   // The bundle's own executable, by what its Info.plist calls it: "Cookrew" for the
@@ -77,6 +84,15 @@ function graft(app, mygoApp, version) {
   }
   // An AppKit app of its own: Electron's principal class is not in this binary.
   plist(info, ['-replace', 'NSPrincipalClass', '-string', 'NSApplication'])
+  // The side copy declares no cookrew:// either: electron-builder wrote the app in use's
+  // CFBundleURLTypes, and LaunchServices would hand it the same links.
+  if (isSide(identifier)) {
+    try {
+      execFileSync('/usr/bin/plutil', ['-remove', 'CFBundleURLTypes', info], { stdio: 'ignore' })
+    } catch {
+      // the bundle had none: nothing to take away
+    }
+  }
   const shown = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', info], { encoding: 'utf8' }).trim()
   const built = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(mygoApp, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim()
   if (shown !== version || built !== version) throw new Error(`versions disagree: bundle ${shown}, MyGo ${built}, package ${version}`)
@@ -100,7 +116,7 @@ exports.graftMyGo = async function graftMyGo(context) {
   const identifier = context.packager.appInfo.id
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cookrew-mygo-'))
   try {
-    graft(app, buildMyGo(platform, version, identifier, out), version)
+    graft(app, buildMyGo(platform, version, identifier, out), version, identifier)
   } finally {
     fs.rmSync(out, { recursive: true, force: true })
   }

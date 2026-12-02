@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { roleSlug } from './roles'
 import { planStorageGc, type GcCandidate, type GcPlan } from './storage-gc'
 import { isResidueName, scanResidue, type ResidueEntry } from './storage-gc-residue'
@@ -36,7 +37,7 @@ export interface StorageRoots {
   annotations: string
 }
 
-export function defaultStorageRoots(base = path.join(homedir(), '.cookrew')): StorageRoots {
+export function defaultStorageRoots(base = cookrewHome()): StorageRoots {
   return {
     base,
     sessions: path.join(base, 'sessions'),

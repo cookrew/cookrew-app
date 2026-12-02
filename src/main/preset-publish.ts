@@ -10,6 +10,7 @@ import {
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import {
   PRESET_SCHEMA,
   canonicalJson,
@@ -204,5 +205,5 @@ export function loadPublishingKey(file = defaultPublishingKeyFile()): Publishing
 
 /** Where the publishing identity lives. */
 export function defaultPublishingKeyFile(): string {
-  return path.join(homedir(), '.cookrew', 'publishing-key.pem')
+  return path.join(cookrewHome(), 'publishing-key.pem')
 }

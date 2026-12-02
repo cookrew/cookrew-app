@@ -23,6 +23,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { TurnRecord } from '../shared/turn'
 import { parseClaudeTrace } from '../shared/trace-blocks'
 import { mayAdopt, sessionAuthority, type LiveClaudeView } from './claude-session-adoption'
@@ -521,7 +522,7 @@ function writeForkedSession(
 
 /** Stable, role-owned store for checkpoint session copies. */
 export function roleSessionDir(baseDir?: string): string {
-  return path.join(baseDir ?? path.join(homedir(), '.cookrew'), 'roles', 'sessions')
+  return path.join(baseDir ?? cookrewHome(), 'roles', 'sessions')
 }
 
 export interface RoleSessionCopyOptions {

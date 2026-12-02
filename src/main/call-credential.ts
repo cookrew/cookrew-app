@@ -10,6 +10,7 @@ import {
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { GateIssuer } from '../shared/gate'
 import { checkFilePrivacy, filePrivacy, FIRST_RETRY_MS, MAX_RETRY_MS, sweepStaleTemps, writePrivateFile, writePrivateFileSync, type FilePrivacy, type FilePrivacyDeps } from './file-privacy'
 
@@ -157,7 +158,7 @@ export class CallCredentialService implements CallIssuer {
   private signingKey: { publicKey: KeyObject; privateKey: KeyObject } | null = null
 
   constructor(options: CallCredentialOptions = {}) {
-    const base = options.base ?? path.join(homedir(), '.cookrew')
+    const base = options.base ?? cookrewHome()
     this.keyFile = path.join(base, 'call-token-key.jwk')
     this.now = options.now ?? Date.now
     this.privacy = options.privacy ?? {}

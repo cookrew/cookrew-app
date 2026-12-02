@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 /**
  * PHONES THIS MAC HAS LET IN.
@@ -180,7 +181,7 @@ export type AdmittedDeviceStore = {
 export const ADMITTED_MAX = 32
 
 export const admittedDevicesFile = (base?: string): string =>
-  path.join(base ?? path.join(homedir(), '.cookrew'), 'admitted-devices.json')
+  path.join(base ?? cookrewHome(), 'admitted-devices.json')
 
 const looksLikeDevice = (value: unknown): value is AdmittedDevice => {
   if (!value || typeof value !== 'object') return false

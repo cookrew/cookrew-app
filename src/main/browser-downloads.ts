@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { freeTarget } from './attachments'
 
 /**
@@ -46,7 +47,7 @@ export interface DownloadCdp {
 
 /** Every card's directory sits here. The served sandbox denies it (owner-secrets.ts). */
 export function defaultDownloadsRoot(): string {
-  return path.join(homedir(), '.cookrew', 'downloads')
+  return path.join(cookrewHome(), 'downloads')
 }
 
 /** One card's directory: a page can reach no other card's files, nor the owner's own. */

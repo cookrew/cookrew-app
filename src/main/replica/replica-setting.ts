@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from '../cookrew-home'
 
 /**
  * THE PAGE REPLICA'S SWITCH (design: docs/browser-native-view-design-2026-11-30.html, phase 1).
@@ -17,7 +18,7 @@ import path from 'node:path'
  */
 
 export function replicaSettingFile(): string {
-  return path.join(homedir(), '.cookrew', 'replica.json')
+  return path.join(cookrewHome(), 'replica.json')
 }
 
 /** On only for exactly `{"enabled": true}`. */

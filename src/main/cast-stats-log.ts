@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { CastStats } from '../shared/cast-stats'
 
 /**
@@ -84,7 +85,7 @@ export interface CastStatsEntry {
 }
 
 export function castStatsFile(): string {
-  return path.join(homedir(), '.cookrew', 'logs', 'cast-stats.jsonl')
+  return path.join(cookrewHome(), 'logs', 'cast-stats.jsonl')
 }
 
 export function appendCastStats(entry: CastStatsEntry, file: string = castStatsFile()): void {

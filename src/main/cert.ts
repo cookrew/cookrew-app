@@ -3,9 +3,10 @@ import { randomBytes, X509Certificate } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { isTailnetAddress, isTailnetHost, type CertHosts } from './tailscale'
 
-const DEFAULT_CERT_DIR = path.join(homedir(), '.cookrew', 'certs')
+const DEFAULT_CERT_DIR = path.join(cookrewHome(), 'certs')
 
 export interface Cert {
   key: Buffer

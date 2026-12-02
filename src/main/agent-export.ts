@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './turn-annotations'
 import type { Visibility } from '../shared/gate'
 
@@ -141,7 +142,7 @@ export class AgentExportStore {
    */
   private cache: { mtimeMs: number; size: number; value: ExportFile } | null = null
 
-  constructor(base: string = path.join(homedir(), '.cookrew')) {
+  constructor(base: string = cookrewHome()) {
     this.file = path.join(base, 'exports.json')
   }
 

@@ -2,13 +2,14 @@ import { promises as fs } from 'node:fs'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { randomUUID } from 'node:crypto'
 import type { RoutineSpec } from '../shared/model'
 import { ownerSubmit } from './ask'
 import type { PtyManager } from './pty'
 import type { WorkspaceStore } from './store'
 
-const ROUTINES_FILE = path.join(homedir(), '.cookrew', 'routines.json')
+const ROUTINES_FILE = path.join(cookrewHome(), 'routines.json')
 const TICK_MS = 15000
 
 interface RoutineRuntime {

@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './atomic-file'
 
 const REFRESH_MS = 6 * 60 * 60 * 1000
@@ -39,7 +40,7 @@ export interface ModelCacheOptions {
   refresh?: (cacheFile: string) => void
 }
 
-export const modelCacheFile = (name: string): string => path.join(homedir(), '.cookrew', `${name}-models.json`)
+export const modelCacheFile = (name: string): string => path.join(cookrewHome(), `${name}-models.json`)
 
 export const validModelSlug = (slug: unknown): slug is string => typeof slug === 'string' && SLUG_RE.test(slug)
 

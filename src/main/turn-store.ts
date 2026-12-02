@@ -40,6 +40,7 @@
 import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { mergeAnnotation, type TurnRecord } from '../shared/turn'
 import { AnnotationStore } from './turn-annotations'
 
@@ -133,7 +134,7 @@ export class TurnStore {
   constructor(
     /** Public so the one remaining writer (scrape-history.ts) can be built
      *  over the SAME two directories rather than re-deriving them. */
-    readonly dir = path.join(homedir(), '.cookrew', 'turns'),
+    readonly dir = path.join(cookrewHome(), 'turns'),
     annotationsDir = path.resolve(dir, '..', 'checkpoint-annotations')
   ) {
     this.annotationsDir = annotationsDir
