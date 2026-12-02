@@ -333,8 +333,19 @@ func TestRealCookrewdAccessibilityPrompt(t *testing.T) {
 	if _, err := owner.Workspace(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Link.Invoke(ctx, "use:remote-access"); err != nil {
-		t.Fatal(err)
+	// main builds its sources from the screens it can see, and openSettings
+	// answers without them: wait until the list it hands the panel has one.
+	ready := time.Now().Add(30 * time.Second)
+	for time.Now().Before(ready) {
+		out, err := d.Link.Invoke(ctx, "use:sources")
+		if err == nil {
+			if m, _ := out.(map[string]any); m != nil {
+				if screens, _ := m["screens"].([]any); len(screens) > 0 {
+					break
+				}
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	if got := atomic.LoadInt32(&native.axAsked); got != 0 {
 		t.Fatalf("the prompt was raised just by reading the state (%d)", got)
