@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NO_APP_CLI_SOCKET } from './support/ipc-path'
-import { claimSocket, probeSocket } from '../src/main/socket-claim'
+import { claimSocket, probeSocket, type SocketClaim } from '../src/main/socket-claim'
 import { startSocketServer } from '../src/main/socket-server'
 
 // Every socket here lives in a fresh temp dir — never the real
@@ -185,6 +185,64 @@ describe.skipIf(NO_APP_CLI_SOCKET)('startSocketServer — a second instance boot
     track(first.server)
 
     expect((await first.claim).owned).toBe(true)
+    expect(await answers(sock)).toBe(true)
+  })
+})
+
+/** Hold the event loop, as a heavy boot does right after the claim starts. */
+function busyFor(ms: number): void {
+  const until = Date.now() + ms
+  while (Date.now() < until) {
+    // Synchronous work: no timer, no I/O callback runs meanwhile.
+  }
+}
+
+/**
+ * The claim started the way the daemon's boot starts it: late in a turn of the
+ * loop (here from setImmediate), which is then held past the probe's timeout.
+ * That turn's timers come before the next turn's I/O, so the late timer runs
+ * while the connect's answer still waits in the queue.
+ */
+function claimDuringABusyBoot(server: net.Server, at: string): Promise<SocketClaim> {
+  return new Promise((resolve) => {
+    setImmediate(() => {
+      const pending = claimSocket(server, at, 50)
+      busyFor(150)
+      resolve(pending)
+    })
+  })
+}
+
+// The MyGo app's daemon boots with the claim in flight and the loop busy for
+// longer than the probe's timeout (owner's Mac, 0.7.1 and 0.7.2, 2026-12-03:
+// "it could not be probed (timeout)" with nothing at the path, so no `cookrew`
+// command reached the app). A timer that fired late must not outrank the
+// connect's answer that was already waiting, and nothing at the path needs no
+// probe at all.
+describe.skipIf(NO_APP_CLI_SOCKET)('claimSocket — a boot that holds the event loop', () => {
+  it('binds an absent path', async () => {
+    const mine = track(net.createServer((s) => s.end()))
+    const claim = await claimDuringABusyBoot(mine, sock)
+    expect(claim.reason).toBeUndefined()
+    expect(claim.owned).toBe(true)
+    expect(await answers(sock)).toBe(true)
+  })
+
+  it('replaces a stale socket', async () => {
+    await staleAt(sock)
+    const mine = track(net.createServer((s) => s.end()))
+    const claim = await claimDuringABusyBoot(mine, sock)
+    expect(claim.reason).toBeUndefined()
+    expect(claim.owned).toBe(true)
+    expect(await answers(sock)).toBe(true)
+  })
+
+  it('still sees a live socket as live, and leaves it alone', async () => {
+    await foreignLiveAt(sock)
+    const mine = track(net.createServer())
+    const claim = await claimDuringABusyBoot(mine, sock)
+    expect(claim.owned).toBe(false)
+    expect(claim.reason).toBe('another Cookrew answers on it')
     expect(await answers(sock)).toBe(true)
   })
 })
