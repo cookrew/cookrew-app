@@ -914,8 +914,11 @@ export const clipboard = loud('clipboard', {
   }
 })
 
-/** The screen grant, as the app last answered (getMediaAccessStatus). */
+/** The screen and accessibility grants, as the app last answered (5 s). */
 const GRANT_TTL_MS = 5_000
+let axStatus: boolean | null = null
+let axAt = 0
+let axAsking = false
 let grantStatus: string | null = null
 let grantAt = 0
 let grantAsking = false
@@ -945,7 +948,28 @@ export const systemPreferences = loud('systemPreferences', {
     }
     return grantStatus ?? 'unknown'
   },
-  isTrustedAccessibilityClient: (): boolean => false,
+  /**
+   * Accessibility, asked of the app that needs it (core/shell · Accessibility,
+   * AXIsProcessTrusted): remote control's clicks and keystrokes are offered or
+   * refused on this answer, and the daemon has no grant of its own.
+   */
+  isTrustedAccessibilityClient: (_prompt?: boolean): boolean => {
+    if (!launch.nativeShell) return false
+    if (axStatus !== null && Date.now() - axAt < GRANT_TTL_MS) return axStatus
+    if (!axAsking) {
+      axAsking = true
+      void askShell('$shell:grant', [{ name: 'accessibility' }])
+        .then((answer) => {
+          axStatus = (answer as { status?: unknown } | null)?.status === 'granted'
+          axAt = Date.now()
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          axAsking = false
+        })
+    }
+    return axStatus ?? false
+  },
   canPromptTouchID: (): boolean => false,
   promptTouchID: (): Promise<never> => Promise.reject(new Error('cookrewd has no Touch ID to ask')),
   getUserDefault: (): undefined => undefined

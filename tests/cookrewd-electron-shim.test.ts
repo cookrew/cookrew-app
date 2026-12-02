@@ -438,6 +438,23 @@ describe('cookrewd electron shim', () => {
       expect(() => shim.safeStorage.encryptString('x')).toThrow()
     })
 
+    it('hears the accessibility grant too, and not the camera', async () => {
+      const { shim, settle } = await native()
+      const asked: string[] = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push(`${channel}:${(args[0] as { name?: string })?.name ?? ''}`)
+        return { status: 'granted' }
+      })
+      expect(shim.systemPreferences.isTrustedAccessibilityClient(false)).toBe(false)
+      await settle()
+      expect(shim.systemPreferences.isTrustedAccessibilityClient(false)).toBe(true)
+      expect(asked).toContain('$shell:grant:accessibility')
+      // The screen grant is still its own question.
+      shim.systemPreferences.getMediaAccessStatus('screen')
+      await settle()
+      expect(asked).toContain('$shell:grant:screen')
+    })
+
     it('asks the shell to focus the window and to relaunch', async () => {
       const { shim, sent } = await native()
       shim.app.relaunch()

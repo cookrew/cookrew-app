@@ -184,9 +184,21 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		if err := mygo.App.RegisterURLScheme("cookrew"); err != nil {
 			log.Printf("cookrew: could not take cookrew://: %v", err)
 		}
-		mygo.App.OnOpenURL(func(url string) {
+		// The guest's scheme (B5): the bundle declares it (mygo.json · urlSchemes).
+		if err := mygo.App.RegisterURLScheme("cookrew-machine"); err != nil {
+			log.Printf("cookrew: could not take cookrew-machine://: %v", err)
+		}
+		mygo.App.OnOpenURL(func(link string) {
+			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
+			// that machine. cookrew:// is the account's, and the daemon knows its shapes.
+			mine := false
+			w.Update(func() { mine = store.OpenURL(link) })
+			if mine {
+				deskShell.Focus()
+				return
+			}
 			if daemonBridge != nil {
-				daemonBridge.OpenURL(url)
+				daemonBridge.OpenURL(link)
 				daemonBridge.Focused(true)
 			}
 			deskShell.Focus()

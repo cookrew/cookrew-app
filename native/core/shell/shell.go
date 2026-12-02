@@ -62,6 +62,9 @@ type Native interface {
 	// ScreenRecording says whether this app may record the screen, as the
 	// system answers today (it is the grant the app holds, not the daemon's).
 	ScreenRecording() bool
+	// Accessibility says whether this app may drive other apps' windows:
+	// remote control's clicks and keystrokes need it (isTrustedAccessibilityClient).
+	Accessibility() bool
 	// SecretsAvailable says the app can seal values: the key in its login
 	// keychain is there, or can be made.
 	SecretsAvailable() bool
@@ -168,10 +171,14 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		}
 		return nil, fmt.Errorf("shell: no secrets op %q", str(m2(args, "op")))
 	case "$shell:grant":
-		if str(m2(args, "name")) != "screen" {
-			return nil, fmt.Errorf("shell: no grant %q", str(m2(args, "name")))
+		switch name := str(m2(args, "name")); name {
+		case "screen":
+			return map[string]any{"status": grantWords(b.Native.ScreenRecording())}, nil
+		case "accessibility":
+			return map[string]any{"status": grantWords(b.Native.Accessibility())}, nil
+		default:
+			return nil, fmt.Errorf("shell: no grant %q", name)
 		}
-		return map[string]any{"status": map[bool]string{true: "granted", false: "denied"}[b.Native.ScreenRecording()]}, nil
 	}
 	return nil, fmt.Errorf("shell: nothing hears %s", channel)
 }
@@ -421,4 +428,12 @@ func shrinkPNG(src []byte, maxWidth int) ([]byte, int, int, error) {
 func m2(args []any, key string) any {
 	m, _ := first(args).(map[string]any)
 	return m[key]
+}
+
+// grantWords is a grant as Electron's getMediaAccessStatus words it.
+func grantWords(on bool) string {
+	if on {
+		return "granted"
+	}
+	return "denied"
 }

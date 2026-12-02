@@ -16,6 +16,7 @@ type fakeNative struct {
 	tray    *Tray
 	trays   int
 	focused int
+	ax      bool
 	asked   []Message
 }
 
@@ -46,6 +47,7 @@ func (f *fakeNative) Message(m Message) (int, error) {
 	return m.Default, nil
 }
 func (f *fakeNative) ScreenRecording() bool  { return true }
+func (f *fakeNative) Accessibility() bool    { return f.ax }
 func (f *fakeNative) SecretsAvailable() bool { return true }
 func (f *fakeNative) SecretsKey() (string, error) {
 	return "a2V5", nil
@@ -241,5 +243,23 @@ func TestAskSeal(t *testing.T) {
 	}
 	if _, err := b.Ask("$shell:secrets", []any{map[string]any{"op": "rotate"}}); err == nil {
 		t.Fatal("an op nothing answers was answered")
+	}
+}
+
+// The two grants are the app's answers, worded as Electron words them.
+func TestAskGrants(t *testing.T) {
+	b, n, _ := bridge()
+	n.ax = true
+	out, err := b.Ask("$shell:grant", []any{map[string]any{"name": "accessibility"}})
+	if err != nil || out.(map[string]any)["status"] != "granted" {
+		t.Fatalf("accessibility %+v %v", out, err)
+	}
+	n.ax = false
+	out, _ = b.Ask("$shell:grant", []any{map[string]any{"name": "accessibility"}})
+	if out.(map[string]any)["status"] != "denied" {
+		t.Fatalf("accessibility off: %+v", out)
+	}
+	if _, err := b.Ask("$shell:grant", []any{map[string]any{"name": "microphone"}}); err == nil {
+		t.Fatal("a grant nothing answers was answered")
 	}
 }
