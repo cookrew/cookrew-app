@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { ProxiedDoor } from './relay-proxy'
 
 /**
@@ -23,7 +24,7 @@ interface Entry {
 }
 
 function bookFile(): string {
-  return path.join(homedir(), '.cookrew', 'relay-doors.json')
+  return path.join(cookrewHome(), 'relay-doors.json')
 }
 
 function read(): Record<string, Entry> {

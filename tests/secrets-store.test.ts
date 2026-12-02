@@ -135,3 +135,39 @@ describe('the change signal', () => {
     expect(fired).toBe(2)
   })
 })
+
+// A VALUE FROM AN OLDER COOKREW (owner 2026-12-02): its key was another's, so it
+// cannot be opened — read says null with words, the slot is not broken, and the
+// owner entering it again replaces it.
+describe('a value sealed by another build', () => {
+  const keyOf = (byte: number) => ({
+    available: () => true,
+    seal: (value: string) => Buffer.from(`${byte}:${value}`),
+    open: (box: Buffer) => {
+      const [which, ...rest] = box.toString().split(':')
+      if (which !== String(byte)) throw new Error('another key')
+      return rest.join(':')
+    }
+  })
+
+  it('reads null, says why once, and keeps the file', () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'cookrew-secrets-'))
+    createSecretsStore({ baseDir: base, sealer: keyOf(1) }).put('stripe-key', VALUE)
+    const warnings: string[] = []
+    const store = createSecretsStore({ baseDir: base, sealer: keyOf(2), warn: (m: string) => warnings.push(m) })
+    expect(store.read('stripe-key')).toBeNull()
+    expect(store.unreadable('stripe-key')).toBe(true)
+    // Once, and it names the slot the owner fills again — the sentence, not a stack.
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('stripe-key')
+    expect(warnings[0]).toContain('enter it again')
+    // The file is still there for the build that can open it.
+    const kept = readFileSync(path.join(base, 'secrets', 'stripe-key'), 'utf8')
+    expect(kept).toContain('"sealed"')
+    expect(kept).not.toContain(VALUE)
+    // Entering it again replaces it, and the slot is readable as itself again.
+    store.put('stripe-key', 'sk_live_NEW')
+    expect(store.read('stripe-key')?.value).toBe('sk_live_NEW')
+    expect(store.unreadable('stripe-key')).toBe(false)
+  })
+})

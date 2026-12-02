@@ -1,0 +1,15 @@
+{
+  "name": "Cookrew",
+  "identifier": "dev.cookrew.native",
+  "version": "0.0.0-dev",
+  "out": "build",
+  "ios": {
+    "minimumSystemVersion": "17.0"
+  },
+  "android": {
+    "minSdk": 26
+  },
+  "urlSchemes": [
+    "cookrew"
+  ]
+}

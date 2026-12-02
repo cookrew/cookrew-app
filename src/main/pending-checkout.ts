@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { checkoutSessionOf, isStripeCheckoutUrl } from '../shared/stripe-checkout'
 
 /**
@@ -50,7 +51,7 @@ export interface PendingCheckout {
 
 /** Where pending card payments wait. `base` exists so tests never touch a real home. */
 export function pendingCheckoutsPath(base?: string): string {
-  return path.join(base ?? path.join(homedir(), '.cookrew'), 'checkout-pending.json')
+  return path.join(base ?? cookrewHome(), 'checkout-pending.json')
 }
 
 /**

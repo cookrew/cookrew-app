@@ -1,0 +1,119 @@
+{
+ "now": 1796035200000,
+ "terminals": {
+  "rr-reviewer": {
+   "blocks": [
+    {
+     "id": "cp-0",
+     "index": 0,
+     "ordinal": 0,
+     "prompt": "Read the v1.3 changelog and list what touches the public API",
+     "reply": "Three entries touch the public API:\n\n- `POST /v1/runs` takes an optional `labels` array\n- `GET /v1/runs/:id` returns `labels`\n- the `X-Run-Token` header is gone; use `Authorization: Bearer`",
+     "activity": [
+      {
+       "tool": "Read",
+       "args": "CHANGELOG.md",
+       "result": "212 lines",
+       "at": 0
+      },
+      {
+       "tool": "Grep",
+       "args": "\"/v1/\" src/api",
+       "result": "14 matches",
+       "at": 0
+      }
+     ],
+     "startedAt": 1796032860000,
+     "endedAt": 1796033040000,
+     "compacted": false,
+     "file": "demo.jsonl",
+     "sessionId": "demo-session"
+    },
+    {
+     "id": "cp-1",
+     "index": 1,
+     "ordinal": 1,
+     "prompt": "Is dropping X-Run-Token a breaking change for the CLI?",
+     "reply": "Yes. `cli/upload.ts` still sends `X-Run-Token` on every request, so uploads fail with 401 against v1.3.\n\nThe fix is one line; I left it for you to decide whether it ships in 1.3.1.",
+     "activity": [
+      {
+       "tool": "Grep",
+       "args": "X-Run-Token",
+       "result": "cli/upload.ts:41",
+       "at": 0
+      },
+      {
+       "tool": "Read",
+       "args": "cli/upload.ts",
+       "result": "88 lines",
+       "at": 0
+      }
+     ],
+     "startedAt": 1796033940000,
+     "endedAt": 1796034120000,
+     "compacted": false,
+     "file": "demo.jsonl",
+     "sessionId": "demo-session"
+    },
+    {
+     "id": "cp-2",
+     "index": 2,
+     "ordinal": 2,
+     "prompt": "Review the API diff for breaking changes",
+     "reply": "",
+     "activity": [
+      {
+       "tool": "Bash",
+       "args": "git diff v1.2 -- src/api --stat",
+       "result": "9 files changed",
+       "at": 0
+      },
+      {
+       "tool": "Bash",
+       "args": "git diff v1.3 -- src/api",
+       "result": "412 lines",
+       "at": 0
+      }
+     ],
+     "startedAt": 1796035020000,
+     "endedAt": 0,
+     "compacted": false,
+     "file": "demo.jsonl",
+     "sessionId": "demo-session"
+    }
+   ],
+   "final": false
+  },
+  "rr-planner": {
+   "blocks": [
+    {
+     "id": "cp-0",
+     "index": 0,
+     "ordinal": 0,
+     "prompt": "Draft the v1.4 release notes from the merged changes",
+     "reply": "I have a draft with five sections. Should the internal refactors get their own section, or stay out of the notes?",
+     "activity": [
+      {
+       "tool": "Bash",
+       "args": "git log v1.3..main --merges --oneline",
+       "result": "23 merges",
+       "at": 0
+      },
+      {
+       "tool": "Write",
+       "args": "notes/v1.4.md",
+       "result": "64 lines",
+       "at": 0
+      }
+     ],
+     "startedAt": 1796034600000,
+     "endedAt": 1796034900000,
+     "compacted": false,
+     "file": "demo.jsonl",
+     "sessionId": "demo-session"
+    }
+   ],
+   "final": true
+  }
+ }
+}

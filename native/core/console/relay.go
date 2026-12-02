@@ -1,0 +1,401 @@
+package console
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/seal2"
+)
+
+// A MACHINE ON THE RELAY (machine-scope.ts, machine-relay.ts, path/seal-plane.ts):
+// every call leaves at the relay's ONE address with the machine and the route
+// in headers and the account session beside them; a machine this browser holds
+// a connect code for is reached through one cookrew-seal/2 session instead,
+// which the relay carries without reading. Once that machine has spoken v2 here
+// (the pin), a request that cannot go sealed fails: it never goes plain again.
+
+const (
+	RelaySessionHeader = "x-cookrew-session"
+	RelayMachineHeader = "x-cookrew-machine"
+	RelayRouteHeader   = "x-cookrew-route"
+	RelayPrefix        = "/api/m"
+	RelayUnauth        = "unauthenticated"
+	RelayNoLink        = "no_link"
+	relayRouteMax      = 4096
+	TokenPrefix        = "cr_token:"
+	CodePrefix         = "cr_code:"
+)
+
+var (
+	routeChars   = regexp.MustCompile(`^[\x21-\x22\x24-\x7e]+$`)
+	climbing     = regexp.MustCompile(`(?i)%2f|%5c|%2e|\\`)
+	codeShape    = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	relayedRoots = map[string]bool{"api": true, "~seal": true}
+)
+
+// IsRelayedRoute is machine-relay.ts · isRelayedRoute.
+func IsRelayedRoute(route string) bool {
+	path, _, _ := strings.Cut(route, "?")
+	if climbing.MatchString(path) {
+		return false
+	}
+	segs := strings.Split(path, "/")
+	if !relayedRoots[segs[0]] {
+		return false
+	}
+	for _, s := range segs {
+		if s == ".." || s == "." {
+			return false
+		}
+	}
+	return true
+}
+
+// MachineRelayPath is machine-relay.ts · machineRelayPath; "" when it is no relayed path.
+func MachineRelayPath(machineID, route string) string {
+	id := strings.ToLower(machineID)
+	bare := strings.TrimLeft(route, "/")
+	if !IsMachineID(id) || !IsRelayedRoute(bare) {
+		return ""
+	}
+	return RelayPrefix + "/" + id + "/" + bare
+}
+
+// RelayPathFromHeaders is machine-relay.ts · relayPathFromHeaders.
+func RelayPathFromHeaders(machine, route string) string {
+	if !IsMachineID(machine) || len(route) == 0 || len(route) > relayRouteMax || !routeChars.MatchString(route) {
+		return ""
+	}
+	return MachineRelayPath(machine, route)
+}
+
+// TokenKey and CodeKey are where this browser keeps a machine's key and connect code (pairing-scope.ts).
+func TokenKey(machineID string) string { return TokenPrefix + strings.ToLower(machineID) }
+func CodeKey(machineID string) string  { return CodePrefix + strings.ToLower(machineID) }
+func pinKey(machineID string) string   { return CodeKey(machineID) + ":seal2" }
+
+// Relay reaches the account's machines.
+type Relay struct {
+	APIOrigin string
+	// Session is the account session the relay wants beside a machine's own token.
+	Session func() string
+	// Refused is told when the relay itself refused the session.
+	Refused func()
+	Kept    KV
+	Client  *http.Client
+	// RetryEvery shortens the sealed carrier's waits in tests.
+	RetryEvery time.Duration
+
+	mu    sync.Mutex
+	links map[string]*sealLink
+	fails map[string]int
+}
+
+type sealLink struct {
+	code     string
+	link     *seal2.Link
+	err      error
+	done     chan struct{}
+	failedAt time.Time
+}
+
+// sealRetry is how long a failed sealed try waits before the next (seal-plane.ts: 5 s doubling to 5 min).
+func sealRetry(fails int) time.Duration {
+	wait := 5 * time.Second
+	for i := 1; i < fails && wait < 5*time.Minute; i++ {
+		wait *= 2
+	}
+	return min(wait, 5*time.Minute)
+}
+
+func (r *Relay) transport() http.RoundTripper {
+	if r.Client != nil && r.Client.Transport != nil {
+		return r.Client.Transport
+	}
+	return http.DefaultTransport
+}
+
+// Base is a machine's address on the relay.
+func (r *Relay) Base(machineID string) string {
+	return strings.TrimRight(r.APIOrigin, "/") + RelayPrefix + "/" + strings.ToLower(machineID)
+}
+
+// machineOf reads a URL under the relay's machine prefix: the machine and its route.
+func (r *Relay) machineOf(u string) (machine, route string, ok bool) {
+	prefix := strings.TrimRight(r.APIOrigin, "/") + RelayPrefix + "/"
+	if !strings.HasPrefix(u, prefix) {
+		return "", "", false
+	}
+	rest := u[len(prefix):]
+	machine, route, ok = strings.Cut(rest, "/")
+	machine = strings.ToLower(machine)
+	return machine, route, ok && RelayPathFromHeaders(machine, route) != ""
+}
+
+// RoundTrip sends one request to a machine the way it must leave the page.
+func (r *Relay) RoundTrip(req *http.Request) (*http.Response, error) {
+	machine, route, ok := r.machineOf(req.URL.String())
+	if !ok {
+		return http.DefaultTransport.RoundTrip(req)
+	}
+	if link, err := r.sealed(req.Context(), machine); err != nil {
+		return nil, err
+	} else if link != nil {
+		return r.sendSealed(req, link, "/"+route)
+	}
+	out := req.Clone(req.Context())
+	u, _ := req.URL.Parse(strings.TrimRight(r.APIOrigin, "/") + RelayPrefix)
+	out.URL, out.Host = u, ""
+	out.Header.Set(RelayMachineHeader, machine)
+	out.Header.Set(RelayRouteHeader, route)
+	// Last, so nothing a caller passed may stand in for the session.
+	out.Header.Del(RelaySessionHeader)
+	if s := r.Session(); s != "" {
+		out.Header.Set(RelaySessionHeader, s)
+	}
+	return r.transport().RoundTrip(out)
+}
+
+// Transport is the relay as an http.RoundTripper (core/api's client uses it).
+func (r *Relay) Transport() http.RoundTripper { return r }
+
+// sealed is the machine's sealed link: nil (and no error) for the ordinary way.
+func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error) {
+	code, ok := r.Kept.Get(CodeKey(machine))
+	if !ok || !codeShape.MatchString(code) {
+		return nil, nil
+	}
+	_, pinned := r.Kept.Get(pinKey(machine))
+	r.mu.Lock()
+	if r.links == nil {
+		r.links = map[string]*sealLink{}
+	}
+	held := r.links[machine]
+	if held != nil && held.code == code {
+		select {
+		case <-held.done:
+			if held.err == nil && !held.link.Conn.Closed() {
+				r.mu.Unlock()
+				return held.link, nil
+			}
+			if held.err != nil && !pinned && time.Since(held.failedAt) < sealRetry(r.fails[machine]) {
+				r.mu.Unlock()
+				return nil, nil
+			}
+		default:
+			r.mu.Unlock()
+			<-held.done
+			if held.err == nil {
+				return held.link, nil
+			}
+			if pinned {
+				return nil, held.err
+			}
+			return nil, nil
+		}
+	}
+	entry := &sealLink{code: code, done: make(chan struct{})}
+	r.links[machine] = entry
+	r.mu.Unlock()
+	carrier := seal2.Carrier{
+		URL:        func(p string) string { return r.Base(machine) + p },
+		Do:         func(req *http.Request) (*http.Response, error) { return r.plain(req) },
+		RetryEvery: r.RetryEvery,
+	}
+	shake, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	started, err := seal2.Handshake(shake, carrier, seal2.FromB64u(code))
+	cancel()
+	r.mu.Lock()
+	if r.fails == nil {
+		r.fails = map[string]int{}
+	}
+	if err == nil {
+		_ = r.Kept.Set(pinKey(machine), "2")
+		entry.link = seal2.RunLink(carrier, started, nil)
+		delete(r.fails, machine)
+	} else {
+		r.fails[machine]++
+		entry.failedAt = time.Now()
+	}
+	entry.err = err
+	close(entry.done)
+	r.mu.Unlock()
+	if err != nil {
+		// A machine never pinned keeps the old plain way; a pinned one never goes plain again.
+		if pinned {
+			return nil, err
+		}
+		return nil, nil
+	}
+	return entry.link, nil
+}
+
+// plain is a relayed request that is never sealed (the ~seal routes themselves).
+func (r *Relay) plain(req *http.Request) (*http.Response, error) {
+	machine, route, ok := r.machineOf(req.URL.String())
+	if !ok {
+		return nil, errors.New("not a machine on the relay")
+	}
+	out := req.Clone(req.Context())
+	u, _ := req.URL.Parse(strings.TrimRight(r.APIOrigin, "/") + RelayPrefix)
+	out.URL, out.Host = u, ""
+	out.Header.Set(RelayMachineHeader, machine)
+	out.Header.Set(RelayRouteHeader, route)
+	if s := r.Session(); s != "" {
+		out.Header.Set(RelaySessionHeader, s)
+	}
+	return r.transport().RoundTrip(out)
+}
+
+const sealedBodyMax = 8 << 20
+
+func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*http.Response, error) {
+	headers := map[string]string{}
+	for k, v := range req.Header {
+		if len(v) > 0 {
+			headers[strings.ToLower(k)] = v[0]
+		}
+	}
+	// The relay's session is the relay's: the machine never gets it, sealed or not.
+	delete(headers, RelaySessionHeader)
+	var body []byte
+	if req.Body != nil && req.Method != http.MethodGet && req.Method != http.MethodHead {
+		var err error
+		if body, err = io.ReadAll(io.LimitReader(req.Body, sealedBodyMax)); err != nil {
+			return nil, err
+		}
+	}
+	res, err := link.Conn.Fetch(req.Context(), req.Method, path, headers, body)
+	if err != nil {
+		return nil, err
+	}
+	h := http.Header{}
+	for k, v := range res.Header {
+		h.Set(k, v)
+	}
+	return &http.Response{StatusCode: res.Status, Status: http.StatusText(res.Status), Header: h, Body: sealedBody{res.Body},
+		Request: req, ProtoMajor: 1, ProtoMinor: 1, ContentLength: -1}, nil
+}
+
+type sealedBody struct{ s *seal2.Stream }
+
+func (b sealedBody) Read(p []byte) (int, error) { return b.s.Read(p) }
+func (b sealedBody) Close() error {
+	select {
+	case <-b.s.Done():
+	default:
+		b.s.Abort(seal2.AbortCancel, "the reader stopped")
+	}
+	return nil
+}
+
+// SealedWith says whether the machine's calls go sealed now.
+func (r *Relay) SealedWith(machine string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	held := r.links[strings.ToLower(machine)]
+	if held == nil {
+		return false
+	}
+	select {
+	case <-held.done:
+		return held.err == nil && !held.link.Conn.Closed()
+	default:
+		return false
+	}
+}
+
+// Forget lets go of every sealed session (signed out).
+func (r *Relay) Forget() {
+	r.mu.Lock()
+	links := r.links
+	r.links = nil
+	r.mu.Unlock()
+	for _, l := range links {
+		select {
+		case <-l.done:
+			if l.link != nil {
+				l.link.Close()
+			}
+		default:
+		}
+	}
+}
+
+// relaySaid is whether an answer is the relay's own word (machine-relay.ts), not the machine's.
+func relaySaid(body []byte, word string) bool {
+	var said struct {
+		Error any `json:"error"`
+	}
+	return json.Unmarshal(body, &said) == nil && said.Error == word
+}
+
+// machineHTTP is JSON at a machine's base through the relay (account-pair-client.ts · httpAt).
+type machineHTTP struct {
+	r    *Relay
+	base string
+}
+
+func (m machineHTTP) do(ctx context.Context, method, path string, body any) Answer {
+	var reader io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, m.base+path, reader)
+	if err != nil {
+		return Answer{}
+	}
+	if body != nil {
+		req.Header.Set("content-type", "application/json")
+	}
+	res, err := m.r.RoundTrip(req)
+	if err != nil {
+		return Answer{}
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if !json.Valid(raw) {
+		raw = nil
+	}
+	return Answer{Status: res.StatusCode, Body: raw}
+}
+
+func (m machineHTTP) Get(ctx context.Context, path string) Answer { return m.do(ctx, "GET", path, nil) }
+func (m machineHTTP) Post(ctx context.Context, path string, body any) Answer {
+	return m.do(ctx, "POST", path, body)
+}
+
+// MachineHTTP is the JSON door of one machine through the relay.
+func (r *Relay) MachineHTTP(machineID string) HTTP { return machineHTTP{r, r.Base(machineID)} }
+
+// registryHTTP is the registry at its API origin with the session as a bearer.
+type registryHTTP struct {
+	call    Registry
+	session func() string
+}
+
+func (h registryHTTP) headers() map[string]string {
+	if s := h.session(); s != "" {
+		return bearer(s)
+	}
+	return nil
+}
+
+func (h registryHTTP) Get(ctx context.Context, path string) Answer {
+	return h.call(ctx, "GET", path, nil, h.headers())
+}
+func (h registryHTTP) Post(ctx context.Context, path string, body any) Answer {
+	return h.call(ctx, "POST", path, body, h.headers())
+}
+
+// RegistryHTTP is the registry for the pass, with the session.
+func RegistryHTTP(call Registry, session func() string) HTTP { return registryHTTP{call, session} }

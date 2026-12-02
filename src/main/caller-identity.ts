@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto'
 import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { callAssertionPayload } from './call-ceremony'
 import { checkFilePrivacy, writePrivateFile, type FilePrivacyDeps } from './file-privacy'
 
@@ -20,7 +21,7 @@ import { checkFilePrivacy, writePrivateFile, type FilePrivacyDeps } from './file
  * the card then opens.
  */
 
-const keyDir = (): string => path.join(homedir(), '.cookrew', 'caller-keys')
+const keyDir = (): string => path.join(cookrewHome(), 'caller-keys')
 
 /**
  * Where a door's account key lives — filed by the DOOR'S IDENTITY.
@@ -51,7 +52,7 @@ export function callerKeyCandidates(origin: string, slug: string, serviceId: str
   return [
     callerKeyFile(serviceId),
     path.join(keyDir(), `${host}-${slug}.json`),
-    path.join(homedir(), '.cookrew', 'crew-keys', `${host}-${slug}.json`)
+    path.join(cookrewHome(), 'crew-keys', `${host}-${slug}.json`)
   ]
 }
 

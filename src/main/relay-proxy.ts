@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { RelayCaller } from './relay-caller'
 import { reachOverHttp } from './relay-reach'
 import { cardBearerAnswer, isCardBearerRequest } from './card-bearer'
@@ -76,7 +77,7 @@ export interface RelayProxy {
  * better thing to say than a connection refused.
  */
 export function proxyPortFile(): string {
-  return path.join(homedir(), '.cookrew', 'relay-proxy.json')
+  return path.join(cookrewHome(), 'relay-proxy.json')
 }
 
 /** Headers that describe the hop, not the request. Never forwarded. */

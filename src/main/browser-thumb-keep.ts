@@ -10,12 +10,13 @@ import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { ThumbKeep, ThumbType } from './browser-thumb-cache'
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/
 const EXT: Record<ThumbType, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
 
-export function browserThumbKeep(dir = path.join(homedir(), '.cookrew', 'browser-thumbs')): ThumbKeep {
+export function browserThumbKeep(dir = path.join(cookrewHome(), 'browser-thumbs')): ThumbKeep {
   const file = (id: string, type: ThumbType): string => path.join(dir, `${id}.${EXT[type]}`)
   return {
     load(id) {

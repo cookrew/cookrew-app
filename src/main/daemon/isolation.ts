@@ -17,6 +17,19 @@ export interface IsolationInput {
   readonly liveUserData: string
   /** Does this file exist (injected for tests). */
   readonly exists?: (file: string) => boolean
+  /** This daemon's own entry file (entry.ts's bundle, out/daemon/index.js). */
+  readonly entry?: string
+}
+
+/**
+ * THE APP'S OWN DAEMON (P8: the MyGo app replaces Electron). Inside the shipped
+ * Cookrew.app the daemon IS the live app: its userData and herdr are its own.
+ * Its entry is then `<…>.app/Contents/Resources/app.asar/out/daemon/index.js`,
+ * a place no checkout has; this returns that bundle's Resources folder, or null.
+ */
+export function bundledResources(entry: string): string | null {
+  const match = /^(.*\.app\/Contents\/Resources)\/app\.asar\/out\/daemon\/index\.js$/.exec(entry.split(path.sep).join('/'))
+  return match ? match[1] : null
 }
 
 /** Why this daemon must not boot here; empty when it may. */
@@ -24,6 +37,13 @@ export function isolationProblems(input: IsolationInput): readonly string[] {
   const exists = input.exists ?? existsSync
   const { env } = input
   const problems: string[] = []
+  // The release boot (COOKREWD_RELEASE=1, set by the bundle's own launcher) is
+  // the live app, and only from inside a bundle: a checkout cannot claim it.
+  if (env.COOKREWD_RELEASE === '1') {
+    if (input.entry !== undefined && bundledResources(input.entry) !== null) return problems
+    problems.push('COOKREWD_RELEASE is set outside Cookrew.app: only the bundle\'s own daemon runs as the live app')
+    return problems
+  }
   const userData = env.COOKREWD_USER_DATA
   if (!userData) {
     problems.push('COOKREWD_USER_DATA is not set: the daemon would share the live app\'s userData')

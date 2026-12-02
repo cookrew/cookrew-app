@@ -1,0 +1,390 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// ConsoleApp is console.cookrew.dev (console-main.tsx · ConsoleShell): the way
+// in, the account's machines with the gate over them, or one machine, which is
+// the whole app (a Store) reaching that machine through the relay.
+type ConsoleApp struct {
+	C *console.Console
+
+	ctx    context.Context
+	update Updater
+
+	// Pairing is console.cookrew.dev/pair (console-main.tsx): a phone typing the
+	// code a computer showed. A page of its own, which moves the address itself —
+	// the console's levels would take /pair for the machines and replace it.
+	Pairing bool
+	// Invite is the invite link's token for this tab, held by the wiring
+	// (console-invite-token.ts · inviteTokenHold): the Join page reads it from
+	// here (console/ConsoleInvite.tsx).
+	Invite   *console.InviteHold
+	p5Invite p5InvitePage
+	// p5Pair is console.cookrew.dev/pair's state (p5_console_pair_page.go).
+	p5Pair p5PairPage
+	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
+	// taken off it the first time the page draws (ConsolePairPage's effect).
+	Fragment string
+
+	// p4Sel is the address's shared sandbox as last read (p4_selected_sandbox.go).
+	p4Sel struct {
+		key string
+		sel p4Selection
+	}
+
+	// Read on the UI thread only.
+	devices  Store // the Devices level's canvas: every machine of the account, none local
+	machine  *Store
+	inScope  string
+	stopIn   context.CancelFunc
+	menuOpen bool
+	// unwatch ends the Devices level's reads when it leaves the screen (ConsoleDevicesView · devices.watch()).
+	unwatch func()
+	busy    bool
+	line    string
+	// canvasTop is where the Devices level's canvas starts, as last laid out (under the head, the notice and the gate).
+	canvasTop float64
+	// newer is the console page's build watch (m17_newer.go): a newer build out there.
+	newer m17Newer
+	// push is the account menu's notifications (m17_push.go).
+	push m17Push
+
+	// wrote is the address the view last wrote (followZoom): written once per change.
+	wrote console.Route
+
+	// Skin is the page's skin (cookrew.theme); KeepSkin keeps a machine's for the next load (p8_console_skin.go).
+	Skin     string
+	KeepSkin func(string)
+
+	mu sync.Mutex
+	// gauges: a live machine's last reading; present and nil, asked and no reading.
+	gauges    map[string]*Gauges
+	gaugeBusy bool
+}
+
+// NewConsoleApp wraps the console's parts.
+func NewConsoleApp(c *console.Console) *ConsoleApp {
+	a := &ConsoleApp{C: c, gauges: map[string]*Gauges{}}
+	a.devices.OpenMachine = func(id string) { c.Runtime.Open(id, "", "", "") }
+	a.devices.OnConsole = true
+	return a
+}
+
+// Run boots the console and follows it until ctx ends. Call it on the UI thread.
+func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
+	a.ctx, a.update = ctx, update
+	if a.Pairing {
+		a.C.Session.Subscribe(func() { update(func() {}) })
+		go a.C.Session.Boot(ctx)
+		return
+	}
+	// The Devices level's own store: its sandbox panel reads and acts through the console's session.
+	a.devices.ctx, a.devices.update = ctx, update
+	a.devices.Clouds = a.C.Sandboxes()
+	repaint := func() { update(func() { a.sync() }) }
+	a.C.Session.Subscribe(repaint)
+	a.C.Gate.Subscribe(repaint)
+	a.C.Devices.Subscribe(repaint)
+	a.C.Runtime.Subscribe(repaint)
+	a.C.OnScope(func(id string) { update(func() { a.enter(id) }) })
+	go func() {
+		a.C.Runtime.Boot(ctx)
+		repaint()
+	}()
+	go a.followGauges(ctx)
+	// A notification pressed: where it goes (console-wiring.ts · land).
+	a.watchLanding()
+}
+
+// sync lays what the console knows over the Devices level's canvas.
+func (a *ConsoleApp) sync() {
+	view, _ := a.C.Runtime.State()
+	onDevices := view.Kind == "devices" || view.Kind == "entering"
+	if onDevices && a.unwatch == nil {
+		a.unwatch = a.C.Devices.Watch()
+	} else if !onDevices && a.unwatch != nil {
+		a.unwatch()
+		a.unwatch = nil
+	}
+	st := a.C.Devices.Get()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]Machine, 0, len(st.Machines))
+	for _, m := range st.Machines {
+		out = append(out, a.machineOf(m))
+	}
+	a.devices.Machines = out
+	// Who is signed in: the sandbox panel asks nothing for nobody (NewDeviceSheet · options.username).
+	if who := a.C.Session.Get(); who.Status == console.StatusIn {
+		a.devices.account.status.Username = who.Username
+	} else {
+		a.devices.account.status.Username = ""
+	}
+}
+
+// machineOf is one machine as the canvas draws it (ConsoleDevicesView.tsx · canvasMachineOf).
+func (a *ConsoleApp) machineOf(m console.ConsoleMachine) Machine {
+	row := m.Row
+	out := Machine{ID: row.ID, Name: row.Name, Online: row.Online, SignedIn: row.SignedIn}
+	if row.Profile != nil {
+		out.OS = row.Profile.OS
+	}
+	for _, w := range row.Workspaces {
+		out.Listed = append(out.Listed, struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}{w.ID, w.Name})
+	}
+	// sayOf: the machine's word, else nothing when live, else what to do.
+	switch {
+	case m.Say != "":
+		out.Said = m.Say
+	case m.Standing == "live":
+	case m.Standing == "locked":
+		out.Said = "Prove it’s you to see inside."
+	default:
+		out.Said = "…"
+	}
+	if out.Said == "" && len(m.Snapshot) > 0 {
+		var snap FleetSnapshot
+		if json.Unmarshal(m.Snapshot, &snap) == nil {
+			if snap.Machine.Name == "" {
+				snap.Machine.Name = row.Name
+			}
+			out.Snapshot = &snap
+		}
+	}
+	// Under its name (captionOf): what it holds once read, else its platform and line.
+	read := out.Said == "" && out.Snapshot != nil
+	ws, agents := 0, 0
+	if read {
+		ws = len(out.Snapshot.Workspaces)
+		for _, w := range out.Snapshot.Workspaces {
+			agents += w.Counts.Agents
+		}
+	}
+	out.Caption = deviceCaption(ws, &agents, row.Online, out.OS, m.SandboxOn, m.SandboxCloud, read)
+	if row.Online {
+		g, asked := a.gauges[row.ID]
+		out.Gauges, out.NoReading, out.GaugesWaiting = g, asked && g == nil, !asked
+	}
+	return out
+}
+
+var devicePlatform = map[string]string{"darwin": "Mac", "linux": "Linux", "win32": "Windows"}
+
+// deviceCaption is machine-view.ts · deviceCaption: read, what it holds
+// ("2 workspaces · 8 agents"); not read, its platform and whether it holds its
+// line. A sandbox says whose it is first. agents nil: not every workspace said.
+func deviceCaption(workspaces int, agents *int, online bool, os, sandboxOn, sandboxCloud string, read bool) string {
+	whose := ""
+	switch {
+	case sandboxCloud != "":
+		whose = "Cloud sandbox · " + sandboxCloud
+	case sandboxOn != "":
+		whose = "Sandbox on " + sandboxOn
+	}
+	var parts []string
+	add := func(s string) {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	add(whose)
+	if read {
+		add(plural(workspaces, "workspace"))
+		if agents != nil {
+			add(plural(*agents, "agent"))
+		}
+	} else {
+		if whose == "" {
+			add(devicePlatform[os])
+		}
+		add(map[bool]string{true: "online", false: "offline"}[online])
+	}
+	return strings.Join(parts, " · ")
+}
+
+// followGauges reads each live machine's load under its name (RelayGaugeLine.tsx).
+func (a *ConsoleApp) followGauges(ctx context.Context) {
+	read := func() {
+		for _, m := range a.C.Devices.Get().Machines {
+			if m.Standing != "live" {
+				continue
+			}
+			// Anything that is not a reading is no reading (shared/machine-gauges.ts · parseMachineGauges).
+			raw := a.C.Calls.GaugesOf(ctx, m.Row.ID)
+			g := p2ParseGauges(raw)
+			a.mu.Lock()
+			a.gauges[m.Row.ID] = g
+			a.mu.Unlock()
+		}
+		a.update(func() { a.sync() })
+	}
+	// Asked as soon as a machine is live, then on the clock (RelayGaugeLine.tsx · ask, RELAY_GAUGE_POLL_MS).
+	a.C.Devices.Subscribe(func() {
+		a.mu.Lock()
+		fresh := false
+		for _, m := range a.C.Devices.Get().Machines {
+			if _, asked := a.gauges[m.Row.ID]; m.Standing == "live" && !asked {
+				fresh = true
+			}
+		}
+		if fresh && !a.gaugeBusy {
+			a.gaugeBusy = true
+			go func() {
+				read()
+				a.mu.Lock()
+				a.gaugeBusy = false
+				a.mu.Unlock()
+			}()
+		}
+		a.mu.Unlock()
+	})
+	t := time.NewTicker(remoteEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			read()
+		}
+	}
+}
+
+// enter makes (or lets go of) the machine in scope: a whole app on its relay address.
+func (a *ConsoleApp) enter(id string) {
+	if id == a.inScope {
+		return
+	}
+	if a.stopIn != nil {
+		a.stopIn()
+		a.stopIn, a.machine = nil, nil
+	}
+	a.inScope = id
+	if id == "" {
+		return
+	}
+	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
+	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
+	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
+	st := &Store{SchemeAuto: true, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
+	st.PathRelayed, st.PathMachines = true, true
+	for _, m := range a.C.Devices.Get().Machines {
+		if row := a.machineOf(m); row.ID == id {
+			st.PathDesktop = row.Name
+		}
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.machine, a.stopIn = st, cancel
+	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
+	// Entered at a workspace: seated there before the app first reads (console-runtime.ts · takeSeat).
+	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && route.Workspace != "" {
+		remote.TakeSeat(route.Workspace)
+	}
+	st.Run(ctx, remote, a.update)
+	// Before the app's first frame: the view starts on the level the address names (ConsoleMachine.tsx).
+	a.applyRoute(id, a.C.Router.Get())
+	a.wrote = console.Route{}
+}
+
+// keyWatch tells the runtime when the machine in scope refuses this browser's key
+// (ConsoleMachine.tsx · authStore → keyRefused); the relay's own refusal of the session is not that.
+type keyWatch struct {
+	next    http.RoundTripper
+	refused func()
+}
+
+func (k keyWatch) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := k.next.RoundTrip(req)
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		return res, err
+	}
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	res.Body.Close()
+	res.Body = io.NopCloser(bytes.NewReader(raw))
+	var said struct {
+		Error any `json:"error"`
+	}
+	if json.Unmarshal(raw, &said) != nil || said.Error != console.RelayUnauth {
+		go k.refused()
+	}
+	return res, nil
+}
+
+// consoleInitials is ConsoleDevicesView.tsx · initialsOf (not account-store's: it slices the first word).
+func consoleInitials(username string) string {
+	var words []string
+	for _, w := range initialsSplit.Split(strings.TrimSpace(username), -1) {
+		if w != "" {
+			words = append(words, w)
+		}
+	}
+	if len(words) == 0 {
+		return "?"
+	}
+	if len(words) > 1 {
+		return strings.ToUpper(string([]rune(words[0])[0]) + string([]rune(words[1])[0]))
+	}
+	r := []rune(words[0])
+	return strings.ToUpper(string(r[:min(2, len(r))]))
+}
+
+// PairView is the pair page (console/console-pair.ts → ConsolePairPage.tsx).
+func (a *ConsoleApp) PairView(c *ui.Context) {
+	RegisterFonts()
+	a.consolePairPage(c, a.consoleInk(c.Theme().Dark))
+}
+
+// View is the page.
+func (a *ConsoleApp) View(c *ui.Context) {
+	view, notice := a.C.Runtime.State()
+	if view.Kind != "invite" && a.p5Invite.active {
+		a.p5Invite.active = false
+		a.p5Invite.turn++
+	}
+	if view.Kind == "machine" && a.machine != nil {
+		a.machine.View(c)
+		a.takeMachineSkin()
+		// The address follows the view (zoom-sync.ts · followZoom), written after the frame.
+		if next, ok := a.routeOfView(); ok {
+			a.wrote = next
+			go a.update(func() { a.C.Router.Go(next) })
+		}
+		// The line stands over a machine too (console-main.tsx mounts it above every page).
+		a.m17NewerCheck()
+		a.m17NewerView(c)
+		return
+	}
+	RegisterFonts()
+	k := a.consoleInk(c.Theme().Dark)
+	switch view.Kind {
+	case "starting":
+		a.startingPage(c, k)
+	case "sign-in":
+		a.signInPage(c, k, notice)
+	case "invite":
+		// A room's invite link, signed in or not (ConsoleShell.tsx · ConsoleInvite).
+		a.consoleInvitePage(c, k, notice)
+	default:
+		a.devicesPage(c, k, view, notice)
+	}
+	a.m17NewerCheck()
+	a.m17NewerView(c)
+}

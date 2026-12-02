@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './turn-annotations'
 
 /**
@@ -83,7 +84,7 @@ function isConversation(value: unknown): value is CallConversation {
 export class CallConversationStore {
   private readonly file: string
 
-  constructor(base: string = path.join(homedir(), '.cookrew')) {
+  constructor(base: string = cookrewHome()) {
     this.file = path.join(base, 'call-conversations.json')
   }
 

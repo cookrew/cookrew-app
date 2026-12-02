@@ -1,0 +1,315 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/cookrew/cookrew-app/native/app/zoom"
+	"github.com/egoist/mygo/ui"
+)
+
+// View is the window: the top bar, and under it the zoom's stage at one of
+// its rest stops, with the dock at its foot. Motion between the stops is not
+// drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
+func (s *Store) View(c *ui.Context) {
+	ww, wh := c.Size()
+	s.viewSized(c, ww, wh)
+}
+
+// viewSized is View in a box of its own size: the window's, or a guest
+// machine's place under this window's title line (p6_machine_guest.go).
+func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
+	s.p7RoomPass()    // a room no part drew last frame is let go
+	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
+	s.p2ReplicaBoot()
+	RegisterFonts()
+	k := InkOf(s.pageSkin(), s.night(c))
+	s.keepPageSkin()
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) {
+		c.OnShortcut(0, ui.KeySlash, s.openBoard)
+	}
+	s.noteRecent()
+	// Every press in the window passes the root on its way (press_hold.go).
+	ui.Box(c).Size(ww, wh).Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
+		if s.shell.crash != nil {
+			s.crashPanel(c, k, ww, wh)
+			return
+		}
+		s.guard(c, func() { s.window(c, k, ww, wh) })
+		// The room's share sheet is the window's modal: over everything (p7_room_sheet.go).
+		if s.p7RoomUI.Open {
+			s.p7RoomSheetView(c, ww, wh, k)
+		}
+	})
+	s.pressPassDone()
+}
+
+// window is everything the error boundary holds.
+func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
+	{
+		defer func() {
+			s.browserFullView(c, k, ww, wh)
+			s.accountToasts(c, k, ww)
+			s.eventToasts(c, k, ww)
+			s.shellNotices(c, k, ww)
+			s.accountCards(c, k, ww)
+			s.p7CompanionSheet(c, k, ww, wh)
+			s.p7PathSheet(c, k, ww, wh)
+			if s.account.sheet != nil && (s.hints == nil || !s.hints.pairing) {
+				s.accountPanel(c, k, ww, wh)
+			}
+			if s.moreOpen {
+				s.workspaceMoreMenu(c, k, ww, wh)
+			}
+			if s.wall != nil {
+				s.workspaceWallView(c, k, ww, wh)
+				if s.wall != nil && s.wall.edit != nil {
+					s.workspaceEditSheet(c, k, ww, wh)
+				}
+				if s.wall != nil && s.wall.remove != nil {
+					s.workspaceRemoveSheet(c, k, ww, wh)
+				}
+			}
+			if s.hints != nil && s.hints.shown != "" {
+				s.hintCard(c, k, ww, wh)
+			} else {
+				steadyGap(c) // the card comes by itself, after a turn settles (steady.go)
+			}
+			if s.hints != nil && s.hints.pairing {
+				s.pairSheet(c, k, ww, wh)
+			}
+			if s.remote != nil && s.remote.confirm && s.remote.access != nil {
+				s.restartAsk(c, k, ww, wh)
+			}
+			if s.shell.upd.confirm {
+				s.updateRestartAsk(c, k, ww, wh)
+			}
+			if s.routing != nil && s.routing.open {
+				s.routingPanel(c, k, ww, wh)
+			}
+			if s.directories != nil {
+				s.workspaceDirectoriesView(c, k, ww, wh)
+			}
+			if s.creating != nil {
+				s.workspaceCreateSheet(c, k, ww, wh)
+			}
+			if s.launch != nil {
+				s.launchSettingsView(c, k, ww, wh)
+			}
+			if s.modelGuide.sheetOpen {
+				s.magpieSettingsView(c, k, ww, wh)
+			}
+			if s.cards.menu != nil {
+				s.cardMenuView(c, k, ww, wh)
+			}
+			if s.closing != "" {
+				s.confirmClose(c, k, ww, wh)
+			}
+			s.teamSheetsView(c, k, ww, wh)
+			s.m13View(c, k, ww, wh)
+			if s.board != nil {
+				s.boardView(c, k, ww, wh)
+			}
+			if s.inspector != nil {
+				s.detailView(c, k, ww, wh)
+			}
+			if s.skinSheet {
+				s.skinSheetView(c, k, ww, wh)
+			}
+			s.useLayers(c, k, ww, wh)
+			s.securityOverlays(c, k, ww, wh)
+		}()
+		ui.Column(c).Fill().Children(func() {
+			s.header(c, k, ww)
+			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
+				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
+					// The skin's texture over the paper (skin_ground.go).
+					if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
+						p.Image(tex, r, ui.FillBox)
+					}
+				})
+				s.stage(c, k, float64(ww), float64(wh-s.headH()))
+			})
+		})
+	}
+}
+
+// stage draws the stop, in the stage's own coordinates. Between stops it is
+// one scene on the zoom's path (m15_tween.go): this frame's clock runs first,
+// then the page the store is on is drawn where that camera puts it.
+func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
+		reduced := c.Preferences().ReduceMotion
+		moving := s.m15Move(w, h, reduced)
+		switch {
+		case len(s.Machines) == 0 || s.localMachine() == nil || s.localMachine().Snapshot == nil:
+			msg := "Reading this machine…"
+			if s.Err != "" {
+				msg = s.Err
+			}
+			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case s.item != "":
+			s.stageItem(c, k, w, h)
+			if s.item != "" {
+				s.promptCorner(c, k, w, h)
+				return
+			}
+			s.stopArtifacts(c, k, w, h)
+		case s.full != "":
+			s.stageFull(c, k, w, h)
+			if s.full != "" {
+				return
+			}
+			s.stopAgents(c, k, w, h)
+		case s.stop == StopDevices:
+			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
+		case s.stop == StopAgents:
+			s.m15Under(c, k, w, h)
+			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
+		case s.stop == StopArtifacts:
+			s.m15Under(c, k, w, h)
+			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
+		default:
+			s.m15Under(c, k, w, h)
+			s.m15Page(c, StopWorkspaces, w, h, func() { s.stopWorkspaces(c, k, w, h) })
+		}
+		// The next frame of the walk (one at a time: a frame asks for the next).
+		// The faces' own clock is the store's (m15FaceClock), never the draw's:
+		// a frame that asked for the next one would keep a still screen redrawing.
+		// Always there, so that nothing after it moves as the walk ends (m15Page).
+		ui.Box(c.Key("m15-next")).Absolute().Size(1, 1).PassThrough().Draw(func(*ui.Painter, ui.Rect) {
+			if moving {
+				c.Invalidate()
+			}
+		})
+		s.viewTools(c, k)
+		if s.firstShowing() {
+			if !s.first.away {
+				s.firstRunView(c, k, float32(w), float32(h))
+				return
+			}
+			// first-run.css · .fr-back: centred under the bar.
+			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
+			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(999).Background(k.Card).
+				Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
+				OnClick(func() { s.first.away = false }).Children(func() {
+				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
+			})
+		}
+		if s.Err != "" && len(s.Machines) > 0 {
+			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
+		} else {
+			steadyGap(c)
+		}
+		s.m17TrustRowView(c, k, w)
+		s.dock(c, k, float32(w), float32(h))
+		s.m17BarCardView(c, k, w, h)
+		s.m17RemoteCardView(c, k, w, h)
+		s.accountNudgeView(c, k, float32(w))
+		s.p6GuestView(c, k, w, h)
+		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)
+		s.p6RoomShelf(c, k, w)
+		s.p6MemberRoomView(c, k, w, h)
+	})
+}
+
+// viewTools is the stop's own toolbar at the top right (ViewTools.tsx): the
+// crew's columns at the agents, the tiles' text size at the workspaces, and
+// the remote desktop button where this surface can share its screen. Nothing
+// at all when it would hold nothing.
+func (s *Store) viewTools(c *ui.Context, k Ink) {
+	desk := s.canShareScreen()
+	seg := func(labels []string, on int, pick func(int)) {
+		for i, l := range labels {
+			bg, fg := ui.Transparent, k.Ink
+			if i == on {
+				bg, fg = k.Ink, k.Paper
+			}
+			ui.Box(c).Size(30, 28).Radius(6).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				if l == "grid" {
+					ui.Icon(c, IconOf("grid")).Size(12, 12).TextColor(fg)
+					return
+				}
+				size := float32(11)
+				if l == "A" {
+					size = []float32{11, 13.5, 16}[i]
+				}
+				ui.Text(c, l).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg)
+			}).Key("tool-" + l + string(rune('0'+i))).OnClick(func() { pick(i) })
+		}
+		if desk {
+			ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
+		}
+	}
+	if desk || s.stop == StopAgents || s.stop == StopWorkspaces {
+		s.viewToolsBar(c, k, seg)
+	} else {
+		steadyGap(c)
+	}
+	if s.stop == StopDevices {
+		s.deviceTiles(c, k)
+	}
+	if s.stop == StopWorkspaces {
+		door := func() ui.Element {
+			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
+			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
+			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
+				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+			}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+		}
+		// On a phone the top corner is the device's own title: the door sits above the
+		// bar, 92 up, centred (zoom.css · .zv-new-workspace @media max-width 700px).
+		if ww, _ := c.Size(); ww <= p6NarrowW {
+			ui.Row(c).Absolute().Left(0).Right(0).Bottom(92).Justify(ui.Center).Children(func() { door() })
+		} else {
+			door().Absolute().Left(12).Top(12)
+		}
+	}
+}
+
+func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on int, pick func(int))) {
+	// A phone stands it 16 from the right and offers 2 to 5 a row, 2 by default
+	// (crew-cols.ts · perRowChoices, zoom-layout.ts · CREW_COLS).
+	ww, _ := c.Size()
+	narrow := p6Narrow(float64(ww))
+	right := float32(12)
+	if narrow {
+		right = 16
+	}
+	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
+		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.ShadowSm).Children(func() {
+		switch s.stop {
+		case StopAgents:
+			choices := []int{3, 4, 5}
+			if narrow {
+				choices = []int{2, 3, 4, 5}
+			}
+			cols := s.crewCols
+			if !slices.Contains(choices, cols) {
+				cols = zoom.DefaultCrewCols(narrow)
+			}
+			labels := []string{"grid"}
+			on := 0
+			for i, n := range choices {
+				labels = append(labels, fmt.Sprint(n))
+				if n == cols {
+					on = i + 1
+				}
+			}
+			seg(labels, on, func(i int) {
+				if i > 0 {
+					s.crewCols = choices[i-1]
+				}
+			})
+		case StopWorkspaces:
+			// The tile's type is a desk's pick only (ZoomView.tsx · tileSizeAt: !narrow).
+			if !narrow {
+				seg([]string{"A", "A", "A"}, 0, func(int) {})
+			}
+		}
+		s.remoteDeskButton(c, k)
+	})
+}

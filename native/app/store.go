@@ -1,0 +1,745 @@
+// Package app holds the shared MyGo views and their state.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/app/zoom"
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+type CardTab struct {
+	ID    string `json:"id"`
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
+type Card struct {
+	Position struct {
+		X float32 `json:"x"`
+		Y float32 `json:"y"`
+	} `json:"position"`
+	Size struct {
+		Width  float32 `json:"width"`
+		Height float32 `json:"height"`
+	} `json:"size"`
+	ID           string             `json:"id"`
+	Kind         string             `json:"kind"`
+	Name         string             `json:"name"`
+	Preset       string             `json:"preset,omitempty"`
+	Command      string             `json:"command,omitempty"`
+	Role         *string            `json:"role,omitempty"`
+	Orch         bool               `json:"orch,omitempty"`
+	Cwd          string             `json:"cwd,omitempty"`
+	Brief        string             `json:"brief,omitempty"`
+	Git          *source.GitInfo    `json:"git,omitempty"`
+	LaneAutoLand bool               `json:"laneAutoLand,omitempty"`
+	LaneLast     *source.LandResult `json:"laneLast,omitempty"`
+	// A browser's page and tabs, a note's words.
+	URL         string    `json:"url,omitempty"`
+	Tabs        []CardTab `json:"tabs,omitempty"`
+	ActiveTabID string    `json:"activeTabId,omitempty"`
+	Content     string    `json:"content,omitempty"`
+	CustomName  string    `json:"customName,omitempty"`
+	Locked      bool      `json:"locked,omitempty"`
+	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
+	ServedSession json.RawMessage `json:"servedSession,omitempty"`
+	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
+}
+
+type CardForkOf struct {
+	SourceName string `json:"sourceName"`
+	TurnIndex  int    `json:"turnIndex"`
+}
+
+type Workspace struct {
+	Name        string   `json:"name"`
+	Dir         string   `json:"dir"`
+	Dirs        []string `json:"dirs,omitempty"`
+	Nodes       []Card   `json:"nodes"`
+	Connections []struct {
+		A string `json:"a"`
+		B string `json:"b"`
+	} `json:"connections"`
+}
+
+type WorkspaceMeta struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Icon  string   `json:"icon"`
+	Dir   string   `json:"dir"`
+	Dirs  []string `json:"dirs"`
+	Brief string   `json:"brief"`
+}
+
+type WorkspaceList struct {
+	Workspaces []WorkspaceMeta `json:"workspaces"`
+	ActiveID   string          `json:"activeId"`
+}
+
+// Store is read and written on the UI thread. Network results go through update.
+type Store struct {
+	// SchemeAuto: this page follows the system's dark appearance (a browser's page); the
+	// desktop's window is always light (main.tsx · applyColorScheme; p8_scheme.go).
+	SchemeAuto bool
+	// PhonePage: this is a phone's page of one machine (main.tsx · browserPage, no console):
+	// it reloads for the machine's newer build (machine-session.ts · watchBuild).
+	PhonePage bool
+	builds    buildWatch
+	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
+	// own; KeepSkin keeps the machine's (p8_page_skin.go).
+	KeptSkin string
+	KeepSkin func(string)
+	// userInputAt is the last press or key anywhere in the window (p8_user_input.go).
+	userInputAt time.Time
+	Link        string
+	// The path badge's facts (p7_path_badge.go · pathView): the page's origin,
+	// whether it rides the relay (the console's machine), and that machine's name.
+	PathOrigin  string
+	PathRelayed bool
+	PathDesktop string
+	// PathLatency is the measured round trip, nil until measured; PathMachines: the console, whose
+	// account machines are one level out (path-link.ts · machinesUrl).
+	PathLatency  *float64
+	PathMachines bool
+	// p7CompanionOpen is CompanionAvatar's sheet (p7_companion.go).
+	p7CompanionOpen bool
+	// p7PathOpen is PathSheet, from More → Connection.
+	p7PathOpen bool
+	// p7Inside is HeaderRoute.tsx · remoteRoute: inside another machine, its name and
+	// what its guest reports (remote-machine-store · heard); nil outside every machine.
+	// Only MachineGuestView sets it (p6_machine_guest.go · enterMachine).
+	p7Inside *p7RemoteRoute
+	// p7GuestCommand is remotePlace.command: the route's steps ask the guest to go there.
+	p7GuestCommand func(kind string)
+	// p4Guest is MachineGuestView's share report (p4_guest_share.go): on a guest's
+	// Store, report tells its window SHARE was pressed; on the window, sharing is
+	// the visit whose room's sheet is up.
+	p4Guest struct {
+		report  func()
+		sharing *p6Guest
+	}
+	Workspace *Workspace
+	List      WorkspaceList
+	Err       string
+	Skin      string
+	hold      pressHold // shapes held still under a press (press_hold.go)
+	// Sealer is the app's keychain sealer (native/shell_secrets.go): the trial
+	// hooks seal and open through it; nothing draws with it.
+	Sealer Sealer
+	// Updater installs releases on a signed desktop bundle (core/update), nil elsewhere; Quit ends the app after.
+	Updater AppUpdater
+	Quit    func()
+	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
+	OpenMachine func(id string)
+	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
+	OnConsole bool
+	// Clouds orders and ends cloud sandboxes where the source does not (the console's registry routes).
+	Clouds source.CloudSandboxes
+	// Machines is the devices level: this machine first (its own feed), then the account's others.
+	Machines []Machine
+
+	PickWorkspaceFolder func() (string, error)
+	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
+	PickFiles func() ([]string, error)
+	// pr is the global prompt (prompt_state.go).
+	pr        promptBox
+	creating  *workspaceCreate
+	wall      *workspaceWall
+	moreOpen  bool
+	skinSheet bool      // the skin picker (skin_sheet.go)
+	pets      petTroops // the pet troops (pet_cards.go), for whoever mounts them
+	board     *boardPanel
+	inspector *detailPanel
+	// first is the first run (firstrun.go); nil until main says its stage.
+	first  *firstRun
+	hints  *firstHints
+	remote *remoteRows
+	// use is the remote desk (use_state.go): picker, unlock, screen cards' bars.
+	use useDesk
+	// setupRun is the Setup card's line as it runs (one at a time, the first run's or the routing panel's).
+	setupRun *setupRun
+	routing  *routing
+	account  accountModel
+	// accountLinks is the SECURITY tab's sign-in links (m17_links.go).
+	accountLinks  m17Links
+	access        accessRows
+	nudge         accountNudge
+	metrics       *p1Metrics // the Activity panel while it is open (p1_metrics_view.go)
+	p1deck        p1Deck     // the full view paged sideways (p1_deck_swipe.go)
+	modelGuide    modelGuide
+	launch        *launchSheet
+	share         shareDevices
+	firstAutoName string
+	directories   *workspaceDirs
+
+	stop     Stop
+	open     string // the workspace the crew and the artifacts are of ("" = the one in front)
+	focus    string // the agent the keys stand on
+	crewCols int    // the crew's columns the owner picked (0 = the default)
+	fleetRev int
+	// Activity is each terminal's turn, by terminal id (the card's words).
+	Activity map[string]Activity
+	// card is the agent whose card is open on the crew ("" = none).
+	card string
+	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
+	drafts map[string]*string
+	sent   map[string]sentReply
+	// unfolded is the words a card's body was unfolded on, by agent (CardBody.tsx · openOn).
+	unfolded map[string]string
+	// full is the agent shown in full ("" = none); look is its body's look
+	// ("log", the terminal; "chat" the transcript, not ported yet).
+	full string
+	look string
+	term *liveTerm
+	// item is the browser or note shown in full ("" = none).
+	item      string
+	cast      *castView
+	browser   browserChrome // the page's chrome in full (browser_layer.go)
+	noteEdit  *noteEdit
+	chat      *chatModel
+	keys      chan termKeys
+	lastInput map[string]time.Time
+	// closing is the card the close sheet asks about ("" = none).
+	closing   string
+	closeBusy bool
+	closeErr  string
+	// thumbScroll is how far a tall artifacts grid is scrolled.
+	thumbScroll ui.ScrollState
+	// deep is the full view's deep parts (M08): translation, pictures, artifacts, watches.
+	deep fullDeep
+	// cards is the agent cards' controls: dials, route, menu, renames, pages, vault (cards.go).
+	cards cardControls
+	// teams is the M12 sheets: fork, save, import and its gate, new device, artifact and files (sheet_kit.go).
+	teams teamSheets
+	// shell is the ⋯ menu's switches, the toasts, the notices, the crash and the wall's recency (shell_state.go).
+	shell shellState
+	// m13 is the watch's pairing, the six words, another computer's words and the sandbox share (watch_sheet.go).
+	m13 m13Sheets
+	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
+	m17 m17Cards
+	p6  p6State
+	// p7Room is the rooms this window holds (p7_room_store.go).
+	p7Room p7Rooms
+	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
+	p7Devices    p7DevicesRooms
+	p7MemberOpen *source.RoomRow
+	// p7RoomUI is the room's sheet (p7_room_sheet.go), and p7RoomCopied the link it copied last.
+	p7RoomUI p7RoomUI
+	// p7RoomScroll is the room sheet's scroll place (a test pins it to measure a part where the reference has it).
+	p7RoomScroll   ui.ScrollState
+	p7RoomCopied   bool
+	p7RoomCopiedAt float64
+	// p7RoomClock is the instant the sheet's "expires in …" reads (a test pins it); nil is now.
+	p7RoomClock func() float64
+	// p7RoomAgain, set by the devices stop, reads its rooms again when the sheet closes.
+	p7RoomAgain func()
+	// noCast is a bridge with no browser stream (the renderer's demo client): a
+	// page in full stands on its unavailable surface (cast.go).
+	noCast bool
+	// m15 is the zoom's motion between its stops (m15_tween.go).
+	m15 m15Zoom
+
+	ctx      context.Context
+	src      source.Source
+	update   Updater
+	pending  bool
+	stateRev uint64
+	listRev  uint64
+	// replica is the page copy drawn over the canvas (p2_replica.go); off unless the page asks.
+	replica p2Replica
+}
+
+type Updater func(fn func())
+
+func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
+	s.ctx, s.src, s.update = ctx, src, update
+	s.replica.on, s.replica.boot, s.replica.local, s.replica.fixture = p2ReplicaFlag()
+	s.refreshAccount()
+	go s.runAccount(ctx)
+	go s.runFirstRun(ctx)
+	go s.loadWatches(ctx)
+	s.startUse()
+	go s.runFaceClock(ctx)
+	go s.runShell(ctx)
+	go src.Follow(ctx, func(c source.Change) {
+		update(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			switch c.Kind {
+			case source.WorkspaceChanged:
+				if !s.pending {
+					s.stateRev++
+					s.applyWorkspace(c.Payload)
+				}
+			case source.WorkspacesChanged:
+				if !s.pending {
+					s.listRev++
+					s.applyList(c.Payload)
+				}
+			case source.LinkChanged:
+				json.Unmarshal(c.Payload, &s.Link)
+			case source.ChatEventChanged:
+				s.p7RoomPushed(c.Payload)
+			case source.SkinChanged:
+				json.Unmarshal(c.Payload, &s.Skin)
+			case source.BuildChanged:
+				var b struct{ ID json.RawMessage }
+				if json.Unmarshal(c.Payload, &b) == nil {
+					s.builds.saw(b.ID)
+				}
+			case source.FleetChanged:
+				s.applyFleet(c.Payload)
+			case source.RouteChanged:
+				s.applyRoute(c.Payload)
+			case source.AccountChanged:
+				s.refreshAccount()
+				s.gateAccountChanged()
+				if s.firstShowing() || (s.routing != nil && s.routing.open) {
+					s.readModelGuide()
+				}
+			case source.AccountRequestsChanged:
+				var id string
+				if json.Unmarshal(c.Payload, &id) == nil && id != "" && (s.account.sheet == nil || !s.account.sheet.busy) {
+					s.openAccountTab(tabRequests)
+				} else {
+					s.refreshAccount()
+				}
+			case source.AccountEvent:
+				s.addAccountToast(c.Payload)
+			case source.MagpieLiveChanged:
+				var values source.MagpieValues
+				if json.Unmarshal(c.Payload, &values) == nil {
+					if s.modelGuide.live == nil {
+						s.modelGuide.live = &source.MagpieLive{}
+					}
+					s.modelGuide.live.Values = &values
+				}
+			case source.FirstRunChanged:
+				s.applyFirstRun(c.Payload)
+			case source.TuningChanged:
+				s.applyTuningPush(c.Payload)
+			case source.CardRouteChanged:
+				s.applyCardRoutePush(c.Payload)
+			case source.ActivityChanged:
+				var a Activity
+				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
+					s.putActivity(a)
+					s.heardActivity(a)
+				}
+			case source.ListenChanged:
+				s.onListen(c.Payload)
+			case source.SubagentsChanged, source.MonitorsChanged:
+				s.applyWatch(c)
+			case source.RemoteHostChanged, source.UnlockGrantsChanged:
+				s.applyUsePush(c)
+			default:
+				s.shellChange(c)
+			}
+		})
+	})
+	stateRev, listRev := s.stateRev, s.listRev
+	go func() {
+		load, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		// Each answer keeps its own error: the closures run later, on the UI thread.
+		state, stateErr := src.Workspace(load)
+		update(func() {
+			if ctx.Err() != nil || s.stateRev != stateRev || s.pending {
+				return
+			}
+			if stateErr != nil {
+				s.Err = stateErr.Error()
+				return
+			}
+			s.applyWorkspace(state)
+		})
+		list, listErr := src.Workspaces(load)
+		update(func() {
+			if ctx.Err() != nil || s.listRev != listRev || s.pending {
+				return
+			}
+			if listErr != nil {
+				if s.Err == "" {
+					s.Err = listErr.Error()
+				}
+				return
+			}
+			s.applyList(list)
+		})
+		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {
+			var gauges Gauges
+			if json.Unmarshal(g, &gauges) == nil {
+				update(func() { s.localGauges(&gauges) })
+			}
+		}
+		if raw, err := src.Activities(load); err == nil {
+			var all []Activity
+			if json.Unmarshal(raw, &all) == nil {
+				update(func() {
+					for _, a := range all {
+						if _, known := s.Activity[a.TerminalID]; !known {
+							s.putActivity(a)
+						}
+					}
+				})
+			}
+		}
+		if skin, err := src.Skin(load); err == nil && skin != "" {
+			update(func() {
+				if ctx.Err() == nil && s.Skin == "" {
+					s.Skin = skin
+				}
+			})
+		}
+	}()
+}
+
+// switchFront brings a workspace to the front: the desktop's focus, or the
+// console's seat (source.SwitchWorkspace), and reads its canvas.
+func (s *Store) switchFront(id string) {
+	s.switchFrontThen(id, func(bool) {})
+}
+
+func (s *Store) switchFrontThen(id string, done func(bool)) {
+	if s.pending || s.src == nil {
+		done(false)
+		return
+	}
+	if s.List.ActiveID == id && s.Workspace != nil {
+		done(true)
+		return
+	}
+	s.pending = true
+	s.Err = ""
+	s.stateRev++
+	s.listRev++
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		list, err := s.src.SwitchWorkspace(ctx, id)
+		var state json.RawMessage
+		if err == nil {
+			state, err = s.src.Workspace(ctx)
+		}
+		s.update(func() {
+			if s.ctx.Err() != nil {
+				return
+			}
+			s.pending = false
+			if list != nil {
+				s.applyList(list)
+			}
+			if err != nil {
+				if list != nil {
+					s.Workspace = nil
+				}
+				s.Err = fmt.Sprintf("Cannot open workspace: %v", err)
+				done(false)
+				return
+			}
+			loaded := s.applyWorkspace(state)
+			if !loaded || s.List.ActiveID != id {
+				s.Workspace = nil
+			}
+			done(loaded && s.List.ActiveID == id)
+		})
+	}()
+}
+
+func (s *Store) applyWorkspace(raw json.RawMessage) bool {
+	var w *Workspace
+	if err := json.Unmarshal(raw, &w); err != nil || w == nil {
+		s.Err = "Cannot read workspace"
+		return false
+	}
+	s.Workspace, s.Err = w, ""
+	return true
+}
+
+func (s *Store) applyList(raw json.RawMessage) {
+	var list WorkspaceList
+	if err := json.Unmarshal(raw, &list); err != nil {
+		s.Err = "Cannot read workspaces"
+		return
+	}
+	s.List = list
+	s.applyWorkspaceNames()
+}
+
+// Workspace names and icons can change without a new fleet snapshot.
+func (s *Store) applyWorkspaceNames() {
+	workspaces := s.localWorkspaces()
+	for i := range workspaces {
+		workspace := &workspaces[i]
+		meta := s.wallWorkspace(workspace.ID)
+		if meta.ID == "" {
+			continue
+		}
+		workspace.Name = meta.Name
+		if meta.Icon != "" {
+			workspace.Icon = &meta.Icon
+		}
+	}
+}
+
+// ── the zoom's data and where it stands ─────────────────────────────────
+
+// Stop is a level the zoom rests at (zoom-path.ts · BAR_STOPS).
+type Stop int
+
+const (
+	StopWorkspaces Stop = iota // the device: this machine's tiles (the app opens here)
+	StopDevices                // every machine
+	StopAgents                 // the open workspace's crew
+	StopArtifacts              // the open workspace's browsers and notes
+)
+
+// applyFleet folds one event of this machine's feed in; a gap drops the
+// snapshot until the next one (fleet.ts: a rev not previous + 1).
+func (s *Store) applyFleet(raw json.RawMessage) {
+	var e FleetEvent
+	if json.Unmarshal(raw, &e) != nil {
+		return
+	}
+	if len(s.Machines) == 0 || !s.Machines[0].Local {
+		s.Machines = append([]Machine{{ID: "this-desktop", Local: true, Online: true}}, s.Machines...)
+	}
+	m := &s.Machines[0]
+	if m.Snapshot == nil {
+		if e.Type != "snapshot" {
+			return
+		}
+		m.Snapshot = &FleetSnapshot{}
+	}
+	if !m.Snapshot.Apply(e) {
+		m.Snapshot = nil // a gap: the feed sends a snapshot when it is read again
+		return
+	}
+	if e.Type == "snapshot" || e.Type == "workspace" {
+		s.applyWorkspaceNames()
+	}
+}
+
+func (s *Store) localGauges(g *Gauges) {
+	if len(s.Machines) == 0 {
+		s.Machines = []Machine{{ID: "this-desktop", Local: true, Online: true}}
+	}
+	s.Machines[0].Gauges = g
+}
+
+func (s *Store) localMachine() *Machine {
+	for i := range s.Machines {
+		if s.Machines[i].Local {
+			return &s.Machines[i]
+		}
+	}
+	return nil
+}
+
+func (s *Store) machineName() string {
+	if m := s.localMachine(); m != nil && m.Snapshot != nil {
+		return m.Snapshot.Machine.Name
+	}
+	return "This Mac"
+}
+
+func (s *Store) localWorkspaces() []FleetWorkspace {
+	if m := s.localMachine(); m != nil && m.Snapshot != nil {
+		return m.Snapshot.Workspaces
+	}
+	return nil
+}
+
+// frontWorkspace is the one the desktop shows (the feed's focused one).
+func (s *Store) frontWorkspace() *FleetWorkspace {
+	wss := s.localWorkspaces()
+	m := s.localMachine()
+	// The switch's answer first: on the console it is this page's seat, not the desktop's focus.
+	for i := range wss {
+		if s.List.ActiveID != "" && wss[i].ID == s.List.ActiveID {
+			return &wss[i]
+		}
+	}
+	for i := range wss {
+		if m.Snapshot.FocusedWorkspaceID != nil && wss[i].ID == *m.Snapshot.FocusedWorkspaceID || wss[i].State == "focused" {
+			return &wss[i]
+		}
+	}
+	if len(wss) > 0 {
+		return &wss[0]
+	}
+	return nil
+}
+
+// openWorkspace is the one the crew and the artifacts levels show.
+func (s *Store) openWorkspace() *FleetWorkspace {
+	wss := s.localWorkspaces()
+	for i := range wss {
+		if wss[i].ID == s.open {
+			return &wss[i]
+		}
+	}
+	return s.frontWorkspace()
+}
+
+// needsYou counts the agents waiting on the owner, on this machine.
+func (s *Store) needsYou() int {
+	n := 0
+	for _, ws := range s.localWorkspaces() {
+		for _, a := range ws.Agents {
+			if a.Phase == "waiting" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// tiesOf is the wires between a workspace's agents, from its canvas when it
+// is the one in memory (the crew's tree; zoom-layout.ts · crewRows).
+func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
+	front := s.frontWorkspace()
+	if s.Workspace == nil || front == nil || ws.ID != front.ID {
+		return nil
+	}
+	var out []zoom.Tie
+	for _, c := range s.Workspace.Connections {
+		out = append(out, zoom.Tie{A: c.A, B: c.B})
+	}
+	return out
+}
+
+func (s *Store) goStop(stop Stop) {
+	s.openFull("")
+	s.openItem("")
+	s.stop = stop
+	s.card = ""
+	if stop == StopDevices || stop == StopWorkspaces {
+		s.focus = ""
+	}
+	// The zoom walks to the new stop (m15_tween.go), never cutting.
+	s.m15Aim()
+}
+
+// zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).
+func (s *Store) zoomOut() {
+	switch s.stop {
+	case StopAgents, StopArtifacts:
+		s.goStop(StopWorkspaces)
+	default:
+		s.goStop(StopDevices)
+	}
+}
+
+// openCrew and openArtifacts are a tile's two doors. Another workspace is
+// switched to first, as the renderer does (ZoomView · switchWorkspace).
+func (s *Store) openCrew(id string) {
+	s.open = id
+	s.switchFront(id)
+	s.goStop(StopAgents)
+}
+
+func (s *Store) openArtifacts(id string) {
+	s.open = id
+	s.switchFront(id)
+	s.goStop(StopArtifacts)
+}
+
+// focusAgent opens an agent's card where its face is, or closes it (a second press).
+func (s *Store) focusAgent(id string) {
+	if s.card == id {
+		s.card, s.focus = "", ""
+		return
+	}
+	s.card, s.focus = id, id
+}
+
+// needsYouHere counts the agents of the workspace in front waiting on the owner (the board badge).
+func (s *Store) needsYouHere() int {
+	ws := s.frontWorkspace()
+	if ws == nil {
+		return 0
+	}
+	n := 0
+	for _, a := range ws.Agents {
+		if a.Phase == "waiting" {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *Store) putActivity(a Activity) {
+	if s.Activity == nil {
+		s.Activity = map[string]Activity{}
+	}
+	var known *Activity
+	if k, ok := s.Activity[a.TerminalID]; ok {
+		known = &k
+	}
+	s.Activity[a.TerminalID] = MergeActivity(known, a)
+	s.noteTurn(s.Activity[a.TerminalID])
+}
+
+type sentReply struct {
+	text string
+	at   time.Time
+}
+
+// sentShown is how long the card shows what was sent, in place of its turn (quick-reply.tsx · SENT_MS).
+const sentShown = 4 * time.Second
+
+func (s *Store) draftOf(id string) *string {
+	if s.drafts == nil {
+		s.drafts = map[string]*string{}
+	}
+	if s.drafts[id] == nil {
+		s.drafts[id] = new(string)
+	}
+	return s.drafts[id]
+}
+
+// sendReply types the draft into the agent's terminal and presses Enter
+// (live-line.ts · submitLine): the card says what was sent for a moment.
+func (s *Store) sendReply(id string) {
+	d := s.draftOf(id)
+	text := strings.TrimSpace(*d)
+	if text == "" || s.src == nil {
+		return
+	}
+	*d = ""
+	s.noteInput(id)
+	if s.sent == nil {
+		s.sent = map[string]sentReply{}
+	}
+	s.sent[id] = sentReply{text, time.Now()}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		err := s.src.Input(ctx, id, text)
+		if err == nil {
+			err = s.src.Input(ctx, id, "\r")
+		}
+		if err != nil {
+			s.update(func() {
+				delete(s.sent, id)
+				*s.draftOf(id) = text // nothing typed: the words go back in the box
+				s.Err = "Could not send: " + err.Error()
+			})
+		}
+	}()
+}
+
+// Sealer is the app's keychain sealer: Seal answers base64 of the sealed bytes,
+// Unseal opens them again, refusing anything else (shell_secrets.go).
+type Sealer interface {
+	Seal(plain string) (string, error)
+	Unseal(sealed string) (string, error)
+}

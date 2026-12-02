@@ -1,0 +1,5 @@
+/build/
+/.mygo/
+mygo_windows_*.syso
+/parity/out/
+/parity/spec/

@@ -31,13 +31,13 @@ function fake(bytes = Buffer.from('jpeg-bytes')) {
   return {
     asked,
     capturer: {
-      capture: async (rect: ShotRect) => ({
-        resize: ({ width }: { width: number }) => ({
-          toJPEG: (quality: number) => {
-            asked.push({ rect, resizedTo: width, quality })
-            return bytes
-          },
-        }),
+      // The width is asked for now, not applied afterwards: the shell that takes
+      // the picture is the one that can shrink it (workspace-shots.ts · Capturer).
+      capture: async (rect: ShotRect, maxWidth: number) => ({
+        toJPEG: (quality: number) => {
+          asked.push({ rect, resizedTo: maxWidth, quality })
+          return bytes
+        },
       }),
     },
   }

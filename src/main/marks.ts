@@ -46,6 +46,7 @@
 import { appendFileSync, mkdirSync, readFileSync, statSync, type Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 
 export const MARKS_DIR_NAME = 'marks'
@@ -128,7 +129,7 @@ export class MarkRefused extends Error {
 }
 
 export function defaultMarksDir(): string {
-  return path.join(homedir(), '.cookrew', MARKS_DIR_NAME)
+  return path.join(cookrewHome(), MARKS_DIR_NAME)
 }
 
 /**

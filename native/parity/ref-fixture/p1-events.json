@@ -1,0 +1,125 @@
+[
+ {
+  "type": "terminal.recruited",
+  "timestamp": 1796031600000,
+  "entityId": "t-rev",
+  "entityName": "Reviewer",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent"
+ },
+ {
+  "type": "terminal.booted",
+  "timestamp": 1796031660000,
+  "entityId": "t-rev",
+  "entityName": "Reviewer",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent",
+  "durationMs": 2300
+ },
+ {
+  "type": "note.created",
+  "timestamp": 1796033100000,
+  "entityId": "n-notes",
+  "entityName": "Release notes",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent"
+ },
+ {
+  "type": "turn.completed",
+  "timestamp": 1796033520000,
+  "entityId": "t-rev",
+  "entityName": "Reviewer",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent",
+  "durationMs": 94300
+ },
+ {
+  "type": "workspace.switched",
+  "timestamp": 1796036520000,
+  "entityId": "w-docs",
+  "entityName": "Docs Site",
+  "workspaceId": "w-docs",
+  "workspaceName": "Docs Site",
+  "actor": "agent"
+ },
+ {
+  "type": "terminal.recruited",
+  "timestamp": 1796036580000,
+  "entityId": "t-plan",
+  "entityName": "Planner",
+  "workspaceId": "w-docs",
+  "workspaceName": "Docs Site",
+  "actor": "agent"
+ },
+ {
+  "type": "terminal.booted",
+  "timestamp": 1796036640000,
+  "entityId": "t-plan",
+  "entityName": "Planner",
+  "workspaceId": "w-docs",
+  "workspaceName": "Docs Site",
+  "actor": "agent",
+  "durationMs": 1650
+ },
+ {
+  "type": "turn.completed",
+  "timestamp": 1796038200000,
+  "entityId": "t-plan",
+  "entityName": "Planner",
+  "workspaceId": "w-docs",
+  "workspaceName": "Docs Site",
+  "actor": "agent",
+  "durationMs": 41200
+ },
+ {
+  "type": "team.forked",
+  "timestamp": 1796039280000,
+  "entityId": "t-plan",
+  "entityName": "Planner",
+  "workspaceId": "w-docs",
+  "workspaceName": "Docs Site",
+  "actor": "agent",
+  "details": "into Review crew"
+ },
+ {
+  "type": "turn.completed",
+  "timestamp": 1796040600000,
+  "entityId": "t-rev",
+  "entityName": "Reviewer",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent",
+  "durationMs": 212500
+ },
+ {
+  "type": "browser.created",
+  "timestamp": 1796040900000,
+  "entityId": "b-site",
+  "entityName": "Site preview",
+  "workspaceId": "w-docs",
+  "workspaceName": "Docs Site",
+  "actor": "agent"
+ },
+ {
+  "type": "note.deleted",
+  "timestamp": 1796087700000,
+  "entityId": "n-old",
+  "entityName": "Old draft",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent"
+ },
+ {
+  "type": "terminal.dismissed",
+  "timestamp": 1796089200000,
+  "entityId": "t-scout",
+  "entityName": "Scout",
+  "workspaceId": "w-release",
+  "workspaceName": "Release Room",
+  "actor": "agent"
+ }
+]

@@ -128,6 +128,15 @@ jobs:
         with:
           node-version: 22
 
+      # The macOS app IS the MyGo app since 0.7.0: electron-builder packages the bundle and
+      # scripts/mygo-graft.cjs puts `go tool mygo build`'s binary in it (P8). Windows and
+      # Linux stay Electron, which needs no Go.
+      - uses: actions/setup-go@v5
+        if: runner.os == 'macOS'
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+
       - uses: ./.github/actions/restore-installed-deps
         id: deps
 
@@ -190,6 +199,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Unsigned on purpose: do not pick up whatever the runner's keychain has.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # cookrewd's bundle is what the app.asar runs (out/daemon; the hook refuses an asar
+      # without it). Its own step, like Bundle, so nothing here holds a secret.
+      - name: Build cookrewd
+        if: steps.signing.outputs.sign == 'true'
+        run: npm run daemon:build
 
       # Its own step, so the build tool and its plugins run with no secrets.
       - name: Bundle
@@ -259,6 +274,12 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      # The artifact people download must be the MyGo app, with Electron kept as the
+      # daemon's Node (scripts/check-mygo-bundle.mjs).
+      - name: Require the MyGo app in the bundle
+        if: runner.os == 'macOS'
+        run: node scripts/check-mygo-bundle.mjs release/mac*/Cookrew.app
 
       - name: Require the bundled window placement helper
         if: runner.os == 'macOS'

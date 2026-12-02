@@ -1,0 +1,243 @@
+//go:build !js
+
+package main
+
+import (
+	"log"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/cookrew/cookrew-app/native/core/shell"
+	"github.com/cookrew/cookrew-app/native/core/update"
+	"github.com/egoist/mygo"
+)
+
+// nShell is the native app's side of the daemon's $shell:* services
+// (core/shell): notifications, the menu bar item, focus, relaunch. It waits
+// for the app to be ready (connect runs before MyGo's window exists), and
+// does everything on the app's own thread.
+type nShell struct {
+	mu      sync.Mutex
+	ready   bool
+	win     *mygo.Window
+	pending []func(*mygo.Window)
+	tray    *mygo.Tray
+	trayMu  sync.Mutex
+	notes   map[string]func() // shown notifications' clicks, by id (App.OnNotificationClick, once)
+}
+
+var deskShell = &nShell{}
+
+// attach is called once the window exists: what came before runs now.
+func (n *nShell) attach(w *mygo.Window) {
+	n.mu.Lock()
+	n.win, n.ready = w, true
+	queued := n.pending
+	n.pending = nil
+	n.mu.Unlock()
+	for _, fn := range queued {
+		fn(w)
+	}
+}
+
+func (n *nShell) onWindow(fn func(*mygo.Window)) {
+	n.mu.Lock()
+	if n.ready {
+		w := n.win
+		n.mu.Unlock()
+		fn(w)
+		return
+	}
+	n.pending = append(n.pending, fn)
+	n.mu.Unlock()
+}
+
+// Notify shows a desktop notification; clicked and failed go back to the daemon.
+func (n *nShell) Notify(note shell.Note, clicked func(), failed func(why string)) {
+	n.onWindow(func(*mygo.Window) {
+		shown := mygo.NewNotification(mygo.NotificationOptions{ID: note.ID, Title: note.Title, Body: note.Body, Silent: note.Silent})
+		shown.OnClick(clicked)
+		n.trayMu.Lock()
+		if n.notes == nil {
+			n.notes = map[string]func(){}
+		}
+		n.notes[note.ID] = clicked
+		n.trayMu.Unlock()
+		if err := shown.Show(); err != nil {
+			failed(err.Error())
+		}
+	})
+}
+
+// notificationClicked is the app's one click listener: a notification of the daemon's opens what it says.
+func (n *nShell) notificationClicked(id string) {
+	n.trayMu.Lock()
+	click := n.notes[id]
+	delete(n.notes, id)
+	n.trayMu.Unlock()
+	if click != nil {
+		click()
+	}
+}
+
+// CloseNotification takes one back (Notification.close).
+func (n *nShell) CloseNotification(string) {}
+
+// SetTray shows the menu bar item (remote-tray.ts), or removes it (nil).
+func (n *nShell) SetTray(t *shell.Tray) {
+	n.trayMu.Lock()
+	defer n.trayMu.Unlock()
+	if t == nil {
+		if n.tray != nil {
+			n.tray.Destroy()
+			n.tray = nil
+		}
+		return
+	}
+	var items []*mygo.MenuItem
+	for i, row := range t.Rows {
+		if row.Separator {
+			items = append(items, mygo.Separator())
+			continue
+		}
+		item := &mygo.MenuItem{Label: row.Label, Disabled: !row.Enabled}
+		if row.Enabled {
+			i := i
+			item.Click = func(*mygo.MenuItem, *mygo.Window) { t.Choose(i) }
+		}
+		items = append(items, item)
+	}
+	menu := mygo.NewMenu(items)
+	if n.tray == nil {
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "remote", Menu: menu})
+		if err != nil {
+			log.Printf("cookrew: no menu bar item for remote control: %v", err)
+			return
+		}
+		n.tray = tray
+	}
+	n.tray.SetTitle(t.Title)
+	n.tray.SetToolTip(t.ToolTip)
+	n.tray.SetMenu(menu)
+}
+
+// Focus brings the window to the front (a click's notification, a second launch, a link).
+func (n *nShell) Focus() {
+	n.onWindow(func(w *mygo.Window) {
+		w.Show()
+		w.Restore()
+		w.Focus()
+	})
+}
+
+// relaunch asks the app to open again once this process has exited (the
+// daemon's app.relaunch: after a restart to turn on Screen Recording).
+func relaunch(bundle string) {
+	if bundle == "" {
+		if exe, err := os.Executable(); err == nil {
+			bundle = update.BundleOf(exe)
+		}
+	}
+	if bundle == "" {
+		log.Print("cookrew: cannot relaunch: not run from a bundle")
+		return
+	}
+	if err := update.RelaunchAfter(os.Getpid(), bundle, ""); err != nil {
+		log.Printf("cookrew: cannot relaunch: %v", err)
+	}
+}
+
+// attachDesk is the desktop shell's listeners, once the window exists: the
+// window's focus, notification clicks, cookrew:// links, power, a second
+// launch, and a daemon that went (main's own listeners in the Electron app).
+func attachDesk(w *mygo.Window) {
+	deskShell.attach(w)
+	mygo.App.OnNotificationClick(deskShell.notificationClicked)
+	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		if daemonBridge != nil {
+			daemonBridge.SecondInstance(args)
+			daemonBridge.Focused(true)
+		}
+		deskShell.Focus()
+	})
+	w.OnFocus(func() {
+		if daemonBridge != nil {
+			daemonBridge.Focused(true)
+		}
+	})
+	w.OnBlur(func() {
+		if daemonBridge != nil {
+			daemonBridge.Focused(false)
+		}
+	})
+	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
+	if runBundle() != "" {
+		if err := mygo.App.RegisterURLScheme("cookrew"); err != nil {
+			log.Printf("cookrew: could not take cookrew://: %v", err)
+		}
+		mygo.App.OnOpenURL(func(url string) {
+			if daemonBridge != nil {
+				daemonBridge.OpenURL(url)
+				daemonBridge.Focused(true)
+			}
+			deskShell.Focus()
+		})
+	}
+	// The link this very launch was started with (main pushes deepLinkInArgv(process.argv)).
+	for _, arg := range os.Args[1:] {
+		if strings.HasPrefix(arg, "cookrew://") {
+			if daemonBridge != nil {
+				daemonBridge.OpenURL(arg)
+			}
+			break
+		}
+	}
+	mygo.Power.OnSuspend(func() { power("suspend") })
+	mygo.Power.OnResume(func() { power("resume") })
+	mygo.Power.OnLockScreen(func() { power("lock-screen") })
+	mygo.Power.OnUnlockScreen(func() { power("unlock-screen") })
+}
+
+func power(event string) {
+	if daemonBridge != nil {
+		daemonBridge.Power(event)
+	}
+}
+
+// Message puts a question to the person in the app's own dialog
+// (dialog.showMessageBox): the restart that stops agents, a payment over its
+// limit. It blocks the ask's goroutine until they answer, never the app.
+func (n *nShell) Message(m shell.Message) (int, error) {
+	buttons := m.Buttons
+	if len(buttons) == 0 {
+		buttons = []string{"OK"}
+	}
+	kind := mygo.MessageInfo
+	if m.Question {
+		kind = mygo.MessageQuestion
+	}
+	// Not onWindow: the dialog runs its own loop, and queuing it to the thread
+	// that draws would wait on itself.
+	answer, err := mygo.Dialog.Message(mygo.MessageOptions{
+		Type:          kind,
+		Title:         m.Title,
+		Message:       m.Text,
+		Detail:        m.Detail,
+		Buttons:       buttons,
+		DefaultButton: m.Default,
+		CancelButton:  m.Cancel,
+	})
+	if err != nil {
+		return -1, err
+	}
+	return answer.Button, nil
+}
+
+// SecretsAvailable, Seal and Unseal are the app's keychain key and AES-GCM
+// (shell_secrets.go): the daemon keeps files, the app keeps the key.
+func (n *nShell) SecretsAvailable() bool { return appSealer.Available() }
+
+func (n *nShell) Seal(plain string) (string, error) { return appSealer.Seal(plain) }
+
+func (n *nShell) Unseal(sealed string) (string, error) { return appSealer.Unseal(sealed) }

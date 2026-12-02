@@ -1,0 +1,203 @@
+package app
+
+import (
+	"context"
+	"time"
+)
+
+// ReauthOverlay.tsx and ReauthAccountEntry.tsx: the Not paired card, the one
+// screen a refused companion gets instead of a UI that silently does nothing.
+// Not dismissible into a working-looking app; dismissible into read-only.
+//
+// The card's model and its state machine are here; what it calls (the
+// machine's pair offer, the account's grant, the token check) is a
+// reauthDoor, so the card does not care which client is underneath.
+
+type pairOffer struct {
+	Offered   bool    `json:"offered"`
+	DesktopID *string `json:"desktopId"`
+	Platform  string  `json:"platform"`
+}
+
+type grantOptions struct {
+	Password, Passkey bool // methods
+	NeedsPassword     bool
+	PasskeyOffered    bool // options.passkey !== null && deps.passkey !== null
+}
+
+// enterResult and proveResult are account-pair-client.ts · EnterResult / ProveResult.
+type enterResult struct {
+	Kind, Token, Message    string
+	TriesLeft, RetryAfterMs *int64
+}
+
+type proveResult = enterResult
+
+type reauthDoor interface {
+	OnConsole() bool
+	Offer(ctx context.Context) *pairOffer
+	HasDevice(ctx context.Context) bool
+	// Keep is keepVerifiedToken: verify, then store; false when the machine refuses it.
+	Keep(ctx context.Context, token, code string) (bool, error)
+	Enter(ctx context.Context, desktopID string) enterResult
+	Options(ctx context.Context) *grantOptions
+	// Prove with the typed password, or a passkey when typed is nil.
+	Prove(ctx context.Context, typed *string, options grantOptions) proveResult
+}
+
+type reauthGate struct {
+	door      reauthDoor
+	blocked   string // "", "none" (unpaired) or "read-only"
+	dismissed bool
+	pasted    string
+	problem   string
+	busy      bool
+	kind      string // asking, enter, sign-in, elsewhere, token-only
+	offer     *pairOffer
+	platform  string
+	readFor   string
+	entry     *reauthEntry
+	tokenOpen bool // the <details> fold under the account's way in
+}
+
+type reauthEntry struct {
+	phase    string // entering, proving, said
+	sentence string
+	options  grantOptions
+	password string
+	busy     bool
+	line     string
+}
+
+// reportAuth is authStore().report / resolve: scope "" clears the card.
+func (s *Store) reportAuth(scope string) {
+	g := &s.account.reauth
+	if g.blocked != scope {
+		g.blocked, g.dismissed, g.readFor, g.entry = scope, false, "", nil
+	}
+}
+
+func (s *Store) reauthRun(fn func(ctx context.Context) func()) {
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
+		defer cancel()
+		apply := fn(ctx)
+		s.update(func() {
+			if s.ctx.Err() == nil {
+				apply()
+			}
+		})
+	}()
+}
+
+func (s *Store) readReauthAccount() {
+	g := &s.account.reauth
+	unpaired := g.blocked != "" && g.blocked != "read-only" && !g.door.OnConsole()
+	if !unpaired || g.readFor == g.blocked {
+		return
+	}
+	g.readFor, g.kind, g.entry = g.blocked, "asking", nil
+	door := g.door
+	s.reauthRun(func(ctx context.Context) func() {
+		offer := door.Offer(ctx)
+		kind := "token-only"
+		if offer != nil && offer.DesktopID != nil && offer.Offered {
+			kind = "elsewhere"
+			if door.OnConsole() {
+				kind = "sign-in"
+				if door.HasDevice(ctx) {
+					kind = "enter"
+				}
+			}
+		}
+		return func() {
+			g.kind, g.offer = kind, offer
+			if offer != nil {
+				g.platform = offer.Platform
+			}
+			if kind == "enter" {
+				g.entry = &reauthEntry{phase: "entering"}
+				s.reauthEnter(g.entry)
+			}
+		}
+	})
+}
+
+// reauthEnter is ReauthAccountEntry · enter: the held pass, else how this account proves itself.
+func (s *Store) reauthEnter(e *reauthEntry) {
+	g := &s.account.reauth
+	if g.offer == nil || g.offer.DesktopID == nil {
+		return
+	}
+	door, id, platform, blocked := g.door, *g.offer.DesktopID, g.platform, g.blocked
+	s.reauthRun(func(ctx context.Context) func() {
+		result := door.Enter(ctx, id)
+		var kept bool
+		var options *grantOptions
+		if result.Kind == "entered" {
+			kept, _ = door.Keep(ctx, result.Token, "")
+		} else if result.Kind != "no-device" {
+			options = door.Options(ctx)
+		}
+		return func() {
+			if g.entry != e || g.blocked != blocked {
+				return // another machine was entered meanwhile: offered to nobody
+			}
+			say := func(key string) { e.phase, e.sentence = "said", machineSentence(sc(key), platform) }
+			switch {
+			case result.Kind == "entered":
+				if !kept {
+					say("REAUTH_COPY.enterKept")
+				}
+				return
+			case result.Kind == "no-device":
+				say("REAUTH_COPY.enterSignIn")
+				return
+			case result.Kind == "refused" || result.Kind == "failed":
+				e.line = refusalLine(result.Message, result.TriesLeft, result.RetryAfterMs)
+			}
+			switch {
+			case options == nil:
+				say("REAUTH_COPY.enterUnreachable")
+			case options.NeedsPassword:
+				say("REAUTH_COPY.enterSetPassword")
+			default:
+				e.phase, e.options = "proving", *options
+			}
+		}
+	})
+}
+
+func (s *Store) reauthProve(e *reauthEntry, typed *string) {
+	g := &s.account.reauth
+	door, options, platform := g.door, e.options, g.platform
+	e.busy, e.line = true, ""
+	s.reauthRun(func(ctx context.Context) func() {
+		result := door.Prove(ctx, typed, options)
+		var fresh *grantOptions
+		if result.Kind != "granted" && result.Kind != "needs-password" && (typed == nil || result.Kind == "refused") {
+			fresh = door.Options(ctx)
+		}
+		return func() {
+			e.busy, e.password = false, ""
+			if g.entry != e {
+				return
+			}
+			switch result.Kind {
+			case "granted":
+				e.phase = "entering"
+				s.reauthEnter(e)
+				return
+			case "needs-password":
+				e.phase, e.sentence = "said", machineSentence(sc("REAUTH_COPY.enterSetPassword"), platform)
+				return
+			case "refused", "failed":
+				e.line = refusalLine(result.Message, result.TriesLeft, result.RetryAfterMs)
+			}
+			// A refusal spends the challenge cookrew.dev issued: a fresh one.
+			if fresh != nil {
+				e.phase, e.options = "proving", *fresh
+			}
+		}
+	})
+}

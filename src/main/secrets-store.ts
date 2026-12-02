@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { isSecretName, type SecretListing } from '../shared/secret-slot'
 
 export type { SecretListing } from '../shared/secret-slot'
@@ -71,6 +72,13 @@ export interface SecretSealer {
 export interface SecretsStore {
   readonly put: (name: string, value: string, options?: { served?: boolean }) => SecretListing
   readonly read: (name: string) => SecretRecord | null
+  /**
+   * Whether a value is there but cannot be opened here: sealed by another
+   * build's key. The owner ruled such values may be given up (2026-12-02) —
+   * enter them again — so a read answers null with words rather than an
+   * exception, and the slot stays whole.
+   */
+  readonly unreadable: (name: string) => boolean
   readonly list: () => SecretListing[]
   readonly remove: (name: string) => boolean
   /**
@@ -139,7 +147,7 @@ const parseRecord = (raw: string): SecretRecord | null => {
 }
 
 export const createSecretsStore = (options: SecretsStoreOptions = {}): SecretsStore => {
-  const dir = path.join(options.baseDir ?? path.join(homedir(), '.cookrew'), SECRETS_DIR_NAME)
+  const dir = path.join(options.baseDir ?? cookrewHome(), SECRETS_DIR_NAME)
   const now = options.now ?? ((): number => Date.now())
   const { sealer, requireSealer = false } = options
   const warn = options.warn ?? ((): void => undefined)
@@ -203,7 +211,7 @@ export const createSecretsStore = (options: SecretsStoreOptions = {}): SecretsSt
       } catch {
         if (!unopened.has(name)) {
           unopened.add(name)
-          warn(`secret ${name} could not be opened: sealed by another build, or the keychain refused`)
+          warn(`secret ${name} was sealed by an older Cookrew (another key), or the keychain refused it: enter it again in 🔒 ${name}`)
         }
         return null
       }
@@ -395,5 +403,8 @@ export const createSecretsStore = (options: SecretsStoreOptions = {}): SecretsSt
     }
   }
 
-  return { put, read, list, remove, migrate, onChange, dir }
+  /** Whether a value is there but sealed by another build's key (read answers null for it). */
+  const unreadable = (name: string): boolean => unopened.has(name)
+
+  return { put, read, list, remove, migrate, onChange, dir, unreadable }
 }

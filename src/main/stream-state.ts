@@ -45,6 +45,7 @@
 import { readFileSync, statSync, type Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic, type AtomicWriteDeps } from './atomic-file'
 import {
   EMPTY_CURSOR,
@@ -92,7 +93,7 @@ export interface StreamStateResult {
 }
 
 export function defaultStreamStateDir(): string {
-  return path.join(homedir(), '.cookrew', STREAM_STATE_DIR_NAME)
+  return path.join(cookrewHome(), STREAM_STATE_DIR_NAME)
 }
 
 /**

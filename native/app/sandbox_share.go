@@ -1,0 +1,215 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// SHARE INTO SANDBOX… on a workspace of the wall (sandbox-share/SandboxShareSheet.tsx)
+// and its review, CHANGES FROM … (SandboxChangesPanel.tsx). The desktop's
+// window only (share-client.ts · shareApiOf): the wall offers it where the
+// source is a SandboxShare.
+
+type sandboxShare struct {
+	workspaceID, name string
+	devices           []sandboxDevice
+	devicesState      string // loading, failed, ready
+	records           []shareRecord
+	task              string
+	busy              string
+	saidDevice        string
+	saidText          string
+	saidBad           bool
+	asking            string
+	review            *shareChanges
+}
+
+type shareChanges struct {
+	device   sandboxDevice
+	state    string // loading, refused, ready
+	why      string
+	review   *shareReview
+	applying bool
+	result   *shareApplied
+}
+
+func (s *Store) shareSource() (source.SandboxShare, bool) {
+	sh, ok := s.src.(source.SandboxShare)
+	return sh, ok
+}
+
+// openSandboxShare opens the sheet for a workspace of the wall.
+func (s *Store) openSandboxShare(id, name string) {
+	src, ok := s.shareSource()
+	if !ok {
+		return
+	}
+	sh := &sandboxShare{workspaceID: id, name: name, devicesState: "loading"}
+	s.m13.share = sh
+	later(s, 30*time.Second, s.src.AccountMachines, func(raw json.RawMessage, err error) {
+		var a accountAnswer
+		if err != nil || json.Unmarshal(raw, &a) != nil || !a.OK {
+			sh.devicesState = "failed"
+			return
+		}
+		sh.devices, sh.devicesState = sandboxDevicesOf(a.Machines), "ready"
+	})
+	s.readShareRecords(src, sh)
+}
+
+func (s *Store) readShareRecords(src source.SandboxShare, sh *sandboxShare) {
+	id := sh.workspaceID
+	later(s, 15*time.Second, func(ctx context.Context) (json.RawMessage, error) { return src.SandboxShareList(ctx, id) },
+		func(raw json.RawMessage, err error) {
+			var rows []shareRecord
+			if err != nil || json.Unmarshal(raw, &rows) != nil {
+				rows = nil
+			}
+			sh.records = rows
+		})
+}
+
+func (s *Store) startShare(sh *sandboxShare, d sandboxDevice, replace bool) {
+	src, ok := s.shareSource()
+	if !ok || sh.busy != "" {
+		return
+	}
+	sh.busy, sh.saidDevice, sh.saidText, sh.asking = d.ID, "", "", ""
+	options := shareOptions(sh.task, replace)
+	id := sh.workspaceID
+	later(s, 5*time.Minute, func(ctx context.Context) (json.RawMessage, error) {
+		return src.SandboxShareStart(ctx, id, d.ID, options)
+	},
+		func(raw json.RawMessage, err error) {
+			sh.busy = ""
+			if err != nil {
+				sh.saidDevice, sh.saidText, sh.saidBad = d.ID, shareCopy["failed"], true
+				return
+			}
+			text, bad, exists, ok := shareStartOf(raw)
+			sh.saidDevice, sh.saidText, sh.saidBad = d.ID, text, bad
+			if exists {
+				sh.asking = d.ID
+			}
+			if ok {
+				s.readShareRecords(src, sh)
+			}
+		})
+}
+
+func (s *Store) openShareChanges(sh *sandboxShare, d sandboxDevice) {
+	src, ok := s.shareSource()
+	if !ok {
+		return
+	}
+	ch := &shareChanges{device: d, state: "loading"}
+	sh.review = ch
+	id := sh.workspaceID
+	later(s, 2*time.Minute, func(ctx context.Context) (json.RawMessage, error) { return src.SandboxSharePatch(ctx, id, d.ID) },
+		func(raw json.RawMessage, err error) {
+			if err != nil {
+				ch.state, ch.why = "refused", shareCopy["failed"]
+				return
+			}
+			if r, why := shareReviewOf(raw); r != nil {
+				ch.state, ch.review = "ready", r
+			} else {
+				ch.state, ch.why = "refused", why
+			}
+		})
+}
+
+func (s *Store) applyShareChanges(sh *sandboxShare, ch *shareChanges) {
+	src, ok := s.shareSource()
+	if !ok || ch.state != "ready" || ch.applying {
+		return
+	}
+	ch.applying = true
+	id, device, review := sh.workspaceID, ch.device.ID, ch.review.ReviewID
+	later(s, 2*time.Minute, func(ctx context.Context) (json.RawMessage, error) {
+		return src.SandboxShareApply(ctx, id, device, review)
+	},
+		func(raw json.RawMessage, err error) {
+			ch.applying = false
+			r := shareApplied{Why: shareCopy["failed"]}
+			if err == nil {
+				r = shareApplyOf(raw)
+			}
+			ch.result = &r
+		})
+}
+
+func (s *Store) sandboxShareView(c *ui.Context, k Ink, w, h float32) {
+	sh := s.m13.share
+	if sh.review != nil {
+		s.shareChangesView(c, k, w, h, sh, sh.review)
+		return
+	}
+	closeIt := func() { s.m13.share = nil }
+	if c.Shortcut(0, ui.KeyEscape) {
+		closeIt()
+		return
+	}
+	p3WsFrame(c, k, w, h, 360, "Share into sandbox", closeIt, func(inner float32) {
+		p3WsHead(c, k, Caps(shareHead(sh.name)), inner)
+		p3WsSay(c, k, shareCopy["lede"], "quiet", inner)
+		switch {
+		case sh.devicesState == "loading":
+			p3WsSay(c, k, shareCopy["loading"], "quiet", inner)
+		case sh.devicesState == "failed":
+			p3WsSay(c, k, shareCopy["unreadable"], "refused", inner)
+		case len(sh.devices) == 0:
+			p3WsSay(c, k, shareCopy["none"], "", inner)
+		default:
+			task := shareCopy["task"]
+			p3WsInput(c, k, "share-task", task, &sh.task)
+			sh.task = clipUTF16(sh.task, shareTaskMax)
+			shared := sharedTo(sh.records)
+			ui.Column(c).FillWidth().Gap(6).Role(ui.RoleList).Children(func() {
+				for _, d := range sh.devices {
+					s.shareDeviceRow(c, k, sh, d, shared[jsLower(d.ID)], inner)
+				}
+			})
+		}
+		ui.Row(c).FillWidth().Children(func() {
+			p3WsButton(c, k, shareCopy["close"], false, closeIt)
+		})
+	})
+}
+
+func (s *Store) shareDeviceRow(c *ui.Context, k Ink, sh *sandboxShare, d sandboxDevice, shared bool, inner float32) {
+	ui.Column(c).FillWidth().Gap(4).Key("share-" + d.ID).Children(func() {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).MinWidth(0).Gap(0).Children(func() {
+				ui.Text(c, d.Name).Font(Sans).FontSize(12).FontWeight(700).LineHeight(1.25).TextColor(k.Ink).Wrap().MaxWidth(inner - 170)
+				if !d.Online {
+					ui.Text(c, " · "+shareCopy["offline"]).Font(Sans).FontSize(10).TextColor(k.Muted).Margin(2, 0, 0, 0)
+				}
+			})
+			label := shareCopy["share"]
+			switch {
+			case sh.busy == d.ID:
+				label = shareCopy["sharing"]
+			case sh.asking == d.ID:
+				label = shareCopy["replace"]
+			case shared:
+				label = shareCopy["again"]
+			}
+			p3WsButton(c, k, label, sh.busy != "", func() { s.startShare(sh, d, sh.asking == d.ID) })
+			if shared {
+				p3WsButton(c, k, shareCopy["changes"], sh.busy != "", func() { s.openShareChanges(sh, d) })
+			}
+		})
+		if sh.saidDevice == d.ID && sh.saidText != "" {
+			tone := ""
+			if sh.saidBad {
+				tone = "refused"
+			}
+			p3WsSay(c, k, sh.saidText, tone, inner)
+		}
+	})
+}

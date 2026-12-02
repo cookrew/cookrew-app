@@ -1,0 +1,461 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"sort"
+	"sync"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// The transcript, paged (TranscriptView.tsx): the scroll spans every turn the
+// stream's index names, a loaded turn at its own height and every other one
+// an estimated placeholder, so scrolling into history walks placeholders
+// instead of hitting the top. The turn at the top of the view is filled with
+// the window around it; full turns are kept to 60 around it; the index pages
+// backwards as the reader nears its oldest row. At the foot it follows the
+// live turn; read away from the foot, a fill never moves what is being read.
+
+type chatModel struct {
+	id     string
+	blocks []TraceBlock // the full turns held, by ordinal
+	final  bool         // the newest turn has ended
+	loaded bool
+	err    string
+	cancel context.CancelFunc
+	scroll ui.ScrollState
+	stuck  bool            // at the foot: new turns keep it there
+	open   map[string]bool // folds opened by a press, by block id and leg
+
+	index    []StreamCheckpoint // the rail's rows, ascending
+	back     string             // the index's backwards cursor
+	atOldest bool
+	total    int
+	est      float64 // a placeholder's height
+
+	// What the last frame painted: each row's box and the view's, by ordinal.
+	mu    sync.Mutex
+	seen  map[int]ui.Rect
+	viewR ui.Rect
+
+	active    int // the ordinal at the top of the view; hasActive false at the foot
+	hasActive bool
+	frac      float64 // active's place in the identity space (1 = live)
+	seek      *chatSeek
+
+	lastY    float32 // where the scroll was left: a different Y is the reader's move
+	filling  bool
+	fillNext int
+	paging   bool
+}
+
+// chatSeek holds a turn at a place in the view while the rows around it settle.
+type chatSeek struct {
+	id    int
+	top   float32
+	tries int
+}
+
+type streamTail struct {
+	Block *TraceBlock `json:"block"`
+	Final bool        `json:"final"`
+	Total int         `json:"total"`
+}
+
+type streamOpen struct {
+	Index           []StreamCheckpoint `json:"index"`
+	Tail            *streamTail        `json:"tail"`
+	BackwardsCursor *string            `json:"backwardsCursor"`
+	RolledBack      []RollbackNote     `json:"rolledBack"`
+}
+
+type blockPage struct {
+	Blocks []TraceBlock `json:"blocks"`
+	Total  int          `json:"total"`
+}
+
+// chatOf is the full view's transcript, opened on first sight: the index and
+// the open turn, then the newest window, then the live tail.
+func (s *Store) chatOf(id string) *chatModel {
+	if s.chat != nil && s.chat.id == id {
+		return s.chat
+	}
+	if s.chat != nil {
+		s.chat.cancel()
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	m := &chatModel{id: id, cancel: cancel, stuck: true, open: map[string]bool{}, est: traceEstimate, frac: 1}
+	m.scroll.Y = math.MaxFloat32
+	s.chat = m
+	src := s.src
+	go func() {
+		raw, err := src.StreamOpen(ctx, id)
+		var open streamOpen
+		if err == nil {
+			err = json.Unmarshal(raw, &open)
+		}
+		newest := ""
+		if err == nil {
+			if n := len(open.Index); n > 0 {
+				newest = open.Index[n-1].Identity
+			} else if open.Tail != nil && open.Tail.Block != nil {
+				newest = open.Tail.Block.ID
+			}
+		}
+		var page blockPage
+		if err == nil {
+			cur := source.Cursor{Limit: traceWindow}
+			if newest != "" {
+				// The newest window is the one CONTAINING the newest row (stream-pager.ts · tail).
+				cur.After, _ = anchorFor(sortIndex(open.Index), newest, traceWindow)
+			}
+			raw, err = src.StreamBlocks(ctx, id, cur)
+			if err == nil {
+				err = json.Unmarshal(raw, &page)
+			}
+		}
+		s.update(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			m.loaded = true
+			if err != nil {
+				m.err = err.Error()
+				return
+			}
+			m.index = sortIndex(open.Index)
+			for _, n := range open.RolledBack {
+				for i := range m.index {
+					if m.index[i].Ordinal >= n.FromOrdinal {
+						m.index[i].RolledBack = true
+					}
+				}
+			}
+			m.atOldest = open.BackwardsCursor == nil
+			if open.BackwardsCursor != nil {
+				m.back = *open.BackwardsCursor
+			}
+			m.ingest(page)
+			if open.Tail != nil {
+				m.takeTail(*open.Tail)
+			}
+		})
+		src.FollowTail(ctx, id, func(raw json.RawMessage) {
+			var t streamTail
+			if json.Unmarshal(raw, &t) != nil {
+				return
+			}
+			s.update(func() {
+				if ctx.Err() == nil {
+					m.takeTail(t)
+				}
+			})
+		})
+	}()
+	return m
+}
+
+func sortIndex(index []StreamCheckpoint) []StreamCheckpoint {
+	out := append([]StreamCheckpoint(nil), index...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Ordinal < out[j].Ordinal })
+	return out
+}
+
+// mergeIndex adds rows by identity, a row's marks kept when a newer copy has none (stream-reducer.ts).
+func mergeIndex(cur, in []StreamCheckpoint) []StreamCheckpoint {
+	at := map[string]int{}
+	out := append([]StreamCheckpoint(nil), cur...)
+	for i, r := range out {
+		at[r.Identity] = i
+	}
+	for _, r := range in {
+		if i, ok := at[r.Identity]; ok {
+			if r.Marks == nil {
+				r.Marks = out[i].Marks
+			}
+			out[i] = r
+			continue
+		}
+		at[r.Identity] = len(out)
+		out = append(out, r)
+	}
+	return sortIndex(out)
+}
+
+// takeTail is the open turn as the stream pushed it: its row on the rail, its block in place.
+func (m *chatModel) takeTail(t streamTail) {
+	if t.Total > 0 {
+		m.total = t.Total
+	}
+	if t.Block == nil {
+		return
+	}
+	b := *t.Block
+	m.index = mergeIndex(m.index, []StreamCheckpoint{{Identity: b.ID, Ordinal: b.Ordinal, StartedAt: b.StartedAt, EndedAt: b.EndedAt, PromptHead: headOf(b.Prompt), File: b.File}})
+	m.blocks = mergeTrace(m.blocks, []TraceBlock{b})
+	m.final = t.Final
+	if m.stuck {
+		m.scroll.Y = math.MaxFloat32
+	}
+}
+
+func headOf(prompt string) string {
+	for i, r := range prompt {
+		if r == '\n' {
+			return prompt[:i]
+		}
+	}
+	return prompt
+}
+
+// ingest merges a window in and keeps 60 full turns around the one in view;
+// read away from the foot, the turn at the top is held where it is.
+func (m *chatModel) ingest(p blockPage) {
+	if p.Total > 0 {
+		m.total = p.Total
+		m.blocks = pruneToTotal(m.blocks, p.Total)
+	}
+	anchor := math.MaxInt
+	if !m.stuck && m.hasActive {
+		anchor = m.active
+		if m.seek == nil {
+			m.mu.Lock()
+			if r, ok := m.seen[m.active]; ok {
+				m.seek = &chatSeek{id: m.active, top: r.Y - m.viewR.Y}
+			}
+			m.mu.Unlock()
+		}
+	}
+	m.blocks = evictTrace(mergeTrace(m.blocks, p.Blocks), anchor, traceMax)
+	if m.stuck {
+		m.scroll.Y = math.MaxFloat32
+	}
+}
+
+func (m *chatModel) loadedAt(ordinal int) *TraceBlock {
+	i := sort.Search(len(m.blocks), func(i int) bool { return m.blocks[i].Ordinal >= ordinal })
+	if i < len(m.blocks) && m.blocks[i].Ordinal == ordinal {
+		return &m.blocks[i]
+	}
+	return nil
+}
+
+func (m *chatModel) identityOf(ordinal int) string {
+	for _, r := range m.index {
+		if r.Ordinal == ordinal {
+			return r.Identity
+		}
+	}
+	return ""
+}
+
+func (m *chatModel) space() []int {
+	ids := make([]int, len(m.index))
+	for i, r := range m.index {
+		ids[i] = r.Ordinal
+	}
+	return transcriptIdentitySpace(ids, m.blocks)
+}
+
+// fill reads the window around an unloaded turn; one at a time, the latest ask served next.
+func (s *Store) fillChat(m *chatModel, ordinal int) {
+	if m.loadedAt(ordinal) != nil {
+		return
+	}
+	if m.filling {
+		m.fillNext = ordinal
+		return
+	}
+	identity := m.identityOf(ordinal)
+	if identity == "" {
+		return
+	}
+	after, _ := anchorFor(m.index, identity, traceWindow)
+	m.filling, m.fillNext = true, 0
+	src, ctx, id := s.src, s.ctx, m.id
+	go func() {
+		raw, err := src.StreamBlocks(ctx, id, source.Cursor{After: after, Limit: traceWindow})
+		var page blockPage
+		if err == nil {
+			err = json.Unmarshal(raw, &page)
+		}
+		s.update(func() {
+			m.filling = false
+			if s.chat != m {
+				return
+			}
+			if err == nil {
+				m.ingest(page)
+			}
+			if next := m.fillNext; next != 0 {
+				m.fillNext = 0
+				s.fillChat(m, next)
+			}
+		})
+	}()
+}
+
+// pageBack reads the index page older than the oldest row held (page-back.ts).
+func (s *Store) pageChatBack(m *chatModel) {
+	ix, ok := s.src.(source.StreamIndexer)
+	if !ok || m.paging || m.atOldest || m.back == "" {
+		return
+	}
+	m.paging = true
+	ctx, id, before := s.ctx, m.id, m.back
+	go func() {
+		raw, err := ix.StreamIndex(ctx, id, source.Cursor{Before: before, Limit: 100})
+		var page struct {
+			Checkpoints     []StreamCheckpoint `json:"checkpoints"`
+			BackwardsCursor *string            `json:"backwardsCursor"`
+			Total           int                `json:"total"`
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, &page)
+		}
+		s.update(func() {
+			m.paging = false
+			if s.chat != m || err != nil {
+				return
+			}
+			oldest := 0
+			if len(m.index) > 0 {
+				oldest = m.index[0].Ordinal
+			}
+			m.index = mergeIndex(m.index, page.Checkpoints)
+			if page.BackwardsCursor == nil || (len(m.index) > 0 && m.index[0].Ordinal == oldest) {
+				m.atOldest = true
+			} else {
+				m.back = *page.BackwardsCursor
+			}
+			if page.Total > 0 {
+				m.total = page.Total
+			}
+		})
+	}()
+}
+
+// settle reads what the last frame painted: holds a seek, finds the turn at
+// the top, fills it, pages the index, and refines the placeholders' height.
+func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
+	m.mu.Lock()
+	seen, view := m.seen, m.viewR
+	m.seen = map[int]ui.Rect{}
+	m.mu.Unlock()
+	if len(seen) == 0 {
+		return
+	}
+	if sk := m.seek; sk != nil {
+		sk.tries++
+		if r, ok := seen[sk.id]; ok {
+			off := (r.Y - view.Y) - sk.top
+			if math.Abs(float64(off)) > 1 && sk.tries < 8 {
+				m.scroll.Y += off
+				c.Invalidate()
+				return
+			}
+			m.seek = nil
+		} else if sk.tries < 8 {
+			m.scroll.Y = m.offsetOf(sk.id, seen) - sk.top
+			c.Invalidate()
+			return
+		} else {
+			m.seek = nil
+		}
+	}
+	// The pin is the reader's: only a scroll they made can drop it or take it
+	// up again. Growth under a pinned view (a fill, a placeholder's new height)
+	// re-sticks the foot (TranscriptView.tsx · the pin, enforced).
+	if m.scroll.Y != m.lastY {
+		m.stuck = isAtBottom(float64(m.scroll.Y), float64(m.scroll.MaxY+viewH), float64(viewH))
+	}
+	defer func() {
+		if m.stuck {
+			m.scroll.Y = math.MaxFloat32
+		}
+		m.lastY = m.scroll.Y
+	}()
+	m.hasActive = false
+	if !m.stuck {
+		best, top := 0, float32(math.Inf(-1))
+		for id, r := range seen {
+			rel := r.Y - view.Y
+			if rel <= 8 && rel > top {
+				best, top = id, rel
+			}
+		}
+		if !math.IsInf(float64(top), -1) {
+			m.active, m.hasActive = best, true
+		}
+	}
+	sp := m.space()
+	m.frac = fractionOfIdentity(sp, m.active, m.hasActive)
+	if m.hasActive {
+		if m.loadedAt(m.active) == nil {
+			s.fillChat(m, m.active)
+		}
+		if len(m.index) > 0 && m.active-m.index[0].Ordinal <= 10 {
+			s.pageChatBack(m)
+		}
+	}
+	if m.stuck {
+		var hs []float64
+		for _, b := range m.blocks {
+			if r, ok := seen[b.Ordinal]; ok {
+				hs = append(hs, float64(r.H))
+			}
+		}
+		if next := refineEstimate(m.est, hs); math.Abs(next-m.est) > 8 {
+			m.est = next
+		}
+	}
+}
+
+// offsetOf is an ordinal's top in the scroll, from what was painted and the placeholders' height.
+func (m *chatModel) offsetOf(id int, seen map[int]ui.Rect) float32 {
+	y := float32(0)
+	for _, o := range m.space() {
+		if o >= id {
+			return y
+		}
+		if r, ok := seen[o]; ok {
+			y += r.H
+		} else {
+			y += float32(m.est)
+		}
+	}
+	return y
+}
+
+// chatRows draws the identity space: a turn where it is held, a placeholder where it is not.
+func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w float32, rooms map[int]p7RowRoom) {
+	sp := m.space()
+	newest := 0
+	if len(m.blocks) > 0 {
+		newest = m.blocks[len(m.blocks)-1].Ordinal
+	}
+	for _, id := range sp {
+		id := id
+		rec := func(p *ui.Painter, r ui.Rect) {
+			m.mu.Lock()
+			if m.seen != nil {
+				m.seen[id] = r
+			}
+			m.mu.Unlock()
+		}
+		b := m.loadedAt(id)
+		if b == nil {
+			ui.Box(c).Width(w + 32).Height(float32(m.est)).Key("ph-" + itoa(id)).Draw(rec)
+			continue
+		}
+		blk := *b
+		f := id != newest || m.final
+		blk.Final = &f
+		ui.Box(c).Width(w+32).Padding(0, 16).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
+			s.chatTurnRoom(c, k, a, m, blk, w, id == sp[len(sp)-1], rooms[id])
+		})
+	}
+}

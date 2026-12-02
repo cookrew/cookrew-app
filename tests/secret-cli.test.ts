@@ -51,6 +51,31 @@ describe('cookrew secret read', () => {
     expect(audits).toEqual([{ type: 'secret.requested', terminalId: 't-owner', name: 'stripe-key' }])
   })
 
+  it('a value an older Cookrew sealed is named, not called missing', () => {
+    const me = pane()
+    const real = createSecretsStore({ baseDir: mkdtempSync(path.join(tmpdir(), 'cookrew-secret-old-')) })
+    real.put('stripe-key', VALUE)
+    // This build has another key: the file is there, and opens to nothing.
+    const older = { ...real, read: () => null, unreadable: () => true }
+    const audits: SecretAudit[] = []
+    const run = (...args: string[]): string =>
+      cmdSecret({ id: 'r', terminalId: me.id, cmd: 'secret', args, flags: {} } as unknown as CliRequest, {
+        secrets: older,
+        self: () => me,
+        audit: (event: SecretAudit) => audits.push(event)
+      })
+    const error = failure(() => run('read', 'stripe-key'))
+    expect(error.exitCode).toBe(SECRET_EXIT.missing)
+    expect(error.message).toBe(
+      'secret stripe-key was stored by an older Cookrew and cannot be read — the owner can enter it again in the note slot 🔒 stripe-key'
+    )
+    // Named in the event, as any missing one is; never the value.
+    expect(audits).toEqual([{ type: 'secret.requested', terminalId: 't-owner', name: 'stripe-key' }])
+    expect(JSON.stringify(audits)).not.toContain('sk_live')
+    // The slot is whole: the list still carries it.
+    expect(run('list')).toContain('stripe-key')
+  })
+
   it('a served session is refused with exit 3 before the store is looked at — whatever the flag says', () => {
     const served = pane({ id: 't-seat', servedSession: { door: 'x' } as never })
     const { store, audits, run } = harness(served)

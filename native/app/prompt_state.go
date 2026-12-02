@@ -1,0 +1,284 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// The global prompt's state (prompt/GlobalPrompt.tsx): who the words go to,
+// the new agent's harness and tune, the tools, the picker, the toast and the
+// answers to a waiting agent's menu. The rules are prompt_words.go,
+// prompt_who.go, prompt_wait.go; the view is prompt_box.go.
+
+const newDraftKey = "+new"
+
+type promptBox struct {
+	// narrow is a phone's width (global-prompt.css · max-width 700): the pill one row, the tray floating.
+	narrow bool
+	// termKeys is the tray keys' one gesture (p8_term_keys.go).
+	termKeys termKeyRow
+	// tipSince is when the pointer came to rest on the folded face; tipGone, a press took its tip.
+	tipSince time.Time
+	tipGone  bool
+	open     bool // folded at the stops until opened; an agent's full view holds it open
+	// inRef is the words' field: the box's ring is the seal's while it has the focus
+	// (global-prompt.css · .cr-prompt:focus-within).
+	inRef ui.Ref
+	// tuneX is the new agent's tune chip's left, from the box's, as last drawn: its menu rises from there.
+	tuneX, boxX float32
+	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
+	pinned bool
+
+	// released lets go of an agent (prompt-target.ts · Release) while the view stays where it was;
+	// standIn is a pick (or a made agent) until the zoom's next deliberate move.
+	released, releasedViewed, releasedAt string
+	standIn, standAt                     string
+
+	presets      []source.Preset
+	presetsAsked bool
+	harness      string
+	tunes        map[string]LaunchTune // each harness keeps its own pick
+	tuneOpen     bool
+
+	toolsPick  *bool
+	toolsSaved bool
+	toolsSet   bool
+	toolsFor   string // the agent and its waiting the pick was made for
+
+	who      bool
+	whoQuery string
+	whoAt    string
+
+	busy  bool
+	err   string
+	errAt time.Time
+	toast *sentToast
+
+	answers map[string]*waitAnswer
+	failed  string
+	failAt  time.Time
+	waitKey string // the draft as last seen, for a row's key typed into an empty box
+
+	itemLeftOut string
+
+	// The box's words as shown (the draft without its pictures), kept in step by syncShown.
+	shown, lastShown, bufFor string
+	bufSet                   bool
+	focus, whoFocused        bool
+
+	attaching int
+	voice     promptVoice
+	ear       promptEar
+}
+
+type sentToast struct {
+	who, words string
+	at         time.Time
+}
+
+const toastStay = 1800 * time.Millisecond
+
+// promptViewKey is the zoom's deliberate place: a pick or a let-go lasts until it changes.
+func (s *Store) promptViewKey() string {
+	return strings.Join([]string{s.full, s.card, s.item, string(rune('0' + s.stop))}, "|")
+}
+
+// promptRows is the crew as the picker draws them, with their latest activity.
+func (s *Store) promptRows() []whoRow {
+	ws := s.openWorkspace()
+	if ws == nil {
+		ws = s.frontWorkspace()
+	}
+	if ws == nil {
+		return nil
+	}
+	rows := make([]whoRow, 0, len(ws.Agents))
+	for _, a := range ws.Agents {
+		var at float64
+		if act, ok := s.Activity[a.ID]; ok {
+			at = p2SortKeyOf(act)
+		}
+		rows = append(rows, whoRow{ID: a.ID, Name: a.Name, Preset: a.Harness, Orch: a.Orch, Status: InkStatus(a.Phase), LastActivityAt: at})
+	}
+	return rows
+}
+
+// promptArtifacts is the workspace's notes and browsers, with the agents wired to each.
+func (s *Store) promptArtifacts() []promptArtifact {
+	if s.Workspace == nil {
+		return nil
+	}
+	var out []promptArtifact
+	for _, n := range s.Workspace.Nodes {
+		if n.Kind != "note" && n.Kind != "browser" {
+			continue
+		}
+		a := promptArtifact{ID: n.ID, Name: n.Name, Kind: n.Kind, Owners: []string{}}
+		for _, cn := range s.Workspace.Connections {
+			if cn.A == n.ID {
+				a.Owners = append(a.Owners, cn.B)
+			} else if cn.B == n.ID {
+				a.Owners = append(a.Owners, cn.A)
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// promptViewed is the agent the view shows: its full view, or an item's latest user.
+func (s *Store) promptViewed(rows []whoRow) string {
+	// The crew's shelf card (s.card) has its own reply box: only a full view, or an item's user, aims the box
+	// (prompt-target.ts · promptTargetOf counts the zoom's card stop, which the native zoom has not yet).
+	if s.full != "" {
+		return s.full
+	}
+	// The bar's card of this workspace's agent selects it (bar-pick.ts · barCard.agent;
+	// GlobalPrompt.tsx · viewed): the box opens in the bar's place, speaking to it.
+	if b := s.m17.bar; b != nil && b.Kind == "agent" && !b.Away && b.Machine == "" {
+		return b.ID
+	}
+	if s.item != "" {
+		for _, a := range s.promptArtifacts() {
+			if a.ID == s.item {
+				return latestUser(a.Owners, rows)
+			}
+		}
+	}
+	return ""
+}
+
+// promptTo is who the box's words go to ("" = nobody: they make a new agent):
+// prompt-target.ts · boxTargetId with releaseAfter; a deliberate move ends a pick and a release.
+func (s *Store) promptTo() (string, []whoRow) {
+	p, rows, at := &s.pr, s.promptRows(), s.promptViewKey()
+	known := func(id string) bool { return slices.ContainsFunc(rows, func(r whoRow) bool { return r.ID == id }) }
+	viewed := s.promptViewed(rows)
+	if p.released != "" && (p.releasedAt != at || (viewed != "" && viewed != p.releasedViewed && viewed != p.released)) {
+		p.released = ""
+	}
+	shown := viewed
+	if p.standIn != "" && p.standAt == at && known(p.standIn) {
+		shown = p.standIn
+	}
+	if shown == "" || !known(shown) || shown == p.released {
+		return "", rows
+	}
+	return shown, rows
+}
+
+func (s *Store) promptDraft(to string) *string {
+	if to == "" {
+		return s.draftOf(newDraftKey)
+	}
+	return s.draftOf(to)
+}
+
+// letGo lets go of an agent until the view moves; the box stays open for a new agent's words.
+func (s *Store) letGo(id string) {
+	s.pr.released, s.pr.releasedViewed, s.pr.releasedAt = id, s.promptViewed(s.promptRows()), s.promptViewKey()
+	s.pr.who, s.pr.open, s.pr.pinned = false, true, false
+}
+
+func (s *Store) pickAgent(id string) {
+	s.pr.released, s.pr.standIn, s.pr.standAt, s.pr.who = "", id, s.promptViewKey(), false
+}
+
+// promptHarnesses is what a new agent can take: the presets, saved teams and the shell left out.
+func (s *Store) promptHarnesses() []string {
+	var out []string
+	for _, p := range s.pr.presets {
+		if p.Name == "Shell" || strings.HasPrefix(p.Command, "cookrew call · ") {
+			continue
+		}
+		out = append(out, p.Name)
+	}
+	if len(out) == 0 {
+		out = []string{"Claude Code"}
+	}
+	return out
+}
+
+func (s *Store) askPresets() {
+	pr, ok := s.src.(source.Prompting)
+	if s.pr.presetsAsked || !ok || s.ctx == nil {
+		return
+	}
+	s.pr.presetsAsked = true
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+		defer cancel()
+		list, err := pr.ListPresets(ctx)
+		s.update(func() {
+			if err != nil {
+				s.pr.presetsAsked = false // asked again next time: a bridge not up yet is no answer
+				return
+			}
+			s.pr.presets = list
+		})
+	}()
+}
+
+// promptHarness is the harness last taken, else Claude Code, else the first offered.
+func (s *Store) promptHarness() string {
+	hs := s.promptHarnesses()
+	if slices.Contains(hs, s.pr.harness) {
+		return s.pr.harness
+	}
+	if slices.Contains(hs, "Claude Code") {
+		return "Claude Code"
+	}
+	return hs[0]
+}
+
+func (s *Store) offerOf(harness string) *source.LaunchOffer {
+	for _, p := range s.pr.presets {
+		if p.Name == harness {
+			return launchOfferOf(p)
+		}
+	}
+	if harness == "Claude Code" {
+		o := claudeOffer
+		return &o
+	}
+	return nil
+}
+
+// promptGateway is the live gateway's catalog, while it is online.
+func (s *Store) promptGateway() *gatewayCatalog {
+	if s.routing == nil || s.routing.state == nil {
+		return nil
+	}
+	st := s.routing.state
+	if st.Status != "online" || len(st.Models) == 0 {
+		return nil
+	}
+	return &gatewayCatalog{IDs: routeChoices(st.Models), Models: st.Models, DefaultModel: sv(st.DefaultModel)}
+}
+
+func (s *Store) promptError(msg string) {
+	s.pr.err, s.pr.errAt, s.pr.open = msg, time.Now(), true
+}
+
+func (s *Store) leaveToast(who, words string) {
+	line := sentLine(words)
+	if line == "" {
+		return
+	}
+	s.pr.toast = &sentToast{who, line, time.Now()}
+	s.wakeAfter(toastStay + 10*time.Millisecond)
+}
+
+func (s *Store) agentName(id string, rows []whoRow) string {
+	for _, r := range rows {
+		if r.ID == id {
+			return r.Name
+		}
+	}
+	return "the agent"
+}

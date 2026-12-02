@@ -1,0 +1,186 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Markdown draws a reply (MarkdownText.tsx, transcript-paper.css): its
+// paragraphs in the body's serif at 13.5/1.5, lists with the ▸ marker, code
+// in the mono on the darker cream, emphasis in the transcript's deep amber.
+
+const (
+	mdSize = 13.5
+	mdLine = 1.5
+)
+
+// glowOf is transcript-paper.css's --phos-glow: a deep amber on paper.
+func glowOf(k Ink) ui.Color {
+	if k.Dark {
+		return k.Gold
+	}
+	return ui.RGB(0x8a, 0x4b, 0x00)
+}
+
+// mdSpans flattens inlines into spans in a base font.
+func mdSpans(k Ink, nodes []MdInline, font string, weight int, italic bool, color ui.Color) []ui.Span {
+	var out []ui.Span
+	for _, n := range nodes {
+		switch n.Type {
+		case "text":
+			out = append(out, ui.Span{Text: n.Value, Font: font, Size: mdSize, Weight: weight, Italic: italic, Color: color})
+		case "code":
+			out = append(out, ui.Span{Text: n.Value, Font: Mono, Size: 12, Color: glowOf(k), Background: k.Paper2, Radius: 2, PaddingX: 3})
+		case "strong":
+			out = append(out, mdSpans(k, n.Children, font, 600, italic, color)...)
+		case "em":
+			out = append(out, mdSpans(k, n.Children, font, weight, true, color)...)
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, ui.Span{Text: " ", Font: font, Size: mdSize})
+	}
+	return out
+}
+
+// mdMargins are a block's CSS margins, top and bottom, in DIPs: adjacent
+// ones collapse to the larger, as in the page.
+func mdMargins(b MdBlock) (top, bottom float32) {
+	switch b.Type {
+	case "paragraph":
+		return 0, mdSize * 0.4
+	case "heading":
+		return mdSize * 0.55, mdSize * 0.25
+	case "list":
+		return mdSize * 0.2, mdSize * 0.4
+	case "code":
+		return 2, mdSize*0.4 + 2
+	}
+	return 2, mdSize * 0.4
+}
+
+// Markdown draws src, at most w wide: it takes the width its lines need, as
+// a bubble shrinks to its words.
+func Markdown(c *ui.Context, k Ink, src string, w float32) {
+	markdownIn(c, k, src, w, Sans, mdLine, false)
+}
+
+// markdownIn is Markdown with the list items' face and the line height given:
+// the log look sets the whole reply in the serif at 1.45 (full-views.css ·
+// .look-log .ctx-block-reply *). inlineFirst: a first paragraph is inline
+// there (transcript-paper.css · .look-log .md > p:first-child), so its bottom
+// margin is not kept.
+func markdownIn(c *ui.Context, k Ink, src string, w float32, itemFont string, line float32, inlineFirst bool) {
+	blocks := ParseMarkdown(src)
+	ui.Column(c).MaxWidth(w).Children(func() {
+		prevBottom := float32(0)
+		for i, b := range blocks {
+			top, bottom := mdMargins(b)
+			gap := max(prevBottom, top)
+			if i == 0 {
+				gap = 0 // the reply's first child has no margin (.md > :first-child)
+			}
+			prevBottom = bottom
+			if i == 0 && inlineFirst && b.Type == "paragraph" {
+				prevBottom = 0
+			}
+			switch b.Type {
+			case "paragraph":
+				ui.RichText(c, mdSpans(k, b.Children, Serif, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+			case "heading":
+				size := map[int]float32{1: 1.15, 2: 1.07}[b.Level]
+				if size == 0 {
+					size = 1
+				}
+				spans := append([]ui.Span{{Text: strings.Repeat("#", min(b.Level, 3)) + " ", Font: Serif, Weight: 600, Color: k.Muted}},
+					mdSpans(k, b.Children, Serif, 600, false, k.Ink)...)
+				for j := range spans {
+					spans[j].Size = mdSize * size
+				}
+				ui.RichText(c, spans...).LineHeight(1.3).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+			case "list":
+				ui.Column(c).MaxWidth(w).Margin(gap, 0, 0, 0).Children(func() {
+					for n, item := range b.Items {
+						marker := "▸"
+						indent := float32(mdSize * 1.2)
+						if b.Ordered {
+							marker = itoa(n+1) + "."
+							indent = mdSize * 1.5
+						}
+						// Items' .1em margins collapse between them.
+						itemGap := float32(mdSize * 0.1)
+						if n == 0 {
+							itemGap = 0
+						}
+						ui.Row(c).MaxWidth(w).Margin(itemGap, 0, 0, 0).AlignItems(ui.Start).Children(func() {
+							ui.Box(c).Width(indent).Height(mdSize * line).Children(func() {
+								if b.Ordered {
+									ui.Text(c, marker).Font(Sans).FontSize(mdSize).LineHeight(line).TextColor(k.Muted)
+								} else {
+									// JetBrains Mono has ▸; Inter does not, and a browser has no font to fall back on.
+									ui.Text(c, marker).Font(Mono).FontSize(9).LineHeight(mdSize * line / 9).TextColor(k.Muted)
+								}
+							})
+							ui.RichText(c, mdSpans(k, item, itemFont, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w - indent)
+						})
+					}
+				})
+			case "code":
+				ui.Box(c).MaxWidth(w).Padding(8, 10).Background(k.Paper2).Radius(4).Clip().Margin(gap, 0, 0, 0).Children(func() {
+					ui.Text(c, b.Value).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).NoWrap()
+				})
+			case "table":
+				mdTable(c, k, b, w, gap)
+			}
+		}
+		// A list that ends the reply keeps its last item's .1em under it: the
+		// reply is a flex item, so the margin collapses through the list and
+		// stops at the reply's edge (styles.css · .ctx-block-reply li).
+		if n := len(blocks); n > 0 && blocks[n-1].Type == "list" && len(blocks[n-1].Items) > 0 {
+			ui.Box(c).Height(mdSize * 0.1)
+		}
+	})
+}
+
+func boolF(b bool) float32 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// mdTable is a reply's table (transcript-paper.css · .md-table): hairline
+// rules, the head on the darker cream, its columns sharing the width.
+func mdTable(c *ui.Context, k Ink, b MdBlock, w, gap float32) {
+	cols := len(b.Head)
+	if cols == 0 {
+		return
+	}
+	cw := w / float32(cols)
+	row := func(cells [][]MdInline, head bool) {
+		bg := ui.Transparent
+		weight := 400
+		if head {
+			bg, weight = k.Paper2, 600
+		}
+		ui.Row(c).Width(w).Background(bg).Children(func() {
+			for i, cell := range cells {
+				align := ui.Start
+				if a := b.Align[i]; a != nil && *a == "center" {
+					align = ui.Center
+				} else if a != nil && *a == "right" {
+					align = ui.End
+				}
+				ui.RichText(c, mdSpans(k, cell, Sans, weight, false, k.Ink)...).LineHeight(1.4).Wrap().Width(cw).Padding(4, 8).TextAlign(align)
+			}
+		})
+		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+	}
+	ui.Column(c).Width(w).Margin(gap, 0, 0, 0).Border(1, k.Hair2).Radius(6).Clip().Children(func() {
+		row(b.Head, true)
+		for _, r := range b.Rows {
+			row(r, false)
+		}
+	})
+}

@@ -1,0 +1,341 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// The ⋯ menu (HeaderMore.tsx), every row in its order: how many agents are
+// working, the open agent's own rows, Connection (the phone's), Routing,
+// Activity…, Workspaces…, Sounds, Notifications, Skin, Agent light, the
+// remote switch, the update rows, usage data, sealed only, Launch settings,
+// Refresh. A row the source cannot back is not drawn, as in the renderer.
+// header.css · .cr-more-menu: 250 wide at least, 6 under the button, its
+// right edge on the button's.
+
+// moreCounts is the bar's busy/terminal count: the canvas's terminals, and those thinking.
+func (s *Store) moreCounts() (busy, total int) {
+	if s.Workspace == nil {
+		return 0, 0
+	}
+	for _, n := range s.Workspace.Nodes {
+		if n.Kind != "terminal" {
+			continue
+		}
+		total++
+		if a, ok := s.Activity[n.ID]; ok && a.Phase == "thinking" {
+			busy++
+		}
+	}
+	return busy, total
+}
+
+// isRemote: a device elsewhere (the console, a phone). Launch settings are the
+// desktop owner's alone (source.LaunchSettings), so a source without them is one.
+func (s *Store) isRemote() bool {
+	if s.src == nil {
+		return false
+	}
+	_, desktop := s.src.(source.LaunchSettings)
+	return !desktop
+}
+
+// openMore opens the menu and reads what its rows say that is not pushed.
+func (s *Store) openMore() {
+	s.moreOpen = true
+	if _, ok := s.src.(source.Routing); ok && (s.routing == nil || !s.routing.read) {
+		s.readRoute()
+	}
+	s.readRemote()
+}
+
+func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
+	if c.Shortcut(0, ui.KeyEscape) {
+		s.moreOpen = false
+		return
+	}
+	sh := &s.shell
+	// The menu is as wide as its widest label (the notes wrap inside it), 250 at least:
+	// the widths are those the labels measured as they were drawn last.
+	width := min(max(250, 48+sh.moreWidest), w-16)
+	sh.moreWidest = 0
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
+		ui.Column(c).Absolute().Top(44).Right(16).Width(width).Padding(4).Background(k.Card).Radius(12).
+			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.Shadow).OnClick(func() {}).Children(func() {
+			busy, total := s.moreCounts()
+			ui.Row(c).FillWidth().Padding(7, 8, 8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+				phase := "idle"
+				if busy > 0 {
+					phase = "thinking"
+				}
+				Avatar(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14)
+				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				if s.shell.demo {
+					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(4).Background(k.VioletSoft).Label("Demo data").Children(func() {
+						CrGlyph(c, "demo", k.Ink, 11)
+					})
+				}
+			})
+			ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(0, 0, 4, 0)
+			s.fullMoreRows(c, k, w)
+			if s.isRemote() {
+				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection).Children(func() {
+					s.pathBadge(c, k)
+					s.moreLabel(c, k, "Connection")
+				})
+			}
+			// Routing is offered where the gateway is (routeState.available); until its first answer, where the source has it.
+			_, routes := s.src.(source.Routing)
+			if (s.routing != nil && s.routing.available) || (routes && (s.routing == nil || !s.routing.read)) {
+				status := ""
+				if s.routing.state != nil {
+					status = s.routing.state.Status
+				}
+				s.moreItem(c, k, "", "Routing", false, true, s.openRouting, func() {
+					lamp := k.Dim
+					switch status {
+					case "online":
+						lamp = k.Moss
+					case "offline":
+						lamp = k.Wait
+					}
+					ui.Box(c).Size(8, 8).Radius(4).Background(lamp).Border(1, k.Rule)
+				})
+			} else {
+				// Rows that come and go with a read keep their place (steady.go).
+				steadyGap(c)
+			}
+			s.moreItem(c, k, "summary", "Activity…", false, true, s.openMetrics, nil)
+			s.moreItem(c, k, "canvas", "Workspaces…", false, true, s.openWorkspaceWall, nil)
+			sounds := "Sounds on"
+			if sh.soundsOff {
+				sounds = "Sounds off"
+			}
+			s.moreItem(c, k, "speaker", sounds, !sh.soundsOff, true, func() {
+				sh.soundsOff = !sh.soundsOff
+				s.saveShellPrefs()
+				s.moreOpen = false
+			}, nil)
+			if sh.notifyKnown && sh.notify != nil {
+				on := *sh.notify
+				label := "Notifications off"
+				if on {
+					label = "Notifications on"
+				}
+				s.moreItem(c, k, "dot", label, on, true, func() {
+					s.setNotifications(!on)
+					s.moreOpen = false
+				}, nil)
+			} else {
+				steadyGap(c)
+			}
+			s.moreItem(c, k, "skin", "Skin: "+skinName(s.skinID())+"…", false, true, s.openSkinSheet, nil)
+			light := sh.lightNow()
+			s.moreItem(c, k, "dot", "Agent light: "+foldLightNames[light], light != "hover", true, func() {
+				// A switch to try the looks in turn: the menu stays open.
+				for i, l := range foldLights {
+					if l == light {
+						sh.light = foldLights[(i+1)%len(foldLights)]
+					}
+				}
+				s.saveShellPrefs()
+			}, nil)
+			// ⋯ → APPLE WATCH (WatchPairRow, after Agent light): the sheet, and with a watch paired, forget it.
+			watch := s.watchRows()
+			for _, r := range watch {
+				s.moreItem(c, k, r.Icon, r.Label, false, true, r.Do, nil)
+			}
+			// Forget the watch comes with the read: two places, always.
+			for range 2 - len(watch) {
+				steadyGap(c)
+			}
+			s.remoteSwitchRow(c, k)
+			updates := 0
+			if st := s.updateStatus(); st != nil {
+				rows, press := updateRows(*st)
+				updates = len(rows)
+				for i, r := range rows {
+					found := i == 0 && len(rows) == 2
+					icon, act := "arrow-up", func() { s.setUpdateCheck(!st.On) }
+					if found {
+						icon, act = "arrow-down", func() { s.pressUpdate(press, st) }
+					}
+					s.moreTall(c, k, icon, r, act)
+				}
+			}
+			for range 2 - updates {
+				steadyGap(c)
+			}
+			if t := sh.telemetry; t != nil {
+				s.moreTall(c, k, "summary", telemetryRow(t.On, t.Locked), func() { s.setTelemetry(!t.On) })
+			} else {
+				steadyGap(c)
+			}
+			if on := sh.sealed; on != nil {
+				s.moreTall(c, k, "dot", sealedRow(*on), func() {
+					// Turning it on shuts out every phone, console and watch not on the sealed session yet: asked first.
+					if !*on {
+						s.askSealedOnly()
+						return
+					}
+					s.setSealedOnly(false)
+				})
+			} else {
+				steadyGap(c)
+			}
+			if _, ok := s.src.(source.LaunchSettings); ok {
+				s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
+			}
+			s.moreItem(c, k, "expand", "Refresh", false, true, s.resync, nil)
+		})
+	})
+}
+
+// skinID is the skin the app wears ("ink" until the account's is read).
+func (s *Store) skinID() string {
+	if s.Skin == "" {
+		return "ink"
+	}
+	return s.Skin
+}
+
+// openSkinSheet is the Skin row's press: the picker (skin_sheet.go).
+func (s *Store) openSkinSheet() {
+	s.moreOpen = false
+	s.showSkinSheet()
+}
+
+func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
+	up := strings.ToUpper(label)
+	lw, _ := c.MeasureText(0, ui.Span{Text: up, Font: Mono, Size: 9.5})
+	s.shell.moreWidest = max(s.shell.moreWidest, lw+0.76*float32(len([]rune(up))))
+	return ui.Text(c, up).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
+}
+
+// moreItem is one .cr-more-item: a 13px glyph (or lead), its words in capitals, lit when on.
+func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled bool, press func(), lead func()) {
+	bg := ui.Transparent
+	if on {
+		bg = k.Gold
+	}
+	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
+	if enabled {
+		row.OnClick(press)
+	} else {
+		row.Disabled(true)
+	}
+	row.Children(func() {
+		if lead != nil {
+			lead()
+		} else {
+			CrGlyph(c, icon, k.Ink, 13)
+		}
+		s.moreLabel(c, k, label)
+	})
+}
+
+// moreTall is a .cr-more-item.tall: the words, and a note under them in the body face.
+func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press func()) {
+	bg, note := ui.Transparent, k.Muted
+	if r.on {
+		bg, note = k.Gold, k.Ink
+	}
+	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(bg).Label(r.label).Key("more-" + r.label)
+	if r.enabled {
+		row.OnClick(press)
+	} else {
+		row.Disabled(true)
+	}
+	row.Children(func() {
+		CrGlyph(c, icon, k.Ink, 13)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			// 13 high: Chrome rounds the mono line (9.5 × 1.32 = 12.54) up to the pixel,
+			// and a tall row is that much taller; the note's glyphs stay where the
+			// unrounded line puts them: a pixel up, in the same room (MyGo snaps the half).
+			s.moreLabel(c, k, r.label).Height(13)
+			ui.Text(c, r.note).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214).Margin(-1, 0, 1, 0)
+		})
+	})
+}
+
+func (s *Store) setNotifications(on bool) {
+	n, ok := s.src.(source.Notifications)
+	if !ok {
+		return
+	}
+	s.shell.notify = &on
+	s.act(func(ctx context.Context) {
+		if err := n.SetNotifications(ctx, on); err != nil {
+			s.update(func() { back := !on; s.shell.notify = &back })
+		}
+	})
+}
+
+func (s *Store) setUpdateCheck(on bool) {
+	if u, ok := s.src.(source.UpdateCheck); ok {
+		// The next status comes back through update:status.
+		s.act(func(ctx context.Context) { u.SetUpdateCheck(ctx, on) })
+	}
+	s.moreOpen = false
+}
+
+func (s *Store) pressUpdate(press string, st *UpdateStatus) {
+	u, ok := s.src.(source.UpdateCheck)
+	if !ok || st.Available == nil {
+		return
+	}
+	url := st.Available.URL
+	switch press {
+	case "open":
+		s.act(func(ctx context.Context) { u.OpenExternal(ctx, url) })
+	case "restart":
+		// The shell's installer holds it: its own question, then its own swap (update_install.go).
+		if s.Updater != nil && s.shell.upd.auto {
+			s.askRestartToUpdate()
+			break
+		}
+		s.act(func(ctx context.Context) { u.RestartToUpdate(ctx) })
+	}
+	s.moreOpen = false
+}
+
+func (s *Store) setTelemetry(on bool) {
+	if t, ok := s.src.(source.Telemetry); ok {
+		s.act(func(ctx context.Context) {
+			if st, err := t.SetTelemetry(ctx, on); err == nil {
+				s.update(func() { s.shell.telemetry = st })
+			}
+		})
+	}
+	s.moreOpen = false
+}
+
+func (s *Store) setSealedOnly(on bool) {
+	if so, ok := s.src.(source.SealedOnly); ok {
+		s.act(func(ctx context.Context) {
+			if now, err := so.SetSealedOnly(ctx, on); err == nil {
+				s.update(func() { s.shell.sealed = &now })
+			}
+		})
+	}
+	s.moreOpen = false
+}
+
+// moreButtonLabel is the ⋯ button's name: it says a found update too.
+func (s *Store) moreButtonLabel() string {
+	if u := s.shell.update; u != nil && u.Available != nil {
+		return "More, Cookrew " + u.Available.Version + " is available"
+	}
+	return "More"
+}
+
+// moreUpdateDot is .cr-more-btn.update::after: a found release, on the button.
+func (s *Store) moreUpdateDot(c *ui.Context, k Ink) {
+	if u := s.shell.update; u != nil && u.Available != nil {
+		ui.Box(c).Absolute().Top(3).Right(3).Size(7, 7).Radius(3.5).Background(k.Wait)
+	}
+}

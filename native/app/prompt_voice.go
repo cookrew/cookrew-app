@@ -1,0 +1,227 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/audio"
+	_ "github.com/egoist/mygo/audio/aac"
+	_ "github.com/egoist/mygo/audio/mp4"
+)
+
+// Voice in the box (use-spoken-replies.ts, reply-voice.ts, use-dictation.ts):
+// 🔊 reads the box's agent's replies aloud in the Mac's local voice
+// (speak:audio, chunk by chunk); the mic opens the Mac's ear (listen:start)
+// and the words it hears land in the draft of the agent they were meant for.
+
+type promptVoice struct {
+	on, reading bool
+	gen         int
+	was         struct{ id, phase string }
+	player      *audio.Player
+}
+
+type promptEar struct {
+	asked, avail bool
+	phase        string // idle hearing closing
+	heard        string
+	aim          string // the draft the words go to
+	aimSet       bool
+}
+
+// heardActivity reads a reply aloud as the box's agent finishes one (shouldSpeak).
+func (s *Store) heardActivity(a Activity) {
+	v := &s.pr.voice
+	to, _ := s.promptTo()
+	was := v.was
+	if a.TerminalID != to {
+		if was.id != to {
+			v.was.id, v.was.phase = to, ""
+		}
+		return
+	}
+	v.was.id, v.was.phase = to, a.Phase
+	if v.on && was.id == to && a.Phase == "replied" && was.phase != "replied" && a.Reply != nil && *a.Reply != "" {
+		s.readAloud(*a.Reply)
+	}
+}
+
+func (s *Store) toggleSpeak() {
+	v := &s.pr.voice
+	if v.on && v.reading {
+		s.stopReading()
+		return
+	}
+	v.on = !v.on
+	if v.on {
+		s.readAloud("Spoken replies on")
+	} else {
+		s.stopReading()
+	}
+}
+
+func (s *Store) stopReading() {
+	v := &s.pr.voice
+	v.gen++
+	v.reading = false
+	if v.player != nil {
+		v.player.Stop()
+		v.player = nil
+	}
+}
+
+// readAloud asks the local voice for each chunk in turn and plays it; a newer reading stops this one.
+func (s *Store) readAloud(text string) {
+	pr, ok := s.src.(source.Prompting)
+	if !ok {
+		return
+	}
+	s.stopReading()
+	v := &s.pr.voice
+	gen := v.gen
+	chunks := speechChunks(speakableText(text, speakMax))
+	if len(chunks) == 0 {
+		return
+	}
+	v.reading = true
+	lang := "en"
+	for _, c := range chunks {
+		if hasCjk(c) {
+			lang = "zh"
+		}
+	}
+	go func() {
+		ctx, cancel := context.WithCancel(s.ctx)
+		defer cancel()
+		fail := ""
+		if okv, err := pr.SpeakAvailable(ctx); err != nil || !okv {
+			fail = "Spoken replies need the Mac's local voice, which is not installed."
+		}
+		for i := 0; fail == "" && i < len(chunks); i++ {
+			id := fmt.Sprintf("reply-%d-%d", gen, i)
+			cctx, ccancel := context.WithTimeout(ctx, 60*time.Second)
+			b, _, err := pr.SpeakAudio(cctx, id, chunks[i], lang)
+			ccancel()
+			if err != nil {
+				fail = "The reply could not be read aloud: " + err.Error()
+				break
+			}
+			snd, err := audio.DecodeSound(b)
+			if err != nil {
+				fail = "The reply could not be read aloud: " + err.Error()
+				break
+			}
+			done := make(chan struct{})
+			stillOn := true
+			s.update(func() {
+				if s.pr.voice.gen != gen {
+					stillOn = false
+					close(done)
+					return
+				}
+				p := snd.NewPlayer()
+				p.OnEnd(func() { close(done) })
+				s.pr.voice.player = p
+				p.Play()
+			})
+			<-done
+			if !stillOn {
+				return
+			}
+		}
+		s.update(func() {
+			if s.pr.voice.gen != gen {
+				return
+			}
+			s.pr.voice.reading, s.pr.voice.player = false, nil
+			if fail != "" {
+				s.promptError(fail)
+			}
+		})
+	}()
+}
+
+// askEar asks once whether the Mac's ear is there: no ear, no mic.
+func (s *Store) askEar() {
+	e := &s.pr.ear
+	ear, ok := s.src.(source.Ear)
+	if e.asked || !ok || s.ctx == nil {
+		return
+	}
+	e.asked = true
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+		defer cancel()
+		yes, err := ear.ListenAvailable(ctx)
+		s.update(func() { s.pr.ear.avail = err == nil && yes })
+	}()
+}
+
+func (s *Store) listening() bool { return s.pr.ear.phase != "" && s.pr.ear.phase != "idle" }
+
+// toggleEar opens the ear for the agent in the box, or closes it: the words land once it closes.
+func (s *Store) toggleEar(to string) {
+	ear, ok := s.src.(source.Ear)
+	if !ok {
+		return
+	}
+	e := &s.pr.ear
+	if s.listening() {
+		e.phase = "closing"
+		go ear.ListenStop(s.ctx)
+		return
+	}
+	s.pr.err = ""
+	e.phase, e.heard, e.aim, e.aimSet = "hearing", "", to, true
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+		defer cancel()
+		started, err := ear.ListenStart(ctx)
+		if err == nil && started {
+			return
+		}
+		why := "The microphone did not start."
+		if err != nil {
+			why = "The microphone did not start: " + err.Error()
+		}
+		s.update(func() { s.earDone("", why) })
+	}()
+}
+
+// onListen is the Mac's ear speaking (listen:event).
+func (s *Store) onListen(raw json.RawMessage) {
+	if !s.listening() {
+		return
+	}
+	var ev struct {
+		Kind, Text, Message string
+	}
+	if json.Unmarshal(raw, &ev) != nil {
+		return
+	}
+	switch ev.Kind {
+	case "partial":
+		s.pr.ear.heard = ev.Text
+	case "final":
+		s.earDone(ev.Text, "")
+	case "error":
+		s.earDone("", ev.Message)
+	}
+}
+
+// earDone closes the ear: the words go into the draft they were meant for, as it is now.
+func (s *Store) earDone(words, why string) {
+	e := &s.pr.ear
+	aim := e.aim
+	e.phase, e.heard, e.aimSet = "idle", "", false
+	if jsTrim(words) != "" {
+		d := s.promptDraft(aim)
+		*d = withHeard(*d, words)
+	}
+	if why != "" {
+		s.promptError(why)
+	}
+}

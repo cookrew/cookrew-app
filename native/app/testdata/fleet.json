@@ -1,0 +1,662 @@
+{
+ "machines": [
+  {
+   "id": "demo-studio",
+   "local": true,
+   "online": true,
+   "snapshot": {
+    "v": 1,
+    "rev": 1,
+    "at": 1796031256498,
+    "machine": {
+     "name": "Studio Mac",
+     "appVersion": "0.6.15",
+     "profile": {
+      "kind": "laptop",
+      "model": null,
+      "label": "MacBook",
+      "vendor": null,
+      "os": "darwin",
+      "osVersion": null,
+      "arch": "arm64",
+      "cpus": null,
+      "memoryGb": null,
+      "evidence": []
+     }
+    },
+    "focusedWorkspaceId": "demo-ws",
+    "workspaces": [
+     {
+      "id": "demo-ws",
+      "name": "Release Room",
+      "icon": "🗂",
+      "state": "focused",
+      "agents": [
+       {
+        "id": "rr-planner",
+        "name": "Planner",
+        "harness": "claude",
+        "model": null,
+        "orch": true,
+        "phase": "waiting",
+        "phaseSource": "live",
+        "phaseSince": null,
+        "task": "Draft the v1.4 release notes from the merged changes",
+        "reply": null,
+        "status": null,
+        "turns": 1,
+        "attachments": [
+         {
+          "id": "rr-note",
+          "kind": "note",
+          "title": "release-checklist",
+          "shared": false
+         }
+        ]
+       },
+       {
+        "id": "rr-reviewer",
+        "name": "Reviewer",
+        "harness": "codex",
+        "model": null,
+        "orch": false,
+        "phase": "thinking",
+        "phaseSource": "live",
+        "phaseSince": null,
+        "task": "Review the API diff for breaking changes",
+        "reply": "Two routes changed shape; checking the callers.",
+        "status": "Reviewing… (38s)",
+        "turns": 1,
+        "attachments": []
+       },
+       {
+        "id": "rr-checker",
+        "name": "Checker",
+        "harness": "opencode",
+        "model": null,
+        "orch": false,
+        "phase": "replied",
+        "phaseSource": "live",
+        "phaseSince": null,
+        "task": "Open the notes page and check every link",
+        "reply": "All 12 links on the release notes page resolve, and the page renders at 390 px without overflow. One image is missing its alt text; I listed it in release-checklist.",
+        "status": null,
+        "turns": 1,
+        "attachments": [
+         {
+          "id": "rr-browser",
+          "kind": "browser",
+          "title": "Release notes",
+          "host": "notes.example/release-notes.html",
+          "tabs": 1,
+          "shared": false
+         },
+         {
+          "id": "rr-screen",
+          "kind": "browser",
+          "title": "Main display",
+          "host": "main",
+          "tabs": 1,
+          "shared": false
+         },
+         {
+          "id": "rr-phone",
+          "kind": "browser",
+          "title": "iPhone 17 Pro",
+          "host": "Simulator",
+          "tabs": 1,
+          "shared": false
+         }
+        ]
+       },
+       {
+        "id": "rr-notes",
+        "name": "Notes",
+        "harness": "pi",
+        "model": null,
+        "orch": false,
+        "phase": "idle",
+        "phaseSource": "live",
+        "phaseSince": null,
+        "task": "Summarise the customer notes",
+        "reply": "Three themes: faster sign-in, clearer errors, and an export button.",
+        "status": null,
+        "turns": 1,
+        "attachments": []
+       }
+      ],
+      "loose": [],
+      "newest": {
+       "id": "rr-phone",
+       "kind": "browser",
+       "title": "iPhone 17 Pro",
+       "host": "Simulator",
+       "tabs": 1,
+       "shared": false
+      },
+      "counts": {
+       "agents": 4,
+       "notes": 1,
+       "browsers": 3
+      }
+     },
+     {
+      "id": "demo-ws-1796031256500-1",
+      "name": "Docs Site",
+      "icon": "🗂",
+      "state": "background",
+      "agents": [
+       {
+        "id": "ds-writer",
+        "name": "Writer",
+        "harness": "claude",
+        "model": null,
+        "orch": false,
+        "phase": "waiting",
+        "phaseSource": "live",
+        "phaseSince": null,
+        "task": "Update the install guide for v1.4",
+        "reply": null,
+        "status": null,
+        "turns": 1,
+        "attachments": []
+       },
+       {
+        "id": "ds-editor",
+        "name": "Editor",
+        "harness": "codex",
+        "model": null,
+        "orch": false,
+        "phase": "replied",
+        "phaseSource": "live",
+        "phaseSince": null,
+        "task": "Proofread the FAQ",
+        "reply": "The FAQ reads cleanly; I fixed two broken anchors.",
+        "status": null,
+        "turns": 1,
+        "attachments": []
+       }
+      ],
+      "loose": [],
+      "counts": {
+       "agents": 2,
+       "notes": 0,
+       "browsers": 0
+      }
+     }
+    ]
+   },
+   "gauges": {
+    "at": 1796031265152,
+    "cpuPercent": 23,
+    "memory": {
+     "usedBytes": 22978075033.6,
+     "totalBytes": 34359738368,
+     "swapUsedBytes": 0,
+     "kernelLevel": 1
+    },
+    "disk": {
+     "freeBytes": 412000000000,
+     "totalBytes": 1000000000000
+    },
+    "gpuPercent": 11,
+    "gpuAbsent": false
+   }
+  },
+  {
+   "id": "demo-build",
+   "local": false,
+   "online": true,
+   "snapshot": {
+    "v": 1,
+    "rev": 1,
+    "at": 1796031256498,
+    "machine": {
+     "name": "Build Server",
+     "appVersion": "0.6.15",
+     "profile": {
+      "kind": "server",
+      "model": null,
+      "label": "Linux server",
+      "vendor": null,
+      "os": "linux",
+      "osVersion": null,
+      "arch": "x64",
+      "cpus": null,
+      "memoryGb": null,
+      "evidence": []
+     }
+    },
+    "focusedWorkspaceId": "demo-nightly",
+    "workspaces": [
+     {
+      "id": "demo-nightly",
+      "name": "Nightly Builds",
+      "icon": null,
+      "state": "focused",
+      "agents": [
+       {
+        "id": "nb-builder",
+        "name": "Builder",
+        "harness": "codex",
+        "model": null,
+        "orch": true,
+        "phase": "thinking",
+        "phaseSource": "live",
+        "phaseSince": 1796031016498,
+        "task": "Run the nightly build and the test suite",
+        "reply": null,
+        "status": null,
+        "turns": 3,
+        "attachments": []
+       },
+       {
+        "id": "nb-triage",
+        "name": "Triage",
+        "harness": "claude",
+        "model": null,
+        "orch": false,
+        "phase": "idle",
+        "phaseSource": "live",
+        "phaseSince": 1796031016498,
+        "task": "Sort last night’s failures",
+        "reply": "Two flaky tests, both in the upload path; notes in the issue.",
+        "status": null,
+        "turns": 3,
+        "attachments": []
+       }
+      ],
+      "loose": [
+       {
+        "id": "nb-ci",
+        "kind": "browser",
+        "title": "Nightly CI",
+        "host": "ci.example/nightly",
+        "tabs": 1,
+        "shared": false
+       }
+      ],
+      "newest": {
+       "id": "nb-ci",
+       "kind": "browser",
+       "title": "Nightly CI",
+       "host": "ci.example/nightly",
+       "tabs": 1,
+       "shared": false
+      },
+      "counts": {
+       "agents": 2,
+       "notes": 0,
+       "browsers": 1
+      }
+     }
+    ]
+   },
+   "gauges": {
+    "at": 1796031265152,
+    "cpuPercent": 64,
+    "memory": {
+     "usedBytes": 40802189312,
+     "totalBytes": 68719476736,
+     "swapUsedBytes": 0,
+     "kernelLevel": null
+    },
+    "disk": {
+     "freeBytes": 1300000000000,
+     "totalBytes": 2000000000000
+    },
+    "gpuPercent": null,
+    "gpuAbsent": true
+   }
+  }
+ ],
+ "canvas": {
+  "name": "Release Room",
+  "dir": "~",
+  "dirs": [
+   "~"
+  ],
+  "nodes": [
+   {
+    "kind": "terminal",
+    "id": "rr-planner",
+    "name": "Planner",
+    "preset": "Claude Code",
+    "command": "claude",
+    "cwd": "~/release-room",
+    "orch": true,
+    "role": null,
+    "position": {
+     "x": 340,
+     "y": 120
+    },
+    "size": {
+     "width": 560,
+     "height": 420
+    }
+   },
+   {
+    "kind": "terminal",
+    "id": "rr-reviewer",
+    "name": "Reviewer",
+    "preset": "Codex",
+    "command": "codex",
+    "cwd": "~/release-room",
+    "orch": false,
+    "role": null,
+    "position": {
+     "x": 960,
+     "y": 120
+    },
+    "size": {
+     "width": 560,
+     "height": 420
+    }
+   },
+   {
+    "kind": "terminal",
+    "id": "rr-checker",
+    "name": "Checker",
+    "preset": "OpenCode",
+    "command": "opencode",
+    "cwd": "~/release-room",
+    "orch": false,
+    "role": null,
+    "position": {
+     "x": 340,
+     "y": 620
+    },
+    "size": {
+     "width": 560,
+     "height": 420
+    }
+   },
+   {
+    "kind": "terminal",
+    "id": "rr-notes",
+    "name": "Notes",
+    "preset": "Pi",
+    "command": "pi",
+    "cwd": "~/release-room",
+    "orch": false,
+    "role": null,
+    "position": {
+     "x": 960,
+     "y": 620
+    },
+    "size": {
+     "width": 560,
+     "height": 420
+    }
+   },
+   {
+    "kind": "note",
+    "id": "rr-note",
+    "name": "release-checklist",
+    "customName": "release-checklist",
+    "content": "# release-checklist\n\n- [x] Changelog drafted (Planner)\n- [ ] API diff reviewed (Reviewer)\n- [x] Browser check on the notes page (Checker)\n- [ ] Customer notes summarised (Notes)\n\nShip when every box is ticked.",
+    "locked": false,
+    "position": {
+     "x": 1600,
+     "y": 120
+    },
+    "size": {
+     "width": 300,
+     "height": 320
+    }
+   },
+   {
+    "kind": "browser",
+    "id": "rr-browser",
+    "name": "Release notes",
+    "url": "http://notes.example/release-notes.html",
+    "position": {
+     "x": 1600,
+     "y": 520
+    },
+    "size": {
+     "width": 560,
+     "height": 420
+    }
+   },
+   {
+    "kind": "browser",
+    "id": "rr-screen",
+    "name": "Main display",
+    "url": "screen://main",
+    "position": {
+     "x": 2240,
+     "y": 120
+    },
+    "size": {
+     "width": 720,
+     "height": 460
+    }
+   },
+   {
+    "kind": "browser",
+    "id": "rr-phone",
+    "name": "iPhone 17 Pro",
+    "url": "window://Simulator?id=103",
+    "position": {
+     "x": 2240,
+     "y": 640
+    },
+    "size": {
+     "width": 420,
+     "height": 720
+    }
+   }
+  ],
+  "connections": [
+   {
+    "id": "demo-1796031256500-1",
+    "a": "rr-planner",
+    "b": "rr-reviewer"
+   },
+   {
+    "id": "demo-1796031256500-2",
+    "a": "rr-planner",
+    "b": "rr-checker"
+   },
+   {
+    "id": "demo-1796031256500-3",
+    "a": "rr-planner",
+    "b": "rr-notes"
+   },
+   {
+    "id": "demo-1796031256500-4",
+    "a": "rr-reviewer",
+    "b": "rr-checker"
+   },
+   {
+    "id": "demo-1796031256500-5",
+    "a": "rr-planner",
+    "b": "rr-note"
+   },
+   {
+    "id": "demo-1796031256500-6",
+    "a": "rr-checker",
+    "b": "rr-browser"
+   },
+   {
+    "id": "demo-1796031256500-7",
+    "a": "rr-checker",
+    "b": "rr-screen"
+   },
+   {
+    "id": "demo-1796031256500-8",
+    "a": "rr-checker",
+    "b": "rr-phone"
+   }
+  ]
+ },
+ "activity": [
+  {
+   "terminalId": "rr-planner",
+   "agent": true,
+   "phase": "waiting",
+   "prompt": "Draft the v1.4 release notes from the merged changes",
+   "pendingInput": null,
+   "lines": [],
+   "reply": null,
+   "glance": null,
+   "title": null,
+   "turnCount": 3,
+   "turnStartLine": null,
+   "scrollRow": null,
+   "tailLines": null,
+   "scrollBase": null,
+   "turnStartedAt": 1796031136498,
+   "dispatchId": null,
+   "updatedAt": 1796031196498,
+   "waitSeq": 1,
+   "waitChoice": {
+    "kind": "menu",
+    "question": "Allow this edit to CHANGELOG.md?",
+    "sub": "Edit · CHANGELOG.md · +18 −0",
+    "cursor": 0,
+    "escIndex": 2,
+    "options": [
+     {
+      "key": "1",
+      "label": "Yes",
+      "detail": null
+     },
+     {
+      "key": "2",
+      "label": "Yes, allow all edits during this session",
+      "detail": null
+     },
+     {
+      "key": "3",
+      "label": "No, and tell Claude what to do differently",
+      "detail": null
+     }
+    ]
+   }
+  },
+  {
+   "terminalId": "rr-reviewer",
+   "agent": true,
+   "phase": "thinking",
+   "prompt": "Review the API diff for breaking changes",
+   "pendingInput": null,
+   "lines": [],
+   "reply": null,
+   "glance": {
+    "status": "Reviewing… (38s)",
+    "tools": [
+     "Read src/api/routes.ts",
+     "Bash git diff v1.3 -- src/api"
+    ],
+    "message": "Two routes changed shape; checking the callers."
+   },
+   "title": null,
+   "turnCount": 3,
+   "turnStartLine": null,
+   "scrollRow": null,
+   "tailLines": null,
+   "scrollBase": null,
+   "turnStartedAt": 1796031136498,
+   "dispatchId": null,
+   "updatedAt": 1796031196498
+  },
+  {
+   "terminalId": "rr-checker",
+   "agent": true,
+   "phase": "replied",
+   "prompt": "Open the notes page and check every link",
+   "pendingInput": null,
+   "lines": [],
+   "reply": "All 12 links on the release notes page resolve, and the page renders at 390 px without overflow. One image is missing its alt text; I listed it in release-checklist.",
+   "glance": null,
+   "title": null,
+   "turnCount": 3,
+   "turnStartLine": null,
+   "scrollRow": null,
+   "tailLines": null,
+   "scrollBase": null,
+   "turnStartedAt": 1796031136498,
+   "dispatchId": null,
+   "updatedAt": 1796031196498
+  },
+  {
+   "terminalId": "rr-notes",
+   "agent": true,
+   "phase": "idle",
+   "prompt": "Summarise the customer notes",
+   "pendingInput": null,
+   "lines": [],
+   "reply": "Three themes: faster sign-in, clearer errors, and an export button.",
+   "glance": null,
+   "title": null,
+   "turnCount": 3,
+   "turnStartLine": null,
+   "scrollRow": null,
+   "tailLines": null,
+   "scrollBase": null,
+   "turnStartedAt": 1796031136498,
+   "dispatchId": null,
+   "updatedAt": 1796031196498
+  },
+  {
+   "terminalId": "ds-writer",
+   "agent": true,
+   "phase": "waiting",
+   "prompt": "Update the install guide for v1.4",
+   "pendingInput": null,
+   "lines": [],
+   "reply": null,
+   "glance": null,
+   "title": null,
+   "turnCount": 3,
+   "turnStartLine": null,
+   "scrollRow": null,
+   "tailLines": null,
+   "scrollBase": null,
+   "turnStartedAt": 1796031136498,
+   "dispatchId": null,
+   "updatedAt": 1796031196498,
+   "waitSeq": 1,
+   "waitChoice": {
+    "kind": "menu",
+    "question": "Which install path should the guide lead with?",
+    "sub": null,
+    "cursor": 0,
+    "escIndex": null,
+    "options": [
+     {
+      "key": "1",
+      "label": "The download button",
+      "detail": "Mac app first"
+     },
+     {
+      "key": "2",
+      "label": "Homebrew",
+      "detail": "one command"
+     }
+    ]
+   }
+  },
+  {
+   "terminalId": "ds-editor",
+   "agent": true,
+   "phase": "replied",
+   "prompt": "Proofread the FAQ",
+   "pendingInput": null,
+   "lines": [],
+   "reply": "The FAQ reads cleanly; I fixed two broken anchors.",
+   "glance": null,
+   "title": null,
+   "turnCount": 3,
+   "turnStartLine": null,
+   "scrollRow": null,
+   "tailLines": null,
+   "scrollBase": null,
+   "turnStartedAt": 1796031136498,
+   "dispatchId": null,
+   "updatedAt": 1796031196498
+  }
+ ]
+}

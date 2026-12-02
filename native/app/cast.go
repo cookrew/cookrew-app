@@ -1,0 +1,449 @@
+package app
+
+import (
+	"context"
+	"math"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// A browser card's live page (useBrowserStream.ts, browser-stream.ts): the
+// cast's frames as pictures, and what is done on them sent back as input
+// bound to the frame it was done on. Without a live line the card's still
+// is shown (browser:snapshot; /api/browser/:id/thumb).
+
+const (
+	viewportMin = 320  // browser-stream.ts · VIEWPORT_MIN
+	viewportMax = 2048 // VIEWPORT_MAX
+)
+
+func clampViewport(px float32) int {
+	return int(math.Max(viewportMin, math.Min(viewportMax, math.Round(float64(px)))))
+}
+
+type castView struct {
+	id    string
+	line  source.CastLine
+	open  bool
+	ended bool
+	src   source.Source // the source this cast was opened on: a new one is a new cast
+	// The page's viewport as the cast says it: its size, and the revision input must carry.
+	w, h      int
+	revision  int
+	hasRev    bool
+	agentHeld bool
+	moving    bool
+	// The newest frame: its picture, seq and revision.
+	frame      ui.ImageSource
+	frameW     float32
+	frameH     float32
+	seq        int
+	frameRev   int
+	still      ui.ImageSource
+	asked      gridSize // the size last offered
+	err        string
+	cancel     context.CancelFunc
+	buttons    int
+	touch      touchGesture // the fingers on the page (cast_touch.go)
+	fingered   bool         // the last press was a finger's: its scrolls are its own
+	fingerDown bool         // a finger presses the page now
+	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
+	frameAt    float64      // when the last frame was painted, ms
+	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
+}
+
+// castOf is the full view's browser stream, opened on first sight.
+func (s *Store) castOf(id string) *castView {
+	if s.cast != nil && s.cast.id == id && s.cast.src == s.src {
+		return s.cast
+	}
+	s.closeCast()
+	casts, ok := s.src.(source.Casts)
+	if !ok || s.noCast {
+		// A bridge with no stream to give (the demo's, browser-stream.ts · the
+		// demo client): the frame stands on its unavailable surface.
+		return &castView{id: id, ended: true}
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	v := &castView{id: id, cancel: cancel, src: s.src}
+	s.cast = v
+	v.line = casts.OpenCast(id, source.CastHandlers{
+		OnOpen: func() {
+			s.update(func() {
+				if s.cast == v {
+					v.open = true
+					v.offer(true)
+				}
+			})
+		},
+		OnMessage: func(m map[string]any) {
+			// Pictures are decoded off the UI thread; the rest is read there.
+			var img ui.ImageSource
+			var iw, ih float32
+			if m["t"] == "frame" {
+				if b, ok := m["jpeg"].([]byte); ok && len(b) > 0 {
+					if dec, err := ui.DecodeImage(b); err == nil {
+						img = dec
+						if sz, ok := dec.(interface{ Size() (int, int) }); ok {
+							w, h := sz.Size()
+							iw, ih = float32(w), float32(h)
+						}
+					}
+				}
+			}
+			s.update(func() {
+				if s.cast == v {
+					v.take(m, img, iw, ih)
+				}
+			})
+		},
+		OnClose: func() {
+			s.update(func() {
+				if s.cast == v {
+					v.open, v.ended = false, true
+				}
+			})
+		},
+	})
+	go func() {
+		c, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		jpeg, err := casts.BrowserStill(c, id)
+		if err != nil || len(jpeg) == 0 {
+			return
+		}
+		img, err := ui.DecodeImage(jpeg)
+		if err == nil {
+			s.update(func() {
+				if s.cast == v {
+					v.still = img
+				}
+			})
+		}
+	}()
+	return v
+}
+
+func (s *Store) closeCast() {
+	if s.cast == nil {
+		return
+	}
+	if s.cast.cancel != nil {
+		s.cast.cancel()
+	}
+	if s.cast.line != nil {
+		s.cast.line.Close()
+	}
+	s.cast = nil
+}
+
+func num(m map[string]any, key string) (float64, bool) {
+	v, ok := m[key].(float64)
+	return v, ok && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// take reads one message of the stream (browser-stream.ts · parseStreamObject).
+func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
+	switch m["t"] {
+	case "ready":
+		if w, ok := num(m, "w"); ok && w > 0 {
+			v.w = int(w)
+		}
+		if h, ok := num(m, "h"); ok && h > 0 {
+			v.h = int(h)
+		}
+		if r, ok := num(m, "revision"); ok {
+			v.revision, v.hasRev = int(r), true
+		}
+	case "viewport-state":
+		if r, ok := num(m, "revision"); ok {
+			v.revision, v.hasRev = int(r), true
+		}
+		if w, ok := num(m, "width"); ok {
+			v.w = int(w)
+		}
+		if h, ok := num(m, "height"); ok {
+			v.h = int(h)
+		}
+		v.agentHeld, _ = m["agentHeld"].(bool)
+		v.moving, _ = m["transitioning"].(bool)
+	case "frame":
+		seq, _ := num(m, "seq")
+		if img != nil {
+			v.frame, v.seq = img, int(seq)
+			v.frameW, v.frameH = iw, ih
+			rev, ok := num(m, "revision")
+			if meta, isMap := m["meta"].(map[string]any); !ok && isMap {
+				rev, ok = num(meta, "revision")
+			}
+			if ok {
+				v.frameRev = int(rev)
+			}
+		}
+		v.line.Send(map[string]any{"t": "painted", "seq": int(seq)}) // drawn or passed over, the cast is paced by it
+	case "same":
+		if seq, ok := num(m, "seq"); ok {
+			v.line.Send(map[string]any{"t": "painted", "seq": int(seq)})
+		}
+	case "error":
+		v.err, _ = m["msg"].(string)
+	case "status":
+		v.device = parseUseStatus(m) // a screen card's state (use_overlay.go)
+	}
+	if m["t"] == "frame" && img != nil {
+		v.frameAt = nowMs()
+	}
+}
+
+// fit sizes the page to the view: it is offered the view's size (viewport-offer).
+func (v *castView) fit(w, h float32) {
+	size := gridSize{clampViewport(w), clampViewport(h)}
+	if size == v.asked {
+		return
+	}
+	v.asked = size
+	v.offer(false)
+}
+
+func (v *castView) offer(first bool) {
+	if !v.open || v.asked.cols == 0 {
+		return
+	}
+	v.line.Send(map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false})
+}
+
+// canDrive is browser-stream.ts · streamCanDrive: a live frame of the viewport now.
+func (v *castView) canDrive() bool {
+	return v.open && v.frame != nil && v.hasRev && !v.agentHeld && !v.moving && v.frameRev == v.revision
+}
+
+// send binds input to the viewport's revision, and a pointer's to the frame it
+// was aimed at (browser-stream.ts · streamInputAllowed): what only lets go may
+// cross a hold, never a revision.
+func (v *castView) send(msg map[string]any, pointer bool) {
+	if !v.canDrive() && !(releaseKind(msg["t"]) && v.open && v.hasRev && v.frame != nil && v.frameRev == v.revision) {
+		return
+	}
+	msg["revision"] = v.revision
+	if pointer {
+		msg["frameSeq"] = v.seq
+	}
+	v.line.Send(msg)
+}
+
+// mods is CDP's modifier bits (browser-stream.ts · modsOf).
+func mods(m ui.Modifiers) int {
+	n := 0
+	if m&ui.Alt != 0 {
+		n |= 1
+	}
+	if m&ui.Ctrl != 0 {
+		n |= 2
+	}
+	if m&ui.Super != 0 {
+		n |= 4
+	}
+	if m&ui.Shift != 0 {
+		n |= 8
+	}
+	return n
+}
+
+var castKeys = map[ui.Key][2]string{
+	ui.KeyEnter: {"Enter", "Enter"}, ui.KeyTab: {"Tab", "Tab"}, ui.KeyBackspace: {"Backspace", "Backspace"},
+	ui.KeyEscape: {"Escape", "Escape"}, ui.KeyDelete: {"Delete", "Delete"}, ui.KeyHome: {"Home", "Home"},
+	ui.KeyEnd: {"End", "End"}, ui.KeyPageUp: {"PageUp", "PageUp"}, ui.KeyPageDown: {"PageDown", "PageDown"},
+	ui.KeyUp: {"ArrowUp", "ArrowUp"}, ui.KeyDown: {"ArrowDown", "ArrowDown"}, ui.KeyLeft: {"ArrowLeft", "ArrowLeft"},
+	ui.KeyRight: {"ArrowRight", "ArrowRight"},
+}
+
+// view draws the page w×h and takes what is done on it.
+func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
+	v.viewWith(c, k, label, w, h, nil)
+}
+
+// viewWith is the frame with its own buttons over the page's foot right
+// (MobileBrowserFrame.tsx · browser-frame-actions): the full view's hand-over.
+func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, actions func()) {
+	ui.Box(c).Size(w, h).Children(func() {
+		v.pageView(c, k, label, w, h)
+		// The frame's buttons stand over the page, beside it in the tree rather than in it: the
+		// page's own input handler takes every press on its box (as the renderer's buttons stop
+		// the pointer reaching the page's handlers), so inside it they never got a click.
+		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
+			v.p3FrameKeys(c)
+			if actions != nil {
+				actions()
+			}
+		})
+	})
+}
+
+// pageView is the page itself: its picture (or what the line is doing) and what is done on it.
+func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
+	v.fit(w, h)
+	pic, pw, ph := v.frame, v.frameW, v.frameH
+	// What is drawn is letterboxed by its own size: the still's until a live frame's (onLoad · natural).
+	dw, dh := pw, ph
+	if pic == nil {
+		pic = v.still
+		if sz, ok := pic.(interface{ Size() (int, int) }); ok && pic != nil {
+			iw, ih := sz.Size()
+			dw, dh = float32(iw), float32(ih)
+		}
+	}
+	// Where the frame stands in the view (contain), and a view point as a page point.
+	fitRect := func() (x, y, fw, fh float32) {
+		if pw <= 0 || ph <= 0 || v.w <= 0 {
+			return 0, 0, w, h
+		}
+		sc := min(w/pw, h/ph)
+		fw, fh = pw*sc, ph*sc
+		return (w - fw) / 2, (h - fh) / 2, fw, fh
+	}
+	// A view point as a point of the frame's own pixels (viewToFramePoint);
+	// the Mac takes them to the page's (cast-input.ts).
+	toPage := func(x, y float32) (float64, float64) {
+		fx, fy, fw, fh := fitRect()
+		frameW, frameH := float64(pw), float64(ph)
+		if frameW <= 0 || frameH <= 0 {
+			frameW, frameH = float64(v.w), float64(v.h)
+		}
+		px, py := framePoint(float64(x), float64(y), float64(fx), float64(fy), float64(fw), float64(fh), frameW, frameH)
+		return math.Round(px*10) / 10, math.Round(py*10) / 10
+	}
+	state := v.p6Surface(pic != nil)
+	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
+		if pic != nil {
+			// The page as a rounded sheet in its letterbox (.browser-frame-img).
+			fx, fy, fw, fh := float32(0), float32(0), w, h
+			if dw > 0 && dh > 0 {
+				sc := min(w/dw, h/dh)
+				fw, fh = dw*sc, dh*sc
+				fx, fy = (w-fw)/2, (h-fh)/2
+			}
+			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
+		} else {
+			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
+			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
+				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
+					At(CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+				})
+				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+			})
+		}
+		// The live dot keeps the corner to itself (.browser-frame-live).
+		if state == "live" && v.device == nil {
+			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(4.5).Background(p6LiveDot).ZIndex(2)
+		}
+	}).HandleInput(func(ev ui.InputEvent) bool {
+		if v.fingerInput(ev) {
+			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown, ui.InputPointerUp:
+			x, y := toPage(ev.X, ev.Y)
+			t := "down"
+			if ev.Kind == ui.InputPointerUp {
+				t = "up"
+				v.buttons = 0
+			} else {
+				v.buttons = 1 << ev.Button
+			}
+			msg := map[string]any{"t": t, "x": x, "y": y}
+			if ev.Clicks > 1 {
+				msg["count"] = ev.Clicks
+			}
+			if ev.Button == 1 {
+				msg["button"] = "right"
+			} else if ev.Button == 2 {
+				msg["button"] = "middle"
+			}
+			if m := mods(ev.Mods); m != 0 {
+				msg["mods"] = m
+			}
+			v.send(msg, true)
+			return true
+		case ui.InputPointerMove:
+			x, y := toPage(ev.X, ev.Y)
+			msg := map[string]any{"t": "move", "x": x, "y": y}
+			if held := v.buttons & 7; held > 0 {
+				msg["buttons"] = held
+			}
+			v.send(msg, true)
+			return true
+		case ui.InputScroll:
+			x, y := toPage(ev.X, ev.Y)
+			msg := map[string]any{"t": "wheel", "x": x, "y": y, "dy": ev.DY}
+			if ev.DX != 0 {
+				msg["dx"] = ev.DX
+			}
+			v.send(msg, true)
+			return true
+		case ui.InputText:
+			if ev.Text != "" {
+				t := ev.Text
+				if len(t) > 4096 {
+					t = t[:4096]
+				}
+				v.send(map[string]any{"t": "text", "text": t}, false)
+			}
+			return true
+		case ui.InputKeyDown:
+			name, ok := castKeys[ev.Key]
+			m := mods(ev.Mods)
+			if !ok {
+				if ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ && m&(2|4) != 0 {
+					l := string(rune('a' + (ev.Key - ui.KeyA)))
+					name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
+				}
+			}
+			if !ok {
+				return false
+			}
+			msg := map[string]any{"t": "key", "key": name[0], "code": name[1]}
+			if m != 0 {
+				msg["mods"] = m
+			}
+			v.send(msg, false)
+			return true
+		}
+		return false
+	})
+	v.touches(page.Touches(), toPage)
+}
+
+// The frame's own surface (styles.css · .browser-frame: var(--phos-bg)) and
+// its live dot (.browser-frame-live: var(--hp)).
+var (
+	p6PhosBg  = ui.RGB(0x14, 0x11, 0x0a)
+	p6LiveDot = ui.RGB(0x6b, 0xbe, 0x58)
+)
+
+// p6StatusText is what the frame says it is showing (MobileBrowserFrame.tsx · STREAM_STATUS_TEXT).
+var p6StatusText = map[string]string{
+	"idle":        "browser stream idle",
+	"loading":     "loading live browser view",
+	"live":        "live browser view",
+	"stalled":     "live browser view stalled",
+	"fallback":    "browser preview",
+	"unavailable": "live browser view unavailable",
+}
+
+// p6Surface is the frame's state (browser-stream.ts · streamSurfaceState, the
+// headless stream's: its fallback is the neutral surface, not a thumb): a line
+// that never came or went is unavailable; open, it is loading until a frame
+// lands, then live; a frame held after the line dropped is stalled.
+func (v *castView) p6Surface(picture bool) string {
+	switch {
+	case v.open && v.frame != nil:
+		return "live"
+	case v.ended && v.frame != nil && picture:
+		return "stalled"
+	case v.ended:
+		return "unavailable"
+	}
+	return "loading"
+}

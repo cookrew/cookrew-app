@@ -1,0 +1,271 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// What an agent waits on (subagent-store.ts, monitor-store.ts,
+// stage/MonitorsPanel.tsx, zoom/ink-status.ts · waitingWordOf): its
+// subagents this turn and its live monitors, per card, as the desktop's
+// terminal:subagents / terminal:monitors and the console's subagents /
+// monitors events say them; the word under its face; and the panel the word
+// opens while it watches.
+
+// SubagentInfo is one child an agent's turn dealt (shared/subagents.ts).
+type SubagentInfo struct {
+	ID          string        `json:"id"`
+	Type        string        `json:"type"`
+	Description string        `json:"description"`
+	Background  bool          `json:"background"`
+	State       string        `json:"state"` // running done failed
+	StartedAt   float64       `json:"startedAt"`
+	LastAt      float64       `json:"lastAt"`
+	Tokens      float64       `json:"tokens"`
+	Latest      string        `json:"latest"`
+	Workflow    *WorkflowInfo `json:"workflow,omitempty"`
+}
+
+type WorkflowInfo struct {
+	Phases []string            `json:"phases"`
+	Phase  *string             `json:"phase"`
+	Agents []WorkflowAgentInfo `json:"agents"`
+}
+
+type WorkflowAgentInfo struct {
+	ID     string  `json:"id"`
+	Label  string  `json:"label"`
+	Phase  string  `json:"phase"`
+	State  string  `json:"state"`
+	Tokens float64 `json:"tokens"`
+	Latest string  `json:"latest"`
+}
+
+// MonitorInfo is one watcher an agent started (shared/monitors.ts).
+type MonitorInfo struct {
+	ID          string   `json:"id"`
+	Description string   `json:"description"`
+	StartedAt   float64  `json:"startedAt"`
+	TimeoutMs   *float64 `json:"timeoutMs"`
+	Events      int      `json:"events"`
+	LastEvent   *string  `json:"lastEvent"`
+	LastAt      float64  `json:"lastAt"`
+	Ended       *string  `json:"ended"`
+}
+
+type watches struct {
+	subs map[string][]SubagentInfo
+	mons map[string][]MonitorInfo
+}
+
+// loadWatches reads every card's lists once (the desktop; the console's stream opens with them).
+func (s *Store) loadWatches(ctx context.Context) {
+	w, ok := s.src.(source.Watches)
+	if !ok {
+		return
+	}
+	subs, _ := w.Subagents(ctx)
+	mons, _ := w.Monitors(ctx)
+	s.update(func() {
+		if len(subs) > 0 {
+			s.applyWatch(source.Change{Kind: source.SubagentsChanged, Payload: json.RawMessage(`{"lists":` + string(subs) + `}`)})
+		}
+		if len(mons) > 0 {
+			s.applyWatch(source.Change{Kind: source.MonitorsChanged, Payload: json.RawMessage(`{"lists":` + string(mons) + `}`)})
+		}
+	})
+}
+
+// applyWatch takes one card's list ({terminalId, subagents|monitors}) or every card's ({lists}).
+func (s *Store) applyWatch(c source.Change) {
+	w := &s.deep.watch
+	if w.subs == nil {
+		w.subs, w.mons = map[string][]SubagentInfo{}, map[string][]MonitorInfo{}
+	}
+	var row struct {
+		TerminalID string          `json:"terminalId"`
+		Subagents  []SubagentInfo  `json:"subagents"`
+		Monitors   []MonitorInfo   `json:"monitors"`
+		Lists      json.RawMessage `json:"lists"`
+	}
+	if json.Unmarshal(c.Payload, &row) != nil {
+		return
+	}
+	if c.Kind == source.SubagentsChanged {
+		if len(row.Lists) > 0 {
+			var all map[string][]SubagentInfo
+			if json.Unmarshal(row.Lists, &all) == nil {
+				w.subs = map[string][]SubagentInfo{}
+				for id, l := range all {
+					if len(l) > 0 {
+						w.subs[id] = l
+					}
+				}
+			}
+		} else if row.TerminalID != "" {
+			if len(row.Subagents) == 0 {
+				delete(w.subs, row.TerminalID)
+			} else {
+				w.subs[row.TerminalID] = row.Subagents
+			}
+		}
+		return
+	}
+	if len(row.Lists) > 0 {
+		var all map[string][]MonitorInfo
+		if json.Unmarshal(row.Lists, &all) == nil {
+			w.mons = map[string][]MonitorInfo{}
+			for id, l := range all {
+				if len(l) > 0 {
+					w.mons[id] = l
+				}
+			}
+		}
+	} else if row.TerminalID != "" {
+		if len(row.Monitors) == 0 {
+			delete(w.mons, row.TerminalID)
+		} else {
+			w.mons[row.TerminalID] = row.Monitors
+		}
+	}
+}
+
+func (s *Store) subsOf(id string) []SubagentInfo { return s.deep.watch.subs[id] }
+func (s *Store) monsOf(id string) []MonitorInfo  { return s.deep.watch.mons[id] }
+
+func runningCount(subs []SubagentInfo) int {
+	n := 0
+	for _, x := range subs {
+		if x.State == "running" {
+			n++
+		}
+	}
+	return n
+}
+
+func delegatingWord(n int) string {
+	if n == 1 {
+		return "waiting for 1 subagent"
+	}
+	return "waiting for " + itoa(n) + " subagents"
+}
+
+// waitingWordOf is the word under a face with both kinds of waiting, and its tone.
+func waitingWordOf(status string, running, live int, fallback string) (string, string) {
+	switch status {
+	case "working", "waiting", "failed", "offline":
+		return fallback, status
+	}
+	monitors := itoa(live) + " monitors"
+	if live == 1 {
+		monitors = "1 monitor"
+	}
+	switch {
+	case running > 0 && live > 0:
+		return delegatingWord(running) + " · " + monitors, "delegating"
+	case running > 0:
+		return delegatingWord(running), "delegating"
+	case live > 0:
+		return monitoringWord(live), "monitoring"
+	}
+	return fallback, status
+}
+
+// stateWord draws the head's word (stage/StageView.tsx · .zv-fv-state): while it
+// watches, a button that opens what it is watching.
+func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
+	word, tone := waitingWordOf(status, runningCount(s.subsOf(a.ID)), len(s.monsOf(a.ID)), StatusWord(status))
+	col := k.InkSoft
+	switch tone {
+	case "delegating":
+		col = k.Ink
+	case "monitoring":
+		col = k.Watch
+	}
+	t := ui.Text(c, Caps(word)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(col).NoWrap()
+	if len(s.monsOf(a.ID)) > 0 {
+		t.Key("fv-watch").Label("What is it watching?").OnClick(func() { s.deep.watchOn = !s.deep.watchOn })
+	}
+}
+
+// monitorsPanel is what the word opens: each live monitor, how long it has
+// watched, its events and the newest, and its timeout (MonitorsPanel.tsx).
+func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
+	mons := s.monsOf(a.ID)
+	if !s.deep.watchOn || len(mons) == 0 {
+		s.deep.watchOn = false
+		return
+	}
+	if c.Shortcut(0, ui.KeyEscape) {
+		s.deep.watchOn = false
+		return
+	}
+	var parked []SubagentInfo
+	for _, x := range s.subsOf(a.ID) {
+		if x.State == "running" {
+			parked = append(parked, x)
+		}
+	}
+	now := float64(time.Now().UnixMilli())
+	pw := min(420, w-28)
+	item := func(key, title, small, body string) {
+		ui.Column(c).Width(pw-24).Padding(7, 9).Gap(2).Radius(8).Background(k.Wash).Key(key).Children(func() {
+			ui.Text(c, title).Font(Serif).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine()
+			if small != "" {
+				ui.Text(c, small).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
+			}
+			ui.Text(c, body).Font(Mono).FontSize(11.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Margin(2, 0, 0, 0)
+		})
+	}
+	ui.Column(c).Absolute().Top(58).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(12).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.Shadow).ZIndex(6).Key("monitors").Label("Monitors").OnClick(func() {}).Children(func() {
+		ui.Row(c).Width(pw - 24).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, Caps(monitoringWord(len(mons)))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
+			ui.Box(c).Size(20, 20).Radius(10).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
+			}).Key("monitors-close").Label("Close").OnClick(func() { s.deep.watchOn = false })
+		})
+		ui.Scroll(c).Width(pw - 24).MaxHeight(300).Children(func() {
+			ui.Column(c).Width(pw - 24).Gap(8).Children(func() {
+				for _, m := range mons {
+					small := ageWords(now - m.StartedAt)
+					if m.Events > 0 {
+						small += " · " + itoa(m.Events) + " event"
+						if m.Events != 1 {
+							small += "s"
+						}
+					}
+					if m.TimeoutMs != nil {
+						if until := m.StartedAt + *m.TimeoutMs - now; until > 0 {
+							small += " · ends in " + ageWords(until)
+						}
+					}
+					body := "No event yet."
+					if m.LastEvent != nil {
+						body = *m.LastEvent
+					}
+					item("mon-"+m.ID, m.Description, small, body)
+				}
+			})
+		})
+		if len(parked) > 0 {
+			n := "Also parked on " + itoa(len(parked)) + " subagent"
+			if len(parked) != 1 {
+				n += "s"
+			}
+			ui.Text(c, n).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
+			for _, x := range parked {
+				body := x.Latest
+				if body == "" {
+					body = "Working."
+				}
+				item("parked-"+x.ID, x.Type, "", body)
+			}
+		}
+		ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
+	})
+}

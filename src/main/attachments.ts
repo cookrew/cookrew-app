@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { sanitizeAttachmentName } from '../shared/attach'
 import { MAX_ATTACHMENT_BYTES, SEALED_RELAY_BODY_MAX } from '../shared/attachment-limit'
 import { splitSlugRoute } from './mobile-slug-route'
@@ -42,7 +43,7 @@ export const SEALED_ATTACH_BUDGET = 2 * SEALED_ATTACH_MAX
 
 /** Where phone uploads land; agents receive the absolute path. */
 export function defaultAttachmentsDir(): string {
-  return path.join(homedir(), '.cookrew', 'attachments')
+  return path.join(cookrewHome(), 'attachments')
 }
 
 /**

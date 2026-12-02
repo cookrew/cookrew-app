@@ -1,0 +1,295 @@
+package app
+
+import (
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// An agent's transcript in its full view (TerminalOverlay.tsx ·
+// TranscriptView, TranscriptRow.tsx, transcript-paper.css): its turns, your
+// words on the right and the agent's on the left, each agent's stretch a
+// bubble with what it ran folded above what it said; the newest at the
+// foot, followed as it changes. "log" is the same record with the folds open.
+
+// Looks are transcript-look.ts's: chat, log, live (the terminal).
+const (
+	LookChat = "chat"
+	LookLog  = "log"
+	LookLive = "live"
+)
+
+var lookLabel = map[string]string{LookChat: "CHAT", LookLog: "LOG", LookLive: "LIVE"}
+
+func nextLook(l string) string {
+	switch l {
+	case LookChat:
+		return LookLog
+	case LookLog:
+		return LookLive
+	}
+	return LookChat
+}
+
+// chatBody draws the transcript in the full view's body, w×h: the paged
+// turns, the tag naming the turn in view, the translation's strip, and the
+// line under a working turn (TerminalOverlay.tsx).
+func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
+	m := s.chatOf(a.ID)
+	var rooms map[int]p7RowRoom
+	var before []source.RoomMessage
+	if room := s.p7CardRoom(a.ID, a.Name); room != nil {
+		rooms, before = p7RoomRowsOf(m.index, room.Messages, room.Room.Owner)
+	}
+	act := s.activityOf(*a)
+	phase := a.Phase
+	if act != nil {
+		phase = act.Phase
+	}
+	status := phase == "thinking" || phase == "waiting"
+	statusH := float32(0)
+	if status {
+		statusH = 31.5
+	}
+	strip := s.translationStrip(c, k, a.ID, w, false)
+	ui.Box(c).Size(w, h).Background(k.Card).Children(func() {
+		switch {
+		case !m.loaded:
+			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case m.err != "":
+			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case len(m.blocks) == 0 && len(m.index) == 0 && len(before) == 0:
+			if phase != "thinking" && s.p2FailureOf(a) == nil { // a failure says why instead (p2_failure.go)
+				s.chatEmpty(c, k, w, h)
+			}
+		default:
+			// The status floats over the record's foot and takes no room; the record
+			// leaves 40 for it at its end (transcript-paper.css · .look-records > .ctx-transcript).
+			view := h - strip
+			if cut := s.deep.arts.cut; cut > 0 && cut < h {
+				view = cut - strip // an artifact holds the rest (AttachPanel, under it)
+			}
+			s.settleChat(c, m, view)
+			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, view).TrackScroll(&m.scroll).Key("chat-scroll").
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					m.mu.Lock()
+					m.viewR = r
+					m.mu.Unlock()
+				}).Children(func() {
+				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Children(func() {
+					if len(before) > 0 {
+						ui.Column(c.Key("room-before")).Width(w).Padding(14, 16, 10, 16).Gap(8).Children(func() {
+							s.p4TranscriptRoomLines(c, k, a, w-32, before)
+						})
+					}
+					s.chatRows(c, k, a, m, w-32, rooms)
+				})
+			})
+			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):
+			// the status floats over its foot and takes none of it.
+			s.checkpointTag(c, k, m, w, strip, view)
+		}
+		if strip > 0 {
+			s.translationStrip(c, k, a.ID, w, true)
+		}
+		if status && s.deep.arts.cut == 0 {
+			s.chatStatus(c, k, a, act, phase, w, h-statusH)
+		}
+	})
+}
+
+// chatEmpty is a record look with nothing in it yet: say so, and the way to the terminal.
+// p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
+// record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
+func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
+	return ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
+	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive })
+}
+
+func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
+	ui.Column(c).Absolute().Left(0).Top(0).Size(w, h).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		// full-views.css · .zv-fullview .chat-empty: the full view's serif, 13 on the body's 1.4.
+		// Iowan sets a pixel low in MyGo, as the mono faces do.
+		ui.Text(c, "No conversation yet.").Font(Serif).FontSize(13).LineHeight(1.4).TextColor(k.Muted).Translate(0, -1)
+		s.p2OpenTerminal(c, k, "chat-open-terminal")
+	})
+}
+
+// chatTurn is one turn (TranscriptRow.tsx): your words, then each stretch of
+// the agent's work and words, cut where you added words while it worked.
+func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool) {
+	s.chatTurnRoom(c, k, a, m, b, w, last, p7RowRoom{})
+}
+
+func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool, room p7RowRoom) {
+	if s.lookOf(a) == LookLog {
+		s.p2LogTurn(c, k, a, b, w, last, room)
+		return
+	}
+	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
+		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
+		prompt := func(words string, marked bool) {
+			ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
+				t := ui.Text(c, words).Font(Sans).FontSize(13.5).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(w*0.62).
+					Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16)
+				if marked {
+					// A translated body is marked in the margin (styles.css · [data-translated]).
+					t.Padding(8, 12, 8, 18).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
+				}
+			})
+		}
+		if isHarnessNotice(&b.Prompt) {
+			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
+		} else {
+			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
+			if room.Facts != nil {
+				p4RoomPrompt(c, k, w, words, room.Facts, tPrompt != nil)
+			} else {
+				prompt(words, tPrompt != nil)
+			}
+		}
+		s.pictureStrip(c, k, picturesOfTurn(b, a.ID), w)
+		legs := ChatLegsOf(b)
+		closing := len(legs) - 1
+		for i := len(legs) - 1; i >= 0; i-- {
+			if legs[i].Fold.Answer != "" {
+				closing = i
+				break
+			}
+		}
+		for i, leg := range legs {
+			if leg.Words != nil {
+				prompt(*leg.Words, false)
+			}
+			fold, mark := leg.Fold, false
+			if translated && i == closing && tReply != nil {
+				fold.Answer, mark = *tReply, true
+			}
+			s.agentLeg(c, k, a, m, b.ID+"/"+itoa(i), fold, w, mark)
+		}
+		if last {
+			for _, q := range b.Queued {
+				prompt(q+"  · queued", false)
+			}
+		}
+		s.p4TranscriptRoomLines(c, k, a, w, room.Lines)
+	})
+}
+
+// agentLeg is the agent's side (TranscriptRow.tsx · AgentLeg): its face, and
+// one bubble with what it ran, folded, and what it said.
+func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key string, fold ChatFold, w float32, translated bool) {
+	if len(fold.Steps) == 0 && fold.Answer == "" {
+		return
+	}
+	unfolded := s.look == LookLog || m.open[key]
+	bubbleMax := w - 4 - 30 - 8 - 92
+	ui.Row(c).Width(w).Padding(0, 0, 0, 4).Gap(8).AlignItems(ui.Start).Children(func() {
+		ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
+		})
+		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
+		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+			if len(fold.Steps) > 0 {
+				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
+				ui.Row(c).Padding(2, 8, 2, 4).Radius(6).Gap(8).AlignItems(ui.Start).Children(func() {
+					ui.Row(c).Children(func() {
+						arrow := "▸"
+						if unfolded {
+							arrow = "▾"
+						}
+						ui.Text(c, arrow).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Width(13.2).NoWrap()
+						ui.Text(c, ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).NoWrap()
+					})
+					if fold.Answer == "" {
+						if now := LatestStepLine(fold.Steps); now != "" {
+							ui.Text(c, now).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
+						}
+					}
+				}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
+				if unfolded {
+					s.steps(c, k, fold.Steps, bubbleMax-26)
+				}
+			}
+			if fold.Answer != "" && translated {
+				ui.Box(c).Padding(0, 0, 0, 8).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText).Children(func() {
+					Markdown(c, k, fold.Answer, bubbleMax-34)
+				})
+			} else if fold.Answer != "" {
+				Markdown(c, k, fold.Answer, bubbleMax-24)
+			}
+			if len(fold.After) > 0 {
+				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted)
+			}
+		})
+	})
+}
+
+func countKind(steps []ChatStep, kind string) int {
+	n := 0
+	for _, s := range steps {
+		if s.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// steps is an opened fold (TranscriptRow.tsx · StepRow): thoughts, words between steps, calls and their results.
+func (s *Store) steps(c *ui.Context, k Ink, steps []ChatStep, w float32) {
+	ui.Column(c).Width(w).Gap(6).Children(func() {
+		for _, st := range steps {
+			switch st.Kind {
+			case "thought":
+				ui.Text(c, st.Text).Font(Serif).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
+			case "said":
+				Markdown(c, k, st.Text, w)
+			default:
+				ui.Column(c).Width(w).Gap(2).Children(func() {
+					ui.RichText(c,
+						ui.Span{Text: st.Call.Tool, Font: Mono, Size: 11.5, Weight: 600, Color: k.Seal},
+						ui.Span{Text: "  " + st.Call.Args, Font: Mono, Size: 11.5, Color: k.InkSoft},
+					).Wrap().Width(w)
+					if st.Call.Result != "" {
+						ui.Text(c, st.Call.Result).Font(Mono).FontSize(11).TextColor(k.Muted).Wrap().MaxLines(6).Width(w).Padding(0, 0, 0, 12)
+					}
+				})
+			}
+		}
+	})
+}
+
+// chatStatus is the line under a working turn (TerminalOverlay.tsx · ChatStatus).
+func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, phase string, w, y float32) {
+	dot := k.SealText
+	text := a.Name + " is working…"
+	if phase == "waiting" {
+		dot, text = k.Wait, a.Name+" needs you"
+	} else if act != nil && act.Glance != nil && act.Glance.Status != nil && *act.Glance.Status != "" {
+		text = *act.Glance.Status
+	}
+	tool := ""
+	if act != nil && act.Glance != nil && len(act.Glance.Tools) > 0 {
+		tool = act.Glance.Tools[len(act.Glance.Tools)-1]
+	}
+	// transcript-paper.css · .chat-status: 860 wide and centred; the chat look lets it run the width.
+	left, sw := float32(0), w
+	if s.lookOf(a) == LookLog && w > 860 {
+		left, sw = (w-860)/2, 860
+	}
+	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
+		ui.Box(c).Size(8, 8).Radius(4).Background(dot).Opacity(0.55)
+		ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Ink).NoWrap()
+		if tool != "" {
+			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(sw * 0.5)
+		}
+		if phase == "waiting" {
+			ui.Box(c).Grow(1) // transcript-paper.css · .chat-status button: margin-left auto
+			s.p2OpenTerminal(c, k, "chat-terminal")
+		}
+	})
+}
+
+var _ = time.Second

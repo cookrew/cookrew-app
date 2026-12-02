@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync
 import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isolationProblems } from '../src/main/daemon/isolation'
+import { bundledResources, isolationProblems } from '../src/main/daemon/isolation'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -12,7 +12,7 @@ import { isolationProblems } from '../src/main/daemon/isolation'
  */
 
 const LIVE_USER_DATA = path.join(homedir(), 'Library', 'Application Support', 'cookrew')
-const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'ELECTRON_RUN_AS_NODE']
+const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'COOKREWD_UPDATES', 'COOKREWD_SHELL', 'ELECTRON_RUN_AS_NODE']
 let saved: Record<string, string | undefined> = {}
 
 const load = async () => {
@@ -56,6 +56,26 @@ describe('cookrewd boot guard', () => {
     expect(
       isolationProblems({ env: { ...withHerdr, COOKREWD_ALLOW_HERDR: '1' }, liveUserData: LIVE_USER_DATA, exists: herdrIn('/Users/me/.local/bin') })
     ).toEqual([])
+  })
+
+  // P8: the shipped MyGo app's own daemon is the live app — and only from inside the bundle.
+  const BUNDLED = '/Applications/Cookrew.app/Contents/Resources/app.asar/out/daemon/index.js'
+  it('knows the bundle by where its entry lies', () => {
+    expect(bundledResources(BUNDLED)).toBe('/Applications/Cookrew.app/Contents/Resources')
+    expect(bundledResources('/Users/me/cookrew-app/out/daemon/index.js')).toBeNull()
+    expect(bundledResources('/x/Cookrew.app/Contents/Resources/app.asar/out/main/index.js')).toBeNull()
+  })
+
+  it('lets the bundle\'s own daemon boot as the live app, herdr and all', () => {
+    const live = { COOKREWD_RELEASE: '1', COOKREWD_USER_DATA: LIVE_USER_DATA, PATH: '/Users/me/.local/bin:/usr/bin' }
+    expect(isolationProblems({ env: live, liveUserData: LIVE_USER_DATA, exists: (file: string) => file === path.join('/Users/me/.local/bin', 'herdr'), entry: BUNDLED })).toEqual([])
+    expect(isolationProblems({ env: { ...live, COOKREWD_USER_DATA: undefined }, liveUserData: LIVE_USER_DATA, exists: noHerdr, entry: BUNDLED })).toEqual([])
+  })
+
+  it('refuses the release boot to a checkout', () => {
+    const live = { COOKREWD_RELEASE: '1', COOKREWD_USER_DATA: '/tmp/cookrewd-x', PATH: '/usr/bin' }
+    expect(isolationProblems({ env: live, liveUserData: LIVE_USER_DATA, exists: noHerdr, entry: '/Users/me/cookrew-app/out/daemon/index.js' })[0]).toMatch(/outside Cookrew\.app/)
+    expect(isolationProblems({ env: live, liveUserData: LIVE_USER_DATA, exists: noHerdr })).toHaveLength(1)
   })
 })
 
@@ -177,7 +197,264 @@ describe('cookrewd electron shim', () => {
     expect(window.isDestroyed()).toBe(true)
     expect(BrowserWindow.getAllWindows()).toEqual([])
     expect(() => (window as unknown as { setTitle: (t: string) => void }).setTitle('x')).not.toThrow()
-    expect(() => new Tray().setTitle()).not.toThrow()
+    expect(() => new Tray().setTitle('x')).not.toThrow()
+  })
+
+  // index.ts broadcasts skin:changed over BrowserWindow.getAllWindows(): the owner window is
+  // among them, so a pick from the phone reaches the native app across the link as it happens.
+  it('lists the owner window, and a broadcast over every window reaches the owner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { BrowserWindow, connectOwner } = await load()
+    const sent: Array<[string, readonly unknown[]]> = []
+    connectOwner((channel, args) => {
+      sent.push([channel, args])
+      return true
+    })
+    expect(BrowserWindow.getAllWindows()).toEqual([])
+    new BrowserWindow() // a capture host or popout: not the owner's, not listed
+    const owner = new BrowserWindow({ webPreferences: { preload: '/app/out/preload/index.js' } })
+    expect(BrowserWindow.getAllWindows()).toEqual([owner])
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.webContents.isDestroyed()) window.webContents.send('skin:changed', 'riso')
+    }
+    expect(sent).toEqual([['skin:changed', ['riso']]])
+  })
+
+  it('says the shell installs updates only when its launcher said so', async () => {
+    expect((await load()).app.shellInstallsUpdates).toBe(false)
+    process.env.COOKREWD_UPDATES = '1'
+    const { app } = await load()
+    expect(app.shellInstallsUpdates).toBe(true)
+    // The switch leaves the environment with the daemon's others: panes never see it.
+    expect(process.env.COOKREWD_UPDATES).toBeUndefined()
+  })
+
+  // THE NATIVE SHELL'S SERVICES: notifications, the menu bar item, focus and relaunch go to
+  // the owner as $shell:* events; its answers come back by the owner link only.
+  describe('under the native shell', () => {
+    const native = async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      process.env.COOKREWD_SHELL = 'native'
+      const shim = await load()
+      const sent: Array<[string, readonly unknown[]]> = []
+      shim.connectOwner((channel, args) => {
+        sent.push([channel, args])
+        return true
+      })
+      // Boot is done once the owner window has loaded its page.
+      new shim.BrowserWindow({ webPreferences: { preload: '/app/out/preload/index.js' } }).loadURL('file:///app/index.html')
+      sent.length = 0
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+      return { shim, sent, settle }
+    }
+
+    it('shows a notification there, and hears its click and refusal back by id', async () => {
+      const { shim, sent, settle } = await native()
+      expect(shim.Notification.isSupported()).toBe(true)
+      const note = new shim.Notification({ title: 'Planner needs you', body: '中文 ✓', silent: true })
+      const clicked = vi.fn()
+      const failed = vi.fn()
+      note.on('click', clicked)
+      note.on('failed', failed)
+      note.show()
+      expect(sent).toEqual([['$shell:notify', [{ id: note.id, title: 'Planner needs you', body: '中文 ✓', silent: true }]]])
+      shim.ownerDispatch.send('$shell:notification', [note.id, 'click'])
+      shim.ownerDispatch.send('$shell:notification', ['someone-else', 'click'])
+      await settle()
+      expect(clicked).toHaveBeenCalledTimes(1)
+      shim.ownerDispatch.send('$shell:notification', [note.id, 'failed', 'not allowed'])
+      await settle()
+      expect(failed).toHaveBeenCalledWith({}, 'not allowed')
+      // Answered for good: a late click finds nothing.
+      shim.ownerDispatch.send('$shell:notification', [note.id, 'click'])
+      await settle()
+      expect(clicked).toHaveBeenCalledTimes(1)
+    })
+
+    it('draws the tray there and runs the row chosen', async () => {
+      const { shim, sent, settle } = await native()
+      const stop = vi.fn()
+      const tray = new shim.Tray()
+      tray.setTitle('● Remote')
+      tray.setContextMenu(shim.Menu.buildFromTemplate([{ label: 'Ada is on this Mac', enabled: false }, { type: 'separator' }, { label: 'Stop', click: stop }]))
+      expect(sent.at(-1)).toEqual(['$shell:tray', [{ title: '● Remote', tooltip: '', items: [
+        { label: 'Ada is on this Mac', separator: false, enabled: false },
+        { label: '', separator: true, enabled: false },
+        { label: 'Stop', separator: false, enabled: true }
+      ] }]])
+      shim.ownerDispatch.send('$shell:tray-click', [0])
+      shim.ownerDispatch.send('$shell:tray-click', [2])
+      await settle()
+      expect(stop).toHaveBeenCalledTimes(1)
+      tray.destroy()
+      expect(sent.at(-1)).toEqual(['$shell:tray', [null]])
+    })
+
+    it('emits links, second launches and power on main\'s own emitters, nothing else', async () => {
+      const { shim, settle } = await native()
+      const opened = vi.fn()
+      const second = vi.fn()
+      const resumed = vi.fn()
+      shim.app.on('open-url', opened)
+      shim.app.on('second-instance', second)
+      shim.powerMonitor.on('resume', resumed)
+      const ipc = vi.fn()
+      shim.ipcMain.on('$shell:open-url', ipc)
+      shim.ownerDispatch.send('$shell:open-url', ['cookrew://join/İstanbul'])
+      shim.ownerDispatch.send('$shell:second-instance', [['/Applications/Cookrew.app/Contents/MacOS/Cookrew', 'cookrew://x', 3]])
+      shim.ownerDispatch.send('$shell:power', ['resume'])
+      shim.ownerDispatch.send('$shell:power', ['shutdown'])
+      await settle()
+      expect(opened.mock.calls[0][1]).toBe('cookrew://join/İstanbul')
+      expect(second.mock.calls[0][1]).toEqual(['/Applications/Cookrew.app/Contents/MacOS/Cookrew', 'cookrew://x'])
+      expect(resumed).toHaveBeenCalledTimes(1)
+      expect(ipc).not.toHaveBeenCalled()
+    })
+
+    it('is focused as its app says, so the notifier speaks while it is not', async () => {
+      const { shim } = await native()
+      const win = shim.BrowserWindow.getAllWindows()[0]
+      expect(win.isFocused()).toBe(true)
+      shim.ownerDispatch.window('window', 'blur', [{}])
+      expect(win.isFocused()).toBe(false)
+      shim.ownerDispatch.window('window', 'focus', [{}])
+      expect(win.isFocused()).toBe(true)
+    })
+
+    it('shows the app\'s screens, and takes their frames from it', async () => {
+      const { shim, sent, settle } = await native()
+      const asked: Array<[string, readonly unknown[]]> = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push([channel, args])
+        const op = (args[0] as { op?: string })?.op
+        if (op === 'displays') {
+          return { displays: [
+            { id: '1', x: 0, y: 0, width: 1512, height: 982, scaleFactor: 2 },
+            { id: '2', x: 1512, y: 0, width: 1920, height: 1080, scaleFactor: 1 }
+          ], primary: '1' }
+        }
+        if (op === 'frames') {
+          return { frames: [
+            { displayId: '1', jpeg: new Uint8Array([0xff, 0xd8, 1]), width: 1280, height: 831 },
+            { displayId: '2', jpeg: null, width: 0, height: 0 }
+          ] }
+        }
+        return { jpeg: new Uint8Array([0xff, 0xd8, 9]), width: 860, height: 537, png: new Uint8Array([0x89]) }
+      })
+      // The screens are a synchronous read, so they are a cache the app fills.
+      expect(shim.screen.getAllDisplays()).toEqual([])
+      await settle()
+      const list = shim.screen.getAllDisplays() as Array<{ id: number; bounds: { width: number }; scaleFactor: number }>
+      expect(list.map((d) => d.id)).toEqual([1, 2])
+      expect(list[0].bounds.width).toBe(1512)
+      expect((shim.screen.getPrimaryDisplay() as { id: number }).id).toBe(1)
+      expect(sent.some(([channel]) => channel.startsWith('$shell:'))).toBe(false) // asks are not events
+
+      const sources = (await shim.desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1280, height: 1280 } })) as Array<{
+        display_id: string
+        thumbnail: { isEmpty(): boolean; getSize(): { width: number }; toJPEG(): Buffer }
+      }>
+      expect(asked.at(-1)).toEqual(['$shell:screen', [{ op: 'frames', maxSide: 1280 }]])
+      expect(sources.map((s) => s.display_id)).toEqual(['1', '2'])
+      expect(sources[0].thumbnail.isEmpty()).toBe(false)
+      expect(sources[0].thumbnail.getSize()).toEqual({ width: 1280, height: 831 })
+      expect([...sources[0].thumbnail.toJPEG()]).toEqual([0xff, 0xd8, 1])
+      expect(sources[1].thumbnail.isEmpty()).toBe(true)
+
+      // The window's picture: a shot asks for its width and gets a JPEG of it.
+      const shot = await shim.BrowserWindow.getAllWindows()[0].webContents.capturePage({ x: 1, y: 2, width: 300, height: 200 }, 860)
+      expect(asked.at(-1)).toEqual(['$shell:capture', [{ op: 'window', rect: { x: 1, y: 2, width: 300, height: 200 }, maxWidth: 860 }]])
+      expect(shot.getSize()).toEqual({ width: 860, height: 537 })
+      expect([...shot.toJPEG()]).toEqual([0xff, 0xd8, 9])
+    })
+
+    it('puts a question to the person through the app, and hears the screen grant', async () => {
+      const { shim, settle } = await native()
+      const asked: Array<[string, readonly unknown[]]> = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push([channel, args])
+        if (channel === '$shell:grant') return { status: 'granted' }
+        return { response: 1 }
+      })
+      const answer = await shim.dialog.showMessageBox({
+        type: 'question',
+        title: 'Restart Cookrew?',
+        message: 'Agents keep running.',
+        detail: 'Asks in flight are cut off.',
+        buttons: ['Restart Cookrew', 'Later'],
+        defaultId: 0,
+        cancelId: 1
+      })
+      expect(asked.at(-1)).toEqual(['$shell:dialog', [{
+        op: 'message', type: 'question', title: 'Restart Cookrew?', text: 'Agents keep running.',
+        detail: 'Asks in flight are cut off.', buttons: ['Restart Cookrew', 'Later'], defaultId: 0, cancelId: 1
+      }]])
+      expect(answer).toEqual({ response: 1, checkboxChecked: false })
+
+      // The grant is a cache main reads synchronously: unknown until the app answers.
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('unknown')
+      await settle()
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('granted')
+      expect(shim.systemPreferences.getMediaAccessStatus('camera')).toBe('unknown')
+    })
+
+    it('seals with the app\'s key, in the app\'s format, and refuses another\'s', async () => {
+      const { shim, settle } = await native()
+      const key = Buffer.alloc(32, 7).toString('base64')
+      shim.setShellAsk(async (channel, args) => {
+        const op = (args[0] as { op?: string })?.op
+        if (channel === '$shell:secrets' && op === 'key') return { key }
+        if (channel === '$shell:secrets') return { available: true }
+        return null
+      })
+      // Synchronous to main's code, so the key is a cache the app fills.
+      expect(() => shim.safeStorage.encryptString('too early')).toThrow(/has not given its key/)
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
+
+      const box = shim.safeStorage.encryptString('sk-live-中文 🙂')
+      // The app's format: AES-256-GCM, 12-byte nonce, 16-byte tag.
+      expect(box.length).toBe(12 + Buffer.byteLength('sk-live-中文 🙂', 'utf8') + 16)
+      expect(shim.safeStorage.decryptString(box)).toBe('sk-live-中文 🙂')
+      // Twice is different: the nonce is fresh each time.
+      expect(shim.safeStorage.encryptString('x').equals(shim.safeStorage.encryptString('x'))).toBe(false)
+
+      // Another key's value, a value cut short, and noise: refused with words.
+      const other = Buffer.alloc(32, 9)
+      const foreign = Buffer.from('a value sealed elsewhere')
+      expect(() => shim.safeStorage.decryptString(foreign)).toThrow(/another key|not sealed/)
+      expect(() => shim.safeStorage.decryptString(Buffer.alloc(4))).toThrow(/not sealed by Cookrew/)
+      expect(other.length).toBe(32)
+    })
+
+    it('says it cannot seal when the app has no key', async () => {
+      const { shim, settle } = await native()
+      shim.setShellAsk(async () => {
+        throw new Error('the keychain refused the item')
+      })
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      expect(() => shim.safeStorage.encryptString('x')).toThrow()
+    })
+
+    it('asks the shell to focus the window and to relaunch', async () => {
+      const { shim, sent } = await native()
+      shim.app.relaunch()
+      shim.BrowserWindow.getAllWindows()[0].focus()
+      expect(sent).toEqual([['$shell:relaunch', []], ['$shell:focus', []]])
+    })
+  })
+
+  it('has no notifications, and ignores the shell\'s words, under another owner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const shim = await load()
+    expect(shim.Notification.isSupported()).toBe(false)
+    const opened = vi.fn()
+    shim.app.on('open-url', opened)
+    shim.ownerDispatch.send('$shell:open-url', ['cookrew://x'])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(opened).not.toHaveBeenCalled()
   })
 
   it('maps blocker types to caffeinate flags', async () => {

@@ -1,0 +1,589 @@
+package source
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
+)
+
+// The console's line to a browser card's cast: a WebSocket over plain HTTP
+// (renderer path/bridge-socket.ts, main/socket-bridge.ts). cookrew.dev's
+// relay carries requests and event streams, never a WebSocket, so the same
+// socket goes as an event stream down and ordered, numbered POSTs up:
+//
+//	down  GET  /api/socket-bridge?path=<socket path>&v=2     id, c [n, text], f, b, hb
+//	      GET  /api/socket-bridge?resume=<id>&after=<n>     the same session on a new stream
+//	up    POST /api/socket-bridge/<id>                      {s, m: [text…], a: painted, end}
+//
+// A dropped stream is a pause: the session is dialled again from the last
+// numbered message seen, and what was typed meanwhile goes when there is a
+// way, unless it was aimed at a picture that has moved on (bridge_outbox.go).
+
+const (
+	bridgePostBatch    = 64                      // BRIDGE_POST_BATCH
+	bridgeUpInFlight   = 4                       // BRIDGE_UP_IN_FLIGHT
+	bridgeSilent       = 8000 * time.Millisecond // BRIDGE_SILENT_MS
+	bridgePostTimeout  = 8000 * time.Millisecond // BRIDGE_POST_TIMEOUT_MS
+	bridgeResumeBudget = 25 * time.Second        // BRIDGE_RESUME_BUDGET_MS
+	bridgeHeardLately  = 1500 * time.Millisecond // HEARD_LATELY_MS
+	bridgeDialPatience = 4000 * time.Millisecond // DIAL_PATIENCE_MS
+	bridgePostRetry    = 400 * time.Millisecond  // POST_RETRY_MS
+	bridgeWokeLate     = 3000 * time.Millisecond // WOKE_LATE_MS
+	bridgeOutboxMax    = 512                     // OUTBOX_MAX
+	// The size the stream is dialled at; the view offers its own once open.
+	bridgeDialW, bridgeDialH = 1280, 800
+)
+
+var bridgeDialBackoff = []time.Duration{0, 250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second}
+
+const (
+	bridgeConnecting = iota
+	bridgeOpen
+	bridgeClosed
+)
+
+type bridgeBatch struct {
+	s     int
+	items []outboxItem
+}
+
+type bridgeLine struct {
+	api *api.Client
+	h   CastHandlers
+	ctx context.Context
+	end context.CancelFunc
+
+	mu         sync.Mutex
+	later      []func()
+	state      int
+	id         string
+	resumable  bool
+	gen        int
+	stopStream context.CancelFunc
+	lastN      int
+	painted    int
+	ackSent    int
+	outbox     []outboxItem
+	redo       []bridgeBatch
+	nextSeq    int
+	flying     int
+	keysHeld   bool
+	lossHeard  int64
+	resumedAt  int64
+	lastHeard  time.Time
+	lastTick   time.Time
+	resuming   bool
+	attempt    int
+	deadline   time.Time
+	dialTimer  *time.Timer
+	patience   *time.Timer
+	retryTimer *time.Timer
+	posts      map[*int]context.CancelFunc
+}
+
+// castStreamPath is browser-stream.ts · streamPath with no desktop token: the Mac
+// adds the credential to the socket it dials, from the bridge's own request.
+func castStreamPath(browserID string, w, h int) string {
+	return fmt.Sprintf("/api/browser/%s/stream?w=%d&h=%d", url.PathEscape(browserID), w, h)
+}
+
+func openBridge(c *api.Client, browserID string, h CastHandlers) *bridgeLine {
+	ctx, cancel := context.WithCancel(context.Background())
+	b := &bridgeLine{api: c, h: h, ctx: ctx, end: cancel, nextSeq: 1, lossHeard: -1, posts: map[*int]context.CancelFunc{}}
+	b.mu.Lock()
+	b.listen("/api/socket-bridge?path=" + url.QueryEscape(castStreamPath(browserID, bridgeDialW, bridgeDialH)) + "&v=2")
+	b.unlock()
+	return b
+}
+
+// unlock lets go of the line, then says what happened, in order.
+func (b *bridgeLine) unlock() {
+	later := b.later
+	b.later = nil
+	b.mu.Unlock()
+	for _, f := range later {
+		f()
+	}
+}
+
+func nowMS() int64 { return time.Now().UnixMilli() }
+
+// listen reads one stream of the session; an older one is dropped.
+func (b *bridgeLine) listen(path string) {
+	b.gen++
+	gen := b.gen
+	if b.stopStream != nil {
+		b.stopStream()
+	}
+	ctx, cancel := context.WithCancel(b.ctx)
+	b.stopStream = cancel
+	go func() {
+		b.api.Stream(ctx, path, func(ev api.Event) { b.event(gen, ev) }, nil)
+		b.mu.Lock()
+		defer b.unlock()
+		if gen != b.gen || b.state == bridgeClosed {
+			return
+		}
+		// One session per stream: any end is ours to answer.
+		if b.state == bridgeOpen && b.resumable {
+			b.lost()
+		} else {
+			b.finish()
+		}
+	}()
+}
+
+func (b *bridgeLine) event(gen int, ev api.Event) {
+	b.mu.Lock()
+	defer b.unlock()
+	if gen != b.gen || b.state == bridgeClosed {
+		return
+	}
+	b.lastHeard = time.Now()
+	switch ev.Name {
+	case "id":
+		if b.state == bridgeOpen {
+			b.resumed()
+			return
+		}
+		var hello struct {
+			ID any `json:"id"`
+			V  any `json:"v"`
+		}
+		json.Unmarshal(ev.Data, &hello)
+		id, ok := hello.ID.(string)
+		if !ok {
+			b.finish()
+			return
+		}
+		b.id, b.resumable, b.state = id, hello.V == float64(2), bridgeOpen
+		if b.resumable {
+			b.watchLine()
+		}
+		if b.h.OnOpen != nil {
+			b.later = append(b.later, b.h.OnOpen)
+		}
+	case "m", "f":
+		var text string
+		if json.Unmarshal(ev.Data, &text) == nil {
+			b.deliver(text)
+		}
+	case "b":
+		var v any
+		if json.Unmarshal(ev.Data, &v) == nil {
+			out, _ := json.Marshal(v)
+			b.deliver(string(out))
+		}
+	case "c":
+		var pair []any
+		if json.Unmarshal(ev.Data, &pair) != nil || len(pair) < 2 {
+			return
+		}
+		n, okN := pair[0].(float64)
+		text, okT := pair[1].(string)
+		if !okN || !okT || int(n) <= b.lastN {
+			return
+		}
+		b.lastN = int(n)
+		b.deliver(text)
+	}
+}
+
+// castMessage is a socket's text as the view takes it: a frame's base64 as its bytes.
+func castMessage(text string) map[string]any {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, "{") {
+		return nil
+	}
+	var m map[string]any
+	if json.Unmarshal([]byte(text), &m) != nil {
+		return nil
+	}
+	if m["t"] == "frame" {
+		if d, ok := m["data"].(string); ok {
+			if strings.HasPrefix(d, "data:") {
+				m["jpeg"] = dataURLBytes(d)
+			} else if raw, err := base64.StdEncoding.DecodeString(d); err == nil {
+				m["jpeg"] = raw
+			}
+			delete(m, "data")
+		}
+	}
+	return m
+}
+
+func (b *bridgeLine) deliver(text string) {
+	if b.state != bridgeOpen || b.h.OnMessage == nil {
+		return
+	}
+	if m := castMessage(text); m != nil {
+		b.later = append(b.later, func() { b.h.OnMessage(m) })
+	}
+}
+
+func intOf(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case float64:
+		return int(n)
+	}
+	return 0
+}
+
+// Send is what the view says to the page. A paint receipt rides the next POST as `a`.
+func (b *bridgeLine) Send(msg map[string]any) {
+	b.mu.Lock()
+	defer b.unlock()
+	if msg["t"] == "painted" {
+		if seq := intOf(msg["seq"]); b.state == bridgeOpen && b.resumable && seq > b.painted {
+			b.painted = seq
+			b.pump()
+		}
+		return
+	}
+	if b.state != bridgeOpen || b.id == "" {
+		return
+	}
+	text := encodeMsg(msg)
+	// A press on a picture nobody can vouch for goes nowhere, nor what is typed for it.
+	if b.resuming && aimedInput(text) {
+		b.keysHeld = true
+		return
+	}
+	item := outboxItem{text: text, at: nowMS()}
+	if n := len(b.outbox); n > 0 {
+		if folded, ok := coalesceInput(b.outbox[n-1].text, text); ok {
+			item.text = folded
+			b.outbox[n-1] = item
+			b.pump()
+			return
+		}
+	}
+	b.outbox = append(b.outbox, item)
+	if over := len(b.outbox) - bridgeOutboxMax; over > 0 {
+		b.outbox = b.outbox[over:]
+	}
+	b.pump()
+}
+
+func (b *bridgeLine) strip(items []outboxItem) []outboxItem {
+	check := staleCheck{now: nowMS(), keysHeld: b.keysHeld, heardAt: b.lossHeard, until: b.resumedAt}
+	if b.resuming {
+		check.until = -1
+	}
+	out, held := stripStale(items, check)
+	b.keysHeld = held
+	return out
+}
+
+func (b *bridgeLine) takeBatch() *bridgeBatch {
+	if len(b.redo) > 0 {
+		again := b.redo[0]
+		b.redo = b.redo[1:]
+		return &bridgeBatch{s: again.s, items: b.strip(again.items)}
+	}
+	if len(b.outbox) == 0 {
+		return nil
+	}
+	n := min(bridgePostBatch, len(b.outbox))
+	items := b.strip(b.outbox[:n])
+	b.outbox = b.outbox[n:]
+	batch := &bridgeBatch{s: b.nextSeq, items: items}
+	b.nextSeq += len(items)
+	return batch
+}
+
+func texts(batch *bridgeBatch) []string {
+	out := make([]string, len(batch.items))
+	for i, it := range batch.items {
+		out[i] = it.text
+	}
+	return out
+}
+
+// pump sends in order and numbered; the Mac sorts out two that overtake.
+func (b *bridgeLine) pump() {
+	if b.id == "" || b.state != bridgeOpen || b.retryTimer != nil {
+		return
+	}
+	limit := 1
+	if b.resumable {
+		limit = bridgeUpInFlight
+	}
+	for b.flying < limit {
+		batch := b.takeBatch()
+		ack := 0
+		if b.painted > b.ackSent {
+			ack = b.painted
+		}
+		if batch == nil && ack == 0 {
+			return
+		}
+		b.ackSent = b.painted
+		body := map[string]any{}
+		if b.resumable {
+			if batch != nil {
+				body["s"], body["m"] = batch.s, texts(batch)
+			}
+			if ack > 0 {
+				body["a"] = ack
+			}
+		} else {
+			body["m"] = []string{}
+			if batch != nil {
+				body["m"] = texts(batch)
+			}
+		}
+		b.flying++
+		b.post(body, batch)
+	}
+}
+
+type posted int
+
+const (
+	postedOK posted = iota
+	postedGone
+	postedRetry
+)
+
+func (b *bridgeLine) postOnce(ctx context.Context, id string, body map[string]any) (posted, error) {
+	err := b.api.Do(ctx, http.MethodPost, "/api/socket-bridge/"+url.PathEscape(id), body, nil)
+	var he *api.HTTPError
+	switch {
+	case err == nil:
+		return postedOK, nil
+	case errors.As(err, &he):
+		// The relay busy or the Mac's line down goes again; a refusal will not change.
+		if he.Status >= 500 || he.Status == http.StatusTooManyRequests {
+			return postedRetry, nil
+		}
+		return postedGone, nil
+	}
+	return postedOK, err
+}
+
+func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch) {
+	id := b.id
+	ctx, cancel := context.WithTimeout(b.ctx, bridgePostTimeout)
+	key := new(int)
+	b.posts[key] = cancel
+	postedAt := nowMS()
+	go func() {
+		answer, err := b.postOnce(ctx, id, body)
+		cancel()
+		b.mu.Lock()
+		defer b.unlock()
+		delete(b.posts, key)
+		b.flying--
+		if b.state != bridgeOpen {
+			return
+		}
+		switch {
+		case err != nil:
+			b.again(batch)
+			// Proof the path died, unless a newer line has already replaced it.
+			if b.resumable && !b.resuming && postedAt >= b.resumedAt {
+				b.lost()
+			}
+		case answer == postedGone:
+			b.finish()
+		case answer == postedRetry:
+			b.again(batch)
+		default:
+			b.pump()
+		}
+	}()
+}
+
+func (b *bridgeLine) again(batch *bridgeBatch) {
+	if b.state != bridgeOpen {
+		return
+	}
+	if !b.resumable {
+		b.pump()
+		return
+	}
+	if batch != nil {
+		b.redo = append(b.redo, *batch)
+		slices.SortFunc(b.redo, func(x, y bridgeBatch) int { return x.s - y.s })
+	}
+	b.ackSent = 0
+	if b.retryTimer != nil {
+		return
+	}
+	b.retryTimer = time.AfterFunc(bridgePostRetry, func() {
+		b.mu.Lock()
+		defer b.unlock()
+		b.retryTimer = nil
+		b.pump()
+	})
+}
+
+// watchLine declares the line dead on silence, or on a tick that came late (the machine slept).
+func (b *bridgeLine) watchLine() {
+	b.lastHeard = time.Now()
+	b.lastTick = b.lastHeard
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-b.ctx.Done():
+				return
+			case <-t.C:
+			}
+			b.mu.Lock()
+			now := time.Now()
+			slept := now.Sub(b.lastTick) > bridgeWokeLate
+			b.lastTick = now
+			switch {
+			case b.state != bridgeOpen:
+			case b.resuming:
+			case slept && now.Sub(b.lastHeard) > bridgeHeardLately:
+				b.lost()
+			case now.Sub(b.lastHeard) > bridgeSilent:
+				b.lost()
+			}
+			b.unlock()
+		}
+	}()
+}
+
+func (b *bridgeLine) dropStream() {
+	b.gen++
+	if b.stopStream != nil {
+		b.stopStream()
+		b.stopStream = nil
+	}
+}
+
+func (b *bridgeLine) clearPatience() {
+	if b.patience != nil {
+		b.patience.Stop()
+		b.patience = nil
+	}
+}
+
+// lost dials the line again, for as long as the budget lasts.
+func (b *bridgeLine) lost() {
+	if b.state != bridgeOpen {
+		return
+	}
+	b.dropStream()
+	b.clearPatience()
+	if !b.resuming {
+		b.resuming = true
+		b.lossHeard = b.lastHeard.UnixMilli()
+		b.attempt = 0
+		b.deadline = time.Now().Add(bridgeResumeBudget)
+	}
+	if b.dialTimer != nil {
+		return
+	}
+	wait := bridgeDialBackoff[min(b.attempt, len(bridgeDialBackoff)-1)]
+	b.attempt++
+	b.dialTimer = time.AfterFunc(wait, func() {
+		b.mu.Lock()
+		defer b.unlock()
+		b.dialTimer = nil
+		b.dial()
+	})
+}
+
+func (b *bridgeLine) dial() {
+	id := b.id
+	if b.state != bridgeOpen || id == "" {
+		return
+	}
+	if time.Now().After(b.deadline) {
+		b.finish()
+		return
+	}
+	b.listen(fmt.Sprintf("/api/socket-bridge?resume=%s&after=%d", url.QueryEscape(id), b.lastN))
+	b.patience = time.AfterFunc(bridgeDialPatience, func() {
+		b.mu.Lock()
+		defer b.unlock()
+		b.patience = nil
+		b.lost()
+	})
+	// A stream refused looks like any failed connect; a POST says whether the
+	// Mac still holds the session, so a restarted Mac costs one try.
+	painted := b.painted
+	go func() {
+		ctx, cancel := context.WithTimeout(b.ctx, bridgePostTimeout)
+		defer cancel()
+		answer, err := b.postOnce(ctx, id, map[string]any{"a": painted})
+		if err == nil && answer == postedGone {
+			b.mu.Lock()
+			defer b.unlock()
+			b.finish()
+		}
+	}()
+}
+
+func (b *bridgeLine) resumed() {
+	b.clearPatience()
+	if !b.resuming {
+		return
+	}
+	b.resuming = false
+	b.resumedAt = nowMS()
+	// What is still in flight went down the old line and may never answer.
+	for _, cancel := range b.posts {
+		cancel()
+	}
+	b.pump()
+}
+
+// finish ends the line from this side or the Mac's: the view is told once.
+func (b *bridgeLine) finish() {
+	if b.state == bridgeClosed {
+		return
+	}
+	b.state = bridgeClosed
+	b.outbox, b.redo = nil, nil
+	for _, t := range []*time.Timer{b.dialTimer, b.patience, b.retryTimer} {
+		if t != nil {
+			t.Stop()
+		}
+	}
+	b.dialTimer, b.patience, b.retryTimer = nil, nil, nil
+	b.dropStream()
+	b.end()
+	if b.h.OnClose != nil {
+		b.later = append(b.later, b.h.OnClose)
+	}
+}
+
+// Close says goodbye (best effort: the Mac's own clock ends a session nobody does).
+func (b *bridgeLine) Close() {
+	b.mu.Lock()
+	defer b.unlock()
+	if b.state == bridgeClosed {
+		return
+	}
+	if id := b.id; b.resumable && id != "" {
+		body := map[string]any{"end": true}
+		if leaving := b.takeBatch(); leaving != nil {
+			body["s"], body["m"] = leaving.s, texts(leaving)
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), bridgePostTimeout)
+			defer cancel()
+			b.postOnce(ctx, id, body)
+		}()
+	}
+	b.finish()
+}

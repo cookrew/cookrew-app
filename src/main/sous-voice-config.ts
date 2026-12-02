@@ -15,6 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 export interface SousVoiceConfig {
   locale: string
@@ -23,7 +24,7 @@ export interface SousVoiceConfig {
 
 export const DEFAULT_VOICE_LOCALE = 'zh-CN'
 
-export function sousConfigPath(base: string = path.join(homedir(), '.cookrew')): string {
+export function sousConfigPath(base: string = cookrewHome()): string {
   return path.join(base, 'sous.json')
 }
 

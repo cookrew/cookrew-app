@@ -1,0 +1,394 @@
+//go:build !js
+
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/daemon"
+	"github.com/cookrew/cookrew-app/native/core/shell"
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo"
+)
+
+// The desktop's data is its own cookrewd, over the owner link.
+//
+// Shipped (Cookrew.app, P8: core/daemon · Bundle) it runs the bundle's daemon as
+// the app in use, on the userData the Electron app kept; -sandbox runs that same
+// daemon ISOLATED instead, for trying a build without touching the Cookrew in use.
+//
+// From a checkout it runs the repository's build, always ISOLATED: its own HOME,
+// ports and userData, herdr off its PATH, no registry (core/daemon · Isolated).
+//
+//	npm run daemon:build                 # out/daemon/index.js
+//	go tool mygo dev                     # from native/
+var (
+	repoFlag = flag.String("repo", "", "Cookrew repository root (default: the parent of this module)")
+	baseFlag = flag.String("sandbox", "", "the isolated daemon's folder (default: /tmp/cookrew-native)")
+	portFlag = flag.Int("port", 18649, "the isolated daemon's phone port")
+)
+
+func connect(ctx context.Context) (source.Source, func(), error) {
+	parseFlags()
+	opts, err := daemonOptions()
+	if err != nil {
+		return nil, nil, err
+	}
+	owner := source.NewOwner()
+	// The shell's own services (notifications, tray, focus, relaunch) cross as $shell:* (core/shell).
+	bridge := &shell.Bridge{Native: deskShell}
+	opts.OnEvent = func(channel string, args []any) {
+		if bridge.Event(channel, args) {
+			return
+		}
+		owner.Dispatch(channel, args)
+	}
+	d, err := daemon.Launch(opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	owner.Link = d.Link
+	bridge.Send, bridge.Window = d.Link.Send, d.Link.Window
+	// The daemon's own asks (a screen frame, the window's picture): the app's hands (core/shell · Ask).
+	d.Link.SetAsk(bridge.Ask)
+	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
+	daemonBridge, deskDaemon = bridge, d
+	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
+	return owner, quitsWithTheDaemon, nil
+}
+
+// The daemon and the shell's words to it: the window's focus, links, second launches, power.
+var (
+	deskDaemon   *daemon.Daemon
+	daemonBridge *shell.Bridge
+)
+
+/**
+ * ONE COOKREW AT A TIME (app.requestSingleInstanceLock). The lock is the app's name: an
+ * installed bundle is Cookrew; a sandbox run (connect's -sandbox) is its own, so several
+ * can run side by side. A second launch of the same one hands its command line over and
+ * goes (mygo's single-instance lock), and its cookrew:// link with it.
+ */
+
+// instanceName is the single-instance lock's name: the app in use is "Cookrew";
+// the side copy "Cookrew MyGo"; and ANY run under -sandbox is its own, whatever
+// it was built from — a sandbox copy of a bundle used to take "Cookrew" and
+// exit silently beside the app in use (measured on the packaged QA, 0.7.0).
+func instanceName() string {
+	if base := *baseFlag; base != "" {
+		return "Cookrew sandbox " + filepath.Base(base)
+	}
+	if *repoFlag == "" && sideBundle() {
+		return "Cookrew MyGo"
+	}
+	return "Cookrew"
+}
+
+func oneInstance() bool {
+	if os.Getenv("MYGO_SINGLE_INSTANCE") == "1" || strings.HasPrefix(flag.Arg(0), "-test.") {
+		return true
+	}
+	name := instanceName()
+	mygo.App.SetName(name)
+	if !mygo.App.RequestSingleInstanceLock() {
+		return false
+	}
+	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		if daemonBridge != nil {
+			daemonBridge.SecondInstance(args)
+			daemonBridge.Focused(true)
+		}
+		deskShell.Focus()
+	})
+	return true
+}
+
+// daemonGone says the daemon ended on its own (its line closed, it crashed or refused to
+// start), as the Electron shell's daemonGone did; nil Daemon: none to lose.
+func daemonGone() bool {
+	if deskDaemon == nil {
+		return false
+	}
+	select {
+	case <-deskDaemon.Exited():
+		return true
+	default:
+		return false
+	}
+}
+
+// quitsWithTheDaemon is stop: the leash drops, and the app waits for the daemon's own
+// drain before it goes (the Electron shell's afterDaemon, DAEMON_DRAIN_MS).
+func quitsWithTheDaemon() {
+	if deskDaemon == nil {
+		return
+	}
+	deskDaemon.Stop()
+	select {
+	case <-deskDaemon.Exited():
+	case <-time.After(15 * time.Second):
+		// The shell's 15 s (DAEMON_DRAIN_MS): the daemon goes on its own, and this app with it.
+		log.Print("cookrew: the daemon did not finish within 15 s")
+	}
+}
+
+// sideBundle says this app is the side copy ("Cookrew MyGo", identifier
+// dev.cookrew.app.side), which runs beside the app in use: its own account,
+// its own userData, its own single-instance name. The identifier is where it
+// says so, so a plain bundle (the app in use) is never mistaken for one.
+func sideBundle() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	b, ok := daemon.BundleOf(exe)
+	if !ok {
+		return false
+	}
+	return strings.HasSuffix(plistIdentifier(filepath.Join(b.Resources, "..", "Info.plist")), ".side")
+}
+
+var plistID = regexp.MustCompile(`<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>`)
+
+func plistIdentifier(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	if strings.HasPrefix(string(b), "bplist") {
+		out, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-", path).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if m := plistID.FindSubmatch(b); m != nil {
+		return strings.TrimSpace(string(m[1]))
+	}
+	return ""
+}
+
+// daemonOptions is which cookrewd to run: the bundle's when this app is one
+// (live, or isolated under -sandbox), else the checkout's, isolated.
+func daemonOptions() (daemon.Options, error) {
+	opts, err := daemonOptions0()
+	// The native (MyGo) app serves the shell's services over `$shell:*` (shell.Bridge, P9):
+	// notifications, the tray, focus, relaunch. The daemon reads it (electron-shim.ts · nativeShell).
+	opts.Env = append(opts.Env, "COOKREW_SHELL=native")
+	return opts, err
+}
+
+func daemonOptions0() (daemon.Options, error) {
+	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
+		if b, ok := daemon.BundleOf(exe); ok {
+			if *baseFlag != "" {
+				opts, err := b.Isolated(*baseFlag, *portFlag)
+				return opts, err
+			}
+			if sideBundle() {
+				// The side copy: a release-shaped app with its own account, keys, workspaces,
+				// herdr session and ports (core/daemon · Bundle.Side), beside the app in use.
+				home, _ := os.UserHomeDir()
+				return b.Side(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
+			}
+			// Live, this app installs releases itself (core/update): the daemon looks for them.
+			opts, err := b.Live()
+			opts.Env = append(opts.Env, "COOKREWD_UPDATES=1")
+			return opts, err
+		}
+	}
+	repo, err := repository(*repoFlag)
+	if err != nil {
+		return daemon.Options{}, err
+	}
+	base := *baseFlag
+	if base == "" {
+		base = "/tmp/cookrew-native"
+	}
+	opts, err := daemon.Isolated(base, repo, *portFlag)
+	if err != nil {
+		return opts, err
+	}
+	opts.Runtime = electronBinary(repo)
+	if _, err := os.Stat(opts.Runtime); err != nil {
+		return opts, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)
+	}
+	return opts, nil
+}
+
+func repository(explicit string) (string, error) {
+	if explicit != "" {
+		root, err := filepath.Abs(explicit)
+		if err != nil {
+			return "", err
+		}
+		if daemonBuilt(root) {
+			return root, nil
+		}
+		return "", fmt.Errorf("cookrewd is not built: run `npm run daemon:build` in %s", root)
+	}
+	wd, _ := os.Getwd()
+	exe, _ := os.Executable()
+	for _, start := range []string{filepath.Dir(exe), wd} {
+		for root := start; filepath.IsAbs(root); root = filepath.Dir(root) {
+			if daemonBuilt(root) {
+				return root, nil
+			}
+			if filepath.Dir(root) == root {
+				break
+			}
+		}
+	}
+	return "", errors.New("cookrewd is not built: run `npm run daemon:build` in the Cookrew repository, then pass -repo with its path")
+}
+
+func daemonBuilt(root string) bool {
+	_, err := os.Stat(filepath.Join(root, "out", "daemon", "index.js"))
+	return err == nil
+}
+
+// electronBinary runs the daemon's JavaScript: node-pty in node_modules is
+// built for Electron's ABI (postinstall: electron-rebuild).
+func electronBinary(repo string) string {
+	dist := filepath.Join(repo, "node_modules", "electron", "dist")
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(dist, "Electron.app", "Contents", "MacOS", "Electron")
+	case "windows":
+		return filepath.Join(dist, "electron.exe")
+	default:
+		return filepath.Join(dist, "electron")
+	}
+}
+
+// prefsDir is where this app keeps its own files (its switches, its windows' places:
+// mygo · PathUserData): under -sandbox, the sandbox's; shipped, a folder of its own
+// inside the Electron app's userData — not beside it, where Electron's window-state.json
+// is, so going back to an Electron build finds its files as it left them; from a checkout,
+// where every dev build of this app has kept them.
+func prefsDir() (string, error) {
+	if *baseFlag != "" {
+		return filepath.Join(*baseFlag, "mygo"), nil
+	}
+	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
+		if _, ok := daemon.BundleOf(exe); ok {
+			home, err := os.UserHomeDir()
+			dir := "cookrew"
+			if sideBundle() {
+				dir = "cookrew-side"
+			}
+			return filepath.Join(home, "Library", "Application Support", dir, "mygo"), err
+		}
+	}
+	dir, err := os.UserConfigDir()
+	return filepath.Join(dir, "Cookrew"), err
+}
+
+// sandboxHooks: how a trial build is looked at and driven from outside, without a
+// screen grant and without taking the owner's keyboard: each SIGUSR1 writes what the
+// window shows (Window.CapturePage) to <dir>/shots/<n>.png; each SIGUSR2 runs
+// <dir>/drive.txt a line at a time (app · Store.Drive; "sleep <seconds>" waits),
+// noting each in drive.log.
+//
+// <dir> is the sandbox's folder for -sandbox, or COOKREW_TEST_HOOKS when a QA run of
+// a bundle that must stay "live" (the side copy beside the app in use) needs them.
+// A release installs none of it: no flag, no variable, no handlers.
+func sandboxHooks(win *mygo.Window, drive func(string) string) {
+	base := *baseFlag
+	if base == "" {
+		base = os.Getenv(hooksEnv)
+	}
+	if base == "" {
+		return
+	}
+	hookedAt = base
+	driveOnSignal(win, drive)
+	dir := filepath.Join(base, "shots")
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGUSR1)
+	go func() {
+		for n := 1; ; n++ {
+			<-sig
+			png, err := win.CapturePage()
+			if err == nil && os.MkdirAll(dir, 0o700) == nil {
+				err = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.png", n)), png, 0o600)
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "capture:", err)
+			}
+		}
+	}()
+}
+
+// parseFlags reads this app's flags and lets the rest be: a shipped app is also
+// handed AppKit's own (-ApplePersistenceIgnoreState YES, -NSDocumentRevisionsDebugMode
+// YES, …), which flag.Parse would end the app over.
+func parseFlags() {
+	flag.CommandLine.Init(os.Args[0], flag.ContinueOnError)
+	flag.CommandLine.SetOutput(io.Discard)
+	args := os.Args[1:]
+	for len(args) > 0 {
+		if err := flag.CommandLine.Parse(args); err == nil {
+			return
+		}
+		// Past the flag it stopped at (and its value, an AppKit default's), go on.
+		rest := flag.CommandLine.Args()
+		if len(rest) == len(args) || len(rest) == 0 {
+			return
+		}
+		args = rest
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			args = args[1:]
+		}
+	}
+}
+
+func driveOnSignal(win *mygo.Window, drive func(string) string) {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGUSR2)
+	go func() {
+		for range sig {
+			script, err := os.ReadFile(filepath.Join(hookedAt, "drive.txt"))
+			if err != nil {
+				continue
+			}
+			var log strings.Builder
+			for _, line := range strings.Split(string(script), "\n") {
+				line = strings.TrimSpace(line)
+				if line == "" {
+					continue
+				}
+				if s, ok := strings.CutPrefix(line, "sleep "); ok {
+					var secs float64
+					fmt.Sscan(s, &secs)
+					time.Sleep(time.Duration(secs * float64(time.Second)))
+					continue
+				}
+				done := make(chan string, 1)
+				win.Update(func() { done <- drive(line) })
+				fmt.Fprintf(&log, "%s\t%s\n", line, <-done)
+			}
+			os.WriteFile(filepath.Join(hookedAt, "drive.log"), []byte(log.String()), 0o600)
+		}
+	}()
+}
+
+// hooksEnv names the folder COOKREW_TEST_HOOKS gives a live bundle's capture and drive
+// hooks (sandboxHooks); hookedAt is where they were armed, "" when they were not.
+const hooksEnv = "COOKREW_TEST_HOOKS"
+
+var hookedAt string

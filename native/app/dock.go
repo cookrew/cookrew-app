@@ -1,0 +1,285 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The zoom's controls at the foot of the stage (zoom.css · .zv-controls): the
+// way back, the stops (devices, workspaces), the two groups of the open
+// workspace (artifacts, agents with the faces that want you), and the new
+// agent's slot. A pill 46 high, 14 above the stage's foot, centred.
+
+const (
+	dockH      = 46
+	dockBottom = 14
+)
+
+func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
+	// The other machines' logs are read while a bar is on show (remote-hitl.ts).
+	s.m17RemotePump()
+	// An agent in the box holds it open over the bar (prompt-fold.ts · boxFold); let go, it may fold.
+	if to, _ := s.promptTo(); to != "" {
+		s.pr.pinned = true
+	} else if s.pr.pinned {
+		s.pr.pinned, s.pr.open = false, false
+	}
+	// The box open takes the bar's place (the renderer's .cr-dock holds the
+	// prompt and the bar's own controls give way to it).
+	boxOpen := s.pr.open || s.pr.pinned
+	if boxOpen {
+		// Drawn last: what it opens upwards (its pickers, its menus) is over the
+		// controls risen above it.
+		defer s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
+	}
+	// A phone (zoom.css · @media (max-width: 700px)): the pill takes the width, 8 in
+	// from each side, 44 high with 5 round the way back, 22 round; the stops give
+	// the groups their room (p6_bar.go · p6BarNarrow).
+	s.p6.narrow = stageW <= p6NarrowW
+	if s.p6.narrow && boxOpen {
+		return
+	}
+	if s.p6.narrow {
+		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
+		ui.Row(c).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
+			Background(k.Card).Radius(22).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Children(func() {
+			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink)
+			}).Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
+			s.p6BarNarrow(c, k, ctlW, stageW)
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(1, 20).Margin(0, 7, 0, 1).Background(k.Hair2)
+				s.promptFaceView(c, k, "prompt-face")
+			})
+		})
+		return
+	}
+	// The box open, the controls stay, risen over it, 8 clear (the renderer's
+	// .zv-controls: 700 → 646 in a 760 window as the box takes 700–748).
+	bottom := float32(dockBottom)
+	if boxOpen {
+		bottom += dockH + 8
+	}
+	ui.Row(c).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).
+		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
+		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
+			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).
+			Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 }).Children(func() {
+			// Back: one stop out.
+			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink)
+			}).Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
+			// The stops and the two groups (p6_bar.go · BarGroups.tsx).
+			s.p6Bar(c, k)
+			// The face's slot: a 1×20 hairline, 1 before it and 7 after (prompt-face.css ·
+			// .zv-face-slot::before), then the prompt, folded into the face of whoever
+			// the words go to (PromptFace.tsx).
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(1, 20).Margin(0, 7, 0, 1).Background(k.Hair2)
+				s.promptFaceView(c, k, "prompt-face")
+			})
+		})
+	})
+}
+
+// attentionStack is the faces in the agents group: everyone who wants the
+// owner, in the inbox's one order (p6_bar.go · p6AgentFaces), this page of
+// them (zoom.css · .zv-group-stack). A face opens its card above the bar
+// (m17_bar.go · BarCards.tsx).
+func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
+	if len(faces) == 0 {
+		steadyGap(c)
+		return
+	}
+	step := s.p6FaceStep()
+	w := 24 + float32(len(faces)-1)*step
+	// Above the stage's own outside-press veil (stop_crew.go, ZIndex 40): a face
+	// stays pressable while a card is up, and a second press goes to its full view.
+	// The stack itself takes no pointer, its faces do: a finger between two faces is on the
+	// group under them, as the mouse is (touch_aim_test.go).
+	shift := s.p6NavShift(s.p6.stackX)
+	// What the coins' letters are pulled back by: the nav's snap (p6Badge); a phone's bar has none.
+	back := -shift
+	if s.p6.narrow {
+		back = 0
+	}
+	ui.Box(c).Size(w, 24).ZIndex(45).HitTest(p6NoHit).Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.stackX = p.Scale(), r.X }).Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Size(w, 24).HitTest(p6NoHit).Translate(shift, 0).Children(func() {
+			// The faces' svgs rasterized at the shift itself, not moved by it (p8_face_bake.go).
+			s.p6.bake = shift
+			defer func() { s.p6.bake = 0 }()
+			for i, f := range faces {
+				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
+				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+				if e := f.remote; e != nil {
+					key := m17RemoteFaceKey(e.MachineID, e.AgentID)
+					label := m17RemoteAgentLabel(*e)
+					status := "done"
+					if e.Why == "waiting" {
+						status = "waiting"
+					}
+					el.Key("rface-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+					el.OnClick(func() {
+						s.m17BarOpenRemote("agent", key, e.MachineID, e.AgentID, s.m17.face[key], s.m17.faceSeen[key], e.At)
+					})
+					el.Draw(func(_ *ui.Painter, r ui.Rect) {
+						s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+						s.m17.faceSeen[key] = true
+					})
+					el.Children(func() {
+						s.p6FaceAt(c, func() {
+							s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), 22, status, s.p6FaceNow())
+						})
+						if e.Why == "waiting" {
+							p6Dot(c, k)
+						}
+						m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 12, back)
+					})
+					continue
+				}
+				label := f.a.Name + ", " + map[bool]string{true: "needs you", false: "replied"}[f.a.Phase == "waiting"]
+				if f.where != "" {
+					label += ", in " + f.where
+				}
+				id := f.a.ID
+				away := f.isAway
+				el.Key("face-" + id).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+				el.OnClick(func() { s.m17BarOpen("agent", id, away, s.m17.face[id], s.m17.faceSeen[id]) })
+				el.Draw(func(_ *ui.Painter, r ui.Rect) {
+					// Faces are drawn in window coordinates: the card stands in the stage's.
+					s.m17.face[id] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+					s.m17.faceSeen[id] = true
+				})
+				el.Children(func() {
+					// It moves as the crew's does (AgentFace.tsx · InkAvatar): a waiting face blinks.
+					st := InkStatus(f.a.Phase)
+					s.p6FaceAt(c, func() {
+						s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 22, st, s.p6FaceNow())
+					})
+					if f.a.Phase == "waiting" {
+						p6Dot(c, k)
+					}
+					if away {
+						p6Badge(c, k, f.icon, f.where, back)
+					}
+				})
+			}
+		})
+	})
+}
+
+// p6FaceAt puts a 22 face in a 24 coin as Chrome's grid centres it: 1 in from
+// the coin's edge whatever its border (b + (24 − 2b − 22) / 2). MyGo's
+// absolutes stand inside the border, so that is 1 − b from there.
+func (s *Store) p6FaceAt(c *ui.Context, face func()) {
+	at := 1 - s.p6Border(1.5)
+	// What a face draws takes no pointer, all the way in (touch_aim_test.go): a finger on it is on the face.
+	ui.Box(c).Absolute().Left(at).Top(at).Size(22, 22).IgnoreInput(true).Children(face)
+}
+
+// p6Dot is the waiting face's dot (bar-groups.css · .zv-gf-dot): 7 across, 2 past its top right, ringed in paper.
+func p6Dot(c *ui.Context, k Ink) {
+	ui.Box(c).Absolute().Right(-2).Top(-2).Size(7, 7).Radius(3.5).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.Paper).IgnoreInput(true)
+}
+
+// m17ArtifactFaces is the artifacts group's stack: what agents changed and no
+// one has looked at, newest first, then the other machines' news, this page
+// of them (bar-inbox.ts · groupSize). A face opens its card; the card's Open shows it.
+func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remote []m17RemoteItem, start, end int) {
+	n := end - start
+	if n <= 0 {
+		return
+	}
+	// An artifact's face is its page, 36 by 24, the next 24 over it (bar-groups.css · .zv-gf.item).
+	istep := s.p6ItemStep()
+	iw := 36 + float32(n-1)*istep
+	ishift := s.p6NavShift(s.p6.itemsX)
+	if s.p6.narrow {
+		ishift = 0 // a phone's artifacts stand on the window's pixels (P6's measure)
+	}
+	ui.Box(c).Size(iw, 24).ZIndex(45).HitTest(p6NoHit).Draw(func(p *ui.Painter, r ui.Rect) { s.p6.scale, s.p6.itemsX = p.Scale(), r.X }).Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Size(iw, 24).HitTest(p6NoHit).Translate(ishift, 0).Children(func() {
+			for j := start; j < end; j++ {
+				i := j - start
+				if j < len(shown) {
+					a := shown[j]
+					label := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"] + ": " + a.Title + ", " + a.WorkspaceName + ", new"
+					el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
+						Clip().Key("bar-item-face-" + a.ID).Label(label)
+					if a.Kind != "note" {
+						el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+					}
+					el.OnClick(func() {
+						s.m17Seen(a.ID, a.At)
+						s.m17BarOpen("item", a.ID, false, s.m17.face[a.ID], s.m17.faceSeen[a.ID])
+					})
+					el.Draw(func(_ *ui.Painter, r ui.Rect) {
+						s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+						s.m17.faceSeen[a.ID] = true
+					})
+					el.Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
+					continue
+				}
+				e := remote[j-len(shown)]
+				key := m17RemoteFaceKey(e.MachineID, e.ID)
+				label := m17RemoteItemLabel(e)
+				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
+					Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
+				if e.Kind != "note" {
+					el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+				}
+				el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
+				el.Draw(func(_ *ui.Painter, r ui.Rect) {
+					s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+					s.m17.faceSeen[key] = true
+				})
+				el.Children(func() {
+					p6ItemPage(c, k, e.ID, e.Kind)
+					m17RemoteMarks(c, k, e.WorkspaceIcon, e.WorkspaceName, e.MachineName, 4, -ishift)
+				})
+			}
+		})
+	})
+}
+
+// p6ItemPage is an artifact's page at a face's size, without its words
+// (ZoomParts.tsx · Page words={false}): a browser's tint band over paper, a
+// note's sheet.
+func p6ItemPage(c *ui.Context, k Ink, id, kind string) {
+	if kind == "browser" {
+		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.Card).Radius(4).Children(func() {
+			ui.Box(c).Height(5).Background(tintOf(id))
+		})
+		// .zv-th::before: the hairline over the picture, inset 1px at its radius.
+		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)
+		return
+	}
+	// .zv-th.note: the card's paper at the face's radius 4, clipped at a 10px
+	// folded corner (the fold in hair2); .zv-th::before's 1px hair inside its
+	// edge, the clip taking its corner; the note's two rules (.zv-nt i: 6 in, at
+	// 15 and 21). The clip takes the face's shadow with it.
+	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		const q = 0.5523
+		sheet := func(path *ui.Path, in, rad float32) {
+			x, y, w, h := r.X+in, r.Y+in, r.W-2*in, r.H-2*in
+			path.MoveTo(r.X+r.W-10, y).LineTo(x+rad, y).CubeTo(x+rad-rad*q, y, x, y+rad-rad*q, x, y+rad).
+				LineTo(x, y+h-rad).CubeTo(x, y+h-rad+rad*q, x+rad-rad*q, y+h, x+rad, y+h).
+				LineTo(x+w-rad, y+h).CubeTo(x+w-rad+rad*q, y+h, x+w, y+h-rad+rad*q, x+w, y+h-rad).
+				LineTo(x+w, r.Y+10)
+		}
+		var fill ui.Path
+		sheet(&fill, 0, 4)
+		fill.Close()
+		p.FillPath(&fill, k.Card)
+		var ring ui.Path
+		sheet(&ring, 0.5, 3.5)
+		p.StrokePath(&ring, 1, k.Hair2)
+		var fold ui.Path
+		fold.MoveTo(r.X+r.W-10, r.Y).LineTo(r.X+r.W, r.Y+10).LineTo(r.X+r.W-10, r.Y+10).Close()
+		p.FillPath(&fold, k.Hair2)
+		for _, y := range []float32{15, 21} {
+			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + y, W: r.W - 12, H: 1}, k.Hair2, 0)
+		}
+	})
+}

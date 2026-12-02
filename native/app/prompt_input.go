@@ -1,0 +1,238 @@
+package app
+
+import (
+	"github.com/egoist/mygo/ui"
+)
+
+// The box's words and its tray (GlobalPrompt.tsx · the input; PromptExtras.tsx;
+// VoiceBar.tsx · TermKeys; extras-pref.ts).
+
+func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, menu *WaitChoice, waiting bool, d *string, svc ui.Services) {
+	p := &s.pr
+	ph := ""
+	if s.listening() {
+		ph = earSays("mac", p.ear.phase, p.ear.heard)
+	}
+	// A SHARED CARD (GlobalPrompt.tsx, dev 0.6.109): the box says it is the room's —
+	// why words cannot be said, or the room's hint. Asked every frame: the box
+	// holds the room while it shows its card (useCardRoom; p7_room_store.go).
+	if hint := s.p4BoxHint(to, name); ph == "" {
+		ph = hint
+	}
+	if ph == "" {
+		var agent *placeholderAgent
+		if to != "" {
+			agent = &placeholderAgent{Name: name, Status: row.Status}
+		}
+		ws := ""
+		if f := s.frontWorkspace(); f != nil {
+			ws = f.Name
+		}
+		item := ""
+		if it := s.attachedItem(to); it != nil {
+			item = it.Name
+		}
+		ph = promptPlaceholder(agent, s.stopWord(), ws, item, waiting && menu == nil, hasWordsRow(menu))
+	}
+	key, label := "prompt-new", "Prompt for a new agent"
+	if to != "" {
+		key, label = "prompt-"+to, "Prompt "+name
+	}
+	in := ui.TextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).
+		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).Height(32).Padding(0, 4).Label(label).
+		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
+	if p.narrow {
+		in.MinWidth(60).Padding(0, 4, 0, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
+	}
+	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
+	in.OnTextKey(func(tk ui.TextKey) bool {
+		switch tk.Key {
+		case ui.KeyEnter:
+			// Enter while listening closes the ear: the words land, the next Enter sends them.
+			if s.listening() {
+				s.toggleEar(to)
+				return true
+			}
+		case ui.KeyEscape:
+			// The picker closes first, then the menu's Esc, then the box folds.
+			if p.who || p.tuneOpen {
+				p.who, p.tuneOpen = false, false
+				return true
+			}
+			if to != "" && tk.Text() == "" && s.waitKeyed(to, "Escape") {
+				return true
+			}
+			if s.full == "" {
+				s.foldPrompt()
+				return true
+			}
+		case ui.KeyBackspace:
+			// No words: the last picture goes, then the agent is let go.
+			if tk.Text() == "" && *d != "" {
+				*d = withoutLastPicture(*d)
+				p.bufSet = false
+				return true
+			}
+			if tk.Text() == "" && to != "" && *d == "" {
+				s.letGo(to)
+				return true
+			}
+		}
+		return false
+	})
+	if in.Submitted() && !s.listening() {
+		rows := s.promptRows()
+		if planSend(*d, to, s.full, mentionTarget(*d, rows)).Kind != "none" && !p.busy {
+			s.promptSubmit(to, rows)
+		}
+	}
+	if p.focus {
+		p.focus = false
+		in.Focus()
+	}
+}
+
+// promptTray is the tools: behind one ^, 📎, 🔊 and, with an agent in the box, its keys.
+// promptToolsShown is whether ^ has the tools out (GlobalPrompt.tsx · toolsShown).
+func (s *Store) promptToolsShown(to string, waiting bool, w float64) bool {
+	p := &s.pr
+	if f := to + "|" + map[bool]string{true: "w", false: ""}[waiting]; p.toolsFor != f {
+		p.toolsPick, p.toolsFor = nil, f
+	}
+	saved := p.toolsSaved
+	if !p.toolsSet {
+		saved = w > 700 // a phone's width folds them until a pick is made
+	}
+	return toolsOpen(p.toolsPick, saved, to != "" && waiting)
+}
+
+func (s *Store) promptTray(c *ui.Context, k Ink, to string, waiting bool, w float64, svc ui.Services) {
+	shown := s.promptToolsShown(to, waiting, w)
+	tray := s.trayButton(c, k, false)
+	if shown {
+		// global-prompt.css · .voice-bar: its tools 6 apart, the row's 8 round it.
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { s.promptTrayShown(c, k, to, svc, tray) })
+	} else {
+		steadyGap(c) // an agent that starts waiting opens the tray by itself: the ^ keeps its id
+	}
+	s.promptTrayMore(c, k, shown, false)
+}
+
+// promptTrayPhone is the tray's tools on a phone: ^ first, then what it opens, each a 32 chip.
+func (s *Store) promptTrayPhone(c *ui.Context, k Ink, to string, waiting bool, w float64, svc ui.Services) {
+	shown := s.promptToolsShown(to, waiting, w)
+	s.promptTrayMore(c, k, shown, true)
+	if shown {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() { s.promptTrayShown(c, k, to, svc, s.trayButton(c, k, true)) })
+	} else {
+		steadyGap(c)
+	}
+}
+
+// trayButton draws one of the tray's buttons: 26 round on a wide screen, a phone's 32.
+func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, tip string, ring bool, do func()) ui.Element {
+	// A phone's chip is 32 with a transparent 2px border, its paper inside it: 28 drawn, 2 clear.
+	d, m := float32(26), float32(0)
+	if phone {
+		d, m = 28, 2
+	}
+	return func(icon, label, tip string, ring bool, do func()) ui.Element {
+		bg, fg := k.Paper2, k.Ink
+		if ring || phone {
+			bg, fg = k.Card, k.InkSoft
+		}
+		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			if icon == "Esc" {
+				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
+				return
+			}
+			Glyph(c, icon, fg, 13)
+		}).Key("tray-" + label).Label(label).Tooltip(tip)
+		if ring || phone {
+			b.InsetShadow(0, 0, 0, 1, k.Hair2)
+		}
+		if phone {
+			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
+			p3TrayLift(b)
+		}
+		if icon == "Esc" {
+			b.Width(d * 38.5 / 26)
+		}
+		if do != nil {
+			b.OnClick(do)
+		}
+		return b
+	}
+}
+
+// promptTrayShown is the tray's tools when shown: 📎, 🔊 and, with an agent in the box, its keys.
+func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services, tray func(icon, label, tip string, ring bool, do func()) ui.Element) {
+	p := &s.pr
+	{
+		a := tray("attach", "Attach files", "Attach files: their paths go into the prompt", true, func() { s.pickFiles(to) })
+		if p.attaching > 0 {
+			a.Opacity(0.5)
+		}
+		v := &p.voice
+		tip := "Speak replies aloud"
+		switch {
+		case v.on && v.reading:
+			tip = "Reading the reply: tap to stop reading"
+		case v.on:
+			tip = "Spoken replies on: tap to turn off"
+		}
+		sp := tray("speak", "Speak replies aloud", tip, !v.on, s.toggleSpeak)
+		if v.on {
+			sp.Background(k.Gold)
+		}
+		if to != "" {
+			ui.Box(c).Size(1, 18).Background(k.Hair2)
+			// The keys land on release, and a held one repeats (p8_term_keys.go · VoiceBar.tsx · TermKeys).
+			keys := []struct {
+				icon, label string
+				key         termKey
+			}{
+				{"Esc", "Escape", termKey{"\x1b", false}},
+				{"key-left", "Arrow left", termKey{"\x1b[D", true}},
+				{"key-down", "Arrow down", termKey{"\x1b[B", true}},
+				{"key-up", "Arrow up", termKey{"\x1b[A", true}},
+				{"key-right", "Arrow right", termKey{"\x1b[C", true}},
+				{"paste", "Paste from the clipboard", termKey{"", false}},
+			}
+			for i, k := range keys {
+				tray(k.icon, k.label, k.label, false, nil).HandleInput(s.termKeyInput(to, i, k.key, svc))
+			}
+		}
+	}
+}
+
+// promptTrayMore is the one ^ that shows and hides the tray.
+func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
+	p := &s.pr
+	tip := "Show the tools: attach, spoken replies, the agent's keys"
+	switch {
+	case shown:
+		tip = "Hide the tools"
+	case p.voice.on:
+		tip = "Show the tools: attach, spoken replies (on), the agent's keys"
+	}
+	// A phone's ^ is a chip of the tray: the card, a hairline, a small lift, 32 round.
+	d, m, bg, fg := float32(26), float32(0), k.Ink, k.Paper
+	if phone && !shown {
+		d, m, bg, fg = 28, 2, k.Card, k.InkSoft
+	} else if phone {
+		d, m = 28, 2
+	}
+	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		Glyph(c, "more-tools", fg, 13)
+	}).Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
+		next := !shown
+		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
+	})
+	if phone && !shown {
+		p3TrayLift(more.InsetShadow(0, 0, 0, 1, k.Hair2))
+	}
+	if p.voice.on && !shown {
+		more.Background(k.Gold)
+	}
+}

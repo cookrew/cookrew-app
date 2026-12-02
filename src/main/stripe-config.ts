@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { parseEnvFile } from './service-grants'
 import { stripeSecretMode, type StripeMode } from '../shared/served-payment-config'
 
@@ -20,7 +21,7 @@ export interface StripeSecretOptions {
 }
 
 /** The only path from which the main process accepts a Stripe secret. */
-export function stripeEnvPath(base: string = path.join(homedir(), '.cookrew')): string {
+export function stripeEnvPath(base: string = cookrewHome()): string {
   return path.join(base, 'stripe.env')
 }
 

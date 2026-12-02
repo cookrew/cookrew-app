@@ -1,0 +1,223 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+)
+
+// Desktop endpoint metadata is returned without the saved key.
+type AccessState struct {
+	Rows     []struct{ ID, Title, Does string }
+	KeyStore string
+	Active   *AccessEndpoint
+}
+
+type AccessEndpoint struct {
+	Protocol, BaseURL, Host, Model string
+	Simple                         bool
+	Tools                          []string
+}
+
+type EndpointForm struct {
+	Protocol string `json:"protocol"`
+	BaseURL  string `json:"baseUrl"`
+	Key      string `json:"key"`
+	Model    string `json:"model"`
+	Simple   bool   `json:"simple"`
+}
+
+type AccessAnswer struct {
+	OK         bool
+	Field, Why string
+	State      *AccessState
+	Moved      bool
+}
+
+type EndpointAccess interface {
+	AccessState(context.Context) (*AccessState, error)
+	AccessSave(context.Context, EndpointForm) (*AccessAnswer, error)
+	AccessClear(context.Context) (*AccessState, error)
+}
+
+func ownerAnswer[T any](o *Owner, ctx context.Context, channel string, args ...any) (*T, error) {
+	raw, err := o.invoke(ctx, channel, args...)
+	if err != nil {
+		return nil, err
+	}
+	var value *T
+	err = json.Unmarshal(raw, &value)
+	return value, err
+}
+
+func (o *Owner) AccessState(ctx context.Context) (*AccessState, error) {
+	return ownerAnswer[AccessState](o, ctx, "access:state")
+}
+
+func (o *Owner) AccessSave(ctx context.Context, form EndpointForm) (*AccessAnswer, error) {
+	return ownerAnswer[AccessAnswer](o, ctx, "access:save", form)
+}
+
+func (o *Owner) AccessClear(ctx context.Context) (*AccessState, error) {
+	return ownerAnswer[AccessState](o, ctx, "access:clear")
+}
+
+type MagpieValues struct{ Magpie, MagpieRemote bool }
+
+type MagpieLive struct {
+	Values *MagpieValues
+	Pinned []string
+}
+
+type ModelDesktop struct {
+	ID, Name, OS, Arch string
+	Online             bool
+	ProviderID         *string
+}
+
+type ModelDesktops struct {
+	SignedIn, Sealed bool
+	Forwarder        *int
+	Desktops         []ModelDesktop
+}
+
+type MagpiePage struct {
+	OK, Fresh        bool
+	URL, CardID, Why string
+}
+
+type AccountFlowAnswer struct {
+	OK                   bool
+	Why, Reason, Message string
+	Value                struct{ Code string }
+}
+
+func (a *AccountFlowAnswer) Err(fallback string) error {
+	if a != nil {
+		if a.OK {
+			return nil
+		}
+		if a.Why != "" {
+			return errors.New(a.Why)
+		}
+		if a.Message != "" {
+			return errors.New(a.Message)
+		}
+		if a.Reason != "" {
+			return errors.New(a.Reason)
+		}
+	}
+	return errors.New(fallback)
+}
+
+type CloudModels struct {
+	On     *bool
+	Models []string
+	Usage  *CloudModelUsage `json:"-"`
+}
+
+type CloudModelUsage struct {
+	OK    bool
+	Why   string
+	Value struct {
+		UsedCredit, DailyCredit float64
+		Paused                  bool
+	}
+}
+
+type MagpieGuide interface {
+	MagpieLive(context.Context) (*MagpieLive, error)
+	SetMagpieLive(context.Context, string, bool) error
+	ModelDesktops(context.Context) (*ModelDesktops, error)
+	UseModelDesktop(context.Context, ModelDesktop, bool) error
+	OpenMagpiePage(context.Context, []string) (*MagpiePage, error)
+	CloudModels(context.Context) (*CloudModels, error)
+	SetCloudModels(context.Context, bool) error
+}
+
+func (o *Owner) MagpieLive(ctx context.Context) (*MagpieLive, error) {
+	values, err := ownerAnswer[MagpieValues](o, ctx, "launch-settings:live")
+	if err != nil || values == nil {
+		return nil, err
+	}
+	live := &MagpieLive{Values: values}
+	status, _ := ownerAnswer[MagpieLive](o, ctx, "launch-settings:status")
+	if status != nil {
+		live.Pinned = status.Pinned
+	}
+	return live, nil
+}
+
+func (o *Owner) SetMagpieLive(ctx context.Context, name string, on bool) error {
+	a, err := ownerAnswer[AccountFlowAnswer](o, ctx, "launch-settings:set-live", map[string]bool{name: on})
+	if err != nil {
+		return err
+	}
+	return a.Err("The switch could not be saved. Try again.")
+}
+
+func (o *Owner) ModelDesktops(ctx context.Context) (*ModelDesktops, error) {
+	return ownerAnswer[ModelDesktops](o, ctx, "magpie-remote:list")
+}
+
+func (o *Owner) UseModelDesktop(ctx context.Context, peer ModelDesktop, on bool) error {
+	channel, args := "magpie-remote:disconnect", []any{peer.ID}
+	if on {
+		channel, args = "magpie-remote:connect", append(args, peer.Name)
+	}
+	a, err := ownerAnswer[AccountFlowAnswer](o, ctx, channel, args...)
+	if err != nil {
+		return err
+	}
+	return a.Err("That did not go through. Try again.")
+}
+
+func (o *Owner) OpenMagpiePage(ctx context.Context, offered []string) (*MagpiePage, error) {
+	return ownerAnswer[MagpiePage](o, ctx, "magpie-web:open", offered)
+}
+
+func (o *Owner) CloudModels(ctx context.Context) (*CloudModels, error) {
+	status, err := ownerAnswer[CloudModels](o, ctx, "cloud:models-status")
+	if err == nil && status != nil && status.On != nil && *status.On {
+		status.Usage, _ = ownerAnswer[CloudModelUsage](o, ctx, "cloud:models-usage")
+	}
+	return status, err
+}
+
+func (o *Owner) SetCloudModels(ctx context.Context, on bool) error {
+	channel := "cloud:models-disable"
+	if on {
+		channel = "cloud:models-enable"
+	}
+	a, err := ownerAnswer[AccountFlowAnswer](o, ctx, channel)
+	if err != nil {
+		return err
+	}
+	return a.Err("This window cannot change Cookrew Cloud.")
+}
+
+// DeviceAccount is the account entry used by the device guide. Sign-in stays in
+// main's browser flow, so the guide never holds account credentials for it.
+type DeviceAccount interface {
+	DeviceBrowserSignIn(context.Context) error
+	DeviceJoinCode(context.Context, string) (string, error)
+}
+
+func (o *Owner) DeviceBrowserSignIn(ctx context.Context) error {
+	a, err := ownerAnswer[AccountFlowAnswer](o, ctx, "account:browserSignIn", "sign-in", "")
+	if err != nil {
+		return err
+	}
+	return a.Err("Could not sign in. Try again.")
+}
+
+func (o *Owner) DeviceJoinCode(ctx context.Context, password string) (string, error) {
+	a, err := ownerAnswer[AccountFlowAnswer](o, ctx, "account:joinCode", password)
+	if err != nil {
+		return "", err
+	}
+	if err = a.Err("Could not add a computer. Try again."); err != nil {
+		return "", err
+	}
+	return a.Value.Code, nil
+}

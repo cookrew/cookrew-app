@@ -1,0 +1,250 @@
+package app
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// An agent's card, floated over the crew where its face was pressed
+// (ShelfCard.tsx, AgentCard.tsx, agent-card.css). It is drawn at the card
+// stop's scale (zoom-camera.ts · DESK_CARD_S, 1.4 on a desk) from its own
+// 260×244 box: the face in the corner, its name and its state, the latest
+// turn (turn-view-model.ts), and the reply box; the × hangs off its corner.
+
+const (
+	cardW, cardH = 260.0, 244.0
+	cardS        = 1.4 // zoom-camera.ts · DESK_CARD_S
+	cardGap      = 10  // ShelfCard.tsx · GAP
+	cardEdge     = 8   // ShelfCard.tsx · EDGE
+	// The × past the card's right edge and above its top, as drawn (zoom.css · .zv-del at 1.4).
+	cardOverRight, cardOverTop = 27.0, 16.0
+)
+
+type rect struct{ X, Y, W, H float64 }
+
+// cardSpot is ShelfCard.tsx · shelfCardSpot: under the face, centred on it,
+// kept on screen and inside the stage; above it where there is no room
+// under, pinned inside the band where there is room on neither side.
+func cardSpot(face rect, w, h, vw float64, bandTop, bandBottom float64) (left, top float64) {
+	centre := face.X + face.W/2
+	left = math.Min(math.Max(cardEdge, centre-w/2), math.Max(cardEdge, vw-w-cardEdge))
+	below := face.Y + face.H + cardGap
+	above := face.Y - cardGap - h
+	lo := bandTop + cardEdge
+	hi := bandBottom - cardEdge - h
+	switch {
+	case below <= hi:
+		top = below
+	case above >= lo:
+		top = above
+	default:
+		top = math.Min(math.Max(lo, below), math.Max(lo, hi))
+	}
+	return math.Round(left), math.Round(top)
+}
+
+// stateColor is the word under a name (zoom.css · .zv-st and its tones).
+func stateColor(k Ink, status string) (ui.Color, int) {
+	// zoom.css · .zv-st: the soft ink, working in the ink, done in the seal, waiting in red at 600.
+	switch status {
+	case "waiting":
+		return k.Wait, 600
+	case "done":
+		return k.SealText, 500
+	case "working":
+		return k.Ink, 500
+	}
+	return k.InkSoft, 500
+}
+
+// agentCard draws a's card with its top left corner at (x, y) of the stage.
+// The stage's own coordinates are passed so the card stays on it.
+func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW, stageH float64) {
+	w, h := cardW*cardS, cardH*cardS
+	// The stage band: under the header (the stage's own 0) and above its foot.
+	x, y := cardSpot(face, w+cardOverRight, h, stageW, cardOverTop, stageH)
+	s.agentCardAt(c, k, a, x, y)
+}
+
+// agentCardAt draws a's card with its top left corner at (x, y).
+func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
+	s.agentCardScaled(c, k, a, x, y, cardS, nil)
+}
+
+// agentCardScaled is AgentCard at sc times its 260×244 (the crew's and bar's 1.4; a pet's 1);
+// open is its onOpen (nil: the agent's full view).
+func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc float64, open func()) {
+	if open == nil {
+		open = func() { s.openFull(a.ID) }
+	}
+	w, h := cardW*sc, cardH*sc
+	L := func(v float64) float32 { return float32(v * sc) }
+	status := s.statusOf(a)
+	turn := TurnViewOf(s.activityOf(a))
+	if sent, ok := s.sent[a.ID]; ok {
+		if left := sentShown - time.Since(sent.at); left > 0 {
+			turn = TurnView{Ask: ptr(sent.text), Tools: []string{}, Latest: &Latest{Text: "", Tone: "sent"}}
+			c.After(left)
+		} else {
+			delete(s.sent, a.ID)
+		}
+	}
+	cardEl := At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
+		ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
+		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
+		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
+			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(L(64*0.62))), L(64*0.62))
+		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
+		// Its name and its state.
+		At(ui.Column(c).Children(func() {
+			// Its name renames on a double-click, as the crew's does (name_edit.go).
+			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, L(15), 600, k.Ink, L(180)}, nil, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
+			})
+			col, weight := stateColor(k, status)
+			word := StatusWord(status)
+			// A card that cannot start says so over its state (zoom-model.ts · failureWord).
+			if f := s.m17FailureOf(a); f != nil {
+				word = map[bool]string{true: "could not start", false: "stopped"}[f.Blocked]
+			}
+			ui.Text(c, Caps(word)).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
+				LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
+		}), 65*sc, 9.2*sc)
+		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
+			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
+				gitChip(c, k, card.Git)
+			}), 15*sc, 48*sc)
+		} else {
+			// The canvas card is read after the crew: its row's place is kept (steady.go).
+			steadyGap(c)
+		}
+		// Its pages, up to three, under the words (AgentCardPlate · CARD_POSE.thumb).
+		thumbs := s.p4AgentThumbs(a)
+		p4CardThumbs(c, k, L, thumbs, func(id string) { s.m17BarClose(); s.openItem(id) })
+		// What unfolds: the latest words, unless it works or was just answered (CardBody.tsx · wordsOf).
+		words := ""
+		if turn.Latest != nil && turn.Latest.Tone != "working" && turn.Latest.Tone != "sent" {
+			words = turn.Latest.Text
+			if turn.Latest.Full != "" {
+				words = turn.Latest.Full
+			}
+		}
+		// The latest turn: its title, what was asked, the last tool, and where it is now.
+		// Keyed: the thumbs before them come 0 to 3 as the pages are read (steady.go).
+		At(ui.Box(c.Key("card-words")).Width(L(228)).Children(func() {
+			s.p4CardBody(c, k, L, a.ID, words, len(thumbs) == 0, func() {
+				// Why it cannot start, or what the service refused, in place of the latest (m17_failure.go).
+				if _, sending := s.sent[a.ID]; !sending && s.m17CardLatest(c, k, L, L(228), a) {
+					return
+				}
+				line := func(lead string, leadColor ui.Color, text string, color ui.Color, weight int) {
+					// The line's room is the column's less its lead, given outright, so the
+					// text ends in an ellipsis rather than running past the card.
+					room := L(228)
+					ui.Row(c).Width(room).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
+						if lead != "" {
+							lw, _ := c.MeasureText(0, ui.Span{Text: lead, Font: Mono, Size: L(11.5), Weight: 600})
+							ui.Text(c, lead).Font(Mono).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap().Width(lw + 1)
+							room -= lw + 1 + L(5.5)
+						}
+						ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(room)
+					})
+				}
+				if turn.Title != nil {
+					line("", k.Ink, *turn.Title, k.Ink, 600)
+				}
+				if turn.Ask != nil {
+					line("You:", k.SealText, *turn.Ask, k.InkSoft, 400)
+				}
+				if n := len(turn.Tools); n > 0 {
+					line("›_", k.Seal, turn.Tools[n-1], k.InkSoft, 400)
+				}
+				switch {
+				case turn.Latest != nil && turn.Latest.Tone == "sent":
+					// Only what was sent (quick-reply.tsx · CardWords).
+				case turn.Latest == nil && turn.Tail != nil:
+					line("", k.Ink, *turn.Tail, k.Ink, 400)
+				case turn.Latest == nil && turn.Title == nil && turn.Ask == nil:
+					reply := "Ready"
+					if a.Reply != nil && *a.Reply != "" {
+						reply = firstLine(*a.Reply)
+					}
+					line("", k.Ink, reply, k.Ink, 400)
+				case turn.Latest == nil:
+					line("", k.Ink, "Ready", k.Ink, 400)
+				case turn.Latest.Tone == "working":
+					nowLine(c, k, L, turn.Latest.Text, k.SealText, 400)
+				case turn.Latest.Tone == "waiting":
+					nowLine(c, k, L, turn.Latest.Text, k.Wait, 600)
+				default:
+					body := turn.Latest.Text
+					if turn.Latest.Full != "" {
+						body = turn.Latest.Full
+					}
+					// At Chrome's own 16px pitch, line by line (p4Lines).
+					p4Lines(c, strings.TrimRight(body, "\n"), ui.Span{Font: Mono, Size: L(11.5), Color: k.Ink}, L(228), L(16), 0)
+				}
+			})
+		}), 17*sc, 67*sc)
+		// The reply box: Enter or the arrow sends (quick-reply.tsx).
+		draft := s.draftOf(a.ID)
+		At(ui.Row(c.Key("card-reply")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
+			hint := "Reply to " + a.Name + "…"
+			if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
+				hint = a.Name + " could not start"
+			}
+			in := ui.TextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
+				TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4)).
+				Label("Quick reply to " + a.Name)
+			if in.Submitted() {
+				s.sendReply(a.ID)
+			}
+			ready := *draft != ""
+			bg, fg := k.Paper2, k.Dim
+			if ready {
+				bg, fg = k.Ink, k.Paper
+			}
+			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
+				// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
+				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
+			}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
+		}), 17*sc, 205*sc)
+		// The × that removes the agent hangs off the corner (the app's confirm asks first).
+		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
+			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
+		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
+	s.cardMenuPress(cardEl, a.ID)
+}
+
+func nowLine(c *ui.Context, k Ink, L func(float64) float32, text string, color ui.Color, weight int) {
+	ui.Row(c).Width(L(228)).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Size(L(6), L(6)).Radius(L(3)).Background(color)
+		ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(L(228) - L(6) - L(5.5))
+	})
+}
+
+// activityOf is an agent's turn, when its terminal reported one.
+func (s *Store) activityOf(a FleetAgent) *Activity {
+	if act, ok := s.Activity[a.ID]; ok {
+		return &act
+	}
+	// No report yet: what the feed knows, read as a turn (task asked, status, reply).
+	if a.Task == nil && a.Reply == nil {
+		return nil
+	}
+	act := &Activity{TerminalID: a.ID, Agent: true, Phase: a.Phase, Prompt: a.Task, Reply: a.Reply}
+	if a.Status != nil {
+		act.Glance = &Glance{Status: a.Status}
+	}
+	if a.Phase == "waiting" && a.Reply != nil {
+		act.Glance = &Glance{Message: a.Reply}
+	}
+	return act
+}

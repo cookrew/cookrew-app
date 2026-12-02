@@ -42,6 +42,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 // The one-producer lease (Sol r6 P0-1) — pure state, no PTY: the delivery
 // legs hold a terminal's submission window across their irreversible writes,
 // and every producer (owner asks, the PTY guard) shares the same instance.
@@ -729,7 +730,7 @@ export function turnDetails(dispatchId: string | undefined): string | undefined 
 // ---- durable registry (~/.cookrew/dispatches.jsonl, append-only) ----
 
 export function defaultDispatchRegistry(): string {
-  return path.join(homedir(), '.cookrew', 'dispatches.jsonl')
+  return path.join(cookrewHome(), 'dispatches.jsonl')
 }
 
 /**

@@ -1,0 +1,150 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// M17 · zoom/MachineTrustRow.tsx and zoom/machine-trust.ts: at the foot of the
+// devices stop while the registry asks this machine for its one proof AND
+// another machine is online behind it, the proof, said as what it is.
+
+const (
+	m17TrustButton = "Prove it’s you on this Mac to see your other machines"
+	m17TrustHow    = "Your account password or a passkey, in the browser. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not."
+	m17TrustEvery  = 30 * time.Second
+)
+
+// m17TrustRow is useMachineTrust's state and the row's own.
+type m17TrustRow struct {
+	asked   bool
+	known   bool // the registry answered
+	trusted bool
+	busy    bool
+	failed  bool
+	at      time.Time
+}
+
+// m17BlockedByTrust is machine-trust.ts · blockedByTrust: the others online but not read.
+func m17BlockedByTrust(ms []Machine) int {
+	n := 0
+	for _, m := range ms {
+		if !m.Local && m.Online && m.Snapshot == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// m17TrustLine is machine-trust.ts · machineTrustLine; ok false: no row.
+func m17TrustLine(known, trusted bool, blocked int, platform string) (text, how string, ok bool) {
+	if !known || trusted || blocked == 0 {
+		return "", "", false
+	}
+	return machineCopy(m17TrustButton, platform), machineCopy(m17TrustHow, platform), true
+}
+
+func (s *Store) m17TrustAsk(src source.MachineTrust) {
+	t := &s.m17.proof
+	if t.asked && time.Since(t.at) < m17TrustEvery {
+		return
+	}
+	t.asked, t.at = true, time.Now()
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+		defer cancel()
+		raw, err := src.TrustState(ctx)
+		if err != nil {
+			return
+		}
+		var st *struct {
+			Trusted bool `json:"trusted"`
+		}
+		_ = json.Unmarshal(raw, &st)
+		s.update(func() {
+			if st == nil {
+				s.m17.proof.known = false
+				return
+			}
+			s.m17.proof.known, s.m17.proof.trusted = true, st.Trusted
+		})
+	}()
+	s.wakeAfter(m17TrustEvery)
+}
+
+// m17TrustRowView draws the row over the dock on the devices stop, when there is one.
+func (s *Store) m17TrustRowView(c *ui.Context, k Ink, w float64) {
+	src, ok := s.src.(source.MachineTrust)
+	if !ok || s.stop != StopDevices || s.full != "" {
+		steadyGap(c)
+		return
+	}
+	s.m17TrustAsk(src)
+	t := &s.m17.proof
+	text, how, ok := m17TrustLine(t.known, t.trusted, m17BlockedByTrust(s.Machines), hostPlatformOf(false))
+	if !ok {
+		// The line comes when the answer does (m17TrustAsk): its place is kept till then.
+		steadyGap(c)
+		return
+	}
+	ask := text
+	switch {
+	case t.busy:
+		ask = "Waiting for you in the browser…"
+	case t.failed:
+		ask = text + " · try again"
+	}
+	// .zv-trust-bar: min(64ch + 26, 100% - 24), the ch of its own 16px Inter; 132 over the foot.
+	ch, _ := c.MeasureText(0, ui.Span{Text: "0", Font: Sans, Size: 16})
+	width := float32(min(w-24, float64(64*ch+26)))
+	ui.Row(c).Absolute().Bottom(132).Left(0).Right(0).Justify(ui.Center).ZIndex(44).PassThrough().Children(func() {
+		ui.Row(c).Width(width).Justify(ui.Center).PassThrough().Children(func() {
+			// .zv-trust-go: as wide as its words, up to the bar; 6/12 in on its hairline, radius 16.
+			// The mono sits low here: 2px over the how line, 1 alone.
+			lift := float32(2)
+			if t.busy {
+				lift = 1
+			}
+			b := ui.Column(c).MaxWidth(width).Margin(6, 0, 6, 0).Padding(6, 12).Border(1, k.Hair2).Radius(16).Background(k.Card).
+				AlignItems(ui.Center).Children(func() {
+				ui.Text(c, ask).Font(Mono).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(k.Ink).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(-lift, 0, lift, 0)
+				if !t.busy {
+					ui.Text(c, how).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(1, 0, 1, 0) // 2 above, the mono lifted 1
+				} else {
+					steadyGap(c)
+				}
+			}).Key("zv-trust-go").Label(ask)
+			if t.busy {
+				b.Opacity(.7) // :disabled
+			} else {
+				b.OnClick(func() { s.m17Prove(src) })
+			}
+		})
+	})
+}
+
+func (s *Store) m17Prove(src source.MachineTrust) {
+	t := &s.m17.proof
+	if t.busy {
+		return
+	}
+	t.busy, t.failed = true, false
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Minute)
+		defer cancel()
+		ok, err := src.ProveMachine(ctx)
+		s.update(func() {
+			s.m17.proof.busy = false
+			if err == nil && ok {
+				s.m17.proof.known, s.m17.proof.trusted = true, true
+			} else {
+				s.m17.proof.failed = true
+			}
+		})
+	}()
+}

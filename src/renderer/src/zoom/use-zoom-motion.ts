@@ -26,9 +26,14 @@ const DRAG_START_PX = 5
 /** A shelf face's node stands at 12 + its place on the row, kept under the waiting dots (zoom.css · .zv-dot, 44). */
 const SHELF_RANKS = 31
 
-export function useZoomMotion(model: FrameModel, collect: () => FrameEls | null, root: React.RefObject<HTMLDivElement>, pan?: ZoomPan) {
-  const m = useRef({ model, collect, pan })
-  m.current = { model, collect, pan }
+/**
+ * extraDevices: the tiles that stand in the machines' row on the devices stop beside the account's machines
+ * (DesktopDeviceCreation · useDesktopDeviceTiles: the orders on their way and the new device's). The camera frames
+ * the row WITH them, as ZoomView places them and sizes a screen's words (agentK) over it.
+ */
+export function useZoomMotion(model: FrameModel, collect: () => FrameEls | null, root: React.RefObject<HTMLDivElement>, pan?: ZoomPan, extraDevices = 0) {
+  const m = useRef({ model, collect, pan, extraDevices })
+  m.current = { model, collect, pan, extraDevices }
   const moving = useRef({ v: zoomStore.get().v, dir: zoomStore.get().dir, leaving: null as string | null, amount: 0, pending: null as { id: string; full: boolean } | null })
   const kick = useRef<() => void>(() => undefined)
   /** The fold round a hovered agent (zoom-frame.ts · foldAt): who, how far it has come, where it goes, and who is next once it has gone. */
@@ -38,6 +43,8 @@ export function useZoomMotion(model: FrameModel, collect: () => FrameEls | null,
   const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSelection = useRef<string | null>(null)
   const wake = useCallback(() => kick.current(), [])
+  // A tile coming into the machines' row (or going) reframes the devices stop at once.
+  useLayoutEffect(() => kick.current(), [extraDevices])
 
   useLayoutEffect(() => {
     let raf = 0
@@ -45,6 +52,7 @@ export function useZoomMotion(model: FrameModel, collect: () => FrameEls | null,
     let alive = true
     let layoutModel: FrameModel | null = null
     let narrowWas = false
+    let extrasWas = 0
     let slotsWas: ReturnType<typeof slotsOf> | null = null
     let layout: ReturnType<typeof layoutOf> | null = null
     let jump = zoomStore.get().jump
@@ -60,12 +68,14 @@ export function useZoomMotion(model: FrameModel, collect: () => FrameEls | null,
       if (w < 1 || h < 1) return
       const narrow = w < 760
       const slots = slotsOf(m.current.model.active)
-      if (!layout || m.current.model !== layoutModel || narrow !== narrowWas || slots !== slotsWas) {
+      const extras = m.current.extraDevices
+      if (!layout || m.current.model !== layoutModel || narrow !== narrowWas || slots !== slotsWas || extras !== extrasWas) {
         layoutModel = m.current.model
         narrowWas = narrow
+        extrasWas = extras
         slotsWas = slots
         // The crew as its ties lay it out, then as the hand has swapped it (crew-slots.ts).
-        const laid = layoutOf(layoutModel, narrow)
+        const laid = layoutOf(layoutModel, narrow, extras)
         layout = { ...laid, crew: { ...laid.crew, at: withSlots(laid.crew.at, slots) } }
       }
       const target = zoomStore.get()

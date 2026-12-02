@@ -1,0 +1,476 @@
+{
+"agent.waiting": {
+"hatch": false,
+"icon": "agent",
+"label": "Waiting",
+"metric": null,
+"noun": "agent",
+"toast": false,
+"verb": "is waiting on you"
+},
+"browser.closed": {
+"hatch": false,
+"icon": "close",
+"label": "Browser",
+"metric": "removed",
+"noun": "browser",
+"verb": "closed"
+},
+"browser.created": {
+"hatch": false,
+"icon": "browser",
+"label": "Browser",
+"metric": "cards",
+"noun": "browser",
+"verb": "created"
+},
+"browser.navigated": {
+"hatch": false,
+"icon": "browser",
+"label": "Browser",
+"metric": null,
+"noun": "browser",
+"toast": false,
+"verb": "moved"
+},
+"browser.renamed": {
+"hatch": false,
+"icon": "note",
+"label": "Renamed",
+"metric": null,
+"noun": "browser",
+"verb": "renamed"
+},
+"connection.made": {
+"hatch": false,
+"icon": "connect",
+"label": "Wired",
+"metric": null,
+"noun": "connection",
+"verb": "connected"
+},
+"connection.removed": {
+"hatch": false,
+"icon": "close",
+"label": "Unwired",
+"metric": null,
+"noun": "connection",
+"verb": "disconnected"
+},
+"dispatch.accepted": {
+"hatch": false,
+"icon": "agent",
+"label": "Dispatch",
+"many": "accepted",
+"metric": null,
+"noun": "dispatch",
+"verb": "took a dispatch"
+},
+"dispatch.done": {
+"hatch": false,
+"icon": "agent",
+"label": "Dispatch",
+"many": "finished",
+"metric": null,
+"noun": "dispatch",
+"verb": "finished a dispatch"
+},
+"dispatch.failed": {
+"hatch": false,
+"icon": "close",
+"label": "Dispatch",
+"many": "failed",
+"metric": null,
+"noun": "dispatch",
+"verb": "failed a dispatch"
+},
+"dispatch.interrupted": {
+"hatch": false,
+"icon": "close",
+"label": "Dispatch",
+"many": "interrupted",
+"metric": null,
+"noun": "dispatch",
+"verb": "had a dispatch interrupted"
+},
+"note.created": {
+"hatch": false,
+"icon": "note",
+"label": "Note",
+"metric": "cards",
+"noun": "note",
+"verb": "created"
+},
+"note.deleted": {
+"hatch": false,
+"icon": "close",
+"label": "Note",
+"metric": "removed",
+"noun": "note",
+"verb": "deleted"
+},
+"note.renamed": {
+"hatch": false,
+"icon": "note",
+"label": "Renamed",
+"metric": null,
+"noun": "note",
+"verb": "renamed"
+},
+"note.updated": {
+"hatch": false,
+"icon": "note",
+"label": "Note",
+"metric": null,
+"noun": "note",
+"toast": false,
+"verb": "changed"
+},
+"remote.agent-ended": {
+"hatch": false,
+"icon": "agent",
+"label": "Agent left",
+"metric": null,
+"noun": "screen",
+"toast": false,
+"verb": "is free of the agent"
+},
+"remote.agent-started": {
+"hatch": false,
+"icon": "agent",
+"label": "Agent on screen",
+"metric": null,
+"noun": "screen",
+"toast": false,
+"verb": "is being used by an agent"
+},
+"remote.control-off": {
+"hatch": false,
+"icon": "select",
+"label": "Control ended",
+"metric": null,
+"noun": "screen",
+"verb": "is no longer controlled"
+},
+"remote.control-on": {
+"hatch": false,
+"icon": "select",
+"label": "Control taken",
+"metric": null,
+"noun": "screen",
+"verb": "is being controlled"
+},
+"remote.ready": {
+"hatch": false,
+"icon": "browser",
+"label": "Ready",
+"metric": null,
+"noun": "machine",
+"verb": "is ready for you"
+},
+"remote.restart": {
+"hatch": false,
+"icon": "expand",
+"label": "Restarting",
+"metric": null,
+"noun": "machine",
+"verb": "is restarting"
+},
+"remote.restart-needed": {
+"hatch": false,
+"icon": "browser",
+"label": "Restart needed",
+"metric": null,
+"noun": "machine",
+"verb": "needs a restart to finish"
+},
+"remote.stopped": {
+"hatch": false,
+"icon": "close",
+"label": "Stopped at the Mac",
+"metric": null,
+"noun": "machine",
+"verb": "ended every session"
+},
+"remote.switch-off": {
+"hatch": false,
+"icon": "select",
+"label": "Remote control off",
+"metric": null,
+"noun": "machine",
+"verb": "refuses remote control"
+},
+"remote.switch-on": {
+"hatch": false,
+"icon": "select",
+"label": "Remote control on",
+"metric": null,
+"noun": "machine",
+"verb": "allows remote control"
+},
+"remote.view-ended": {
+"hatch": false,
+"icon": "browser",
+"label": "Stopped watching",
+"metric": null,
+"noun": "screen",
+"toast": false,
+"verb": "is no longer watched"
+},
+"remote.view-started": {
+"hatch": false,
+"icon": "browser",
+"label": "Watching",
+"metric": null,
+"noun": "screen",
+"verb": "is being watched"
+},
+"remote.woke": {
+"hatch": false,
+"icon": "browser",
+"label": "Display woken",
+"metric": null,
+"noun": "machine",
+"toast": false,
+"verb": "had its display woken"
+},
+"role.saved": {
+"hatch": false,
+"icon": "agent",
+"label": "Role",
+"metric": null,
+"noun": "role",
+"verb": "saved"
+},
+"secret.read": {
+"hatch": false,
+"icon": "lock",
+"label": "Secret",
+"many": "read",
+"metric": null,
+"noun": "secret",
+"verb": "read a secret"
+},
+"secret.removed": {
+"hatch": false,
+"icon": "lock",
+"label": "Secret",
+"many": "deleted",
+"metric": null,
+"noun": "secret",
+"verb": "deleted a secret"
+},
+"secret.requested": {
+"hatch": false,
+"icon": "lock",
+"label": "Secret",
+"many": "asked for",
+"metric": null,
+"noun": "secret",
+"verb": "asked for a secret"
+},
+"secret.sealed": {
+"hatch": false,
+"icon": "lock",
+"label": "Secret",
+"many": "sealed",
+"metric": null,
+"noun": "secret",
+"verb": "sealed a secret"
+},
+"team.copied": {
+"hatch": false,
+"icon": "fork",
+"label": "Team copy",
+"metric": "forks",
+"noun": "team",
+"verb": "copied into"
+},
+"team.forked": {
+"hatch": false,
+"icon": "fork",
+"label": "Team fork",
+"metric": "forks",
+"noun": "team",
+"verb": "forked"
+},
+"team.moved": {
+"hatch": false,
+"icon": "fork",
+"label": "Team move",
+"metric": "forks",
+"noun": "team",
+"verb": "moved into"
+},
+"team.saved": {
+"hatch": false,
+"icon": "fork",
+"label": "Team",
+"metric": null,
+"noun": "team",
+"verb": "saved"
+},
+"terminal.booted": {
+"hatch": false,
+"icon": "terminal",
+"label": "Booted",
+"metric": null,
+"noun": "terminal",
+"toast": false,
+"verb": "booted"
+},
+"terminal.created": {
+"hatch": true,
+"icon": "terminal",
+"label": "Created",
+"metric": "spawned",
+"noun": "terminal",
+"verb": "created"
+},
+"terminal.dismissed": {
+"hatch": false,
+"icon": "close",
+"label": "Dismissed",
+"metric": "removed",
+"noun": "agent",
+"verb": "dismissed"
+},
+"terminal.forked": {
+"hatch": true,
+"icon": "fork",
+"label": "Fork",
+"metric": "forks",
+"noun": "agent",
+"verb": "forked"
+},
+"terminal.input-lost": {
+"hatch": false,
+"icon": "close",
+"label": "Not delivered",
+"metric": null,
+"noun": "terminal",
+"verb": "was not sent to"
+},
+"terminal.input-refused": {
+"hatch": false,
+"icon": "close",
+"label": "Refused",
+"metric": null,
+"noun": "terminal",
+"verb": "refused input"
+},
+"terminal.keys-lost": {
+"hatch": false,
+"icon": "close",
+"label": "Keys lost",
+"metric": null,
+"noun": "terminal",
+"toast": false,
+"verb": "lost keys"
+},
+"terminal.kill-failed": {
+"hatch": false,
+"icon": "close",
+"label": "Still running",
+"metric": null,
+"noun": "agent",
+"verb": "is still running"
+},
+"terminal.killed": {
+"hatch": false,
+"icon": "close",
+"label": "Killed",
+"metric": "removed",
+"noun": "agent",
+"verb": "killed"
+},
+"terminal.launch-failed": {
+"hatch": false,
+"icon": "close",
+"label": "Could not start",
+"metric": null,
+"noun": "agent",
+"verb": "could not start"
+},
+"terminal.recruited": {
+"hatch": true,
+"icon": "agent",
+"label": "Recruited",
+"metric": "spawned",
+"noun": "agent",
+"verb": "recruited"
+},
+"terminal.renamed": {
+"hatch": false,
+"icon": "note",
+"label": "Renamed",
+"metric": null,
+"noun": "agent",
+"verb": "renamed"
+},
+"terminal.strays": {
+"hatch": false,
+"icon": "close",
+"label": "No card",
+"metric": null,
+"noun": "agent",
+"verb": "running with no card"
+},
+"terminal.swept": {
+"hatch": false,
+"icon": "close",
+"label": "Swept",
+"metric": "removed",
+"noun": "agent",
+"verb": "was ended at launch"
+},
+"turn.completed": {
+"hatch": false,
+"icon": "agent",
+"label": "Turn",
+"metric": null,
+"noun": "turn",
+"toast": false,
+"verb": "finished a turn"
+},
+"workspace.created": {
+"hatch": false,
+"icon": "plus",
+"label": "Workspace",
+"metric": null,
+"noun": "workspace",
+"verb": "created"
+},
+"workspace.deleted": {
+"hatch": false,
+"icon": "close",
+"label": "Workspace",
+"metric": "removed",
+"noun": "workspace",
+"verb": "deleted"
+},
+"workspace.remove-failed": {
+"hatch": false,
+"icon": "close",
+"label": "Not removed",
+"metric": null,
+"noun": "workspace",
+"verb": "was not removed"
+},
+"workspace.renamed": {
+"hatch": false,
+"icon": "note",
+"label": "Renamed",
+"metric": null,
+"noun": "workspace",
+"verb": "renamed"
+},
+"workspace.switched": {
+"hatch": false,
+"icon": "next",
+"label": "Workspace",
+"metric": "switches",
+"noun": "workspace",
+"verb": "opened"
+}
+}

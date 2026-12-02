@@ -1,0 +1,489 @@
+// Package source is where the UI's data comes from, one interface with two
+// ends, as the renderer has api.ts (IPC) and remote-api.ts (HTTP):
+//
+//   - Owner: the desktop app, over the owner link to its own cookrewd
+//     (the preload's ipcRenderer channels, src/preload/index.ts);
+//   - Remote: the console (and a phone), over HTTP + SSE to a machine.
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/ownerlink"
+)
+
+// Kind names a change the UI follows.
+type Kind string
+
+const (
+	// WorkspaceChanged carries the focused workspace's state.
+	WorkspaceChanged Kind = "workspace"
+	// WorkspacesChanged carries the list of workspaces.
+	WorkspacesChanged Kind = "workspaces"
+	// LinkChanged carries an api.StreamState (Remote) or "live"/"failed" (Owner).
+	LinkChanged Kind = "link"
+	SkinChanged Kind = "skin"
+	// FleetChanged carries one FleetEvent of this machine's feed (shared/fleet.ts).
+	FleetChanged Kind = "fleet"
+	// ActivityChanged carries one terminal's TerminalActivity (shared/turn.ts).
+	ActivityChanged Kind = "activity"
+	// FirstRunChanged carries the first run's {stage, task} (first-run:changed).
+	FirstRunChanged Kind = "first-run"
+	// RouteChanged carries the whole RouteState (route).
+	RouteChanged           Kind = "route"
+	AccountChanged         Kind = "account"
+	AccountRequestsChanged Kind = "account-requests"
+	AccountEvent           Kind = "account-event"
+	MagpieLiveChanged      Kind = "launch-live"
+	// BuildChanged carries the build the machine serves, {id} (mobile-api.ts · send("build")).
+	BuildChanged Kind = "build"
+)
+
+// Change is one update from the source. Payload is raw JSON (Link: a JSON string).
+type Change struct {
+	Kind    Kind
+	Payload json.RawMessage
+}
+
+// Source is the UI's data.
+type Source interface {
+	// Workspace is the focused workspace's state.
+	Workspace(ctx context.Context) (json.RawMessage, error)
+	// Workspaces is the list of workspaces.
+	Workspaces(ctx context.Context) (json.RawMessage, error)
+	Skin(ctx context.Context) (string, error)
+	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
+	Gauges(ctx context.Context) (json.RawMessage, error)
+	// AccountMachines is the account's desktops (shared/zoom-fleet.ts · AccountMachines).
+	AccountMachines(ctx context.Context) (json.RawMessage, error)
+	// FleetOf and GaugesOf read another machine of the account: its FleetSnapshot and its load, or null.
+	FleetOf(ctx context.Context, machineID string) (json.RawMessage, error)
+	GaugesOf(ctx context.Context, machineID string) (json.RawMessage, error)
+	// Input types data into an agent's terminal, as keys (pty:input; /api/terminal/:id/raw).
+	Input(ctx context.Context, terminalID, data string) error
+	// RemoveNode closes a card: an agent ends its session, a browser closes, a note is deleted.
+	RemoveNode(ctx context.Context, id string) error
+	// Activities is every terminal's turn (an array of TerminalActivity).
+	Activities(ctx context.Context) (json.RawMessage, error)
+	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
+	// Follow delivers changes until ctx ends. It runs on its own goroutine.
+	Follow(ctx context.Context, fn func(Change))
+	Terminals
+	Transcripts
+	Casts
+}
+
+func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
+
+// Owner reads the desktop's own daemon over the owner link.
+type Owner struct {
+	Link *ownerlink.Link
+
+	mu        sync.Mutex
+	listeners []func(Change)
+	ptys      map[string]*ptyTap
+	// The browser casts' relayed ports (cast.go): asked for, by nonce, and open, by id.
+	portWaiters map[string]*ownerPort
+	portsOpen   map[float64]*ownerPort
+}
+
+// NewOwner wraps a link. Pass Owner.Dispatch as the link's event function.
+func NewOwner() *Owner { return &Owner{} }
+
+// Dispatch routes the daemon's owner-window events to followers
+// (ownerlink.EventFunc).
+func (o *Owner) Dispatch(channel string, args []any) {
+	if o.dispatchPty(channel, args) || o.dispatchPort(channel, args) {
+		return
+	}
+	var kind Kind
+	switch channel {
+	case "workspace:state":
+		kind = WorkspaceChanged
+	case "workspace:list":
+		kind = WorkspacesChanged
+	case "skin:changed":
+		kind = SkinChanged
+	case "zoom-fleet:event":
+		kind = FleetChanged
+	case "terminal:activity":
+		kind = ActivityChanged
+	case "first-run:changed":
+		kind = FirstRunChanged
+	case "route":
+		kind = RouteChanged
+	case "account:changed", "account:locked":
+		kind = AccountChanged
+	case "account:requests":
+		kind = AccountRequestsChanged
+	case "account:event":
+		kind = AccountEvent
+	case "launch-live":
+		kind = MagpieLiveChanged
+	case "card-route":
+		kind = CardRouteChanged
+	case "terminal:tuning":
+		kind = TuningChanged
+	case "chat:event":
+		kind = ChatEventChanged // room.go
+	default:
+		k, ok := watchKind(channel)
+		if !ok {
+			return
+		}
+		kind = k
+	}
+	var payload any
+	if len(args) > 0 {
+		payload = args[0]
+	}
+	b, err := raw(payload)
+	if err != nil {
+		return
+	}
+	o.mu.Lock()
+	ls := append([]func(Change){}, o.listeners...)
+	o.mu.Unlock()
+	for _, fn := range ls {
+		fn(Change{Kind: kind, Payload: b})
+	}
+}
+
+func (o *Owner) invoke(ctx context.Context, channel string, args ...any) (json.RawMessage, error) {
+	v, err := o.Link.Invoke(ctx, channel, args...)
+	if err != nil {
+		return nil, err
+	}
+	return raw(v)
+}
+
+func (o *Owner) Workspace(ctx context.Context) (json.RawMessage, error) {
+	// The application can open before cookrewd has registered its handlers.
+	for {
+		state, err := o.invoke(ctx, "workspace:get")
+		var remote *ownerlink.RemoteError
+		if !errors.As(err, &remote) || remote.Message != "no handler for workspace:get" {
+			return state, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func (o *Owner) Workspaces(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "workspace:list")
+}
+
+func (o *Owner) Skin(ctx context.Context) (string, error) {
+	v, err := o.Link.Invoke(ctx, "skin:get")
+	skin, _ := v.(string)
+	return skin, err
+}
+
+func (o *Owner) Gauges(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:gauges")
+}
+
+func (o *Owner) AccountMachines(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:machines")
+}
+
+func (o *Owner) FleetOf(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:fleet-of", id)
+}
+
+func (o *Owner) GaugesOf(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "zoom-fleet:gauges-of", id)
+}
+
+func (o *Owner) Input(_ context.Context, id, data string) error {
+	return o.Link.Send("pty:input", id, data)
+}
+
+func (o *Owner) RemoveNode(ctx context.Context, id string) error {
+	_, err := o.Link.Invoke(ctx, "node:remove", id)
+	return err
+}
+
+func (o *Owner) Activities(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "activity:list")
+}
+
+func (o *Owner) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "workspace:switch", id)
+}
+
+func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
+	o.mu.Lock()
+	o.listeners = append(o.listeners, fn)
+	idx := len(o.listeners) - 1
+	o.mu.Unlock()
+	link, _ := raw(string(api.Live))
+	fn(Change{Kind: LinkChanged, Payload: link})
+	// The fleet feed is held per window (main/zoom-fleet.ts · holds): a snapshot, then deltas.
+	go o.Link.Invoke(ctx, "zoom-fleet:subscribe")
+	select {
+	case <-ctx.Done():
+	case <-o.Link.Done():
+		failed, _ := raw(string(api.Failed))
+		fn(Change{Kind: LinkChanged, Payload: failed})
+	}
+	o.mu.Lock()
+	o.listeners[idx] = func(Change) {}
+	o.mu.Unlock()
+}
+
+// Remote reads a machine over HTTP and its shared event stream.
+type Remote struct {
+	API *api.Client
+	// Account reaches the account's other machines (the console signed in); nil on a machine's own page.
+	Account AccountReach
+
+	mu         sync.Mutex
+	seat       string
+	stopStream context.CancelFunc
+}
+
+func (r *Remote) get(ctx context.Context, path string) (json.RawMessage, error) {
+	var out json.RawMessage
+	r.mu.Lock()
+	path = seated(path, r.seat)
+	r.mu.Unlock()
+	err := r.API.Get(ctx, path, &out)
+	return out, err
+}
+
+func (r *Remote) Workspace(ctx context.Context) (json.RawMessage, error) {
+	return r.get(ctx, "/api/workspace")
+}
+
+func (r *Remote) Workspaces(ctx context.Context) (json.RawMessage, error) {
+	return r.get(ctx, "/api/workspaces")
+}
+
+func (r *Remote) Skin(ctx context.Context) (string, error) {
+	var skin struct{ Skin string }
+	err := r.API.Get(ctx, "/api/skin", &skin)
+	return skin.Skin, err
+}
+
+// ErrNotSignedIn is a Remote with no account to reach the other machines
+// through: a machine's own page, or the console before its sign-in.
+var ErrNotSignedIn = errors.New("source: the console is not signed in")
+
+func (r *Remote) AccountMachines(ctx context.Context) (json.RawMessage, error) {
+	if r.Account == nil {
+		return nil, ErrNotSignedIn
+	}
+	return r.Account.AccountMachines(ctx)
+}
+
+func (r *Remote) FleetOf(ctx context.Context, id string) (json.RawMessage, error) {
+	if r.Account == nil {
+		return nil, ErrNotSignedIn
+	}
+	return r.Account.FleetOf(ctx, id)
+}
+
+func (r *Remote) GaugesOf(ctx context.Context, id string) (json.RawMessage, error) {
+	if r.Account == nil {
+		return nil, ErrNotSignedIn
+	}
+	return r.Account.GaugesOf(ctx, id)
+}
+
+// inputNonce names this client's keystroke batches, so the Mac types a batch
+// sent twice once (raw-input-queue.ts: nonce.serial).
+var (
+	inputNonce  = fmt.Sprintf("%x", time.Now().UnixNano())[:13]
+	inputSerial atomic.Int64
+)
+
+func (r *Remote) Input(ctx context.Context, id, data string) error {
+	batch := fmt.Sprintf("%s.%s", inputNonce, strconv.FormatInt(inputSerial.Add(1), 36))
+	return r.API.Do(ctx, http.MethodPost, "/api/terminal/"+url.PathEscape(id)+"/raw", map[string]string{"data": data, "id": batch}, nil)
+}
+
+func (r *Remote) RemoveNode(ctx context.Context, id string) error {
+	return r.API.Do(ctx, http.MethodDelete, "/api/nodes/"+url.PathEscape(id), nil, nil)
+}
+
+func (r *Remote) Activities(ctx context.Context) (json.RawMessage, error) {
+	return r.get(ctx, "/api/activity")
+}
+
+func (r *Remote) Gauges(ctx context.Context) (json.RawMessage, error) {
+	return r.get(ctx, "/api/fleet/gauges")
+}
+
+// followFleet holds the machine's fleet feed: unnamed events, each a
+// FleetEvent, the first a snapshot (remote-api.ts · subscribeZoomFleet).
+func (r *Remote) followFleet(ctx context.Context, fn func(Change)) {
+	r.API.Events(ctx, api.StreamOptions{
+		Path:                "/api/fleet/stream",
+		KeepInitialSnapshot: true,
+		MaxDelay:            8 * time.Second,
+		OnEvent: func(e api.Event) {
+			if e.Name == "message" && json.Valid(e.Data) {
+				fn(Change{Kind: FleetChanged, Payload: e.Data})
+			}
+		},
+	})
+}
+
+func seated(path, seat string) string {
+	if seat == "" {
+		return path
+	}
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + "seat=" + url.QueryEscape(seat)
+}
+
+func (r *Remote) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
+	var answer json.RawMessage
+	err := r.API.Do(ctx, http.MethodPost, "/api/workspaces/switch", map[string]string{"id": id}, &answer)
+	if err != nil {
+		return nil, err
+	}
+	var scope struct{ Seat string }
+	if err := json.Unmarshal(answer, &scope); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.setSeat(scope.Seat)
+	r.mu.Unlock()
+	return answer, nil
+}
+
+// setSeat invalidates the old stream under mu. Its replacement takes a snapshot.
+func (r *Remote) setSeat(seat string) {
+	if r.seat == seat {
+		return
+	}
+	r.seat = seat
+	if r.stopStream != nil {
+		r.stopStream()
+	}
+}
+
+func (r *Remote) streamList(raw json.RawMessage, seat string) json.RawMessage {
+	if seat == "" {
+		return raw
+	}
+	var list struct {
+		Workspaces []struct{ ID string }
+	}
+	if json.Unmarshal(raw, &list) != nil {
+		return raw
+	}
+	for _, ws := range list.Workspaces {
+		if ws.ID == seat {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) == nil {
+				fields["activeId"], _ = json.Marshal(seat)
+				data, _ := json.Marshal(fields)
+				return data
+			}
+			return raw
+		}
+	}
+	// The seated workspace was removed. Go back to following desktop focus.
+	r.mu.Lock()
+	if r.seat == seat {
+		r.setSeat("")
+	}
+	r.mu.Unlock()
+	return raw
+}
+
+func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
+	go r.followFleet(ctx, fn)
+	first := true
+	for ctx.Err() == nil {
+		r.mu.Lock()
+		streamCtx, stop := context.WithCancel(ctx)
+		r.stopStream = stop
+		seat := r.seat
+		r.mu.Unlock()
+		r.API.Events(streamCtx, api.StreamOptions{
+			Path:                seated("/api/events", seat),
+			KeepInitialSnapshot: !first,
+			OnEvent: func(e api.Event) {
+				if streamCtx.Err() != nil {
+					return
+				}
+				switch e.Name {
+				case "workspace":
+					fn(Change{Kind: WorkspaceChanged, Payload: e.Data})
+				case "workspaces":
+					fn(Change{Kind: WorkspacesChanged, Payload: r.streamList(e.Data, seat)})
+				case "activity":
+					fn(Change{Kind: ActivityChanged, Payload: e.Data})
+				case "route":
+					fn(Change{Kind: RouteChanged, Payload: e.Data})
+				case "card-route":
+					fn(Change{Kind: CardRouteChanged, Payload: e.Data})
+				case "tuning":
+					fn(Change{Kind: TuningChanged, Payload: e.Data})
+				case "build":
+					fn(Change{Kind: BuildChanged, Payload: e.Data})
+				case "skin":
+					var payload struct{ Skin json.RawMessage }
+					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {
+						fn(Change{Kind: SkinChanged, Payload: payload.Skin})
+					}
+				default:
+					if k, ok := watchKind(e.Name); ok {
+						fn(Change{Kind: k, Payload: e.Data})
+					}
+				}
+			},
+			OnState: func(s api.StreamState) {
+				if streamCtx.Err() == nil {
+					b, _ := raw(string(s))
+					fn(Change{Kind: LinkChanged, Payload: b})
+				}
+			},
+		})
+		r.mu.Lock()
+		reopen := streamCtx.Err() != nil && ctx.Err() == nil
+		r.stopStream = nil
+		r.mu.Unlock()
+		stop()
+		first = false
+		if !reopen {
+			return
+		}
+	}
+}
+
+// TakeSeat sits this page at a workspace of the machine before anything is read
+// (device-seat.ts · takeSeat): the console's address named it.
+func (r *Remote) TakeSeat(id string) {
+	r.mu.Lock()
+	r.setSeat(id)
+	r.mu.Unlock()
+}
+
+// Beacon posts the phone page's vitals to its machine (phone-beacon.ts → /api/beacon, appended
+// to the machine's black-box log).
+func (r *Remote) Beacon(ctx context.Context, vitals any) error {
+	return r.API.Do(ctx, http.MethodPost, "/api/beacon", vitals, nil)
+}

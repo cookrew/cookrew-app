@@ -38,8 +38,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
-export const TSC_GATE_FILE = path.join(homedir(), '.cookrew', 'bin', 'tsc-gate.cjs')
+export const TSC_GATE_FILE = path.join(cookrewHome(), 'bin', 'tsc-gate.cjs')
 
 export const TSC_GATE_SOURCE = String.raw`'use strict'
 // Written by Cookrew at boot (src/main/tsc-gate.ts). Edits here are overwritten.
@@ -81,7 +82,7 @@ export const TSC_GATE_SOURCE = String.raw`'use strict'
     if (slots === 0) return
     const fs = require('node:fs')
     const path = require('node:path')
-    const dir = env.COOKREW_TSC_SLOT_DIR || path.join(os.homedir(), '.cookrew', 'heavy-slots', 'tsc')
+    const dir = env.COOKREW_TSC_SLOT_DIR || path.join(cookrewHome(), 'heavy-slots', 'tsc')
     const maxWait = Number(env.COOKREW_TSC_MAX_WAIT_MS) || 45000
     const poll = Number(env.COOKREW_TSC_POLL_MS) || 1000
     const maxAge = 30 * 60000

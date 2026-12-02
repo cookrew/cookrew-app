@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_SKIN, isSkinId, skinFrom, type SkinId } from '../shared/skins'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './atomic-file'
 
 /**
@@ -19,7 +20,7 @@ import { writeFileAtomic } from './atomic-file'
  * crossed a pick made while it was asking is dropped: the newer word wins.
  */
 
-export const skinPath = (home: string): string => path.join(home, '.cookrew', 'skin.json')
+export const skinPath = (root: string = cookrewHome()): string => path.join(root, 'skin.json')
 
 export interface SkinAccount {
   /** The account's pick; null when it has none; undefined when it cannot be asked (signed out, offline). */
