@@ -15,7 +15,9 @@
  *
  * Over it travels the IPC the renderer already speaks, unchanged: `invoke`
  * (ipcMain.handle), `send` (ipcMain.on) and, the other way, every
- * `webContents.send` of the owner window as an `event`. A request reaches the
+ * `webContents.send` of the owner window as an `event`; and, the other way too,
+ * an `ask` — the daemon's own request of the app (a screen frame, a window's
+ * picture, a question only a person can answer), answered with `reply`. A request reaches the
  * handler Electron would have called, with an event naming the owner window
  * (electron-shim.ts · ownerDispatch), so the owner-only checks hold unchanged.
  *
@@ -33,11 +35,15 @@ export type OwnerFrame =
   | { readonly t: 'send'; readonly channel: string; readonly args: readonly unknown[] }
   /** The real window's lifecycle (focus, load, reload…), re-emitted on the daemon's owner window. */
   | { readonly t: 'window'; readonly target: WindowTarget; readonly name: string; readonly args: readonly unknown[] }
+  /** An ask's answer: what the owner's hands gave the daemon. */
+  | { readonly t: 'reply'; readonly id: number; readonly ok: boolean; readonly value?: unknown; readonly error?: string }
 
 export type DaemonFrame =
   | { readonly t: 'result'; readonly id: number; readonly ok: true; readonly value: unknown }
   | { readonly t: 'result'; readonly id: number; readonly ok: false; readonly error: string }
   | { readonly t: 'event'; readonly channel: string; readonly args: readonly unknown[] }
+  /** The daemon's request of the owner (core/shell · the app's own hands): answered with a reply. */
+  | { readonly t: 'ask'; readonly id: number; readonly channel: string; readonly args: readonly unknown[] }
 
 export interface OwnerDispatch {
   /** The handler's answer, as ipcMain.handle would have returned it to the window. */
@@ -48,6 +54,8 @@ export interface OwnerDispatch {
   window?(target: WindowTarget, name: string, args: readonly unknown[]): void
 }
 
+/** How long an ask waits for the owner's answer (a screen capture takes a moment). */
+export const ASK_TIMEOUT_MS = 10_000
 /** A line longer than this (in bytes) ends the link: no legitimate request is near it. */
 export const MAX_LINE = 64 * 1024 * 1024
 /** Requests in flight at once; more are refused, not queued. */
@@ -111,6 +119,10 @@ export function readOwnerFrame(line: string): OwnerFrame | null {
     if ((frame.target !== 'window' && frame.target !== 'contents') || typeof frame.name !== 'string' || !Array.isArray(frame.args)) return null
     return { t: 'window', target: frame.target, name: frame.name, args: frame.args }
   }
+  if (frame.t === 'reply' && Number.isSafeInteger(frame.id)) {
+    if (frame.ok === true) return { t: 'reply', id: frame.id as number, ok: true, value: frame.value }
+    return { t: 'reply', id: frame.id as number, ok: false, error: typeof frame.error === 'string' ? frame.error : 'the owner gave no answer' }
+  }
   if (typeof frame.channel !== 'string' || frame.channel.length === 0 || !Array.isArray(frame.args)) return null
   if (frame.t === 'invoke' && Number.isSafeInteger(frame.id)) return { t: 'invoke', id: frame.id as number, channel: frame.channel, args: frame.args }
   if (frame.t === 'send') return { t: 'send', channel: frame.channel, args: frame.args }
@@ -125,6 +137,12 @@ export interface OwnerLink {
    * far behind the owner is; it is small, and losing one leaks a stream.
    */
   emit(channel: string, args: readonly unknown[], essential?: boolean): boolean
+  /**
+   * Ask the owner's app to do what only it can — capture a screen, picture its
+   * window, raise a dialog — and wait for its answer. Rejects when the owner
+   * does not answer within timeoutMs (default ASK_TIMEOUT_MS) or the link closes.
+   */
+  ask(channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown>
   close(): void
   readonly closed: Promise<void>
 }
@@ -185,11 +203,47 @@ export function startOwnerLink(input: Readable, output: Writable, dispatch: Owne
   const closed = new Promise<void>((resolve) => {
     resolveClosed = resolve
   })
+  /** Asks waiting for the owner's answer, by id. */
+  const asks = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>()
   const close = (): void => {
     if (!open) return
     open = false
     input.removeAllListeners('data')
+    for (const [, ask] of asks) {
+      clearTimeout(ask.timer)
+      ask.reject(new Error('the owner link closed'))
+    }
+    asks.clear()
     resolveClosed()
+  }
+  let nextAsk = 0
+  const ask = (channel: string, args: readonly unknown[], timeoutMs = ASK_TIMEOUT_MS): Promise<unknown> => {
+    if (!open) return Promise.reject(new Error('the owner link is closed'))
+    nextAsk += 1
+    const id = nextAsk
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        asks.delete(id)
+        reject(new Error(`the owner did not answer ${channel} within ${timeoutMs} ms`))
+      }, timeoutMs)
+      timer.unref?.()
+      asks.set(id, { resolve, reject, timer })
+      try {
+        writeLine(encodeFrame({ t: 'ask', id, channel, args }))
+      } catch (error) {
+        clearTimeout(timer)
+        asks.delete(id)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+  const settle = (frame: { id: number; ok: boolean; value?: unknown; error?: string }): void => {
+    const waiting = asks.get(frame.id)
+    if (waiting === undefined) return
+    asks.delete(frame.id)
+    clearTimeout(waiting.timer)
+    if (frame.ok) waiting.resolve(frame.value === undefined ? null : frame.value)
+    else waiting.reject(new Error(frame.error ?? 'the owner gave no answer'))
   }
 
   const writeLine = (line: string): void => {
@@ -236,6 +290,10 @@ export function startOwnerLink(input: Readable, output: Writable, dispatch: Owne
   }
 
   const handle = (frame: OwnerFrame): void => {
+    if (frame.t === 'reply') {
+      settle(frame)
+      return
+    }
     if (frame.t === 'window') {
       try {
         dispatch.window?.(frame.target, frame.name, frame.args)
@@ -295,5 +353,5 @@ export function startOwnerLink(input: Readable, output: Writable, dispatch: Owne
     close()
   })
 
-  return { emit, close, closed }
+  return { emit, ask, close, closed }
 }

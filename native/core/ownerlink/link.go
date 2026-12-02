@@ -21,6 +21,12 @@ func (e *RemoteError) Error() string { return e.Message }
 // window). It runs on the link's reading goroutine: keep it short.
 type EventFunc func(channel string, args []any)
 
+// AskFunc answers the daemon's own requests (owner-link.ts · ask): a screen
+// frame, a window's picture, a question only a person can answer. It runs on
+// its own goroutine per ask, so it may take a moment; an error is the
+// daemon's error, word for word.
+type AskFunc func(channel string, args []any) (any, error)
+
 type result struct {
 	value any
 	err   error
@@ -30,6 +36,9 @@ type result struct {
 type Link struct {
 	rw      io.ReadWriteCloser
 	onEvent EventFunc
+
+	amu   sync.Mutex
+	onAsk AskFunc
 
 	wmu sync.Mutex // one writer at a time: lines must not interleave
 
@@ -46,6 +55,13 @@ func New(rw io.ReadWriteCloser, onEvent EventFunc) *Link {
 	l := &Link{rw: rw, onEvent: onEvent, pending: map[int64]chan result{}, done: make(chan struct{})}
 	go l.read()
 	return l
+}
+
+// SetAsk makes the owner answer the daemon's asks (nil answers none).
+func (l *Link) SetAsk(fn AskFunc) {
+	l.amu.Lock()
+	l.onAsk = fn
+	l.amu.Unlock()
 }
 
 // Done is closed when the link ends; Err then says why.
@@ -172,6 +188,8 @@ func (l *Link) read() {
 			continue
 		}
 		switch frame["t"] {
+		case "ask":
+			go l.answer(frame)
 		case "result":
 			l.deliver(frame)
 		case "event":
@@ -208,4 +226,36 @@ func (l *Link) deliver(frame map[string]any) {
 	}
 	msg, _ := frame["error"].(string)
 	ch <- result{err: &RemoteError{Message: msg}}
+}
+
+// answer runs one of the daemon's asks and replies with what the owner's hands
+// gave it (owner-link.ts · reply): the value, or the error in words.
+func (l *Link) answer(frame map[string]any) {
+	id, ok := frame["id"].(float64)
+	if !ok {
+		return
+	}
+	l.amu.Lock()
+	fn := l.onAsk
+	l.amu.Unlock()
+	channel, _ := frame["channel"].(string)
+	args, _ := frame["args"].([]any)
+	reply := map[string]any{"t": "reply", "id": id, "ok": true}
+	if fn == nil || channel == "" {
+		reply["ok"] = false
+		reply["error"] = "the owner has no hands for that"
+	} else {
+		value, err := fn(channel, args)
+		if err != nil {
+			reply["ok"] = false
+			reply["error"] = err.Error()
+		} else if value == nil {
+			reply["value"] = nil
+		} else {
+			reply["value"] = value
+		}
+	}
+	if err := l.write(reply); err != nil {
+		return
+	}
 }
