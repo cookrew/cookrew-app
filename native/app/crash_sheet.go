@@ -212,7 +212,7 @@ func (s *Store) crashSheetView(c *ui.Context, k Ink, w, h float32) {
 			ask = "What went wrong?"
 		}
 		p1Sub(c, k, ask)
-		ui.TextAreaBase(c.Key("crash-words"), &a.words).Label("Report note").Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).
+		imeTextAreaBase(c.Key("crash-words"), &a.words).Label("Report note").Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).
 			Background(k.Paper).Border(1, k.Rule).Radius(8).Padding(8, 10).Width(inner).Height(72)
 		if !a.manual {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
