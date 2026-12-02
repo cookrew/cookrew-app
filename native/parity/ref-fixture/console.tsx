@@ -15,6 +15,7 @@ import { ConsoleShell } from '@repo/src/renderer/src/console/ConsoleShell'
 import '@repo/src/renderer/src/console/console.css'
 import { NewerBuildView } from '@repo/src/renderer/src/console/NewerBuild'
 import { ConsolePairView } from '@repo/src/renderer/src/console/ConsolePairPage'
+import { InvitePageView, type InvitePageViewProps } from '@repo/src/renderer/src/console/ConsoleInvite'
 import { createConsoleDevices } from '@repo/src/renderer/src/console/console-devices'
 import { parseAccountMachines } from '@repo/src/shared/zoom-fleet'
 import data from './console-scenes.json'
@@ -127,6 +128,40 @@ if (scene.view === 'pair') {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <ConsolePairView stage={stage} who={who} code={pair.code ?? ''} busy={pair.busy ?? false} wait={pair.wait ?? 0} onCode={() => undefined} onGo={() => undefined} onSignOut={() => undefined} />
+    </React.StrictMode>
+  )
+} else if (scene.view === 'invite') {
+  // console.cookrew.dev/invite#<token> (P5): ConsoleInvite's page from its states, as ConsoleShell draws it.
+  const invite = scene as unknown as {
+    kind: string
+    owner?: string
+    workspace?: string
+    account?: string
+    alreadyMember?: boolean
+    endsAt?: number
+    message?: string
+    line?: string
+    username?: string
+    signingIn?: boolean
+  }
+  const room = { id: 'r1', account: invite.account ?? 'drej', workspace: invite.workspace ?? 'Ops', owner: invite.owner ?? 'drej' }
+  const state = (
+    invite.kind === 'preview' || invite.kind === 'already'
+      ? { kind: invite.kind, preview: { room, expiresAt: invite.endsAt ?? Date.now() + 86400000, ...(invite.alreadyMember ? { alreadyMember: true } : {}) }, joining: false, line: invite.line ?? null }
+      : invite.kind === 'joined'
+        ? { kind: 'joined', room: { ...room, deviceId: '0f3c9a1e-1d2b-4c3a-8e4f-5a6b7c8d9e0f', members: [], state: 'open', createdAt: 0, endsAt: 0, lastMessageAt: 0 } }
+        : invite.kind === 'failed'
+          ? { kind: 'failed', message: invite.message ?? 'That did not work. Try again in a moment.' }
+          : { kind: invite.kind }
+  ) as InvitePageViewProps['state']
+  const props: InvitePageViewProps = {
+    state, username: invite.username ?? null, now: Date.now(), signInLine: invite.line ?? null,
+    onJoin: () => undefined, onSignIn: () => undefined, onCreateAccount: () => undefined,
+    signingIn: invite.signingIn ?? false, onRetry: () => undefined, onMachines: () => undefined
+  }
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <InvitePageView {...props} />
     </React.StrictMode>
   )
 } else ReactDOM.createRoot(document.getElementById('root')!).render(

@@ -180,6 +180,40 @@
    "view": "devices",
    "gate": "open",
    "sandbox": "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601"
+  },
+  "invite-loading": {
+   "view": "invite",
+   "kind": "loading"
+  },
+  "invite-out": {
+   "view": "invite",
+   "kind": "signed-out"
+  },
+  "invite-preview": {
+   "view": "invite",
+   "kind": "preview",
+   "owner": "drej",
+   "workspace": "Ops",
+   "account": "drej",
+   "endsAt": 1790000000000.0
+  },
+  "invite-already": {
+   "view": "invite",
+   "kind": "already",
+   "owner": "mira",
+   "workspace": "Docs Site",
+   "account": "mira",
+   "endsAt": 1790000000000.0
+  },
+  "invite-expired": {
+   "view": "invite",
+   "kind": "expired",
+   "username": "fixture"
+  },
+  "invite-failed": {
+   "view": "invite",
+   "kind": "failed",
+   "message": "Too many tries for now. Try again in an hour."
   }
  },
  "providers": [

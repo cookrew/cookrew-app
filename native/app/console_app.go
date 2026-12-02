@@ -32,7 +32,8 @@ type ConsoleApp struct {
 	// Invite is the invite link's token for this tab, held by the wiring
 	// (console-invite-token.ts · inviteTokenHold): the Join page reads it from
 	// here (console/ConsoleInvite.tsx).
-	Invite *console.InviteHold
+	Invite   *console.InviteHold
+	p5Invite p5InvitePage
 	// p5Pair is console.cookrew.dev/pair's state (p5_console_pair_page.go).
 	p5Pair p5PairPage
 	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
@@ -86,6 +87,11 @@ func NewConsoleApp(c *console.Console) *ConsoleApp {
 // Run boots the console and follows it until ctx ends. Call it on the UI thread.
 func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 	a.ctx, a.update = ctx, update
+	if a.Pairing {
+		a.C.Session.Subscribe(func() { update(func() {}) })
+		go a.C.Session.Boot(ctx)
+		return
+	}
 	// The Devices level's own store: its sandbox panel reads and acts through the console's session.
 	a.devices.ctx, a.devices.update = ctx, update
 	a.devices.Clouds = a.C.Sandboxes()
@@ -349,6 +355,10 @@ func (a *ConsoleApp) PairView(c *ui.Context) {
 // View is the page.
 func (a *ConsoleApp) View(c *ui.Context) {
 	view, notice := a.C.Runtime.State()
+	if view.Kind != "invite" && a.p5Invite.active {
+		a.p5Invite.active = false
+		a.p5Invite.turn++
+	}
 	if view.Kind == "machine" && a.machine != nil {
 		a.machine.View(c)
 		a.takeMachineSkin()

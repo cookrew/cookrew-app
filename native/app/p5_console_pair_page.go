@@ -381,15 +381,23 @@ func (a *ConsoleApp) p5PairSignOut() {
 // grid, align-content centre, justify-items start, gap 14, 520 wide). Each row's
 // height is Chrome's, margins and all, so the column centres where it does.
 func (a *ConsoleApp) consolePairPage(c *ui.Context, k Ink) {
-	p := &a.p5Pair
-	// The code handed in the address (/pair#ABCD-EFGH) is taken off it at once.
-	if !p.busy && p.stage == nil && p.code == "" && a.Fragment != "" {
-		if code, ok := p5CanonicalCode(a.Fragment); ok {
+	p5PairDraw(c, a.consoleInk(c.Theme().Dark), &a.p5Pair, a.C.Session.Get(), a.Fragment, func() { a.Fragment = "" }, a.p5PairGo, a.p5PairSignOut)
+}
+
+// p5PairDraw is the page as drawn, from what it is told (ConsolePairView): the
+// session, the code, and the two acts.
+func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, fragment string, take func(), goPair, signOut func()) {
+	if !p.busy && p.stage == nil && p.code == "" && fragment != "" {
+		if code, ok := p5CanonicalCode(fragment); ok {
 			p.code = code
 		}
-		a.Fragment = ""
+		take()
 	}
-	who := a.C.Session.Get()
+	// A code is shown in capitals (console.css · .cd-pair-code text-transform): the
+	// page keeps what is typed that way, as the field's value.
+	if up := strings.ToUpper(p.code); up != p.code {
+		p.code = up
+	}
 	asking := p.stage == nil || p.stage.kind == "problem"
 	_, shaped := p5CanonicalCode(p.code)
 	// The page is the one element wearing .cd-page and .cd-signin: 520 wide with 20
@@ -397,111 +405,182 @@ func (a *ConsoleApp) consolePairPage(c *ui.Context, k Ink) {
 	// includes its own margins). Each row is a box of that exact height, so the
 	// column centres as Chrome's does; a row that is not drawn keeps its place
 	// among its siblings and takes no room.
+	// The rows, in order: Chrome lays the grid's first row at a fractional y — 20 into
+	// the window less 28 under, the column of rows centred — and every row keeps that
+	// fraction, each line rasterized on the pixel it rounds to. So each row is placed
+	// at its own rounded top rather than stacked from a snapped one (which puts the
+	// rows a pixel off by turns). A row that is not drawn keeps its place among its
+	// siblings and takes no room.
+	type pairRow struct {
+		h, top float32
+		draw   func()
+	}
+	var rows []pairRow
 	prow := func(drawn bool, h, top float32, draw func()) {
 		if !drawn {
-			// The row keeps its place among its siblings and draws nothing (steady.go).
-			ui.Column(c).Width(480).Children(func() { steadyGap(c) })
+			rows = append(rows, pairRow{})
 			return
 		}
-		ui.Column(c).Width(480).Height(h).Padding(top, 0, 0, 0).Children(func() { draw() })
+		rows = append(rows, pairRow{h: h, top: top, draw: draw})
 	}
-	ui.Column(c).Fill().Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Column(c).Width(520).Padding(20, 20, 28, 20).AlignItems(ui.Start).Children(func() {
-			// .cd-mark: 600 34/1.1 Iowan, 37.4 high.
-			prow(true, 37.4, 0, func() {
-				ui.Text(c, p5PageHead).Font(Serif).FontSize(34).FontWeight(600).LetterSpacing(.34).LineHeight(37.4/34).TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
+	// .cd-mark: 600 34/1.1 Iowan, 37.4 high.
+	prow(true, 37.4, 0, func() {
+		ui.Text(c, p5PageHead).Font(Serif).FontSize(34).FontWeight(600).LetterSpacing(.34).LineHeight(37.4/34).TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
+	})
+	// .cd-pair-who: a line 40 high beside Sign out, 14 under the mark.
+	whoH := float32(20.3)
+	if asking {
+		whoH = 40
+	}
+	prow(who.Status == console.StatusIn, 14+whoH, 14, func() {
+		// The renderer puts a space between the sentence and Sign out (3.65 at 14), not a gap.
+		spaceW, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: Serif, Size: 14})
+		narrowW, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: Serif, Size: 14})
+		ui.Row(c).Gap(spaceW - narrowW).Height(whoH).AlignItems(ui.Start).Children(func() {
+			// The sentence sits centred in the row, as it does beside the button in Chrome.
+			ui.Box(c).Height(whoH).Justify(ui.Center).Children(func() {
+				ui.Text(c, p5PageAs(who.Username)).Font(Serif).FontSize(14).FixedLineHeight(20.3).TextColor(k.InkSoft).NoWrap()
 			})
-			// .cd-pair-who: a line 40 high beside Sign out, 14 under the mark.
-			whoH := float32(20.3)
 			if asking {
-				whoH = 40
+				cdQuiet(c, k, p5PageNotYou, p.busy, signOut)
+			} else {
+				steadyGap(c)
 			}
-			prow(who.Status == console.StatusIn, 14+whoH, 14, func() {
-				ui.Row(c).Gap(6).Height(whoH).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, p5PageAs(who.Username)).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).NoWrap().Translate(0, -1)
-					if asking {
-						cdQuiet(c, k, p5PageNotYou, p.busy, a.p5PairSignOut)
-					} else {
-						steadyGap(c)
-					}
-				})
-			})
-			// .cd-lead: 16/1.45, its 6 under the row, 14 under the row above.
-			leadH := p5PairLines(c, p5PageLead, 16)*23.2 + 6
-			leadBox := p5PairLines(c, p5PageLead, 16) * 23.2
-			prow(asking, 14+leadH, 14, func() {
-				ui.Box(c).Width(480).Height(leadBox).Children(func() {
-					ui.Text(c, p5PageLead).Font(Serif).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
-				})
-			})
-			// The code's field: 24 mono in a 2px line, 10/12 in; 52.8 high.
-			prow(asking, 66.8, 14, func() {
-				field := ui.TextInputBase(c.Key("p5-pair-code"), &p.code).Label(p5PageCodeLabel).Placeholder("ABCD-EFGH").
-					Width(280).Height(52.8).Padding(10, 12).Font(Mono).FontSize(24).FontWeight(600).LetterSpacing(2.88).TextColor(k.Ink).
-					Border(2, k.Ink).Radius(6).Disabled(p.busy)
-				// Enter is Pair (ConsolePairView's keydown).
-				if field.Submitted() && shaped && !p.busy && p.wait == 0 {
-					a.p5PairGo()
-				}
-			})
-			// .cd-line: 14/1.45 in ink-soft, 12 under the row above, 14 under it.
-			prow(p.stage != nil && p.stage.kind == "problem", 46.3, 12, func() {
-				ui.Box(c).Width(480).Height(20.3).Children(func() {
-					ui.Text(c, p.stage.message).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
-				})
-			})
-			// .cd-gate-ways: Pair, 26 over (the grid's 14 and its own 12), 40 high and
-			// the block's 14 after it — 80 in all.
-			prow(asking, 80, 26, func() {
-				label := p5PageGo
-				if p.wait > 0 {
-					label = p5PageGo + " (" + strconv.Itoa(p.wait) + ")"
-				}
-				ui.Row(c).Height(40).AlignItems(ui.Center).Children(func() {
-					cdPrimary(c, k, label, p.busy || !shaped || p.wait > 0, a.p5PairGo)
-				})
-			})
-			// A step's line (checking, joining, finding, done).
-			prow(p5PairStepLine[p.stageKind()] != "", 46.3, 12, func() {
-				ui.Box(c).Width(480).Height(20.3).Children(func() {
-					ui.Text(c, p5PairStepLine[p.stageKind()]).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
-				})
-			})
-			// The six words, and the wait under them.
-			wordsH := p5PairLines(c, p5PageWords, 16) * 23.2
-			prow(p.stage != nil && p.stage.kind == "words", 14+wordsH, 14, func() {
-				ui.Text(c, p5PageWords).Font(Serif).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
-			})
-			prow(p.stage != nil && p.stage.kind == "words", 74, 4, func() { // .cd-pair-words: 22/1.5, 4 over and under
-				p5PairWordsLine(c, k, p.stage.words, 480)
-			})
-			prow(p.stage != nil && p.stage.kind == "words", 34.3, 14, func() {
-				ui.Box(c).Width(480).Height(20.3).Children(func() {
-					ui.Text(c, p5PageWaiting).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
-				})
-			})
 		})
+	})
+	// .cd-lead: 16/1.45, its 6 under the row, 14 under the row above.
+	leadH := p5PairLines(c, p5PageLead, 16)*23.2 + 6
+	leadBox := p5PairLines(c, p5PageLead, 16) * 23.2
+	prow(asking, 14+leadH, 14, func() {
+		ui.Box(c).Width(480).Height(leadBox).Children(func() {
+			ui.Text(c, p5PageLead).Font(Serif).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		})
+	})
+	// The code's field: 24 mono in a 2px line, 10/12 in; 52.8 high.
+	prow(asking, 66.8, 14, func() {
+		field := ui.TextInputBase(c.Key("p5-pair-code"), &p.code).Label(p5PageCodeLabel).Placeholder("ABCD-EFGH").
+			Width(280).Height(52.8).Padding(8, 12).Font(Mono).FontSize(24).FontWeight(600).LetterSpacing(2.88).TextColor(k.Ink).
+			TextAlign(ui.Center).Border(2, k.Ink).Radius(6).Disabled(p.busy)
+		// Enter is Pair (ConsolePairView's keydown).
+		if field.Submitted() && shaped && !p.busy && p.wait == 0 {
+			goPair()
+		}
+	})
+	// .cd-line: 14/1.45 in ink-soft, 12 under the row above, 14 under it.
+	prow(p.stage != nil && p.stage.kind == "problem", 46.3, 26, func() {
+		ui.Box(c).Width(480).Height(20.3).Children(func() {
+			ui.Text(c, p.stage.message).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		})
+	})
+	// .cd-gate-ways: Pair, 26 over (the grid's 14 and its own 12), 40 high and
+	// the block's 14 after it — 80 in all.
+	prow(asking, 80, 26, func() {
+		label := p5PageGo
+		if p.wait > 0 {
+			label = p5PageGo + " (" + strconv.Itoa(p.wait) + ")"
+		}
+		ui.Row(c).Height(40).AlignItems(ui.Center).Children(func() {
+			cdPrimary(c, k, label, p.busy || !shaped || p.wait > 0, goPair)
+		})
+	})
+	// A step's line (checking, joining, finding, done).
+	prow(p5PairStepLine[p.stageKind()] != "", 46.3, 26, func() {
+		ui.Box(c).Width(480).Height(20.3).Children(func() {
+			ui.Text(c, p5PairStepLine[p.stageKind()]).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		})
+	})
+	// The six words, and the wait under them.
+	wordsH := p5PairLines(c, p5PageWords, 16) * 23.2
+	prow(p.stage != nil && p.stage.kind == "words", 14+wordsH+6, 14, func() {
+		ui.Text(c, p5PageWords).Font(Serif).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+	})
+	prow(p.stage != nil && p.stage.kind == "words", 14+4+66+4, 18, func() { // .cd-pair-words: 22/1.5, 4 over and under
+		p5PairWordsLine(c, k, p.stage.words, 480)
+	})
+	prow(p.stage != nil && p.stage.kind == "words", 46.3, 26, func() {
+		ui.Box(c).Width(480).Height(20.3).Children(func() {
+			ui.Text(c, p5PageWaiting).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		})
+	})
+	// Now they are placed: the column's own top, each row rounded on its own.
+	w, wh := c.Size()
+	total := float32(0)
+	for _, r := range rows {
+		total += r.h
+	}
+	left := float32(math.Round(float64((w-520)/2))) + 20
+	y := float32(20) + (wh-28-20-total)/2
+	ui.Column(c).Fill().Background(k.Paper).Children(func() {
+		for _, r := range rows {
+			if r.draw == nil {
+				ui.Box(c).Absolute().Left(left).Top(float32(math.Round(float64(y)))).HitTest(p6NoHit)
+				continue
+			}
+			ui.Column(c).Absolute().Left(left).Top(float32(math.Round(float64(y)))).Width(480).Height(r.h).
+				Padding(r.top, 0, 0, 0).Children(r.draw)
+			y += r.h
+		}
 	})
 	// useSecondsLeft: the seconds a rate refusal still holds, drawn every half
 	// second while there are any.
 	p.wait = 0
 	if st := p.stage; st != nil && st.kind == "problem" && st.waitUntil > 0 {
-		if left := st.waitUntil - float64(time.Now().UnixMilli()); left > 0 {
+		if left := st.waitUntil - p5PairNow(); left > 0 {
 			p.wait = int((left + 999) / 1000)
 			c.After(500 * time.Millisecond)
 		}
 	}
 }
 
-// p5PairWordsLine is .cd-pair-words: 600 22/1.5 mono, centred, .3em between words.
+// p5PairWordsLine is .cd-pair-words: 600 22/1.5 mono, centred, .3em between words,
+// broken into lines as Chrome breaks the spaces of one text. MyGo has no
+// word-spacing: each word is its own text, and the line breaks are ours.
 func p5PairWordsLine(c *ui.Context, k Ink, words []string, w float32) {
 	space, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: Mono, Size: 22, Weight: 600})
 	narrow, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: Mono, Size: 22, Weight: 600})
-	ui.Row(c).Width(w).Wrap().Justify(ui.Center).GapX(space-narrow+22*.3).Margin(4, 0, 4, 0).Label(strings.Join(words, " ")).Children(func() {
-		for _, word := range words {
-			ui.Text(c, word).Font(Mono).FontSize(22).FontWeight(600).LineHeight(1.5).TextColor(k.Ink).NoWrap()
+	gap := space - narrow + 22*.3
+	widths := make([]float32, len(words))
+	for i, word := range words {
+		widths[i], _ = c.MeasureText(0, ui.Span{Text: word, Font: Mono, Size: 22, Weight: 600})
+	}
+	var lines [][]int
+	var line []int
+	var used float32
+	for i := range words {
+		add := widths[i]
+		if len(line) > 0 {
+			add += gap
+		}
+		if len(line) > 0 && used+add > w {
+			lines = append(lines, line)
+			line, used = nil, 0
+			add = widths[i]
+		}
+		line = append(line, i)
+		used += add
+	}
+	if len(line) > 0 {
+		lines = append(lines, line)
+	}
+	ui.Column(c).Width(w).Children(func() {
+		for _, ln := range lines {
+			ln := ln
+			ui.Row(c).Width(w).Justify(ui.Center).GapX(gap).Height(33).Children(func() {
+				for _, i := range ln {
+					ui.Text(c, words[i]).Font(Mono).FontSize(22).FontWeight(600).LineHeight(1.5).TextColor(k.Ink).NoWrap()
+				}
+			})
 		}
 	})
+}
+
+// p5PairNow is the clock the countdown reads (tests hold it still).
+var p5PairNow = func() float64 { return float64(time.Now().UnixMilli()) }
+
+// p5PairLines is how many lines a sentence takes across the page's 480 at size.
+func p5PairLines(c *ui.Context, text string, size float32) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: Serif, Size: size})
+	return max(1, float32(math.Ceil(float64(w/480))))
 }
 
 // stageKind is the stage's kind, "" when the page is asking.
@@ -510,10 +589,4 @@ func (p *p5PairPage) stageKind() string {
 		return ""
 	}
 	return p.stage.kind
-}
-
-// p5PairLines is how many lines a sentence takes across the page's 480 at size.
-func p5PairLines(c *ui.Context, text string, size float32) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: Serif, Size: size})
-	return max(1, float32(math.Ceil(float64(w/480))))
 }

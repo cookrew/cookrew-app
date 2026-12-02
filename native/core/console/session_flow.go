@@ -59,6 +59,11 @@ func (s *Session) SignIn(ctx context.Context, returnTo string) StartResult {
 	return s.start(ctx, "sign-in", returnTo)
 }
 
+// CreateAccount opens registration on the auth host and returns to this page.
+func (s *Session) CreateAccount(ctx context.Context, returnTo string) StartResult {
+	return s.start(ctx, "create", returnTo)
+}
+
 // PassByPassword is the device pass by password: typed on the auth host, never here.
 func (s *Session) PassByPassword(ctx context.Context, returnTo string) StartResult {
 	return s.start(ctx, "grant", returnTo)
@@ -86,7 +91,7 @@ func (s *Session) start(ctx context.Context, intent, returnTo string) StartResul
 	challenge := b64u(sha256Sum([]byte(verifier)))
 	payload := device.Payload()
 	body := map[string]any{"client": "console", "device": payload, "challenge": challenge, "state": state}
-	if intent == "grant" {
+	if intent == "grant" || intent == "create" {
 		body["intent"] = intent
 	}
 	var headers map[string]string
