@@ -29,14 +29,16 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 	for _, one := range lines {
 		if one.Author.Role == "agent" {
 			// .ctx-chat-agent: its face (30, a disc even with none in this view), 8, the bubble.
-			ui.Row(c).Width(w).AlignItems(ui.Start).Gap(8).Padding(0, 0, 0, 4).Children(func() {
+			ui.Row(c).Width(w).AlignItems(ui.Start).Gap(8).Children(func() {
 				if face != nil {
 					face()
 				} else {
 					ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2)
 				}
-				ui.Column(c).MaxWidth(w-38).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
-					markdownIn(c, k, one.Text, w-38-26, Sans, 1.45, false)
+				// .ctx-chat-agent is at most 92% across; .ctx-chat-bubble 9/12, its words 12 in.
+				bubble := w*0.92 - 38
+				ui.Column(c).MaxWidth(bubble).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+					p4RoomWords(c, k, one.Text, bubble-24)
 				})
 			})
 			continue
@@ -93,5 +95,29 @@ func (s *Store) p4TranscriptRoomLines(c *ui.Context, k Ink, a *FleetAgent, w flo
 		return ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
 		})
+	})
+}
+
+// p4RoomWords is the room line's words as a card's chat sets them: the app's own
+// markdown, in the body face (transcript-paper.css · .look-chat .ctx-chat-bubble
+// .ctx-block-reply), where Markdown's paragraphs are the serif. A block that is
+// not a paragraph is left to Markdown.
+func p4RoomWords(c *ui.Context, k Ink, src string, w float32) {
+	blocks := ParseMarkdown(src)
+	for _, b := range blocks {
+		if b.Type != "paragraph" {
+			Markdown(c, k, src, w)
+			return
+		}
+	}
+	ui.Column(c).MaxWidth(w).Children(func() {
+		for i, b := range blocks {
+			gap := float32(0)
+			if i > 0 {
+				_, gap = mdMargins(b)
+			}
+			ui.RichText(c, mdSpans(k, b.Children, Sans, 400, false, k.Ink)...).Font(Sans).FontSize(mdSize).
+				LineHeight(1.45).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+		}
 	})
 }
