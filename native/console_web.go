@@ -3,6 +3,7 @@
 package main
 
 import (
+	"strings"
 	"syscall/js"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -84,7 +85,7 @@ func consoleShell() *app.ConsoleApp {
 	}))
 	shell := app.NewConsoleApp(c)
 	// /pair is a page of its own (console-main.tsx): the console's runtime does not boot there.
-	shell.Pairing = loc.Get("pathname").String() == "/pair"
+	shell.Pairing = strings.TrimRight(loc.Get("pathname").String(), "/") == "/pair" // console-main.tsx · pairing
 	shell.Fragment = handed
 	shell.Invite = invite
 	// The page's skin (console-main.tsx · applyTheme(storedTheme())), kept as a machine's is taken.
