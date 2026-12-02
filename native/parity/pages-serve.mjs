@@ -7,7 +7,8 @@
 //
 // Text, scripts and Wasm go out brotli-compressed when asked for (as the host does;
 // quality 5, kept per file).
-// --api forwards /api/* to a fake Mac (parity/preview.mjs). POST /__swap (loopback
+// --api forwards /api/* to a fake Mac (parity/preview.mjs), every request header with it;
+// --v2 forwards /v2/* there too (a registry on the console's own origin, for a fixture). POST /__swap (loopback
 // only) switches the served directory to --swap's: a deploy, for the worker test.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -19,6 +20,7 @@ const flag = (name) => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 
 let dir = resolve(dirArg)
 const swap = flag('--swap') && resolve(flag('--swap'))
 const api = flag('--api')
+const forwardV2 = rest.includes('--v2')
 const port = Number(portArg)
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.css': 'text/css', '.woff2': 'font/woff2' }
 
@@ -40,9 +42,11 @@ const packed = new Map()
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${port}`)
   if (req.method === 'POST' && url.pathname === '/__swap' && swap) { dir = swap; res.end('swapped'); return }
-  if (api && url.pathname.startsWith('/api/')) {
-    const upstream = await fetch(api + url.pathname + url.search, { method: req.method, headers: { 'content-type': req.headers['content-type'] ?? '' }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : req, duplex: 'half' })
-    res.writeHead(upstream.status, Object.fromEntries(upstream.headers))
+  if (api && (url.pathname.startsWith('/api/') || (forwardV2 && url.pathname.startsWith('/v2/')))) {
+    const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'accept-encoding'].includes(k)))
+    const upstream = await fetch(api + url.pathname + url.search, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : req, duplex: 'half' })
+    const back = Object.fromEntries([...upstream.headers].filter(([k]) => !['content-encoding', 'content-length', 'transfer-encoding'].includes(k)))
+    res.writeHead(upstream.status, back)
     if (upstream.body) for await (const chunk of upstream.body) res.write(chunk)
     res.end()
     return
