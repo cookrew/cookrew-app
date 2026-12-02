@@ -976,3 +976,18 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   answers chat:rooms/room/post/cards, card-thumb and card-note-write through the bridge to a fake sandbox: the rooms
   list carries the member's role, the room says Planner's lines, the note is written at the sandbox, and the sandbox
   was asked GET api/room, POST api/room/messages, GET api/room/cards, POST .../lp-note/note.
+
+## P2 prototype: the page replica over the console's canvas (feat/p2-replica-stage, 2026-12-02)
+- `replica/ReplicaFrame.tsx` [ ] stays: MyGo's browsers have no web views (docs/ui/web-view.md), so the
+  prototype draws the copy in a DOM element the app owns over the canvas instead of inside it.
+- Go: app/p2_replica.go (state, the boot link), p2_replica_js.go (the stage div, the bundle, the feed, the
+  line's hooks), p2_replica_desktop.go (off elsewhere); core/source/p2_replica.go (the copy socket through
+  the same bridge the cast uses). OFF unless `?replicaStage=1`; `?replicaCard=<id>` opens that card for it.
+- JS: native/replica/stage.ts bundles the renderer's own apply/host/surface/rrweb into
+  native/app/p2_replica_stage.js (embedded); native/replica/record.ts makes a real rrweb snapshot for the
+  fixture; parity/preview.mjs answers the copy socket with a hello and that snapshot.
+- Seen working: the stage lands on the card's box, the bundle mounts, rrweb's host frame and replay frame
+  are built, and the apply reports phase native when fed hello+snapshot. NOT yet: the copy stays blank —
+  rrweb throws `Cannot read properties of null (reading 'insertBefore')` in insertStyleRules rebuilding its
+  frame from the snapshot; and the walk to a card / the boot link did not reproduce after a Chrome
+  restart, so the finger's reach into the copy is unproven.

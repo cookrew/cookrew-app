@@ -248,12 +248,18 @@ type Store struct {
 	pending  bool
 	stateRev uint64
 	listRev  uint64
+	// replica is the page copy drawn over the canvas (p2_replica.go); off unless the page asks.
+	replica p2Replica
 }
 
 type Updater func(fn func())
 
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
+	s.replica.on = p2ReplicaFlag()               // the page copy over the canvas: off unless the page asked (p2_replica.go)
+	if s.replica.on && p2ReplicaBootCard != "" { // the prototype's link into a card
+		go s.p2ReplicaBoot(p2ReplicaBootCard)
+	}
 	s.refreshAccount()
 	go s.runAccount(ctx)
 	go s.runFirstRun(ctx)

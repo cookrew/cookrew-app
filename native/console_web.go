@@ -18,6 +18,9 @@ func consoleShell() *app.ConsoleApp {
 	}
 	win := js.Global()
 	loc := win.Get("location")
+	// P2 prototype: the query as the page was opened with it. The router below normalises the address
+	// (pushState), and the replica stage's switch (?replicaStage=1) has to survive that.
+	win.Set("__p2BootSearch", loc.Get("search"))
 	history := win.Get("history")
 	here := func() console.Route {
 		return console.ParseRoute(loc.Get("pathname").String(), loc.Get("search").String())
