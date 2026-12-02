@@ -55,9 +55,8 @@ func p7RoomShot(t *testing.T) (*p7RoomDesk, *ui.Tester) {
 // can and cannot do, the collaboration switch off on an unconfirmed sandbox.
 func TestP7ParityRoomSheetOwner(t *testing.T) {
 	RegisterFonts()
-	d, tt := p7RoomShot(t)
-	_ = d
-	p7BarShot(t, "room-sheet-owner", tt, image.Rect(380, 16, 800, 744), false)
+	_, tt := p7RoomShot(t)
+	p7BarShot(t, "room-sheet-owner", tt, image.Rect(380, 16, 800, 744), true)
 }
 
 // The member's: the members, nothing to change, and Leave / Close.
@@ -69,14 +68,12 @@ func TestP7ParityRoomSheetMember(t *testing.T) {
 	writePNG(t, "../parity/out/p7-room-sheet-member.png", tt.Image())
 }
 
-// The collaboration switch, off, in the owner's sheet as it first shows: the same
-// window rect on both, no scroll. Logged: every row is within 1px of Chrome's
-// (the paragraph above it lands 1 low, and the panel follows), and over a crop of
-// nothing but 12px lines that pixel is worth ~6.
+// The collaboration switch, off, in the owner's sheet as it first shows.
+// Compare the same visible window rectangle on both sides, with no scroll.
 func TestP7ParityRoomCollab(t *testing.T) {
 	RegisterFonts()
 	_, tt := p7RoomShot(t)
-	p7BarShot(t, "room-sheet-owner", tt, image.Rect(393, 431, 787, 744), false)
+	p7BarShot(t, "room-sheet-owner", tt, image.Rect(393, 431, 787, 744), true)
 	writePNG(t, "../parity/out/p7-room-collab-unscrolled.png", tt.Image())
 }
 

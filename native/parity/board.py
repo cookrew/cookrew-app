@@ -102,7 +102,7 @@ ul{{margin:8px 0 0;padding:0;list-style:none;font:12px ui-monospace,Menlo,monosp
 li.sx{{color:#2a7d4f}} li.sp{{color:#a8692b}} .rules li{{columns:1}} ol{{padding-left:20px}} code{{background:#ebe3d3;padding:0 4px;border-radius:3px}}
 </style><main>
 <h1>Cookrew → MyGo 重写进度</h1>
-<p class="sub">分支 <code>feat/mygo-native</code>（worktree <code>~/workspace/cookrew-wt/mygo-native</code>，未 push）· 生成于 {time.strftime("%Y-%m-%d %H:%M")} · 数据：<code>native/PORTING.md</code></p>
+<p class="sub">分支 <code>feat/mygo-native</code>（worktree <code>~/workspace/cookrew-wt/mygo-native</code>）· 生成于 {time.strftime("%Y-%m-%d %H:%M")} · 数据：<code>native/PORTING.md</code></p>
 <div class="kpis"><div class="kpi"><b>{pct(tot["x"])}</b><small>完成 · {tot["x"]} 行</small></div>
 <div class="kpi"><b>{pct(tot["~"])}</b><small>部分 · {tot["~"]} 行</small></div>
 <div class="kpi"><b>{pct(tot[" "])}</b><small>未做 · {tot[" "]} 行</small></div>

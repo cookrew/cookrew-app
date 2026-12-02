@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 44319, partial 420, todo 0 of 44739.
+Lines: done 44549, partial 190, todo 0 of 44739.
 
 
 
@@ -13,7 +13,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 `app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
 
 - `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
-  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.73 / 4.0%, member 1.45 / 2.7%,
+  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.18 / 3.5%, member 1.43 / 2.6%,
   invite-link row 4.38 / 5.3%. Body text is on P1's baseline rule (p1BodyLift on 12/16.8), not per-view lifts. The People row, the invite link (a minted one too: the field, COPY LINK in
   .cr-ws-dir-pick, "expires in 24 h", NEW LINK, REVOKE), the members with REMOVE, the can/cannot paragraph and
   the foot (a grid of auto 1fr: Leave, then Close, from the left) all land; the marks match to the glyph, and
@@ -27,9 +27,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - `room-chat/RoomBrowserGrants.tsx` [x]: the sheet's browsers, held at 2.16 / 3.5%. Every card's title,
   address and presses land; the 1px the whole block sat high at the sheet's end was the foot's margin (1: the
   sheet's content now ends where Chrome's does, so a scroll to the end lands the same).
-- `room-chat/RoomCollabPanel.tsx` [~], 5.70 / 6.0% measured in the owner's sheet with no scroll (the same window
-  rect on both). Every line is within 1px of Chrome's — the paragraph above it lands 1 low and the panel
-  follows — and over a crop of nothing but 12px lines that pixel is worth ~6: the last 1.2 of mean.
+- `room-chat/RoomCollabPanel.tsx` [x]: held at 4.40 / 5.0% in the owner's sheet with no scroll, using the same
+  window rectangle (393,431)–(787,744). The confirmation row and its following button move up one pixel;
+  the warning list draws the renderer's disc markers in its 18px indent.
 
 - `room-invite/InviteLinkRow.tsx` [x]: both states, in the sheet, 4.38 / 5.3%.
 - `room-chat/RoomLines.tsx`: P4's lane (p4RoomLines and its reference are on mainline); its lines in a card's
@@ -365,10 +365,11 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [~] `zoom/MachineGuestView.tsx` (138)
-  P4 (dev 0.6.109): the guest's SHARE — {kind: 'share'} over its bridge (p4_guest_share.go) — opens the window's
-  RoomShareSheet for that machine over the guest (P7's sheet, s.p7RoomUI), closes with it, and dies with its visit
-  (TestP4GuestShare). Pixels: P7's room-sheet references.
+- [x] `zoom/MachineGuestView.tsx` (138)
+  The guest's SHARE report opens the host's RoomShareSheet, which closes with the visit (TestP4GuestShare).
+  `p6-guest-share.png` exercises the renderer's report handler over the loaded iframe stand-in
+  (`ref-p6b.mjs`, guest-share). `TestP7GuestShareParity` holds the frame at 1.58 / 1.5% and the sheet at
+  3.68 / 3.7%. The room backdrop uses the wall's scrim and leaves the host's route bar undimmed.
 - [x] `zoom/MachineTrustRow.tsx` (69)
 - [x] `zoom/NameEdit.tsx` (268)
 - [x] `zoom/RelayGaugeLine.tsx` (46)
@@ -412,7 +413,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   took: the block's content box is 4 in each side (520 of 528), and the bubble's markdown is the BODY face at
   13.5 (p4RoomWords) — Markdown's paragraphs are the serif, which fitted the words on one line.
 - [x] `room-chat/RoomBrowserGrants.tsx` (88)
-- [~] `room-chat/RoomCollabPanel.tsx` (92)
+- [x] `room-chat/RoomCollabPanel.tsx` (92)
 - [x] `room-chat/RoomShareSheet.tsx` (232)
 - [x] `room-chat/MemberCards.tsx` (276)
 - [x] `room-chat/sheet-portal.tsx` (11)

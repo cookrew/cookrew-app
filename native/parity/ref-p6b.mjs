@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync } from
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
+import { roomOf } from './ref-p7-shots.mjs'
 
 const here = realpathSync(path.dirname(fileURLToPath(import.meta.url)))
 const repo = path.resolve(here, '../..')
@@ -68,6 +69,7 @@ const scenes = {
   'guest-opening-phone': [true, ['guest', 'opening']],
   'guest-open': [false, ['guest', 'open']],
   'guest-open-agents': [false, ['guest', 'open-agents']],
+  'guest-share': [false, ['guest', 'share']],
   'files-roots': [false, files({ kind: 'roots' }, { phase: 'roots', roots: [{ path: '/Users/me/Projects', name: 'Projects' }, { path: '/Users/me/Downloads', name: 'Downloads' }] })],
   'files-folder': [false, files(FOLDER, { phase: 'folder', entries: ENTRIES, truncated: true })],
   'files-empty': [false, files(FOLDER, { phase: 'folder', entries: [], truncated: false })],
@@ -105,7 +107,7 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
     await sleep(800)
     // 'open' and 'open-agents' are a page that answered (dom-ready); 'opening' is one still asked for, which
     // stands as its note and no page: startsWith('open') took 'opening' for a loaded page (P1's re-shoot).
-    const loaded = mk === 'open' || mk === 'open-agents'
+    const loaded = mk === 'open' || mk === 'open-agents' || mk === 'share'
     if (loaded) {
       // OPEN: the guest's page is the app booted as that machine's console page with its title
       // line hidden (guest-wiring.ts, guest.css · body.cr-guest). Chrome has no <webview>, so the page
@@ -142,9 +144,27 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
       })()`))
       await sleep(600)
     }
+    if (mk === 'share') {
+      // The iframe stands in for Electron's webview. Deliver the message the
+      // guest's SHARE button sends, then let MachineGuestView open its own sheet.
+      await t.value(`(async () => {
+        const url = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\\/src\\/renderer\\/src\\/api\\.ts/.test(u))
+        const api = (await import(url)).cookrew()
+        api.chatRoom = async (deviceId) => ({ ok: true, value: { room: { ...(${roomOf}), deviceId }, messages: [] } })
+        api.chatCollab = async () => ({ ok: true, value: { consent: false, hosted: 'not_hosted', on: false } })
+        api.chatCards = async () => ({ ok: true, value: { workspace: 'Ops', cards: [] } })
+        document.querySelector('.mg-view').dispatchEvent(Object.assign(new Event('ipc-message'), {
+          channel: 'machine-guest', args: [{ kind: 'share' }]
+        }))
+      })()`)
+      await sleep(700)
+      if (!await t.value(`document.querySelector('.cr-room-sheet')?.textContent.includes('SHARE THIS ROOM') && !!document.querySelector('.cr-room-collab-warning')`)) {
+        throw new Error('guest SHARE did not open the owner sheet')
+      }
+    }
     if (!loaded) await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
     await t.shot(ref(`p6-${name}.png`))
-    dump[name] = await t.value(RECTS('.mg-stage, .mg-stage *, .cr-route, .cr-route *'))
+    dump[name] = await t.value(RECTS('.mg-stage, .mg-stage *, .cr-route, .cr-route *, .cr-room-sheet, .cr-room-sheet *'))
     continue
   }
   if (name === 'wall-map') {
