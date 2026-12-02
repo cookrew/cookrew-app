@@ -25,7 +25,7 @@ func p6RoomCoin(c *ui.Context, k Ink, username string, d, edge float32, owner, p
 	}
 	ui.Box(c).Size(d, d).Radius(d/2).Clip().Background(k.Gold).Border(edge, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
-		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(d * 8.5 / 24).TextColor(k.Ink).NoWrap().LineHeight(1)
+		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(d * 8.5 / 24).LetterSpacing(0).TextColor(k.Ink).NoWrap().LineHeight(1)
 	})
 }
 

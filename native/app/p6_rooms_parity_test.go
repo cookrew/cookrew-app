@@ -203,7 +203,7 @@ func TestP6RoomsParity(t *testing.T) {
 		{"rooms-devices", false, false,
 			[]image.Rectangle{image.Rect(430, 58, 750, 106)},
 			nil,
-			[]image.Rectangle{image.Rect(645, 600, 840, 634), image.Rect(776, 546, 822, 574)}},
+			[]image.Rectangle{image.Rect(645, 606, 840, 634), image.Rect(650, 606, 700, 628), image.Rect(776, 546, 822, 574), image.Rect(645, 528, 840, 606)}},
 		{"room-member", false, true,
 			[]image.Rectangle{image.Rect(0, 49, 1180, 131), image.Rect(0, 131, 590, 760), image.Rect(590, 131, 1180, 760)},
 			nil, nil},
