@@ -410,7 +410,23 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   renderer are pixel-identical to the old ones (frame 0.17, phone-frame-sheet 1.81); TestP2PictureStillUnderAFinger
   holds a striped picture still through a pan while its touchmoves reach the page (a 4px-slide mutant fails it).
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
-  Reference refresh (P1, on 82ae928f): every ref reshot from the merged renderer with parity/ref-p1-d.mjs
+  Body text's baseline (P1, on 596c4d98): *why* 12px Inter sits 1px low in MyGo, and the one fix.
+  The glyphs are identical — put both at the same baseline and their ink differs by 0.002px
+  (app/p1-canvasprobe oracle, see parity/oracle/p1-baseline.mjs). What differs is the row the baseline lands on:
+  Chrome rounds Inter's metrics to whole pixels first (12px: 12/3; 13px 13/3; 24px 23/6) and floors the
+  half-leading, floor((lh−A−D)/2)+A; MyGo centres Core Text's fractional 11.625/2.895 and paints the line at
+  ceil((lh−A−D)/2+A). At most line heights those two rows are 1 apart: 12px is 1 low at lh 14/16/16.8/17.6/18/20/24
+  and equal at 15/17/19 (10-line table, ink centroids). A 1px shift is exactly two-thirds of RoomCollabPanel's
+  16.12 (16.12 → 5.21 shifted), and every view had answered it by hand: 12 files, ~72 lifts.
+  Fix: app/p1_text_baseline.go — p1TextLift(size, lh) (whole pixels: 0 at 12/15 and 12/17, −1 at 12/16, 12/16.8,
+  12/18, 12/20 …), p1BodyLift(e, size, lh) to wrap any Text, p1Body(...) for a paragraph. Adopt per view with the
+  hand lift removed; a Translate moves a Text by exactly what it is given (measured to 0.001px).
+  Oracle: parity/oracle/p1-baseline.mjs shoots Chrome's rows for parity/p1-baseline-cases.json (20 cases, 7 sizes,
+  two columns so none fall off the page); p1_baseline_oracle_test.go scans that picture beside MyGo's, row by row
+  — 20/20 on Chrome's row within 0.15px; 13 of the 20 fail with the lift forced to 0.
+  Not adopted yet (coordinator: report first): touches every 12px Inter paragraph. RoomCollabPanel also has a
+  second cause beyond the pixel (its box's −1 lift and the hairline rows).
+Reference refresh (P1, on 82ae928f): every ref reshot from the merged renderer with parity/ref-p1-d.mjs
 (ref-serve 5401 + Chrome 9341 with --host-resolver-rules=MAP notes.example 127.0.0.1:5398 and the demo's
 pages server on 5398; skin-*.png by oracle/skin-ground.mjs). P1's own scenes moved under 0.12; the whole-frame
 tests (stops/full/chat/items/shell/skins) are all within budget. Drift left for their lines: p2-* full-view
