@@ -77,8 +77,13 @@ export interface ReplicaApplyOptions {
 }
 
 export interface ReplicaApply {
-  /** One message off the line, already parsed from JSON. Anything that is not a replica message is ignored. */
-  take(raw: unknown): void
+  /**
+   * One message off the line, already parsed from JSON. Anything that is not a replica message is ignored.
+   * True when it moved the copy along (a hello taken, a chunk or a batch put in the gen's order, a
+   * fallback); false when it was ignored (invalid, an older gen, a repeat, a batch with no snapshot to
+   * count from, after the end) or was a tile, which paints beside the copy and is never its progress.
+   */
+  take(raw: unknown): boolean
   /** The line or the card closed: the copy goes and the picture stays. The first reason is kept. */
   end(reason: ReplicaReason): void
   phase(): ReplicaPhase
@@ -124,7 +129,7 @@ export function parseRecorded(json: string, kind: 'snapshot' | 'ops'): RecordedE
  * while it is being opened; null for a send, or a body that did not open).
  */
 interface Queued {
-  readonly step: Exclude<ReplicaStep, { kind: 'fallback' }>
+  readonly step: Exclude<ReplicaStep, { kind: 'fallback' } | { kind: 'clear' }>
   readonly ready: string | Promise<string | null> | null
 }
 
@@ -181,6 +186,26 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
       options.surface.close()
     } finally {
       become({ kind: 'picture', reason })
+    }
+  }
+
+  /**
+   * A field turned secret on the Mac (hello{picture, pending}): the copy holds it
+   * in the clear, so it goes now, ahead of anything still being opened, and the
+   * phase is loading again (the card's placeholder) until the next gen is drawn.
+   * Not the end: the line stays, and the run's mount wait bounds the wait.
+   */
+  const takeDown = (): void => {
+    if (phase.kind === 'picture') return
+    mounted = null
+    queue = []
+    epoch += 1
+    waiting = false
+    patches.reset(null)
+    try {
+      options.surface.close()
+    } finally {
+      if (phase.kind !== 'loading') become({ kind: 'loading' })
     }
   }
 
@@ -264,6 +289,7 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
     sequence = result.state
     const fallback = result.steps.find((step): step is Extract<ReplicaStep, { kind: 'fallback' }> => step.kind === 'fallback')
     if (fallback) return fallBack(fallback.reason)
+    if (result.steps.some((step) => step.kind === 'clear')) takeDown()
     // The line moved to a newer gen: what the old copy was waiting for is nobody's.
     if (patches.gen() !== null && patches.gen() !== sequence.hello?.gen) patches.reset(null)
     // Steps of a gen the line has left are not drawn: a wait for one of them holds nothing up any more.
@@ -273,7 +299,7 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
       waiting = false
     }
     // Opening starts as each step arrives; drawing keeps the order they came in.
-    const arrived = result.steps.map((step) => prepare(step as Queued['step']))
+    const arrived = result.steps.filter((step): step is Queued['step'] => step.kind !== 'clear' && step.kind !== 'fallback').map(prepare)
     queue = [...kept, ...arrived]
     pump()
   }
@@ -282,12 +308,19 @@ export function createReplicaApply(options: ReplicaApplyOptions): ReplicaApply {
 
   return {
     take: (raw) => {
-      if (sequence.ended !== null) return
+      if (sequence.ended !== null) return false
       const msg = readReplicaDown(raw)
-      if (msg === null) return
-      if (msg.t === 'rtile') return options.onTile?.(msg)
+      if (msg === null) return false
+      if (msg.t === 'rtile') {
+        options.onTile?.(msg)
+        return false
+      }
       if (msg.t === 'rsnap') bodies.take(msg)
-      run(stepReplica(sequence, msg))
+      const before = sequence
+      const result = stepReplica(sequence, msg)
+      run(result)
+      // The step function hands back the very same state for what it ignores (replica-sequence.ts · nothing).
+      return result.state !== before || result.steps.length > 0
     },
     end,
     phase: () => phase,

@@ -46,18 +46,18 @@ const refusing: Storage = {
 afterEach(() => forgetPageReplicaChoice())
 
 describe('the replica flag (localStorage cookrew.replica)', () => {
-  // Owner 2026-11-30: the replica is the browsing experience now, so it is on
-  // unless the phone said "0" — storage a page cannot read included.
-  it('is on by default: no value, no storage, or storage that throws', () => {
-    expect(replicaEnabled(memory())).toBe(true)
-    expect(replicaEnabled(null)).toBe(true)
-    expect(replicaEnabled(refusing)).toBe(true)
+  // Security audit 2026-12-02: OFF BY DEFAULT on both ends until the final audit
+  // (the owner's 2026-11-30 "on by default" is held back meanwhile). Only "1" turns it on.
+  it('is off by default: no value, no storage, or storage that throws', () => {
+    expect(replicaEnabled(memory())).toBe(false)
+    expect(replicaEnabled(null)).toBe(false)
+    expect(replicaEnabled(refusing)).toBe(false)
   })
 
-  it('is off only for the exact value "0"', () => {
-    expect(replicaEnabled(memory({ [REPLICA_FLAG]: '0' }))).toBe(false)
-    for (const value of ['1', 'true', 'yes', '', ' 0']) {
-      expect(replicaEnabled(memory({ [REPLICA_FLAG]: value })), value).toBe(true)
+  it('is on only for the exact value "1"', () => {
+    expect(replicaEnabled(memory({ [REPLICA_FLAG]: '1' }))).toBe(true)
+    for (const value of ['0', 'true', 'yes', '', ' 1']) {
+      expect(replicaEnabled(memory({ [REPLICA_FLAG]: value })), value).toBe(false)
     }
   })
 })
@@ -90,22 +90,22 @@ describe('?replica=1 / ?replica=0 from the address', () => {
     expect(applyReplicaParam('?a=1', store)).toBeNull()
     expect(applyReplicaParam('', store)).toBeNull()
     expect(store.held.size).toBe(0)
-    expect(replicaEnabled(store)).toBe(true)
+    expect(replicaEnabled(store)).toBe(false)
   })
 
   it('another value is taken off the address and changes nothing', () => {
     const store = memory()
     expect(applyReplicaParam('?replica=yes', store)).toBe('')
     expect(store.held.size).toBe(0)
-    expect(replicaEnabled(store)).toBe(true)
+    expect(replicaEnabled(store)).toBe(false)
   })
 
-  it('holds for this page when storage refuses the write (a private window)', () => {
+  it('holds for this page when storage refuses the write (a private window); forgotten, it is off again', () => {
     expect(applyReplicaParam('?replica=1', refusing)).toBe('')
     expect(replicaEnabled(refusing)).toBe(true)
     expect(replicaEnabled(null)).toBe(true)
     forgetPageReplicaChoice()
-    expect(replicaEnabled(refusing)).toBe(true)
+    expect(replicaEnabled(refusing)).toBe(false)
   })
 
   it("the page's own ?replica=0 wins over a stored 1 even when the write is refused", () => {

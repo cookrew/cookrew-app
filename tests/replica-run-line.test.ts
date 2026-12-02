@@ -141,6 +141,38 @@ describe('a card is never blank', () => {
     expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
   })
 
+  // Review 2026-12-02: only what the applier accepts as the copy on its way restarts the bound.
+  it('what the applier ignores does not restart the bound: not JSON, not a replica message, an older gen, a change with no snapshot, a repeat chunk', async () => {
+    const r = runRig()
+    await ticks()
+    const parts = snapshotChunks(2, JSON.stringify([META, full(0), { pad: 'p'.repeat(70_000) }]))
+    expect(parts.length).toBeGreaterThan(1)
+    r.receive(hello(2))
+    r.receive(parts[0])
+    r.clock.advance(REPLICA_MOUNT_MS - 100)
+    r.socket().onmessage?.({ data: 'not json' })
+    r.socket().onmessage?.({ data: 'null' })
+    r.receive({ t: 'nope', gen: 2 })
+    r.receive(hello(1))
+    r.receive({ t: 'rmut', gen: 1, seq: 1, ops: JSON.stringify([text]) })
+    r.receive(parts[0])
+    r.clock.advance(100)
+    expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
+  })
+
+  it('a snapshot chunk the applier takes restarts the bound', async () => {
+    const r = runRig()
+    await ticks()
+    const parts = snapshotChunks(2, JSON.stringify([META, full(0), { pad: 'p'.repeat(70_000) }]))
+    r.receive(hello(2))
+    r.clock.advance(REPLICA_MOUNT_MS - 100)
+    r.receive(parts[0])
+    r.clock.advance(REPLICA_MOUNT_MS - 1)
+    expect(r.phases).toEqual([])
+    r.clock.advance(1)
+    expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
+  })
+
   it('a line that keeps sending is not timed out, however long the snapshot takes', async () => {
     const r = runRig()
     await ticks()
@@ -172,14 +204,16 @@ describe('a card is never blank', () => {
     expect(r.phases.map((p) => p.kind)).toEqual(['native'])
   })
 
-  it('the host or rrweb not ready by their own bound: the picture, and no line is opened later', async () => {
+  // The line opens while the code loads (replica-run-early-line.test.ts): it is the one closed here.
+  it('the host or rrweb not ready by their own bound: the picture, the line closed, and no line is opened later', async () => {
     const r = runRig({ held: true })
     await ticks()
     r.clock.advance(REPLICA_LOAD_MS)
     expect(r.phases).toEqual([{ kind: 'picture', reason: 'timeout' }])
+    expect(r.socket().readyState).toBe(3)
     r.ready()
     await ticks()
-    expect(r.sockets).toHaveLength(0)
+    expect(r.sockets).toHaveLength(1)
   })
 
   it('a line that fails before a copy is drawn: the picture at once, said why', async () => {

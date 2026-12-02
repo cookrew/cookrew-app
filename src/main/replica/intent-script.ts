@@ -38,7 +38,8 @@ import { SECRET_AUTOCOMPLETE } from '../../shared/replica-sanitize'
  */
 
 /** The intents' controls, and the tiles' (tile-script.ts): the only names a control call may run. */
-export const REPLICA_CONTROLS = ['locate', 'press', 'focus', 'aim', 'edit', 'choose', 'rois', 'spot'] as const
+/** `begin`, `seal` and `release` are the tap's own (replica-tap.ts · closed shadow roots, the verify gate), never an intent's. */
+export const REPLICA_CONTROLS = ['locate', 'press', 'focus', 'aim', 'edit', 'choose', 'rois', 'spot', 'begin', 'seal', 'release'] as const
 export type ReplicaControlName = (typeof REPLICA_CONTROLS)[number]
 
 /** The page source of the controls, inside the recorder's scope (`rrweb` is defined there). */
@@ -60,7 +61,9 @@ export function intentControlsSource(): string {
   var SECRET = new RegExp(${JSON.stringify(SECRET_AUTOCOMPLETE.source)}, 'i');
   var MASK = String.fromCharCode(0x2022);
   var isSecret = function (el) {
-    return el instanceof HTMLInputElement && (el.type === 'password' || SECRET.test(el.getAttribute('autocomplete') || ''));
+    // The page's own record of what is secret, when the recorder has one (sensitive-script.ts): once secret, a mask on the phone.
+    if (typeof sensitive === 'function' && sensitive(el)) return true;
+    return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && (el.type === 'password' || SECRET.test(el.getAttribute('autocomplete') || ''));
   };
   var nativeSet = function (el, value) {
     var proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -113,7 +116,7 @@ export function intentControlsSource(): string {
       if (document.activeElement !== el) el.focus({ preventScroll: true });
       return true;
     },
-    edit: function (id, value) {
+    edit: function (id, value, masked) {
       var el = elementOf(id);
       if (!el) return null;
       if (el.isContentEditable) {
@@ -124,7 +127,8 @@ export function intentControlsSource(): string {
       var text = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && TEXT_TYPES.indexOf(el.type) >= 0);
       var valued = el instanceof HTMLInputElement && VALUE_TYPES.indexOf(el.type) >= 0;
       if ((!text && !valued) || el.disabled || el.readOnly) return { kind: 'locked' };
-      var base = isSecret(el) ? MASK.repeat(el.value.length) : el.value;
+      // The Mac says when the copy shows a mask the field itself no longer explains (secret once, text now).
+      var base = masked === 1 || masked === true || isSecret(el) ? MASK.repeat(el.value.length) : el.value;
       if (base === value) return { kind: 'same' };
       el.focus();
       if (valued) { nativeSet(el, value); return { kind: 'set' }; }

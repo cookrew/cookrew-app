@@ -37,6 +37,15 @@ export interface ReplicaHello {
   readonly vh: number
   /** The page cannot be replicated faithfully (cross-origin form, canvas…): use the picture instead. */
   readonly picture?: true
+  /**
+   * With `picture` only: for now, not for good. A field turned secret after the
+   * snapshot (main/replica/replica-session.ts · turnedSecret), so the copy the
+   * phone holds is taken down at once, and a fresh, masked snapshot is coming as
+   * the next gen: the phone keeps its line and draws it (replica-sequence.ts),
+   * bounded by its own mount wait. A phone that does not know `pending` takes
+   * the picture for good, which is safe.
+   */
+  readonly pending?: true
 }
 
 /**
@@ -263,7 +272,17 @@ export function readReplicaDown(raw: unknown): ReplicaDown | null {
     const vw = count(raw.vw, 20_000)
     const vh = count(raw.vh, 20_000)
     if (raw.v !== 1 || title === null || vw === null || vh === null) return null
-    return { t: 'rhello', v: 1, gen, title, vw, vh, ...(raw.picture === true ? { picture: true as const } : {}) }
+    const picture = raw.picture === true
+    return {
+      t: 'rhello',
+      v: 1,
+      gen,
+      title,
+      vw,
+      vh,
+      ...(picture ? { picture: true as const } : {}),
+      ...(picture && raw.pending === true ? { pending: true as const } : {})
+    }
   }
   if (raw.t === 'rsnap') return readSnapshot(raw, gen)
   if (raw.t === 'rmut') return readMutations(raw, gen)

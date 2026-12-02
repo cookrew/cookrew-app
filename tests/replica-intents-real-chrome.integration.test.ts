@@ -138,7 +138,23 @@ describe.skipIf(!enabled)('a phone’s intents in real Chrome', () => {
     const closed = new Promise<void>((resolve) => socket.addEventListener('close', () => resolve()))
     const snapshotFor = (gen: number): string | null => joinSnapshot(said.filter((m): m is ReplicaSnapshot => m.t === 'rsnap' && m.gen === gen), gen)
     const latest = (): number => Math.max(0, ...said.filter((m) => m.t === 'rhello').map((m) => m.gen))
-    const gen = await until(() => (snapshotFor(latest()) && latest() > 0 ? latest() : 0), 'the snapshot arrives')
+    // The newest gen, once it has settled: attaching after a fresh navigation may first be shown the copy of the
+    // page before (the recorder of the new one says hello a little later: its first events wait for the Mac's
+    // check, closed-root-guard.ts). A phone draws the newer gen when it comes; the ids below must be that gen's.
+    let gen = 0
+    let stableSince = 0
+    await until(() => {
+      const now = latest()
+      if (now === 0 || snapshotFor(now) === null) return false
+      if (now !== gen) {
+        gen = now
+        stableSince = Date.now()
+        return false
+      }
+      // The newest gen for a whole second: a recorder going in for the page just navigated to says hello a
+      // little later under load (its first events wait for the Mac's check), and its gen is the one to use.
+      return Date.now() - stableSince >= 1000
+    }, 'the snapshot arrives and settles', 20_000)
     const ids = idsOf(snapshotFor(gen) as string)
     let aid = 0
     const send = (kind: ReplicaIntent['kind'], domId: string | 0, value?: string, atGen = gen): void => {

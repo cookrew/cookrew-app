@@ -1,8 +1,9 @@
 /**
- * MAY THIS PHONE DRAW A BROWSER CARD AS A NATIVE PAGE REPLICA? ON BY DEFAULT.
+ * MAY THIS PHONE DRAW A BROWSER CARD AS A NATIVE PAGE REPLICA? OFF BY DEFAULT
+ * (pending the final security audit, 2026-12-02; see replicaEnabled).
  *
- * Off only while localStorage `cookrew.replica` is "0" on the console's origin,
- * which `?replica=1` overwrites and `?replica=0` writes. Off, the card is the
+ * On only while localStorage `cookrew.replica` is "1" on the console's origin,
+ * which `?replica=1` writes and `?replica=0` overwrites. Off, the card is the
  * live picture exactly as 0.6.97 drew it: the browser layer renders
  * MobileBrowserFrame itself and no replica code runs (replica/replica-face.ts).
  * Read at each render of a card.
@@ -13,7 +14,7 @@
  * developer console can try the replica, and turn it off, all the same.
  *
  *   localStorage.setItem('cookrew.replica', '1')   // on
- *   localStorage.setItem('cookrew.replica', '0')   // off (as is no value)
+ *   localStorage.setItem('cookrew.replica', '0')   // off (as is no value, or any other)
  */
 export const REPLICA_FLAG = 'cookrew.replica'
 
@@ -38,16 +39,17 @@ export const forgetPageReplicaChoice = (): void => {
 
 export function replicaEnabled(storage: Pick<Storage, 'getItem'> | null = pageStorage()): boolean {
   if (pageChoice !== null) return pageChoice
-  // ON BY DEFAULT (owner 2026-11-30: "manus按这一版本开发" — the replica is the
-  // browsing experience now, not an experiment): only an explicit '0' turns it
-  // off. Storage a page cannot read still means on, so a phone in a private
-  // window gets the replica; the host switch and the picture fallback still
-  // decide what it can actually draw.
-  if (storage === null) return true
+  // OFF BY DEFAULT, PENDING THE FINAL SECURITY AUDIT (2026-12-02). The owner's
+  // 2026-11-30 ruling ("manus按这一版本开发": on by default, only '0' off) is held
+  // back until the audit clears the replica's handling of secrets; then this
+  // goes back to `!== '0'`. Meanwhile only an explicit '1' (or ?replica=1) turns
+  // it on, and storage a page cannot read is off. The host switch
+  // (~/.cookrew/replica.json) is off by default as well.
+  if (storage === null) return false
   try {
-    return storage.getItem(REPLICA_FLAG) !== '0'
+    return storage.getItem(REPLICA_FLAG) === '1'
   } catch {
-    return true
+    return false
   }
 }
 

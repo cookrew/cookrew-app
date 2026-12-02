@@ -96,6 +96,14 @@ const browserIdOf = (pathname: string): string | null => {
 export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
   const hubs = new Map<string, ReplicaHub>()
   const sockets = new Set<ReplicaSocket>()
+  /**
+   * A card's hub being closed (a viewer left, the card was dropped). Its stop removes the page's binding, its
+   * control and the DOM watch: a new hub started in that page meanwhile would lose them, its hello never
+   * arrive, and every intent be stale. So a new hub waits for the last one to finish closing.
+   */
+  const closing = new Map<string, Promise<void>>()
+
+  const settled = (browserId: string): Promise<void> => closing.get(browserId) ?? Promise.resolve()
 
   const hubFor = (browserId: string, instance: BrowserInstance): ReplicaHub => {
     const known = hubs.get(browserId)
@@ -103,6 +111,16 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     const hub = new ReplicaHub(instance, deps.hub)
     hubs.set(browserId, hub)
     return hub
+  }
+
+  /** Close a hub after taking it out of the map, and remember until its stop is done (settled, above). */
+  const closeHub = (browserId: string, hub: ReplicaHub): void => {
+    hubs.delete(browserId)
+    const done = Promise.resolve(hub.close()).catch(() => undefined)
+    closing.set(browserId, done)
+    void done.then(() => {
+      if (closing.get(browserId) === done) closing.delete(browserId)
+    })
   }
 
   const admitted = (request: IncomingMessage, url: URL, browserId: string | null): browserId is string =>
@@ -149,6 +167,8 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     if (conn.closed) return
     if (!instance) return conn.fail('the card is not running')
     if (instance.refusalFor?.(who)) return conn.fail('this card is not shown to this viewer')
+    await settled(browserId)
+    if (conn.closed) return
     const hub = hubFor(browserId, instance)
     if (!(await hub.enter(asked.dataLow))) return conn.picture()
     if (conn.closed) return hub.leave(asked.dataLow)
@@ -197,13 +217,11 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     drop: (browserId) => {
       for (const conn of [...sockets]) if (conn.browserId === browserId) conn.close()
       const hub = hubs.get(browserId)
-      hubs.delete(browserId)
-      void hub?.close()
+      if (hub) closeHub(browserId, hub)
     },
     shutdown: () => {
       for (const conn of [...sockets]) conn.close()
-      for (const hub of hubs.values()) void hub.close()
-      hubs.clear()
+      for (const [browserId, hub] of hubs) closeHub(browserId, hub)
     },
     activeCount: () => sockets.size
   }

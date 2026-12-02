@@ -25,6 +25,12 @@
  * copied (hello{picture}), when it is bigger than the wire allows, when more
  * batches wait behind an unfinished snapshot than a phone may be behind, or
  * when gaps keep coming with nothing applied between them.
+ *
+ * hello{picture, pending} is NOT the end: a field turned secret on the Mac and a
+ * masked snapshot is coming as a newer gen. The copy is taken down at once
+ * (`clear`: it holds that field in the clear), nothing more of that gen is
+ * drawn, and the next gen is waited for like a first one (the run's mount wait
+ * bounds it).
  */
 import {
   REPLICA_QUEUE_MAX,
@@ -86,6 +92,8 @@ export type ReplicaStep =
   | { readonly kind: 'apply'; readonly gen: number; readonly seq: number; readonly batch: ReplicaMutations }
   | { readonly kind: 'send'; readonly msg: ReplicaUp }
   | { readonly kind: 'fallback'; readonly reason: ReplicaReason }
+  /** Take the copy down now and wait for the next gen (hello{picture, pending}). */
+  | { readonly kind: 'clear' }
 
 export interface ReplicaStepResult {
   readonly state: ReplicaSequence
@@ -118,6 +126,8 @@ export function stepReplica(state: ReplicaSequence, msg: ReplicaDown): ReplicaSt
   // A tile is not part of the gen's order: it paints beside the copy (replica-tiles.ts), never in sequence.
   if (msg.t === 'rtile') return nothing(state)
   if (state.hello === null || msg.gen !== state.hello.gen) return nothing(state)
+  // A gen taken down for a field gone secret draws nothing more: only a newer gen's hello moves on.
+  if (state.hello.picture === true) return nothing(state)
   return msg.t === 'rsnap' ? onSnapshot(state, msg) : onBatch(state, msg)
 }
 
@@ -128,6 +138,7 @@ export function endReplica(state: ReplicaSequence, reason: ReplicaReason): Repli
 
 function onHello(state: ReplicaSequence, hello: ReplicaHello): ReplicaStepResult {
   if (state.hello !== null && hello.gen < state.hello.gen) return nothing(state)
+  if (hello.picture === true && hello.pending === true) return { state: { ...REPLICA_START, hello }, steps: [{ kind: 'clear' }] }
   if (hello.picture === true) return end(state, 'page')
   // The last replica stays drawn until this gen's snapshot replaces it; nothing is applied to it meanwhile.
   return nothing({ ...REPLICA_START, hello, resyncs: hello.gen === state.hello?.gen ? state.resyncs : 0 })

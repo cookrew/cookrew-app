@@ -61,6 +61,27 @@ function rig(failMount = false): Rig {
   return { surface, sent, phases, apply, take: (...messages) => messages.forEach((message) => apply.take(message)) }
 }
 
+// Review 2026-12-02: the run restarts its silence bound only on what the applier accepts (replica-run.ts).
+describe('what take says it did', () => {
+  it('true for a hello, a chunk, a held or applied change; false for what it ignores and for a tile', () => {
+    const r = rig()
+    const [chunk] = snapshot(1)
+    expect(r.apply.take(null)).toBe(false)
+    expect(r.apply.take({ t: 'nope', gen: 1 })).toBe(false)
+    expect(r.apply.take(mut(1, 1))).toBe(false)
+    expect(r.apply.take(hello(1))).toBe(true)
+    expect(r.apply.take(hello(0))).toBe(false)
+    expect(r.apply.take({ t: 'rtile', gen: 1, id: 5, seq: 1, w: 10, h: 10, data: 'AA==' })).toBe(false)
+    expect(r.apply.take(chunk)).toBe(true)
+    expect(r.phases.map((p) => p.kind)).toEqual(['native'])
+    expect(r.apply.take(chunk)).toBe(false)
+    expect(r.apply.take(mut(1, 1))).toBe(true)
+    expect(r.apply.take(mut(1, 1))).toBe(false)
+    r.apply.end('closed')
+    expect(r.apply.take(hello(2))).toBe(false)
+  })
+})
+
 describe('mounting a snapshot', () => {
   it('waits for every chunk, then mounts the joined events once and is native', () => {
     const r = rig()

@@ -1,9 +1,14 @@
 /**
  * ONE RUN OF A CARD'S REPLICA: a host frame, rrweb, the line, the scroll.
  *
- * The host document loads and rrweb's chunk is fetched first; only then is the
- * line opened, so nothing the Mac says has to wait for either. Each message is
- * parsed and handed to the applier (replica-apply.ts). The copy's own scroll
+ * The line is opened at once, while the host document loads and rrweb's chunk
+ * is fetched (QA 2026-12-01, load time: the two were serial, and the first card
+ * opened on a phone paid for both). What the Mac says before they are ready is
+ * read by the wire's reader and held, bounded by the biggest gen a phone takes
+ * (replica-early-buffer.ts), and drawn in the order it came once they are; a
+ * hold that overflowed is never drawn, and the gen is asked for again, once
+ * (drain). Each message is parsed and handed to the applier (replica-apply.ts).
+ * The copy's own scroll
  * goes back as rscroll intents for the gen on screen (replica-scroll.ts), and
  * what the finger does in it (a tap, a focus, typing, a choice, a key) as
  * rintent (replica-capture.ts), attached to each copy with that copy's mirror;
@@ -40,10 +45,11 @@
  * picture's own line (useBrowserStream.ts).
  */
 import { replicaResourcePath } from '../../../shared/replica-resources'
-import type { ReplicaUp } from '../../../shared/replica-wire'
+import { readReplicaDown, type ReplicaUp } from '../../../shared/replica-wire'
 import type { ReplicaHint } from './replica-acting'
 import { createReplicaApply, type ReplicaApply, type ReplicaPhase, type ReplicaSurface } from './replica-apply'
 import { createIntentCapture, type IntentCapture } from './replica-capture'
+import { createEarlyBuffer, type EarlyLimits } from './replica-early-buffer'
 import { createReplicaHost, type ReplicaHost } from './replica-host-doc'
 import { canInflate } from './replica-inflate'
 import { replicaPath } from './replica-line'
@@ -67,8 +73,10 @@ const FULL_SNAPSHOT = 2
 export const REPLICA_MOUNT_MS = 8000
 /**
  * How long the run may wait for its own pieces (the host frame, rrweb's chunk)
- * before the line can even open. Separate and longer, since that is code
- * loading, not the Mac.
+ * before a copy can even be drawn. Separate and longer, since that is code
+ * loading, not the Mac. The line is open meanwhile: one that says nothing is
+ * still the picture at REPLICA_MOUNT_MS from its dial; once it has said
+ * anything, what it says is held and the wait is this bound's.
  */
 export const REPLICA_LOAD_MS = 20_000
 
@@ -96,6 +104,8 @@ export interface ReplicaRunOptions {
   readonly onLineClosed: (afterMount: boolean) => void
   /** REPLICA_MOUNT_MS unless a test brings its own. */
   readonly mountMs?: number
+  /** The hold's bounds while the code loads (replica-early-buffer.ts); the wire's unless a test brings small ones. */
+  readonly earlyLimits?: EarlyLimits
   /** The hint over the copy (read-only, a value too long), or null to take it away. */
   readonly onHint?: (hint: ReplicaHint | null) => void
   /**
@@ -152,6 +162,14 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
   let touch: TileTouch | null = null
   let traffic: TrafficMeter | null = null
   let unwatch: (() => void) | null = null
+  /** What the line said before the surface was ready: drawn once it is (drain). */
+  const early = createEarlyBuffer(options.earlyLimits)
+  const mountMs = (): number => options.mountMs ?? REPLICA_MOUNT_MS
+  /** The code's own bound (the host frame, rrweb's chunk), from the run's start. */
+  const loadMs = options.mountMs ?? REPLICA_LOAD_MS
+  const startedAt = timing.now()
+  /** The line said something before the code was ready. */
+  let heard = false
 
   const send = (msg: ReplicaUp): void => {
     if (socket?.readyState === OPEN) socket.send(JSON.stringify(msg))
@@ -209,6 +227,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
     if (phase.kind === 'picture') {
       over = true
       closeLine()
+      early.clear()
       quiet()
     }
     options.onPhase(phase)
@@ -225,7 +244,93 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
       else if (apply.phase().kind === 'loading') apply.end('timeout')
     }, ms)
   }
-  arm(options.mountMs ?? REPLICA_LOAD_MS)
+
+  /**
+   * One message for the applier, already parsed. Only what it accepted as the copy
+   * on its way (a hello, a snapshot chunk, a change in the gen's order) restarts
+   * the silence bound. A tile is a picture of something else, and anything ignored
+   * (invalid, an older gen, a repeat, a change with no snapshot to count from) says
+   * nothing about the mount: neither may mask one that is stuck.
+   */
+  const accept = (raw: unknown): void => {
+    const progress = apply?.take(raw) === true
+    if (progress && !over && apply?.phase().kind === 'loading') arm(mountMs())
+  }
+
+  const parse = (text: string): unknown => {
+    try {
+      return JSON.parse(text)
+    } catch {
+      return null
+    }
+  }
+
+  /** The newest gen the Mac named before the code was ready: what an overflowed hold asks for again. */
+  let newestGen: number | null = null
+
+  /**
+   * The surface is ready: what the line said meanwhile, in the order it came. A
+   * hold that overflowed lost something the copy needs, and none of what it kept
+   * is drawn (replica-early-buffer.ts). The Mac is asked for the gen again, once
+   * (rresync: it starts its latest gen over from the hello, whatever gen is named,
+   * main/replica/replica-viewer.ts · restart); whatever was already on its way is
+   * no hazard, since the applier draws a gen only from its hello on. On a line no
+   * longer open that cannot be asked: the picture at once, said why.
+   */
+  const drain = (): void => {
+    const held = early.take()
+    if (held.overflowed) {
+      if (socket?.readyState === OPEN) send({ t: 'rresync', gen: newestGen ?? 0, have: 0 })
+      else apply?.end('overflow')
+      return
+    }
+    for (const message of held.messages) {
+      if (stopped || over) return
+      accept(message)
+    }
+  }
+
+  /**
+   * Before the code is ready: only what the wire's own reader takes, and not a tile
+   * (no copy is drawn for it to paint on), is held or moves the deadline.
+   */
+  const hold = (text: string): void => {
+    const message = readReplicaDown(parse(text))
+    if (message === null || message.t === 'rtile') return
+    newestGen = Math.max(newestGen ?? 0, message.gen)
+    early.push(message)
+    // The Mac is there: what is left is the code, held to its own bound from the run's start.
+    if (!heard) {
+      heard = true
+      arm(Math.max(0, startedAt + loadMs - timing.now()))
+    }
+  }
+
+  // Compressed when this browser can open it: a heavy first snapshot is a fraction of the wait (replica-wire.ts).
+  const openLine = (): void => {
+    // The low-data plan when this phone asked for it (path/replica-flag.ts); an old Mac ignores it.
+    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain', true, options.dataLow ?? false))
+    socket = line
+    line.onmessage = (event) => {
+      if (stopped || over || typeof event.data !== 'string') return
+      // Counted before parsing: a message that does not parse still crossed the line.
+      traffic?.add(event.data.length)
+      if (apply === null) hold(event.data)
+      else accept(parse(event.data))
+    }
+    // Before a copy is drawn the line never was the replica's ('refused'); after, it dropped ('closed').
+    // A copy already back to the picture closed its own line: this is not called then. A line lost
+    // while the code still loads is the same refusal, with nothing held drawn.
+    const lost = (): void => {
+      if (stopped || socket !== line) return
+      const afterMount = apply?.phase().kind === 'native'
+      if (apply) apply.end(afterMount ? 'closed' : 'refused')
+      else onPhase({ kind: 'picture', reason: 'refused' })
+      options.onLineClosed(afterMount)
+    }
+    line.onclose = lost
+    line.onerror = lost
+  }
 
   const begin = (doc: Document, make: ReplayerMaker): void => {
     let frameDoc: Document | null = null
@@ -297,8 +402,6 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
         })
       : null
     apply = createReplicaApply({ surface, send, onPhase, onTile: (tile) => painter?.take(tile), ...(resources ? { resources } : {}) })
-    // The line is open: from here the bound is the Mac's silence, not code loading.
-    if (!over && apply.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
     // What this line costs, for the badge: counted by text length, reported at most twice a second.
     traffic = createTrafficMeter({
       report: (bytes) => {
@@ -310,40 +413,32 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
         return () => timing.cancelLater(handle)
       }
     })
-    // Compressed when this browser can open it: a heavy first snapshot is a fraction of the wait (replica-wire.ts).
-    // The low-data plan when this phone asked for it (path/replica-flag.ts); an old Mac ignores it.
-    const line = options.openSocket(replicaPath(options.browserId, canInflate() ? 'gzip' : 'plain', true, options.dataLow ?? false))
-    socket = line
-    line.onmessage = (event) => {
-      if (stopped || typeof event.data !== 'string') return
-      // Counted before parsing: a message that does not parse still crossed the line.
-      traffic?.add(event.data.length)
-      let raw: unknown
-      try {
-        raw = JSON.parse(event.data)
-      } catch {
-        return
-      }
-      apply?.take(raw)
-      // Progress that means the copy is on its way: a hello, a snapshot chunk, a
-      // change. A tile is a picture of something else and must not mask a mount
-      // that is still stuck.
-      const kind = (raw as { t?: unknown }).t
-      if (kind !== 'rtile' && !over && apply?.phase().kind === 'loading') arm(options.mountMs ?? REPLICA_MOUNT_MS)
-    }
-    // Before a copy is drawn the line never was the replica's ('refused'); after, it dropped ('closed').
-    // A copy already back to the picture closed its own line: this is not called then.
-    const lost = (): void => {
-      if (stopped || socket !== line) return
-      const afterMount = apply?.phase().kind === 'native'
-      apply?.end(afterMount ? 'closed' : 'refused')
-      options.onLineClosed(afterMount)
-    }
-    line.onclose = lost
-    line.onerror = lost
+    drain()
+    // The surface is ready: from here the bound is the Mac's silence, not code loading.
+    if (!over && apply.phase().kind === 'loading') arm(mountMs())
   }
 
-  Promise.all([host.ready, options.loadReplayer()]).then(
+  // A LINE DIALLED NOW IS TIMED BY ITS SILENCE, whatever the code is doing: a Mac that says nothing
+  // within the bound is the picture (never longer than the code's own bound). Once it has said
+  // anything, the wait is the code's, to REPLICA_LOAD_MS from here (onmessage above); once the code is
+  // ready, silence again, restarted only by what the applier accepts (take).
+  arm(Math.min(mountMs(), loadMs))
+  // The line first, the code beside it: the snapshot is on its way while rrweb loads.
+  try {
+    openLine()
+  } catch {
+    onPhase({ kind: 'picture', reason: 'broken' })
+  }
+
+  // A loader that throws as it is asked is a broken load like a rejected one: the picture, never a run that threw.
+  let code: Promise<ReplayerMaker>
+  try {
+    code = options.loadReplayer()
+  } catch (error) {
+    code = Promise.reject(error)
+  }
+
+  Promise.all([host.ready, code]).then(
     ([doc, make]) => {
       if (stopped || over) return
       try {
@@ -363,6 +458,7 @@ export function startReplicaRun(options: ReplicaRunOptions): ReplicaRun {
       stopped = true
       endDeadline()
       closeLine()
+      early.clear()
       quiet()
       surface?.close()
       resources?.close()

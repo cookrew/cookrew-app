@@ -8,6 +8,8 @@ import { loadReplayer } from '../../src/renderer/src/replica/rrweb-replayer'
 import type { ReplicaPhase } from '../../src/renderer/src/replica/replica-apply'
 
 let phase: ReplicaPhase = { kind: 'loading' }
+/** Every phase the run went through, with when (Date.now): a test reads the order back. */
+const phaseLog: { kind: string; gen?: number; reason?: string; at: number }[] = []
 /** Wall-clock (Date.now) of the run starting and of the copy first being native. */
 let startedAt: number | null = null
 let nativeAt: number | null = null
@@ -32,12 +34,24 @@ Object.assign(window, {
         loadReplayer,
         onPhase: (next) => {
           phase = next
+          phaseLog.push({
+            kind: next.kind,
+            ...(next.kind === 'native' ? { gen: next.gen } : {}),
+            ...(next.kind === 'picture' ? { reason: next.reason } : {}),
+            at: Date.now()
+          })
           if (next.kind === 'native' && nativeAt === null) nativeAt = Date.now()
         },
         onLineClosed: () => undefined
       })
     },
     phase: () => phase,
+    phases: () => phaseLog,
+    /** A field of the copy: its value as the copy holds it, or null when no copy is drawn. */
+    field: (selector: string) => {
+      const input = copy()?.querySelector<HTMLInputElement>(selector)
+      return input ? { value: input.value, type: input.type } : null
+    },
     timing: () => ({ startedAt, nativeAt }),
     /** The computed background-image of a node of the copy. */
     bg: (selector: string) => {

@@ -57,7 +57,7 @@ function setup(targets: (ReplicaCdp | null)[] = [{ send: vi.fn(), on: vi.fn(), o
 }
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
-const HELLO = JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 })
+const HELLO = JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844, doc: 'doc-1', rec: 'rec-1', store: 'new' })
 
 describe('the card’s recorder', () => {
   it('starts with the first viewer, and the second shares it', async () => {
@@ -70,7 +70,7 @@ describe('the card’s recorder', () => {
   it('what the page records reaches the session', async () => {
     const { hub, taps } = setup()
     await hub.enter()
-    taps[0].emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844 }))
+    taps[0].emit(JSON.stringify({ k: 'hello', title: 'Report', vw: 390, vh: 844, doc: 'doc-1', rec: 'rec-1', store: 'new' }))
     expect(hub.session.gen).toBe(1)
   })
 
@@ -114,7 +114,7 @@ describe('the card’s recorder', () => {
     await hub.enter()
     switchTab(1)
     await flush()
-    taps[0].emit(JSON.stringify({ k: 'hello', title: 'Old', vw: 1, vh: 1 }))
+    taps[0].emit(JSON.stringify({ k: 'hello', title: 'Old', vw: 1, vh: 1, doc: 'doc-1', rec: 'rec-1', store: 'new' }))
     expect(hub.session.gen).toBe(0)
   })
 
