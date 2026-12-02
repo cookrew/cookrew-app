@@ -225,9 +225,15 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 	// the camera (phone-type.css · .zv-machine-label b, small, .zv-gauge-line); the
 	// gauges' own labels, bars and gaps are the line's px, and scale with it.
 	nameSz, wordsSz, valueSz := L(18), L(11), L(12)
-	// MyGo's line boxes for the pinned 14 serif and 10 mono stand lower than
-	// Chrome's (measured on the phone's devices stop): each row is lifted back.
+	// The desktop caption is a grid in the renderer. MyGo's text boxes push
+	// its small line and the gauges down when stacked in a column. Correct
+	// their starts in scene units so the offsets follow the devices camera.
+	// Phone and console captions have their own offsets.
 	var lift, wordsLift, rowLift float32
+	if !s.p6.pinDevices && !s.p6.consoleCaption {
+		wordsLift = L(7)
+		rowLift = L(2)
+	}
 	if s.p6.pinDevices {
 		nameSz, wordsSz, valueSz = 14, 10, 10
 		lift, wordsLift, rowLift = 3, 2, 1

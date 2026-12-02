@@ -201,7 +201,7 @@ func TestP6RoomsParity(t *testing.T) {
 		bands, placed, logged []image.Rectangle
 	}{
 		{"rooms-devices", false, false,
-			[]image.Rectangle{image.Rect(430, 58, 750, 106)},
+			[]image.Rectangle{image.Rect(430, 58, 750, 106), image.Rect(645, 600, 840, 634)},
 			nil,
 			[]image.Rectangle{image.Rect(645, 606, 840, 634), image.Rect(650, 606, 700, 628), image.Rect(776, 546, 822, 574), image.Rect(645, 528, 840, 606)}},
 		{"room-member", false, true,

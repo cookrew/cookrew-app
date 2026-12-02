@@ -1143,7 +1143,10 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
     (Iowan 18) sat 3 px low in MyGo (measured 539 against the renderer's 536 on the devices stop, and in
     p8-desk-tiles too) — lifted, its box kept, as the serif elsewhere here is; the room's stage went 2.98 → 2.89 and
     the caption's block 19.67 → 16.97, with p8-desk-tiles unmoved (1.38 → 1.39) and P2's and P8's references green.
-  Depends on M15/M17's device caption, still open there: its words' and gauges' mono rows — the small line (11 px on
-  1.2) is 5 px low and the gauge row (10–12 px) 6–8, not the 12 px Inter baseline and not the name's box (setting the
-  name's row to Chrome's 12.83 left the small where it was): the caption's own mono line boxes and p2_gauges' row are
-  theirs to fix, and this row does not add to them.
+  P6 follow-up: `native/app/stop_devices.go` · `(*Store).machineCaption` now lifts the desktop small line by
+  7 scene px and the gauges by another 2 scene px. These offsets correct the stacked line boxes and scale
+  with the camera. At the reference scale the small line's 5 px error is gone, and the 6–8 px gauge text
+  error is within 1 px. The original (645,600)-(840,634) band improves from 8.62 to 3.30 and is now held
+  at 4.50 / 6%; the caption block is 10.27 and the devices stage 2.58. The row-only band is 2.07.
+  MachineRoomRow remains [~] for the tighter cuts of `p6MachineRoomAvatars` (9.83) and `p6MachineShare`
+  (8.42) in `native/app/p6_rooms_devices.go`.
