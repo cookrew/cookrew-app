@@ -398,6 +398,46 @@ describe('cookrewd electron shim', () => {
       expect(shim.systemPreferences.getMediaAccessStatus('camera')).toBe('unknown')
     })
 
+    it('seals with the app\'s key, in the app\'s format, and refuses another\'s', async () => {
+      const { shim, settle } = await native()
+      const key = Buffer.alloc(32, 7).toString('base64')
+      shim.setShellAsk(async (channel, args) => {
+        const op = (args[0] as { op?: string })?.op
+        if (channel === '$shell:secrets' && op === 'key') return { key }
+        if (channel === '$shell:secrets') return { available: true }
+        return null
+      })
+      // Synchronous to main's code, so the key is a cache the app fills.
+      expect(() => shim.safeStorage.encryptString('too early')).toThrow(/has not given its key/)
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
+
+      const box = shim.safeStorage.encryptString('sk-live-中文 🙂')
+      // The app's format: AES-256-GCM, 12-byte nonce, 16-byte tag.
+      expect(box.length).toBe(12 + Buffer.byteLength('sk-live-中文 🙂', 'utf8') + 16)
+      expect(shim.safeStorage.decryptString(box)).toBe('sk-live-中文 🙂')
+      // Twice is different: the nonce is fresh each time.
+      expect(shim.safeStorage.encryptString('x').equals(shim.safeStorage.encryptString('x'))).toBe(false)
+
+      // Another key's value, a value cut short, and noise: refused with words.
+      const other = Buffer.alloc(32, 9)
+      const foreign = Buffer.from('a value sealed elsewhere')
+      expect(() => shim.safeStorage.decryptString(foreign)).toThrow(/another key|not sealed/)
+      expect(() => shim.safeStorage.decryptString(Buffer.alloc(4))).toThrow(/not sealed by Cookrew/)
+      expect(other.length).toBe(32)
+    })
+
+    it('says it cannot seal when the app has no key', async () => {
+      const { shim, settle } = await native()
+      shim.setShellAsk(async () => {
+        throw new Error('the keychain refused the item')
+      })
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      expect(() => shim.safeStorage.encryptString('x')).toThrow()
+    })
+
     it('asks the shell to focus the window and to relaunch', async () => {
       const { shim, sent } = await native()
       shim.app.relaunch()

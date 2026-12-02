@@ -31,6 +31,8 @@ func main() {
 	if u := shellUpdater(); u != nil {
 		store.Updater, store.Quit = u, func() { mygo.App.Quit() }
 	}
+	// The trial hooks (a -sandbox run) seal and open through the app's own key.
+	store.Sealer = shellSealer()
 	ctx, cancel := context.WithCancel(context.Background())
 	if !oneInstance() {
 		return // another Cookrew has the launch, its command line, and its link

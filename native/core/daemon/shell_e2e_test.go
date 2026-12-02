@@ -61,6 +61,10 @@ var windowShot = sync.OnceValue(func() []byte {
 func (n *e2eNative) Window() ([]byte, error)              { return windowShot(), nil }
 func (n *e2eNative) Message(m shell.Message) (int, error) { return m.Default, nil }
 func (n *e2eNative) ScreenRecording() bool                { return true }
+func (n *e2eNative) SecretsAvailable() bool               { return true }
+func (n *e2eNative) SecretsKey() (string, error)          { return "a2V5", nil }
+func (n *e2eNative) Seal(plain string) (string, error)    { return "c2VhbGVk", nil }
+func (n *e2eNative) Unseal(sealed string) (string, error) { return "opened", nil }
 func (n *e2eNative) SetTray(*shell.Tray)                  {}
 func (n *e2eNative) Focus() {
 	n.mu.Lock()

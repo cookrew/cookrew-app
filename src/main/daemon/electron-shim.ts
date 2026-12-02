@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkS
 import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { PendingPort, PortHub, RelayedPort } from './owner-ports'
 import { bundledResources } from './isolation'
 /** The bundle's Resources when this daemon runs from inside Cookrew.app (the MyGo app's), else null. */
@@ -802,14 +803,74 @@ export const powerSaveBlocker = {
   }
 }
 
-/** Unavailable until the daemon reads Electron's keychain item itself (a D0 migration item). */
+/**
+ * THE KEY IN THE APP'S KEYCHAIN (core/shell · Seal/Unseal, native/shell_secrets.go):
+ * Electron's safeStorage kept one, under an item whose ACL named the Electron
+ * binary. The app keeps this one now — 32 bytes in a login-keychain item of its
+ * own, AES-GCM — and the daemon asks it. A build whose keychain is refused (a
+ * sandbox with no keychain, an ad hoc copy) says so and stays put, as before.
+ *
+ * Values sealed by the Electron build open with another key: the app refuses
+ * them with words ("stored by an older Cookrew"), and secrets-store says what
+ * to do about it (secrets-store.ts).
+ */
+/**
+ * The key is the app's (it makes it in the login keychain on first use), and it
+ * crosses as an ask; the sealing itself is here because main's calls are
+ * synchronous (secrets-store writes while it holds the file) and an ask is not.
+ * The format is the app's exactly — AES-GCM, base64 of nonce‖ciphertext
+ * (native/shell_secrets.go), so a value either side seals the other opens.
+ */
+let secretsKey: Buffer | null = null
+let secretsAsking = false
+let secretsFailed = false
+
+const refreshSecretsKey = (): void => {
+  if (!launch.nativeShell || secretsAsking || secretsKey !== null) return
+  secretsAsking = true
+  void askShell('$shell:secrets', [{ op: 'key' }])
+    .then((answer) => {
+      const raw = (answer as { key?: unknown } | null)?.key
+      if (typeof raw !== 'string') return
+      const key = Buffer.from(raw, 'base64')
+      if (key.length === 32) secretsKey = key
+    })
+    .catch((error: unknown) => {
+      secretsFailed = true
+      console.error(`[cookrewd] the app has no secrets key: ${String(error)}`)
+    })
+    .finally(() => {
+      secretsAsking = false
+    })
+}
+
 export const safeStorage = loud('safeStorage', {
-  isEncryptionAvailable: (): boolean => false,
-  encryptString: (_plain: string): Buffer => {
-    throw new Error('safeStorage is not available in the daemon yet')
+  /** True once the app's key is here: a build whose keychain refused it says false, as before. */
+  isEncryptionAvailable: (): boolean => {
+    if (!launch.nativeShell) return false
+    refreshSecretsKey()
+    return secretsKey !== null && !secretsFailed
   },
-  decryptString: (_sealed: Buffer): string => {
-    throw new Error('safeStorage is not available in the daemon yet')
+  encryptString: (plain: string): Buffer => {
+    refreshSecretsKey()
+    const key = secretsKey
+    if (key === null) throw new Error(launch.nativeShell ? 'the app has not given its key yet' : 'safeStorage is not available in the daemon')
+    const nonce = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', key, nonce)
+    const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+    return Buffer.concat([nonce, body, cipher.getAuthTag()])
+  },
+  decryptString: (box: Buffer): string => {
+    refreshSecretsKey()
+    if (secretsKey === null) throw new Error(launch.nativeShell ? 'this value was sealed by another Cookrew, or the keychain refused it' : 'safeStorage is not available in the daemon')
+    if (box.length < 12 + 16) throw new Error('this value was not sealed by Cookrew')
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', secretsKey, box.subarray(0, 12))
+      decipher.setAuthTag(box.subarray(box.length - 16))
+      return Buffer.concat([decipher.update(box.subarray(12, box.length - 16)), decipher.final()]).toString('utf8')
+    } catch {
+      throw new Error('this value was sealed with another key: stored by an older Cookrew, or another account’s')
+    }
   }
 })
 

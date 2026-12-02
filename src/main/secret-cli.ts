@@ -86,10 +86,12 @@ export const cmdSecret = (request: CliRequest, deps: SecretCliDeps): string => {
   const record = deps.secrets.read(name)
   if (!record) {
     deps.audit({ type: 'secret.requested', terminalId: me.id, name })
-    throw new SecretCliError(
-      `no secret ${name} — the owner can fill it in the note slot 🔒 ${name}`,
-      SECRET_EXIT.missing
-    )
+    // A value from an older Cookrew (another key) is there but cannot be read:
+    // said so, rather than "no secret" — the owner enters it again (2026-12-02).
+    const why = deps.secrets.unreadable(name)
+      ? `secret ${name} was stored by an older Cookrew and cannot be read — the owner can enter it again in the note slot 🔒 ${name}`
+      : `no secret ${name} — the owner can fill it in the note slot 🔒 ${name}`
+    throw new SecretCliError(why, SECRET_EXIT.missing)
   }
   deps.audit({ type: 'secret.read', terminalId: me.id, name })
   return record.value

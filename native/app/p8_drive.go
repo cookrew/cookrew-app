@@ -86,6 +86,32 @@ func (s *Store) Drive(line string) string {
 			arg = "\r"
 		}
 		s.term.input(arg)
+	case "secret":
+		// secret seal <value> | secret unseal <sealed>: the app's own keychain
+		// sealer (native/shell_secrets.go), for a trial run that has to prove a
+		// value survives a restart. Nothing else drives it.
+		op, rest, _ := strings.Cut(arg, " ")
+		switch op {
+		case "seal":
+			if s.Sealer == nil {
+				return "no sealer"
+			}
+			sealed, err := s.Sealer.Seal(rest)
+			if err != nil {
+				return p8DriveErr(err)
+			}
+			return sealed
+		case "unseal":
+			if s.Sealer == nil {
+				return "no sealer"
+			}
+			plain, err := s.Sealer.Unseal(rest)
+			if err != nil {
+				return p8DriveErr(err)
+			}
+			return plain
+		}
+		return "secret seal <value> | secret unseal <sealed>"
 	default:
 		return "unknown: " + verb
 	}

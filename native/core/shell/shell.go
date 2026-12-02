@@ -62,6 +62,16 @@ type Native interface {
 	// ScreenRecording says whether this app may record the screen, as the
 	// system answers today (it is the grant the app holds, not the daemon's).
 	ScreenRecording() bool
+	// SecretsAvailable says the app can seal values: the key in its login
+	// keychain is there, or can be made.
+	SecretsAvailable() bool
+	// Seal encrypts a value for a file (~/.cookrew/secrets), answering base64
+	// of the sealed bytes; Unseal opens those again, refusing anything else.
+	Seal(plain string) (string, error)
+	Unseal(sealed string) (string, error)
+	// SecretsKey is the key itself, base64: the daemon's safeStorage seals
+	// synchronously, and an ask is not — the same bytes, the same AES-GCM.
+	SecretsKey() (string, error)
 }
 
 // Message is a question only a person can answer (dialog.showMessageBox).
@@ -131,6 +141,32 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"response": n}, nil
+	case "$shell:seal":
+		m, _ := first(args).(map[string]any)
+		sealed, err := b.Native.Seal(str(m["plain"]))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"sealed": sealed}, nil
+	case "$shell:unseal":
+		m, _ := first(args).(map[string]any)
+		plain, err := b.Native.Unseal(str(m["sealed"]))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"plain": plain}, nil
+	case "$shell:secrets":
+		switch str(m2(args, "op")) {
+		case "available":
+			return map[string]any{"available": b.Native.SecretsAvailable()}, nil
+		case "key":
+			key, err := b.Native.SecretsKey()
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"key": key}, nil
+		}
+		return nil, fmt.Errorf("shell: no secrets op %q", str(m2(args, "op")))
 	case "$shell:grant":
 		if str(m2(args, "name")) != "screen" {
 			return nil, fmt.Errorf("shell: no grant %q", str(m2(args, "name")))

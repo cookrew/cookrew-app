@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"errors"
 	"reflect"
 	"sync"
 	"testing"
@@ -44,7 +45,21 @@ func (f *fakeNative) Message(m Message) (int, error) {
 	f.mu.Unlock()
 	return m.Default, nil
 }
-func (f *fakeNative) ScreenRecording() bool { return true }
+func (f *fakeNative) ScreenRecording() bool  { return true }
+func (f *fakeNative) SecretsAvailable() bool { return true }
+func (f *fakeNative) SecretsKey() (string, error) {
+	return "a2V5", nil
+}
+func (f *fakeNative) Seal(plain string) (string, error) {
+	// A stand-in with the shape of the app's: base64, refusing what is not it.
+	return "sealed:" + plain, nil
+}
+func (f *fakeNative) Unseal(sealed string) (string, error) {
+	if len(sealed) < 7 || sealed[:7] != "sealed:" {
+		return "", errors.New("not sealed by Cookrew")
+	}
+	return sealed[7:], nil
+}
 
 type sent struct {
 	channel string
@@ -198,5 +213,33 @@ func TestAskDialogAndGrant(t *testing.T) {
 	}
 	if _, err := b.Ask("$shell:dialog", []any{map[string]any{"op": "save"}}); err == nil {
 		t.Fatal("a dialog op nothing answers was answered")
+	}
+}
+
+// Sealing crosses as base64 of what the app sealed, and opening it again gives
+// the value; anything else is refused with the app's words.
+func TestAskSeal(t *testing.T) {
+	b, _, _ := bridge()
+	out, err := b.Ask("$shell:seal", []any{map[string]any{"plain": "sk-live-中文"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed := out.(map[string]any)["sealed"].(string)
+	if sealed != "sealed:sk-live-中文" {
+		t.Fatalf("sealed %q", sealed)
+	}
+	out, err = b.Ask("$shell:unseal", []any{map[string]any{"sealed": sealed}})
+	if err != nil || out.(map[string]any)["plain"] != "sk-live-中文" {
+		t.Fatalf("plain %+v %v", out, err)
+	}
+	if _, err := b.Ask("$shell:unseal", []any{map[string]any{"sealed": "AAAA"}}); err == nil || err.Error() != "not sealed by Cookrew" {
+		t.Fatalf("a wrong value: %v", err)
+	}
+	out, err = b.Ask("$shell:secrets", []any{map[string]any{"op": "available"}})
+	if err != nil || out.(map[string]any)["available"] != true {
+		t.Fatalf("available %+v %v", out, err)
+	}
+	if _, err := b.Ask("$shell:secrets", []any{map[string]any{"op": "rotate"}}); err == nil {
+		t.Fatal("an op nothing answers was answered")
 	}
 }

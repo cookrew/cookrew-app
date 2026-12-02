@@ -129,6 +129,9 @@ type Store struct {
 	Err       string
 	Skin      string
 	hold      pressHold // shapes held still under a press (press_hold.go)
+	// Sealer is the app's keychain sealer (native/shell_secrets.go): the trial
+	// hooks seal and open through it; nothing draws with it.
+	Sealer Sealer
 	// Updater installs releases on a signed desktop bundle (core/update), nil elsewhere; Quit ends the app after.
 	Updater AppUpdater
 	Quit    func()
@@ -732,4 +735,11 @@ func (s *Store) sendReply(id string) {
 			})
 		}
 	}()
+}
+
+// Sealer is the app's keychain sealer: Seal answers base64 of the sealed bytes,
+// Unseal opens them again, refusing anything else (shell_secrets.go).
+type Sealer interface {
+	Seal(plain string) (string, error)
+	Unseal(sealed string) (string, error)
 }

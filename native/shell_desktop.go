@@ -233,3 +233,11 @@ func (n *nShell) Message(m shell.Message) (int, error) {
 	}
 	return answer.Button, nil
 }
+
+// SecretsAvailable, Seal and Unseal are the app's keychain key and AES-GCM
+// (shell_secrets.go): the daemon keeps files, the app keeps the key.
+func (n *nShell) SecretsAvailable() bool { return appSealer.Available() }
+
+func (n *nShell) Seal(plain string) (string, error) { return appSealer.Seal(plain) }
+
+func (n *nShell) Unseal(sealed string) (string, error) { return appSealer.Unseal(sealed) }
