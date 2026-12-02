@@ -21,6 +21,8 @@ type Hello struct {
 	Cols    int  `json:"cols"`
 	Rows    int  `json:"rows"`
 	Resized bool `json:"resized"`
+	// Stream names a phone's stream (its hello): a seed is sent down it alone (pty_seed.go).
+	Stream string `json:"stream,omitempty"`
 }
 
 // PtyStream receives one terminal's screen. Its functions run on the
