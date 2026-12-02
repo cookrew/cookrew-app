@@ -155,7 +155,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 			}
 			s.remoteSwitchRow(c, k)
 			updates := 0
-			if st := sh.update; st != nil {
+			if st := s.updateStatus(); st != nil {
 				rows, press := updateRows(*st)
 				updates = len(rows)
 				for i, r := range rows {
@@ -293,6 +293,11 @@ func (s *Store) pressUpdate(press string, st *UpdateStatus) {
 	case "open":
 		s.act(func(ctx context.Context) { u.OpenExternal(ctx, url) })
 	case "restart":
+		// The shell's installer holds it: its own question, then its own swap (update_install.go).
+		if s.Updater != nil && s.shell.upd.auto {
+			s.askRestartToUpdate()
+			break
+		}
 		s.act(func(ctx context.Context) { u.RestartToUpdate(ctx) })
 	}
 	s.moreOpen = false

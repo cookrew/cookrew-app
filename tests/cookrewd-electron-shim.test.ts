@@ -12,7 +12,7 @@ import { isolationProblems } from '../src/main/daemon/isolation'
  */
 
 const LIVE_USER_DATA = path.join(homedir(), 'Library', 'Application Support', 'cookrew')
-const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'ELECTRON_RUN_AS_NODE']
+const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'COOKREWD_UPDATES', 'COOKREWD_SHELL', 'ELECTRON_RUN_AS_NODE']
 let saved: Record<string, string | undefined> = {}
 
 const load = async () => {
@@ -177,7 +177,7 @@ describe('cookrewd electron shim', () => {
     expect(window.isDestroyed()).toBe(true)
     expect(BrowserWindow.getAllWindows()).toEqual([])
     expect(() => (window as unknown as { setTitle: (t: string) => void }).setTitle('x')).not.toThrow()
-    expect(() => new Tray().setTitle()).not.toThrow()
+    expect(() => new Tray().setTitle('x')).not.toThrow()
   })
 
   // index.ts broadcasts skin:changed over BrowserWindow.getAllWindows(): the owner window is
@@ -198,6 +198,126 @@ describe('cookrewd electron shim', () => {
       if (!window.webContents.isDestroyed()) window.webContents.send('skin:changed', 'riso')
     }
     expect(sent).toEqual([['skin:changed', ['riso']]])
+  })
+
+  it('says the shell installs updates only when its launcher said so', async () => {
+    expect((await load()).app.shellInstallsUpdates).toBe(false)
+    process.env.COOKREWD_UPDATES = '1'
+    const { app } = await load()
+    expect(app.shellInstallsUpdates).toBe(true)
+    // The switch leaves the environment with the daemon's others: panes never see it.
+    expect(process.env.COOKREWD_UPDATES).toBeUndefined()
+  })
+
+  // THE NATIVE SHELL'S SERVICES: notifications, the menu bar item, focus and relaunch go to
+  // the owner as $shell:* events; its answers come back by the owner link only.
+  describe('under the native shell', () => {
+    const native = async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      process.env.COOKREWD_SHELL = 'native'
+      const shim = await load()
+      const sent: Array<[string, readonly unknown[]]> = []
+      shim.connectOwner((channel, args) => {
+        sent.push([channel, args])
+        return true
+      })
+      // Boot is done once the owner window has loaded its page.
+      new shim.BrowserWindow({ webPreferences: { preload: '/app/out/preload/index.js' } }).loadURL('file:///app/index.html')
+      sent.length = 0
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+      return { shim, sent, settle }
+    }
+
+    it('shows a notification there, and hears its click and refusal back by id', async () => {
+      const { shim, sent, settle } = await native()
+      expect(shim.Notification.isSupported()).toBe(true)
+      const note = new shim.Notification({ title: 'Planner needs you', body: '中文 ✓', silent: true })
+      const clicked = vi.fn()
+      const failed = vi.fn()
+      note.on('click', clicked)
+      note.on('failed', failed)
+      note.show()
+      expect(sent).toEqual([['$shell:notify', [{ id: note.id, title: 'Planner needs you', body: '中文 ✓', silent: true }]]])
+      shim.ownerDispatch.send('$shell:notification', [note.id, 'click'])
+      shim.ownerDispatch.send('$shell:notification', ['someone-else', 'click'])
+      await settle()
+      expect(clicked).toHaveBeenCalledTimes(1)
+      shim.ownerDispatch.send('$shell:notification', [note.id, 'failed', 'not allowed'])
+      await settle()
+      expect(failed).toHaveBeenCalledWith({}, 'not allowed')
+      // Answered for good: a late click finds nothing.
+      shim.ownerDispatch.send('$shell:notification', [note.id, 'click'])
+      await settle()
+      expect(clicked).toHaveBeenCalledTimes(1)
+    })
+
+    it('draws the tray there and runs the row chosen', async () => {
+      const { shim, sent, settle } = await native()
+      const stop = vi.fn()
+      const tray = new shim.Tray()
+      tray.setTitle('● Remote')
+      tray.setContextMenu(shim.Menu.buildFromTemplate([{ label: 'Ada is on this Mac', enabled: false }, { type: 'separator' }, { label: 'Stop', click: stop }]))
+      expect(sent.at(-1)).toEqual(['$shell:tray', [{ title: '● Remote', tooltip: '', items: [
+        { label: 'Ada is on this Mac', separator: false, enabled: false },
+        { label: '', separator: true, enabled: false },
+        { label: 'Stop', separator: false, enabled: true }
+      ] }]])
+      shim.ownerDispatch.send('$shell:tray-click', [0])
+      shim.ownerDispatch.send('$shell:tray-click', [2])
+      await settle()
+      expect(stop).toHaveBeenCalledTimes(1)
+      tray.destroy()
+      expect(sent.at(-1)).toEqual(['$shell:tray', [null]])
+    })
+
+    it('emits links, second launches and power on main\'s own emitters, nothing else', async () => {
+      const { shim, settle } = await native()
+      const opened = vi.fn()
+      const second = vi.fn()
+      const resumed = vi.fn()
+      shim.app.on('open-url', opened)
+      shim.app.on('second-instance', second)
+      shim.powerMonitor.on('resume', resumed)
+      const ipc = vi.fn()
+      shim.ipcMain.on('$shell:open-url', ipc)
+      shim.ownerDispatch.send('$shell:open-url', ['cookrew://join/İstanbul'])
+      shim.ownerDispatch.send('$shell:second-instance', [['/Applications/Cookrew.app/Contents/MacOS/Cookrew', 'cookrew://x', 3]])
+      shim.ownerDispatch.send('$shell:power', ['resume'])
+      shim.ownerDispatch.send('$shell:power', ['shutdown'])
+      await settle()
+      expect(opened.mock.calls[0][1]).toBe('cookrew://join/İstanbul')
+      expect(second.mock.calls[0][1]).toEqual(['/Applications/Cookrew.app/Contents/MacOS/Cookrew', 'cookrew://x'])
+      expect(resumed).toHaveBeenCalledTimes(1)
+      expect(ipc).not.toHaveBeenCalled()
+    })
+
+    it('is focused as its app says, so the notifier speaks while it is not', async () => {
+      const { shim } = await native()
+      const win = shim.BrowserWindow.getAllWindows()[0]
+      expect(win.isFocused()).toBe(true)
+      shim.ownerDispatch.window('window', 'blur', [{}])
+      expect(win.isFocused()).toBe(false)
+      shim.ownerDispatch.window('window', 'focus', [{}])
+      expect(win.isFocused()).toBe(true)
+    })
+
+    it('asks the shell to focus the window and to relaunch', async () => {
+      const { shim, sent } = await native()
+      shim.app.relaunch()
+      shim.BrowserWindow.getAllWindows()[0].focus()
+      expect(sent).toEqual([['$shell:relaunch', []], ['$shell:focus', []]])
+    })
+  })
+
+  it('has no notifications, and ignores the shell\'s words, under another owner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const shim = await load()
+    expect(shim.Notification.isSupported()).toBe(false)
+    const opened = vi.fn()
+    shim.app.on('open-url', opened)
+    shim.ownerDispatch.send('$shell:open-url', ['cookrew://x'])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(opened).not.toHaveBeenCalled()
   })
 
   it('maps blocker types to caffeinate flags', async () => {

@@ -297,7 +297,7 @@ import { admissionEpoch, createRememberedUnlocks } from './unlock-remembered'
 import { createUnlockGrantDoor } from './unlock-grant'
 import type { SealKeyPair } from '../shared/relay-seal'
 import { fingerprintOfDigest } from '../shared/key-fingerprint'
-import { electronUpdateInstaller } from './update-install'
+import { electronUpdateInstaller, shellInstallsUpdates } from './update-install'
 import type { UpdateStatus } from '../shared/update-check'
 import { commandRun, createSessionReader, linuxSession, remoteBuild, remoteSettingsFile } from './remote-probe'
 import { createRemoteTray } from './remote-tray'
@@ -10824,14 +10824,16 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('telemetry:status', () => telemetryStatus())
   ipcMain.handle('telemetry:set', (_e, on: unknown) => (typeof on === 'boolean' ? setTelemetryOn(on) : telemetryStatus()))
   // And the update check's (UpdateRow.tsx). Packaged only, so a source build answers null and shows no row.
-  const updateCheck = app.isPackaged
+  // Under the native shell the shell installs (shellInstallsUpdates): main looks, with no installer.
+  const shellUpdates = shellInstallsUpdates(app)
+  const updateCheck = app.isPackaged || shellUpdates
     ? createUpdateCheck({
         version: app.getVersion(),
         file: path.join(homedir(), '.cookrew', 'update-check.json'),
         // Electron's own stack, not Node's: it honours the system proxy.
         fetch: (url, init) => net.fetch(url, init),
         publish: publishUpdateStatus,
-        installer: electronUpdateInstaller()
+        installer: shellUpdates ? undefined : electronUpdateInstaller()
       })
     : null
   const launchSettings = createLaunchSettings({ file: launchSettingsPath(homedir()), boot: launchBoot, signedIn: () => accounts.account() !== null })

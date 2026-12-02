@@ -161,7 +161,7 @@ func TestRealCookrewdWatchAndShare(t *testing.T) {
 		}
 	}
 	settle(2 * time.Second)
-	for _, l := range []string{"devices", "New device", "A watch", "PAIR THIS WATCH"} {
+	for _, l := range []string{"devices", "New device", "A watch", "SIGN IN"} {
 		if err := tt.Click(l); err != nil {
 			t.Fatalf("click %q: %v %q", l, err, tt.Texts())
 		}
