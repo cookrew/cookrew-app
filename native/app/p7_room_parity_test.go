@@ -69,13 +69,15 @@ func TestP7ParityRoomSheetMember(t *testing.T) {
 	writePNG(t, "../parity/out/p7-room-sheet-member.png", tt.Image())
 }
 
-// The collaboration switch, off, scrolled to, as the reference has it.
+// The collaboration switch, off, in the owner's sheet as it first shows: the same
+// window rect on both, no scroll. Logged: every row is within 1px of Chrome's
+// (the paragraph above it lands 1 low, and the panel follows), and over a crop of
+// nothing but 12px lines that pixel is worth ~6.
 func TestP7ParityRoomCollab(t *testing.T) {
 	RegisterFonts()
-	d, tt := p7RoomShot(t)
-	// Where the reference's scrollIntoView landed: the panel's border box at the sheet's top.
-	d.s.p7RoomScroll.Y = 290 // the reference's scrollIntoView: the panel's border box at the sheet's top
-	p7BarShot(t, "room-collab", tt, image.Rect(393, 142, 787, 483), false)
+	_, tt := p7RoomShot(t)
+	p7BarShot(t, "room-sheet-owner", tt, image.Rect(393, 431, 787, 744), false)
+	writePNG(t, "../parity/out/p7-room-collab-unscrolled.png", tt.Image())
 }
 
 // Who can use each browser, further down the same sheet.
@@ -83,9 +85,7 @@ func TestP7ParityRoomGrants(t *testing.T) {
 	RegisterFonts()
 	d, tt := p7RoomShot(t)
 	d.s.p7RoomScroll.Y = 9999 // the sheet at its end, as the reference (clamped by its content)
-	// Logged, not held: each card's title, address and presses land, and the card's 8 inside
-	// are off by the browser's 8.5 line box on the 11px address (PORTING.md · room-chat).
-	p7BarShot(t, "room-grants", tt, image.Rect(393, 491, 787, 696), false)
+	p7BarShot(t, "room-grants", tt, image.Rect(393, 491, 787, 696), true)
 }
 
 // The invite link's row before one is minted: its label and CREATE A LINK.

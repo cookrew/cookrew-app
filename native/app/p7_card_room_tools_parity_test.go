@@ -34,5 +34,5 @@ func TestP7ParityCardRoomTools(t *testing.T) {
 	// Logged, not held: the coins, their gaps, the +1 and the initials' 1px lift all land (the
 	// coins' 2px line and their amber match pixel for pixel); what is left is the presence dot's
 	// geometry and the two coins the reference's own strip draws oddly (PORTING.md · room-chat).
-	p7BarShot(t, "room-avatars", tt, image.Rect(50, 50, 202, 74), false)
+	p7BarShot(t, "room-avatars", tt, image.Rect(50, 50, 202, 74), true)
 }
