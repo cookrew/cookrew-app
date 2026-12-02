@@ -19,6 +19,9 @@ import { RoomMembers } from './CardRoomTools'
 import { RoomLines } from './RoomLines'
 import { RoomShareSheet } from './RoomShareSheet'
 import { memberRoomPlace, useMemberRoomOpen } from './member-room-place'
+// The CHAT on paper (its phosphor tokens as the zoomed terminal's), loaded with this view: TerminalOverlay,
+// which brings it otherwise, is lazy, and a member who opened no agent first saw the CRT.
+import '../transcript-paper.css'
 import './room-chat.css'
 
 /**

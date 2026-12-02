@@ -86,11 +86,36 @@
 .cr-room-view {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  /* Over the stage as another machine's view is (machine-guest.css · .mg-stage): the devices
+     stop's overview (41), Shared with you (44) and the errors (45) are under it. At 20 it was
+     drawn under the overview, and OPEN showed nothing but the dock stepping aside. */
+  z-index: 46;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--cream, #f4efe4);
+}
+/* The member's view wears the full view's head and CHAT outside .zv-fullview: its tokens
+   (full-views.css), as the view's toolbar takes them (zoom.css · .zv-view-tools). Without
+   them the head's fonts were invalid and fell back to the page's 16px. */
+.cr-room-view {
+  --fv-paper: var(--sumi-paper, #f4efe4);
+  --fv-card: var(--sumi-card, #fbf8f1);
+  --fv-ink: var(--sumi-ink, #1d1a16);
+  --fv-soft: var(--sumi-ink-soft, #5d554a);
+  --fv-muted: var(--sumi-muted, #6f675b);
+  --fv-hair: var(--sumi-hair, rgba(29, 26, 22, 0.1));
+  --fv-hair-2: var(--sumi-hair-2, rgba(29, 26, 22, 0.16));
+  --fv-seal: var(--sumi-seal, #a8692b);
+  --fv-wait: var(--sumi-wait, #c0392b);
+  --fv-serif: var(--sumi-serif, 'Iowan Old Style', Palatino, Georgia, serif);
+  --fv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+}
+/* Back stands first in the head: .cr-look-corner alone is placed at a transcript's top right,
+   where it lay over Members (⋯). */
+.cr-room-view .zv-fv-head > .cr-look-corner {
+  position: static;
+  height: 28px;
 }
 .cr-room-view-lede {
   margin: 0;
@@ -101,6 +126,12 @@
 }
 .cr-room-view .zv-fv-head { flex: 0 0 auto }
 .cr-room-view-chat.lod-overlay {
+  /* In the column, not a canvas card's fixed overlay (styles.css · .lod-overlay): fixed, it
+     took a card's insets and stood 30 px tall under the box. */
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  animation: none;
   flex: 1;
   min-height: 0;
   overflow: auto;

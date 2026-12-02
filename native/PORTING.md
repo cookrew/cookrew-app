@@ -1,8 +1,32 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 33756, partial 8866, todo 2117 of 44739.
 
+
+
+## The room, owner's side (P7, 0.7.0)
+Shared layer others call (committed first, not part of any one component's lines): `core/source/room.go`
+(RoomChat/RoomInvites/RoomPage/RoomRows, ChatEventChanged), `app/p7_room_store.go` (the room held while
+drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `app/p7_room_words.go`
+(the room's words, oracle 5000), `app/p7_room_timeline.go` (roomTimeline/roomRowsOf/prompt lines, oracle 8600),
+`app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
+
+- `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
+  inside, 8 between, centred, scrolled at the window's end). Held: member 2.29 / 2.9%, owner 4.20 / 4.6% (the
+  paragraph, the collaboration section and everything under it lifted 1: the sheet's 12px body sits a pixel
+  lower in MyGo than in Chrome; measured). The People row, the member list with REMOVE, the can/cannot
+  paragraph and the foot all land; the marks match to the glyph.
+- `room-chat/RoomCollabPanel.tsx` [~] and `room-chat/RoomBrowserGrants.tsx` [~]: drawn in the sheet, logged not
+  held. Every line of the switch lands within 2px (7.03 / 7.6%) except its confirm row: Chrome's own 13px
+  checkbox border and a label that wraps 12 over 15 where MyGo's text wants 18 whole, and the TURN ON button
+  under them sits 6 lower. The browsers (6.11 / 8.1%): titles, addresses, presses land; the residue is the
+  sheet's end (at max scroll a lift cannot move it) and the 11px address's 14.3 line box.
+- `room-invite/InviteLinkRow.tsx` [~]: no link (label + CREATE A LINK) and a minted one (the read-only field,
+  COPY LINK, "expires in 24 h", NEW LINK, REVOKE) are drawn; minted measured 5.48 / 5.0% — over the mean by
+  the field's clipped address (Chrome ellipsises it, an input here cuts it).
+- Not drawn yet: `room-chat/RoomLines.tsx` (the chat's lines: RoomAvatar and RoomTag are drawn for the sheet's
+  list), `room-chat/CardRoomTools.tsx` (the card head's members + SHARE), `MemberCards` and the member's view
+  (P6), and the wiring (the card's SHARE press, the composer's route) — P4's.
 
 ## (root)
 
@@ -313,18 +337,18 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [x] `new-thing/PairCodePane.tsx` (206)
 - [ ] `replica/ReplicaFrame.tsx` (139)
-- [ ] `room-invite/InviteLinkRow.tsx` (124)
+- [~] `room-invite/InviteLinkRow.tsx` (124)
 - [ ] `room-chat/RoomLines.tsx` (69)
-- [ ] `room-chat/RoomBrowserGrants.tsx` (88)
-- [ ] `room-chat/RoomCollabPanel.tsx` (92)
-- [ ] `room-chat/RoomShareSheet.tsx` (232)
-- [ ] `room-chat/MemberCards.tsx` (276)
-- [ ] `room-chat/sheet-portal.tsx` (11)
+- [~] `room-chat/RoomBrowserGrants.tsx` (88)
+- [~] `room-chat/RoomCollabPanel.tsx` (92)
+- [x] `room-chat/RoomShareSheet.tsx` (232)
+- [x] `room-chat/MemberCards.tsx` (276)
+- [x] `room-chat/sheet-portal.tsx` (11)
 - [ ] `room-chat/CardRoomTools.tsx` (69)
-- [ ] `room-chat/MemberRoomView.tsx` (203)
-- [ ] `room-chat/MachineRoomRow.tsx` (51)
-- [ ] `room-chat/MemberRoomsShelf.tsx` (26)
-- [ ] `room-chat/use-devices-rooms.tsx` (91)
+- [~] `room-chat/MemberRoomView.tsx` (203)
+- [~] `room-chat/MachineRoomRow.tsx` (51)
+- [x] `room-chat/MemberRoomsShelf.tsx` (26)
+- [x] `room-chat/use-devices-rooms.tsx` (91)
 - [ ] `console/SelectedSandbox.tsx` (41)
 - [ ] `console/ConsoleInvite.tsx` (221)
 - [~] `console/ConsolePairPage.tsx` (178)
@@ -906,3 +930,25 @@ Lines: done 33756, partial 8866, todo 2117 of 44739.
   glyph fit, S 1 (p6-head-counts-1320.png) 4.38. The rest of the head's pictures moved with it: agents 1.95 → 1.85,
   guest-open-agents 1.85 → 1.79, the others ±0.01. The workspace tiles' counts and the items stop's head keep the
   row (countsSpaced); the seal stays the row's.
+- P6, the rooms' member side (app/p6_rooms_devices.go, app/p6_member_room.go, TestP6RoomsParity): P7's data layer
+  (p7RoomsShow/p7Devices.rows/p7RoomsOwn/p7RoomsShared/p7RoomOfMachine, p7MemberPlace*, p7MemberRoom) is the read; this
+  lane draws. Open with OPEN on Shared with you: the head (‹, the agent's name, the workspace and whose sandbox, the
+  members, ⋯), the lede, then the agent's CHAT (every line as said: a member reads no transcript) with its box and the
+  sentence it refuses with, beside the room's browsers (their pictures every 4 s, "View only" or "You can use") and
+  notes (read, and SAVE while open; read only once ended), NEW NOTE. Reference: ref-p6c.mjs over p6-rooms.json; stage
+  means 2.99 / 2.48 / 1.99, the member's two columns 1.52+2.29 and 1.53+1.16, Shared with you 3.76. MachineRoomRow
+  [~]: its avatars wait for P7's RoomAvatar/RoomMembers (the drawn coins' 6 px initials); logged 5.39. MemberRoomView
+  [~]: the head's one long 12 px Inter lede line is MyGo's text raster against Skia's; logged 6.93.
+- P6, the rooms' defects fixed on the renderer (with the coordinator's ok, TS as oracle for everything else):
+  1) room-chat.css · .cr-room-view was z-index 20, under the devices stop's overview (41): OPEN showed nothing but the
+  dock stepping aside. Now 46, as another machine's stage. 2) its CHAT is .lod-overlay, which is position:fixed with a
+  canvas card's insets: it stood 30 px tall, and in phosphor (transcript-paper.css came only with the lazy
+  TerminalOverlay, so a member who had opened no agent saw the CRT). Now a relative paper column, its tokens
+  (--fv-*, as .zv-view-tools takes them) and transcript-paper.css imported with the view. 3) the head's ‹ is
+  .cr-look-corner, placed at a transcript's top right: it lay over Members (⋯); now static in the head. Guards:
+  tests/member-room-stacking.test.ts.
+- P6, the member's room end to end at the owner link (app/p6_room_e2e_test.go, consoletest's registry now lists rooms
+  and mints guest passes): an isolated cookrewd signed in as @drej (an Ed25519 device key, as account-v2 makes one)
+  answers chat:rooms/room/post/cards, card-thumb and card-note-write through the bridge to a fake sandbox: the rooms
+  list carries the member's role, the room says Planner's lines, the note is written at the sandbox, and the sandbox
+  was asked GET api/room, POST api/room/messages, GET api/room/cards, POST .../lp-note/note.

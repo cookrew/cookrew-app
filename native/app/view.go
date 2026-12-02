@@ -34,6 +34,10 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			return
 		}
 		s.guard(c, func() { s.window(c, k, ww, wh) })
+		// The room's share sheet is the window's modal: over everything (p7_room_sheet.go).
+		if s.p7RoomUI.Open {
+			s.p7RoomSheetView(c, ww, wh, k)
+		}
 	})
 	s.pressPassDone()
 }
@@ -202,6 +206,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.m17RemoteCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 		s.p6GuestView(c, k, w, h)
+		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)
+		s.p6RoomShelf(c, k, w)
+		s.p6MemberRoomView(c, k, w, h)
 	})
 }
 
