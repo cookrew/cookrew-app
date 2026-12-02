@@ -47,7 +47,7 @@ func TestRealCookrewdUpdateCheck(t *testing.T) {
 		os.MkdirAll(filepath.Dir(saved), 0o700)
 		os.WriteFile(saved, []byte(`{"on":true,"checkedAt":`+itoa(int(time.Now().UnixMilli()-60_000))+
 			`,"latest":{"version":"99.0.0","url":"https://github.com/cookrew/cookrew-app/releases/tag/v99.0.0"}}`), 0o600)
-		opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+		opts.Runtime = CheckoutRuntime(repo)
 		var logs bytes.Buffer
 		opts.Stdout, opts.Stderr = &logs, &logs
 		owner := source.NewOwner()

@@ -7,18 +7,24 @@
  * The bundle electron-builder makes must hold, after scripts/mygo-graft.cjs:
  *
  *   Contents/MacOS/Cookrew       the MyGo app — a Go binary, not Electron's
- *   Contents/MacOS/cookrewd      the Electron binary it replaced, for the daemon's Node
- *   Contents/Resources/app.asar  with out/daemon/index.js inside
+ *   Contents/MacOS/cookrewd      the daemon's runtime: a plain node, not Electron
+ *   Contents/Resources/app/      the app unpacked, with out/daemon/index.js, and a
+ *                                node-pty that cookrewd loads
+ *   Contents/Frameworks          no Electron Framework (nothing in the bundle runs it)
  *   Info.plist                   NSPrincipalClass NSApplication (Electron's AtomApplication
  *                                is not a class of the MyGo binary)
  *
- * Exit 0 when it is, 1 when not, 2 on a bad argument. Never launches anything.
+ * COOKREW_DAEMON_RUNTIME=electron checks the fallback instead (cookrewd the Electron
+ * binary, the app in Resources/app or, as 0.7.x shipped, app.asar).
+ *
+ * Exit 0 when it is, 1 when not, 2 on a bad argument. Launches nothing but cookrewd
+ * itself, to ask what it is and to load node-pty (no pty is opened).
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 
-const app = process.argv[2]
+const app = process.argv[2] && path.resolve(process.argv[2])
 if (!app) {
   console.error('usage: check-mygo-bundle.mjs <Cookrew.app>')
   process.exit(2)
@@ -47,13 +53,43 @@ else {
   else pass(`Contents/MacOS/${named} is the MyGo app, not Electron`)
 }
 
-try {
-  const { statFile } = await import('@electron/asar')
-  const file = statFile(path.join(contents, 'Resources', 'app.asar'), 'out/daemon/index.js')
-  if (!file.size) fail('app.asar holds out/daemon/index.js')
-  else pass(`app.asar holds out/daemon/index.js (${file.size} bytes)`)
-} catch (error) {
-  fail('app.asar holds out/daemon/index.js', error)
+if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
+  const folder = path.join(contents, 'Resources', 'app', 'out', 'daemon', 'index.js')
+  if (existsSync(folder)) pass(`Resources/app holds out/daemon/index.js (${statSync(folder).size} bytes)`)
+  else try {
+    const { statFile } = await import('@electron/asar')
+    const file = statFile(path.join(contents, 'Resources', 'app.asar'), 'out/daemon/index.js')
+    if (!file.size) fail('app.asar holds out/daemon/index.js')
+    else pass(`app.asar holds out/daemon/index.js (${file.size} bytes)`)
+  } catch (error) {
+    fail('app.asar holds out/daemon/index.js', error)
+  }
+} else {
+  const frameworks = path.join(contents, 'Frameworks')
+  const electron = existsSync(frameworks) ? readdirSync(frameworks).filter((f) => /^Electron|Helper/.test(f)) : []
+  if (electron.length) fail('no Electron Framework in the bundle', electron.join(', '))
+  else pass('no Electron Framework in the bundle')
+  // The runtime, asked: a plain node says no Electron version. Its environment is
+  // emptied of what would make it something else.
+  const asked = { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 30000 }
+  try {
+    const said = JSON.parse(execFileSync(runtime, ['-p', 'JSON.stringify({ node: process.version, electron: process.versions.electron ?? null, modules: process.versions.modules })'], asked))
+    if (said.electron !== null) fail('Contents/MacOS/cookrewd is node, not Electron', `it says Electron ${said.electron}`)
+    else pass(`Contents/MacOS/cookrewd is node ${said.node} (ABI ${said.modules}), not Electron`)
+  } catch (error) {
+    fail('Contents/MacOS/cookrewd is node, not Electron', error)
+  }
+  const root = path.join(contents, 'Resources', 'app')
+  const entry = path.join(root, 'out', 'daemon', 'index.js')
+  if (!existsSync(entry)) fail('Resources/app holds out/daemon/index.js')
+  else pass(`Resources/app holds out/daemon/index.js (${statSync(entry).size} bytes)`)
+  if (existsSync(path.join(contents, 'Resources', 'app.asar'))) fail('no app.asar beside Resources/app (one app, not two)')
+  try {
+    execFileSync(runtime, ['-e', `require(${JSON.stringify(path.join(root, 'node_modules', 'node-pty'))})`], asked)
+    pass('cookrewd loads the bundle\'s node-pty')
+  } catch (error) {
+    fail('cookrewd loads the bundle\'s node-pty', error)
+  }
 }
 
 try {

@@ -111,10 +111,16 @@ native/
 ```
 Cookrew.app/Contents/
 ├── MacOS/Cookrew          this app      (go tool mygo build, native/)
-├── MacOS/cookrewd         Electron, only as cookrewd's Node (ELECTRON_RUN_AS_NODE;
-│                                        node-pty keeps Electron's ABI, the fuses keep RunAsNode)
-└── Resources/app.asar     out/daemon (the daemon's entry), node_modules, renderer
+├── MacOS/cookrewd         a plain node 24.19.0 (Electron 42's own Node; scripts/node-runtime.cjs:
+│                                        nodejs.org, pinned sha256, strip -x) — node-pty is N-API
+└── Resources/app/         out/daemon (the daemon's entry), node_modules (mac.asar: false)
 ```
+
+No `Frameworks/`: Electron Framework, its helpers and Squirrel are gone (448 MB → 264 MB
+unpacked, side zip 147 MB → 75 MB). The shipped daemon's environment drops
+`NODE_OPTIONS`/`NODE_PATH` (what Electron's fuses used to refuse). The fallback
+`COOKREW_DAEMON_RUNTIME=electron` keeps Electron as cookrewd (ELECTRON_RUN_AS_NODE);
+`core/daemon · BundleOf` reads both, and 0.7.x's `app.asar` too.
 
 The bundle is still electron-builder's — same appId `dev.cookrew.app`, signing team,
 entitlements, designated requirement and notarization — so TCC grants, the keychain
@@ -125,8 +131,8 @@ takes the bundle's version (`package.json`, or extraMetadata's for a preview) an
 written into `mygo.json` for that build and put back — so `package.json` is the one
 version a release has, and a `go tool mygo build` by hand says `0.0.0-dev` rather than a
 release number no bundle carries. `COOKREW_MYGO=0` builds the Electron
-app instead. `npm run dist:mac` builds cookrewd's bundle first: an app.asar without
-`out/daemon` is refused, not shipped.
+app instead (with `-c.mac.asar=true`: its fuses load only an asar). `npm run dist:mac`
+builds cookrewd's bundle first: an app without `out/daemon` is refused, not shipped.
 
 **Windows and Linux stay Electron** until their builds are taken over the same way: the
 graft is macOS only, and `release.yml`'s Windows leg is unchanged.
