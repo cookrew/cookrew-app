@@ -52,7 +52,12 @@ export interface WorkspaceShot {
  * needs a real window, and it is one call.
  */
 export interface Capturer {
-  capture(rect: ShotRect): Promise<{ resize(options: { width: number }): { toJPEG(quality: number): Buffer } }>
+  /**
+   * The window's picture of rect, at most maxWidth across: the shell that takes
+   * it is the one that can shrink it (the daemon cannot decode a bitmap), so the
+   * width is asked for, not applied afterwards.
+   */
+  capture(rect: ShotRect, maxWidth: number): Promise<{ toJPEG(quality: number): Buffer }>
 }
 
 const UUID_ISH = /^[A-Za-z0-9_-]{1,64}$/
@@ -90,14 +95,16 @@ export class WorkspaceShots {
     if (file === null || this.capturer === null) return false
     if (rect.width < 1 || rect.height < 1) return false
     try {
-      const image = await this.capturer.capture({
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
-      })
-      const width = Math.min(SHOT_MAX_WIDTH, Math.round(rect.width))
-      const jpeg = image.resize({ width }).toJPEG(SHOT_QUALITY)
+      const image = await this.capturer.capture(
+        {
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        },
+        Math.min(SHOT_MAX_WIDTH, Math.round(rect.width))
+      )
+      const jpeg = image.toJPEG(SHOT_QUALITY)
       if (jpeg.length === 0) return false
       mkdirSync(this.dir, { recursive: true })
       writeFileSync(file, jpeg)

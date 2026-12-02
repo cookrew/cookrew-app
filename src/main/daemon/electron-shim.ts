@@ -299,6 +299,47 @@ let ownerHasConnected = false
 /** The native shell's services (Notification, Tray, focus, relaunch): `$shell:<name>` events to the owner. */
 const toShell = (name: string, ...args: unknown[]): void => toOwner(`$shell:${name}`, args)
 
+/** The daemon's own asks (owner-link.ts · ask), wired by entry.ts: what only the app's hands can do. */
+type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<unknown>
+let shellAsk: ShellAsk | null = null
+
+/** setShellAsk makes the app's hands reachable: a screen frame, its window's picture, a question. */
+export function setShellAsk(fn: ShellAsk | null): void {
+  shellAsk = fn
+}
+
+/** askShell is one ask, refused where nothing can answer it. */
+const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
+  const ask = shellAsk
+  if (ask === null) return Promise.reject(new Error(`${channel}: the app is not there to answer`))
+  return timeoutMs === undefined ? ask(channel, args) : (ask as (c: string, a: readonly unknown[], t: number) => Promise<unknown>)(channel, args, timeoutMs)
+}
+
+/**
+ * A PICTURE THE APP TOOK, as main's code reads Electron's NativeImage: its
+ * bytes, size and emptiness. It is already the format the app gave (a screen
+ * frame is JPEG, a window's picture PNG), so toJPEG/toPNG hand those bytes
+ * back rather than re-encoding what this process cannot decode.
+ */
+interface ShellImage {
+  isEmpty(): boolean
+  getSize(): { width: number; height: number }
+  toJPEG(quality?: number): Buffer
+  toPNG(): Buffer
+  toDataURL(): string
+}
+
+const imageOf = (bytes: unknown, width: number, height: number): ShellImage => {
+  const data = bytes instanceof Uint8Array ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Buffer.alloc(0)
+  return {
+    isEmpty: (): boolean => data.length === 0,
+    getSize: () => ({ width, height }),
+    toJPEG: (): Buffer => data,
+    toPNG: (): Buffer => data,
+    toDataURL: (): string => `data:image/png;base64,${data.toString('base64')}`
+  }
+}
+
 function toOwner(channel: string, args: readonly unknown[]): void {
   if (ownerSink !== null) {
     ownerSink(channel, args)
@@ -341,7 +382,14 @@ export class BrowserWindow extends EventEmitter {
   static getFocusedWindow(): null {
     return null
   }
-  readonly webContents: EventEmitter & { send: (channel: string, ...args: unknown[]) => void; isDestroyed: () => boolean }
+  readonly webContents: EventEmitter & {
+    send: (channel: string, ...args: unknown[]) => void
+    isDestroyed: () => boolean
+    /** The window's picture, taken by the app (core/shell · Window). */
+    capturePage: (rect?: { x: number; y: number; width: number; height: number }, maxWidth?: number) => Promise<ShellImage>
+    /** The same, fitted by the app to maxWidth (index.ts · WorkspaceShots). */
+    capturePageScaled: (rect?: { x: number; y: number; width: number; height: number }, maxWidth?: number) => Promise<ShellImage>
+  }
   private readonly owner: boolean
   constructor(options?: unknown) {
     super()
@@ -358,7 +406,35 @@ export class BrowserWindow extends EventEmitter {
         if (!this.owner) return missing(`webContents.postMessage(${channel}) on a window that is not the owner's`)
         portHub.handOver(channel, message, transfer ?? [])
       },
-      capturePage: (): Promise<never> => Promise.reject(new Error('cookrewd cannot see the owner window; the app captures it'))
+      /** The window's picture, taken by the app (core/shell · Window): the wall's pictures, the phone's shot. */
+      capturePage: async (rect?: { x: number; y: number; width: number; height: number }, maxWidth?: number): Promise<ShellImage> => {
+        const asked = async (area: unknown, width: unknown): Promise<ShellImage> => {
+          const answer = (await askShell('$shell:capture', [{ op: 'window', rect: area, maxWidth: width }])) as {
+            jpeg?: unknown
+            png?: unknown
+            width?: unknown
+            height?: unknown
+          } | null
+          // JPEG when a width was asked for (a shot for the wall), PNG otherwise.
+          const bytes = answer?.jpeg instanceof Uint8Array ? answer.jpeg : answer?.png
+          return imageOf(bytes, Number(answer?.width) || 0, Number(answer?.height) || 0)
+        }
+        if (!this.owner) return Promise.reject(new Error('cookrewd cannot see a window that is not the owner window'))
+        return asked(rect ?? null, maxWidth ?? null)
+      },
+      /**
+       * The same, for a caller that knows the picture must be shrunk and this
+       * process cannot do it (index.ts · WorkspaceShots): the app fits it and
+       * answers a JPEG.
+       */
+      capturePageScaled: async (rect?: { x: number; y: number; width: number; height: number }, maxWidth?: number): Promise<ShellImage> => {
+        const answer = (await askShell('$shell:capture', [{ op: 'window', rect: rect ?? null, maxWidth: maxWidth ?? null }])) as {
+          jpeg?: unknown
+          width?: unknown
+          height?: unknown
+        } | null
+        return imageOf(answer?.jpeg, Number(answer?.width) || 0, Number(answer?.height) || 0)
+      }
     })
     this.webContents = loud('webContents', contents)
     if (this.owner) {
@@ -750,12 +826,83 @@ export const systemPreferences = loud('systemPreferences', {
   getUserDefault: (): undefined => undefined
 })
 
+/**
+ * THE SCREENS, AS THE APP SEES THEM (core/shell · the app's Displays). main asks
+ * synchronously (screen.getAllDisplays), so these are a cache the app fills:
+ * read once when first asked, and again when it is older than a few seconds.
+ */
+interface ShownDisplay {
+  readonly id: number
+  readonly bounds: { x: number; y: number; width: number; height: number }
+  readonly size: { width: number; height: number }
+  readonly scaleFactor: number
+}
+const DISPLAY_TTL_MS = 10_000
+let displays: { list: ShownDisplay[]; primary: number; at: number } | null = null
+let displaysAsking = false
+
+function refreshDisplays(): void {
+  if (!launch.nativeShell || displaysAsking) return
+  displaysAsking = true
+  void askShell('$shell:screen', [{ op: 'displays' }])
+    .then((answer) => {
+      const a = answer as { displays?: unknown; primary?: unknown } | null
+      const list: ShownDisplay[] = []
+      for (const raw of Array.isArray(a?.displays) ? a.displays : []) {
+        const d = raw as { id?: unknown; x?: unknown; y?: unknown; width?: unknown; height?: unknown; scaleFactor?: unknown }
+        const id = Number(d.id)
+        const w = Number(d.width)
+        const h = Number(d.height)
+        if (!Number.isFinite(id) || !Number.isFinite(w) || !Number.isFinite(h)) continue
+        const scale = Number(d.scaleFactor) > 0 ? Number(d.scaleFactor) : 1
+        list.push({ id, bounds: { x: Number(d.x) || 0, y: Number(d.y) || 0, width: w, height: h }, size: { width: Math.round(w * scale), height: Math.round(h * scale) }, scaleFactor: scale })
+      }
+      displays = { list, primary: Number(a?.primary) || list[0]?.id || 0, at: Date.now() }
+    })
+    .catch((error: unknown) => console.error(`[cookrewd] the app did not say what screens it has: ${String(error)}`))
+    .finally(() => {
+      displaysAsking = false
+    })
+}
+
+const shownDisplays = (): ShownDisplay[] => {
+  if (displays === null || Date.now() - displays.at > DISPLAY_TTL_MS) refreshDisplays()
+  return displays?.list ?? []
+}
+
 export const screen = loud('screen', Object.assign(new EventEmitter(), {
-  getAllDisplays: (): unknown[] => [],
-  getPrimaryDisplay: (): unknown => ({ id: 0, bounds: { x: 0, y: 0, width: 0, height: 0 }, size: { width: 0, height: 0 }, scaleFactor: 1 })
+  getAllDisplays: (): unknown[] => shownDisplays(),
+  getPrimaryDisplay: (): unknown => {
+    const list = shownDisplays()
+    return list.find((d) => d.id === displays?.primary) ?? list[0] ?? { id: 0, bounds: { x: 0, y: 0, width: 0, height: 0 }, size: { width: 0, height: 0 }, scaleFactor: 1 }
+  }
 }))
 
-export const desktopCapturer = { getSources: (): Promise<unknown[]> => Promise.resolve([]) }
+/**
+ * THE SCREENS' PICTURES, TAKEN BY THE APP (core/shell · Frames): the daemon has
+ * no window to capture with, and the grant is the app's. Frames come already
+ * fitted to the thumbnail size asked for and already JPEG, as
+ * use-source-electron.ts reads them.
+ */
+export const desktopCapturer = {
+  getSources: async (options?: { types?: readonly string[]; thumbnailSize?: { width?: number; height?: number } }): Promise<unknown[]> => {
+    if (!launch.nativeShell) return []
+    const maxSide = Math.max(16, Math.round(options?.thumbnailSize?.width ?? 1280))
+    const answer = (await askShell('$shell:screen', [{ op: 'frames', maxSide }])) as { frames?: unknown } | null
+    const sources: unknown[] = []
+    for (const raw of Array.isArray(answer?.frames) ? answer.frames : []) {
+      const f = raw as { displayId?: unknown; jpeg?: unknown; width?: unknown; height?: unknown }
+      const jpeg = f.jpeg instanceof Uint8Array ? f.jpeg : null
+      sources.push({
+        id: `screen:${String(f.displayId ?? '')}`,
+        name: `Screen ${String(f.displayId ?? '')}`,
+        display_id: String(f.displayId ?? ''),
+        thumbnail: imageOf(jpeg, Number(f.width) || 0, Number(f.height) || 0)
+      })
+    }
+    return sources
+  }
+}
 
 const emptyImage = (): unknown => loud('NativeImage', { isEmpty: (): boolean => true, toPNG: (): Buffer => Buffer.alloc(0), toDataURL: (): string => '', getSize: () => ({ width: 0, height: 0 }) })
 export const nativeImage = loud('nativeImage', { createEmpty: emptyImage, createFromPath: emptyImage, createFromBuffer: emptyImage, createFromDataURL: emptyImage })
