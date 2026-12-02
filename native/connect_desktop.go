@@ -130,21 +130,22 @@ func electronBinary(repo string) string {
 }
 
 // prefsDir is where this app keeps its own files (its switches, its windows' places:
-// mygo · PathUserData): a folder of its own inside the Electron app's userData when it
-// is the app in use — not beside it, where Electron's window-state.json is, so going
-// back to an Electron build finds its files as it left them — else the sandbox's.
+// mygo · PathUserData): under -sandbox, the sandbox's; shipped, a folder of its own
+// inside the Electron app's userData — not beside it, where Electron's window-state.json
+// is, so going back to an Electron build finds its files as it left them; from a checkout,
+// where every dev build of this app has kept them.
 func prefsDir() (string, error) {
-	if exe, err := os.Executable(); err == nil && *repoFlag == "" && *baseFlag == "" {
+	if *baseFlag != "" {
+		return filepath.Join(*baseFlag, "mygo"), nil
+	}
+	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
 			home, err := os.UserHomeDir()
 			return filepath.Join(home, "Library", "Application Support", "cookrew", "mygo"), err
 		}
 	}
-	base := *baseFlag
-	if base == "" {
-		base = "/tmp/cookrew-native"
-	}
-	return filepath.Join(base, "mygo"), nil
+	dir, err := os.UserConfigDir()
+	return filepath.Join(dir, "Cookrew"), err
 }
 
 // sandboxHooks: under -sandbox only, how a trial build is looked at and driven
