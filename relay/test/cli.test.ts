@@ -160,12 +160,14 @@ describe.skipIf(process.platform === 'win32')('up with TURN', () => {
 
   it('runs coturn beside the relay: credentials for a caller, its state in /metrics, both stopped by SIGTERM', async () => {
     const fake = fakeTurnserver(dir, { mode: 'reply', name: 'good-turnserver' })
-    const health = await freePort()
-    const file = await turnConfig('turn-up.json', fake.binary, health)
+    // The health listener on port 0, its port read back from "listening": a port picked
+    // first and bound later can be taken in between, and the relay then exits before it
+    // listens (v0.7.2's release CI, 2026-12-03: "timed out waiting for the relay to listen").
+    const file = await turnConfig('turn-up.json', fake.binary)
     const running = startBundle(bundle, ['up', '--config', file])
     try {
       await until(() => /listening \{/.test(running.output()), 'the relay to listen', 15_000)
-      const bound = JSON.parse(/listening (\{.*\})/.exec(running.output())![1]) as { https: { port: number } }
+      const bound = JSON.parse(/listening (\{.*\})/.exec(running.output())![1]) as { https: { port: number }; health: { port: number } }
       await until(() => fake.events().some((event) => event.event === 'start'), 'coturn to start', 10_000)
       const pass = signer.mint({ role: 'caller', dev: PHONE, dn: 'A phone' })
       const answer = await ask('https', bound.https.port, '/v1/turn', { ca: tls.ca, headers: { [RELAY_SESSION_HEADER]: pass } })
@@ -178,7 +180,7 @@ describe.skipIf(process.platform === 'win32')('up with TURN', () => {
       expect(statSync(secretFile).mode & 0o777).toBe(0o600)
       const secret = readFileSync(secretFile, 'utf8').trim()
       const turnState = async (): Promise<string> =>
-        (JSON.parse((await ask('http', health, '/metrics')).body) as { turn: { state: string } }).turn.state
+        (JSON.parse((await ask('http', bound.health.port, '/metrics')).body) as { turn: { state: string } }).turn.state
       const deadline = Date.now() + 10_000
       let state = await turnState()
       while (state !== 'running' && Date.now() < deadline) {
