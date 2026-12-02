@@ -47,6 +47,8 @@ type p6State struct {
 	stackX, itemsX, navX, rowX, rowW float32
 	// bake is the fraction the faces being drawn are rasterized at (p8_face_bake.go).
 	bake float32
+	// tiles is each workspace tile's own state: its deck's place, its fan, its press (p6_tile_fan.go).
+	tiles map[string]*p6Tile
 }
 
 // p6Unsnap is how far MyGo's whole-pixel paint moved something laid out at x:

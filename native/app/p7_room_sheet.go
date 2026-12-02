@@ -311,7 +311,7 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 		}
 		if live {
 			ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.TextInputBase(c.Key("room-link"), &rs.Link.URL).ReadOnly(true).Height(30).Padding(0, 8).Font(Mono).FontSize(12).
+				imeTextInputBase(c.Key("room-link"), &rs.Link.URL).ReadOnly(true).Height(30).Padding(0, 8).Font(Mono).FontSize(12).
 					TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Grow(1).Label("Invite link")
 				p7RoomPick(c, k, "COPY LINK", rs.LinkBusy, func() { s.p7RoomCopyLink() })
 			})

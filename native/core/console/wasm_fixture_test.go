@@ -1,0 +1,57 @@
+package console
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
+)
+
+// TestConsoleWasmFixture is not a test of its own: it holds up the account and
+// machines TestConsoleSignInToTheAccountsMachines uses — the fake registry (auth
+// requests, sessions, desktops, the relay at /api/m) and a fake Mac behind it — for
+// a browser driving the built Wasm console (parity/console-wasm-machine.mjs).
+//
+//	COOKREW_WASM_FIXTURE=<dir> go test ./core/console -run TestConsoleWasmFixture -timeout 15m
+//
+// It writes <dir>/fixture.json ({registry, auth, helper, machine}) and waits for
+// <dir>/stop. helper's POST /approve?nav=<the auth host's address> is the person
+// signing in on the auth host: it answers {code, state} for the console's return.
+func TestConsoleWasmFixture(t *testing.T) {
+	dir := os.Getenv("COOKREW_WASM_FIXTURE")
+	if dir == "" {
+		t.Skip("set COOKREW_WASM_FIXTURE")
+	}
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(200 - i)
+	}
+	fleet := map[string]any{"machine": map[string]any{"id": macID, "name": "Studio"}, "workspaces": []any{
+		map[string]any{"id": "w1", "name": "Cookrew", "agents": []any{map[string]any{"id": "a1", "name": "Ada", "phase": "waiting"}}}}}
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": map[string]any{"cpuPercent": 12}})
+	reg := consoletest.NewRegistry(t)
+	reg.Macs[macID] = mac
+	reg.Desktops = []map[string]any{
+		{"id": macID, "name": "Studio", "online": true, "appVersion": "0.7.2", "profile": map[string]any{"os": "darwin"}},
+	}
+	helper := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		code, state := reg.Approve(r.URL.Query().Get("nav"))
+		json.NewEncoder(w).Encode(map[string]string{"code": code, "state": state})
+	}))
+	defer helper.Close()
+	said, _ := json.Marshal(map[string]string{"registry": reg.URL(), "auth": reg.AuthOrigin, "helper": helper.URL, "machine": macID})
+	if err := os.WriteFile(filepath.Join(dir, "fixture.json"), said, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(14 * time.Minute); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "stop")); err == nil {
+			return
+		}
+	}
+}

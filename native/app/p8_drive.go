@@ -113,6 +113,33 @@ func (s *Store) Drive(line string) string {
 			arg = "\r"
 		}
 		s.term.input(arg)
+	case "allow":
+		// allow screen | allow accessibility: the same call the desk's Allow row
+		// makes (remote_rows.go · open), for a trial run that has to see the OS.
+		rc, ok := s.src.(source.RemoteControl)
+		if !ok {
+			return "no remote control here"
+		}
+		pane := strings.TrimSpace(arg)
+		if pane != "screen" && pane != "accessibility" {
+			return "allow screen | allow accessibility"
+		}
+		done := make(chan string, 1)
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+			defer cancel()
+			if err := rc.OpenScreenSettings(ctx, pane); err != nil {
+				done <- p8DriveErr(err)
+				return
+			}
+			done <- "asked for " + pane
+		}()
+		select {
+		case msg := <-done:
+			return msg
+		case <-time.After(20 * time.Second):
+			return "no answer in 20s"
+		}
 	case "secret":
 		// secret seal <value> | secret unseal <sealed>: the app's own keychain
 		// sealer (native/shell_secrets.go), for a trial run that has to prove a

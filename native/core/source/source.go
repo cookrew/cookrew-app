@@ -96,6 +96,8 @@ type Owner struct {
 	// The browser casts' relayed ports (cast.go): asked for, by nonce, and open, by id.
 	portWaiters map[string]*ownerPort
 	portsOpen   map[float64]*ownerPort
+	// The followers of each terminal's trace:latest-changed (latest_watch.go).
+	latestNudge map[string]map[chan struct{}]bool
 }
 
 // NewOwner wraps a link. Pass Owner.Dispatch as the link's event function.
@@ -104,7 +106,7 @@ func NewOwner() *Owner { return &Owner{} }
 // Dispatch routes the daemon's owner-window events to followers
 // (ownerlink.EventFunc).
 func (o *Owner) Dispatch(channel string, args []any) {
-	if o.dispatchPty(channel, args) || o.dispatchPort(channel, args) {
+	if o.dispatchPty(channel, args) || o.dispatchPort(channel, args) || o.dispatchLatest(channel, args) {
 		return
 	}
 	var kind Kind

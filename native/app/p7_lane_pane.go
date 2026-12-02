@@ -190,7 +190,7 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			}
 			p7MenuHint(c, k, "In the shared tree"+on+". A lane is a worktree of its own, on its own branch; this agent moves there and its work lands back by a press here, never by a prompt.")
 			// .tf-input: 28 high on the rule, 5/8 in (the 1px edge inside), 12px.
-			in := ui.TextInputBase(c.Key("menu-lane-in"), &m.draft).Placeholder("lane name").Font(Mono).FontSize(12).TextColor(k.Ink).
+			in := imeTextInputBase(c.Key("menu-lane-in"), &m.draft).Placeholder("lane name").Font(Mono).FontSize(12).TextColor(k.Ink).
 				PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(p7LaneW).Height(28).Padding(0, 9).Background(k.Card).
 				InsetShadow(0, 0, 0, 1, k.Rule).Label("Lane name").AutoFocus()
 			name := strings.TrimSpace(m.draft)

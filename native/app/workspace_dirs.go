@@ -109,7 +109,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
 					heading := func(text string) { ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(.9).TextColor(k.Muted) }
 					input := func(key, label, placeholder string, v *string) ui.Element {
-						return ui.TextInputBase(c.Key(key), v).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).Grow(1).MinWidth(0).
+						return imeTextInputBase(c.Key(key), v).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).Grow(1).MinWidth(0).
 							Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(4).Disabled(f.busy)
 					}
 					heading("BRIEF")

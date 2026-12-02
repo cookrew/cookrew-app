@@ -71,7 +71,7 @@ func rpButton(c *ui.Context, label string, primary, disabled bool, click func())
 
 // rpInput is .rp-unlock-input on Chromium's own field: white, a grey hairline, 16 px words, 10 inside, 8 above and below.
 func rpInput(c *ui.Context, key, label string, value *string, w float32) ui.Element {
-	return ui.TextInputBase(c.Key(key), value).Label(label).Font("Arial, Helvetica, sans-serif").FontSize(16).
+	return imeTextInputBase(c.Key(key), value).Label(label).Font("Arial, Helvetica, sans-serif").FontSize(16).
 		TextColor(ui.RGB(0, 0, 0)).CaretColor(ui.RGB(0, 0, 0)).Background(ui.RGB(255, 255, 255)).Border(1, rpField).Radius(2).
 		Width(w).Height(42).Padding(0, 11).Margin(8, 0, 8, 0)
 }

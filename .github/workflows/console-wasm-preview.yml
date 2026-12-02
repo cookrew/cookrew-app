@@ -1,0 +1,84 @@
+# THE WASM CONSOLE, BUILT BY HAND AND LOOKED AT BEFORE A RELEASE SHIPS IT.
+#
+# Dispatch only. Builds exactly what release.yml's `web` job builds for
+# console.cookrew.dev (go tool mygo build -platform web → scripts/console-wasm.mjs),
+# checks the files a static host will be handed, and keeps them as an artifact.
+# With `deploy` on (and repository variable COOKREW_PAGES_PREVIEW_DEPLOY = true) it
+# uploads them as a PREVIEW of the console project, branch `wasm-preview`: its
+# own address (wasm-preview.<project>.pages.dev), never the production branch.
+name: console wasm preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version the build says it is (no v), e.g. 0.7.2-preview.1'
+        required: true
+      deploy:
+        description: 'Upload as the Pages preview (branch wasm-preview)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - run: npm ci --ignore-scripts
+      - name: Build the Wasm console and check what the host is handed
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          (cd native && go tool mygo build -platform web)
+          COOKREW_CONSOLE_VERSION="$VERSION" node scripts/console-wasm.mjs native/build/web out/console
+          npm run console:size
+          test -z "$(find out/console -type f -size +25M)"
+          test "$(node -p "require('./out/console/version.json').version")" = "$VERSION"
+          test -f out/console/_headers && test -f out/console/index.html && test ! -e out/console/404.html
+          test ! -e out/console/_worker.js && test ! -e out/console/_routes.json && test ! -e out/console/functions
+          grep -q "script-src 'self' 'wasm-unsafe-eval';" out/console/_headers
+          if grep -q "'unsafe-eval'" out/console/_headers; then echo "::error::the policy lets strings run"; exit 1; fi
+          # Each part is named by its own bytes.
+          for f in out/console/assets/wasm/*.wasm; do
+            case "$f" in *"$(sha256sum "$f" | cut -c1-64)"*) ;; *) echo "::error::$f is not named by its content"; exit 1 ;; esac
+          done
+          du -sh out/console; ls -l out/console/assets/wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console-wasm-preview
+          path: out/console
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: inputs.deploy && vars.COOKREW_PAGES_PREVIEW_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: web-preview
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-wasm-preview
+          path: console
+      - name: Upload as a preview (never the production branch)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONSOLE_PROJECT: ${{ vars.COOKREW_PAGES_CONSOLE }}
+        run: |
+          test -n "$CONSOLE_PROJECT"
+          npx --yes wrangler@4.160.0 pages deploy console --project-name="$CONSOLE_PROJECT" --branch=wasm-preview --commit-hash="$GITHUB_SHA"

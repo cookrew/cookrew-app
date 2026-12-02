@@ -19,6 +19,7 @@ import { sameOrigin } from './v2-http'
 import type { NamesFeature } from './names'
 import { createCanvasRelay, type CanvasRelay } from './v2-canvas-relay'
 import { createFunnelRoute, type FunnelMount } from './funnel-routes'
+import { createUsageRoute, type UsageMount } from './usage-routes'
 import { authHostOf, handleAuthHost } from './auth-host'
 import { apiHostOf, enterApiHost } from './api-host'
 import { consoleScopeRefuses } from './console-scope'
@@ -128,6 +129,8 @@ export interface RegistryDeps {
   lineSeenFile?: string
   /** The onboarding funnel's daily sums (funnel-routes.ts). Absent → /v1/funnel does not exist. */
   funnel?: FunnelMount
+  /** The core flows' daily counts (usage-routes.ts). Absent → /v1/usage does not exist. */
+  usage?: UsageMount
 }
 
 /** An account name: the same shape a handle has everywhere else on this site. */
@@ -150,6 +153,7 @@ export function createRegistry(deps: RegistryDeps): Server {
   const { store, log } = deps
   const authorize = deps.authorize ?? ((id: string) => defaultAuthorize(store)(id))
   const funnel = deps.funnel ? createFunnelRoute(deps.funnel, deps.v2) : null
+  const usage = deps.usage ? createUsageRoute(deps.usage, deps.v2) : null
 
   /**
    * What the write routes need, assembled once.
@@ -509,6 +513,8 @@ export function createRegistry(deps: RegistryDeps): Server {
 
     // ── THE ONBOARDING FUNNEL: POST an event, GET the owner's totals ──────
     if (funnel && funnel.handle(request, response, url.pathname)) return
+    // ── THE USAGE COUNTS: POST a finished day, GET the owner's totals ─────
+    if (usage && usage.handle(request, response, url.pathname)) return
 
     // POST /v1/presets — PUBLISH. The write side of the gate (A3), mounted.
     //

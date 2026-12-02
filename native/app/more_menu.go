@@ -190,6 +190,10 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 			if _, ok := s.src.(source.LaunchSettings); ok {
 				s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
 			}
+			// The person's own report, with no crash behind it (crash_sheet.go): where there is a folder to keep it.
+			if s.Crashes != nil {
+				s.moreItem(c, k, "summary", "Report a problem…", false, true, s.openReportProblem, nil)
+			}
 			s.moreItem(c, k, "expand", "Refresh", false, true, s.resync, nil)
 		})
 	})

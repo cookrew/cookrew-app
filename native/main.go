@@ -20,6 +20,8 @@ import (
 )
 
 func main() {
+	// A panic main sees is written as a report before it goes on (crash_desktop.go).
+	defer crashRecover()
 	// A browser's page follows the system's appearance; the desktop's window is paper (main.tsx · applyColorScheme).
 	// A phone's page (no console) reloads for its machine's newer build (machine-session.ts).
 	store := &app.Store{SchemeAuto: runtime.GOOS == "js", PhonePage: runtime.GOOS == "js"}
@@ -70,7 +72,7 @@ func main() {
 			return
 		}
 		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
-		attachDesk(win)
+		attachDesk(win, store)
 		win.Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
@@ -91,6 +93,14 @@ func main() {
 			}
 		})
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
+		// Last run's crash, or the daemon's death now: the person is asked (app/crash_sheet.go).
+		if r := crashReports(); r != nil {
+			win.Update(func() {
+				store.Crashes = r
+				store.CheckCrashes()
+			})
+			onCrashFound(func() { win.Update(store.CheckCrashes) })
+		}
 		// An installed phone app in full screen draws under the notch (fullscreen.ts · startInstalledCover).
 		if store.PhonePage {
 			app.CoverInstalledApp()
@@ -115,4 +125,6 @@ func main() {
 	if runErr != nil {
 		log.Fatal(runErr)
 	}
+	// A normal quit: nothing to report next time.
+	crashDisarm()
 }

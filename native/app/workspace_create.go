@@ -174,7 +174,7 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Text(c, "NEW WORKSPACE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).Height(14)
 			input := func(key, label, placeholder string, value *string) ui.Element {
-				return ui.TextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
+				return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
 					Height(30).Padding(0, 9).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(3).Disabled(f.busy)
 			}
 			name := input("workspace-new-name", "Workspace name", "workspace name", &f.name).FillWidth().AutoFocus()

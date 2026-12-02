@@ -247,7 +247,7 @@ func (s *Store) nameHostWith(c *ui.Context, k Ink, id, name string, look nameLoo
 	}
 	col.Children(func() {
 		if e.st.Editing {
-			in := ui.TextInputBase(c.Key("rename-"+id), &e.st.Draft).Font(look.font).FontSize(look.size).FontWeight(look.weight).
+			in := imeTextInputBase(c.Key("rename-"+id), &e.st.Draft).Font(look.font).FontSize(look.size).FontWeight(look.weight).
 				TextColor(k.Ink).CaretColor(k.Ink).Background(k.Paper).Border(1, k.Ink).Radius(4).Padding(1, 5).Width(look.width).
 				InsetShadow(0, 0, 0, 3, k.Wait.Alpha(0.22)).Label("Rename " + name)
 			if e.st.Error != nil {

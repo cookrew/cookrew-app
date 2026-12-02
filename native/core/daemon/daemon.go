@@ -138,6 +138,27 @@ func (d *Daemon) Exited() <-chan struct{} { return d.exited }
 // Err is how the daemon ended (nil for a clean exit), valid after Exited.
 func (d *Daemon) Err() error { return d.err }
 
+// Pid is the daemon's process id (its crash reports carry it: core/crash · DaemonExit).
+func (d *Daemon) Pid() int {
+	if d.cmd.Process == nil {
+		return 0
+	}
+	return d.cmd.Process.Pid
+}
+
+// ExitStatus is how the process ended, valid after Exited: its exit code, or
+// the signal that ended it ("" when none). -1, "" before it has.
+func (d *Daemon) ExitStatus() (code int, signal string) {
+	st := d.cmd.ProcessState
+	if st == nil {
+		return -1, ""
+	}
+	if ws, ok := st.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return st.ExitCode(), ws.Signal().String()
+	}
+	return st.ExitCode(), ""
+}
+
 // Stop drops the leash, which ends the daemon (entry.ts exits when stdin ends).
 func (d *Daemon) Stop() {
 	d.leash.Close()

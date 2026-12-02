@@ -71,3 +71,9 @@ func TestFitKeepsSmall(t *testing.T) {
 		t.Fatalf("fit: %v", b)
 	}
 }
+
+// The accessibility grant is asked through the system (ax_darwin_cgo.go): it
+// answers, and does not prompt or crash from a background process.
+func TestAccessibilityAnswers(t *testing.T) {
+	_ = accessibilityTrusted()
+}

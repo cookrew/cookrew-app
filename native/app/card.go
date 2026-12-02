@@ -191,18 +191,20 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		}), 17*sc, 67*sc)
 		// The reply box: Enter or the arrow sends (quick-reply.tsx).
 		draft := s.draftOf(a.ID)
-		At(ui.Row(c.Key("card-reply")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+		reply := At(ui.Row(c.Key("card-reply")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
 			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
 			hint := "Reply to " + a.Name + "…"
 			if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
 				hint = a.Name + " could not start"
 			}
-			in := ui.TextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
+			in := imeTextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
 				TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4)).
 				Label("Quick reply to " + a.Name)
 			if in.Submitted() {
 				s.sendReply(a.ID)
 			}
+			// quick-reply.tsx · usePromptAttach: a picture pasted here goes into this agent's draft.
+			in.OnPaste(func(string) bool { return s.takeClipboardPictures(c.Services(), a.ID) })
 			ready := *draft != ""
 			bg, fg := k.Paper2, k.Dim
 			if ready {
@@ -214,6 +216,9 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
 			}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
 		}), 17*sc, 205*sc)
+		if files := reply.DroppedFiles(); files != nil {
+			s.p1CardDropped(a.ID, files)
+		}
 		// The × that removes the agent hangs off the corner (the app's confirm asks first).
 		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {

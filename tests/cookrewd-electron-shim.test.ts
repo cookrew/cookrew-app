@@ -442,6 +442,49 @@ describe('cookrewd electron shim', () => {
       expect(() => shim.safeStorage.encryptString('x')).toThrow()
     })
 
+    it('hears the accessibility grant too, and not the camera', async () => {
+      const { shim, settle } = await native()
+      const asked: string[] = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push(`${channel}:${(args[0] as { name?: string })?.name ?? ''}`)
+        return { status: 'granted' }
+      })
+      expect(shim.systemPreferences.isTrustedAccessibilityClient(false)).toBe(false)
+      await settle()
+      expect(shim.systemPreferences.isTrustedAccessibilityClient(false)).toBe(true)
+      expect(asked).toContain('$shell:grant:accessibility')
+      // The screen grant is still its own question.
+      shim.systemPreferences.getMediaAccessStatus('screen')
+      await settle()
+      expect(asked).toContain('$shell:grant:screen')
+    })
+
+    it('raises the accessibility prompt, and knows which app to name', async () => {
+      const { shim, settle } = await native()
+      const asked: Array<[string, readonly unknown[]]> = []
+      let axCalls = 0
+      shim.setShellAsk(async (channel, args) => {
+        asked.push([channel, args])
+        if (channel === '$shell:identity') return { name: 'Cookrew', bundle: 'dev.cookrew.app', exe: '/Applications/Cookrew.app/Contents/MacOS/Cookrew', packaged: true }
+        if (channel === '$shell:grant') {
+          const a = args[0] as { name?: string; prompt?: boolean }
+          if (a.name === 'accessibility' && a.prompt === true) {
+            axCalls += 1
+            return { status: 'denied' }
+          }
+          return { status: 'denied' }
+        }
+        return null
+      })
+      // Asking WITH the prompt is what lists the app in Settings.
+      expect(shim.systemPreferences.isTrustedAccessibilityClient(true)).toBe(false)
+      await settle()
+      expect(axCalls).toBe(1)
+      expect(asked.some(([c, a]) => c === '$shell:grant' && (a[0] as { prompt?: boolean })?.prompt === true)).toBe(true)
+      // The identity: the name System Settings will list.
+      expect(shim.app.shellIdentity()).toEqual({ name: 'Cookrew', bundle: 'dev.cookrew.app', exe: '/Applications/Cookrew.app/Contents/MacOS/Cookrew', packaged: true })
+    })
+
     it('asks the shell to focus the window and to relaunch', async () => {
       const { shim, sent } = await native()
       shim.app.relaunch()
