@@ -3,7 +3,7 @@
 //
 //   node native/parity/ref-serve.mjs &           (:5397)
 //   Chrome --headless=new --remote-debugging-port=<port> --user-data-dir=<tmp>
-//   node native/parity/ref-shell.mjs [port]      → parity/ref/d-more.png, d-wall.png, parity/out/shell-rects.json
+//   node native/parity/ref-shell.mjs [port] [page]→ parity/ref/d-more.png, d-wall.png, parity/out/shell-rects.json
 //
 // 1180×760, ×1, light, as the other references.
 import { writeFileSync } from 'node:fs'
@@ -11,12 +11,13 @@ import { fileURLToPath } from 'node:url'
 import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
 
 const port = Number(process.argv[2] ?? 9334)
+const page = Number(process.argv[3] ?? 5397) // the fixture server's port (P1 runs its own)
 const ref = (name) => fileURLToPath(new URL(`./ref/${name}`, import.meta.url))
 const out = (name) => fileURLToPath(new URL(`./out/${name}`, import.meta.url))
 const t = await tab(port)
 await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
 await t.size(1180, 760, { mobile: false, dsf: 1, scheme: 'light' })
-await t.go('http://127.0.0.1:5397/')
+await t.go(`http://127.0.0.1:${page}/`)
 await sleep(8000)
 const click = (sel, text) => t.value(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `(e.textContent || e.getAttribute('aria-label') || '').includes(${JSON.stringify(text)})` : 'true'}); if (!el) return false; el.click(); return true })()`)
 const rects = (sel) => t.value(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); return { text: (e.innerText || e.getAttribute('aria-label') || '').slice(0, 80), x: b.x, y: b.y, w: b.width, h: b.height, font: s.font, color: s.color, bg: s.backgroundColor, border: s.border, transform: s.transform } })`)
