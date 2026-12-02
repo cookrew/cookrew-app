@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 42574, partial 2026, todo 139 of 44739.
+Lines: done 42777, partial 1823, todo 139 of 44739.
 
 
 
@@ -398,7 +398,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `room-chat/MemberCards.tsx` (276)
 - [x] `room-chat/sheet-portal.tsx` (11)
 - [~] `room-chat/CardRoomTools.tsx` (69)
-- [~] `room-chat/MemberRoomView.tsx` (203)
+- [x] `room-chat/MemberRoomView.tsx` (203)
 - [~] `room-chat/MachineRoomRow.tsx` (51)
 - [x] `room-chat/MemberRoomsShelf.tsx` (26)
 - [x] `room-chat/use-devices-rooms.tsx` (91)
@@ -1027,3 +1027,17 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   answers chat:rooms/room/post/cards, card-thumb and card-note-write through the bridge to a fake sandbox: the rooms
   list carries the member's role, the room says Planner's lines, the note is written at the sandbox, and the sandbox
   was asked GET api/room, POST api/room/messages, GET api/room/cards, POST .../lp-note/note.
+- P6, the member side closed against P7's merged layer (12:38–, main baa69910): P7's own coin/words/place/store
+  are the read; this lane draws and wires. SHARE on a sandbox's card and ⋯ in the member's view now open P7's
+  RoomShareSheet (p7RoomSheetOpen) instead of a private flag: the member's branch (members, Leave) is the sheet's.
+  MemberCards' operable branch is drawn: an address and GO, a line and TYPE, ↵ and ⌫ (chat:card-browse with
+  navigate/type/key), the picture's press as the page's fraction (ObserveInput), the refusal said under the card;
+  the frames are asked again 600 ms after an action. TestP6RoomActions: the ⋯ opens the sheet on the room's device,
+  GO navigates, ↵/⌫ are keys, TYPE a line — each at the sandbox, through the fake source.
+  Numbers (ref-p6c.mjs + p6-rooms.json, 1180×760): room-member stage 2.49 → 1.91, room-ended 2.00 → 1.42; the head
+  band 6.93 → 1.92 (the lede is 12 px at a fixed 16 px line — MyGo's LineHeight multiplies the font's natural line,
+  not the size — and the banner carries its 1 px rule, which was missing); the two columns 1.52+2.29 and
+  1.53+1.16; Shared with you 4.14 → 3.76 with the coin's rim taken as 2×S (p6RoomCoin, the camera's scale; P7's own
+  24 keeps its device pixel). MachineRoomRow stays [~]: its row band is 8.62 logged, its coins' and SHARE label's
+  ink boxes match the renderer's within a pixel — what is left is the devices caption's own words 2–6 px low on the
+  merged renderer (both cards' captions, not this row: reported) and a 17 px coin's coverage against Skia's.

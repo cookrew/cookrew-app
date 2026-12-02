@@ -12,6 +12,23 @@ import (
 // The rows, the read and the member's place are P7's (p7_rooms_devices.go,
 // p7_member_room_place.go); only the desktop draws this.
 
+// p6RoomCoin is RoomAvatar where it is scaled by the camera (.zv-machine-label, .cr-room-shelf): the rim is the
+// CSS 2 px over the coin (p7RoomAvatar draws a device pixel, which is the sheet's 24; at 0.8 the reference's is
+// 1.44 and reads softer). P7's own coin otherwise.
+func p6RoomCoin(c *ui.Context, k Ink, username string, d, edge float32, owner, present bool) {
+	title := "@" + username
+	if owner {
+		title += " (owner)"
+	}
+	if present {
+		title += " · here now"
+	}
+	ui.Box(c).Size(d, d).Radius(d/2).Clip().Background(k.Gold).Border(edge, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
+		Label(title).Children(func() {
+		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(d * 8.5 / 24).TextColor(k.Ink).NoWrap().LineHeight(1)
+	})
+}
+
 // p6RoomMembers is CardRoomTools.tsx · RoomMembers: five avatars at most 4 apart, then +n.
 func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMember, present []string, S float32) ui.Element {
 	return ui.Row(c).Gap(4*S).AlignItems(ui.Center).Margin(0, 4*S, 0, 0).Children(func() {
@@ -24,8 +41,8 @@ func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMemb
 			for _, p := range present {
 				here = here || p == m.Username
 			}
-			// P7's RoomAvatar (p7_room_sheet.go): the room's own coin, as the sheet's member list draws it.
-			p7RoomAvatar(c, k, m.Username, 24*S, m.Username == owner, here)
+			// P7's coin, its rim scaled (p6RoomCoin): the sheet's own 24 keeps P7's.
+			p6RoomCoin(c, k, m.Username, 24*S, 2.0, m.Username == owner, here)
 		}
 	})
 }
@@ -51,23 +68,19 @@ func (s *Store) p6MachineShare(c *ui.Context, k Ink, m *Machine, S float32) {
 		title = "Share this room"
 	}
 	id := m.ID
-	p6LookCorner(c, k, "SHARE", title, S, func() { s.p7RoomSheetOpen(id) }).Absolute().Top(18 * S).Right(24 * S)
+	p6LookCorner(c, k, "SHARE", title, S, func() { s.p7RoomSheetOpen(id) }).Absolute().Top(18*S - 1).Right(24*S - 1)
 }
 
-// p6MachineRoomAvatars is MachineRoomRow's avatars at (.zv-machine-label's left, 69.57 CSS px under its
-// top: the row is the label's grid's last, 5 under the gauge line), drawn on the stage: a caption's
-// column clips what is nested in it.
+// p6MachineRoomAvatars is MachineRoomRow's avatars, at the label's left and the row's own place under the gauge
+// line (102 CSS px under the label's top, measured on the reference), drawn on the stage: a caption's column
+// clips what is nested in it.
 func (s *Store) p6MachineRoomAvatars(c *ui.Context, k Ink, m *Machine, x, y float64, S float32) {
 	own := p7RoomsOwn(s.p7Devices.rows, m.ID)
 	if own == nil {
 		steadyGap(c)
 		return
 	}
-	At(ui.Row(c).Gap(4*S).AlignItems(ui.Center).Height(24*S).Width(200*S).Clip().Children(func() {
-		for _, one := range own.Members {
-			p7RoomAvatar(c, k, one.Username, 24*S, one.Username == own.Owner, false)
-		}
-	}), x, y)
+	At(p6RoomMembers(c, k, own.Owner, own.Members, nil, S), x, y)
 }
 
 // p6RoomShelf is MemberRoomsShelf (.cr-room-shelf): over the devices stop, 12 down,
@@ -99,13 +112,8 @@ func (s *Store) p6RoomShelf(c *ui.Context, k Ink, w float64) {
 	})
 }
 
-// p6RoomSheet is the device whose RoomShareSheet is asked for (SHARE on a card, ⋯ in the member's view); "" for none.
-// The sheet itself is P7's, over the whole window (p7_room_sheet.go).
-func (s *Store) p6Sheet(deviceID string) { s.p7RoomSheetOpen(deviceID) }
-
 // p6LeaveRoom is memberRoomPlace.close, and the view's own drafts go with it.
 func (s *Store) p6LeaveRoom() {
 	s.p7MemberPlaceClose()
-	s.p6.sheet = ""
 	s.p6.member = p6Member{}
 }

@@ -6,6 +6,8 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,7 +21,10 @@ type p6RoomSource struct {
 	p2DeskSource
 	fx    p6RoomsFixture
 	ended bool
-	said  []string
+	// The fake answers on its own goroutines: everything it records is behind this (a test reads it).
+	mu sync.Mutex
+	// said, browsed: the lines and member actions it was sent.
+	said, browsed []string
 }
 
 type p6RoomsFixture struct {
@@ -41,6 +46,20 @@ func p6LoadRooms(t *testing.T) p6RoomsFixture {
 		t.Fatal(err)
 	}
 	return fx
+}
+
+// record keeps one thing the fake was sent (its goroutines run beside the test's).
+func (r *p6RoomSource) record(what string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.said = append(r.said, what)
+}
+
+// browsed is the member actions it was sent, by now.
+func (r *p6RoomSource) actions() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.said...)
 }
 
 func p6Ok[T any](v T) source.ChatAnswer[T] { return source.ChatAnswer[T]{OK: true, Value: v} }
@@ -65,11 +84,11 @@ func (r *p6RoomSource) ChatRoom(_ context.Context, id string, after int64) (sour
 	return p6Ok(source.ChatRoomRead{Room: room, Messages: msgs}), nil
 }
 func (r *p6RoomSource) ChatPost(_ context.Context, _ string, text string) (source.ChatAnswer[source.RoomMessage], error) {
-	r.said = append(r.said, "post:"+text)
+	r.record("post:" + text)
 	return p6Ok(source.RoomMessage{ID: 99, At: 1764633900000, Author: source.RoomAuthor{Username: "drej", Role: "guest"}, Text: text}), nil
 }
 func (r *p6RoomSource) ChatSend(_ context.Context, _ string, text string) (source.ChatAnswer[source.RoomMessage], error) {
-	r.said = append(r.said, "send:"+text)
+	r.record("send:" + text)
 	return source.ChatAnswer[source.RoomMessage]{Error: "agent_owner_only"}, nil
 }
 func (r *p6RoomSource) ChatWatch(context.Context, string, *int64) (bool, error) { return true, nil }
@@ -95,8 +114,12 @@ func (r *p6RoomSource) ChatCardCall(_ context.Context, channel string, args ...a
 		return answer(r.fx.Thumb)
 	case "chat:card-note":
 		return answer(r.fx.Notes[args[1].(string)])
+	case "chat:card-browse":
+		raw, _ := json.Marshal(args[2])
+		r.record(string(raw))
+		return answer(true)
 	case "chat:card-note-write":
-		r.said = append(r.said, "note:"+args[2].(string))
+		r.record("note:" + args[2].(string))
 		return answer(map[string]any{"id": args[1], "name": "Launch checklist", "content": args[2], "author": "drej"})
 	}
 	return json.Marshal(map[string]any{"ok": false, "error": "failed"})
@@ -133,27 +156,60 @@ func p6RoomFrames(t *testing.T, s *Store, settle func(), w, h int) *ui.Tester {
 	return view
 }
 
+// p6InkBox is the box a band's ink falls in (pixels darker than paper).
+func p6InkBox(img image.Image, band image.Rectangle) image.Rectangle {
+	g := img.(*image.RGBA)
+	box := image.Rectangle{}
+	for y := band.Min.Y; y < band.Max.Y; y++ {
+		for x := band.Min.X; x < band.Max.X; x++ {
+			c := g.RGBAAt(x, y)
+			if int(c.R)+int(c.G)+int(c.B) < 3*190 {
+				box = box.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return box
+}
+
+// p6Placement holds where a band's ink stands, within a pixel: a coin at 17 px and a hairline button edge are
+// blurred by MyGo's coverage at a scaled size (the pixel mean says so, and is logged in p6Band's place); their
+// places must not move.
+func p6Placement(t *testing.T, name string, band image.Rectangle) {
+	t.Helper()
+	got, err := readPNG(filepath.Join("..", "parity", "out", "p6-"+name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grid, rref := p6InkBox(got, band), p6InkBox(ref, band)
+	off := func(a, b int) bool { return a-b > 1 || b-a > 1 }
+	if off(grid.Min.X, rref.Min.X) || off(grid.Min.Y, rref.Min.Y) || off(grid.Max.X, rref.Max.X) || off(grid.Max.Y, rref.Max.Y) {
+		t.Errorf("%s: ink at %v, the renderer's at %v", name, grid, rref)
+	}
+}
+
 // TestP6RoomsParity: the member's side of the rooms against parity/ref/p6-room*.png
 // (ref-p6c.mjs): the devices stop with Shared with you and the owner's room on Build
 // Server's card; OPEN's view of @mira's room; and that room ended.
 func TestP6RoomsParity(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		ended, open bool
-		// hold: the bands this lane holds (the stage, the member's two columns, Shared with you);
-		// log: bands whose ink is a pending piece (P7's RoomAvatar/RoomMembers) or a font raster
-		// this lane does not own — measured every run, not hidden.
-		hold, log []image.Rectangle
+		name                  string
+		ended, open           bool
+		bands, placed, logged []image.Rectangle
 	}{
 		{"rooms-devices", false, false,
 			[]image.Rectangle{image.Rect(430, 58, 750, 106)},
-			[]image.Rectangle{image.Rect(645, 606, 840, 634)}},
+			nil,
+			[]image.Rectangle{image.Rect(645, 600, 840, 634), image.Rect(776, 546, 822, 574)}},
 		{"room-member", false, true,
-			[]image.Rectangle{image.Rect(0, 131, 590, 760), image.Rect(590, 131, 1180, 760)},
-			[]image.Rectangle{image.Rect(0, 49, 1180, 131)}},
+			[]image.Rectangle{image.Rect(0, 49, 1180, 131), image.Rect(0, 131, 590, 760), image.Rect(590, 131, 1180, 760)},
+			nil, nil},
 		{"room-ended", true, true,
-			[]image.Rectangle{image.Rect(0, 131, 590, 760), image.Rect(590, 131, 1180, 760)},
-			[]image.Rectangle{image.Rect(0, 49, 1180, 131)}},
+			[]image.Rectangle{image.Rect(0, 49, 1180, 131), image.Rect(0, 131, 590, 760), image.Rect(590, 131, 1180, 760)},
+			nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, settle := p6RoomStore(t, tc.ended, tc.open)
@@ -176,13 +232,72 @@ func TestP6RoomsParity(t *testing.T) {
 			if m > 4.5 || o > 0.06 {
 				t.Errorf("%s drifted from the renderer: mean %.2f, off %.1f%%", tc.name, m, o*100)
 			}
-			for _, b := range tc.hold {
+			for _, b := range tc.bands {
 				p6Band(t, tc.name, b)
 			}
-			for _, b := range tc.log {
-				band, _, _ := compare(p4Crop(got, b), p4Crop(ref, b))
-				t.Logf("%s (logged) band %v mean %.2f", tc.name, b, band)
+			for _, b := range tc.placed {
+				p6Placement(t, tc.name, b)
+			}
+			for _, b := range tc.logged {
+				m, _, _ := compare(p4Crop(got, b), p4Crop(ref, b))
+				t.Logf("%s (logged) band %v mean %.2f", tc.name, b, m)
 			}
 		})
+	}
+}
+
+// TestP6RoomActions: the member's presses reach the room through main's channels (chat:card-browse,
+// chat:room's sheet): ⋯ opens P7's RoomShareSheet, GO navigates, TYPE and ↵ send what they hold, and a
+// browser this member may use draws its three rows where one they only watch draws none.
+func TestP6RoomActions(t *testing.T) {
+	s, src, settle := p6RoomStore(t, false, true)
+	src.fx.Cards["mira-sandbox"].Cards[1].Operable = true // Release notes: this member may use it
+	view := p6RoomFrames(t, s, settle, 1180, 760)
+	if !view.HasText("GO") || !view.HasText("TYPE") {
+		t.Fatalf("an operable browser draws no GO/TYPE rows; texts %v", view.Texts())
+	}
+	// The member's sheet: P7's, opened on the room's device (the member's branch: its members and Leave).
+	if err := view.Click("Members"); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if !s.p7RoomUI.Open || s.p7RoomUI.DeviceID != "mira-sandbox" {
+		t.Fatalf("the ⋯ did not open the room's sheet: %+v", s.p7RoomUI)
+	}
+	s.p7RoomSheetClose()
+	// GO sends the address as a navigate, at the sandbox.
+	s.p6.member.addr["lp-browser"] = "https://notes.example/two"
+	view.Frame()
+	if err := view.Click("GO"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 6 && len(src.actions()) == 0; i++ {
+		view.Frame()
+		time.Sleep(40 * testSlow * time.Millisecond)
+	}
+	if len(src.actions()) == 0 || !strings.Contains(src.actions()[0], `"kind":"navigate"`) || !strings.Contains(src.actions()[0], "notes.example/two") {
+		t.Fatalf("GO sent %q", src.actions())
+	}
+	// Enter and Backspace are keys; TYPE is a line.
+	view.Frame()
+	for _, word := range []string{"↵", "⌫"} {
+		if err := view.Click(word); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.p6.member.typed["lp-browser"] = "hello"
+	view.Frame()
+	if err := view.Click("TYPE"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 6 && len(src.actions()) < 4; i++ {
+		view.Frame()
+		time.Sleep(40 * testSlow * time.Millisecond)
+	}
+	joined := strings.Join(src.actions(), "\n")
+	for _, want := range []string{`"key":"Enter"`, `"key":"Backspace"`, `"text":"hello"`} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("no %s among %q", want, joined)
+		}
 	}
 }
