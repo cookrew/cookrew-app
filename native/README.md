@@ -122,7 +122,9 @@ item and `~/Library/Application Support/cookrew` carry over, and a running Elect
 build's Squirrel update installs this one like any other. Between packing and signing,
 `scripts/mygo-graft.cjs` (afterPack) builds this app and swaps it in; the MyGo build
 takes the bundle's version (`package.json`, or extraMetadata's for a preview) and appId,
-write into `mygo.json` for that build and put back. `COOKREW_MYGO=0` builds the Electron
+written into `mygo.json` for that build and put back — so `package.json` is the one
+version a release has, and a `go tool mygo build` by hand says `0.0.0-dev` rather than a
+release number no bundle carries. `COOKREW_MYGO=0` builds the Electron
 app instead. `npm run dist:mac` builds cookrewd's bundle first: an app.asar without
 `out/daemon` is refused, not shipped.
 
