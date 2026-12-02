@@ -56,9 +56,22 @@ func TestP2CmdWInFullScreenFromAnAgentsPage(t *testing.T) {
 		}
 	}
 	exitShown := func() bool { _, ok := tt.Find("Exit full screen"); return ok }
-	tabs := func() int { return len(browserTabs(*s.itemCard("rr-browser"))) }
+	tabs := func() int {
+		card := s.itemCard("rr-browser")
+		if card == nil {
+			return -1
+		}
+		return len(browserTabs(*card))
+	}
 
+	// The canvas as well as the fleet: the page under the transcript is drawn from
+	// the fleet, but ⌘W reads the card from the canvas (s.itemCard), and under load
+	// the canvas can come after the fleet. ⌘W then finds no card and only ends the
+	// full screen (gate, 2026-12-03: this test's tabs() met a nil card).
 	poll("the fleet", func() bool {
+		if s.itemCard("rr-browser") == nil {
+			return false
+		}
 		if ws := s.openWorkspace(); ws != nil {
 			for _, a := range ws.Agents {
 				if a.ID == "rr-checker" {
