@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 43557, partial 1182, todo 0 of 44739.
+Lines: done 44162, partial 577, todo 0 of 44739.
 
 
 
@@ -112,8 +112,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   (TestChatParity 2.41 with the wiring in, TestTranscriptPagesBack for the rail and the pages).
   P4 (dev 0.6.109): wired — the prompt's tag and p7ShownRoomPrompt's words (chat bubble and log line alike), the
   room's lines after the turn (p4TranscriptRoomLines), the agent's line with its face. Pixel: p4-roomlines.png (the
-  chat's own nesting, as MemberRoomView.tsx mounts it) logs 8.64 — the member lines on the renderer's pixels
-  (60/112, ±2 across), the agent's bubble 2px in and a line short; held once those are settled.
+  chat's own nesting, as MemberRoomView.tsx mounts it) 3.28 — the member lines, the agent's bubble and their tags on
+  the renderer's pixels, every line lifted onto Chrome's baseline with p1BodyLift (13.5/19.575, 12/1.45 for a block's
+  paragraphs) rather than by hand.
   P4 (dev 0.6.109): the room's lines drawn (p4_room_lines.go · RoomLines/RoomTag/RoomPrompt on P7's p7RoomAvatar):
   a member's words the prompt bubble with '@who' and their avatar, the agent's its own bubble. Logged, not held
   (14.79): P7's p7-room-lines.png mounts '.ctx-transcript.cr-room-view-chat' alone, where .ctx-block-prompt is the
@@ -141,7 +142,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [~] `console-main.tsx` (46)
+- [x] `console-main.tsx` (46)
+  The page's entry: boot, who is signed in, the route, the skin. Boot and the round trip back are walked in
+  TestConsoleFlow; the route is core/console's ParseRoute (oracles) and its view switch; the kept skin is
+  TestConsoleWearsTheKeptSkin (p8_console_skin.go); /pair is a page of its own (Pairing, drawn by app/p5_console_pair_page.go)
+  and /invite another (ConsoleInvite); a notification's landing is TestConsoleLanding; and every page it can land on is
+  measured by TestP8Parity*/TestP5Console* above.
   P4 (dev 0.6.109): /pair is a page of its own and the console runtime does not boot there (main.go · Pairing,
   PairView); the code page is app/p5_console_pair_page.go (ConsolePairPage.tsx, [x] below).
 - [x] `icons.tsx` (337)
@@ -195,7 +201,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   1500 bodies, 0 differ, mutants caught. Pixel reference not yet shot (the console page's ?sandbox= scene).
 - [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
-- [~] `console/ConsoleShell.tsx` (106)
+- [x] `console/ConsoleShell.tsx` (106)
+  The shell is what every console page stands in: the boot page, the top bar, the notice, the newer line. Its references
+  are ref-p8.mjs's console scenes (shot on 0.6.109) and TestP8Parity* holds them — starting 0.60 (frame), signin 1.07,
+  signin-line 1.33, gate 3.53 (frame) / 1.57 (bar), devices 1.84 / 1.52 (bar), notice 1.78 / 0.29 (the notice itself),
+  entering 1.69, newer 1.91 / 3.98 (the line), menu 1.97 / 2.54 (the menu). The bar is the shell's own and is measured
+  apart on every page that has one; the invite page is its own <main> (ConsoleInvite, [x] below).
   P4 (dev 0.6.109): the invite view is a page of its own, before and after signing in (core/console · ParseRoute's
   /invite, DecideView's invite view — oracles cover both); its token (fragment or /invite/<token>) is kept for the
   tab and taken off the address at boot (core/console/invite_token.go · console-invite-token.ts, oracle 3000 cases
@@ -314,7 +325,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [x] `stage/StageTerminal.tsx` (90)
-- [~] `stage/StageView.tsx` (453)
+- [x] `stage/StageView.tsx` (453)
+  The stage is the full view (its parts are [x] above: StageTerminal, StageItemPane, DeckParts, DeckPager, MonitorsPanel,
+  SubagentSheet, CardRoomTools wired by P7). TestFullParity holds the frame — the header, the deck, the previews, the pager,
+  the prompt and the dock — at 0.85/255 with the terminal's body masked, which is StageTerminal's own test (p6-stage-wait,
+  4.5) since a live screen is not reproducible; the item stage is 1.08 (note) / 1.26 (browser) / 1.44 (chrome); and with
+  nothing picked the card is .cr-stage-wait ("No agent here yet"), drawn and held by the same p6-stage-wait test.
 - [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
