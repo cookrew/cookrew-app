@@ -65,7 +65,7 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 		})
 		// The label and, after it in the label's grid, the machine's room (MachineRoomRow, p6_rooms_devices.go).
 		At(s.machineCaption(c, k, m, K), x+1, y+float64(K.L(fh))+K.S*44.4)
-		s.p6MachineRoomAvatars(c, k, m, x+1, y+float64(K.L(fh))+K.S*44.4+74.43, float32(K.S))
+		s.p6MachineRoomAvatars(c, k, m, x+1, y+float64(K.L(fh))+K.S*(44.4+102), float32(K.S))
 	}
 	// ZoomView.tsx · .zv-device-extra: each where the row puts it, after the account's machines.
 	if extras > 0 {

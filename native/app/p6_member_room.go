@@ -38,6 +38,8 @@ type p6Member struct {
 	newSaid   string
 	thumbs    map[string]*p6Thumb
 	notes     map[string]*p6Note
+	// A browser this member may use (operable): its address, its typed line, and the last refusal.
+	addr, typed, browseSaid map[string]string
 }
 
 type p6Thumb struct {
@@ -114,7 +116,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		steadyGap(c)
 		return
 	}
-	if s.p6.sheet == "" && c.Shortcut(0, ui.KeyEscape) {
+	if !s.p7RoomUI.Open && c.Shortcut(0, ui.KeyEscape) {
 		s.p6LeaveRoom()
 		steadyGap(c)
 		return
@@ -155,10 +157,10 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		ui.Row(c).Absolute().Left(0).Top(0).Size(fw, 54).Padding(4, 10, 10, 10).Gap(12).AlignItems(ui.Center).Children(func() {
 			p6LookCorner(c, k, "‹", "Back to devices", 1, s.p6LeaveRoom).Height(28)
 			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, agent).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).NoWrap().Translate(0, -3)
+				ui.Text(c, agent).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).NoWrap()
 				ui.Row(c).Gap(10).Children(func() {
 					for _, t := range []string{row.Workspace, "Room · @" + owner + "’s sandbox"} {
-						ui.Text(c, Caps(t)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.Muted).NoWrap().Translate(0, -1)
+						ui.Text(c, Caps(t)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.Muted).NoWrap().Translate(0, -3)
 					}
 				})
 			})
@@ -170,15 +172,15 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 				steadyGap(c)
 			}
 			dev := row.DeviceID
-			p6LookCorner(c, k, "⋯", "Members", 1, func() { s.p6.sheet = dev }).Height(28)
+			p6LookCorner(c, k, "⋯", "Members", 1, func() { s.p7RoomSheetOpen(dev) }).Height(28)
 		})
 		// The lede (.cr-room-view-lede.cr-member-banner).
 		lede := p7RoomCopy.MemberLede(owner)
 		if collab {
 			lede = p7RoomCopy.MemberLedeCollab(owner)
 		}
-		ui.Box(c).Absolute().Left(0).Top(54).Size(fw, 28).Background(ui.RGBA(0, 0, 0, 0.03)).Padding(6, 14).Children(func() {
-			ui.Text(c, lede).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.Ink).Translate(0, -2).NoWrap()
+		ui.Box(c).Absolute().Left(0).Top(54).Size(fw, 28).Background(ui.RGBA(0, 0, 0, 0.03)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Padding(6, 14).Children(func() {
+			ui.Text(c, lede).Font(Sans).FontSize(12).FixedLineHeight(16).TextColor(k.Ink).Translate(0, -1).NoWrap()
 		})
 		top := float32(82)
 		// The agent's column: the CHAT on the card's paper, the sentence, the box.
@@ -224,6 +226,12 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 			s.p6MemberCards(c, k, row.DeviceID, owner, fw-half, closed)
 		})
 	})
+}
+
+// p6Text is a map entry as an input's text: ui.TextInputBase edits what it is given.
+func p6Text(m map[string]string, key string) *string {
+	v := m[key]
+	return &v
 }
 
 // p6WsButton is .cr-ws-cancel: 9 px mono tracked 0.08em in muted, a hair edge, 3 round, 6 10 in.
@@ -379,7 +387,51 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 			}
 		})
 	}
-	ui.Box(c).Width(w).MinHeight(120).Radius(4).Border(1, k.Hair2).Background(ui.RGB(255, 255, 255)).Clip().Children(func() {
+	usable := card.Operable && !closed
+	if m.addr == nil {
+		m.addr, m.typed, m.browseSaid = map[string]string{}, map[string]string{}, map[string]string{}
+	}
+	if _, ok := m.addr[card.ID]; !ok {
+		m.addr[card.ID] = card.URL
+	}
+	act := func(browse map[string]any) {
+		delete(m.browseSaid, card.ID)
+		s.p6CardCall("chat:card-browse", []any{deviceID, card.ID, browse}, func(a p6CardAnswer) {
+			if !a.OK {
+				m.browseSaid[card.ID] = shownOr(a.Error, "failed")
+				return
+			}
+			// The picture shows the press soon after (MemberCards · THUMB_AFTER_ACTION_MS).
+			th.at = time.Now().Add(p6ThumbEvery - 600*time.Millisecond)
+		})
+	}
+	if usable {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInputBase(c.Key("room-url-"+card.ID), p6Text(m.addr, card.ID)).Label(card.Name+" address").Font(Mono).FontSize(12).
+				TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Padding(6, 8).Height(26).Grow(1).
+				OnSubmit(func() {
+					if u := strings.TrimSpace(m.addr[card.ID]); u != "" {
+						act(map[string]any{"kind": "navigate", "url": u})
+					}
+				})
+			p6WsButton(c, k, "GO", strings.TrimSpace(m.addr[card.ID]) == "", func() {
+				act(map[string]any{"kind": "navigate", "url": strings.TrimSpace(m.addr[card.ID])})
+			}).Height(26)
+		})
+	}
+	ui.Box(c).Width(w).MinHeight(120).Radius(4).Border(1, k.Hair2).Background(ui.RGB(255, 255, 255)).Clip().ObserveInput(func(ev ui.InputEvent) {
+		// A press on the picture is where on the page it landed, 0..1 of the picture (MemberCards · pressAt).
+		if !usable || ev.Kind != ui.InputPointerUp || ev.Button != 0 {
+			return
+		}
+		iw, ih := w-2, (w-2)*float32(th.h)/float32(max(1, th.w))
+		if iw <= 0 || ih <= 0 {
+			return
+		}
+		x := min(1, max(0, float64(ev.X)/float64(iw)))
+		y := min(1, max(0, float64(ev.Y)/float64(ih)))
+		act(map[string]any{"kind": "click", "x": x, "y": y})
+	}).Children(func() {
 		if th.pic != nil && !closed && th.w > 0 {
 			ui.Image(c, th.pic).Size(w-2, (w-2)*float32(th.h)/float32(th.w)).Label(card.Name + ": " + shownOr(card.Title, card.URL))
 			return
@@ -390,11 +442,26 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 		}
 		ui.Text(c, words).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.InkSoft).Margin(12)
 	})
+	if usable {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInputBase(c.Key("room-type-"+card.ID), p6Text(m.typed, card.ID)).Label("Type into "+card.Name).Placeholder("Type into the page…").
+				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Padding(6, 8).Height(26).Grow(1)
+			p6WsButton(c, k, "TYPE", m.typed[card.ID] == "", func() {
+				act(map[string]any{"kind": "type", "text": m.typed[card.ID]})
+				m.typed[card.ID] = ""
+			}).Height(26)
+			p6WsButton(c, k, "↵", false, func() { act(map[string]any{"kind": "key", "key": "Enter"}) }).Height(26)
+			p6WsButton(c, k, "⌫", false, func() { act(map[string]any{"kind": "key", "key": "Backspace"}) }).Height(26)
+		})
+	}
 	who := p7RoomCopy.BrowserViewOnly(shownOr(card.Creator, owner))
 	if card.Operable {
 		who = p7RoomCopy.BrowserYours
 	}
 	ui.Text(c, who).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.InkSoft)
+	if said := m.browseSaid[card.ID]; said != "" {
+		ui.Text(c, p7ChatErrorSentence(said, owner)).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(ui.Hex("#b3261e"))
+	}
 }
 
 func (s *Store) p6NoteAbout(card source.MemberCard, closed bool) string {
