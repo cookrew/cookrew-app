@@ -410,7 +410,15 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   renderer are pixel-identical to the old ones (frame 0.17, phone-frame-sheet 1.81); TestP2PictureStillUnderAFinger
   holds a striped picture still through a pan while its touchmoves reach the page (a 4px-slide mutant fails it).
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
-  Hand lifts → p1TextLift (P1, on 68f9a357): the sweep of the ~30 hand lifts, one surface at a time, each
+  FixedLineHeight is not rounded to whole pixels (P1, 15:40): asked and measured — a paragraph at 12/16.8 wrapped
+  over ten lines advances 16.8 a line in MyGo exactly as in Chrome: Go 43 60 77 94 110 127 144 161 178 194, Chrome
+  43 60 77 93 110 127 144 161 177 194 — the last line on the same row, total 151 either way; the only difference is
+  which line absorbs the 0.8 (Go the 5th and 10th, Chrome the 4th and 9th), so at most 1px mid-paragraph and it comes
+  back. Rounding it to 17 measures worse: 44 61 78 95 112 129 146 163 180 197, three low by the tenth line. So MyGo
+  must keep 16.8. A block that needs a pixel more than its text (a panel whose box sits high in a sheet) wants it on
+  the box — P7's Margin 9 on the collab panel is such a block offset, not a missing line. Pinned by
+  parity/oracle/p1-lines.mjs + TestP1LinesProbe (P1_LINES=1), which fails if the row list drifts.
+Hand lifts → p1TextLift (P1, on 68f9a357): the sweep of the ~30 hand lifts, one surface at a time, each
   checked against its own parity numbers. The rule covers five of them — 12px Inter (and one 11.5px label) whose
   line heights the table puts one row low — and each is pixel-identical after the change, as the rule says:
   reauth 3.06, wsremove 4.41, member room 1.92/1.53/2.29, the new-sheet's .cr-ws-say, the bar card's who 3.70→3.71.
