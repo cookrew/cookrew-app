@@ -15,6 +15,7 @@ type fakeNative struct {
 	tray    *Tray
 	trays   int
 	focused int
+	asked   []Message
 }
 
 func (f *fakeNative) Notify(n Note, clicked func(), failed func(string)) {
@@ -29,6 +30,21 @@ func (f *fakeNative) Notify(n Note, clicked func(), failed func(string)) {
 func (f *fakeNative) CloseNotification(id string) { f.closed = append(f.closed, id) }
 func (f *fakeNative) SetTray(t *Tray)             { f.tray, f.trays = t, f.trays+1 }
 func (f *fakeNative) Focus()                      { f.focused++ }
+func (f *fakeNative) Displays() []Display {
+	return []Display{{ID: "1", X: 0, Y: 0, W: 1512, H: 982, ScaleFactor: 2, Primary: true}, {ID: "2", X: 1512, Y: 0, W: 1920, H: 1080, ScaleFactor: 1}}
+}
+func (f *fakeNative) Frames(maxSide int) ([]Frame, error) {
+	return []Frame{{DisplayID: "1", JPEG: []byte{0xff, 0xd8}, Width: float64(maxSide), Height: float64(maxSide)}}, nil
+}
+func (f *fakeNative) Rect(r Rect, maxSide int) ([]byte, error) { return []byte{0xff, 0xd9}, nil }
+func (f *fakeNative) Window() ([]byte, error)                  { return []byte{0x89, 'P'}, nil }
+func (f *fakeNative) Message(m Message) (int, error) {
+	f.mu.Lock()
+	f.asked = append(f.asked, m)
+	f.mu.Unlock()
+	return m.Default, nil
+}
+func (f *fakeNative) ScreenRecording() bool { return true }
 
 type sent struct {
 	channel string
@@ -109,5 +125,78 @@ func TestWordsToTheDaemon(t *testing.T) {
 	}
 	if !reflect.DeepEqual(*out, want) {
 		t.Fatalf("sent %+v", *out)
+	}
+}
+
+// The daemon's asks for the screens (electron-shim.ts · screen, desktopCapturer):
+// the displays as it maps a cast to them, each display's frames, an area, the window.
+func TestAsks(t *testing.T) {
+	b, _, _ := bridge()
+	out, err := b.Ask("$shell:screen", []any{map[string]any{"op": "displays"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	if m["primary"] != "1" || len(m["displays"].([]any)) != 2 {
+		t.Fatalf("displays %+v", m)
+	}
+	if d := m["displays"].([]any)[1].(map[string]any); d["id"] != "2" || d["width"] != 1920.0 || d["scaleFactor"] != 1.0 {
+		t.Fatalf("second display %+v", d)
+	}
+
+	out, err = b.Ask("$shell:screen", []any{map[string]any{"op": "frames", "maxSide": 960.0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := out.(map[string]any)["frames"].([]any)
+	if len(frames) != 1 || frames[0].(map[string]any)["displayId"] != "1" || len(frames[0].(map[string]any)["jpeg"].([]byte)) != 2 {
+		t.Fatalf("frames %+v", frames)
+	}
+
+	out, _ = b.Ask("$shell:screen", []any{map[string]any{"op": "rect", "rect": map[string]any{"x": 10.0, "y": 20.0, "width": 30.0, "height": 40.0}}})
+	if len(out.(map[string]any)["jpeg"].([]byte)) != 2 {
+		t.Fatalf("rect %+v", out)
+	}
+
+	out, err = b.Ask("$shell:capture", []any{map[string]any{"op": "window"}})
+	if err != nil || len(out.(map[string]any)["png"].([]byte)) != 2 {
+		t.Fatalf("window %+v %v", out, err)
+	}
+	if _, err := b.Ask("$shell:screen", []any{map[string]any{"op": "shoot"}}); err == nil {
+		t.Fatal("an unknown op was answered")
+	}
+	if _, err := b.Ask("$shell:nothing", nil); err == nil {
+		t.Fatal("an unknown channel was answered")
+	}
+}
+
+// A question is put to the person, and their button comes back; the screen
+// grant is the app's own answer.
+func TestAskDialogAndGrant(t *testing.T) {
+	b, n, _ := bridge()
+	out, err := b.Ask("$shell:dialog", []any{map[string]any{
+		"op": "message", "type": "question", "title": "Restart Cookrew?", "text": "Agents keep running.",
+		"detail": "Asks in flight are cut off.", "buttons": []any{"Restart Cookrew", "Later"}, "defaultId": 0.0, "cancelId": 1.0,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.(map[string]any)["response"] != 0 {
+		t.Fatalf("answer %+v", out)
+	}
+	if len(n.asked) != 1 || !n.asked[0].Question || n.asked[0].Title != "Restart Cookrew?" || n.asked[0].Text != "Agents keep running." ||
+		len(n.asked[0].Buttons) != 2 || n.asked[0].Buttons[1] != "Later" || n.asked[0].Cancel != 1 {
+		t.Fatalf("asked %+v", n.asked)
+	}
+
+	out, err = b.Ask("$shell:grant", []any{map[string]any{"name": "screen"}})
+	if err != nil || out.(map[string]any)["status"] != "granted" {
+		t.Fatalf("grant %+v %v", out, err)
+	}
+	if _, err := b.Ask("$shell:grant", []any{map[string]any{"name": "camera"}}); err == nil {
+		t.Fatal("a grant nothing answers was answered")
+	}
+	if _, err := b.Ask("$shell:dialog", []any{map[string]any{"op": "save"}}); err == nil {
+		t.Fatal("a dialog op nothing answers was answered")
 	}
 }

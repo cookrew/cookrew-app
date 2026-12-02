@@ -5,6 +5,10 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,7 +38,30 @@ func (n *e2eNative) Notify(note shell.Note, clicked func(), _ func(string)) {
 	n.clicked[note.ID] = clicked
 }
 func (n *e2eNative) CloseNotification(string) {}
-func (n *e2eNative) SetTray(*shell.Tray)      {}
+func (n *e2eNative) Displays() []shell.Display {
+	return []shell.Display{{ID: "1", X: 0, Y: 0, W: 300, H: 200, ScaleFactor: 2, Primary: true}}
+}
+func (n *e2eNative) Frames(maxSide int) ([]shell.Frame, error) {
+	return []shell.Frame{{DisplayID: "1", JPEG: []byte{0xff, 0xd8, 0xff}, Width: float64(maxSide), Height: float64(maxSide)}}, nil
+}
+func (n *e2eNative) Rect(shell.Rect, int) ([]byte, error) { return []byte{0xff, 0xd8, 0xd9}, nil }
+
+// windowShot is the picture the "app" hands over: a real PNG, so the bridge can
+// crop and fit it exactly as it does a window's.
+var windowShot = sync.OnceValue(func() []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 1600, 1000))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * 7)
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, img)
+	return buf.Bytes()
+})
+
+func (n *e2eNative) Window() ([]byte, error)              { return windowShot(), nil }
+func (n *e2eNative) Message(m shell.Message) (int, error) { return m.Default, nil }
+func (n *e2eNative) ScreenRecording() bool                { return true }
+func (n *e2eNative) SetTray(*shell.Tray)                  {}
 func (n *e2eNative) Focus() {
 	n.mu.Lock()
 	n.focused++
@@ -156,4 +183,85 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+// THE APP'S PICTURE OF ITS OWN WINDOW (core/shell · Window, workspace-shots.ts):
+// the daemon cannot see a window, so a workspace's shot is asked of the app over
+// the link and comes back as the JPEG the wall draws.
+func TestRealCookrewdWindowShot(t *testing.T) {
+	if os.Getenv("COOKREW_NATIVE_E2E") != "1" {
+		t.Skip("set COOKREW_NATIVE_E2E=1")
+	}
+	if runtime.GOOS != "darwin" {
+		t.Skip("darwin only for now")
+	}
+	repo, _ := filepath.Abs("../../..")
+	base, err := os.MkdirTemp("/tmp", "crw-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(base)
+	opts, err := Isolated(base, repo, 18743)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+	var logs syncBuffer
+	opts.Stdout, opts.Stderr = &logs, &logs
+	owner := source.NewOwner()
+	native := &e2eNative{}
+	b := &shell.Bridge{Native: native}
+	opts.OnEvent = func(ch string, args []any) {
+		if !b.Event(ch, args) {
+			owner.Dispatch(ch, args)
+		}
+	}
+	d, err := Launch(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		d.Stop()
+		<-d.Exited()
+		if t.Failed() {
+			t.Logf("cookrewd log:\n%s", logs.String())
+		}
+	}()
+	owner.Link = d.Link
+	b.Send, b.Window = d.Link.Send, d.Link.Window
+	d.Link.SetAsk(b.Ask)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := owner.Workspace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	list, err := owner.Workspaces(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ws struct {
+		ActiveID string `json:"activeId"`
+	}
+	json.Unmarshal(list, &ws)
+	taken, err := d.Link.Invoke(ctx, "workspace:snap", map[string]any{"x": 0, "y": 0, "width": 860, "height": 516})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if taken != true {
+		t.Fatalf("the shot was not taken: %v\n%s", taken, logs.String())
+	}
+	// The wall's file: a JPEG no wider than SHOT_MAX_WIDTH, written where the daemon keeps them.
+	file := filepath.Join(base, "home", ".cookrew", "workspace-shots", ws.ActiveID+".jpg")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("no picture at %s: %v", file, err)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("not a JPEG: %v", err)
+	}
+	// Cropped to the canvas' rect (860×516), never wider than the wall draws.
+	if b := img.Bounds(); b.Dx() != 860 || b.Dy() != 516 {
+		t.Fatalf("shot %v, want 860×516", b)
+	}
 }

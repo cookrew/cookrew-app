@@ -4,6 +4,13 @@ What `src/main` (and `src/main/shell`) leans on Electron for, and where each
 stands now that the window, the app menu and the menu bar item are MyGo's and
 everything else runs in cookrewd (`src/main/daemon`, no window, no screen).
 
+**The second way over the link.** The owner link carried the renderer's IPC one
+way (invoke, send, window events) and the owner's answers only to its own
+invokes, so everything that needs the app's *hands* had no route. It now carries
+the daemon's own **ask** (`owner-link.ts` · `ask`, answered with `reply`;
+`core/shell` · `Ask`), and the app answers on its own goroutine: a screen frame,
+its window's picture, a question only a person can answer.
+
 **已有** — the native app does it already. **本次** — done in this round: the
 daemon's asks cross the owner link as `$shell:*` (`electron-shim.ts`), and
 `native/core/shell` + `native/shell_desktop.go` do them. **要做** — the daemon
@@ -33,11 +40,12 @@ hands, and the plan is noted. **现版已不用** — nothing calls it.
 | shell.openExternal / showItemInFolder | many | 已有 | the shim runs `/usr/bin/open` |
 | clipboard | page-copy.ts, use-source-electron | 已有 | the shim runs pbpaste/pbcopy |
 | Folder / file pickers | shell · LOCAL_HANDLERS | 已有 | the Go window's `mygo.Dialog.Open`, wired in main.go |
-| Message boxes (restart, unlock, over-limit) | index.ts · dialog.showMessageBox | 要做 | the daemon refuses to answer for a person (rightly). The restart's question already lives in the Go view (remote_rows.go · restartAsk); the unlock sheets and the payment boxes are theirs to move. `$shell:` has no request/answer frame today: either those move to the Go view (preferred, they are UI) or the owner link gains a daemon→owner invoke |
-| Touch ID | systemPreferences.promptTouchID | 要做 | the daemon has none; unlock's Touch ID must be asked in the app (a Go sheet), then the answer handed to the daemon |
-| Screen Recording / Accessibility status | systemPreferences.getMediaAccessStatus, isTrustedAccessibilityClient | 要做 | answered by the daemon for the wrong process: the app that needs the grants is now the Go app. MyGo has permissions; remote-rows must read them through the app |
-| Desktop screen capture (remote control, replays) | use-source-electron, desktopCapturer, screen, capture-host.ts | 要做 | needs a window to capture with; the Go app captures (`Window.CapturePage`, `Screen` API) and the frames go to the daemon (the cast path already takes frames) |
-| Window snapshots (`workspace:snap`, the phone's app shot) | index.ts · WorkspaceShots, captureWindow | 要做 | the wall's pictures are of the owner window: the Go app has `Window.CapturePage`. Same missing piece as message boxes: a daemon→app request |
+| Message boxes (restart, unlock, over-limit) | index.ts · dialog.showMessageBox | 本次 | over the ask: the daemon puts the question, the app shows its own dialog (`core/shell` · `Message` → `mygo.Dialog.Message`) and answers with the button. The Go view's own sheets (remote_rows.go · restartAsk) stay where they are; the boxes main draws now reach a person |
+| Touch ID | systemPreferences.promptTouchID | 要做 | the daemon has none, and MyGo has no Touch ID call: this needs LocalAuthentication through cgo in the app, then the same ask the dialog uses (a `promptTouchID` op answering yes/no). `canPromptTouchID` stays false, so unlock offers the password |
+| Screen Recording status | systemPreferences.getMediaAccessStatus | 本次 | asked of the app, which holds the grant: one pixel is captured, and refused without it (`core/shell` · `ScreenRecording`). A 5 s cache, since main reads it synchronously |
+| Accessibility status | systemPreferences.isTrustedAccessibilityClient | 要做 | still false: nothing in MyGo answers for the Accessibility grant, and probing it from a daemon silently would be a guess. The remote desk's row needs it before remote control can be offered honestly |
+| Desktop screen capture (remote control, replays) | use-source-electron, desktopCapturer, screen | 本次 | the app captures (`native/shell_screen.go`: `/usr/sbin/screencapture` at device pixels, fitted with x/image), and the shim's `desktopCapturer.getSources` / `screen.getAllDisplays` answer from it — the cast path takes the JPEGs as they are. A display that cannot be read keeps its place, empty. **Not yet verified with the grant**: this shell has no Screen Recording, so `TestGrabScreen` skips; every other piece (decode, fit, JPEG, the link) is tested. `capture-host.ts` (cameras/windows) is still 要做 |
+| Window snapshots (`workspace:snap`, the phone's app shot) | index.ts · WorkspaceShots, captureWindow | 本次 | over the ask: the app pictures its window (`Window.CapturePage`), the bridge crops it to the canvas' rect and fits it to the width the wall draws (`maxWidth`), and answers a JPEG. `WorkspaceShots` now asks for the width instead of resizing afterwards: the daemon cannot decode a bitmap. `TestRealCookrewdWindowShot` presses it on a real daemon (860×516 JPEG, where the wall keeps them) |
 | Browser cards (webviews, per-card sessions, the cookie vault) | session.fromPartition, webRequest, card-cookie-vault.ts | 要做 | the cards themselves are the Go app's now (MyGo WebView); the daemon's half — the partition, the guard, the vault — needs a story: either the Go app takes the cookies (MyGo Cookies/Session) or the daemon keeps them over a windowless profile |
 | `cookrew-machine://` guest pages | machine-guest-install.ts (protocol, session) | 要做 | a daemon has no page to serve; P6 made the guest door a fetch relay over the link, and the Go app must register the scheme |
 | Encoder / capture / settings-guide windows | cast-encoder-window.ts, capture-host.ts, settings-guide-window.ts | 要做 | each builds a second BrowserWindow, which the daemon refuses: the Go app owns these, or the daemon answers without them (the encoder is the largest) |

@@ -10,8 +10,10 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -61,6 +63,8 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	owner.Link = d.Link
 	bridge.Send, bridge.Window = d.Link.Send, d.Link.Window
+	// The daemon's own asks (a screen frame, the window's picture): the app's hands (core/shell · Ask).
+	d.Link.SetAsk(bridge.Ask)
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
@@ -84,6 +88,9 @@ func oneInstance() bool {
 		return true
 	}
 	name := "Cookrew"
+	if *repoFlag == "" && *baseFlag == "" && sideBundle() {
+		name = "Cookrew MyGo" // the side copy: its own lock, so both apps run at once
+	}
 	if base := *baseFlag; base != "" && *repoFlag != "" {
 		name = "Cookrew sandbox " + filepath.Base(base)
 	}
@@ -130,6 +137,42 @@ func quitsWithTheDaemon() {
 	}
 }
 
+// sideBundle says this app is the side copy ("Cookrew MyGo", identifier
+// dev.cookrew.app.side), which runs beside the app in use: its own account,
+// its own userData, its own single-instance name. The identifier is where it
+// says so, so a plain bundle (the app in use) is never mistaken for one.
+func sideBundle() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	b, ok := daemon.BundleOf(exe)
+	if !ok {
+		return false
+	}
+	return strings.HasSuffix(plistIdentifier(filepath.Join(b.Resources, "..", "Info.plist")), ".side")
+}
+
+var plistID = regexp.MustCompile(`<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>`)
+
+func plistIdentifier(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	if strings.HasPrefix(string(b), "bplist") {
+		out, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-", path).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if m := plistID.FindSubmatch(b); m != nil {
+		return strings.TrimSpace(string(m[1]))
+	}
+	return ""
+}
+
 // daemonOptions is which cookrewd to run: the bundle's when this app is one
 // (live, or isolated under -sandbox), else the checkout's, isolated.
 func daemonOptions() (daemon.Options, error) {
@@ -145,6 +188,12 @@ func daemonOptions0() (daemon.Options, error) {
 		if b, ok := daemon.BundleOf(exe); ok {
 			if *baseFlag != "" {
 				opts, err := b.Isolated(*baseFlag, *portFlag)
+				return opts, err
+			}
+			if sideBundle() {
+				// The side copy: a release-shaped app with its own account and workspaces.
+				home, _ := os.UserHomeDir()
+				opts, err := b.LiveAt(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
 				return opts, err
 			}
 			// Live, this app installs releases itself (core/update): the daemon looks for them.
@@ -218,21 +267,26 @@ func electronBinary(repo string) string {
 }
 
 // prefsDir is where this app keeps its own files (its switches, its windows' places:
-// mygo · PathUserData): a folder of its own inside the Electron app's userData when it
-// is the app in use — not beside it, where Electron's window-state.json is, so going
-// back to an Electron build finds its files as it left them — else the sandbox's.
+// mygo · PathUserData): under -sandbox, the sandbox's; shipped, a folder of its own
+// inside the Electron app's userData — not beside it, where Electron's window-state.json
+// is, so going back to an Electron build finds its files as it left them; from a checkout,
+// where every dev build of this app has kept them.
 func prefsDir() (string, error) {
-	if exe, err := os.Executable(); err == nil && *repoFlag == "" && *baseFlag == "" {
+	if *baseFlag != "" {
+		return filepath.Join(*baseFlag, "mygo"), nil
+	}
+	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
 			home, err := os.UserHomeDir()
-			return filepath.Join(home, "Library", "Application Support", "cookrew", "mygo"), err
+			dir := "cookrew"
+			if sideBundle() {
+				dir = "cookrew-side"
+			}
+			return filepath.Join(home, "Library", "Application Support", dir, "mygo"), err
 		}
 	}
-	base := *baseFlag
-	if base == "" {
-		base = "/tmp/cookrew-native"
-	}
-	return filepath.Join(base, "mygo"), nil
+	dir, err := os.UserConfigDir()
+	return filepath.Join(dir, "Cookrew"), err
 }
 
 // sandboxHooks: under -sandbox only, how a trial build is looked at and driven

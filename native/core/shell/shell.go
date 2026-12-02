@@ -7,7 +7,37 @@
 // (Native), and the owner link carries them.
 package shell
 
-import "sync/atomic"
+import (
+	"bytes"
+	"fmt"
+	"golang.org/x/image/draw"
+	"image"
+	"image/jpeg"
+	"image/png"
+	_ "image/png" // the window's picture, for its size
+	"sync/atomic"
+)
+
+// Rect is a picture's area, in screen points.
+type Rect struct{ X, Y, W, H float64 }
+
+// Display is one screen, as Electron's screen.getAllDisplays gives them.
+type Display struct {
+	ID          string
+	X, Y, W, H  float64
+	ScaleFactor float64
+	Primary     bool
+}
+
+// Frame is one display as the daemon's cast path takes it: a JPEG, already
+// fitted to the long side it asked for, or nil when the screen could not be
+// read (as when Screen Recording is not granted).
+type Frame struct {
+	DisplayID string
+	JPEG      []byte
+	Width     float64
+	Height    float64
+}
 
 // Native is what the desktop does with the daemon's asks (MyGo in main).
 type Native interface {
@@ -18,6 +48,28 @@ type Native interface {
 	SetTray(t *Tray)
 	// Focus brings the window to the front.
 	Focus()
+	// Displays are the screens, as the daemon maps a cast to them.
+	Displays() []Display
+	// Frames captures every display, each fitted to maxSide.
+	Frames(maxSide int) ([]Frame, error)
+	// Rect captures one area of the screen, fitted to maxSide.
+	Rect(r Rect, maxSide int) ([]byte, error)
+	// Window captures the app's own window (PNG): the wall's pictures, the phone's app shot.
+	Window() ([]byte, error)
+	// Ask puts a question to the person (a restart, a payment over its limit):
+	// the index of the button chosen.
+	Message(m Message) (int, error)
+	// ScreenRecording says whether this app may record the screen, as the
+	// system answers today (it is the grant the app holds, not the daemon's).
+	ScreenRecording() bool
+}
+
+// Message is a question only a person can answer (dialog.showMessageBox).
+type Message struct {
+	Title, Text, Detail string
+	Buttons             []string
+	Default, Cancel     int
+	Question            bool
 }
 
 // Note is a notification the daemon asked for.
@@ -49,6 +101,121 @@ type Bridge struct {
 	Window func(target, name string, args ...any) error
 
 	relaunch atomic.Bool
+}
+
+// Ask answers the daemon's own asks (owner-link.ts · ask): the screens, a
+// screen's frames, an area of one, the app's window.
+func (b *Bridge) Ask(channel string, args []any) (any, error) {
+	switch channel {
+	case "$shell:screen":
+		m, _ := first(args).(map[string]any)
+		return b.screen(str(m["op"]), m)
+	case "$shell:capture":
+		return b.capture(first(args))
+	case "$shell:dialog":
+		m, _ := first(args).(map[string]any)
+		if str(m["op"]) != "message" {
+			return nil, fmt.Errorf("shell: no dialog op %q", str(m["op"]))
+		}
+		q := Message{Title: str(m["title"]), Text: str(m["text"]), Detail: str(m["detail"]), Question: m["type"] == "question"}
+		q.Default, q.Cancel = num(m["defaultId"], 0), num(m["cancelId"], -1)
+		if list, ok := m["buttons"].([]any); ok {
+			for _, b := range list {
+				if label := str(b); label != "" {
+					q.Buttons = append(q.Buttons, label)
+				}
+			}
+		}
+		n, err := b.Native.Message(q)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"response": n}, nil
+	case "$shell:grant":
+		if str(m2(args, "name")) != "screen" {
+			return nil, fmt.Errorf("shell: no grant %q", str(m2(args, "name")))
+		}
+		return map[string]any{"status": map[bool]string{true: "granted", false: "denied"}[b.Native.ScreenRecording()]}, nil
+	}
+	return nil, fmt.Errorf("shell: nothing hears %s", channel)
+}
+
+func (b *Bridge) screen(op string, m map[string]any) (any, error) {
+	switch op {
+	case "displays":
+		displays := b.Native.Displays()
+		out := make([]any, len(displays))
+		primary := ""
+		for i, d := range displays {
+			out[i] = map[string]any{"id": d.ID, "x": d.X, "y": d.Y, "width": d.W, "height": d.H, "scaleFactor": d.ScaleFactor}
+			if d.Primary {
+				primary = d.ID
+			}
+		}
+		if primary == "" && len(displays) > 0 {
+			primary = displays[0].ID
+		}
+		return map[string]any{"displays": out, "primary": primary}, nil
+	case "frames":
+		maxSide := num(m["maxSide"], 1280)
+		frames, err := b.Native.Frames(maxSide)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]any, len(frames))
+		for i, f := range frames {
+			var jpeg any
+			if f.JPEG != nil {
+				jpeg = f.JPEG
+			}
+			out[i] = map[string]any{"displayId": f.DisplayID, "jpeg": jpeg, "width": f.Width, "height": f.Height}
+		}
+		return map[string]any{"frames": out}, nil
+	case "rect":
+		r, _ := m["rect"].(map[string]any)
+		area := Rect{X: dec(r["x"]), Y: dec(r["y"]), W: dec(r["width"]), H: dec(r["height"])}
+		jpeg, err := b.Native.Rect(area, num(m["maxSide"], 1280))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"jpeg": jpeg}, nil
+	}
+	return nil, fmt.Errorf("shell: no screen op %q", op)
+}
+
+func (b *Bridge) capture(arg any) (any, error) {
+	m, _ := arg.(map[string]any)
+	op := str(m["op"])
+	switch op {
+	case "window", "":
+		png, err := b.Native.Window()
+		if err != nil {
+			return nil, err
+		}
+		// A rect is in the page's own points (webContents.capturePage takes CSS
+		// pixels): the window's picture is cropped to it when one is asked for, and
+		// fitted to maxWidth when a shot asks for one (as JPEG: a canvas is
+		// photographic, and the daemon cannot re-encode it).
+		if r, ok := m["rect"].(map[string]any); ok {
+			png, err = cropPNG(png, Rect{X: dec(r["x"]), Y: dec(r["y"]), W: dec(r["width"]), H: dec(r["height"])})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if maxWidth := num(m["maxWidth"], 0); maxWidth > 0 {
+			jpeg, w, h, err := shrinkPNG(png, maxWidth)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"jpeg": jpeg, "width": w, "height": h}, nil
+		}
+		w, h := 0, 0
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(png)); err == nil {
+			w, h = cfg.Width, cfg.Height
+		}
+		return map[string]any{"png": png, "width": w, "height": h}, nil
+	}
+	return nil, fmt.Errorf("shell: no capture op %q", op)
 }
 
 // Event handles one of the daemon's events, reporting whether it was the shell's.
@@ -146,4 +313,76 @@ func first(args []any) any {
 func str(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// num is a JSON number from an ask's args, or fallback.
+func num(v any, fallback int) int {
+	if f, ok := v.(float64); ok && f > 0 {
+		return int(f)
+	}
+	return fallback
+}
+
+// dec is a JSON number from an ask's args, zero when it is not one.
+func dec(v any) float64 {
+	if f, ok := v.(float64); ok {
+		return f
+	}
+	return 0
+}
+
+// cropPNG cuts r out of a PNG, in the picture's own pixels, and answers a PNG.
+func cropPNG(src []byte, r Rect) ([]byte, error) {
+	img, _, err := image.Decode(bytes.NewReader(src))
+	if err != nil {
+		return nil, err
+	}
+	b := img.Bounds()
+	area := image.Rect(b.Min.X+int(r.X), b.Min.Y+int(r.Y), b.Min.X+int(r.X+r.W), b.Min.Y+int(r.Y+r.H)).Intersect(b)
+	if area.Empty() {
+		return nil, fmt.Errorf("shell: %v is outside the window", r)
+	}
+	sub, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	})
+	if !ok {
+		return nil, fmt.Errorf("shell: this picture cannot be cut")
+	}
+	var buf bytes.Buffer
+	if err := pngEnc.Encode(&buf, sub.SubImage(area)); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+var pngEnc = png.Encoder{CompressionLevel: png.BestSpeed}
+
+// shrinkPNG decodes a PNG, fits it to maxWidth across and answers a JPEG (a
+// shot for the wall: SHOT_QUALITY's 78, at most SHOT_MAX_WIDTH's 860).
+func shrinkPNG(src []byte, maxWidth int) ([]byte, int, int, error) {
+	img, _, err := image.Decode(bytes.NewReader(src))
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w > maxWidth {
+		h = max(1, h*maxWidth/w)
+		w = maxWidth
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		scaled := draw.CatmullRom
+		scaled.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+		img = dst
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 78}); err != nil {
+		return nil, 0, 0, err
+	}
+	return buf.Bytes(), w, h, nil
+}
+
+// m2 is one key of an ask's first argument, or nil.
+func m2(args []any, key string) any {
+	m, _ := first(args).(map[string]any)
+	return m[key]
 }

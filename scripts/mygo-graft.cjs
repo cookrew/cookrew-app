@@ -56,7 +56,12 @@ function buildMyGo(platform, version, identifier, outDir) {
 function graft(app, mygoApp, version) {
   const contents = path.join(app, 'Contents')
   const macos = path.join(contents, 'MacOS')
-  const exe = path.join(macos, 'Cookrew')
+  // The bundle's own executable, by what its Info.plist calls it: "Cookrew" for the
+  // app in use, "Cookrew MyGo" for the side copy.
+  const info = path.join(contents, 'Info.plist')
+  const exeName = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleExecutable', 'raw', info], { encoding: 'utf8' }).trim()
+  if (!exeName) throw new Error(`${info} names no CFBundleExecutable`)
+  const exe = path.join(macos, exeName)
   const runtime = path.join(macos, RUNTIME)
   if (fs.existsSync(runtime)) throw new Error(`${runtime} is there already: grafted twice?`)
   fs.renameSync(exe, runtime)
@@ -71,7 +76,6 @@ function graft(app, mygoApp, version) {
     fs.cpSync(path.join(theirs, name), to, { recursive: true, verbatimSymlinks: true })
   }
   // An AppKit app of its own: Electron's principal class is not in this binary.
-  const info = path.join(contents, 'Info.plist')
   plist(info, ['-replace', 'NSPrincipalClass', '-string', 'NSApplication'])
   const shown = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', info], { encoding: 'utf8' }).trim()
   const built = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(mygoApp, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim()

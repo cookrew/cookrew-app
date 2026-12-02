@@ -321,6 +321,83 @@ describe('cookrewd electron shim', () => {
       expect(win.isFocused()).toBe(true)
     })
 
+    it('shows the app\'s screens, and takes their frames from it', async () => {
+      const { shim, sent, settle } = await native()
+      const asked: Array<[string, readonly unknown[]]> = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push([channel, args])
+        const op = (args[0] as { op?: string })?.op
+        if (op === 'displays') {
+          return { displays: [
+            { id: '1', x: 0, y: 0, width: 1512, height: 982, scaleFactor: 2 },
+            { id: '2', x: 1512, y: 0, width: 1920, height: 1080, scaleFactor: 1 }
+          ], primary: '1' }
+        }
+        if (op === 'frames') {
+          return { frames: [
+            { displayId: '1', jpeg: new Uint8Array([0xff, 0xd8, 1]), width: 1280, height: 831 },
+            { displayId: '2', jpeg: null, width: 0, height: 0 }
+          ] }
+        }
+        return { jpeg: new Uint8Array([0xff, 0xd8, 9]), width: 860, height: 537, png: new Uint8Array([0x89]) }
+      })
+      // The screens are a synchronous read, so they are a cache the app fills.
+      expect(shim.screen.getAllDisplays()).toEqual([])
+      await settle()
+      const list = shim.screen.getAllDisplays() as Array<{ id: number; bounds: { width: number }; scaleFactor: number }>
+      expect(list.map((d) => d.id)).toEqual([1, 2])
+      expect(list[0].bounds.width).toBe(1512)
+      expect((shim.screen.getPrimaryDisplay() as { id: number }).id).toBe(1)
+      expect(sent.some(([channel]) => channel.startsWith('$shell:'))).toBe(false) // asks are not events
+
+      const sources = (await shim.desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1280, height: 1280 } })) as Array<{
+        display_id: string
+        thumbnail: { isEmpty(): boolean; getSize(): { width: number }; toJPEG(): Buffer }
+      }>
+      expect(asked.at(-1)).toEqual(['$shell:screen', [{ op: 'frames', maxSide: 1280 }]])
+      expect(sources.map((s) => s.display_id)).toEqual(['1', '2'])
+      expect(sources[0].thumbnail.isEmpty()).toBe(false)
+      expect(sources[0].thumbnail.getSize()).toEqual({ width: 1280, height: 831 })
+      expect([...sources[0].thumbnail.toJPEG()]).toEqual([0xff, 0xd8, 1])
+      expect(sources[1].thumbnail.isEmpty()).toBe(true)
+
+      // The window's picture: a shot asks for its width and gets a JPEG of it.
+      const shot = await shim.BrowserWindow.getAllWindows()[0].webContents.capturePage({ x: 1, y: 2, width: 300, height: 200 }, 860)
+      expect(asked.at(-1)).toEqual(['$shell:capture', [{ op: 'window', rect: { x: 1, y: 2, width: 300, height: 200 }, maxWidth: 860 }]])
+      expect(shot.getSize()).toEqual({ width: 860, height: 537 })
+      expect([...shot.toJPEG()]).toEqual([0xff, 0xd8, 9])
+    })
+
+    it('puts a question to the person through the app, and hears the screen grant', async () => {
+      const { shim, settle } = await native()
+      const asked: Array<[string, readonly unknown[]]> = []
+      shim.setShellAsk(async (channel, args) => {
+        asked.push([channel, args])
+        if (channel === '$shell:grant') return { status: 'granted' }
+        return { response: 1 }
+      })
+      const answer = await shim.dialog.showMessageBox({
+        type: 'question',
+        title: 'Restart Cookrew?',
+        message: 'Agents keep running.',
+        detail: 'Asks in flight are cut off.',
+        buttons: ['Restart Cookrew', 'Later'],
+        defaultId: 0,
+        cancelId: 1
+      })
+      expect(asked.at(-1)).toEqual(['$shell:dialog', [{
+        op: 'message', type: 'question', title: 'Restart Cookrew?', text: 'Agents keep running.',
+        detail: 'Asks in flight are cut off.', buttons: ['Restart Cookrew', 'Later'], defaultId: 0, cancelId: 1
+      }]])
+      expect(answer).toEqual({ response: 1, checkboxChecked: false })
+
+      // The grant is a cache main reads synchronously: unknown until the app answers.
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('unknown')
+      await settle()
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('granted')
+      expect(shim.systemPreferences.getMediaAccessStatus('camera')).toBe('unknown')
+    })
+
     it('asks the shell to focus the window and to relaunch', async () => {
       const { shim, sent } = await native()
       shim.app.relaunch()

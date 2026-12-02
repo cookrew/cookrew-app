@@ -167,22 +167,18 @@ func TestRealCookrewdWatchAndShare(t *testing.T) {
 		}
 		settle(time.Second)
 	}
-	if !tt.HasText("A watch reaches this Mac from anywhere through your account. Without one, it only works on this network.") || tt.HasText("GET A CODE") {
-		t.Fatalf("ask pane: %q", tt.Texts())
+	// A desktop not signed in asks for that first (device-sources.tsx · PAIR_COPY: the
+	// watch's row is SIGN IN), and the account sheet is how it asks. The pair flow
+	// itself — the ask pane, six digits, the watch sheet — is TestWatchPairWithTheAccountCode
+	// (app), where the account is a fake; a real signed-in desktop needs the registry.
+	if !tt.HasText("Your Cookrew account") || !tt.HasText("SIGN IN IN YOUR BROWSER") {
+		t.Fatalf("the account sheet: %q", tt.Texts())
 	}
-	if err := tt.Click("USE SIX DIGITS"); err != nil {
+	if err := tt.Click("NOT NOW"); err != nil {
 		t.Fatal(err)
 	}
-	settle(2 * time.Second)
-	readState()
-	if state.Pending == nil || !tt.HasText("Only on this network. Type the address, then the digits, on the watch.") {
-		t.Fatalf("digits pane: %+v %q", state, tt.Texts())
-	}
-	shown := false
-	for _, text := range tt.Texts() {
-		shown = shown || len([]rune(text)) == 7 && text[3] == ' '
-	}
-	if !shown {
-		t.Fatalf("no spaced digits: %q", tt.Texts())
+	settle(time.Second)
+	if tt.HasText("Your Cookrew account") {
+		t.Fatalf("NOT NOW left the sheet: %q", tt.Texts())
 	}
 }

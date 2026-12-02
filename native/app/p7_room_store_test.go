@@ -336,3 +336,46 @@ func TestP7RoomStorePage(t *testing.T) {
 	n.p7CardRoom("scout-1", "Scout")
 	p7Pump(t, nu, "none", func() bool { n.p7RoomPass(); return n.roomLook("here:0", "").Kind == "none" })
 }
+
+// The fake's state as the test may read it: a write from the sheet's goroutines
+// (RoomInvitesNew, ChatCollab, …) is always behind the same mutex.
+func (f *p7RoomFake) mintedCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.minted
+}
+
+func (f *p7RoomFake) revokedList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.revoked...)
+}
+
+func (f *p7RoomFake) sharedLists() [][]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := [][]string{}
+	for _, one := range f.shared {
+		out = append(out, append([]string{}, one...))
+	}
+	return out
+}
+
+func (f *p7RoomFake) collabCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.collabs...)
+}
+
+func (f *p7RoomFake) grantCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.grants...)
+}
+
+// collabNow is the switch as the fake holds it now (never a pointer into it).
+func (f *p7RoomFake) collabNow() source.CollabNow {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.collab
+}

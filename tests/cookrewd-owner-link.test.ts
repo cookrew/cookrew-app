@@ -307,3 +307,45 @@ describe('no inspector into the daemon', () => {
     expect(process.listenerCount('SIGUSR1')).toBeGreaterThan(0)
   })
 })
+
+// THE DAEMON'S OWN ASKS (owner-link.ts · ask): a screen frame, a window's
+// picture — things only the app's own hands can do — answered by the owner, or
+// failed when it says no or says nothing.
+describe('owner link asks', () => {
+  const idle: OwnerDispatch = { invoke: async () => null, send: () => undefined }
+
+  it('carries the owner\'s answer back, bytes and all', async () => {
+    const h = harness(idle)
+    const pending = h.link.ask('$shell:capture', [{ op: 'window' }])
+    await tick()
+    const ask = h.lines.at(-1) as { t: string; id: number; channel: string; args: unknown[] }
+    expect(ask.t).toBe('ask')
+    expect(ask.channel).toBe('$shell:capture')
+    expect(ask.args).toEqual([{ op: 'window' }])
+    // The owner writes lines as the codec does (bytes as $bytes), not as raw JSON.
+    h.say(encodeFrame({ t: 'reply', id: ask.id, ok: true, value: { png: new Uint8Array([137, 80, 78, 71]) } }))
+    await expect(pending).resolves.toEqual({ png: new Uint8Array([137, 80, 78, 71]) })
+    h.link.close()
+  })
+
+  it('fails with the owner\'s words, and on its silence', async () => {
+    const h = harness(idle)
+    const refused = h.link.ask('$shell:capture', [])
+    await tick()
+    const first = h.lines.at(-1) as { id: number }
+    h.say({ t: 'reply', id: first.id, ok: false, error: 'Screen Recording is off for Cookrew' })
+    await expect(refused).rejects.toThrow('Screen Recording is off for Cookrew')
+
+    const quiet = h.link.ask('$shell:capture', [], 30)
+    await expect(quiet).rejects.toThrow('did not answer $shell:capture within 30 ms')
+    h.link.close()
+  })
+
+  it('fails what is waiting when the link closes', async () => {
+    const h = harness(idle)
+    const pending = h.link.ask('$shell:capture', [])
+    await tick()
+    h.input.end()
+    await expect(pending).rejects.toThrow('closed')
+  })
+})

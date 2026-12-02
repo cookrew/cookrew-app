@@ -39,7 +39,8 @@ func p7RoomShot(t *testing.T) (*p7RoomDesk, *ui.Tester) {
 	s.p7RoomClock = func() float64 { return at }
 	// The room, as a read would leave it: ready, read from the fake's data.
 	s.p7Room.entries = map[string]*p7RoomEntry{roomKeyOf("box-2"): {state: p7RoomState{Kind: "ready", Room: f.room, Messages: []source.RoomMessage{}}, deviceID: "box-2"}}
-	s.p7RoomUI = p7RoomUI{Open: true, DeviceID: "box-2", Collab: &f.collab, CardsKnown: true}
+	collab := f.collabNow() // its own copy: the fake writes its field on the sheet's goroutines
+	s.p7RoomUI = p7RoomUI{Open: true, DeviceID: "box-2", Collab: &collab, CardsKnown: true}
 	var browsers []source.MemberCard
 	for _, c := range f.cards {
 		if c.Kind == "browser" {
@@ -122,10 +123,9 @@ func TestP7RoomSheetChanges(t *testing.T) {
 	tt.Frame()
 	// REMOVE carol: the whole list without her reaches the fake.
 	s.p7RoomPut([]string{"mira"}, func() string { return "carol gone" })
-	waitFor("the share", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return len(d.shared) == 1 })
-	d.mu.Lock()
-	got := d.shared[0]
-	d.mu.Unlock()
+	// The sheet's own line, not the fake's record: the record lands before the update is pumped.
+	waitFor("the share", func() bool { return s.p7RoomUI.Said != nil })
+	got := d.sharedLists()[0]
 	if len(got) != 1 || got[0] != "mira" {
 		t.Fatalf("members sent: %v", got)
 	}
@@ -142,28 +142,24 @@ func TestP7RoomSheetChanges(t *testing.T) {
 	// A new link revokes the old first.
 	old := s.p7RoomUI.Link.Token
 	s.p7RoomNewLink(room)
-	waitFor("the second link", func() bool { return d.minted == 2 })
-	d.mu.Lock()
-	revoked := append([]string{}, d.revoked...)
-	d.mu.Unlock()
+	waitFor("the second link", func() bool { return s.p7RoomUI.Link != nil && s.p7RoomUI.Link.Token != old })
+	revoked := d.revokedList()
 	if len(revoked) != 1 || revoked[0] != old {
 		t.Fatalf("revoked: %v", revoked)
 	}
 	// Collaboration on names the warning's version.
 	s.p7RoomSetCollab(nil, true)
 	waitFor("the switch", func() bool { return s.p7RoomUI.Collab.On })
-	d.mu.Lock()
-	collabs := append([]string{}, d.collabs...)
-	d.mu.Unlock()
+	collabs := d.collabCalls()
 	if len(collabs) != 1 || collabs[0] != "true room-collab/1" {
 		t.Fatalf("collab: %v", collabs)
 	}
 	// A grant: one member, one browser.
 	s.p7RoomGrant("b1", "carol", true)
-	waitFor("the grant", func() bool { return s.p7RoomUI.GrantBusy == "" })
-	d.mu.Lock()
-	grants := append([]string{}, d.grants...)
-	d.mu.Unlock()
+	waitFor("the grant", func() bool {
+		return s.p7RoomUI.GrantBusy == "" && len(s.p7RoomUI.Cards) > 0 && contains(s.p7RoomUI.Cards[0].Grantees, "carol")
+	})
+	grants := d.grantCalls()
 	if len(grants) != 1 || grants[0] != "b1 carol true" {
 		t.Fatalf("grants: %v", grants)
 	}

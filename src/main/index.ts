@@ -7889,9 +7889,17 @@ async function injectInput(args: string[]): Promise<string> {
  */
 const workspaceShots = new WorkspaceShots({
   capturer: {
-    capture: async (rect) => {
+    capture: async (rect, maxWidth) => {
       if (!mainWindow || mainWindow.webContents.isDestroyed()) throw new Error('no window')
-      return mainWindow.webContents.capturePage(rect)
+      // A window of this process can shrink its own picture. The daemon's cannot
+      // decode one, so its webContents takes the width instead and the app does
+      // the shrinking (electron-shim.ts · capturePageScaled).
+      const scaled = mainWindow.webContents as unknown as {
+        capturePageScaled?: (r: { x: number; y: number; width: number; height: number }, w: number) => Promise<{ toJPEG(quality: number): Buffer }>
+      }
+      if (maxWidth > 0 && typeof scaled.capturePageScaled === 'function') return scaled.capturePageScaled(rect, maxWidth)
+      const image = await mainWindow.webContents.capturePage(rect)
+      return maxWidth > 0 && image.getSize().width > maxWidth ? image.resize({ width: maxWidth }) : image
     }
   }
 })
