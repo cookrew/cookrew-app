@@ -97,6 +97,12 @@ export interface Telemetry {
   readonly resume: () => Promise<void>
   /** Resolves when nothing is in flight. For tests and nothing else. */
   readonly settled: () => Promise<void>
+  /**
+   * The install id, for the usage counts (usage.ts): minted on first ask, and
+   * only while on — an install that stays off still has no identifier. Null when
+   * off, sandboxed, or when the ledger would not keep it.
+   */
+  readonly installId: () => string | null
 }
 
 const dataDir = (base?: string): string => base ?? cookrewHome()
@@ -332,7 +338,16 @@ export function createTelemetry(deps: TelemetryDeps): Telemetry {
       }
       return Promise.resolve()
     },
-    settled: () => running ?? Promise.resolve()
+    settled: () => running ?? Promise.resolve(),
+    installId: () => {
+      if (sandboxed || !isOn()) return null
+      try {
+        if (ledger.installId === undefined) commit({ ...ledger, installId: mintId() })
+      } catch {
+        return null
+      }
+      return ledger.installId ?? null
+    }
   }
 }
 
@@ -365,3 +380,8 @@ export const telemetryStatus = (): TelemetryStatus | null => started?.status() ?
 export const setTelemetryOn = (on: boolean): TelemetryStatus | null => started?.setOn(on) ?? null
 
 export const resumeTelemetry = (): Promise<void> => started?.resume() ?? Promise.resolve()
+
+/** The ⋯ switch, as the usage counts read it: the same one, never a second. */
+export const telemetryOn = (): boolean => started?.status().on ?? false
+
+export const telemetryInstallId = (): string | null => started?.installId() ?? null

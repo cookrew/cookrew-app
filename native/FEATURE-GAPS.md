@@ -29,7 +29,7 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
 | # | Feature | Lane |
 |---|---|---|
 | B1 | ⌘W closes the topmost card before the window (app:cmd-w) | P9 |
-| B2 | Daemon gone → a sheet in the Go view, not only a log line | P9 |
+| B2 | Daemon gone → a sheet in the Go view, not only a log line | P10 ✓ (crash_sheet.go) |
 | B3 | Accessibility status for remote control (isTrustedAccessibilityClient) | P9 |
 | B4 | Touch ID unlock (LocalAuthentication via cgo, promptTouchID over the ask) | P9 |
 | B5 | `cookrew-machine://` scheme registered by the app | P9 |
