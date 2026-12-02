@@ -31,6 +31,16 @@ type browserChrome struct {
 	tabCount int
 	// The cards' stills for the board's rows and the cards (browser_row.go), kept across pages.
 	stills map[string]*rowStill
+	// host is where the page in full screen came from, claimed in each frame by the
+	// place that shows the card (browserBody: its own sheet, or the panel under an
+	// agent's transcript) and let go by browserFullView, later in the same frame.
+	host *browserHost
+}
+
+// browserHost is the card in full screen and its entry, as the place showing it has them.
+type browserHost struct {
+	t    thing
+	card Card
 }
 
 // chromeFor is the chrome's state for a card, fresh when the card changes.
@@ -97,7 +107,9 @@ func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h floa
 	if card == nil {
 		card = &Card{ID: t.ID, Kind: "browser", Name: t.Title}
 	}
-	if s.chromeFor(*card).full {
+	if b := s.chromeFor(*card); b.full {
+		// The page is over the window (browserFullView); this place keeps its room.
+		b.host = &browserHost{t: t, card: *card}
 		ui.Box(c).Size(w, h).Background(k.Paper2).Children(func() {
 			ui.Text(c, "Full screen").Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		})
@@ -107,26 +119,31 @@ func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h floa
 
 }
 
-// browserFullView is the page over the whole window (.browser-full).
+// browserFullView is the page over the whole window (.browser-full), from either place
+// that shows it: its own sheet, or the panel under an agent's transcript — BrowserLayer.tsx's
+// embedded 'full' is the attach view's as much as the item's. (Before 12-02 only the sheet's
+// came over the window: from an agent's page the panel said "Full screen" and nothing
+// covered the window, and the Esc that ends it lives here.) A full screen that no place
+// shows any more — its sheet or its agent's page closed — ends, as the renderer's embed
+// goes with its view.
 func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
-	if s.item == "" || !s.browser.full || s.browser.id != s.item {
+	b := &s.browser
+	host := b.host
+	b.host = nil
+	if !b.full {
 		return
 	}
-	_, things, _ := s.itemDeck()
-	t, ok := things[s.item]
-	card := s.itemCard(s.item)
-	if !ok || card == nil {
-		s.browser.full = false
+	if host == nil || host.card.ID != b.id {
+		b.full = false
 		return
 	}
 	// Esc leaves full screen first; it must not also leave the page.
 	// The address field's own Esc is the field's (it stops there).
-	if !s.browser.editing && c.Shortcut(0, ui.KeyEscape) {
-		s.browser.full = false
+	if !b.editing && c.Shortcut(0, ui.KeyEscape) {
+		b.full = false
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).Background(k.Card).ZIndex(400).Key("browser-full").Children(func() {
-		s.browserPage(c, k, t, *card, ww, wh)
-
+		s.browserPage(c, k, host.t, host.card, ww, wh)
 	})
 }
 
