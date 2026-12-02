@@ -125,6 +125,12 @@ export interface SubagentContext {
   readonly processStartedAt: number | null
   /** What the main transcript was told about it (<task-notification> <status>). */
   readonly notified?: Notified
+  /**
+   * When its parent last sent it back to work (SendMessage → "Resuming agent").
+   * It runs again from there: the reply and the `finished` of the run before
+   * are not its end, and any notice the caller passes is of the new run.
+   */
+  readonly resumedAt?: number
 }
 
 /**
@@ -173,13 +179,21 @@ export function factsOf(metaText: string, lines: readonly string[]): SubagentFac
 }
 
 export function infoOf(id: string, f: SubagentFacts, ctx: SubagentContext): SubagentInfo {
+  // Sent back to work (owner, 2026-12-02: a resumed agent read done for ever,
+  // so its parent never said it waited on it). This run began at the resume:
+  // only a reply written after it ends it, and its clock starts there, as
+  // Claude's own agents list counts it.
+  const again = ctx.resumedAt
+  const startedAt = again === undefined ? f.startedAt : Math.max(f.startedAt, again)
+  const finished = again === undefined && f.finished
+  const ended = f.ended && (again === undefined || f.lastAt >= again)
   return {
     id,
     type: f.type,
     description: f.description,
     background: f.background,
-    state: stateOf(f.finished, f.ended, f.startedAt, ctx),
-    startedAt: f.startedAt,
+    state: stateOf(finished, ended, startedAt, ctx),
+    startedAt,
     lastAt: f.lastAt,
     tokens: f.tokens,
     latest: f.latest
@@ -229,9 +243,22 @@ export interface MainSignals {
   readonly returned: ReadonlyMap<string, Notified>
   /** Every Monitor this session launched, oldest first, with what it has reported. */
   readonly monitors: ReadonlyMap<string, MonitorInfo>
+  /**
+   * When a subagent was last sent back to work, by agent id: the result of the
+   * SendMessage that resumed it. The notice of its run before is taken back
+   * with it, so `notified` only ever speaks of the run that followed.
+   */
+  readonly resumed: ReadonlyMap<string, number>
 }
 
-const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map() }
+const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map(), resumed: new Map() }
+
+/** The agent a SendMessage result says it resumed; null for any other result, and for a refused one. */
+function resumedAgentOf(result: Rec | null): string | null {
+  if (!result || result.success === false) return null
+  const id = result.resumedAgentId ?? result.revivedAgentId
+  return typeof id === 'string' && id.length > 0 ? id : null
+}
 
 /** What these main-transcript lines say: where this turn began, and which subagents reported back. */
 export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO_SIGNALS): MainSignals {
@@ -239,6 +266,7 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
   const notified = new Map(before.notified)
   const returned = new Map(before.returned)
   const monitors = new Map(before.monitors)
+  const resumed = new Map(before.resumed)
   // A Monitor names itself in its tool_use; its result gives the task id the events carry.
   const watching = new Map<string, string>()
   for (const rec of parseLines(lines)) {
@@ -258,6 +286,11 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
     }
     // A Monitor's launch result carries its task id; the events and the end come by that id.
     const launched = asRec(rec.toolUseResult)
+    const again = resumedAgentOf(launched)
+    if (again !== null) {
+      notified.delete(again)
+      resumed.set(again, timeOf(rec) ?? 0)
+    }
     if (launched && typeof launched.taskId === 'string' && launched.timeoutMs !== undefined) {
       const said = contentOf(rec).flatMap((part) => {
         const result = asRec(part)
@@ -305,7 +338,7 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
     const status = /<status>([^<]+)<\/status>/.exec(text)?.[1]
     if (status === 'completed' || status === 'failed' || status === 'killed') notified.set(id, status)
   }
-  return { turnStart, notified, returned, monitors }
+  return { turnStart, notified, returned, monitors, resumed }
 }
 
 /** A Monitor's end notice: completed, stopped, failed or killed. Anything else is an end we cannot name. */
@@ -479,8 +512,11 @@ export class SubagentReader {
     for (const id of ids) {
       const facts = await this.factsFor(dir, id)
       if (!facts) continue
-      const notified = main.notified.get(id) ?? (facts.background || facts.toolUseId === null ? undefined : main.returned.get(facts.toolUseId))
-      all.push(infoOf(id, facts, { processStartedAt, notified }))
+      const resumedAt = main.resumed.get(id)
+      // The call that started a foreground one came back when its FIRST run ended: no word on a run resumed since.
+      const returned = facts.background || facts.toolUseId === null || resumedAt !== undefined ? undefined : main.returned.get(facts.toolUseId)
+      const notified = main.notified.get(id) ?? returned
+      all.push(infoOf(id, facts, { processStartedAt, notified, ...(resumedAt !== undefined ? { resumedAt } : {}) }))
     }
     all.push(...runs)
     return turnSubagents(all, main.turnStart)

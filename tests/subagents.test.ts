@@ -339,3 +339,97 @@ describe('a workflow run (/deep-research) is one child of its card', () => {
     expect(parseSubagentStreamId('t/sub/a~b~c')).toBeNull()
   })
 })
+
+// 2026-12-02 (owner, from a phone): Relay's card never said it waited on its
+// subagent. The agent had been sent back to work with SendMessage ("Resuming
+// agent a5c5293"), and the notice of its FIRST run still read completed.
+describe('a subagent sent back to work (SendMessage → "Resuming agent")', () => {
+  const resumed = (s: number, id: string): string =>
+    j({
+      type: 'user',
+      timestamp: at(s),
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_send', content: [{ type: 'text', text: `{"success":true,"message":"Resuming agent ${id}"}` }] }] },
+      toolUseResult: { success: true, message: `Resuming agent ${id}`, resumedAgentId: id, revivedAgentId: id }
+    })
+  const FIRST_RUN = [...RUNNING, result(21), reply(30, 'All green.')]
+
+  it('the main transcript: a resume takes back the notice of the run before it', () => {
+    const signals = mainSignalsOf([human(0, 'go'), notification(40, 'a1', 'completed'), resumed(100, 'a1')])
+    expect(signals.notified.has('a1')).toBe(false)
+    expect(signals.resumed.get('a1')).toBe(T0 + 100_000)
+    // Read in two parts, as a growing transcript is.
+    const later = mainSignalsOf([resumed(100, 'a1')], mainSignalsOf([human(0, 'go'), notification(40, 'a1', 'completed')]))
+    expect(later.notified.has('a1')).toBe(false)
+    expect(later.resumed.get('a1')).toBe(T0 + 100_000)
+  })
+
+  it('the main transcript: the notice of the new run stands', () => {
+    const signals = mainSignalsOf([human(0, 'go'), notification(40, 'a1', 'completed'), resumed(100, 'a1'), notification(160, 'a1', 'failed')])
+    expect(signals.notified.get('a1')).toBe('failed')
+  })
+
+  it('a refused resume changes nothing', () => {
+    const refused = j({ type: 'user', timestamp: at(100), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_send', is_error: true, content: 'no such agent' }] }, toolUseResult: { success: false, resumedAgentId: 'a1' } })
+    const signals = mainSignalsOf([human(0, 'go'), notification(40, 'a1', 'completed'), refused])
+    expect(signals.notified.get('a1')).toBe('completed')
+    expect(signals.resumed.has('a1')).toBe(false)
+  })
+
+  it('runs again from the resume: the reply and the `finished` of its first run are not its end', () => {
+    const ctx = { ...LIVE, resumedAt: T0 + 100_000 }
+    const before = subagentOf('a1', meta({ finished: true }), FIRST_RUN, ctx)
+    expect(before?.state).toBe('running')
+    // The time it shows is this run's, as Claude's own agents list counts it.
+    expect(before?.startedAt).toBe(T0 + 100_000)
+    expect(subagentOf('a1', meta(), [...FIRST_RUN, brief(100, 'One more finding.'), tool(110, 'Read', { file_path: 'a.ts' })], ctx)?.state).toBe('running')
+  })
+
+  it('is done when the run after the resume ends', () => {
+    const ctx = { ...LIVE, resumedAt: T0 + 100_000 }
+    expect(subagentOf('a1', meta(), [...FIRST_RUN, brief(100, 'One more finding.'), reply(150, 'Fixed.')], ctx)?.state).toBe('done')
+    expect(subagentOf('a1', meta(), FIRST_RUN, { ...ctx, notified: 'completed' })?.state).toBe('done')
+  })
+
+  it('needs the process that resumed it: one started later cannot be running it', () => {
+    // Started under an older process, resumed by this one: running.
+    expect(subagentOf('a1', meta(), FIRST_RUN, { processStartedAt: T0 + 60_000, resumedAt: T0 + 100_000 })?.state).toBe('running')
+    expect(subagentOf('a1', meta(), FIRST_RUN, { processStartedAt: T0 + 200_000, resumedAt: T0 + 100_000 })?.state).toBe('failed')
+    expect(subagentOf('a1', meta(), FIRST_RUN, { processStartedAt: null, resumedAt: T0 + 100_000 })?.state).toBe('failed')
+  })
+
+  it('the reader: done, then running once it is resumed, then done again', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'subagents-resume-'))
+    const transcript = path.join(root, 'sess.jsonl')
+    const dir = path.join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(transcript, [human(5, 'go'), notification(40, 'a1', 'completed'), ''].join('\n'))
+    writeFileSync(path.join(dir, 'agent-a1.meta.json'), meta())
+    writeFileSync(path.join(dir, 'agent-a1.jsonl'), FIRST_RUN.join('\n') + '\n')
+    const reader = new SubagentReader()
+    expect((await reader.read(transcript, T0)).map((s) => s.state)).toEqual(['done'])
+    appendFileSync(transcript, resumed(100, 'a1') + '\n')
+    expect((await reader.read(transcript, T0)).map((s) => [s.state, s.startedAt])).toEqual([['running', T0 + 100_000]])
+    appendFileSync(path.join(dir, 'agent-a1.jsonl'), [brief(100, 'One more finding.'), reply(150, 'Fixed.')].join('\n') + '\n')
+    appendFileSync(transcript, notification(151, 'a1', 'completed') + '\n')
+    expect((await reader.read(transcript, T0)).map((s) => s.state)).toEqual(['done'])
+  })
+})
+
+describe('a FOREGROUND subagent sent back to work', () => {
+  it('runs again: the call that started it came back when its first run ended', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'subagents-resume-fg-'))
+    const transcript = path.join(root, 'sess.jsonl')
+    const dir = path.join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    const returned = j({ type: 'user', timestamp: at(31), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'All green.' }] }, toolUseResult: { status: 'completed' } })
+    const resumed = j({ type: 'user', timestamp: at(100), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_send', content: 'ok' }] }, toolUseResult: { success: true, resumedAgentId: 'a1' } })
+    writeFileSync(transcript, [human(5, 'go'), returned, ''].join('\n'))
+    writeFileSync(path.join(dir, 'agent-a1.meta.json'), meta({ requestShape: undefined }))
+    writeFileSync(path.join(dir, 'agent-a1.jsonl'), [...RUNNING, result(21), reply(30, 'All green.')].join('\n') + '\n')
+    const reader = new SubagentReader()
+    expect((await reader.read(transcript, T0)).map((s) => s.state)).toEqual(['done'])
+    appendFileSync(transcript, resumed + '\n')
+    appendFileSync(path.join(dir, 'agent-a1.jsonl'), [brief(101, 'One more.'), tool(105, 'Read', { file_path: 'a.ts' })].join('\n') + '\n')
+    expect((await reader.read(transcript, T0)).map((s) => s.state)).toEqual(['running'])
+  })
+})
