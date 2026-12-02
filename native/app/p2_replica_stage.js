@@ -15747,7 +15747,7 @@ var P2ReplicaBundle = (() => {
       phase = next;
       options.onPhase?.(next);
     };
-    const flush = () => {
+    const flush2 = () => {
       flushing = false;
       const patch2 = patches.take(urlOf);
       if (patch2 === null || phase.kind !== "native") return;
@@ -15760,7 +15760,7 @@ var P2ReplicaBundle = (() => {
       patches.settle(ref, url);
       if (flushing) return;
       flushing = true;
-      queueMicrotask(flush);
+      queueMicrotask(flush2);
     });
     const fallBack = (reason) => {
       if (phase.kind === "picture") return;
@@ -16654,9 +16654,9 @@ ${nodeId}`;
   function sealFetchFor(base) {
     if (!isAbsolute(base)) return (input, init) => fetch(input, init);
     const registry = (input, init) => {
-      const sent = relayRequestFor(String(input), init?.headers);
-      const headers = init?.headers !== void 0 || Object.keys(sent.headers).length > 0 ? { headers: sent.headers } : {};
-      return fetch(sent.url, { ...init, ...CROSS_ORIGIN_NO_COOKIE, ...headers });
+      const sent2 = relayRequestFor(String(input), init?.headers);
+      const headers = init?.headers !== void 0 || Object.keys(sent2.headers).length > 0 ? { headers: sent2.headers } : {};
+      return fetch(sent2.url, { ...init, ...CROSS_ORIGIN_NO_COOKIE, ...headers });
     };
     return relayNodeLine(registry);
   }
@@ -18222,8 +18222,8 @@ ${hello.e}`);
         encodeFrame2(open);
         if (full) {
           let lets = () => void 0;
-          const sent = new Promise((resolve) => lets = resolve);
-          waitingOpens.push({ id, open, held: [], let: () => lets(), sent });
+          const sent2 = new Promise((resolve) => lets = resolve);
+          waitingOpens.push({ id, open, held: [], let: () => lets(), sent: sent2 });
         }
         const control = createStream(hostFor(id), id, kind, fields, "here");
         streams.set(id, control);
@@ -18397,11 +18397,11 @@ ${hello.e}`);
       if (gathering !== null) return;
       gathering = setTimeout(() => {
         gathering = null;
-        flush();
+        flush2();
       }, UP_GATHER_MS);
     }
     const mayOpen = () => !ended && !failed && outgoing.length > 0 && (inFlight.size === 0 || urgentWaiting > 0 && inFlight.size < UP_IN_FLIGHT);
-    function flush() {
+    function flush2() {
       while (mayOpen()) {
         const batch = takeBatch();
         if (batch === null) return;
@@ -18410,7 +18410,7 @@ ${hello.e}`);
         void carry(batch).finally(() => {
           inFlight.delete(batch);
           bytesInFlight -= batch.body.length;
-          flush();
+          flush2();
         });
       }
     }
@@ -18561,7 +18561,7 @@ ${hello.e}`);
       for (const stream of [...waiting.keys()]) settle(stream)?.failed(new Error(why));
     };
     const send = (frames) => {
-      const sent = tail.then(async () => {
+      const sent2 = tail.then(async () => {
         if (closed) throw new Error("The sealed session has ended.");
         const records = [];
         for (const frame of frames) records.push(await session.seal(encodeFrame(frame)));
@@ -18575,8 +18575,8 @@ ${hello.e}`);
         });
         if (!up.ok) throw new Error("The sealed session has ended.");
       });
-      tail = sent.catch(() => end2("The sealed session has ended."));
-      return sent;
+      tail = sent2.catch(() => end2("The sealed session has ended."));
+      return sent2;
     };
     const heard = (frame) => {
       if (frame.kind === "ping" || frame.kind === "ack" || frame.kind === "open") return;
@@ -19139,7 +19139,7 @@ ${code}`;
     let timer = null;
     let lastSent = null;
     let lastSentAt = Number.NEGATIVE_INFINITY;
-    let sent = [];
+    let sent2 = [];
     let remote = null;
     let disposed = false;
     const sendNow = () => {
@@ -19153,7 +19153,7 @@ ${code}`;
       lastSent = at;
       lastSentAt = now;
       remote = null;
-      sent = [...sent.filter((one) => now - one.at < SENT_KEEP_MS).slice(-(SENT_KEEP_MAX - 1)), { x: at.x, y: at.y, at: now }];
+      sent2 = [...sent2.filter((one) => now - one.at < SENT_KEEP_MS).slice(-(SENT_KEEP_MAX - 1)), { x: at.x, y: at.y, at: now }];
       deps.send(at.x, at.y);
     };
     const onFrame = () => {
@@ -19174,7 +19174,7 @@ ${code}`;
       },
       recent: (ms) => {
         const now = deps.now();
-        return sent.filter((one) => now - one.at < ms).map(({ x, y }) => ({ x, y }));
+        return sent2.filter((one) => now - one.at < ms).map(({ x, y }) => ({ x, y }));
       },
       dispose: () => {
         disposed = true;
@@ -19201,13 +19201,13 @@ ${code}`;
     if (!finite(x) || !finite(data.y)) return null;
     return { x, y: data.y };
   }
-  var echoes = (at, sent) => sent.some((one) => Math.abs(one.x - at.x) <= ECHO_PX2 && Math.abs(one.y - at.y) <= ECHO_PX2);
-  function splitDocumentScroll(events, isDocument, sent) {
+  var echoes = (at, sent2) => sent2.some((one) => Math.abs(one.x - at.x) <= ECHO_PX2 && Math.abs(one.y - at.y) <= ECHO_PX2);
+  function splitDocumentScroll(events, isDocument, sent2) {
     const scrolls = events.map((event) => documentScrollOf(event, isDocument));
     const last2 = scrolls.filter((at) => at !== null).at(-1) ?? null;
     return {
       events: events.filter((_, index) => scrolls[index] === null),
-      scroll: last2 === null || echoes(last2, sent) ? null : last2
+      scroll: last2 === null || echoes(last2, sent2) ? null : last2
     };
   }
   function initialOffsetOf(events) {
@@ -19733,6 +19733,14 @@ ${code}`;
   // native/replica/stage.ts
   var run;
   var last = "none";
+  var sent = [];
+  var pending = [];
+  var flush = () => {
+    while (pending.length > 0) {
+      const data = pending.shift();
+      socket?.onmessage?.({ data });
+    }
+  };
   var socket;
   var openedPath = "";
   function unmount() {
@@ -19751,7 +19759,10 @@ ${code}`;
       loadReplayer,
       openSocket(path) {
         openedPath = path;
-        socket = { readyState: 1, onmessage: null, onclose: null, onerror: null, send: hooks.send, close: hooks.close };
+        socket = { readyState: 1, onmessage: null, onclose: null, onerror: null, send: (t2) => {
+          sent.push(t2.slice(0, 90));
+          hooks.send(t2);
+        }, close: hooks.close };
         hooks.open(path);
         return socket;
       },
@@ -19770,8 +19781,11 @@ ${code}`;
   Object.assign(globalThis, { p2Replica: {
     mount,
     unmount,
-    take: (data) => socket?.onmessage?.({ data }),
-    debug: () => JSON.stringify({ phase: last, socket: !!socket, opened: openedPath }),
+    take: (data) => {
+      pending.push(data);
+      setTimeout(flush, 0);
+    },
+    debug: () => JSON.stringify({ phase: last, socket: !!socket, opened: openedPath, sent: sent.slice(-3) }),
     closed: () => socket?.onclose?.()
   } });
 })();

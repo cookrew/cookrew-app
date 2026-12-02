@@ -8,16 +8,22 @@ import (
 
 // The opt-in WASM prototype places the renderer's sandboxed replica over the canvas.
 type p2Replica struct {
-	on         bool
-	card       string
-	boot       string
-	local      bool
+	on    bool
+	card  string
+	boot  string
+	local bool
+	// fixture feeds the recorded page itself (?replicaFixture=1): the prototype's proof,
+	// since nothing on this machine answers the copy's socket yet.
+	fixture    bool
 	line       source.CastLine
 	generation uint64
 	seen       bool
 }
 
 func (s *Store) p2ReplicaOpen(path string) {
+	if s.replica.fixture {
+		return // the recorded page is fed straight in; there is no line to open
+	}
 	lines, ok := s.src.(source.ReplicaLines)
 	if !ok || s.replica.card == "" {
 		s.p2ReplicaCall("closed")

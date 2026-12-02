@@ -10,6 +10,15 @@ interface P2StageHooks {
 
 let run: ReplicaRun | undefined
 let last = 'none'
+const sent: string[] = []
+/** Messages that came before the run attached its onmessage (it attaches just after openSocket returns). */
+const pending: string[] = []
+const flush = (): void => {
+  while (pending.length > 0) {
+    const data = pending.shift() as string
+    socket?.onmessage?.({ data })
+  }
+}
 let socket: ReplicaSocket | undefined
 let openedPath = ''
 
@@ -30,7 +39,7 @@ function mount(container: HTMLElement, browserId: string, hooks: P2StageHooks): 
     loadReplayer,
     openSocket(path) {
       openedPath = path
-      socket = { readyState: 1, onmessage: null, onclose: null, onerror: null, send: hooks.send, close: hooks.close }
+      socket = { readyState: 1, onmessage: null, onclose: null, onerror: null, send: (t) => { sent.push(t.slice(0, 90)); hooks.send(t) }, close: hooks.close }
       hooks.open(path)
       return socket
     },
@@ -49,7 +58,7 @@ function mount(container: HTMLElement, browserId: string, hooks: P2StageHooks): 
 Object.assign(globalThis, { p2Replica: {
   mount,
   unmount,
-  take: (data: string) => socket?.onmessage?.({ data }),
-  debug: () => JSON.stringify({ phase: last, socket: !!socket, opened: openedPath }),
+  take: (data: string) => { pending.push(data); setTimeout(flush, 0) },
+  debug: () => JSON.stringify({ phase: last, socket: !!socket, opened: openedPath, sent: sent.slice(-3) }),
   closed: () => socket?.onclose?.()
 } })

@@ -4,7 +4,7 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
-func p2ReplicaFlag() (bool, string, bool)      { return false, "", false }
-func (s *Store) p2ReplicaRect(string, ui.Rect) {}
-func (s *Store) p2ReplicaCall(string, ...any)  {}
-func (s *Store) p2ReplicaRemove()              {}
+func p2ReplicaFlag() (bool, string, bool, bool) { return false, "", false, false }
+func (s *Store) p2ReplicaRect(string, ui.Rect)  {}
+func (s *Store) p2ReplicaCall(string, ...any)   {}
+func (s *Store) p2ReplicaRemove()               {}

@@ -14,17 +14,21 @@ import (
 //go:embed p2_replica_stage.js
 var p2ReplicaJS string
 
+//go:embed p2_replica_fixture.json
+var p2ReplicaFixture string
+
 var p2Stage js.Value
 var p2StageHooks []js.Func
 
-func p2ReplicaFlag() (bool, string, bool) {
+func p2ReplicaFlag() (bool, string, bool, bool) {
 	global := js.Global()
 	search := global.Get("__p2BootSearch")
 	if !search.Truthy() {
 		search = global.Get("location").Get("search")
 	}
 	params := global.Get("URLSearchParams").New(search)
-	return params.Call("get", "replicaStage").String() == "1", params.Call("get", "replicaCard").String(), p2ReplicaLoopback()
+	return params.Call("get", "replicaStage").String() == "1", params.Call("get", "replicaCard").String(), p2ReplicaLoopback(),
+		params.Call("get", "replicaFixture").String() == "1"
 }
 
 // p2ReplicaLoopback: the page is served from this machine (the fixture), not a relay.
@@ -37,6 +41,17 @@ func (s *Store) p2ReplicaCall(method string, args ...any) {
 	if bundle := js.Global().Get("p2Replica"); bundle.Truthy() {
 		bundle.Call(method, args...)
 	}
+}
+
+// p2ReplicaFixtureFeed hands the copy the recorded page, once its socket exists.
+func (s *Store) p2ReplicaFixtureFeed() {
+	hello, _ := json.Marshal(map[string]any{"t": "rhello", "v": 1, "gen": 1, "title": "Replica fixture", "vw": 640, "vh": 420})
+	snap, err := json.Marshal(map[string]any{"t": "rsnap", "gen": 1, "part": 0, "parts": 1, "data": p2ReplicaFixture})
+	if err != nil {
+		return
+	}
+	s.p2ReplicaCall("take", string(hello))
+	s.p2ReplicaCall("take", string(snap))
 }
 
 func (s *Store) p2ReplicaRemove() {
@@ -89,7 +104,14 @@ func (s *Store) p2ReplicaRect(card string, r ui.Rect) {
 		p2StageHooks = append(p2StageHooks, f)
 		hooks.Set(name, f)
 	}
-	add("open", func(args []js.Value) { s.p2ReplicaOpen(args[0].String()) })
+	add("open", func(args []js.Value) {
+		if s.replica.fixture {
+			// The copy is ready for its line: hand it the recorded page instead (p2_replica_fixture.json).
+			s.p2ReplicaFixtureFeed()
+			return
+		}
+		s.p2ReplicaOpen(args[0].String())
+	})
 	add("send", func(args []js.Value) {
 		var msg map[string]any
 		if s.replica.line != nil && json.Unmarshal([]byte(args[0].String()), &msg) == nil {
@@ -98,4 +120,5 @@ func (s *Store) p2ReplicaRect(card string, r ui.Rect) {
 	})
 	add("close", func([]js.Value) { s.p2ReplicaClose() })
 	s.p2ReplicaCall("mount", p2Stage, card, hooks)
+
 }
