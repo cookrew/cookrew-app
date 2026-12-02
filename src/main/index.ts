@@ -2,6 +2,7 @@ import { launchBoot } from './launch-settings-boot'
 import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { readTerminalSession } from './terminal-session'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -1001,7 +1002,7 @@ const callNodesOf = memoizeBriefly((workspaceId: string) => store.workspaceState
 // session-serving.ts. NOTE (app-verified): the mint→serve call at the listener
 // and the per-backend Seatbelt wrap for herdr are the remaining live-tested
 // steps; everything here compiles and is unit-tested.
-const sessionsBase = path.join(homedir(), '.cookrew')
+const sessionsBase = cookrewHome()
 const servedPayments = createServedPaymentConfig({ base: sessionsBase })
 const servedStripeRedemptions = createStripeRedemptionStore(
   path.join(sessionsBase, 'stripe-redemptions.json')
@@ -1111,9 +1112,9 @@ let launchSetLive: ((values: LiveValues) => boolean) | null = null
 const tailnetView = createTailnetView()
 void tailnetView.refresh()
 setInterval(() => void tailnetView.refresh(), 60_000).unref()
-const magpieWeb = new MagpieWeb({ bin: () => magpieBinary(defaultDiscoveryEnv()), file: path.join(homedir(), '.cookrew', MAGPIE_WEB_FILE) })
+const magpieWeb = new MagpieWeb({ bin: () => magpieBinary(defaultDiscoveryEnv()), file: path.join(cookrewHome(), MAGPIE_WEB_FILE) })
 /** The cards signed in to Magpie's page: only these are reused (magpie-card-open.ts). */
-const magpieCards = fileSignedCards(path.join(homedir(), '.cookrew', MAGPIE_CARDS_FILE))
+const magpieCards = fileSignedCards(path.join(cookrewHome(), MAGPIE_CARDS_FILE))
 const routeService = new RouteService({
   // Read on every route choice and dispatch; before the store exists, or if it throws, nothing routes (remote-gate.ts).
   switches: () => launchLive?.() ?? null,
@@ -1384,8 +1385,8 @@ const firstRunStore = new FirstRunStore(path.join(app.getPath('userData'), 'firs
 addPaneDirs(firstRunStore.dirs())
 /** The person's own endpoint, for someone with no Claude or Codex account (agent-access.ts). */
 const accessStore = new AccessStore({
-  file: path.join(homedir(), '.cookrew', 'access.json'),
-  keyDir: path.join(homedir(), '.cookrew', 'access-keys'),
+  file: path.join(cookrewHome(), 'access.json'),
+  keyDir: path.join(cookrewHome(), 'access-keys'),
   secrets,
   keychain: process.platform === 'darwin' ? macKeychain() : null
 })
@@ -1393,7 +1394,7 @@ const accessStore = new AccessStore({
 let setupLinesTyper: ((terminalId: string, data: string) => void) | null = null
 /** The Setup card's lines (setup-line.ts), for the desktop and the phone alike. */
 const setupLines = createSetupLines({
-  dir: path.join(homedir(), '.cookrew', 'setup-lines'),
+  dir: path.join(cookrewHome(), 'setup-lines'),
   isSetupCard: (id) => {
     const node = store.nodeAcrossWorkspaces(id)?.node
     return node?.kind === 'terminal' && node.preset === SETUP_CARD_PRESET && node.name === SETUP_CARD_NAME
@@ -1611,22 +1612,22 @@ const admittedDevices = createAdmittedDeviceStore()
  * (seal-pins.ts). Here, before the machine keys: a desktop the owner said is NOT THE SAME is refused on
  * every lane, the plain machine-key one as well as the sealed one (seal-blocked.ts).
  */
-const sealPins = createSealPinStore(path.join(homedir(), '.cookrew', 'seal-pins.json'))
+const sealPins = createSealPinStore(path.join(cookrewHome(), 'seal-pins.json'))
 /** Machines of the account the owner forgot here: their passes are turned away at the door. */
-const refusedMachines = createRefusedMachines(path.join(homedir(), '.cookrew', 'machine-refused.json'))
+const refusedMachines = createRefusedMachines(path.join(cookrewHome(), 'machine-refused.json'))
 /** The machine keys, the relay line's marks and the door's refusals, each with a blocked desktop kept off (seal-blocked.ts). */
 const blockedLanes = createBlockedLanes({
   pins: sealPins,
-  keys: createMachineKeyStore(path.join(homedir(), '.cookrew', 'machine-keys.json')),
-  marks: createSealMarks(path.join(homedir(), '.cookrew', 'seal-marks.json')),
+  keys: createMachineKeyStore(path.join(cookrewHome(), 'machine-keys.json')),
+  marks: createSealMarks(path.join(cookrewHome(), 'seal-marks.json')),
   forgotten: refusedMachines
 })
 const machineKeys = blockedLanes.keys
 const MACHINE_KEYS_EVERY_MS = 10 * 60_000
 /** Trusted phones forgotten here: out until they join the account again with a new phone's code. */
-const refusedPhones = createRefusedPhones(path.join(homedir(), '.cookrew', 'phone-refused.json'))
+const refusedPhones = createRefusedPhones(path.join(cookrewHome(), 'phone-refused.json'))
 /** Present once cookrew.dev has taken this machine's one proof (registry issueMachineGrant). */
-const MACHINE_TRUSTED_FILE = path.join(homedir(), '.cookrew', 'machine-trusted')
+const MACHINE_TRUSTED_FILE = path.join(cookrewHome(), 'machine-trusted')
 
 /**
  * THIS MACHINE PROVES ITSELF ONCE, with the account password just typed at its
@@ -1957,19 +1958,19 @@ const passLine = bootRelayPassLine({
 // The sealed session (canvas-seal-terminus.ts). A slow line shows up as the link's
 // unconfirmed bytes, what the paced uplink still holds, and (once the bridge has
 // paused this stream) the loopback response's own buffer.
-const connectCodes = createConnectCodes(path.join(homedir(), '.cookrew', 'connect-code'))
+const connectCodes = createConnectCodes(path.join(cookrewHome(), 'connect-code'))
 /**
  * Remembered passwords' ids (unlock-remembered.ts): issued under the connect code in force, so a rotation
  * refuses every box at once even if its clear below failed. Never a password.
  */
-const rememberedUnlocks = createRememberedUnlocks(path.join(homedir(), '.cookrew', 'unlock-remembered.json'), {
+const rememberedUnlocks = createRememberedUnlocks(path.join(cookrewHome(), 'unlock-remembered.json'), {
   currentCode: () => connectCodes.currentId(),
   // A device's ids live only as long as the admission they were issued under (Relay: a failed drop never comes back).
   epochOf: admissionEpoch(() => admittedDevices.list())
 })
 // cookrew-seal/2 device mode: this desktop and the account's others (seal-device.ts, seal-pins.ts).
 // Watches whose words the owner confirmed here (seal-watch-keys.ts): a watch's id is not its key's.
-const sealWatchKeys = createSealWatchKeys(path.join(homedir(), '.cookrew', 'seal-watch-keys.json'))
+const sealWatchKeys = createSealWatchKeys(path.join(cookrewHome(), 'seal-watch-keys.json'))
 const sealDevice = createSealDevice({
   watchKeys: sealWatchKeys,
   account: () => accounts.account(),
@@ -2006,7 +2007,7 @@ const sealMarks = blockedLanes.marks
  */
 let shareKeysHeld: ShareKeys | null = null
 /** Ruling (a): what ShareKeys clears or keeps on its own goes to a durable file; stderr only when that fails. */
-const shareAuditFile = fileAuditLog(path.join(homedir(), '.cookrew', SHARE_AUDIT_FILE))
+const shareAuditFile = fileAuditLog(path.join(cookrewHome(), SHARE_AUDIT_FILE))
 /**
  * Every caller AWAITS this before it clears the record the line is about: the line is on disk first.
  * A write that fails says so on stderr and resolves, so the caller goes on as it always did.
@@ -2019,7 +2020,7 @@ const shareKeysNow = (): ShareKeys | null => {
   if (shareKeysHeld !== null) return shareKeysHeld
   const bin = magpieBinary(defaultDiscoveryEnv())
   // Every revoke, from any path, unbinds the key from the sealed path first (a key Magpie forgets has no limit on loopback).
-  if (bin !== null) shareKeysHeld = new ShareKeys({ run: magpieRunner(bin), intents: fileIntentStore(path.join(homedir(), '.cookrew', INTENT_FILE)), beforeRevoke: (id) => magpieRemote.unbind(id), audit: shareAudit })
+  if (bin !== null) shareKeysHeld = new ShareKeys({ run: magpieRunner(bin), intents: fileIntentStore(path.join(cookrewHome(), INTENT_FILE)), beforeRevoke: (id) => magpieRemote.unbind(id), audit: shareAudit })
   return shareKeysHeld
 }
 /**
@@ -2029,7 +2030,7 @@ const shareKeysNow = (): ShareKeys | null => {
  * stream and every request, at both ends.
  */
 const magpieRemote = createMagpieRemote({
-  base: path.join(homedir(), '.cookrew'),
+  base: cookrewHome(),
   switches: () => launchLive?.() ?? null,
   shareKeys: shareKeysNow,
   gatewayPort: () => routeService.gatewayPort(),
@@ -2072,7 +2073,7 @@ const sandboxHost = createSandboxHost({
       return devices.ok ? devices.value : null
     }
   },
-  ledger: fileLedger(path.join(homedir(), '.cookrew', SANDBOX_LEDGER_FILE)),
+  ledger: fileLedger(path.join(cookrewHome(), SANDBOX_LEDGER_FILE)),
   self: () => {
     const account = accounts.account()
     return account ? { deviceId: account.deviceId, name: account.name } : null
@@ -2088,7 +2089,7 @@ const sandboxHost = createSandboxHost({
  * (opted into with COOKREW_PROVIDER_HOST=1, the official registry pinned).
  */
 const cookrewCloud = createCookrewCloud({
-  base: path.join(homedir(), '.cookrew'),
+  base: cookrewHome(),
   // The Response only: the token authedResponse hands back stays in Accounts.
   authedResponse: async (pathname, init) => {
     const sent = await accounts.authedResponse(pathname, init)
@@ -2128,7 +2129,7 @@ const shareSender = createShareSender({
     return found ? { id: found.id, name: found.name, dir: found.dir } : null
   },
   call: (deviceId, method, route, body) => (ownerLock.locked ? Promise.resolve(NO_ANSWER) : callMachine({ callOf: callAccountMachine }, deviceId, method, route, body)),
-  records: fileShareRecords(path.join(homedir(), '.cookrew', SHARES_FILE)),
+  records: fileShareRecords(path.join(cookrewHome(), SHARES_FILE)),
   now: () => Date.now()
 })
 const shareSink = (() => {
@@ -5233,7 +5234,7 @@ function agentBusy(id: string): boolean {
 
 /** What the evidence last said about a nominee it kept awake. */
 const sleepHolds = new Map<string, string>()
-const SLEEP_REPORT_FILE = path.join(homedir(), '.cookrew', 'sleep-sweep.json')
+const SLEEP_REPORT_FILE = path.join(cookrewHome(), 'sleep-sweep.json')
 
 function reportSleepSweep(
   running: readonly TerminalNodeData[],
@@ -6005,7 +6006,7 @@ function endServedSession(sessionId: string): { stopped: number } {
 /** A fork's reach: where its worktrees live, and who else holds a folder. */
 function forkScope(workspaceId: string): ForkScope {
   return {
-    worktreeRoot: path.join(homedir(), '.cookrew', 'worktrees'),
+    worktreeRoot: path.join(cookrewHome(), 'worktrees'),
     otherDirs: store.list().workspaces.filter((w) => w.id !== workspaceId).flatMap((w) => w.dirs)
   }
 }
@@ -7225,7 +7226,7 @@ function teamForkDeps(): Parameters<typeof forkTeam>[0] {
     isWorking: terminalIsWorking,
     carrySession: carrySessionToPastedCard,
     git: { gitInfo: (dir) => gitCache.info(dir), addWorktree },
-    worktreeRoot: path.join(homedir(), '.cookrew', 'worktrees')
+    worktreeRoot: path.join(cookrewHome(), 'worktrees')
   }
 }
 
@@ -8092,7 +8093,7 @@ if (process.platform === 'darwin') {
   })
 }
 let heldUnlockKey: SealKeyPair | null = null
-const unlockKey = (): SealKeyPair => (heldUnlockKey ??= loadUnlockKey(path.join(homedir(), '.cookrew', 'unlock-key.json')))
+const unlockKey = (): SealKeyPair => (heldUnlockKey ??= loadUnlockKey(path.join(cookrewHome(), 'unlock-key.json')))
 function currentBuild(): RemoteBuild {
   return remoteBuild({
     execPath: process.execPath,
@@ -8160,7 +8161,7 @@ const remoteDesk = createRemoteDesk({
   screenAccess: () => systemPreferences.getMediaAccessStatus('screen'),
   accessibility: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
   session: () => sessionReader.read(),
-  settings: remoteSettingsFile(path.join(homedir(), '.cookrew', 'remote-control.json')),
+  settings: remoteSettingsFile(path.join(cookrewHome(), 'remote-control.json')),
   servedWorkspace,
   workspaceOfCard: (card) => store.nodeAcrossWorkspaces(card)?.workspaceId ?? null,
   cardName: (card) => store.nodeAcrossWorkspaces(card)?.node.name ?? card,
@@ -8184,7 +8185,7 @@ const remoteDesk = createRemoteDesk({
       stayUpId = null
     }
   },
-  switchMemory: sealedSwitchMemory(path.join(homedir(), '.cookrew', 'remote-switch'), electronSealer(safeStorage)),
+  switchMemory: sealedSwitchMemory(path.join(cookrewHome(), 'remote-switch'), electronSealer(safeStorage)),
   host: (view) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('use:remote-host', view)
     remoteTray.show(view)
@@ -8208,7 +8209,7 @@ const remoteDesk = createRemoteDesk({
 })
 const unlockDoor = createUnlockDoor({
   closed: () => remoteDesk.forgetSwitch(),
-  misses: unlockMissesFile(path.join(homedir(), '.cookrew', 'unlock-misses')),
+  misses: unlockMissesFile(path.join(cookrewHome(), 'unlock-misses')),
   keyPair: unlockKey,
   refusal: (who) => remoteDesk.unlockRefusal(who),
   locked: async () => {
@@ -8268,7 +8269,7 @@ const unlockGrants = createUnlockGrantDoor({
   record: (outcome, who) => store.recordEvent('remote.unlock-grant', 'machine', 'this Mac', `${who.name}: ${outcome}`),
   changed: () => unlockGrantBus.emit('changed')
 })
-const USE_WINDOWS_FILE = path.join(homedir(), '.cookrew', 'use-windows.json')
+const USE_WINDOWS_FILE = path.join(cookrewHome(), 'use-windows.json')
 const useInstances = createUseInstances({
   captureDir: path.join(app.getPath('userData'), 'use-capture'),
   remote: (card) => remoteGate(remoteDesk, card),
@@ -9529,14 +9530,14 @@ app.whenReady().then(() => {
     // (shared-roots.ts): a phone or console reads them the way a NAS is read.
     sharedFolders: () => {
       try {
-        return parseSharedRoots(JSON.parse(readFileSync(path.join(homedir(), '.cookrew', 'shared-roots.json'), 'utf8')))
+        return parseSharedRoots(JSON.parse(readFileSync(path.join(cookrewHome(), 'shared-roots.json'), 'utf8')))
       } catch {
         return []
       }
     },
     // The owner's own list, written atomically and readable by them alone.
     saveSharedFolders: (roots: readonly string[]) => {
-      const file = path.join(homedir(), '.cookrew', 'shared-roots.json')
+      const file = path.join(cookrewHome(), 'shared-roots.json')
       mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
       const tmp = `${file}.${process.pid}.tmp`
       writeFileSync(tmp, JSON.stringify({ roots: [...roots] }, null, 2), { mode: 0o600 })
@@ -10829,7 +10830,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   const updateCheck = app.isPackaged || shellUpdates
     ? createUpdateCheck({
         version: app.getVersion(),
-        file: path.join(homedir(), '.cookrew', 'update-check.json'),
+        file: path.join(cookrewHome(), 'update-check.json'),
         // Electron's own stack, not Node's: it honours the system proxy.
         fetch: (url, init) => net.fetch(url, init),
         publish: publishUpdateStatus,

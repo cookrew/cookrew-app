@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { isAddress } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { parseX402Terms, type X402Terms } from '../shared/x402-terms'
@@ -24,7 +25,7 @@ import type { PaymentRequirements } from './x402-rail'
  * because a signature over the wrong `to` or `value` is money gone.
  */
 
-const CALLER_ENV = () => path.join(homedir(), '.cookrew', 'x402-caller.env')
+const CALLER_ENV = () => path.join(cookrewHome(), 'x402-caller.env')
 
 /** Parse a KEY=value env file (export prefixes and quotes tolerated). */
 function readEnvFile(file: string): Map<string, string> {

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './turn-annotations'
 import { nextVersion, type VersionPinRecord } from '../shared/version-pin'
 
@@ -29,7 +30,7 @@ export function isTerminalId(value: string): boolean {
 export class PinStore {
   private readonly root: string
 
-  constructor(base: string = path.join(homedir(), '.cookrew')) {
+  constructor(base: string = cookrewHome()) {
     this.root = path.join(base, PINS_DIR)
   }
 

@@ -1,5 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { ShareIssueAnswer, ShareListAnswer, ShareResolveAnswer, ShareRevokeAnswer } from '../shared/share-devices'
 import type { LiveValues } from '../shared/launch-settings'
 import { defaultDiscoveryEnv, type DiscoveryEnv } from './route/discovery'
@@ -57,7 +58,7 @@ export function shareHandlers(deps: ShareIpcDeps = {}): {
       return held
     }
     const bin = magpieBinary(env)
-    held = bin === null ? null : new ShareKeys({ run: magpieRunner(bin), intents: fileIntentStore(path.join(os.homedir(), '.cookrew', INTENT_FILE)) })
+    held = bin === null ? null : new ShareKeys({ run: magpieRunner(bin), intents: fileIntentStore(path.join(cookrewHome(), INTENT_FILE)) })
     return held
   }
   /** Both switches, read now; anything unreadable is off. */

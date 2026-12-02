@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { AccountResult } from '../shared/account-v2'
 import type { ApprovalRequest } from '../shared/account-approvals'
 import {
@@ -107,7 +108,7 @@ const REGISTRY_DECISION: Record<RowAction['id'], string> = {
 }
 
 export const requestsHistoryFile = (base?: string): string =>
-  path.join(base ?? path.join(homedir(), '.cookrew'), 'requests-history.json')
+  path.join(base ?? cookrewHome(), 'requests-history.json')
 
 /**
  * The finished rows, on disk.

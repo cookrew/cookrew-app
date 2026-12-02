@@ -20,11 +20,12 @@ import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 /** Persisted beside the other cookrew state; owner-read/write only. */
 export function readOnlyTokenFile(baseDir?: string): string {
   // Path kept as `wall-token` on purpose: an already-paired TV keeps working.
-  return path.join(baseDir ?? path.join(homedir(), '.cookrew'), 'wall-token')
+  return path.join(baseDir ?? cookrewHome(), 'wall-token')
 }
 
 /**

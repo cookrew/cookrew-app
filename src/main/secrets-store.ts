@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { isSecretName, type SecretListing } from '../shared/secret-slot'
 
 export type { SecretListing } from '../shared/secret-slot'
@@ -139,7 +140,7 @@ const parseRecord = (raw: string): SecretRecord | null => {
 }
 
 export const createSecretsStore = (options: SecretsStoreOptions = {}): SecretsStore => {
-  const dir = path.join(options.baseDir ?? path.join(homedir(), '.cookrew'), SECRETS_DIR_NAME)
+  const dir = path.join(options.baseDir ?? cookrewHome(), SECRETS_DIR_NAME)
   const now = options.now ?? ((): number => Date.now())
   const { sealer, requireSealer = false } = options
   const warn = options.warn ?? ((): void => undefined)

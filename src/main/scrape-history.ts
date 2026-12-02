@@ -44,6 +44,7 @@
 import { appendFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { splitAnnotation, type TurnRecord } from '../shared/turn'
 import { AnnotationStore, writeFileAtomic } from './turn-annotations'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
@@ -79,7 +80,7 @@ export class ScrapeHistoryStore {
    * regenerable.
    */
   constructor(
-    private dir = path.join(homedir(), '.cookrew', 'turns'),
+    private dir = path.join(cookrewHome(), 'turns'),
     annotationsDir = path.resolve(dir, '..', 'checkpoint-annotations'),
     reader?: LedgerReader
   ) {

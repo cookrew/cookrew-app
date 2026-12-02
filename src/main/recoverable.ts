@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { TerminalNodeData } from '../shared/model'
 
 export interface RecoverableSnapshot {
@@ -40,7 +41,7 @@ function isSnapshot(v: unknown): v is RecoverableSnapshot {
 export class RecoverableStore {
   private byId = new Map<string, RecoverableSnapshot>()
 
-  constructor(private file = path.join(homedir(), '.cookrew', 'recoverable.json')) {
+  constructor(private file = path.join(cookrewHome(), 'recoverable.json')) {
     this.load()
   }
 

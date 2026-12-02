@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './atomic-file'
 import { registryOrigin } from './registry-origin'
 import {
@@ -98,7 +99,7 @@ export interface Telemetry {
   readonly settled: () => Promise<void>
 }
 
-const dataDir = (base?: string): string => base ?? path.join(homedir(), '.cookrew')
+const dataDir = (base?: string): string => base ?? cookrewHome()
 
 export const telemetryFile = (base?: string): string => path.join(dataDir(base), 'telemetry.json')
 

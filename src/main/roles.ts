@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import type { AgentRole, TerminalNodeData } from '../shared/model'
 import { fileSlug } from '../shared/slug'
 
@@ -28,7 +29,7 @@ function isRole(value: unknown): value is AgentRole {
 }
 
 export class RoleStore {
-  constructor(private dir = path.join(homedir(), '.cookrew', 'roles')) {}
+  constructor(private dir = path.join(cookrewHome(), 'roles')) {}
 
   private fileFor(name: string): string {
     return path.join(this.dir, `${roleSlug(name)}.json`)

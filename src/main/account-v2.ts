@@ -13,6 +13,7 @@ import {
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { registryOrigin, siteOriginOf } from './registry-origin'
 import { joinLink } from '../shared/join-code'
 import { RELAY_SESSION_HEADER, machineRelayPath } from '../shared/machine-relay'
@@ -103,7 +104,7 @@ export const RESERVED_SENTENCE = (username: string): string =>
 
 /** Where the account lives. `base` exists so tests never touch a real home. */
 export function accountFilePath(base?: string): string {
-  return path.join(base ?? path.join(homedir(), '.cookrew'), 'account.json')
+  return path.join(base ?? cookrewHome(), 'account.json')
 }
 
 /**

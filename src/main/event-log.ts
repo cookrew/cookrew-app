@@ -18,6 +18,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, type Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 
 export type EventActor = 'orch' | 'agent' | 'user'
 
@@ -267,7 +268,7 @@ export class EventLog extends EventEmitter {
   private rotatedCache: readonly CachedFile[] = []
 
   constructor(
-    private file = path.join(homedir(), '.cookrew', 'events.jsonl'),
+    private file = path.join(cookrewHome(), 'events.jsonl'),
     options: EventLogOptions = {}
   ) {
     super()

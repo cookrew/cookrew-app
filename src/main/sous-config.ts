@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 // Where Sous lives and what it runs. Shared by every Sous caller so a machine
 // with a non-default Ollama is configured once, not once per feature.
 //
@@ -74,7 +75,7 @@ export interface SousRouteConfig {
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
-export const sousRouteConfig = (base: string = path.join(homedir(), '.cookrew')): SousRouteConfig | null => {
+export const sousRouteConfig = (base: string = cookrewHome()): SousRouteConfig | null => {
   let raw: Record<string, unknown>
   try {
     const parsed = JSON.parse(readFileSync(path.join(base, SOUS_ROUTE_FILE), 'utf8')) as unknown
@@ -96,7 +97,7 @@ export const sousRouteConfig = (base: string = path.join(homedir(), '.cookrew'))
  * owner picked it on Magpie's page), then the scoped key the script minted
  * (~/.cookrew/sous-gateway.key), then the local `magpie-sous` token.
  */
-export const sousGatewayKey = (base: string = path.join(homedir(), '.cookrew')): string => {
+export const sousGatewayKey = (base: string = cookrewHome()): string => {
   const route = sousRouteConfig(base)
   if (route) return route.key
   try {

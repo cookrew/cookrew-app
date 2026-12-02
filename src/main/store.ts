@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   CanvasNode,
@@ -38,7 +39,7 @@ import { multiInstanceDefault } from './launch-defaults'
 import { isWorkspaceIcon } from '../shared/workspace-door'
 import type { RecoverableSnapshot } from './recoverable'
 
-const DATA_DIR = path.join(homedir(), '.cookrew')
+const DATA_DIR = cookrewHome()
 const LEGACY_DATA_DIR = path.join(homedir(), '.cava')
 
 // One-time migration from the pre-brand-merge data dir (~/.cava). Must run

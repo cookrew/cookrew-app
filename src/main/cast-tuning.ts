@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
 import { VIEWPORT_SCALE_MAX } from '../shared/cast-viewport'
 
 /**
@@ -80,7 +81,7 @@ const KBPS_MIN = 200
 const KBPS_MAX = 20_000
 
 export function castTuningFile(): string {
-  return path.join(homedir(), '.cookrew', 'cast-tuning.json')
+  return path.join(cookrewHome(), 'cast-tuning.json')
 }
 
 /** The file's fields, each bounded; anything unusable is its default. */
