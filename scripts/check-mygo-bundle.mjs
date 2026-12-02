@@ -32,17 +32,19 @@ const fail = (what, why) => {
   failed = 1
 }
 
-const exe = path.join(contents, 'MacOS', 'Cookrew')
+const plistFile = path.join(contents, 'Info.plist')
+const named = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleExecutable', 'raw', plistFile], { encoding: 'utf8' }).trim()
+const exe = path.join(contents, 'MacOS', named)
 const runtime = path.join(contents, 'MacOS', 'cookrewd')
 if (!existsSync(runtime)) fail('Contents/MacOS/cookrewd is there (the daemon\'s Node)')
 else pass('Contents/MacOS/cookrewd is there (the daemon\'s Node)')
 
 // Electron's binary links the Electron framework; MyGo's does not.
-if (!existsSync(exe)) fail('Contents/MacOS/Cookrew is there')
+if (!existsSync(exe)) fail(`Contents/MacOS/${named} is there`)
 else {
   const linked = execFileSync('/usr/bin/otool', ['-L', exe], { encoding: 'utf8' })
-  if (/Electron Framework|libnode\.\d+\.dylib/.test(linked)) fail('Contents/MacOS/Cookrew is the MyGo app, not Electron', linked)
-  else pass('Contents/MacOS/Cookrew is the MyGo app, not Electron')
+  if (/Electron Framework|libnode\.\d+\.dylib/.test(linked)) fail(`Contents/MacOS/${named} is the MyGo app, not Electron`, linked)
+  else pass(`Contents/MacOS/${named} is the MyGo app, not Electron`)
 }
 
 try {
@@ -55,8 +57,7 @@ try {
 }
 
 try {
-  const plist = path.join(contents, 'Info.plist')
-  const principal = execFileSync('/usr/bin/plutil', ['-extract', 'NSPrincipalClass', 'raw', plist], { encoding: 'utf8' }).trim()
+  const principal = execFileSync('/usr/bin/plutil', ['-extract', 'NSPrincipalClass', 'raw', plistFile], { encoding: 'utf8' }).trim()
   if (principal !== 'NSApplication') fail(`NSPrincipalClass is NSApplication (is ${principal})`)
   else pass('NSPrincipalClass is NSApplication')
 } catch (error) {
