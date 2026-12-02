@@ -106,8 +106,12 @@ export interface SocketBridge {
   ) => boolean
   /** The same session on a new stream; false when it is gone or not this phone's. */
   readonly resume: (id: string, after: number, response: http.ServerResponse, credential?: string | null, plainLine?: boolean) => boolean
-  /** What the phone sent; false for a session that is not open, or not this phone's. */
-  readonly post: (id: string, up: BridgeUp, credential?: string | null) => boolean
+  /**
+   * What the phone sent; false for a session that is not open, not this
+   * phone's, or a page replica's asked from the plain relay line (`plainLine`):
+   * a replica opened sealed is never driven, acked or ended from the clear.
+   */
+  readonly post: (id: string, up: BridgeUp, credential?: string | null, plainLine?: boolean) => boolean
   /** End the sessions nobody came back for. */
   readonly sweep: () => void
   readonly size: () => number
@@ -124,7 +128,7 @@ const withCredential = (path: string, credential: string | null | undefined): st
 export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge => {
   const sessions = new Map<string, LoopbackSocket>()
   const resumable = new Map<string, BridgeSession>()
-  /** Resumable sessions that carry a page replica: never resumed onto the plain relay line. */
+  /** Sessions (resumable or not) that carry a page replica: never resumed onto, or posted from, the plain relay line. */
   const replicas = new Set<string>()
   const max = deps.max ?? SOCKET_BRIDGE_MAX
   const now = deps.now ?? Date.now
@@ -205,6 +209,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       if (frameTimer !== null) clearTimeout(frameTimer)
       heldFrame = null
       sessions.delete(id)
+      replicas.delete(id)
       upstream.close()
       if (!response.writableEnded) response.end()
     }
@@ -234,6 +239,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       onClose: end
     })
     sessions.set(id, upstream)
+    if (isReplicaPath(path)) replicas.add(id)
     response.on('close', end)
     return true
   }
@@ -243,7 +249,8 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     return resumable.get(id)?.resume(after, response, credential ?? '') ?? false
   }
 
-  const post = (id: string, up: BridgeUp, credential?: string | null): boolean => {
+  const post = (id: string, up: BridgeUp, credential?: string | null, plainLine = false): boolean => {
+    if (plainLine && replicas.has(id)) return false
     const session = resumable.get(id)
     if (session) {
       if (!session.owns(credential ?? '')) return false

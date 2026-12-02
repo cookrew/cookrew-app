@@ -96,7 +96,9 @@ describe('what the console loads before anyone opens a machine', () => {
     // (shared/room-invites.ts, a leaf). The Join page itself is a lazy chunk.
     // 73 since the page replica's off-by-default switch is read from the address at boot (?replica=1,
     // path/replica-flag.ts): the flag, a leaf, as ?rtc-turn's. The replica itself is not on this load.
-    expect(names.length).toBeLessThan(74)
+    // 74 since rrweb's chunk is fetched at idle (console/replica-warm.ts, QA 2026-12-01 load time): the
+    // scheduler, a leaf beside the flag; the replica it fetches is a dynamic import, not on this load.
+    expect(names.length).toBeLessThan(75)
     expect(names.filter((name) => name.includes('/replica/'))).toEqual([])
   })
 

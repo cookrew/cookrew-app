@@ -89,7 +89,20 @@ function testSocket(): TestSocket {
   return socket
 }
 
-export function runRig(options: { held?: boolean; dataLow?: boolean } & Partial<Pick<ReplicaRunOptions, 'mountMs'>> = {}): RunRig {
+/**
+ * `held`: the host and rrweb wait for ready(); `unopenable`: opening the socket throws; `loadThrows`:
+ * asking for rrweb throws at once; `opensLater`: the socket is still connecting (readyState 0) until the
+ * test sets it open.
+ */
+export interface RunRigOptions extends Partial<Pick<ReplicaRunOptions, 'mountMs' | 'earlyLimits'>> {
+  readonly held?: boolean
+  readonly unopenable?: boolean
+  readonly loadThrows?: boolean
+  readonly opensLater?: boolean
+  readonly dataLow?: boolean
+}
+
+export function runRig(options: RunRigOptions = {}): RunRig {
   const clock = fakeClock()
   const frames: (() => void)[] = []
   const phases: ReplicaPhase[] = []
@@ -121,11 +134,16 @@ export function runRig(options: { held?: boolean; dataLow?: boolean } & Partial<
     container: {} as HTMLElement,
     openSocket: (path) => {
       paths.push(path)
+      if (options.unopenable) throw new Error('no socket for this path')
       const socket = testSocket()
+      if (options.opensLater) socket.readyState = 0
       sockets.push(socket)
       return socket
     },
-    loadReplayer: () => gate.then(() => make),
+    loadReplayer: () => {
+      if (options.loadThrows) throw new Error('no import() here')
+      return gate.then(() => make)
+    },
     onPhase: (phase) => void phases.push(phase),
     onLineClosed: (afterMount) => void closedLines.push(afterMount),
     onBytes: (total) => void bytes.push(total),
@@ -139,7 +157,8 @@ export function runRig(options: { held?: boolean; dataLow?: boolean } & Partial<
       cancelFrame: () => undefined
     },
     ...(options.mountMs === undefined ? {} : { mountMs: options.mountMs }),
-    ...(options.dataLow === undefined ? {} : { dataLow: options.dataLow })
+    ...(options.dataLow === undefined ? {} : { dataLow: options.dataLow }),
+    ...(options.earlyLimits === undefined ? {} : { earlyLimits: options.earlyLimits })
   })
   return {
     run,

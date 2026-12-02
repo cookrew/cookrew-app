@@ -7,6 +7,11 @@
 // Proven: the copy is native while not one picture has been answered (the img
 // is the 1x1 placeholder, the inline background `none`), and once the bytes come
 // each is put in: the image decodes from a blob: URL, both backgrounds are blobs.
+//
+// The phone is there before the page loads its pictures (the card starts on a
+// blank page and goes to the picture page once the phone's copy is up): the
+// Mac serves only bytes it watched the page load (replica-fetch.ts), never a
+// picture loaded before anyone watched.
 import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -57,6 +62,7 @@ describe.skipIf(!enabled)('a page replica drawn before its pictures, in real Chr
         if (handled) return
         const url = new URL(request.url ?? '/', 'http://x')
         if (url.pathname === '/site/page') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(SITE)
+        if (url.pathname === '/site/blank') return void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Blank</title><p>blank</p>')
         if (/^\/site\/(pic|t|i)\.png$/.test(url.pathname)) return void response.writeHead(200, { 'content-type': 'image/png' }).end(PNG)
         if (url.pathname === '/phone.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end(bundle)
         if (url.pathname === '/phone') {
@@ -88,7 +94,7 @@ describe.skipIf(!enabled)('a page replica drawn before its pictures, in real Chr
       profileDir: path.join(root, 'profile'),
       width: PHONE.width,
       height: PHONE.height,
-      tabs: [{ id: 'tab-a', url: `${origin}/site/page`, title: '' }],
+      tabs: [{ id: 'tab-a', url: `${origin}/site/blank`, title: '' }],
       activeTabId: 'tab-a'
     })
     await instance.start()
@@ -111,6 +117,10 @@ describe.skipIf(!enabled)('a page replica drawn before its pictures, in real Chr
       await phone.goto(`${origin}/phone`)
       await phone.evaluate(`replica.start(${JSON.stringify(CARD)}, 'tok')`)
       await phone.until('replica.phase().kind === "native"', 'the copy is mounted')
+      // Now, with the phone watching, the card goes to the page with pictures.
+      await instance.evaluate(`location.href = ${JSON.stringify(`${origin}/site/page`)}`)
+      await phone.until('replica.phase().kind === "native" && replica.image() !== null', 'the picture page’s copy is mounted')
+      const pageNativeAt = Date.now()
       const atNative = released
       const { startedAt, nativeAt } = await phone.evaluate<{ startedAt: number; nativeAt: number }>('replica.timing()')
       // The copy, drawn with placeholders: the picture's box is there, nothing broken, nothing waited on.
@@ -138,6 +148,8 @@ describe.skipIf(!enabled)('a page replica drawn before its pictures, in real Chr
       expect(atNative).toBe(0)
       expect(stillHeld).toBe(0)
       expect(nativeAt).toBeLessThan(asked + HOLD_MS)
+      // The picture page's copy too was up before a picture could have been answered.
+      expect(pageNativeAt).toBeLessThan(asked + HOLD_MS)
       expect(early.src).toMatch(/^data:image\/gif;base64,/)
       expect(inlineEarly).toBe('none')
       expect(image.naturalWidth).toBe(1)

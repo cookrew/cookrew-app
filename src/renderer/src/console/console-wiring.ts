@@ -35,6 +35,7 @@ import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
 import { applyReplicaDataParam } from '../path/replica-flag'
 import { applyReplicaParam } from '../path/replica-flag'
+import { warmReplicaChunk } from './replica-warm'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -352,6 +353,8 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
   const dataSearch = applyReplicaDataParam(replicaSearch ?? turnSearch ?? win.location.search, pageStorage)
   const keptSearch = dataSearch ?? replicaSearch ?? turnSearch
   if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)
+  // With the replica on, its rrweb chunk is fetched once the page is idle, so the first card opened does not wait for it.
+  warmReplicaChunk(win)
   const router = createConsoleRouter(browserHistoryPort(win))
   // A ROOM'S INVITE LINK: its token (fragment, or /invite/<token>) is kept for this tab and the
   // address becomes plain /invite before anything else reads it. Never logged.

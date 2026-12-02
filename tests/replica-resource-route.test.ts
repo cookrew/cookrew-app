@@ -10,22 +10,47 @@ import { joinSnapshot, replicaSocketPath, type ReplicaSnapshot } from '../src/sh
 import { socketStub } from './support/replica-socket-stub'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9, 9])
-const HELLO = JSON.stringify({ k: 'hello', title: 'Feed', vw: 390, vh: 844 })
+const HELLO = JSON.stringify({ k: 'hello', title: 'Feed', vw: 390, vh: 844, doc: 'doc-1', rec: 'rec-1', store: 'new' })
 const snapshotWith = (src: string): string =>
   JSON.stringify({ k: 'ev', e: { type: 2, timestamp: 2, data: { node: { type: 0, id: 1, childNodes: [{ type: 2, id: 2, tagName: 'img', attributes: { src }, childNodes: [] }] } } } })
 
-/** A card page's CDP session that loads every resource as `body` (its own loader, never Node's). */
-function pageCdp(body: Buffer, headers: Record<string, string> = { 'content-type': 'image/png' }): ReplicaCdp & { send: ReturnType<typeof vi.fn> } {
+type PageCdp = ReplicaCdp & { send: ReturnType<typeof vi.fn>; load: (url: string, size?: number) => void }
+
+/**
+ * A card page's CDP session. The bytes it can give are those of a response it
+ * loaded itself while the replica watched (`load`), as `body`; nothing else,
+ * and it never loads anything for the replica (replica-fetch.ts).
+ */
+function pageCdp(body: Buffer, mimeType = 'image/png'): PageCdp {
+  const listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>()
+  const emit = (method: string, params: Record<string, unknown>): void => {
+    for (const cb of [...(listeners.get(method) ?? [])]) cb(params)
+  }
+  let next = 0
   return {
     send: vi.fn(async (method: string) => {
       if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'top', url: 'https://site.example/feed' } } }
-      if (method === 'Network.loadNetworkResource') return { resource: { success: true, httpStatusCode: 200, stream: 'h', headers } }
-      if (method === 'IO.read') return { data: body.toString('base64'), base64Encoded: true, eof: true }
+      if (method === 'Network.getResponseBody') return { body: body.toString('base64'), base64Encoded: true }
       return {}
     }),
-    on: vi.fn(),
-    off: vi.fn()
+    on: vi.fn((method: string, cb: (params: Record<string, unknown>) => void) => {
+      listeners.set(method, (listeners.get(method) ?? new Set()).add(cb))
+    }),
+    off: vi.fn((method: string, cb: (params: Record<string, unknown>) => void) => void listeners.get(method)?.delete(cb)),
+    load: (url, size) => {
+      const requestId = `r${(next += 1)}`
+      emit('Network.requestWillBeSent', { requestId, type: 'Image', request: { url } })
+      emit('Network.responseReceived', { requestId, type: 'Image', response: { url, mimeType, status: 200 } })
+      emit('Network.dataReceived', { requestId, dataLength: size ?? body.length })
+      emit('Network.loadingFinished', { requestId })
+    }
   }
+}
+
+/** Every way the replica could have made the card page send a request of its own. */
+const LOADERS = ['Network.loadNetworkResource', 'IO.read', 'Page.getResourceContent']
+const loadedNothing = (cdp: PageCdp): void => {
+  for (const loader of LOADERS) expect(cdp.send).not.toHaveBeenCalledWith(loader, expect.anything())
 }
 
 function card(cdp: ReplicaCdp, overrides: Partial<BrowserInstance> = {}): BrowserInstance {
@@ -104,17 +129,30 @@ afterEach(() => {
 })
 
 describe('a ref’s bytes over the replica’s route', () => {
-  it('a ref of the snapshot on screen is served with its bytes and type, read through the card page’s CDP and never by Node', async () => {
+  it('a ref of the snapshot on screen is served with the bytes the card page loaded, read back through its CDP and never by Node', async () => {
     const cdp = pageCdp(PNG)
     const { route, open, record } = setup({ 'card-1': card(cdp) })
     const nodeFetch = vi.spyOn(globalThis, 'fetch')
     await open('card-1')
+    cdp.load('https://site.example/media/hero.png')
     record('card-1', HELLO, snapshotWith('/media/hero.png'))
     const answer = await ask(route, replicaResourcePath('card-1', 1, refIn(route, 'card-1', 1)))
     expect(answer).toMatchObject({ handled: true, status: 200, body: PNG })
     expect(answer.headers).toMatchObject({ 'content-type': 'image/png', 'content-length': PNG.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
-    expect(cdp.send).toHaveBeenCalledWith('Network.loadNetworkResource', expect.objectContaining({ url: 'https://site.example/media/hero.png', frameId: 'top' }))
+    expect(cdp.send).toHaveBeenCalledWith('Network.getResponseBody', { requestId: 'r1' })
+    loadedNothing(cdp)
     expect(nodeFetch).not.toHaveBeenCalled()
+  })
+
+  it('a ref for an address the page never loaded (a data-src, a blocked picture) is 404, and the card asks the site for nothing', async () => {
+    const cdp = pageCdp(PNG)
+    const { route, open, record } = setup({ 'card-1': card(cdp) })
+    await open('card-1')
+    record('card-1', HELLO, snapshotWith('https://site.example/private/never-shown.png?delete=1'))
+    const answer = await ask(route, replicaResourcePath('card-1', 1, refIn(route, 'card-1', 1)))
+    expect(answer.status).toBe(404)
+    expect(cdp.send).not.toHaveBeenCalledWith('Network.getResponseBody', expect.anything())
+    loadedNothing(cdp)
   })
 
   it('another gen’s ref, a ref the gen never named, and another card’s ref are 404', async () => {
@@ -135,8 +173,10 @@ describe('a ref’s bytes over the replica’s route', () => {
   })
 
   it('a resource over REPLICA_RESOURCE_MAX is refused (413), and its bytes never leave', async () => {
-    const { route, open, record } = setup({ 'card-1': card(pageCdp(PNG, { 'content-type': 'image/png', 'content-length': String(REPLICA_RESOURCE_MAX + 1) })) })
+    const cdp = pageCdp(PNG)
+    const { route, open, record } = setup({ 'card-1': card(cdp) })
     await open('card-1')
+    cdp.load('https://cdn.example/huge.png', REPLICA_RESOURCE_MAX + 1)
     record('card-1', HELLO, snapshotWith('https://cdn.example/huge.png'))
     const answer = await ask(route, replicaResourcePath('card-1', 1, refIn(route, 'card-1', 1)))
     expect(answer.status).toBe(413)
@@ -147,16 +187,20 @@ describe('a ref’s bytes over the replica’s route', () => {
     const cdp = pageCdp(PNG)
     const { route, open, record } = setup({ 'card-1': card(cdp) })
     await open('card-1')
+    cdp.load('https://cdn.example/hero.png')
     record('card-1', HELLO, snapshotWith('https://cdn.example/hero.png'))
     const answer = await ask(route, replicaResourcePath('card-1', 1, refIn(route, 'card-1', 1)), { authorization: 'Bearer good', ...relayLineHeaders() })
     expect(answer.status).toBe(403)
-    expect(cdp.send).not.toHaveBeenCalledWith('Network.loadNetworkResource', expect.anything())
+    expect(cdp.send).not.toHaveBeenCalledWith('Network.getResponseBody', expect.anything())
+    loadedNothing(cdp)
   })
 
   it('an unpaired caller, a viewer the card refuses, and a card with no replica running are refused', async () => {
     const refusing = card(pageCdp(PNG), { refusalFor: () => ({ state: 'offline', message: 'not yours' }) } as unknown as Partial<BrowserInstance>)
-    const { route, open, record } = setup({ 'card-1': card(pageCdp(PNG)), 'card-x': refusing, 'card-idle': card(pageCdp(PNG)) })
+    const page = pageCdp(PNG)
+    const { route, open, record } = setup({ 'card-1': card(page), 'card-x': refusing, 'card-idle': card(pageCdp(PNG)) })
     await open('card-1')
+    page.load('https://cdn.example/hero.png')
     record('card-1', HELLO, snapshotWith('https://cdn.example/hero.png'))
     const path = replicaResourcePath('card-1', 1, refIn(route, 'card-1', 1))
     expect((await ask(route, path, {})).status).toBe(401)

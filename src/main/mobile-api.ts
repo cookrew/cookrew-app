@@ -1252,7 +1252,8 @@ export async function handleMobileApi(
       respondJson(response, 400, { error: "m must be a short list of strings" });
       return true;
     }
-    if (!deps.socketBridge.post(bridgePost[1], { m: messages, s: start, a: painted, v: decoded, end: leaving }, presentedToken(request, url))) {
+    // A page replica's input is its text too: never taken from the plain relay line (socket-bridge.ts · post).
+    if (!deps.socketBridge.post(bridgePost[1], { m: messages, s: start, a: painted, v: decoded, end: leaving }, presentedToken(request, url), cameOverRelayLine(request))) {
       respondJson(response, 404, { error: "no such bridged socket" });
       return true;
     }
