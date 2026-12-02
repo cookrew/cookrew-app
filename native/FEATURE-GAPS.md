@@ -56,6 +56,26 @@ board, the wall's keys. Push-to-talk (hold ⌘ 350 ms, ptt-machine.ts) and the z
 wheel crossing between agents and artifacts (ZoomView.tsx · crossSide) are not ported:
 P2/P6 to take.
 
+## D. 交互（owner 21:59）— real-device QA, first batch (P1, 22:20)
+
+One `-sandbox` of /Applications/Cookrew.app 0.7.1 (MyGo), its own data and port,
+real clicks and typing through computer-use on its pid; the Electron 0.6.111 copy
+the same way. Shots: /tmp/p1-rq/shots (MyGo), /tmp/p1-rq/eshots (Electron).
+
+| # | 现象 | 根因 / 状态 | Lane | SHA |
+|---|---|---|---|---|
+| D1 | New workspace: typed "QA ws" with Pinyin (SCIM.ITABC) on, pressed CREATE → saved as **"QA w s"** (the IME's preedit, with its syllable spaces, committed as text). mygo-08-typed.png shows the underlined "w s" in the field | the field commits the marked text verbatim when a press takes the focus; Electron comparison pending | P9 (MyGo text input) | — |
+| D2 | A press right after another press that changed the view is lost: WORKSPACES in the dock after ARTIFACTS (mygo-12/13), the account "?" after closing ⋯ by a press outside (mygo-16); the same press again works (mygo-20, 22) | the known "click does not trigger" (P9 7019caf3 family), seen on the real window | P9 | — |
+| D3 | First run: the stage's buttons (New workspace, the workspace doors, dock) are in the accessibility tree under the check page | to check whether a press reaches them through the page | P1 | — |
+| D4 | ⋯ menu opens and a press outside closes it; New workspace sheet opens/creates; dock stops devices/artifacts/agents; account sheet | same as Electron (to confirm on Electron) | — | — |
+
+QA hazard (not an app gap): the Electron copy run from `~/.cookrew/staged/0.7.1/previous.app`
+downloads 0.7.1 and arms Squirrel's ShipIt (`~/Library/Caches/dev.cookrew.app.ShipIt`,
+shared by bundle id) to replace **previous.app** on exit. Disarmed at 22:12
+(launchctl remove + state moved to /tmp/p1-rq/shipit-removed; previous.app still
+0.6.111). Compare on an APFS clone with its own id and an ad-hoc signature
+(`dev.cookrew.app.qaold`): canUpdateItself is false there.
+
 ## Rules for every lane
 
 - Behaviour as Electron's: read the renderer and `src/main` handler, port the
