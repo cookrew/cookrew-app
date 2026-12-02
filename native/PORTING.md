@@ -411,7 +411,28 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   renderer are pixel-identical to the old ones (frame 0.17, phone-frame-sheet 1.81); TestP2PictureStillUnderAFinger
   holds a striped picture still through a pan while its touchmoves reach the page (a 4px-slide mutant fails it).
   Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceCreation, HeaderMore, GlobalPrompt, Dock, MobileBrowserFrame, BrowserLayer, MachineGuestView, ZoomView, FirstRunHints, TranscriptRow, TranscriptView, TerminalOverlay, StageView, ConsoleDevicesView, ConsoleShell, console-main.
-  Body text's baseline (P1, on 596c4d98): *why* 12px Inter sits 1px low in MyGo, and the one fix.
+  FixedLineHeight is not rounded to whole pixels (P1, 15:40): asked and measured — a paragraph at 12/16.8 wrapped
+  over ten lines advances 16.8 a line in MyGo exactly as in Chrome: Go 43 60 77 94 110 127 144 161 178 194, Chrome
+  43 60 77 93 110 127 144 161 177 194 — the last line on the same row, total 151 either way; the only difference is
+  which line absorbs the 0.8 (Go the 5th and 10th, Chrome the 4th and 9th), so at most 1px mid-paragraph and it comes
+  back. Rounding it to 17 measures worse: 44 61 78 95 112 129 146 163 180 197, three low by the tenth line. So MyGo
+  must keep 16.8. A block that needs a pixel more than its text (a panel whose box sits high in a sheet) wants it on
+  the box — P7's Margin 9 on the collab panel is such a block offset, not a missing line. Pinned by
+  parity/oracle/p1-lines.mjs + TestP1LinesProbe (P1_LINES=1), which fails if the row list drifts.
+Hand lifts → p1TextLift (P1, on 68f9a357): the sweep of the ~30 hand lifts, one surface at a time, each
+  checked against its own parity numbers. The rule covers five of them — 12px Inter (and one 11.5px label) whose
+  line heights the table puts one row low — and each is pixel-identical after the change, as the rule says:
+  reauth 3.06, wsremove 4.41, member room 1.92/1.53/2.29, the new-sheet's .cr-ws-say, the bar card's who 3.70→3.71.
+  The others are not this rule and keep their lift: mono/pixel labels (MyGo's mono is low at its own metrics),
+  1px rules and layout margins, serif paragraphs (Iowan) and the system-font overlays (rpFace). No component enters
+  budget from this batch — they were already inside it, which is the point: the pixel each view had paid by hand is
+  now a rule, and the ones that were wrong (line heights 15/17/19, where the lift is 0) can be seen as wrong.
+  RoomCollabPanel and RoomBrowserGrants do not move with it, measured: the rule alone takes collab 16.12 → 17.31
+  (its own box lift already answers for the paragraphs; hairline at 142 in both, first ink Go 158 / ref 156), box −2
+  takes collab to 5.21 and box −1 plus the rule to 6.14; grants 6.11 → 6.06 with the rule, 2.37 with the whole panel
+  one up. Theirs is the box's position (and the scroll the reference used: p7RoomScroll.Y = 289), not the baseline.
+  MachineRoomRow's band is best at no shift at all (8.62; 10.39 at −1), so it is not this bug either.
+Body text's baseline (P1, on 596c4d98): *why* 12px Inter sits 1px low in MyGo, and the one fix.
   The glyphs are identical — put both at the same baseline and their ink differs by 0.002px
   (app/p1-canvasprobe oracle, see parity/oracle/p1-baseline.mjs). What differs is the row the baseline lands on:
   Chrome rounds Inter's metrics to whole pixels first (12px: 12/3; 13px 13/3; 24px 23/6) and floors the

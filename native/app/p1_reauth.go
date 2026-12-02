@@ -75,8 +75,8 @@ func (s *Store) reauthOverlay(c *ui.Context, k Ink, w, h float32) {
 
 // p1GateBody is .cr-reauth-body: 12/1.55 in the gate's dim, 16 under.
 func p1GateBody(c *ui.Context, text string, w float32) {
-	// Inter sits a pixel lower in its line here than in Chrome: drawn one up.
-	ui.Text(c, text).Font(Sans).FontSize(12).LineHeight(1.55).TextColor(p1GateDim).Wrap().Width(w).Margin(0, 0, 16, 0).Translate(0, -1)
+	// On Chrome's baseline (p1BodyLift: 12 at 1.55 — 18.6 — is one row low in MyGo).
+	p1BodyLift(ui.Text(c, text).Font(Sans).FontSize(12).LineHeight(1.55).TextColor(p1GateDim).Wrap().Width(w).Margin(0, 0, 16, 0), 12, 18.6)
 }
 
 func (s *Store) reauthTokenForm(c *ui.Context, k Ink, w float32, readOnly bool) {

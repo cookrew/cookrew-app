@@ -150,7 +150,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 				label = ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(k.Ink)
 			}
 			if small {
-				label.Translate(0, -1) // Inter at 11.5 in a bar card: a pixel under Chrome's
+				label = p1BodyLift(label, size, size*1.3) // Inter at 11.5 in a bar card: Chrome's row, by rule
 			}
 			if o.Detail != nil {
 				ui.Text(c, *o.Detail).Font(Sans).FontSize(L(10)).TextColor(k.Muted)
