@@ -11,7 +11,6 @@ package main
 import (
 	"context"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime"
 
@@ -37,13 +36,14 @@ func main() {
 		return // another Cookrew has the launch, its command line, and its link
 	}
 	src, stop, err := connect(ctx)
+	// The app's own files (window-state.json, shell-prefs.json): prefsDir says where.
+	if dir, err := prefsDir(); err == nil {
+		mygo.App.SetPath(mygo.PathUserData, dir)
+	}
 	shell := consoleShell()
 	mygo.App.WhenReady(func() {
 		content := ui.View(store.View)
-		if shell != nil && shell.Pairing {
-			// console.cookrew.dev/pair: the code page, and no console behind it.
-			content = ui.View(shell.PairView)
-		} else if shell != nil {
+		if shell != nil {
 			content = ui.View(shell.View)
 		}
 		win := mygo.NewWindow(mygo.WindowOptions{
@@ -55,9 +55,7 @@ func main() {
 			StateKey:  "main",
 			Content:   content,
 		})
-		if shell != nil && shell.Pairing {
-			return
-		}
+		sandboxHooks(win, store.Drive)
 		if shell != nil {
 			// The console: the account's machines, and each machine through the relay (console-main.tsx).
 			win.Update(func() { shell.Run(ctx, func(fn func()) { win.Update(fn) }) })
@@ -67,11 +65,13 @@ func main() {
 			win.Update(func() { store.Err = err.Error() })
 			return
 		}
+		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
+		attachDesk(win)
 		win.Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
-			if dir, err := os.UserConfigDir(); err == nil {
-				store.KeepShellPrefsAt(filepath.Join(dir, "Cookrew", "shell-prefs.json"))
+			if dir, err := prefsDir(); err == nil {
+				store.KeepShellPrefsAt(filepath.Join(dir, "shell-prefs.json"))
 			}
 			if runtime.GOOS != "js" {
 				store.PickWorkspaceFolder = func() (string, error) {
@@ -86,8 +86,6 @@ func main() {
 				}
 			}
 		})
-		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
-		attachDesk(win)
 		store.Run(ctx, src, func(fn func()) { win.Update(fn) })
 		// An installed phone app in full screen draws under the notch (fullscreen.ts · startInstalledCover).
 		if store.PhonePage {
@@ -110,7 +108,6 @@ func main() {
 			log.Print("cookrew: the daemon stopped; start Cookrew again")
 		}
 	}
-
 	if runErr != nil {
 		log.Fatal(runErr)
 	}

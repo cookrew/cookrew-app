@@ -8,6 +8,7 @@
 import { currentInspectorProblems } from './no-inspector'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { isolationProblems } from './isolation'
 
 const EX_CONFIG = 78
@@ -16,7 +17,8 @@ const problems = [
   ...currentInspectorProblems(),
   ...isolationProblems({
     env: process.env,
-    liveUserData: path.join(homedir(), 'Library', 'Application Support', 'cookrew')
+    liveUserData: path.join(homedir(), 'Library', 'Application Support', 'cookrew'),
+    entry: fileURLToPath(import.meta.url)
   })
 ]
 

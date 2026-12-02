@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync
 import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isolationProblems } from '../src/main/daemon/isolation'
+import { bundledResources, isolationProblems } from '../src/main/daemon/isolation'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -56,6 +56,26 @@ describe('cookrewd boot guard', () => {
     expect(
       isolationProblems({ env: { ...withHerdr, COOKREWD_ALLOW_HERDR: '1' }, liveUserData: LIVE_USER_DATA, exists: herdrIn('/Users/me/.local/bin') })
     ).toEqual([])
+  })
+
+  // P8: the shipped MyGo app's own daemon is the live app — and only from inside the bundle.
+  const BUNDLED = '/Applications/Cookrew.app/Contents/Resources/app.asar/out/daemon/index.js'
+  it('knows the bundle by where its entry lies', () => {
+    expect(bundledResources(BUNDLED)).toBe('/Applications/Cookrew.app/Contents/Resources')
+    expect(bundledResources('/Users/me/cookrew-app/out/daemon/index.js')).toBeNull()
+    expect(bundledResources('/x/Cookrew.app/Contents/Resources/app.asar/out/main/index.js')).toBeNull()
+  })
+
+  it('lets the bundle\'s own daemon boot as the live app, herdr and all', () => {
+    const live = { COOKREWD_RELEASE: '1', COOKREWD_USER_DATA: LIVE_USER_DATA, PATH: '/Users/me/.local/bin:/usr/bin' }
+    expect(isolationProblems({ env: live, liveUserData: LIVE_USER_DATA, exists: (file: string) => file === path.join('/Users/me/.local/bin', 'herdr'), entry: BUNDLED })).toEqual([])
+    expect(isolationProblems({ env: { ...live, COOKREWD_USER_DATA: undefined }, liveUserData: LIVE_USER_DATA, exists: noHerdr, entry: BUNDLED })).toEqual([])
+  })
+
+  it('refuses the release boot to a checkout', () => {
+    const live = { COOKREWD_RELEASE: '1', COOKREWD_USER_DATA: '/tmp/cookrewd-x', PATH: '/usr/bin' }
+    expect(isolationProblems({ env: live, liveUserData: LIVE_USER_DATA, exists: noHerdr, entry: '/Users/me/cookrew-app/out/daemon/index.js' })[0]).toMatch(/outside Cookrew\.app/)
+    expect(isolationProblems({ env: live, liveUserData: LIVE_USER_DATA, exists: noHerdr })).toHaveLength(1)
   })
 })
 

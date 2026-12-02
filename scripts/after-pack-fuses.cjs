@@ -43,4 +43,7 @@ exports.default = async function afterPack(context) {
     resetAdHocDarwinSignature: true,
     ...fuseConfig(FuseV1Options)
   })
+  // Then the window's app becomes the MyGo one; Electron stays as the daemon's Node,
+  // which is why RunAsNode must stay on (scripts/mygo-graft.cjs).
+  await require('./mygo-graft.cjs').graftMyGo(context)
 }

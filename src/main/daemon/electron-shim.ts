@@ -22,6 +22,12 @@ import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PendingPort, PortHub, RelayedPort } from './owner-ports'
+import { bundledResources } from './isolation'
+/** The bundle's Resources when this daemon runs from inside Cookrew.app (the MyGo app's), else null. */
+const packagedResources = bundledResources(fileURLToPath(import.meta.url))
+// Electron sets it in node mode too; held here in case a runtime does not.
+if (packagedResources !== null && !process.resourcesPath) Object.assign(process, { resourcesPath: packagedResources })
+
 
 /** What the daemon's launcher said, read once; the variables then leave process.env. */
 const launch = {
@@ -184,7 +190,8 @@ const quitEvent = (): QuitEvent => {
 }
 
 class DaemonApp extends EventEmitter {
-  readonly isPackaged = false
+  /** Packaged when this bundle runs from inside Cookrew.app (isolation.ts · bundledResources). */
+  readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
   readonly shellInstallsUpdates = launch.shellUpdates
   readonly commandLine = { appendSwitch: (): void => undefined, hasSwitch: (): boolean => false, getSwitchValue: (): string => '' }

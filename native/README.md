@@ -104,7 +104,39 @@ native/
 | P5 | Browser layer, artifacts, attachments, checkpoints timeline | open/cast a browser card, attach files, rewind |
 | P6 | Sheets & settings: account, enrol, gate, launch, payment, import | each sheet's flow replays |
 | P7 | Console specifics: auth gate, machine picker, pairing, service worker parity | console flows against a local registry |
-| P8 | Packaging, signing, auto-update, replace Electron in release | `publish preview` runs the MyGo app |
+| P8 | Packaging, signing, auto-update, replace Electron in release | **done for the bundle** (0.7.0): `Cookrew.app` runs this app; `publish preview` runs it; the updater is P9 |
 
-The renderer stays the shipping UI until P8; nothing here changes what
-users run before then.
+0.7.0 ships this app as Cookrew's window:
+
+```
+Cookrew.app/Contents/
+├── MacOS/Cookrew          this app      (go tool mygo build, native/)
+├── MacOS/cookrewd         Electron, only as cookrewd's Node (ELECTRON_RUN_AS_NODE;
+│                                        node-pty keeps Electron's ABI, the fuses keep RunAsNode)
+└── Resources/app.asar     out/daemon (the daemon's entry), node_modules, renderer
+```
+
+The bundle is still electron-builder's — same appId `dev.cookrew.app`, signing team,
+entitlements, designated requirement and notarization — so TCC grants, the keychain
+item and `~/Library/Application Support/cookrew` carry over, and a running Electron
+build's Squirrel update installs this one like any other. Between packing and signing,
+`scripts/mygo-graft.cjs` (afterPack) builds this app and swaps it in; the MyGo build
+takes the bundle's version (`package.json`, or extraMetadata's for a preview) and appId,
+written into `mygo.json` for that build and put back — so `package.json` is the one
+version a release has, and a `go tool mygo build` by hand says `0.0.0-dev` rather than a
+release number no bundle carries. `COOKREW_MYGO=0` builds the Electron
+app instead. `npm run dist:mac` builds cookrewd's bundle first: an app.asar without
+`out/daemon` is refused, not shipped.
+
+**Windows and Linux stay Electron** until their builds are taken over the same way: the
+graft is macOS only, and `release.yml`'s Windows leg is unchanged.
+
+Shipped, this app runs the bundle's daemon as the app in use (its own userData, herdr and
+all: `entry.ts` accepts `COOKREW_RELEASE=1` only from inside the bundle); its own files
+(window places, the ⋯ switches) go in `cookrew/mygo`, never over Electron's
+`window-state.json`. `-sandbox <dir>` runs the same bundle isolated instead, which is how a
+build is tried without touching the Cookrew in use: `SIGUSR1` writes the window to
+`<dir>/shots/` and `SIGUSR2` runs `<dir>/drive.txt` (`away`, `workspace <name> <dir>`,
+`shell <name>`, `type <text>`, `enter`, `sleep <s>`) — the same Store actions the buttons
+make, for a smoke test of a downloaded app (`scripts/check-mygo-bundle.mjs` checks the
+bundle itself).

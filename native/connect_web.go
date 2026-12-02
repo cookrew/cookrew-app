@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"github.com/egoist/mygo"
 	"syscall/js"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -27,6 +29,9 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	return &source.Remote{API: client}, nil, nil
 }
 
+// daemonBridge is none for a page: its machine speaks over the relay, not a link.
+var daemonBridge *shell.Bridge
+
 func meta(name string) string {
 	el := js.Global().Get("document").Call("querySelector", `meta[name="`+name+`"]`)
 	if !el.Truthy() {
@@ -35,5 +40,8 @@ func meta(name string) string {
 	return el.Call("getAttribute", "content").String()
 }
 
-// daemonBridge is none for a page: its machine speaks over the relay, not a link.
-var daemonBridge *shell.Bridge
+// prefsDir is the desktop's (connect_desktop.go); a page keeps none on disk.
+func prefsDir() (string, error) { return "", errors.New("no folder in a page") }
+
+// sandboxHooks is the desktop's (connect_desktop.go).
+func sandboxHooks(*mygo.Window, func(string) string) {}
