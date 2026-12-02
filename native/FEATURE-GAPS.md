@@ -17,25 +17,12 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
 |---|---|---|---|
 | A1 | Roster export toggle / team grant state (RosterPanel.tsx, grant-state.ts) | grant:list, grant:export, grant:unexport (+ enrol/restore/revoke behind the retired GrantPanel) | P7 — **not a gap: dead in Electron too.** AgentRow retired the toggle (owner ruling 2026-08-26): it takes exportState/onExport/onUnexport and never draws or calls them, so grant:export/unexport are unreachable; grant:list is a side-effect-free read whose roster feeds only that retired prop. Not ported (a read nobody sees). Tripwire: tests/native-gaps-dead-paths.test.ts fails if the toggle returns — 05909465 |
 | A2 | Who is calling a served team (served-callers-store.ts) | serving:callers (event) | P7 — **not a gap: dead in Electron too.** Only CardCallerAvatars subscribes, only TerminalNode mounts it, and App.tsx declares nodeTypes without passing them to any ReactFlow (it mounts `<Canvas />` alone), so the subscription never opens. Not ported. Same tripwire (whole-renderer import scan) — 05909465 |
-| A3 | Card history paging: checkpoints and turns (role-checkpoint.ts) | trace:page, turn:page | P4 |
-| A4 | "Latest changed" bus (latest-changed-bus.ts) | trace:latest-watch, trace:latest-changed | P4 |
-| A5 | Terminal overlay scroll seed (TerminalOverlay.tsx, live-scroll.ts) | pty:seed | P4 |
-| A6 | Browser layer live stream token (BrowserLayer.tsx) | browser:stream-token | P4 |
-| A7 | Card menu folder pick (CardMenu.tsx) | dir:pick | P4 (MyGo Dialog.Open exists: wire it) |
+| A3 | Card history paging: checkpoints and turns (role-checkpoint.ts) | trace:page, turn:page | P4 · **no gap**: the only caller is saveRoleFromCheckpoint's numeric branch, and nothing reaches it — CardMenu passes the TurnRecord it read with turn:history, and SaveRoleInline (the numeric caller) is retired and rendered nowhere (2026-11-03). Native does the live flow (card_menu.go: ListTurns → the picked record → role:save), held by TestCardMenuFlow. |
+| A4 | "Latest changed" bus (latest-changed-bus.ts) | trace:latest-watch, trace:latest-changed | P4 · **done 883612d3**: Owner.FollowTail watches, reads on each trace:latest-changed for its id, 10 s backstop, unwatches (TestFollowTailRidesTheLatestPush / WithoutTheWatch; TestRealCookrewd takes and lets go the watch). |
+| A5 | Terminal overlay scroll seed (TerminalOverlay.tsx, live-scroll.ts) | pty:seed | P4 · **done 1eb71603**: source.Seeds (Owner pty:seed, Remote /seed), live-scroll.ts's policy on liveTerm, MyGo terminal OnScroll (TestP4LiveView*, TestP4GhosttyKeepsTheSeed on libghostty-vt; TestRealCookrewd asks pty:seed). Short of the renderer: while the pane's program takes the mouse MyGo gives it the wheel (OnScroll not asked), and a wheel held for the seed is not replayed (no ScrollBy in MyGo's terminal API). |
+| A6 | Browser layer live stream token (BrowserLayer.tsx) | browser:stream-token | P4 · **not ported, by design**: the token only authorizes the WebSocket fallback (127.0.0.1:8639, ?desktopToken=) that useBrowserStream dials when the port goes unanswered — "a desktop without the port (an older preload)". Native streams over that port (OpenCast → browser-stream:open → owner-ports), the path that needs no token, and app and daemon ship in one bundle, so the older-preload case cannot arise. Porting it would add a WebSocket client to go.mod and the companion port to the app for no reachable case. Related, open: native has no first-frame deadline (FIRST_FRAME_TIMEOUT_MS 4 s) or redial when a cast line fails (app/cast.go) — its own row if wanted. |
+| A7 | Card menu folder pick (CardMenu.tsx) | dir:pick | P4 · **done 127bebcc** (already wired: main.go's PickWorkspaceFolder = Dialog.Open{Directory}, card_menu.go's Browse… → terminal:set-cwd; the audit matched the channel string only). TestP4CardMenuBrowse drives pick / cancel / picker error / no picker. |
 | A8 | Cloud sandbox hosts: create / destroy / list (routing/sandbox-hosts.ts) | sandbox:create, sandbox:destroy, sandbox:list | P5 — flow done `743b04b5`; host + UI open (below) |
-
-## B. Shell (from SHELL-PARITY.md, 要做)
-
-| # | Feature | Lane |
-|---|---|---|
-| B1 | ⌘W closes the topmost card before the window (app:cmd-w) | P9 |
-| B2 | Daemon gone → a sheet in the Go view, not only a log line | P10 ✓ (crash_sheet.go) |
-| B3 | Accessibility status for remote control (isTrustedAccessibilityClient) | P9 |
-| B4 | Touch ID unlock (LocalAuthentication via cgo, promptTouchID over the ask) | P9 |
-| B5 | `cookrew-machine://` scheme registered by the app | P9 |
-| B6 | Browser cards: per-card session / cookie vault story | P9 |
-| B7 | Encoder / capture-host / settings-guide windows (guide:* channels) | P9 |
-| B8 | The sandbox host service behind `sandbox:list/create/destroy` (src/main/sandbox-host: E2B sessions, ledger, api/sandboxes, vm-boot) | unassigned — A8's flow is ported and waits on it |
 
 ### A8 in detail (P5, 2026-12-02)
 
@@ -58,12 +45,96 @@ Shell features still 要做 are in SHELL-PARITY.md and are repeated at the end.
   no screen to compare, and no Tester test that could show one; a panel that draws it is a
   component's to add, and this flow is what it would call.
 
-## D. 交互（owner 21:59）
+## B. Shell (from SHELL-PARITY.md, 要做)
 
-| # | 现象 | 根因 | 修复 | Lane |
-|---|------|------|------|------|
-| D1 | 工作区墙 tile 上的 artifacts 点不动：点扇面直接跳 ARTIFACTS 停点，扇面不展开、不能翻、点不开具体那一页；pocket 永远 1/N（0.7.1 真机复现，`/tmp/p6-tileqa/repro-*.png`） | 不是被别的命中区盖住（Tester 点 fan/pocket 都落在 `door-items`）：Go 的 `stop_workspaces.go · tile` 把整个 folder 做成**一扇门** `openArtifacts`，WorkspaceTile.tsx 的扇面状态（useSwipe、showFan/peeking、closeSoon 1s、pocket 的 front、faceTapOpensAgent）一样都没移植 | `29bd36ad`：`p6_tile_fan.go` 每张 tile 自己的状态；第一下打开扇面（升到整张 tile）、横拖/甩/横向滚轮翻页、再点开当前页（`openItem`）、鼠标离开 1s 收起；pocket → 该页所在的 artifacts（n/N）；头像第一下在 tile 里出 agent 卡、第二下进 agent；T3 的 >8px / ≥400ms 不算点击、悬停不展开。`p6_tile_fan_test.go` 5 条 Tester 真实点击路径（变异验证：去掉 8px/400ms/扇面状态都会挂）。真机修后 `/tmp/p6-tileqa/fixed-*.png` | P6 |
-| D2 | T3 的 12px 死区环与 44px 下限 | workspace-card-demo 是 11-28 的 430×404 旧 tile；11-29 TS 改成 260 绘制、名字条 30、pocket 34 —— 44px 和死区环与现行 TS 几何冲突 | 未做，等 owner 定：要改就先改 TS 的 workspace-tile.css，再跟 | — |
+| # | Feature | Lane |
+|---|---|---|
+| B1 | ⌘W closes the topmost card before the window (app:cmd-w) | P9 — **done** db932aa7: the menu's Close runs Store.CmdW (guest → browser tab → window-card → agent page → item → card → board), the window never closes on ⌘W |
+| B2 | Daemon gone → a sheet in the Go view, not only a log line | P9 — **done** b79b9e01: the box's words ("Cookrew stopped" / "Cookrew's background process {reason}. Start Cookrew again.") as a sheet with one way out; a quit of ours shows none · P10 — a daemon that dies also leaves a crash report (crash_sheet.go), and that is asked first: the stopped sheet waits for it (merge 0f36b0e7 · TestTheDaemonsReportComesBeforeCookrewStopped) |
+| B3 | Accessibility status for remote control (isTrustedAccessibilityClient) | P9 — **done** 5b1c8621: asked of the app (AXIsProcessTrusted through cgo), `$shell:grant` · accessibility, cached 5 s in the shim |
+| B4 | Touch ID unlock (LocalAuthentication via cgo, promptTouchID over the ask) | P9 — **plan** (below) |
+| B5 | `cookrew-machine://` scheme registered by the app | P9 — **done** 5b1c8621: declared in mygo.json (so the bundle's CFBundleURLTypes carries it), registered at launch, and a link of that shape goes into that machine |
+| B6 | Browser cards: per-card session / cookie vault story | P9 — **plan** (below); the vault itself seals again now (safeStorage is real) |
+| B7 | Encoder / capture-host / settings-guide windows (guide:* channels) | P9 — **plan** (below) |
+| B8 | The sandbox host service behind `sandbox:list/create/destroy` (src/main/sandbox-host: E2B sessions, ledger, api/sandboxes, vm-boot) | unassigned — A8's flow is ported and waits on it |
+
+## P9's plans for B4, B6, B7 (2026-12-02)
+
+### B4 — Touch ID (unlock, and turning remote control on)
+
+Electron's flow is `systemPreferences.promptTouchID(reason)`, drawn by macOS
+over the app; `canPromptTouchID` gates whether the password path is offered at
+all. Both are the daemon asking for something only the app's identity can
+present.
+
+- `native/touchid_darwin_cgo.go` (`//go:build darwin && cgo`): `LAContext` +
+  `canEvaluatePolicy:` and `evaluatePolicy:localizedReason:` with
+  `kLAPolicyDeviceOwnerAuthenticationWithBiometrics`. The API is asynchronous
+  with a reply block; the cgo call parks the ask's goroutine on a channel and
+  the block answers it (the ask already runs off the main thread).
+- `$shell:touchid` {op: "available"} → yes/no, {op: "prompt", reason} →
+  approved/refused/cancelled — the third distinguished, as Electron's error
+  codes do (a cancel is not a wrong finger).
+- shim: `canPromptTouchID` and `promptTouchID` over the ask, cached like the
+  grants; a build without cgo says no, so unlock offers the password (today's
+  behaviour).
+- Tests: the bridge's two ops with a fake Native; the shim's; and a real one
+  that cannot be automated (a person's finger) — `canPromptTouchID` on this
+  machine, plus a manual step in QA's script: lock, unlock with Touch ID.
+- Not done here because: it needs the AVCapture-protected entitlement story and
+  a human finger to prove; the code is small, the verification is not.
+
+### B6 — Browser cards: one session per card, and the vault
+
+What is left after safeStorage (2026-12-02): the vault seals again, so
+`card-cookie-vault.ts` restores and saves. The session does not: main used
+`session.fromPartition('persist:card-<id>')` and `webRequest` guards, and that
+session belongs to the app that draws the page — the Go app, whose cards use
+MyGo's `WebView` with `Session` and `Cookies`.
+
+- The Go app owns the live session (MyGo `Session`, `Cookies.Set/List` per
+  card), and the *vault* stays where it is (a file per card, sealed by the
+  daemon's sealer) so an account's card keeps its cookies across restarts.
+- One ask, `$shell:cookies` {op: "load" | "save", card, cookies} over the owner
+  link: the app hands the daemon what the page has, and asks for what it had.
+  No new format: `card-cookie-vault.ts`'s file and its sealing are reused.
+- The `webRequest` guard (Magpie's cookie scoping) is the app's own: it is
+  MyGo's `WebView` session hooks, not a daemon concern.
+- Tests: vault round trip through the ask (a card's cookies saved, a new session
+  loaded from them), the guard's host scoping, and no cookie of one card
+  visible to another.
+- Not done here because: it moves a feature the Go browser cards already
+  half-own; it wants the card layer (P2/P4) to say where a card's session
+  lives, not guessed from here.
+
+### B7 — The three windows a daemon cannot open
+
+`cast-encoder-window.ts` (a hidden window that encodes H.264 for remote
+desktop), `capture-host.ts` (a hidden window for cameras), and
+`settings-guide-window.ts` (the page that shows where to grant Screen
+Recording / Accessibility / notifications, `guide:open`).
+
+- **Settings guide (cheap, first slice)**: the guide is UI, and the Go app
+  already has one (`app/devices_guide.go`) for the device checks. What is
+  missing is the *system* pane: `shell.openExternal` with
+  `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`
+  (and `…?Privacy_Accessibility`) — the daemon already offers
+  `openScreenRecordingSettings`, so this is wiring the Go row to it, plus the
+  same for Accessibility. Worth doing with B3: a denied grant needs a door.
+- **Camera (capture-host)**: `use` streams a camera as a card. The app can
+  capture with AVFoundation (cgo) and hand frames over the ask like the screen
+  frames (the cast path already takes JPEGs), or MyGo's media APIs if they
+  cover devices. The daemon keeps its per-camera state and its frames.
+- **Encoder**: the hardest. The daemon cannot create the offscreen window that
+  encodes H.264, and the Go side has no encoder. Two ways: (a) keep sending
+  JPEG frames (what a cast already takes, and what P9's screen capture answers
+  with) and let the phone's decoder take the bitrate — simplest, more
+  bandwidth; (b) move the encoder into the app: VideoToolbox through cgo
+  (`VTCompressionSession`), fed by the same screen frames, answering H.264
+  samples over the ask. (b) is a week of its own and must be measured against
+  the phone's side of `cast-video-out.ts`.
+- Not done here because: the guide is small but the other two are projects, and
+  the owner asked for plans on this row.
 
 ## C. Behaviour QA, flow by flow (P1, 2026-12-02)
 
@@ -85,18 +156,27 @@ board, the wall's keys. Push-to-talk (hold ⌘ 350 ms, ptt-machine.ts) and the z
 wheel crossing between agents and artifacts (ZoomView.tsx · crossSide) are not ported:
 P2/P6 to take.
 
-## D. 交互（owner 21:59）— real-device QA, first batch (P1, 22:20)
+## D. 交互（owner 21:59）— real-device QA
 
 One `-sandbox` of /Applications/Cookrew.app 0.7.1 (MyGo), its own data and port,
 real clicks and typing through computer-use on its pid; the Electron 0.6.111 copy
 the same way. Shots: /tmp/p1-rq/shots (MyGo), /tmp/p1-rq/eshots (Electron).
 
-| # | 现象 | 根因 / 状态 | Lane | SHA |
+Rows are named by the lane that wrote them (D-P1-1, D-P9-2…): P1, P6 and P9 each
+began at "D1" on 12-02, and the merge (22:50) renamed them.
+
+| # | 现象 | 根因 / 修复 | 归属 | SHA |
 |---|---|---|---|---|
-| D1 | New workspace: typed "QA ws" with Pinyin (SCIM.ITABC) on, pressed CREATE → saved as **"QA w s"** (the IME's preedit, with its syllable spaces, committed as text). mygo-08-typed.png shows the underlined "w s" in the field | the field commits the marked text verbatim when a press takes the focus; Electron comparison pending | P9 (MyGo text input) | — |
-| D2 | A press right after another press that changed the view is lost: WORKSPACES in the dock after ARTIFACTS (mygo-12/13), the account "?" after closing ⋯ by a press outside (mygo-16); the same press again works (mygo-20, 22) | the known "click does not trigger" (P9 7019caf3 family), seen on the real window | P9 | — |
-| D3 | First run: the stage's buttons (New workspace, the workspace doors, dock) are in the accessibility tree under the check page | to check whether a press reaches them through the page | P1 | — |
-| D4 | ⋯ menu opens and a press outside closes it; New workspace sheet opens/creates; dock stops devices/artifacts/agents; account sheet | same as Electron (to confirm on Electron) | — | — |
+| D-P1-1 | New workspace: typed "QA ws" with Pinyin (SCIM.ITABC) on, pressed CREATE → saved as **"QA w s"** (the IME's preedit, with its syllable spaces, committed as text). mygo-08-typed.png shows the underlined "w s" in the field | the field commits the marked text verbatim when a press takes the focus; Electron comparison pending — **fixed by P5 (D-P5-1)**: the preedit is given up when the focus leaves. | P5 | 00217c81 |
+| D-P1-2 | A press right after another press that changed the view is lost: WORKSPACES in the dock after ARTIFACTS (mygo-12/13), the account "?" after closing ⋯ by a press outside (mygo-16); the same press again works (mygo-20, 22) | the known "click does not trigger" (P9 7019caf3 family), seen on the real window — taken by P5 (22:35), open. | P5 | — |
+| D-P1-3 | First run: the stage's buttons (New workspace, the workspace doors, dock) are in the accessibility tree under the check page | to check whether a press reaches them through the page | P1 | — |
+| D-P1-4 | ⋯ menu opens and a press outside closes it; New workspace sheet opens/creates; dock stops devices/artifacts/agents; account sheet | same as Electron (to confirm on Electron) | — | — |
+| D-P5-1 | D-P1-1 fixed: a press while Pinyin still shows marked text no longer commits it | MyGo's `ui/text_input_client.go · textInputAdapter.release` calls the field's UnmarkText when the focus leaves, which keeps the marked text as typed; the darwin surface's discardMarkedText arrives at a field that no longer has the focus. In our layer: `app/p5_ime.go · imeKeep` puts the committed value back when the composition goes with the focus; every text input is made through the ime* constructors (TestEveryTextInputIsMadeThroughTheIMEWrappers holds it — the crash sheet's note slipped in beside it and was moved over at the merge). Upstream: release should cancel (SetMarkedText("") then UnmarkText). The terminal already drops its preedit. TestP5IMEPreeditIsNotCommittedByAPress, TestP5IMECommitStillTypes | P5 | 00217c81 · 538667bb |
+| D-P6-1 | 工作区墙 tile 上的 artifacts 点不动：点扇面直接跳 ARTIFACTS 停点，扇面不展开、不能翻、点不开具体那一页；pocket 永远 1/N（0.7.1 真机复现，`/tmp/p6-tileqa/repro-*.png`） | 不是被别的命中区盖住（Tester 点 fan/pocket 都落在 `door-items`）：Go 的 `stop_workspaces.go · tile` 把整个 folder 做成**一扇门** `openArtifacts`，WorkspaceTile.tsx 的扇面状态（useSwipe、showFan/peeking、closeSoon 1s、pocket 的 front、faceTapOpensAgent）一样都没移植<br>**修复**: `29bd36ad`：`p6_tile_fan.go` 每张 tile 自己的状态；第一下打开扇面（升到整张 tile）、横拖/甩/横向滚轮翻页、再点开当前页（`openItem`）、鼠标离开 1s 收起；pocket → 该页所在的 artifacts（n/N）；头像第一下在 tile 里出 agent 卡、第二下进 agent；T3 的 >8px / ≥400ms 不算点击、悬停不展开。`p6_tile_fan_test.go` 5 条 Tester 真实点击路径（变异验证：去掉 8px/400ms/扇面状态都会挂）。真机修后 `/tmp/p6-tileqa/fixed-*.png` | P6 | 29bd36ad |
+| D-P6-2 | T3 的 12px 死区环与 44px 下限 | workspace-card-demo 是 11-28 的 430×404 旧 tile；11-29 TS 改成 260 绘制、名字条 30、pocket 34 —— 44px 和死区环与现行 TS 几何冲突<br>**修复**: 未做，等 owner 定：要改就先改 TS 的 workspace-tile.css，再跟 | owner (to decide) | — |
+| D-P9-1 | 远程控制的授权走不通：点「Allow」后系统设置会开，但 Cookrew 在**辅助功能**列表里根本没有一行，开关无处可点；屏幕录制那行点完也没有出现系统自己的询问 | ① Electron 的 `openAccessibilitySettings` 调的是 `isTrustedAccessibilityClient(true)`——**带 prompt 的那次调用才会弹系统询问并把 app 加进列表**；shim 忽略了参数、只读状态，于是面板让 owner 去开一个 Settings 里不存在的 app。② `settingsName` 来自 `readMacListedApp()`（读进程的 bundle），daemon 的进程是 bundle 里的 Electron 运行时，实测报出 **“Alma”**（启动它的 app），于是面板让人去开一个不存在的 app，且 `packaged` 也据此错了（restart 说 by-hand） | P9 | bd7f6fed |
+| D-P9-2 | 授权后状态不刷新 | 面板本来就有「Check again」（每次操作后也会 `readRemote()` 重读），链路在；真正被 D-P9-1 挡住的是「先能授权」。shim 的 grant 缓存 5 s，重读即可拿到新状态 | P9 | bd7f6fed（无改动，核对） |
+| D-P9-3 | 远端请求控制时「本机的同意弹窗」 | Electron 的远程台**没有**按请求弹窗：本机的同意就是「Allow remote desktop」开关 + 它自己的 unlock sheet（远程解锁要 Mac 的密码/救援码），Go 侧同样已有。不是缺失，是设计如此 | P9 | — |
 
 QA hazard (not an app gap): the Electron copy run from `~/.cookrew/staged/0.7.1/previous.app`
 downloads 0.7.1 and arms Squirrel's ShipIt (`~/Library/Caches/dev.cookrew.app.ShipIt`,
@@ -110,13 +190,20 @@ One such dialog was left up; computer-use may not touch SecurityAgent, so the ow
 dismisses it with **Cancel** (never Reset To Defaults). Until a keychain-safe way is
 agreed (e.g. a throwaway keychain made the default only for that process, or the
 owner's go-ahead to use the real HOME), the Electron side of D is compared by
-reading the renderer and src/main, not by running it; D1 stays "to verify".
+reading the renderer and src/main, not by running it; D-P1-1's Electron side stays "to verify".
+
+D-P9-1 — Real-device evidence (one `-sandbox` instance, windowed, own data dir and port; the owner's app untouched): 0.7.1 daemon answered `use:screen-settings("accessibility")` with `{ok:true}` in 0.1 s (the pane opens) while `use:remote-access` said `control.accessibility:false` and `build.settingsName:"Alma"` — the two roots above. After the fix the same button first raises macOS's own question (`AXIsProcessTrustedWithOptions`, so the app joins the Accessibility list) and the rows name Cookrew.
+
+Not automatable here: the final switch in System Settings is a person's click; the QA step is — open the remote rows, press Allow on Accessibility (macOS asks; the app appears in the list), switch it on, return, press Check again; `control.accessibility` goes true.
 
 ## Rules for every lane
 
 - Behaviour as Electron's: read the renderer and `src/main` handler, port the
   same flow; a test that drives it (Tester or `TestRealCookrewd*`).
-- No GUI on the owner's desktop: sandbox runs hidden (`COOKREW_SHELL_HIDDEN=1`
-  or `-sandbox` with the window hidden), never a launch loop, never the owner's
-  account or running app.
+- On the owner's Mac: one `-sandbox` instance at a time, its own data and port; its window
+  may show for real-device QA (owner, 21:59). Never a launch loop (21:20: a timing loop kept
+  relaunching windows), never the owner's account or running app. Electron comparisons: not
+  from `~/.cookrew/staged/*/previous.app` (ShipIt replaces it on exit) and not with a swapped
+  `HOME` (macOS's "Keychain Not Found" lands on the owner's desktop) — see D.
+- A row is named by the lane that writes it: D-P5-2, not D2.
 - Mark each row done here with the commit, or say why it cannot be done.
