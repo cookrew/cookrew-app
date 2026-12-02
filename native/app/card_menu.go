@@ -201,7 +201,7 @@ func menuHint(c *ui.Context, k Ink, text string) {
 }
 
 func menuInput(c *ui.Context, k Ink, key string, value *string, placeholder, label string) ui.Element {
-	return ui.TextInputBase(c.Key(key), value).Placeholder(placeholder).Font(Mono).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
+	return imeTextInputBase(c.Key(key), value).Placeholder(placeholder).Font(Mono).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
 		CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label).AutoFocus()
 }
 

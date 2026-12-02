@@ -180,6 +180,8 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 							Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), u(36))
 							continue
 						}
+						// A store that never drew the bar (the console entering a machine) has no maps yet.
+						s.m17.ensure()
 						ag, wsID, mid := a, ws.ID, m.ID
 						el := ui.Box(c).Size(u(36), u(36)).Radius(u(18)).Key("dv-face-" + ag.ID).
 							Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())

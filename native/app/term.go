@@ -124,6 +124,9 @@ type liveTerm struct {
 	mine      gridSize  // what this view fits
 	helloSeen bool
 	settle    *time.Timer
+
+	ctx  context.Context
+	seed p4Seed // the live view's own history (p4_live_scroll.go)
 }
 
 // openTerm starts showing agent id's terminal. lastInput is when this window
@@ -139,7 +142,7 @@ func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin
 	mk func(*termConn, *terminal.Theme, func()) (screen, error)) *liveTerm {
 	ctx, cancel := context.WithCancel(ctx)
 	pr, pw := io.Pipe()
-	t := &liveTerm{id: id, night: k.Dark, skin: skin, src: src, cancel: cancel, pr: pr, pw: pw}
+	t := &liveTerm{id: id, night: k.Dark, skin: skin, src: src, cancel: cancel, pr: pr, pw: pw, ctx: ctx}
 	if time.Since(lastInput) < openClaimFor {
 		t.usedAt = time.Now()
 	}
@@ -149,7 +152,9 @@ func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin
 		cancel()
 		return t
 	}
+	t.p4SeedBeats()
 	go src.Attach(ctx, id, source.PtyStream{OnHello: t.hello, OnData: t.data})
+	go t.p4SeedLoop()
 	return t
 }
 
@@ -164,10 +169,22 @@ func (t *liveTerm) Close() {
 func (t *liveTerm) owns() bool { return time.Since(t.usedAt) < ownFor }
 
 func (t *liveTerm) data(chunk string) {
+	// A seed is refused at another width or under a reader scrolled up (p4_live_scroll.go).
+	t.mu.Lock()
+	take, nonce, seed := t.p4Admit(chunk)
+	t.mu.Unlock()
+	if !take {
+		return
+	}
 	if !t.night {
 		chunk = paperCursor(chunk)
 	}
 	t.pw.Write([]byte(chunk))
+	if seed {
+		t.mu.Lock()
+		t.p4Landed(nonce)
+		t.mu.Unlock()
+	}
 }
 
 // hello takes the pane's size: the screen takes it before the frame drawn
@@ -179,6 +196,12 @@ func (t *liveTerm) hello(h source.Hello) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if h.Stream != "" {
+		t.seed.stream = h.Stream
+	}
+	if t.pane.cols > 0 && h.Cols != t.pane.cols {
+		defer t.p4Widened() // after the pane's new size is taken
+	}
 	t.pane = gridSize{h.Cols, h.Rows}
 	if t.Scr != nil {
 		t.Scr.Resize(h.Cols, h.Rows)
@@ -233,6 +256,7 @@ func (c *termConn) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	claim := !t.owns()
 	t.usedAt = time.Now()
+	t.seed.up = 0 // typing brings the view to its foot
 	t.mu.Unlock()
 	if claim {
 		go t.claim()

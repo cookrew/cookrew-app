@@ -45,8 +45,8 @@ export const CONSOLE_OPEN_MESSAGE = 'cookrew-open'
 export const CONSOLE_PENDING_CACHE = 'cookrew-pending-open'
 export const CONSOLE_PENDING_KEY = '/__cookrew-pending-open'
 
-/** @param {{ version: string, assets: readonly string[] }} input */
-export function consoleWorkerSource({ version, assets }) {
+/** @param {{ version: string, assets: readonly string[], wasmShards?: boolean }} input */
+export function consoleWorkerSource({ version, assets, wasmShards = false }) {
   const files = [...new Set(assets)].filter((path) => path.startsWith('/') && path !== '/sw.js').sort()
   return `/* Cookrew console service worker ${version}. Generated: do not edit. */
 const PREFIX = 'cookrew-console-'
@@ -60,7 +60,7 @@ const HELD = new Set(FILES)
 self.addEventListener('install', (event) => {
   // Past the browser's own HTTP cache: a stale copy must not be what a new version keeps.
   const fresh = [SHELL, ...FILES].map((path) => new Request(new URL(path, self.location.origin), { cache: 'reload' }))
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh)))
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh))${wasmShards ? '.then(() => self.skipWaiting())' : ''})
 })
 
 self.addEventListener('activate', (event) => {
@@ -98,7 +98,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (request.mode === 'navigate') return event.respondWith(held(SHELL, request))
   if (HELD.has(url.pathname)) return event.respondWith(held(url.pathname, request))
-  if (url.pathname.startsWith('/assets/')) event.respondWith(ofAnotherBuild(url.pathname, request))
+${wasmShards ? "  // The large immutable shards are downloaded on demand and use HTTP caching.\n  if (url.pathname.startsWith('/assets/wasm/')) return\n" : ''}  if (url.pathname.startsWith('/assets/')) event.respondWith(ofAnotherBuild(url.pathname, request))
 })
 
 // ── notifications (HITL phase 4) ──────────────────────────────────────────

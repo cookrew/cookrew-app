@@ -3,6 +3,8 @@
 package app
 
 import (
+	"bytes"
+
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -61,6 +63,8 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 			conn.dropFiles(paths)
 			return true
 		},
+		// The pane's history lives at the other end: the wheel waits for a seed of it (p4_live_scroll.go).
+		OnScroll: func(rows int) bool { return (*liveTerm)(conn).p4Wheel(rows) },
 	})
 	if err != nil {
 		return nil, err
@@ -85,3 +89,11 @@ func (g *ghostty) Resize(cols, rows int) { g.t.Resize(cols, rows) }
 func (g *ghostty) Size() (int, int)      { return g.t.Size() }
 func (g *ghostty) Text() string          { return g.t.Text() }
 func (g *ghostty) Close()                { g.t.Close() }
+
+// HistoryRows is how many rows the view can scroll up to: none on the
+// alternate screen (History is nil there, as xterm's buffer is 'alternate'),
+// otherwise the main screen's rows above the cursor's line — History stops at
+// the cursor, so this is the scrollback plus the screen's rows over the cursor.
+func (g *ghostty) HistoryRows() int {
+	return bytes.Count(g.t.History(), []byte("\n"))
+}

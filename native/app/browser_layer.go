@@ -179,7 +179,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			// styles.css · .browser-address(:focus): 10.5px mono in ink, 3 8 in, a 1.5px amber-deep line,
 			// 6 round in the sheet (full-views.css); 2 more after the dot, as the plate. The line is 1 here: MyGo
 			// lays 1.5 over two whole rows, Chrome over one.
-			ui.TextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
+			imeTextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
 				Height(22).Grow(1).MinWidth(0).Padding(0, 8).Background(k.Card).Radius(6).Border(1, k.SealText).AutoFocus().
 				OnSubmit(func() {
 					if resolved, ok := resolveAddress(b.address); ok {

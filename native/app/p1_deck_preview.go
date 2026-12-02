@@ -14,6 +14,16 @@ func (s *Store) p1DeckCards(c *ui.Context, k Ink, crew []FleetAgent, w, h, sw, s
 	d.deck = s.deckOf(crew)
 	d.at = s.deckAt(d.deck)
 	d.reduced = c.Preferences().ReduceMotion
+	// StageView.tsx: ⌥] and ⌥[ page the deck, by the key's position (on a Mac ⌥]
+	// types a quote), unless a field takes the keys as text — the prompt, a
+	// terminal — which keeps them.
+	if len(d.deck) > 1 && !c.FocusTakesText() {
+		if c.Shortcut(ui.Alt, ui.KeyBracketRight) {
+			s.p1DeckStep(1)
+		} else if c.Shortcut(ui.Alt, ui.KeyBracketLeft) {
+			s.p1DeckStep(-1)
+		}
+	}
 	if len(d.deck) == 0 {
 		front()
 		steadyGap(c)

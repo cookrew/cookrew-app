@@ -166,7 +166,7 @@ func (l *launchSheet) advancedRow(c *ui.Context, k Ink, w float32) {
 		inner := rw - 24
 		ui.Column(c).Width(rw).Padding(8, 12).Gap(2).Children(func() {
 			ui.Text(c, "Registry").Font(Sans).FontSize(13).FontWeight(600).LineHeight(1.3).TextColor(k.Ink)
-			ui.TextInputBase(c.Key("launch-registry"), &l.draft.Registry).Label("Registry").Font(Mono).FontSize(12).TextColor(k.InkSoft).
+			imeTextInputBase(c.Key("launch-registry"), &l.draft.Registry).Label("Registry").Font(Mono).FontSize(12).TextColor(k.InkSoft).
 				Background(k.Paper).Border(1, k.Rule).Radius(8).Height(36).Padding(0, 11).Width(inner).Disabled(held).OnChange(l.edit)
 			p1LsHint(c, k, "Your account, phones reaching you from anywhere, and served crews all go through it.", inner)
 			if l.status.SignedIn {

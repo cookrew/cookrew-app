@@ -40,8 +40,19 @@ func (o *Owner) StreamBlocks(ctx context.Context, id string, c Cursor) (json.Raw
 	return o.invoke(ctx, "stream:blocks", id, c)
 }
 
+// FollowTail reads the newest turn at once, again each time the daemon says the
+// card's record changed (trace:latest-changed, latest_watch.go), and on a poll
+// under it: the backstop's 10 s while the push is held, the 3 s poll where the
+// daemon has no watch to give.
 func (o *Owner) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
-	t := time.NewTicker(tailEvery)
+	nudge := o.latestNudgeAdd(id) // before the watch: no append between them goes unheard
+	defer o.latestNudgeDrop(id, nudge)
+	every := tailEvery
+	if o.watchLatest(ctx, id) {
+		every = tailBackstop
+		defer o.unwatchLatest(id)
+	}
+	t := time.NewTicker(every)
 	defer t.Stop()
 	var last string
 	for {
@@ -53,6 +64,7 @@ func (o *Owner) FollowTail(ctx context.Context, id string, fn func(json.RawMessa
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-nudge:
 		}
 	}
 }

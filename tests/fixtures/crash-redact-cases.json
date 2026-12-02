@@ -1,0 +1,26 @@
+{
+  "home": "/Users/alice",
+  "cases": [
+    { "name": "home folder", "in": "at open (/Users/alice/workspace/cookrew/src/main/pty.ts:42:7)", "out": "at open (~/workspace/cookrew/src/main/pty.ts:42:7)" },
+    { "name": "home in a file URL", "in": "file:///Users/alice/Library/x.js:1:2", "out": "file://~/Library/x.js:1:2" },
+    { "name": "someone else's home", "in": "ENOENT: open '/Users/bob/.ssh/id_ed25519'", "out": "ENOENT: open '/Users/[user]/.ssh/id_ed25519'" },
+    { "name": "linux home", "in": "/home/carol/.cookrew/agents.json", "out": "/home/[user]/.cookrew/agents.json" },
+    { "name": "windows home", "in": "C:\\Users\\dave\\AppData\\cookrew", "out": "C:\\Users\\[user]\\AppData\\cookrew" },
+    { "name": "anthropic key", "in": "key sk-ant-api03-AbCdEfGhIjKlMnOpQrStUv rejected", "out": "key [token] rejected" },
+    { "name": "openai key", "in": "OPENAI sk-proj-1234567890abcdefXYZ", "out": "OPENAI [token]" },
+    { "name": "cookrew token", "in": "pairing ot_9f8e7d6c5b4a3f2e1d0c failed", "out": "pairing [token] failed" },
+    { "name": "bearer header", "in": "Authorization: Bearer abc.def.ghi-123456", "out": "Authorization: [redacted] [token]" },
+    { "name": "lowercase bearer", "in": "sent bearer Zm9vYmFyYmF6cXV4 to host", "out": "sent bearer [token] to host" },
+    { "name": "github token", "in": "gh auth ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", "out": "gh auth [token]" },
+    { "name": "slack token", "in": "xoxb-1234567890-abcdefghij", "out": "[token]" },
+    { "name": "aws key", "in": "AKIAABCDEFGHIJKLMNOP is the key", "out": "[token] is the key" },
+    { "name": "jwt", "in": "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.c2lnbmF0dXJlLXZhbHVl ok", "out": "jwt [token] ok" },
+    { "name": "email", "in": "signed in as alice.smith+cookrew@example.co.uk now", "out": "signed in as [email] now" },
+    { "name": "url query", "in": "GET https://api.cookrew.dev/v1/pair?token=abc&device=xyz#frag 500", "out": "GET https://api.cookrew.dev/v1/pair?[query]#frag 500" },
+    { "name": "websocket query", "in": "wss://relay.cookrew.dev/line?key=s3cr3t closed", "out": "wss://relay.cookrew.dev/line?[query] closed" },
+    { "name": "key=value secret", "in": "config password=hunter2hunter2 api_key: 'abcd1234' token=\"zzz\"", "out": "config password=[redacted] api_key: '[redacted]' token=\"[redacted]\"" },
+    { "name": "plain text kept", "in": "TypeError: Cannot read properties of undefined (reading 'nodes')", "out": "TypeError: Cannot read properties of undefined (reading 'nodes')" },
+    { "name": "go stack kept", "in": "goroutine 1 [running]:\nmain.main()\n\t/Users/alice/src/native/main.go:22 +0x1c", "out": "goroutine 1 [running]:\nmain.main()\n\t~/src/native/main.go:22 +0x1c" },
+    { "name": "unicode kept", "in": "工作区 İpek 🙂 failed at /Users/alice/文档", "out": "工作区 İpek 🙂 failed at ~/文档" }
+  ]
+}

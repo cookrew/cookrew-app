@@ -34,10 +34,19 @@ describe('the job that builds them', () => {
   })
 
   it('builds the console under the tag’s version and holds it to the size gate', () => {
-    expect(web).toContain('COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}"')
-    expect(web).toContain('npm run console:build')
+    // The console is the MyGo app compiled to WebAssembly (0.7.2), made into static files.
+    const build = 'go tool mygo build -platform web'
+    const pack = 'COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" node scripts/console-wasm.mjs native/build/web out/console'
+    expect(web).toContain('go-version-file: native/go.mod')
+    expect(web).toContain(build)
+    expect(web).toContain(pack)
+    expect(web).not.toContain('npm run console:build')
     expect(web).toContain('npm run console:size')
-    expect(web.indexOf('npm run console:build')).toBeLessThan(web.indexOf('npm run console:size'))
+    expect(web.indexOf(build)).toBeLessThan(web.indexOf(pack))
+    expect(web.indexOf(pack)).toBeLessThan(web.indexOf('npm run console:size'))
+    // What Pages takes: no file over 25 MiB, and the version the tag names.
+    expect(web).toContain('test -z "$(find out/console -type f -size +25M)"')
+    expect(web).toContain('version.json\').version")" = "${GITHUB_REF_NAME#v}"')
   })
 
   it('builds the site for this very release, and stops if its Mac build cannot be read', () => {
