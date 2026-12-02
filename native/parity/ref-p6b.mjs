@@ -103,7 +103,10 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
       return url ? 'entered' : 'no store'
     })()`))
     await sleep(800)
-    if (mk.startsWith('open')) {
+    // 'open' and 'open-agents' are a page that answered (dom-ready); 'opening' is one still asked for, which
+    // stands as its note and no page: startsWith('open') took 'opening' for a loaded page (P1's re-shoot).
+    const loaded = mk === 'open' || mk === 'open-agents'
+    if (loaded) {
       // OPEN: the guest's page is the app booted as that machine's console page with its title
       // line hidden (guest-wiring.ts, guest.css · body.cr-guest). Chrome has no <webview>, so the page
       // stands in an iframe where the webview is, the same app on the same fixture, on its stop; the
@@ -139,7 +142,7 @@ for (const [name, [phone, make]] of Object.entries(scenes)) {
       })()`))
       await sleep(600)
     }
-    if (!mk.startsWith('open')) await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
+    if (!loaded) await t.value(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 0 })`)
     await t.shot(ref(`p6-${name}.png`))
     dump[name] = await t.value(RECTS('.mg-stage, .mg-stage *, .cr-route, .cr-route *'))
     continue
