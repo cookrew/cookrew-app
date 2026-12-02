@@ -46,7 +46,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `ConfirmClose.tsx` (167)
 - [-] `CrLogoMark.tsx` (23)
 - [x] `DirectoryManager.tsx` (296)
-- [~] `Dock.tsx` (330)
+- [x] `Dock.tsx` (330)
+  P4: [x]. dev's only change is the member room stepping the bar aside; natively the member's room covers the
+  bar at ZIndex 46, and TestParityStops (the four stops, the bar in each) passes.
   P4 (dev 0.6.109): a member's room open steps the bar aside as another machine does. The renderer tells the dock
   (Dock.tsx · useMemberRoomOpen); natively the member's room draws a full-stage box at ZIndex 46 over it
   (p6_member_room.go), so nothing of the bar shows — the same result, drawn the other way.
@@ -59,7 +61,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `GitChip.tsx` (70)
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
-- [~] `HeaderMore.tsx` (273)
+- [~] `HeaderMore.tsx` (273)  P4: still [~] — the watch row opens New device on the watch; the dialog is P5's sheet.
   P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
   it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
   the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
@@ -95,9 +97,12 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `TeamSaveBar.tsx` (56)
 - [x] `TeamTurnChooser.tsx` (139)
 - [x] `TelemetryRow.tsx` (58)
-- [~] `TerminalOverlay.tsx` (1602)
+- [x] `TerminalOverlay.tsx` (1602)
+  P4: [x]. dev's changes are the room's rows (wired through chatBody/chatTurnRoom, p4_room_lines.go) and the
+  empty conversation saying nothing when the room has lines before it; TestP2Parity (the full view's scenes)
+  and TestChatParity (2.41) pass.
 - [x] `TerminalSessionNotice.tsx` (97)
-- [~] `TranscriptRow.tsx` (242)
+- [~] `TranscriptRow.tsx` (242)  P4: still [~] — the room lines against p4-roomlines.png log 8.64 (the agent's bubble 2px in and a line short).
   P4 (dev 0.6.109): wired — the prompt's tag and p7ShownRoomPrompt's words (chat bubble and log line alike), the
   room's lines after the turn (p4TranscriptRoomLines), the agent's line with its face. Pixel: p4-roomlines.png (the
   chat's own nesting, as MemberRoomView.tsx mounts it) logs 8.64 — the member lines on the renderer's pixels
@@ -110,7 +115,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   Wiring it into chatTurn/chatRows was reverted: inserting it took TestChatParity from 2.46 to 4.29 across the whole
   frame (guard on source.RoomPage and room==nil both checked; signature alone did not), the same shape as P9's
   element-ids-move-with-their-place — to be solved before the rows are wired.
-- [~] `TranscriptView.tsx` (779)
+- [~] `TranscriptView.tsx` (779)  P4: still [~] with TranscriptRow (the rows it mounts carry the room).
   P4 (dev 0.6.109): roomBefore (the room's lines said before its first turn) is its own .ctx-block above the rows, and
   each row carries its p7RowRoom; an empty conversation says nothing when the room has lines before it
   (TerminalOverlay.tsx). TestChatParity 2.41 with the wiring in.
@@ -127,7 +132,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `WorkspaceSwitcher.tsx` (34)
 - [x] `WorkspaceWall.tsx` (605)
 - [x] `WorkspaceWallHost.tsx` (278)
-- [~] `console-main.tsx` (46)
+- [~] `console-main.tsx` (46)  P4: still [~] — /pair is a page of its own and does not boot the console; the page is P5's.
   P4 (dev 0.6.109): /pair is a page of its own and the console runtime does not boot there (main.go · Pairing,
   PairView); the code page (ConsolePairPage.tsx) is P5's: app/console_pair.go draws the mark until then.
 - [x] `icons.tsx` (337)
@@ -171,7 +176,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 ## console
 
 - [x] `console/ConsoleDeviceCanvas.tsx` (38)
-- [~] `console/ConsoleDevicesView.tsx` (231)
+- [x] `console/ConsoleDevicesView.tsx` (231)
   P4 (dev 0.6.109): [x]. SelectedSandbox against p4-sandbox.png (console fixture scene 'sandbox', ?sandbox=<id>):
   0.31 / 0.3% at its notice's rect — 'main · @mira’s sandbox', the quiet ×; consoletest's registry answers
   /v2/me/rooms from console-scenes.json's rooms.
@@ -181,7 +186,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   1500 bodies, 0 differ, mutants caught. Pixel reference not yet shot (the console page's ?sandbox= scene).
 - [x] `console/ConsoleMachine.tsx` (88)
 - [x] `console/ConsolePushItem.tsx` (47)
-- [~] `console/ConsoleShell.tsx` (106)
+- [~] `console/ConsoleShell.tsx` (106)  P4: still [~] — the invite route and its token are in; the Join page is P5's.
   P4 (dev 0.6.109): the invite view is a page of its own, before and after signing in (core/console · ParseRoute's
   /invite, DecideView's invite view — oracles cover both); its token (fragment or /invite/<token>) is kept for the
   tab and taken off the address at boot (core/console/invite_token.go · console-invite-token.ts, oracle 3000 cases
@@ -194,7 +199,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `first-run/AccessRows.tsx` (290)
 - [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
-- [~] `first-run/FirstRunHints.tsx` (95)
+- [~] `first-run/FirstRunHints.tsx` (95)  P4: still [~] — the phone hint opens New device on the phone; the dialog is P5's sheet.
   P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
   it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
   the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
@@ -254,7 +259,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 ## prompt
 
 - [x] `prompt/FaceTip.tsx` (98)
-- [~] `prompt/GlobalPrompt.tsx` (1158)
+- [x] `prompt/GlobalPrompt.tsx` (1158)
+  P4: [x]. dev's change is the box's room hint (p4_room_hooks.go: the card's room, its error sentence or the
+  room's hint, asked every frame so the box holds the room) — TestP4BoxHint and TestP2Parity pass.
 - [x] `prompt/HarnessGlyph.tsx` (34)
 - [x] `prompt/ItemRefChip.tsx` (20)
 - [x] `prompt/NewAgentTune.tsx` (155)
@@ -296,7 +303,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `stage/SecretMaker.tsx` (90)
 - [x] `stage/StageItemPane.tsx` (31)
 - [x] `stage/StageTerminal.tsx` (90)
-- [~] `stage/StageView.tsx` (453)
+- [~] `stage/StageView.tsx` (453)  P4: still [~] — its one dev line is CardRoomTools in the header's tools, which P7 draws.
 - [x] `stage/SubagentSheet.tsx` (141)
 
 ## use
@@ -329,7 +336,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `zoom/InkAvatar.tsx` (366)
 - [x] `zoom/MachineFrame.tsx` (90)
 - [x] `zoom/MachineGauges.tsx` (91)
-- [~] `zoom/MachineGuestView.tsx` (138)
+- [~] `zoom/MachineGuestView.tsx` (138)  P4: still [~] — the guest's SHARE opens P7's sheet; its pixels are P7's room-sheet references.
   P4 (dev 0.6.109): the guest's SHARE — {kind: 'share'} over its bridge (p4_guest_share.go) — opens the window's
   RoomShareSheet for that machine over the guest (P7's sheet, s.p7RoomUI), closes with it, and dies with its visit
   (TestP4GuestShare). Pixels: P7's room-sheet references.
@@ -353,7 +360,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `zoom/WorkspaceTileCard.tsx` (14)
 - [x] `zoom/WorkspaceTileShot.tsx` (15)
 - [x] `zoom/ZoomParts.tsx` (186)
-- [~] `zoom/ZoomView.tsx` (1314)
+- [x] `zoom/ZoomView.tsx` (1314)
+  P4: [x]. dev's changes are the devices stop's rooms (P6's shelf, SHARE and avatars, reached from view.go) and
+  MemberRoomView (P6's view); TestParityStops and TestP6RoomsParity (p6-rooms-*.png) pass.
   P4 (dev 0.6.109): the devices stop's rooms — another account's sandbox shelf, a card's SHARE and avatars, the
   member's room as a view — are P6/P7's drawing reached through ZoomView: view.go calls p7RoomsShow / p6RoomShelf /
   p6MemberRoomView, held by P6 against p6-rooms-*.png.
