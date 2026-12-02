@@ -62,6 +62,11 @@ func TestP5IMEPreeditIsNotCommittedByAPress(t *testing.T) {
 	if got := s.creating.name; got != "QA " {
 		t.Fatalf("the preedit went into the value while composing: %q", got)
 	}
+	view.Key(0, ui.KeyEnter)
+	view.Frame()
+	if s.creating == nil || s.creating.busy {
+		t.Fatal("Enter submitted the workspace while the input method was composing")
+	}
 	if err := view.Click("Create"); err != nil {
 		t.Fatal(err)
 	}
