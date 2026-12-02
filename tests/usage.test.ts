@@ -164,6 +164,19 @@ describe('the usage client (src/main/usage.ts)', () => {
     expect(sent).toHaveLength(0)
   })
 
+  it('never sends counts recorded while off if the switch is turned on that day', async () => {
+    const off = make({ on: false })
+    off.count('workspace_created')
+    off.flush()
+    const on = make({ on: true })
+    on.count('terminal_opened')
+    clock += DAY_MS
+    await on.sendFinished()
+    expect(sent).toHaveLength(1)
+    expect(sent[0].body).toMatchObject({ counts: { app_started: 1, terminal_opened: 1 } })
+    expect((sent[0].body as UsagePayload).counts.workspace_created).toBeUndefined()
+  })
+
   it('a served session or a sandbox counts nothing and writes nothing', async () => {
     const usage = make({ env: { COOKREW_SERVED: '1' } })
     usage.count('terminal_opened')

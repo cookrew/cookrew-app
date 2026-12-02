@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"runtime/debug"
-	"strings"
 	"sync"
 	"time"
 
@@ -32,7 +30,6 @@ type Capturer struct {
 	client  *sentry.Client
 	mu      sync.Mutex
 	written string // the id BeforeSend wrote last (one capture at a time: mu)
-	crashF  *os.File
 }
 
 // nowhere is the SDK's transport: every event already stopped at BeforeSend,
@@ -66,13 +63,12 @@ func (c *Capturer) init() error {
 		shell = "mygo"
 	}
 	client, err := sentry.NewClient(sentry.ClientOptions{
-		Dsn:              "",
-		Transport:        nowhere{},
-		Release:          "cookrew@" + c.Version,
-		Environment:      shell,
-		ServerName:       "-", // never the hostname: BeforeSend clears it
-		AttachStacktrace: true,
-		BeforeSend:       c.beforeSend,
+		Dsn:         "",
+		Transport:   nowhere{},
+		Release:     "cookrew@" + c.Version,
+		Environment: shell,
+		ServerName:  "-", // never the hostname: BeforeSend clears it
+		BeforeSend:  c.beforeSend,
 	})
 	if err != nil {
 		return err
@@ -130,11 +126,11 @@ func (c *Capturer) capture(kind string, attachments []Attachment, do func(*sentr
 	return c.written
 }
 
-// Recover is main's deferred recover(): the panic as a fatal event with this
-// goroutine's frames. It notes the id so the crash output the runtime writes
-// next (Arm) is joined to this report at the next start, not made a second one.
+// Recover captures a panic in main and attaches the goroutine dump before it exits.
 func (c *Capturer) Recover(v any) string {
-	id := c.capture(KindGoPanic, nil, func(cl *sentry.Client, h *sentry.EventHint, s *sentry.Scope) {
+	stack := make([]byte, attachmentMax)
+	n := runtime.Stack(stack, true)
+	id := c.capture(KindGoPanic, []Attachment{{Filename: "go-crash.txt", Text: string(stack[:n])}}, func(cl *sentry.Client, h *sentry.EventHint, s *sentry.Scope) {
 		s.SetLevel(sentry.LevelFatal)
 		cl.Recover(v, h, s)
 	})
@@ -158,11 +154,10 @@ func (c *Capturer) UserReport() string {
 	return c.Message(KindUserReport, "User report", sentry.LevelInfo, nil)
 }
 
-// Arm starts this run's watch: what the last run left (its crash output, its
-// running mark) becomes a report, and this run writes both afresh. Call once,
-// early in main; Disarm on a normal quit.
+// Arm checks the last run's marker and marks this run as active. Call Disarm on normal quit.
 func (c *Capturer) Arm() (found []string) {
-	stack, _ := os.ReadFile(c.Store.path(panicFile))
+	// Remove the raw crash spool created by earlier development builds.
+	os.Remove(c.Store.path(panicFile))
 	var recovered struct {
 		ID string `json:"id"`
 	}
@@ -178,28 +173,9 @@ func (c *Capturer) Arm() (found []string) {
 	if runningErr == nil {
 		json.Unmarshal(runningData, &running)
 	}
-	text := strings.TrimSpace(string(stack))
-	switch {
-	case text != "" && recovered.ID != "":
-		// Main recovered it and wrote the report; the runtime's own words go beside it.
-		if r, err := c.Store.Load(recovered.ID); err == nil {
-			r.Attachments = append(r.Attachments, Attachment{Filename: "go-crash.txt", ContentType: "text/plain", Text: Redact(tailText(text), c.Home)})
-			if c.Store.Write(r) == nil {
-				found = append(found, r.ID)
-			}
-			break
-		}
-		fallthrough
-	case text != "":
-		// A panic main never saw (another goroutine, a fatal error): the runtime's output is all there is.
-		first := text
-		if i := strings.Index(first, "\n"); i >= 0 {
-			first = first[:i]
-		}
-		if id := c.Message(KindGoPanic, first, sentry.LevelFatal, []Attachment{{Filename: "go-crash.txt", Text: text}}); id != "" {
-			found = append(found, id)
-		}
-	case runningErr == nil:
+	if r, err := c.Store.Load(recovered.ID); err == nil {
+		found = append(found, r.ID)
+	} else if runningErr == nil {
 		msg := "Cookrew did not quit normally last time"
 		if running.Version != "" {
 			msg += " (" + running.Version + ")"
@@ -211,28 +187,12 @@ func (c *Capturer) Arm() (found []string) {
 	os.Remove(c.Store.path(recoveredFile))
 	data, _ := json.Marshal(map[string]any{"pid": os.Getpid(), "version": c.Version, "startedAt": c.now().UTC().Format(time.RFC3339)})
 	writeAtomic(c.Store.path(runningFile), data)
-	// The runtime writes a fatal panic's output here too, from any goroutine (Go 1.23+).
-	if err := os.MkdirAll(c.Store.Dir, 0o700); err == nil {
-		if f, err := os.OpenFile(c.Store.path(panicFile), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
-			if debug.SetCrashOutput(f, debug.CrashOptions{}) == nil {
-				c.crashF = f
-			} else {
-				f.Close()
-			}
-		}
-	}
 	return found
 }
 
-// Disarm is a normal quit: no running mark, no crash output.
+// Disarm removes the running mark on a normal quit.
 func (c *Capturer) Disarm() {
 	os.Remove(c.Store.path(runningFile))
-	if c.crashF != nil {
-		debug.SetCrashOutput(nil, debug.CrashOptions{})
-		c.crashF.Close()
-		c.crashF = nil
-		os.Remove(c.Store.path(panicFile))
-	}
 }
 
 // DaemonExit is cookrewd ending on its own. Its own report of the same death
@@ -243,7 +203,7 @@ func (c *Capturer) DaemonExit(pid, code int, signal, logTail string) string {
 	if signal != "" {
 		how = "signal " + signal
 	}
-	log := Attachment{Filename: "cookrewd-log.txt", ContentType: "text/plain", Text: Redact(tailText(logTail), c.Home)}
+	log := Attachment{Filename: "cookrewd-log.txt", ContentType: "text/plain", Text: daemonDiagnostics(logTail)}
 	since := c.now().Add(-2 * time.Minute).UTC().Format(time.RFC3339Nano)
 	for _, r := range c.Store.Pending() {
 		if r.PID != pid || pid == 0 || r.Kind != KindJSException || r.CreatedAt < since {

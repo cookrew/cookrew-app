@@ -148,9 +148,12 @@ export function createUsage(deps: UsageDeps): Usage {
 
   const add = (event: UsageEvent, by = 1): void => {
     const day = dayOf(now())
-    const counts = ledger.days[day] ?? {}
+    const bucket = deps.isOn() ? 'days' : 'local'
+    const cutoff = dayOf(now() - USAGE_KEEP_DAYS * DAY_MS)
+    const retained = Object.fromEntries(Object.entries(ledger[bucket]).filter(([key]) => key >= cutoff))
+    const counts = retained[day] ?? {}
     const next = Math.min(USAGE_COUNT_MAX, (counts[event] ?? 0) + by)
-    ledger = { ...ledger, days: { ...ledger.days, [day]: { ...counts, [event]: next } } }
+    ledger = { ...ledger, [bucket]: { ...retained, [day]: { ...counts, [event]: next } } }
   }
 
   const count = (event: UsageEvent): void => {
@@ -220,7 +223,10 @@ export function createUsage(deps: UsageDeps): Usage {
     const days = Object.fromEntries(Object.entries(ledger.days).filter(([day]) => !finished.includes(day)))
     ledger = { ...ledger, days, local: Object.fromEntries(Object.entries(local).filter(([day]) => day >= cutoff)) }
     flush()
-    for (const payload of outgoing) await post(payload)
+    for (const payload of outgoing) {
+      if (!deps.isOn()) break
+      await post(payload)
+    }
   }
 
   // Once per run, at the start: an update since the last run, and reports sent since.

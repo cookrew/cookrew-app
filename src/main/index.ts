@@ -585,7 +585,7 @@ installLineageSpill(new LineageSpill())
 const freshInstall = isFreshInstall()
 startTelemetry({ appVersion: app.getVersion(), defaultOn: app.isPackaged && TELEMETRY_DEFAULT_ON })
 // The core flows' daily counts (usage.ts): the same switch, the same install id, one row a finished day.
-startUsage({ appVersion: app.getVersion(), isOn: telemetryOn, installId: telemetryInstallId })
+startUsage({ appVersion: app.getVersion(), isOn: () => app.isPackaged && telemetryOn(), installId: telemetryInstallId })
 // Crash reports: written to <COOKREW_HOME>/crash-reports, sent only by the person's choice (crash-report.ts).
 startCrashReports({ appVersion: app.getVersion() })
 

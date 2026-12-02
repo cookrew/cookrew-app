@@ -57,7 +57,7 @@ func TestDaemonKilledBySignalLeavesAReport(t *testing.T) {
 	if r.Kind != crash.KindDaemonExit || !strings.Contains(string(r.Event), "cookrewd quit unexpectedly (signal segmentation fault)") {
 		t.Fatalf("%s %s", r.Kind, r.Event)
 	}
-	if len(r.Attachments) != 1 || !strings.Contains(r.Attachments[0].Text, "second line") || strings.Contains(r.Attachments[0].Text, "token=abc") {
+	if len(r.Attachments) != 1 || !strings.Contains(r.Attachments[0].Text, "[log line omitted]") || strings.Contains(r.Attachments[0].Text, "token=abc") {
 		t.Fatalf("log %+v", r.Attachments)
 	}
 	if home, _ := os.UserHomeDir(); strings.Contains(r.Attachments[0].Text, home) {
@@ -71,7 +71,7 @@ func TestDaemonsOwnReportIsJoinedToItsExit(t *testing.T) {
 mkdir -p "$COOKREW_HOME/crash-reports"
 now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 printf '{"schema":1,"id":"%s","kind":"js-exception","createdAt":"%s","pid":%d,"event":{"event_id":"%s","tags":{"kind":"js-exception"}},"attachments":[]}' $id $now $$ $id > "$COOKREW_HOME/crash-reports/$id.json"
-echo "TypeError: boom" >&2
+echo '[cookrewd] the owner stopped reading: closing the owner link' >&2
 exit 1
 `
 	dir, told, _ := runDyingDaemon(t, script)
@@ -84,7 +84,7 @@ exit 1
 		Tags map[string]string `json:"tags"`
 	}
 	json.Unmarshal(pending[0].Event, &ev)
-	if ev.Tags["exit"] != "exit code 1" || len(pending[0].Attachments) != 1 || !strings.Contains(pending[0].Attachments[0].Text, "TypeError: boom") {
+	if ev.Tags["exit"] != "exit code 1" || len(pending[0].Attachments) != 1 || !strings.Contains(pending[0].Attachments[0].Text, "the owner stopped reading") {
 		t.Fatalf("%+v %+v", ev, pending[0].Attachments)
 	}
 }

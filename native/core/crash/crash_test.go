@@ -148,7 +148,7 @@ func TestArmFindsAnUncleanExitAndANormalQuitLeavesNone(t *testing.T) {
 	third.Disarm()
 }
 
-func TestArmJoinsTheRuntimeOutputToTheRecoveredReport(t *testing.T) {
+func TestArmFindsTheRecoveredReport(t *testing.T) {
 	c := newCapturer(t)
 	var id string
 	func() {
@@ -162,7 +162,7 @@ func TestArmJoinsTheRuntimeOutputToTheRecoveredReport(t *testing.T) {
 		t.Fatalf("found %v, want the recovered %s", found, id)
 	}
 	r, _ := c.Store.Load(id)
-	if len(r.Attachments) != 1 || r.Attachments[0].Filename != "go-crash.txt" || !strings.HasPrefix(r.Attachments[0].Text, "panic: boom at ~/x") {
+	if len(r.Attachments) != 1 || r.Attachments[0].Filename != "go-crash.txt" || !strings.Contains(r.Attachments[0].Text, "goroutine") {
 		t.Errorf("attachments %+v", r.Attachments)
 	}
 	if len(c.Store.Pending()) != 1 {
@@ -170,8 +170,7 @@ func TestArmJoinsTheRuntimeOutputToTheRecoveredReport(t *testing.T) {
 	}
 }
 
-// A goroutine's panic, which no recover in main can see: the runtime writes it
-// (debug.SetCrashOutput, armed by Arm) and the next run turns it into a report.
+// A worker panic leaves the running marker. Only a panic recovered in main can attach a dump.
 func TestAPanicInAnotherGoroutineIsFoundAtTheNextStart(t *testing.T) {
 	if dir := os.Getenv("CRASH_HELPER_DIR"); dir != "" {
 		c := &Capturer{Store: &Store{Dir: dir}, Version: "0.7.1"}
@@ -198,11 +197,11 @@ func TestAPanicInAnotherGoroutineIsFoundAtTheNextStart(t *testing.T) {
 		t.Fatalf("found %v", found)
 	}
 	r, _ := c.Store.Load(found[0])
-	if r.Kind != KindGoPanic || !strings.Contains(string(r.Event), "panic: worker exploded") {
+	if r.Kind != KindUncleanExit || len(r.Attachments) != 0 {
 		t.Errorf("report %s %.300s", r.Kind, r.Event)
 	}
-	if len(r.Attachments) != 1 || !strings.Contains(r.Attachments[0].Text, "goroutine") {
-		t.Errorf("no goroutine dump attached: %+v", r.Attachments)
+	if _, err := os.Stat(filepath.Join(dir, panicFile)); !os.IsNotExist(err) {
+		t.Fatalf("raw panic output was written: %v", err)
 	}
 }
 
@@ -222,7 +221,7 @@ func TestDaemonExitJoinsTheDaemonsOwnReport(t *testing.T) {
 		Tags map[string]string `json:"tags"`
 	}
 	json.Unmarshal(r.Event, &joined)
-	if joined.Tags["exit"] != "exit code 1" || len(r.Attachments) != 1 || r.Attachments[0].Text != "line one\nopen ~/y" {
+	if joined.Tags["exit"] != "exit code 1" || len(r.Attachments) != 1 || r.Attachments[0].Text != "[log line omitted]\n[log line omitted]" {
 		t.Errorf("joined report %s %+v", r.Event, r.Attachments)
 	}
 	// Another pid (or none of its own): a report of the exit itself.
