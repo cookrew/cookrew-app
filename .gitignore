@@ -12,6 +12,8 @@ coverage/
 # Files already tracked stay tracked; this stops NEW ones being added.
 docs/
 release/
+# The side copy of the app (npm run dist:mac:side): for trying a build beside the one in use.
+release-side/
 registry/data/
 
 # Probe scripts, QA drivers and one-off harnesses — useful locally,
