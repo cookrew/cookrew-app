@@ -191,6 +191,17 @@ const quitEvent = (): QuitEvent => {
 }
 
 class DaemonApp extends EventEmitter {
+  /**
+   * The app's own name, bundle and executable, as it answered (core/shell ·
+   * Identity). The daemon's process is the runtime; System Settings lists the
+   * bundle's file name, so the desk's "turn it on there" must not say Electron.
+   * Real Electron has no such method, and main asks for it defensively.
+   */
+  shellIdentity(): { name: string; bundle: string; exe: string; packaged: boolean } | null {
+    refreshIdentity()
+    return shellIdent
+  }
+
   /** Packaged when this bundle runs from inside Cookrew.app (isolation.ts · bundledResources). */
   readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
@@ -263,6 +274,8 @@ class DaemonApp extends EventEmitter {
 
 export const app = loud('app', new DaemonApp())
 
+
+
 /** A daemon quits as Electron's app does on a signal: the quit events run, then the process ends. */
 if (launch.isDaemon) {
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(signal, () => app.quit())
@@ -302,15 +315,26 @@ const toShell = (name: string, ...args: unknown[]): void => toOwner(`$shell:${na
 
 /** The daemon's own asks (owner-link.ts · ask), wired by entry.ts: what only the app's hands can do. */
 type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<unknown>
-let shellAsk: ShellAsk | null = null
+
+/**
+ * Kept on globalThis, not in a module variable: the bundle can hold two copies
+ * of this module — main imports `electron` (aliased here) while entry.ts
+ * imports this file — and the asks then went to one copy while main's calls
+ * read the other, so every ask from main said "the app is not there".
+ */
+const askSlot = globalThis as unknown as { __cookrewShellAsk?: ShellAsk | null }
 
 /** setShellAsk makes the app's hands reachable: a screen frame, its window's picture, a question. */
 export function setShellAsk(fn: ShellAsk | null): void {
-  shellAsk = fn
+  askSlot.__cookrewShellAsk = fn
   // The secrets key is warmed now rather than at the first write: main's
   // sealing calls are synchronous, and one that arrives before the ask's answer
   // would be refused (a secret the owner meant to keep, dropped once).
-  if (fn !== null) refreshSecretsKey()
+  if (fn !== null) {
+    refreshSecretsKey()
+    // Who the app is, before main first asks (remoteBuild's name for Settings).
+    refreshIdentity()
+  }
 }
 
 /**
@@ -319,9 +343,33 @@ export function setShellAsk(fn: ShellAsk | null): void {
  * draws its own screens and never answers an ask, so waiting on one would
  * stall a cast for the whole timeout).
  */
+/** The app's own identity, asked once at connect (core/shell · Identity). */
+let shellIdent: { name: string; bundle: string; exe: string; packaged: boolean } | null = null
+let identAsking = false
+
+const refreshIdentity = (): void => {
+  if (!launch.nativeShell || identAsking || shellIdent !== null) return
+  identAsking = true
+  void askShell('$shell:identity', [])
+    .then((answer) => {
+      const a = answer as { name?: unknown; bundle?: unknown; exe?: unknown; packaged?: unknown } | null
+      if (typeof a?.name !== 'string' || a.name === '') return
+      shellIdent = {
+        name: a.name,
+        bundle: typeof a.bundle === 'string' ? a.bundle : '',
+        exe: typeof a.exe === 'string' ? a.exe : '',
+        packaged: a.packaged === true
+      }
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      identAsking = false
+    })
+}
+
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
   if (!launch.nativeShell) return Promise.reject(new Error(`${channel}: this owner answers no asks`))
-  const ask = shellAsk
+  const ask = askSlot.__cookrewShellAsk ?? null
   if (ask === null) return Promise.reject(new Error(`${channel}: the app is not there to answer`))
   return timeoutMs === undefined ? ask(channel, args) : (ask as (c: string, a: readonly unknown[], t: number) => Promise<unknown>)(channel, args, timeoutMs)
 }
@@ -841,7 +889,9 @@ const refreshSecretsKey = (): void => {
     })
     .catch((error: unknown) => {
       secretsFailed = true
-      console.error(`[cookrewd] the app has no secrets key: ${String(error)}`)
+      const why = String(error)
+      // Before entry.ts has the line, there is nobody to ask: not news.
+      if (!why.includes('not there to answer')) console.error(`[cookrewd] the app has no secrets key: ${why}`)
     })
     .finally(() => {
       secretsAsking = false
@@ -914,8 +964,12 @@ export const clipboard = loud('clipboard', {
   }
 })
 
-/** The screen grant, as the app last answered (getMediaAccessStatus). */
+/** The screen and accessibility grants, as the app last answered (5 s). */
 const GRANT_TTL_MS = 5_000
+let axStatus: boolean | null = null
+let axAt = 0
+let axAsking = false
+let axPromptAsking = false
 let grantStatus: string | null = null
 let grantAt = 0
 let grantAsking = false
@@ -945,7 +999,45 @@ export const systemPreferences = loud('systemPreferences', {
     }
     return grantStatus ?? 'unknown'
   },
-  isTrustedAccessibilityClient: (): boolean => false,
+  /**
+   * Accessibility, asked of the app that needs it (core/shell · Accessibility,
+   * AXIsProcessTrusted): remote control's clicks and keystrokes are offered or
+   * refused on this answer, and the daemon has no grant of its own.
+   */
+  isTrustedAccessibilityClient: (prompt?: boolean): boolean => {
+    if (!launch.nativeShell) return false
+    // Asking with the prompt is what puts the app in the Settings list: it is
+    // a different call from the status read (Electron does the same).
+    if (prompt === true && axStatus !== true) {
+      if (!axPromptAsking) {
+        axPromptAsking = true
+        void askShell('$shell:grant', [{ name: 'accessibility', prompt: true }])
+          .then((answer) => {
+            axStatus = (answer as { status?: unknown } | null)?.status === 'granted'
+            axAt = Date.now()
+          })
+          .catch((error: unknown) => console.error(`[cookrewd] the accessibility prompt failed: ${String(error)}`))
+          .finally(() => {
+            axPromptAsking = false
+          })
+      }
+      return axStatus ?? false
+    }
+    if (axStatus !== null && Date.now() - axAt < GRANT_TTL_MS) return axStatus
+    if (!axAsking) {
+      axAsking = true
+      void askShell('$shell:grant', [{ name: 'accessibility' }])
+        .then((answer) => {
+          axStatus = (answer as { status?: unknown } | null)?.status === 'granted'
+          axAt = Date.now()
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          axAsking = false
+        })
+    }
+    return axStatus ?? false
+  },
   canPromptTouchID: (): boolean => false,
   promptTouchID: (): Promise<never> => Promise.reject(new Error('cookrewd has no Touch ID to ask')),
   getUserDefault: (): undefined => undefined

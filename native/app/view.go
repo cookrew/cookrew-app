@@ -81,6 +81,9 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.remote != nil && s.remote.confirm && s.remote.access != nil {
 				s.restartAsk(c, k, ww, wh)
 			}
+			if s.daemonDown != "" {
+				s.daemonSheet(c, k, ww, wh)
+			}
 			if s.shell.upd.confirm {
 				s.updateRestartAsk(c, k, ww, wh)
 			}

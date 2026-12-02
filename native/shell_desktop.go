@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/update"
 	"github.com/egoist/mygo"
@@ -163,8 +164,15 @@ func relaunch(bundle string) {
 // attachDesk is the desktop shell's listeners, once the window exists: the
 // window's focus, notification clicks, cookrew:// links, power, a second
 // launch, and a daemon that went (main's own listeners in the Electron app).
-func attachDesk(w *mygo.Window) {
+func attachDesk(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
+	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
+	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
+	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
+	// And the daemon going while the app runs: said in the window (B2).
+	if deskDaemon != nil {
+		watchDaemon(deskDaemon, w, store)
+	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		if daemonBridge != nil {
@@ -188,9 +196,21 @@ func attachDesk(w *mygo.Window) {
 		if err := mygo.App.RegisterURLScheme("cookrew"); err != nil {
 			log.Printf("cookrew: could not take cookrew://: %v", err)
 		}
-		mygo.App.OnOpenURL(func(url string) {
+		// The guest's scheme (B5): the bundle declares it (mygo.json · urlSchemes).
+		if err := mygo.App.RegisterURLScheme("cookrew-machine"); err != nil {
+			log.Printf("cookrew: could not take cookrew-machine://: %v", err)
+		}
+		mygo.App.OnOpenURL(func(link string) {
+			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
+			// that machine. cookrew:// is the account's, and the daemon knows its shapes.
+			mine := false
+			w.Update(func() { mine = store.OpenURL(link) })
+			if mine {
+				deskShell.Focus()
+				return
+			}
 			if daemonBridge != nil {
-				daemonBridge.OpenURL(url)
+				daemonBridge.OpenURL(link)
 				daemonBridge.Focused(true)
 			}
 			deskShell.Focus()
@@ -253,3 +273,18 @@ func (n *nShell) SecretsAvailable() bool { return appSealer.Available() }
 func (n *nShell) Seal(plain string) (string, error) { return appSealer.Seal(plain) }
 
 func (n *nShell) Unseal(sealed string) (string, error) { return appSealer.Unseal(sealed) }
+
+// cookrewMenu is the app menu, with ONE change from MyGo's default: Close (⌘W)
+// closes the frontmost card instead of the window (App.tsx · cmdWRef). ⌘Q, Edit,
+// View and Window are the default roles.
+func cookrewMenu(closeTopmost func()) *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Role: mygo.RoleFileMenu, Submenu: []*mygo.MenuItem{
+			{Label: "Close", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { closeTopmost() }},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleViewMenu},
+		{Role: mygo.RoleWindowMenu},
+	})
+}
