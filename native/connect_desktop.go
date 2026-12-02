@@ -189,10 +189,10 @@ func daemonOptions0() (daemon.Options, error) {
 				return opts, err
 			}
 			if sideBundle() {
-				// The side copy: a release-shaped app with its own account and workspaces.
+				// The side copy: a release-shaped app with its own account, keys, workspaces,
+				// herdr session and ports (core/daemon · Bundle.Side), beside the app in use.
 				home, _ := os.UserHomeDir()
-				opts, err := b.LiveAt(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
-				return opts, err
+				return b.Side(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
 			}
 			// Live, this app installs releases itself (core/update): the daemon looks for them.
 			opts, err := b.Live()
