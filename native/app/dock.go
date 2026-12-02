@@ -25,6 +25,8 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	} else if s.pr.pinned {
 		s.pr.pinned, s.pr.open = false, false
 	}
+	// Folded, Enter or a pasted picture opens it (p1_prompt_opens.go).
+	s.p1FoldedKeys(c)
 	// The box open takes the bar's place (the renderer's .cr-dock holds the
 	// prompt and the bar's own controls give way to it).
 	boxOpen := s.pr.open || s.pr.pinned

@@ -25,6 +25,7 @@ type nShell struct {
 	tray    *mygo.Tray
 	trayMu  sync.Mutex
 	notes   map[string]func() // shown notifications' clicks, by id (App.OnNotificationClick, once)
+	shown   p1ShownNotes      // the notifications still shown, to take back (p1_notes.go)
 }
 
 var deskShell = &nShell{}
@@ -63,8 +64,12 @@ func (n *nShell) Notify(note shell.Note, clicked func(), failed func(why string)
 			n.notes = map[string]func(){}
 		}
 		n.notes[note.ID] = clicked
+		n.shown.keep(note.ID, shown)
 		n.trayMu.Unlock()
 		if err := shown.Show(); err != nil {
+			n.trayMu.Lock()
+			n.shown.forget(note.ID)
+			n.trayMu.Unlock()
 			failed(err.Error())
 		}
 	})
@@ -75,14 +80,21 @@ func (n *nShell) notificationClicked(id string) {
 	n.trayMu.Lock()
 	click := n.notes[id]
 	delete(n.notes, id)
+	n.shown.forget(id)
 	n.trayMu.Unlock()
 	if click != nil {
 		click()
 	}
 }
 
-// CloseNotification takes one back (Notification.close).
-func (n *nShell) CloseNotification(string) {}
+// CloseNotification takes one back (Notification.close): out of Notification
+// Center too. Main closes every shown one as the window comes to the front
+// (notifier.ts · clear on focus), so what was seen in the app does not wait there.
+func (n *nShell) CloseNotification(id string) {
+	n.trayMu.Lock()
+	defer n.trayMu.Unlock()
+	n.shown.close(id)
+}
 
 // SetTray shows the menu bar item (remote-tray.ts), or removes it (nil).
 func (n *nShell) SetTray(t *shell.Tray) {
