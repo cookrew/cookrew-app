@@ -354,6 +354,12 @@ func (a *ConsoleApp) PairView(c *ui.Context) {
 
 // View is the page.
 func (a *ConsoleApp) View(c *ui.Context) {
+	// /pair is a page of its own (console-main.tsx renders ConsolePairPage and nothing
+	// else): its Run boots only the session, so the runtime never leaves "starting".
+	if a.Pairing {
+		a.PairView(c)
+		return
+	}
 	view, notice := a.C.Runtime.State()
 	if view.Kind != "invite" && a.p5Invite.active {
 		a.p5Invite.active = false
