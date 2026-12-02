@@ -367,6 +367,12 @@ func sandboxHooks(win *mygo.Window, drive func(string) string) {
 			png, err := win.CapturePage()
 			if err == nil && os.MkdirAll(dir, 0o700) == nil {
 				err = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.png", n)), png, 0o600)
+				// The grants and the name Settings lists, beside the picture: a
+				// trial run's answer to "did the switch take" (remote desk · D1).
+				if me := deskShell.Identity(); me.Name != "" {
+					line := fmt.Sprintf("accessibility=%v screen=%v name=%q bundle=%q\n", deskShell.Accessibility(), deskShell.ScreenRecording(), me.Name, me.Bundle)
+					_ = os.WriteFile(filepath.Join(dir, "trust.txt"), []byte(line), 0o600)
+				}
 			}
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "capture:", err)
