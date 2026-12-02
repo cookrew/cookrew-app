@@ -199,7 +199,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 			lede = p7RoomCopy.MemberLedeCollab(owner)
 		}
 		ui.Box(c).Absolute().Left(0).Top(54).Size(fw, 28).Background(ui.RGBA(0, 0, 0, 0.03)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Padding(6, 14).Children(func() {
-			ui.Text(c, lede).Font(Sans).FontSize(12).FixedLineHeight(16).TextColor(k.Ink).Translate(0, -1).NoWrap()
+			p1BodyLift(ui.Text(c, lede).Font(Sans).FontSize(12).FixedLineHeight(16).TextColor(k.Ink).NoWrap(), 12, 16)
 		})
 		top := float32(82)
 		// The agent's column: the CHAT on the card's paper, the sentence, the box.

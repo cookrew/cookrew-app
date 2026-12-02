@@ -108,8 +108,8 @@ func newSheetHead(c *ui.Context, k Ink, head string) {
 // newSheetSay is .cr-ws-say (and .refused, in col): 12/1.4 across the sheet, in the inherited face.
 func newSheetSay(c *ui.Context, k Ink, face, text string, col ui.Color, inner float32) {
 	if face != Serif {
-		// Inter's lines sit a pixel lower in MyGo than in Chrome at 12/1.4, as p1Consequence has it.
-		ui.Text(c, text).Font(face).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner).Translate(0, -1)
+		// On Chrome's baseline: 12 at 1.4 (16.8) is one row low in MyGo (p1TextLift).
+		p1BodyLift(ui.Text(c, text).Font(face).FontSize(12).LineHeight(1.4).TextColor(col).Wrap().Width(inner), 12, 16.8)
 		return
 	}
 	// MyGo sets this serif a pixel lower again than its mono: lifted by one.
