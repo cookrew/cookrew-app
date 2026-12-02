@@ -64,5 +64,10 @@ hands, and the plan is noted. **现版已不用** — nothing calls it.
   electronBinary(repo)`), because node-pty is built for Electron's ABI. The
   bundle must carry `Electron.app` (or P8 rebuilds node-pty against plain
   Node), and the updater's team check covers whichever binary ships.
+- The app binary must be built **with cgo** (`go tool mygo build` with
+  CGO_ENABLED unset): the keychain key is read through the Security framework
+  (keychain_darwin_cgo.go). A build without it loads and runs, and refuses to
+  seal (`native/keychain_darwin_nocgo.go`), which shows up as "this key was
+  sealed by another Cookrew" — check `cookrew secret put` in the smoke.
 - The app's bundle identifier and name must stay `dev.cookrew.app` / `Cookrew`:
   the updater checks the identifier, and the keychain item is per app name.
