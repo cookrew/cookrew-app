@@ -55,7 +55,7 @@ func (s *Store) reauthEntryView(c *ui.Context, k Ink, w float32, e *reauthEntry)
 		vw, _ := c.MeasureText(0, ui.Span{Text: Caps(verb), Font: Mono, Size: 8.5, LetterSpacing: .68})
 		bw := vw + 16 + 2
 		ui.Row(c).Width(w).Height(41).Gap(8).Children(func() {
-			in := ui.TextInputBase(c.Key("account-field-reauth-password"), &e.password).Label(sc("REAUTH_COPY.enterPassword")).
+			in := imeTextInputBase(c.Key("account-field-reauth-password"), &e.password).Label(sc("REAUTH_COPY.enterPassword")).
 				Width(w-8-bw).Height(41).Padding(0, 12).Font(Mono).FontSize(16).TextColor(p1GateInk).
 				Background(p1GateBg).Border(1, p1GateLine).Radius(8).Password()
 			if in.Submitted() {

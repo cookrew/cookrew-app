@@ -106,7 +106,7 @@ func (s *Store) reauthTokenForm(c *ui.Context, k Ink, w float32, readOnly bool) 
 	}
 	p1GateLabel(c, sc("REAUTH_COPY.label"))
 	// .cr-reauth-input: 41 tall, 10/12 in, a #d9d2c4 line, radius 8, the monospace at 16.
-	in := ui.TextInputBase(c.Key("account-field-reauth"), &g.pasted).Label(sc("REAUTH_COPY.label")).Placeholder(sc("REAUTH_COPY.placeholder")).
+	in := imeTextInputBase(c.Key("account-field-reauth"), &g.pasted).Label(sc("REAUTH_COPY.label")).Placeholder(sc("REAUTH_COPY.placeholder")).
 		PlaceholderColor(ui.Hex("#757575")).Height(41).Padding(0, 12).Font(Mono).FontSize(16).TextColor(p1GateInk).
 		Background(p1GateBg).Border(1, p1GateLine).Radius(8).Width(w).Password()
 	if in.Submitted() {

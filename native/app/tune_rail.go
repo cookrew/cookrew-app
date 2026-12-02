@@ -267,7 +267,7 @@ func modelList(c *ui.Context, k Ink, m *tuneMenu, all []ModelRow, current, asked
 		rows, hidden = visibleModelRows(all, m.query, m.all, []string{sv(current), sv(asked)})
 	}
 	if searchable {
-		in := ui.TextInputBase(c.Key("model-search"), &m.query).Placeholder("search models").Font(Mono).FontSize(11).
+		in := imeTextInputBase(c.Key("model-search"), &m.query).Placeholder("search models").Font(Mono).FontSize(11).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).FillWidth().Padding(4, 6).Radius(3).Border(1, k.Hair2).Label("Search models")
 		if in.Submitted() && strings.TrimSpace(m.query) != "" && len(rows) > 0 && !disabled {
 			pick(rows[0].Value)

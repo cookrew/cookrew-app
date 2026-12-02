@@ -414,7 +414,7 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 			field := func(key, label, hint string, v *string, fw float32) {
 				ui.Column(c).Gap(2).Children(func() {
 					ui.Text(c, label).Font(Sans).FontSize(11).TextColor(k.Muted)
-					ui.TextInputBase(c.Key(key), v).Label(label).Placeholder(hint).PlaceholderColor(k.Muted).Font(Sans).FontSize(12.5).
+					imeTextInputBase(c.Key(key), v).Label(label).Placeholder(hint).PlaceholderColor(k.Muted).Font(Sans).FontSize(12.5).
 						TextColor(k.Ink).Background(k.Paper2).Border(1, k.Hair2).Padding(5, 7).Width(fw).OnSubmit(s.issueShareKey)
 				})
 			}

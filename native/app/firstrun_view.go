@@ -397,7 +397,7 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	draft := s.draftOf("first-task")
 	ui.Row(c).Width(w).Height(48).Padding(0, 6, 0, 16).Gap(8).Radius(24).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
 		AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(func() {
-		in := ui.TextInputBase(c.Key("first-task"), draft).Placeholder("Describe the task…").Font(Mono).FontSize(13).
+		in := imeTextInputBase(c.Key("first-task"), draft).Placeholder("Describe the task…").Font(Mono).FontSize(13).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).MinWidth(60).Label("First task").AutoFocus().Disabled(f.busy)
 		if in.Submitted() {
 			s.startFirstAgent()

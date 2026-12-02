@@ -226,7 +226,7 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 	svc := c.Services()
 	ui.Column(c).Absolute().Left(0).Top(wh - 47).Width(ww).ZIndex(90).Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).Opacity(0).Children(func() {
-			ui.TextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field).Label("Typing into the page").Size(1, 1).
+			imeTextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field).Label("Typing into the page").Size(1, 1).
 				AutoFocus().OnSubmit(func() { v.p3Forward(p3Input{Type: "insertLineBreak"}, nowMs()) })
 		})
 		remoteKeyBar(c, k, ww, "", v.kbd.typed, "text", nil, keyBarActs{

@@ -197,7 +197,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 			if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
 				hint = a.Name + " could not start"
 			}
-			in := ui.TextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
+			in := imeTextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
 				TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4)).
 				Label("Quick reply to " + a.Name)
 			if in.Submitted() {

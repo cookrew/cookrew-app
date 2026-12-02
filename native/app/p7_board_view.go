@@ -44,7 +44,7 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 				ui.Text(c, "Search agents, browsers, notes…").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).SingleLine().
 					Absolute().Left(0).Top(3).Right(0)
 			}
-			in := ui.TextInputBase(c.Key("board-query"), &b.query).AutoFocus().Label("Search the board").Placeholder("Search agents, browsers, notes…").
+			in := imeTextInputBase(c.Key("board-query"), &b.query).AutoFocus().Label("Search the board").Placeholder("Search agents, browsers, notes…").
 				PlaceholderColor(ui.Color{}).CaretColor(k.Ink).Height(26).FillWidth().Font(Serif).FontSize(14).TextColor(k.Ink)
 			if b.p7.refocus {
 				b.p7.refocus = false

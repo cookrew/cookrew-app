@@ -60,7 +60,7 @@ func gsShelfTitle(c *ui.Context, k Ink, text string, w float32) ui.Element {
 
 // gsInput is .gs-input in the ink look: mono 12 on paper, a rule, 8 round.
 func gsInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
-	return ui.TextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
+	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
 		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8)
 }
 

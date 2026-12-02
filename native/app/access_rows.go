@@ -160,7 +160,7 @@ func (s *Store) endpointForm(c *ui.Context, k Ink, w float32) {
 		inner := w - 24
 		field := func(id, label, hint string, value *string) {
 			guideHeading(c, k, label)
-			input := ui.TextInputBase(c.Key("endpoint-"+id), value).Width(inner).Height(34).Padding(6, 9).
+			input := imeTextInputBase(c.Key("endpoint-"+id), value).Width(inner).Height(34).Padding(6, 9).
 				Background(k.Card).Border(1, k.Hair2).Label(label).Placeholder(hint).Disabled(a.busy).Invalid(a.field == id).OnSubmit(save)
 			if id == "key" {
 				input.Password()

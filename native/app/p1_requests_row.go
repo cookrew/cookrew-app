@@ -46,7 +46,7 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 				if !row.Waiting {
 					return
 				}
-				in := ui.TextInputBase(c.Key("match-"+row.ID), match).Label(row.MatchLabel).Placeholder(row.MatchLabel).
+				in := imeTextInputBase(c.Key("match-"+row.ID), match).Label(row.MatchLabel).Placeholder(row.MatchLabel).
 					Height(36).Width(inner).Padding(0, 11).Font(Mono).FontSize(12).LetterSpacing(2.16).
 					TextAlign(ui.Center).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8).Disabled(busy)
 				if in.Changed() {
