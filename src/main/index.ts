@@ -7883,9 +7883,6 @@ async function injectInput(args: string[]): Promise<string> {
   return injectWindowInput(mainWindow.webContents, args)
 }
 
-/** Typing helper: the picture a capture gives (Electron's NativeImage, or the daemon's bytes). */
-const shrinkNone = (): { toJPEG(quality: number): Buffer } => ({ toJPEG: () => Buffer.alloc(0) })
-
 /**
  * The canvas pictures the screen wall draws. Its capturer is the main window,
  * injected so the store itself never imports Electron and can be tested.
@@ -7897,7 +7894,9 @@ const workspaceShots = new WorkspaceShots({
       // A window of this process can shrink its own picture. The daemon's cannot
       // decode one, so its webContents takes the width instead and the app does
       // the shrinking (electron-shim.ts · capturePageScaled).
-      const scaled = mainWindow.webContents as unknown as { capturePageScaled?: (r: unknown, w: number) => Promise<ReturnType<typeof shrinkNone>> }
+      const scaled = mainWindow.webContents as unknown as {
+        capturePageScaled?: (r: { x: number; y: number; width: number; height: number }, w: number) => Promise<{ toJPEG(quality: number): Buffer }>
+      }
       if (maxWidth > 0 && typeof scaled.capturePageScaled === 'function') return scaled.capturePageScaled(rect, maxWidth)
       const image = await mainWindow.webContents.capturePage(rect)
       return maxWidth > 0 && image.getSize().width > maxWidth ? image.resize({ width: maxWidth }) : image
