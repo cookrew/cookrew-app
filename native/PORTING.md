@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 35958, partial 8283, todo 498 of 44739.
+Lines: done 36326, partial 7915, todo 498 of 44739.
 
 
 
@@ -56,7 +56,8 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `GitChip.tsx` (70)
 - [-] `GrantPanel.tsx` (485)
 - [x] `Header.tsx` (152)
-- [~] `HeaderMore.tsx` (273)
+- [x] `HeaderMore.tsx` (273)
+  Watch pairing opens New device when available and keeps the watch sheet otherwise. `TestP4MoreWatchParity` holds the new dialog at 1.62 / 255, 1.8% off.
   P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
   it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
   the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
@@ -184,7 +185,8 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `first-run/AccessRows.tsx` (290)
 - [x] `first-run/AccountNudge.tsx` (98)
 - [x] `first-run/AccountWays.tsx` (148)
-- [~] `first-run/FirstRunHints.tsx` (95)
+- [x] `first-run/FirstRunHints.tsx` (95)
+  `TestP4PairOpensNewDevice` covers the new phone pairing entry, and `TestP5HintsParity` holds both hints within budget.
   P4 (dev 0.6.109): ⋯ → Apple Watch… and the phone hint's Pair open New device on their tile where the desktop has
   it (p4_device_open.go · p4DesktopCreation = DesktopDeviceCreation's context: a desktop bridge ordering sandboxes;
   the console and a machine's page keep their own sheets). Route held (TestP4PairOpensNewDevice); the dialog against
