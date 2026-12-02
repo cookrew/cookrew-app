@@ -35,6 +35,18 @@ func (f *p5InviteFake) call(_ context.Context, method, path string, body any, he
 	return f.look
 }
 
+// set is how a test hands the fake its answers (the page asks on its own goroutine).
+func (f *p5InviteFake) set(look, accept *console.Answer) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if look != nil {
+		f.look = *look
+	}
+	if accept != nil {
+		f.accept = *accept
+	}
+}
+
 func (f *p5InviteFake) last() (string, map[string]string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -123,7 +135,7 @@ func p5InviteRoom() string {
 // The link says which room it opens, and joining goes into that room's sandbox.
 func TestP5InvitePreviewAndJoin(t *testing.T) {
 	a, tt, updates, _, f := p5InviteApp(t, true, strings.Repeat("a", 43))
-	f.look = console.Answer{Status: 200, Body: json.RawMessage(`{"room":{"id":"r1","account":"drej","workspace":"Ops","owner":"drej"},"expiresAt":1.79e12}`)}
+	f.set(&console.Answer{Status: 200, Body: json.RawMessage(`{"room":{"id":"r1","account":"drej","workspace":"Ops","owner":"drej"},"expiresAt":1.79e12}`)}, nil)
 	a.p5AskInvite(false)
 	p5Until(t, tt, updates, "the room's page", func() bool { return a.p5Invite.state.kind == "preview" })
 	if got := a.p5Invite.state.kind; got != "preview" {
@@ -137,7 +149,7 @@ func TestP5InvitePreviewAndJoin(t *testing.T) {
 		t.Fatalf("preview page: %q", tt.Texts())
 	}
 	// JOIN: the room comes back; this account owns it, so its sandbox opens.
-	f.accept = console.Answer{Status: 200, Body: json.RawMessage(p5InviteRoom())}
+	f.set(nil, &console.Answer{Status: 200, Body: json.RawMessage(p5InviteRoom())})
 	a.p5AskInvite(true)
 	p5Until(t, tt, updates, "the join", func() bool { return a.p5Invite.state.kind == "joined" })
 	if got := a.p5Invite.state.kind; got != "joined" {
@@ -161,7 +173,7 @@ func TestP5InvitePreviewAndJoin(t *testing.T) {
 // Another account's room: joining puts its card on the devices page, not into a machine.
 func TestP5InviteJoinsAnotherAccountsRoom(t *testing.T) {
 	a, tt, updates, router, f := p5InviteApp(t, true, strings.Repeat("b", 43))
-	f.accept = console.Answer{Status: 200, Body: json.RawMessage(strings.Replace(p5InviteRoom(), `"account":"drej"`, `"account":"mira"`, 1))}
+	f.set(nil, &console.Answer{Status: 200, Body: json.RawMessage(strings.Replace(p5InviteRoom(), `"account":"drej"`, `"account":"mira"`, 1))})
 	a.p5Invite.state = p5InviteState{kind: "preview", room: p4RoomView{ID: "r1", Account: "mira", Workspace: "Docs Site", Owner: "mira"}}
 	a.p5AskInvite(true)
 	p5Until(t, tt, updates, "the devices page", func() bool { return router.Get().Kind == "devices" && router.Get().SelectedSandbox != "" })
