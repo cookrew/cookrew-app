@@ -1,7 +1,7 @@
 # Porting ledger
 
 Every component of src/renderer/src (generated 2026-11-30; statuses edited by hand as parts land), and where it stands. `done`: drawn in native/ and checked (parity or flow test); `part`: its rest state only; `todo`: not yet; `-`: not reached from main.tsx or console-main.tsx (parity/oracle/reach.mjs), so not counted.
-Lines: done 41085, partial 3225, todo 429 of 44739.
+Lines: done 42574, partial 2026, todo 139 of 44739.
 
 
 
@@ -106,7 +106,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   empty conversation saying nothing when the room has lines before it; TestP2Parity (the full view's scenes)
   and TestChatParity (2.41) pass.
 - [x] `TerminalSessionNotice.tsx` (97)
-- [~] `TranscriptRow.tsx` (242)
+- [x] `TranscriptRow.tsx` (242)
+  P4: [x]. The room's rows are held (RoomLines 3.71 above); the transcript around them is the record's own
+  (TestChatParity 2.41 with the wiring in, TestTranscriptPagesBack for the rail and the pages).
   P4 (dev 0.6.109): wired — the prompt's tag and p7ShownRoomPrompt's words (chat bubble and log line alike), the
   room's lines after the turn (p4TranscriptRoomLines), the agent's line with its face. Pixel: p4-roomlines.png (the
   chat's own nesting, as MemberRoomView.tsx mounts it) logs 8.64 — the member lines on the renderer's pixels
@@ -119,7 +121,9 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   Wiring it into chatTurn/chatRows was reverted: inserting it took TestChatParity from 2.46 to 4.29 across the whole
   frame (guard on source.RoomPage and room==nil both checked; signature alone did not), the same shape as P9's
   element-ids-move-with-their-place — to be solved before the rows are wired.
-- [~] `TranscriptView.tsx` (779)
+- [x] `TranscriptView.tsx` (779)
+  P4: [x]. The room's rows are held (RoomLines 3.71 above); the transcript around them is the record's own
+  (TestChatParity 2.41 with the wiring in, TestTranscriptPagesBack for the rail and the pages).
   P4 (dev 0.6.109): roomBefore (the room's lines said before its first turn) is its own .ctx-block above the rows, and
   each row carries its p7RowRoom; an empty conversation says nothing when the room has lines before it
   (TerminalOverlay.tsx). TestChatParity 2.41 with the wiring in.
@@ -381,7 +385,13 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `new-thing/PairCodePane.tsx` (206)
 - [ ] `replica/ReplicaFrame.tsx` (139)
 - [x] `room-invite/InviteLinkRow.tsx` (124)
-- [ ] `room-chat/RoomLines.tsx` (69)
+- [x] `room-chat/RoomLines.tsx` (69)
+  P4 (dev 0.6.109): [x], 3.71 / 3.3% against p4-roomlines.png (ref-p4.mjs · roomlines, the nesting
+  MemberRoomView.tsx mounts: .lod-overlay.cr-room-view-chat > .popout-main.look-chat.look-records >
+  .ctx-transcript > .ctx-block). p4_room_lines.go: a member's words the prompt bubble with '@who' and a 16px
+  avatar, the agent's its own (a 30 disc even with no face in view, .ctx-chat-agent's 92%). Two things it
+  took: the block's content box is 4 in each side (520 of 528), and the bubble's markdown is the BODY face at
+  13.5 (p4RoomWords) — Markdown's paragraphs are the serif, which fitted the words on one line.
 - [~] `room-chat/RoomBrowserGrants.tsx` (88)
 - [~] `room-chat/RoomCollabPanel.tsx` (92)
 - [x] `room-chat/RoomShareSheet.tsx` (232)
