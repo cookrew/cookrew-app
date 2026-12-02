@@ -402,7 +402,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 
 ## dev 0.6.109 merged 2026-12-02 (62 commits): new reachable components
 - [x] `new-thing/PairCodePane.tsx` (206)
-- [~] `replica/ReplicaFrame.tsx` (139)
+- [~] `replica/ReplicaFrame.tsx` (139) — blocked on the console (no web views on wasm; the DOM stage that replaces one costs the overlay order). What is and is not done, and the decision, are fixed in the P2 prototype note below.
 - [x] `room-invite/InviteLinkRow.tsx` (124)
 - [x] `room-chat/RoomLines.tsx` (69)
   P4 (dev 0.6.109): [x], 3.71 / 3.3% against p4-roomlines.png (ref-p4.mjs · roomlines, the nesting
@@ -477,14 +477,25 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
 
 
 ## P2 prototype: the page replica over the console's canvas (feat/p2-replica-stage, 2026-12-02)
-- `replica/ReplicaFrame.tsx` is [~] and BLOCKED, for three separate reasons:
-  1. the console is MyGo on wasm, and MyGo's browsers have no web views (docs/ui/web-view.md); the copy can
-     only be drawn by this prototype's DOM stage;
-  2. the copy's line must go sealed through cookrew.dev's relay (replica-line.ts · replicaLineAllowed), and
-     the console's bridge cannot say a request is sealed — so the prototype opens the line only for a page
-     served from this machine, and a real console stays the picture;
-  3. a desktop or a phone would show the copy in a real web view (ui.WebView) instead; that seam is not built.
+- `replica/ReplicaFrame.tsx` is [~] and BLOCKED. What the console cannot do, stated once:
+  1. **No web view.** MyGo's browsers (GOOS=js) have none (docs/ui/web-view.md: "Browsers have no web views"),
+     so the copy cannot sit inside the canvas the way a webview-backed <iframe> does in the renderer. The only
+     place for it is a DOM element the app positions over the canvas — the prototype below.
+  2. **Nothing painted over it.** MyGo's canvas is one surface: a menu, sheet, tooltip or toast that the
+     renderer paints above the copy in CSS has no way to paint above a DOM stage, so the stage must be hidden
+     or clipped while any of them is open (the card's ⋯ menu, the prompt's pickers, the room sheet, toasts).
+  3. **No layout or parity for it.** The stage is a page element in window coordinates: it has to be moved
+     every frame the camera tweens, a card's rounded corner cannot clip it the way the canvas clips its own
+     drawing, and Go's parity tests cannot see it at all — only a browser check can (parity/p2-replica-check.mjs).
+  Transport, separately: the copy's line must leave sealed through cookrew.dev's relay (replica-line.ts ·
+  replicaLineAllowed). The console's relay does seal its requests (core/console/relay.go), but the prototype
+  cannot tell from inside the bridge that a given socket went sealed, so it opens the line only for a page
+  served from this machine and refuses elsewhere — a real console keeps the picture.
+  A desktop or a phone would show the copy in a real web view (ui.WebView) instead; that seam is not built.
   Ported and checked: the prototype below (drawing AND the finger, by fixture). Not ported: the line to a Mac.
+  Decision (P2, 2026-12-02, owner to confirm): NOT the default path — the three costs above are structural,
+  and the picture path is in budget. It stays behind `?replicaStage=1` (off: no stage, no bundle) so it can be
+  tried against a real Mac; turning it on by default needs 1 and 2 answered, which is a product call.
 - The DOM stage's cost, which is why this is not the default path:
   · MyGo paints nothing over a DOM element, so a menu, sheet, tooltip or toast that must sit above the card's
     page has to hide or clip the stage while it is open (the renderer paints them above the copy in CSS);
