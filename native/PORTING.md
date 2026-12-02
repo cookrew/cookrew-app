@@ -1123,10 +1123,16 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   not the size — and the banner carries its 1 px rule, which was missing); the two columns 1.52+2.29 and
   1.53+1.16; Shared with you 4.14 → 3.76 with the coin's rim taken as 2×S (p6RoomCoin, the camera's scale; P7's own
   24 keeps its device pixel). MachineRoomRow stays [~], and its bands say where the rest is: on the row's
-  area (645,606)-(840,634) 5.33, of which the two coins 15.27, SHARE 7.95, and above it the caption's own strip
-  (645,600)-(840,606) 23.99 and its block 19.67. The coins are P7's avatar at 17.26 px: their ink boxes and the SHARE
-  label's match the renderer's within a pixel, and sweeping the initials' tracking (0 / 0.17 / 0.5) and the row's
-  translate (0 / 1 / 2 px) leaves 15.27 the best — the rest is coverage at that size. The caption is machineCaption's
-  and not this lane's: with this row's SHARE taken out of the caption the local card's name still sits at 539 where
-  the renderer's is 536, on both cards, and it is not the 12 px Inter baseline (the gauge's words are mono at 10–12 px
-  through the camera). Reported; not forced.
+  area (645,606)-(840,634) 5.33, of which the two coins 15.27, SHARE 7.95, and above it the caption's own block
+  (645,528)-(840,606) 19.67 → 16.97.
+  · The coins are P7's avatar at 17.26 px: their ink boxes and the SHARE label's match the renderer's within a pixel,
+    and sweeping the initials' tracking (0 / 0.17 / 0.5) and the row's translate (0 / 1 / 2 px) leaves 15.27 the best
+    — the rest is coverage at that size, the same class P8 logged for the bar's coins.
+  · The caption was the device card's own, and this lane took the part of it that is its text: the card's name
+    (Iowan 18) sat 3 px low in MyGo (measured 539 against the renderer's 536 on the devices stop, and in
+    p8-desk-tiles too) — lifted, its box kept, as the serif elsewhere here is; the room's stage went 2.98 → 2.89 and
+    the caption's block 19.67 → 16.97, with p8-desk-tiles unmoved (1.38 → 1.39) and P2's and P8's references green.
+  Depends on M15/M17's device caption, still open there: its words' and gauges' mono rows — the small line (11 px on
+  1.2) is 5 px low and the gauge row (10–12 px) 6–8, not the 12 px Inter baseline and not the name's box (setting the
+  name's row to Chrome's 12.83 left the small where it was): the caption's own mono line boxes and p2_gauges' row are
+  theirs to fix, and this row does not add to them.
