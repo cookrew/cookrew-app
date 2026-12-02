@@ -80,8 +80,10 @@ func TestP2PictureStillUnderAFinger(t *testing.T) {
 	if id == "" {
 		t.Fatal("no browser on the fixture")
 	}
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse})
 	s.openItem(id)
-	poll("the frame", func() bool { v := s.castOf(id); return v != nil && v.frame != nil })
+	// The view's own stream (one per tab, browser_layer.go): asking castOf here would open another.
+	poll("the frame", func() bool { v := s.cast; return v != nil && v.id == id && v.frame != nil })
 	r, ok := tt.Find(s.itemCard(id).Name + "'s page")
 	if !ok {
 		t.Fatalf("no page: %q", tt.Texts())
