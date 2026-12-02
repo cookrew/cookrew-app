@@ -23,10 +23,18 @@ func p7CardRoomToolsWidth(c *ui.Context, room source.ChatRoomNow, share bool) fl
 }
 
 func p7CardRoomTools(c *ui.Context, k Ink, room source.ChatRoomNow, share func()) {
+	// The head's own row, CardRoomTools.tsx · RoomMembers: five coins 4 apart, then +n.
+	// The sheet's coin (p7RoomAvatar: its presence dot and its 1px initials) rather than the
+	// device rows' (p6RoomCoin, which P6 draws uncropped and without the dot).
 	if len(room.Members) > 0 {
-		// p6RoomMembers keeps a 4px top for the device rows it sits in; the head's row centres it.
-		ui.Box(c).Margin(0, -4, 0, 0).Children(func() {
-			p6RoomMembers(c, k, room.Owner, room.Members, room.Present, 1)
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 4, 0, 0).Children(func() {
+			for i, m := range room.Members {
+				if i == 5 {
+					ui.Text(c, "+"+itoa(len(room.Members)-5)).Font(Mono).FontSize(10).TextColor(k.Muted)
+					break
+				}
+				p7RoomAvatar(c, k, m.Username, 24, m.Username == room.Owner, contains(room.Present, m.Username))
+			}
 		})
 	}
 	if share != nil {

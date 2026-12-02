@@ -74,7 +74,7 @@ func TestP7ParityRoomCollab(t *testing.T) {
 	RegisterFonts()
 	d, tt := p7RoomShot(t)
 	// Where the reference's scrollIntoView landed: the panel's border box at the sheet's top.
-	d.s.p7RoomScroll.Y = 289 // the reference's scrollIntoView: the panel's border box at the sheet's top
+	d.s.p7RoomScroll.Y = 290 // the reference's scrollIntoView: the panel's border box at the sheet's top
 	p7BarShot(t, "room-collab", tt, image.Rect(393, 142, 787, 483), false)
 }
 

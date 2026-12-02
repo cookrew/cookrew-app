@@ -13,21 +13,22 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 `app/p7_rooms_devices.go` + `p7_member_room_place.go` (the devices stop's read and the open member's room).
 
 - `room-chat/RoomShareSheet.tsx` [x]: the owner's sheet and the member's, in the ink sheet dressing (420, 12
-  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.43 / 3.9%, member 2.10 / 2.5%,
-  invite-link row 4.38 / 5.3%. The People row, the invite link (a minted one too: the field, COPY LINK in
+  inside, 8 between, centred, scrolled at the window's end). Held: owner 3.73 / 4.0%, member 1.73 / 3.2%,
+  invite-link row 4.38 / 5.3%. Body text is on P1's baseline rule (p1BodyLift on 12/16.8), not per-view lifts. The People row, the invite link (a minted one too: the field, COPY LINK in
   .cr-ws-dir-pick, "expires in 24 h", NEW LINK, REVOKE), the members with REMOVE, the can/cannot paragraph and
   the foot (a grid of auto 1fr: Leave, then Close, from the left) all land; the marks match to the glyph, and
   the sheet's 12px body is lifted 1 where MyGo sits a pixel lower than Chrome (measured).
 - `room-chat/CardRoomTools.tsx` [~]: the card head's members and SHARE, drawn in the full view's tools row
   (five coins, +n, then SHARE at .cr-look-corner 28 high) and wired: SHARE on a machine's card in the devices
   stop, and in a guest, reports {kind:'share'} over the bridge, whose window opens the sheet. Logged:
-  room-avatars 6.13 / 7.4% — the coins' 2px line, amber, gaps, +1 and initials land; what is left is the
-  presence dot's geometry and the odd fourth and fifth coins the reference's own strip draws.
+  room-avatars 5.79 / 6.7% (mean over 4.5, off under 6%): the head's own row draws the sheet's coin
+  (p7RoomAvatar: the 2px rim, amber, the initials on P1's baseline, the presence dot at the coin's lower
+  right), the five-and-+n gaps land; what is left is the dot's last pixel and the initials' 8.5px mono AA.
 - `room-chat/RoomCollabPanel.tsx` [~] and `room-chat/RoomBrowserGrants.tsx` [~]: drawn in the sheet, logged not
-  held. The switch: every line lands within 2px and its confirm row now wraps 12 over 15 with the input's own
-  3px margin (Chrome's box), but the crop reads 16.12 / 14.0% because a 1-2px text-baseline offset over a
-  text-only crop of 12px lines costs that much; the browsers read 6.11 / 8.1%, every card's title, address and
-  press landing.
+  held, on P1's baseline rule. The switch reads 5.41 / 5.8%: the panel's margin is 9 (Chrome's 8 plus the row
+  MyGo's 16.8 line box loses), so every line lands on Chrome's row and only the confirm block's 1px (label
+  440 against 439, button 467 against 466) is left — a 12px-text crop turns 1px into ~5. The browsers read
+  5.56 / 8.5%: the cards' titles, addresses and presses land; the residue is the 11px address's line box.
 - `room-invite/InviteLinkRow.tsx` [x]: both states, in the sheet, 4.38 / 5.3%.
 - `room-chat/RoomLines.tsx`: P4's lane (p4RoomLines and its reference are on mainline); its lines in a card's
   chat and the composer's route are theirs to land. `MemberCards` and the member's view are P6's.
