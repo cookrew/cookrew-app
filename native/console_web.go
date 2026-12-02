@@ -44,6 +44,12 @@ func consoleShell() *app.ConsoleApp {
 	} else {
 		invite = console.NewInviteHold(pending, console.HeldInviteToken(pending))
 	}
+	// A pair code handed in the address (/pair#ABCD-EFGH) is the page's own, read
+	// before the fragment comes off (handed-code.ts · ConsolePairPage).
+	handed := ""
+	if loc.Get("pathname").String() == "/pair" {
+		handed = loc.Get("hash").String()
+	}
 	// What rode the fragment is taken off the address at once (handed-code.ts).
 	if loc.Get("hash").String() != "" {
 		history.Call("replaceState", history.Get("state"), "", loc.Get("pathname").String()+loc.Get("search").String())
@@ -76,6 +82,7 @@ func consoleShell() *app.ConsoleApp {
 	shell := app.NewConsoleApp(c)
 	// /pair is a page of its own (console-main.tsx): the console's runtime does not boot there.
 	shell.Pairing = loc.Get("pathname").String() == "/pair"
+	shell.Fragment = handed
 	shell.Invite = invite
 	// The page's skin (console-main.tsx · applyTheme(storedTheme())), kept as a machine's is taken.
 	skin, _ := kept.Get(app.ThemeKey)

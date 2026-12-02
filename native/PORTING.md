@@ -138,7 +138,7 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `WorkspaceWallHost.tsx` (278)
 - [~] `console-main.tsx` (46)
   P4 (dev 0.6.109): /pair is a page of its own and the console runtime does not boot there (main.go · Pairing,
-  PairView); the code page (ConsolePairPage.tsx) is P5's: app/console_pair.go draws the mark until then.
+  PairView); the code page is app/p5_console_pair_page.go (ConsolePairPage.tsx, [x] below).
 - [x] `icons.tsx` (337)
 - [x] `launch-section.tsx` (24)
 - [x] `main.tsx` (99)
@@ -195,7 +195,8 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
   /invite, DecideView's invite view — oracles cover both); its token (fragment or /invite/<token>) is kept for the
   tab and taken off the address at boot (core/console/invite_token.go · console-invite-token.ts, oracle 3000 cases
   incl. tokens at and past the length and alphabet limits, bare /invite resuming a round trip). The Join page itself
-  (ConsoleInvite.tsx) is P5's: app/console_invite.go · consoleInvitePage draws the busy mark until then. [x] once drawn.
+  is drawn by app/console_invite.go (ConsoleInvite.tsx, [x] below): the flow, the sign-in that comes back, and the
+  room's card.
 - [x] `console/NewerBuild.tsx` (35)
 
 ## first-run
@@ -392,8 +393,8 @@ drawn, pushed or polled; `p7CardRoom`/`p7MemberRoom`/`roomLook`/`roomHeard`), `a
 - [x] `room-chat/MemberRoomsShelf.tsx` (26)
 - [x] `room-chat/use-devices-rooms.tsx` (91)
 - [x] `console/SelectedSandbox.tsx` (41)
-- [ ] `console/ConsoleInvite.tsx` (221)
-- [~] `console/ConsolePairPage.tsx` (178)
+- [x] `console/ConsoleInvite.tsx` (221)
+- [x] `console/ConsolePairPage.tsx` (178)
   MobileBrowserFrame re-checked after dev 0.6.109 (a27a0629, LEAD_MOVES_THE_PICTURE = false: the picture moves only
   when a frame does): native never slid the picture with the finger. p6-frame / p6-phone-browser re-shot on the merged
   renderer are pixel-identical to the old ones (frame 0.17, phone-frame-sheet 1.81); TestP2PictureStillUnderAFinger
@@ -736,6 +737,16 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   stranger's REMOVE IT, the computer's joined line, the watch's words. ask 2.31, computer 2.42, phone 2.99, watch 2.83,
   words 3.89, joined 1.24, stranger 2.22. The dialog's padding is the CSS's own 4 above / 2 below; .cr-ws-say takes the
   window's face (Inter on the desktop, the console page's serif), a pixel up as p1Consequence does.
+  The console's join page (ref-fixture console.html?scene=invite-*, shot by ref-p8.mjs): console-invite.ts in Go
+  (lookupInvite/acceptInvite, linkOver's 401/410/409/404, sentenceOf's fixed words, the flow's turns) and
+  ConsoleInvite.tsx drawn as .cd-page.cd-signin: loading 3.57, signed out 3.46, the room to join 2.52, one already in
+  2.73, the link that expired 3.05, a refusal 2.92 — all inside the budget. Its card is the CSS's .cd-gate (17/19 in
+  for the 1px line, 24 under), the room name's ROOM pill .cd-path, and the sign-in comes back to /invite
+  (Session.CreateAccount is console-session.ts' create intent).
+  The console's pair page (console.html?scene=pair*): asking 2.22, signed in with a rate refusal 2.69, the six words
+  3.37. The rows are placed at their own rounded tops — Chrome lays the grid's first row at a fractional y and each
+  line keeps that fraction — which is what took the ±1 alternation out; .cd-pair-code is centred and in capitals, and
+  the six words are broken into lines as Chrome breaks one text's spaces (MyGo has no word-spacing).
   The console's pair page (ref-fixture console.html?scene=pair*, P5's): console-pair.ts in Go — canonicalCode, the page's
   copy, pairWithCode's order (join, find the armed computer, claim, reveal, the six words, the result's box), the phone's
   half of the ceremony in app/p5_phone_pair.go (X25519, HKDF, AES-GCM; TestP5PhonePairMatchesRenderer compares 1,600 cases

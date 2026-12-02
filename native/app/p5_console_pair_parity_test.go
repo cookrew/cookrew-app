@@ -15,13 +15,13 @@ import (
 // console.cookrew.dev/pair (ConsolePairPage.tsx) against the renderer's own view
 // (ref-fixture/console.html?scene=pair*, shot by ref-p8.mjs): asking, signed in
 // with a rate refusal, and the six words.
-//
-// HELD (the page is [~] in the ledger): every element sits where the renderer's
-// does, and the ink of the mark, the code and the pill is within 1% of it, but
-// pair is 4.72 and pair-who 6.45 (Skia's anti-aliasing at 34px against MyGo's),
-// and the words scene's rows are still off at 13.38. The budget below watches
-// for a regression, not for parity: it is not 4.5, and [x] waits for these.
+// p5PairClock is the frozen clock: the code has 5:00, and a rate refusal 60 s.
+const p5PairClock = 1.79e12
+
 func TestP5ConsolePairPageParity(t *testing.T) {
+	was := p5PairNow
+	p5PairNow = func() float64 { return p5PairClock }
+	t.Cleanup(func() { p5PairNow = was })
 	cases := []struct {
 		name  string
 		code  string
@@ -30,7 +30,7 @@ func TestP5ConsolePairPageParity(t *testing.T) {
 		crop  image.Rectangle
 	}{
 		{"pair", "K7QM-3XRA", false, nil, image.Rect(340, 250, 840, 490)},
-		{"pair-who", "k7qm3xra", true, &p5PairStage{kind: "problem", message: p5PageRate(60), action: "retry", waitUntil: 1e15}, image.Rect(340, 200, 840, 540)},
+		{"pair-who", "k7qm3xra", true, &p5PairStage{kind: "problem", message: p5PageRate(60), action: "retry", waitUntil: p5PairClock + 60000}, image.Rect(340, 200, 840, 540)},
 		{"pair-words", "", true, &p5PairStage{kind: "words", words: []string{"amber", "canyon", "lantern", "meadow", "quartz", "harbor"}}, image.Rect(340, 228, 840, 524)},
 	}
 	for _, c := range cases {
@@ -51,15 +51,12 @@ func TestP5ConsolePairPageParity(t *testing.T) {
 			}
 			ui.Render(app.PairView, 1180, 760, 1)
 			got := ui.Render(app.PairView, 1180, 760, 1)
-			compareShot(t, c.name, got, c.crop, p5PairHeld, 0.30)
+			compareShot(t, c.name, got, c.crop, 4.5, 0.06)
 		})
 	}
 }
 
 // loadPairPage is a ConsoleApp at /pair, with nothing else running.
-// p5PairHeld is the held page's ceiling: a gross regression fails, parity does not claim it.
-const p5PairHeld = 20
-
 func loadPairPage(t *testing.T, ctx context.Context, reg *consoletest.Registry, signedIn bool) *ConsoleApp {
 	t.Helper()
 	keys := &console.MemDevices{}
