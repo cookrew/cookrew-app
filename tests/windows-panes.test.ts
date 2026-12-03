@@ -1,13 +1,28 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DirectMultiplexer } from '../src/main/direct-multiplexer'
 import type { AttachSpec } from '../src/main/multiplexer'
-import { powerShellQuote, runsAsDaemon, setWindowsPanes, windowsEnv, windowsPaneArgs, windowsPanesOn, windowsPowerShell } from '../src/main/windows-panes'
+import {
+  UTF8_CONSOLE,
+  findPwsh,
+  forgetWindowsPaneLaunch,
+  parsePolicyProbe,
+  powerShellQuote,
+  probePolicy,
+  relaxesPolicy,
+  runsAsDaemon,
+  setWindowsPanes,
+  windowsEnv,
+  windowsPaneArgs,
+  windowsPanesOn,
+  windowsPowerShell
+} from '../src/main/windows-panes'
 
 /**
  * A PANE ON WINDOWS UNDER THE MYGO APP (W3, native/WINDOWS-W3.md): the direct
  * backend runs `$SHELL -l -c`, and Windows has no SHELL and no /bin/zsh, so the
- * MyGo daemon's panes run Windows PowerShell in ConPTY. Electron's Windows
- * build never turns this on (it is not the daemon) and keeps its spawn.
+ * MyGo daemon's panes run PowerShell in ConPTY. Electron's Windows build never
+ * turns this on (it is not the daemon) and keeps its spawn. The runner's own
+ * test, with a real ConPTY, is windows-panes.win32.test.ts.
  */
 
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
@@ -23,7 +38,10 @@ const SPEC: AttachSpec = {
   cwd: 'C:\\work'
 }
 
-afterEach(() => setWindowsPanes(false))
+afterEach(() => {
+  setWindowsPanes(false)
+  forgetWindowsPaneLaunch()
+})
 
 describe('whether panes run as on Windows', () => {
   it('is the daemon’s word alone: an object without it, Electron’s app, is not the daemon', () => {
@@ -46,15 +64,83 @@ describe('the shell', () => {
     expect(windowsPowerShell({})).toBe(POWERSHELL)
   })
 
-  it('is the shell itself without a command, else runs it with -Command', () => {
-    expect(windowsPaneArgs(null)).toEqual(['-NoLogo'])
-    expect(windowsPaneArgs('  ')).toEqual(['-NoLogo'])
-    expect(windowsPaneArgs('claude')).toEqual(['-NoLogo', '-Command', 'claude'])
+  it('is PowerShell 7 where it is installed: on PATH first, else where its installer puts it', () => {
+    const at = (...files: string[]) => (file: string) => files.includes(file)
+    const env = { Path: 'C:\\Windows\\System32;"C:\\Tools\\pwsh";', ProgramFiles: 'C:\\Program Files' }
+    expect(findPwsh(env, at('C:\\Tools\\pwsh\\pwsh.exe', 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'))).toBe('C:\\Tools\\pwsh\\pwsh.exe')
+    expect(findPwsh(env, at('C:\\Program Files\\PowerShell\\7\\pwsh.exe'))).toBe('C:\\Program Files\\PowerShell\\7\\pwsh.exe')
+    expect(findPwsh({ PATH: 'C:\\x' }, at())).toBeNull()
+  })
+
+  it('sets its console to UTF-8, then is the shell itself without a command', () => {
+    expect(windowsPaneArgs(null)).toEqual(['-NoLogo', '-NoExit', '-Command', UTF8_CONSOLE])
+    expect(windowsPaneArgs('  ')).toEqual(['-NoLogo', '-NoExit', '-Command', UTF8_CONSOLE])
+    expect(UTF8_CONSOLE).toContain('[Console]::OutputEncoding')
+    expect(UTF8_CONSOLE).toContain('[Console]::InputEncoding')
+  })
+
+  it('runs a command with its arguments and exits with its code', () => {
+    expect(windowsPaneArgs('claude')).toEqual(['-NoLogo', '-Command', `${UTF8_CONSOLE}; claude; exit $LASTEXITCODE`])
     expect(windowsPaneArgs('codex', ['--model', 'gpt 5', "it's", '1GB', '0x10', '42', 'C:\\a b\\c.txt'])).toEqual([
       '-NoLogo',
       '-Command',
-      "codex '--model' 'gpt 5' 'it''s' '1GB' '0x10' 42 'C:\\a b\\c.txt'"
+      `${UTF8_CONSOLE}; codex '--model' 'gpt 5' 'it''s' '1GB' '0x10' 42 'C:\\a b\\c.txt'; exit $LASTEXITCODE`
     ])
+  })
+
+  it('takes RemoteSigned for its process when told, before the command', () => {
+    expect(windowsPaneArgs(null, [], { relax: true }).slice(0, 3)).toEqual(['-NoLogo', '-ExecutionPolicy', 'RemoteSigned'])
+    expect(windowsPaneArgs('codex', [], { relax: true }).slice(0, 4)).toEqual(['-NoLogo', '-ExecutionPolicy', 'RemoteSigned', '-Command'])
+  })
+})
+
+describe('the execution policy', () => {
+  const probe = (effective: string, scopes: Record<string, string> = {}) =>
+    parsePolicyProbe(
+      [
+        ...Object.entries({ MachinePolicy: 'Undefined', UserPolicy: 'Undefined', Process: 'Undefined', CurrentUser: 'Undefined', LocalMachine: 'Undefined', ...scopes }).map(
+          ([scope, policy]) => `${scope}=${policy}`
+        ),
+        `Effective=${effective}`
+      ].join('\r\n')
+    )
+
+  it('reads every scope and the one in effect', () => {
+    expect(probe('Restricted', { LocalMachine: 'Restricted' })).toEqual({
+      effective: 'Restricted',
+      scopes: { MachinePolicy: 'Undefined', UserPolicy: 'Undefined', Process: 'Undefined', CurrentUser: 'Undefined', LocalMachine: 'Restricted' }
+    })
+    expect(parsePolicyProbe('garbage')).toBeNull()
+  })
+
+  it('is relaxed where it is Restricted, the client’s default, and nothing else set it', () => {
+    expect(relaxesPolicy(probe('Restricted'))).toBe(true)
+    expect(relaxesPolicy(probe('Restricted', { CurrentUser: 'Restricted' }))).toBe(true)
+  })
+
+  it('is left as the user, an administrator or a group policy set it', () => {
+    expect(relaxesPolicy(probe('AllSigned', { CurrentUser: 'AllSigned' }))).toBe(false)
+    expect(relaxesPolicy(probe('RemoteSigned', { LocalMachine: 'RemoteSigned' }))).toBe(false)
+    expect(relaxesPolicy(probe('Bypass', { CurrentUser: 'Bypass' }))).toBe(false)
+    // A group policy overrides the process's, and would say so in the pane.
+    expect(relaxesPolicy(probe('Restricted', { MachinePolicy: 'Restricted' }))).toBe(false)
+    expect(relaxesPolicy(probe('Restricted', { UserPolicy: 'Restricted' }))).toBe(false)
+    expect(relaxesPolicy(null)).toBe(false)
+  })
+
+  it('asks the shell without its profile, and takes no answer as not known', () => {
+    const seen: string[][] = []
+    const answered = probePolicy('pwsh.exe', (file, args) => {
+      seen.push([file, ...args])
+      return 'MachinePolicy=Undefined\r\nUserPolicy=Undefined\r\nEffective=Restricted\r\n'
+    })
+    expect(answered?.effective).toBe('Restricted')
+    expect(seen[0].slice(0, 4)).toEqual(['pwsh.exe', '-NoLogo', '-NoProfile', '-NonInteractive'])
+    expect(
+      probePolicy('pwsh.exe', () => {
+        throw new Error('ENOENT')
+      })
+    ).toBeNull()
   })
 })
 
@@ -88,16 +174,16 @@ describe('the environment', () => {
 describe('the direct backend on Windows', () => {
   it('runs the command in PowerShell, the route’s env with it', () => {
     setWindowsPanes(true)
-    expect(new DirectMultiplexer().attachSpawn({ ...SPEC, args: ['--resume', 'a b'], env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:3425' } })).toEqual({
-      file: POWERSHELL,
-      args: ['-NoLogo', '-Command', "claude --permission-mode bypassPermissions '--resume' 'a b'"],
-      env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:3425' }
-    })
+    const spawn = new DirectMultiplexer().attachSpawn({ ...SPEC, args: ['--resume', 'a b'], env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:3425' } })
+    expect(spawn.file).toBe(POWERSHELL)
+    expect(spawn.env).toEqual({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:3425' })
+    expect(spawn.args.at(-1)).toBe(`${UTF8_CONSOLE}; claude --permission-mode bypassPermissions '--resume' 'a b'; exit $LASTEXITCODE`)
   })
 
   it('opens the shell itself for a pane with no command', () => {
     setWindowsPanes(true)
-    expect(new DirectMultiplexer().attachSpawn({ ...SPEC, command: '' })).toEqual({ file: POWERSHELL, args: ['-NoLogo'] })
+    const spawn = new DirectMultiplexer().attachSpawn({ ...SPEC, command: '' })
+    expect(spawn).toEqual({ file: POWERSHELL, args: [...spawn.args.slice(0, -3), '-NoExit', '-Command', UTF8_CONSOLE] })
   })
 
   it('is the login shell as before when it is off (the Mac, Electron’s Windows build)', () => {
