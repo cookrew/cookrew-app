@@ -158,3 +158,65 @@ export function applyReplicaDataParam(search: string, storage: Pick<Storage, 'se
   const rest = params.toString()
   return rest === '' ? '' : `?${rest}`
 }
+
+/**
+ * MAY THIS PHONE DRAW A BROWSER CARD AS THE LAYOUT STREAM? YES BY DEFAULT
+ * (owner 2026-12-03: 这一版可以了，集成并发个版本).
+ *
+ * The Mac's Chrome lays the page out and the phone draws the result itself
+ * (layout/LayoutFrame.tsx); a Mac that cannot, or will not, says so and the
+ * card is the picture exactly as 0.6.97 drew it. Only `cookrew.layout` = "0"
+ * turns it off, which `?layout=0` writes and `?layout=1` overwrites. Storage a
+ * page cannot read counts as on (the Mac still decides), unless the address
+ * said otherwise on this very page. An explicit `cookrew.replica` = "1" keeps
+ * the old DOM replica instead (replica/replica-face.ts).
+ *
+ *   localStorage.setItem('cookrew.layout', '0')   // off: the picture
+ *   localStorage.setItem('cookrew.layout', '1')   // on (as is no value)
+ */
+export const LAYOUT_FLAG = 'cookrew.layout'
+
+/** The address parameter that sets the flag: `?layout=0` off, `?layout=1` on (kept). */
+export const LAYOUT_PARAM = 'layout'
+
+/** What this page's own address said, when storage could not keep it; null when it said nothing. */
+let layoutPageChoice: boolean | null = null
+
+/** Tests only: the page's own choice forgotten. */
+export const forgetPageLayoutChoice = (): void => {
+  layoutPageChoice = null
+}
+
+export function layoutEnabled(storage: Pick<Storage, 'getItem'> | null = pageStorage()): boolean {
+  if (layoutPageChoice !== null) return layoutPageChoice
+  if (storage === null) return true
+  try {
+    return storage.getItem(LAYOUT_FLAG) !== '0'
+  } catch {
+    return true
+  }
+}
+
+/**
+ * THE FLAG FROM THE ADDRESS, as applyReplicaParam: `1` on and `0` off, both
+ * written; any other value changes nothing. The search to keep is returned, or
+ * null when the parameter was not there. Storage that throws keeps the choice
+ * for this page only.
+ */
+export function applyLayoutParam(search: string, storage: Pick<Storage, 'setItem'> | null): string | null {
+  const params = new URLSearchParams(search)
+  if (!params.has(LAYOUT_PARAM)) return null
+  const value = params.get(LAYOUT_PARAM)
+  params.delete(LAYOUT_PARAM)
+  if (value === '1' || value === '0') {
+    try {
+      if (storage === null) throw new Error('no storage')
+      storage.setItem(LAYOUT_FLAG, value)
+      layoutPageChoice = null
+    } catch {
+      layoutPageChoice = value === '1'
+    }
+  }
+  const rest = params.toString()
+  return rest === '' ? '' : `?${rest}`
+}

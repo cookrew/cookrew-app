@@ -9,6 +9,7 @@
  *   __castEncSupported(codec, w, h)            can this page encode it at all
  *   __castEncOpen(id, { codec, bitrate, framerate })
  *   __castEncEncode(id, jpegBase64, key, timestampMicros, width, height)  -> { data, key } | null
+ *   __castEncEncodeRegion(id, jpeg, key, ts, w, h, sx, sy, sw, sh, dx, dy, dw, dh, skipSame)  one ROI region (layout stream)
  *   __castEncClose(id)
  *
  * A picture arrives as the screencast's JPEG and is drawn, unscaled, at the top
@@ -91,6 +92,58 @@ export const CAST_ENCODER_SCRIPT = `(() => {
       entry.context.drawImage(bitmap, 0, 0);
     } finally {
       bitmap.close();
+    }
+    const frame = new VideoFrame(entry.canvas, { timestamp });
+    entry.out = [];
+    try {
+      entry.encoder.encode(frame, { keyFrame });
+    } finally {
+      frame.close();
+    }
+    await entry.encoder.flush();
+    if (entry.error) {
+      const message = entry.error;
+      entry.error = null;
+      entry.encoder = null;
+      throw new Error(message);
+    }
+    if (entry.out.length === 0) return null;
+    const size = entry.out.reduce((sum, c) => sum + c.bytes.length, 0);
+    const all = new Uint8Array(size);
+    let at = 0;
+    for (const c of entry.out) { all.set(c.bytes, at); at += c.bytes.length; }
+    const isKey = entry.out[0].key;
+    entry.out = [];
+    return { data: toBase64(all), key: isKey };
+  };
+  // A REGION of the picture (the layout stream's ROI, main/layout/layout-roi.ts): the source rect of the JPEG is
+  // drawn into the dest rect of a canvas of the size asked for; the rest keeps its last pixels. With skipSame, a
+  // picture whose pixels did not change gives null and no chunk (unless a key frame is due).
+  window.__castEncEncodeRegion = async (id, jpegBase64, key, timestamp, width, height, sx, sy, sw, sh, dx, dy, dw, dh, skipSame) => {
+    const entry = encs.get(id);
+    if (!entry) throw new Error('This encoder is not open.');
+    const bitmap = await createImageBitmap(new Blob([toBytes(jpegBase64)], { type: 'image/jpeg' }));
+    let keyFrame = key === true;
+    try {
+      if (encs.get(id) !== entry) return null;
+      const w = even(width);
+      const h = even(height);
+      if (!entry.encoder || entry.encoder.state === 'closed' || entry.w !== w || entry.h !== h) {
+        configure(entry, w, h);
+        keyFrame = true;
+        entry.last = null;
+      }
+      entry.context.drawImage(bitmap, sx, sy, sw, sh, dx, dy, dw, dh);
+    } finally {
+      bitmap.close();
+    }
+    if (skipSame === true) {
+      const pixels = new Uint32Array(entry.context.getImageData(0, 0, entry.w, entry.h).data.buffer);
+      const last = entry.last;
+      let same = !keyFrame && !!last && last.length === pixels.length;
+      for (let i = 0; same && i < pixels.length; i++) if (pixels[i] !== last[i]) same = false;
+      entry.last = pixels;
+      if (same) return null;
     }
     const frame = new VideoFrame(entry.canvas, { timestamp });
     entry.out = [];

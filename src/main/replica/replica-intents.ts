@@ -89,14 +89,14 @@ export interface ReplicaIntents {
   act(intent: ReplicaIntent, allowed?: () => boolean): Promise<IntentOutcome>
 }
 
-interface KeyCode {
+export interface KeyCode {
   readonly code: number
   readonly text?: string
   /** macOS editing command (Chrome's name for the Cocoa selector). */
   readonly mac?: string
 }
 
-const KEYS: Record<ReplicaKey, KeyCode> = {
+export const KEYS: Record<ReplicaKey, KeyCode> = {
   Enter: { code: 13, text: '\r' },
   Tab: { code: 9 },
   Backspace: { code: 8, mac: 'deleteBackward' },

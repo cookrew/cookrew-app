@@ -35,6 +35,7 @@ import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
 import { applyReplicaDataParam } from '../path/replica-flag'
 import { applyReplicaParam } from '../path/replica-flag'
+import { applyLayoutParam } from '../path/replica-flag'
 import { warmReplicaChunk } from './replica-warm'
 
 export interface ConsoleParts {
@@ -362,7 +363,9 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
   const replicaSearch = applyReplicaParam(turnSearch ?? win.location.search, pageStorage)
   // ?data=low / =high: the replica's low-data tile plan, off by default, kept (path/replica-data-flag.ts).
   const dataSearch = applyReplicaDataParam(replicaSearch ?? turnSearch ?? win.location.search, pageStorage)
-  const keptSearch = dataSearch ?? replicaSearch ?? turnSearch
+  // ?layout=0 / =1: browser cards drawn as the layout stream, on by default, kept (path/replica-flag.ts).
+  const layoutSearch = applyLayoutParam(dataSearch ?? replicaSearch ?? turnSearch ?? win.location.search, pageStorage)
+  const keptSearch = layoutSearch ?? dataSearch ?? replicaSearch ?? turnSearch
   if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)
   // With the replica on, its rrweb chunk is fetched once the page is idle, so the first card opened does not wait for it.
   warmReplicaChunk(win)

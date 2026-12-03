@@ -37,14 +37,32 @@ export interface CastEncoderSession {
    * frozen picture). Pictures that are the same are caught by their bytes.
    */
   encode(jpegBase64: string, key: boolean, timestampMicros: number, size: { width: number; height: number }): Promise<EncodedChunk | null>
+  /**
+   * One REGION of the JPEG (the layout stream's ROI, main/layout/layout-roi.ts):
+   * `source` (JPEG pixels) drawn into `dest` (picture pixels) of a picture of
+   * `size`, the rest of the picture keeping its last pixels. With `skipSame`,
+   * a picture that did not change gives null (no chunk) unless a key is due.
+   */
+  encodeRegion?(jpegBase64: string, key: boolean, timestampMicros: number, size: { width: number; height: number }, region: EncodeRegion): Promise<EncodedChunk | null>
   close(): void
 }
+
+export interface EncodeRegion {
+  readonly source: readonly [number, number, number, number]
+  readonly dest: readonly [number, number, number, number]
+  readonly skipSame: boolean
+}
+
+/** Who a session belongs to: the live view (the default) or a layout stream's ROI. */
+export type CastEncoderKind = 'live' | 'roi'
 
 export interface CastEncoderHost {
   /** Can this machine encode `codec` at this size at all. An answer is kept; a failure to ask is not. */
   supported(codec: string, width: number, height: number): Promise<boolean>
   /** A session, or null when CAST_ENCODER_MAX_SESSIONS are open already: that viewer keeps JPEG. */
-  open(options: CastEncoderOptions): CastEncoderSession | null
+  open(options: CastEncoderOptions, kind?: CastEncoderKind): CastEncoderSession | null
+  /** Sessions open now, and how many are the live view's (ROI streams must leave it room). */
+  stats?(): { readonly open: number; readonly live: number }
 }
 
 /**
@@ -65,6 +83,7 @@ export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoder
   const answers = new Map<string, Promise<boolean>>()
   let loaded: Promise<EncoderPage> | null = null
   let open = 0
+  let live = 0
   const ready = (): Promise<EncoderPage> => {
     loaded ??= page().then(async (p) => {
       await p.run<boolean>(CAST_ENCODER_SCRIPT)
@@ -102,36 +121,48 @@ export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoder
       }
       return answer
     },
-    open(options) {
+    open(options, kind = 'live') {
       if (open >= CAST_ENCODER_MAX_SESSIONS) return null
       open += 1
+      if (kind === 'live') live += 1
       const id = randomUUID()
       let closed = false
       const opened = ready().then((p) =>
         p.run<boolean>(`window.__castEncOpen(${JSON.stringify(id)}, ${JSON.stringify(options)})`).then(() => p)
       )
       opened.catch(() => undefined)
+      const call = async (expression: () => string): Promise<EncodedChunk | null> => {
+        try {
+          const p = await opened
+          if (closed) return null
+          const chunk = await p.run<{ data?: unknown; key?: unknown } | null>(expression())
+          return chunk && typeof chunk.data === 'string' && chunk.data.length > 0 ? { data: chunk.data, key: chunk.key === true } : null
+        } catch (error) {
+          forget()
+          throw error
+        }
+      }
+      const whole = (n: number): number => (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0)
       return {
-        async encode(jpegBase64, key, timestampMicros, size) {
-          try {
-            const p = await opened
-            if (closed) return null
-            const chunk = await p.run<{ data?: unknown; key?: unknown } | null>(
+        encode: (jpegBase64, key, timestampMicros, size) =>
+          call(
+            () =>
               `window.__castEncEncode(${JSON.stringify(id)}, ${JSON.stringify(jpegBase64)}, ${key === true}, ${Math.max(0, Math.round(timestampMicros))}, ${Math.round(size.width)}, ${Math.round(size.height)})`
-            )
-            return chunk && typeof chunk.data === 'string' && chunk.data.length > 0 ? { data: chunk.data, key: chunk.key === true } : null
-          } catch (error) {
-            forget()
-            throw error
-          }
-        },
+          ),
+        encodeRegion: (jpegBase64, key, timestampMicros, size, region) =>
+          call(
+            () =>
+              `window.__castEncEncodeRegion(${JSON.stringify(id)}, ${JSON.stringify(jpegBase64)}, ${key === true}, ${Math.max(0, Math.round(timestampMicros))}, ${Math.round(size.width)}, ${Math.round(size.height)}, ${[...region.source, ...region.dest].map(whole).join(', ')}, ${region.skipSame === true})`
+          ),
         close() {
           if (closed) return
           closed = true
           open -= 1
+          if (kind === 'live') live = Math.max(0, live - 1)
           void opened.then((p) => p.run(`window.__castEncClose(${JSON.stringify(id)})`)).catch(() => undefined)
         }
       }
-    }
+    },
+    stats: () => ({ open, live })
   }
 }
