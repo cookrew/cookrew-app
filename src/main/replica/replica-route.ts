@@ -8,6 +8,10 @@ import { cameOverRelayLine } from '../seal-proof'
 import { acceptKey } from '../ws-frame'
 import type { ViewerWho } from '../../shared/remote-access'
 import { isReplicaSocketPath, replicaDataAsked, replicaEncodingAsked, replicaTellsNative, type ReplicaEncoding } from '../../shared/replica-wire'
+import { randomUUID } from 'node:crypto'
+import { layoutModeAsked } from '../../shared/layout-wire'
+import type { CastEncoderHost } from '../cast-encoder'
+import { LayoutSession, type LayoutCard } from '../layout/layout-session'
 import { ReplicaHub, type ReplicaHubOptions } from './replica-hub'
 import { serveReplicaResource } from './replica-res-route'
 import { ReplicaSocket } from './replica-socket'
@@ -54,6 +58,8 @@ export interface ReplicaRouteDeps {
   /** The switch, read for every viewer (replica-setting.ts · replicaEnabled). */
   replicaOn(): boolean
   hub?: ReplicaHubOptions
+  /** The layout stream (`mode=layout`): where its ROI video is encoded; absent, no ROI pixels at all. */
+  layout?: { readonly encoder?: CastEncoderHost }
 }
 
 export interface ReplicaRoute {
@@ -144,6 +150,21 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     const who = deps.who?.(url.searchParams.get('token')) ?? UNNAMED_VIEWER
     // A phone that can open gzip says so (`?enc=gzip`); an old one says nothing and is sent plain.
     const encoding = replicaEncodingAsked(url.searchParams)
+    // The layout stream (`mode=layout`): the same door, the same rules, its own session per phone.
+    if (layoutModeAsked(url.searchParams)) {
+      const conn = new ReplicaSocket(socket, browserId, () => sockets.delete(conn))
+      sockets.add(conn)
+      if (socket.destroyed) return conn.close()
+      void deps
+        .getInstance(browserId)
+        .then((instance) => attachLayout(conn, instance, who, encoding === 'gzip'))
+        .catch((error: unknown) => {
+          console.error('The layout stream could not start:', error)
+          conn.send(JSON.stringify({ t: 'lpicture', reason: 'broken' }))
+          conn.close()
+        })
+      return
+    }
     // A phone that will say when its copy is drawn (`native=1`) gets tiles only from then on.
     const tellsNative = replicaTellsNative(url.searchParams)
     // A phone that wants the low-data plan (`data=low`) is counted while it watches (replica-hub.ts).
@@ -155,6 +176,34 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
       .getInstance(browserId)
       .then((instance) => attach(conn, browserId, instance, who, { encoding, tellsNative, dataLow }))
       .catch(() => conn.fail('the card is not running'))
+  }
+
+  async function attachLayout(conn: ReplicaSocket, instance: BrowserInstance | null, who: ViewerWho, gzip: boolean): Promise<void> {
+    if (conn.closed) return
+    const refuse = (reason: 'page' | 'off'): void => {
+      conn.send(JSON.stringify({ t: 'lpicture', reason }))
+      conn.close()
+    }
+    if (!instance) return refuse('page')
+    if (instance.refusalFor?.(who)) return refuse('off')
+    const card = instance as BrowserInstance & LayoutCard
+    const session = new LayoutSession({
+      card,
+      viewerId: `layout-${randomUUID()}`,
+      gzip,
+      ...(deps.layout?.encoder ? { encoder: deps.layout.encoder } : {}),
+      mayDrive: () => !instance.viewportState.agentHeld && (instance.mayDrive?.(who) ?? true),
+      drainThreshold: DEFAULT_DRAIN_THRESHOLD,
+      line: {
+        send: (text) => conn.send(text),
+        backlog: () => conn.writable(),
+        onceDrained: (callback) => conn.onceDrained(callback),
+        close: () => conn.close()
+      }
+    })
+    conn.serve(session, () => session.close())
+    if (conn.closed) return
+    await session.start()
   }
 
   async function attach(

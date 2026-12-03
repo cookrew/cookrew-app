@@ -148,8 +148,14 @@ export class LayoutInput {
   }
 
   stop(): void {
+    this.release()
     this.stopped = true
+  }
+
+  /** The page under the finger goes (another tab, the session ends): a finger still down is lifted, the queue dropped. */
+  release(): void {
     this.cancelPump?.()
+    this.cancelPump = null
     this.cancelIdle?.()
     this.queue = []
     const g = this.gesture

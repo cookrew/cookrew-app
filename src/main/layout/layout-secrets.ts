@@ -75,6 +75,11 @@ export class SecretBook {
     return this.overflowed
   }
 
+  /** Was this node ever sensitive in this document (the converter's second lock)? */
+  isSticky(id: number): boolean {
+    return this.sticky.has(id)
+  }
+
   markPayment(): void {
     this.paymentSeen = true
   }

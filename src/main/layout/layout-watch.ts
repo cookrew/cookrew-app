@@ -27,6 +27,8 @@ export const layoutWorldName = (tag: string): string => `cookrew-layout-${tag}`
 export const layoutBindingName = (tag: string): string => `__cookrewLayout_${tag}`
 /** The world's store of elements that stopped being secret, taken by the Mac. */
 export const LAYOUT_TURNED_STORE = '__cookrewLayoutTurned'
+/** The world's off switch: the watcher stops observing and calling (layout-page.ts · stop). */
+export const LAYOUT_STOP = '__cookrewLayoutStop'
 
 export function layoutWatchScript(binding: string): string {
   return `(() => {
@@ -37,7 +39,9 @@ export function layoutWatchScript(binding: string): string {
   var PAY_WORDS = new RegExp(${JSON.stringify(PAYMENT_HINT.source)}, 'i');
   var turned = [];
   Object.defineProperty(globalThis, '${LAYOUT_TURNED_STORE}', { value: function () { var out = turned; turned = []; return out; } });
-  var call = function (payload) { try { ${binding}(payload); } catch (_) {} };
+  var off = false;
+  var call = function (payload) { if (off) return; try { ${binding}(payload); } catch (_) {} };
+  Object.defineProperty(globalThis, '${LAYOUT_STOP}', { value: function () { off = true; try { observer.disconnect(); } catch (_) {} } });
   var pending = false, anim = 0;
   var kick = function () {
     if (pending) return;
