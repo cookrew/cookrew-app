@@ -1,0 +1,52 @@
+name: Native (Windows) · W5 desk
+
+# W5 (P3, native/WINDOWS.md): THIS PC'S OWN SCREEN AND HAND (native/core/desk)
+# on the runner's real desktop. The live tests put up windows of their own,
+# picture them and drive them as a phone would (taps, a drag, the wheel, keys,
+# Chinese and emoji typed), so they run alone here: they move the pointer and
+# take the keyboard, which no other test may share. The Go job of
+# native-windows.yml runs core/desk too, without the live tests
+# (COOKREW_DESK_LIVE is not set there).
+#
+# Pictures (COOKREW_DESK_SHOTS) and the test log are artifacts. No secrets.
+
+on:
+  push:
+    branches: ['wip/win/p3']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-windows-desk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desk:
+    name: The desk on a real desktop (pictured, driven)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - name: core/desk, live
+        working-directory: native
+        shell: bash
+        env:
+          COOKREW_DESK_LIVE: '1'
+        run: |
+          set -o pipefail
+          export COOKREW_DESK_SHOTS="$RUNNER_TEMP/desk"
+          mkdir -p "$COOKREW_DESK_SHOTS"
+          go test -count=1 -v -timeout 10m ./core/desk 2>&1 | tee "$COOKREW_DESK_SHOTS/go-test.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desk
+          path: ${{ runner.temp }}/desk
+          if-no-files-found: ignore
+          retention-days: 14

@@ -4,8 +4,11 @@ package desk
 
 import (
 	"fmt"
+	"image"
 	"image/color"
+	"image/png"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"syscall"
@@ -18,8 +21,10 @@ import (
 // own, put up where it chooses, pictured and driven as a phone would.
 //
 // The read-only checks run wherever the tests run. The ones that move the
-// pointer and type (live) run on a CI runner, or with COOKREW_DESK_LIVE=1:
-// never on somebody's own PC under their hands.
+// pointer and type (live) run only with COOKREW_DESK_LIVE=1, alone on a desktop
+// (W5's own CI job, .github/workflows/native-windows-desk.yml): never beside
+// other tests that use the screen, never on somebody's own PC under their hands.
+// With COOKREW_DESK_SHOTS set they keep pictures there for a person to look at.
 
 var (
 	kernel32t                         = syscall.NewLazyDLL("kernel32.dll")
@@ -100,8 +105,8 @@ func TestMain(m *testing.M) {
 
 func live(t *testing.T) {
 	t.Helper()
-	if os.Getenv("GITHUB_ACTIONS") != "true" && os.Getenv("COOKREW_DESK_LIVE") != "1" {
-		t.Skip("moves the pointer and types: only on a CI runner, or with COOKREW_DESK_LIVE=1")
+	if os.Getenv("COOKREW_DESK_LIVE") != "1" {
+		t.Skip("moves the pointer and types: only alone on a desktop, with COOKREW_DESK_LIVE=1")
 	}
 	if st, err := Session(); err != nil || st.Locked {
 		t.Fatalf("the desktop is not the user's: %+v %v", st, err)
@@ -343,6 +348,7 @@ func TestAPictureIsOfWhatIsOnTheScreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	shot(t, "1-the-display-with-a-painted-window", whole)
 	if b := whole.Bounds(); b.Dx() != mon.Rect.W || b.Dy() != mon.Rect.H {
 		t.Errorf("the display's picture is %v, the display %+v", b, mon.Rect)
 	}
@@ -424,6 +430,9 @@ func TestTextArrivesAsTyped(t *testing.T) {
 	// A paste is typed too.
 	gesture(t, mon, "input.paste", map[string]any{"text": "κ"})
 	waitText(t, w, "Hé 世界 😀\r\noκ")
+	if img, err := Capture(r); err == nil {
+		shot(t, "2-typed-into-an-edit", img)
+	}
 }
 
 func waitText(t *testing.T, w *window, want string) {
@@ -488,6 +497,25 @@ func TestASwipeDrags(t *testing.T) {
 	w.await(t, "a move held down", func(s seen) bool { return s.msg == wmMouseMove })
 	if x, y := w.await(t, "the release", func(s seen) bool { return s.msg == wmLButtonUp }).client(); x != 320 || y != 80 {
 		t.Errorf("let go at %d,%d", x, y)
+	}
+}
+
+// shot keeps a picture for a person to look at (COOKREW_DESK_SHOTS: the CI
+// job's artifacts). Nothing is asserted on it.
+func shot(t *testing.T, name string, img image.Image) {
+	t.Helper()
+	dir := os.Getenv("COOKREW_DESK_SHOTS")
+	if dir == "" || img == nil {
+		return
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Logf("the picture %s was not kept: %v", name, err)
+		return
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Logf("the picture %s was not kept: %v", name, err)
 	}
 }
 
