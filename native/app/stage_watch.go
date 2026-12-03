@@ -57,6 +57,12 @@ type MonitorInfo struct {
 	Ended       *string  `json:"ended"`
 }
 
+// watchTries and watchRetry bound loadWatches' asking while the daemon starts.
+var (
+	watchTries = 30
+	watchRetry = 2 * time.Second
+)
+
 type watches struct {
 	subs map[string][]SubagentInfo
 	mons map[string][]MonitorInfo
@@ -68,8 +74,23 @@ func (s *Store) loadWatches(ctx context.Context) {
 	if !ok {
 		return
 	}
-	subs, _ := w.Subagents(ctx)
-	mons, _ := w.Monitors(ctx)
+	// The sweep announces a card only when its list moves: a list missed at
+	// launch (the daemon still starting) would stay missed. Asked again until
+	// both answer.
+	var subs, mons json.RawMessage
+	for try := 0; ; try++ {
+		var serr, merr error
+		subs, serr = w.Subagents(ctx)
+		mons, merr = w.Monitors(ctx)
+		if (serr == nil && merr == nil) || try >= watchTries {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(watchRetry):
+		}
+	}
 	s.update(func() {
 		if len(subs) > 0 {
 			s.applyWatch(source.Change{Kind: source.SubagentsChanged, Payload: json.RawMessage(`{"lists":` + string(subs) + `}`)})

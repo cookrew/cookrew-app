@@ -103,7 +103,8 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
 		face := At(ui.Box(c).Size(46, 46).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(46)), 46)
+			Avatar(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, status), a.Orch, weightFor(46)), 46)
+			s.faceMarks(c, k, a.ID, status, 46, weightFor(46))
 		}), 15, 11)
 		s.cardMenuPress(face, a.ID)
 		At(ui.Column(c).Children(func() {

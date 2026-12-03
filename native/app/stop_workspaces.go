@@ -255,7 +255,12 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 						t.open, t.linger = false, time.Time{}
 						t.agentMode, t.agent = true, a.ID
 					}).Children(func() {
-						Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(30)), L(30))
+						ui.Box(c).Size(L(30), L(30)).Children(func() {
+							given := InkStatus(a.Phase)
+							Avatar(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, given), a.Orch, weightFor(30)), L(30))
+							// WorkspaceTile.tsx · .dm-fan-tied: AgentFace at weight mini.
+							s.faceMarks(c, k, a.ID, given, L(30), "mini")
+						})
 					})
 				}
 			})

@@ -102,7 +102,8 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 		}
 		status := InkStatus(a.Phase)
 		At(ui.Box(c).Size(46, 46).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(46)), 46)
+			Avatar(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, status), a.Orch, weightFor(46)), 46)
+			s.faceMarks(c, k, a.ID, status, 46, weightFor(46))
 		}), 15, 11)
 		At(ui.Column(c).Children(func() {
 			ui.Text(c, a.Name).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 40))

@@ -156,9 +156,11 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 				})
 				el.Children(func() {
 					// It moves as the crew's does (AgentFace.tsx · InkAvatar): a waiting face blinks.
-					st := InkStatus(f.a.Phase)
+					given := InkStatus(f.a.Phase)
+					st := s.faceStatus(f.a.ID, given)
 					s.p6FaceAt(c, func() {
 						s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 22, st, s.p6FaceNow())
+						s.faceMarks(c, k, f.a.ID, given, 22, "regular")
 					})
 					if f.a.Phase == "waiting" {
 						p6Dot(c, k)
