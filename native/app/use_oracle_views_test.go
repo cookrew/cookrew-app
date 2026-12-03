@@ -65,7 +65,7 @@ func TestUseViewsMatchRenderer(t *testing.T) {
 			rows = append(rows, remoteSessionRow{Key: fmt.Sprint(j), Who: g.word() + "x", CardName: g.word() + "y", Mode: g.pick("watching", "controlling").(string)})
 		}
 		hv := remoteHostView{Rows: rows, Awake: g.r.Intn(2) == 0}
-		hp := g.pick("darwin", "linux").(string)
+		hp := g.pick("darwin", "linux", "win32").(string)
 		add("hostBannerView", func() []string { return lineTexts(hostBannerLines(hostWords(hv, hp))) }, hv, hp)
 		ge := g.pick("", "No such window 中").(string)
 		add("goneView", func() []string { return lineTexts(goneLines(ge)) }, nilIfEmpty(ge))

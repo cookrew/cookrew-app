@@ -4,6 +4,7 @@ import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bundledResources, isolationProblems } from '../src/main/daemon/isolation'
+import { windowsHandFor } from '../src/main/windows-input'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -229,6 +230,13 @@ describe('cookrewd electron shim', () => {
     expect(process.env.COOKREWD_UPDATES).toBeUndefined()
   })
 
+  it('tells main there is no native shell to ask when none launched it', async () => {
+    const { app } = await load()
+    expect(app.nativeShell).toBe(false)
+    await expect(app.shellAsk('$shell:input', [{ op: 'state' }])).rejects.toThrow('answers no asks')
+    expect(windowsHandFor('win32', app)).toBeNull()
+  })
+
   // THE NATIVE SHELL'S SERVICES: notifications, the menu bar item, focus and relaunch go to
   // the owner as $shell:* events; its answers come back by the owner link only.
   describe('under the native shell', () => {
@@ -247,6 +255,20 @@ describe('cookrewd electron shim', () => {
       const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
       return { shim, sent, settle }
     }
+
+    it("lets main see the native shell and ask the app's hands (windows-input.ts · windowsHandFor)", async () => {
+      const { shim } = await native()
+      expect(shim.app.nativeShell).toBe(true)
+      const ask = vi.fn(async (_channel: string, _args: readonly unknown[]): Promise<unknown> => ({ locked: false, desktop: 'Default' }))
+      shim.setShellAsk(ask)
+      try {
+        const hand = windowsHandFor('win32', shim.app)
+        await expect(hand?.session()).resolves.toEqual({ locked: false })
+        expect(ask).toHaveBeenCalledWith('$shell:input', [{ op: 'state' }])
+      } finally {
+        shim.setShellAsk(null)
+      }
+    })
 
     it('shows a notification there, and hears its click and refusal back by id', async () => {
       const { shim, sent, settle } = await native()

@@ -2,7 +2,7 @@
 // Everything here runs on fake lock, permission and session readers.
 import { describe, expect, it, vi } from 'vitest'
 import { createRemoteDesk, remoteGate, CONTROL_GRACE_MS, READY_WATCH_MS, STOP_HOLD_MS, WAKE_REST_MS, type RemoteDeskDeps, type RemoteSession } from '../src/main/remote-desk'
-import { CONTROL_MS, LINUX_NO_XDOTOOL, MAC_VIEWER, type RemoteBuild, type ViewerWho } from '../src/shared/remote-access'
+import { CONTROL_MS, LINUX_NO_XDOTOOL, MAC_VIEWER, WINDOWS_NO_HAND, remoteView, type RemoteBuild, type RemoteState, type ViewerWho } from '../src/shared/remote-access'
 import { SERVED_USE_REFUSED } from '../src/main/use-commands'
 
 const phone: ViewerWho = { key: 'device:p1', name: 'Pixel 9', here: false }
@@ -168,6 +168,38 @@ describe('state', () => {
   it('Linux never asks about macOS grants', async () => {
     const r = rig({ platform: 'linux', screenAccess: () => 'denied' })
     expect((await r.desk.state('here')).id).toBe('ready')
+  })
+})
+
+describe('a PC under the MyGo app (its hand is the app: windows-input.ts)', () => {
+  it('shares and is driven, never asks about macOS grants, and calls itself a PC', async () => {
+    const r = rig({ platform: 'win32', windowsInput: () => null, screenAccess: () => 'denied', accessibility: () => false })
+    expect(await r.desk.state('here')).toMatchObject({ id: 'ready', platform: 'win32' })
+    expect(r.desk.controlFacts()).toMatchObject({ available: true, accessibility: true, switchOn: false })
+    const off = await r.desk.takeControl('c1', phone)
+    expect(off).toMatchObject({ ok: false, error: expect.stringContaining('Remote control of this PC is off') })
+    r.desk.setSwitch(true)
+    expect(await r.desk.takeControl('c1', phone)).toEqual({ ok: true })
+    expect(remoteGate(r.desk, 'c1').mayDrive(phone)).toBe(true)
+    expect(r.desk.cardControl('c1', phone)).toMatchObject({ switchOn: true, machine: 'win32' })
+  })
+
+  it('a locked PC is locked, and only someone at it can unlock it', async () => {
+    const r = rig({ platform: 'win32', windowsInput: () => null }, { locked: true })
+    const state = await r.desk.state('away')
+    expect(state).toMatchObject({ id: 'locked', platform: 'win32' })
+    const view = remoteView(state, 'away')
+    expect(view.title).toBe('This PC is locked')
+    expect(view.actions.map((a) => a.id)).not.toContain('unlock')
+  })
+
+  it('with the app not answering, control is refused in its words', async () => {
+    const r = rig({ platform: 'win32', windowsInput: () => WINDOWS_NO_HAND })
+    r.desk.setSwitch(true)
+    const refused = await r.desk.takeControl('c1', phone)
+    expect(refused).toMatchObject({ ok: false, error: WINDOWS_NO_HAND, state: { id: 'needs-accessibility', platform: 'win32', detail: WINDOWS_NO_HAND } })
+    const state = (refused as { state: RemoteState }).state
+    expect(remoteView(state, 'away')).toMatchObject({ title: 'Cannot click or type here', sentence: WINDOWS_NO_HAND })
   })
 })
 

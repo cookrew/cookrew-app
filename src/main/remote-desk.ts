@@ -13,6 +13,7 @@ import {
   type RemoteHostView,
   type RemoteRefusal,
   type RemoteSessionRow,
+  type RemotePlatform,
   type RemoteState,
   type RemoteStateId,
   type RemoteWhere,
@@ -83,6 +84,11 @@ export interface RemoteDeskDeps {
   linuxRefusal(): string | null
   /** Why this Linux machine cannot send input (no xdotool); null when it can. Absent: nothing stands in the way. */
   linuxInput?(): string | null
+  /**
+   * Why this PC cannot send input (windows-input.ts: the app's own hand); null when it can.
+   * Absent: this PC shares nothing, as the Electron build of Windows never has.
+   */
+  windowsInput?(): string | null
   /** This process's own answer, which macOS fixes at launch. */
   screenAccess(): string
   accessibility(): boolean
@@ -221,12 +227,16 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     })
   const mac = deps.platform === 'darwin'
   const linux = deps.platform === 'linux'
-  const shareable = mac || linux
-  /** Something here could take input at all: a Mac, or an X11 session (Wayland is refused by name). */
-  const drivable = (): boolean => mac || (linux && deps.linuxRefusal() === null)
-  /** The Mac's Accessibility grant, or xdotool on Linux: what sends the clicks and keys. */
+  /** A PC under the MyGo app, whose own hand drives it; the Electron build of Windows stays unsupported. */
+  const windows = deps.platform === 'win32' && deps.windowsInput !== undefined
+  const shareable = mac || linux || windows
+  const machine: RemotePlatform = mac ? 'darwin' : windows ? 'win32' : 'linux'
+  /** Something here could take input at all: a Mac, a PC, or an X11 session (Wayland is refused by name). */
+  const drivable = (): boolean => mac || windows || (linux && deps.linuxRefusal() === null)
+  /** The Mac's Accessibility grant, xdotool on Linux, the app on a PC: what sends the clicks and keys. */
   const handMissing = (): string | null => {
     if (mac) return deps.accessibility() ? null : accessibilityOff()
+    if (windows) return deps.windowsInput?.() ?? null
     return deps.linuxInput?.() ?? null
   }
   const word = (sentence: string): string => machineCopy(sentence, deps.platform)
@@ -254,7 +264,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
   const held = (): boolean => settings.holdUntil > now()
   const stateOf = (id: RemoteStateId, more: Partial<RemoteState> = {}): RemoteState => ({
     id,
-    platform: mac ? 'darwin' : 'linux',
+    platform: machine,
     build: deps.build(),
     then: null,
     detail: null,
@@ -278,7 +288,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
 
   const machineState = async (afterFailure = false): Promise<RemoteState> => {
     if (!shareable) return stateOf('unsupported')
-    const refusal = mac ? null : deps.linuxRefusal()
+    const refusal = linux ? deps.linuxRefusal() : null
     if (refusal) return stateOf('unsupported', { detail: refusal })
     const session = await deps.session()
     const missing = permission(session, afterFailure)
@@ -457,7 +467,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     cardControl(card, who) {
       const holder = liveGrant(card)
       const mine = holder?.who.key === who.key
-      return { switchOn: drivable() && switchOn, until: mine ? (holder?.until ?? null) : null, heldBy: holder && !mine ? holder.who.name : null, awake, machine: mac ? 'darwin' : 'linux' }
+      return { switchOn: drivable() && switchOn, until: mine ? (holder?.until ?? null) : null, heldBy: holder && !mine ? holder.who.name : null, awake, machine }
     },
     async takeControl(card, who) {
       const before = standing(card, who)
@@ -465,7 +475,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
       const read = await machineState()
       if (read.id !== 'ready') return refuse(remoteView(read, who.here ? 'here' : 'away').sentence, read)
       const missing = handMissing()
-      if (missing) return refuse(missing, stateOf('needs-accessibility', linux ? { detail: missing } : {}))
+      if (missing) return refuse(missing, stateOf('needs-accessibility', linux || windows ? { detail: missing } : {}))
       // A wait is when this changes: the switch may have gone off behind the read.
       const after = standing(card, who)
       if (after) return after

@@ -41,7 +41,7 @@ func parseRemoteState(raw any) *source.RemoteState {
 	b, ok := s["build"].(map[string]any)
 	id, _ := s["id"].(string)
 	platform, _ := s["platform"].(string)
-	if !slices.Contains(remoteStateIDs, id) || (platform != "darwin" && platform != "linux") || !ok {
+	if !slices.Contains(remoteStateIDs, id) || (platform != "darwin" && platform != "linux" && platform != "win32") || !ok {
 		return nil
 	}
 	name := wireText(b["settingsName"], 64)
@@ -85,8 +85,8 @@ func parseCardControl(raw any) *cardControl {
 		return nil
 	}
 	m := "darwin"
-	if c["machine"] == "linux" {
-		m = "linux"
+	if c["machine"] == "linux" || c["machine"] == "win32" {
+		m = c["machine"].(string)
 	}
 	return &cardControl{SwitchOn: c["switchOn"] == true, Until: wireTime(c["until"]), HeldBy: wireText(c["heldBy"], 120), Awake: c["awake"] == true, Machine: m}
 }
@@ -196,6 +196,9 @@ func switchOffHint(c *cardControl, where string) string {
 	}
 	if where == "here" {
 		return "Remote control is off: turn it on in the ⋯ menu."
+	}
+	if c.Machine == "win32" {
+		return "Remote control is off, and only someone at the PC can turn it on."
 	}
 	return "Remote control is off, and only someone at the Mac can turn it on."
 }

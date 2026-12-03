@@ -86,6 +86,8 @@ const (
 	accessibilityPane = "System Settings › Privacy & Security › Accessibility"
 	xdotoolInstall    = "sudo apt install -y xdotool"
 	linuxNoXdotool    = "xdotool is not installed, so nothing can click or type on this machine: install it with " + xdotoolInstall
+	// windowsNoHand is remote-access.ts · WINDOWS_NO_HAND: a PC's hand is the app's own.
+	windowsNoHand = "The Cookrew app on this PC is not answering, so nothing can click or type here: open Cookrew on the PC"
 	// unlockNotSetUp is remote-access.ts · UNLOCK_NOT_SET_UP.
 	unlockNotSetUp = "This browser cannot unlock this Mac yet if it locks."
 )
@@ -201,6 +203,10 @@ func stateView(st *source.RemoteState, where string, now float64, reach string) 
 	case "needs-accessibility":
 		if st.Platform == "linux" {
 			return plain("xdotool is missing", orStr(st.Detail, linuxNoXdotool), where == "away", actCheck)
+		}
+		// A PC has no Settings page to send anyone to either: its hand is the app's.
+		if st.Platform == "win32" {
+			return plain("Cannot click or type here", orStr(st.Detail, windowsNoHand), where == "away", actCheck)
 		}
 		return permissionView(st, where, "Accessibility is off", "open-accessibility-settings", "Turn on "+name+" in "+accessibilityPane+" to control this Mac."+listedWords(st.Build))
 	case "needs-restart":

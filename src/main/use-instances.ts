@@ -21,6 +21,8 @@ import { captureRects, displayArea, screenExtent, grabScreenFrames, windowThumbs
 import { macSources } from './use-source-mac'
 import type { UseSourceProvider } from './use-source-service'
 import { fileWindowMemory } from './use-window-memory'
+import type { WindowsHand } from './windows-input'
+import { WindowsScreenDevice, windowsSources } from './windows-screen'
 
 /**
  * THE USES, BUILT FOR THIS MAC (computer, phone and hardware use).
@@ -94,6 +96,8 @@ export interface UseInstancesOptions {
   readonly platform?: NodeJS.Platform
   /** Linux's hand (linux-input.ts), shared with the desk so both say the same thing about xdotool. */
   readonly linuxHand?: LinuxHand
+  /** A PC's hand under the MyGo app (windows-input.ts). Absent: Windows shares no screen (the Electron build). */
+  readonly windowsHand?: WindowsHand
   /** A System Settings page with Cookrew beside it to drag in (settings-guide-window.ts). */
   readonly settingsGuide?: (pane: 'screen' | 'accessibility') => Promise<void>
 }
@@ -148,6 +152,16 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
       }
       case 'screen':
       case 'window':
+        if (platform === 'win32') {
+          const hand = options.windowsHand
+          if (!hand) return null
+          return new WindowsScreenDevice(target, {
+            remote: options.remote(card),
+            frames: () => grabScreenFrames(SCREEN_FRAME_MAX_SIDE),
+            primaryDisplayId,
+            hand
+          })
+        }
         if (platform === 'linux' && target.kind === 'window') {
           return new LinuxWindowDevice(target, {
             remote: options.remote(card),
@@ -206,6 +220,7 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
     },
     sources() {
       if (platform === 'linux') return linuxSources({ blocked: options.blocked, grab: grabSources, primaryDisplayId, x11, cropThumbs: windowThumbs })
+      if (platform === 'win32') return options.windowsHand ? windowsSources({ blocked: options.blocked, grab: grabSources, primaryDisplayId }) : null
       if (platform !== 'darwin') return null
       return macSources({
         blocked: options.blocked,

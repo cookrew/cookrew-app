@@ -43,9 +43,12 @@ export interface RemoteBuild {
   readonly agents: 'keep' | 'keep-not-served' | 'stop'
 }
 
+/** The machines a screen is shared from: a Mac, an X11 session, a PC under the MyGo app. */
+export type RemotePlatform = 'darwin' | 'linux' | 'win32'
+
 export interface RemoteState {
   readonly id: RemoteStateId
-  readonly platform: 'darwin' | 'linux'
+  readonly platform: RemotePlatform
   readonly build: RemoteBuild
   /** What will stand in the way after this: a lock hides a permission that is off. */
   readonly then: RemoteStateId | null
@@ -108,7 +111,7 @@ export interface CardControl {
   /** The Mac is held awake because someone is watching. */
   readonly awake: boolean
   /** So a viewer words this for the machine it is looking at. */
-  readonly machine: 'darwin' | 'linux'
+  readonly machine: RemotePlatform
 }
 
 export interface RemoteControlFacts {
@@ -183,6 +186,12 @@ export const LINUX_NO_XDOTOOL = `xdotool is not installed, so nothing can click 
 
 /** The Windows tab and a window card on Linux, with no xdotool to ask X which windows there are. */
 export const LINUX_WINDOWS_NEED_XDOTOOL = `Showing one window needs xdotool to find it: install it with ${XDOTOOL_INSTALL}`
+
+/**
+ * A PC's hand is the Cookrew app's own (main/windows-input.ts): what can be
+ * missing there is the app answering, not a tool or a grant.
+ */
+export const WINDOWS_NO_HAND = 'The Cookrew app on this PC is not answering, so nothing can click or type here: open Cookrew on the PC'
 
 const SCREEN_PANE = 'System Settings › Privacy & Security › Screen & System Audio Recording'
 const ACCESSIBILITY_PANE = 'System Settings › Privacy & Security › Accessibility'
@@ -301,6 +310,8 @@ function stateView(state: RemoteState, where: RemoteWhere, now: number, reach: U
     case 'needs-accessibility':
       // Linux has no System Settings to send anyone to: the fix is a line in a shell there.
       if (state.platform === 'linux') return plain('xdotool is missing', state.detail ?? LINUX_NO_XDOTOOL, where === 'away')
+      // A PC has no Settings page to send anyone to either: its hand is the app's.
+      if (state.platform === 'win32') return plain('Cannot click or type here', state.detail ?? WINDOWS_NO_HAND, where === 'away')
       return permissionView(state, where, 'Accessibility is off', 'open-accessibility-settings', `Turn on ${name} in ${ACCESSIBILITY_PANE} to control this Mac.${listedWords(state.build)}`)
     case 'needs-restart':
       return restartView(state, where)
@@ -346,7 +357,7 @@ export function parseRemoteState(raw: unknown): RemoteState | null {
   if (typeof raw !== 'object' || raw === null) return null
   const s = raw as Record<string, unknown>
   const build = s.build as Record<string, unknown> | null | undefined
-  if (!IDS.includes(s.id as RemoteStateId) || (s.platform !== 'darwin' && s.platform !== 'linux') || typeof build !== 'object' || build === null) return null
+  if (!IDS.includes(s.id as RemoteStateId) || (s.platform !== 'darwin' && s.platform !== 'linux' && s.platform !== 'win32') || typeof build !== 'object' || build === null) return null
   const settingsName = text(build.settingsName, 64)
   if (settingsName === null) return null
   if (build.restart !== 'self' && build.restart !== 'by-hand') return null
@@ -366,5 +377,6 @@ export function parseRemoteState(raw: unknown): RemoteState | null {
 export function parseCardControl(raw: unknown): CardControl | null {
   if (typeof raw !== 'object' || raw === null) return null
   const c = raw as Record<string, unknown>
-  return { switchOn: c.switchOn === true, until: time(c.until), heldBy: text(c.heldBy, 120), awake: c.awake === true, machine: c.machine === 'linux' ? 'linux' : 'darwin' }
+  const machine: RemotePlatform = c.machine === 'linux' || c.machine === 'win32' ? c.machine : 'darwin'
+  return { switchOn: c.switchOn === true, until: time(c.until), heldBy: text(c.heldBy, 120), awake: c.awake === true, machine }
 }
