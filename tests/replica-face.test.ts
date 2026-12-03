@@ -34,8 +34,9 @@ describe('which face a card gets', () => {
 describe('the picture path is untouched when the flag is off', () => {
   const layer = read('BrowserLayer.tsx')
 
-  it('the browser layer picks MobileBrowserFrame itself unless the face is the replica', () => {
-    expect(layer).toMatch(/replicaFaceFor\(\{ client, vphone, enabled: replicaEnabled\(\) \}\) === 'replica' \? ReplicaFrame : MobileBrowserFrame/)
+  it('the browser layer picks MobileBrowserFrame itself unless the face is the replica or the layout stream', () => {
+    expect(layer).toMatch(/const FACES: Record<LiveFace, typeof MobileBrowserFrame> = \{\s*picture: MobileBrowserFrame,\s*replica: ReplicaFrame,\s*layout: LayoutFrame\s*\}/)
+    expect(layer).toMatch(/const Face = FACES\[replicaFaceFor\(\{ client, vphone, enabled: replicaEnabled\(\), layout: layoutEnabled\(\) \}\)\]/)
   })
 
   it('the headless stream case passes the very props it always did', () => {
