@@ -1,6 +1,6 @@
 /**
- * WHAT A LAYOUT LIST CANNOT HOLD, AS H.264 (owner 2026-12-02: 直接按H.264做…
- * 不回落jpeg，逐帧图片要完全放弃掉).
+ * WHAT A LAYOUT LIST CANNOT HOLD, AS H.264 (owner 2026-12-02: H.264 for the ROI only,
+ * no JPEG fallback, no picture per frame at all).
  *
  * A frame of any origin, a canvas, a video, an embed: the list has an ROI op
  * (9) for its box, and its pixels come from the card's OWN screencast (the

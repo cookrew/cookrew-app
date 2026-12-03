@@ -1,5 +1,5 @@
 /**
- * WHAT THE LAYOUT STREAM SAYS (owner 2026-12-03: 这一版可以了，集成并发个版本).
+ * WHAT THE LAYOUT STREAM SAYS (owner 2026-12-03: this version is good, integrate it and release).
  *
  * The Mac's card Chrome lays the page out; the phone draws the result itself
  * (layout-list.ts) and scrolls it locally. It opens on the card's replica
