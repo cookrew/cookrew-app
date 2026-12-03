@@ -841,11 +841,29 @@ function fromShell(channel: string, args: readonly unknown[]): boolean {
 export const caffeinateArgs = (type: string, pid: number): string[] =>
   type === 'prevent-display-sleep' ? ['-d', '-i', '-w', String(pid)] : ['-i', '-w', String(pid)]
 
+/**
+ * WINDOWS HAS NO `open` AND NO caffeinate. There the app opens and keeps awake
+ * for the daemon, with the system's own calls (native/shell_open.go: ShellExecute
+ * and power requests through MyGo); the Mac's daemon runs its programs as before.
+ */
+const throughTheApp = (): boolean => process.platform === 'win32'
+
 const blockers = new Map<number, ChildProcess>()
+/** The ids the app holds a request for (Windows): started until stopped. */
+const appBlockers = new Set<number>()
 let nextBlocker = 1
 export const powerSaveBlocker = {
   start(type: string): number {
     const id = nextBlocker++
+    if (throughTheApp()) {
+      if (!launch.nativeShell) {
+        missing('powerSaveBlocker.start')
+        return id
+      }
+      appBlockers.add(id)
+      toShell('keep-awake', { id, display: type === 'prevent-display-sleep', on: true })
+      return id
+    }
     const child = spawn('/usr/bin/caffeinate', caffeinateArgs(type, process.pid), { stdio: 'ignore' })
     child.on('error', (error) => console.error('[cookrewd] caffeinate failed:', error))
     child.on('exit', () => blockers.delete(id))
@@ -853,10 +871,15 @@ export const powerSaveBlocker = {
     return id
   },
   stop(id: number): void {
+    if (appBlockers.delete(id)) {
+      toShell('keep-awake', { id, on: false })
+      return
+    }
     blockers.get(id)?.kill()
     blockers.delete(id)
   },
   isStarted(id: number): boolean {
+    if (appBlockers.has(id)) return true
     const child = blockers.get(id)
     return child !== undefined && child.exitCode === null && child.signalCode === null
   }
@@ -943,11 +966,20 @@ const openWith = (args: string[]): Promise<void> =>
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`open exited ${code}`))))
   })
 
+/** Windows: the app opens it (`$shell:open`, answered once the system has), rejected as Electron's shell rejects. */
+const openByApp = (op: 'external' | 'path' | 'reveal', target: string): Promise<void> =>
+  askShell('$shell:open', [{ op, target }]).then(() => undefined)
+
 export const shell = loud('shell', {
-  openExternal: (url: string): Promise<void> => openWith([url]),
+  openExternal: (url: string): Promise<void> => (throughTheApp() ? openByApp('external', url) : openWith([url])),
   /** Electron answers an error string, empty on success. */
-  openPath: (target: string): Promise<string> => openWith([target]).then(() => '', (error: Error) => error.message),
+  openPath: (target: string): Promise<string> =>
+    (throughTheApp() ? openByApp('path', target) : openWith([target])).then(() => '', (error: Error) => error.message),
   showItemInFolder: (target: string): void => {
+    if (throughTheApp()) {
+      openByApp('reveal', target).catch((error) => console.error('[cookrewd] showing the item failed:', error))
+      return
+    }
     openWith(['-R', target]).catch((error) => console.error('[cookrewd] open -R failed:', error))
   }
 })

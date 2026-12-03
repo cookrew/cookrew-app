@@ -73,6 +73,11 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	daemonBridge, deskDaemon = bridge, d
 	// A daemon that ends on its own leaves a report, and the sheet asks then (app/crash_sheet.go).
 	watchDaemonDeath(d, bridge.Relaunching)
+	// What it asked to keep the computer awake ends with it (shell_open.go: Windows).
+	go func() {
+		<-d.Exited()
+		releaseAwake()
+	}()
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
 	return owner, quitsWithTheDaemon, nil
 }
