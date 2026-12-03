@@ -431,6 +431,10 @@ func p4Lines(c *ui.Context, text string, sp ui.Span, width, lh, lift float32) ui
 // notes in terminal-attachments.ts · attachmentIndex's order (the canvas's
 // cables, last first, each page once), drawn as itemViewOf draws them.
 func (s *Store) p4AgentThumbs(a FleetAgent) []p4Thumb {
+	// No canvas read yet (a first read or a switch that failed): no pages to show.
+	if s.Workspace == nil {
+		return nil
+	}
 	byID := map[string]Card{}
 	for _, n := range s.Workspace.Nodes {
 		byID[n.ID] = n

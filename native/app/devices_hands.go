@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -34,16 +35,25 @@ type devicesHands struct {
 	scroll map[string]*ui.ScrollState
 	// ring is the faces as the last frame drew them, in order; face where each stood
 	// (stage coordinates, as s.m17.face).
-	ring []dvSpot
-	face map[string]rect
+	ring   []dvSpot
+	inRing map[string]bool
+	face   map[string]rect
 	// reveal is the face the keys went to: its screen scrolls it into sight.
 	reveal string
 }
 
 func (d *devicesHands) ensure() {
 	if d.scroll == nil {
-		d.scroll, d.face = map[string]*ui.ScrollState{}, map[string]rect{}
+		d.scroll, d.face, d.inRing = map[string]*ui.ScrollState{}, map[string]rect{}, map[string]bool{}
 	}
+}
+
+// newPass starts the ring again: each build pass of the window (or of the
+// console's canvas) lists the faces it draws, once each.
+func (d *devicesHands) newPass() {
+	d.ensure()
+	d.ring = d.ring[:0]
+	clear(d.inRing)
 }
 
 // scrollOf is a machine's screen's place, kept for as long as the app runs.
@@ -63,12 +73,12 @@ func (s *Store) dvAtRest() bool {
 }
 
 // dvKeysFree: nothing stands over the stop that keeps its own keys (use-agent-keys.ts ·
-// [aria-modal] and focusPlace 'elsewhere'): the board, the wall, a sheet, a menu.
-func (s *Store) dvKeysFree() bool {
-	return s.dvAtRest() && s.shell.crash == nil && s.board == nil && s.inspector == nil && s.wall == nil &&
-		s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() &&
-		!s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil && s.account.sheet == nil &&
-		!s.moreOpen && !s.p7RoomUI.Open && s.m17.bar == nil && (s.hints == nil || !s.hints.pairing)
+// [aria-modal] and focusPlace 'elsewhere'): a field that takes text (the prompt, a
+// card's reply box, a name), the board, the wall, a sheet, a menu.
+func (s *Store) dvKeysFree(c *ui.Context) bool {
+	return s.dvAtRest() && !c.FocusTakesText() && s.p1NothingOver() && s.shell.crash == nil && s.crashAsk == nil &&
+		s.m17.bar == nil && (s.hints == nil || !s.hints.pairing) && s.launch == nil && !s.modelGuide.sheetOpen &&
+		s.daemonDown == "" && !s.shell.upd.confirm && (s.remote == nil || !s.remote.confirm) && !s.pr.open
 }
 
 // dvPicked is the spot the keys stand on: this machine's card, or another one's.
@@ -86,7 +96,12 @@ func (s *Store) dvPicked() *dvSpot {
 func (s *Store) dvPress(p dvSpot) {
 	if !p.Local {
 		s.dv.pick = nil
-		s.m17OpenRemote(p.Machine, p.Workspace, p.Agent, s.m17.face[p.Agent], s.m17.faceSeen[p.Agent])
+		s.m17.ensure()
+		face, seen := s.dv.face[p.key()]
+		if !seen {
+			face, seen = s.m17.face[p.Agent], s.m17.faceSeen[p.Agent]
+		}
+		s.m17OpenRemote(p.Machine, p.Workspace, p.Agent, face, seen)
 		return
 	}
 	s.m17.remote = nil
@@ -117,15 +132,28 @@ func (s *Store) dvPickByKey(p dvSpot) {
 	s.dvPress(p)
 }
 
-// dvClose takes the card down, this machine's or another's.
+// dvClose takes the card down, this machine's or another's (Esc).
 func (s *Store) dvClose() {
 	s.dv.pick = nil
 	s.m17.remote = nil
 }
 
+// dvPressOutside is a press on the stop beside the card: it only closes the
+// card (ShelfCard.tsx · useOutsidePress), and reports whether one was up. Another
+// machine's card with words typed in its box stays (RemotePickCard.tsx: a draft
+// keeps it); this machine's keeps its draft for the agent anyway (draftOf).
+func (s *Store) dvPressOutside() bool {
+	up := s.dv.pick != nil || s.m17.remote != nil
+	s.dv.pick = nil
+	if r := s.m17.remote; r != nil && strings.TrimSpace(r.draft) == "" {
+		s.m17.remote = nil
+	}
+	return up
+}
+
 // dvKeys reads the keys at the devices stop against the faces the last frame drew.
 func (s *Store) dvKeys(c *ui.Context) {
-	if !s.dvKeysFree() {
+	if !s.dvKeysFree(c) {
 		return
 	}
 	at := s.dvPicked()
@@ -241,8 +269,14 @@ func (s *Store) dvFace(c *ui.Context, m *Machine, ws *FleetWorkspace, a FleetAge
 	if m.Local {
 		status = s.statusOf(a)
 	}
-	s.dv.ring = append(s.dv.ring, p)
+	// A store that never drew the devices stop (the console's canvas) has no maps yet.
+	s.m17.ensure()
+	s.dv.ensure()
 	key := p.key()
+	if !s.dv.inRing[key] {
+		s.dv.inRing[key] = true
+		s.dv.ring = append(s.dv.ring, p)
+	}
 	el := ui.Box(c).Size(size, size).Radius(size / 2).Key("dv-face-" + a.ID).
 		Label(a.Name + ", " + StatusWord(status) + ", on " + m.nameOf())
 	if m.Local {
@@ -270,22 +304,15 @@ func (s *Store) dvFace(c *ui.Context, m *Machine, ws *FleetWorkspace, a FleetAge
 	el.Children(func() { Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(size)), size) })
 }
 
-// dvOutside is the stop under a popped card: a press on it only closes the card
-// (ShelfCard.tsx · useOutsidePress), except on the face it popped from, which
-// opens that agent (the same face again).
-func (s *Store) dvOutside(c *ui.Context, w, h float64) {
-	at := s.dvPicked()
-	if at == nil || !s.dvAtRest() {
+// dvBackground is the stop's own paper, under the machines: a press there,
+// with a card up, only closes it. Faces, names and the dock keep their presses.
+func (s *Store) dvBackground(c *ui.Context, w, h float64) {
+	paper := ui.Box(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).Key("dv-paper")
+	if s.dvPicked() == nil {
+		paper.PassThrough()
 		return
 	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(40).Key("dv-outside").
-		Label("Close the card").OnClick(s.dvClose)
-	if f, ok := s.dv.face[at.key()]; ok {
-		p := *at
-		p.Local = s.dv.pick != nil
-		At(ui.Box(c).Size(float32(f.W), float32(f.H)).Radius(float32(f.W/2)).ZIndex(41).Key("dv-again").
-			Label("Open in full").OnClick(func() { s.dvPress(p) }), f.X, f.Y)
-	}
+	paper.Label("Close the card").OnClick(func() { s.dvPressOutside() })
 }
 
 // dvCardView is this machine's picked agent's card over the devices stop, at

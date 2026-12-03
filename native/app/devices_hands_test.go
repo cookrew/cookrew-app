@@ -97,8 +97,9 @@ func TestDevicesScreenHoldsEveryAgent(t *testing.T) {
 func dvKey(machine, agent string) string { return machine + "|" + agent }
 
 // This machine's face pops its agent's card; the same face again opens that
-// agent in full (its workspace switched to); a press elsewhere only closes the
-// card. Before: this machine's faces took no press at all.
+// agent in full (its workspace switched to); a press on the paper beside the
+// machines, or on a frame, only closes the card. Before: this machine's faces
+// took no press at all.
 func TestDevicesLocalFacePopsItsCard(t *testing.T) {
 	src := newM17Fake(t)
 	s, tt, cancel := runDevices(t, src)
@@ -113,25 +114,147 @@ func TestDevicesLocalFacePopsItsCard(t *testing.T) {
 	if _, ok := tt.Access("Editor's card"); !ok {
 		t.Fatalf("the card did not pop")
 	}
-	// A press beside the card, on the stop: the card closes, the stop stays.
-	if err := tt.Click("Close the card"); err != nil {
-		t.Fatalf("no outside: %v", err)
+	// Another workspace's agent: no × on its card (pickCard passes no onDelete).
+	if _, ok := tt.Access("Remove Editor"); ok {
+		t.Fatalf("a × on another workspace's agent's card")
 	}
-	tt.Frame()
-	if s.dv.pick != nil || s.stop != StopDevices {
-		t.Fatalf("outside press: pick %+v stop %v", s.dv.pick, s.stop)
-	}
-	// Pick it again; the second press on the face opens it in full, in its workspace.
-	if err := tt.Click("Editor, done, in Docs Site"); err != nil {
+	// Another face (here on the other machine): its card, at once.
+	if err := tt.Click("Builder, working, on Build Server"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("Open in full"); err != nil {
-		t.Fatalf("no second press on the face: %v", err)
+	if s.dv.pick != nil || s.m17.remote == nil || s.m17.remote.AgentID != "nb-builder" {
+		t.Fatalf("a second face did not switch the card: local %+v remote %+v", s.dv.pick, s.m17.remote)
+	}
+	// A press on the paper beside the machines: the card closes, the stop stays.
+	tt.ClickAt(700, HeaderH+30)
+	tt.Frame()
+	if s.dv.pick != nil || s.stop != StopDevices {
+		t.Fatalf("paper press: pick %+v stop %v", s.dv.pick, s.stop)
+	}
+	// The same face twice opens it in full, in its workspace.
+	for i := 0; i < 2; i++ {
+		if err := tt.Click("Editor, done, in Docs Site"); err != nil {
+			t.Fatalf("press %d on the face: %v", i+1, err)
+		}
+		tt.Frame()
 	}
 	tt.Frame()
 	if s.full != "ds-editor" || s.open != "demo-ws-1796031256500-1" {
 		t.Fatalf("second press: full %q open %q", s.full, s.open)
+	}
+}
+
+// With a card up the dock still takes its press and the screen still scrolls
+// (the review of 7725217b: a stage-wide veil ate both).
+func TestDevicesCardLeavesTheDockAndTheScroll(t *testing.T) {
+	src := newM17Fake(t)
+	crowdLocal(src, 40)
+	s, tt, cancel := runDevices(t, src)
+	defer cancel()
+	if err := tt.Click("Planner, needs you, in Release Room"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	scr, ok := tt.Access(s.Machines[0].nameOf() + "'s agents")
+	if !ok {
+		t.Fatal("no screen")
+	}
+	tt.Scroll(scr.Bounds.X+scr.Bounds.W/2, scr.Bounds.Y+scr.Bounds.H/2, 0, 120)
+	tt.Frame()
+	if st := s.dv.scrollOf(s.Machines[0].ID); st.Y <= 0 {
+		t.Fatalf("the screen did not scroll with a card up: %v", st.Y)
+	}
+	if err := tt.Click("WORKSPACES"); err != nil {
+		t.Fatalf("the dock did not take its press with a card up: %v", err)
+	}
+	tt.Frame()
+	if s.stop != StopWorkspaces || s.dv.pick != nil {
+		t.Fatalf("dock: stop %v pick %+v", s.stop, s.dv.pick)
+	}
+}
+
+// Another machine's card with words typed stays when the stop is pressed beside it.
+func TestDevicesRemoteDraftKeepsItsCard(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, cancel := runDevices(t, src)
+	defer cancel()
+	if err := tt.Click("Builder, working, on Build Server"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.m17.remote == nil {
+		t.Fatal("no remote card")
+	}
+	s.m17.remote.draft = "half a reply"
+	tt.ClickAt(700, HeaderH+30)
+	tt.Frame()
+	if s.m17.remote == nil {
+		t.Fatal("a press beside it dropped a typed reply")
+	}
+	s.m17.remote.draft = ""
+	tt.ClickAt(700, HeaderH+30)
+	tt.Frame()
+	if s.m17.remote != nil {
+		t.Fatal("an empty card stayed")
+	}
+}
+
+// The keys stay with a field that takes text: Tab in the card's reply box does not walk the faces.
+func TestDevicesKeysLeaveATextField(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, cancel := runDevices(t, src)
+	defer cancel()
+	if err := tt.Click("Planner, needs you, in Release Room"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Quick reply to Planner"); err != nil {
+		t.Fatalf("no reply box: %v", err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if s.dv.pick == nil || s.dv.pick.Agent != "rr-planner" {
+		t.Fatalf("keys in the reply box walked the faces: %+v", s.dv.pick)
+	}
+}
+
+// No canvas read yet (s.Workspace nil): a face's card still draws, without pages.
+func TestDevicesCardWithNoCanvas(t *testing.T) {
+	src := newM17Fake(t)
+	s, tt, cancel := runDevices(t, src)
+	defer cancel()
+	s.Workspace = nil
+	if err := tt.Click("Editor, done, in Docs Site"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.shell.crash != nil {
+		t.Fatalf("the card crashed the window: %+v", s.shell.crash)
+	}
+	if _, ok := tt.Access("Editor's card"); !ok {
+		t.Fatal("no card")
+	}
+}
+
+// The console's canvas draws machines on a store that never drew the devices
+// stop: its faces' maps are made where they are filled, and the ring is listed once.
+func TestDevicesConsoleCanvasFreshStore(t *testing.T) {
+	fx := loadFixture(t)
+	st := &Store{}
+	m := fx.Machines[1]
+	k := InkOf("ink", false)
+	tt := ui.NewTester(func(c *ui.Context) {
+		st.dv.newPass()
+		st.machineFrame(c, k, &m, 400, 260, 1, 1, true)
+	}, 600, 400)
+	for i := 0; i < 5; i++ {
+		tt.Frame()
+	}
+	if n := len(st.dv.ring); n != 2 {
+		t.Fatalf("ring of %d after 5 frames, want the machine's 2 agents", n)
 	}
 }
 

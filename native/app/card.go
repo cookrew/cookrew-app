@@ -222,7 +222,11 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		if files := reply.DroppedFiles(); files != nil {
 			s.p1CardDropped(a.ID, files)
 		}
-		// The × that removes the agent hangs off the corner (the app's confirm asks first).
+		// The × that removes the agent hangs off the corner (the app's confirm asks first);
+		// not on a card the devices stop popped for another workspace's agent (pickCard: no onDelete).
+		if !s.inOpenWorkspace(a.ID) {
+			return
+		}
 		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
@@ -255,4 +259,16 @@ func (s *Store) activityOf(a FleetAgent) *Activity {
 		act.Glance = &Glance{Message: a.Reply}
 	}
 	return act
+}
+
+// inOpenWorkspace: agent id is on the crew of the workspace open here.
+func (s *Store) inOpenWorkspace(id string) bool {
+	if ws := s.openWorkspace(); ws != nil {
+		for _, a := range ws.Agents {
+			if a.ID == id {
+				return true
+			}
+		}
+	}
+	return false
 }

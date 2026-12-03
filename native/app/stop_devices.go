@@ -15,11 +15,10 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 	if len(s.Machines) == 0 {
 		return
 	}
-	// The keys go by the faces the last frame drew (read at the frame's end: devices_hands.go); this frame draws them again.
+	// A card up: a press on the paper beside the machines only closes it (devices_hands.go).
 	s.m17.ensure()
 	s.dv.ensure()
-	s.dv.ring = s.dv.ring[:0]
-	defer s.dvOutside(c, w, h)
+	s.dvBackground(c, w, h)
 	// Every frame is the size this machine's screen gives (machineFrameOf).
 	local := s.Machines[0]
 	var ids []string
@@ -62,6 +61,10 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 			dim = 0.55 // zoom.css · .zv-other.off
 		}
 		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, U, false).Opacity(dim).Translate(unsnap(x), unsnap(y)), x, y).Key("machine-" + m.ID).OnClick(func() {
+			// With a card up, a press on a frame only closes it (ShelfCard.tsx · useOutsidePress).
+			if s.dvPressOutside() {
+				return
+			}
 			if m.Local {
 				s.goStop(StopWorkspaces)
 			} else if s.OpenMachine != nil || m.Online {
