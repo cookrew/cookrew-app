@@ -70,9 +70,6 @@ type WinChrome struct {
 	told, toldDark bool
 }
 
-// TextFocus reports whether the focus took text as of the last frame.
-func (w *WinChrome) TextFocus() bool { return w.textFocus.Load() }
-
 // SetFullScreen records the window's full screen, where it draws no buttons:
 // the bar's room goes with them.
 func (w *WinChrome) SetFullScreen(v bool) { w.full.Store(v) }
@@ -90,16 +87,14 @@ func (s *Store) p7Bar() float32 {
 	return p7CaptionRoom
 }
 
-// p7ChromeFrame tells the window what this frame's skin and focus make of it:
-// the border and the system's menus dark or light, and whether the focus takes
-// text (the lone F10 rule). A window call, made off the frame that found the
-// change.
+// p7ChromeFrame tells the window what this frame's skin makes of it: the
+// border and the system's menus dark or light. A window call, made off the
+// frame that found the change.
 func (s *Store) p7ChromeFrame(c *ui.Context, k Ink) {
 	w := s.WinChrome
 	if w == nil {
 		return
 	}
-	w.textFocus.Store(c.FocusTakesText())
 	if w.Dark != nil && (!w.told || w.toldDark != k.Dark) {
 		w.told, w.toldDark = true, k.Dark
 		go w.Dark(k.Dark)

@@ -7,7 +7,6 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
-	"runtime"
 	"syscall"
 	"unsafe"
 
