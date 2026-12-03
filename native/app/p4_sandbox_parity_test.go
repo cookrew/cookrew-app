@@ -36,6 +36,7 @@ func TestP4SelectedSandboxParity(t *testing.T) {
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	writePNG(t, filepath.Join(out, "p4-sandbox-got.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p4-sandbox.png"))
 	if err != nil {
 		t.Fatalf("no reference (%v); run parity/ref-p4.mjs sandbox", err)

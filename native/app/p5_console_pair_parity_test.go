@@ -82,6 +82,7 @@ func loadPairPage(t *testing.T, ctx context.Context, reg *consoletest.Registry, 
 // (the console's references are ref-p8.mjs's).
 func compareShot(t *testing.T, name string, got image.Image, crop image.Rectangle, budget, offBudget float64) {
 	t.Helper()
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p8-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p8.mjs %s", name, err, name)

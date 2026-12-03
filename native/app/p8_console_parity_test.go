@@ -101,6 +101,7 @@ func p8Shot(t *testing.T, name string, view func(*ui.Context), parts map[string]
 	ui.Render(view, 1180, 760, 1)
 	got := ui.Render(view, 1180, 760, 1)
 	writePNG(t, filepath.Join(out, "p8-"+name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p8-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p8.mjs %s", name, err, name)

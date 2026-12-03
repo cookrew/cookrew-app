@@ -37,6 +37,7 @@ func TestP8ParityFaceTip(t *testing.T) {
 	}
 	got := view.Image()
 	writePNG(t, filepath.Join(out, "p8-facetip.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p8-facetip.png"))
 	if err != nil {
 		t.Fatalf("no reference (%v); run parity/ref-p8.mjs facetip", err)

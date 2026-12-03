@@ -19,6 +19,7 @@ func TestP6HeadCountsParity(t *testing.T) {
 		s, settle := p2Store(t)
 		s.card = "rr-planner"
 		got := p4Draw(t, s, settle, "cardpages", image.Rect(395, 310, 759, 652))
+		parityOnMac(t)
 		ref, err := readPNG(filepath.Join("..", "parity", "ref", "p4-cardpages.png"))
 		if err != nil {
 			t.Fatal(err)

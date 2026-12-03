@@ -63,6 +63,7 @@ func TestP3ParityPhonePrompt(t *testing.T) {
 	_, tt := p3PhonePrompt(t, StopWorkspaces)
 	got := tt.Image()
 	writePNG(t, filepath.Join("..", "parity", "out", "p3-phone-prompt.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p3-phone-prompt.png"))
 	if err != nil {
 		t.Fatalf("no reference: %v", err)

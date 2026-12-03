@@ -62,6 +62,7 @@ func TestP8ParityDesk(t *testing.T) {
 			out := filepath.Join("..", "parity", "out")
 			os.MkdirAll(out, 0o755)
 			writePNG(t, filepath.Join(out, "p8-"+sc.name+".png"), got)
+			parityOnMac(t)
 			ref, err := readPNG(filepath.Join("..", "parity", "ref", "p8-"+sc.name+".png"))
 			if err != nil {
 				t.Fatalf("no reference (%v); run parity/ref-p8.mjs %s", err, sc.name)

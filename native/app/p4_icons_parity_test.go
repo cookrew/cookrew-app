@@ -64,6 +64,7 @@ func TestP4IconsParity(t *testing.T) {
 		band := image.Rect(0, si*80, 1000, si*80+80)
 		p4Compare(t, got, fmt.Sprintf("icons-%g", size), "p4-icons.png", band, band, 4.5, 0.06)
 	}
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p4-icons.png"))
 	if err != nil {
 		t.Fatal(err)

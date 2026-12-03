@@ -20,6 +20,7 @@ func TestP3ParityRemoteSwitch(t *testing.T) {
 	s.moreOpen = true
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "d-more.png"))
 	if err != nil {
 		t.Fatal(err)

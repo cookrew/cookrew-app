@@ -30,6 +30,7 @@ func TestP7ParityPathBadges(t *testing.T) {
 		})
 	}, 1180, 760, 1)
 	writePNG(t, "../parity/out/p7-path-badges.png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/p7-path-badges.png")
 	if err != nil {
 		t.Fatal(err)
