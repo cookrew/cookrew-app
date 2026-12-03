@@ -160,6 +160,16 @@ jobs:
           [W4]::SendMessage($app.H, $WM_QUERYENDSESSION, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
           [W4]::SendMessage($app.H, $WM_ENDSESSION, [IntPtr]1, [IntPtr]::Zero) | Out-Null
           if (Test-Path $run.Mark) { throw 'the session end returned with the crash mark still there: Windows may end the process right after it' }
+          $run.P.Refresh()
+          for ($i = 0; $i -lt 30 -and -not $run.P.HasExited; $i++) { Start-Sleep -Seconds 1; $run.P.Refresh() }
+          if (-not $run.P.HasExited) {
+            $script:found = @()
+            $left = Windows-Of $run.P.Id
+            "still running after a session end: windows $($left | ConvertTo-Json -Compress)" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
+            "stdout:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\out.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
+            "stderr:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\err.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
+            "children: $((Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run.P.Id)" | ForEach-Object ProcessId) -join ', ')" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
+          }
           Ended $run 'a session end'
           $fence = '```'
           "### The window closes`n$fence`n$(Get-Content -Raw $facts)`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
