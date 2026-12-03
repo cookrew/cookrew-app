@@ -19,6 +19,8 @@ type fakeNative struct {
 	asked2  []string // asks that reached the app
 	ax      bool
 	asked   []Message
+	touch   string   // what the finger does: "" = no sensor, else TouchID's answer
+	reasons []string // the reasons the sheet was drawn with
 }
 
 func (f *fakeNative) Notify(n Note, clicked func(), failed func(string)) {
@@ -50,6 +52,16 @@ func (f *fakeNative) Message(m Message) (int, error) {
 func (f *fakeNative) ScreenRecording() bool  { return true }
 func (f *fakeNative) Accessibility() bool    { return f.ax }
 func (f *fakeNative) AccessibilityAsk() bool { f.asked2 = append(f.asked2, "ax"); return f.ax }
+func (f *fakeNative) TouchIDAvailable() bool { return f.touch != "" }
+func (f *fakeNative) TouchID(reason string) string {
+	f.mu.Lock()
+	f.reasons = append(f.reasons, reason)
+	f.mu.Unlock()
+	if f.touch == "" {
+		return "unavailable"
+	}
+	return f.touch
+}
 func (f *fakeNative) Identity() Identity {
 	return Identity{Name: "Cookrew", Bundle: "dev.cookrew.app", Exe: "/Applications/Cookrew.app/Contents/MacOS/Cookrew", Packaged: true}
 }
@@ -287,6 +299,34 @@ func TestAskAccessibilityPrompt(t *testing.T) {
 	}
 	if len(n.asked2) != 1 {
 		t.Fatalf("a status read raised the prompt: %v", n.asked2)
+	}
+}
+
+// TOUCH ID IS THE APP'S TO ASK (B4): availability is a plain read that draws
+// nothing; a prompt carries its reason to the system's sheet and answers what
+// the finger did, a cancel apart from a wrong finger.
+func TestAskTouchID(t *testing.T) {
+	b, n, _ := bridge()
+	out, err := b.Ask("$shell:touchid", []any{map[string]any{"op": "available"}})
+	if err != nil || out.(map[string]any)["available"] != false {
+		t.Fatalf("no sensor said available: %+v %v", out, err)
+	}
+	for _, finger := range []string{"approved", "refused", "cancelled"} {
+		n.touch = finger
+		out, err = b.Ask("$shell:touchid", []any{map[string]any{"op": "available"}})
+		if err != nil || out.(map[string]any)["available"] != true {
+			t.Fatalf("a sensor said unavailable: %+v %v", out, err)
+		}
+		out, err = b.Ask("$shell:touchid", []any{map[string]any{"op": "prompt", "reason": "unlock Cookrew"}})
+		if err != nil || out.(map[string]any)["result"] != finger {
+			t.Fatalf("%s: answered %+v %v", finger, out, err)
+		}
+	}
+	if len(n.reasons) != 3 || n.reasons[0] != "unlock Cookrew" {
+		t.Fatalf("the sheet's reasons: %q (an availability read must draw nothing)", n.reasons)
+	}
+	if _, err := b.Ask("$shell:touchid", []any{map[string]any{"op": "enrol"}}); err == nil {
+		t.Fatal("an op nothing answers was answered")
 	}
 }
 

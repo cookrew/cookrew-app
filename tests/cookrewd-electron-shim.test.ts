@@ -186,6 +186,7 @@ describe('cookrewd electron shim', () => {
     await expect(dialog.showOpenDialog()).resolves.toEqual({ canceled: true, filePaths: [] })
     await expect(dialog.showMessageBox()).rejects.toThrow(/no screen/)
     await expect(systemPreferences.promptTouchID()).rejects.toThrow(/no Touch ID/)
+    expect(systemPreferences.canPromptTouchID()).toBe(false)
   })
 
   it('says encryption is unavailable rather than pretending', async () => {
@@ -510,6 +511,56 @@ describe('cookrewd electron shim', () => {
       shim.systemPreferences.getMediaAccessStatus('screen')
       await settle()
       expect(asked).toContain('$shell:grant:screen')
+    })
+
+    it('offers Touch ID as the app answers, warmed at connect, and draws nothing to read it', async () => {
+      const { shim, settle } = await native()
+      const ops: string[] = []
+      shim.setShellAsk(async (channel, args) => {
+        if (channel === '$shell:touchid') ops.push((args[0] as { op?: string })?.op ?? '')
+        return channel === '$shell:touchid' ? { available: true } : null
+      })
+      await settle()
+      // The lock screen's first status read already knows: no false on the first press.
+      expect(shim.systemPreferences.canPromptTouchID()).toBe(true)
+      expect(ops).toEqual(['available'])
+    })
+
+    it('resolves on a finger and rejects on a cancel, a wrong finger, or no sensor', async () => {
+      const { shim, settle } = await native()
+      const asked: Array<{ args: readonly unknown[]; timeoutMs?: number }> = []
+      let finger = 'approved'
+      shim.setShellAsk(async (channel, args, timeoutMs) => {
+        if (channel !== '$shell:touchid') return null
+        if ((args[0] as { op?: string })?.op === 'available') return { available: true }
+        asked.push({ args, timeoutMs })
+        return { result: finger }
+      })
+      await settle()
+      await expect(shim.systemPreferences.promptTouchID('unlock Cookrew')).resolves.toBeUndefined()
+      expect(asked[0].args[0]).toEqual({ op: 'prompt', reason: 'unlock Cookrew' })
+      // A person's finger is not a frame: the ask waits longer than the link's 10 s.
+      expect(asked[0].timeoutMs).toBeGreaterThanOrEqual(90_000)
+      for (const no of ['cancelled', 'refused']) {
+        finger = no
+        await expect(shim.systemPreferences.promptTouchID('unlock Cookrew')).rejects.toThrow(no)
+        expect(shim.systemPreferences.canPromptTouchID()).toBe(true)
+      }
+      finger = 'unavailable'
+      await expect(shim.systemPreferences.promptTouchID('unlock Cookrew')).rejects.toThrow(/unavailable/)
+      // The sensor went (a lid closed): the password is offered again at once.
+      expect(shim.systemPreferences.canPromptTouchID()).toBe(false)
+    })
+
+    it('waits for a person on a dialog, not the link\'s 10 s', async () => {
+      const { shim } = await native()
+      let waited: number | undefined
+      shim.setShellAsk(async (channel, _args, timeoutMs) => {
+        if (channel === '$shell:dialog') waited = timeoutMs
+        return { response: 0 }
+      })
+      await expect(shim.dialog.showMessageBox({ message: 'Restart?', buttons: ['Restart', 'Cancel'] })).resolves.toMatchObject({ response: 0 })
+      expect(waited).toBeGreaterThanOrEqual(60_000)
     })
 
     it('raises the accessibility prompt, and knows which app to name', async () => {

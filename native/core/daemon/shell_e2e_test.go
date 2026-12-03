@@ -29,6 +29,7 @@ type e2eNative struct {
 	notes      []shell.Note
 	clicked    map[string]func()
 	focused    int
+	touches    []string // the reasons Touch ID was asked with
 }
 
 func (n *e2eNative) Notify(note shell.Note, clicked func(), _ func(string)) {
@@ -68,6 +69,13 @@ func (n *e2eNative) Accessibility() bool                  { return true }
 func (n *e2eNative) AccessibilityAsk() bool {
 	atomic.AddInt32(&n.axAsked, 1)
 	return true
+}
+func (n *e2eNative) TouchIDAvailable() bool { return true }
+func (n *e2eNative) TouchID(reason string) string {
+	n.mu.Lock()
+	n.touches = append(n.touches, reason)
+	n.mu.Unlock()
+	return "approved"
 }
 func (n *e2eNative) Identity() shell.Identity {
 	atomic.AddInt32(&n.identAsked, 1)
@@ -366,5 +374,89 @@ func TestRealCookrewdAccessibilityPrompt(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&native.axAsked); got != 1 {
 		t.Fatalf("the app was asked to prompt %d times\n%s", got, logs.String())
+	}
+}
+
+// TOUCH ID IS OFFERED WHEN THE APP CAN ASK FOR IT (B4). The daemon has no
+// identity to present the sheet with; the app answers canPromptTouchID, so the
+// account's status offers it, and the lock's USE TOUCH ID asks the app. Real
+// daemon, real IPC; the app's hands are the fake (a person's finger is not
+// automatable).
+func TestRealCookrewdTouchIDOffered(t *testing.T) {
+	if os.Getenv("COOKREW_NATIVE_E2E") != "1" {
+		t.Skip("set COOKREW_NATIVE_E2E=1")
+	}
+	if runtime.GOOS != "darwin" {
+		t.Skip("darwin only for now")
+	}
+	repo, _ := filepath.Abs("../../..")
+	base, err := os.MkdirTemp("/tmp", "crw-tid-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(base)
+	opts, err := Isolated(base, repo, 18749)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Runtime = CheckoutRuntime(repo)
+	var logs syncBuffer
+	opts.Stdout, opts.Stderr = &logs, &logs
+	owner := source.NewOwner()
+	native := &e2eNative{}
+	b := &shell.Bridge{Native: native}
+	opts.OnEvent = func(ch string, args []any) {
+		if !b.Event(ch, args) {
+			owner.Dispatch(ch, args)
+		}
+	}
+	d, err := Launch(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		d.Stop()
+		<-d.Exited()
+		if t.Failed() {
+			t.Logf("cookrewd log:\n%s", logs.String())
+		}
+	}()
+	owner.Link = d.Link
+	b.Send, b.Window = d.Link.Send, d.Link.Window
+	d.Link.SetAsk(b.Ask)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := owner.Workspace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var touch map[string]any
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		out, err := d.Link.Invoke(ctx, "account:status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		touch, _ = out.(map[string]any)["touchId"].(map[string]any)
+		if touch["available"] == true {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if touch["available"] != true {
+		t.Fatalf("the account does not offer Touch ID the app can ask for: %v", touch)
+	}
+	// Signed out, nothing is locked: unlocking asks no finger.
+	out, err := d.Link.Invoke(ctx, "account:unlockTouchId")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := out.(map[string]any)["ok"].(bool); ok {
+		t.Fatalf("a signed-out account unlocked by Touch ID: %v", out)
+	}
+	native.mu.Lock()
+	drawn := len(native.touches)
+	native.mu.Unlock()
+	if drawn != 0 {
+		t.Fatalf("Touch ID was asked for with Touch ID off: %d", drawn)
 	}
 }

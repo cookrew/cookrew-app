@@ -53,7 +53,8 @@ if (Number.isInteger(ownerFd) && ownerFd > 2) {
   const pipe = new Socket({ fd: ownerFd, readable: true, writable: true })
   const link = startOwnerLink(pipe, pipe, shim.ownerDispatch)
   // The daemon's own asks go to the app's hands, and its answers come back (owner-link.ts · ask).
-  shim.setShellAsk((channel, args) => link.ask(channel, args))
+  // The timeout goes through: a person's answer (a dialog, a finger) waits longer than a frame.
+  shim.setShellAsk((channel, args, timeoutMs) => link.ask(channel, args, timeoutMs))
   // Events the window sent before this line are held by the shim and handed over now.
   shim.connectOwner((channel, args, essential) => link.emit(channel, args, essential === true))
   // The owner's app launched this daemon; when it lets go, the daemon goes,

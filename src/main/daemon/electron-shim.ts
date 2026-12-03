@@ -322,7 +322,7 @@ let ownerHasConnected = false
 const toShell = (name: string, ...args: unknown[]): void => toOwner(`$shell:${name}`, args)
 
 /** The daemon's own asks (owner-link.ts · ask), wired by entry.ts: what only the app's hands can do. */
-type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<unknown>
+type ShellAsk = (channel: string, args: readonly unknown[], timeoutMs?: number) => Promise<unknown>
 
 /**
  * Kept on globalThis, not in a module variable: the bundle can hold two copies
@@ -344,6 +344,9 @@ export function setShellAsk(fn: ShellAsk | null): void {
     refreshSecretsKey()
     // Who the app is, before main first asks (remoteBuild's name for Settings).
     refreshIdentity()
+    // And whether it can ask for a finger, before the lock screen first reads
+    // the account's status (canPromptTouchID is synchronous to main).
+    refreshTouchId()
   }
 }
 
@@ -381,7 +384,7 @@ const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number)
   if (!launch.nativeShell) return Promise.reject(new Error(`${channel}: this owner answers no asks`))
   const ask = askSlot.__cookrewShellAsk ?? null
   if (ask === null) return Promise.reject(new Error(`${channel}: the app is not there to answer`))
-  return timeoutMs === undefined ? ask(channel, args) : (ask as (c: string, a: readonly unknown[], t: number) => Promise<unknown>)(channel, args, timeoutMs)
+  return timeoutMs === undefined ? ask(channel, args) : ask(channel, args, timeoutMs)
 }
 
 /**
@@ -666,6 +669,9 @@ export const daemonIpcChannels = (): readonly string[] => [...handlers.keys()]
  * REFUSED, never answered for the person (a "turn on remote control?" box
  * answered 0 could mean yes).
  */
+/** A question waits for a person, not for a frame: the link's 10 s default answered "no" for them. */
+const DIALOG_ASK_MS = 10 * 60_000
+
 export const dialog = loud('dialog', {
   showOpenDialog: (): Promise<{ canceled: true; filePaths: string[] }> => Promise.resolve({ canceled: true, filePaths: [] }),
   showSaveDialog: (): Promise<{ canceled: true; filePath: undefined }> => Promise.resolve({ canceled: true, filePath: undefined }),
@@ -691,7 +697,7 @@ export const dialog = loud('dialog', {
         defaultId: typeof options?.defaultId === 'number' ? options.defaultId : 0,
         cancelId: typeof options?.cancelId === 'number' ? options.cancelId : -1
       }
-    ])) as { response?: unknown } | null
+    ], DIALOG_ASK_MS)) as { response?: unknown } | null
     const response = Number(answer?.response)
     return { response: Number.isFinite(response) ? response : -1, checkboxChecked: false }
   },
@@ -1000,6 +1006,27 @@ let grantStatus: string | null = null
 let grantAt = 0
 let grantAsking = false
 
+/** Whether the app can ask for a finger (core/shell · TouchIDAvailable), as it last answered. */
+let touchIdAvailable = false
+let touchIdAt = 0
+let touchIdAsking = false
+/** The sheet waits for a person (shell_touchid.go · touchIDLimit, 90 s); the ask a little longer. */
+const TOUCH_ID_ASK_MS = 100_000
+
+function refreshTouchId(): void {
+  if (!launch.nativeShell || touchIdAsking) return
+  touchIdAsking = true
+  void askShell('$shell:touchid', [{ op: 'available' }])
+    .then((answer) => {
+      touchIdAvailable = (answer as { available?: unknown } | null)?.available === true
+      touchIdAt = Date.now()
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      touchIdAsking = false
+    })
+}
+
 export const systemPreferences = loud('systemPreferences', {
   /**
    * The screen grant is the app's, and the app answers for it (core/shell ·
@@ -1064,8 +1091,31 @@ export const systemPreferences = loud('systemPreferences', {
     }
     return axStatus ?? false
   },
-  canPromptTouchID: (): boolean => false,
-  promptTouchID: (): Promise<never> => Promise.reject(new Error('cookrewd has no Touch ID to ask')),
+  /**
+   * Touch ID is the app's to present (core/shell · TouchID): the daemon has no
+   * identity of its own. Synchronous to main, so a cache the app fills, warmed
+   * at connect; a sensor can come and go (a lid closed on a desk display).
+   */
+  canPromptTouchID: (): boolean => {
+    if (!launch.nativeShell) return false
+    if (touchIdAt === 0 || Date.now() - touchIdAt >= GRANT_TTL_MS) refreshTouchId()
+    return touchIdAvailable
+  },
+  /**
+   * The system's own sheet, drawn by the app over its window. Electron's
+   * contract: resolves on a finger, rejects on anything else — a cancel too.
+   */
+  promptTouchID: async (reason?: unknown): Promise<void> => {
+    if (!launch.nativeShell) throw new Error('cookrewd has no Touch ID to ask')
+    const why = typeof reason === 'string' ? reason : ''
+    const answer = (await askShell('$shell:touchid', [{ op: 'prompt', reason: why }], TOUCH_ID_ASK_MS)) as { result?: unknown } | null
+    const result = typeof answer?.result === 'string' ? answer.result : 'refused'
+    if (result === 'unavailable') {
+      touchIdAvailable = false
+      touchIdAt = Date.now()
+    }
+    if (result !== 'approved') throw new Error(`Touch ID ${result}`)
+  },
   getUserDefault: (): undefined => undefined
 })
 
