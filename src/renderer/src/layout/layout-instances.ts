@@ -11,6 +11,9 @@
 import type { LayoutEntry, LayoutFont, LayoutOp } from '../../../shared/layout-list'
 import { imagePlacements, rgba } from './layout-paint'
 import { KIND, STRIDE } from './layout-shaders'
+
+/** What an image the phone cannot draw yet looks like: a light neutral grey. */
+export const IMAGE_PLACEHOLDER = '#eceef1'
 import type { Atlas, TextSystem } from './layout-text'
 
 export type Instance = readonly [texture: string | null, values: Float32Array]
@@ -113,7 +116,10 @@ export function entryInstances(entry: LayoutEntry, group: number, src: InstanceS
       }
       push(key, KIND.texture, box, zero, null, null, null, [0, 0, 1, 1], box)
     } else if (kind === 9) {
-      push(null, KIND.hatch, box, zero, null, null, null, null)
+      // An image the phone has no bytes for ('img', 'imgwait') is a calm neutral box, never a broken look;
+      // the card's own pixels are drawn over it when they come (an 'img' ROI). Frames, canvases, video: hatched.
+      if (typeof op[5] === 'string' && op[5].startsWith('img')) push(null, KIND.fill, box, zero, premul(IMAGE_PLACEHOLDER), null, null, null)
+      else push(null, KIND.hatch, box, zero, null, null, null, null)
       const video = src.video(entry.n)
       if (video) {
         const r = video.rect

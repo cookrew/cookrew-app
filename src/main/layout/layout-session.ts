@@ -27,7 +27,8 @@ import type { LayoutDown, LayoutPictureReason } from '../../shared/layout-wire'
 import { readLayoutUp } from '../../shared/layout-wire'
 import type { BrowserViewportState } from '../browser-viewport'
 import type { CastEncoderHost } from '../cast-encoder'
-import { startReplicaFetcher, type ReplicaFetcher } from '../replica/replica-fetch'
+import type { ReplicaFetcher } from '../replica/replica-fetch'
+import { acquirePageBodies } from './page-bodies'
 import type { ReplicaCdp } from '../replica/replica-tap'
 import { LayoutDocument, type CaptureViewport } from './layout-capture'
 import { LAYOUT_STYLES } from './layout-css'
@@ -195,7 +196,8 @@ export class LayoutSession {
     }
     this.cdp = cdp
     try {
-      this.fetcher = await (this.options.startFetcher ?? startReplicaFetcher)(cdp)
+      // The card's shared fetcher (it has been watching since the page was attached), or one started now.
+      this.fetcher = await acquirePageBodies(cdp, this.options.startFetcher)
     } catch (error) {
       console.error('The layout stream cannot read the card page’s images:', error)
     }
@@ -319,11 +321,20 @@ export class LayoutSession {
     const list = outcome.list
     if (list) {
       this.input.setScrollY(list.sy)
+      // Frames, canvases and video first in the encoder budget; then images with no bytes to have, from the card's
+      // screen. An image still on its way ('imgwait') is only a placeholder: its bytes are coming.
       const regions: RoiRegion[] = []
+      const images: RoiRegion[] = []
       for (const entry of list.e) {
         if (entry.g === 1) continue
-        for (const op of entry.o) if (op[0] === 9) regions.push({ id: entry.n, rect: [op[1] as number, op[2] as number, op[3] as number, op[4] as number] })
+        for (const op of entry.o) {
+          if (op[0] !== 9 || op[5] === 'imgwait') continue
+          const region: RoiRegion = { id: entry.n, rect: [op[1] as number, op[2] as number, op[3] as number, op[4] as number] }
+          if (op[5] === 'img') images.push(region)
+          else regions.push(region)
+        }
       }
+      regions.push(...images)
       this.roi.update(regions, list.sy, { width: list.vw, height: list.vh })
     }
   }
