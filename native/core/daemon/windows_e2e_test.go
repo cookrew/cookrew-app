@@ -88,11 +88,14 @@ func TestWindowsCookrewdTerminalRoundTrip(t *testing.T) {
 		defer mu.Unlock()
 		return strings.Contains(screen.String(), s)
 	}
-	go owner.Attach(ctx, card.ID, source.PtyStream{OnData: func(s string) {
-		mu.Lock()
-		screen.WriteString(s)
-		mu.Unlock()
-	}})
+	go owner.Attach(ctx, card.ID, source.PtyStream{
+		OnHello: func(source.Hello) {}, // the pane's size: Owner calls both, as the app's terminal takes both
+		OnData: func(s string) {
+			mu.Lock()
+			screen.WriteString(s)
+			mu.Unlock()
+		},
+	})
 	// PowerShell is up once it shows its prompt; then the line goes in. What is
 	// typed is not what comes back: ('pty-' + (40+2)) is pty-42 only once it runs.
 	for until := time.Now().Add(60 * time.Second); !seen("PS "); time.Sleep(200 * time.Millisecond) {
