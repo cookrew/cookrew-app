@@ -956,8 +956,36 @@ export const shell = loud('shell', {
 })
 
 const CLIPBOARD_TIMEOUT_MS = 2_000
+
+/**
+ * THE CLIPBOARD UNDER THE MYGO APP ON WINDOWS (W3, native/WINDOWS-W3.md):
+ * Windows has no pbcopy or pbpaste, so the app's hands do it ($shell:clipboard:
+ * MyGo's clipboard, CF_UNICODETEXT, native/deskclip). An ask is not
+ * synchronous, so what reads the machine's clipboard asks readTextAsync
+ * (use-source-electron.ts · readMachineClipboard), and readText says it cannot;
+ * a write is sent and not waited for, as Electron's writeText returns nothing.
+ * Elsewhere readTextAsync is absent and the daemon reads its own, as before.
+ */
+const appClipboard = launch.nativeShell && process.platform === 'win32'
+
+const readClipboardOfTheApp = async (): Promise<string> => {
+  try {
+    const answer = (await askShell('$shell:clipboard', [{ op: 'read' }])) as { text?: unknown } | null
+    return typeof answer?.text === 'string' ? answer.text : ''
+  } catch (error) {
+    console.error('[cookrewd] the app could not read the clipboard:', error)
+    return ''
+  }
+}
+
 export const clipboard = loud('clipboard', {
+  /** Not Electron's: the clipboard's text asked of the app, where only the app can read it (Windows). */
+  readTextAsync: appClipboard ? readClipboardOfTheApp : undefined,
   readText: (): string => {
+    if (appClipboard) {
+      missing('clipboard.readText on Windows (clipboard.readTextAsync asks the app)')
+      return ''
+    }
     try {
       return execFileSync('/usr/bin/pbpaste', { encoding: 'utf8', timeout: CLIPBOARD_TIMEOUT_MS })
     } catch (error) {
@@ -966,6 +994,10 @@ export const clipboard = loud('clipboard', {
     }
   },
   writeText: (text: string): void => {
+    if (appClipboard) {
+      askShell('$shell:clipboard', [{ op: 'write', text: String(text) }]).catch((error) => console.error('[cookrewd] the app could not write the clipboard:', error))
+      return
+    }
     try {
       execFileSync('/usr/bin/pbcopy', { input: text, timeout: CLIPBOARD_TIMEOUT_MS })
     } catch (error) {

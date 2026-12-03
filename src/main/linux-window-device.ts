@@ -78,7 +78,7 @@ export interface LinuxWindowDeps {
   x11(): X11Deps | null
   /** A picture of this part of the X screen (root pixels), fitted to a long side; null when none could be taken. */
   crop(rect: DisplayArea): Promise<WindowPicture | null>
-  readClipboard?: () => string
+  readClipboard?: () => string | Promise<string>
   now?: () => number
 }
 
@@ -108,7 +108,7 @@ const POINTER_METHODS = new Set(['input.tap', 'input.swipe', 'input.scroll'])
 
 export class LinuxWindowDevice implements PixelDevice {
   readonly remote: RemoteGate
-  readonly readClipboard?: () => string
+  readonly readClipboard?: () => string | Promise<string>
   private window: X11Window | null = null
   private lookedAt = Number.NEGATIVE_INFINITY
   private shown: Shown | null = null

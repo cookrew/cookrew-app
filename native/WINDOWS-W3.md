@@ -125,3 +125,37 @@ layout.
   joins whole writes. `TestW3TerminalTakesChinese` runs on darwin and on the
   runner; `TestW3TerminalCopyPasteOnWindows` runs on the runner (Ctrl+C copies
   or interrupts; Ctrl+V and Shift+Insert paste Chinese intact).
+
+## The clipboard on Windows
+
+- The daemon's electron (`src/main/daemon/electron-shim.ts`) read and wrote the
+  clipboard with `/usr/bin/pbpaste` and `/usr/bin/pbcopy`. Windows has neither
+  (P10 found this).
+- Under the MyGo app on Windows the clipboard is the app's. The daemon sends a
+  `$shell:clipboard` ask: `{op: "read"}` answers `{text}`, and
+  `{op: "write", text}` answers `{}` once the text is on the clipboard. The app
+  uses MyGo's clipboard (`native/deskclip`: text/plain, which is CF_UNICODETEXT
+  on Windows). An app without a clipboard, a write without text, and an unknown
+  op are refused (`core/shell · Clipboard`, optional on a Native).
+- An ask is not synchronous. The daemon has one system-clipboard reader,
+  `readMachineClipboard`: what a remote viewer's copy chord copied. It calls
+  `clipboard.readTextAsync`, and the copy reaches the viewer when the app
+  answers. A read that answers at once is still delivered at once, so Electron
+  and the Mac keep their timing. `readText()` answers `''` and logs once:
+  answering something it does not know would be worse. `writeText` sends and
+  does not wait, as Electron's returns nothing.
+- Windows has no screen device yet (`use-instances.ts`:
+  `platform !== 'darwin'` gives null), so this read is ready for W5's.
+- macOS is unchanged: pbpaste and pbcopy, and no `readTextAsync`. Electron's
+  Windows build never loads the shim.
+- Tests:
+  - `TestAskClipboard` (the bridge).
+  - The shim's "the clipboard" tests, run as win32 and as darwin.
+  - pixel-instance: a copy the app reads reaches the viewer; a failed read
+    reaches nobody.
+  - `readMachineClipboard`.
+  - On the runner: `native/deskclip · TestChineseClipboardRoundTrip`, on the
+    real Windows clipboard with the app's loop running (its own `TestMain`).
+    What the app copies, PowerShell's `Get-Clipboard` pastes whole, and what
+    `Set-Clipboard` copies, the app reads whole. The text has Chinese, U+20000,
+    an emoji and `\r\n`. An emptied clipboard reads `""`.
