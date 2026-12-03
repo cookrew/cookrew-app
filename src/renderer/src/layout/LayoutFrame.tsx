@@ -12,6 +12,7 @@
  */
 import { useRef, type CSSProperties } from 'react'
 import { MobileBrowserFrame } from '../MobileBrowserFrame'
+import { REPLICA_HINT_TEXT } from '../replica/replica-acting'
 import { replicaBadgeText } from '../replica/replica-face'
 import { useLayoutStream } from './use-layout-stream'
 
@@ -42,9 +43,25 @@ const BADGE: CSSProperties = {
   whiteSpace: 'nowrap'
 }
 
+const HINT: CSSProperties = {
+  position: 'absolute',
+  left: '50%',
+  bottom: 16,
+  transform: 'translateX(-50%)',
+  zIndex: 4,
+  maxWidth: 'calc(100% - 32px)',
+  padding: '6px 12px',
+  borderRadius: 999,
+  font: '500 12px/18px system-ui, sans-serif',
+  color: '#fff',
+  background: 'rgba(20, 17, 10, 0.78)',
+  pointerEvents: 'none',
+  textAlign: 'center'
+}
+
 export function LayoutFrame(props: FrameProps): React.JSX.Element {
   const stageRef = useRef<HTMLDivElement>(null)
-  const { view, bytes } = useLayoutStream(props.browserId, props.open, stageRef)
+  const { view, bytes, hint } = useLayoutStream(props.browserId, props.open, stageRef)
   const picture = view.kind === 'picture' || view.kind === 'off'
   const said = props.open ? replicaBadgeText(view, { bytes, lowData: false }) : null
 
@@ -55,6 +72,11 @@ export function LayoutFrame(props: FrameProps): React.JSX.Element {
       {said !== null && (
         <span className="layout-badge" role="status" aria-live="polite" style={BADGE}>
           {said}
+        </span>
+      )}
+      {!picture && hint !== null && (
+        <span className="layout-hint" role="status" aria-live="polite" style={HINT}>
+          {REPLICA_HINT_TEXT[hint]}
         </span>
       )}
     </div>
