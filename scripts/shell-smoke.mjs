@@ -15,6 +15,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { keychainArgs } from '../src/main/chrome-keychain.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const electron = path.join(root, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
@@ -174,7 +175,7 @@ async function main() {
     COOKREW_MOBILE_HTTPS_PORT: String(PHONE_PORT + 4)
   }
   for (const dir of [env.HOME, env.TMPDIR]) execFileSync('mkdir', ['-p', dir])
-  const shell = spawn(electron, [path.join(root, 'out/shell/index.js'), `--user-data-dir=${path.join(base, 'userdata')}`, `--remote-debugging-port=${CDP_PORT}`], {
+  const shell = spawn(electron, [path.join(root, 'out/shell/index.js'), `--user-data-dir=${path.join(base, 'userdata')}`, `--remote-debugging-port=${CDP_PORT}`, ...keychainArgs(env)], {
     cwd: root,
     env,
     stdio: ['ignore', 'pipe', 'pipe']

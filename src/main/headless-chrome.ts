@@ -35,6 +35,7 @@ import { FIELDS_BINDING, FIELDS_WATCH, PAGE_FIELDS_SCRIPT, sanitizeFieldReport, 
 import { restoreCardCookies } from './card-cookie-restore'
 import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
 import type { ReplicaCdp } from './replica/replica-tap'
+import { keychainOutOfReach as keychainOutOfReachFor } from './chrome-keychain.mjs'
 
 function httpJson<T>(url: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -146,19 +147,8 @@ export function keychainOutOfReach(
   accountHome: () => string = () => userInfo().homedir,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  if (platform !== 'darwin' || !env.HOME) return false
-  const real = (dir: string): string => {
-    try {
-      return realpathSync(dir)
-    } catch {
-      return path.resolve(dir)
-    }
-  }
-  try {
-    return real(env.HOME) !== real(accountHome())
-  } catch {
-    return false
-  }
+  // The judgment itself is chrome-keychain.mjs's, where the scripts that start Chrome reach it too.
+  return keychainOutOfReachFor(env, accountHome, platform, realpathSync)
 }
 
 /** One profile must never download browser components or multi-GB local models. */

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
+import { findChrome, HeadlessInstance, keychainOutOfReach } from '../src/main/headless-chrome'
 import { CastViewer, type OutboundFrame, type ViewerSink } from '../src/main/cast-viewer'
 import { createCastEncoder, type EncoderPage } from '../src/main/cast-encoder'
 import { VIDEO_REFRESHES } from '../src/main/cast-video-out'
@@ -38,6 +38,10 @@ async function encoderChrome(url: string): Promise<{ page: EncoderPage; close: (
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
+    // Spawned here, not by HeadlessInstance: a HOME that is not the account's
+    // has no login keychain, and without this Chrome makes macOS ask for one —
+    // a "Keychain Not Found" dialog on the owner's desk (2026-12-03 11:33, B1's run).
+    ...(keychainOutOfReach() ? ['--use-mock-keychain'] : []),
     url
   ]
   const proc: ChildProcess = spawn(chrome as string, args, { stdio: ['ignore', 'ignore', 'pipe'] })
