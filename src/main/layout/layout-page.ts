@@ -17,6 +17,8 @@ export type WatchSignal = 'm' | 'f1' | 'f0' | 's' | 'p'
 export interface LayoutPageHooks {
   /** The node ids of fields the watcher saw stop being secret since the last ask; throws when they cannot be read. */
   takeTurned(): Promise<number[]>
+  /** Scroll the document from the layout world (never the page's own); where it really is now. */
+  scrollTo(y: number): Promise<number>
   stop(): Promise<void>
 }
 
@@ -121,8 +123,20 @@ export async function startLayoutPage(cdp: ReplicaCdp, events: LayoutPageEvents)
     }
   }
 
+  const scrollTo = async (y: number): Promise<number> => {
+    if (stopped || context === null) return y
+    const answer = (await cdp.send('Runtime.evaluate', {
+      expression: `(window.scrollTo(0, ${Number.isFinite(y) ? Math.max(0, Math.round(y * 100) / 100) : 0}), window.scrollY)`,
+      contextId: context,
+      returnByValue: true
+    })) as Answer
+    const value = answer?.result?.value
+    return typeof value === 'number' ? value : y
+  }
+
   return {
     takeTurned,
+    scrollTo,
     stop: async () => {
       if (stopped) return
       stopped = true
