@@ -333,7 +333,7 @@ export function setShellAsk(fn: ShellAsk | null): void {
   // would be refused (a secret the owner meant to keep, dropped once).
   if (fn !== null) {
     // A new link is a new chance: a keychain locked last time may be open now.
-    secretsRefused = false
+    secretsRefusedAt = null
     refreshSecretsKey()
     // Who the app is, before main first asks (remoteBuild's name for Settings).
     refreshIdentity()
@@ -880,15 +880,21 @@ export const powerSaveBlocker = {
 let secretsKey: Buffer | null = null
 let secretsAsking = false
 /**
- * The app answered and refused (a locked or denied keychain): not asked again
- * until it connects again (setShellAsk), since the app keeps its refusal too.
- * "Not there to answer" is no refusal — boot's secrets.migrate asks before the
- * link is up, and that once made every later seal refuse (12-03).
+ * When the app last refused the key (a denied or locked keychain) or did not
+ * answer in time (its keychain prompt still up): asked again SECRETS_RETRY_MS
+ * later, or at once when it connects again. setShellAsk runs once a daemon, so
+ * a refusal that stuck would refuse every seal until a restart. The app keeps
+ * its own answer, so asking again never raises a second prompt. "Not there to
+ * answer" is no refusal at all: boot's secrets.migrate asks before the link is
+ * up, and that once made every later seal refuse (12-03).
  */
-let secretsRefused = false
+export const SECRETS_RETRY_MS = 30_000
+let secretsRefusedAt: number | null = null
+let secretsSaid = ''
 
 const refreshSecretsKey = (): void => {
-  if (!launch.nativeShell || secretsAsking || secretsKey !== null || secretsRefused) return
+  if (!launch.nativeShell || secretsAsking || secretsKey !== null) return
+  if (secretsRefusedAt !== null && Date.now() - secretsRefusedAt < SECRETS_RETRY_MS) return
   if (askSlot.__cookrewShellAsk == null) return
   secretsAsking = true
   void askShell('$shell:secrets', [{ op: 'key' }])
@@ -897,10 +903,14 @@ const refreshSecretsKey = (): void => {
       const key = typeof raw === 'string' ? Buffer.from(raw, 'base64') : null
       if (key === null || key.length !== 32) throw new Error('the app answered no 32-byte key')
       secretsKey = key
+      secretsRefusedAt = null
     })
     .catch((error: unknown) => {
-      secretsRefused = true
-      console.error(`[cookrewd] the app has no secrets key: ${String(error)}`)
+      secretsRefusedAt = Date.now()
+      const why = String(error)
+      // Said once per reason: the scrub reads every few seconds.
+      if (why !== secretsSaid) console.error(`[cookrewd] the app has no secrets key: ${why}`)
+      secretsSaid = why
     })
     .finally(() => {
       secretsAsking = false

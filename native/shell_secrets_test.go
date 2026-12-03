@@ -165,3 +165,49 @@ func TestNoKeychainDegrades(t *testing.T) {
 		t.Fatal("a sealer with no key opened")
 	}
 }
+
+// A read the keychain refuses (a prompt denied, a keychain locked) is never
+// "no key yet": a new key written over the old one is every sealed value lost.
+func TestRefusedReadNeverMakesANewKey(t *testing.T) {
+	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p9.secrets-test.refused")
+	read, add := keychainReadFn, keychainAddFn
+	t.Cleanup(func() { keychainReadFn, keychainAddFn = read, add })
+	keychainReadFn = func(string, string) ([]byte, error) { return nil, errors.New("the keychain answered -128") }
+	added := 0
+	keychainAddFn = func(string, string, []byte) error { added++; return nil }
+	if (&sealer{}).Available() {
+		t.Fatal("available after a refused read")
+	}
+	if added != 0 {
+		t.Fatalf("a refused read wrote a new key (%d)", added)
+	}
+}
+
+// Two processes making the key at once: the second takes the first's.
+func TestKeyMadeElsewhereIsTaken(t *testing.T) {
+	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p9.secrets-test.race")
+	read, add := keychainReadFn, keychainAddFn
+	t.Cleanup(func() { keychainReadFn, keychainAddFn = read, add })
+	theirs := make([]byte, 32)
+	for i := range theirs {
+		theirs[i] = 7
+	}
+	reads := 0
+	keychainReadFn = func(string, string) ([]byte, error) {
+		reads++
+		if reads == 1 {
+			return nil, errNoKeychainItem
+		}
+		return theirs, nil
+	}
+	keychainAddFn = func(string, string, []byte) error { return errKeychainItemExists }
+	s := &sealer{}
+	key, err := s.keyBytes()
+	if err != nil || string(key) != string(theirs) {
+		t.Fatalf("key %v, %v", key, err)
+	}
+	// Read once and kept: the keychain is not asked again.
+	if _, err := s.keyBytes(); err != nil || reads != 2 {
+		t.Fatalf("reads %d, %v", reads, err)
+	}
+}

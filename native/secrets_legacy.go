@@ -70,6 +70,9 @@ func openLegacy(key, box []byte) (string, error) {
 	return string(out[:len(out)-pad]), nil
 }
 
+// errNotProven is an old value the old key does not open to this secret.
+var errNotProven = errors.New("the old key does not open it")
+
 // secretSealer is the app's sealer as this needs it (appSealer; a test's own key).
 type secretSealer interface {
 	Seal(plain string) (string, error)
@@ -152,6 +155,11 @@ func recoverLegacySecrets(dir string, app secretSealer, password func() ([]byte,
 	for _, name := range names {
 		if err := resealLegacy(dir, name, key, app); err != nil {
 			result.Failed = append(result.Failed, name)
+			// Only a value the old key does not open is noted: a sealer that
+			// failed, or a file written meanwhile, is tried again next launch.
+			if !errors.Is(err, errNotProven) {
+				continue
+			}
 			if raw, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
 				if record, box := legacyBoxOf(raw); box != nil {
 					tried[name] = triedMark(record)
@@ -181,10 +189,10 @@ func resealLegacy(dir, name string, key []byte, app secretSealer) error {
 	}
 	plain, err := openLegacy(key, box)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", errNotProven, err)
 	}
 	if !strings.HasPrefix(plain, "cookrew-secret:"+name+"\n") {
-		return errors.New("did not open to this secret")
+		return fmt.Errorf("%w: it did not open to this secret", errNotProven)
 	}
 	sealed, err := app.Seal(plain)
 	if err != nil {

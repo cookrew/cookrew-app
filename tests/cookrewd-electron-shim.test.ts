@@ -478,6 +478,31 @@ describe('cookrewd electron shim', () => {
       expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
     })
 
+    it('asks again a while after a refusal or a timeout, with no reconnect (setShellAsk runs once)', async () => {
+      const { shim, settle } = await native()
+      let refuse = true
+      const key = Buffer.alloc(32, 5).toString('base64')
+      let asked = 0
+      shim.setShellAsk(async (channel) => {
+        if (channel !== '$shell:secrets') return null
+        asked++
+        if (refuse) throw new Error('the owner did not answer $shell:secrets within 10000 ms')
+        return { key }
+      })
+      await settle()
+      refuse = false
+      // Within the wait: not asked again, however often main looks.
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      expect(asked).toBe(1)
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + shim.SECRETS_RETRY_MS + 1)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      await settle()
+      expect(asked).toBe(2)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
+    })
+
     it('says it cannot seal when the app has no key', async () => {
       const { shim, settle } = await native()
       shim.setShellAsk(async () => {

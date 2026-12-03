@@ -174,3 +174,23 @@ func TestLegacyOpenRefusesBadPadding(t *testing.T) {
 		t.Fatal("another version opened")
 	}
 }
+
+// The app's sealer failing (a keychain locked at launch) notes nothing: next launch tries again.
+func TestLegacySecretsRetriedWhenTheAppCannotSeal(t *testing.T) {
+	dir := t.TempDir()
+	writeSecret(t, dir, "later", map[string]any{"sealed": chromiumSeal(t, "pw", "cookrew-secret:later\nv"), "createdAt": 1, "updatedAt": 1})
+	got := recoverLegacySecrets(dir, failingSealer{}, func() ([]byte, error) { return []byte("pw"), nil })
+	if strings.Join(got.Failed, ",") != "later" {
+		t.Fatalf("got %+v", got)
+	}
+	app := newGCMSealer(t)
+	again := recoverLegacySecrets(dir, app, func() ([]byte, error) { return []byte("pw"), nil })
+	if strings.Join(again.Sealed, ",") != "later" {
+		t.Fatalf("not tried again: %+v", again)
+	}
+}
+
+type failingSealer struct{}
+
+func (failingSealer) Seal(string) (string, error)   { return "", errors.New("the keychain is locked") }
+func (failingSealer) Unseal(string) (string, error) { return "", errors.New("the keychain is locked") }

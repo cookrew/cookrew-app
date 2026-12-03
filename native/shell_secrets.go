@@ -66,6 +66,7 @@ func bundleDir(exe string) string {
 // sealer is the app's AES-GCM sealer, its key read from the keychain once.
 type sealer struct {
 	mu    sync.Mutex
+	raw   []byte
 	aead  cipher.AEAD
 	err   error
 	tried bool
@@ -134,32 +135,55 @@ func (s *sealer) open() (cipher.AEAD, error) {
 		s.err = err
 		return nil, err
 	}
-	s.aead = aead
+	s.aead, s.raw = aead, key
 	return aead, nil
 }
 
-// keyBytes is the 32 bytes in the keychain, made on first use.
+// keyBytes is the 32 bytes in the keychain, made on first use; read once, as open does.
 func (s *sealer) keyBytes() ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.key()
+	if _, err := s.open(); err != nil {
+		return nil, err
+	}
+	return s.raw, nil
 }
 
-// key is the 32 bytes in the keychain, made and stored on first use.
+var (
+	errNoKeychainItem     = errors.New("the keychain has no such item")
+	errKeychainItemExists = errors.New("the keychain already has that item")
+)
+
+// key is the 32 bytes in the keychain, made and stored when there is no item.
+// Any other answer (a prompt denied, a locked keychain) is an error and never a
+// new key: a key replaced is every value sealed with it lost for good.
 func (s *sealer) key() ([]byte, error) {
 	service := secretsService()
-	if raw, err := keychainReadFn(service, secretsAccount); err == nil {
+	raw, err := keychainReadFn(service, secretsAccount)
+	if err == nil {
 		if len(raw) != 32 {
 			return nil, errors.New("the keychain's Cookrew key is not a 32-byte key")
 		}
 		return raw, nil
+	}
+	if !errors.Is(err, errNoKeychainItem) {
+		return nil, err
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
 	if err := keychainAddFn(service, secretsAccount, key); err != nil {
-		return nil, err
+		if !errors.Is(err, errKeychainItemExists) {
+			return nil, err
+		}
+		// Another process made it first: theirs is the key.
+		raw, err := keychainReadFn(service, secretsAccount)
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) != 32 {
+			return nil, errors.New("the keychain's Cookrew key is not a 32-byte key")
+		}
+		return raw, nil
 	}
 	return key, nil
 }
