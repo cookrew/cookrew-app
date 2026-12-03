@@ -500,7 +500,7 @@ describe('a screen behind the remote desk', () => {
     const read = vi.fn(() => new Promise<string>((resolve, reject) => answers.push({ resolve, reject })))
     const device: PixelDevice = {
       target: parseUseUrl('screen://main')!,
-      remote: { blocked: async () => null, inputRefusal: () => null, agentRefusal: () => null, mayDrive: () => true, cardControl: () => ({ switchOn: true, until: 1, heldBy: null, awake: false, machine: 'win32' }), admit: () => null, enter: () => () => undefined },
+      remote: { blocked: async () => null, inputRefusal: () => null, agentRefusal: () => null, mayDrive: () => true, cardControl: () => ({ switchOn: true, until: 1, heldBy: null, awake: false, machine: 'darwin' }), admit: () => null, enter: () => () => undefined },
       open: async () => ({ width: 100, height: 100 }),
       capture: async () => ({ jpeg: 'x' }),
       perform: async () => undefined,
