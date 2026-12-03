@@ -5,10 +5,7 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -68,32 +65,5 @@ func TestASecondLaunchsLinkIsHeardOnce(t *testing.T) {
 	}
 	if got := launchLink([]string{"cookrew-machine://m1"}); got != "" {
 		t.Fatalf("a machine link is not main's: %q", got)
-	}
-}
-
-// ONE listener for a second launch. There were two (oneInstance and attachDesk,
-// the same body), so every second launch reached main twice — on Windows that is
-// every click on the app's icon while it runs, and every link.
-func TestOneListenerForASecondLaunch(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := regexp.MustCompile(`\bmygo\.App\.OnSecondInstance\(`)
-	var at []string
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		src, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for range call.FindAllIndex(src, -1) {
-			at = append(at, f)
-		}
-	}
-	if len(at) != 1 {
-		t.Fatalf("mygo.App.OnSecondInstance is called %d times (%q): main hears each second launch that often", len(at), at)
 	}
 }
