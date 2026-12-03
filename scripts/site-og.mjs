@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { keychainArgs } from '../src/main/chrome-keychain.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const brand = readFileSync(path.join(root, 'registry', 'src', 'site-brand.ts'), 'utf8')
@@ -54,7 +55,7 @@ if (port) {
   page.close()
 } else {
   try {
-    execFileSync('timeout', ['40', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--allow-file-access-from-files', `--user-data-dir=${dir}/profile`, '--window-size=1200,630', '--force-device-scale-factor=1', '--timeout=15000', '--virtual-time-budget=5000', `--screenshot=${png}`, `file://${file}`], { stdio: 'ignore', timeout: 60000 })
+    execFileSync('timeout', ['40', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '--headless=new', ...keychainArgs(), '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--allow-file-access-from-files', `--user-data-dir=${dir}/profile`, '--window-size=1200,630', '--force-device-scale-factor=1', '--timeout=15000', '--virtual-time-budget=5000', `--screenshot=${png}`, `file://${file}`], { stdio: 'ignore', timeout: 60000 })
   } catch {
     // a timeout after the capture is fine
   }

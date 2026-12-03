@@ -103,7 +103,7 @@ func TestGlobalPromptWorks(t *testing.T) {
 				fn()
 			case <-time.After(20 * time.Millisecond):
 			case <-ctx.Done():
-				t.Fatalf("waiting for %s", what)
+				t.Fatalf("waiting for %s (the terminal was sent %q)", what, src.typedNow())
 			}
 		}
 	}
@@ -164,10 +164,18 @@ func TestGlobalPromptWorks(t *testing.T) {
 	s.putActivity(idle)
 	tt.Frame()
 
-	// The tray: Esc goes to the terminal, paste as one bracketed paste.
+	// The tray: Esc goes to the terminal, paste as one bracketed paste — each a write of its own,
+	// however late the key lane's goroutine runs. It starts here only once both wait in it, as a
+	// loaded machine scheduled it in the 0.7.4 gate (load 30+), where the two left as one write,
+	// "\x1b\x1b[200~…" (p2_keys_lane.go).
+	if s.keys != nil {
+		t.Fatal("the key lane already runs: nothing would be queued behind its start")
+	}
+	s.keys = make(chan termKeys, 256)
 	must(tt.Click("Escape"))
 	tt.SetClipboard("line one\nline two")
 	must(tt.Click("Paste from the clipboard"))
+	go runKeys(s.ctx, s.src, s.keys)
 	pump("the keys", func() bool {
 		got := src.typedNow()
 		return strings.Contains(got, "rr-reviewer:\x1b|") && strings.Contains(got, "rr-reviewer:\x1b[200~line one\nline two\x1b[201~")

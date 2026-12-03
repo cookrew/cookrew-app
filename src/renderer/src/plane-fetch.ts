@@ -84,13 +84,26 @@ const toRelay = (url: string, headers: HeadersInit | undefined): { url: string; 
   return relayRequestFor(url, headers)
 }
 
-export async function planeFetch(url: string, init: RequestInit = {}): Promise<Response> {
+/**
+ * `idempotent`: a WRITE the caller knows is safe to send twice — an attachment
+ * upload stores its bytes under a fresh name and answers with the path, so a
+ * second copy is only a spare file. Such a write is retried on the relay like
+ * a read. Owner 2026-12-02: a phone on the direct link sent a compressed screen
+ * recording down the data channel, the long upload starved the link, the plane
+ * fell back, and the upload was abandoned with "the plane this request was
+ * sent on was left" — while the relay was right there.
+ */
+export interface PlaneFetchOptions {
+  idempotent?: boolean
+}
+
+export async function planeFetch(url: string, init: RequestInit = {}, options: PlaneFetchOptions = {}): Promise<Response> {
   const sent = dataPlane()
   const sameMachine = heldScope()
   try {
     return await onePlane(url, init, sent)
   } catch (error) {
-    const again = sameMachine() ? relayRetryUrl(url, init, sent) : null
+    const again = sameMachine() ? relayRetryUrl(url, init, sent, options.idempotent === true) : null
     if (again === null) throw error
     return fetchOnRelay(again, init)
   }
@@ -158,15 +171,16 @@ async function onePlane(url: string, init: RequestInit, sent: DataPlane): Promis
  * "no reading" for machines that were fine. The relay never went away, so a
  * GET (or HEAD) that failed on a direct plane for any reason but the caller's
  * own abort goes again there. A write does not: it may have been carried out,
- * and the callers that send writes keep their own retries (raw-input-queue.ts).
+ * and the callers that send writes keep their own retries (raw-input-queue.ts)
+ * — unless the caller says it is idempotent (an attachment upload, above).
  *
  * The address: a direct origin is swapped for the machine's relay address,
  * the path kept; a link keeps the relay's URLs, so it is the same one.
  */
-const relayRetryUrl = (url: string, init: RequestInit, sent: DataPlane): string | null => {
+const relayRetryUrl = (url: string, init: RequestInit, sent: DataPlane, idempotent: boolean): string | null => {
   if (sent.kind === 'relay' || init.signal?.aborted === true) return null
   const method = (init.method ?? 'GET').toUpperCase()
-  if (method !== 'GET' && method !== 'HEAD') return null
+  if (method !== 'GET' && method !== 'HEAD' && !idempotent) return null
   if (sent.origin !== '') return url.startsWith(`${sent.origin}/`) ? `${clientBase()}${url.slice(sent.origin.length)}` : null
   // A link keeps the relay's URLs; a URL built for some other origin is not one to send there.
   return linkPath(url) === null ? null : url

@@ -40,6 +40,7 @@
  */
 import { spawn } from 'node:child_process'
 import { guardChromeWithParent, reapOrphans } from './chrome-reaper.mjs'
+import { keychainArgs } from '../src/main/chrome-keychain.mjs'
 import { ZOOM_POINT, wheelScroll, zoomTo } from './perf-zoom-motion.mjs'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import http from 'node:http'
@@ -116,6 +117,8 @@ export async function launchChrome({ width, height, chrome = findChrome() }) {
       '--disable-component-update',
       '--hide-scrollbars',
       '--mute-audio',
+      // No keychain dialog where this HOME has none (chrome-keychain.mjs).
+      ...keychainArgs(),
       'about:blank'
   ])
   const child = spawn(launch.command, launch.args, { stdio: 'ignore' })

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/cookrew/cookrew-app/native/core/ownerlink"
@@ -22,11 +23,16 @@ import (
 // ExitRefused is cookrewd's exit code when it refuses to boot (entry.ts EX_CONFIG).
 const ExitRefused = 78
 
+// nativeShellEnv tells the daemon that its owner is this native app, which
+// answers the shell's services as $shell:* (core/shell): electron-shim.ts ·
+// launch.nativeShell reads it. Every daemon Launch starts is this app's.
+const nativeShellEnv = "COOKREWD_SHELL=native"
+
 // Options say what to run.
 type Options struct {
-	// Runtime runs the daemon's JavaScript: the Electron binary (node-pty is
-	// built for Electron's ABI) with ELECTRON_RUN_AS_NODE=1, or a plain node
-	// once the daemon ships its own runtime.
+	// Runtime runs the daemon's JavaScript: a plain node (the bundle's
+	// cookrewd), or an Electron binary with ELECTRON_RUN_AS_NODE=1 (a
+	// checkout's, and bundles packed with COOKREW_DAEMON_RUNTIME=electron).
 	Runtime string
 	// Entry is out/daemon/index.js.
 	Entry string
@@ -38,6 +44,11 @@ type Options struct {
 	// (Isolated sets it). Dir is the daemon's working directory (default:
 	// the entry's folder).
 	Clean bool
+	// Scrub drops what would run code inside the daemon from the inherited
+	// environment (scrubbed): the shipped daemon holds the account and the
+	// secrets' key, and Electron's fuses used to refuse these for it — a plain
+	// node has no fuses.
+	Scrub bool
 	Dir   string
 	// Stdout and Stderr receive the daemon's logs; nil inherits the app's.
 	Stdout, Stderr io.Writer
@@ -78,6 +89,9 @@ func Launch(o Options) (*Daemon, error) {
 	var base []string
 	if !o.Clean {
 		base = os.Environ()
+		if o.Scrub {
+			base = scrubbed(base)
+		}
 	}
 	cmd.Env = append(base,
 		"ELECTRON_RUN_AS_NODE=1",
@@ -85,6 +99,9 @@ func Launch(o Options) (*Daemon, error) {
 		"COOKREWD_OWNER_FD=3",
 		"COOKREWD_PARENT_PIPE=1",
 		"COOKREWD_USER_DATA="+o.UserData,
+		// Not left to the options: Bundle.Live and Side never carried it, and the
+		// shipped daemon (0.7.0–0.7.3) served none of the shell's services.
+		nativeShellEnv,
 	)
 	cmd.Env = append(cmd.Env, o.Env...)
 	cmd.ExtraFiles = []*os.File{theirs} // fd 3
@@ -154,4 +171,22 @@ func (d *Daemon) ExitStatus() (code int, signal string) {
 func (d *Daemon) Stop() {
 	d.leash.Close()
 	d.Link.Close()
+}
+
+// scrubbedEnv names the variables a plain node runs code from before the daemon's
+// own: preloads and flags (NODE_OPTIONS), and module paths (NODE_PATH).
+var scrubbedEnv = []string{"NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE"}
+
+func scrubbed(env []string) []string {
+	out := make([]string, 0, len(env))
+next:
+	for _, kv := range env {
+		for _, k := range scrubbedEnv {
+			if strings.HasPrefix(kv, k+"=") {
+				continue next
+			}
+		}
+		out = append(out, kv)
+	}
+	return out
 }

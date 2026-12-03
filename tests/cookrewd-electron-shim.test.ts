@@ -64,6 +64,10 @@ describe('cookrewd boot guard', () => {
     expect(bundledResources(BUNDLED)).toBe('/Applications/Cookrew.app/Contents/Resources')
     expect(bundledResources('/Users/me/cookrew-app/out/daemon/index.js')).toBeNull()
     expect(bundledResources('/x/Cookrew.app/Contents/Resources/app.asar/out/main/index.js')).toBeNull()
+    // The plain-node bundle: the app unpacked beside the runtime (mygo-graft.cjs).
+    expect(bundledResources('/Applications/Cookrew.app/Contents/Resources/app/out/daemon/index.js')).toBe('/Applications/Cookrew.app/Contents/Resources')
+    expect(bundledResources('/x/Cookrew.app/Contents/Resources/apps/out/daemon/index.js')).toBeNull()
+    expect(bundledResources('/x/Cookrew.app/Contents/Resources/app/out/main/index.js')).toBeNull()
   })
 
   it('lets the bundle\'s own daemon boot as the live app, herdr and all', () => {
@@ -487,12 +491,23 @@ describe('cookrewd electron shim', () => {
       shim.BrowserWindow.getAllWindows()[0].focus()
       expect(sent).toEqual([['$shell:relaunch', []], ['$shell:focus', []]])
     })
+
+    // The scheme is the app's: it declares cookrew:// and claims it at launch
+    // (native/shell_desktop.go). Main's own claim (index.ts · registerDeepLinkScheme)
+    // has nothing to do here, and nothing failed: no "could not register" at boot.
+    it('leaves cookrew:// to the app, and says the claim is not the daemon\'s to fail', async () => {
+      const { shim, sent } = await native()
+      expect(shim.app.setAsDefaultProtocolClient('cookrew')).toBe(true)
+      expect(sent).toEqual([])
+    })
   })
 
   it('has no notifications, and ignores the shell\'s words, under another owner', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const shim = await load()
     expect(shim.Notification.isSupported()).toBe(false)
+    // And nobody claims cookrew:// for it.
+    expect(shim.app.setAsDefaultProtocolClient('cookrew')).toBe(false)
     const opened = vi.fn()
     shim.app.on('open-url', opened)
     shim.ownerDispatch.send('$shell:open-url', ['cookrew://x'])

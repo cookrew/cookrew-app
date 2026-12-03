@@ -55,11 +55,25 @@ func (n *nShell) onWindow(fn func(*mygo.Window)) {
 	n.mu.Unlock()
 }
 
+// shownNote is what Notify holds of the system's notification (a *mygo.Notification).
+type shownNote interface {
+	Show() error
+	Close()
+	OnClick(fn func()) (off func())
+}
+
+// newShownNote makes the system's notification; the tests put a stand-in here.
+var newShownNote = func(note shell.Note) shownNote {
+	return mygo.NewNotification(mygo.NotificationOptions{ID: note.ID, Title: note.Title, Body: note.Body, Silent: note.Silent})
+}
+
 // Notify shows a desktop notification; clicked and failed go back to the daemon.
 func (n *nShell) Notify(note shell.Note, clicked func(), failed func(why string)) {
 	n.onWindow(func(*mygo.Window) {
-		shown := mygo.NewNotification(mygo.NotificationOptions{ID: note.ID, Title: note.Title, Body: note.Body, Silent: note.Silent})
-		shown.OnClick(clicked)
+		shown := newShownNote(note)
+		// Its click comes back once, through notificationClicked (App.OnNotificationClick,
+		// which MyGo fires after the notification's own OnClick listeners): a listener on
+		// the notification too had the daemon hear every click twice.
 		n.trayMu.Lock()
 		if n.notes == nil {
 			n.notes = map[string]func(){}
@@ -174,13 +188,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		watchDaemon(deskDaemon, w, store)
 	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
-	mygo.App.OnSecondInstance(func(args []string, _ string) {
-		if daemonBridge != nil {
-			daemonBridge.SecondInstance(args)
-			daemonBridge.Focused(true)
-		}
-		deskShell.Focus()
-	})
+	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {
 			daemonBridge.Focused(true)
@@ -192,14 +200,15 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		}
 	})
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
-	if runBundle() != "" {
-		if err := mygo.App.RegisterURLScheme("cookrew"); err != nil {
-			log.Printf("cookrew: could not take cookrew://: %v", err)
+	if bundle := runBundle(); bundle != "" {
+		if claimsURLSchemes(bundle, *baseFlag, sideBundle()) {
+			for _, scheme := range urlSchemes {
+				if err := mygo.App.RegisterURLScheme(scheme); err != nil {
+					log.Printf("cookrew: could not take %s://: %v", scheme, err)
+				}
+			}
 		}
-		// The guest's scheme (B5): the bundle declares it (mygo.json · urlSchemes).
-		if err := mygo.App.RegisterURLScheme("cookrew-machine"); err != nil {
-			log.Printf("cookrew: could not take cookrew-machine://: %v", err)
-		}
+		// A link handed to this copy by name (open -a) is still heard, claimed or not.
 		mygo.App.OnOpenURL(func(link string) {
 			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
 			// that machine. cookrew:// is the account's, and the daemon knows its shapes.

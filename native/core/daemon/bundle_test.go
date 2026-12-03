@@ -27,6 +27,30 @@ func TestBundleOf(t *testing.T) {
 	if !ok || !strings.HasSuffix(b.Entry, "Cookrew.app/Contents/Resources/app.asar/out/daemon/index.js") || filepath.Base(b.Runtime) != RuntimeName {
 		t.Fatalf("bundle %+v %v", b, ok)
 	}
+	if b.Root != filepath.Join(contents, "Resources", "app.asar") {
+		t.Fatalf("an asar bundle's root: %s", b.Root)
+	}
+	// The plain-node layout (mygo-graft.cjs): Resources/app is the app, and wins over an asar.
+	if err := os.MkdirAll(filepath.Join(contents, "Resources", "app", "out", "daemon"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := BundleOf(exe); !ok {
+		t.Fatal("an app folder without its entry hides the asar")
+	} else if b2, _ := BundleOf(exe); b2.Root != filepath.Join(contents, "Resources", "app.asar") {
+		t.Fatalf("an app folder with no entry was taken: %+v", b2)
+	}
+	os.WriteFile(filepath.Join(contents, "Resources", "app", "out", "daemon", "index.js"), nil, 0o644)
+	folder, ok := BundleOf(exe)
+	if !ok || folder.Root != filepath.Join(contents, "Resources", "app") || !strings.HasSuffix(folder.Entry, "Contents/Resources/app/out/daemon/index.js") {
+		t.Fatalf("folder bundle %+v %v", folder, ok)
+	}
+	if live, _ := folder.Live(); !live.Scrub || !hasEnv(live.Env, "COOKREWD_APP_ROOT="+folder.Root) {
+		t.Fatalf("the live daemon is not scrubbed or not rooted at the folder: %+v", live)
+	}
+	os.Remove(filepath.Join(contents, "Resources", "app.asar"))
+	if _, ok := BundleOf(exe); !ok {
+		t.Fatal("a folder bundle needs no asar")
+	}
 	if _, ok := BundleOf(filepath.Join(root, "bin", "native")); ok {
 		t.Fatal("a checkout's binary taken for a bundle")
 	}
@@ -52,4 +76,14 @@ func hasEnv(env []string, kv string) bool {
 		}
 	}
 	return false
+}
+
+// The shipped daemon runs on a plain node, which has no fuses: what would run code in it
+// before its own is not handed down from the person's environment.
+func TestScrubbed(t *testing.T) {
+	got := scrubbed([]string{"PATH=/bin", "NODE_OPTIONS=--require /tmp/x.js", "NODE_PATH=/tmp", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem", "NODE_REPL_EXTERNAL_MODULE=/m"})
+	want := []string{"PATH=/bin", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("scrubbed %q", got)
+	}
 }

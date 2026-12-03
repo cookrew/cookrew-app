@@ -60,8 +60,7 @@ func Isolated(base, appRoot string, port int) (Options, error) {
 			"COOKREW_MOBILE_PORT=" + strconv.Itoa(port),
 			"COOKREW_MOBILE_HTTPS_PORT=" + strconv.Itoa(port+4),
 			"COOKREWD_APP_ROOT=" + appRoot,
-			// The owner is this native app: it shows notifications and the menu bar item (core/shell).
-			"COOKREWD_SHELL=native",
+			// The owner is this native app: Launch says so (nativeShellEnv), for every daemon.
 		},
 	}, nil
 }

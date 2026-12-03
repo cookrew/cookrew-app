@@ -284,23 +284,30 @@ func (c *termConn) Resize(cols, rows int) error {
 type termKeys struct{ id, data string }
 
 // runKeys sends what is typed, in order, one batch at a time, joining
-// batches that wait (raw-input-queue.ts: one lane per terminal).
+// batches that wait (raw-input-queue.ts: one lane per terminal) — but never
+// across the lane's boundaries (p2KeysGoAlone): an Enter's chunk and a lone
+// Esc leave as writes of their own, however many keys wait behind them.
 func runKeys(ctx context.Context, src source.Source, in <-chan termKeys) {
+	// held was taken from the lane but could not join the batch before it: the next batch's start.
+	var held *termKeys
 	for {
 		var k termKeys
-		select {
-		case <-ctx.Done():
-			return
-		case k = <-in:
+		if held != nil {
+			k, held = *held, nil
+		} else {
+			select {
+			case <-ctx.Done():
+				return
+			case k = <-in:
+			}
 		}
 	more:
-		for {
+		for !p2KeysGoAlone(k.data) {
 			select {
 			case next := <-in:
-				if next.id != k.id {
-					src.Input(ctx, k.id, k.data)
-					k = next
-					continue
+				if next.id != k.id || p2KeysGoAlone(next.data) {
+					held = &next
+					break more
 				}
 				k.data += next.data
 			default:
