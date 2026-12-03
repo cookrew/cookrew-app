@@ -90,14 +90,12 @@ func (n *nShell) ScreenRecording() bool {
 	return err == nil
 }
 
-// grabPixels is one capture of an area, in pixels, fitted to maxSide.
+// grabPixels is one capture of an area, in pixels, fitted to maxSide: the
+// desk's frame (desk.Shoot), the one its tests take too.
 func grabPixels(r desk.Rect, maxSide int) (shot, error) {
-	if maxSide <= 0 {
-		maxSide = 1280
-	}
-	img, err := desk.Capture(r)
+	s, err := desk.Shoot(r, maxSide)
 	if err != nil {
 		return shot{}, err
 	}
-	return shotOf(img, maxSide)
+	return shot{jpeg: s.JPEG, w: s.W, h: s.H}, nil
 }
