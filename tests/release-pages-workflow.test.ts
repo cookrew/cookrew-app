@@ -20,6 +20,50 @@ const job = (name: string): string => {
   return next === -1 ? rest : rest.slice(0, next + 1)
 }
 
+interface Step {
+  text: string
+  name: string | null
+  uses: string | null
+  condition: string | null
+  run: string
+}
+
+/** A job's steps, each with its own keys: its name, action, condition and the commands it runs. */
+const stepsOf = (jobText: string): Step[] => {
+  const from = jobText.indexOf('\n    steps:\n')
+  if (from === -1) throw new Error('a job with no steps')
+  return jobText
+    .slice(from + '\n    steps:\n'.length)
+    .split(/\n(?= {6}- )/)
+    .filter((chunk) => chunk.startsWith('      - '))
+    .map((chunk) => {
+      // The first key shares its line with the dash: put it where the others are.
+      const text = chunk.replace(/^ {6}- /, '        ')
+      const key = (name: string): string | null => new RegExp(`^ {8}${name}: (.+)$`, 'm').exec(text)?.[1].trim() ?? null
+      const block = /^ {8}run: \|\n((?:(?: {10}.*)?\n?)*)/m.exec(text)
+      const run = block ? block[1].replace(/^ {10}/gm, '') : (key('run') ?? '')
+      return { text, name: key('name'), uses: key('uses'), condition: key('if'), run }
+    })
+}
+
+/**
+ * A step's condition as GitHub reads it, for the one form a step of this file
+ * takes: a repository variable compared with a literal. An unset variable is
+ * the empty string, and strings compare without regard to case. Any other
+ * condition is refused, so a new one cannot pass unread.
+ */
+const holds = (condition: string, vars: Record<string, string>): boolean => {
+  const parts = /^vars\.([A-Z0-9_]+) (==|!=) '([^']*)'$/.exec(condition)
+  if (!parts) throw new Error(`a condition this test does not read: ${condition}`)
+  const [, name, op, literal] = parts
+  const same = (vars[name] ?? '').toLowerCase() === literal.toLowerCase()
+  return op === '==' ? same : !same
+}
+
+/** The steps that run, with the repository's variables as given. */
+const stepsRun = (jobText: string, vars: Record<string, string>): Step[] =>
+  stepsOf(jobText).filter((step) => step.condition === null || holds(step.condition, vars))
+
 describe('the job that builds them', () => {
   const web = job('web')
 
@@ -33,20 +77,65 @@ describe('the job that builds them', () => {
     expect(web).toContain('npm ci --ignore-scripts')
   })
 
-  it('builds the console under the tag’s version and holds it to the size gate', () => {
-    // The console is the MyGo app compiled to WebAssembly (0.7.2), made into static files.
-    const build = 'go tool mygo build -platform web'
-    const pack = 'COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" node scripts/console-wasm.mjs native/build/web out/console'
-    expect(web).toContain('go-version-file: native/go.mod')
-    expect(web).toContain(build)
-    expect(web).toContain(pack)
-    expect(web).not.toContain('npm run console:build')
-    expect(web).toContain('npm run console:size')
-    expect(web.indexOf(build)).toBeLessThan(web.indexOf(pack))
-    expect(web.indexOf(pack)).toBeLessThan(web.indexOf('npm run console:size'))
-    // What Pages takes: no file over 25 MiB, and the version the tag names.
-    expect(web).toContain('test -z "$(find out/console -type f -size +25M)"')
-    expect(web).toContain('version.json\').version")" = "${GITHUB_REF_NAME#v}"')
+  // WHICH CONSOLE (0.7.4): the React one, as 0.7.1 built it, unless repository variable
+  // COOKREW_CONSOLE_ENGINE is wasm. Read as GitHub runs the job: the steps whose
+  // conditions hold, and the commands they run, in order.
+  const react = 'COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" npm run console:build'
+  const mygo = 'go tool mygo build -platform web'
+  const pack = 'COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" node scripts/console-wasm.mjs native/build/web out/console'
+
+  it('builds the React console under the tag’s version by default, and holds it to the size gate', () => {
+    const settings: Record<string, string>[] = [{}, { COOKREW_CONSOLE_ENGINE: '' }, { COOKREW_CONSOLE_ENGINE: 'react' }, { COOKREW_CONSOLE_ENGINE: 'wasm2' }]
+    for (const vars of settings) {
+      const ran = stepsRun(web, vars)
+      const commands = ran.map((step) => step.run).join('\n')
+      expect(commands, JSON.stringify(vars)).toContain(react)
+      expect(commands.indexOf(react)).toBeLessThan(commands.indexOf('npm run console:size'))
+      expect(commands).not.toContain(mygo)
+      expect(commands).not.toContain('console-wasm.mjs')
+      expect(ran.some((step) => step.uses?.startsWith('actions/setup-go'))).toBe(false)
+    }
+  })
+
+  it('builds the Wasm console instead when COOKREW_CONSOLE_ENGINE is wasm', () => {
+    for (const engine of ['wasm', 'WASM']) {
+      // GitHub compares strings without regard to case.
+      const ran = stepsRun(web, { COOKREW_CONSOLE_ENGINE: engine })
+      const commands = ran.map((step) => step.run).join('\n')
+      expect(commands).not.toContain('npm run console:build')
+      expect(ran.find((step) => step.uses?.startsWith('actions/setup-go'))?.text).toContain('go-version-file: native/go.mod')
+      expect(commands.indexOf(mygo)).toBeGreaterThan(-1)
+      expect(commands.indexOf(mygo)).toBeLessThan(commands.indexOf(pack))
+      expect(commands.indexOf(pack)).toBeLessThan(commands.indexOf('npm run console:size'))
+      expect(commands).toContain('ls out/console/assets/wasm/*.wasm')
+    }
+  })
+
+  it('builds exactly one console, whatever the variable says', () => {
+    for (const engine of [undefined, '', 'wasm', 'Wasm', 'react', ' wasm']) {
+      const vars: Record<string, string> = engine === undefined ? {} : { COOKREW_CONSOLE_ENGINE: engine }
+      const builds = stepsRun(web, vars).filter((step) => step.name?.startsWith('Build the console'))
+      expect(builds, String(engine)).toHaveLength(1)
+    }
+  })
+
+  it('either way hands the host the same directory, checked the same: no file over 25 MiB, page, policy, worker, the tag’s version', () => {
+    const settings: Record<string, string>[] = [{}, { COOKREW_CONSOLE_ENGINE: 'wasm' }]
+    for (const vars of settings) {
+      const ran = stepsRun(web, vars)
+      const commands = ran.map((step) => step.run).join('\n')
+      const built = commands.indexOf('npm run console:size')
+      for (const check of [
+        'test -z "$(find out/console -type f -size +25M)"',
+        'test -f out/console/index.html && test -f out/console/_headers && test -f out/console/sw.js',
+        'test "$(node -p "require(\'./out/console/version.json\').version")" = "${GITHUB_REF_NAME#v}"'
+      ]) {
+        expect(commands.indexOf(check), check).toBeGreaterThan(built)
+      }
+      const upload = ran.find((step) => step.uses?.startsWith('actions/upload-artifact') && step.text.includes('name: web-console'))
+      expect(upload?.text).toContain('path: out/console')
+      expect(commands).toContain('npm run site:build')
+    }
   })
 
   it('builds the site for this very release, and stops if its Mac build cannot be read', () => {

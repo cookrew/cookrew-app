@@ -80,4 +80,4 @@ keeps its details in its own file (native/WINDOWS-W3.md, native/WINDOWS-W4.md, â
 | Row | Lane | Scope | Release |
 |---|---|---|---|
 | B1 browsers | P4 | Browser cards on any Chromium the machine has (Chrome Beta/Dev/Canary, Brave, Arc, Vivaldi, Edge, per-user installs; Windows candidates only under MyGo), and a pinned, sha256-checked chrome-headless-shell downloaded when there is none. | 0.7.5 |
-| C1 console | P6 | release.yml builds the React console by default; `vars.COOKREW_CONSOLE_ENGINE=wasm` opts into the wasm one. | 0.7.4 |
+| C1 console | P6 | release.yml builds the React console by default; `vars.COOKREW_CONSOLE_ENGINE=wasm` opts into the wasm one. A React worker that finds a Wasm console cache takes over at once, once (scripts/console-sw.mjs). | 0.7.4 Â· done in 6b74eedc |
