@@ -71,9 +71,7 @@ function openTag(ix: DocumentIndex, n: number, rootColor: string, walk: Walk): s
       .join(';')
     if (style) parts.push(`style="${esc(style.replace(/currentcolor/gi, rootColor))}"`)
   }
-  return name
-    ? `<${parts.join(' ')}>`
-    : null
+  return `<${parts.join(' ')}>`
 }
 
 /** The markup of the subtree under `root` (not `root` itself unless `withRoot`), appended to walk.out. */
