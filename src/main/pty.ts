@@ -36,6 +36,7 @@ import { defaultProducerLease } from './producer-lease'
 import { PtyOwnership } from './pty-scope'
 import { defaultInputProvenance } from './input-provenance'
 import { multiplexerPreference } from './launch-defaults'
+import { windowsEnv, windowsPanesOn, windowsPowerShell } from './windows-panes'
 import type { Terminal as HeadlessTerminalType } from '@xterm/headless'
 import {
   decideReattach,
@@ -544,7 +545,8 @@ export class PtySession extends EventEmitter {
     super()
     this.terminalId = options.terminalId
     this.command = options.command
-    const shell = process.env.SHELL ?? '/bin/zsh'
+    // On Windows under the MyGo app the pane's shell is PowerShell (windows-panes.ts).
+    const shell = windowsPanesOn() ? windowsPowerShell(process.env) : (process.env.SHELL ?? '/bin/zsh')
     const cols = options.cols ?? 100
     const rows = options.rows ?? 30
     // A served terminal is pinned to the direct backend — see servedMux.
@@ -628,8 +630,9 @@ export class PtySession extends EventEmitter {
       rows: this.screen.rows,
       cwd: this.cwd,
       // The backend's own env last: it knows which server the attach must
-      // talk to (herdr's HERDR_SESSION), and nothing else does.
-      env: { ...this.paneEnvironment, ...spawnSpec.env }
+      // talk to (herdr's HERDR_SESSION), and nothing else does. On Windows one
+      // entry per name (windows-panes.ts · windowsEnv: Path and PATH are one).
+      env: windowsPanesOn() ? windowsEnv({ ...this.paneEnvironment, ...spawnSpec.env }) : { ...this.paneEnvironment, ...spawnSpec.env }
     })
     this.proc = proc
     this.attachOutputTail = ''
