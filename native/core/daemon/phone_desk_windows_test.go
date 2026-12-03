@@ -122,11 +122,7 @@ func TestAPhoneSeesAndDrivesThisPC(t *testing.T) {
 	targetColour := color.RGBA{0xE0, 0x20, 0x90, 0xff}
 
 	// The phone: this daemon's own pairing token (pairing-token.ts), a paired phone's credential.
-	raw, err := os.ReadFile(filepath.Join(base, "home", ".cookrew", "pairing-token"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := string(bytes.TrimSpace(raw))
+	token := pairingToken(ctx, t, filepath.Join(base, "home", ".cookrew"))
 	c := api.NewConsole(func() string { return token })
 	c.Enter(api.Scope{Base: "http://127.0.0.1:" + itoa(port)})
 	for {
@@ -265,6 +261,30 @@ func TestAPhoneSeesAndDrivesThisPC(t *testing.T) {
 	x, y = onFrame(tx+60, ty+60)
 	view.send(map[string]any{"t": "tap", "x": x, "y": y}, true)
 	target.Never(t, "a tap from a phone that gave control back", 2*time.Second, func(h desktest.Heard) bool { return h.Msg == desktest.LButtonDown })
+}
+
+// pairingToken is the daemon's own pairing token in its cookrew home, once
+// the daemon has written it.
+func pairingToken(ctx context.Context, t *testing.T, home string) string {
+	t.Helper()
+	ctx, stop := context.WithTimeout(ctx, time.Minute)
+	defer stop()
+	for {
+		raw, err := os.ReadFile(filepath.Join(home, "pairing-token"))
+		if token := string(bytes.TrimSpace(raw)); err == nil && token != "" {
+			return token
+		}
+		if ctx.Err() != nil {
+			var names []string
+			if entries, err := os.ReadDir(home); err == nil {
+				for _, e := range entries {
+					names = append(names, e.Name())
+				}
+			}
+			t.Fatalf("the daemon wrote no pairing token in %s (it holds: %s): %v", home, strings.Join(names, ", "), err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // control asks for a card's control (on) or hands it back: "" when it is
