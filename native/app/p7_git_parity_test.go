@@ -26,6 +26,7 @@ func TestP7ParityGitChip(t *testing.T) {
 		})
 	}, 1180, 760, 1)
 	writePNG(t, "../parity/out/p7-git-chip.png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/p7-git-chip.png")
 	if err != nil {
 		t.Fatal(err)

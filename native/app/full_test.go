@@ -119,6 +119,7 @@ func TestFullParity(t *testing.T) {
 	}
 	got := ui.Render(s.View, 1180, 760, 1)
 	writePNG(t, "../parity/out/full.png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/d-full.png")
 	if err != nil {
 		t.Skip(err)
@@ -165,6 +166,7 @@ func TestChatParity(t *testing.T) {
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
 	writePNG(t, "../parity/out/chat.png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/d-chat.png")
 	if err != nil {
 		t.Skip(err)

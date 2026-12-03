@@ -65,6 +65,7 @@ func p6DrawAs(t *testing.T, s *Store, settle func(), ref, name string, w, h int,
 	view.Frame()
 	got := view.Image()
 	writePNG(t, filepath.Join(out, "p6-"+name+".png"), got)
+	parityOnMac(t)
 	refImg, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+ref+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p6.mjs", name, err)

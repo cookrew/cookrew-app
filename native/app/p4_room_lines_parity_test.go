@@ -41,6 +41,7 @@ func TestP4RoomLinesParity(t *testing.T) {
 	}
 	view.Frame()
 	got := view.Image()
+	parityOnMac(t)
 	ref, err := readPNG("../parity/ref/p4-roomlines.png")
 	if err != nil {
 		t.Fatal(err)

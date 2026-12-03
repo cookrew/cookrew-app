@@ -40,6 +40,7 @@ func p3Shot(t *testing.T, name string, s *Store, crop image.Rectangle, budget, o
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
 	writePNG(t, filepath.Join(out, "p3-"+name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p3-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p3.mjs %s", name, err, name)
@@ -67,6 +68,7 @@ func p3ShotOf(t *testing.T, name string, view func(c *ui.Context), crop image.Re
 	ui.Render(view, 1180, 760, 1)
 	got := ui.Render(view, 1180, 760, 1)
 	writePNG(t, filepath.Join(out, "p3-"+name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p3-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p3.mjs %s", name, err, name)

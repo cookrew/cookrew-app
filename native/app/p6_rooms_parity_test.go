@@ -180,6 +180,7 @@ func p6Placement(t *testing.T, name string, band image.Rectangle) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+name+".png"))
 	if err != nil {
 		t.Fatal(err)
@@ -216,6 +217,7 @@ func TestP6RoomsParity(t *testing.T) {
 			view := p6RoomFrames(t, s, settle, 1180, 760)
 			got := view.Image()
 			writePNG(t, filepath.Join("..", "parity", "out", "p6-"+tc.name+".png"), got)
+			parityOnMac(t)
 			ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+tc.name+".png"))
 			if err != nil {
 				t.Fatal(err)

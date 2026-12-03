@@ -46,6 +46,7 @@ func TestP7ParityRouteAgent(t *testing.T) {
 	s.look = LookLive
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
+	parityOnMac(t)
 	ref, err := readPNG("../parity/ref/d-full.png")
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func TestP7ParityAppFrame(t *testing.T) {
 	s := p7Desk(t)
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
+	parityOnMac(t)
 	ref, err := readPNG("../parity/ref/d-workspaces.png")
 	if err != nil {
 		t.Fatal(err)

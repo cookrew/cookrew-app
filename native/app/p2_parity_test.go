@@ -121,6 +121,7 @@ func p2Crop(t *testing.T, name string, crop image.Rectangle, what string, mean, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p2-"+name+".png"))
 	if err != nil {
 		t.Fatal(err)
@@ -142,6 +143,7 @@ func p2DrawAt(t *testing.T, s *Store, view *ui.Tester, name string, crop image.R
 	view.Frame()
 	got := view.Image()
 	writePNG(t, filepath.Join(out, name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p2-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p2.mjs", name, err)
@@ -171,6 +173,7 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 	view.Frame()
 	got := view.Image()
 	writePNG(t, filepath.Join(out, name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p2-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p2.mjs", name, err)

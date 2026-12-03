@@ -158,6 +158,7 @@ func (h *p1Harness) shoot(sh p1Shot) {
 	got := ui.Render(h.s.View, 1180, 760, 1)
 	out := filepath.Join("..", "parity", "out")
 	writePNG(t, filepath.Join(out, "p1-"+sh.name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p1-"+sh.name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p1.mjs", sh.name, err)

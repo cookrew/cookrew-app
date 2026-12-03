@@ -51,6 +51,7 @@ func p7BarShot(t *testing.T, name string, tt *ui.Tester, crop image.Rectangle, h
 	tt.Frame()
 	got := tt.Image()
 	writePNG(t, "../parity/out/p7-"+name+".png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/p7-" + name + ".png")
 	if err != nil {
 		t.Fatal(err)

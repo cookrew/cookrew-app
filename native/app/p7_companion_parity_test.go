@@ -12,6 +12,7 @@ import (
 func p7Crop(t *testing.T, name string, got *image.RGBA, crop image.Rectangle) {
 	t.Helper()
 	writePNG(t, "../parity/out/p7-"+name+".png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/p7-" + name + ".png")
 	if err != nil {
 		t.Fatal(err)
