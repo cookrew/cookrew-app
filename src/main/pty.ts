@@ -36,7 +36,7 @@ import { defaultProducerLease } from './producer-lease'
 import { PtyOwnership } from './pty-scope'
 import { defaultInputProvenance } from './input-provenance'
 import { multiplexerPreference } from './launch-defaults'
-import { windowsEnv, windowsPanesOn, windowsPowerShell } from './windows-panes'
+import { windowsEnv, windowsPaneLaunch, windowsPanesOn } from './windows-panes'
 import type { Terminal as HeadlessTerminalType } from '@xterm/headless'
 import {
   decideReattach,
@@ -546,7 +546,7 @@ export class PtySession extends EventEmitter {
     this.terminalId = options.terminalId
     this.command = options.command
     // On Windows under the MyGo app the pane's shell is PowerShell (windows-panes.ts).
-    const shell = windowsPanesOn() ? windowsPowerShell(process.env) : (process.env.SHELL ?? '/bin/zsh')
+    const shell = windowsPanesOn() ? windowsPaneLaunch().file : (process.env.SHELL ?? '/bin/zsh')
     const cols = options.cols ?? 100
     const rows = options.rows ?? 30
     // A served terminal is pinned to the direct backend — see servedMux.
