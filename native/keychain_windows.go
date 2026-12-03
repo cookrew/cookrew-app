@@ -49,5 +49,3 @@ func keychainAPIAdd(service, account string, secret []byte) error {
 func keychainAPIDelete(service, account string) error {
 	return mygo.Secrets.Service(service).Delete(account)
 }
-
-var errNoStoredKey = errors.New("the Credential Manager has no Cookrew key")
