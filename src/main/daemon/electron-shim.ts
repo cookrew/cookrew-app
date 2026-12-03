@@ -192,6 +192,16 @@ const quitEvent = (): QuitEvent => {
 
 class DaemonApp extends EventEmitter {
   /**
+   * Narrows a named pipe this daemon serves to this user alone (the CLI's pipe on
+   * Windows, socket-server.ts · claimPipe): libuv makes it with Windows' default
+   * security, and only the native app sets its DACL (core/daemon · NarrowPipe),
+   * over $shell:narrow-pipe. Asked at boot, it waits for the line (untilAsked).
+   */
+  narrowPipe(pipe: string): Promise<void> {
+    return untilAsked().then(() => askShell('$shell:narrow-pipe', [{ name: pipe }])).then(() => undefined)
+  }
+
+  /**
    * The app's own name, bundle and executable, as it answered (core/shell ·
    * Identity). The daemon's process is the runtime; System Settings lists the
    * bundle's file name, so the desk's "turn it on there" must not say Electron.
@@ -375,6 +385,14 @@ const refreshIdentity = (): void => {
     .finally(() => {
       identAsking = false
     })
+}
+
+/** Once entry.ts has wired the app's asks (setShellAsk), 30 s at most: an ask made at boot waits for its line. */
+const untilAsked = async (): Promise<void> => {
+  for (const until = Date.now() + 30_000; (askSlot.__cookrewShellAsk ?? null) === null; ) {
+    if (!launch.nativeShell || Date.now() > until) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
 }
 
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {

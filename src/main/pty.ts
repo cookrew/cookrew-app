@@ -30,7 +30,8 @@ import { folderFailure } from './launch-check'
 import { installPaneExitHook, paneExitConf } from './pane-exit'
 import { harnessFor } from './harness'
 import { confinedSpawn } from './session-sandbox'
-import { cliWrapper, publishCliRuntime } from './cli-shim'
+import { cliCmdWrapper, cliWrapper, publishCliRuntime } from './cli-shim'
+import { cliPipeName } from './cli-transport'
 import { paneInputs } from './pane-input'
 import { defaultProducerLease } from './producer-lease'
 import { PtyOwnership } from './pty-scope'
@@ -1424,7 +1425,8 @@ export class PtyManager {
     // persisting terminals in tmux.
     this.runtimeDir = runtimeDirFor({ tmp: tmpdir(), platform: process.platform, uid: process.getuid?.() ?? null, ownerOf })
     mkdirSync(this.runtimeDir, { recursive: true, mode: 0o700 })
-    this.socketPath = path.join(this.runtimeDir, 'cookrew.sock')
+    // Windows under the native app: a named pipe (cli-transport.ts · cliPipeName).
+    this.socketPath = windowsPanesOn() ? cliPipeName(this.runtimeDir) : path.join(this.runtimeDir, 'cookrew.sock')
     this.tmuxConf = path.join(this.runtimeDir, 'cookrew.tmux.conf')
     installPaneExitHook(this.runtimeDir)
     writeFileSync(this.tmuxConf, [TMUX_CONF, ...paneExitConf(this.runtimeDir)].join('\n'))
@@ -1513,6 +1515,8 @@ export class PtyManager {
       const wrapper = path.join(this.runtimeDir, name)
       writeFileSync(wrapper, cliWrapper(script, runtime))
       chmodSync(wrapper, 0o755)
+      // Windows under the native app: PowerShell panes run cookrew.cmd (cli-shim.ts · cliCmdWrapper).
+      if (windowsPanesOn()) writeFileSync(`${wrapper}.cmd`, cliCmdWrapper(script, runtime))
     }
     // The ACP host beside it (cli/cookrew-acp.mjs and cli/host/): what a card runs
     // for an agent with no terminal UI of its own. Same app Node, same wrapper.
@@ -1525,6 +1529,7 @@ export class PtyManager {
       const wrapper = path.join(this.runtimeDir, HOST_NAME)
       writeFileSync(wrapper, cliWrapper(host, runtime))
       chmodSync(wrapper, 0o755)
+      if (windowsPanesOn()) writeFileSync(`${wrapper}.cmd`, cliCmdWrapper(host, runtime))
     } else {
       console.error(`The ACP host is missing beside the CLI: ${hostSource}`)
     }

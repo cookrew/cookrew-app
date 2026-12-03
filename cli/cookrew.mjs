@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// cookrew — CLI bridge into the Cookrew app over its Unix socket.
+// cookrew — CLI bridge into the Cookrew app over its Unix socket (on Windows,
+// under the native app, a named pipe: src/main/cli-transport.ts).
 // Verbs: list, ask, check, note, browser,
 // connect, recruit, dismiss, preset, notify, login, logout, whoami, remote, help.
 import net from 'node:net'
 import path from 'node:path'
-import { lstatSync, readFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
 import process from 'node:process'
@@ -24,16 +25,33 @@ function fail(message, exitCode = 1) {
 }
 
 /**
- * Why the app could not be reached. On Windows it serves no CLI at all
- * (src/main/cli-transport.ts, whose CLI_NOT_ON_WINDOWS this text matches), so a
- * failed connection there says so instead of asking whether the app is running.
+ * Why the app could not be reached. On Windows only the native app serves the
+ * CLI (a named pipe); the Electron build serves none (src/main/cli-transport.ts,
+ * whose CLI_NOT_ON_WINDOWS this text matches), so a failed connection there says
+ * both.
  */
 function unreachable(error) {
   const code = error.code ?? error.message
   if (process.platform === 'win32') {
-    fail(`The cookrew CLI is not available on Windows yet: the app serves it over a Unix-domain socket, and has no Windows transport. (${code})`)
+    fail(`Cannot reach the Cookrew app (${code}). Is it running? Under the Electron build: The cookrew CLI is not available on Windows yet: the app serves it over a Unix-domain socket, and has no Windows transport.`)
   }
   fail(`Cannot reach the Cookrew app (${code}). Is it running?`)
+}
+
+/**
+ * The native app's named pipe on Windows for a runtime dir: the rule of
+ * src/main/cli-transport.ts · cliPipeName, which this script cannot import —
+ * spelled out (no 8.3 short names), lower-cased, hashed.
+ */
+function pipeFor(runtimeDir) {
+  let dir = runtimeDir
+  try {
+    dir = realpathSync.native(runtimeDir)
+  } catch {
+    // Not there: as given.
+  }
+  const id = createHash('sha256').update(dir.toLowerCase()).digest('hex').slice(0, 16)
+  return `\\\\.\\pipe\\cookrew-cli-${id}`
 }
 
 /**
@@ -64,6 +82,7 @@ function readSocketPointer() {
  */
 function guessedSocket() {
   const shared = path.join(tmpdir(), 'cookrew-runtime')
+  if (process.platform === 'win32') return pipeFor(shared)
   const uid = process.getuid?.()
   if (uid === undefined) return path.join(shared, 'cookrew.sock')
   const own = `${shared}-${uid}`

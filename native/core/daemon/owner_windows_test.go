@@ -4,6 +4,7 @@ package daemon
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,16 +36,8 @@ func TestOwnerPipeIsTheUsersAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// SDDL writes a well-known account by its alias (the runners run as the
-	// built-in Administrator: LA), so the user is written as SDDL writes it.
-	one, err := windows.SecurityDescriptorFromString("D:(A;;FA;;;" + u.User.Sid.String() + ")")
-	if err != nil {
-		t.Fatal(err)
-	}
-	user := strings.TrimSuffix(one.String()[strings.LastIndex(one.String(), ";")+1:], ")")
-	sddl := sd.String()
-	if strings.Count(sddl, "(") != 1 || !strings.HasSuffix(sddl, ";;;"+user+")") || !strings.HasPrefix(sddl, "D:P") {
-		t.Fatalf("the pipe's DACL is %q, not the user's alone (%s, %s)", sddl, u.User.Sid, user)
+	if sddl := sd.String(); sddl != usersAloneSDDL(t) {
+		t.Fatalf("the pipe's DACL is %q, not the user's alone (%s: %q)", sddl, u.User.Sid, usersAloneSDDL(t))
 	}
 	// One instance, first: nobody can stand a second server up under its name.
 	name, _ := windows.UTF16PtrFromString(p.name)
@@ -208,5 +201,57 @@ func TestLongPathSpellsShortNamesOut(t *testing.T) {
 	longTemp(env)
 	if strings.Contains(env[0], "~") || strings.Contains(env[1], "~") || env[2] != "PATH="+short {
 		t.Fatalf("longTemp: %q", env)
+	}
+}
+
+// usersAloneSDDL is a protected DACL with one ACE, full access for the current
+// user, as SDDL writes it back (a well-known account by its alias: the runners
+// run as the built-in Administrator, LA).
+func usersAloneSDDL(t *testing.T) string {
+	t.Helper()
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + u.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sd.String()
+}
+
+// A pipe made with Windows' default security (as libuv makes the CLI's) is
+// narrowed to the user, for every instance after; and nothing but a Cookrew CLI
+// pipe served by the given process is.
+func TestNarrowPipe(t *testing.T) {
+	name := fmt.Sprintf(`\\.\pipe\cookrew-cli-%016x`, uint64(time.Now().UnixNano()))
+	w, _ := windows.UTF16PtrFromString(name)
+	first, err := windows.CreateNamedPipe(w, windows.PIPE_ACCESS_DUPLEX|windows.WRITE_DAC, windows.PIPE_TYPE_BYTE, windows.PIPE_UNLIMITED_INSTANCES, 512, 512, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(first)
+	if err := NarrowPipe(`\\.\pipe\something-else`, 0); err == nil {
+		t.Fatal("a pipe that is not the CLI's was narrowed")
+	}
+	if err := NarrowPipe(name, os.Getpid()+1); err == nil {
+		t.Fatal("a pipe another process serves was narrowed")
+	}
+	if err := NarrowPipe(name, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	second, err := windows.CreateNamedPipe(w, windows.PIPE_ACCESS_DUPLEX, windows.PIPE_TYPE_BYTE, windows.PIPE_UNLIMITED_INSTANCES, 512, 512, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(second)
+	for _, h := range []windows.Handle{first, second} {
+		sd, err := windows.GetSecurityInfo(h, windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sd.String(); got != usersAloneSDDL(t) {
+			t.Fatalf("instance %v: DACL %q, not the user's alone", h, got)
+		}
 	}
 }
