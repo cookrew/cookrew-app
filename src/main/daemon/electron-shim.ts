@@ -206,6 +206,8 @@ class DaemonApp extends EventEmitter {
   readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
   readonly shellInstallsUpdates = launch.shellUpdates
+  /** windows-panes.ts · runsAsDaemon: this process is the daemon, which Electron's app never is. */
+  readonly runsAsDaemon = launch.isDaemon
   readonly commandLine = { appendSwitch: (): void => undefined, hasSwitch: (): boolean => false, getSwitchValue: (): string => '' }
   readonly dock = undefined
   private readied = false

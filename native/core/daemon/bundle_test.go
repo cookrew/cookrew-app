@@ -87,3 +87,30 @@ func TestScrubbed(t *testing.T) {
 		t.Fatalf("scrubbed %q", got)
 	}
 }
+
+// The Windows layout (native/WINDOWS.md): Cookrew.exe, cookrewd.exe beside it, and
+// the daemon's JavaScript in resources\app (or resources\app.asar). Pure paths, so
+// it is checked here too, not only on the runner.
+func TestWindowsBundle(t *testing.T) {
+	dir := t.TempDir()
+	if _, ok := windowsBundle(dir); ok {
+		t.Fatal("an empty folder is no bundle")
+	}
+	os.WriteFile(filepath.Join(dir, "cookrewd.exe"), nil, 0o755)
+	if _, ok := windowsBundle(dir); ok {
+		t.Fatal("a runtime with no app beside it is no bundle")
+	}
+	os.MkdirAll(filepath.Join(dir, "resources"), 0o755)
+	os.WriteFile(filepath.Join(dir, "resources", "app.asar"), nil, 0o644)
+	if b, ok := windowsBundle(dir); !ok || b.Root != filepath.Join(dir, "resources", "app.asar") {
+		t.Fatalf("app.asar: %+v %v", b, ok)
+	}
+	entry := filepath.Join(dir, "resources", "app", "out", "daemon", "index.js")
+	os.MkdirAll(filepath.Dir(entry), 0o755)
+	os.WriteFile(entry, nil, 0o644)
+	b, ok := windowsBundle(dir)
+	if !ok || b.Runtime != filepath.Join(dir, "cookrewd.exe") || b.Resources != filepath.Join(dir, "resources") ||
+		b.Root != filepath.Join(dir, "resources", "app") || b.Entry != entry {
+		t.Fatalf("the folder (it wins over app.asar): %+v %v", b, ok)
+	}
+}

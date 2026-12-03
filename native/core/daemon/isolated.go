@@ -22,6 +22,9 @@ const DaemonPath = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 // base must be short: the CLI socket lives under TMPDIR and a unix socket
 // path must fit in 104 bytes on macOS.
 func Isolated(base, appRoot string, port int) (Options, error) {
+	if o, ok, err := isolatedHere(base, appRoot, port); ok {
+		return o, err // Windows: its own walls (isolated_windows.go)
+	}
 	for _, dir := range strings.Split(DaemonPath, ":") {
 		if _, err := os.Stat(filepath.Join(dir, "herdr")); err == nil {
 			return Options{}, fmt.Errorf("daemon: herdr is on %s; an isolated daemon could reach the live fleet", DaemonPath)
@@ -47,20 +50,27 @@ func Isolated(base, appRoot string, port int) (Options, error) {
 		UserData: userData,
 		Clean:    true,
 		Dir:      appRoot,
-		Env: []string{
+		Env: append([]string{
 			"HOME=" + home,
 			"TMPDIR=" + tmp + "/",
 			"TMUX_TMPDIR=" + tmp,
 			"USER=" + user,
 			"LANG=en_US.UTF-8",
 			"PATH=" + DaemonPath,
-			"COOKREW_MULTIPLEXER=direct",
-			"COOKREW_REGISTRY=http://127.0.0.1:9",
-			"COOKREW_INTERACTIVE_BROWSER=0",
-			"COOKREW_MOBILE_PORT=" + strconv.Itoa(port),
-			"COOKREW_MOBILE_HTTPS_PORT=" + strconv.Itoa(port+4),
-			"COOKREWD_APP_ROOT=" + appRoot,
-			// The owner is this native app: Launch says so (nativeShellEnv), for every daemon.
-		},
+		}, isolatedCookrew(appRoot, port)...),
 	}, nil
+}
+
+// isolatedCookrew is what every isolated daemon is told, whatever the system: a
+// direct multiplexer, no registry, no real browser, its own phone ports.
+func isolatedCookrew(appRoot string, port int) []string {
+	return []string{
+		"COOKREW_MULTIPLEXER=direct",
+		"COOKREW_REGISTRY=http://127.0.0.1:9",
+		"COOKREW_INTERACTIVE_BROWSER=0",
+		"COOKREW_MOBILE_PORT=" + strconv.Itoa(port),
+		"COOKREW_MOBILE_HTTPS_PORT=" + strconv.Itoa(port+4),
+		"COOKREWD_APP_ROOT=" + appRoot,
+		// The owner is this native app: Launch says so (nativeShellEnv), for every daemon.
+	}
 }
