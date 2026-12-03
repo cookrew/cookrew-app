@@ -465,9 +465,15 @@ export class HeadlessInstance {
       }
     }
 
+    // Read once: the launch and the load after it must agree, whatever the switch does meanwhile.
+    const watchFirst = this.watchesFirst(active.url)
     const launch = chromeSpawnCommand(
       this.opts.executablePath,
-      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url, { mockKeychain: keychainOutOfReach() }),
+      // Keeping page bodies: Chrome starts on a blank page and the card's address is loaded once the page is
+      // watched (below), so the first page's images are in the buffer too. The site sees the same single load.
+      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, watchFirst ? BLANK_BROWSER_PAGE : active.url, {
+        mockKeychain: keychainOutOfReach()
+      }),
       this.opts.launcher
     )
     // Its own process group (setsid; cr-disclaim execs in place, so Chrome leads
@@ -516,7 +522,8 @@ export class HeadlessInstance {
     // firstPageTarget must not pick it.
     const initialTarget = await this.firstPageTarget()
     this.identity = await this.nativeIdentity()
-    await this.connectPage(active, initialTarget)
+    const first = await this.connectPage(active, initialTarget)
+    if (watchFirst) await this.navigatePage(first, active.url, false)
     for (const tab of tabs) {
       if (tab.id !== active.id) await this.createPage(tab)
     }
@@ -675,17 +682,26 @@ export class HeadlessInstance {
     return page
   }
 
+  /** Is this address to be loaded only once its page is watched (keepPageBodies), rather than at creation? */
+  private watchesFirst(url: string): boolean {
+    return this.opts.keepPageBodies?.() === true && /^https?:/i.test(url)
+  }
+
   private async createPage(tab: BrowserTab): Promise<PageBinding> {
     this.programmaticTargetCreates += 1
     let targetId: string | null = null
     try {
-      const result = (await this.browserCdp?.send('Target.createTarget', { url: tab.url })) as
+      const watched = this.watchesFirst(tab.url)
+      const result = (await this.browserCdp?.send('Target.createTarget', { url: watched ? BLANK_BROWSER_PAGE : tab.url })) as
         | { targetId?: string }
         | undefined
       if (!result?.targetId) throw new Error('Chrome did not create a page target')
       targetId = result.targetId
       this.programmaticTargetIds.add(targetId)
-      return await this.connectPage(tab, await this.targetById(targetId))
+      const page = await this.connectPage(tab, await this.targetById(targetId))
+      // Watched before it loads (keepPageBodies): the address goes in now, once.
+      if (watched) await this.navigatePage(page, tab.url, false)
+      return page
     } finally {
       if (targetId) {
         this.programmaticTargetIds.delete(targetId)
