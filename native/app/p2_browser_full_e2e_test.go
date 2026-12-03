@@ -31,7 +31,16 @@ func TestP2BrowserFullViewAgainstRealCookrewd(t *testing.T) {
 		t.Skip("no Chrome for the engine")
 	}
 	repo, _ := filepath.Abs("../..")
-	owner, base := guestDaemon(t, repo, 18699, []string{"COOKREW_INTERACTIVE_BROWSER=1"}, nil)
+	// Registered before guestDaemon's own, so it runs after them: once the leash
+	// has dropped and cookrewd has exited, none of the card's Chrome may be left.
+	var base string
+	t.Cleanup(func() {
+		if base != "" {
+			p2NoChromeLeft(t, base)
+		}
+	})
+	owner, dir := guestDaemon(t, repo, 18699, []string{"COOKREW_INTERACTIVE_BROWSER=1"}, nil)
+	base = dir
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second*testSlow)
 	defer cancel()
 	// The page says what reached it in its own title (click, typed-…, scroll), and

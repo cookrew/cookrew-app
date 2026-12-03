@@ -234,12 +234,12 @@ func resealLegacy(dir, name string, key []byte, app secretSealer) error {
 func legacyPassword() ([]byte, error) {
 	for _, item := range legacyKeychainItems {
 		pw, err := keychainReadFn(item[0], item[1])
-		if errors.Is(err, errNoKeychainItem) {
+		if errors.Is(err, errNoStoredKey) {
 			continue
 		}
 		return pw, err
 	}
-	return nil, errNoKeychainItem
+	return nil, errNoStoredKey
 }
 
 // recoverLegacySecretsIn runs the recovery for the daemon whose home is cookrewHome; names only in the log.

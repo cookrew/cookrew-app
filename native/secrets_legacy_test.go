@@ -145,7 +145,7 @@ func TestLegacySecretsLeftWhenTheOldKeyIsNotThere(t *testing.T) {
 	dir := t.TempDir()
 	writeSecret(t, dir, "kept", map[string]any{"sealed": chromiumSeal(t, "gone", "cookrew-secret:kept\nv"), "createdAt": 1, "updatedAt": 1})
 	before, _ := os.ReadFile(filepath.Join(dir, "kept"))
-	got := recoverLegacySecrets(dir, newGCMSealer(t), func() ([]byte, error) { return nil, errNoKeychainItem })
+	got := recoverLegacySecrets(dir, newGCMSealer(t), func() ([]byte, error) { return nil, errNoStoredKey })
 	if len(got.Sealed) != 0 || got.Err == nil {
 		t.Fatalf("got %+v", got)
 	}

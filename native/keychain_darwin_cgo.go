@@ -83,7 +83,7 @@ func keychainAPIRead(service, account string) ([]byte, error) {
 	var length C.long
 	status := C.kc_get(svc, acct, &bytes, &length)
 	if status == C.errSecItemNotFound {
-		return nil, errNoKeychainItem
+		return nil, errNoStoredKey
 	}
 	if status != C.errSecSuccess {
 		return nil, fmt.Errorf("the keychain answered %d", int(status))

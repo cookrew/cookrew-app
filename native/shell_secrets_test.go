@@ -166,23 +166,6 @@ func TestNoKeychainDegrades(t *testing.T) {
 	}
 }
 
-// A read the keychain refuses (a prompt denied, a keychain locked) is never
-// "no key yet": a new key written over the old one is every sealed value lost.
-func TestRefusedReadNeverMakesANewKey(t *testing.T) {
-	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p9.secrets-test.refused")
-	read, add := keychainReadFn, keychainAddFn
-	t.Cleanup(func() { keychainReadFn, keychainAddFn = read, add })
-	keychainReadFn = func(string, string) ([]byte, error) { return nil, errors.New("the keychain answered -128") }
-	added := 0
-	keychainAddFn = func(string, string, []byte) error { added++; return nil }
-	if (&sealer{}).Available() {
-		t.Fatal("available after a refused read")
-	}
-	if added != 0 {
-		t.Fatalf("a refused read wrote a new key (%d)", added)
-	}
-}
-
 // Two processes making the key at once: the second takes the first's.
 func TestKeyMadeElsewhereIsTaken(t *testing.T) {
 	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p9.secrets-test.race")
@@ -196,7 +179,7 @@ func TestKeyMadeElsewhereIsTaken(t *testing.T) {
 	keychainReadFn = func(string, string) ([]byte, error) {
 		reads++
 		if reads == 1 {
-			return nil, errNoKeychainItem
+			return nil, errNoStoredKey
 		}
 		return theirs, nil
 	}
@@ -209,5 +192,32 @@ func TestKeyMadeElsewhereIsTaken(t *testing.T) {
 	// Read once and kept: the keychain is not asked again.
 	if _, err := s.keyBytes(); err != nil || reads != 2 {
 		t.Fatalf("reads %d, %v", reads, err)
+	}
+}
+
+// A NEW KEY ONLY WHERE THERE IS NONE. The sealer used to make and write a key
+// whenever a read failed — a locked keychain, a prompt the person declined — and
+// the write replaces the key every sealed value needs (and asks again). 0.7.4 is
+// the first shipped build to read the key at all: at every start.
+func TestAFailedReadNeverWritesANewKey(t *testing.T) {
+	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p10.secrets-test.declined")
+	read, add := keychainReadFn, keychainAddFn
+	t.Cleanup(func() { keychainReadFn, keychainAddFn = read, add })
+	wrote := 0
+	keychainAddFn = func(string, string, []byte) error { wrote++; return nil }
+	keychainReadFn = func(string, string) ([]byte, error) {
+		return nil, errors.New("the keychain answered -128") // the prompt, declined
+	}
+	s := &sealer{}
+	if s.Available() || wrote != 0 {
+		t.Fatalf("a declined read: available %v, a new key written %d time(s)", s.Available(), wrote)
+	}
+	// None stored: a key is made, once, and kept.
+	keychainReadFn = func(string, string) ([]byte, error) { return nil, errNoStoredKey }
+	var kept []byte
+	keychainAddFn = func(_, _ string, key []byte) error { wrote++; kept = key; return nil }
+	s = &sealer{}
+	if !s.Available() || wrote != 1 || len(kept) != 32 {
+		t.Fatalf("no key stored: available %v, written %d, %d bytes", s.Available(), wrote, len(kept))
 	}
 }

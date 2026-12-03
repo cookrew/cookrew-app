@@ -1,5 +1,8 @@
 /build/
 /.mygo/
+# What a bare `go build` in this directory writes (the module's last element); bd7f6fed tracked one.
+/native
+/native.exe
 mygo_windows_*.syso
 /parity/out/
 /parity/spec/

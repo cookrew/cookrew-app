@@ -52,7 +52,11 @@ export function readEmbedEnv(file) {
 const APT = [
   'ca-certificates', 'curl', 'git', 'tmux', 'procps', 'iproute2', 'python3', 'xz-utils',
   'xvfb', 'xauth', 'dbus-x11', 'libgtk-3-0t64', 'libnss3', 'libasound2t64', 'libgbm1',
-  'libxss1', 'libxtst6', 'libsecret-1-0', 'libwebkit2gtk-4.1-0', 'fonts-dejavu-core'
+  'libxss1', 'libxtst6', 'libsecret-1-0', 'libwebkit2gtk-4.1-0', 'fonts-dejavu-core',
+  // Remote desktop (owner 2026-12-03): the hand that clicks and types on :99 is xdotool
+  // (linux-input.ts), and the Windows tab asks X through xdotool + xprop (linux-windows.ts).
+  // Without them a sandbox's screen card is view-only. The machine switch stays the owner's.
+  'xdotool', 'x11-utils'
 ]
 
 const tar = (from, to, excludes, members = ['.']) =>

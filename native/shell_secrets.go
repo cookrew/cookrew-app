@@ -147,10 +147,8 @@ func (s *sealer) keyBytes() ([]byte, error) {
 	return s.raw, nil
 }
 
-var (
-	errNoKeychainItem     = errors.New("the keychain has no such item")
-	errKeychainItemExists = errors.New("the keychain already has that item")
-)
+// errKeychainItemExists is the store's "already there" on an add: never replaced, read instead.
+var errKeychainItemExists = errors.New("the keychain already has that item")
 
 // key is the 32 bytes in the keychain, made and stored when there is no item.
 // Any other answer (a prompt denied, a locked keychain) is an error and never a
@@ -158,13 +156,15 @@ var (
 func (s *sealer) key() ([]byte, error) {
 	service := secretsService()
 	raw, err := keychainReadFn(service, secretsAccount)
-	if err == nil {
+	switch {
+	case err == nil:
 		if len(raw) != 32 {
 			return nil, errors.New("the keychain's Cookrew key is not a 32-byte key")
 		}
 		return raw, nil
-	}
-	if !errors.Is(err, errNoKeychainItem) {
+	case !errors.Is(err, errNoStoredKey):
+		// The store said something other than "none" (locked, a prompt declined, busy):
+		// a key written now would replace the one the sealed values need, and ask again.
 		return nil, err
 	}
 	key := make([]byte, 32)
@@ -187,6 +187,9 @@ func (s *sealer) key() ([]byte, error) {
 	}
 	return key, nil
 }
+
+// errNoStoredKey is the store's plain "none": the one answer a new key may follow.
+var errNoStoredKey = errors.New("no Cookrew key is stored yet")
 
 // The keychain, as the sealer reaches it: the app's own API calls
 // (keychain_darwin_cgo.go), swapped by tests to refuse.

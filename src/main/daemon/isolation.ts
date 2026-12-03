@@ -24,11 +24,13 @@ export interface IsolationInput {
 /**
  * THE APP'S OWN DAEMON (P8: the MyGo app replaces Electron). Inside the shipped
  * Cookrew.app the daemon IS the live app: its userData and herdr are its own.
- * Its entry is then `<…>.app/Contents/Resources/app.asar/out/daemon/index.js`,
- * a place no checkout has; this returns that bundle's Resources folder, or null.
+ * Its entry is then `<…>.app/Contents/Resources/app/out/daemon/index.js` (a plain
+ * node's bundle: the app unpacked, scripts/mygo-graft.cjs) or, as 0.7.x shipped,
+ * `<…>/Resources/app.asar/out/daemon/index.js` — places no checkout has; this
+ * returns that bundle's Resources folder, or null.
  */
 export function bundledResources(entry: string): string | null {
-  const match = /^(.*\.app\/Contents\/Resources)\/app\.asar\/out\/daemon\/index\.js$/.exec(entry.split(path.sep).join('/'))
+  const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(entry.split(path.sep).join('/'))
   return match ? match[1] : null
 }
 
