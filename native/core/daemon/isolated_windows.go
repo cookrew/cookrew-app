@@ -22,6 +22,12 @@ func isolatedHere(base, appRoot string, port int) (Options, bool, error) {
 }
 
 func isolatedWindows(base, appRoot string, port int, getenv func(string) string) (Options, error) {
+	// Every path the daemon gets grows from base: spelled out, no 8.3 short name
+	// (os.MkdirTemp under %TEMP% gives one on the runners: longpath_windows.go).
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return Options{}, err
+	}
+	base = longPath(base)
 	home := filepath.Join(base, "home")
 	roaming := filepath.Join(home, "AppData", "Roaming")
 	local := filepath.Join(home, "AppData", "Local")

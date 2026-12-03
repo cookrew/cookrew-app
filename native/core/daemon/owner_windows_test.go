@@ -35,9 +35,16 @@ func TestOwnerPipeIsTheUsersAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// SDDL writes a well-known account by its alias (the runners run as the
+	// built-in Administrator: LA), so the user is written as SDDL writes it.
+	one, err := windows.SecurityDescriptorFromString("D:(A;;FA;;;" + u.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := strings.TrimSuffix(one.String()[strings.LastIndex(one.String(), ";")+1:], ")")
 	sddl := sd.String()
-	if strings.Count(sddl, "(") != 1 || !strings.Contains(sddl, u.User.Sid.String()) || !strings.HasPrefix(sddl, "D:P") {
-		t.Fatalf("the pipe's DACL is %q, not the user's alone (%s)", sddl, u.User.Sid)
+	if strings.Count(sddl, "(") != 1 || !strings.HasSuffix(sddl, ";;;"+user+")") || !strings.HasPrefix(sddl, "D:P") {
+		t.Fatalf("the pipe's DACL is %q, not the user's alone (%s, %s)", sddl, u.User.Sid, user)
 	}
 	// One instance, first: nobody can stand a second server up under its name.
 	name, _ := windows.UTF16PtrFromString(p.name)
@@ -181,4 +188,25 @@ func TestDaemonDiesWithTheApp(t *testing.T) {
 func TestLeftoversEndWithTheDaemon(t *testing.T) {
 	_, daemon, child := startHolder(t, true)
 	awaitGone(t, "the daemon exited", daemon, child)
+}
+
+// The daemon never sees an 8.3 short name (longpath_windows.go): %TEMP% is one on
+// the runners, and fs.watch under it took a real cookrewd down.
+func TestLongPathSpellsShortNamesOut(t *testing.T) {
+	long := t.TempDir()
+	w, _ := windows.UTF16PtrFromString(long)
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetShortPathName(w, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 {
+		t.Skipf("no short name for %s: %v", long, err)
+	}
+	short := windows.UTF16ToString(buf[:n])
+	if got := longPath(short); !strings.EqualFold(got, longPath(long)) || strings.Contains(got, "~") {
+		t.Fatalf("longPath(%q) = %q; the long one is %q", short, got, longPath(long))
+	}
+	env := []string{"TEMP=" + short, "Tmp=" + short, "PATH=" + short}
+	longTemp(env)
+	if strings.Contains(env[0], "~") || strings.Contains(env[1], "~") || env[2] != "PATH="+short {
+		t.Fatalf("longTemp: %q", env)
+	}
 }

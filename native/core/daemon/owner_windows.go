@@ -68,6 +68,8 @@ func (e *pipeEnd) prepare(cmd *exec.Cmd) {
 	// Suspended until it is in the job; and no console window: a GUI app has
 	// no console for a console program to share, and Windows would open one.
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW
+	// No 8.3 short names in its temp folder: fs.watch would abort it (longpath_windows.go).
+	longTemp(cmd.Env)
 }
 
 func (e *pipeEnd) started(cmd *exec.Cmd) (io.ReadWriteCloser, error) {
