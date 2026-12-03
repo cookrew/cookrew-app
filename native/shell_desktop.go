@@ -55,11 +55,25 @@ func (n *nShell) onWindow(fn func(*mygo.Window)) {
 	n.mu.Unlock()
 }
 
+// shownNote is what Notify holds of the system's notification (a *mygo.Notification).
+type shownNote interface {
+	Show() error
+	Close()
+	OnClick(fn func()) (off func())
+}
+
+// newShownNote makes the system's notification; the tests put a stand-in here.
+var newShownNote = func(note shell.Note) shownNote {
+	return mygo.NewNotification(mygo.NotificationOptions{ID: note.ID, Title: note.Title, Body: note.Body, Silent: note.Silent})
+}
+
 // Notify shows a desktop notification; clicked and failed go back to the daemon.
 func (n *nShell) Notify(note shell.Note, clicked func(), failed func(why string)) {
 	n.onWindow(func(*mygo.Window) {
-		shown := mygo.NewNotification(mygo.NotificationOptions{ID: note.ID, Title: note.Title, Body: note.Body, Silent: note.Silent})
-		shown.OnClick(clicked)
+		shown := newShownNote(note)
+		// Its click comes back once, through notificationClicked (App.OnNotificationClick,
+		// which MyGo fires after the notification's own OnClick listeners): a listener on
+		// the notification too had the daemon hear every click twice.
 		n.trayMu.Lock()
 		if n.notes == nil {
 			n.notes = map[string]func(){}
