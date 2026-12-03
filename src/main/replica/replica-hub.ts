@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ReplicaIntent, ReplicaTile } from '../../shared/replica-wire'
-import { startReplicaFetcher, type Fetched, type ReplicaFetcher } from './replica-fetch'
+import { acquirePageBodies } from '../layout/page-bodies'
+import type { Fetched, ReplicaFetcher } from './replica-fetch'
 import { createReplicaIntents, type ReplicaIntents } from './replica-intents'
 import { createPageLane } from './replica-lane'
 import { ReplicaResources } from './replica-resources'
@@ -326,7 +327,8 @@ export class ReplicaHub {
   private async startFetcher(cdp: ReplicaCdp, epoch: number): Promise<void> {
     let fetcher: ReplicaFetcher
     try {
-      fetcher = await (this.options.startFetcher ?? startReplicaFetcher)(cdp)
+      // The page's shared fetcher (layout/page-bodies.ts): stopping this one never disables the domain under another.
+      fetcher = await (this.options.startFetcher ?? acquirePageBodies)(cdp)
     } catch (error) {
       console.error('The page replica cannot read the card page’s resources:', error)
       return

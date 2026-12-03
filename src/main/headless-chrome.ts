@@ -36,6 +36,7 @@ import { restoreCardCookies } from './card-cookie-restore'
 import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
 import type { ReplicaCdp } from './replica/replica-tap'
 import { keychainOutOfReach as keychainOutOfReachFor } from './chrome-keychain.mjs'
+import { acquirePageBodies } from './layout/page-bodies'
 
 function httpJson<T>(url: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -243,6 +244,12 @@ export interface HeadlessOptions {
    * (card-cookie-restore.ts). A refusal never fails the start.
    */
   restoredCookies?: readonly VaultCookie[]
+  /**
+   * Keep the page's image bodies from the moment each page is attached (layout/page-bodies.ts), so a phone that
+   * opens the card later can draw what the page loaded before it came, without a request of its own. Read per
+   * page; true while the Mac's page replica switch is on (replica-setting.ts).
+   */
+  keepPageBodies?: () => boolean
 }
 
 /** A cookie as CDP's Storage.setCookies takes it (Network.CookieParam): a url, a domain, or both. */
@@ -303,6 +310,8 @@ interface PageBinding extends HeadlessPageState {
   committed: boolean
   /** The quality and size the running screencast was started with (ensureScreencast). */
   castKey?: string
+  /** The card's own reference to the page's strict fetcher (keepPageBodies), let go with the page. */
+  bodies?: Promise<{ stop(): Promise<void> } | null>
 }
 
 interface RuntimeRemoteObject {
@@ -630,6 +639,13 @@ export class HeadlessInstance {
     this.pages.set(tab.id, page)
     this.targetToTab.set(target.id, tab.id)
 
+    // Before anything else is asked of the page: its image bodies, kept for a phone that comes later.
+    if (this.opts.keepPageBodies?.() === true) {
+      page.bodies = acquirePageBodies(cdp).catch((error: unknown) => {
+        console.error('A browser card could not keep its page bodies; a phone draws what it can:', error)
+        return null
+      })
+    }
     cdp.on('Page.screencastFrame', (params) => this.onScreencastFrame(page, params))
     cdp.on('Page.frameNavigated', (params) => {
       const frame = params.frame as { parentId?: string; url?: string } | undefined
@@ -776,6 +792,8 @@ export class HeadlessInstance {
     page.closing = true
     this.pages.delete(page.tabId)
     this.targetToTab.delete(page.targetId)
+    // The card's reference goes with the page (the connection closes below either way).
+    void page.bodies?.then((held) => held?.stop()).catch(() => undefined)
     if (page.screencasting) {
       await page.cdp.send('Page.stopScreencast').catch(() => undefined)
       page.screencasting = false

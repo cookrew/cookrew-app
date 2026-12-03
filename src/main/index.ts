@@ -8427,6 +8427,8 @@ function chromeLauncher(): string | null {
 
 const browserManager = new HeadlessBrowserManager({
   enabled: interactiveBrowserEnabled,
+  // With the page replica switch on, each card page keeps its image bodies for a phone that comes later (layout/page-bodies.ts).
+  keepPageBodies: () => replicaEnabled(),
   chromePath: findChrome,
   chromeLauncher,
   profileRoot: browserProfileRoot,

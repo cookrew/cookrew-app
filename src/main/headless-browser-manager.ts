@@ -51,6 +51,8 @@ export interface HeadlessBrowserManagerDeps {
   sharedInstallationRoot?: () => string
   /** Where each card's downloads directory goes. Absent: ~/.cookrew/downloads. */
   downloadsRoot?: () => string
+  /** Each card page keeps its image bodies for a phone's layout stream (headless-chrome.ts · keepPageBodies). */
+  keepPageBodies?: () => boolean
   resolveNode: (browserId: string) => BrowserNodeData | null
   /** Clock for "last used" (liveIds); Date.now by default. */
   now?: () => number
@@ -295,6 +297,7 @@ export class HeadlessBrowserManager {
       height: clampSize(node.size.height, 600),
       tabs: browserTabs(node),
       activeTabId: active.id,
+      ...(this.deps.keepPageBodies ? { keepPageBodies: this.deps.keepPageBodies } : {}),
       ...(this.primed.has(browserId) ? { cookies: this.primed.get(browserId) } : {}),
       ...this.keptCookiesFor(browserId)
     }
