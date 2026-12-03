@@ -23,6 +23,11 @@ import (
 // ExitRefused is cookrewd's exit code when it refuses to boot (entry.ts EX_CONFIG).
 const ExitRefused = 78
 
+// nativeShellEnv tells the daemon that its owner is this native app, which
+// answers the shell's services as $shell:* (core/shell): electron-shim.ts ·
+// launch.nativeShell reads it. Every daemon Launch starts is this app's.
+const nativeShellEnv = "COOKREWD_SHELL=native"
+
 // Options say what to run.
 type Options struct {
 	// Runtime runs the daemon's JavaScript: a plain node (the bundle's
@@ -94,6 +99,9 @@ func Launch(o Options) (*Daemon, error) {
 		"COOKREWD_OWNER_FD=3",
 		"COOKREWD_PARENT_PIPE=1",
 		"COOKREWD_USER_DATA="+o.UserData,
+		// Not left to the options: Bundle.Live and Side never carried it, and the
+		// shipped daemon (0.7.0–0.7.3) served none of the shell's services.
+		nativeShellEnv,
 	)
 	cmd.Env = append(cmd.Env, o.Env...)
 	cmd.ExtraFiles = []*os.File{theirs} // fd 3
