@@ -27,7 +27,12 @@ export interface LayoutStream {
   readonly view: ReplicaView
   /** Text received on the line since this card opened, for the badge. */
   readonly bytes: number
+  /** The Mac refused the finger just now (an agent holds the card); null when there is nothing to say. */
+  readonly hint: 'readonly' | null
 }
+
+/** How long the read-only hint stays (as the page replica's REPLICA_HINT_MS). */
+const HINT_MS = 2500
 
 /** The run's module, loaded once per page. */
 const loadRun = (): Promise<typeof import('./layout-run')> => import('./layout-run')
@@ -35,6 +40,7 @@ const loadRun = (): Promise<typeof import('./layout-run')> => import('./layout-r
 export function useLayoutStream(browserId: string, open: boolean, stage: RefObject<HTMLElement | null>): LayoutStream {
   const [view, setView] = useState<ReplicaView>({ kind: 'off' })
   const [bytes, setBytes] = useState(0)
+  const [hint, setHint] = useState<'readonly' | null>(null)
   const [dial, setDial] = useState(0)
   const redials = useRef(0)
   const planeRoute = useDataPlaneRoute()
@@ -55,6 +61,7 @@ export function useLayoutStream(browserId: string, open: boolean, stage: RefObje
     let cancelled = false
     let run: LayoutRun | null = null
     let redial: ReturnType<typeof setTimeout> | null = null
+    let hintTimer: ReturnType<typeof setTimeout> | null = null
     loadRun()
       .then((module) => {
         if (cancelled) return
@@ -67,6 +74,11 @@ export function useLayoutStream(browserId: string, open: boolean, stage: RefObje
             setView(phase)
           },
           onBytes: setBytes,
+          onHint: (next) => {
+            setHint(next)
+            if (hintTimer) clearTimeout(hintTimer)
+            hintTimer = setTimeout(() => setHint(null), HINT_MS)
+          },
           onLineClosed: (afterMount) => {
             const wait = redialWait(redials.current, afterMount)
             if (wait === null) return
@@ -82,9 +94,11 @@ export function useLayoutStream(browserId: string, open: boolean, stage: RefObje
     return () => {
       cancelled = true
       if (redial) clearTimeout(redial)
+      if (hintTimer) clearTimeout(hintTimer)
+      setHint(null)
       run?.stop()
     }
   }, [browserId, open, stage, planeRoute, dial])
 
-  return { view, bytes }
+  return { view, bytes, hint }
 }

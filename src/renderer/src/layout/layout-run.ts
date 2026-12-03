@@ -49,6 +49,8 @@ export interface LayoutRunOptions {
   /** The line closed under the run (not a fallback); `afterMount`: a list had been drawn. */
   readonly onLineClosed: (afterMount: boolean) => void
   readonly onBytes?: (total: number) => void
+  /** The Mac did not do what the finger asked (an agent holds the card). */
+  readonly onHint?: (hint: 'readonly') => void
   readonly mountMs?: number
 }
 
@@ -221,7 +223,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
       case 'lfocus':
         return input?.focus(message.editable)
       case 'lhint':
-        return
+        return options.onHint?.(message.hint)
       case 'lpicture':
         return end(PICTURE_REASON[message.reason])
     }
