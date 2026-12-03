@@ -264,8 +264,8 @@ jobs:
             if ($app) {
               [W4S]::SetForegroundWindow($h) | Out-Null
               Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);' -Name S -Namespace W
-              [W+S]::SendMessage($app.H, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-              [W+S]::SendMessage($app.H, 0x0016, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+              [W.S]::SendMessage($app.H, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+              [W.S]::SendMessage($app.H, 0x0016, [IntPtr]1, [IntPtr]::Zero) | Out-Null
             }
             for ($i = 0; $i -lt 30 -and -not $p.HasExited; $i++) { Start-Sleep -Seconds 1 }
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
@@ -303,10 +303,10 @@ jobs:
           Start-Sleep -Milliseconds 500
           # Maximized: the middle button says Restore.
           Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);' -Name SW -Namespace W
-          [W+SW]::ShowWindow($win.H, 3) | Out-Null
+          [W.SW]::ShowWindow($win.H, 3) | Out-Null
           Start-Sleep -Seconds 1
           Shoot (Join-Path $out '03-mygo-maximized.png') $win.H | Out-Null
-          [W+SW]::ShowWindow($win.H, 9) | Out-Null
+          [W.SW]::ShowWindow($win.H, 9) | Out-Null
           Start-Sleep -Seconds 1
           Shut $p $win.H
 
