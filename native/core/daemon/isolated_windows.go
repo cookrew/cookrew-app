@@ -14,11 +14,8 @@ import (
 // the machine's own facts come along — SystemRoot, the Program Files folders,
 // the processor — and nothing of the person's: USERPROFILE, HOME, APPDATA,
 // LOCALAPPDATA, TEMP and TMP are all the base's. There is no herdr on Windows,
-// and no Unix socket path to keep short.
-//
-// SHELL comes along when it is set: the direct multiplexer runs $SHELL -l -c, so
-// a POSIX shell (Git for Windows' bash) gives the terminal its shell. Which shell
-// Windows gets by default is the terminal's own question (WINDOWS.md · W3).
+// and no Unix socket path to keep short. The panes are PowerShell, whatever
+// SHELL says (windows-panes.ts, W3).
 func isolatedHere(base, appRoot string, port int) (Options, bool, error) {
 	o, err := isolatedWindows(base, appRoot, port, os.Getenv)
 	return o, true, err
@@ -68,7 +65,7 @@ func isolatedWindows(base, appRoot string, port int, getenv func(string) string)
 		"LANG=en_US.UTF-8",
 	}
 	// The machine's facts a program may look for; none of them is the person's.
-	for _, k := range []string{"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "SHELL"} {
+	for _, k := range []string{"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS"} {
 		if v := getenv(k); v != "" {
 			env = append(env, k+"="+v)
 		}
