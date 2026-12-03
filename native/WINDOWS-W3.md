@@ -1,0 +1,100 @@
+# W3 · Keys on Windows (P5)
+
+The table the app's labels, the window's shortcuts and W4's Windows menu read.
+In code it is `native/app/w3_keys.go`: `Shortcut.Label(goos)` for what a row or a
+menu shows, `Shortcut.Accelerator(goos)` for a custom menu item's key. Tests:
+`TestW3KeyTable`, `TestW3CloseTopmostKeys`, `TestW3PastePictureOnWindows`.
+
+## Rules
+
+1. **⌘ is Ctrl**, unless Ctrl+key belongs to a terminal or a text field (table B).
+   Then the app's own key is **Ctrl+Shift+key**, as in Windows Terminal. Labels
+   show the Windows key ("Ctrl+Shift+W"), never ⌘.
+2. **When a terminal or a text field has the focus, every key in table B goes
+   to it.** The app registers no window shortcut on those keys and no custom
+   menu accelerator on them.
+3. **A lone Alt or F10 opens the menu only when the focus is not in a terminal
+   or a text field** (W4). A lone Alt is a Meta prefix in some shells, and F10
+   quits htop and mc.
+4. **Don't copy Electron.** Electron's default Windows menu takes Ctrl+R (it
+   reloads the whole UI) and Ctrl+W (Window → Close, which quits). In this
+   build Ctrl+R and Ctrl+W have no app binding at all.
+5. **The app never binds Windows' own keys or the input method's** (table C).
+
+## A · The app's own keys
+
+| Action | macOS | Windows | Heard on Windows |
+|---|---|---|---|
+| Close the topmost card or page (`Store.CmdW`) | ⌘W | **Ctrl+Shift+W** | Anywhere, a focused terminal included. Plain Ctrl+W: no app binding |
+| Quit | ⌘Q | Alt+F4 (Windows closes the window and the app quits) | Anywhere; the app registers nothing |
+| Paste a picture into the folded prompt | ⌘V | Ctrl+V | Only when no terminal or field has the focus (`p1_prompt_opens.go`). Win+V is Windows' clipboard history |
+| Page the deck | ⌥] ⌥[ | Alt+] Alt+[ | Only when no terminal or field has the focus (`p1_deck_preview.go`) |
+| Open the folded prompt | ⏎ | Enter | Same guard |
+| Search the board | / | / | Same guard (`view.go`) |
+| Full screen | ⌃⌘F | F11 | MyGo's role, heard after the content: a focused terminal gets F11 first |
+| Hold to talk | hold ⌘ | — | The Mac's ear only |
+| Minimize | ⌘M | — | Win+↓ is Windows'. No Ctrl+M: in a terminal it is Enter |
+| Reload, Force Reload, zoom roles | ⌘R ⇧⌘R ⌘0 ⌘+ ⌘- | — | A native window has no page to reload. Ctrl+R and Ctrl+0/=/- belong to the terminal |
+
+## B · Keys that belong to a focused terminal or text field
+
+The terminal's own (MyGo `plugins/terminal`, default keybinds on Windows, which
+are Windows Terminal's; `term_native.go` overrides none of them):
+
+| Key | In the terminal |
+|---|---|
+| Ctrl+C | Copies the selection if there is one; otherwise goes to the program (interrupt) |
+| Ctrl+Shift+C, Ctrl+Insert | Copy |
+| Ctrl+V | Pastes if the clipboard has something (a picture goes up as a file, `term_native.go · OnPaste`); otherwise goes to the program |
+| Ctrl+Shift+V, Shift+Insert | Paste |
+| Ctrl+Shift+A | Select all |
+| Ctrl+Shift+K | Clear the screen (only when it does something; a full-screen program gets the key) |
+| Ctrl+= Ctrl+- Ctrl+0 | Font size |
+| Shift+PgUp/PgDn, Ctrl+Shift+Home/End/PgUp/PgDn | Scroll (only when it does something) |
+| Ctrl+click | Open a link |
+| Everything else: Ctrl+W, R, D, L, A, E, K, U, Z…, Alt+letter (Meta), F1–F12, Esc | Goes to the program |
+
+A text field's keys: Ctrl+C/X/V, Ctrl+A, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z,
+Ctrl+←/→, Ctrl+Backspace/Delete. These are the editor's and MyGo's Edit roles',
+which fire after the field. While an input method is composing, every key
+(Enter, Esc) goes to the input method.
+
+`w3TextKeyWindows` encodes table B: every Ctrl+key without Shift or Alt, every
+Alt+key, every bare F-key, and the terminal's Ctrl+Shift and Shift keys above.
+
+## C · Windows' and the input methods' keys
+
+Any Win+ chord (Win+V clipboard history, Win+. emoji, Win+Space input method),
+Alt+Tab, Alt+Space, Alt+F4, Ctrl+Esc, Ctrl+Shift+Esc. Microsoft Pinyin: lone
+Shift (Chinese/English), Ctrl+Space, Ctrl+. (Chinese punctuation), Ctrl+Shift+F
+(Simplified/Traditional). Ctrl+Shift and Alt+Shift alone switch the keyboard
+layout.
+
+## MyGo facts for W4 (v0.10.0)
+
+- **Order of a key** (`internal/windows/surface.go`, WM_KEYDOWN): a custom menu
+  item's accelerator runs **before** the content sees the key
+  (`menuShortcut(wp, false)`). Then the content gets it. A role item's key (Edit,
+  View, Window) runs only if the content **did not** take it
+  (`menuShortcut(wp, true)`). So a custom item may carry only a key from table A
+  marked "Anywhere"; today that is only Ctrl+Shift+W.
+  `Shortcut.Accelerator("windows")` is "" for everything else.
+- **One command per key, and the last item wins** (`internal/windows/menu.go ·
+  buildMenu`, `accels[key] = cmd` in item order). Today's `cookrewMenu` has
+  File → Close (custom, CmdOrCtrl+W) followed by MyGo's default Window menu
+  (Minimize Ctrl+M, Close Ctrl+W as a role). On Windows, Ctrl+W therefore
+  resolves to the role Close, which closes the window and so the app: Electron's
+  bug again. The Windows menu must not include MyGo's default `RoleWindowMenu`
+  or View → Reload/Force Reload, and File → Close takes
+  `ShortcutCloseTopmost.Accelerator(runtime.GOOS)`. On a Mac that returns
+  "CmdOrCtrl+W", as today.
+- **A lone Alt or F10**: DefWindowProc posts WM_SYSCOMMAND SC_KEYMENU, and
+  `window.go` pops up or reveals the menu bar whenever the window has one
+  (`hmenu != 0`), even after the content took F10. The surface returns
+  "handled" only for raw keys. Alt+letter is swallowed when the content took it
+  (WM_SYSCHAR with `keyTaken`). Rule 3 therefore needs a focus check before the
+  bar opens: for example no native bar on Windows and an in-app menu, or an
+  option upstream.
+- The window also hears Ctrl+Shift+W by itself (`Store.w3Keys`, Windows only),
+  so the key works without a menu as well. When W4's menu carries it, the menu
+  takes it first; either way the topmost card closes once.
