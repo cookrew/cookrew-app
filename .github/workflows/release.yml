@@ -275,8 +275,10 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      # The artifact people download must be the MyGo app, with Electron kept as the
-      # daemon's Node (scripts/check-mygo-bundle.mjs).
+      # The artifact people download must be the MyGo app, and its daemon's runtime the
+      # pinned plain node (scripts/node-runtime.cjs), not Electron: this step runs that
+      # cookrewd, as signed, and loads the bundle's node-pty with it
+      # (scripts/check-mygo-bundle.mjs).
       - name: Require the MyGo app in the bundle
         if: runner.os == 'macOS'
         run: node scripts/check-mygo-bundle.mjs release/mac*/Cookrew.app

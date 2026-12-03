@@ -43,7 +43,9 @@ exports.default = async function afterPack(context) {
     resetAdHocDarwinSignature: true,
     ...fuseConfig(FuseV1Options)
   })
-  // Then the window's app becomes the MyGo one; Electron stays as the daemon's Node,
-  // which is why RunAsNode must stay on (scripts/mygo-graft.cjs).
+  // Then the window's app becomes the MyGo one, and the daemon's runtime a plain node
+  // (scripts/mygo-graft.cjs, node-runtime.cjs). The fuses above still matter where the
+  // Electron binary stays: COOKREW_DAEMON_RUNTIME=electron keeps it as cookrewd, which is
+  // why RunAsNode must stay on, and COOKREW_MYGO=0 ships the Electron app itself.
   await require('./mygo-graft.cjs').graftMyGo(context)
 }

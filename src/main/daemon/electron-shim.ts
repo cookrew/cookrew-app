@@ -240,8 +240,15 @@ class DaemonApp extends EventEmitter {
   requestSingleInstanceLock(): boolean {
     return takeSingletonLock(pathFor('userData'))
   }
+  /**
+   * Under the native shell cookrew:// is the app's: its bundle declares the scheme
+   * and the app claims it at launch (native/shell_desktop.go), or deliberately does
+   * not (a -sandbox trial, the side copy). This process is not the bundle the OS
+   * hands links to, so main's claim has nothing to do, and nothing failed.
+   * With no native shell nobody claims it: false, as before.
+   */
   setAsDefaultProtocolClient(): boolean {
-    return false
+    return launch.nativeShell
   }
   setLoginItemSettings(): void {
     missing('app.setLoginItemSettings')
