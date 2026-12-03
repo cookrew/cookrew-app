@@ -48,6 +48,8 @@ export interface LayoutCard {
   readonly scaleCeiling?: number
   readonly frameListeners: Set<(jpegBase64: string, meta: RoiFrameMeta) => void>
   preferSourceQuality?(viewerId: string, quality: number | null): void
+  /** The card's viewport changed (its owner, size, ratio, or a transition ended); the answer stops listening. */
+  onViewportState?(listener: (state: BrowserViewportState) => void): () => void
   registerViewportViewer(id: string): void
   claimViewport(id: string, metrics: ViewportMetrics): boolean
   unregisterViewportViewer(id: string): void
@@ -91,6 +93,7 @@ export class LayoutSession {
   private turned: Promise<void> = Promise.resolve()
   private chain: Promise<void> = Promise.resolve()
   private unwatchTab: (() => void) | null = null
+  private unwatchViewport: (() => void) | null = null
   private ended = false
 
   constructor(private readonly options: LayoutSessionOptions) {
@@ -116,6 +119,11 @@ export class LayoutSession {
   async start(): Promise<void> {
     this.options.card.registerViewportViewer(this.options.viewerId)
     this.unwatchTab = this.options.card.onActiveTab?.(() => void this.retarget()) ?? null
+    // A viewport change is captured when it lands, whether or not the page says "resize" (the list carries the size).
+    this.unwatchViewport =
+      this.options.card.onViewportState?.((state) => {
+        if (!state.transitioning) this.schedule()
+      }) ?? null
     if (!(await this.attach())) return this.picture('page')
     const viewport = this.viewport()
     this.post({ t: 'lhello', v: 1, gen: this.gen, vw: Math.round(viewport.width), vh: Math.round(viewport.height), video: this.options.encoder !== undefined })
@@ -151,6 +159,7 @@ export class LayoutSession {
     this.ended = true
     if (this.timer) clearTimeout(this.timer)
     this.unwatchTab?.()
+    this.unwatchViewport?.()
     void this.detach()
     this.options.card.unregisterViewportViewer(this.options.viewerId)
   }
