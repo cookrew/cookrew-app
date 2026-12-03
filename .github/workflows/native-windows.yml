@@ -9,7 +9,8 @@ name: Native (Windows)
 #            and does MyGo draw it with no GPU (WARP)? A MyGo example drawn by MyGo
 #            itself, pictured from the screen. Needs nothing of this repository.
 #   build    go vet; the app for windows/amd64 and windows/arm64 (go tool mygo build)
-#   test     every *.win32.test.ts (vitest), then native's go test, on windows-2022
+#   vitest   every *.win32.test.ts, on a VM of its own
+#   test     native's go test, on windows-2022
 #   e2e      a real cookrewd on Node 24.19.0 win-x64 (the owner pipe, the job, a
 #            terminal round trip), then the app on the desktop with its daemon,
 #            driven through a terminal round trip and pictured
@@ -136,8 +137,30 @@ jobs:
           path: ${{ runner.temp }}/app
           retention-days: 7
 
+  # The tests only Windows can run (real ConPTY, PowerShell's execution
+  # policies…), found by name: vitest filters its files by a substring of the
+  # path, so a new *.win32.test.ts runs here with no edit to this file, and none
+  # found is a failure (exit 1), never a quiet skip. A job of its own: these tests
+  # change the machine (the user's execution policy, for one), and a VM of their
+  # own keeps that from every other answer.
+  vitest:
+    name: Vitest *.win32.test.ts (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          architecture: x64
+          cache: npm
+      - name: npm ci
+        run: npm ci --ignore-scripts
+      - name: vitest (*.win32.test.ts)
+        run: npx vitest run .win32.test
+
   test:
-    name: Tests (windows-2022)
+    name: Go tests (windows-2022)
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -155,15 +178,7 @@ jobs:
           cache: npm
       - name: npm ci
         run: npm ci --ignore-scripts
-      # The tests only Windows can run (real ConPTY, PowerShell's execution
-      # policies…), found by name: vitest filters its files by a substring of the
-      # path, so a new *.win32.test.ts runs here with no edit to this file, and none
-      # found is a failure (exit 1), never a quiet skip.
-      - name: vitest (*.win32.test.ts)
-        run: npx vitest run .win32.test
-      # Whatever vitest said: the two are separate answers.
       - name: go test
-        if: ${{ !cancelled() }}
         working-directory: native
         shell: bash
         run: |
