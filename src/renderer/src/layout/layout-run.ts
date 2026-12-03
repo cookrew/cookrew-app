@@ -103,8 +103,18 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   let observer: ResizeObserver | null = null
   const canvas = document.createElement('canvas')
 
+  /** When each finger seq went out (performance.now()): how old a Mac-confirmed drag position is when drawn. */
+  const sentAt = new Map<number, number>()
+  const noteSent = (message: LayoutUp): void => {
+    const at = performance.now()
+    if (message.t === 'lmove') for (const point of message.pts) sentAt.set(point.seq, at)
+    else if (message.t === 'ldown' || message.t === 'lup' || message.t === 'lcancel') sentAt.set(message.seq, at)
+    while (sentAt.size > 512) sentAt.delete(sentAt.keys().next().value as number)
+  }
   const send = (message: LayoutUp): void => {
-    if (!ended && socket && socket.readyState === OPEN) socket.send(JSON.stringify(message))
+    if (ended || !socket || socket.readyState !== OPEN) return
+    noteSent(message)
+    socket.send(JSON.stringify(message))
   }
   const stageSize = (): { width: number; height: number; dpr: number } => ({
     width: Math.max(1, options.container.clientWidth),
@@ -141,6 +151,8 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
 
   const settle = (echo: number): void => {
     marks.settle(echo)
+    const confirmed = sentAt.get(echo)
+    if (input?.gestures.dragging() && confirmed !== undefined) marks.next('dragConfirmed', confirmed)
     input?.gestures.settle(echo)
   }
 
