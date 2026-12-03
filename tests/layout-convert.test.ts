@@ -57,6 +57,8 @@ describe('the list', () => {
     const doc = new LayoutDocument(1, images, false)
     const first = doc.take(fakeSnapshot([page(img)]), 0, VIEW)
     expect(first.kind === 'messages' && first.messages.some((m) => m.t === 'limg')).toBe(false)
+    // While its bytes are on their way: a neutral placeholder, never an ROI.
+    expect(first.kind === 'messages' ? listOf(first.messages)?.e.flatMap((e) => e.o).find((o) => o[0] === 9) : null).toEqual([9, 0, 0, 100, 100, 'imgwait'])
     await ready()
     const second = doc.take(fakeSnapshot([page(img)]), 0, VIEW)
     expect(second.kind).toBe('messages')
@@ -67,6 +69,20 @@ describe('the list', () => {
     const third = doc.take(fakeSnapshot([page(img, text('more', 200))]), 0, VIEW)
     expect(third.kind === 'messages' && third.messages.some((m) => m.t === 'limg')).toBe(false)
     for (const one of [first, second, third]) if (one.kind === 'messages') expect(JSON.stringify(one.messages)).not.toMatch(/example\.com|secret-path|token=abc/)
+  })
+
+  it('an image with no bytes to have (gone from Chrome, failed, too big) is an img ROI; a missing background is left out', async () => {
+    const { images, ready } = imagesWith({})
+    const img: FakeNode = { tag: 'IMG', attrs: { src: 'https://cdn.example.com/gone.png' }, box: [10, 20, 100, 80] }
+    const bg: FakeNode = { tag: 'DIV', box: [0, 200, 100, 100], style: { 'background-image': 'url("https://cdn.example.com/bg.png")' } }
+    const doc = new LayoutDocument(1, images, false)
+    doc.take(fakeSnapshot([page(img, bg)]), 0, VIEW)
+    await ready()
+    const out = doc.take(fakeSnapshot([page(img, bg)]), 0, VIEW)
+    const said = JSON.stringify(out)
+    expect(said).toContain('[9,10,20,100,80,\"img\"]')
+    expect(said).not.toContain('bg.png')
+    expect(said).not.toContain('gone.png')
   })
 
   it('an inline svg is rebuilt without any address, script or foreign object', () => {

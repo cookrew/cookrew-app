@@ -242,7 +242,8 @@ export function createLayoutView(canvas: HTMLCanvasElement, initial: ViewSize, o
     },
     rois() {
       if (!list) return []
-      return list.e.flatMap((entry) => entry.o.filter((op) => op[0] === 9).map((op) => ({ nid: entry.n, rect: opBox(op) })))
+      // Frames, canvases, video: the finger goes to the Mac there. An image drawn from the card's pixels is not one (it scrolls).
+      return list.e.flatMap((entry) => entry.o.filter((op) => op[0] === 9 && !String(op[5]).startsWith('img')).map((op) => ({ nid: entry.n, rect: opBox(op) })))
     },
     hit(p) {
       if (!list) return null

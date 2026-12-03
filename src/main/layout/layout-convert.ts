@@ -15,7 +15,8 @@
 import type { LayoutEntry, LayoutFont, LayoutImage, LayoutList, LayoutOp, LayoutSticky } from '../../shared/layout-list'
 import { LAYOUT_ENTRIES_MAX, LAYOUT_FONTS_MAX, LAYOUT_OPS_MAX } from '../../shared/layout-list-read'
 import { STYLE_INDEX, cssColor, px, round2 as r2, type LayoutStyle } from './layout-css'
-import { TEXT_INPUTS, boxOps, controlOps, imageOp, textOps, type OpContext, type StyleReader } from './layout-ops'
+import type { ImageState } from './layout-images'
+import { IMAGE_NONE, IMAGE_WAITING, TEXT_INPUTS, boxOps, controlOps, imageOp, textOps, type OpContext, type StyleReader } from './layout-ops'
 import { indexDocument, type Snapshot } from './layout-snapshot'
 import { svgMarkup } from './layout-svg'
 
@@ -35,7 +36,7 @@ export const newLayoutTables = (): LayoutTables => ({ fonts: [], fontIndex: new 
 export interface ConvertOptions {
   readonly tables: LayoutTables
   /** An image's bytes by its address: its id, bytes and type, or null while they are not here (or never will be). */
-  readonly resolveImage: (url: string) => { readonly id: number; readonly bytes: number; readonly mime: string } | null
+  readonly resolveImage: (url: string) => ImageState
   readonly sensitive: (backendNodeId: number) => boolean
   readonly viewport: { readonly width: number; readonly height: number; readonly scale: number }
 }
@@ -91,7 +92,8 @@ export function toLayoutList(snap: Snapshot, options: ConvertOptions): ConvertOu
     },
     imageId: (url) => {
       const got = options.resolveImage(url)
-      if (got === null) return -1
+      if (got === 'waiting') return IMAGE_WAITING
+      if (got === 'none') return IMAGE_NONE
       if (!tables.imgIndex.has(got.id)) {
         tables.imgIndex.add(got.id)
         tables.imgs.push([got.id, got.bytes, got.mime])

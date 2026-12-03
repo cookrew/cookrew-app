@@ -26,6 +26,8 @@ type Known =
   | { readonly state: 'ok'; readonly id: number; readonly body: Buffer; readonly mime: string }
   | { readonly state: 'none' }
 
+export type ImageState = { readonly id: number; readonly bytes: number; readonly mime: string } | 'waiting' | 'none'
+
 export interface ImageStoreOptions {
   readonly fetcher: () => ReplicaFetcher | null
   /** A body arrived: the next capture can draw it. */
@@ -53,17 +55,21 @@ export class LayoutImages {
     this.bytes = 0
   }
 
-  /** The image at `url` for the list, or null while its body is not here (asked for once). */
-  resolve(url: string): { id: number; bytes: number; mime: string } | null {
-    if (typeof url !== 'string' || url.length > 8192 || !/^https?:/i.test(url)) return null
+  /**
+   * The image at `url` for the list: its id when its body is here; 'waiting' while it is asked for (once);
+   * 'none' when there is no body to have (the page loaded it before anything watched and Chrome evicted it, a
+   * failed load, past a bound, not an image): then it is drawn from the card's own pixels (layout-roi.ts).
+   */
+  resolve(url: string): ImageState {
+    if (typeof url !== 'string' || url.length > 8192 || !/^https?:/i.test(url)) return 'none'
     const known = this.known.get(url)
     if (known?.state === 'ok') return { id: known.id, bytes: known.body.length, mime: known.mime }
-    if (known) return null
-    if (this.known.size >= LAYOUT_GEN_IMAGES * 2) return null
+    if (known) return known.state
+    if (this.known.size >= LAYOUT_GEN_IMAGES * 2) return 'none'
     this.known.set(url, { state: 'waiting' })
     this.queue.push(url)
     this.pump()
-    return null
+    return 'waiting'
   }
 
   /** The bytes of image `id` in this gen, or null. */

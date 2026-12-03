@@ -13,6 +13,9 @@ export type StyleReader = (name: LayoutStyle) => string
 export type Rect = readonly number[]
 
 const DOT = '•'
+/** imageId answers: its bytes are on their way, or there are none (drawn from the card's own pixels). */
+export const IMAGE_WAITING = -1
+export const IMAGE_NONE = -2
 export const TEXT_INPUTS = new Set(['text', 'email', 'search', 'url', 'tel', 'number', 'password', ''])
 const BUTTON_INPUTS = new Set(['submit', 'button', 'reset'])
 const PLACEHOLDER = '#757575'
@@ -21,7 +24,7 @@ export interface OpContext {
   readonly ix: DocumentIndex
   /** A font's index in the list's font table (added when new). */
   readonly fontIndex: (css: string, letterSpacing: number) => number
-  /** An image's id in the list, or -1 while its bytes are not here (it is drawn once they are). */
+  /** An image's id in the list; IMAGE_WAITING while its bytes are asked for; IMAGE_NONE when there are none to have. */
   readonly imageId: (url: string) => number
   /** The second lock: a field the secret book holds (layout-secrets.ts), whatever the snapshot says. */
   readonly sensitive: (backendNodeId: number) => boolean
@@ -154,6 +157,7 @@ export function boxOps(ctx: OpContext, n: number, s: StyleReader, b: Rect): Layo
     if (layer.kind === 'gradient') ops.push([4, r2(x), r2(y), r2(w), r2(h), layer.gradient, rr])
     else if (layer.kind === 'url') {
       const id = ctx.imageId(layer.url)
+      // A background with no bytes is left out: it is decoration, and its box draws its colour.
       if (id >= 0) ops.push([5, r2(x), r2(y), r2(w), r2(h), id, 'bg', layer.pos.slice(0, 64), rr, layer.size.slice(0, 64), layer.rep.slice(0, 32)])
     }
   }
@@ -180,6 +184,8 @@ export function imageOp(ctx: OpContext, n: number, s: StyleReader, b: Rect, attr
   const ch = b[3] - (cy - b[1]) - px(s('border-bottom-width')) - px(s('padding-bottom'))
   if (!(cw > 0 && ch > 0)) return null
   const id = ctx.imageId(src)
-  if (id < 0) return null
+  // No bytes: a neutral placeholder on the phone; one with none to have is also an ROI, drawn from the card's screen.
+  if (id === IMAGE_WAITING) return [9, r2(cx), r2(cy), r2(cw), r2(ch), 'imgwait']
+  if (id < 0) return [9, r2(cx), r2(cy), r2(cw), r2(ch), 'img']
   return [5, r2(cx), r2(cy), r2(cw), r2(ch), id, s('object-fit').slice(0, 16), s('object-position').slice(0, 64), radii(s, b[2], b[3])]
 }
