@@ -12,6 +12,7 @@
  */
 import { spawn } from 'node:child_process'
 import { guardChromeWithParent, reapOrphans } from './chrome-reaper.mjs'
+import { keychainArgs } from '../src/main/chrome-keychain.mjs'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { createHash, randomBytes } from 'node:crypto'
@@ -58,6 +59,8 @@ export async function launchChrome({ userDataDir, headless = true, extraArgs = [
     '--disable-sync',
     '--disable-features=Translate,OptimizationHints,MediaRouter',
     '--window-size=500,900',
+    // No keychain dialog where this HOME has none (chrome-keychain.mjs).
+    ...keychainArgs(),
     ...extraArgs,
     'about:blank'
   ]
