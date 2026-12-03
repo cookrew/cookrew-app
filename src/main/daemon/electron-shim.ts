@@ -24,7 +24,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { PendingPort, PortHub, RelayedPort } from './owner-ports'
 import { bundledResources } from './isolation'
-import { nativeShellOf } from './shell-env'
 /** The bundle's Resources when this daemon runs from inside Cookrew.app (the MyGo app's), else null. */
 const packagedResources = bundledResources(fileURLToPath(import.meta.url))
 // Electron sets it in node mode too; held here in case a runtime does not.
@@ -39,7 +38,7 @@ const launch = {
   /** The native shell installs updates (native/core/update): main still looks for them. */
   shellUpdates: process.env.COOKREWD_UPDATES === '1',
   /** The owner is the native (MyGo) app, which serves the shell's services below ($shell:*). */
-  nativeShell: nativeShellOf(process.env)
+  nativeShell: process.env.COOKREWD_SHELL === 'native'
 }
 
 /**

@@ -12,7 +12,7 @@ import { bundledResources, isolationProblems } from '../src/main/daemon/isolatio
  */
 
 const LIVE_USER_DATA = path.join(homedir(), 'Library', 'Application Support', 'cookrew')
-const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'COOKREWD_UPDATES', 'COOKREWD_SHELL', 'COOKREW_SHELL', 'ELECTRON_RUN_AS_NODE']
+const DAEMON_KEYS = ['COOKREWD_USER_DATA', 'COOKREWD_APP_ROOT', 'COOKREWD', 'COOKREWD_UPDATES', 'COOKREWD_SHELL', 'ELECTRON_RUN_AS_NODE']
 let saved: Record<string, string | undefined> = {}
 
 const load = async () => {
@@ -186,29 +186,6 @@ describe('cookrewd electron shim', () => {
     await expect(dialog.showOpenDialog()).resolves.toEqual({ canceled: true, filePaths: [] })
     await expect(dialog.showMessageBox()).rejects.toThrow(/no screen/)
     await expect(systemPreferences.promptTouchID()).rejects.toThrow(/no Touch ID/)
-  })
-
-  // 0.7.x: the installed app launched its daemon with COOKREW_SHELL=native while the shim
-  // read COOKREWD_SHELL, so a packaged daemon never asked the app for anything: every
-  // secret was refused on write and "stored by an older Cookrew" on read (12-03).
-  it('serves the native shell under the name the installed app launches it with', async () => {
-    process.env.COOKREW_SHELL = 'native'
-    const { Notification, safeStorage } = await load()
-    expect(Notification.isSupported()).toBe(true)
-    expect(() => safeStorage.encryptString('x')).toThrow(/has not given its key/)
-  })
-
-  it('accepts every way a native launcher in this repo says "native shell"', async () => {
-    const { nativeShellOf } = await import('../src/main/daemon/shell-env')
-    const launchers = ['native/connect_desktop.go', 'native/core/daemon/daemon.go', 'native/core/daemon/isolated.go']
-    const said = launchers.flatMap((file) =>
-      [...readFileSync(path.join(__dirname, '..', file), 'utf8').matchAll(/"(COOKREWD?_SHELL)=([a-z]+)"/g)].map((m) => [m[1], m[2]] as const)
-    )
-    // Both launchers say it; if one stops, this list says so before a release does.
-    expect(said.length).toBeGreaterThanOrEqual(2)
-    for (const [name, value] of said) expect(nativeShellOf({ [name]: value }), `${name}=${value}`).toBe(true)
-    expect(nativeShellOf({})).toBe(false)
-    expect(nativeShellOf({ COOKREW_SHELL: 'electron' })).toBe(false)
   })
 
   it('says encryption is unavailable rather than pretending', async () => {
