@@ -252,15 +252,8 @@ export class LayoutSession {
     this.schedule()
   }
 
-  private async scrollTo(y: number): Promise<number> {
-    const cdp = this.cdp
-    if (!cdp) return y
-    const answer = (await cdp.send('Runtime.evaluate', {
-      expression: `(window.scrollTo(0, ${Number.isFinite(y) ? Math.max(0, y) : 0}), window.scrollY)`,
-      returnByValue: true
-    })) as { result?: { value?: unknown } }
-    const value = answer?.result?.value
-    return typeof value === 'number' ? value : y
+  private scrollTo(y: number): Promise<number> {
+    return this.page ? this.page.scrollTo(y) : Promise.resolve(y)
   }
 
   private schedule(): void {
