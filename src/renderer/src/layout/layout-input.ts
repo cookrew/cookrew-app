@@ -112,7 +112,7 @@ export function attachLayoutInput(options: LayoutInputOptions): LayoutInput {
     const coalesced = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents().map(sample) : []
     gestures.move(sample(event), coalesced)
     const view = options.view()
-    if (view && view.renderer && event.pointerType) marks.next('dragLocal', event.timeStamp)
+    if (view?.renderer && gestures.dragging()) marks.next('dragLocal', event.timeStamp)
   }
   const onEnd = (event: PointerEvent): void => {
     const end = gestures.up(sample(event), event.type === 'pointercancel')

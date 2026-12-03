@@ -24,7 +24,7 @@ export default defineConfig({
     maxWorkers: testWorkers(),
     setupFiles: WORKER_GUARD.setupFiles,
     poolOptions: { forks: { execArgv: WORKER_GUARD.execArgv } },
-    include: ['tests/zoom-*.test.ts', 'tests/zoom-*.test.tsx', 'tests/agent-pets.test.ts', 'tests/pet-morph.test.ts', 'tests/header-route.test.tsx', 'tests/night-scheme.test.ts', 'tests/header-layer.test.ts', 'tests/levels-removed.test.ts', 'tests/pet-dock.test.ts', 'tests/pet-strip-row.test.ts', 'tests/phone-header-bar.test.ts', 'tests/header-dial-gives.test.ts'],
+    include: ['tests/zoom-*.test.ts', 'tests/zoom-*.test.tsx', 'tests/agent-pets.test.ts', 'tests/pet-morph.test.ts', 'tests/header-route.test.tsx', 'tests/night-scheme.test.ts', 'tests/header-layer.test.ts', 'tests/levels-removed.test.ts', 'tests/pet-dock.test.ts', 'tests/pet-strip-row.test.ts', 'tests/phone-header-bar.test.ts', 'tests/header-dial-gives.test.ts', 'tests/layout-*.test.ts', 'tests/layout-*.test.tsx'],
     exclude: ['**/node_modules/**', '**/dist/**', '**/out/**']
   }
 })

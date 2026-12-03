@@ -1,0 +1,331 @@
+/**
+ * ONE RUN OF A CARD'S LAYOUT STREAM ON THE PHONE (shared/layout-wire.ts).
+ *
+ * The line is the card's replica socket with `mode=layout`, opened like every
+ * socket of this page (rtc-plane.ts · openWebSocket). The run:
+ *
+ *   - says the stage's size and the phone's ratio (`lhi`) on open and after a
+ *     resize, so the Mac lays the page out for this phone;
+ *   - puts `lupd` parts together in order (layout-sequence.ts), opens gzip,
+ *     reads the list or delta strictly and draws it in ONE WebGL view for the
+ *     whole run (layout-view.ts); a gap asks for the list again (`lresync`);
+ *   - draws images as their bytes come (`limg`) and ROI video as it decodes
+ *     (`rvideo`, layout-video.ts);
+ *   - hands the finger and the keyboard to layout-input.ts, and settles their
+ *     marks and predictions with each echo.
+ *
+ * It falls back to the picture, and says why (onPhase), on: no WebGL 2 or no
+ * canvas text tools here; the Mac saying `lpicture`; a first message that is
+ * not the layout stream's (an older Mac, or one whose switch is off); a line
+ * that closes or fails; an order that keeps breaking; any error thrown while
+ * drawing; or no list drawn within LAYOUT_MOUNT_MS of silence. Nothing here
+ * touches the picture's own line.
+ */
+import { readLayoutDelta, readLayoutList } from '../../../shared/layout-list-read'
+import { LAYOUT_LIST_MAX, layoutSocketPath, readLayoutDown, type LayoutDown, type LayoutPictureReason, type LayoutUp, type LayoutUpdate } from '../../../shared/layout-wire'
+import type { ReplicaPhase, ReplicaReason } from '../replica/replica-apply'
+import { canInflate, fromBase64, inflateText } from '../replica/replica-inflate'
+import { createTrafficMeter } from '../replica/replica-traffic'
+import type { ReplicaSocket } from '../replica/replica-run'
+import { createLayoutImages } from './layout-images'
+import { attachLayoutInput, type LayoutInput } from './layout-input'
+import { createLayoutMarks, type LayoutMarks } from './layout-marks'
+import { createLayoutSequence, type WholeUpdate } from './layout-sequence'
+import { createLayoutVideos, type RoiFrame } from './layout-video'
+import { createLayoutView, type LayoutView } from './layout-view'
+
+/** How long a card may wait with nothing arriving before its first list (as the page replica's REPLICA_MOUNT_MS). */
+export const LAYOUT_MOUNT_MS = 8000
+/** A resize is said to the Mac this long after the stage stops changing. */
+const RESIZE_MS = 200
+const OPEN = 1
+
+export interface LayoutRunOptions {
+  readonly browserId: string
+  /** The stage the canvas goes in; its CSS size is the phone's view. */
+  readonly container: HTMLElement
+  readonly openSocket: (path: string) => ReplicaSocket
+  readonly onPhase: (phase: ReplicaPhase) => void
+  /** The line closed under the run (not a fallback); `afterMount`: a list had been drawn. */
+  readonly onLineClosed: (afterMount: boolean) => void
+  readonly onBytes?: (total: number) => void
+  readonly mountMs?: number
+}
+
+export interface LayoutRun {
+  stop(): void
+  readonly marks: LayoutMarks
+  view(): LayoutView | null
+  /** The input on the canvas (tests drive it as a finger would). */
+  input(): LayoutInput | null
+}
+
+/** Can this browser draw the layout stream at all? */
+export function layoutSupported(): boolean {
+  if (typeof OffscreenCanvas === 'undefined' || typeof Intl === 'undefined' || typeof Intl.Segmenter === 'undefined') return false
+  try {
+    const probe = document.createElement('canvas')
+    return probe.getContext('webgl2') !== null
+  } catch {
+    return false
+  }
+}
+
+const PICTURE_REASON: Record<LayoutPictureReason, ReplicaReason> = {
+  off: 'refused',
+  payment: 'page',
+  overflow: 'overflow',
+  broken: 'broken',
+  page: 'page'
+}
+
+async function openUpdate(update: WholeUpdate): Promise<unknown> {
+  const text = update.enc === 'gzip' ? await inflateText([fromBase64(update.parts.join('')) ?? new Uint8Array()], LAYOUT_LIST_MAX) : update.parts.join('')
+  if (text === null || text.length > LAYOUT_LIST_MAX) return null
+  return JSON.parse(text)
+}
+
+export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
+  const marks = createLayoutMarks()
+  const sequence = createLayoutSequence()
+  const images = createLayoutImages()
+  const traffic = createTrafficMeter({ report: (bytes) => options.onBytes?.(bytes) })
+  let view: LayoutView | null = null
+  let input: LayoutInput | null = null
+  let socket: ReplicaSocket | null = null
+  let ended = false
+  let mounted = false
+  let heard = false
+  let seq = 0
+  let chain: Promise<void> = Promise.resolve()
+  let mountTimer: ReturnType<typeof setTimeout> | null = null
+  let resizeTimer: ReturnType<typeof setTimeout> | null = null
+  let observer: ResizeObserver | null = null
+  const canvas = document.createElement('canvas')
+
+  const send = (message: LayoutUp): void => {
+    if (!ended && socket && socket.readyState === OPEN) socket.send(JSON.stringify(message))
+  }
+  const stageSize = (): { width: number; height: number; dpr: number } => ({
+    width: Math.max(1, options.container.clientWidth),
+    height: Math.max(1, options.container.clientHeight),
+    dpr: Math.min(4, Math.max(1, globalThis.devicePixelRatio || 1))
+  })
+  let viewSaid = false
+  const sayView = (): void => {
+    viewSaid = true
+    const size = stageSize()
+    send({ t: 'lhi', vw: size.width, vh: size.height, dpr: size.dpr })
+  }
+
+  const end = (reason: ReplicaReason): void => {
+    if (ended) return
+    ended = true
+    cleanup()
+    options.onPhase({ kind: 'picture', reason })
+  }
+  const fail = (error: unknown): void => {
+    console.error('The layout stream could not draw this card; it is the picture:', error)
+    end('broken')
+  }
+  const restartMountWait = (): void => {
+    if (mounted || ended) return
+    if (mountTimer) clearTimeout(mountTimer)
+    mountTimer = setTimeout(() => end('timeout'), options.mountMs ?? LAYOUT_MOUNT_MS)
+  }
+
+  const videos = createLayoutVideos({
+    onFrame: () => view?.tick(),
+    askKey: (id) => send({ t: 'lkeyframe', id })
+  })
+
+  const settle = (echo: number): void => {
+    marks.settle(echo)
+    input?.gestures.settle(echo)
+  }
+
+  const drawUpdate = async (update: WholeUpdate): Promise<void> => {
+    const raw = await openUpdate(update)
+    if (ended) return
+    const t0 = performance.now()
+    if (update.kind === 'list') {
+      const list = readLayoutList(raw)
+      if (list === null) return step(sequence.failed(update))
+      const newDocument = sequence.gen() !== update.gen
+      if (newDocument) {
+        images.reset(update.gen)
+        videos.reset(update.gen)
+      }
+      view?.setList(list, newDocument)
+      sequence.mounted(update.gen, update.seq)
+      marks.stats.lists += 1
+      if (!mounted) {
+        mounted = true
+        if (mountTimer) clearTimeout(mountTimer)
+        options.onPhase({ kind: 'native', gen: update.gen, vw: list.vw, vh: list.vh, title: '' })
+      }
+    } else {
+      const delta = readLayoutDelta(raw)
+      const applied = delta && view ? view.applyDelta(delta) : null
+      if (applied === null) return step(sequence.failed(update))
+      sequence.applied(update.seq)
+      marks.stats.deltas += 1
+    }
+    marks.push(marks.stats.applyMs, performance.now() - t0)
+    settle(update.echo)
+    const list = view?.list
+    if (list) void images.sync(list).then((more) => more && !ended && view?.redraw(true))
+  }
+
+  const step = (next: ReturnType<typeof sequence.take>): void => {
+    if (next.kind === 'resync') {
+      marks.stats.resyncs += 1
+      send({ t: 'lresync', gen: next.gen })
+    } else if (next.kind === 'unsteady') end('unsteady')
+    else if (next.kind === 'draw') chain = chain.then(() => drawUpdate(next.update)).catch(fail)
+  }
+
+  const take = (message: LayoutDown): void => {
+    switch (message.t) {
+      case 'lhello':
+        // A line whose open was not heard (a bridged or data-channel socket): the view is said now.
+        if (!viewSaid) sayView()
+        return
+      case 'lupd':
+        return step(sequence.take(message as LayoutUpdate))
+      case 'lecho':
+        chain = chain.then(() => {
+          settle(message.echo)
+          view?.redraw()
+        })
+        return
+      case 'limg':
+        chain = chain.then(() => {
+          void images.take(message, view?.list ?? null).then((ok) => ok && !ended && view?.redraw(true))
+        })
+        return
+      case 'rvideo':
+        return videos.take(message)
+      case 'lfocus':
+        return input?.focus(message.editable)
+      case 'lhint':
+        return
+      case 'lpicture':
+        return end(PICTURE_REASON[message.reason])
+    }
+  }
+
+  const onText = (text: string): void => {
+    traffic.add(text.length)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      return
+    }
+    const message = readLayoutDown(parsed)
+    // The first word must be the layout stream's: an older Mac answers with the page replica's hello, or nothing.
+    if (!heard && (message === null || (message.t !== 'lhello' && message.t !== 'lpicture'))) return end('refused')
+    if (message === null) return
+    heard = true
+    const kind = message.t === 'lupd' ? message.kind : message.t === 'limg' ? 'img' : message.t === 'rvideo' ? 'video' : 'other'
+    marks.stats.bytes[kind] += text.length
+    restartMountWait()
+    try {
+      take(message)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  function cleanup(): void {
+    if (mountTimer) clearTimeout(mountTimer)
+    if (resizeTimer) clearTimeout(resizeTimer)
+    observer?.disconnect()
+    traffic.dispose()
+    input?.dispose()
+    input = null
+    videos.close()
+    view?.dispose()
+    view = null
+    canvas.remove()
+    const open = socket
+    socket = null
+    if (open) {
+      open.onmessage = null
+      open.onclose = null
+      open.onerror = null
+      try {
+        open.close()
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+
+  if (!layoutSupported()) {
+    queueMicrotask(() => end('page'))
+    return { stop: () => void (ended = true), marks, view: () => null, input: () => null }
+  }
+
+  try {
+    canvas.className = 'layout-canvas'
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'
+    options.container.appendChild(canvas)
+    view = createLayoutView(canvas, stageSize(), {
+      resources: images,
+      videoFrames: () => {
+        const frames: Map<number, RoiFrame> = videos.drain()
+        const now = performance.now()
+        for (const one of frames.values()) {
+          marks.push(marks.stats.roiDecode, one.decodedAt - one.arrivedAt)
+          marks.push(marks.stats.roiDraw, now - one.arrivedAt)
+        }
+        return frames
+      },
+      onDrawn: (at) => marks.drawn(at)
+    })
+    input = attachLayoutInput({ canvas, host: options.container, view: () => view, send, nextSeq: () => (seq += 1), marks })
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        view?.resize(stageSize())
+        if (resizeTimer) clearTimeout(resizeTimer)
+        resizeTimer = setTimeout(sayView, RESIZE_MS)
+      })
+      observer.observe(options.container)
+    }
+    socket = options.openSocket(layoutSocketPath(options.browserId, canInflate()))
+  } catch (error) {
+    queueMicrotask(() => fail(error))
+    return { stop: () => void (ended = true), marks, view: () => null, input: () => null }
+  }
+
+  socket.onmessage = (event) => {
+    if (!ended) onText(typeof event.data === 'string' ? event.data : String(event.data))
+  }
+  socket.onclose = () => {
+    if (ended) return
+    const after = mounted
+    end(heard ? 'closed' : 'refused')
+    options.onLineClosed(after)
+  }
+  socket.onerror = () => socket?.onclose?.()
+  if (socket.readyState === OPEN) sayView()
+  else {
+    const opened = socket as ReplicaSocket & { onopen?: (() => void) | null }
+    opened.onopen = () => sayView()
+  }
+  options.onPhase({ kind: 'loading' })
+  restartMountWait()
+
+  return {
+    stop: () => {
+      if (ended) return
+      ended = true
+      cleanup()
+    },
+    marks,
+    view: () => view,
+    input: () => input
+  }
+}
