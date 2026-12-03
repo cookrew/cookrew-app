@@ -229,6 +229,19 @@ describe('cookrewd electron shim', () => {
     expect(process.env.COOKREWD_UPDATES).toBeUndefined()
   })
 
+  it('says it is the daemon only when its launcher did (windows-panes.ts · runsAsDaemon)', async () => {
+    expect((await load()).app.runsAsDaemon).toBe(false)
+    process.env.COOKREWD = '1'
+    const signalsBefore = Object.fromEntries((['SIGTERM', 'SIGINT', 'SIGHUP'] as const).map((s) => [s, process.listenerCount(s)]))
+    const { app } = await load()
+    expect(app.runsAsDaemon).toBe(true)
+    expect(process.env.COOKREWD).toBeUndefined()
+    // COOKREWD=1 installs the quit-on-signal handlers; remove them again.
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+      for (const listener of process.listeners(signal).slice(signalsBefore[signal])) process.removeListener(signal, listener as () => void)
+    }
+  })
+
   // THE NATIVE SHELL'S SERVICES: notifications, the menu bar item, focus and relaunch go to
   // the owner as $shell:* events; its answers come back by the owner link only.
   describe('under the native shell', () => {

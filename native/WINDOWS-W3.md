@@ -98,3 +98,30 @@ layout.
 - The window also hears Ctrl+Shift+W by itself (`Store.w3Keys`, Windows only),
   so the key works without a menu as well. When W4's menu carries it, the menu
   takes it first; either way the topmost card closes once.
+
+## The terminal on Windows
+
+- **ghostty-vt.dll.** MyGo's `plugins/terminal` binds libghostty-vt on
+  windows-amd64 and windows-arm64, both pinned by SHA-256 in its
+  mygo-plugin.json. `mygo build` puts the DLL next to Cookrew.exe; `go test`
+  downloads it into the user's cache. `TestW3GhosttyDLLLoads` runs on the
+  runner.
+- **The pane: ConPTY and PowerShell** (`src/main/windows-panes.ts`). Windows
+  has only the direct backend, which ran `$SHELL -l -c …`. Windows has no SHELL
+  and no /bin/zsh, so no pane started: the Electron Windows build has the same
+  gap. Under the MyGo daemon on Windows (`runsAsDaemon(app)`, decided in
+  index.ts), a pane runs Windows PowerShell through node-pty's win32 prebuild,
+  which picks ConPTY:
+  - `-NoLogo` with no command, `-NoLogo -Command <command>` with one, arguments
+    in PowerShell quoting;
+  - one environment entry per name (`Path` and `PATH` are one);
+  - Electron's Windows build is not the daemon, so its spawn is unchanged.
+  - Open: npm's `.ps1` shims (codex, claude from npm) do not run where the
+    execution policy is Restricted (the Windows client default).
+    `-ExecutionPolicy Bypass` for panes is the owner's call.
+- **Keys**: table B. **Chinese**: the input method's composition never reaches
+  the pane, and is dropped when the focus leaves. A committed candidate reaches
+  the pane whole as UTF-8: the plugin writes it as one item, and `runKeys` only
+  joins whole writes. `TestW3TerminalTakesChinese` runs on darwin and on the
+  runner; `TestW3TerminalCopyPasteOnWindows` runs on the runner (Ctrl+C copies
+  or interrupts; Ctrl+V and Shift+Insert paste Chinese intact).
