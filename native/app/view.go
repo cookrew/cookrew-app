@@ -45,6 +45,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			s.crashSheetView(c, k, ww, wh)
 		}
 	})
+	// The devices stop's keys come last: a sheet, the wall or a menu built above takes its own first (devices_hands.go).
+	s.dvKeys(c)
 	s.pressPassDone()
 }
 
@@ -216,6 +218,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.dock(c, k, float32(w), float32(h))
 		s.m17BarCardView(c, k, w, h)
 		s.m17RemoteCardView(c, k, w, h)
+		s.dvCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 		s.p6GuestView(c, k, w, h)
 		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)
