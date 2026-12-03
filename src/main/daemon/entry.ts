@@ -10,6 +10,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isolationProblems } from './isolation'
+import { holdLeash } from './leash'
 
 const EX_CONFIG = 78
 
@@ -28,19 +29,22 @@ if (problems.length > 0) {
 }
 
 /**
- * The parent holds our stdin open; when it goes (killed, crashed), so do we,
- * instead of being left listening on the network with nobody to stop us.
+ * The parent holds our stdin open; when it goes (quit, killed, crashed), so do
+ * we, instead of being left listening on the network with nobody to stop us —
+ * as a quit, whose drain closes the cards' browsers, within a bound (leash.ts).
  */
-if (process.env.COOKREWD_PARENT_PIPE === '1') {
-  process.stdin.on('end', () => process.exit(0))
-  process.stdin.on('error', () => process.exit(0))
-  process.stdin.resume()
-}
+const leash = process.env.COOKREWD_PARENT_PIPE === '1' ? holdLeash(process.stdin) : null
 
 /** The owner's end of a socket pair, passed as an extra stdio descriptor (owner-link.ts). */
 const ownerFd = Number(process.env.COOKREWD_OWNER_FD ?? '')
 
 await import('../index')
+
+if (leash) {
+  // Main is loaded: from here a dropped leash quits it (now, if it dropped while main loaded).
+  const shim = await import('./electron-shim')
+  leash.quitWith(() => shim.app.quit())
+}
 
 if (Number.isInteger(ownerFd) && ownerFd > 2) {
   const { Socket } = await import('node:net')

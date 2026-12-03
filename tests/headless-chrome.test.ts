@@ -4,8 +4,32 @@ import {
   chromeSpawnCommand,
   headlessLaunchArgs,
   internalPageKind,
+  keychainOutOfReach,
   shouldEmitFrame
 } from '../src/main/headless-chrome'
+
+// 2026-12-03: every card's Chrome under an isolated HOME (the e2e tests, a
+// -sandbox QA copy) asked macOS to make a login keychain — "Keychain Not Found"
+// (Cancel / Reset To Defaults) on the owner's desk — and its cookie store hung
+// on the answer. Where the keychain is out of reach it uses Chrome's mock one.
+describe('no keychain where there is none', () => {
+  it('is out of reach only on a Mac whose HOME is not the account\'s own', () => {
+    const account = (): string => '/Users/someone'
+    expect(keychainOutOfReach({ HOME: '/tmp/crl-1/home' }, account, 'darwin')).toBe(true)
+    expect(keychainOutOfReach({ HOME: '/Users/someone' }, account, 'darwin')).toBe(false)
+    expect(keychainOutOfReach({ HOME: '/Users/someone/' }, account, 'darwin')).toBe(false)
+    expect(keychainOutOfReach({ HOME: '/tmp/crl-1/home' }, () => '/home/someone', 'linux')).toBe(false)
+    expect(keychainOutOfReach({}, account, 'darwin')).toBe(false)
+    expect(keychainOutOfReach({ HOME: '/tmp/crl-1/home' }, () => { throw new Error('no passwd entry') }, 'darwin')).toBe(false)
+  })
+
+  it('then gives Chrome the mock keychain, and only then; the page stays last', () => {
+    const mocked = headlessLaunchArgs('/profiles/b1', 720, 560, 'https://example.test', { mockKeychain: true })
+    expect(mocked).toContain('--use-mock-keychain')
+    expect(mocked.at(-1)).toBe('https://example.test')
+    expect(headlessLaunchArgs('/profiles/b1', 720, 560, 'https://example.test')).not.toContain('--use-mock-keychain')
+  })
+})
 
 // macOS 2026-11-16: Chrome hard-links its own executable into a code-sign
 // clone at launch. Spawned by Cookrew, Cookrew is the responsible app, so App

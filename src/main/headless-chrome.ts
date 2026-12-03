@@ -6,9 +6,10 @@
 // sanitized by browser-cast before they reach dispatchInput.
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import http from 'node:http'
+import { userInfo } from 'node:os'
 import path from 'node:path'
 import { shareInstallationDirs } from './browser-scope'
 import { DownloadWatcher, type ArrivingDownload } from './browser-downloads'
@@ -128,12 +129,45 @@ const DISABLED_BACKGROUND_FEATURES = [
   'OnDeviceModelService'
 ]
 
+/**
+ * NO KEYCHAIN WHERE THERE IS NONE (2026-12-03). Chrome keeps its cookie key in
+ * the login keychain ("Chrome Safe Storage"). Run with a HOME that is not the
+ * account's own — an isolated daemon: the e2e tests, a -sandbox QA copy — it
+ * finds no keychain there, and macOS asks to make one: a "Keychain Not Found"
+ * dialog (Cancel / Reset To Defaults) on the desk of whoever is logged in, once
+ * per card's Chrome (authd: right system.keychain.create.loginkc, measured on
+ * every such e2e run). Its cookie store waits on the answer meanwhile, so the
+ * cookie hand-over and the close at quit ran out their bounds. There, Chrome's
+ * own mock keychain instead. The account's own HOME (the app in use) keeps the
+ * real keychain: its cards' cookies are sealed with that key.
+ */
+export function keychainOutOfReach(
+  env: NodeJS.ProcessEnv = process.env,
+  accountHome: () => string = () => userInfo().homedir,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (platform !== 'darwin' || !env.HOME) return false
+  const real = (dir: string): string => {
+    try {
+      return realpathSync(dir)
+    } catch {
+      return path.resolve(dir)
+    }
+  }
+  try {
+    return real(env.HOME) !== real(accountHome())
+  } catch {
+    return false
+  }
+}
+
 /** One profile must never download browser components or multi-GB local models. */
 export function headlessLaunchArgs(
   profileDir: string,
   width: number,
   height: number,
   url: string,
+  opts: { mockKeychain?: boolean } = {}
 ): string[] {
   return [
     '--headless=new',
@@ -166,6 +200,8 @@ export function headlessLaunchArgs(
     // and screencast and still frames agree (no 1x/2x alternation, 11-03).
     `--force-device-scale-factor=${CAST_SCALE_CEILING}`,
     ...THROTTLE_FLAGS,
+    // keychainOutOfReach: no keychain for this HOME, so no dialog asking to make one.
+    ...(opts.mockKeychain ? ['--use-mock-keychain'] : []),
     url
   ]
 }
@@ -432,10 +468,14 @@ export class HeadlessInstance {
 
     const launch = chromeSpawnCommand(
       this.opts.executablePath,
-      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url),
+      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url, { mockKeychain: keychainOutOfReach() }),
       this.opts.launcher
     )
-    this.proc = spawn(launch.command, launch.args, { stdio: 'ignore' })
+    // Its own process group (setsid; cr-disclaim execs in place, so Chrome leads
+    // it), which its helpers join: trackChrome can end them all together.
+    const ownGroup = process.platform !== 'win32'
+    this.proc = spawn(launch.command, launch.args, { stdio: 'ignore', detached: ownGroup })
+    trackChrome(this.proc, ownGroup)
     // A spawn that cannot even start (a launcher of the wrong architecture)
     // emits 'error', which would throw in main with no listener.
     this.proc.on('error', (error) => {
@@ -1355,6 +1395,70 @@ export class HeadlessInstance {
       throw new Error(`Chromium process ${pid ?? '(unknown)'} did not exit after SIGKILL`)
     }
     return { pid, forced: true }
+  }
+}
+
+/**
+ * EVERY CHROME THIS PROCESS STARTED AND HAS NOT SEEN EXIT. A quit closes each
+ * one (stop: Browser.close, then signals); this is the floor under it. A Chrome
+ * is this process's own child (cr-disclaim execs it in place), so whatever ends
+ * this process first — a quit's drain past its bound (daemon/leash.ts), an exit
+ * from anywhere — would leave it running under launchd until the next launch
+ * reaped it (orphan-chrome.ts). So it is killed on the way out. An 'exit'
+ * handler cannot wait, so it is SIGKILL; a Chrome seen to exit is never
+ * signalled, its pid being nobody's to signal any more.
+ *
+ * With its own process group (ownGroup), a Chrome's helpers go with it. They
+ * leave on their own once their browser has gone, but not always soon: in the
+ * full gate at load ~100 a card's network service outlived its browser by more
+ * than 5 s, at ppid 1 (2026-12-03). So when a browser exits, the rest of its
+ * group is killed with it, at once: the group lasts while any helper is in it,
+ * so its id is no one else's then (pids are handed out in turn, not reused at
+ * once), and with none left the kill finds nothing (ESRCH).
+ */
+const runningChromes = new Map<ChildProcess, boolean>()
+let killsOnExit = false
+
+/** Hold a Chrome this process started until it is seen to exit; the first one arms the kill on exit. */
+export function trackChrome(proc: ChildProcess, ownGroup = false): void {
+  runningChromes.set(proc, ownGroup)
+  proc.once('exit', () => {
+    runningChromes.delete(proc)
+    if (ownGroup && proc.pid !== undefined) killGroup(proc.pid)
+  })
+  if (!killsOnExit) {
+    killsOnExit = true
+    process.once('exit', () => {
+      killRunningChromes()
+    })
+  }
+}
+
+/** SIGKILL every Chrome this process started and has not seen exit, with its group; the pids signalled. */
+export function killRunningChromes(): number[] {
+  const killed: number[] = []
+  for (const [proc, ownGroup] of runningChromes) {
+    runningChromes.delete(proc)
+    if (proc.pid === undefined || processExited(proc)) continue
+    try {
+      if (ownGroup && proc.pid > 1) process.kill(-proc.pid, 'SIGKILL')
+      else proc.kill('SIGKILL')
+      killed.push(proc.pid)
+    } catch {
+      // It went between the check and the signal.
+    }
+  }
+  return killed
+}
+
+/** SIGKILL what is left of a Chrome's process group; nothing when none is. */
+function killGroup(pgid: number): void {
+  // -1 would be every process this user may signal, and -0 this one's own group.
+  if (!(pgid > 1)) return
+  try {
+    process.kill(-pgid, 'SIGKILL')
+  } catch {
+    // ESRCH: its helpers had already gone.
   }
 }
 
