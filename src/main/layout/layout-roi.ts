@@ -111,6 +111,7 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
 export class LayoutRoi {
   private regions: RoiRegion[] = []
   private streams = new Map<number, Stream>()
+  private readonly opening = new Set<number>()
   private seqs = new Map<number, number>()
   private unlisten: (() => void) | null = null
   private nearUntil = 0
@@ -222,8 +223,16 @@ export class LayoutRoi {
     const size = roiPictureSize(region.rect)
     let stream = this.streams.get(region.id)
     if (!stream) {
-      if (this.streams.size >= this.cap()) return
-      if (!(await encoder.supported(CAST_CODEC, size.w, size.h)) || this.stopped || this.streams.has(region.id)) return
+      // Counted before the await: nodes of one frame open at once, and every one of them must see the others.
+      if (this.streams.size + this.opening.size >= this.cap() || this.opening.has(region.id)) return
+      this.opening.add(region.id)
+      let ok = false
+      try {
+        ok = await encoder.supported(CAST_CODEC, size.w, size.h)
+      } finally {
+        this.opening.delete(region.id)
+      }
+      if (!ok || this.stopped || this.streams.has(region.id) || this.streams.size >= this.cap()) return
       const session = encoder.open({ codec: CAST_CODEC, bitrate: LAYOUT_ROI_KBPS * 1000, framerate: 30 }, 'roi')
       if (!session || !session.encodeRegion) {
         session?.close()

@@ -8513,7 +8513,9 @@ const replicaRoute = createReplicaRoute({
   allowedOrigins: () => allowedCompanionOrigins(consoleOrigin()),
   paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
   who: viewerWho,
-  replicaOn: () => replicaEnabled()
+  replicaOn: () => replicaEnabled(),
+  // The layout stream (`mode=layout`) encodes its ROI video in the live view's encoder window, within its session cap.
+  layout: { encoder: castEncoder }
 })
 
 const headlessBrowserCommands = new HeadlessBrowserCommandEngine({

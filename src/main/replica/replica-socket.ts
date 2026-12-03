@@ -1,7 +1,11 @@
 import type { Duplex } from 'node:stream'
 import type { ReplicaHello } from '../../shared/replica-wire'
 import { decodeFrame, encodeControlFrame, encodeTextFrame, MAX_CLIENT_FRAME_BYTES, OPCODE, OVERSIZED_FRAME } from '../ws-frame'
-import type { ReplicaViewer } from './replica-viewer'
+/** Who speaks for a replica socket: the page replica's viewer, or a layout stream (layout/layout-session.ts). */
+export interface ReplicaSocketViewer {
+  handle(raw: unknown): void
+  close(): void
+}
 
 /**
  * ONE REPLICA VIEWER'S WEBSOCKET (replica-route.ts): text frames out, the
@@ -14,7 +18,7 @@ const PICTURE: ReplicaHello = { t: 'rhello', v: 1, gen: 0, title: '', vw: 0, vh:
 
 export class ReplicaSocket {
   private inbound: Buffer = Buffer.alloc(0)
-  private viewer: ReplicaViewer | null = null
+  private viewer: ReplicaSocketViewer | null = null
   private onLeave: (() => void) | null = null
   private ended = false
 
@@ -33,7 +37,7 @@ export class ReplicaSocket {
   }
 
   /** From now on this viewer speaks for the socket; `leave` runs once when it closes. */
-  serve(viewer: ReplicaViewer, leave: () => void): void {
+  serve(viewer: ReplicaSocketViewer, leave: () => void): void {
     if (this.ended) {
       viewer.close()
       leave()
