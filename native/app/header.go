@@ -24,9 +24,23 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		return
 	}
 	s.p6.headerH = HeaderH
-	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
+	// On Windows the bar is the window's title bar, its buttons over the right end (p7_win_caption.go).
+	room := s.p7Bar()
+	head := ui.Box(c).Size(w, HeaderH).Background(k.Paper)
+	if room > 0 {
+		// The drag region: presses on what is not a control move the window, and a
+		// secondary one opens the window's system menu, as on a title bar.
+		head.DragWindow().HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind != ui.InputPointerDown || ev.Button != 1 || s.WinChrome == nil || s.WinChrome.SystemMenu == nil {
+				return false
+			}
+			s.WinChrome.SystemMenu(ev.X, ev.Y)
+			return true
+		})
+	}
+	head.Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink), 16, 11.5)
+		s.p7BarMark(c, k)
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
@@ -73,13 +87,13 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		}), 48, 10)
 
 		// Right: the board search, the account and More.
-		searchRight := float32(54)
+		searchRight := 54 + room
 		if _, ok := s.src.(source.AccountReader); ok {
-			searchRight = 90
+			searchRight = 90 + room
 			if s.isCompanion() {
-				s.p7CompanionAvatar(c, k, 54) // no owner surface here: the companion's
+				s.p7CompanionAvatar(c, k, 54+room) // no owner surface here: the companion's
 			} else {
-				s.accountAvatarButton(c, k)
+				s.accountAvatarButtonAt(c, k, 54+room)
 			}
 		}
 		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
@@ -100,7 +114,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 		}
-		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(6).Border(1, k.Rule).Children(func() {
+		ui.Box(c).Absolute().Right(16+room).Top(10).Size(30, 28).Background(moreBg).Radius(6).Border(1, k.Rule).Children(func() {
 			At(ui.Icon(c, IconOf("more")).Size(14, 14).TextColor(k.Ink), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {

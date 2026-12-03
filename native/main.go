@@ -75,6 +75,12 @@ func main() {
 		}
 		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
 		attachDesk(win, store)
+		// The session end's normal-exit mark, and the bar's buttons and menus
+		// (win_window_windows.go; nothing off Windows).
+		watchSessionEnd()
+		if c := newWindowChrome(win, store); c != nil {
+			win.Update(func() { store.WinChrome = c })
+		}
 		win.Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.

@@ -5,6 +5,7 @@ package main
 import (
 	"log"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -143,6 +144,21 @@ func (n *nShell) SetTray(t *shell.Tray) {
 			return
 		}
 		n.tray = tray
+		// Windows shows no title in the notification area and draws nothing
+		// without an icon (W4): the Co in the taskbar's own tone, at the
+		// display's DPI, and a left click that opens the same menu (MyGo's
+		// left click is the handler's; its right click opens the menu).
+		if icon := trayIcon(); icon != nil {
+			tray.OnClick(tray.PopUpMenu)
+			if err := tray.SetIcon(icon, true); err != nil {
+				log.Printf("cookrew: no tray icon: %v", err)
+			}
+			mygo.Screen.OnDisplaysChanged(func() {
+				if icon := trayIcon(); icon != nil {
+					_ = tray.SetIcon(icon, true)
+				}
+			})
+		}
 	}
 	n.tray.SetTitle(t.Title)
 	n.tray.SetToolTip(t.ToolTip)
@@ -182,7 +198,12 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
 	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
 	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
-	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
+	// Windows has no menu bar (docs/menus.md), and a native menu there would
+	// take Ctrl+W and Ctrl+R from the terminals: its menu is the popup under
+	// the Co (win_window_windows.go · windowsMenu).
+	if runtime.GOOS != "windows" {
+		mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
+	}
 	// And the daemon going while the app runs: said in the window (B2).
 	if deskDaemon != nil {
 		watchDaemon(deskDaemon, w, store)
