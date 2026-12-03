@@ -267,7 +267,7 @@ jobs:
               [W.S]::SendMessage($app.H, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
               [W.S]::SendMessage($app.H, 0x0016, [IntPtr]1, [IntPtr]::Zero) | Out-Null
             }
-            for ($i = 0; $i -lt 30 -and -not $p.HasExited; $i++) { Start-Sleep -Seconds 1 }
+            for ($i = 0; $i -lt 5 -and -not $p.HasExited; $i++) { Start-Sleep -Seconds 1 }
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           }
 
@@ -316,19 +316,28 @@ jobs:
           gh release download v0.7.3 --pattern 'Cookrew-0.7.3.exe' --dir $rel --clobber
           $eexe = Join-Path $rel 'Cookrew-0.7.3.exe'
           $ep = Start-Process $eexe -PassThru
+          # The portable build unpacks and may run the app in a child process:
+          # the window is found by the processes named Cookrew, not by the one
+          # Start-Process returned.
           $ewin = $null
           for ($i = 0; $i -lt 90 -and -not $ewin; $i++) {
             Start-Sleep -Seconds 1
-            if ($ep.HasExited) { throw "the Electron build exited ($($ep.ExitCode))" }
-            $ewins = Windows-Of $ep.Id
-            $ewin = ($ewins | Where-Object { $_.Visible } | Select-Object -First 1)
+            foreach ($id in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Cookrew*' } | ForEach-Object Id)) {
+              $script:found = @()
+              $cand = (Windows-Of $id | Where-Object { $_.Visible -and $_.Class -like 'Chrome_WidgetWin*' } | Select-Object -First 1)
+              if ($cand) { $ewin = $cand; break }
+            }
           }
-          if (-not $ewin) { throw 'the Electron build opened no window' }
+          if (-not $ewin) {
+            $seen = (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Cookrew*' } | ForEach-Object { "$($_.ProcessName)#$($_.Id) '$($_.MainWindowTitle)'" }) -join ', '
+            "electron: no window; processes: $seen" | Out-File -Append (Join-Path $out 'facts.txt')
+            throw "the Electron build opened no window ($seen)"
+          }
           [W4S]::SetWindowPos($ewin.H, [IntPtr]::Zero, 40, 40, 1180, 760, 0x0004) | Out-Null
           Start-Sleep -Seconds 3
           $eshot = Shoot (Join-Path $out '10-electron-window.png') $ewin.H
           "electron window: $($eshot.W)x$($eshot.H) (class $($ewin.Class))" | Out-File -Append (Join-Path $out 'facts.txt')
-          Stop-Process -Id $ep.Id -Force -ErrorAction SilentlyContinue
+          Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Cookrew*' } | Stop-Process -Force -ErrorAction SilentlyContinue
 
           # ── the bars, row by row ─────────────────────────────────────
           $a = [System.Drawing.Bitmap]::FromFile((Join-Path $out '01-mygo-window.png'))
