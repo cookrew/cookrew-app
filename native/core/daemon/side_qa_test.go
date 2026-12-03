@@ -85,7 +85,7 @@ func TestSideCopyQA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Stop()
+	defer stopAndWait(t, d)
 	owner := source.NewOwner()
 	owner.Link = d.Link
 
@@ -119,7 +119,7 @@ func TestSideCopyQA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Stop()
+	defer stopAndWait(t, second)
 	other := source.NewOwner()
 	other.Link = second.Link
 	otherCall := func(channel string, args ...any) (json.RawMessage, error) {
@@ -311,4 +311,19 @@ func short(s string) string {
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// stopAndWait drops a daemon's leash and waits for it to be gone: until then it still
+// writes into its userData (the quit's drain, and the compile cache a bundle's boot.mjs
+// keeps there), which the test's TempDir cleanup removes. The drain is bounded at 15 s.
+func stopAndWait(t *testing.T, d *Daemon) {
+	t.Helper()
+	d.Stop()
+	select {
+	case <-d.Exited():
+	case <-time.After(30 * time.Second):
+		t.Error("cookrewd did not exit within 30 s of its leash dropping")
+		_ = d.cmd.Process.Kill()
+		<-d.Exited()
+	}
 }
