@@ -12,7 +12,11 @@ import (
 // A shipped bundle is known by cookrewd beside the executable and app.asar in its Resources;
 // its live daemon takes the Electron app's userData, its isolated one the sandbox's.
 func TestBundleOf(t *testing.T) {
-	root := t.TempDir()
+	// BundleOf resolves the executable's links, and a Mac's TMPDIR is one (/var → /private/var).
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	contents := filepath.Join(root, "Cookrew.app", "Contents")
 	exe := filepath.Join(contents, "MacOS", "Cookrew")
 	os.MkdirAll(filepath.Join(contents, "MacOS"), 0o755)
