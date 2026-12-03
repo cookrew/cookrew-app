@@ -11,18 +11,35 @@ import (
 	"time"
 )
 
-// p2NoChromeLeft fails the test if any Chrome process carrying dir (a card's
-// profile under the run's own directory) is still running once cookrewd has
-// gone: the leash's drop closes every card's Chrome (2026-12-03, entry.ts ·
-// the leash), and 27 left by this file's full-view e2e said it had not. What
-// it finds is killed, by pid and only under dir, so a failing run cleans up too.
-// Call it after the daemon has exited.
+// p2NoChromeLeft fails the test if Chrome under dir (a card's profile in the
+// run's own directory) outlived cookrewd: the leash's drop closes every card's
+// Chrome (2026-12-03, daemon/leash.ts), and 27 left by this file's full-view
+// e2e said it had not. The browser itself must be gone once cookrewd is; its
+// helpers are killed with it, by its process group (headless-chrome.ts ·
+// trackChrome), and get a bounded moment more to finish dying on a loaded
+// machine. What is found is killed, by pid and only under dir, so a failing run
+// cleans up too. Call it after the daemon has exited.
 func p2NoChromeLeft(t *testing.T, dir string) {
 	t.Helper()
+	browsers := func(ps []p2ChromeProc) []p2ChromeProc {
+		var b []p2ChromeProc
+		for _, p := range ps {
+			if !strings.Contains(p.args, "--type=") {
+				b = append(b, p)
+			}
+		}
+		return b
+	}
 	left := p2ChromeUnder(dir)
-	// A browser's helpers follow it out on their own; they get a moment to.
-	for deadline := time.Now().Add(5 * time.Second); len(left) > 0 && time.Now().Before(deadline); left = p2ChromeUnder(dir) {
+	for deadline := time.Now().Add(5 * time.Second); len(browsers(left)) > 0 && time.Now().Before(deadline); left = p2ChromeUnder(dir) {
 		time.Sleep(200 * time.Millisecond)
+	}
+	what := "Chrome process(es) outlived cookrewd, the browser among them"
+	if len(browsers(left)) == 0 {
+		what = "Chrome helper(s) still running 10 s after their browser and cookrewd were gone"
+		for deadline := time.Now().Add(10 * time.Second); len(left) > 0 && time.Now().Before(deadline); left = p2ChromeUnder(dir) {
+			time.Sleep(200 * time.Millisecond)
+		}
 	}
 	if len(left) == 0 {
 		return
@@ -32,7 +49,7 @@ func p2NoChromeLeft(t *testing.T, dir string) {
 		lines = append(lines, strconv.Itoa(p.pid)+" (ppid "+strconv.Itoa(p.ppid)+") "+p.args)
 		syscall.Kill(p.pid, syscall.SIGKILL)
 	}
-	t.Errorf("%d Chrome process(es) outlived cookrewd:\n%s", len(left), strings.Join(lines, "\n"))
+	t.Errorf("%d %s:\n%s", len(left), what, strings.Join(lines, "\n"))
 }
 
 type p2ChromeProc struct {

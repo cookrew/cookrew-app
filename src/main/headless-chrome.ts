@@ -471,8 +471,11 @@ export class HeadlessInstance {
       headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url, { mockKeychain: keychainOutOfReach() }),
       this.opts.launcher
     )
-    this.proc = spawn(launch.command, launch.args, { stdio: 'ignore' })
-    trackChrome(this.proc)
+    // Its own process group (setsid; cr-disclaim execs in place, so Chrome leads
+    // it), which its helpers join: trackChrome can end them all together.
+    const ownGroup = process.platform !== 'win32'
+    this.proc = spawn(launch.command, launch.args, { stdio: 'ignore', detached: ownGroup })
+    trackChrome(this.proc, ownGroup)
     // A spawn that cannot even start (a launcher of the wrong architecture)
     // emits 'error', which would throw in main with no listener.
     this.proc.on('error', (error) => {
@@ -1404,14 +1407,25 @@ export class HeadlessInstance {
  * reaped it (orphan-chrome.ts). So it is killed on the way out. An 'exit'
  * handler cannot wait, so it is SIGKILL; a Chrome seen to exit is never
  * signalled, its pid being nobody's to signal any more.
+ *
+ * With its own process group (ownGroup), a Chrome's helpers go with it. They
+ * leave on their own once their browser has gone, but not always soon: in the
+ * full gate at load ~100 a card's network service outlived its browser by more
+ * than 5 s, at ppid 1 (2026-12-03). So when a browser exits, the rest of its
+ * group is killed with it, at once: the group lasts while any helper is in it,
+ * so its id is no one else's then (pids are handed out in turn, not reused at
+ * once), and with none left the kill finds nothing (ESRCH).
  */
-const runningChromes = new Set<ChildProcess>()
+const runningChromes = new Map<ChildProcess, boolean>()
 let killsOnExit = false
 
 /** Hold a Chrome this process started until it is seen to exit; the first one arms the kill on exit. */
-export function trackChrome(proc: ChildProcess): void {
-  runningChromes.add(proc)
-  proc.once('exit', () => runningChromes.delete(proc))
+export function trackChrome(proc: ChildProcess, ownGroup = false): void {
+  runningChromes.set(proc, ownGroup)
+  proc.once('exit', () => {
+    runningChromes.delete(proc)
+    if (ownGroup && proc.pid !== undefined) killGroup(proc.pid)
+  })
   if (!killsOnExit) {
     killsOnExit = true
     process.once('exit', () => {
@@ -1420,20 +1434,32 @@ export function trackChrome(proc: ChildProcess): void {
   }
 }
 
-/** SIGKILL every Chrome this process started and has not seen exit; the pids signalled. */
+/** SIGKILL every Chrome this process started and has not seen exit, with its group; the pids signalled. */
 export function killRunningChromes(): number[] {
   const killed: number[] = []
-  for (const proc of runningChromes) {
+  for (const [proc, ownGroup] of runningChromes) {
     runningChromes.delete(proc)
     if (proc.pid === undefined || processExited(proc)) continue
     try {
-      proc.kill('SIGKILL')
+      if (ownGroup && proc.pid > 1) process.kill(-proc.pid, 'SIGKILL')
+      else proc.kill('SIGKILL')
       killed.push(proc.pid)
     } catch {
       // It went between the check and the signal.
     }
   }
   return killed
+}
+
+/** SIGKILL what is left of a Chrome's process group; nothing when none is. */
+function killGroup(pgid: number): void {
+  // -1 would be every process this user may signal, and -0 this one's own group.
+  if (!(pgid > 1)) return
+  try {
+    process.kill(-pgid, 'SIGKILL')
+  } catch {
+    // ESRCH: its helpers had already gone.
+  }
 }
 
 function processExited(proc: ChildProcess): boolean {
