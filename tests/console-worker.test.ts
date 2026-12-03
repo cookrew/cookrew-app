@@ -185,6 +185,60 @@ describe('a newer worker waits, until the page itself asks it in', () => {
   })
 })
 
+describe('after the Wasm console, a React worker comes in at once: the Wasm page never asks it in', () => {
+  // What a browser holds after the Wasm console (0.7.2–0.7.3, and the trial on 2026-12-03): the React
+  // build its worker kept one back, and its own cache (scripts/console-wasm.mjs: `<version>-wasm-<build>`).
+  // The rollback that day (React 0.7.1 again, under the same cache name) left the same two.
+  const REACT_BEFORE = 'cookrew-console-0.7.1-ea1a82f1696a'
+  const WASM = 'cookrew-console-0.7.3-wasm-d33ee9b8d6a3124a'
+  const react = (version: string): string => consoleWorkerSource({ version, assets: ['/assets/console-main-EEEE.js', '/icon-192.png'] })
+
+  it('skips the wait when it finds the Wasm console’s cache', async () => {
+    for (const wasm of [WASM, 'cookrew-console-0.7.2-preview.1-wasm-0123456789abcdef']) {
+      const page = browser(react('0.7.4-0123456789ab'), [REACT_BEFORE, wasm])
+      await page.run('install')
+      expect(page.state.skipped, wasm).toBe(1)
+    }
+  })
+
+  it('waits as before when there is none: other caches are not the Wasm console’s', async () => {
+    for (const held of [[], [REACT_BEFORE], ['cookrew-pending-open', 'cookrew-console-0.7.2-wasm-preview', 'wasm-0123abcd', 'cookrew-console-0.7.1-wasm']]) {
+      const page = browser(react('0.7.4-0123456789ab'), held)
+      await page.run('install')
+      expect(page.state.skipped, held.join(' ')).toBe(0)
+    }
+  })
+
+  it('lets the Wasm caches go and keeps the React build before it, for a tab still on that build', async () => {
+    const page = browser(react('0.7.4-0123456789ab'), [REACT_BEFORE, WASM], { [REACT_BEFORE]: ['/assets/Terminal-OLD.js'], [WASM]: ['/assets/console-boot.0123.js'] })
+    await page.run('install')
+    await page.run('activate')
+    expect([...page.stores.keys()]).toEqual([REACT_BEFORE, 'cookrew-console-0.7.4-0123456789ab'])
+    expect(page.state.claimed).toBe(1)
+    expect(await page.answered(`${ORIGIN}/assets/Terminal-OLD.js`)).toEqual({ status: 200, body: 'cached /assets/Terminal-OLD.js' })
+    expect(page.fetched).toEqual([])
+  })
+
+  it('comes in early once: the React build after it waits for its page again', async () => {
+    const first = browser(react('0.7.4-0123456789ab'), [REACT_BEFORE, WASM])
+    await first.run('install')
+    await first.run('activate')
+    const next = browser(react('0.7.5-ba9876543210'), [...first.stores.keys()])
+    await next.run('install')
+    expect(next.state.skipped).toBe(0)
+    next.tell('take-over')
+    expect(next.state.skipped).toBe(1)
+  })
+
+  it('the Wasm worker itself is as it was: in at once, the React build before it kept', async () => {
+    const page = browser(consoleWorkerSource({ version: '0.7.3-wasm-d33ee9b8d6a3124a', assets: ['/assets/console-boot.0123.js'], wasmShards: true }), [REACT_BEFORE])
+    await page.run('install')
+    expect(page.state.skipped).toBe(1)
+    await page.run('activate')
+    expect([...page.stores.keys()]).toEqual([REACT_BEFORE, WASM])
+  })
+})
+
 describe('the way out', () => {
   it('deletes every cache and unregisters itself, at once', async () => {
     const page = browser(consoleWorkerKillSwitch(), ['cookrew-console-0.6.0-abc1234', 'cookrew-console-0.6.1-def'])

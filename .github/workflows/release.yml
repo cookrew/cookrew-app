@@ -376,26 +376,46 @@ jobs:
       # package gets to run code of its own in this job.
       - run: npm ci --ignore-scripts
 
-      # THE CONSOLE IS THE MYGO APP, compiled to WebAssembly (0.7.2): the same Go
-      # UI as the desktop's, `go tool mygo build -platform web`, made into static
+      # THE CONSOLE IS THE REACT ONE (0.7.4), built as 0.7.1 built it. The owner
+      # tried the Wasm console on console.cookrew.dev on 2026-12-03 and kept React
+      # for now. Repository variable COOKREW_CONSOLE_ENGINE = wasm builds the Wasm
+      # one instead (0.7.2–0.7.3); unset, or anything else, is React. Either way
+      # the artifact is the same: out/console, its page, _headers, sw.js and
+      # version.json. A React worker that finds the Wasm console's cache comes in
+      # at once (scripts/console-sw.mjs): the Wasm page never asks it in.
+      - name: Build the console (React), and hold its first load to the size gate
+        if: vars.COOKREW_CONSOLE_ENGINE != 'wasm'
+        run: |
+          COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" npm run console:build
+          npm run console:size
+
+      # THE WASM CONSOLE IS THE MYGO APP, compiled to WebAssembly: the same Go UI
+      # as the desktop's, `go tool mygo build -platform web`, made into static
       # files by scripts/console-wasm.mjs (the module in content-named parts under
       # Pages' 25 MiB a file, pinned scripts, the console's config and policy).
       - uses: actions/setup-go@v5
+        if: vars.COOKREW_CONSOLE_ENGINE == 'wasm'
         with:
           go-version-file: native/go.mod
           cache-dependency-path: native/go.sum
 
-      - name: Build the console, and hold its first load to the size gate
+      - name: Build the console (Wasm), and hold its first load to the size gate
+        if: vars.COOKREW_CONSOLE_ENGINE == 'wasm'
         run: |
           (cd native && go tool mygo build -platform web)
           rm -rf out/console
           COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" node scripts/console-wasm.mjs native/build/web out/console
           # The scripts the page loads before the module: the same gate the React console had.
           npm run console:size
-          # What the host takes: no file over 25 MiB, and the version the tag names.
-          test -z "$(find out/console -type f -size +25M)"
-          test "$(node -p "require('./out/console/version.json').version")" = "${GITHUB_REF_NAME#v}"
           ls out/console/assets/wasm/*.wasm >/dev/null
+
+      # What the host takes, whichever console: no file over 25 MiB, the page, its
+      # policy and its worker, and the version the tag names.
+      - name: Check the console the host is handed
+        run: |
+          test -z "$(find out/console -type f -size +25M)"
+          test -f out/console/index.html && test -f out/console/_headers && test -f out/console/sw.js
+          test "$(node -p "require('./out/console/version.json').version")" = "${GITHUB_REF_NAME#v}"
 
       - name: Build the site for this release
         env:
