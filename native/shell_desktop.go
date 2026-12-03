@@ -188,13 +188,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		watchDaemon(deskDaemon, w, store)
 	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
-	mygo.App.OnSecondInstance(func(args []string, _ string) {
-		if daemonBridge != nil {
-			daemonBridge.SecondInstance(args)
-			daemonBridge.Focused(true)
-		}
-		deskShell.Focus()
-	})
+	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {
 			daemonBridge.Focused(true)
