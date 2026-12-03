@@ -21,9 +21,9 @@ import (
 //
 // Electron's safeStorage kept one key in the keychain, under an item whose ACL
 // named the Electron binary; a MyGo bundle is another code identity, so the
-// values it sealed cannot be opened here (the owner ruled that acceptable:
-// re-enter them, and `cookrew secret read` still exports the old ones while the
-// old build is installed). This is the new sealer: 32 random bytes, made once
+// values it sealed do not open with this key. The installed app opens them
+// once with that old item and seals them again (secrets_legacy.go); one that
+// does not prove itself is entered again by the owner. This is the new sealer: 32 random bytes, made once
 // and kept in a login-keychain item of our own, and AES-GCM — authenticated,
 // unlike safeStorage's AES-CBC, so a wrong key or a tampered file fails plainly
 // instead of opening to noise.

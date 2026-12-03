@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { PendingPort, PortHub, RelayedPort } from './owner-ports'
 import { bundledResources } from './isolation'
+import { nativeShellOf } from './shell-env'
 /** The bundle's Resources when this daemon runs from inside Cookrew.app (the MyGo app's), else null. */
 const packagedResources = bundledResources(fileURLToPath(import.meta.url))
 // Electron sets it in node mode too; held here in case a runtime does not.
@@ -38,7 +39,7 @@ const launch = {
   /** The native shell installs updates (native/core/update): main still looks for them. */
   shellUpdates: process.env.COOKREWD_UPDATES === '1',
   /** The owner is the native (MyGo) app, which serves the shell's services below ($shell:*). */
-  nativeShell: process.env.COOKREWD_SHELL === 'native'
+  nativeShell: nativeShellOf(process.env)
 }
 
 /**
@@ -331,6 +332,8 @@ export function setShellAsk(fn: ShellAsk | null): void {
   // sealing calls are synchronous, and one that arrives before the ask's answer
   // would be refused (a secret the owner meant to keep, dropped once).
   if (fn !== null) {
+    // A new link is a new chance: a keychain locked last time may be open now.
+    secretsRefused = false
     refreshSecretsKey()
     // Who the app is, before main first asks (remoteBuild's name for Settings).
     refreshIdentity()
@@ -862,9 +865,10 @@ export const powerSaveBlocker = {
  * own, AES-GCM — and the daemon asks it. A build whose keychain is refused (a
  * sandbox with no keychain, an ad hoc copy) says so and stays put, as before.
  *
- * Values sealed by the Electron build open with another key: the app refuses
- * them with words ("stored by an older Cookrew"), and secrets-store says what
- * to do about it (secrets-store.ts).
+ * Values sealed by the Electron build open with another key: the installed app
+ * seals them again with its own at launch (native/secrets_legacy.go); one it
+ * cannot prove is refused with words ("stored by an older Cookrew"), and
+ * secrets-store says what to do about it (secrets-store.ts).
  */
 /**
  * The key is the app's (it makes it in the login keychain on first use), and it
@@ -875,23 +879,28 @@ export const powerSaveBlocker = {
  */
 let secretsKey: Buffer | null = null
 let secretsAsking = false
-let secretsFailed = false
+/**
+ * The app answered and refused (a locked or denied keychain): not asked again
+ * until it connects again (setShellAsk), since the app keeps its refusal too.
+ * "Not there to answer" is no refusal — boot's secrets.migrate asks before the
+ * link is up, and that once made every later seal refuse (12-03).
+ */
+let secretsRefused = false
 
 const refreshSecretsKey = (): void => {
-  if (!launch.nativeShell || secretsAsking || secretsKey !== null) return
+  if (!launch.nativeShell || secretsAsking || secretsKey !== null || secretsRefused) return
+  if (askSlot.__cookrewShellAsk == null) return
   secretsAsking = true
   void askShell('$shell:secrets', [{ op: 'key' }])
     .then((answer) => {
       const raw = (answer as { key?: unknown } | null)?.key
-      if (typeof raw !== 'string') return
-      const key = Buffer.from(raw, 'base64')
-      if (key.length === 32) secretsKey = key
+      const key = typeof raw === 'string' ? Buffer.from(raw, 'base64') : null
+      if (key === null || key.length !== 32) throw new Error('the app answered no 32-byte key')
+      secretsKey = key
     })
     .catch((error: unknown) => {
-      secretsFailed = true
-      const why = String(error)
-      // Before entry.ts has the line, there is nobody to ask: not news.
-      if (!why.includes('not there to answer')) console.error(`[cookrewd] the app has no secrets key: ${why}`)
+      secretsRefused = true
+      console.error(`[cookrewd] the app has no secrets key: ${String(error)}`)
     })
     .finally(() => {
       secretsAsking = false
@@ -903,7 +912,7 @@ export const safeStorage = loud('safeStorage', {
   isEncryptionAvailable: (): boolean => {
     if (!launch.nativeShell) return false
     refreshSecretsKey()
-    return secretsKey !== null && !secretsFailed
+    return secretsKey !== null
   },
   encryptString: (plain: string): Buffer => {
     refreshSecretsKey()
