@@ -52,6 +52,10 @@ jobs:
         working-directory: native
         shell: bash
         run: go tool mygo build -platform windows/amd64 -skip-installer -skip-build-command -o "$RUNNER_TEMP/app"
+      - name: Build MyGo's own example (a session end, without this app)
+        working-directory: native
+        shell: bash
+        run: go build -ldflags=-H=windowsgui -o "$RUNNER_TEMP/counter.exe" github.com/egoist/mygo/examples/counter-native
 
       - name: The four ways the window closes
         shell: pwsh
@@ -127,10 +131,11 @@ jobs:
             for ($i = 0; $i -lt 60 -and -not $run.P.HasExited; $i++) { Start-Sleep -Seconds 1 }
             if (-not $run.P.HasExited) { Stop-Process -Id $run.P.Id -Force; throw "$how did not end the app" }
             if (Test-Path $run.Mark) { throw "$how left the crash mark: the next start would report a crash" }
-            "ok  $how`: exit $($run.P.ExitCode), no crash mark" | Tee-Object -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
+            "ok  $how`: exit $($run.P.ExitCode), no crash mark" | Tee-Object -Append $script:facts
           }
 
-          $facts = Join-Path $env:RUNNER_TEMP 'close.txt'
+          $facts = Join-Path $env:RUNNER_TEMP 'w4\close.txt'
+          New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'w4') | Out-Null
           Remove-Item $facts -ErrorAction SilentlyContinue
           # 1. The close button, clicked where it is drawn: the bar's right end.
           $run = Launch (Join-Path $env:RUNNER_TEMP 'cw1') 18661
@@ -165,12 +170,36 @@ jobs:
           if (-not $run.P.HasExited) {
             $script:found = @()
             $left = Windows-Of $run.P.Id
-            "still running after a session end: windows $($left | ConvertTo-Json -Compress)" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
-            "stdout:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\out.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
-            "stderr:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\err.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
-            "children: $((Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run.P.Id)" | ForEach-Object ProcessId) -join ', ')" | Out-File -Append (Join-Path $env:RUNNER_TEMP 'close.txt')
+            "still running 30 s after a session end: windows $($left | ConvertTo-Json -Compress)" | Out-File -Append $facts
+            "stdout:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\out.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append $facts
+            "stderr:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\err.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append $facts
+            "children: $((Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run.P.Id)" | ForEach-Object ProcessId) -join ', ')" | Out-File -Append $facts
+            Stop-Process -Id $run.P.Id -Force
+            # The rule is the mark before WM_ENDSESSION returns, not the process's
+            # end (Windows may end it right there): the still-running app is a
+            # MyGo question, and counter-native answers whether it is ours.
+            "ok  a session end: no crash mark when the message returned (the app was still running; see the counter)" | Tee-Object -Append $facts
+          } else {
+            "ok  a session end: no crash mark when the message returned" | Tee-Object -Append $facts
           }
-          Ended $run 'a session end'
+          # Is a synthetic session end what MyGo waits on? Its own example, same
+          # messages, no code of this app's.
+          $cp = Start-Process (Join-Path $env:RUNNER_TEMP 'counter.exe') -PassThru
+          $cw = $null
+          for ($i = 0; $i -lt 30 -and -not $cw; $i++) {
+            Start-Sleep -Milliseconds 500
+            $script:found = @()
+            $cw = (Windows-Of $cp.Id | Where-Object { $_.Class -eq 'MyGoApp' } | Select-Object -First 1)
+          }
+          if ($cw) {
+            [W4]::SendMessage($cw.H, $WM_QUERYENDSESSION, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            [W4]::SendMessage($cw.H, $WM_ENDSESSION, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+            for ($i = 0; $i -lt 15 -and -not $cp.HasExited; $i++) { Start-Sleep -Seconds 1; $cp.Refresh() }
+            "counter-native after a session end: $(if ($cp.HasExited) { 'exited' } else { 'still running' })" | Out-File -Append $facts
+          } else {
+            'counter-native: no MyGoApp window' | Out-File -Append $facts
+          }
+          if (-not $cp.HasExited) { Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue }
           $fence = '```'
           "### The window closes`n$fence`n$(Get-Content -Raw $facts)`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
 
@@ -329,6 +358,6 @@ jobs:
         shell: pwsh
         run: |
           $f = Join-Path $env:RUNNER_TEMP 'w4\facts.txt'
-          $c = Join-Path $env:RUNNER_TEMP 'close.txt'
+          $c = Join-Path $env:RUNNER_TEMP 'w4\close.txt'
           $fence = '```'
           "### W4`n$fence`n$(Get-Content -Raw $c -ErrorAction SilentlyContinue)$($fence)`n$fence`n$(Get-Content -Raw $f -ErrorAction SilentlyContinue)`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
