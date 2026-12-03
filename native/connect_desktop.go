@@ -66,7 +66,8 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	owner.Link = d.Link
 	bridge.Send, bridge.Window = d.Link.Send, d.Link.Window
 	// The daemon's own asks (a screen frame, the window's picture): the app's hands (core/shell · Ask).
-	d.Link.SetAsk(bridge.Ask)
+	// The CLI's pipe on Windows is narrowed to this user by the app (core/daemon · PipeAsk).
+	d.Link.SetAsk(d.PipeAsk(bridge.Ask))
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
 	// A daemon that ends on its own leaves a report, and the sheet asks then (app/crash_sheet.go).

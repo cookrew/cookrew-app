@@ -62,7 +62,7 @@ export interface ScreenDeps {
   encode(jpeg: Buffer, crop: Roi | null, maxSide: number): Buffer
   remote: RemoteGate
   hand(): MacInput
-  readClipboard?: () => string
+  readClipboard?: () => string | Promise<string>
   now?: () => number
   tmp?: string
   /** What this card knows of its window, across restarts. */
@@ -123,7 +123,7 @@ export class ScreenDevice implements PixelDevice {
   private readonly now: () => number
 
   readonly remote: RemoteGate
-  readonly readClipboard?: () => string
+  readonly readClipboard?: () => string | Promise<string>
 
   constructor(
     readonly target: UseTarget,

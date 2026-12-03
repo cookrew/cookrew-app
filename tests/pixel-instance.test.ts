@@ -491,4 +491,37 @@ describe('a screen behind the remote desk', () => {
     await new Promise((r) => setTimeout(r, 5))
     expect(copied).toHaveBeenCalledWith('123456')
   })
+
+  // Windows under MyGo (W3): only the app can read the clipboard, so the read is an ask.
+  it('a copy the app reads reaches the viewer when the app answers, and a failed read reaches nobody', async () => {
+    const clock = manual()
+    const copied = vi.fn()
+    const answers: Array<{ resolve: (text: string) => void; reject: (error: Error) => void }> = []
+    const read = vi.fn(() => new Promise<string>((resolve, reject) => answers.push({ resolve, reject })))
+    const device: PixelDevice = {
+      target: parseUseUrl('screen://main')!,
+      remote: { blocked: async () => null, inputRefusal: () => null, agentRefusal: () => null, mayDrive: () => true, cardControl: () => ({ switchOn: true, until: 1, heldBy: null, awake: false, machine: 'darwin' }), admit: () => null, enter: () => () => undefined },
+      open: async () => ({ width: 100, height: 100 }),
+      capture: async () => ({ jpeg: 'x' }),
+      perform: async () => undefined,
+      readClipboard: read
+    }
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule, copyDelayMs: 0 })
+    instance.copyListeners.add(copied)
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    const chord = () => instance.dispatchInput('Input.dispatchKeyEvent', { type: 'keyDown', key: 'c', code: 'KeyC', modifiers: 2 }, phone)
+    chord()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(copied).not.toHaveBeenCalled()
+    answers[0].resolve('复制：你好 𠀀')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(copied).toHaveBeenCalledWith('复制：你好 𠀀')
+    chord()
+    await new Promise((r) => setTimeout(r, 5))
+    answers[1].reject(new Error('the clipboard is busy'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(copied).toHaveBeenCalledTimes(1)
+  })
 })

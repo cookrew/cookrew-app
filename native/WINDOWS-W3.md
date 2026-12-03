@@ -125,3 +125,99 @@ layout.
   joins whole writes. `TestW3TerminalTakesChinese` runs on darwin and on the
   runner; `TestW3TerminalCopyPasteOnWindows` runs on the runner (Ctrl+C copies
   or interrupts; Ctrl+V and Shift+Insert paste Chinese intact).
+
+## The clipboard on Windows
+
+- The daemon's electron (`src/main/daemon/electron-shim.ts`) read and wrote the
+  clipboard with `/usr/bin/pbpaste` and `/usr/bin/pbcopy`. Windows has neither
+  (P10 found this).
+- Under the MyGo app on Windows the clipboard is the app's. The daemon sends a
+  `$shell:clipboard` ask: `{op: "read"}` answers `{text}`, and
+  `{op: "write", text}` answers `{}` once the text is on the clipboard. The app
+  uses MyGo's clipboard (`native/deskclip`: text/plain, which is CF_UNICODETEXT
+  on Windows). An app without a clipboard, a write without text, and an unknown
+  op are refused (`core/shell · Clipboard`, optional on a Native).
+- An ask is not synchronous. The daemon has one system-clipboard reader,
+  `readMachineClipboard`: what a remote viewer's copy chord copied. It calls
+  `clipboard.readTextAsync`, and the copy reaches the viewer when the app
+  answers. A read that answers at once is still delivered at once, so Electron
+  and the Mac keep their timing. `readText()` answers `''` and logs once:
+  answering something it does not know would be worse. `writeText` sends and
+  does not wait, as Electron's returns nothing.
+- Windows has no screen device yet (`use-instances.ts`:
+  `platform !== 'darwin'` gives null), so this read is ready for W5's.
+- macOS is unchanged: pbpaste and pbcopy, and no `readTextAsync`. Electron's
+  Windows build never loads the shim.
+- Tests:
+  - `TestAskClipboard` (the bridge).
+  - The shim's "the clipboard" tests, run as win32 and as darwin.
+  - pixel-instance: a copy the app reads reaches the viewer; a failed read
+    reaches nobody.
+  - `readMachineClipboard`.
+  - On the runner: `native/deskclip · TestChineseClipboardRoundTrip`, on the
+    real Windows clipboard with the app's loop running (its own `TestMain`).
+    What the app copies, PowerShell's `Get-Clipboard` pastes whole, and what
+    `Set-Clipboard` copies, the app reads whole. The text has Chinese, U+20000,
+    an emoji and `\r\n`. An emptied clipboard reads `""`.
+
+## Input methods on Windows (Microsoft Pinyin)
+
+MyGo's Windows backend gets composition from IMM32
+(`internal/windows/surface.go`). Microsoft Pinyin is a TSF input method, and
+Windows bridges TSF input methods to these messages for IMM32 applications.
+
+- `WM_IME_STARTCOMPOSITION` puts the composition and candidate windows at the
+  caret, in the monitor's DPI.
+- `WM_IME_COMPOSITION` with `GCS_COMPSTR` sets the field's marked text. With
+  `GCS_RESULTSTR` it commits the text: ReplaceText, the "上屏". A message with
+  neither, or an empty string, is the composition given up: Esc, the "取消".
+  `WM_IME_ENDCOMPOSITION` ends it.
+- A key the input method takes arrives as `VK_PROCESSKEY`, which the content
+  never sees as a key. So Enter (pick, or commit the letters) and Esc (give up)
+  while composing submit nothing and close nothing, as Chrome's `isComposing`
+  does.
+- When the focus moves to another field, MyGo tells the input method to cancel
+  (`CPS_CANCEL`). When no field has the focus, it completes (`CPS_COMPLETE`) on
+  an input context that has just been cancelled.
+- The commit that matters happens one layer up, as on a Mac. When the focus
+  leaves, the ui layer's `textInputAdapter.release` unmarks the field, and that
+  keeps the marked text. `app/p5_ime.go · imeKeep` puts the field back, so the
+  rule is unchanged on Windows: an unconfirmed composition is given up, never
+  committed. Every text input goes through the ime* constructors
+  (`TestEveryTextInputIsMadeThroughTheIMEWrappers`).
+- Microsoft Pinyin's own keys (Shift alone for Chinese/English, Ctrl+Space,
+  Ctrl+., Ctrl+Shift+F) are table C: the app binds none of them.
+- The terminal (`takesText`, no text client) gets the same composition as
+  events. It drops its preedit when it loses the focus, and writes to the pane
+  only what is committed.
+
+Tests: `TestW3PromptTakesChinese`, `TestW3TerminalTakesChinese`,
+`TestP5IMEPreeditIsNotCommittedByAPress` and `TestP5IMECommitStillTypes`.
+`Tester.Compose` and its key filter stand in for IMM32 and `VK_PROCESSKEY`;
+they run on the runner as on a Mac. The prompt test composes, presses Enter
+and Esc (nothing sent, the page stays), cancels (the field unchanged), then
+commits 你好，世界 𠀀 and presses Enter; the pane gets exactly that, then
+`\r`.
+
+Open: real Microsoft Pinyin on the runner. windows-2022 is en-US with no
+Chinese input method. Driving one takes installing the zh-CN language
+capability, enabling the Pinyin TIP, and SendInput keys to the app's window.
+That is a proposal for W1's workflow or W7's QA. MyGo's own `internal/e2e`
+covers the WM_IME_* path with its test hooks, which are internal and cannot be
+called from here.
+
+## DPI
+
+- MyGo is per-monitor aware (PerMonitorV2): its manifest
+  (`cmd/mygo/winres.go`) and `SetProcessDpiAwarenessContext` at start. It
+  handles `WM_DPICHANGED` (`internal/windows/window.go`), so a window moved to
+  a monitor of another DPI draws at the new scale on the next frame.
+- The app draws in DIPs and reads `Painter.Scale()` on every paint. It keeps
+  nothing taken at the first scale: the terminal's cells refit to each scale
+  (`p2_term_ground.go`), and the grain and skin textures are drawn per paint.
+- Fonts: see the font stacks above. DirectWrite rasterizes them at the
+  monitor's scale.
+- Test: `TestW3TerminalAtWindowsScales` walks 1.25, 1.5, 1.75, 2 and back to
+  1. At each scale it checks that the cells are laid for that scale, the grid
+  stays the pane's 100×30, the text stays, and the window draws at that size.
+  If the terminal keeps the first scale, the test fails (checked).

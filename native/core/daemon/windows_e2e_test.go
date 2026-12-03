@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"golang.org/x/sys/windows"
 )
 
 // A REAL cookrewd ON WINDOWS (W1, native/WINDOWS.md): the checkout's daemon on
@@ -65,7 +67,7 @@ func TestWindowsCookrewdTerminalRoundTrip(t *testing.T) {
 	}()
 	owner.Link = d.Link
 	b.Send, b.Window = d.Link.Send, d.Link.Window
-	d.Link.SetAsk(b.Ask)
+	d.Link.SetAsk(d.PipeAsk(b.Ask))
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	if _, err := owner.Workspace(ctx); err != nil {
@@ -117,4 +119,62 @@ func TestWindowsCookrewdTerminalRoundTrip(t *testing.T) {
 			t.Fatalf("no pty-42 came back; the terminal showed %q", got)
 		}
 	}
+
+	// THE CLI, OVER ITS NAMED PIPE (cli-transport.ts): published at
+	// ~/.cookrew/socket, narrowed to this user by the app before it was, and the
+	// real cli/cookrew.mjs answered through it — by the pointer, and by the guess.
+	home := filepath.Join(longPath(base), "home")
+	var pipe string
+	for until := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if b, err := os.ReadFile(filepath.Join(home, ".cookrew", "socket")); err == nil && strings.HasPrefix(string(b), `\\.\pipe\cookrew-cli-`) {
+			pipe = string(b)
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatalf("no CLI pipe was published in %s", filepath.Join(home, ".cookrew", "socket"))
+		}
+	}
+	// The pointer is published at boot, before the pipe is even listened on;
+	// the app narrows it once the daemon asks ($shell:narrow-pipe).
+	for until := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		got, err := daclOf(pipe)
+		if err == nil && got == usersAloneSDDL(t) {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatalf("%s was not made the user's alone: DACL %q (%v)", pipe, got, err)
+		}
+	}
+	cli := func(env ...string) {
+		t.Helper()
+		run := exec.CommandContext(ctx, opts.Runtime, filepath.Join(repo, "cli", "cookrew.mjs"), "list", "--all")
+		run.Env = append(append([]string{}, opts.Env...), env...)
+		out, err := run.CombinedOutput()
+		if err != nil {
+			t.Fatalf("cookrew list --all (%v): %v\n%s", env, err, out)
+		}
+	}
+	cli() // ~/.cookrew/socket: USERPROFILE is the daemon's home
+	if err := os.Remove(filepath.Join(home, ".cookrew", "socket")); err != nil {
+		t.Fatal(err)
+	}
+	cli() // no pointer: the pipe guessed from TEMP's runtime dir, as cliPipeName names it
+}
+
+// daclOf is the named pipe's DACL in SDDL, read through a client handle.
+func daclOf(pipe string) (string, error) {
+	w, err := windows.UTF16PtrFromString(pipe)
+	if err != nil {
+		return "", err
+	}
+	h, err := windows.CreateFile(w, windows.READ_CONTROL, 0, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return "", err
+	}
+	defer windows.CloseHandle(h)
+	sd, err := windows.GetSecurityInfo(h, windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	return sd.String(), nil
 }

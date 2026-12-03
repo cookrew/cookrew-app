@@ -144,8 +144,8 @@ export interface PixelDevice {
   close?: () => Promise<void>
   /** A computer's screen: every viewer and every input goes through this. Absent on phones and cameras. */
   readonly remote?: RemoteGate
-  /** What the machine's clipboard holds, read after a viewer's own copy chord. */
-  readClipboard?: () => string
+  /** What the machine's clipboard holds, read after a viewer's own copy chord (a promise where the app is asked: Windows under MyGo). */
+  readClipboard?: () => string | Promise<string>
   /** The session ended: forget where things were. */
   rest?: () => void
   /** Throws what stands in the way, and takes no frame. */
@@ -481,10 +481,17 @@ export class PixelInstance {
   private readCopyLater(): void {
     const read = this.opts.device.readClipboard
     if (!read) return
-    const heard = (): void => {
-      const text = this.closed ? '' : read().slice(0, MAX_COPY_CHARS)
+    const deliver = (all: string): void => {
+      const text = this.closed ? '' : all.slice(0, MAX_COPY_CHARS)
       if (text.length === 0) return
       for (const listener of this.copyListeners) listener(text)
+    }
+    const heard = (): void => {
+      if (this.closed) return
+      const got = read()
+      // A read answered at once is delivered at once, as it always was; one the app answers, when it does.
+      if (typeof got === 'string') deliver(got)
+      else void got.then(deliver, () => undefined)
     }
     const after = this.opts.copyDelayMs ?? COPY_DELAY_MS
     void this.inputQueue.then(() => setTimeout(heard, after))

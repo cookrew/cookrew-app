@@ -21,7 +21,7 @@
 // act on it — rather than each of them re-deriving it from the backend's name.
 
 import { commandWithArgs } from './tmux-multiplexer'
-import { windowsPaneArgs, windowsPanesOn } from './windows-panes'
+import { windowsPaneArgs, windowsPaneLaunch, windowsPanesOn } from './windows-panes'
 import type {
   AttachSpawn,
   AttachSpec,
@@ -88,7 +88,7 @@ export class DirectMultiplexer implements Multiplexer {
   attachSpawn(spec: AttachSpec): AttachSpawn {
     // Windows under the MyGo app: PowerShell's own arguments (windows-panes.ts).
     if (windowsPanesOn()) {
-      const args = windowsPaneArgs(spec.command && spec.command.trim().length > 0 ? spec.command : null, spec.args ?? [])
+      const args = windowsPaneArgs(spec.command && spec.command.trim().length > 0 ? spec.command : null, spec.args ?? [], { relax: windowsPaneLaunch().relax })
       return spec.env && Object.keys(spec.env).length > 0 ? { file: spec.shell, args, env: spec.env } : { file: spec.shell, args }
     }
     const command = spec.command && spec.command.trim().length > 0 ? commandWithArgs(spec) : spec.shell

@@ -3,9 +3,12 @@
 package daemon
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/windows"
 )
 
 // isolatedHere is Isolated on Windows: the same walls in Windows' own words. A
@@ -28,6 +31,9 @@ func isolatedWindows(base, appRoot string, port int, getenv func(string) string)
 		return Options{}, err
 	}
 	base = longPath(base)
+	if err := privateDir(base); err != nil {
+		return Options{}, err
+	}
 	home := filepath.Join(base, "home")
 	roaming := filepath.Join(home, "AppData", "Roaming")
 	local := filepath.Join(home, "AppData", "Local")
@@ -83,4 +89,29 @@ func isolatedWindows(base, appRoot string, port int, getenv func(string) string)
 		Dir:      appRoot,
 		Env:      append(env, isolatedCookrew(appRoot, port)...),
 	}, nil
+}
+
+// privateDir makes dir the user's own, as a profile's folders are: a protected
+// DACL that lets in only the user, SYSTEM and Administrators, inherited by all
+// that is made in it. 0o700 means nothing on Windows, and a base can sit where
+// Users may enter (the runners' D:\a\_temp); the daemon then refuses to keep a
+// secret there ("its folder is not private: it lets S-1-5-32-545 in",
+// src/main/windows-acl.ts · privacyProblem), as it should.
+func privateDir(dir string) error {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return err
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;" + u.User.Sid.String() + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	if err := windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
+		return fmt.Errorf("daemon: making %s private: %w", dir, err)
+	}
+	return nil
 }
