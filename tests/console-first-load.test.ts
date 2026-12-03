@@ -105,6 +105,8 @@ describe('what the console loads before anyone opens a machine', () => {
     // account-pair-client.ts, which this load already held.
     expect(names.length).toBeLessThan(76)
     expect(names.filter((name) => name.includes('/replica/'))).toEqual([])
+    // The layout stream (the default face of a web card) is not on this load either: only its flag is, in path/replica-flag.ts.
+    expect(names.filter((name) => name.includes('/layout/'))).toEqual([])
   })
 
   it('carries no room: the room interface is gone (owner 2026-11-30), and no room module rides the first load', () => {

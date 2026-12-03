@@ -147,6 +147,7 @@ export function createGestureMachine(surface: GestureSurface): GestureMachine {
 
   return {
     active: () => gesture !== null,
+    dragging: () => drag !== null,
     down(sample, pointerType) {
       if (gesture?.cancelFrame) gesture.cancelFrame()
       const p = surface.docPoint(sample)

@@ -67,8 +67,9 @@ interface Texture {
 const MAX_SIDE = 4096
 
 export function createLayoutRenderer(canvas: HTMLCanvasElement, scale: number): LayoutRenderer {
-  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: false, preserveDrawingBuffer: true })
-  if (!gl) throw new Error('no WebGL 2')
+  const context = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: false, preserveDrawingBuffer: true })
+  if (!context) throw new Error('no WebGL 2')
+  const gl: WebGL2RenderingContext = context
   const program = createProgram(gl)
   const vao = gl.createVertexArray()
   gl.bindVertexArray(vao)
