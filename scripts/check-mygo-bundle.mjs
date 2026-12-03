@@ -7,7 +7,8 @@
  * The bundle electron-builder makes must hold, after scripts/mygo-graft.cjs:
  *
  *   Contents/MacOS/Cookrew       the MyGo app — a Go binary, not Electron's
- *   Contents/MacOS/cookrewd      the daemon's runtime: a plain node, not Electron
+ *   Contents/MacOS/cookrewd      the daemon's runtime: a plain node, the version
+ *                                scripts/node-runtime.cjs pins — not Electron
  *   Contents/Resources/app/      the app unpacked, with out/daemon/index.js, and a
  *                                node-pty that cookrewd loads
  *   Contents/Frameworks          no Electron Framework (nothing in the bundle runs it)
@@ -22,7 +23,11 @@
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
+
+/** The Node the graft puts in the bundle (scripts/node-runtime.cjs). */
+const { NODE_VERSION } = createRequire(import.meta.url)('./node-runtime.cjs')
 
 const app = process.argv[2] && path.resolve(process.argv[2])
 if (!app) {
@@ -75,7 +80,8 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   try {
     const said = JSON.parse(execFileSync(runtime, ['-p', 'JSON.stringify({ node: process.version, electron: process.versions.electron ?? null, modules: process.versions.modules })'], asked))
     if (said.electron !== null) fail('Contents/MacOS/cookrewd is node, not Electron', `it says Electron ${said.electron}`)
-    else pass(`Contents/MacOS/cookrewd is node ${said.node} (ABI ${said.modules}), not Electron`)
+    else if (said.node !== `v${NODE_VERSION}`) fail(`Contents/MacOS/cookrewd is node v${NODE_VERSION}`, `it says ${said.node}`)
+    else pass(`Contents/MacOS/cookrewd is node ${said.node} (ABI ${said.modules}, pinned v${NODE_VERSION}), not Electron`)
   } catch (error) {
     fail('Contents/MacOS/cookrewd is node, not Electron', error)
   }

@@ -116,8 +116,13 @@ Cookrew.app/Contents/
 └── Resources/app/         out/daemon (the daemon's entry), node_modules (mac.asar: false)
 ```
 
-No `Frameworks/`: Electron Framework, its helpers and Squirrel are gone (448 MB → 264 MB
-unpacked, side zip 147 MB → 75 MB). The shipped daemon's environment drops
+No `Frameworks/`: Electron Framework, its helpers and Squirrel are gone. Against 0.7.3's
+release (measured 12-03 on a release-config build, arm64): zip 149.7 → 77.2 MB, dmg
+155.8 → 76.2 MB, installed 417 → 276 MiB (`du -sh`; the app folder's 15k files cost ~40 MB
+of block rounding over their 122 MB, which the zip does not carry). Signed, cookrewd gets
+the inherit entitlements (allow-jit, audio-input; electron-builder signs every non-root
+binary so), which Node 24.19.0 runs JIT, Wasm and workers under; node-pty's `.node` is
+signed with the same Team ID, so library validation passes. The shipped daemon's environment drops
 `NODE_OPTIONS`/`NODE_PATH` (what Electron's fuses used to refuse). The fallback
 `COOKREW_DAEMON_RUNTIME=electron` keeps Electron as cookrewd (ELECTRON_RUN_AS_NODE);
 `core/daemon · BundleOf` reads both, and 0.7.x's `app.asar` too.
