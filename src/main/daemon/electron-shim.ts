@@ -244,8 +244,9 @@ class DaemonApp extends EventEmitter {
    * not (a -sandbox trial, the side copy). This process is not the bundle the OS
    * hands links to, so main's claim has nothing to do, and nothing failed.
    * With no native shell nobody claims it: false, as before.
+   * Electron's signature, so main's calls (index.ts) and the tests type-check.
    */
-  setAsDefaultProtocolClient(): boolean {
+  setAsDefaultProtocolClient(_protocol?: string, _path?: string, _args?: string[]): boolean {
     return launch.nativeShell
   }
   setLoginItemSettings(): void {
