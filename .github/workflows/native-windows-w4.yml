@@ -252,7 +252,7 @@ jobs:
             $bmp = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
             $g = [System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
-            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat].Png)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $bmp.Dispose()
             return @{ X = $r.Left; Y = $r.Top; W = ($r.Right - $r.Left); H = ($r.Bottom - $r.Top) }
           }
