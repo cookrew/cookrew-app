@@ -19,6 +19,7 @@ import (
 //	shell <name>           a Shell card made (as the Setup line makes one), opened live
 //	type <text>            words to the open terminal, as its keys send them
 //	enter                  the Return key there
+//	screen                 what the open terminal shows, its lines joined by ⏎
 
 // Drive runs one line on the UI thread; it reports what it could not do.
 func (s *Store) Drive(line string) string {
@@ -105,6 +106,11 @@ func (s *Store) Drive(line string) string {
 			}
 			s.update(func() { s.Err = "drive: shell: the card never reached the crew" })
 		}()
+	case "screen":
+		if s.term == nil || s.term.Scr == nil {
+			return "no terminal open"
+		}
+		return strings.Join(strings.Fields(strings.ReplaceAll(s.term.Scr.Text(), "\n", " ⏎ ")), " ")
 	case "type", "enter":
 		if s.term == nil || s.term.input == nil {
 			return "no terminal open"
