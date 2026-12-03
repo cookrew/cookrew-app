@@ -98,6 +98,7 @@ jobs:
           }
 
           function Launch([string]$sandbox, [int]$port) {
+            New-Item -ItemType Directory -Force $sandbox | Out-Null
             $env:COOKREW_E2E_RUNTIME = (Get-Command node).Source
             $exe = Join-Path $env:RUNNER_TEMP 'app\windows-amd64\Cookrew.exe'
             $p = Start-Process $exe -PassThru -ArgumentList '-sandbox', $sandbox, '-repo', $env:GITHUB_WORKSPACE, '-port', $port, '-remote-debugging-port', ($port + 1000) -RedirectStandardOutput (Join-Path $sandbox 'out.txt') -RedirectStandardError (Join-Path $sandbox 'err.txt')
