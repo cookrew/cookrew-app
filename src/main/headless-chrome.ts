@@ -6,9 +6,10 @@
 // sanitized by browser-cast before they reach dispatchInput.
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import http from 'node:http'
+import { userInfo } from 'node:os'
 import path from 'node:path'
 import { shareInstallationDirs } from './browser-scope'
 import { DownloadWatcher, type ArrivingDownload } from './browser-downloads'
@@ -128,12 +129,45 @@ const DISABLED_BACKGROUND_FEATURES = [
   'OnDeviceModelService'
 ]
 
+/**
+ * NO KEYCHAIN WHERE THERE IS NONE (2026-12-03). Chrome keeps its cookie key in
+ * the login keychain ("Chrome Safe Storage"). Run with a HOME that is not the
+ * account's own — an isolated daemon: the e2e tests, a -sandbox QA copy — it
+ * finds no keychain there, and macOS asks to make one: a "Keychain Not Found"
+ * dialog (Cancel / Reset To Defaults) on the desk of whoever is logged in, once
+ * per card's Chrome (authd: right system.keychain.create.loginkc, measured on
+ * every such e2e run). Its cookie store waits on the answer meanwhile, so the
+ * cookie hand-over and the close at quit ran out their bounds. There, Chrome's
+ * own mock keychain instead. The account's own HOME (the app in use) keeps the
+ * real keychain: its cards' cookies are sealed with that key.
+ */
+export function keychainOutOfReach(
+  env: NodeJS.ProcessEnv = process.env,
+  accountHome: () => string = () => userInfo().homedir,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (platform !== 'darwin' || !env.HOME) return false
+  const real = (dir: string): string => {
+    try {
+      return realpathSync(dir)
+    } catch {
+      return path.resolve(dir)
+    }
+  }
+  try {
+    return real(env.HOME) !== real(accountHome())
+  } catch {
+    return false
+  }
+}
+
 /** One profile must never download browser components or multi-GB local models. */
 export function headlessLaunchArgs(
   profileDir: string,
   width: number,
   height: number,
   url: string,
+  opts: { mockKeychain?: boolean } = {}
 ): string[] {
   return [
     '--headless=new',
@@ -166,6 +200,8 @@ export function headlessLaunchArgs(
     // and screencast and still frames agree (no 1x/2x alternation, 11-03).
     `--force-device-scale-factor=${CAST_SCALE_CEILING}`,
     ...THROTTLE_FLAGS,
+    // keychainOutOfReach: no keychain for this HOME, so no dialog asking to make one.
+    ...(opts.mockKeychain ? ['--use-mock-keychain'] : []),
     url
   ]
 }
@@ -432,10 +468,11 @@ export class HeadlessInstance {
 
     const launch = chromeSpawnCommand(
       this.opts.executablePath,
-      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url),
+      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url, { mockKeychain: keychainOutOfReach() }),
       this.opts.launcher
     )
     this.proc = spawn(launch.command, launch.args, { stdio: 'ignore' })
+    trackChrome(this.proc)
     // A spawn that cannot even start (a launcher of the wrong architecture)
     // emits 'error', which would throw in main with no listener.
     this.proc.on('error', (error) => {
@@ -1356,6 +1393,47 @@ export class HeadlessInstance {
     }
     return { pid, forced: true }
   }
+}
+
+/**
+ * EVERY CHROME THIS PROCESS STARTED AND HAS NOT SEEN EXIT. A quit closes each
+ * one (stop: Browser.close, then signals); this is the floor under it. A Chrome
+ * is this process's own child (cr-disclaim execs it in place), so whatever ends
+ * this process first — a quit's drain past its bound (daemon/leash.ts), an exit
+ * from anywhere — would leave it running under launchd until the next launch
+ * reaped it (orphan-chrome.ts). So it is killed on the way out. An 'exit'
+ * handler cannot wait, so it is SIGKILL; a Chrome seen to exit is never
+ * signalled, its pid being nobody's to signal any more.
+ */
+const runningChromes = new Set<ChildProcess>()
+let killsOnExit = false
+
+/** Hold a Chrome this process started until it is seen to exit; the first one arms the kill on exit. */
+export function trackChrome(proc: ChildProcess): void {
+  runningChromes.add(proc)
+  proc.once('exit', () => runningChromes.delete(proc))
+  if (!killsOnExit) {
+    killsOnExit = true
+    process.once('exit', () => {
+      killRunningChromes()
+    })
+  }
+}
+
+/** SIGKILL every Chrome this process started and has not seen exit; the pids signalled. */
+export function killRunningChromes(): number[] {
+  const killed: number[] = []
+  for (const proc of runningChromes) {
+    runningChromes.delete(proc)
+    if (proc.pid === undefined || processExited(proc)) continue
+    try {
+      proc.kill('SIGKILL')
+      killed.push(proc.pid)
+    } catch {
+      // It went between the check and the signal.
+    }
+  }
+  return killed
 }
 
 function processExited(proc: ChildProcess): boolean {
