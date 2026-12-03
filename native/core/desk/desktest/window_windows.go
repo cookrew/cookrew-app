@@ -236,6 +236,33 @@ func (w *Window) Await(t testing.TB, what string, match func(Heard) bool) Heard 
 	}
 }
 
+// Drain forgets what the window has heard so far.
+func (w *Window) Drain() {
+	for {
+		select {
+		case <-w.heard:
+		default:
+			return
+		}
+	}
+}
+
+// Never fails the test if the window hears what matches within the time given.
+func (w *Window) Never(t testing.TB, what string, within time.Duration, match func(Heard) bool) {
+	t.Helper()
+	deadline := time.After(within)
+	for {
+		select {
+		case h := <-w.heard:
+			if match(h) {
+				t.Fatalf("the window heard %s", what)
+			}
+		case <-deadline:
+			return
+		}
+	}
+}
+
 // Text is what the edit control holds.
 func (w *Window) Text() string {
 	buf := make([]uint16, 1024)

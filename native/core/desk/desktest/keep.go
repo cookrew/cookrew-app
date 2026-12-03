@@ -8,11 +8,20 @@ package desktest
 
 import (
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+// Near says whether c is want, give or take tol in each channel: a JPEG's
+// colours wander a little from what was painted.
+func Near(c color.Color, want color.RGBA, tol int) bool {
+	got := color.RGBAModel.Convert(c).(color.RGBA)
+	off := func(a, b uint8) bool { return int(a)-int(b) > tol || int(b)-int(a) > tol }
+	return !off(got.R, want.R) && !off(got.G, want.G) && !off(got.B, want.B)
+}
 
 // Live skips a test that moves the real pointer and types unless
 // COOKREW_DESK_LIVE=1: such a test runs alone on a desktop (W5's own CI job,

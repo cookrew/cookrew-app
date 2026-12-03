@@ -61,6 +61,41 @@ func Fit(img image.Image, maxSide int) image.Image {
 	return dst
 }
 
+// Picture is one display's frame for the cast, or none (a zero Shot): the
+// secure desktop has the screen, or the display's monitor is gone.
+type Picture struct {
+	Display string
+	Shot
+}
+
+// Pictures is a frame of each display (a monitor's id, as MyGo gives it),
+// fitted to maxSide: the cast's pictures of this PC, as the app takes them.
+// While the secure desktop has the screen (the lock screen, a UAC prompt) it
+// pictures black, so then no display has one; each keeps its place with none,
+// as Electron's empty thumbnail does.
+func Pictures(displays []string, maxSide int) ([]Picture, error) {
+	mons, err := Monitors()
+	if err != nil {
+		return nil, err
+	}
+	locked := false
+	if st, err := Session(); err == nil {
+		locked = st.Locked
+	}
+	out := make([]Picture, len(displays))
+	for i, id := range displays {
+		out[i].Display = id
+		mon, ok := Pick(mons, id)
+		if locked || !ok || id == "" {
+			continue
+		}
+		if shot, err := Shoot(mon.Rect, maxSide); err == nil {
+			out[i].Shot = shot
+		}
+	}
+	return out, nil
+}
+
 // Perform does one gesture on a display (its monitor's id; "" is the
 // primary), in the points of the frame the viewer was shown of it.
 func Perform(display string, frame Points, g Gesture) error {

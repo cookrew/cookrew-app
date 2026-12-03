@@ -3,7 +3,9 @@
 package desk
 
 import (
+	"bytes"
 	"image/color"
+	"image/jpeg"
 	"os"
 	"testing"
 	"time"
@@ -158,6 +160,37 @@ func TestAPictureIsOfWhatIsOnTheScreen(t *testing.T) {
 	s, err := Shoot(mon.Rect, mon.Rect.W/2)
 	if err != nil || s.W != mon.Rect.W/2 || len(s.JPEG) == 0 {
 		t.Errorf("a frame at half size: %dx%d, %d bytes, %v", s.W, s.H, len(s.JPEG), err)
+	}
+}
+
+// The cast's pictures as the app takes them (shell.DeskFrames): one per
+// display, matched to its monitor by id; a display with no monitor has none.
+func TestEachDisplaysPictureIsItsMonitors(t *testing.T) {
+	live(t)
+	mon := primary(t)
+	w := open(t, Rect{X: mon.Rect.X + 60, Y: mon.Rect.Y + 200, W: 200, H: 120}, 0x00C03070, false) // rgb(0x70, 0x30, 0xC0)
+	r := rectOf(w)
+	pics, err := Pictures([]string{mon.ID, "no-such-display"}, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pics) != 2 || pics[0].Display != mon.ID || pics[1].Display != "no-such-display" {
+		t.Fatalf("the pictures are not the displays asked for, in order: %+v", pics)
+	}
+	if pics[1].JPEG != nil {
+		t.Error("a display with no monitor was pictured")
+	}
+	p := pics[0]
+	if p.W != mon.Rect.W || p.H != mon.Rect.H {
+		t.Fatalf("the display's picture is %dx%d, the monitor %+v", p.W, p.H, mon.Rect)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(p.JPEG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	desktest.Keep(t, "1b-the-casts-picture-of-the-display", img)
+	if c := img.At(r.X-mon.Rect.X+r.W/2, r.Y-mon.Rect.Y+r.H/2); !desktest.Near(c, color.RGBA{0x70, 0x30, 0xC0, 0xff}, 24) {
+		t.Errorf("in the display's picture the window is %v", c)
 	}
 }
 

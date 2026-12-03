@@ -16,34 +16,11 @@ import (
 // desktop (the lock screen, a UAC prompt), which pictures black, so then each
 // display keeps its place with no picture, as Electron's empty thumbnail does.
 
-// Frames captures every display, each fitted to maxSide (its long side).
+// Frames captures every display, each fitted to maxSide (its long side): the
+// desk's frames (shell.DeskFrames), the ones the phone e2e drives through
+// cookrewd too.
 func (n *nShell) Frames(maxSide int) ([]shell.Frame, error) {
-	displays := n.Displays()
-	out := make([]shell.Frame, 0, len(displays))
-	mons, err := desk.Monitors()
-	if err != nil {
-		return nil, err
-	}
-	if st, err := desk.Session(); err == nil && st.Locked {
-		for _, d := range displays {
-			out = append(out, shell.Frame{DisplayID: d.ID})
-		}
-		return out, nil
-	}
-	for _, d := range displays {
-		mon, ok := desk.Pick(mons, d.ID)
-		if !ok {
-			out = append(out, shell.Frame{DisplayID: d.ID})
-			continue
-		}
-		shot, err := grabPixels(mon.Rect, maxSide)
-		if err != nil {
-			out = append(out, shell.Frame{DisplayID: d.ID})
-			continue
-		}
-		out = append(out, shell.Frame{DisplayID: d.ID, JPEG: shot.jpeg, Width: float64(shot.w), Height: float64(shot.h)})
-	}
-	return out, nil
+	return shell.DeskFrames(n.Displays(), maxSide)
 }
 
 // Rect captures one area of the screen, in points: on the display that holds
