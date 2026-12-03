@@ -11,11 +11,23 @@
 import type { StreamClient } from '../browser-stream'
 import type { ReplicaPhase, ReplicaReason } from './replica-apply'
 
-export type LiveFace = 'picture' | 'replica'
+export type LiveFace = 'picture' | 'replica' | 'layout'
 
-export function replicaFaceFor(options: { readonly client: StreamClient; readonly vphone: boolean; readonly enabled: boolean }): LiveFace {
+/**
+ * Which face a card shows. `enabled` is the old DOM replica's opt-in flag;
+ * `layout` the layout stream's (on by default, path/replica-flag.ts). An
+ * explicit replica opt-in wins: it is a deliberate choice of the old path.
+ */
+export function replicaFaceFor(options: {
+  readonly client: StreamClient
+  readonly vphone: boolean
+  readonly enabled: boolean
+  readonly layout?: boolean
+}): LiveFace {
   // The desktop draws its own Chrome over a port at full rate; a use card (a screen, a phone, a camera) has no page to copy.
-  return options.enabled && options.client === 'remote' && !options.vphone ? 'replica' : 'picture'
+  if (options.client !== 'remote' || options.vphone) return 'picture'
+  if (options.enabled) return 'replica'
+  return options.layout === true ? 'layout' : 'picture'
 }
 
 /** What a card's replica is doing: off (the flag, or the card is closed), or a phase of the copy. */
