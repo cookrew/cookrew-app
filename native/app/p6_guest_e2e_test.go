@@ -45,7 +45,7 @@ func guestDaemon(t *testing.T, repo string, port int, env []string, seed func(ho
 		seed(home)
 	}
 	opts.Env = append(opts.Env, env...)
-	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+	opts.Runtime = daemon.CheckoutRuntime(repo)
 	var logs bytes.Buffer
 	opts.Stdout, opts.Stderr = &logs, &logs
 	owner := source.NewOwner()

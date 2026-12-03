@@ -97,6 +97,10 @@ extraResources:
 
 mac:
   category: public.app-category.developer-tools
+  # The Mac app is the MyGo app; its daemon runs on a plain node
+  # (scripts/mygo-graft.cjs), which reads no asar: the app ships as
+  # Resources/app, a folder the bundle's signature seals file by file.
+  asar: false
   icon: resources/icon.icns
   extraResources:
     # Exact-ID Accessibility window placement for a phone-shaped display.
