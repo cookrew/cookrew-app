@@ -184,6 +184,23 @@ describe('the release bar', () => {
   it('waits when the checks have not been created yet', () => {
     expect(releaseBar([])).toBe('pending')
   })
+
+  // ci.yml splits each OS into shards: check (ubuntu-latest, 1/3) and so on.
+  const sharded = (macos: string) => [
+    ...[1, 2, 3].map((i) => ({ name: `check (ubuntu-latest, ${i}/3)`, bucket: 'pass' })),
+    ...[1, 2, 3].map((i) => ({ name: `check (macos-latest, ${i}/3)`, bucket: i === 2 ? macos : 'pass' })),
+    { name: 'check (windows-2022, 1/3)', bucket: 'fail' }
+  ]
+
+  it('reads sharded checks: every ubuntu and macOS shard must pass', () => {
+    expect(releaseBar(sharded('pass'))).toBe('passed')
+    expect(releaseBar(sharded('pending'))).toBe('pending')
+    expect(releaseBar(sharded('fail'))).toBe('failed')
+  })
+
+  it('never passes on one OS alone', () => {
+    expect(releaseBar(sharded('pass').filter((check) => !check.name.includes('macos')))).toBe('pending')
+  })
 })
 
 describe('reading the gates', () => {

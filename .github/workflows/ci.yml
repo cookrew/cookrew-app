@@ -40,6 +40,13 @@ jobs:
         # VS 2022 layout that finder does understand. Still non-blocking until
         # it passes consistently.
         os: [ubuntu-latest, macos-latest, windows-2022]
+        # The whole suite on every OS, split three ways (vitest --shard): one
+        # runner per OS spent 8-19 minutes in npm test once the suite passed
+        # 1,600 files. The one-per-OS steps (typecheck, build, guards) each
+        # take a different shard, so no shard carries all of them.
+        shard: [1, 2, 3]
+    # copilot-daily-lib's releaseBar reads this name.
+    name: check (${{ matrix.os }}, ${{ matrix.shard }}/3)
     runs-on: ${{ matrix.os }}
     # Windows was exploratory while the node-pty rebuild was unproven. It
     # builds on windows-2022 and the suite passes there now, so it gates like
@@ -64,8 +71,11 @@ jobs:
         if: steps.deps.outputs.cache-hit != 'true'
         run: node scripts/check-installed-deps.mjs
 
-      - uses: actions/cache/save@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.restored != 'true'
+      # One shard per OS saves; the others would only race it. The name is what
+      # scripts/wait-main-deps-cache.mjs waits for before a release is tagged.
+      - name: Save installed dependencies
+        uses: actions/cache/save@v4
+        if: matrix.shard == 1 && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.restored != 'true'
         with:
           path: node_modules
           key: ${{ steps.deps.outputs.key }}
@@ -78,22 +88,24 @@ jobs:
           node scripts/build-cr-phone-window.mjs
 
       - name: Verify and test the macOS window placement helper
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.shard == 1
         run: |
           node scripts/build-cr-phone-window.mjs --require
           node scripts/build-cr-phone-window.mjs --test
 
       # tsc over both projects outgrew Node's default heap on the macOS runner (2 GB): out of memory 2026-11-29.
-      - run: npm run typecheck
+      - if: matrix.shard == 2
+        run: npm run typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
-      - run: npm test
+      - run: npm test -- --shard=${{ matrix.shard }}/3
 
-      - run: npm run build
+      - if: matrix.shard == 3
+        run: npm run build
 
       - name: Guard against pre-rename residue
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && matrix.shard == 3
         run: |
           if grep -rn --exclude-dir=node_modules --exclude-dir=out --exclude-dir=.git \
               --exclude=package-lock.json --exclude=launch-plan.html \

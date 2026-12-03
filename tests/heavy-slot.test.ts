@@ -145,7 +145,16 @@ describe('testWorkers', () => {
     expect(testWorkers({}, { cores: 1, load: 0 })).toBe(1)
   })
 
+  // A CI runner is a machine of its own: no agent to yield to, and its load is
+  // the run itself. Capping it by cores and load halved the macOS leg (3 cores,
+  // 2 workers): CI went from ~10 to 13-33 minutes (2026-12-04).
+  it('takes four on CI, whatever the runner has or its load says', () => {
+    expect(testWorkers({ CI: 'true' }, { cores: 3, load: 9 })).toBe(4)
+    expect(testWorkers({ CI: 'true' }, { cores: 4, load: 0 })).toBe(4)
+  })
+
   it('COOKREW_TEST_WORKERS wins, and garbage is ignored', () => {
+    expect(testWorkers({ CI: 'true', COOKREW_TEST_WORKERS: '2' }, { cores: 3, load: 0 })).toBe(2)
     expect(testWorkers({ COOKREW_TEST_WORKERS: '8' }, { cores: 10, load: 172 })).toBe(8)
     expect(testWorkers({ COOKREW_TEST_WORKERS: 'lots' }, { cores: 10, load: 0 })).toBe(4)
     expect(testWorkers({ COOKREW_TEST_WORKERS: '0' }, { cores: 10, load: 0 })).toBe(4)

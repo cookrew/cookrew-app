@@ -89,13 +89,16 @@ export function slotCount(raw) {
 }
 
 /**
- * Workers for one run. `COOKREW_TEST_WORKERS` wins; otherwise QUIET_WORKERS on
- * a machine with cores to spare and BUSY_WORKERS once the 1-minute load reaches
+ * Workers for one run. `COOKREW_TEST_WORKERS` wins, then CI takes QUIET_WORKERS;
+ * otherwise QUIET_WORKERS on a machine with cores to spare and BUSY_WORKERS once the 1-minute load reaches
  * the core count, where more workers only add memory and context switches.
  */
 export function testWorkers(env = process.env, { cores = availableParallelism(), load = loadavg()[0] } = {}) {
   const forced = Number(env.COOKREW_TEST_WORKERS)
   if (Number.isInteger(forced) && forced > 0) return forced
+  // A CI runner has no agents to yield to, and its load is this run: the cap
+  // below left a 3-core macOS runner with 2 workers and doubled the CI time.
+  if (env.CI) return QUIET_WORKERS
   const wanted = load >= cores ? BUSY_WORKERS : QUIET_WORKERS
   return Math.max(1, Math.min(cores - 1, wanted))
 }
