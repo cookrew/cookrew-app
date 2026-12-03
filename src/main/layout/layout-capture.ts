@@ -94,12 +94,15 @@ export class LayoutDocument {
     }
     const list = converted.list
     const messages: LayoutDown[] = []
-    if (this.last === null || this.needFull) {
+    const last = this.last
+    // A new viewport (the phone's size taken, or lost to an agent) is a whole list: deltas carry no viewport.
+    const resized = last !== null && (last.vw !== list.vw || last.vh !== list.vh || last.dpr !== list.dpr)
+    if (last === null || this.needFull || resized) {
       const sent = this.update('list', JSON.stringify(list), echo, messages)
       if (!sent) return { kind: 'sealed', reason: this.sealed ?? 'overflow' }
       this.needFull = false
     } else {
-      const delta = diffLayoutLists(this.last, list)
+      const delta = diffLayoutLists(last, list)
       if (emptyLayoutDelta(delta)) {
         this.last = list
         if (echo > this.lastEcho) {

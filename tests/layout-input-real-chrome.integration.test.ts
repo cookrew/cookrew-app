@@ -88,6 +88,9 @@ describe.skipIf(!enabled)('trusted input on the layout stream, in real Chrome', 
     await until(async () => (await instance.evaluate('document.readyState')) === 'complete', 'the bench loads')
     const w = new LayoutWatcher(origin, CARD)
     await until(() => w.texts().includes('count 0'), 'the first list')
+    // The Mac's viewport follows the phone's (spike: a 35–44 px mismatch put taps off).
+    w.send({ t: 'lhi', vw: 390, vh: 761, dpr: 3 })
+    await until(() => w.list?.vh === 761, 'the Mac viewport takes the phone height')
     let seq = 0
     const boxOf = (text: string): number[] => {
       const op = w.list!.e.flatMap((e) => e.o).find((o) => o[0] === 6 && o[5] === text)!
