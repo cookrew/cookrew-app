@@ -47,7 +47,7 @@ func TestP1CardReplyTakesFiles(t *testing.T) {
 	draft := s.draftOf("rr-reviewer")
 	png := []byte("\x89PNG\r\n\x1a\nnot really")
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, png))))
-	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(ui.Cmd, ui.KeyV)
 	pump("the pasted picture in the draft", func() bool { tt.Frame(); return strings.Contains(*draft, "/tmp/att/") })
 	if strings.Contains(*draft, "not really") {
 		t.Fatalf("the picture's bytes went in as words: %q", *draft)

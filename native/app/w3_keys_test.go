@@ -2,6 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -159,7 +164,7 @@ func TestW3PastePictureOnWindows(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte("\x89PNG\r\n\x1a\nx")))))
-	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(ui.Super, ui.KeyV) // ⌘ itself: on Windows the Win key, and Win+V is the system's clipboard history
 	tt.Frame()
 	if s.pr.open {
 		t.Fatal("Win+V opened the box")
@@ -172,4 +177,46 @@ func TestW3PastePictureOnWindows(t *testing.T) {
 	to, _ := s.promptTo()
 	draft := s.promptDraft(to)
 	pump("the picture in the draft", func() bool { tt.Frame(); return strings.Contains(*draft, "/tmp/att/") })
+}
+
+// THE TESTS PRESS THE PLATFORM'S KEYS (W3). A test that means "the platform's
+// ⌘" — select all, paste, the end of a text — presses ui.Cmd: ⌘ on a Mac,
+// Ctrl on Windows, as MyGo's text and terminal take it. ui.Super is the Win
+// key on Windows, so a test pressing it fails on the Windows runner only
+// (cards_flow, browser_layer, launch_settings, p1_prompt_opens,
+// p1_card_attach, p8_attach_drop did, in run 47033313277). Where a test means
+// the key itself, its line says so: "⌘ itself".
+func TestW3TestsPressThePlatformsKeys(t *testing.T) {
+	press := regexp.MustCompile(`\.Key\w*\([^)]*\bui\.Super\b`) // tt.Key(ui.Super, …), view.KeyDown(ui.Shift|ui.Super, …)
+	var bad []string
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "build" || strings.HasPrefix(d.Name(), ".")) && path != ".." {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(b), "//go:build darwin") {
+			return nil // a Mac's own test
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if press.MatchString(line) && !strings.Contains(line, "⌘ itself") {
+				bad = append(bad, fmt.Sprintf("%s:%d: %s", path, i+1, strings.TrimSpace(line)))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bad) > 0 {
+		t.Errorf("ui.Super pressed for the platform's ⌘ (press ui.Cmd, or say \"⌘ itself\" on the line):\n%s", strings.Join(bad, "\n"))
+	}
 }

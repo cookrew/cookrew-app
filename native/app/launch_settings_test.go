@@ -279,7 +279,7 @@ func TestShareWithMyDevices(t *testing.T) {
 			t.Fatalf("no %s", label)
 		}
 		tt.ClickAt(f.Bounds.X+f.Bounds.W/2, f.Bounds.Y+f.Bounds.H/2)
-		tt.Key(ui.Super, ui.KeyA)
+		tt.Key(ui.Cmd, ui.KeyA)
 		tt.Type(v)
 		tt.Frame()
 	}

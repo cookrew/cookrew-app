@@ -464,7 +464,7 @@ func TestRealCookrewd(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	view.Key(ui.Super, ui.KeyA)
+	view.Key(ui.Cmd, ui.KeyA)
 	view.Type("Renamed in MyGo")
 	for _, label := range []string{"Icon 🚀", "Save"} {
 		if err := view.Click(label); err != nil {

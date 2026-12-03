@@ -93,7 +93,7 @@ func TestPicturePastedInTheTerminal(t *testing.T) {
 	}
 	png := []byte("\x89PNG\r\n\x1a\nnot really")
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, png))))
-	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(ui.Cmd, ui.KeyV)
 	wait("rr-reviewer:\x1b[200~/tmp/att/pasted-image-")
 	if strings.Contains(src.typedNow(), "not really") {
 		t.Fatalf("the picture's bytes went in as words: %q", src.typedNow())

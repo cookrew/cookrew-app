@@ -20,6 +20,12 @@ menu shows, `Shortcut.Accelerator(goos)` for a custom menu item's key. Tests:
    reloads the whole UI) and Ctrl+W (Window → Close, which quits). In this
    build Ctrl+R and Ctrl+W have no app binding at all.
 5. **The app never binds Windows' own keys or the input method's** (table C).
+6. **A test presses the platform's keys.** "Select all", "paste" and "the end
+   of the text" are `ui.Cmd`: ⌘ on a Mac, Ctrl on Windows, as MyGo's text
+   fields and terminal take them. `ui.Super` is the Win key on Windows (Win+V
+   is the clipboard history), so a test that presses it fails on the Windows
+   runner only. A line that means the key itself says "⌘ itself".
+   `TestW3TestsPressThePlatformsKeys` checks every test under `native/`.
 
 ## A · The app's own keys
 
