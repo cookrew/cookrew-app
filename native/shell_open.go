@@ -26,8 +26,9 @@ var (
 // keepAwakeReason is what Windows lists as keeping the computer awake.
 const keepAwakeReason = "Cookrew keeps this computer awake while its agents or a remote session need it"
 
-// Open is shell.openExternal ("external"), openPath ("path") and
-// showItemInFolder ("reveal"); the Bridge has checked that a link is a link.
+// Open is shell.openExternal ("external": a web or mail link), openPath ("path":
+// a folder or a document, a file: link's included) and showItemInFolder
+// ("reveal"); the Bridge has checked each before it gets here (core/shell · open.go).
 func (n *nShell) Open(op, target string) error {
 	switch op {
 	case "external":
