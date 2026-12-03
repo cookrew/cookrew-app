@@ -535,6 +535,68 @@ describe('cookrewd electron shim', () => {
       expect(shim.app.setAsDefaultProtocolClient('cookrew')).toBe(true)
       expect(sent).toEqual([])
     })
+
+    // THE CLIPBOARD ON WINDOWS (W3): no pbcopy or pbpaste there, so the app's hands do it
+    // ($shell:clipboard, an ask). An ask is not synchronous: a read is readTextAsync.
+    describe('the clipboard', () => {
+      const on = async (platform: NodeJS.Platform) => {
+        const real = Object.getOwnPropertyDescriptor(process, 'platform')!
+        Object.defineProperty(process, 'platform', { ...real, value: platform })
+        try {
+          return await native()
+        } finally {
+          Object.defineProperty(process, 'platform', real)
+        }
+      }
+
+      it('is the app\'s on Windows: read and written through it, Chinese whole', async () => {
+        const { shim, sent, settle } = await on('win32')
+        const asked: Array<[string, readonly unknown[]]> = []
+        let held = '剪贴板：你好 𠀀'
+        shim.setShellAsk(async (channel, args) => {
+          // The shim warms its own asks (identity, the secrets key) as the link comes: only the clipboard's are counted.
+          if (channel !== '$shell:clipboard') return null
+          asked.push([channel, args])
+          const a = args[0] as { op?: string; text?: string }
+          if (a.op === 'write') held = a.text ?? ''
+          return a.op === 'read' ? { text: held } : {}
+        })
+        expect(await shim.clipboard.readTextAsync?.()).toBe('剪贴板：你好 𠀀')
+        shim.clipboard.writeText('写入：世界\r\n')
+        await settle()
+        expect(held).toBe('写入：世界\r\n')
+        expect(await shim.clipboard.readTextAsync?.()).toBe('写入：世界\r\n')
+        expect(asked).toEqual([
+          ['$shell:clipboard', [{ op: 'read' }]],
+          ['$shell:clipboard', [{ op: 'write', text: '写入：世界\r\n' }]],
+          ['$shell:clipboard', [{ op: 'read' }]]
+        ])
+        // A synchronous read cannot ask: it answers nothing rather than a guess.
+        expect(shim.clipboard.readText()).toBe('')
+        expect(sent.filter(([channel]) => channel.startsWith('$shell:'))).toEqual([]) // asks, not events
+      })
+
+      it('reads nothing, and throws nothing, when the app cannot answer', async () => {
+        const { shim, settle } = await on('win32')
+        shim.setShellAsk(async () => {
+          throw new Error('the clipboard is busy')
+        })
+        expect(await shim.clipboard.readTextAsync?.()).toBe('')
+        shim.clipboard.writeText('x')
+        await settle()
+      })
+
+      it('is the daemon\'s own on a Mac: nothing to ask, no readTextAsync', async () => {
+        const { shim } = await on('darwin')
+        const asked: string[] = []
+        shim.setShellAsk(async (channel) => {
+          asked.push(channel)
+          return null
+        })
+        expect(shim.clipboard.readTextAsync).toBeUndefined()
+        expect(asked.filter((channel) => channel === '$shell:clipboard')).toEqual([])
+      })
+    })
   })
 
   it('has no notifications, and ignores the shell\'s words, under another owner', async () => {

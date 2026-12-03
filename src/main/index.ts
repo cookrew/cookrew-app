@@ -9290,6 +9290,13 @@ app.whenReady().then(() => {
   cliSocket = startSocketServer({
     store,
     ptys,
+    // Windows under the native app: the CLI is a named pipe, narrowed to this
+    // user by the app (cli-transport.ts, electron-shim.ts · narrowPipe). The
+    // Electron build serves none there, as before.
+    mygo: runsAsDaemon(app),
+    narrowPipe: (pipe) =>
+      (app as unknown as { narrowPipe?: (pipe: string) => Promise<void> }).narrowPipe?.(pipe) ??
+      Promise.reject(new Error('this app cannot narrow a pipe')),
     spawnTerminal: spawnTracked,
     dismissTerminal: (id, by = 'orch') => removeNode(id, { actor: by, via: 'dismiss' }),
     trustCardFolder,

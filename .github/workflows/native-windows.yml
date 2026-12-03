@@ -8,8 +8,8 @@ name: Native (Windows)
 #   desktop  what every lane tests by: does a window open on the runner's desktop,
 #            and does MyGo draw it with no GPU (WARP)? A MyGo example drawn by MyGo
 #            itself, pictured from the screen. Needs nothing of this repository.
-#   build    the app for windows/amd64 and windows/arm64 (go tool mygo build)
-#   test     native's Go tests, and go vet, on windows-2022
+#   build    go vet; the app for windows/amd64 and windows/arm64 (go tool mygo build)
+#   test     every *.win32.test.ts (vitest), then native's go test, on windows-2022
 #   e2e      a real cookrewd on Node 24.19.0 win-x64 (the owner pipe, the job, a
 #            terminal round trip), then the app on the desktop with its daemon,
 #            driven through a terminal round trip and pictured
@@ -137,7 +137,7 @@ jobs:
           retention-days: 7
 
   test:
-    name: Go tests (windows-2022)
+    name: Tests (windows-2022)
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -155,7 +155,15 @@ jobs:
           cache: npm
       - name: npm ci
         run: npm ci --ignore-scripts
+      # The tests only Windows can run (real ConPTY, PowerShell's execution
+      # policies…), found by name: vitest filters its files by a substring of the
+      # path, so a new *.win32.test.ts runs here with no edit to this file, and none
+      # found is a failure (exit 1), never a quiet skip.
+      - name: vitest (*.win32.test.ts)
+        run: npx vitest run .win32.test
+      # Whatever vitest said: the two are separate answers.
       - name: go test
+        if: ${{ !cancelled() }}
         working-directory: native
         shell: bash
         run: |
@@ -238,7 +246,7 @@ jobs:
           Hook shot
           # A Shell card (PowerShell on ConPTY: windows-panes.ts), opened live; a line
           # typed that only a shell turns into pty-42.
-          Set-Content -NoNewline "$sandbox\drive.txt" "away`nshell W1 round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n"
+          [System.IO.File]::WriteAllText("$sandbox\drive.txt", "away`nshell W1 round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n")
           Hook drive
           for ($i = 0; $i -lt 90 -and -not (Test-Path "$sandbox\drive.log"); $i++) { Start-Sleep -Seconds 1 }
           Start-Sleep -Seconds 1

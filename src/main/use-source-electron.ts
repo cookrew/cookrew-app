@@ -66,7 +66,15 @@ export function displayArea(shown: ShownDisplay): DisplayArea | null {
   return { x: Math.round(x * scale), y: Math.round(y * scale), width: Math.round(width * scale), height: Math.round(height * scale) }
 }
 
-export const readMachineClipboard = (): string => clipboard.readText()
+/**
+ * The machine's clipboard: Electron's, or the daemon's own on a Mac, at once;
+ * under the MyGo app on Windows the app's, asked (daemon/electron-shim.ts ·
+ * clipboard.readTextAsync, W3).
+ */
+export const readMachineClipboard = (): string | Promise<string> => {
+  const asked = (clipboard as { readTextAsync?: () => Promise<string> }).readTextAsync
+  return typeof asked === 'function' ? asked() : clipboard.readText()
+}
 
 export interface RectPicture {
   readonly jpeg: Buffer

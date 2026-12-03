@@ -5,6 +5,8 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -12,6 +14,9 @@ import (
 // A shipped bundle is known by cookrewd beside the executable and app.asar in its Resources;
 // its live daemon takes the Electron app's userData, its isolated one the sandbox's.
 func TestBundleOf(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Mac's .app; Windows' folder is TestBundleOfOnWindows")
+	}
 	root := t.TempDir()
 	contents := filepath.Join(root, "Cookrew.app", "Contents")
 	exe := filepath.Join(contents, "MacOS", "Cookrew")
@@ -59,12 +64,15 @@ func TestBundleOf(t *testing.T) {
 	if err != nil || live.UserData != filepath.Join(home, "Library", "Application Support", "cookrew") || live.Clean || !hasEnv(live.Env, "COOKREWD_RELEASE=1") {
 		t.Fatalf("live %+v %v", live, err)
 	}
-	iso, err := b.Isolated(filepath.Join("/tmp", "crn-bt"), 18799)
+	// Short (a socket's path must fit) and this process's own: every lane runs
+	// this test on the one machine, and a shared name was another's to remove.
+	bt := filepath.Join("/tmp", "crn-bt-"+strconv.Itoa(os.Getpid()))
+	iso, err := b.Isolated(bt, 18799)
 	if err != nil {
 		t.Skip(err) // herdr on the isolated PATH: Isolated refuses, as it should
 	}
-	defer os.RemoveAll("/tmp/crn-bt")
-	if iso.Runtime != b.Runtime || iso.Entry != b.Entry || iso.Dir != b.Resources || !iso.Clean || hasEnv(iso.Env, "COOKREWD_RELEASE=1") || !strings.HasPrefix(iso.UserData, "/tmp/crn-bt") {
+	defer os.RemoveAll(bt)
+	if iso.Runtime != b.Runtime || iso.Entry != b.Entry || iso.Dir != b.Resources || !iso.Clean || hasEnv(iso.Env, "COOKREWD_RELEASE=1") || !strings.HasPrefix(iso.UserData, bt) {
 		t.Fatalf("isolated %+v", iso)
 	}
 }

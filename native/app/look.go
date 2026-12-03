@@ -31,13 +31,6 @@ var interFont []byte
 //go:embed fonts/jetbrains-mono.ttf
 var monoFont []byte
 
-// The renderer's three faces (zoom.css --zv-serif, --zv-mono; styles.css Inter).
-const (
-	Serif = "Iowan Old Style, Palatino Linotype, Palatino, Songti SC, STSong, Georgia, serif"
-	Mono  = "JetBrains Mono, SF Mono, Menlo, monospace"
-	Sans  = "Inter, system-ui, sans-serif"
-)
-
 var fontsOnce sync.Once
 
 // RegisterFonts adds the faces the renderer bundles (src/renderer/src/fonts).
