@@ -29,9 +29,25 @@ export interface IsolationInput {
  * `<…>/Resources/app.asar/out/daemon/index.js` — places no checkout has; this
  * returns that bundle's Resources folder, or null.
  */
-export function bundledResources(entry: string): string | null {
-  const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(entry.split(path.sep).join('/'))
-  return match ? match[1] : null
+export function bundledResources(entry: string, platform: NodeJS.Platform = process.platform): string | null {
+  const shape = entry.split(path.sep).join('/')
+  const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(shape)
+  if (match) return match[1]
+  // Windows under MyGo (native/WINDOWS.md): Cookrew.exe and cookrewd.exe beside
+  // electron-builder's resources folder, the app unpacked in it (or app.asar).
+  if (platform !== 'win32') return null
+  const win = /^(.*\/resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/i.exec(shape)
+  return win ? win[1].split('/').join(path.sep) : null
+}
+
+/**
+ * The live app's userData, the one an isolated daemon must never take: where
+ * Electron kept it, ~/Library/Application Support/cookrew on the Mac and
+ * %APPDATA%\Cookrew on Windows (its productName; Windows does not tell case apart).
+ */
+export function liveUserDataOf(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
+  if (platform === 'win32') return path.win32.join(env.APPDATA ?? path.win32.join(home, 'AppData', 'Roaming'), 'Cookrew')
+  return path.join(home, 'Library', 'Application Support', 'cookrew')
 }
 
 /** Why this daemon must not boot here; empty when it may. */
@@ -54,7 +70,7 @@ export function isolationProblems(input: IsolationInput): readonly string[] {
   }
   if (env.COOKREWD_ALLOW_HERDR !== '1') {
     const reachable = (env.PATH ?? '')
-      .split(':')
+      .split(path.delimiter)
       .filter((dir) => dir.length > 0)
       .map((dir) => path.join(dir, 'herdr'))
       .filter((file) => exists(file))

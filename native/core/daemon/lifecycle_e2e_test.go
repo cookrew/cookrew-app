@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -211,7 +210,7 @@ func TestRealCookrewdAgentLifecycle(t *testing.T) {
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		alive := 0
 		for _, pid := range shells {
-			if syscall.Kill(pid, 0) == nil {
+			if processAlive(pid) {
 				alive++
 			}
 		}

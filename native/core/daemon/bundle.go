@@ -5,6 +5,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -27,6 +28,14 @@ import (
 // RuntimeName is the daemon's runtime's name inside the bundle.
 const RuntimeName = "cookrewd"
 
+// On Windows (WINDOWS.md) the app is a folder, and electron-builder's
+// resources folder holds the daemon's JavaScript:
+//
+//	Cookrew.exe                this app
+//	cookrewd.exe               Node 24.19.0 win-x64
+//	resources\app\             out\daemon\index.js and node_modules (or resources\app.asar)
+const windowsRuntimeName = "cookrewd.exe"
+
 // Bundle is where a shipped app keeps its daemon.
 type Bundle struct {
 	// Resources is Contents/Resources; Runtime is Contents/MacOS/cookrewd;
@@ -41,6 +50,9 @@ func BundleOf(exe string) (Bundle, bool) {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
+	if runtime.GOOS == "windows" {
+		return windowsBundle(filepath.Dir(exe))
+	}
 	macos := filepath.Dir(exe)
 	contents := filepath.Dir(macos)
 	if filepath.Base(macos) != "MacOS" || filepath.Base(contents) != "Contents" || !strings.HasSuffix(filepath.Dir(contents), ".app") {
@@ -53,6 +65,23 @@ func BundleOf(exe string) (Bundle, bool) {
 	if _, err := os.Stat(b.Runtime); err != nil {
 		return Bundle{}, false
 	}
+	return b.withRoot()
+}
+
+// windowsBundle is BundleOf for the folder a Windows app runs from.
+func windowsBundle(dir string) (Bundle, bool) {
+	b := Bundle{
+		Resources: filepath.Join(dir, "resources"),
+		Runtime:   filepath.Join(dir, windowsRuntimeName),
+	}
+	if _, err := os.Stat(b.Runtime); err != nil {
+		return Bundle{}, false
+	}
+	return b.withRoot()
+}
+
+// withRoot finds the app in Resources: a folder with out/daemon/index.js, or app.asar.
+func (b Bundle) withRoot() (Bundle, bool) {
 	for _, root := range []string{"app", "app.asar"} {
 		entry := filepath.Join(b.Resources, root, "out", "daemon", "index.js")
 		if root == "app.asar" {
@@ -117,20 +146,33 @@ func (b Bundle) Side(base string) (Options, error) {
 const sideMobilePort = 8649
 
 // Live is the bundle's daemon as the app in use: the user's own environment,
-// the userData the Electron app kept (~/Library/Application Support/cookrew,
-// so workspaces, keys and grants carry over), and COOKREWD_RELEASE, which the
-// daemon accepts only from inside a bundle.
+// the userData the Electron app kept (LiveUserData, so workspaces, keys and
+// grants carry over), and COOKREWD_RELEASE, which the daemon accepts only from
+// inside a bundle.
 func (b Bundle) Live() (Options, error) {
-	home, err := os.UserHomeDir()
+	userData, err := LiveUserData()
 	if err != nil {
 		return Options{}, err
 	}
 	return Options{
 		Runtime:  b.Runtime,
 		Entry:    b.Entry,
-		UserData: filepath.Join(home, "Library", "Application Support", "cookrew"),
+		UserData: userData,
 		Dir:      b.Resources,
 		Env:      []string{"COOKREWD_RELEASE=1", "COOKREWD_APP_ROOT=" + b.appRoot()},
 		Scrub:    true,
 	}, nil
+}
+
+// LiveUserData is the userData the Electron app kept, which the shipped app's
+// daemon runs on: ~/Library/Application Support/cookrew on the Mac, and on
+// Windows %APPDATA%\Cookrew (electron-builder's productName; Windows does not
+// tell the two spellings apart).
+func LiveUserData() (string, error) {
+	if runtime.GOOS == "windows" {
+		appData, err := os.UserConfigDir()
+		return filepath.Join(appData, "Cookrew"), err
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, "Library", "Application Support", "cookrew"), err
 }

@@ -12,11 +12,14 @@ import (
 	"time"
 )
 
-// A stand-in for cookrewd with entry.ts's contract: the owner link on fd 3,
-// exit when stdin ends, COOKREWD_USER_DATA in the environment.
+// A stand-in for cookrewd with entry.ts's contract: the owner link on fd 3 (on
+// Windows, the named pipe in COOKREWD_OWNER_PIPE), exit when stdin ends,
+// COOKREWD_USER_DATA in the environment.
 const fakeEntry = `
 const net = require('node:net')
-const sock = new net.Socket({ fd: Number(process.env.COOKREWD_OWNER_FD) })
+const sock = process.env.COOKREWD_OWNER_PIPE
+  ? net.connect(process.env.COOKREWD_OWNER_PIPE)
+  : new net.Socket({ fd: Number(process.env.COOKREWD_OWNER_FD) })
 process.stdin.on('end', () => process.exit(0)); process.stdin.resume()
 let buf = ''
 sock.on('data', (d) => {
