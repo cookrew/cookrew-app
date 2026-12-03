@@ -1,8 +1,9 @@
 name: Native (Windows)
 
 # THE MyGo APP ON WINDOWS (native/WINDOWS.md, the W track), on every push to a
-# wip/win/** branch — each W lane pushes its own (git push origin HEAD:wip/win/p5)
-# after merging the local branch wip/win/ci — or on a dispatch:
+# wip/win/** branch — each W lane merges origin/wip/win/base (the track's shared
+# base, P9 keeps it) and pushes its own (git push origin HEAD:wip/win/p5) — or on
+# a dispatch:
 #
 #   desktop  what every lane tests by: does a window open on the runner's desktop,
 #            and does MyGo draw it with no GPU (WARP)? A MyGo example drawn by MyGo
@@ -145,11 +146,15 @@ jobs:
         with:
           go-version-file: native/go.mod
           cache-dependency-path: native/go.sum
-      # Some tests run node as a stand-in daemon (core/daemon).
+      # Some tests run node: a stand-in daemon (core/daemon), and the oracles, which
+      # run the renderer's own code (tsx and the rest of node_modules).
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           architecture: x64
+          cache: npm
+      - name: npm ci
+        run: npm ci --ignore-scripts
       - name: go test
         working-directory: native
         shell: bash
@@ -171,9 +176,6 @@ jobs:
     timeout-minutes: 40
     env:
       COOKREW_NATIVE_E2E: '1'
-      # The direct multiplexer runs $SHELL -l -c: the runners' Git Bash. Which shell
-      # Windows gets by default is the terminal's own question (W3).
-      SHELL: C:\Program Files\Git\bin\bash.exe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -234,8 +236,9 @@ jobs:
           "debug/state: $($state | ConvertTo-Json -Compress)" | Tee-Object "$out\facts.txt"
           Shoot "$out\01-desktop-up.png"
           Hook shot
-          # A Shell card, opened live; a line typed that only a shell turns into pty-42.
-          Set-Content -NoNewline "$sandbox\drive.txt" "away`nshell W1 round trip`nsleep 8`ntype echo pty-`$((40+2))`nenter`nwait pty-42`n"
+          # A Shell card (PowerShell on ConPTY: windows-panes.ts), opened live; a line
+          # typed that only a shell turns into pty-42.
+          Set-Content -NoNewline "$sandbox\drive.txt" "away`nshell W1 round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n"
           Hook drive
           for ($i = 0; $i -lt 90 -and -not (Test-Path "$sandbox\drive.log"); $i++) { Start-Sleep -Seconds 1 }
           Start-Sleep -Seconds 1
