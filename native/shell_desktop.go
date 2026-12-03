@@ -5,7 +5,6 @@ package main
 import (
 	"log"
 	"os"
-	"strings"
 	"sync"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -188,13 +187,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		watchDaemon(deskDaemon, w, store)
 	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
-	mygo.App.OnSecondInstance(func(args []string, _ string) {
-		if daemonBridge != nil {
-			daemonBridge.SecondInstance(args)
-			daemonBridge.Focused(true)
-		}
-		deskShell.Focus()
-	})
+	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {
 			daemonBridge.Focused(true)
@@ -206,7 +199,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		}
 	})
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
-	if bundle := runBundle(); bundle != "" {
+	if bundle := installedApp(); bundle != "" {
 		if claimsURLSchemes(bundle, *baseFlag, sideBundle()) {
 			for _, scheme := range urlSchemes {
 				if err := mygo.App.RegisterURLScheme(scheme); err != nil {
@@ -230,15 +223,12 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 			}
 			deskShell.Focus()
 		})
-	}
-	// The link this very launch was started with (main pushes deepLinkInArgv(process.argv)).
-	for _, arg := range os.Args[1:] {
-		if strings.HasPrefix(arg, "cookrew://") {
-			if daemonBridge != nil {
-				daemonBridge.OpenURL(arg)
-			}
-			break
-		}
+		// The link this launch was started with (Windows passes it as an argument)
+		// reaches OnOpenURL too: MyGo hands it over once the app is ready.
+	} else if link := launchLink(os.Args[1:]); link != "" && daemonBridge != nil {
+		// A checkout's run hears no links from MyGo: the one it was started with goes to
+		// main, as Electron's did (main pushes deepLinkInArgv(process.argv)).
+		daemonBridge.OpenURL(link)
 	}
 	mygo.Power.OnSuspend(func() { power("suspend") })
 	mygo.Power.OnResume(func() { power("resume") })

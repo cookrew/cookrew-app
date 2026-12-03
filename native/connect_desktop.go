@@ -113,9 +113,11 @@ func oneInstance() bool {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return false
 	}
+	// The one listener for a second launch (url_schemes.go · secondInstanceArgs: its
+	// link, if any, comes through OnOpenURL in an installed app).
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		if daemonBridge != nil {
-			daemonBridge.SecondInstance(args)
+			daemonBridge.SecondInstance(secondInstanceArgs(args, installedApp() != ""))
 			daemonBridge.Focused(true)
 		}
 		deskShell.Focus()
