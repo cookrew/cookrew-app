@@ -26,16 +26,22 @@ function fail(message, exitCode = 1) {
 
 /**
  * Why the app could not be reached. On Windows only the native app serves the
- * CLI (a named pipe); the Electron build serves none (src/main/cli-transport.ts,
- * whose CLI_NOT_ON_WINDOWS this text matches), so a failed connection there says
- * both.
+ * CLI, over a named pipe (src/main/cli-transport.ts): a pipe nobody answers asks
+ * whether the app is running. A socket file there is the Electron build's (its
+ * pointer, its panes' COOKREW_SOCKET), which serves no CLI, and the failure says so
+ * in the words it always has (CLI_NOT_ON_WINDOWS, which this text matches).
  */
 function unreachable(error) {
   const code = error.code ?? error.message
-  if (process.platform === 'win32') {
-    fail(`Cannot reach the Cookrew app (${code}). Is it running? Under the Electron build: The cookrew CLI is not available on Windows yet: the app serves it over a Unix-domain socket, and has no Windows transport.`)
+  if (process.platform === 'win32' && !isNamedPipe(socketPath)) {
+    fail(`The cookrew CLI is not available on Windows yet: the app serves it over a Unix-domain socket, and has no Windows transport. (${code})`)
   }
   fail(`Cannot reach the Cookrew app (${code}). Is it running?`)
+}
+
+/** A Windows named pipe's name (\\.\pipe\… or \\?\pipe\…): the native app's CLI transport. */
+function isNamedPipe(name) {
+  return /^\\\\[.?]\\pipe\\/i.test(name)
 }
 
 /**

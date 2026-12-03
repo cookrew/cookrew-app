@@ -133,19 +133,39 @@ describe('the CLI with no app to reach', () => {
     expect(readFileSync(CLI, 'utf8')).toContain(CLI_NOT_ON_WINDOWS)
   })
 
-  it('on this host: Windows names the missing CLI, elsewhere it asks whether the app is running', () => {
+  it('on this host: a socket nobody serves asks whether the app is running', () => {
+    // On Windows testSocketPath is a named pipe: the native app's transport.
     const run = spawnSync(process.execPath, [CLI, 'list'], {
       encoding: 'utf8',
       timeout: 15_000,
       env: { ...process.env, COOKREW_SOCKET: testSocketPath(scratch(), 'nobody.sock'), COOKREW_TERMINAL_ID: '' }
     })
     expect(run.status).toBe(1)
-    if (process.platform === 'win32') {
-      // The native app serves it, the Electron build does not: both are said.
-      expect(run.stderr).toContain(CLI_NOT_ON_WINDOWS)
-      expect(run.stderr).toMatch(/Is it running/)
-    } else {
-      expect(run.stderr).toMatch(/Cannot reach the Cookrew app \(\w+\)\. Is it running\?/)
-    }
+    expect(run.stderr).toMatch(/Cannot reach the Cookrew app \(\w+\)\. Is it running\?/)
+  })
+
+  // Windows, on any host: the CLI reads process.platform when it fails, so it is
+  // faked for the CLI's process alone.
+  const onWindows = (socket: string): ReturnType<typeof spawnSync> =>
+    spawnSync(process.execPath, ['--import', "data:text/javascript,Object.defineProperty(process,'platform',{value:'win32'})", CLI, 'list'], {
+      encoding: 'utf8',
+      timeout: 15_000,
+      env: { ...process.env, COOKREW_SOCKET: socket, COOKREW_TERMINAL_ID: '' }
+    })
+
+  it('on Windows: the native app\'s pipe asks whether the app is running', () => {
+    const run = onWindows('\\\\.\\pipe\\cookrew-cli-0000000000000000')
+    expect(run.status).toBe(1)
+    expect(String(run.stderr)).toMatch(/Cannot reach the Cookrew app \(\w+\)\. Is it running\?/)
+    expect(String(run.stderr)).not.toContain(CLI_NOT_ON_WINDOWS)
+  })
+
+  it('on Windows: the Electron build\'s socket file says the CLI is not there, in the words it always has', () => {
+    // The Electron build serves no CLI on Windows (cliTransport · none), and its pointer
+    // and its panes name a socket file: what it printed before the native app's pipe.
+    const run = onWindows(path.join(scratch(), 'cookrew.sock'))
+    expect(run.status).toBe(1)
+    expect(String(run.stderr)).toContain(`cookrew: ${CLI_NOT_ON_WINDOWS} (`)
+    expect(String(run.stderr)).not.toMatch(/Is it running/)
   })
 })
