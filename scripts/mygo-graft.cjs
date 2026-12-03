@@ -7,18 +7,24 @@
 // packing and signing (afterPack) this swaps what the bundle runs:
 //
 //   Contents/MacOS/Cookrew     the MyGo app (`go tool mygo build`, native/)
-//   Contents/MacOS/cookrewd    the Electron binary it replaced, now only the
-//                              daemon's Node (ELECTRON_RUN_AS_NODE; node-pty
-//                              keeps Electron's ABI; the fuses keep RunAsNode on)
+//   Contents/MacOS/cookrewd    the daemon's Node: a plain node (node-runtime.cjs,
+//                              Electron's own Node version; node-pty is N-API)
+//   Contents/Resources/app/    out/daemon, node_modules (electron-builder.yml's
+//                              mac.asar: false — a plain node reads no asar)
 //   Contents/Resources/        + what the MyGo build ships there (libghostty-vt)
-//   Contents/Resources/app.asar  unchanged: out/daemon is the daemon's entry
+//   Contents/Frameworks        gone: Electron Framework, its helpers, Chromium
+//
+// COOKREW_DAEMON_RUNTIME=electron keeps Electron as the runtime instead (its
+// binary renamed to cookrewd, Frameworks kept): the fallback while the plain Node
+// is new. native/core/daemon · BundleOf reads that, and 0.7.x's app.asar too.
 //
 // native/core/daemon · Bundle finds them so. The MyGo build takes its version
 // and identifier from this build (package.json, or -c.extraMetadata.version for
 // a preview), written into native/mygo.json for the build and put back after,
 // so the window's app and the bundle never disagree.
 //
-// COOKREW_MYGO=0 leaves the Electron app as it was (a fallback build).
+// COOKREW_MYGO=0 leaves the Electron app as it was (a fallback build; it needs
+// -c.mac.asar=true, as its fuses load only an asar).
 
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
@@ -71,7 +77,7 @@ function buildMyGo(platform, version, identifier, outDir) {
 }
 
 /** Grafts the MyGo app into the packed bundle at app. */
-function graft(app, mygoApp, version, identifier) {
+function graft(app, mygoApp, version, identifier, node) {
   const contents = path.join(app, 'Contents')
   const macos = path.join(contents, 'MacOS')
   // The bundle's own executable, by what its Info.plist calls it: "Cookrew" for the
@@ -82,7 +88,16 @@ function graft(app, mygoApp, version, identifier) {
   const exe = path.join(macos, exeName)
   const runtime = path.join(macos, RUNTIME)
   if (fs.existsSync(runtime)) throw new Error(`${runtime} is there already: grafted twice?`)
-  fs.renameSync(exe, runtime)
+  if (node) {
+    fs.rmSync(exe)
+    fs.copyFileSync(node, runtime)
+    fs.chmodSync(runtime, 0o755)
+    pruneApp(path.join(contents, 'Resources', 'app'))
+    // Electron Framework, the helper apps, Mantle/ReactiveObjC/Squirrel: nothing here runs them now.
+    fs.rmSync(path.join(contents, 'Frameworks'), { recursive: true, force: true })
+  } else {
+    fs.renameSync(exe, runtime)
+  }
   fs.copyFileSync(path.join(mygoApp, 'Contents', 'MacOS', 'Cookrew'), exe)
   fs.chmodSync(exe, 0o755)
   // What the MyGo app reads at App.Path(PathResources): its native libraries and resources.
@@ -109,30 +124,52 @@ function graft(app, mygoApp, version, identifier) {
   if (shown !== version || built !== version) throw new Error(`versions disagree: bundle ${shown}, MyGo ${built}, package ${version}`)
 }
 
+/**
+ * What no Mac daemon loads, out of Resources/app: node-pty's other platforms and the
+ * copy electron-rebuild left under bin/ (its loader reads build/Release, then prebuilds).
+ */
+function pruneApp(to) {
+  const pty = path.join(to, 'node_modules', 'node-pty')
+  fs.rmSync(path.join(pty, 'bin'), { recursive: true, force: true })
+  const prebuilds = path.join(pty, 'prebuilds')
+  if (fs.existsSync(prebuilds)) for (const dir of fs.readdirSync(prebuilds)) if (!dir.startsWith('darwin-')) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
+}
+
 exports.graft = graft
 
 /** afterPack's MyGo step (after-pack-fuses.cjs runs it after the fuses). */
 exports.graftMyGo = async function graftMyGo(context) {
-  if (process.env.COOKREW_MYGO === '0') return
+  if (process.env.COOKREW_MYGO === '0') {
+    // The Electron app itself: its fuses load only a signed asar, and mac.asar is off
+    // for the MyGo bundle — so this build must turn it back on.
+    const appDir = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
+    if (!fs.existsSync(path.join(appDir, 'app.asar'))) throw new Error('COOKREW_MYGO=0 builds the Electron app, which loads only an asar: add -c.mac.asar=true')
+    return
+  }
   const { Arch } = require('builder-util')
   const arch = Arch[context.arch]
   const platform = PLATFORMS[arch]
   if (!platform) throw new Error(`no MyGo platform for arch ${arch}`)
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
-  // The bundle's daemon is in its asar (out/daemon, `npm run daemon:build`): a dist
+  // The bundle's daemon is its app's out/daemon (`npm run daemon:build`): a dist
   // script that skips that build ships an app with no backend, so say so loudly.
-  const asar = path.join(app, 'Contents', 'Resources', 'app.asar')
-  if (!require('@electron/asar').statFile(asar, 'out/daemon/index.js').size) throw new Error(`${asar} has no out/daemon/index.js: run \`npm run daemon:build\` before packaging`)
+  const resources = path.join(app, 'Contents', 'Resources')
+  const folder = path.join(resources, 'app', 'out', 'daemon', 'index.js')
+  const asar = path.join(resources, 'app.asar')
+  const size = fs.existsSync(folder) ? fs.statSync(folder).size : fs.existsSync(asar) ? require('@electron/asar').statFile(asar, 'out/daemon/index.js').size : 0
+  if (!size) throw new Error(`${resources} has no app with out/daemon/index.js: run \`npm run daemon:build\` before packaging`)
   const version = context.packager.appInfo.version
   const identifier = context.packager.appInfo.id
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cookrew-mygo-'))
+  // The daemon's runtime: a plain node unless the fallback asks for Electron's.
+  const node = process.env.COOKREW_DAEMON_RUNTIME === 'electron' ? null : require('./node-runtime.cjs').daemonNode(arch)
   try {
-    graft(app, buildMyGo(platform, version, identifier, out), version, identifier)
+    graft(app, buildMyGo(platform, version, identifier, out), version, identifier, node)
   } finally {
     fs.rmSync(out, { recursive: true, force: true })
   }
   // Apple silicon runs no unsigned code, and a bundle left unsigned (no identity)
   // must still open: sealed ad hoc, which a real identity signs over after this hook.
   run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app])
-  console.log(`  • grafted MyGo  ${platform} ${version} into ${app}`)
+  console.log(`  • grafted MyGo  ${platform} ${version} into ${app} (daemon on ${node ? `node ${require('./node-runtime.cjs').NODE_VERSION}` : 'Electron'})`)
 }

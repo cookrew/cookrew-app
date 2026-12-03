@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/cookrew/cookrew-app/native/core/ownerlink"
@@ -24,9 +25,9 @@ const ExitRefused = 78
 
 // Options say what to run.
 type Options struct {
-	// Runtime runs the daemon's JavaScript: the Electron binary (node-pty is
-	// built for Electron's ABI) with ELECTRON_RUN_AS_NODE=1, or a plain node
-	// once the daemon ships its own runtime.
+	// Runtime runs the daemon's JavaScript: a plain node (the bundle's
+	// cookrewd), or an Electron binary with ELECTRON_RUN_AS_NODE=1 (a
+	// checkout's, and bundles packed with COOKREW_DAEMON_RUNTIME=electron).
 	Runtime string
 	// Entry is out/daemon/index.js.
 	Entry string
@@ -38,6 +39,11 @@ type Options struct {
 	// (Isolated sets it). Dir is the daemon's working directory (default:
 	// the entry's folder).
 	Clean bool
+	// Scrub drops what would run code inside the daemon from the inherited
+	// environment (scrubbed): the shipped daemon holds the account and the
+	// secrets' key, and Electron's fuses used to refuse these for it — a plain
+	// node has no fuses.
+	Scrub bool
 	Dir   string
 	// Stdout and Stderr receive the daemon's logs; nil inherits the app's.
 	Stdout, Stderr io.Writer
@@ -78,6 +84,9 @@ func Launch(o Options) (*Daemon, error) {
 	var base []string
 	if !o.Clean {
 		base = os.Environ()
+		if o.Scrub {
+			base = scrubbed(base)
+		}
 	}
 	cmd.Env = append(base,
 		"ELECTRON_RUN_AS_NODE=1",
@@ -154,4 +163,22 @@ func (d *Daemon) ExitStatus() (code int, signal string) {
 func (d *Daemon) Stop() {
 	d.leash.Close()
 	d.Link.Close()
+}
+
+// scrubbedEnv names the variables a plain node runs code from before the daemon's
+// own: preloads and flags (NODE_OPTIONS), and module paths (NODE_PATH).
+var scrubbedEnv = []string{"NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE"}
+
+func scrubbed(env []string) []string {
+	out := make([]string, 0, len(env))
+next:
+	for _, kv := range env {
+		for _, k := range scrubbedEnv {
+			if strings.HasPrefix(kv, k+"=") {
+				continue next
+			}
+		}
+		out = append(out, kv)
+	}
+	return out
 }

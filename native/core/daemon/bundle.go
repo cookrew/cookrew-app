@@ -10,30 +10,33 @@ import (
 )
 
 // THE SHIPPED APP (P8). Cookrew.app is still built by electron-builder, but its
-// executable is this MyGo app; the Electron binary stays beside it, renamed
-// cookrewd, as the daemon's Node (ELECTRON_RUN_AS_NODE: node-pty keeps
-// Electron's ABI), and the daemon's JavaScript is in the bundle's app.asar
+// executable is this MyGo app, and cookrewd beside it is the daemon's Node
 // (scripts/mygo-graft.cjs lays it out):
 //
 //	Cookrew.app/Contents/MacOS/Cookrew        this app
-//	Cookrew.app/Contents/MacOS/cookrewd       Electron, run as Node
-//	Cookrew.app/Contents/Resources/app.asar   out/daemon/index.js and node_modules
+//	Cookrew.app/Contents/MacOS/cookrewd       a plain node (node-runtime.cjs)
+//	Cookrew.app/Contents/Resources/app/       out/daemon/index.js and node_modules
+//
+// or, as 0.7.0–0.7.x shipped and COOKREW_DAEMON_RUNTIME=electron still packs it,
+// cookrewd is the Electron binary run as Node and the JavaScript is in
+// Resources/app.asar. The folder wins when both are there.
 //
 // The daemon knows the bundle by where its entry lies (isolation.ts ·
 // bundledResources) and is then packaged; with COOKREWD_RELEASE it is the live app.
 
-// RuntimeName is the Electron binary's name inside the bundle.
+// RuntimeName is the daemon's runtime's name inside the bundle.
 const RuntimeName = "cookrewd"
 
 // Bundle is where a shipped app keeps its daemon.
 type Bundle struct {
 	// Resources is Contents/Resources; Runtime is Contents/MacOS/cookrewd;
-	// Entry is the daemon's entry inside app.asar.
-	Resources, Runtime, Entry string
+	// Entry is the daemon's entry inside Root, the app (Resources/app or app.asar).
+	Resources, Runtime, Entry, Root string
 }
 
 // BundleOf finds the bundle an executable at exe runs from: a .app whose
-// Contents/MacOS holds cookrewd beside it and whose Resources hold app.asar.
+// Contents/MacOS holds cookrewd beside it and whose Resources hold the app
+// (a folder with out/daemon/index.js, or app.asar).
 func BundleOf(exe string) (Bundle, bool) {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
@@ -47,17 +50,27 @@ func BundleOf(exe string) (Bundle, bool) {
 		Resources: filepath.Join(contents, "Resources"),
 		Runtime:   filepath.Join(macos, RuntimeName),
 	}
-	b.Entry = filepath.Join(b.Resources, "app.asar", "out", "daemon", "index.js")
-	for _, f := range []string{b.Runtime, filepath.Join(b.Resources, "app.asar")} {
-		if _, err := os.Stat(f); err != nil {
-			return Bundle{}, false
-		}
+	if _, err := os.Stat(b.Runtime); err != nil {
+		return Bundle{}, false
 	}
-	return b, true
+	for _, root := range []string{"app", "app.asar"} {
+		entry := filepath.Join(b.Resources, root, "out", "daemon", "index.js")
+		if root == "app.asar" {
+			// Not a folder to a Go stat: the asar's presence is what says so.
+			if _, err := os.Stat(filepath.Join(b.Resources, root)); err != nil {
+				continue
+			}
+		} else if _, err := os.Stat(entry); err != nil {
+			continue
+		}
+		b.Root, b.Entry = filepath.Join(b.Resources, root), entry
+		return b, true
+	}
+	return Bundle{}, false
 }
 
-// appRoot is the daemon's app root: the asar (its package.json is there).
-func (b Bundle) appRoot() string { return filepath.Join(b.Resources, "app.asar") }
+// appRoot is the daemon's app root (its package.json is there).
+func (b Bundle) appRoot() string { return b.Root }
 
 // Isolated is Isolated for the bundle's own daemon: the same walls, its runtime
 // and entry, run from Resources (a folder inside an asar is no working directory),
@@ -118,5 +131,6 @@ func (b Bundle) Live() (Options, error) {
 		UserData: filepath.Join(home, "Library", "Application Support", "cookrew"),
 		Dir:      b.Resources,
 		Env:      []string{"COOKREWD_RELEASE=1", "COOKREWD_APP_ROOT=" + b.appRoot()},
+		Scrub:    true,
 	}, nil
 }

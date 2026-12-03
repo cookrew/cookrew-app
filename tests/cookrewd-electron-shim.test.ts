@@ -64,6 +64,10 @@ describe('cookrewd boot guard', () => {
     expect(bundledResources(BUNDLED)).toBe('/Applications/Cookrew.app/Contents/Resources')
     expect(bundledResources('/Users/me/cookrew-app/out/daemon/index.js')).toBeNull()
     expect(bundledResources('/x/Cookrew.app/Contents/Resources/app.asar/out/main/index.js')).toBeNull()
+    // The plain-node bundle: the app unpacked beside the runtime (mygo-graft.cjs).
+    expect(bundledResources('/Applications/Cookrew.app/Contents/Resources/app/out/daemon/index.js')).toBe('/Applications/Cookrew.app/Contents/Resources')
+    expect(bundledResources('/x/Cookrew.app/Contents/Resources/apps/out/daemon/index.js')).toBeNull()
+    expect(bundledResources('/x/Cookrew.app/Contents/Resources/app/out/main/index.js')).toBeNull()
   })
 
   it('lets the bundle\'s own daemon boot as the live app, herdr and all', () => {
