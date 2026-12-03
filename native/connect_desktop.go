@@ -109,11 +109,19 @@ func instanceName() string {
 	return "Cookrew"
 }
 
+// lockName is instanceName with this run's flags read: main asks before connect
+// parses them, and unparsed, -sandbox reads "" — the run took the app in use's
+// lock and went without a word (0.7.5's -sandbox QA runs).
+func lockName() string {
+	parseFlags()
+	return instanceName()
+}
+
 func oneInstance() bool {
 	if os.Getenv("MYGO_SINGLE_INSTANCE") == "1" || strings.HasPrefix(flag.Arg(0), "-test.") {
 		return true
 	}
-	name := instanceName()
+	name := lockName()
 	mygo.App.SetName(name)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return false

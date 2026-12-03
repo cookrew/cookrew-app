@@ -19,6 +19,8 @@ import (
 //	shell <name>           a Shell card made (as the Setup line makes one), opened live
 //	type <text>            words to the open terminal, as its keys send them
 //	enter                  the Return key there
+//	stop <name>            the bar's devices / workspaces / agents / artifacts pill
+//	item <id>              an artifact's thumbnail pressed (its full view)
 
 // Drive runs one line on the UI thread; it reports what it could not do.
 func (s *Store) Drive(line string) string {
@@ -105,6 +107,19 @@ func (s *Store) Drive(line string) string {
 			}
 			s.update(func() { s.Err = "drive: shell: the card never reached the crew" })
 		}()
+	case "stop":
+		// stop <devices|workspaces|agents|artifacts>: the bar's pill of that name.
+		stop, ok := p8DriveStops[strings.TrimSpace(arg)]
+		if !ok {
+			return "stop devices | stop workspaces | stop agents | stop artifacts"
+		}
+		s.goStop(stop)
+	case "item":
+		// item <id>: an artifact's thumbnail pressed on the artifacts stop.
+		if strings.TrimSpace(arg) == "" {
+			return "item <id>"
+		}
+		s.openItem(strings.TrimSpace(arg))
 	case "type", "enter":
 		if s.term == nil || s.term.input == nil {
 			return "no terminal open"
@@ -171,6 +186,8 @@ func (s *Store) Drive(line string) string {
 	}
 	return ""
 }
+
+var p8DriveStops = map[string]Stop{"devices": StopDevices, "workspaces": StopWorkspaces, "agents": StopAgents, "artifacts": StopArtifacts}
 
 func p8DriveErr(err error) string {
 	if err == nil {

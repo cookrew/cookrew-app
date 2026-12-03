@@ -7,6 +7,18 @@ import (
 	"testing"
 )
 
+// A -sandbox run's lock is its own before connect has read a flag: main asks for
+// the lock first, and an unread -sandbox took "Cookrew" and quit beside the app in use.
+func TestSandboxLockBeforeConnect(t *testing.T) {
+	saved := os.Args
+	defer func() { os.Args = saved; *baseFlag = "" }()
+	*baseFlag = ""
+	os.Args = []string{"Cookrew", "-sandbox", "/tmp/crn-lock"}
+	if got := lockName(); got != "Cookrew sandbox crn-lock" {
+		t.Fatalf("lock %q", got)
+	}
+}
+
 // AppKit's own arguments around this app's flags: the flags are read, the app goes on.
 func TestFlagsBesideAppKits(t *testing.T) {
 	saved := os.Args
