@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -11,9 +12,51 @@ import (
 // the words go to (WhoPicker.tsx) and the new agent's model and effort
 // (NewAgentTune.tsx).
 
+// THE MENU COMES AND GOES (wait-choices.css · wc-in, wc-out), where it used to pop in whole and
+// vanish in one frame: it rises 6 into place from nothing over 160 ms as the agent starts waiting
+// (waitBoxIn); once it is answered (the filled row read first) or the agent goes on, the menu last
+// shown stays where it stood and sinks 4 as it fades over 160 ms, easing in (waitBoxOut), taking
+// no taps. Only the coming and the going move: a new question in the same box takes its size at
+// once (Colors, which the box never changes, stands in for "nothing else").
+//
+// The going is the box's own, not an ElementTransition's Exit: the column it stands in is held by
+// its foot, so an Exit's copy, which takes no room, would fall with the column's top behind the box.
+var (
+	waitBoxIn = ui.ElementTransition{Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
+		Enter: &ui.Motion{Y: 6, Opacity: 0}}
+	waitBoxOut = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(0.42, 0, 1, 1)}
+)
+
+// waitShown is the menu the box last showed, kept for its going (waitOver).
+type waitShown struct {
+	to, name string
+	row      whoRow
+	v        *waitView
+}
+
+// waitOver is what stands over the box for to: the menu it waits on, else the one last shown on
+// its way out, else nothing (a place held, steady.go).
+func (s *Store) waitOver(c *ui.Context, k Ink, to, name string, row whoRow, pw float64) {
+	p := &s.pr
+	if v := s.waitViewOf(to); v != nil {
+		p.waitShown = &waitShown{to, name, row, v}
+		s.waitBox(c, k, to, name, row, v, pw, false)
+		return
+	}
+	if g := p.waitShown; g != nil && g.to == to {
+		if s.waitBox(c, k, g.to, g.name, g.row, g.v, pw, true) {
+			p.waitShown = nil
+		}
+		return
+	}
+	p.waitShown = nil
+	steadyGap(c)
+}
+
 // waitBox is the agent's own menu, mirrored (wait-choices.css · .wc-box): its face, NEEDS YOU,
-// the question, a row per option with its key, in a red frame, as wide as 520 at most.
-func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *waitView, pw float64) {
+// the question, a row per option with its key, in a red frame, as wide as 520 at most. Leaving,
+// it fades out (waitBoxOut) and takes no taps; it reports whether it is gone.
+func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *waitView, pw float64, leaving bool) bool {
 	ch := v.choice
 	how, what := footWords(v)
 	if s.pr.failed != "" {
@@ -21,10 +64,25 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	}
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
-	box := ui.Column(c).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(12).Background(k.Card).
-		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Key("wait-box").Label(ch.Question)
+	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(12).Background(k.Card).
+		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Label(ch.Question).Transition(waitBoxIn)
+	opacity := float32(1)
 	if v.sent != noneSent {
-		box.Opacity(0.85)
+		opacity = 0.85
+	}
+	target := float32(0)
+	if leaving {
+		target = 1
+	}
+	out := box.AnimateTo("wc-out", target, waitBoxOut)
+	if out > 0 {
+		box.Opacity(opacity*(1-out)).Translate(0, 4*out).HitTest(p6NoHit)
+	} else if opacity < 1 {
+		box.Opacity(opacity)
+	}
+	gone := leaving && out >= 1
+	if gone {
+		c.AnimationFrame() // the next frame builds the column without it
 	}
 	box.Children(func() {
 		ui.Row(c).Gap(8).Padding(0, 2).AlignItems(ui.Start).Children(func() {
@@ -44,6 +102,9 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				step := func(glyph, label string, dir int) {
 					ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink).Padding(0, 6).Key("wait-" + label).Label(label).OnClick(func() {
+						if leaving {
+							return
+						}
 						s.answerMenu(to, ch, map[string]any{"kind": "step", "dir": dir}, nil)
 						delete(s.pr.answers, to)
 					})
@@ -78,7 +139,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 				}
 				ui.Column(c).Gap(5).Children(func() {
 					for i := range ch.Options {
-						s.waitRow(c, k, to, v, i)
+						s.waitRow(c, k, to, v, i, leaving)
 					}
 				})
 			})
@@ -88,13 +149,14 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 			ui.Text(c, Caps(what)).Font(Mono).FontSize(9).LineHeight(1.4).LetterSpacing(0.54).TextColor(k.Muted)
 		})
 	})
+	return gone
 }
 
 // waitRow is one option (wait-choices.css · .wc-row) on this machine's own
 // menu: its look (waitRowLook) and the tap that answers it here.
-func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int) {
+func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int, leaving bool) {
 	r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i, false)
-	if v.sent != noneSent {
+	if v.sent != noneSent || leaving {
 		return
 	}
 	ch, o := v.choice, v.choice.Options[i]

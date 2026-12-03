@@ -91,7 +91,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	// Over the box, the nearest last.
 	// What stands over the box (the wait choices, the toast, the pickers) is measured against the
 	// renderer half a pixel lower than the box's own edge, which sits on the pixel as Chrome's does.
-	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
+	ui.Column(c.Key("prompt-over")).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
@@ -112,12 +112,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		// (BarCards.tsx · BarWaitCard: the card carries them, the box's own stand down).
 		held := s.m17.bar != nil && s.m17.bar.Kind == "agent" && s.m17.bar.ID == to
 		if to != "" && !held {
-			if v := s.waitViewOf(to); v != nil {
-				s.waitBox(c, k, to, name, row, v, pw)
-			} else {
-				steadyGap(c)
-			}
+			s.waitOver(c, k, to, name, row, pw)
 		} else {
+			p.waitShown = nil
 			steadyGap(c)
 		}
 		if p.who {
@@ -131,9 +128,17 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	if focused {
 		ring = k.Seal
 	}
-	box := ui.Row(c).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
+	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
+	box := ui.Row(c.Key("prompt")).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
+	}
+	// The whole box takes a dropped screenshot, chips and keys included, not only the words
+	// (drop-zone.ts): into the draft, with the transcripts view's cue over the box while it hovers.
+	served := to != "" && s.p2ServedOf(to) != nil
+	dropOver := box.FileDragOver() || p.dropHeld
+	if files := box.DroppedFiles(); files != nil {
+		s.promptDropped(to, name, files)
 	}
 	At(box.AlignItems(ui.Center).Radius(24).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, ui.RGB(40, 30, 15).Alpha(0.2)).Shadow(0, 1, 3, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Children(func() {
@@ -177,7 +182,12 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if !canSend {
 			send.Opacity(0.45)
 		}
-	}), x, y).Key("prompt").Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
+		if dropOver {
+			s.promptDropCue(c, k, float32(pw), 48, 24, served)
+		} else {
+			steadyGap(c)
+		}
+	}), x, y).Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
 	// The phone's tray: its chips 8 over the pill, packed from the left (model · effort, the item,
 	// ^, then what ^ opens), see-through between them; its place kept while it is not there.
 	if trayUp {

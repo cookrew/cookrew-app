@@ -86,7 +86,19 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 	} else {
 		label, tip = "New "+harness+" agent", "New "+harness+" agent · click, or press ⏎"
 	}
-	face := ui.Box(c).Size(34, 34).Children(func() {
+	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
+	face := ui.Box(c.Key(key)).Size(34, 34)
+	// A file dropped on the folded face opens the box with it attached (prompt_drop.go); the
+	// open box takes its own, so the face only while folded (GlobalPrompt.tsx · useDropOn).
+	dropping := false
+	if !s.pr.open && !s.pr.pinned {
+		dropping = face.FileDragOver() || s.pr.dropHeld
+		if files := face.DroppedFiles(); files != nil {
+			s.openPrompt()
+			s.promptDropped(to, name, files)
+		}
+	}
+	face.Children(func() {
 		ring := ui.Box(c).Size(30, 30).Radius(15).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if to != "" {
 				r := rowOf(rows, to)
@@ -96,21 +108,38 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			// .pf-new .pf-disc .ink-avatar: 74% of the 34 disc; Chrome's grid centres it half a pixel up-left.
 			ui.Box(c).Translate(-0.5, -0.5).Children(func() { newFace(c, harness, 34*0.74) })
 		})
+		if dropping {
+			ring.TransformOrigin(0.5, 0.5).Scale(1.12, 1.12) // .pf-dropping .pf-disc: a size up under the coin
+		}
 		if to != "" {
 			ring.Background(k.Paper).Border(1, k.Hair2)
 		} else {
 			// .pf-new .pf-disc::after: a 1.5px dashed ring in the muted ink, 2 inside the disc.
 			p2DashedRing(c, 30, 1.5, k.Muted).Absolute().Left(2).Top(2)
 		}
-		p2Verb(c, k, to != "").Absolute().Right(-2.6).Bottom(-3) // .pf-verb: right/bottom -3 (Chrome lands it 0.4 in at 1×)
+		// The verb and the dot give way to the drop's coin (.pf-dropping .pf-verb, .pf-dot: hidden).
+		if !dropping {
+			p2Verb(c, k, to != "").Absolute().Right(-2.6).Bottom(-3) // .pf-verb: right/bottom -3 (Chrome lands it 0.4 in at 1×)
+		} else {
+			steadyGap(c)
+		}
 		// A seal dot: words wait in its draft.
-		if draft {
+		if draft && !dropping {
 			ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal).Shadow(0, 0, 0, 1.5, k.Card).Absolute().Right(-1).Top(-1)
+		} else {
+			steadyGap(c)
 		}
 		if s.listening() {
 			ui.Box(c).Size(34, 34).Radius(17).Border(2, k.Wait).Absolute().Left(0).Top(0)
+		} else {
+			steadyGap(c)
 		}
-	}).Key(key).Label(label).OnClick(func() {
+		if dropping {
+			faceDropCue(c, k)
+		} else {
+			steadyGap(c)
+		}
+	}).Label(label).OnClick(func() {
 		s.pr.tipGone = true // a press takes the tip (FaceTip.tsx · pointerdown → hide)
 		if s.listening() {
 			s.toggleEar(to)
