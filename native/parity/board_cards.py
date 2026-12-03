@@ -43,6 +43,8 @@ CARDS = [
          parts=[], status="doing", deps=["V11"], done="独立 Node 和配套 node-pty 通过打包、终端回显和隔离账号 QA；记录安装体积与启动耗时"),
     dict(id="V13", title="下一版：MyGo Console 预览", owner="Mygo Refactor", lane="P3",
          parts=[], status="doing", deps=["V11"], done="验证 Pages 分片、冷启动流量、深链接和旧 service worker 迁移；现网切换前复核 replica 功能"),
+    dict(id="V14", title="0.7.2 正式版（桌面）：交互修复 + 崩溃报告 + 每日统计", owner="Mygo Refactor", lane="协调线",
+         parts=[], status="done", deps=["V11"], done="GitHub Release 已发布（Latest），mac 已安装并验证 MyGo 0.7.2 窗口；cookrew.dev 下载按钮已是 0.7.2；console 仍是 0.7.1 React（切换见 V13）"),
     dict(id="M01", title="账号面板：Account / Profile / Seats / Requests", owner="Auth",
          parts=["account/AccountSheet", "account/AccountSurface", "account/ProfileSheet", "account/SheetPanes",
                 "account/SeatsTab", "account/RequestsTab", "account/HandleCard", "account/JoinCard", "account/Avatar",

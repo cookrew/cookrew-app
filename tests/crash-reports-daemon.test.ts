@@ -115,6 +115,20 @@ describe('the daemon writes reports (main/crash-report.ts)', () => {
     expect(one.event.level).toBe('error')
   })
 
+  it("a SyntaxError's message is omitted: JSON.parse quotes the text it was given", () => {
+    let thrown: unknown
+    try {
+      JSON.parse('fix the secret login bug for my client')
+    } catch (error) {
+      thrown = error
+    }
+    const id = reporter().capture('js-exception', thrown) as string
+    const exception = (read(id).event as any).exception.values[0]
+    expect(exception.type).toBe('SyntaxError')
+    expect(exception.value).toBe('message omitted (a SyntaxError can quote its input)')
+    expect(readFileSync(path.join(base, CRASH_DIR, `${id}.json`), 'utf8')).not.toContain('fix the sec')
+  })
+
   it('a non-Error rejection still makes a report', () => {
     const id = reporter().capture('js-rejection', { code: 42 })
     expect((read(id as string).event as any).exception.values[0].value).toContain('Non-Error rejection')

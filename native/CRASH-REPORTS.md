@@ -4,7 +4,7 @@ Two pipes, kept apart on purpose:
 
 | | Usage counts | Crash reports |
 |---|---|---|
-| What | daily counts of 10 core actions (`src/shared/usage-events.ts`) | one failure: Sentry event + stack text + last 200 log lines |
+| What | daily counts of 10 core actions (`src/shared/usage-events.ts`) | one failure: Sentry event, available stack text and up to 200 filtered daemon log lines |
 | Consent | the ⋯ "Usage data" row (default on in packaged builds), `COOKREW_TELEMETRY=0` | asked **every time** in the sheet, unless the person picked *Always send* |
 | Goes to | our registry, `POST /v1/usage` (allowlist, sums only) | our Sentry-compatible server (GlitchTip), by DSN |
 | Code | `src/main/usage.ts`, `registry/src/usage-{counts,routes}.ts` | `src/main/crash-report.ts`, `native/core/crash`, `native/app/crash_sheet.go` |
@@ -17,8 +17,8 @@ Two pipes, kept apart on purpose:
    `tests/fixtures/crash-redact-cases.json`), writes `<COOKREW_HOME>/crash-reports/<event id>.json`,
    and returns null. The Go SDK has no DSN and a transport that goes nowhere.
 2. **What is caught.** Daemon `uncaughtException` / `unhandledRejection` (≤3 a run); Go panics (main's
-   recover, plus `debug.SetCrashOutput` for any goroutine, read at the next start); an unclean exit
-   (the `running.json` mark survived); the daemon ending on its own (exit code / signal, joined to its
+   recover with a redacted goroutine dump); an unclean exit (the `running.json` mark survived,
+   including worker panics that bypass main's recover); the daemon ending on its own (exit code / signal, joined to its
    own report by pid).
 3. **Ask.** At start, and the moment the daemon dies, the sheet shows the newest report: *View report*
    is exactly what will be sent; optional words; *Send report* / *Don't send*; *Next time: Ask each

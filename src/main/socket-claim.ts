@@ -46,14 +46,22 @@ export interface SocketClaim {
 /** Ask the path whether anyone is listening, with a short connect. */
 export function probeSocket(socketPath: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<SocketProbe> {
   return new Promise((resolve) => {
+    let done = false
     const client = net.connect(socketPath)
     const finish = (probe: SocketProbe): void => {
+      if (done) return
+      done = true
       clearTimeout(timer)
       client.destroy()
       resolve(probe)
     }
     // No answer is not proof of death (a wedged app, a full backlog): leave it.
-    const timer = setTimeout(() => finish({ state: 'unknown', detail: 'timeout' }), timeoutMs)
+    // But "no answer" is only known one turn of the loop later: a boot that
+    // holds the loop past the timeout gets its timer run at the end of that
+    // same turn, ahead of the connect's answer already waiting for the next
+    // one (the MyGo daemon, 2026-12-03: a free path called "could not be
+    // probed", so the app served no CLI at all).
+    const timer = setTimeout(() => setImmediate(() => finish({ state: 'unknown', detail: 'timeout' })), timeoutMs)
     client.once('connect', () => finish({ state: 'live' }))
     client.once('error', (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') finish({ state: 'absent' })
@@ -74,6 +82,16 @@ function inodeAt(at: string): Inode | null {
     return { dev, ino }
   } catch {
     return null
+  }
+}
+
+/** True only when the path does not exist (ENOENT); any other failure is not proof of absence. */
+function isMissing(at: string): boolean {
+  try {
+    lstatSync(at)
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
   }
 }
 
@@ -134,7 +152,9 @@ export async function claimSocket(
   timeoutMs = PROBE_TIMEOUT_MS
 ): Promise<SocketClaim> {
   const before = inodeAt(socketPath)
-  const probe = await probeSocket(socketPath, timeoutMs)
+  // Nothing at the path: nobody listens there, and there is nothing to ask.
+  // (A file that appears from here on makes the link below fail with EEXIST.)
+  const probe: SocketProbe = before === null && isMissing(socketPath) ? { state: 'absent' } : await probeSocket(socketPath, timeoutMs)
   if (probe.state === 'live') return unowned(socketPath, 'another Cookrew answers on it')
   if (probe.state === 'unknown') {
     return unowned(socketPath, `it could not be probed (${probe.detail ?? 'unknown'})`)

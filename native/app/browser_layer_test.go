@@ -125,6 +125,9 @@ func TestBrowserChromeAndTouch(t *testing.T) {
 	}
 
 	// A finger: a tap is touchstart+touchend, a swipe moves between them; no mouse.
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse})
+	// Closing a tab put the other in front: its own stream, drivable once it paints.
+	poll("the open tab's page", func() bool { return s.cast != nil && s.cast.canDrive() })
 	r, _ = tt.Find(s.itemCard(id).Name + "'s page")
 	src.mu.Lock()
 	src.sentCast = nil

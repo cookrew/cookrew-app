@@ -52,6 +52,9 @@ const v8Line: StackLineParser = [
 
 export const stackParser = createStackParser(v8Line)
 
+/** What a SyntaxError's message becomes: JSON.parse's quotes its input, which can be anything. */
+export const SYNTAX_ERROR_OMITTED = 'message omitted (a SyntaxError can quote its input)'
+
 export interface CrashReporterDeps {
   readonly appVersion: string
   readonly base?: string
@@ -114,6 +117,9 @@ export function createCrashReporter(deps: CrashReporterDeps): CrashReporter {
     try {
       const error = asError(value)
       const exception = exceptionFromError(stackParser, error)
+      // The message is kept (redacted in beforeSend, and shown in full in View report before
+      // anything is sent), except a SyntaxError's: JSON.parse quotes the text it was given.
+      if (error instanceof SyntaxError || exception.type === 'SyntaxError') exception.value = SYNTAX_ERROR_OMITTED
       // One report per kind of rejection, and only a few a run.
       if (kind === 'js-rejection') {
         const top = exception.stacktrace?.frames?.at(-1)

@@ -195,24 +195,20 @@ describe('the monitor', () => {
     })
     try {
       const stop = monitor.listen(() => {})
-      await new Promise((r) => setTimeout(r, 50))
-      expect(monitor.probe.gateway?.source).toBe('probe')
-      expect(monitor.probe.defaultModel).toBeNull()
+      // Polled, not slept on: each step is a real round trip to the fake gateway, which a
+      // loaded CI Mac does not finish in a fixed 50 ms (dev CI, 2026-12-03: source undefined).
+      const seen = (): unknown[] => [monitor.probe.gateway?.source, monitor.probe.defaultModel]
+      await expect.poll(seen, { timeout: 5_000 }).toEqual(['probe', null])
       // A placed watch means no stat poll: only the probe clock is armed.
       expect(clock.timers.filter((t) => t.ms === 10_000)).toHaveLength(0)
 
       writeFileSync(path.join(home, '.cookrew', 'magpie.json'), JSON.stringify({ route: { gateway: fake.url, v1: `${fake.url}/v1`, key: 'magpie-cookrew', model: 'group/smart' } }))
       dirListener!()
-      await new Promise((r) => setTimeout(r, 50))
-      expect(monitor.probe.gateway?.source).toBe('plugin')
-      expect(monitor.probe.defaultModel).toBe('group/smart')
-      expect(monitor.probe.status).toBe('online')
+      await expect.poll(() => [...seen(), monitor.probe.status], { timeout: 5_000 }).toEqual(['plugin', 'group/smart', 'online'])
 
       rmSync(path.join(home, '.cookrew', 'magpie.json'))
       dirListener!()
-      await new Promise((r) => setTimeout(r, 50))
-      expect(monitor.probe.gateway?.source).toBe('probe')
-      expect(monitor.probe.defaultModel).toBeNull()
+      await expect.poll(seen, { timeout: 5_000 }).toEqual(['probe', null])
       stop()
     } finally {
       await fake.close()

@@ -243,6 +243,7 @@ func daemonOptions0() (daemon.Options, error) {
 		if b, ok := daemon.BundleOf(exe); ok {
 			if *baseFlag != "" {
 				opts, err := b.Isolated(*baseFlag, *portFlag)
+				opts.Env = p2SandboxBrowserEnv(opts.Env)
 				return opts, err
 			}
 			if sideBundle() {
@@ -269,6 +270,7 @@ func daemonOptions0() (daemon.Options, error) {
 	if err != nil {
 		return opts, err
 	}
+	opts.Env = p2SandboxBrowserEnv(opts.Env)
 	opts.Runtime = electronBinary(repo)
 	if _, err := os.Stat(opts.Runtime); err != nil {
 		return opts, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)

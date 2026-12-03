@@ -92,8 +92,8 @@ func (t *p6Tile) tapped() bool {
 	return true
 }
 
-// watch is the tile's ObserveInput: who presses (mouse or finger), when, how far, and the wheel.
-func (s *Store) p6TileWatch(t *p6Tile, n int, now func() time.Time) func(ui.InputEvent) {
+// watch is the tile's ObserveInput: who presses (mouse or finger), when, and how far it went by the release.
+func (s *Store) p6TileWatch(t *p6Tile) func(ui.InputEvent) {
 	return func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
@@ -106,22 +106,31 @@ func (s *Store) p6TileWatch(t *p6Tile, n int, now func() time.Time) func(ui.Inpu
 			if ev.Kind == ui.InputPointerUp {
 				t.upAt = ev.Time
 			}
-		case ui.InputScroll:
-			if math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) || n == 0 {
-				return
-			}
-			if ev.Time.Sub(t.wheelAt) > p6FanWheelRest {
-				t.wheel = 0
-			}
-			t.wheelAt = ev.Time
-			t.wheel += float64(ev.DX)
-			if math.Abs(t.wheel) > p6FanWheel {
-				t.agentMode = false
-				t.goTo(float64(t.index)+math.Copysign(1, t.wheel), n)
-				t.wheel = 0
-				s.p6FanMoved(t, now())
-			}
 		}
+	}
+}
+
+// p6FanWheel is the deck's onWheel (useSwipe): a sideways scroll over the fan, open or not,
+// turns a sheet each 40 px it gathers (gathering again after 160 ms of rest); an upright one
+// goes on to the page. It is the fan's HandleInput: ObserveInput sees presses, not scrolling,
+// so the tile's watch never had it (the wheel paged nothing until 2026-12-03).
+func (s *Store) p6FanWheel(t *p6Tile, n int) func(ui.InputEvent) bool {
+	return func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputScroll || n == 0 || math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
+			return false
+		}
+		if ev.Time.Sub(t.wheelAt) > p6FanWheelRest {
+			t.wheel = 0
+		}
+		t.wheelAt = ev.Time
+		t.wheel += float64(ev.DX)
+		if math.Abs(t.wheel) > p6FanWheel {
+			t.agentMode = false
+			t.goTo(float64(t.index)+math.Copysign(1, t.wheel), n)
+			t.wheel = 0
+			s.p6FanMoved(t, ev.Time) // the engine's clock, as the lingers and c.After are
+		}
+		return true
 	}
 }
 
@@ -308,7 +317,7 @@ func (s *Store) p6TileCard(c *ui.Context, k Ink, ws *FleetWorkspace, t *p6Tile, 
 		}
 		ui.Text(c, said).Font(Sans).FontSize(L(12)).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxWidth(w - L(32)).MaxLines(6)
 	})
-	now := time.Now()
+	now := c.Now()
 	if t.pointer != ui.PointerMouse {
 		return
 	}
