@@ -226,26 +226,34 @@ func usersAloneSDDL(t *testing.T) string {
 func TestNarrowPipe(t *testing.T) {
 	name := fmt.Sprintf(`\\.\pipe\cookrew-cli-%016x`, uint64(time.Now().UnixNano()))
 	w, _ := windows.UTF16PtrFromString(name)
-	first, err := windows.CreateNamedPipe(w, windows.PIPE_ACCESS_DUPLEX|windows.WRITE_DAC, windows.PIPE_TYPE_BYTE, windows.PIPE_UNLIMITED_INSTANCES, 512, 512, 0, nil)
-	if err != nil {
-		t.Fatal(err)
+	// NarrowPipe opens the pipe as a client, and a client takes a listening
+	// instance: the daemon's libuv keeps several listening, so here each call
+	// that opens gets one of its own, or the next finds them all busy.
+	instance := func() windows.Handle {
+		t.Helper()
+		h, err := windows.CreateNamedPipe(w, windows.PIPE_ACCESS_DUPLEX, windows.PIPE_TYPE_BYTE, windows.PIPE_UNLIMITED_INSTANCES, 512, 512, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { windows.CloseHandle(h) })
+		return h
 	}
-	defer windows.CloseHandle(first)
+	first := instance()
 	if err := NarrowPipe(`\\.\pipe\something-else`, 0); err == nil {
 		t.Fatal("a pipe that is not the CLI's was narrowed")
 	}
 	if err := NarrowPipe(name, os.Getpid()+1); err == nil {
 		t.Fatal("a pipe another process serves was narrowed")
 	}
+	if sd, err := windows.GetSecurityInfo(first, windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION); err != nil || sd.String() == usersAloneSDDL(t) {
+		t.Fatalf("refused, yet narrowed (or unreadable): %v %v", sd, err)
+	}
+	instance() // for the call that narrows
 	if err := NarrowPipe(name, os.Getpid()); err != nil {
 		t.Fatal(err)
 	}
-	second, err := windows.CreateNamedPipe(w, windows.PIPE_ACCESS_DUPLEX, windows.PIPE_TYPE_BYTE, windows.PIPE_UNLIMITED_INSTANCES, 512, 512, 0, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer windows.CloseHandle(second)
-	for _, h := range []windows.Handle{first, second} {
+	later := instance() // made after: it has the pipe's DACL too
+	for _, h := range []windows.Handle{first, later} {
 		sd, err := windows.GetSecurityInfo(h, windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION)
 		if err != nil {
 			t.Fatal(err)
