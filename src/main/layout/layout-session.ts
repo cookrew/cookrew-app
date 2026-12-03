@@ -161,7 +161,8 @@ export class LayoutSession {
   }
 
   private claim(vw: number, vh: number, dpr: number): void {
-    const asked = sanitizeViewportMessage({ type: 'claim', metrics: { width: vw, height: vh, mobile: true, scale: dpr } })
+    // The live view's own reader (bounds, aspect, scale steps), fed in its wire form.
+    const asked = sanitizeViewportMessage({ t: 'viewport-claim', width: vw, height: vh, mobile: true, scale: dpr })
     if (!asked || asked.type !== 'claim') return
     const metrics = capViewportScale(asked.metrics, this.options.card.scaleCeiling ?? 1)
     this.options.card.claimViewport(this.options.viewerId, metrics)
