@@ -206,6 +206,8 @@ class DaemonApp extends EventEmitter {
   readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
   readonly shellInstallsUpdates = launch.shellUpdates
+  /** windows-panes.ts · runsAsDaemon: this process is the daemon, which Electron's app never is. */
+  readonly runsAsDaemon = launch.isDaemon
   /**
    * windows-input.ts · windowsHandFor: this daemon's owner is the native app, which
    * answers asks. main cannot read the launch's variables (they leave process.env as
@@ -249,8 +251,16 @@ class DaemonApp extends EventEmitter {
   requestSingleInstanceLock(): boolean {
     return takeSingletonLock(pathFor('userData'))
   }
-  setAsDefaultProtocolClient(): boolean {
-    return false
+  /**
+   * Under the native shell cookrew:// is the app's: its bundle declares the scheme
+   * and the app claims it at launch (native/shell_desktop.go), or deliberately does
+   * not (a -sandbox trial, the side copy). This process is not the bundle the OS
+   * hands links to, so main's claim has nothing to do, and nothing failed.
+   * With no native shell nobody claims it: false, as before.
+   * Electron's signature, so main's calls (index.ts) and the tests type-check.
+   */
+  setAsDefaultProtocolClient(_protocol?: string, _path?: string, _args?: string[]): boolean {
+    return launch.nativeShell
   }
   setLoginItemSettings(): void {
     missing('app.setLoginItemSettings')

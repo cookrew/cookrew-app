@@ -11,13 +11,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -232,8 +230,9 @@ func plistIdentifier(path string) string {
 // (live, or isolated under -sandbox), else the checkout's, isolated.
 func daemonOptions() (daemon.Options, error) {
 	opts, err := daemonOptions0()
-	// The native (MyGo) app serves the shell's services over `$shell:*` (shell.Bridge, P9):
-	// notifications, the tray, focus, relaunch. The daemon reads it (electron-shim.ts · nativeShell).
+	// Which desktop app counted a usage day or wrote a crash report (shared/usage-events.ts ·
+	// usageShellOf: mygo). Not the shim's switch: daemon.Launch says that (COOKREWD_SHELL),
+	// and the shim takes every COOKREWD_* out of the environment before main reads it.
 	opts.Env = append(opts.Env, "COOKREW_SHELL=native")
 	return opts, err
 }
@@ -249,8 +248,8 @@ func daemonOptions0() (daemon.Options, error) {
 			if sideBundle() {
 				// The side copy: a release-shaped app with its own account, keys, workspaces,
 				// herdr session and ports (core/daemon · Bundle.Side), beside the app in use.
-				home, _ := os.UserHomeDir()
-				return b.Side(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
+				live, _ := daemon.LiveUserData()
+				return b.Side(filepath.Join(filepath.Dir(live), "cookrew-side"))
 			}
 			// Live, this app installs releases itself (core/update): the daemon looks for them.
 			opts, err := b.Live()
@@ -265,15 +264,20 @@ func daemonOptions0() (daemon.Options, error) {
 	base := *baseFlag
 	if base == "" {
 		base = "/tmp/cookrew-native"
+		if runtime.GOOS == "windows" {
+			base = filepath.Join(os.TempDir(), "cookrew-native")
+		}
 	}
 	opts, err := daemon.Isolated(base, repo, *portFlag)
 	if err != nil {
 		return opts, err
 	}
 	opts.Env = p2SandboxBrowserEnv(opts.Env)
-	opts.Runtime = electronBinary(repo)
+	// The checkout's Electron in node mode, or the runtime COOKREW_E2E_RUNTIME names
+	// (the Windows runners give it Node 24.19.0, as the shipped app will carry).
+	opts.Runtime = daemon.CheckoutRuntime(repo)
 	if _, err := os.Stat(opts.Runtime); err != nil {
-		return opts, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)
+		return opts, fmt.Errorf("the daemon's runtime %s is not there: run `npm ci` in %s, or set %s", opts.Runtime, repo, daemon.RuntimeEnv)
 	}
 	return opts, nil
 }
@@ -309,20 +313,6 @@ func daemonBuilt(root string) bool {
 	return err == nil
 }
 
-// electronBinary runs the daemon's JavaScript: node-pty in node_modules is
-// built for Electron's ABI (postinstall: electron-rebuild).
-func electronBinary(repo string) string {
-	dist := filepath.Join(repo, "node_modules", "electron", "dist")
-	switch runtime.GOOS {
-	case "darwin":
-		return filepath.Join(dist, "Electron.app", "Contents", "MacOS", "Electron")
-	case "windows":
-		return filepath.Join(dist, "electron.exe")
-	default:
-		return filepath.Join(dist, "electron")
-	}
-}
-
 // prefsDir is where this app keeps its own files (its switches, its windows' places:
 // mygo · PathUserData): under -sandbox, the sandbox's; shipped, a folder of its own
 // inside the Electron app's userData — not beside it, where Electron's window-state.json
@@ -334,12 +324,11 @@ func prefsDir() (string, error) {
 	}
 	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
-			home, err := os.UserHomeDir()
-			dir := "cookrew"
+			live, err := daemon.LiveUserData()
 			if sideBundle() {
-				dir = "cookrew-side"
+				live = filepath.Join(filepath.Dir(live), "cookrew-side")
 			}
-			return filepath.Join(home, "Library", "Application Support", dir, "mygo"), err
+			return filepath.Join(live, "mygo"), err
 		}
 	}
 	dir, err := os.UserConfigDir()
@@ -350,7 +339,8 @@ func prefsDir() (string, error) {
 // screen grant and without taking the owner's keyboard: each SIGUSR1 writes what the
 // window shows (Window.CapturePage) to <dir>/shots/<n>.png; each SIGUSR2 runs
 // <dir>/drive.txt a line at a time (app · Store.Drive; "sleep <seconds>" waits),
-// noting each in drive.log.
+// noting each in drive.log. Windows has neither signal: there the two are named
+// events, Local\cookrew-shot-<pid> and Local\cookrew-drive-<pid> (hooks_windows.go).
 //
 // <dir> is the sandbox's folder for -sandbox, or COOKREW_TEST_HOOKS when a QA run of
 // a bundle that must stay "live" (the side copy beside the app in use) needs them.
@@ -366,11 +356,10 @@ func sandboxHooks(win *mygo.Window, drive func(string) string) {
 	hookedAt = base
 	driveOnSignal(win, drive)
 	dir := filepath.Join(base, "shots")
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGUSR1)
+	shots := hookTrigger(hookShot)
 	go func() {
 		for n := 1; ; n++ {
-			<-sig
+			<-shots
 			png, err := win.CapturePage()
 			if err == nil && os.MkdirAll(dir, 0o700) == nil {
 				err = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.png", n)), png, 0o600)
@@ -412,10 +401,9 @@ func parseFlags() {
 }
 
 func driveOnSignal(win *mygo.Window, drive func(string) string) {
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGUSR2)
+	drives := hookTrigger(hookDrive)
 	go func() {
-		for range sig {
+		for range drives {
 			script, err := os.ReadFile(filepath.Join(hookedAt, "drive.txt"))
 			if err != nil {
 				continue
@@ -432,6 +420,11 @@ func driveOnSignal(win *mygo.Window, drive func(string) string) {
 					time.Sleep(time.Duration(secs * float64(time.Second)))
 					continue
 				}
+				if want, ok := strings.CutPrefix(line, "wait "); ok {
+					// wait <text>: until the open terminal shows text (the screen line), 30 s at most.
+					fmt.Fprintf(&log, "%s\t%s\n", line, waitForScreen(win, drive, want, 30*time.Second))
+					continue
+				}
 				done := make(chan string, 1)
 				win.Update(func() { done <- drive(line) })
 				fmt.Fprintf(&log, "%s\t%s\n", line, <-done)
@@ -446,3 +439,19 @@ func driveOnSignal(win *mygo.Window, drive func(string) string) {
 const hooksEnv = "COOKREW_TEST_HOOKS"
 
 var hookedAt string
+
+// waitForScreen asks the open terminal what it shows (drive's "screen") until it
+// shows want, or for as long as limit: "seen", or "not seen" with the last screen.
+func waitForScreen(win *mygo.Window, drive func(string) string, want string, limit time.Duration) string {
+	last := ""
+	for until := time.Now().Add(limit); ; time.Sleep(250 * time.Millisecond) {
+		done := make(chan string, 1)
+		win.Update(func() { done <- drive("screen") })
+		if last = <-done; strings.Contains(last, want) {
+			return "seen"
+		}
+		if time.Now().After(until) {
+			return "not seen: " + last
+		}
+	}
+}

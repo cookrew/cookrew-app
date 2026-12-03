@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 	"path/filepath"
 	"runtime"
 
@@ -58,6 +59,7 @@ func main() {
 			MinHeight: 460,
 			StateKey:  "main",
 			Content:   content,
+			Hidden:    shellHidden(),
 		})
 		sandboxHooks(win, store.Drive)
 		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
@@ -128,3 +130,9 @@ func main() {
 	// A normal quit: nothing to report next time.
 	crashDisarm()
 }
+
+// shellHidden: a QA run's window is made without being shown (COOKREW_SHELL_HIDDEN=1),
+// as the Electron shell's is (src/main/shell/index.ts · show). Nothing else changes:
+// the window is there, draws and answers /debug/state; Focus (a second launch, a
+// link, a notification's click) still brings it to the front.
+func shellHidden() bool { return os.Getenv("COOKREW_SHELL_HIDDEN") == "1" }

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -41,6 +42,11 @@ func secretsService() string {
 	// Tests (and a side build with its own wish) may name the item; the app never sets it.
 	if named := os.Getenv("COOKREW_SECRETS_SERVICE"); named != "" {
 		return named
+	}
+	// Windows keeps the key in the Credential Manager (keychain_windows.go), whose
+	// mygo.Secrets names it by the app's identifier when given no service.
+	if runtime.GOOS == "windows" {
+		return ""
 	}
 	exe, err := os.Executable()
 	if err == nil {
@@ -148,11 +154,17 @@ func (s *sealer) keyBytes() ([]byte, error) {
 // key is the 32 bytes in the keychain, made and stored on first use.
 func (s *sealer) key() ([]byte, error) {
 	service := secretsService()
-	if raw, err := keychainReadFn(service, secretsAccount); err == nil {
+	raw, err := keychainReadFn(service, secretsAccount)
+	switch {
+	case err == nil:
 		if len(raw) != 32 {
 			return nil, errors.New("the keychain's Cookrew key is not a 32-byte key")
 		}
 		return raw, nil
+	case !errors.Is(err, errNoStoredKey):
+		// The store said something other than "none" (locked, a prompt declined, busy):
+		// a key written now would replace the one the sealed values need, and ask again.
+		return nil, err
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -163,6 +175,9 @@ func (s *sealer) key() ([]byte, error) {
 	}
 	return key, nil
 }
+
+// errNoStoredKey is the store's plain "none": the one answer a new key may follow.
+var errNoStoredKey = errors.New("no Cookrew key is stored yet")
 
 // The keychain, as the sealer reaches it: the app's own API calls
 // (keychain_darwin_cgo.go), swapped by tests to refuse.

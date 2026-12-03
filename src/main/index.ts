@@ -11,6 +11,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { parseSharedRoots } from '../shared/shared-roots'
 import { WorkspaceStore } from './store'
 import { PtyManager, multiplexer, paneSizes, sessionNameFor } from './pty'
+import { runsAsDaemon, setWindowsPanes } from './windows-panes'
 import { buildInbox, type InboxNode } from './inbox'
 import { cachedDispatchReader, wireInbox } from './inbox-wiring'
 import { createWindowHold } from './inbox-window-hold'
@@ -612,6 +613,8 @@ function recordPins(nodes: readonly CanvasNode[], pin: VersionPinRecord): void {
     }
   }
 }
+// Windows under the MyGo app: panes run PowerShell in ConPTY (windows-panes.ts); Electron's never.
+setWindowsPanes(process.platform === 'win32' && runsAsDaemon(app))
 const ptys = bootStep(() => new PtyManager({ instance: app.getPath('userData') }), bootFailed)
 // Another live Cookrew owns the herdr session (a QA run with its own userData
 // slips past the single-instance lock below). This one has not run a single

@@ -10,6 +10,16 @@
  * installs it beside the old one and it takes over when the old page is gone,
  * or when a page's person presses for the new build.
  *
+ * AFTER THE WASM CONSOLE IT COMES IN AT ONCE. The Wasm console (0.7.2–0.7.3,
+ * and the owner's trial on 2026-12-03; scripts/console-wasm.mjs names its
+ * caches `<version>-wasm-<build>`) has no button that asks a worker in, so a
+ * React worker installed over it would wait until every tab of it was closed,
+ * and the browser would stay on the Wasm console meanwhile. A React worker
+ * that finds such a cache skips the wait; a React page does not reload when a
+ * worker it did not ask for comes in (console/console-version.ts). It then
+ * drops the Wasm caches, and keeps the React build before it as below: so it
+ * comes in early once, and the next build waits again.
+ *
  * THE BUILD BEFORE IT IS KEPT, ONE BACK. When a worker takes over because one
  * tab pressed, another tab may still be running the old build, and the parts
  * that tab has not loaded yet are only in the old cache. So a taking-over
@@ -56,11 +66,28 @@ const CACHE = ${JSON.stringify(`cookrew-console-${version}`)}
 const SHELL = '/'
 const FILES = ${JSON.stringify(files)}
 const HELD = new Set(FILES)
-
+${
+  wasmShards
+    ? ''
+    : `// The Wasm console's caches (scripts/console-wasm.mjs: \`<version>-wasm-<build>\`).
+const WASM = /^cookrew-console-.+-wasm-[0-9a-f]+$/
+`
+}
 self.addEventListener('install', (event) => {
   // Past the browser's own HTTP cache: a stale copy must not be what a new version keeps.
   const fresh = [SHELL, ...FILES].map((path) => new Request(new URL(path, self.location.origin), { cache: 'reload' }))
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh))${wasmShards ? '.then(() => self.skipWaiting())' : ''})
+${
+  wasmShards
+    ? '  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh)).then(() => self.skipWaiting()))'
+    : `  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(fresh))
+      // The Wasm console's page never asks a worker in: after it, this one comes in at once.
+      .then(() => caches.keys())
+      .then((keys) => (keys.some((key) => WASM.test(key)) ? self.skipWaiting() : undefined))
+  )`
+}
 })
 
 self.addEventListener('activate', (event) => {
@@ -68,8 +95,13 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) => {
-        // In the order they were made: the last console cache that is not this one is the build before it.
-        const before = keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE).slice(-1)
+        // In the order they were made: the last console cache that is not this one is the build before it.${
+          wasmShards
+            ? ''
+            : `
+        // A Wasm console's cache is none of this console's builds: it goes, and the React build before stays.`
+        }
+        const before = keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE${wasmShards ? '' : ' && !WASM.test(key)'}).slice(-1)
         const kept = new Set([CACHE, ...before])
         return Promise.all(keys.filter((key) => !kept.has(key)).map((key) => caches.delete(key)))
       })

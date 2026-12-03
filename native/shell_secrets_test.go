@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || windows
 
 package main
 
@@ -7,18 +7,25 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-// THE APP'S KEY IN THE KEYCHAIN (shell_secrets.go). Each test names its own
-// keychain item (COOKREW_SECRETS_SERVICE), so nothing here touches the app's.
+// THE APP'S KEY IN THE KEYCHAIN (shell_secrets.go), or on Windows in the
+// Credential Manager (keychain_windows.go): the same tests, the same sealer.
+// Each test names its own item (COOKREW_SECRETS_SERVICE), so nothing here
+// touches the app's.
 func secretService(t *testing.T) string {
 	t.Helper()
 	service := "dev.cookrew.p9.secrets-test." + strings.ReplaceAll(t.Name(), "/", ".")
 	t.Setenv("COOKREW_SECRETS_SERVICE", service)
 	t.Cleanup(func() {
 		// The item this test made, and nothing else.
+		if runtime.GOOS == "windows" {
+			keychainAPIDelete(service, secretsAccount)
+			return
+		}
 		exec.Command("/usr/bin/security", "delete-generic-password", "-s", service, "-a", secretsAccount).Run()
 	})
 	return service
@@ -163,5 +170,32 @@ func TestNoKeychainDegrades(t *testing.T) {
 	}
 	if _, err := s.Unseal("AAAA"); err == nil {
 		t.Fatal("a sealer with no key opened")
+	}
+}
+
+// A NEW KEY ONLY WHERE THERE IS NONE. The sealer used to make and write a key
+// whenever a read failed — a locked keychain, a prompt the person declined — and
+// the write replaces the key every sealed value needs (and asks again). 0.7.4 is
+// the first shipped build to read the key at all: at every start.
+func TestAFailedReadNeverWritesANewKey(t *testing.T) {
+	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p10.secrets-test.declined")
+	read, add := keychainReadFn, keychainAddFn
+	t.Cleanup(func() { keychainReadFn, keychainAddFn = read, add })
+	wrote := 0
+	keychainAddFn = func(string, string, []byte) error { wrote++; return nil }
+	keychainReadFn = func(string, string) ([]byte, error) {
+		return nil, errors.New("the keychain answered -128") // the prompt, declined
+	}
+	s := &sealer{}
+	if s.Available() || wrote != 0 {
+		t.Fatalf("a declined read: available %v, a new key written %d time(s)", s.Available(), wrote)
+	}
+	// None stored: a key is made, once, and kept.
+	keychainReadFn = func(string, string) ([]byte, error) { return nil, errNoStoredKey }
+	var kept []byte
+	keychainAddFn = func(_, _ string, key []byte) error { wrote++; kept = key; return nil }
+	s = &sealer{}
+	if !s.Available() || wrote != 1 || len(kept) != 32 {
+		t.Fatalf("no key stored: available %v, written %d, %d bytes", s.Available(), wrote, len(kept))
 	}
 }

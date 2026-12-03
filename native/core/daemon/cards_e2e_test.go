@@ -37,7 +37,7 @@ func TestRealCookrewdCards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+	opts.Runtime = CheckoutRuntime(repo)
 	var logs bytes.Buffer
 	opts.Stdout, opts.Stderr = &logs, &logs
 	owner := source.NewOwner()

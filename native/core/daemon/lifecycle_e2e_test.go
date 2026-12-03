@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -42,7 +41,7 @@ func TestRealCookrewdAgentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+	opts.Runtime = CheckoutRuntime(repo)
 	var logs bytes.Buffer
 	opts.Stdout, opts.Stderr = &logs, &logs
 	owner := source.NewOwner()
@@ -211,7 +210,7 @@ func TestRealCookrewdAgentLifecycle(t *testing.T) {
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		alive := 0
 		for _, pid := range shells {
-			if syscall.Kill(pid, 0) == nil {
+			if processAlive(pid) {
 				alive++
 			}
 		}

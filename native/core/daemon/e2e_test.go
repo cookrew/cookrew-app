@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -120,7 +119,7 @@ func TestRealCookrewd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.Runtime = filepath.Join(repo, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+	opts.Runtime = CheckoutRuntime(repo)
 	var logs bytes.Buffer
 	opts.Stdout, opts.Stderr = &logs, &logs
 	owner := source.NewOwner()
@@ -322,7 +321,7 @@ func TestRealCookrewd(t *testing.T) {
 		view.Frame()
 	}
 	for _, pid := range shells {
-		if syscall.Kill(pid, 0) != nil {
+		if !processAlive(pid) {
 			t.Fatalf("the scout's shell (pid %d) did not outlive Parity sample's drain", pid)
 		}
 	}
