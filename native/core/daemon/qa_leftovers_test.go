@@ -35,15 +35,173 @@ type leftover struct {
 // pseudo-terminals are in use on the machine now, to log beside the count after. Call it
 // once dirs exist and before the daemons start: cleanups run last-registered first, so it
 // runs after the daemons' own stops and before the folders' removal.
-func watchLeftovers(t *testing.T, dirs ...string) {
+//
+// While the run goes it also looks, every second, for a herdr server naming dirs: none may
+// run at all, not only none may be left (one that came and went still read and wrote
+// wherever its session was). The servers seen are what it returns, for a cleanup
+// registered before this one (which runs after it) to read.
+func watchLeftovers(t *testing.T, dirs ...string) (herdrSeen func() map[int]string) {
 	t.Helper()
 	before := ptyHolders()
+	needles := needlesOf(dirs)
+	done := make(chan struct{})
+	result := make(chan map[int]string, 1)
+	go func() {
+		seen := map[int]string{}
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			for pid, cmd := range herdrNaming(needles) {
+				seen[pid] = cmd
+			}
+			select {
+			case <-done:
+				result <- seen
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	var seen map[int]string
 	t.Cleanup(func() {
+		close(done)
+		seen = <-result
+		for pid, cmd := range seen {
+			t.Errorf("a herdr server ran with this run's folders (pid %d), where none may: %s", pid, cmd)
+		}
 		noLeftovers(t, dirs...)
 		// The machine's count moves with other work (the app in use, other lanes), so it is
 		// logged; what the run itself holds is what noLeftovers fails on.
 		t.Logf("pseudo-terminals in use on this Mac: %d before the run, %d after", total(before), total(ptyHolders()))
 	})
+	return func() map[int]string { return seen }
+}
+
+// THE APP IN USE'S HERDR SESSION, UNTOUCHED. The side copy shares HOME, so a herdr of its
+// own read and wrote ~/.config/herdr/sessions/cookrew (12-03: side servers tried to restore
+// the owner's session.json, then left 19 snapshots and a backup there). The owner's own
+// server writes there too while the run goes — a snapshot named by its pid, and
+// session.json on its own (12:54:11, between runs, with no snapshot beside it) — so:
+//   - a new file fails unless its name carries the pid of the server listening there;
+//   - a file gone fails unless that server saved meanwhile (it keeps 48, rotating);
+//   - session.json rewritten fails if a herdr of this run ran (herdrSeen), and is logged
+//     as the owner's own save otherwise: a bare mtime would fail whenever the owner works.
+//
+// Register it before watchLeftovers, so it runs after the leftovers are gone.
+func watchOwnerHerdr(t *testing.T, herdrSeen func() map[int]string) {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".config", "herdr", "sessions", "cookrew")
+	if _, err := os.Stat(dir); err != nil {
+		t.Logf("no herdr session of the app in use at %s: nothing to guard", dir)
+		return
+	}
+	before := herdrEntries(dir)
+	session := filepath.Join(dir, "session.json")
+	sessionBefore := mtimeOf(session)
+	t.Cleanup(func() {
+		owner := listeningPid(filepath.Join(dir, "herdr.sock"))
+		after := herdrEntries(dir)
+		ownMark := "-" + strconv.Itoa(owner) + "-"
+		saved := false
+		for name := range after {
+			if _, had := before[name]; had {
+				continue
+			}
+			if owner > 0 && strings.Contains(filepath.Base(name), ownMark) {
+				saved = true
+				t.Logf("the app in use's herdr (pid %d) saved %s during the run", owner, name)
+				continue
+			}
+			t.Errorf("a new file in the app in use's herdr session, not its own server's (pid %d): %s", owner, filepath.Join(dir, name))
+		}
+		for name := range before {
+			if _, still := after[name]; !still && !saved {
+				t.Errorf("a file gone from the app in use's herdr session with no save of its own server: %s", filepath.Join(dir, name))
+			}
+		}
+		if now := mtimeOf(session); !now.Equal(sessionBefore) {
+			if seen := herdrSeen(); len(seen) > 0 {
+				t.Errorf("the app in use's herdr session.json was rewritten (%s) while a herdr of this run ran", now.Format("15:04:05"))
+			} else {
+				t.Logf("the app in use's herdr session.json was rewritten (%s) by its own server: no herdr of this run ran", now.Format("15:04:05"))
+			}
+		}
+	})
+}
+
+// herdrEntries is every file under dir, by its path from dir.
+func herdrEntries(dir string) map[string]bool {
+	entries := map[string]bool{}
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if rel, err := filepath.Rel(dir, path); err == nil {
+				entries[rel] = true
+			}
+		}
+		return nil
+	})
+	return entries
+}
+
+func mtimeOf(path string) time.Time {
+	st, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
+}
+
+// listeningPid is the process listening on a unix socket (lsof by its path), 0 when none.
+func listeningPid(socket string) int {
+	out, _ := exec.Command("/usr/sbin/lsof", "-t", socket).Output()
+	for _, f := range strings.Fields(string(out)) {
+		if pid, err := strconv.Atoi(f); err == nil {
+			return pid
+		}
+	}
+	return 0
+}
+
+// herdrNaming lists the herdr processes whose command line or environment names a needle.
+func herdrNaming(needles []string) map[int]string {
+	found := map[int]string{}
+	if len(needles) == 0 {
+		return found
+	}
+	out, _ := exec.Command("/usr/bin/pgrep", "-x", "herdr").Output()
+	for _, f := range strings.Fields(string(out)) {
+		pid, err := strconv.Atoi(f)
+		if err != nil {
+			continue
+		}
+		env, _ := exec.Command("/bin/ps", "-E", "-ww", "-o", "command=", "-p", f).Output()
+		for _, n := range needles {
+			if strings.Contains(string(env), n) {
+				found[pid] = commandOf(pid)
+				break
+			}
+		}
+	}
+	return found
+}
+
+// needlesOf is dirs and, where they differ, the real paths they resolve to.
+func needlesOf(dirs []string) []string {
+	var needles []string
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		needles = append(needles, d)
+		if real, err := filepath.EvalSymlinks(d); err == nil && real != d {
+			needles = append(needles, real)
+		}
+	}
+	return needles
 }
 
 // noLeftovers fails t for each process, other than this test and its parents, still
@@ -70,16 +228,7 @@ func noLeftovers(t *testing.T, dirs ...string) {
 // path one of them resolves to.
 func leftovers(t *testing.T, dirs []string) []leftover {
 	t.Helper()
-	var needles []string
-	for _, d := range dirs {
-		if d == "" {
-			continue
-		}
-		needles = append(needles, d)
-		if real, err := filepath.EvalSymlinks(d); err == nil && real != d {
-			needles = append(needles, real)
-		}
-	}
+	needles := needlesOf(dirs)
 	if len(needles) == 0 {
 		return nil
 	}

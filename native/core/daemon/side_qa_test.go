@@ -67,7 +67,11 @@ func TestSideCopyQA(t *testing.T) {
 	// The second device's folder too, made now: the run's folders are what its end looks
 	// for, in anything still alive (qa_leftovers_test.go), before the daemons start.
 	secondBase := t.TempDir()
-	watchLeftovers(t, base, secondBase)
+	// The app in use's herdr session is guarded after the leftovers are gone (registered
+	// first, so it runs last): nothing of this run may have written there.
+	var herdrSeen func() map[int]string
+	watchOwnerHerdr(t, func() map[int]string { return herdrSeen() })
+	herdrSeen = watchLeftovers(t, base, secondBase)
 	opts, err := b.Side(base)
 	if err != nil {
 		t.Fatal(err)
