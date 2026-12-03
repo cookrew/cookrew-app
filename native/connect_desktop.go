@@ -52,6 +52,11 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	// This daemon's crash folder, watched from here on; its log's last lines kept (crash_desktop.go).
 	armCrashes(&opts)
+	// The Electron build's sealed secrets, sealed again with this app's key (secrets_legacy.go).
+	// Off the launch path: the keychain may stop at a prompt, and the daemon must not wait on it.
+	if liveBundle() {
+		go recoverLegacySecretsIn(cookrewHomeOf(opts))
+	}
 	owner := source.NewOwner()
 	// The shell's own services (notifications, tray, focus, relaunch) cross as $shell:* (core/shell).
 	bridge := &shell.Bridge{Native: deskShell}
@@ -226,6 +231,20 @@ func plistIdentifier(path string) string {
 		return strings.TrimSpace(string(m[1]))
 	}
 	return ""
+}
+
+// liveBundle is the installed app in use: a bundle, not -sandbox, not -repo, not the side copy.
+// Only its home ever held what the Electron build sealed.
+func liveBundle() bool {
+	if *repoFlag != "" || *baseFlag != "" || sideBundle() {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	_, ok := daemon.BundleOf(exe)
+	return ok
 }
 
 // daemonOptions is which cookrewd to run: the bundle's when this app is one
