@@ -369,14 +369,28 @@ func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
 	// The pin is the reader's: only a scroll they made can drop it or take it
 	// up again. Growth under a pinned view (a fill, a placeholder's new height)
 	// re-sticks the foot (TranscriptView.tsx · the pin, enforced).
-	if m.scroll.Y != m.lastY {
-		m.stuck = isAtBottom(float64(m.scroll.Y), float64(m.scroll.MaxY+viewH), float64(viewH))
+	// Any move up leaves the foot, however small: a touchpad and a wheel's glide
+	// come a few DIPs a frame, and judged by the 24 of isAtBottom each step was
+	// taken back to the foot before the next one came. Only a move down takes
+	// the pin up again. Pinned, a Y under where it was left AND under the foot is
+	// the reader's; under the foot alone, the record grew beneath a still view.
+	y, foot := m.scroll.Y, m.scroll.MaxY
+	switch {
+	case m.stuck:
+		if y < foot-0.5 && y < m.lastY-0.5 {
+			m.stuck = false
+		}
+	case y > m.lastY:
+		m.stuck = isAtBottom(float64(y), float64(foot+viewH), float64(viewH))
 	}
 	defer func() {
-		if m.stuck {
+		// The foot is written only when the view is off it: any write is the app
+		// taking the scroll over (mygo · adoptScroll), which ends a wheel's glide,
+		// so writing it every frame held a notch up from ever moving.
+		if m.stuck && m.scroll.Y < m.scroll.MaxY-0.5 {
 			m.scroll.Y = math.MaxFloat32
 		}
-		m.lastY = m.scroll.Y
+		m.lastY = min(m.scroll.Y, m.scroll.MaxY)
 	}()
 	m.hasActive = false
 	if !m.stuck {
