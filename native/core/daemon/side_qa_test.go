@@ -64,6 +64,10 @@ func TestSideCopyQA(t *testing.T) {
 	if base == "" {
 		base = t.TempDir()
 	}
+	// The second device's folder too, made now: the run's folders are what its end looks
+	// for, in anything still alive (qa_leftovers_test.go), before the daemons start.
+	secondBase := t.TempDir()
+	watchLeftovers(t, base, secondBase)
 	opts, err := b.Side(base)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +110,6 @@ func TestSideCopyQA(t *testing.T) {
 	// Signing in again is a second device on the same account (signOut revokes this
 	// one, which the registry refuses for the last device): a fresh side base, the
 	// same name and password, its own session.
-	secondBase := t.TempDir()
 	secondOpts, err := b.Side(secondBase)
 	if err != nil {
 		t.Fatal(err)
@@ -197,6 +200,7 @@ func sideEnvs(env []string, base string) error {
 	}
 	want := map[string]string{
 		"COOKREW_HOME":              filepath.Join(base, "cookrew"),
+		"COOKREW_MULTIPLEXER":       "direct",
 		"HERDR_SOCKET_PATH":         filepath.Join(base, "herdr", "cookrew.sock"),
 		"COOKREW_MOBILE_PORT":       "8649",
 		"COOKREW_MOBILE_HTTPS_PORT": "8653",

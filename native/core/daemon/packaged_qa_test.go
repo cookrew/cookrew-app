@@ -80,6 +80,9 @@ func TestPackagedAccountQA(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.RemoveAll(base) })
+		// Registered after the removal, so it runs before it, and before each daemon's stop
+		// (registered later still) has run: nothing of the run may outlive it.
+		watchLeftovers(t, base)
 		return base
 	}
 	launch := func(base string) (*source.Owner, func()) {

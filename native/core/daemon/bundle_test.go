@@ -82,6 +82,36 @@ func hasEnv(env []string, kv string) bool {
 	return false
 }
 
+// The side copy runs beside the app in use with no herdr server (host-claim.ts): herdr keeps
+// a session's state by its name under HOME, which the side copy shares, so its own socket
+// did not make the session its own — on 12-03 each side server came up holding the app in
+// use's panes and outlived the copy. Its socket path stays its own all the same.
+func TestSideRunsWithoutHerdr(t *testing.T) {
+	b := Bundle{
+		Resources: "/x/Cookrew MyGo.app/Contents/Resources",
+		Runtime:   "/x/Cookrew MyGo.app/Contents/MacOS/" + RuntimeName,
+		Entry:     "/x/Cookrew MyGo.app/Contents/Resources/app/out/daemon/index.js",
+		Root:      "/x/Cookrew MyGo.app/Contents/Resources/app",
+	}
+	base := t.TempDir()
+	side, err := b.Side(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range []string{
+		"COOKREW_MULTIPLEXER=direct",
+		"COOKREW_HOME=" + filepath.Join(base, "cookrew"),
+		"HERDR_SOCKET_PATH=" + filepath.Join(base, "herdr", "cookrew.sock"),
+	} {
+		if !hasEnv(side.Env, kv) {
+			t.Errorf("the side copy's environment has no %s: %q", kv, side.Env)
+		}
+	}
+	if side.UserData != filepath.Join(base, "userdata") {
+		t.Errorf("side userData %s", side.UserData)
+	}
+}
+
 // The shipped daemon runs on a plain node, which has no fuses: what would run code in it
 // before its own is not handed down from the person's environment.
 func TestScrubbed(t *testing.T) {
