@@ -38,6 +38,34 @@ const plist = (file, args) => run('/usr/bin/plutil', [...args, file])
 /** A side copy: it must never claim cookrew:// (the app in use's links and updates are its own). */
 const isSide = (identifier) => identifier.endsWith('.side')
 
+/** The URL types a plist declares; [] when it has none. */
+function urlTypes(file) {
+  try {
+    return JSON.parse(execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleURLTypes', 'json', '-o', '-', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The links the MyGo app claims at launch (native/url_schemes.go: mygo.json ·
+ * urlSchemes). electron-builder declared only its own (electron-builder.yml ·
+ * protocols, which the Electron Windows installer reads too, so it stays as it is),
+ * and macOS refuses a scheme the bundle does not declare: 0.7.0–0.7.3 logged "could
+ * not take cookrew-machine://" at every start. Each missing one is one more entry,
+ * named as MyGo names its own (the identifier).
+ */
+function declareSchemes(info, identifier) {
+  const wanted = JSON.parse(fs.readFileSync(path.join(NATIVE, 'mygo.json'), 'utf8')).urlSchemes ?? []
+  const types = urlTypes(info)
+  const has = new Set(types.flatMap((t) => t.CFBundleURLSchemes ?? []).map((s) => String(s).toLowerCase()))
+  const added = wanted.filter((s) => !has.has(s.toLowerCase())).map((s) => ({ CFBundleURLName: identifier, CFBundleURLSchemes: [s] }))
+  if (added.length > 0) plist(info, ['-replace', 'CFBundleURLTypes', '-json', JSON.stringify([...types, ...added])])
+  const now = new Set(urlTypes(info).flatMap((t) => t.CFBundleURLSchemes ?? []).map((s) => String(s).toLowerCase()))
+  const missing = wanted.filter((s) => !now.has(s.toLowerCase()))
+  if (missing.length > 0) throw new Error(`${info} does not declare ${missing.join(', ')}: the app claims them at launch`)
+}
+
 /** Builds the MyGo app for platform at version and identifier; returns its .app. */
 function buildMyGo(platform, version, identifier, outDir) {
   const config = path.join(NATIVE, 'mygo.json')
@@ -103,6 +131,8 @@ function graft(app, mygoApp, version, identifier) {
     } catch {
       // the bundle had none: nothing to take away
     }
+  } else {
+    declareSchemes(info, identifier)
   }
   const shown = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', info], { encoding: 'utf8' }).trim()
   const built = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(mygoApp, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim()

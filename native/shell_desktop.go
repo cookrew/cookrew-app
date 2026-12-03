@@ -192,14 +192,15 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		}
 	})
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
-	if runBundle() != "" {
-		if err := mygo.App.RegisterURLScheme("cookrew"); err != nil {
-			log.Printf("cookrew: could not take cookrew://: %v", err)
+	if bundle := runBundle(); bundle != "" {
+		if claimsURLSchemes(bundle, *baseFlag, sideBundle()) {
+			for _, scheme := range urlSchemes {
+				if err := mygo.App.RegisterURLScheme(scheme); err != nil {
+					log.Printf("cookrew: could not take %s://: %v", scheme, err)
+				}
+			}
 		}
-		// The guest's scheme (B5): the bundle declares it (mygo.json · urlSchemes).
-		if err := mygo.App.RegisterURLScheme("cookrew-machine"); err != nil {
-			log.Printf("cookrew: could not take cookrew-machine://: %v", err)
-		}
+		// A link handed to this copy by name (open -a) is still heard, claimed or not.
 		mygo.App.OnOpenURL(func(link string) {
 			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
 			// that machine. cookrew:// is the account's, and the daemon knows its shapes.

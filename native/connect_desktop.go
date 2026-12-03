@@ -232,8 +232,9 @@ func plistIdentifier(path string) string {
 // (live, or isolated under -sandbox), else the checkout's, isolated.
 func daemonOptions() (daemon.Options, error) {
 	opts, err := daemonOptions0()
-	// The native (MyGo) app serves the shell's services over `$shell:*` (shell.Bridge, P9):
-	// notifications, the tray, focus, relaunch. The daemon reads it (electron-shim.ts · nativeShell).
+	// Which desktop app counted a usage day or wrote a crash report (shared/usage-events.ts ·
+	// usageShellOf: mygo). Not the shim's switch: daemon.Launch says that (COOKREWD_SHELL),
+	// and the shim takes every COOKREWD_* out of the environment before main reads it.
 	opts.Env = append(opts.Env, "COOKREW_SHELL=native")
 	return opts, err
 }
