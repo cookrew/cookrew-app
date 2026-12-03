@@ -3,10 +3,10 @@
 package app
 
 import (
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -47,7 +47,9 @@ func p2NoChromeLeft(t *testing.T, dir string) {
 	var lines []string
 	for _, p := range left {
 		lines = append(lines, strconv.Itoa(p.pid)+" (ppid "+strconv.Itoa(p.ppid)+") "+p.args)
-		syscall.Kill(p.pid, syscall.SIGKILL)
+		if proc, err := os.FindProcess(p.pid); err == nil {
+			proc.Kill() // SIGKILL on Unix, TerminateProcess on Windows (where syscall.Kill is not)
+		}
 	}
 	t.Errorf("%d %s:\n%s", len(left), what, strings.Join(lines, "\n"))
 }
