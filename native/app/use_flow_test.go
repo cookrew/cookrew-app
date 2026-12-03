@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -258,8 +259,16 @@ func TestUseHostBanner(t *testing.T) {
 		map[string]any{"key": "d2", "who": "Sam’s iPad", "card": "b2", "cardName": "Safari", "mode": "controlling", "since": 2.0}}, "awake": true}
 	r, cancel := runDesk(t, src)
 	defer cancel()
+	// The banner is on the host, in its own words (hostPlatformOf): this Mac, this PC.
+	awake := map[string]string{
+		"darwin":  "Keeping this Mac awake while it is watched",
+		"windows": "Keeping this PC awake while it is watched",
+	}[runtime.GOOS]
+	if awake == "" {
+		awake = "Keeping this machine awake while it is watched"
+	}
 	r.poll("the banner", func() bool {
-		return r.tt.HasText("Sam’s iPad is controlling Safari, and 1 more") && r.tt.HasText("Keeping this Mac awake while it is watched")
+		return r.tt.HasText("Sam’s iPad is controlling Safari, and 1 more") && r.tt.HasText(awake)
 	})
 	r.click("Stop")
 	r.poll("stopped", func() bool { return src.saw("stop") })
