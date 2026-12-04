@@ -55,7 +55,7 @@ const jsFrames = (): Json[] => [
 /** GlitchTip, as its API answers (apps/issue_events/schema.py), and GitHub's issues. */
 class World {
   readonly gt = new Map<number, { issue: Json; event: Json }>()
-  readonly gh = new Map<number, { title: string; body: string; labels: string[]; state: 'open' | 'closed'; comments: string[]; pr?: boolean }>()
+  readonly gh = new Map<number, { title: string; body: string; labels: string[]; state: 'open' | 'closed'; comments: string[]; pr?: boolean; milestone?: string }>()
   readonly calls: string[] = []
   readonly auth: string[] = []
   ghDown = false
@@ -123,7 +123,16 @@ class World {
       const rest = u.pathname.slice(`/repos/${REPO}/issues`.length)
       const view = (n: number): Json => {
         const i = this.gh.get(n)
-        return { number: n, html_url: `https://github.com/${REPO}/issues/${n}`, state: i?.state, title: i?.title, body: i?.body, labels: i?.labels.map((name) => ({ name })), ...(i?.pr ? { pull_request: {} } : {}) }
+        return {
+          number: n,
+          html_url: `https://github.com/${REPO}/issues/${n}`,
+          state: i?.state,
+          title: i?.title,
+          body: i?.body,
+          labels: i?.labels.map((name) => ({ name })),
+          milestone: i?.milestone === undefined ? null : { title: i.milestone },
+          ...(i?.pr ? { pull_request: {} } : {})
+        }
       }
       if (rest === '' && method === 'POST') {
         // GitHub never gives a number twice, a deleted issue's included.
@@ -385,6 +394,27 @@ describe('the sweep: what GlitchTip never alerts on again', () => {
     expect(issue?.labels).toEqual(['crash', 'regression'])
     expect(issue?.comments.at(-1)).toContain('Regression')
     expect(issue?.comments.at(-1)).toContain('`cookrew@0.7.6`')
+  })
+
+  it("a crash from a version older than the fix's milestone is no regression: the issue stays closed", async () => {
+    world.seed({ id: 101 })
+    const at = await up()
+    await alerted(at, 101)
+    const issue = world.gh.get(1)
+    if (issue) {
+      issue.state = 'closed'
+      issue.milestone = '0.7.6' // the version manager: fixed in 0.7.6, shipped
+    }
+    // GlitchTip reopens its own issue on an event from ANY other release, older ones too
+    // (apps/event_ingest/process_event.py): someone not yet updated still crashes on 0.7.5.
+    world.seed({ id: 101, count: 4, release: 'cookrew@0.7.5', lastSeen: '2026-12-05T01:00:00.000000Z' })
+    await at.bridge?.sweep()
+    expect(issue).toMatchObject({ state: 'closed', labels: ['crash'], comments: [] })
+    // The fixed version itself, or a later one: the fix did not hold.
+    world.seed({ id: 101, count: 5, release: 'cookrew@0.7.6', lastSeen: '2026-12-05T02:00:00.000000Z' })
+    await at.bridge?.sweep()
+    expect(issue?.state).toBe('open')
+    expect(issue?.labels).toEqual(['crash', 'regression'])
   })
 
   it('files what no alert brought (more issues than one alert carries, or the registry was down), once', async () => {

@@ -73,6 +73,20 @@ export interface CrashSummary {
   readonly filable: boolean
 }
 
+/**
+ * A version's numbers, from `cookrew@0.7.6`, `v0.7.6` or `0.7.6` (a milestone's
+ * title, a release); null for anything else. A preview's suffix is set aside:
+ * 0.7.6-preview.x is 0.7.6 here.
+ */
+export const versionIn = (text: string): readonly [number, number, number] | null => {
+  const match = /^(?:cookrew@|v)?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,40})?$/.exec(text.trim())
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null
+}
+
+/** Negative, zero or positive, as a is older than, the same as, or newer than b. */
+export const compareVersions = (a: readonly number[], b: readonly number[]): number =>
+  a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+
 export const isoOf = (value: unknown): string => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
   return Number.isFinite(ms) ? new Date(ms).toISOString() : ''

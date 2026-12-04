@@ -4,7 +4,7 @@ import { rename, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { json, readJsonBody } from './http'
-import { isoOf, issueMarker, publicSummary, renderComment, renderIssueBody } from './crash-issue-summary'
+import { compareVersions, isoOf, issueMarker, publicSummary, renderComment, renderIssueBody, versionIn } from './crash-issue-summary'
 
 /**
  * CRASHES INTO GITHUB ISSUES — GlitchTip groups crash reports by fingerprint
@@ -30,8 +30,9 @@ import { isoOf, issueMarker, publicSummary, renderComment, renderIssueBody } fro
  *       file was lost), else a new issue is filed;
  *     - known and open: a comment when there is news (a new version, or twice
  *       the events since the last word), else nothing;
- *     - known and closed (not "not planned"), seen again since: reopened,
- *       labelled `regression`, and said so.
+ *     - known and closed (not "not planned"), seen again since, from the
+ *       version its milestone names (the fix's) or a later one: reopened,
+ *       labelled `regression`, and said so. From an older version: left closed.
  *
  * Which GitHub issue belongs to which GlitchTip issue is <data>/crash-issues.json.
  * Nothing secret is written there or in an issue: the tokens and the webhook's
@@ -285,7 +286,13 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
     if (current.state === 'closed') {
       const closedAt = isoOf(current.closed_at)
       const since = closedAt !== '' ? closedAt : (known?.lastSeen ?? '')
-      if (current.state_reason !== 'not_planned' && s.status === 'unresolved' && s.lastSeen !== '' && s.lastSeen > since) {
+      // The milestone is the version the fix shipped in (the version manager sets it as it closes
+      // the issue). GlitchTip reopens on an event from ANY other release, so a crash from an older
+      // one — someone not yet updated — would read as a regression; only that version or a later one is.
+      const fixedIn = versionIn(typeof obj(current.milestone).title === 'string' ? (obj(current.milestone).title as string) : '')
+      const seenIn = versionIn(s.release)
+      const fromBeforeTheFix = fixedIn !== null && seenIn !== null && compareVersions(seenIn, fixedIn) < 0
+      if (!fromBeforeTheFix && current.state_reason !== 'not_planned' && s.status === 'unresolved' && s.lastSeen !== '' && s.lastSeen > since) {
         await github('PATCH', `/${number}`, { state: 'open' })
         await github('POST', `/${number}/labels`, { labels: ['regression'] })
         await github('POST', `/${number}/comments`, { body: renderComment(s, 'regression') })
