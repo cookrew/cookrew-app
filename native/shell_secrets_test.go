@@ -166,6 +166,35 @@ func TestNoKeychainDegrades(t *testing.T) {
 	}
 }
 
+// Two processes making the key at once: the second takes the first's.
+func TestKeyMadeElsewhereIsTaken(t *testing.T) {
+	t.Setenv("COOKREW_SECRETS_SERVICE", "dev.cookrew.p9.secrets-test.race")
+	read, add := keychainReadFn, keychainAddFn
+	t.Cleanup(func() { keychainReadFn, keychainAddFn = read, add })
+	theirs := make([]byte, 32)
+	for i := range theirs {
+		theirs[i] = 7
+	}
+	reads := 0
+	keychainReadFn = func(string, string) ([]byte, error) {
+		reads++
+		if reads == 1 {
+			return nil, errNoStoredKey
+		}
+		return theirs, nil
+	}
+	keychainAddFn = func(string, string, []byte) error { return errKeychainItemExists }
+	s := &sealer{}
+	key, err := s.keyBytes()
+	if err != nil || string(key) != string(theirs) {
+		t.Fatalf("key %v, %v", key, err)
+	}
+	// Read once and kept: the keychain is not asked again.
+	if _, err := s.keyBytes(); err != nil || reads != 2 {
+		t.Fatalf("reads %d, %v", reads, err)
+	}
+}
+
 // A NEW KEY ONLY WHERE THERE IS NONE. The sealer used to make and write a key
 // whenever a read failed — a locked keychain, a prompt the person declined — and
 // the write replaces the key every sealed value needs (and asks again). 0.7.4 is

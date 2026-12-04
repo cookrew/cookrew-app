@@ -431,6 +431,10 @@ func p4Lines(c *ui.Context, text string, sp ui.Span, width, lh, lift float32) ui
 // notes in terminal-attachments.ts · attachmentIndex's order (the canvas's
 // cables, last first, each page once), drawn as itemViewOf draws them.
 func (s *Store) p4AgentThumbs(a FleetAgent) []p4Thumb {
+	// No canvas read yet (a first read or a switch that failed): no pages to show.
+	if s.Workspace == nil {
+		return nil
+	}
 	byID := map[string]Card{}
 	for _, n := range s.Workspace.Nodes {
 		byID[n.ID] = n
@@ -462,7 +466,9 @@ func (s *Store) p4AgentThumbs(a FleetAgent) []p4Thumb {
 // p4CardBody is CardBody.tsx in zoom.css's frame: the latest block 228 wide
 // at 16px lines, four of them (64) over a strip of pages, 132 with none; cut
 // words fade out over their last 22 with "more" at the corner, which unfolds
-// them over the pages (and "less" folds them). words is what unfolds ("" for
+// them over the pages (and "less" folds them). Unfolded, they scroll under a
+// wheel or a finger with 22 to spare under the last line for "less"
+// (zoom.css · .zv-body.open .zv-words). words is what unfolds ("" for
 // nothing: working, just sent); the block's own lines are body's.
 func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, words string, roomy bool, body func()) {
 	open := words != "" && s.unfolded[id] == words
@@ -473,10 +479,18 @@ func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, wo
 	frame := ui.Box(c).Width(L(228)).MaxHeight(room).Clip()
 	if open {
 		frame.ZIndex(9).Background(k.Card)
+	} else {
+		delete(s.unfoldScroll, id)
 	}
 	var inner ui.Element
 	frame.Children(func() {
-		inner = ui.Column(c).Width(L(228)).Children(body)
+		if !open {
+			inner = ui.Column(c).Width(L(228)).Children(body)
+			return
+		}
+		ui.Scroll(c.Key("card-words-scroll")).Width(L(228)).MaxHeight(room).TrackScroll(s.unfoldScrollOf(id)).Children(func() {
+			inner = ui.Column(c).Width(L(228)).Padding(0, 0, L(22), 0).Children(body)
+		})
 	})
 	h := inner.Bounds().H
 	if h == 0 {
@@ -507,4 +521,17 @@ func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, wo
 			ui.Text(c, word).Font(Mono).FontSize(L(10)).FontWeight(600).TextColor(k.SealText).Height(L(14)).NoWrap()
 		})
 	})
+}
+
+// unfoldScrollOf is where agent id's unfolded body is scrolled, from its top on a fresh unfold.
+func (s *Store) unfoldScrollOf(id string) *ui.ScrollState {
+	if s.unfoldScroll == nil {
+		s.unfoldScroll = map[string]*ui.ScrollState{}
+	}
+	st, ok := s.unfoldScroll[id]
+	if !ok {
+		st = &ui.ScrollState{}
+		s.unfoldScroll[id] = st
+	}
+	return st
 }

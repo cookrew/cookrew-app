@@ -186,6 +186,7 @@ describe('cookrewd electron shim', () => {
     await expect(dialog.showOpenDialog()).resolves.toEqual({ canceled: true, filePaths: [] })
     await expect(dialog.showMessageBox()).rejects.toThrow(/no screen/)
     await expect(systemPreferences.promptTouchID()).rejects.toThrow(/no Touch ID/)
+    expect(systemPreferences.canPromptTouchID()).toBe(false)
   })
 
   it('says encryption is unavailable rather than pretending', async () => {
@@ -431,6 +432,59 @@ describe('cookrewd electron shim', () => {
       expect(other.length).toBe(32)
     })
 
+    it('seals once the app is there, though main asked before it was (boot: secrets.migrate)', async () => {
+      const { shim, settle } = await native()
+      // Boot: main's first secrets call comes before the app's link is up.
+      shim.setShellAsk(null)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      // The app connects and answers: that early "not there" must not stick.
+      const key = Buffer.alloc(32, 3).toString('base64')
+      shim.setShellAsk(async (channel, args) => (channel === '$shell:secrets' && (args[0] as { op?: string })?.op === 'key' ? { key } : null))
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
+      expect(shim.safeStorage.decryptString(shim.safeStorage.encryptString('sk-after-boot'))).toBe('sk-after-boot')
+    })
+
+    it('tries the key again when the app connects again after a refusal', async () => {
+      const { shim, settle } = await native()
+      shim.setShellAsk(async () => {
+        throw new Error('the keychain is locked')
+      })
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      const key = Buffer.alloc(32, 4).toString('base64')
+      shim.setShellAsk(async () => ({ key }))
+      await settle()
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
+    })
+
+    it('asks again a while after a refusal or a timeout, with no reconnect (setShellAsk runs once)', async () => {
+      const { shim, settle } = await native()
+      let refuse = true
+      const key = Buffer.alloc(32, 5).toString('base64')
+      let asked = 0
+      shim.setShellAsk(async (channel) => {
+        if (channel !== '$shell:secrets') return null
+        asked++
+        if (refuse) throw new Error('the owner did not answer $shell:secrets within 10000 ms')
+        return { key }
+      })
+      await settle()
+      refuse = false
+      // Within the wait: not asked again, however often main looks.
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      expect(asked).toBe(1)
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + shim.SECRETS_RETRY_MS + 1)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(false)
+      await settle()
+      expect(asked).toBe(2)
+      expect(shim.safeStorage.isEncryptionAvailable()).toBe(true)
+    })
+
     it('says it cannot seal when the app has no key', async () => {
       const { shim, settle } = await native()
       shim.setShellAsk(async () => {
@@ -457,6 +511,56 @@ describe('cookrewd electron shim', () => {
       shim.systemPreferences.getMediaAccessStatus('screen')
       await settle()
       expect(asked).toContain('$shell:grant:screen')
+    })
+
+    it('offers Touch ID as the app answers, warmed at connect, and draws nothing to read it', async () => {
+      const { shim, settle } = await native()
+      const ops: string[] = []
+      shim.setShellAsk(async (channel, args) => {
+        if (channel === '$shell:touchid') ops.push((args[0] as { op?: string })?.op ?? '')
+        return channel === '$shell:touchid' ? { available: true } : null
+      })
+      await settle()
+      // The lock screen's first status read already knows: no false on the first press.
+      expect(shim.systemPreferences.canPromptTouchID()).toBe(true)
+      expect(ops).toEqual(['available'])
+    })
+
+    it('resolves on a finger and rejects on a cancel, a wrong finger, or no sensor', async () => {
+      const { shim, settle } = await native()
+      const asked: Array<{ args: readonly unknown[]; timeoutMs?: number }> = []
+      let finger = 'approved'
+      shim.setShellAsk(async (channel, args, timeoutMs) => {
+        if (channel !== '$shell:touchid') return null
+        if ((args[0] as { op?: string })?.op === 'available') return { available: true }
+        asked.push({ args, timeoutMs })
+        return { result: finger }
+      })
+      await settle()
+      await expect(shim.systemPreferences.promptTouchID('unlock Cookrew')).resolves.toBeUndefined()
+      expect(asked[0].args[0]).toEqual({ op: 'prompt', reason: 'unlock Cookrew' })
+      // A person's finger is not a frame: the ask waits longer than the link's 10 s.
+      expect(asked[0].timeoutMs).toBeGreaterThanOrEqual(90_000)
+      for (const no of ['cancelled', 'refused']) {
+        finger = no
+        await expect(shim.systemPreferences.promptTouchID('unlock Cookrew')).rejects.toThrow(no)
+        expect(shim.systemPreferences.canPromptTouchID()).toBe(true)
+      }
+      finger = 'unavailable'
+      await expect(shim.systemPreferences.promptTouchID('unlock Cookrew')).rejects.toThrow(/unavailable/)
+      // The sensor went (a lid closed): the password is offered again at once.
+      expect(shim.systemPreferences.canPromptTouchID()).toBe(false)
+    })
+
+    it('waits for a person on a dialog, not the link\'s 10 s', async () => {
+      const { shim } = await native()
+      let waited: number | undefined
+      shim.setShellAsk(async (channel, _args, timeoutMs) => {
+        if (channel === '$shell:dialog') waited = timeoutMs
+        return { response: 0 }
+      })
+      await expect(shim.dialog.showMessageBox({ message: 'Restart?', buttons: ['Restart', 'Cancel'] })).resolves.toMatchObject({ response: 0 })
+      expect(waited).toBeGreaterThanOrEqual(60_000)
     })
 
     it('raises the accessibility prompt, and knows which app to name', async () => {

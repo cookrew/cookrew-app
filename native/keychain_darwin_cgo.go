@@ -32,7 +32,8 @@ static OSStatus kc_get(const char *service, const char *account, void **bytes, l
 	return status;
 }
 
-// kc_put writes the item, replacing a value an earlier run left (errSecDuplicateItem).
+// kc_put makes the item, and never replaces one that is there (errSecDuplicateItem):
+// the item is the app's key, and a key replaced is every value sealed with it lost.
 static OSStatus kc_put(const char *service, const char *account, const void *bytes, long len) {
 	CFStringRef svc = kc_string(service), acct = kc_string(account);
 	CFDataRef data = CFDataCreate(NULL, (const UInt8 *)bytes, (CFIndex)len);
@@ -41,23 +42,11 @@ static OSStatus kc_put(const char *service, const char *account, const void *byt
 	CFDictionaryRef item = CFDictionaryCreate(NULL, addKeys, addVals, 5, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 	OSStatus status = SecItemAdd(item, NULL);
 	CFRelease(item);
-	if (status == errSecDuplicateItem) {
-		const void *queryKeys[] = { kSecClass, kSecAttrService, kSecAttrAccount };
-		const void *queryVals[] = { kSecClassGenericPassword, svc, acct };
-		CFDictionaryRef query = CFDictionaryCreate(NULL, queryKeys, queryVals, 3, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-		const void *setKeys[] = { kSecValueData };
-		const void *setVals[] = { data };
-		CFDictionaryRef attributes = CFDictionaryCreate(NULL, setKeys, setVals, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-		status = SecItemUpdate(query, attributes);
-		CFRelease(attributes);
-		CFRelease(query);
-	}
 	CFRelease(data);
 	CFRelease(svc);
 	CFRelease(acct);
 	return status;
 }
-
 static OSStatus kc_delete(const char *service, const char *account) {
 	CFStringRef svc = kc_string(service), acct = kc_string(account);
 	const void *keys[] = { kSecClass, kSecAttrService, kSecAttrAccount };
@@ -106,7 +95,8 @@ func keychainAPIRead(service, account string) ([]byte, error) {
 	return C.GoBytes(bytes, C.int(length)), nil
 }
 
-// keychainAPIAdd makes the item (or replaces its value), readable by this app without a prompt.
+// keychainAPIAdd makes the item, readable by this app without a prompt. One already
+// there is never replaced: errKeychainItemExists, and the caller reads it instead.
 func keychainAPIAdd(service, account string, secret []byte) error {
 	if len(secret) == 0 {
 		return errors.New("nothing to keep")
@@ -115,6 +105,9 @@ func keychainAPIAdd(service, account string, secret []byte) error {
 	defer C.free(unsafe.Pointer(svc))
 	defer C.free(unsafe.Pointer(acct))
 	status := C.kc_put(svc, acct, unsafe.Pointer(&secret[0]), C.long(len(secret)))
+	if status == C.errSecDuplicateItem {
+		return errKeychainItemExists
+	}
 	if status != C.errSecSuccess {
 		return fmt.Errorf("the keychain refused the item (%d)", int(status))
 	}

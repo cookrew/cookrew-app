@@ -96,7 +96,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
 		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(L(64*0.62))), L(64*0.62))
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*0.62), weightFor(L(64*0.62)))
 		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
 		// Its name and its state.
 		At(ui.Column(c).Children(func() {
@@ -105,13 +105,15 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 				return ui.Text(c, shown).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
 			})
 			col, weight := stateColor(k, status)
-			word := StatusWord(status)
+			// Parked on its subagents, or watching through a monitor (AgentCard.tsx · useAgentWord).
+			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			col = toneColor(k, tone, col)
 			// A card that cannot start says so over its state (zoom-model.ts · failureWord).
 			if f := s.m17FailureOf(a); f != nil {
 				word = map[bool]string{true: "could not start", false: "stopped"}[f.Blocked]
 			}
 			ui.Text(c, Caps(word)).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
-				LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
+				LineHeight(1.2).TextColor(col).SingleLine().MaxWidth(L(180)).Margin(L(2.2), 0, 0, 0)
 		}), 65*sc, 9.2*sc)
 		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
 			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
@@ -219,7 +221,11 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		if files := reply.DroppedFiles(); files != nil {
 			s.p1CardDropped(a.ID, files)
 		}
-		// The × that removes the agent hangs off the corner (the app's confirm asks first).
+		// The × that removes the agent hangs off the corner (the app's confirm asks first);
+		// not on a card the devices stop popped for another workspace's agent (pickCard: no onDelete).
+		if !s.inOpenWorkspace(a.ID) {
+			return
+		}
 		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
@@ -252,4 +258,16 @@ func (s *Store) activityOf(a FleetAgent) *Activity {
 		act.Glance = &Glance{Message: a.Reply}
 	}
 	return act
+}
+
+// inOpenWorkspace: agent id is on the crew of the workspace open here.
+func (s *Store) inOpenWorkspace(id string) bool {
+	if ws := s.openWorkspace(); ws != nil {
+		for _, a := range ws.Agents {
+			if a.ID == id {
+				return true
+			}
+		}
+	}
+	return false
 }

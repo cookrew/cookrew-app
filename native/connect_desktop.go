@@ -52,6 +52,11 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	// This daemon's crash folder, watched from here on; its log's last lines kept (crash_desktop.go).
 	armCrashes(&opts)
+	// The Electron build's sealed secrets, sealed again with this app's key (secrets_legacy.go).
+	// Off the launch path: the keychain may stop at a prompt, and the daemon must not wait on it.
+	if liveBundle() {
+		go recoverLegacySecretsIn(cookrewHomeOf(opts))
+	}
 	owner := source.NewOwner()
 	// The shell's own services (notifications, tray, focus, relaunch) cross as $shell:* (core/shell).
 	bridge := &shell.Bridge{Native: deskShell}
@@ -104,11 +109,19 @@ func instanceName() string {
 	return "Cookrew"
 }
 
+// lockName is instanceName with this run's flags read: main asks before connect
+// parses them, and unparsed, -sandbox reads "" — the run took the app in use's
+// lock and went without a word (0.7.5's -sandbox QA runs).
+func lockName() string {
+	parseFlags()
+	return instanceName()
+}
+
 func oneInstance() bool {
 	if os.Getenv("MYGO_SINGLE_INSTANCE") == "1" || strings.HasPrefix(flag.Arg(0), "-test.") {
 		return true
 	}
-	name := instanceName()
+	name := lockName()
 	mygo.App.SetName(name)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return false
@@ -228,6 +241,20 @@ func plistIdentifier(path string) string {
 	return ""
 }
 
+// liveBundle is the installed app in use: a bundle, not -sandbox, not -repo, not the side copy.
+// Only its home ever held what the Electron build sealed.
+func liveBundle() bool {
+	if *repoFlag != "" || *baseFlag != "" || sideBundle() {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	_, ok := daemon.BundleOf(exe)
+	return ok
+}
+
 // daemonOptions is which cookrewd to run: the bundle's when this app is one
 // (live, or isolated under -sandbox), else the checkout's, isolated.
 func daemonOptions() (daemon.Options, error) {
@@ -248,8 +275,9 @@ func daemonOptions0() (daemon.Options, error) {
 				return opts, err
 			}
 			if sideBundle() {
-				// The side copy: a release-shaped app with its own account, keys, workspaces,
-				// herdr session and ports (core/daemon · Bundle.Side), beside the app in use.
+				// The side copy: a release-shaped app with its own account, keys, workspaces
+				// and ports, and its terminals on the direct backend — no herdr server
+				// (core/daemon · Bundle.Side) — beside the app in use.
 				home, _ := os.UserHomeDir()
 				return b.Side(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
 			}

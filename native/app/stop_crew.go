@@ -97,9 +97,12 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		cx, cy := K.X(p.X), K.Y(p.Y)
 		status := s.statusOf(a)
 		face := K.L(64 * per)
+		inked := s.faceStatus(a.ID, status)
+		word, _ := s.shownWord(a.ID, status, StatusWord(status))
 		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
-			s.avatarLive(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(face)), face, status, s.p6FaceNow())
-		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + StatusWord(status)).OnClick(func() { s.focusAgent(a.ID) })
+			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
+			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
+		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() { s.focusAgent(a.ID) })
 		s.cardMenuPress(av, a.ID)
 		if status == "waiting" {
 			d := K.L(12 * per)
@@ -252,7 +255,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			continue
 		}
 		a := byID[id]
-		At(Avatar(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
+		At(s.inkFace(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36, s.statusOf(a)).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
 	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
 		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)

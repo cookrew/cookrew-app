@@ -225,7 +225,7 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 			ui.Text(c, "used by").Font(Serif).FontSize(11.5).Italic().TextColor(k.Muted)
 			for _, u := range users[:min(4, len(users))] {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
-					Avatar(c, FaceOf(u.ID, HarnessOf(u.Harness), InkStatus(u.Phase), u.Orch, "small"), 20)
+					s.inkFace(c, FaceOf(u.ID, HarnessOf(u.Harness), InkStatus(u.Phase), u.Orch, "small"), 20, InkStatus(u.Phase))
 					ui.Text(c, u.Name).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine()
 				})
 			}

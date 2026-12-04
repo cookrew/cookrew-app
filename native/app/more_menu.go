@@ -72,7 +72,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				if busy > 0 {
 					phase = "thinking"
 				}
-				Avatar(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14)
+				s.inkFace(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14, InkStatus(phase))
 				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 				if s.shell.demo {
 					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(4).Background(k.VioletSoft).Label("Demo data").Children(func() {

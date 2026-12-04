@@ -145,9 +145,11 @@ export function missingAssets(names) {
 
 /** Windows is issue #80 and `gates` the stale perf gates: neither is the release bar. */
 export function releaseBar(checks) {
+  // One check per OS, or one per shard of each OS: "check (macos-latest, 2/3)".
   const bar = checks.filter((check) => /^check \((ubuntu|macos)/.test(check.name))
   if (bar.some((check) => check.bucket === 'fail' || check.bucket === 'cancel')) return 'failed'
-  return bar.length >= 2 && bar.every((check) => check.bucket === 'pass') ? 'passed' : 'pending'
+  const both = ['ubuntu', 'macos'].every((os) => bar.some((check) => check.name.startsWith(`check (${os}`)))
+  return both && bar.every((check) => check.bucket === 'pass') ? 'passed' : 'pending'
 }
 
 function failuresOfFile(file, root) {

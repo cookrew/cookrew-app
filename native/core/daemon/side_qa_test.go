@@ -64,6 +64,14 @@ func TestSideCopyQA(t *testing.T) {
 	if base == "" {
 		base = t.TempDir()
 	}
+	// The second device's folder too, made now: the run's folders are what its end looks
+	// for, in anything still alive (qa_leftovers_test.go), before the daemons start.
+	secondBase := t.TempDir()
+	// The app in use's herdr session is guarded after the leftovers are gone (registered
+	// first, so it runs last): nothing of this run may have written there.
+	var herdrSeen func() map[int]string
+	watchOwnerHerdr(t, func() map[int]string { return herdrSeen() })
+	herdrSeen = watchLeftovers(t, base, secondBase)
 	opts, err := b.Side(base)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +93,7 @@ func TestSideCopyQA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Stop()
+	defer stopAndWait(t, d)
 	owner := source.NewOwner()
 	owner.Link = d.Link
 
@@ -106,7 +114,6 @@ func TestSideCopyQA(t *testing.T) {
 	// Signing in again is a second device on the same account (signOut revokes this
 	// one, which the registry refuses for the last device): a fresh side base, the
 	// same name and password, its own session.
-	secondBase := t.TempDir()
 	secondOpts, err := b.Side(secondBase)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +126,7 @@ func TestSideCopyQA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Stop()
+	defer stopAndWait(t, second)
 	other := source.NewOwner()
 	other.Link = second.Link
 	otherCall := func(channel string, args ...any) (json.RawMessage, error) {
@@ -197,6 +204,7 @@ func sideEnvs(env []string, base string) error {
 	}
 	want := map[string]string{
 		"COOKREW_HOME":              filepath.Join(base, "cookrew"),
+		"COOKREW_MULTIPLEXER":       "direct",
 		"HERDR_SOCKET_PATH":         filepath.Join(base, "herdr", "cookrew.sock"),
 		"COOKREW_MOBILE_PORT":       "8649",
 		"COOKREW_MOBILE_HTTPS_PORT": "8653",
@@ -311,4 +319,19 @@ func short(s string) string {
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// stopAndWait drops a daemon's leash and waits for it to be gone: until then it still
+// writes into its userData (the quit's drain, and the compile cache a bundle's boot.mjs
+// keeps there), which the test's TempDir cleanup removes. The drain is bounded at 15 s.
+func stopAndWait(t *testing.T, d *Daemon) {
+	t.Helper()
+	d.Stop()
+	select {
+	case <-d.Exited():
+	case <-time.After(30 * time.Second):
+		t.Error("cookrewd did not exit within 30 s of its leash dropping")
+		_ = d.cmd.Process.Kill()
+		<-d.Exited()
+	}
 }

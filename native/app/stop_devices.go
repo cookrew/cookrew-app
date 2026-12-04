@@ -15,6 +15,10 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 	if len(s.Machines) == 0 {
 		return
 	}
+	// A card up: a press on the paper beside the machines only closes it (devices_hands.go).
+	s.m17.ensure()
+	s.dv.ensure()
+	s.dvBackground(c, w, h)
 	// Every frame is the size this machine's screen gives (machineFrameOf).
 	local := s.Machines[0]
 	var ids []string
@@ -57,6 +61,10 @@ func (s *Store) stopDevices(c *ui.Context, k Ink, w, h float64) {
 			dim = 0.55 // zoom.css · .zv-other.off
 		}
 		At(s.machineFrame(c, k, m, K.L(fw), K.L(fh), S, U, false).Opacity(dim).Translate(unsnap(x), unsnap(y)), x, y).Key("machine-" + m.ID).OnClick(func() {
+			// With a card up, a press on a frame only closes it (ShelfCard.tsx · useOutsidePress).
+			if s.dvPressOutside() {
+				return
+			}
 			if m.Local {
 				s.goStop(StopWorkspaces)
 			} else if s.OpenMachine != nil || m.Online {
@@ -97,7 +105,8 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 	say := m.Says()
 	blank := say != "" || m.Snapshot == nil
 	// What its screen shows (DevicesAgents.tsx): its name and count, each workspace with its faces.
-	screen := func() { s.machineScreen(c, k, m, u) }
+	// inner is the screen's room for a workspace, inside its bezel and its list's padding (.da-ws: max-width 100%).
+	screen := func(inner float32) func() { return func() { s.machineScreen(c, k, m, u, inner) } }
 	box := ui.Box(c).Size(w, h)
 	if dc {
 		// zoom.css at its own units: the lid (.zv-machine), its screen (::before, inset 10 with a hair
@@ -111,10 +120,10 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 			ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(8)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
 			ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(8)).Size(nw-L(4), L(2)).Background(k.Paper2)
 			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow)
-			ui.Column(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(L(6)).Background(k.Paper).
-				InsetShadow(0, 0, 0, L(1), k.Hair).Padding(u(12), u(14)).Gap(u(10.4)).Clip().Children(func() {
+			ui.Box(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(L(6)).Background(k.Paper).
+				InsetShadow(0, 0, 0, L(1), k.Hair).Clip().Children(func() {
 				if !blank {
-					screen()
+					s.machineScroll(c, m, u(12), u(14), u(12), u(10.4), screen(w-L(24)-2*u(14)))
 				}
 			})
 			s.machineSay(c, k, m, say, w, L, blank, dc)
@@ -133,12 +142,12 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(7.9)).Size(nw-L(4), L(2)).Background(k.Paper2)
 		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
 			// .da-scroll's 12/14 in; MyGo sets the screen's serif 2px lower than Chrome: lifted.
-			ui.Column(c).Fill().Radius(L(6)).Background(k.Paper).Padding(u(12)-2, u(14), u(12)+2, u(14)).Gap(u(10.4)).Clip().
+			ui.Box(c).Fill().Radius(L(6)).Background(k.Paper).Clip().
 				InsetShadow(0, 0, 0, L(1), k.Hair).Children(func() { // .zv-machine::before: radius 6, a hair ring
 				if blank {
 					return
 				}
-				screen()
+				s.machineScroll(c, m, u(12)-2, u(14), u(12)+2, u(10.4), screen(w-2*L(12.1)-2*u(14)))
 			})
 		})
 		s.machineSay(c, k, m, say, w, L, blank, dc)
@@ -146,55 +155,64 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 }
 
 // machineScreen is a lit machine's screen (DevicesAgents.tsx), its px times U.
-func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32) {
+func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32, inner float32) {
 	// .da-title: its serif sits lower again in MyGo than the list's: lifted, the room kept.
 	ui.Row(c).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
 		ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
 		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
 	})
-	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18).
+	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18);
+	// a workspace no wider than the screen (.da-ws: max-width 100%), its faces wrapping in it.
 	ui.Row(c).FillWidth().Wrap().GapX(u(18)).GapY(u(12)).AlignItems(ui.Start).Children(func() {
-		for _, ws := range m.Snapshot.Workspaces {
-			ui.Column(c).Gap(u(6)).Children(func() {
-				ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
-					waiting := 0
-					for _, a := range ws.Agents {
-						if a.Phase == "waiting" {
-							waiting++
-						}
+		for i := range m.Snapshot.Workspaces {
+			ws := &m.Snapshot.Workspaces[i]
+			ui.Column(c).Gap(u(6)).MaxWidth(max(1, inner)).Children(func() {
+				waiting := 0
+				for _, a := range ws.Agents {
+					if a.Phase == "waiting" {
+						waiting++
 					}
+				}
+				// .da-ws-name: a press goes into the workspace (this machine's crew, or into the other machine).
+				name := ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Key("dv-ws-" + m.ID + "-" + ws.ID).
+					Label("Open " + ws.Name).Cursor(ui.CursorPointer).Children(func() {
+					ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if waiting > 0 {
 						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
 							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
 					}
 				})
-				ui.Row(c).Gap(u(6)).Children(func() {
+				wsID, mid, local := ws.ID, m.ID, m.Local
+				name.OnClick(func() {
+					s.dvClose()
+					if local {
+						s.openCrew(wsID)
+						return
+					}
+					s.enterMachine(mid)
+				})
+				// .da-faces: wrapping, 6 apart.
+				ui.Row(c).Wrap().GapX(u(6)).GapY(u(6)).Children(func() {
 					if len(ws.Agents) == 0 {
 						// devices-agents.css · .da-none
 						ui.Text(c, "no agents").Font(Mono).FontSize(u(11)).Italic().LineHeight(36.0 / 11).TextColor(k.Muted).NoWrap()
 					}
 					for _, a := range ByStatus(ws.Agents) {
-						// A face opens its card, read from that machine (m17_remote_pick.go).
-						if m.Local {
-							Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), u(36))
-							continue
-						}
-						// A store that never drew the bar (the console entering a machine) has no maps yet.
-						s.m17.ensure()
-						ag, wsID, mid := a, ws.ID, m.ID
-						el := ui.Box(c).Size(u(36), u(36)).Radius(u(18)).Key("dv-face-" + ag.ID).
-							Label(ag.Name + ", " + StatusWord(InkStatus(ag.Phase)) + ", on " + m.nameOf())
-						el.OnClick(func() { s.m17OpenRemote(mid, wsID, ag.ID, s.m17.face[ag.ID], s.m17.faceSeen[ag.ID]) })
-						el.Draw(func(_ *ui.Painter, r ui.Rect) {
-							s.m17.face[ag.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-							s.m17.faceSeen[ag.ID] = true
-						})
-						el.Children(func() { Avatar(c, FaceOf(ag.ID, ag.Harness, InkStatus(ag.Phase), ag.Orch, weightFor(36)), u(36)) })
+						// A face pops its card; this machine's from its feed, another's read from it (devices_hands.go).
+						s.dvFace(c, m, ws, a, u(36))
 					}
 				})
 			})
 		}
+	})
+}
+
+// machineScroll is a screen's list (devices-agents.css · .da-scroll): it
+// scrolls inside the frame when the faces are more than the screen holds, by
+// the wheel, a touchpad or a finger, each machine keeping its place.
+func (s *Store) machineScroll(c *ui.Context, m *Machine, top, side, bottom, gap float32, screen func()) {
+	ui.Scroll(c).Fill().TrackScroll(s.dv.scrollOf(m.ID)).Key("dv-scroll-" + m.ID).Label(m.nameOf() + "'s agents").Children(func() {
+		ui.Column(c).FillWidth().Padding(top, side, bottom, side).Gap(gap).Children(screen)
 	})
 }
 

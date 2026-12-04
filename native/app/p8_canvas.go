@@ -37,6 +37,7 @@ func dcCanvasOf(count int, narrow bool, w, h float64) dcPlace {
 func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening string) {
 	st := &a.devices
 	st.p6.consoleCaption = true
+	st.dv.newPass() // the faces it draws, listed once a pass (devices_hands.go)
 	ms := st.Machines
 	narrow := w < 760
 	// The orders on their way that are no machine yet, before the new device's tile (ConsoleDeviceCanvas.tsx · tiles).

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path"
 	"time"
 	"unicode/utf8"
 
@@ -91,7 +90,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	// Over the box, the nearest last.
 	// What stands over the box (the wait choices, the toast, the pickers) is measured against the
 	// renderer half a pixel lower than the box's own edge, which sits on the pixel as Chrome's does.
-	ui.Column(c).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
+	ui.Column(c.Key("prompt-over")).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
@@ -112,12 +111,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		// (BarCards.tsx · BarWaitCard: the card carries them, the box's own stand down).
 		held := s.m17.bar != nil && s.m17.bar.Kind == "agent" && s.m17.bar.ID == to
 		if to != "" && !held {
-			if v := s.waitViewOf(to); v != nil {
-				s.waitBox(c, k, to, name, row, v, pw)
-			} else {
-				steadyGap(c)
-			}
+			s.waitOver(c, k, to, name, row, pw)
 		} else {
+			p.waitShown = nil
 			steadyGap(c)
 		}
 		if p.who {
@@ -131,9 +127,17 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	if focused {
 		ring = k.Seal
 	}
-	box := ui.Row(c).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
+	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
+	box := ui.Row(c.Key("prompt")).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
+	}
+	// The whole box takes a dropped screenshot, chips and keys included, not only the words
+	// (drop-zone.ts): into the draft, with the transcripts view's cue over the box while it hovers.
+	served := to != "" && s.p2ServedOf(to) != nil
+	dropOver := box.FileDragOver() || p.dropHeld
+	if files := box.DroppedFiles(); files != nil {
+		s.promptDropped(to, name, files)
 	}
 	At(box.AlignItems(ui.Center).Radius(24).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, ui.RGB(40, 30, 15).Alpha(0.2)).Shadow(0, 1, 3, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Children(func() {
@@ -177,7 +181,12 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		if !canSend {
 			send.Opacity(0.45)
 		}
-	}), x, y).Key("prompt").Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
+		if dropOver {
+			s.promptDropCue(c, k, float32(pw), 48, 24, served)
+		} else {
+			steadyGap(c)
+		}
+	}), x, y).Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
 	// The phone's tray: its chips 8 over the pill, packed from the left (model · effort, the item,
 	// ^, then what ^ opens), see-through between them; its place kept while it is not there.
 	if trayUp {
@@ -233,7 +242,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		Tooltip("Prompts go to " + name).Children(func() {
 		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
-				Avatar(c, FaceOf(to, HarnessOf(row.Preset), row.Status, row.Orch, "mini"), 21.6)
+				s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
 			})
 			ui.Text(c, name).Font(Serif).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
@@ -269,26 +278,6 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 	} else {
 		steadyGap(c)
 	}
-}
-
-// promptPictures is the draft's pictures, each with its ×: the box shows the words, the paths ride along.
-func (s *Store) promptPictures(c *ui.Context, k Ink, d *string) {
-	tokens := pictureTokens(*d)
-	if len(tokens) == 0 {
-		steadyGap(c)
-		return
-	}
-	ui.Row(c).Gap(6).Children(func() {
-		for _, t := range tokens {
-			p := imagePathTokens([]rune(t))[0].path
-			ui.Row(c).Height(24).Padding(0, 4, 0, 8).Gap(4).AlignItems(ui.Center).Radius(6).Background(k.Card).
-				InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-				ui.Text(c, path.Base(p)).Font(Mono).FontSize(10).TextColor(k.InkSoft).NoWrap().MaxWidth(160)
-				ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted).Key("pic-off-" + p).Label("Remove " + path.Base(p)).
-					OnClick(func() { *d = withoutPicture(*d, p) })
-			})
-		}
-	})
 }
 
 // promptTune is model · effort: the agent's own tune (card_tune.go), or the new agent's chip.

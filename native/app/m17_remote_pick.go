@@ -299,7 +299,7 @@ func p4PickStop(c *ui.Context, k Ink, L func(float64) float32, label string) ui.
 func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *m17RemotePick, card *RemoteCard, name, machine, status string) {
 	ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 	At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
-		Avatar(c, FaceOf(p.AgentID, HarnessOf(m17PresetOf(card)), status, m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62))
+		s.inkFace(c, FaceOf(p.AgentID, HarnessOf(m17PresetOf(card)), status, m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62), status)
 	}), float64(L(15.15)), float64(L(15.15))).Key("rm-face").Label("Open " + name + " in full").OnClick(func() { s.m17OpenRemoteAt(p) })
 	At(ui.Column(c).Children(func() {
 		ui.Text(c, name).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)

@@ -50,6 +50,10 @@ type chatModel struct {
 	filling  bool
 	fillNext int
 	paging   bool
+
+	// Each held turn's height as the last frame laid it out, in view or not: the
+	// placeholders' height is guessed from all of them (TranscriptView.tsx · refine).
+	heights map[int]float32
 }
 
 // chatSeek holds a turn at a place in the view while the rows around it settle.
@@ -369,14 +373,28 @@ func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
 	// The pin is the reader's: only a scroll they made can drop it or take it
 	// up again. Growth under a pinned view (a fill, a placeholder's new height)
 	// re-sticks the foot (TranscriptView.tsx · the pin, enforced).
-	if m.scroll.Y != m.lastY {
-		m.stuck = isAtBottom(float64(m.scroll.Y), float64(m.scroll.MaxY+viewH), float64(viewH))
+	// Any move up leaves the foot, however small: a touchpad and a wheel's glide
+	// come a few DIPs a frame, and judged by the 24 of isAtBottom each step was
+	// taken back to the foot before the next one came. Only a move down takes
+	// the pin up again. Pinned, a Y under where it was left AND under the foot is
+	// the reader's; under the foot alone, the record grew beneath a still view.
+	y, foot := m.scroll.Y, m.scroll.MaxY
+	switch {
+	case m.stuck:
+		if y < foot-0.5 && y < m.lastY-0.5 {
+			m.stuck = false
+		}
+	case y > m.lastY:
+		m.stuck = isAtBottom(float64(y), float64(foot+viewH), float64(viewH))
 	}
 	defer func() {
-		if m.stuck {
+		// The foot is written only when the view is off it: any write is the app
+		// taking the scroll over (mygo · adoptScroll), which ends a wheel's glide,
+		// so writing it every frame held a notch up from ever moving.
+		if m.stuck && m.scroll.Y < m.scroll.MaxY-0.5 {
 			m.scroll.Y = math.MaxFloat32
 		}
-		m.lastY = m.scroll.Y
+		m.lastY = min(m.scroll.Y, m.scroll.MaxY)
 	}()
 	m.hasActive = false
 	if !m.stuck {
@@ -401,16 +419,39 @@ func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
 			s.pageChatBack(m)
 		}
 	}
-	if m.stuck {
-		var hs []float64
-		for _, b := range m.blocks {
-			if r, ok := seen[b.Ordinal]; ok {
-				hs = append(hs, float64(r.H))
-			}
+	m.refineChat()
+}
+
+// refineChat guesses the placeholders' height again, pinned, from every turn held
+// as laid out — not the ones painted last frame: those are the view's, and a
+// guess that moved with the view resized every placeholder above it, which
+// moved the view, which moved the guess, each frame the app drew (12-04: the
+// foot and a place a few placeholders up, by turns). A new guess moves all that
+// is above the foot, so the foot is written in the same frame, not the next.
+func (m *chatModel) refineChat() {
+	if !m.stuck {
+		return
+	}
+	var hs []float64
+	for _, b := range m.blocks {
+		if h, ok := m.heights[b.Ordinal]; ok {
+			hs = append(hs, float64(h))
 		}
-		if next := refineEstimate(m.est, hs); math.Abs(next-m.est) > 8 {
-			m.est = next
+	}
+	if next := refineEstimate(m.est, hs); math.Abs(next-m.est) > 8 {
+		m.est = next
+		m.scroll.Y = math.MaxFloat32
+	}
+}
+
+// measureChat notes a held turn's height as the last frame laid it out, in view
+// or not: a Draw runs only for what is painted.
+func (m *chatModel) measureChat(id int, row ui.Element) {
+	if r := row.Bounds(); r.H > 0 {
+		if m.heights == nil {
+			m.heights = map[int]float32{}
 		}
+		m.heights[id] = r.H
 	}
 }
 
@@ -454,8 +495,9 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 		blk := *b
 		f := id != newest || m.final
 		blk.Final = &f
-		ui.Box(c).Width(w+32).Padding(0, 16).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
+		row := ui.Box(c).Width(w+32).Padding(0, 16).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
 			s.chatTurnRoom(c, k, a, m, blk, w, id == sp[len(sp)-1], rooms[id])
 		})
+		m.measureChat(id, row)
 	}
 }

@@ -93,9 +93,19 @@ func (b Bundle) Isolated(base string, port int) (Options, error) {
 //	userData        base/userdata            Chromium's, and first-run, as the app in use has
 //	COOKREW_HOME    base/cookrew             account, session, machine keys, workspaces,
 //	                                         the agents' registry, caller keys, the socket
-//	HERDR_SOCKET_PATH base/herdr/cookrew.sock  its own herdr server and session, not the
-//	                                         live one (herdr-session-claim.ts: 56 panes once)
+//	terminals       COOKREW_MULTIPLEXER=direct  its panes are its daemon's children: no
+//	                                         herdr server at all (below)
+//	HERDR_SOCKET_PATH base/herdr/cookrew.sock  should anything still ask herdr, never the
+//	                                         live server (herdr-session-claim.ts: 56 panes once)
 //	ports           its own phone ports      the app in use holds 8639 and 8643
+//
+// No herdr, as host-claim.ts asks of any run beside the owner. Its own socket did not
+// make the side copy's herdr its own: herdr keeps a session's state by the session's
+// name under HOME (~/.config/herdr/sessions/cookrew), which the side copy shares
+// (herdr-host-multiplexer.ts · HerdrHostOptions.session). On 12-03 each side copy's
+// server came up holding the app in use's panes — 24 to 27 login shells in its
+// project folders — wrote its snapshots beside the app in use's, and, daemonized,
+// outlived the copy that started it, until the Mac had no pseudo-terminal left.
 //
 // base is the copy's own folder, ~/Library/Application Support/cookrew-side.
 func (b Bundle) Side(base string) (Options, error) {
@@ -106,6 +116,7 @@ func (b Bundle) Side(base string) (Options, error) {
 	o.UserData = filepath.Join(base, "userdata")
 	o.Env = append(o.Env,
 		"COOKREW_HOME="+filepath.Join(base, "cookrew"),
+		"COOKREW_MULTIPLEXER=direct",
 		"HERDR_SOCKET_PATH="+filepath.Join(base, "herdr", "cookrew.sock"),
 		"COOKREW_MOBILE_PORT="+strconv.Itoa(sideMobilePort),
 		"COOKREW_MOBILE_HTTPS_PORT="+strconv.Itoa(sideMobilePort+4),

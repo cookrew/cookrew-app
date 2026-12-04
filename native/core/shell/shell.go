@@ -71,6 +71,12 @@ type Native interface {
 	// AccessibilityAsk raises the system's own question first, which is what
 	// adds the app to the Accessibility list; it answers whether it is trusted.
 	AccessibilityAsk() bool
+	// TouchIDAvailable is canPromptTouchID: a sensor with a finger enrolled,
+	// reachable now. Only the app's identity can present the system's sheet.
+	TouchIDAvailable() bool
+	// TouchID draws the system's sheet with reason and waits for the person:
+	// "approved", "refused" (a wrong finger), "cancelled" or "unavailable".
+	TouchID(reason string) string
 	// SecretsAvailable says the app can seal values: the key in its login
 	// keychain is there, or can be made.
 	SecretsAvailable() bool
@@ -200,6 +206,15 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 			return map[string]any{"status": grantWords(b.Native.Accessibility())}, nil
 		default:
 			return nil, fmt.Errorf("shell: no grant %q", name)
+		}
+	case "$shell:touchid":
+		switch op := str(m2(args, "op")); op {
+		case "available":
+			return map[string]any{"available": b.Native.TouchIDAvailable()}, nil
+		case "prompt":
+			return map[string]any{"result": b.Native.TouchID(str(m2(args, "reason")))}, nil
+		default:
+			return nil, fmt.Errorf("shell: no touchid op %q", op)
 		}
 	}
 	return nil, fmt.Errorf("shell: nothing hears %s", channel)

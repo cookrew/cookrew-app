@@ -246,7 +246,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 		// .cr-pet-card-head: the face (36), who (9 after), the × in its corner.
 		ui.Row(c).FillWidth().Height(36).Gap(9).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(36, 36).Children(func() {
-				Avatar(c, FaceOf(a.ID, a.Harness, "waiting", a.Orch, "regular"), 36)
+				s.inkFace(c, FaceOf(a.ID, a.Harness, "waiting", a.Orch, "regular"), 36, "waiting")
 			}).Label("Open " + a.Name + " in full").OnClick(func() { s.m17BarClose(); s.openFull(a.ID) })
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, a.Name).Font(Serif).FontSize(15).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Height(18).Translate(0, -2)
@@ -318,7 +318,7 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	line := StatusWord(status) + " · " + s.m17AwayLine(*ag)
 	agent := *ag
 	s.m17AwayCard(c, k, b, face, w, h, m17Away{
-		face:  func() { Avatar(c, FaceOf(agent.ID, agent.Harness, status, agent.Orch, "small"), 32) },
+		face:  func() { s.agentFace(c, k, agent.ID, agent.Harness, status, agent.Orch, 32, "small") },
 		title: ag.Name, where: ws.Name, line: line, key: "bar-away-" + ag.ID,
 		open: func() {
 			s.m17BarClose()

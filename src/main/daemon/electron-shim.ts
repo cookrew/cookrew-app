@@ -322,7 +322,7 @@ let ownerHasConnected = false
 const toShell = (name: string, ...args: unknown[]): void => toOwner(`$shell:${name}`, args)
 
 /** The daemon's own asks (owner-link.ts · ask), wired by entry.ts: what only the app's hands can do. */
-type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<unknown>
+type ShellAsk = (channel: string, args: readonly unknown[], timeoutMs?: number) => Promise<unknown>
 
 /**
  * Kept on globalThis, not in a module variable: the bundle can hold two copies
@@ -339,9 +339,14 @@ export function setShellAsk(fn: ShellAsk | null): void {
   // sealing calls are synchronous, and one that arrives before the ask's answer
   // would be refused (a secret the owner meant to keep, dropped once).
   if (fn !== null) {
+    // A new link is a new chance: a keychain locked last time may be open now.
+    secretsRefusedAt = null
     refreshSecretsKey()
     // Who the app is, before main first asks (remoteBuild's name for Settings).
     refreshIdentity()
+    // And whether it can ask for a finger, before the lock screen first reads
+    // the account's status (canPromptTouchID is synchronous to main).
+    refreshTouchId()
   }
 }
 
@@ -379,7 +384,7 @@ const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number)
   if (!launch.nativeShell) return Promise.reject(new Error(`${channel}: this owner answers no asks`))
   const ask = askSlot.__cookrewShellAsk ?? null
   if (ask === null) return Promise.reject(new Error(`${channel}: the app is not there to answer`))
-  return timeoutMs === undefined ? ask(channel, args) : (ask as (c: string, a: readonly unknown[], t: number) => Promise<unknown>)(channel, args, timeoutMs)
+  return timeoutMs === undefined ? ask(channel, args) : ask(channel, args, timeoutMs)
 }
 
 /**
@@ -664,6 +669,9 @@ export const daemonIpcChannels = (): readonly string[] => [...handlers.keys()]
  * REFUSED, never answered for the person (a "turn on remote control?" box
  * answered 0 could mean yes).
  */
+/** A question waits for a person, not for a frame: the link's 10 s default answered "no" for them. */
+const DIALOG_ASK_MS = 10 * 60_000
+
 export const dialog = loud('dialog', {
   showOpenDialog: (): Promise<{ canceled: true; filePaths: string[] }> => Promise.resolve({ canceled: true, filePaths: [] }),
   showSaveDialog: (): Promise<{ canceled: true; filePath: undefined }> => Promise.resolve({ canceled: true, filePath: undefined }),
@@ -689,7 +697,7 @@ export const dialog = loud('dialog', {
         defaultId: typeof options?.defaultId === 'number' ? options.defaultId : 0,
         cancelId: typeof options?.cancelId === 'number' ? options.cancelId : -1
       }
-    ])) as { response?: unknown } | null
+    ], DIALOG_ASK_MS)) as { response?: unknown } | null
     const response = Number(answer?.response)
     return { response: Number.isFinite(response) ? response : -1, checkboxChecked: false }
   },
@@ -870,9 +878,10 @@ export const powerSaveBlocker = {
  * own, AES-GCM — and the daemon asks it. A build whose keychain is refused (a
  * sandbox with no keychain, an ad hoc copy) says so and stays put, as before.
  *
- * Values sealed by the Electron build open with another key: the app refuses
- * them with words ("stored by an older Cookrew"), and secrets-store says what
- * to do about it (secrets-store.ts).
+ * Values sealed by the Electron build open with another key: the installed app
+ * seals them again with its own at launch (native/secrets_legacy.go); one it
+ * cannot prove is refused with words ("stored by an older Cookrew"), and
+ * secrets-store says what to do about it (secrets-store.ts).
  */
 /**
  * The key is the app's (it makes it in the login keychain on first use), and it
@@ -883,23 +892,38 @@ export const powerSaveBlocker = {
  */
 let secretsKey: Buffer | null = null
 let secretsAsking = false
-let secretsFailed = false
+/**
+ * When the app last refused the key (a denied or locked keychain) or did not
+ * answer in time (its keychain prompt still up): asked again SECRETS_RETRY_MS
+ * later, or at once when it connects again. setShellAsk runs once a daemon, so
+ * a refusal that stuck would refuse every seal until a restart. The app keeps
+ * its own answer, so asking again never raises a second prompt. "Not there to
+ * answer" is no refusal at all: boot's secrets.migrate asks before the link is
+ * up, and that once made every later seal refuse (12-03).
+ */
+export const SECRETS_RETRY_MS = 30_000
+let secretsRefusedAt: number | null = null
+let secretsSaid = ''
 
 const refreshSecretsKey = (): void => {
   if (!launch.nativeShell || secretsAsking || secretsKey !== null) return
+  if (secretsRefusedAt !== null && Date.now() - secretsRefusedAt < SECRETS_RETRY_MS) return
+  if (askSlot.__cookrewShellAsk == null) return
   secretsAsking = true
   void askShell('$shell:secrets', [{ op: 'key' }])
     .then((answer) => {
       const raw = (answer as { key?: unknown } | null)?.key
-      if (typeof raw !== 'string') return
-      const key = Buffer.from(raw, 'base64')
-      if (key.length === 32) secretsKey = key
+      const key = typeof raw === 'string' ? Buffer.from(raw, 'base64') : null
+      if (key === null || key.length !== 32) throw new Error('the app answered no 32-byte key')
+      secretsKey = key
+      secretsRefusedAt = null
     })
     .catch((error: unknown) => {
-      secretsFailed = true
+      secretsRefusedAt = Date.now()
       const why = String(error)
-      // Before entry.ts has the line, there is nobody to ask: not news.
-      if (!why.includes('not there to answer')) console.error(`[cookrewd] the app has no secrets key: ${why}`)
+      // Said once per reason: the scrub reads every few seconds.
+      if (why !== secretsSaid) console.error(`[cookrewd] the app has no secrets key: ${why}`)
+      secretsSaid = why
     })
     .finally(() => {
       secretsAsking = false
@@ -911,7 +935,7 @@ export const safeStorage = loud('safeStorage', {
   isEncryptionAvailable: (): boolean => {
     if (!launch.nativeShell) return false
     refreshSecretsKey()
-    return secretsKey !== null && !secretsFailed
+    return secretsKey !== null
   },
   encryptString: (plain: string): Buffer => {
     refreshSecretsKey()
@@ -982,6 +1006,27 @@ let grantStatus: string | null = null
 let grantAt = 0
 let grantAsking = false
 
+/** Whether the app can ask for a finger (core/shell · TouchIDAvailable), as it last answered. */
+let touchIdAvailable = false
+let touchIdAt = 0
+let touchIdAsking = false
+/** The sheet waits for a person (shell_touchid.go · touchIDLimit, 90 s); the ask a little longer. */
+const TOUCH_ID_ASK_MS = 100_000
+
+function refreshTouchId(): void {
+  if (!launch.nativeShell || touchIdAsking) return
+  touchIdAsking = true
+  void askShell('$shell:touchid', [{ op: 'available' }])
+    .then((answer) => {
+      touchIdAvailable = (answer as { available?: unknown } | null)?.available === true
+      touchIdAt = Date.now()
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      touchIdAsking = false
+    })
+}
+
 export const systemPreferences = loud('systemPreferences', {
   /**
    * The screen grant is the app's, and the app answers for it (core/shell ·
@@ -1046,8 +1091,31 @@ export const systemPreferences = loud('systemPreferences', {
     }
     return axStatus ?? false
   },
-  canPromptTouchID: (): boolean => false,
-  promptTouchID: (): Promise<never> => Promise.reject(new Error('cookrewd has no Touch ID to ask')),
+  /**
+   * Touch ID is the app's to present (core/shell · TouchID): the daemon has no
+   * identity of its own. Synchronous to main, so a cache the app fills, warmed
+   * at connect; a sensor can come and go (a lid closed on a desk display).
+   */
+  canPromptTouchID: (): boolean => {
+    if (!launch.nativeShell) return false
+    if (touchIdAt === 0 || Date.now() - touchIdAt >= GRANT_TTL_MS) refreshTouchId()
+    return touchIdAvailable
+  },
+  /**
+   * The system's own sheet, drawn by the app over its window. Electron's
+   * contract: resolves on a finger, rejects on anything else — a cancel too.
+   */
+  promptTouchID: async (reason?: unknown): Promise<void> => {
+    if (!launch.nativeShell) throw new Error('cookrewd has no Touch ID to ask')
+    const why = typeof reason === 'string' ? reason : ''
+    const answer = (await askShell('$shell:touchid', [{ op: 'prompt', reason: why }], TOUCH_ID_ASK_MS)) as { result?: unknown } | null
+    const result = typeof answer?.result === 'string' ? answer.result : 'refused'
+    if (result === 'unavailable') {
+      touchIdAvailable = false
+      touchIdAt = Date.now()
+    }
+    if (result !== 'approved') throw new Error(`Touch ID ${result}`)
+  },
   getUserDefault: (): undefined => undefined
 })
 

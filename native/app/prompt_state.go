@@ -60,9 +60,11 @@ type promptBox struct {
 	toast *sentToast
 
 	answers map[string]*waitAnswer
-	failed  string
-	failAt  time.Time
-	waitKey string // the draft as last seen, for a row's key typed into an empty box
+	// waitShown is the menu last shown over the box, kept while it fades out (prompt_menus.go · waitOver).
+	waitShown *waitShown
+	failed    string
+	failAt    time.Time
+	waitKey   string // the draft as last seen, for a row's key typed into an empty box
 
 	itemLeftOut string
 
@@ -72,8 +74,11 @@ type promptBox struct {
 	focus, whoFocused        bool
 
 	attaching int
-	voice     promptVoice
-	ear       promptEar
+	// dropHeld shows the drop cue as a file drag held over the box or the folded face would
+	// (prompt_drop.go; the Tester only drops).
+	dropHeld bool
+	voice    promptVoice
+	ear      promptEar
 }
 
 type sentToast struct {

@@ -46,11 +46,22 @@ func (s *Store) runFaceClock(ctx context.Context) {
 			// taken here: one more frame only while something on it moved.
 			live := s.m15.faceDrawn.Swap(false)
 			if live || was {
-				s.update(func() {})
+				s.askFaceFrame()
 			}
 			was = live
 		}
 	}
+}
+
+// askFaceFrame posts one frame for the faces, unless the last one asked has
+// not run yet: that one draws them at the clock's newest time anyway. The flag
+// is cleared on the UI thread as the request runs (every updater runs what it
+// is given: Window.Update queues without dropping).
+func (s *Store) askFaceFrame() {
+	if !s.m15.clockAsked.CompareAndSwap(false, true) {
+		return
+	}
+	s.update(func() { s.m15.clockAsked.Store(false) })
 }
 
 // m15FaceLive says a face of this phase moves on its own.
@@ -162,9 +173,15 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 	if f == nil {
 		return ui.Box(c).Size(size, size)
 	}
+	// prefers-reduced-motion (zoom.css): no lap, no blink — the clock held at the
+	// animations' start (the ring where it is drawn, the blink fully on).
+	reduced := c.Preferences().ReduceMotion
+	if reduced {
+		now = 0
+	}
 	l := m15CutFace(f.Markup, status)
 	base := &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup}
-	if m15FaceLive(status) {
+	if m15FaceLive(status) && !reduced {
 		s.m15.faceDrawn.Store(true)
 	}
 	if fx := s.p8BakeFraction(); fx != 0 && f.Logo == nil {

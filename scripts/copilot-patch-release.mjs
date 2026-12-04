@@ -139,6 +139,12 @@ async function landOnMain({ token, version, notes }) {
 
 function tagMain(token, tag, version) {
   git(REPO, 'fetch', '-q', 'origin', 'main')
+  // The release restores the trees main's CI saves; a tag pushed before they
+  // land installs from scratch (scripts/wait-main-deps-cache.mjs). Never fails.
+  const main = git(REPO, 'rev-parse', 'FETCH_HEAD')
+  const env = { ...laneEnv(process.env), GH_TOKEN: token }
+  say('waiting for main CI to save the installed dependencies')
+  say(run('node', ['scripts/wait-main-deps-cache.mjs', main], { cwd: REPO, env }).stdout.trim())
   if (!run('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { cwd: REPO }).ok) {
     git(REPO, 'tag', '-a', tag, '-m', `Cookrew ${version}`, 'FETCH_HEAD')
   }

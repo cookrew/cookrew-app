@@ -198,6 +198,8 @@ type Store struct {
 	sent   map[string]sentReply
 	// unfolded is the words a card's body was unfolded on, by agent (CardBody.tsx · openOn).
 	unfolded map[string]string
+	// unfoldScroll is how far an unfolded body is scrolled, by agent; folding starts it over (CardBody.tsx · scrollTop = 0).
+	unfoldScroll map[string]*ui.ScrollState
 	// full is the agent shown in full ("" = none); look is its body's look
 	// ("log", the terminal; "chat" the transcript, not ported yet).
 	full string
@@ -229,7 +231,9 @@ type Store struct {
 	m13 m13Sheets
 	// m17 is the cards' failures and refusals, the bar's card and another machine's card (m17_*.go).
 	m17 m17Cards
-	p6  p6State
+	// dv is the devices stop's hands: the picked face, each screen's scroll, the keys' ring (devices_hands.go).
+	dv devicesHands
+	p6 p6State
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).

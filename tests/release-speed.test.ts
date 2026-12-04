@@ -46,7 +46,7 @@ it('restores only exact installed trees, with CI alone saving after a real insta
     if (job === check) {
       expect(saves).toHaveLength(1)
       expect(saves[0]).toMatchObject({
-        if: "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.restored != 'true'",
+        if: "matrix.shard == 1 && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.deps.outputs.restored != 'true'",
         with: { key: '${{ steps.deps.outputs.key }}', path: restore.with?.path }
       })
       expect(job.steps[install + 1]?.run).toBe('node scripts/check-installed-deps.mjs')

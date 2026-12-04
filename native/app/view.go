@@ -19,6 +19,7 @@ func (s *Store) View(c *ui.Context) {
 // viewSized is View in a box of its own size: the window's, or a guest
 // machine's place under this window's title line (p6_machine_guest.go).
 func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
+	s.dv.newPass()    // the devices stop's faces, listed again as this pass draws them (devices_hands.go)
 	s.p7RoomPass()    // a room no part drew last frame is let go
 	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
 	s.p2ReplicaBoot()
@@ -45,6 +46,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			s.crashSheetView(c, k, ww, wh)
 		}
 	})
+	// The devices stop's keys come last: a sheet, the wall or a menu built above takes its own first (devices_hands.go).
+	s.dvKeys(c)
 	s.pressPassDone()
 }
 
@@ -216,6 +219,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.dock(c, k, float32(w), float32(h))
 		s.m17BarCardView(c, k, w, h)
 		s.m17RemoteCardView(c, k, w, h)
+		s.dvCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 		s.p6GuestView(c, k, w, h)
 		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)

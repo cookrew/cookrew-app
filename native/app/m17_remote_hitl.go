@@ -394,7 +394,7 @@ func (s *Store) m17BarRemoteCard(c *ui.Context, k Ink, b *m17BarCard, face rect,
 			agent := e
 			status := map[bool]string{true: "waiting", false: "done"}[agent.Why == "waiting"]
 			s.m17AwayCard(c, k, b, face, w, h, m17Away{
-				face:  func() { Avatar(c, FaceOf(agent.AgentID, agent.Harness, status, agent.Orch, "small"), 32) },
+				face:  func() { s.inkFace(c, FaceOf(agent.AgentID, agent.Harness, status, agent.Orch, "small"), 32, status) },
 				title: e.Name, where: e.WorkspaceName, machine: e.MachineName, line: line, key: "bar-remote-" + b.ID, open: open,
 			})
 			return

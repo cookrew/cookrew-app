@@ -118,7 +118,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		for i, o := range t.owners {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
-				Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26)
+				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
 			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-g.owner[0]-float64(i)*30, g.owner[1])
 		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's

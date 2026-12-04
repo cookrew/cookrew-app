@@ -34,10 +34,10 @@ func p4InkStatusOfRow(phase string, unread bool) string {
 	return phase
 }
 
-// p4Avatar is AgentAvatar: the ink face, 24 across, its status drawn in it.
-func p4Avatar(c *ui.Context, id, harness, status string, orch bool) ui.Element {
+// p4Avatar is AgentAvatar: AgentFace, 24 across, its status drawn and moving in it.
+func (s *Store) p4Avatar(c *ui.Context, k Ink, id, harness, status string, orch bool) ui.Element {
 	return ui.Box(c).Size(24, 24).Key("agent-avatar-" + id).Children(func() {
-		Avatar(c, FaceOf(id, harness, status, orch, "small"), 24)
+		s.agentFace(c, k, id, harness, status, orch, 24, "small")
 	})
 }
 
@@ -304,7 +304,7 @@ func (s *Store) p4BoardRowBody(c *ui.Context, k Ink, r boardRow, tv *TurnView, e
 		if r.role != "" {
 			RoleAvatar(c, k, r.role, 24).Label("role " + r.role)
 		} else {
-			p4Avatar(c, r.id, HarnessOf(r.preset), p4InkStatusOfRow(phase, unread), r.orch)
+			s.p4Avatar(c, k, r.id, HarnessOf(r.preset), p4InkStatusOfRow(phase, unread), r.orch)
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).FillWidth().Height(18).Gap(6).AlignItems(ui.Center).Children(func() {

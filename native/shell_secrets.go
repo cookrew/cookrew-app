@@ -21,9 +21,9 @@ import (
 //
 // Electron's safeStorage kept one key in the keychain, under an item whose ACL
 // named the Electron binary; a MyGo bundle is another code identity, so the
-// values it sealed cannot be opened here (the owner ruled that acceptable:
-// re-enter them, and `cookrew secret read` still exports the old ones while the
-// old build is installed). This is the new sealer: 32 random bytes, made once
+// values it sealed do not open with this key. The installed app opens them
+// once with that old item and seals them again (secrets_legacy.go); one that
+// does not prove itself is entered again by the owner. This is the new sealer: 32 random bytes, made once
 // and kept in a login-keychain item of our own, and AES-GCM — authenticated,
 // unlike safeStorage's AES-CBC, so a wrong key or a tampered file fails plainly
 // instead of opening to noise.
@@ -66,6 +66,7 @@ func bundleDir(exe string) string {
 // sealer is the app's AES-GCM sealer, its key read from the keychain once.
 type sealer struct {
 	mu    sync.Mutex
+	raw   []byte
 	aead  cipher.AEAD
 	err   error
 	tried bool
@@ -134,18 +135,24 @@ func (s *sealer) open() (cipher.AEAD, error) {
 		s.err = err
 		return nil, err
 	}
-	s.aead = aead
+	s.aead, s.raw = aead, key
 	return aead, nil
 }
 
-// keyBytes is the 32 bytes in the keychain, made on first use.
+// keyBytes is the 32 bytes in the keychain, made on first use; read once, as open does.
 func (s *sealer) keyBytes() ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.key()
+	if _, err := s.open(); err != nil {
+		return nil, err
+	}
+	return s.raw, nil
 }
 
-// key is the 32 bytes in the keychain, made and stored on first use.
+// errKeychainItemExists is the store's "already there" on an add: never replaced, read instead.
+var errKeychainItemExists = errors.New("the keychain already has that item")
+
+// key is the 32 bytes in the keychain, made and stored when there is no item.
+// Any other answer (a prompt denied, a locked keychain) is an error and never a
+// new key: a key replaced is every value sealed with it lost for good.
 func (s *sealer) key() ([]byte, error) {
 	service := secretsService()
 	raw, err := keychainReadFn(service, secretsAccount)
@@ -165,7 +172,18 @@ func (s *sealer) key() ([]byte, error) {
 		return nil, err
 	}
 	if err := keychainAddFn(service, secretsAccount, key); err != nil {
-		return nil, err
+		if !errors.Is(err, errKeychainItemExists) {
+			return nil, err
+		}
+		// Another process made it first: theirs is the key.
+		raw, err := keychainReadFn(service, secretsAccount)
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) != 32 {
+			return nil, errors.New("the keychain's Cookrew key is not a 32-byte key")
+		}
+		return raw, nil
 	}
 	return key, nil
 }
