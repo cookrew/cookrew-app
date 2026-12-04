@@ -1,6 +1,11 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -11,6 +16,10 @@ import (
 // a tap opens one in a Cookrew browser card at its file:// address, wired to the agent and opened, where a picture
 // grows in the bubble.
 func TestTurnMediaOpensInABrowser(t *testing.T) {
+	// The player pages go under the user's cache (os.UserCacheDir: $HOME/Library/Caches on a Mac).
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	deepMediaPrompt = `Watch /tmp/My\ Rec.mov then read /tmp/report.pdf`
 	defer func() { deepMediaPrompt = "" }()
 	s, src, pump, cancel := deepStore(t)
@@ -44,8 +53,19 @@ func TestTurnMediaOpensInABrowser(t *testing.T) {
 		}
 		return made != nil && len(src.wired) > 0
 	})
-	if made["url"] != "file:///tmp/My%20Rec.mov" || made["name"] != "My Rec.mov" {
-		t.Fatalf("the card: %+v", made)
+	// A video opens on a player page (Chrome downloads a bare .mov): its own <video> on the file's address.
+	cache, _ := os.UserCacheDir()
+	sum := sha256.Sum256([]byte("/tmp/My Rec.mov"))
+	page := filepath.Join(cache, "cookrew", "players", hex.EncodeToString(sum[:])+".html")
+	if made["url"] != fileURL(page) || made["name"] != "My Rec.mov" {
+		t.Fatalf("the card: %+v, want the player page %s", made, fileURL(page))
+	}
+	html, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatalf("no player page: %v", err)
+	}
+	if !strings.Contains(string(html), `<video src="file:///tmp/My%20Rec.mov" controls autoplay`) || !strings.Contains(string(html), "<title>My Rec.mov</title>") {
+		t.Fatalf("the player page: %s", html)
 	}
 	src.mu.Lock()
 	wired := src.wired[len(src.wired)-1]
@@ -71,5 +91,47 @@ func TestTurnMediaOpensInABrowser(t *testing.T) {
 	pump("the card opened", func() bool { tt.Frame(); return s.item == made["id"] })
 	if s.deep.arts.opening != "" {
 		t.Errorf("still waiting after it opened: %q", s.deep.arts.opening)
+	}
+	// The card it made carries the player's address: a second tap on the video opens it again, no new card.
+	s.Workspace.Nodes = append(s.Workspace.Nodes, Card{ID: made["id"].(string), Kind: "browser", URL: made["url"].(string)})
+	src.mu.Lock()
+	before := len(src.added)
+	src.mu.Unlock()
+	s.openItem("")
+	s.openFull("rr-reviewer")
+	pump("the transcript again", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	tt.Frame()
+	if err := tt.Click("My Rec.mov"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	src.mu.Lock()
+	again := len(src.added)
+	src.mu.Unlock()
+	if again != before || s.item != made["id"] {
+		t.Errorf("a second tap made %d more cards and opened %q, want the same card %v", again-before, s.item, made["id"])
+	}
+	// A PDF opens on its own address: Chrome's own viewer shows it.
+	s.openItem("")
+	s.openFull("rr-reviewer")
+	pump("the transcript a third time", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	tt.Frame()
+	if err := tt.Click("report.pdf"); err != nil {
+		t.Fatal(err)
+	}
+	var pdfCard map[string]any
+	pump("the PDF's card", func() bool {
+		tt.Frame()
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		for _, n := range src.added {
+			if n["name"] == "report.pdf" {
+				pdfCard = n
+			}
+		}
+		return pdfCard != nil
+	})
+	if pdfCard["url"] != "file:///tmp/report.pdf" {
+		t.Errorf("the PDF's card: %+v", pdfCard)
 	}
 }
