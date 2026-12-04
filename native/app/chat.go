@@ -153,7 +153,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 				prompt(words, tPrompt != nil)
 			}
 		}
-		s.pictureStrip(c, k, picturesOfTurn(b, a.ID), w)
+		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
 		legs := ChatLegsOf(b)
 		closing := len(legs) - 1
 		for i := len(legs) - 1; i >= 0; i-- {
