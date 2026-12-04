@@ -3,7 +3,7 @@
 // prompt are pictures, and taking one out of the draft again.
 
 import { describe, expect, it } from 'vitest'
-import { imageMimeOf, imagePathsIn, withoutImagePath } from '../src/shared/prompt-images'
+import { imageMimeOf, imagePathsIn, mediaMimeOf, pictureKindOf, withoutImagePath } from '../src/shared/prompt-images'
 
 const SHOT = '/Users/me/.cookrew/attachments/pasted-image-1.png'
 
@@ -56,5 +56,33 @@ describe('withoutImagePath', () => {
   it('other words and other paths stay', () => {
     const other = '/x/other.png'
     expect(withoutImagePath(`${SHOT} ${other} hi`, SHOT)).toBe(`${other} hi`)
+  })
+})
+
+// MEDIA, DRAWN AS PICTURES (owner, 2026-12-04): a video or a PDF a prompt names by path is drawn as a thumb
+// the way a screenshot is (the reader hands back its QuickLook picture); imageMimeOf still means a real image.
+describe('media named in a prompt', () => {
+  it('knows videos and PDFs by extension, any case, apart from images', () => {
+    expect(mediaMimeOf('/a/b.MOV')).toBe('video/quicktime')
+    expect(mediaMimeOf('/a/b.mp4')).toBe('video/mp4')
+    expect(mediaMimeOf('/a/b.m4v')).toBe('video/x-m4v')
+    expect(mediaMimeOf('/a/b.webm')).toBe('video/webm')
+    expect(mediaMimeOf('/a/b.pdf')).toBe('application/pdf')
+    expect(mediaMimeOf('/a/b.png')).toBeNull()
+    expect(imageMimeOf('/a/b.mov')).toBeNull()
+  })
+
+  it('a drawn picture is an image or a medium, and says which', () => {
+    expect(pictureKindOf('/a/b.png')).toBe('image')
+    expect(pictureKindOf('/a/b.mov')).toBe('video')
+    expect(pictureKindOf('/a/b.PDF')).toBe('pdf')
+    expect(pictureKindOf('/a/b.txt')).toBeNull()
+  })
+
+  it('a prompt’s videos and PDFs are among its pictures, in order, and come out again', () => {
+    const mov = '/Users/me/.cookrew/attachments/Screen Recording 1.mov'
+    const text = `see /Users/me/a.pdf and /Users/me/.cookrew/attachments/Screen\\ Recording\\ 1.mov and ${SHOT}`
+    expect(imagePathsIn(text)).toEqual(['/Users/me/a.pdf', mov, SHOT])
+    expect(withoutImagePath(text, mov)).toBe(`see /Users/me/a.pdf and and ${SHOT}`)
   })
 })
