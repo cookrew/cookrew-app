@@ -27,7 +27,7 @@ export interface ConsoleConfig {
   readonly relayOrigins?: readonly string[]
 }
 
-const LOOPBACK = /^(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1)$/
+const LOOPBACK = /^(localhost|([a-z0-9-]+\.)+localhost|127\.0\.0\.1)$/
 
 function originOf(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string' || raw === '') return null

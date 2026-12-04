@@ -135,6 +135,22 @@ describe('entering machines from the phone', () => {
     }
   })
 
+  it('two parts of one page entering the same machine at once (the fleet read and the door, after a reload) make ONE entry: the second begin never spends the first one\'s challenge', async () => {
+    const grants = memoryGrants()
+    const options = await grantOptions(browser.registry)
+    expect(await proveForGrant(deps(machines[0], grants), PASSWORD, options!)).toEqual({ kind: 'granted' })
+    const begins: string[] = []
+    const counted = (m: Machine): Machine => ({ ...m, http: { get: m.http.get, post: async (p, b) => (p.endsWith('/begin') && begins.push(p), m.http.post(p, b)) } })
+    const m = counted(machines[0])
+    const [fleet, door] = await Promise.all([enterWithGrant(deps(m, grants), m.desktopId), enterWithGrant(deps(m, grants), m.desktopId)])
+    expect(fleet.kind).toBe('entered')
+    expect(door).toEqual(fleet)
+    expect(begins).toHaveLength(1)
+    // Over, it is asked anew: a later entry is its own.
+    expect((await enterWithGrant(deps(m, grants), m.desktopId)).kind).toBe('entered')
+    expect(begins).toHaveLength(2)
+  })
+
   it('proves with a passkey', async () => {
     const { pair, credentialId } = world.addPasskey(username)
     const grants = memoryGrants()

@@ -265,7 +265,7 @@ let browserMachines: RelayMachines | null = null
 /** The page's own wiring, made on first use: this origin's storage, its fetch, its account key at each door. */
 export async function relayMachines(): Promise<RelayMachines> {
   if (browserMachines) return browserMachines
-  const [{ heldRelay, machineBaseOf, relayFetch, relayHeadersFor, scopeNeedsMachine }, { browserPairDeps, enterWithGrant }, { accountDevice }] = await Promise.all([
+  const [{ heldRelay, machineBaseOf, relayFetch, relayHeadersFor, scopeNeedsMachine }, { browserPairDeps, enterWithGrant, sealedRetrying }, { accountDevice }] = await Promise.all([
     import('./machine-scope'),
     import('./account-pair-client'),
     import('./account-device')
@@ -281,7 +281,10 @@ export async function relayMachines(): Promise<RelayMachines> {
     machineBase: (machineId) => machineBaseOf(machineId),
     relayHeaders: () => relayHeadersFor(),
     // Every call at the relay's one address, so the browser asks its preflight once (machine-scope.ts · relayRequestFor).
-    fetch: relayFetch(),
+    // A machine that takes this browser only sealed refuses a read in the clear before any route runs: the read
+    // goes again on the sealed session (the account's, with no connect code: one sign-in), never plain again.
+    // Keyed by the machine's own id, so entering another machine does not end it (heldRelay).
+    fetch: sealedRetrying(relayFetch(), { held: heldRelay }),
     tokens: {
       read: (key) => {
         try {
