@@ -6,6 +6,43 @@ import (
 	"testing"
 )
 
+// The "@…" / "#…" being typed and what it could become, against the TS (artifact-refs.ts ·
+// pendingName, suggestionsFor): the list the console's box shows over the words.
+func TestPromptPendingNameMatchesRenderer(t *testing.T) {
+	r := &promptRand{rand.New(rand.NewPCG(7, 7))}
+	names := []string{"Docs", "docs site", "Notes", "İz", "笔记", "🚀 Board", "Rev", "Reviewer", "Re", " ", "ΣΟΦΙΑ", "release-checklist", "Release notes", "Planner", "plan b"}
+	bits := []string{"@", "#", " @", " #", "@re", "#do", " @Re", "@rev", "#笔", "@ΣΟ", "@İ", "fix ", "the ", "a@", "x#", "\t", " ", "do", "s", "e", "🚀", " b"}
+	pick := func() []string {
+		out := []string{}
+		for j := r.IntN(6); j > 0; j-- {
+			out = append(out, names[r.IntN(len(names))])
+		}
+		return out
+	}
+	var cases []promptCase
+	for i := 0; i < 3000; i++ {
+		var b strings.Builder
+		for j := r.IntN(5); j >= 0; j-- {
+			b.WriteString(bits[r.IntN(len(bits))])
+		}
+		cases = append(cases, promptCase{"pending", []any{b.String(), pick(), pick()}})
+	}
+	runPromptOracle(t, cases, func(c promptCase) any {
+		var text string
+		var ats, hashes []string
+		argsAs(t, c, &text, &ats, &hashes)
+		pend := pendingName(text, ats, hashes)
+		if pend == nil {
+			return nil
+		}
+		list := ats
+		if pend.sigil == "#" {
+			list = hashes
+		}
+		return map[string]any{"sigil": pend.sigil, "start": pend.start, "query": pend.query, "options": append([]int{}, suggestionsFor(pend.query, list, 6)...)}
+	})
+}
+
 // "#Name", "@Name" and the attached item against the TS (artifact-refs.ts, prompt-target.ts, prompt-words.ts).
 func TestPromptRefsMatchRenderer(t *testing.T) {
 	r := &promptRand{rand.New(rand.NewPCG(6, 6))}
