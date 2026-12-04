@@ -76,6 +76,7 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	d.Link.SetAsk(bridge.Ask)
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
+	crashNote("daemon_started", nil)
 	// A daemon that ends on its own leaves a report, and the sheet asks then (app/crash_sheet.go).
 	watchDaemonDeath(d, bridge.Relaunching)
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
@@ -127,6 +128,7 @@ func oneInstance() bool {
 		return false
 	}
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		crashNote("second_instance", nil)
 		if daemonBridge != nil {
 			daemonBridge.SecondInstance(args)
 			daemonBridge.Focused(true)

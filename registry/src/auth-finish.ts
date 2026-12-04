@@ -5,6 +5,8 @@ import type { ProviderProof } from './v2-oauth-providers'
 import { refuse, v2Json, type V2Context, type V2Identity } from './v2-http'
 import { SESSION_TTL_MS } from './v2-tokens'
 import { tokenExpiry, type VerifiedBy } from './v2-session-age'
+import { isSandbox } from './v2-accounts'
+import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 
 /**
  * IS THIS REQUEST STILL WAITING? Asked at the last moment before anything is
@@ -87,10 +89,57 @@ export function finishRequest(
   v2Json(ctx.response, 200, { status: 'authorized', handoff: request.client === 'cli' ? { kind: 'cli' } : handoff, ...extra })
 }
 
+/** What a sign-in's first step was: the account password, a provider's round trip, or none (a passkey alone). */
+export type FirstFactor = 'password' | 'provider' | null
+
+/**
+ * DID THIS SIGN-IN MAKE THE PROOF A DEVICE PASS TAKES (owner 2026-12-04: signing
+ * in is the proof). A pass for every machine takes a passkey touched by a
+ * verified person, or the account password typed, at that moment, and nothing
+ * else (v2-device-grant.ts · provenNow; auth-grant.ts for the console). The same
+ * two, made in the sign-in, count:
+ *
+ *   - the account password was its first step. The ladder then made it climb
+ *     its second step as well, so this is more than the gate's password alone;
+ *   - a passkey ANSWERED in it (the whole sign-in, or its second step). A
+ *     passkey set up in this same sign-in (`trust: false`) answered nothing yet.
+ *
+ * Not a provider's round trip, whatever followed it (security review
+ * 2026-11-10: a provider is not the password), and not a recovery code on its
+ * own, the rescue.
+ */
+export function signInProvesPass(input: { readonly by: VerifiedBy | undefined; readonly firstFactor: FirstFactor; readonly trust: boolean }): boolean {
+  if (input.firstFactor === 'password') return true
+  return input.by === 'passkey' && input.trust
+}
+
+/**
+ * THE CONSOLE'S PASS, MINTED WITH ITS SIGN-IN. The same pass the console asks
+ * for afterwards (v2-device-grant.ts · issueGrant, auth-grant.ts · spendGrant):
+ * twelve hours, for the key the console proved it holds when it opened this
+ * request (auth-requests.ts), under the sitting just started, so signing out
+ * ends it. Null for anything else: another client, an account locked down
+ * after "Not me" (a passkey still signs it in, and the gate gives it no pass
+ * either), a sandbox, a key that cannot be named.
+ */
+function consolePass(ctx: V2Context, request: AuthRequest, username: string, deviceId: string, sitting: string): { grant: string; exp: number; deviceId: string } | null {
+  if (request.client !== 'console') return null
+  if (ctx.v2.factors.store.mustChangePassword(username)) return null
+  const device = ctx.v2.accounts.get(username)?.devices.find((d) => d.id === deviceId) ?? null
+  if (device === null || isSandbox(device)) return null
+  const jkt = jwkThumbprint(device.jwk)
+  if (jkt === null) return null
+  const minted = ctx.v2.tokens.mintGrant(username, deviceId, jkt, sitting)
+  ctx.v2.auth?.log('device pass: with the console sign-in')
+  return { grant: minted.token, exp: minted.exp, deviceId }
+}
+
 /**
  * A SESSION FOR THE REQUEST'S DEVICE, minted and held. `codes` is set when the
  * account was made on this page: its recovery codes are shown once, here,
  * because this is the only screen the person who made it is looking at.
+ * `firstFactor` says what the sign-in's first step was: with `verifiedBy` it
+ * decides whether a console is handed its device pass with the session.
  */
 export function authorizeSession(
   ctx: V2Context,
@@ -98,7 +147,7 @@ export function authorizeSession(
   username: string,
   deviceId: string,
   hasPassword: boolean,
-  options: { codes?: boolean; verifiedBy?: VerifiedBy; trust?: false } = {}
+  options: { codes?: boolean; verifiedBy?: VerifiedBy; trust?: false; firstFactor?: FirstFactor } = {}
 ): boolean {
   const { v2, response } = ctx
   if (!stillOpen(ctx, request)) return false
@@ -115,10 +164,12 @@ export function authorizeSession(
   }
   const minted = v2.tokens.mintSession(username, deviceId, session.jti, tokenExpiry(session, ctx.v2.now(), SESSION_TTL_MS), via)
   const codes = options.codes === true ? v2.accounts.mintRecoveryCodes(username, session.jti) : null
+  const proved = signInProvesPass({ by: options.verifiedBy, firstFactor: options.firstFactor ?? null, trust: options.trust !== false })
+  const pass = proved ? consolePass(ctx, request, username, deviceId, session.sitting ?? session.jti) : null
   finishRequest(
     ctx,
     request,
-    { status: 201, body: { token: minted.token, exp: minted.exp, deviceId, username, hasPassword } },
+    { status: 201, body: { token: minted.token, exp: minted.exp, deviceId, username, hasPassword, ...(pass === null ? {} : { pass }) } },
     codes === null ? {} : { codes }
   )
   return true

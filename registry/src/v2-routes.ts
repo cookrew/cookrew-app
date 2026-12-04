@@ -216,7 +216,7 @@ async function claimAccount(ctx: V2Context): Promise<void> {
 function legacyClaimSession(ctx: V2Context, username: string, deviceId: string): void {
   const { v2, response } = ctx
   if (ctx.auth !== undefined) {
-    authorizeSession(ctx, ctx.auth.request, username, deviceId, true, { codes: true, verifiedBy: 'password' })
+    authorizeSession(ctx, ctx.auth.request, username, deviceId, true, { codes: true, verifiedBy: 'password', firstFactor: 'password' })
     return
   }
   const session = v2.accounts.startSession(username, deviceId, { verifiedBy: 'password' })

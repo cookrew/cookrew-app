@@ -227,7 +227,7 @@ async function finish(ctx: V2Context, id: string): Promise<void> {
     return
   }
   // Set up in this sign-in: it proves no more than the first factor, so it trusts no machine.
-  if (completeSignIn(ctx, pending.username, pending.device, by, false)) ctx.v2.factors.pending.close(id)
+  if (completeSignIn(ctx, pending.username, pending.device, by, false, pending.via === undefined ? 'password' : 'provider')) ctx.v2.factors.pending.close(id)
 }
 
 /** The set-up routes, under /v2/sessions/:id/setup. Answers false for anything else. */

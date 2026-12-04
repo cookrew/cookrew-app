@@ -58,7 +58,8 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	// A phone (ZoomView.tsx · narrow): the crew's width fills the screen, its
 	// words are drawn at their size on screen (p6_crew_phone.go).
 	narrow := p6Narrow(w)
-	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, s.tiesOf(ws))
+	ties := s.tiesOf(ws)
+	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, ties)
 	rest := fitCam(crew.Box, w, h)
 	if narrow {
 		pc := zoom.P6PhoneCrew(crew, w, h, 0)
@@ -66,6 +67,9 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	}
 	K := s.m15Cam(StopAgents, rest)
 	ground(c, k, K, crew.Box, 0.55)
+	// The crew's ties as light, under the faces (⋯ → Agent light; crew_light.go).
+	fold, tieIn := s.crewFold(crew.At, ties)
+	s.crewLight(c, k, K, w, h, crew.At, ties, fold, tieIn)
 	top := 0.0
 	for _, p := range crew.At {
 		top = math.Min(top, p.Y)
@@ -86,31 +90,44 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		nameW = float32(max(40, min(180, (zoom.COL*K.S-8)*15/11)) * 11 / 15)
 	}
 
+	hovered := ""
 	for _, a := range ws.Agents {
 		p := crew.At[a.ID]
 		// On the way between stops the frame may put the face elsewhere: out of
 		// the open workspace's fan on the machine, or back into it (m15_tween.go).
 		per := 1.0
+		inRow := true
+		// The fold round a hovered face carries the others where their place on it lies (crew_light.go).
+		fa := zoom.FoldedAgent{K: 1, Back: 1}
 		if f := s.m15FaceOf(a.ID, K); f != nil {
-			p, per = zoom.Pos{X: f.X, Y: f.Y}, f.S
+			p, per, inRow = zoom.Pos{X: f.X, Y: f.Y}, f.S, false
+		} else {
+			fa = fold.Agent(a.ID, p)
+			p, per = zoom.Pos{X: p.X + fa.DX, Y: p.Y + fa.DY}, fa.K
 		}
+		back := float32(fa.Back)
 		cx, cy := K.X(p.X), K.Y(p.Y)
 		status := s.statusOf(a)
 		face := K.L(64 * per)
 		inked := s.faceStatus(a.ID, status)
 		word, _ := s.shownWord(a.ID, status, StatusWord(status))
-		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2, 8, 0, k.Shadow).Children(func() {
+		// What the fold lifts casts its shadow on the page below it, the higher the further and softer (zoom.css · .zv-av, --zv-lift).
+		lift := float32(math.Round(fa.Lift*20)/20) * face / 64
+		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.Shadow).Opacity(back).Children(func() {
 			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
 			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() { s.focusAgent(a.ID) })
 		s.cardMenuPress(av, a.ID)
+		if inRow && av.Hovered() {
+			hovered = a.ID
+		}
 		if status == "waiting" {
 			d := K.L(12 * per)
-			At(ui.Box(c).Size(d, d).Radius(d/2).Background(k.Wait).Shadow(0, 0, 0, 3, k.Paper),
+			At(ui.Box(c).Size(d, d).Radius(d/2).Background(k.Wait).Shadow(0, 0, 0, 3, k.Paper).Opacity(back),
 				cx+22*K.S*per-float64(d)/2, cy-22*K.S*per-float64(d)/2)
 		}
 		// Its things, as coins round its shoulder: only once it stands in its row.
-		if per == 1 {
+		if inRow {
 			for i := range a.Attachments {
 				if i >= 4 {
 					break
@@ -119,18 +136,24 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 				ang := (-28 + 32*float64(i)) * math.Pi / 180
 				coin := K.L(22)
 				x, y := cx+50*K.S*math.Cos(ang), cy+50*K.S*math.Sin(ang)
-				At(s.coin(c, k, t, coin), x-float64(coin)/2, y-float64(coin)/2)
+				At(s.coin(c, k, t, coin).Opacity(back), x-float64(coin)/2, y-float64(coin)/2)
 			}
 		}
 		// Its name under the face, on a patch of paper.
 		// A click on the name opens, as the face does; a double-click renames it in place (name_edit.go).
-		At(ui.Row(c).Width(K.L(200)).Justify(ui.Center).Children(func() {
-			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
+		// Its field or refusal over the neighbours, and over an open card's outside press (name-edit.css · z-index 44).
+		nameRow := ui.Row(c).Width(K.L(200)).Justify(ui.Center).Opacity(back)
+		if s.nameOpen(a.ID, nameAtCrew) {
+			nameRow.ZIndex(41)
+		}
+		At(nameRow.Children(func() {
+			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(Serif).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
 					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 			})
 		}), cx-100*K.S, cy+42*K.S)
 	}
+	s.crewHover(c, hovered)
 	// An open card: a press anywhere else only closes it (ShelfCard.tsx · useOutsidePress).
 	for _, a := range ws.Agents {
 		if a.ID != s.card {

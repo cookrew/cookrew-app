@@ -19,7 +19,9 @@
  *
  * THE DEVICE PASS BY PASSWORD is the same round trip with another intent
  * (`grant`): a password is typed on the auth host and nowhere else (decision
- * F5). A passkey is touched in place (console-gate.ts).
+ * F5). A passkey is touched in place (console-gate.ts). A sign-in that made
+ * that proof already (the password with its second step, or a passkey) brings
+ * the pass back with the session, so neither is asked for straight after.
  *
  * Everything outside the rule is injected (the registry, storage, the clock,
  * navigation), so the whole of it runs in node against the real registry.
@@ -162,6 +164,17 @@ const readPending = (value: unknown): Pending | null =>
   typeof value.at === 'number'
     ? { state: value.state, verifier: value.verifier, intent: value.intent, returnTo: value.returnTo, at: value.at }
     : null
+
+/**
+ * The device pass a sign-in came back with (registry auth-finish.ts · consolePass), for the device
+ * that signed in; null when it brought none, which leaves the gate to ask (console-gate.ts).
+ */
+const passOf = (body: unknown, deviceId: string): DeviceGrant | null => {
+  const pass = isRecord(body) && isRecord(body.pass) ? body.pass : null
+  return pass !== null && typeof pass.grant === 'string' && typeof pass.exp === 'number' && pass.deviceId === deviceId
+    ? { grant: pass.grant, exp: pass.exp, deviceId }
+    : null
+}
 
 const parsed = (raw: string | null): unknown => {
   if (raw === null) return null
@@ -493,7 +506,10 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
       const signedIn = spent.status === 201 ? readHeld(spent.body) : null
       if (signedIn === null) return failed(messageOf(spent, 'Sign-in did not finish. Try again.'))
       keep(signedIn)
-      return { ok: true, intent: 'sign-in', returnTo }
+      // SIGNING IN IS THE PROOF (owner 2026-12-04): a sign-in that typed the password with its
+      // second step, or touched a passkey, comes back with the device pass for this browser's key.
+      const pass = passOf(spent.body, signedIn.deviceId)
+      return { ok: true, intent: 'sign-in', returnTo, ...(pass === null ? {} : { grant: pass }) }
     },
     signOut: async () => {
       // THE SIGN-IN IS ENDED AT THE REGISTRY, not just forgotten here. The device key renews a

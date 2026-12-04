@@ -90,6 +90,24 @@ describe('the daemon writes reports (main/crash-report.ts)', () => {
     expect(raw).not.toMatch(/server_name|hostname/)
   })
 
+  it("an async frame with no function's name is still the runtime's own, not ours (seen on a real GlitchTip)", () => {
+    const error = new Error('boom')
+    error.stack = [
+      'Error: boom',
+      '    at openStore (file:///Users/alice/app/out/daemon/index.js:10:5)',
+      '    at async node:internal/modules/esm/loader:650:26',
+      '    at async boot (/Users/alice/src/main/index.ts:20:3)'
+    ].join('\n')
+    const id = reporter().capture('js-exception', error)
+    const event = read(id as string).event as Record<string, any>
+    const frames = event.exception.values[0].stacktrace.frames as { filename: string; function: string; in_app: boolean }[]
+    expect(frames.map((f) => [f.function, f.filename, f.in_app])).toEqual([
+      ['boot', '~/src/main/index.ts', true],
+      ['?', 'node:internal/modules/esm/loader', false],
+      ['openStore', 'file://~/app/out/daemon/index.js', true]
+    ])
+  })
+
   it('beforeSend always answers null: the SDK is never handed something to send', () => {
     expect(reporter().beforeSend({ event_id: 'a'.repeat(32), message: 'x' }, 'js-exception')).toBeNull()
     expect(pendingReports(base)).toEqual([`${'a'.repeat(32)}.json`])

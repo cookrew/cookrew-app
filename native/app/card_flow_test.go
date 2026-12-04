@@ -42,8 +42,10 @@ func TestCardReplyAndClose(t *testing.T) {
 	tt.Type("Check the auth routes too")
 	tt.Key(0, ui.KeyEnter)
 	pump("the keys", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.typed) == 2 })
-	if got := strings.Join(src.typed, "|"); got != "rr-reviewer:Check the auth routes too|rr-reviewer:\r" {
-		t.Fatalf("typed %q", got)
+	// Reviewer is a Codex agent: a send clears its box and puts the words in whole, then Enter on
+	// its own (live_line.go · submitLine, live-line.ts · rebuildKeys).
+	if got, want := strings.Join(src.typed, "|"), "rr-reviewer:"+rebuildKeys("Check the auth routes too")+"|rr-reviewer:\r"; got != want {
+		t.Fatalf("typed %q, want %q", got, want)
 	}
 	if !tt.HasText("Check the auth routes too") || *s.draftOf("rr-reviewer") != "" {
 		t.Fatalf("after send: %q, draft %q", tt.Texts(), *s.draftOf("rr-reviewer"))

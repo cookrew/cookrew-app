@@ -161,6 +161,7 @@ func (n *nShell) Focus() {
 // relaunch asks the app to open again once this process has exited (the
 // daemon's app.relaunch: after a restart to turn on Screen Recording).
 func relaunch(bundle string) {
+	crashNote("relaunch", nil)
 	if bundle == "" {
 		if exe, err := os.Executable(); err == nil {
 			bundle = update.BundleOf(exe)
@@ -210,6 +211,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		}
 		// A link handed to this copy by name (open -a) is still heard, claimed or not.
 		mygo.App.OnOpenURL(func(link string) {
+			crashNote("open_url", map[string]any{"scheme": linkScheme(link)})
 			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
 			// that machine. cookrew:// is the account's, and the daemon knows its shapes.
 			mine := false
@@ -241,6 +243,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 }
 
 func power(event string) {
+	crashNote("power", map[string]any{"state": event})
 	if daemonBridge != nil {
 		daemonBridge.Power(event)
 	}

@@ -66,17 +66,18 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 	w, h := cardW*cardS, cardH*cardS
 	// The stage band: under the header (the stage's own 0) and above its foot.
 	x, y := cardSpot(face, w+cardOverRight, h, stageW, cardOverTop, stageH)
-	s.agentCardAt(c, k, a, x, y)
+	s.agentCardAt(c, k, nameAtCard, a, x, y)
 }
 
-// agentCardAt draws a's card with its top left corner at (x, y).
-func (s *Store) agentCardAt(c *ui.Context, k Ink, a FleetAgent, x, y float64) {
-	s.agentCardScaled(c, k, a, x, y, cardS, nil)
+// agentCardAt draws a's card with its top left corner at (x, y); host is
+// where it stands, for its name's field (name_edit.go · nameAt…).
+func (s *Store) agentCardAt(c *ui.Context, k Ink, host string, a FleetAgent, x, y float64) {
+	s.agentCardScaled(c, k, host, a, x, y, cardS, nil)
 }
 
 // agentCardScaled is AgentCard at sc times its 260×244 (the crew's and bar's 1.4; a pet's 1);
 // open is its onOpen (nil: the agent's full view).
-func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc float64, open func()) {
+func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent, x, y, sc float64, open func()) {
 	if open == nil {
 		open = func() { s.openFull(a.ID) }
 	}
@@ -98,10 +99,14 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*0.62), weightFor(L(64*0.62)))
 		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
-		// Its name and its state.
-		At(ui.Column(c).Children(func() {
+		// Its name and its state; its field or refusal over the card's words (name-edit.css · .zv-m:has(.cr-name-error)).
+		who := ui.Column(c)
+		if s.nameOpen(a.ID, host) {
+			who.ZIndex(5)
+		}
+		At(who.Children(func() {
 			// Its name renames on a double-click, as the crew's does (name_edit.go).
-			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, L(15), 600, k.Ink, L(180)}, nil, func(shown string) ui.Element {
+			s.nameHostWith(c, k, host, a.ID, a.Name, nameLook{Serif, L(15), 600, k.Ink, L(180)}, nil, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
 			})
 			col, weight := stateColor(k, status)

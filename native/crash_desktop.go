@@ -103,10 +103,11 @@ func watchDaemonDeath(d *daemon.Daemon, relaunching func() bool) {
 	}
 	go func() {
 		<-d.Exited()
+		code, sig := d.ExitStatus()
+		c.capt.Note("daemon_exited", map[string]any{"code": code, "signal": strings.ReplaceAll(sig, " ", "-")})
 		if c.stopping.Load() || relaunching() {
 			return
 		}
-		code, sig := d.ExitStatus()
 		if code == 0 && sig == "" {
 			return
 		}
@@ -122,6 +123,27 @@ func crashStopping() {
 	if deskCrash != nil {
 		deskCrash.stopping.Store(true)
 	}
+	crashNote("quit", nil)
+}
+
+// crashNote is one of the app's own steps on its crash trail (core/crash ·
+// Note): a name on its list, and only that name's fields. Nothing else of what
+// happened goes in — a link is its scheme, a power event its name.
+func crashNote(event string, data map[string]any) {
+	if deskCrash != nil {
+		deskCrash.capt.Note(event, data)
+	}
+}
+
+// linkScheme is a link as the crash trail keeps it: which of this app's schemes, or "other".
+func linkScheme(link string) string {
+	scheme, _, _ := strings.Cut(link, ":")
+	for _, s := range urlSchemes {
+		if strings.EqualFold(scheme, s) {
+			return s
+		}
+	}
+	return "other"
 }
 
 // onCrashFound runs fn when a report has just been written (the daemon died).

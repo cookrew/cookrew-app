@@ -525,7 +525,7 @@ async function claim(ctx: V2Context): Promise<void> {
   // sets up a passkey or an authenticator before its first session.
   if (v2.secondStep === 'legacy') {
     if (ctx.auth !== undefined) authorizeSession(ctx, ctx.auth.request, out.account.username, out.device.id, false, { codes: true, verifiedBy: 'provider' })
-    else completeSignIn(ctx, out.account.username, device, 'provider')
+    else completeSignIn(ctx, out.account.username, device, 'provider', true, 'provider')
     return
   }
   setupForNewAccount(ctx, out.account.username, device, { provider: proof.provider, subject: proof.subject })

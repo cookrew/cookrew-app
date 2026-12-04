@@ -1,4 +1,4 @@
-import { createStackParser, exceptionFromError, uuid4, type Event, type StackFrame, type StackLineParser } from '@sentry/core'
+import { createStackParser, exceptionFromError, uuid4, type Breadcrumb, type Event, type StackFrame, type StackLineParser } from '@sentry/core'
 import { readdirSync } from 'node:fs'
 import { homedir, release } from 'node:os'
 import path from 'node:path'
@@ -11,6 +11,7 @@ import {
   type CrashKind,
   type CrashReportFile
 } from '../shared/crash-report'
+import type { TrailBreadcrumb } from '../shared/crash-trail'
 import { usageShellOf } from '../shared/usage-events'
 
 /**
@@ -33,11 +34,15 @@ import { usageShellOf } from '../shared/usage-events'
  * (process-guards.ts), and a report written by a promise would never land.
  */
 
-/** V8's `    at fn (file:line:col)` and `    at file:line:col`. */
+/**
+ * V8's `    at fn (file:line:col)` and `    at file:line:col`, each maybe
+ * `async`. The `async` is the frame's, not its file's: `at async node:…:650:26`
+ * is the runtime's own module loader (a real GlitchTip showed it as ours).
+ */
 const v8Line: StackLineParser = [
   90,
   (line: string): StackFrame | undefined => {
-    const match = /^\s*at (?:(?:async )?(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(line)
+    const match = /^\s*at (?:async )?(?:(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(line)
     if (match === null) return undefined
     const filename = match[2]
     return {
@@ -64,6 +69,11 @@ export interface CrashReporterDeps {
   readonly pid?: number
   readonly platform?: string
   readonly osRelease?: string
+  /**
+   * The steps before it (crash-trail.ts · breadcrumbs): this daemon's and the
+   * app's, carried as the event's breadcrumbs and redacted with it.
+   */
+  readonly breadcrumbs?: () => readonly TrailBreadcrumb[]
 }
 
 export interface CrashReporter {
@@ -95,6 +105,15 @@ export function createCrashReporter(deps: CrashReporterDeps): CrashReporter {
   const platform = deps.platform ?? process.platform
   const sandboxed = env.COOKREW_SERVED === '1' || (env.COOKREW_SESSION ?? '') !== ''
   const rejections = new Set<string>()
+
+  /** The steps before it; a trail that cannot be read is a report without steps, never no report. */
+  const stepsBefore = (): Breadcrumb[] => {
+    try {
+      return [...(deps.breadcrumbs?.() ?? [])]
+    } catch {
+      return []
+    }
+  }
 
   const beforeSend = (event: Event, kind: CrashKind): null => {
     const clean = redactDeep(event, home)
@@ -128,7 +147,9 @@ export function createCrashReporter(deps: CrashReporterDeps): CrashReporter {
         rejections.add(key)
       }
       const id = uuid4()
+      const steps = stepsBefore()
       const event: Event = {
+        ...(steps.length > 0 ? { breadcrumbs: steps } : {}),
         event_id: id,
         timestamp: now() / 1000,
         platform: 'node',

@@ -192,7 +192,7 @@ function legacyFinish(ctx: V2Context, account: V2Account, rawDevice: unknown, de
   const hasFactor = next.includes('passkey') || next.includes('totp')
   const known = account.devices.some((d) => d.id === deviceId)
   if (hasFactor || (!known && account.devices.length > 0)) return false
-  completeSignIn(ctx, account.username, rawDevice, by)
+  completeSignIn(ctx, account.username, rawDevice, by, true, by)
   return true
 }
 

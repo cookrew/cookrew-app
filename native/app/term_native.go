@@ -20,6 +20,8 @@ type ghostty struct {
 	pad                 terminal.Padding
 	ground              ui.Color
 	scale, cellK, lineK float32
+	conn                *termConn
+	mouse               liveMouse // the stream's mouse modes, kept from the terminal (live_mouse.go)
 }
 
 func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) {
@@ -34,6 +36,7 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 		adv, line := p2Metrics(font)
 		cellK, lineK = p2CellWidth(adv, 1), p2LineHeight(line, 1)
 	}
+	g := &ghostty{font: font, setup: setup, pad: pad, ground: theme.Background, scale: 1, cellK: cellK, lineK: lineK, conn: conn}
 	t, err := terminal.New(terminal.Options{
 		Conn:            conn,
 		ResizeByConn:    true,
@@ -63,14 +66,29 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 			conn.dropFiles(paths)
 			return true
 		},
-		// The pane's history lives at the other end: the wheel waits for a seed of it (p4_live_scroll.go).
-		OnScroll: func(rows int) bool { return (*liveTerm)(conn).p4Wheel(rows) },
+		// A selection is copied as the drag ends, as TerminalOverlay.tsx's onSelectionChange does.
+		CopyOnSelect: terminal.CopyOnSelectClipboard,
+		// The wheel goes to the pane as herdr asked for it (live_mouse.go). Otherwise the pane's
+		// history lives at the other end: the wheel waits for a seed of it (p4_live_scroll.go).
+		OnScroll: func(rows int) bool {
+			// Through the terminal's own queue, as its keys and its wheel reports went: in order,
+			// and never blocking the window on a slow pane.
+			if w := g.mouse.wheel(rows); w != "" && g.t != nil {
+				g.t.Send([]byte(w))
+				return true
+			}
+			return (*liveTerm)(conn).p4Wheel(rows)
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &ghostty{t: t, font: font, setup: setup, pad: pad, ground: theme.Background, scale: 1, cellK: cellK, lineK: lineK}, nil
+	g.t = t
+	return g, nil
 }
+
+// Filter keeps the stream's mouse modes from the terminal (live_mouse.go).
+func (g *ghostty) Filter(chunk string) string { return g.mouse.Filter(chunk) }
 
 // SetFont is the size this pane draws at (a setup screen's fitted one).
 func (g *ghostty) SetFont(size float32) {
@@ -83,7 +101,12 @@ func (g *ghostty) SetFont(size float32) {
 
 func (g *ghostty) View(c *ui.Context, label string) ui.Element {
 	g.fitCells()
-	return terminal.View(c, g.t).Fill().Label(label)
+	// A press is this viewer's use of the pane, as a key is: no mouse report says so now.
+	return terminal.View(c, g.t).Fill().Label(label).ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			(*liveTerm)(g.conn).touch()
+		}
+	})
 }
 func (g *ghostty) Resize(cols, rows int) { g.t.Resize(cols, rows) }
 func (g *ghostty) Size() (int, int)      { return g.t.Size() }

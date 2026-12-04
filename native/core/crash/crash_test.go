@@ -233,6 +233,14 @@ func TestDaemonExitJoinsTheDaemonsOwnReport(t *testing.T) {
 	if r.Kind != KindDaemonExit || !strings.Contains(string(r.Event), "cookrewd quit unexpectedly (signal killed)") {
 		t.Errorf("%s %s", r.Kind, r.Event)
 	}
+	// Its exit is a tag too, as on a joined report: the public issue's title says it.
+	var exited struct {
+		Tags map[string]string `json:"tags"`
+	}
+	json.Unmarshal(r.Event, &exited)
+	if exited.Tags["exit"] != "signal killed" || exited.Tags["kind"] != KindDaemonExit {
+		t.Errorf("tags %v", exited.Tags)
+	}
 }
 
 func TestParseDSN(t *testing.T) {
@@ -307,6 +315,42 @@ func TestSendPostsOneEnvelopeWithTheFeedbackJoined(t *testing.T) {
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(429) })
 	if err := Send(context.Background(), nil, dsn, id, o, "0.7.1"); err == nil {
 		t.Error("a 429 was taken for sent")
+	}
+}
+
+// GlitchTip 7 drops envelope attachment items (its ingest lists "attachment" as
+// ignored), so the daemon's log tail and a Go stack ride in the event's extra too.
+func TestEnvelopeCarriesAttachmentsInTheEventForGlitchTip(t *testing.T) {
+	id := strings.Repeat("c", 32)
+	o := Outgoing{
+		Event:       json.RawMessage(`{"event_id":"` + id + `","extra":{"kept":1},"level":"fatal"}`),
+		Attachments: []Attachment{{Filename: "cookrewd-log.txt", Text: "line 1\nline 2"}, {Filename: "go-crash.txt", Text: "panic: x"}},
+	}
+	dsn, err := ParseDSN("https://pubkey@crash.example/4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope := string(o.Envelope(id, dsn, time.Unix(0, 0)))
+	var event struct {
+		EventID string         `json:"event_id"`
+		Level   string         `json:"level"`
+		Extra   map[string]any `json:"extra"`
+	}
+	if err := json.Unmarshal([]byte(strings.Split(envelope, "\n")[2]), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.EventID != id || event.Level != "fatal" || event.Extra["kept"] != float64(1) ||
+		event.Extra["attachment: cookrewd-log.txt"] != "line 1\nline 2" || event.Extra["attachment: go-crash.txt"] != "panic: x" {
+		t.Errorf("event %+v", event)
+	}
+	// The attachment items stay, for a Sentry.
+	if n := strings.Count(envelope, `"type":"attachment"`); n != 2 {
+		t.Errorf("attachment items %d", n)
+	}
+	// An event that is not a JSON object goes as it was.
+	odd := Outgoing{Event: json.RawMessage(`[1]`), Attachments: o.Attachments}
+	if got := strings.Split(string(odd.Envelope(id, dsn, time.Unix(0, 0))), "\n")[2]; got != `[1]` {
+		t.Errorf("odd event %q", got)
 	}
 }
 

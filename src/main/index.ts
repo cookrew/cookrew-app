@@ -230,6 +230,7 @@ import { emit, isFreshInstall, resumeTelemetry, setTelemetryOn, startTelemetry, 
 import { countUsage, flushUsage, sendUsage, startUsage } from './usage'
 import { countedPairDoor, countedRoomInvites } from './usage-sites'
 import { captureCrash, startCrashReports } from './crash-report'
+import { createCrashTrail } from './crash-trail'
 import { TELEMETRY_DEFAULT_ON } from '../shared/funnel-events'
 import { createV2CallTokenVerifier, v2KeysOverHttp } from './v2-call-token'
 import type { ServedCallersRow } from '../shared/seats'
@@ -584,10 +585,12 @@ installLineageSpill(new LineageSpill())
 // like an upgrade, and `installed` must not fire for everyone already here.
 const freshInstall = isFreshInstall()
 startTelemetry({ appVersion: app.getVersion(), defaultOn: app.isPackaged && TELEMETRY_DEFAULT_ON })
+// The steps before a crash (crash-trail.ts): this run's usage counts, on disk the moment they happen.
+const crashTrail = createCrashTrail()
 // The core flows' daily counts (usage.ts): the same switch, the same install id, one row a finished day.
-startUsage({ appVersion: app.getVersion(), isOn: () => app.isPackaged && telemetryOn(), installId: telemetryInstallId })
-// Crash reports: written to <COOKREW_HOME>/crash-reports, sent only by the person's choice (crash-report.ts).
-startCrashReports({ appVersion: app.getVersion() })
+startUsage({ appVersion: app.getVersion(), isOn: () => app.isPackaged && telemetryOn(), installId: telemetryInstallId, trail: crashTrail.note })
+// Crash reports: written to <COOKREW_HOME>/crash-reports with both processes' last steps, sent only by the person's choice (crash-report.ts).
+startCrashReports({ appVersion: app.getVersion(), breadcrumbs: crashTrail.breadcrumbs })
 
 const store = bootStep(() => new WorkspaceStore(), bootFailed)
 /** Version pins per terminal (§10) — what the rail's third marker class draws. */

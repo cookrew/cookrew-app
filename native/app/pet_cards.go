@@ -244,5 +244,5 @@ func (s *Store) agentPetCard(c *ui.Context, k Ink, a FleetAgent, ctl petControls
 		s.waitCardLook(c, k, a, v, 0)
 		return
 	}
-	s.agentCardScaled(c, k, a, 0, 0, 1, ctl.Open)
+	s.agentCardScaled(c, k, nameAtPet, a, 0, 0, 1, ctl.Open)
 }

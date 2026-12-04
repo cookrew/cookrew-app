@@ -30,11 +30,14 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 	case "mention":
 		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
 		*d = ""
-		s.sendWords(plan.ID, out, func() {
+		// The words and Enter in one go (send.ts · sendToAgent): Other's line was not this box's,
+		// and Enter takes whatever sat in it along with them.
+		s.sendWords(plan.ID, jsTrim(out), func() {
 			if *s.promptDraft(to) == "" {
 				*s.promptDraft(to) = text
 			}
 		})
+		s.endLine(plan.ID)
 		s.leaveToast(s.agentName(plan.ID, rows), shownWords(plan.Words))
 	case "agent":
 		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
@@ -53,18 +56,17 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 			s.leaveToast(s.agentName(to, rows), shownWords(plan.Words))
 			return
 		}
+		s.noteInput(to)
 		if jsTrim(out) == "" {
-			// A bare Enter where the agent's terminal is in sight.
-			s.noteInput(to)
-			s.typeKeys(to, "\r")
+			// A bare Enter where the agent's terminal is in sight: it submits what LIVE holds.
+			s.submitLine(to, "", nil)
 			return
 		}
 		*d = ""
-		s.sendWords(to, out, func() {
-			if *s.draftOf(to) == "" {
-				*s.draftOf(to) = text
-			}
-		})
+		// The words are on the agent's line already, typed as they were written (live_line.go):
+		// only what is left goes, then Enter on its own.
+		s.markSent(to, out)
+		s.submitLine(to, out, s.unsent(to, text))
 		s.leaveToast(s.agentName(to, rows), shownWords(plan.Words))
 	case "new":
 		if !p.busy {
@@ -74,24 +76,19 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 	p.bufSet = false
 }
 
-// sendWords types the words into the agent's line and presses Enter (live-line.ts · submitLine);
-// the card says what was sent for a moment. Nothing typed: back calls the words back.
+// sendWords types the words into another agent's line and presses Enter on its own (send.ts ·
+// sendToAgent), in order with every other key for it; the card says what was sent for a moment.
+// An Enter that never went: back calls the words back.
 func (s *Store) sendWords(id, text string, back func()) {
 	if s.src == nil {
 		return
 	}
 	s.noteInput(id)
-	if s.sent == nil {
-		s.sent = map[string]sentReply{}
+	s.markSent(id, text)
+	if text != "" {
+		s.typeKeys(id, text)
 	}
-	s.sent[id] = sentReply{jsTrim(text), time.Now()}
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
-		defer cancel()
-		err := s.src.Input(ctx, id, text)
-		if err == nil {
-			err = s.src.Input(ctx, id, "\r")
-		}
+	s.typeKeysThen(id, "\r", func(err error) {
 		if err != nil {
 			s.update(func() {
 				delete(s.sent, id)
@@ -99,7 +96,33 @@ func (s *Store) sendWords(id, text string, back func()) {
 				s.promptError("Not sent: " + err.Error())
 			})
 		}
-	}()
+	})
+}
+
+// markSent: the card shows what was sent for a moment, in place of its turn.
+func (s *Store) markSent(id, text string) {
+	if s.sent == nil {
+		s.sent = map[string]sentReply{}
+	}
+	s.sent[id] = sentReply{jsTrim(text), time.Now()}
+}
+
+// unsent is what a send's Enter does when it never went: the line holds what was last read
+// on it, and the words come back into the box that was emptied for them.
+func (s *Store) unsent(id, text string) func(error) {
+	return func(err error) {
+		if err == nil {
+			return
+		}
+		s.update(func() {
+			delete(s.sent, id)
+			s.unsentLine(id)
+			if d := s.draftOf(id); *d == "" {
+				*d = text
+			}
+			s.promptError("Not sent: " + err.Error())
+		})
+	}
 }
 
 // makeNew makes an agent named from the words typed, on the harness and tune picked; the box follows it.

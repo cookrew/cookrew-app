@@ -60,6 +60,14 @@ describe('feedPromptBuffer', () => {
     expect(fed.submitted).toEqual([])
   })
 
+  // The native LIVE view (libghostty) answers an agent's version query on the
+  // input stream: it is nobody typing, and the box took it for LIVE's words.
+  it("a terminal's answer to a query (DCS, APC) is no typed words", () => {
+    expect(feedPromptBuffer('', '\x1bP>|libghostty 1.2.3\x1b\\').buffer).toBe('')
+    expect(feedPromptBuffer('', '\x1bP>|libghostty\x1b\\\x1b_Gi=31;OK\x1b\\').buffer).toBe('')
+    expect(feedPromptBuffer('fix', '\x1bP1$r0m\x1b\\ it').buffer).toBe('fix it')
+  })
+
   it('submits on Enter and resets the buffer', () => {
     const fed = feedPromptBuffer('fix the bug', '\r')
     expect(fed.submitted).toEqual(['fix the bug'])
