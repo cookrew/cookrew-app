@@ -44,3 +44,15 @@ describe('sandbox/template/build.mjs · deviceTemplate', () => {
   })
 })
 
+// A test template beside the live one (version manager, 2026-12-05): --alias names it.
+describe('sandbox/template/build.mjs · --alias', () => {
+  it('builds the template hosts start unless told another name, and refuses a name E2B would not take', async () => {
+    const { LIVE_ALIAS, templateAlias } = await import('../sandbox/template/build.mjs')
+    const { SANDBOX_TEMPLATE } = await import('../src/main/sandbox-host/vm-boot')
+    expect(LIVE_ALIAS).toBe(SANDBOX_TEMPLATE)
+    expect(templateAlias(undefined)).toBe(SANDBOX_TEMPLATE)
+    expect(templateAlias('cookrew-device-mygo-test')).toBe('cookrew-device-mygo-test')
+    for (const bad of ['', 'Cookrew-Device', '-x', 'a b', 'x/y', 'a'.repeat(64)]) expect(() => templateAlias(bad)).toThrow(/--alias/)
+  })
+})
+
