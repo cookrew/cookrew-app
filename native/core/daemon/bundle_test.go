@@ -5,6 +5,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,9 @@ import (
 // A shipped bundle is known by cookrewd beside the executable and app.asar in its Resources;
 // its live daemon takes the Electron app's userData, its isolated one the sandbox's.
 func TestBundleOf(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		t.Skip("the Mac's bundle; Linux's folder is TestLinuxBundleOf")
+	}
 	// BundleOf resolves the executable's links, and a Mac's TMPDIR is one (/var → /private/var).
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -70,6 +74,72 @@ func TestBundleOf(t *testing.T) {
 	defer os.RemoveAll("/tmp/crn-bt")
 	if iso.Runtime != b.Runtime || iso.Entry != b.Entry || iso.Dir != b.Resources || !iso.Clean || hasEnv(iso.Env, "COOKREWD_RELEASE=1") || !strings.HasPrefix(iso.UserData, "/tmp/crn-bt") {
 		t.Fatalf("isolated %+v", iso)
+	}
+}
+
+// The Linux build is a folder (mygo-graft-linux.cjs): cookrew, cookrewd beside it, and
+// resources/app/out/daemon/index.js. Never an asar, and never a checkout, whose
+// resources/ holds no app/.
+func TestLinuxBundleOf(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "opt", "cookrew")
+	exe := filepath.Join(dir, "cookrew")
+	os.MkdirAll(filepath.Join(dir, "resources"), 0o755)
+	os.WriteFile(exe, nil, 0o755)
+	os.WriteFile(filepath.Join(dir, "resources", "app.asar"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, RuntimeName), nil, 0o755)
+	if _, ok := linuxBundleOf(exe); ok {
+		t.Fatal("an asar taken for the Linux app: a plain node reads none")
+	}
+	os.MkdirAll(filepath.Join(dir, "resources", "app", "out", "daemon"), 0o755)
+	os.WriteFile(filepath.Join(dir, "resources", "app", "out", "daemon", "index.js"), nil, 0o644)
+	b, ok := linuxBundleOf(exe)
+	if !ok || b.Runtime != filepath.Join(dir, RuntimeName) || b.Resources != filepath.Join(dir, "resources") ||
+		b.Root != filepath.Join(dir, "resources", "app") || b.Entry != filepath.Join(dir, "resources", "app", "out", "daemon", "index.js") {
+		t.Fatalf("linux bundle %+v %v", b, ok)
+	}
+	os.Remove(filepath.Join(dir, RuntimeName))
+	if _, ok := linuxBundleOf(exe); ok {
+		t.Fatal("a folder with no cookrewd taken for the app")
+	}
+	os.MkdirAll(filepath.Join(dir, RuntimeName), 0o755)
+	if _, ok := linuxBundleOf(exe); ok {
+		t.Fatal("a cookrewd folder taken for the runtime")
+	}
+	if runtime.GOOS == "linux" {
+		os.Remove(filepath.Join(dir, RuntimeName))
+		os.WriteFile(filepath.Join(dir, RuntimeName), nil, 0o755)
+		if got, ok := BundleOf(exe); !ok || got != b {
+			t.Fatalf("BundleOf on Linux: %+v %v", got, ok)
+		}
+		live, err := b.Live()
+		want, _ := LiveUserData()
+		if err != nil || live.UserData != want || !hasEnv(live.Env, "COOKREWD_RELEASE=1") || !live.Scrub {
+			t.Fatalf("live %+v %v", live, err)
+		}
+	}
+}
+
+// The live userData is where the Electron app kept it: Electron's appData, then
+// package.json's name (cookrew).
+func TestLiveUserData(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/tmp/crn-xdg")
+	got, err := LiveUserData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	want := filepath.Join(home, "Library", "Application Support", "cookrew")
+	if runtime.GOOS == "linux" {
+		want = "/tmp/crn-xdg/cookrew"
+	}
+	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+		if got != want {
+			t.Fatalf("live userData %s, want %s", got, want)
+		}
 	}
 }
 

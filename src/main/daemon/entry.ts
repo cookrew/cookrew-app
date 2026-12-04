@@ -9,9 +9,8 @@
 // FIRST: takes SIGUSR1 so no inspector can be opened from outside (no-inspector.ts).
 import { currentInspectorProblems } from './no-inspector'
 import { homedir } from 'node:os'
-import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isolationProblems } from './isolation'
+import { isolationProblems, liveUserDataOf } from './isolation'
 import { holdLeash } from './leash'
 import { EXIT_REFUSED } from './exit-refused'
 import { refuseSelfHostedLaunch } from '../self-host-guard'
@@ -21,7 +20,7 @@ const problems = [
   ...currentInspectorProblems(),
   ...isolationProblems({
     env: process.env,
-    liveUserData: path.join(homedir(), 'Library', 'Application Support', 'cookrew'),
+    liveUserData: liveUserDataOf(process.platform, homedir(), process.env),
     entry: fileURLToPath(import.meta.url)
   })
 ]

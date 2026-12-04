@@ -2,8 +2,10 @@
 //
 //   node sandbox/template/build.mjs --cookrew <dir> [--node <dir>] [--magpie <file>] [--env <file>]
 //
-// --cookrew  a built Cookrew: a source tree after `npm ci && npm run build`, or a linux-unpacked
-//            folder with its `cookrew` binary. Usually the folder the host's own Cookrew runs from.
+// --cookrew  a built Cookrew. The MyGo build (start.sh runs it): the release's
+//            Cookrew-<version>-linux-x64.tar.gz (`npm run dist:linux`, mygo-graft-linux.cjs),
+//            or that archive unpacked. Still taken, for Electron: a linux-unpacked folder with
+//            its `cookrew` binary, or a source tree after `npm ci && npm run build`.
 // --node     a Node install whose bin/ holds claude and codex (default: ~/.local/node).
 // --magpie   the Magpie binary (default: ~/.local/bin/magpie).
 // --env      the Embed SDK settings, `export E2B_*=` lines (default: ~/.e2b-embed/env.sh).
@@ -16,6 +18,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cookrewKind, mygoProblems, unpackCookrew } from './cookrew-folder.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -83,8 +86,23 @@ export function cookrewMembers(dir) {
 
 async function main() {
   const a = args(process.argv.slice(2))
-  if (!a.cookrew) throw new Error('--cookrew <dir> is required')
-  const cookrew = path.resolve(a.cookrew)
+  if (!a.cookrew) throw new Error('--cookrew <folder or Cookrew-<version>-linux-x64.tar.gz> is required')
+  const unpacked = mkdtempSync(path.join(tmpdir(), 'cookrew-device-app-'))
+  try {
+    await buildTemplate(a, unpackCookrew(path.resolve(a.cookrew), unpacked))
+  } finally {
+    rmSync(unpacked, { recursive: true, force: true })
+  }
+}
+
+async function buildTemplate(a, cookrew) {
+  const kind = cookrewKind(cookrew)
+  if (kind === 'mygo') {
+    const problems = mygoProblems(cookrew)
+    if (problems.length > 0) throw new Error(`${cookrew} is not a whole Linux x64 MyGo build:\n  ${problems.join('\n  ')}`)
+  } else {
+    process.stdout.write(`note: ${cookrew} is ${kind === 'electron' ? 'an Electron build' : 'a source tree'}: the template's Cookrew will be Electron, not MyGo\n`)
+  }
   const node = path.resolve(a.node ?? path.join(HOME, '.local/node'))
   const magpie = path.resolve(a.magpie ?? path.join(HOME, '.local/bin/magpie'))
   const conn = readEmbedEnv(a.env ?? path.join(HOME, '.e2b-embed/env.sh'))
@@ -116,7 +134,8 @@ async function main() {
         'mkdir -p /opt/node /opt/cookrew',
         'tar -xzf /opt/node.tgz -C /opt/node && rm /opt/node.tgz',
         'tar -xzf /opt/cookrew.tgz -C /opt/cookrew && rm /opt/cookrew.tgz',
-        // Electron's setuid sandbox helper must be root-owned 4755, or Electron aborts at start.
+        // Electron's setuid sandbox helper must be root-owned 4755, or Electron aborts at start
+        // (an Electron build only: the MyGo folder has none).
         'for f in /opt/cookrew/chrome-sandbox /opt/cookrew/node_modules/electron/dist/chrome-sandbox; do [ -f "$f" ] && chown root:root "$f" && chmod 4755 "$f"; done; true',
         'ln -sf /opt/node/bin/node /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/claude /opt/node/bin/codex /usr/local/bin/',
         // The first-run answers: Claude's onboarding and bypass consent, tmux and Magpie remote on.
@@ -138,7 +157,7 @@ async function main() {
       ...conn,
       onBuildLogs: defaultBuildLogger({ minLevel: 'info' })
     })
-    process.stdout.write(`built ${info.templateId} alias=cookrew-device in ${Math.round((Date.now() - t0) / 1000)} s\n`)
+    process.stdout.write(`built ${info.templateId} alias=cookrew-device (${kind}) in ${Math.round((Date.now() - t0) / 1000)} s\n`)
   } finally {
     rmSync(ctx, { recursive: true, force: true })
   }
