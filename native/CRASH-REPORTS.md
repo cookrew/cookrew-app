@@ -73,28 +73,17 @@ Electron builds write reports too (same `src/main`) but have no sheet; the MyGo 
 - The DSN's key is public by design (it can only post events); no secret ships in the client.
 - `release` = `cookrew@<version>`, `environment` = `mygo` | `electron`. Go symbols / dSYM: later.
 
-## Deploying GlitchTip on solis
+## Deploying GlitchTip, and crashes into GitHub issues
 
-- **Containers** (official compose): `glitchtip/glitchtip` web (uWSGI, `:8000`), the same image as a
-  worker (`./bin/run-celery-with-beat.sh`), `postgres:16`, `valkey/valkey:8` (or redis). Optionally a
-  migrate one-shot (`./manage.py migrate`). ~1 GB RAM total is enough at our volume; 2 vCPU.
-- **Storage:** a Postgres volume (events and attachments live in the DB; plan a few GB, set
-  `GLITCHTIP_MAX_EVENT_LIFE_DAYS=90`), and a small volume for uploads (`/code/uploads`) if source
-  maps / debug files come later. Back up the Postgres volume.
-- **Domain:** e.g. `crash.cookrew.dev` → solis, TLS at the reverse proxy (Caddy/nginx) to `:8000`.
-  `GLITCHTIP_DOMAIN=https://crash.cookrew.dev`. Only `/api/<id>/envelope/` needs to be public for
-  clients; the UI can sit behind the same host with sign-up closed.
-- **Env:** `SECRET_KEY` (random), `DATABASE_URL`, `REDIS_URL`, `GLITCHTIP_DOMAIN`,
-  `DEFAULT_FROM_EMAIL` + `EMAIL_URL` (alerts), `ENABLE_USER_REGISTRATION=False`,
-  `ENABLE_ORGANIZATION_CREATION=False`, `CELERY_WORKER_AUTOSCALE=1,3`.
-- **Privacy at the edge:** the proxy should not pass the client's address to GlitchTip (drop
-  `X-Forwarded-For` / `X-Real-IP` on the ingest path), so no IP is stored with an event; the app sends
-  no user, no hostname.
-- **Then:** create org + project "cookrew-desktop", copy its DSN into `native/crash.json`, ship.
-  Smoke test (the unit tests only ever hit a fake): run a `-sandbox` build with
-  `COOKREW_CRASH_DSN=<dsn>`, ⋯ → Report a problem… → Send, and check the event and its
-  feedback in the UI (confirm GlitchTip shows the `user_report` item; older versions may only list it
-  under User Feedback).
-- **Issues / fixes:** GlitchTip groups by fingerprint and alerts on new issues / regressions by email
-  or webhook. It does **not** file GitHub or Linear issues itself (that is Sentry's integration); for
-  that, point a webhook alert at a small bridge (or a GitHub Action via `repository_dispatch`).
+[CRASH-ISSUES.md](CRASH-ISSUES.md) covers:
+
+- **Where GlitchTip runs:** GlitchTip 7 is one container, plus Postgres and Valkey,
+  measured at about 250 MiB at rest. Plan A puts it on solis; plan B, recommended, gives it
+  its own small machine.
+- **The crash bridge** (`registry/src/crash-issues.ts`): GlitchTip's alert webhook and a
+  sweep file one public GitHub issue per fingerprint. The issue holds a summary only, is
+  reopened on a regression, and judges that against the fix's milestone.
+- **The flow** from an issue to a fixing agent and a release.
+
+To check a deployment end to end:
+`COOKREW_CRASH_E2E_DSN=<dsn> go test -run TestSendToARealServer -v ./core/crash`.

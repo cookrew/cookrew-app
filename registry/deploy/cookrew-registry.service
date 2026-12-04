@@ -29,6 +29,16 @@
 #   COOKREW_VAPID_PUBLIC_KEY    base64url, the 65-byte uncompressed P-256 point
 #   COOKREW_VAPID_PRIVATE_KEY   base64url, the 32-byte private scalar d
 #   COOKREW_VAPID_SUBJECT       mailto: or https: (default https://cookrew.dev)
+#
+# CRASH ISSUES (registry/src/crash-issues.ts; native/CRASH-ISSUES.md). Off unless all five
+# are set, from the same root-only EnvironmentFile, never a flag (a flag shows in ps):
+#
+#   CRASH_ALERT_SECRET       the GlitchTip webhook URL's last part, 32+ of [A-Za-z0-9_-]
+#   CRASH_GLITCHTIP_ORIGIN   https://crash.cookrew.dev
+#   CRASH_GLITCHTIP_ORG      cookrew
+#   CRASH_GLITCHTIP_TOKEN    a GlitchTip API token with event:read only
+#   CRASH_GITHUB_TOKEN       fine-grained: cookrew/cookrew-app, Issues read & write only
+#   (CRASH_GITHUB_REPO, CRASH_SWEEP_MINUTES: optional)
 
 [Unit]
 Description=Cookrew registry and relay
