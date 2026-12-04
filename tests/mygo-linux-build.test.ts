@@ -1,17 +1,21 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkArchiveSize, checkLinuxFolder, elfArch, isGoBinary, LINUX_ARCHIVE_BUDGET_MIB } from '../scripts/check-mygo-linux.mjs'
 import { cookrewKind, mygoProblems, unpackCookrew } from '../sandbox/template/cookrew-folder.mjs'
+import { expectExecutable, HAS_POSIX_MODES } from './support/file-mode'
 
 /**
  * THE LINUX MYGO BUILD (dist-linux-mygo.mjs): electron-builder's linux-unpacked with
  * Electron taken out and the MyGo app and a plain node put in (mygo-graft-linux.cjs),
  * checked (check-mygo-linux.mjs), and the folder a sandbox template installs at
  * /opt/cookrew (sandbox/template/start.sh runs it).
+ *
+ * Packaging for Linux happens on Linux (and these folders are built here on the Mac
+ * too); the windows-2022 leg runs only the parts that read no file modes.
  */
 
 const require = createRequire(import.meta.url)
@@ -82,15 +86,15 @@ const node = (): string => {
   return file
 }
 
-describe('mygo-graft-linux: the folder', () => {
+describe.skipIf(!HAS_POSIX_MODES)('mygo-graft-linux: the folder', () => {
   it('leaves only the MyGo app, its node and resources/ — no Electron', () => {
     const out = packed()
     graftLinux(out, mygoBuild(), node())
     expect(readdirSync(out).sort()).toEqual(['cookrew', 'cookrew.desktop', 'cookrewd', 'icon.png', 'libghostty-vt.so', 'resources'])
     expect(readFileSync(path.join(out, 'cookrew')).includes(Buffer.from(GO, 'latin1'))).toBe(true)
     expect(readFileSync(path.join(out, 'cookrewd'), 'latin1')).toContain('node')
-    expect(statSync(path.join(out, 'cookrew')).mode & 0o111).not.toBe(0)
-    expect(statSync(path.join(out, 'cookrewd')).mode & 0o111).not.toBe(0)
+    expectExecutable(path.join(out, 'cookrew'))
+    expectExecutable(path.join(out, 'cookrewd'))
     // What the daemon reads at process.resourcesPath stays where it was.
     expect(existsSync(path.join(out, 'resources', 'cli', 'cookrew'))).toBe(true)
     expect(existsSync(path.join(out, 'resources', 'orch-line.mjs'))).toBe(true)
@@ -134,7 +138,7 @@ describe('check-mygo-linux', () => {
     expect(isGoBinary(elf(X64, 'Electron'))).toBe(false)
   })
 
-  it('passes the grafted folder, and names what breaks it', () => {
+  it.skipIf(!HAS_POSIX_MODES)('passes the grafted folder, and names what breaks it', () => {
     const out = packed()
     graftLinux(out, mygoBuild(), node())
     const failed = (): string[] => checkLinuxFolder(out, { arch: 'x64' }).filter((r) => !r.ok).map((r) => r.what)
@@ -151,7 +155,7 @@ describe('check-mygo-linux', () => {
     expect(failed()).toEqual(['resources/app holds out/daemon/index.js'])
   })
 
-  it('asks cookrewd what it is, where it can run', () => {
+  it.skipIf(!HAS_POSIX_MODES)('asks cookrewd what it is, where it can run', () => {
     const out = packed()
     graftLinux(out, mygoBuild(), node())
     const electron = checkLinuxFolder(out, { arch: 'x64', run: (_bin, args) => (args[0] === '-p' ? JSON.stringify({ node: 'v42.0.0', electron: '42.11.18' }) : '') })
@@ -183,7 +187,7 @@ describe.runIf(process.platform !== 'linux')('dist:linux off Linux', () => {
   })
 })
 
-describe('sandbox template: the MyGo build', () => {
+describe.skipIf(!HAS_POSIX_MODES)('sandbox template: the MyGo build', () => {
   it('tells a MyGo folder from an Electron one and a source tree', () => {
     const out = packed()
     expect(cookrewKind(out)).toBe('electron')
@@ -199,7 +203,7 @@ describe('sandbox template: the MyGo build', () => {
     const out = packed()
     graftLinux(out, mygoBuild(), node())
     const named = path.join(dir, 'Cookrew-0.7.8-linux-x64')
-    execFileSync('mv', [out, named])
+    renameSync(out, named)
     const archive = path.join(dir, 'Cookrew-0.7.8-linux-x64.tar.gz')
     execFileSync('tar', ['-czf', archive, '-C', dir, 'Cookrew-0.7.8-linux-x64'])
     const into = mkdtempSync(path.join(dir, 'into-'))
@@ -211,7 +215,7 @@ describe('sandbox template: the MyGo build', () => {
 
   // Go's flag package exits on a flag it does not know: --disable-gpu is Chromium's.
   it('start.sh runs the MyGo app without Chromium\'s flags, and keeps Electron as the fallback', () => {
-    const start = readFileSync(path.join(__dirname, '..', 'sandbox', 'template', 'start.sh'), 'utf8')
+    const start = readFileSync(path.join(__dirname, '..', 'sandbox', 'template', 'start.sh'), 'utf8').replace(/\r\n/g, '\n')
     const branch = /if \[ -x \/opt\/cookrew\/cookrew \] && \[ -x \/opt\/cookrew\/cookrewd \]; then\n((?:\s*#.*\n)*)\s*APP=\(([^)]*)\)/.exec(start)
     expect(branch, 'the MyGo branch: cookrew with cookrewd beside it').not.toBeNull()
     expect(branch?.[2]).toBe('/opt/cookrew/cookrew')

@@ -133,11 +133,32 @@ describe('release.yml', () => {
   })
 
   it('publishes on a tag, only after every build, and only with the assets in place', () => {
-    expect(jobs.publish.needs).toBe('build')
+    expect([jobs.publish.needs].flat()).toContain('build')
     expect(jobs.publish.if).toContain("startsWith(github.ref, 'refs/tags/')")
     const script = runs(jobs.publish)
     expect(script.indexOf('scripts/release-gate.mjs assets')).toBeGreaterThanOrEqual(0)
     expect(script.indexOf('scripts/release-gate.mjs assets')).toBeLessThan(script.indexOf('gh release edit'))
+  })
+
+  // The Linux MyGo build (dist-linux-mygo.mjs), when the workflow has its job: it builds
+  // into the tag's one draft like the other legs, publish waits for it, and the gate then
+  // requires its asset. A workflow without the job releases as before (assets, no --linux).
+  it('the Linux build, when there is one, goes into the draft before publish asks for it', () => {
+    const linux = jobs.linux
+    const publishes = runs(jobs.publish)
+    if (!linux) {
+      expect(publishes).not.toContain('--linux')
+      return
+    }
+    expect(linux.needs).toEqual(['verify', 'draft'])
+    expect(linux.if).toBe(jobs.build.if)
+    expect(runs(linux)).toContain('npm run dist:linux')
+    expect(runs(linux)).toContain('gh release upload "$GITHUB_REF_NAME" release/Cookrew-*-linux-x64.tar.gz')
+    // The token only where it uploads: the build step runs the repository's code.
+    const build = linux.steps.find((step) => step.run?.includes('npm run dist:linux'))
+    expect(JSON.stringify(build)).not.toContain('secrets.')
+    expect([jobs.publish.needs].flat()).toEqual(expect.arrayContaining(['build', 'linux']))
+    expect(publishes).toContain('scripts/release-gate.mjs assets "$GITHUB_REF_NAME" --linux')
   })
 
   it('Latest only moves forward: publishes run one at a time, and a slow older tag does not take Latest', () => {

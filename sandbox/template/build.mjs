@@ -134,6 +134,9 @@ async function buildTemplate(a, cookrew) {
         'mkdir -p /opt/node /opt/cookrew',
         'tar -xzf /opt/node.tgz -C /opt/node && rm /opt/node.tgz',
         'tar -xzf /opt/cookrew.tgz -C /opt/cookrew && rm /opt/cookrew.tgz',
+        // The MyGo app and its daemon's node are root's: tar keeps the building host's uid,
+        // which may be the VM's own user, and an agent must not swap what the app runs.
+        '[ -x /opt/cookrew/cookrewd ] && chown -R root:root /opt/cookrew; true',
         // Electron's setuid sandbox helper must be root-owned 4755, or Electron aborts at start
         // (an Electron build only: the MyGo folder has none).
         'for f in /opt/cookrew/chrome-sandbox /opt/cookrew/node_modules/electron/dist/chrome-sandbox; do [ -f "$f" ] && chown root:root "$f" && chmod 4755 "$f"; done; true',

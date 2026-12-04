@@ -8,7 +8,7 @@
  * only when it is provably on its own: its own userData, and no herdr on its
  * PATH. Pure, so the rule is tested without booting anything.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 export interface IsolationInput {
@@ -23,6 +23,9 @@ export interface IsolationInput {
   readonly platform?: NodeJS.Platform
 }
 
+/** A regular file is there (a folder or nothing is not). */
+const fileAt = (file: string): boolean => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false
+
 /**
  * THE APP'S OWN DAEMON (P8: the MyGo app replaces Electron). Inside the shipped
  * Cookrew.app the daemon IS the live app: its userData and herdr are its own.
@@ -36,13 +39,14 @@ export interface IsolationInput {
  * A checkout's resources/ holds no app/, and no cookrewd beside it, so the runtime's
  * presence is part of the answer there.
  */
-export function bundledResources(entry: string, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = existsSync): string | null {
+export function bundledResources(entry: string, platform: NodeJS.Platform = process.platform, isFile: (file: string) => boolean = fileAt): string | null {
   const posix = entry.split(path.sep).join('/')
   const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(posix)
   if (match) return match[1]
   if (platform !== 'linux') return null
   const folder = /^(.*)\/resources\/app\/out\/daemon\/index\.js$/.exec(posix)
-  if (!folder || !exists(`${folder[1]}/cookrewd`)) return null
+  // A file, as native/core/daemon · linuxBundleOf asks: a folder by that name is no runtime.
+  if (!folder || !isFile(`${folder[1]}/cookrewd`)) return null
   return `${folder[1]}/resources`
 }
 
@@ -66,7 +70,7 @@ export function isolationProblems(input: IsolationInput): readonly string[] {
   // The release boot (COOKREWD_RELEASE=1, set by the bundle's own launcher) is
   // the live app, and only from inside a bundle: a checkout cannot claim it.
   if (env.COOKREWD_RELEASE === '1') {
-    if (input.entry !== undefined && bundledResources(input.entry, input.platform ?? process.platform, exists) !== null) return problems
+    if (input.entry !== undefined && bundledResources(input.entry, input.platform ?? process.platform, input.exists ?? fileAt) !== null) return problems
     problems.push('COOKREWD_RELEASE is set outside Cookrew.app: only the bundle\'s own daemon runs as the live app')
     return problems
   }
