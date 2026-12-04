@@ -58,7 +58,8 @@ Each process keeps its own last steps in `<COOKREW_HOME>/crash-reports/breadcrum
    is exactly what will be sent; optional words; *Send report* / *Don't send*; *Next time: Ask each
    time · Always send · Never ask* (`crash-reports/prefs.json`). ⋯ → *Report a problem…* sends an info
    event with the person's words.
-4. **Send.** One Sentry envelope (event, attachments, `user_report` joined by event id) to
+4. **Send.** One Sentry envelope (event, attachments, `user_report` joined by event id; each
+   attachment's text is in the event's extra too, since GlitchTip 7 drops attachment items) to
    `https://<host>/api/<project>/envelope/`. Sent reports move to `crash-reports/sent/`, and the
    daemon counts them once as `crash_reported`.
 

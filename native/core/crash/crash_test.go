@@ -318,6 +318,42 @@ func TestSendPostsOneEnvelopeWithTheFeedbackJoined(t *testing.T) {
 	}
 }
 
+// GlitchTip 7 drops envelope attachment items (its ingest lists "attachment" as
+// ignored), so the daemon's log tail and a Go stack ride in the event's extra too.
+func TestEnvelopeCarriesAttachmentsInTheEventForGlitchTip(t *testing.T) {
+	id := strings.Repeat("c", 32)
+	o := Outgoing{
+		Event:       json.RawMessage(`{"event_id":"` + id + `","extra":{"kept":1},"level":"fatal"}`),
+		Attachments: []Attachment{{Filename: "cookrewd-log.txt", Text: "line 1\nline 2"}, {Filename: "go-crash.txt", Text: "panic: x"}},
+	}
+	dsn, err := ParseDSN("https://pubkey@crash.example/4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope := string(o.Envelope(id, dsn, time.Unix(0, 0)))
+	var event struct {
+		EventID string         `json:"event_id"`
+		Level   string         `json:"level"`
+		Extra   map[string]any `json:"extra"`
+	}
+	if err := json.Unmarshal([]byte(strings.Split(envelope, "\n")[2]), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.EventID != id || event.Level != "fatal" || event.Extra["kept"] != float64(1) ||
+		event.Extra["attachment: cookrewd-log.txt"] != "line 1\nline 2" || event.Extra["attachment: go-crash.txt"] != "panic: x" {
+		t.Errorf("event %+v", event)
+	}
+	// The attachment items stay, for a Sentry.
+	if n := strings.Count(envelope, `"type":"attachment"`); n != 2 {
+		t.Errorf("attachment items %d", n)
+	}
+	// An event that is not a JSON object goes as it was.
+	odd := Outgoing{Event: json.RawMessage(`[1]`), Attachments: o.Attachments}
+	if got := strings.Split(string(odd.Envelope(id, dsn, time.Unix(0, 0))), "\n")[2]; got != `[1]` {
+		t.Errorf("odd event %q", got)
+	}
+}
+
 func TestStoreModesSentAndTrim(t *testing.T) {
 	s := &Store{Dir: filepath.Join(t.TempDir(), DirName)}
 	if s.Mode() != ModeAsk {
