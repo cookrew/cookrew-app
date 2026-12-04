@@ -237,6 +237,9 @@ type Store struct {
 	m17 m17Cards
 	// dv is the devices stop's hands: the picked face, each screen's scroll, the keys' ring (devices_hands.go).
 	dv devicesHands
+	ak akHands
+	// crew is the crew's drag and the swaps a drop made (crew_slots.go).
+	crew crewHands
 	p6 p6State
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms

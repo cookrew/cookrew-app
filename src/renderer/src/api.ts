@@ -437,6 +437,8 @@ export interface CookrewApi {
   renameNode: (id: string, name: string) => Promise<RenameOutcome>;
   removeNode: (id: string) => Promise<void>;
   connectNodes: (a: string, b: string) => Promise<Connection>;
+  /** Two agents swap places in a workspace's crew, on the machine (POST /api/workspaces/<id>/crew-swap); absent from an older surface. */
+  swapCrew?: (workspaceId: string, a: string, b: string) => Promise<{ slots: Record<string, string> }>;
   disconnect: (connId: string) => Promise<void>;
   /** `launch`: what a new agent of the preset can start on (main/launch-offers.ts); absent from an older main. */
   listPresets: () => Promise<{ name: string; command: string; launch?: LaunchOffer | null }[]>;

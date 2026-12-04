@@ -804,6 +804,7 @@ export function createRemoteApi(): CookrewApi {
       ),
     removeNode: (id) => req(apiPath(`/api/nodes/${id}`), 'DELETE'),
     connectNodes: (a, b) => req(apiPath('/api/connections'), 'POST', { a, b }),
+    swapCrew: (workspaceId, a, b) => req(apiPath(`/api/workspaces/${encodeURIComponent(workspaceId)}/crew-swap`), 'POST', { a, b }),
     disconnect: (connId) => req(apiPath(`/api/connections/${connId}`), 'DELETE'),
     listPresets: () => req(apiPath('/api/presets')),
     // The rail's third marker class travels to the phone now — same store the

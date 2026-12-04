@@ -20,6 +20,7 @@ func (s *Store) View(c *ui.Context) {
 // machine's place under this window's title line (p6_machine_guest.go).
 func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.dv.newPass()    // the devices stop's faces, listed again as this pass draws them (devices_hands.go)
+	s.ak.newPass()    // and the workspaces' and the crew's (agent_keys.go)
 	s.p7RoomPass()    // a room no part drew last frame is let go
 	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
 	s.p2ReplicaBoot()
@@ -48,6 +49,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	})
 	// The devices stop's keys come last: a sheet, the wall or a menu built above takes its own first (devices_hands.go).
 	s.dvKeys(c)
+	s.akKeys(c)
 	s.pressPassDone()
 }
 

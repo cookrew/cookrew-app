@@ -263,6 +263,12 @@ export interface WorkspaceState {
   dirs: string[]
   nodes: CanvasNode[]
   connections: Connection[]
+  /**
+   * The crew as the hand arranged it: which agent stands in whose laid-out place
+   * (shared/crew-slots.ts). On the machine, so every view shows one arrangement
+   * (owner, 2026-12-05). Absent when nobody moved anyone.
+   */
+  crewSlots?: Record<string, string>
 }
 
 /** Sidebar entry for a workspace — its canvas lives in a separate file. */
