@@ -15,8 +15,9 @@ import (
 // another machine is online behind it, the proof, said as what it is.
 
 const (
-	m17TrustButton = "Prove it’s you on this Mac to see your other machines"
-	m17TrustHow    = "Your account password or a passkey, in the browser. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not."
+	// One sign-in (owner 2026-12-04): the press signs this machine in again at auth.cookrew.dev.
+	m17TrustButton = "Sign in again at auth.cookrew.dev to see your other machines"
+	m17TrustHow    = "With your account password or a passkey. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not."
 	m17TrustEvery  = 30 * time.Second
 )
 

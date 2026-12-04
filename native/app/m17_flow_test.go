@@ -317,7 +317,7 @@ func TestM17DevicesAskForTheProof(t *testing.T) {
 	src.trusted = &no
 	s, tt, updates, cancel := runM17(t, src, StopDevices)
 	defer cancel()
-	for i := 0; i < 60 && !tt.HasText("Prove it’s you on this Mac to see your other machines"); i++ {
+	for i := 0; i < 60 && !tt.HasText("Sign in again at auth.cookrew.dev to see your other machines"); i++ {
 		select {
 		case fn := <-updates:
 			fn()
@@ -325,10 +325,10 @@ func TestM17DevicesAskForTheProof(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	if !tt.HasText("Prove it’s you on this Mac to see your other machines") {
+	if !tt.HasText("Sign in again at auth.cookrew.dev to see your other machines") {
 		t.Fatalf("no proof row: %q", tt.Texts())
 	}
-	if err := tt.Click("Prove it’s you on this Mac to see your other machines"); err != nil {
+	if err := tt.Click("Sign in again at auth.cookrew.dev to see your other machines"); err != nil {
 		t.Fatalf("no button: %v", err)
 	}
 	for i := 0; i < 50 && !strings.Contains(strings.Join(src.seen(), " "), "prove"); i++ {

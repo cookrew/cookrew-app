@@ -187,8 +187,8 @@ describe('another machine of the account, on the devices stop', () => {
   })
 
   it('one that cannot be read keeps its shape, a blank screen saying the one thing to do, and nothing of it drawn', () => {
-    const html = draw({ ...live, detail: 'listed', agents: null, waiting: null }, 'Prove it’s you on this Mac, below, to read it.', 'Prove it’s you on this Mac, below, to read it.')
-    expect(html).toContain('Prove it’s you on this Mac, below, to read it.')
+    const html = draw({ ...live, detail: 'listed', agents: null, waiting: null }, 'Sign in again at auth.cookrew.dev, below, to read it.', 'Sign in again at auth.cookrew.dev, below, to read it.')
+    expect(html).toContain('Sign in again at auth.cookrew.dev, below, to read it.')
     expect(html).not.toContain('listed only')
     expect(html).toContain('data-read="false"')
     expect(html).not.toContain('Home lab')
