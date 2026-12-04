@@ -148,13 +148,19 @@ export function TopBar({ username, accountHref, onSignOut, push }: { username: s
   )
 }
 
-function Gate({ gate, state, wants, returnTo }: { gate: ConsoleParts['gate']; state: Extract<GateState, { status: 'closed' }>; wants: string | null; returnTo: string }): React.JSX.Element {
+function Gate({ gate, state, wants, asked, returnTo }: { gate: ConsoleParts['gate']; state: Extract<GateState, { status: 'closed' }>; wants: string | null; asked: string | null; returnTo: string }): React.JSX.Element {
+  const ways = useRef<HTMLDivElement>(null)
+  // A machine pressed before the proof: the press is answered HERE, where the way in is (a guest found the
+  // locked frames "dead", 2026-12-04). Its first way takes the keys; the proof itself is unchanged.
+  useEffect(() => {
+    if (asked !== null) ways.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  }, [asked])
   return (
-    <section className="cd-gate" aria-label="Prove it is you">
+    <section className="cd-gate" aria-label="Prove it is you" data-asked={asked !== null || undefined}>
       <p>
         Prove it’s you once to see inside your machines{wants ? `, and ${wants} opens` : ''}. It lasts twelve hours on this browser.
       </p>
-      <div className="cd-gate-ways">
+      <div className="cd-gate-ways" ref={ways}>
         {state.ways?.passkey && (
           <button type="button" className="cd-primary" disabled={state.busy} onClick={() => void gate.withPasskey()}>
             Use a passkey
@@ -211,7 +217,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
           </button>
         </p>
       )}
-      {gateState.status === 'closed' && <Gate gate={gate} state={gateState} wants={wantsName} returnTo={consoleRoutePath(router.get())} />}
+      {gateState.status === 'closed' && <Gate gate={gate} state={gateState} wants={wantsName} asked={wantsId} returnTo={consoleRoutePath(router.get())} />}
       {selectedSandbox && (
         <Suspense fallback={null}>
           <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
@@ -225,7 +231,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
       <div className="cd-canvas">
         <Suspense fallback={<DevicesCanvas {...canvas} />}>
-          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} />
+          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} selectedSandbox={selectedSandbox ?? null} />
         </Suspense>
         {openingId !== null && (
           <p className="cd-opening" role="status">

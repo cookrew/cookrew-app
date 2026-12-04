@@ -79,7 +79,10 @@ describe('what the console loads before anyone opens a machine', () => {
       // The Join page of a room's invite link is its own chunk, asked for only on /invite.
       'renderer/src/console/ConsoleInvite.tsx',
       'renderer/src/console/console-invite.ts',
-      'renderer/src/console/SelectedSandbox.tsx'
+      'renderer/src/console/SelectedSandbox.tsx',
+      // Other accounts' sandboxes on the canvas read the account's rooms in the canvas's own chunk.
+      'renderer/src/console/console-shared-rooms.ts',
+      'renderer/src/zoom/shared-sandbox.ts'
     ]) {
       expect(names, heavy).not.toContain(heavy)
     }

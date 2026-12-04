@@ -43,6 +43,35 @@ export interface CanvasMachine {
   readonly standing: string
   /** Can it be gone into from here at all: a locked one can (it asks for proof), an offline one cannot. */
   readonly openable: boolean
+  /**
+   * Another account's sandbox, shared with this one (zoom/shared-sandbox.ts): a press goes to
+   * `onShared`, never in as this account's machine, and the canvas hangs no action on it.
+   */
+  readonly shared?: boolean
+  /** The shared sandbox the address names (the console's ?sandbox=). */
+  readonly selected?: boolean
+}
+
+export interface FramePress {
+  readonly onEnter: (machineId: string, workspaceId: string | null, side: EnterSide, agentId?: string | null) => void
+  readonly onShared?: (machineId: string) => void
+  readonly openingId: string | null
+}
+
+/** What a press on a frame, or on one of its workspaces, does: into the account's machine, or to a shared one's place. */
+export function framePresses(m: CanvasMachine, press: FramePress): { open: () => void; workspace: (id: string) => void } {
+  if (m.shared) {
+    const go = (): void => {
+      if (press.openingId === null) press.onShared?.(m.view.id)
+    }
+    return { open: go, workspace: go }
+  }
+  return {
+    open: () => press.onEnter(m.view.id, null, 'agents'),
+    workspace: (id) => {
+      if (press.openingId === null) press.onEnter(m.view.id, id, 'agents')
+    }
+  }
 }
 
 export type EnterSide = 'agents' | 'items'
@@ -89,13 +118,16 @@ const NO_BIND = (): ((el: HTMLElement | null) => void) => () => undefined
 const NO_GAUGE = (): React.ReactNode => null
 
 /** The agents the keys walk on the level: every lit machine's, workspace by workspace, as drawn. */
-const groupsOfCanvas = (machines: readonly CanvasMachine[]): PickGroup[] => machines.filter((m) => m.say === null).flatMap((m) => groupsOf(m.view.id, m.view.marks))
+const groupsOfCanvas = (machines: readonly CanvasMachine[]): PickGroup[] => machines.filter((m) => m.say === null && !m.shared).flatMap((m) => groupsOf(m.view.id, m.view.marks))
 
-export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId = null, cards = true, extras = [], onNewDevice, actionOf }: {
+export function DevicesCanvas({ machines, onEnter, onShared, gaugeOf = NO_GAUGE, openingId = null, cards = true, extras = [], onNewDevice, actionOf }: {
   machines: readonly CanvasMachine[]
   extras?: readonly React.ReactElement[]
   onNewDevice?: () => void
+  /** The account's own machine's action (a sandbox's Remove): never asked of a shared one. */
   actionOf?: (machine: MachineView) => React.ReactNode
+  /** A shared sandbox pressed (its frame, its workspace or a face): where this surface shows it. */
+  onShared?: (machineId: string) => void
   /** The machine being gone into: it stays lit, the others step back, and nothing more can be pressed. */
   openingId?: string | null
   /** Into a machine: at its workspaces, a workspace's agents or artifacts, or an agent in full. */
@@ -112,7 +144,8 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
   const [box, size] = useSize()
   const narrow = size.w < 760
   const place = canvasOf(machines.length + extras.length, narrow, size.w, size.h)
-  const front = machines.find((m) => m.say === null) ?? null
+  // The bar goes into this account's own machines only: a shared sandbox is not one to step into.
+  const front = machines.find((m) => m.say === null && !m.shared) ?? null
   const frontWorkspace = front?.view.marks[0]?.id ?? null
   const go = (side: EnterSide | 'workspaces'): void => {
     if (!front || openingId !== null) return
@@ -138,6 +171,8 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
   /** A face pressed: its card pops; the same face again is the agent in full. */
   const pickFace = (spot: PickSpot): void => {
     if (openingId !== null) return
+    // A shared sandbox's face is no card of this account's: it goes where the sandbox is shown.
+    if (machines.some((m) => m.shared && m.view.id === spot.machine)) return onShared?.(spot.machine)
     if (!cards) return onEnter(spot.machine, spot.workspace, 'agents')
     if (samePick(pickedNow.current?.spot ?? null, spot)) return openPicked(spot)
     setPicked({ spot, keys: false })
@@ -206,8 +241,17 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
         <div className="dc-world" style={{ transform: `translate(${place.x.toFixed(1)}px, ${place.y.toFixed(1)}px) scale(${place.s.toFixed(4)})` }}>
           {machines.map((m, i) => {
             const at = place.at[i] ?? { x: 0, y: 0 }
+            const press = framePresses(m, { onEnter, onShared, openingId })
             return (
-              <div key={m.view.id} className="dc-machine" data-standing={m.standing} data-opening={m.view.id === openingId || undefined} style={{ transform: `translate(${at.x - place.frame.w / 2}px, ${at.y - place.frame.h / 2}px)` }}>
+              <div
+                key={m.view.id}
+                className="dc-machine"
+                data-standing={m.standing}
+                data-shared={m.shared || undefined}
+                data-selected={m.selected || undefined}
+                data-opening={m.view.id === openingId || undefined}
+                style={{ transform: `translate(${at.x - place.frame.w / 2}px, ${at.y - place.frame.h / 2}px)` }}
+              >
                 <MachineFrame
                   machine={m.view}
                   frame={place.frame}
@@ -215,16 +259,16 @@ export function DevicesCanvas({ machines, onEnter, gaugeOf = NO_GAUGE, openingId
                   agentK={1 / place.s}
                   say={m.say}
                   caption={m.caption}
-                  gauge={m.say === null ? gaugeOf(m.view) : null}
-                  action={actionOf?.(m.view)}
+                  // Gauges are read through the machine's own door, which a shared sandbox does not open to a member.
+                  gauge={m.say === null && !m.shared ? gaugeOf(m.view) : null}
+                  // AN OWNER'S ACTION NEVER HANGS ON ANOTHER ACCOUNT'S SANDBOX, whatever the caller hands in.
+                  action={m.shared ? undefined : actionOf?.(m.view)}
                   openable={m.openable && openingId === null}
                   picked={picked && picked.spot.machine === m.view.id ? pickKey(picked.spot) : null}
                   onPick={pickFace}
                   bind={NO_BIND}
-                  onOpen={() => onEnter(m.view.id, null, 'agents')}
-                  onOpenWorkspace={(id) => {
-                    if (openingId === null) onEnter(m.view.id, id, 'agents')
-                  }}
+                  onOpen={press.open}
+                  onOpenWorkspace={press.workspace}
                 />
               </div>
             )

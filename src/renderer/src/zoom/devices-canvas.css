@@ -4,6 +4,17 @@
   opacity: 1;
 }
 
+/* Another account's sandbox (zoom/shared-sandbox.ts): the same frame, its bezel dashed, so it never reads as this account's. */
+.dc-machine[data-shared] .zv-machine {
+  border-style: dashed;
+}
+
+/* The one the address names (?sandbox=). */
+.dc-machine[data-selected] .zv-machine {
+  outline: 3px solid var(--zv-seal);
+  outline-offset: 6px;
+}
+
 .dc-world {
   position: absolute;
   left: 0;
