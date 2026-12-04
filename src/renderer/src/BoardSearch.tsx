@@ -15,7 +15,6 @@ import { createPortal } from 'react-dom'
 import { CrIcon } from './icons'
 import type { WorkspaceState } from '../../shared/model'
 import { boardActions, type BoardActionId } from './board-actions'
-import { BoardTodos } from './BoardTodos'
 import { TodoChip, TodoPushes } from './TodoPushes'
 
 const RosterPanel = lazy(() => import('./RosterPanel').then((m) => ({ default: m.RosterPanel })))
@@ -182,7 +181,6 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
                 ))}
               </div>
             )}
-            <BoardTodos query={query} focus={todoFocus} onClose={close} />
             <Suspense fallback={<div className="cr-board-loading">Loading the board…</div>}>
               <RosterPanel
                 workspace={workspace}
@@ -191,6 +189,7 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
                 onQueryChange={setQuery}
                 variant="popover"
                 actionCount={actions.length}
+                focus={todoFocus}
                 onClose={close}
               />
             </Suspense>

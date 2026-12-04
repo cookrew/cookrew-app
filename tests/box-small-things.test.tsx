@@ -37,7 +37,7 @@ describe('the search box', () => {
 
   it('the panel under the box is told what the box found', () => {
     expect(readFileSync('src/renderer/src/BoardSearch.tsx', 'utf8')).toMatch(/actionCount=\{actions\.length\}/)
-    expect(readFileSync('src/renderer/src/RosterPanel.tsx', 'utf8')).toMatch(/saysNothingMatches\(\{ hits: results\.length \+ itemHits\.length, actions: actionCount \}\)/)
+    expect(readFileSync('src/renderer/src/RosterPanel.tsx', 'utf8')).toMatch(/saysNothingMatches\(\{ hits: results\.length \+ itemHits\.length \+ laneCount, actions: actionCount \}\)/)
   })
 })
 

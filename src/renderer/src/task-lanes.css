@@ -1,0 +1,336 @@
+/* ---- THE BOARD BY TASK (TaskLanes.tsx, owner 2026-12-04) ----
+   In progress, to do, done. A task is one line: its box, its words, then the
+   agent that claimed it and one line of what that agent is doing. */
+
+.tl-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tl-lane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tl-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 4px 5px;
+  background: var(--cream-hi);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.tl-count {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.tl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+
+.tl-dot.doing {
+  color: var(--amber-deep);
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.tl-dot.done {
+  color: var(--sig-write, #15803d);
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.tl-item {
+  min-width: 0;
+}
+
+/* The prompt the todos below it serve: said once per run. */
+.tl-prompt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px 1px 27px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tl-you {
+  flex: 0 0 auto;
+  margin-right: 5px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.04em;
+  color: var(--amber-deep);
+}
+
+.tl-prompt .tl-you {
+  margin-right: 0;
+}
+
+.tl-task {
+  display: grid;
+  grid-template-columns: 11px minmax(0, 1fr) minmax(0, 44%);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tl-task:hover {
+  background: var(--cream-lo);
+}
+
+.tl-task.focus {
+  background: var(--cream-lo);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.tl-task.opening {
+  opacity: 0.6;
+}
+
+.tl-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.tl-task.doing .tl-text {
+  font-weight: 600;
+}
+
+.tl-task.done .tl-text {
+  color: var(--muted);
+}
+
+.tl-task.done.from-todo .tl-text {
+  text-decoration: line-through;
+}
+
+/* The box: hollow to do, a filled square that breathes in progress, a tick done. */
+.tl-box {
+  position: relative;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--muted);
+  border-radius: 2px;
+}
+
+.tl-task.doing .tl-box {
+  color: var(--amber-deep);
+  border-color: currentColor;
+  background: currentColor;
+  box-shadow: inset 0 0 0 2px var(--cream-hi);
+  animation: tl-doing 1.6s ease-in-out infinite;
+}
+
+.tl-task.done .tl-box {
+  color: var(--sig-write, #15803d);
+  border-color: currentColor;
+}
+
+.tl-task.done .tl-box::after {
+  content: '';
+  position: absolute;
+  left: 2.5px;
+  top: -1px;
+  width: 3.5px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(40deg);
+}
+
+@keyframes tl-doing {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Who claimed it, and the one line of what it is doing. */
+.tl-who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tl-who .vi-avatar {
+  --z: 1;
+  width: 22px;
+  height: 22px;
+}
+
+.tl-gist {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tl-gist b {
+  margin-right: 5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tl-task[data-tone='working'] .tl-gist > span {
+  color: var(--ink-soft);
+}
+
+.tl-task[data-tone='waiting'] .tl-gist > span,
+.tl-task[data-tone='failed'] .tl-gist > span {
+  color: var(--rose);
+}
+
+.tl-task[data-tone='quiet'] .tl-gist > span {
+  color: var(--dim);
+}
+
+.tl-more {
+  align-self: flex-start;
+  margin: 2px 0 4px 27px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tl-more:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* The lanes, then the workspace's browsers and notes, under their own word. */
+.tl-elements-head {
+  padding: 12px 4px 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+/* ---- The ink skin ---- */
+body.cr-ink .tl-head {
+  background: var(--sumi-card);
+  color: var(--sumi-ink);
+}
+
+body.cr-ink .tl-count,
+body.cr-ink .tl-prompt,
+body.cr-ink .tl-gist,
+body.cr-ink .tl-more,
+body.cr-ink .tl-task.done .tl-text {
+  color: var(--sumi-muted);
+}
+
+body.cr-ink .tl-task {
+  color: var(--sumi-ink);
+}
+
+body.cr-ink .tl-task:hover,
+body.cr-ink .tl-task.focus {
+  background: var(--sumi-wash);
+}
+
+body.cr-ink .tl-task.focus {
+  box-shadow: inset 2px 0 0 var(--sumi-seal);
+}
+
+body.cr-ink .tl-gist b,
+body.cr-ink .tl-elements-head {
+  color: var(--sumi-ink);
+}
+
+body.cr-ink .tl-you,
+body.cr-ink .tl-dot.doing,
+body.cr-ink .tl-task.doing .tl-box {
+  color: var(--sumi-seal-text);
+}
+
+body.cr-ink .tl-task.doing .tl-box {
+  box-shadow: inset 0 0 0 2px var(--sumi-card);
+}
+
+body.cr-ink .tl-dot.done,
+body.cr-ink .tl-task.done .tl-box {
+  color: var(--sumi-moss);
+}
+
+body.cr-ink .tl-box,
+body.cr-ink .tl-dot {
+  border-color: var(--sumi-rule);
+}
+
+body.cr-ink .tl-task[data-tone='working'] .tl-gist > span {
+  color: var(--sumi-ink-soft);
+}
+
+body.cr-ink .tl-task[data-tone='waiting'] .tl-gist > span,
+body.cr-ink .tl-task[data-tone='failed'] .tl-gist > span {
+  color: var(--sumi-wait);
+}
+
+body.cr-ink .tl-task[data-tone='quiet'] .tl-gist > span {
+  color: var(--sumi-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-task.doing .tl-box {
+    animation: none;
+  }
+}
+
+/* PHONE: the task on its line, who and what under it. */
+@media (max-width: 700px) {
+  .tl-task {
+    grid-template-columns: 11px minmax(0, 1fr);
+    row-gap: 3px;
+  }
+
+  .tl-who {
+    grid-column: 2;
+  }
+}

@@ -37,6 +37,9 @@ import {
   type FacetEvent,
 } from './agent-facets'
 import { TeamForkPicker } from './TeamForkPicker'
+import { TaskLanes } from './TaskLanes'
+import { taskLanes } from './task-lanes'
+import { useAllTodos } from './todo-store'
 import { StrayPanes } from './StrayPanes'
 import { useCanvasUi } from './canvas-ui'
 import { useActivitiesSnapshot, useThumbsSnapshot } from './activity-thumb-store'
@@ -80,6 +83,7 @@ export function RosterPanel({
   onQueryChange,
   variant = 'modal',
   actionCount = 0,
+  focus = null,
 }: {
   /** Opens WHO CAN CALL — the next step after an agent becomes exportable. */
   onOpenGrants?: () => void
@@ -115,6 +119,8 @@ export function RosterPanel({
   variant?: 'modal' | 'view' | 'popover'
   /** Rows the search box itself found above this panel (board-actions.ts). */
   actionCount?: number
+  /** An agent the box was asked to show (a line it pushed was pressed): its tasks are marked. */
+  focus?: { id: string; seq: number } | null
   /** The search, CONTROLLED by the header's box in the popover. Absent → local. */
   query?: string
   onQueryChange?: (query: string) => void
@@ -233,6 +239,17 @@ export function RosterPanel({
     return [...direct, ...historical]
   }, [searching, live, quiet, query, hits])
   const activeCount = roster.filter((a) => a.active).length
+  // THE BOARD BY TASK (task-lanes.ts, owner 2026-12-04): the hanging board
+  // lays the same rows out by where each task stands, with the agents' own
+  // todo lists folded in. Selecting still picks agents, so it keeps the rows.
+  const todos = useAllTodos()
+  const byTask = popover && !editing
+  const lanes = useMemo(() => {
+    if (!byTask) return null
+    if (!searching) return taskLanes(live, todos, { now })
+    return taskLanes([...live, ...quiet], todos, { query, matched: new Set(results.map((r) => r.id)), now })
+  }, [byTask, searching, live, quiet, todos, query, results, now])
+  const laneCount = lanes ? lanes.doing.length + lanes.todo.length + lanes.done.length : 0
   // The active workspace's NOTES & BROWSERS join the board in the SAME row
   // family as agents, but each kind binds ITS OWN body from the exact
   // source its canvas card uses: a note's content from the workspace state
@@ -535,9 +552,13 @@ export function RosterPanel({
   // Searching: sections by kind (board-sections.ts). At rest: the live crew,
   // then the workspace's browsers and notes, then the quiet behind a row.
   const boardEntries: BoardEntry[] = searching
-    ? searchEntries(results, itemHits, kind)
+    ? byTask
+      ? kind === 'agent'
+        ? []
+        : searchEntries<Row>([], itemHits, kind)
+      : searchEntries(results, itemHits, kind)
     : [
-        ...live.map((row): BoardEntry => ({ kind: 'agent', row })),
+        ...(byTask ? [] : live.map((row): BoardEntry => ({ kind: 'agent', row }))),
         ...elements.map((node): BoardEntry => ({ kind: 'element', hit: { node, score: 0, snippet: null } })),
         ...(showQuiet ? quiet.map((row): BoardEntry => ({ kind: 'agent', row })) : []),
       ]
@@ -696,7 +717,10 @@ export function RosterPanel({
           <div className="tf-role-note">No agents yet.</div>
         ) : searching ? (
           <div className="roster-list" ref={searchList}>
-            {saysNothingMatches({ hits: results.length + itemHits.length, actions: actionCount }) ? (
+            {lanes && laneCount > 0 && (kind === 'all' || kind === 'agent') && (
+              <TaskLanes lanes={lanes} query={query} opening={opening} focus={focus} onOpen={open} />
+            )}
+            {saysNothingMatches({ hits: results.length + itemHits.length + laneCount, actions: actionCount }) ? (
               <div className="tf-role-note">
                 Nothing matches “{query.trim()}” — in any agent's name, current task or checkpoint
                 history, or in this workspace's browsers and notes.
@@ -712,6 +736,8 @@ export function RosterPanel({
           </div>
         ) : (
           <div className="roster-list">
+            {lanes && <TaskLanes lanes={lanes} query="" opening={opening} focus={focus} onOpen={open} />}
+            {lanes && elements.length > 0 && <div className="tl-elements-head">Browsers &amp; notes</div>}
             {boardWindow.visible.map(renderEntry)}
 
             {boardWindow.remaining > 0 && (

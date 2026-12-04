@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FINISHED_SHOWN_MS, markTerms, pushWords, todoGroups, todoPushOf, todoTotals, type TodoAgent } from '../src/renderer/src/board-todos'
+import { markTerms, pushWords, todoPushOf, todoTotals } from '../src/renderer/src/board-todos'
 import type { TodoItem, TodoList, TodoStatus } from '../src/shared/agent-todos'
 
 const item = (id: string, text: string, status: TodoStatus, active: string | null = null): TodoItem => ({ id, text, active, status })
@@ -42,42 +42,15 @@ describe('what a change pushes to the box', () => {
   })
 })
 
-describe('the board lists', () => {
-  const agents: Record<string, TodoAgent> = {
-    p: { id: 'p', name: 'Planner', preset: 'Claude Code', workspaceId: 'w1', workspaceName: 'Release Room' },
-    r: { id: 'r', name: 'Reviewer', preset: 'Codex', workspaceId: 'w1', workspaceName: 'Release Room' },
-    w: { id: 'w', name: 'Writer', preset: 'Claude Code', workspaceId: 'w2', workspaceName: 'Docs Site' },
-  }
-  const agentOf = (id: string): TodoAgent | null => agents[id] ?? null
+describe('the closed box', () => {
   const lists: Record<string, TodoList> = {
-    p: { updatedAt: NOW - 5000, items: [item('1', 'Draft', 'completed'), item('2', 'Review', 'pending'), item('3', 'Tag', 'pending')] },
-    r: { updatedAt: NOW - 9000, items: [item('1', 'Read the diff', 'completed'), item('2', 'Flag breaking changes', 'in_progress')] },
-    w: { updatedAt: NOW - FINISHED_SHOWN_MS - 1, items: [item('1', 'Old guide', 'completed')] },
-    gone: { updatedAt: NOW, items: [item('1', 'Nobody', 'pending')] },
+    p: { updatedAt: NOW, items: [item('1', 'Draft', 'completed'), item('2', 'Review', 'pending'), item('3', 'Tag', 'pending')] },
+    r: { updatedAt: NOW, items: [item('1', 'Read the diff', 'completed'), item('2', 'Flag breaking changes', 'in_progress')] },
+    w: { updatedAt: NOW, items: [item('1', 'Old guide', 'completed')] },
   }
 
-  it('puts whoever is doing something first, drops long-finished and unknown agents', () => {
-    const groups = todoGroups(lists, agentOf, '', NOW)
-    expect(groups.map((g) => g.agent.id)).toEqual(['r', 'p'])
-    expect(groups[0].items.map((t) => t.status)).toEqual(['in_progress', 'completed'])
-    expect(groups[1]).toMatchObject({ done: 1, total: 3, doing: null })
-  })
-
-  it('keeps a just-finished list a while', () => {
-    const fresh = { ...lists, w: { ...lists.w, updatedAt: NOW - 1000 } }
-    expect(todoGroups(fresh, agentOf, '', NOW).map((g) => g.agent.id)).toContain('w')
-  })
-
-  it('narrows to the todos that say every word, or every todo of an agent named', () => {
-    const byWord = todoGroups(lists, agentOf, 'BREAKING flag', NOW)
-    expect(byWord).toHaveLength(1)
-    expect(byWord[0]).toMatchObject({ hits: 1, items: [{ text: 'Flag breaking changes' }] })
-    expect(todoGroups(lists, agentOf, 'planner', NOW)[0].items).toHaveLength(3)
-    expect(todoGroups(lists, agentOf, 'nothing-like-it', NOW)).toEqual([])
-  })
-
-  it('counts what is still open for the closed box', () => {
-    expect(todoTotals(lists)).toEqual({ open: 4, agents: 3, done: 2, total: 6 })
+  it('counts what is still open, over the agents with something open', () => {
+    expect(todoTotals(lists)).toEqual({ open: 3, agents: 2, done: 2, total: 5 })
   })
 })
 

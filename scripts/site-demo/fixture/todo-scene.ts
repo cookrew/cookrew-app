@@ -34,13 +34,13 @@ const claudeTodoWrite = (todos: readonly [string, string, string][]): string =>
 const codexPlan = (steps: readonly [string, string][]): string =>
   json({ type: 'response_item', timestamp: stamp(), payload: { type: 'function_call', name: 'update_plan', call_id: `call_demo_${++call}`, arguments: JSON.stringify({ plan: steps.map(([step, status]) => ({ step, status })) }) } })
 
-const REVIEW = ['Read the API diff since 2.3', 'Flag breaking changes', 'Write the review notes'] as const
+const REVIEW = ['Read the API diff since v1.3', 'Check every caller of the changed routes', 'Write the review notes'] as const
 const plan = (doing: number): [string, string][] => REVIEW.map((s, i) => [s, i < doing ? 'completed' : i === doing ? 'in_progress' : 'pending'])
 
 const DOCS: [string, string][] = [
-  ['Draft the 2.4 upgrade guide', 'Drafting the 2.4 upgrade guide'],
-  ['Update the CLI reference', 'Updating the CLI reference'],
-  ['Check every code sample runs', 'Checking every code sample'],
+  ['Rewrite the install steps for v1.4', 'Rewriting the install steps'],
+  ['Add the Homebrew path', 'Adding the Homebrew path'],
+  ['Check every command in the guide runs', 'Running every command in the guide'],
 ]
 const docs = (doing: number): [string, string, string][] => DOCS.map(([c, a], i) => [c, i < doing ? 'completed' : i === doing ? 'in_progress' : 'pending', a])
 
@@ -51,10 +51,10 @@ const STEPS: readonly [number, string, () => string[]][] = [
     'rr-planner',
     () =>
       claudeTasks(1, [
-        ['Draft the 2.4 changelog', 'Drafting the changelog'],
+        ['Collect the merged PRs since v1.3', 'Collecting the merged PRs'],
+        ['Write CHANGELOG.md for v1.4', 'Writing CHANGELOG.md'],
         ['Get the API diff reviewed', 'Waiting on the API review'],
-        ['Check the release notes page', 'Checking the notes page'],
-        ['Tag and publish 2.4.0', 'Tagging 2.4.0'],
+        ['Publish the release notes page', 'Publishing the notes page'],
       ]),
   ],
   [2.6, 'rr-planner', () => [claudeUpdate(1, 'in_progress')]],
@@ -64,8 +64,6 @@ const STEPS: readonly [number, string, () => string[]][] = [
   [13, 'rr-reviewer', () => [codexPlan(plan(1))]],
   [16, 'ds-writer', () => [claudeTodoWrite(docs(1))]],
   [19, 'rr-reviewer', () => [codexPlan(plan(2))]],
-  [23, 'rr-reviewer', () => [codexPlan(plan(3))]],
-  [25, 'rr-planner', () => [claudeUpdate(2, 'completed'), claudeUpdate(3, 'in_progress')]],
 ]
 
 let timers: number[] = []
