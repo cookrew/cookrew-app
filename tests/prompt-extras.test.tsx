@@ -168,10 +168,14 @@ describe('the paperclip puts any file in the draft', () => {
   })
 
   it('another file goes in as words, a space either side, once', () => {
-    const once = withAttached('summarize', ['/tmp/report.pdf'])
-    expect(shownWords(once)).toBe('summarize /tmp/report.pdf ')
-    expect(withAttached(once, ['/tmp/report.pdf'])).toBe(once)
-    expect(shownWords(withAttached('', ['/tmp/my report.pdf']))).toBe("/tmp/my\\ report.pdf ")
+    const once = withAttached('summarize', ['/tmp/report.md'])
+    expect(shownWords(once)).toBe('summarize /tmp/report.md ')
+    expect(withAttached(once, ['/tmp/report.md'])).toBe(once)
+    expect(shownWords(withAttached('', ['/tmp/my report.md']))).toBe("/tmp/my\\ report.md ")
+    // A PDF or a video is drawn as its picture, as a screenshot is (owner, 2026-12-04): out of the words.
+    const media = withAttached('summarize', ['/tmp/report.pdf', '/tmp/clip.mov'])
+    expect(shownWords(media)).toBe('summarize')
+    expect(media).toBe('summarize /tmp/report.pdf /tmp/clip.mov')
   })
 
   it('files and pictures together: the words carry the file, the picture stays drawn', () => {

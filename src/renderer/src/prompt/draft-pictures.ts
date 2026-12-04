@@ -1,5 +1,5 @@
 import { shellQuotePath } from '../../../shared/attach'
-import { imageMimeOf, imagePathTokens } from '../../../shared/prompt-images'
+import { imagePathTokens, pictureKindOf } from '../../../shared/prompt-images'
 
 /**
  * THE BOX SHOWS THE PICTURE, NOT ITS PATH (owner, 2026-11-02). A screenshot
@@ -63,14 +63,14 @@ export function withPictures(text: string, paths: readonly string[]): string {
  */
 export function withAttached(text: string, paths: readonly string[]): string {
   const saved = paths.filter((p) => p !== '')
-  const files = saved.filter((p) => imageMimeOf(p) === null).map(shellQuotePath)
+  const files = saved.filter((p) => pictureKindOf(p) === null).map(shellQuotePath)
   const worded = files.reduce((draft, token) => {
     const words = shownWords(draft)
     if (words.split(/(?<!\\)\s+/u).includes(token)) return draft
     const gap = words === '' || /\s$/u.test(words) ? '' : ' '
     return withShownWords(draft, `${words}${gap}${token} `)
   }, text)
-  return withPictures(worded, saved.filter((p) => imageMimeOf(p) !== null))
+  return withPictures(worded, saved.filter((p) => pictureKindOf(p) !== null))
 }
 
 /** The draft without the picture at `path`. */
