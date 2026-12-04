@@ -214,7 +214,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       {gateState.status === 'closed' && <Gate gate={gate} state={gateState} wants={wantsName} returnTo={consoleRoutePath(router.get())} />}
       {selectedSandbox && (
         <Suspense fallback={null}>
-          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} />
+          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
         </Suspense>
       )}
       {list.error && (

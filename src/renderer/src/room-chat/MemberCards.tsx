@@ -148,7 +148,7 @@ export function MemberBrowserCard({ api, deviceId, owner, card, closed }: Column
   }
 
   return (
-    <section className="cr-member-card cr-member-browser" data-card-kind="browser" data-card-id={card.id} aria-label={`${card.name}, browser`}>
+    <section className="cr-member-card cr-member-browser" tabIndex={-1} data-card-kind="browser" data-card-id={card.id} aria-label={`${card.name}, browser`}>
       <header className="cr-member-card-head">
         <b>{card.name}</b>
         <small>browser · {card.title || card.url}</small>
@@ -244,7 +244,7 @@ export function MemberNoteCard({ api, deviceId, owner, card, closed }: ColumnPro
 
   const about = `note · ${card.lines} ${card.lines === 1 ? 'line' : 'lines'}${author ? ` · by @${author}` : ''}${closed ? ' · read only' : ''}`
   return (
-    <section className="cr-member-card cr-member-note" data-card-kind="note" data-card-id={card.id} aria-label={`${card.name}, note`}>
+    <section className="cr-member-card cr-member-note" tabIndex={-1} data-card-kind="note" data-card-id={card.id} aria-label={`${card.name}, note`}>
       <header className="cr-member-card-head">
         <b>{card.name}</b>
         <small>{about}</small>

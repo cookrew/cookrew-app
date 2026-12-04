@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   chatErrorSentence,
   composerRoute,
@@ -11,7 +11,8 @@ import {
   type MemberRoomRow
 } from '../../../shared/room-chat'
 import { ROOM_TEXT_MAX, type RoomMessage } from '../../../shared/room'
-import type { MemberCard } from '../../../shared/room-cards'
+import type { MemberCard, MemberNote } from '../../../shared/room-cards'
+import { welcomeSteps, whoIsHere, type WelcomeStep } from '../../../shared/room-welcome'
 import { cookrew, type CookrewApi } from '../api'
 import { MemberCardsColumn, useMemberCards, type MemberCardsApi } from './MemberCards'
 import { useMemberRoom, roomChatStore } from './card-room'
@@ -19,6 +20,9 @@ import { RoomMembers } from './CardRoomTools'
 import { RoomLines } from './RoomLines'
 import { RoomShareSheet } from './RoomShareSheet'
 import { memberRoomPlace, useMemberRoomOpen } from './member-room-place'
+import { RoomWelcome } from './RoomWelcome'
+import { focusMemberCard } from './room-welcome-actions'
+import { useRoomWelcome } from './use-room-welcome'
 // The CHAT on paper (its phosphor tokens as the zoomed terminal's), loaded with this view: TerminalOverlay,
 // which brings it otherwise, is lazy, and a member who opened no agent first saw the CRT.
 import '../transcript-paper.css'
@@ -70,14 +74,18 @@ export function MemberCanvas(props: {
   api: MemberCardsApi
   /** A card was made here: read the list again. */
   onChanged?: () => void
+  /** A member's first visit (RoomWelcome.tsx): drawn in the banner's place while it shows. */
+  welcome?: ReactNode
 }): React.JSX.Element {
   const agent = props.cards?.find((card) => card.kind === 'agent') ?? null
   const showAgent = memberMaySee('agent') && (props.cards === null || agent !== null)
   return (
     <>
-      <p className="cr-room-view-lede cr-member-banner" role="note">
-        {props.collab === true ? ROOM_CHAT_COPY.memberLedeCollab(props.owner) : ROOM_CHAT_COPY.memberLede(props.owner)}
-      </p>
+      {props.welcome ?? (
+        <p className="cr-room-view-lede cr-member-banner" role="note">
+          {props.collab === true ? ROOM_CHAT_COPY.memberLedeCollab(props.owner) : ROOM_CHAT_COPY.memberLede(props.owner)}
+        </p>
+      )}
       <div className="cr-member-canvas">
         {showAgent && (
           <section className="cr-member-agent" data-card-kind="agent" aria-label={`${agent?.name ?? 'agent'}, agent`}>
@@ -130,9 +138,40 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
       .finally(() => setBusy(false))
   }
 
+  // THE WELCOME (shared/room-welcome.ts): each step goes where it says, in this view.
+  const view = useRef<HTMLElement>(null)
+  const box = useRef<HTMLInputElement>(null)
+  const welcome = useRoomWelcome(row.roomId)
+  const [wants, setWants] = useState<'box' | 'note' | null>(null)
+  useEffect(() => {
+    if (wants === 'box' && box.current !== null) {
+      box.current.focus()
+      box.current.setSelectionRange(box.current.value.length, box.current.value.length)
+      setWants(null)
+    } else if (wants === 'note' && view.current !== null && focusMemberCard(view.current, 'note')) setWants(null)
+  }, [wants, text, cards])
+  const press = (step: WelcomeStep): (() => void) => () => {
+    if (step.kind === 'chat') {
+      if (step.prefill !== undefined && text.trim() === '') setText(step.prefill)
+      setWants('box')
+    } else if (step.kind === 'browser' && view.current !== null) focusMemberCard(view.current, 'browser')
+    else if (step.kind === 'notes' && view.current !== null && !focusMemberCard(view.current, 'note')) {
+      // No note yet: the step makes one, as NEW NOTE does, and goes to it once the list has it.
+      setSaid(null)
+      void (api.chatCardNewNote?.(row.deviceId, '') ?? Promise.resolve<ChatAnswer<MemberNote>>({ ok: false, error: 'offline' }))
+        .catch((): ChatAnswer<MemberNote> => ({ ok: false, error: 'offline' }))
+        .then((answer) => {
+          if (!answer.ok) return setSaid(answer.error)
+          setWants('note')
+          reread()
+        })
+    }
+  }
+  const welcoming = welcome.shown && !closed && state.kind !== 'failed'
+
   const sentence = said ?? stopped
   return (
-    <section className="cr-room-view" aria-label={`${row.workspace}, @${row.owner}'s sandbox`}>
+    <section ref={view} className="cr-room-view" aria-label={`${row.workspace}, @${row.owner}'s sandbox`}>
       <header className="zv-fv-head">
         <button type="button" className="cr-look-toggle cr-look-corner" title="Back to devices" aria-label="Back to devices" onClick={() => memberRoomPlace.close()}>
           ‹
@@ -160,6 +199,17 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
         collab={room?.collab === true}
         api={api}
         onChanged={reread}
+        welcome={
+          welcoming ? (
+            <RoomWelcome
+              owner={owner}
+              workspace={row.workspace}
+              here={whoIsHere(room?.members ?? row.members, owner, null, room?.present ?? [])}
+              steps={welcomeSteps({ owner, collab: room?.collab === true, cards: cards?.cards ?? [] }).map((step) => ({ ...step, onPress: press(step) }))}
+              onDismiss={welcome.dismiss}
+            />
+          ) : undefined
+        }
         chat={
           <>
             <div className="lod-overlay cr-room-view-chat">
@@ -184,6 +234,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
                 send()
               }}>
               <input
+                ref={box}
                 className="cr-ws-input"
                 type="text"
                 value={text}
