@@ -193,6 +193,11 @@ export interface MobileServerDeps {
    * not start. Absent (tests, embedders): a missing PTY stays a 404.
    */
   wakeAgent?: (terminalId: string) => Promise<PtySession | undefined>
+  /**
+   * The owner's words to a card as they go (room/room-service.ts · ownerPrompt): to a shared card, under the
+   * Room's context line. Absent (no room here, tests, embedders): as they are.
+   */
+  roomPrompt?: (terminalId: string, text: string) => Promise<string>
   /** Keys for an offline or waking agent, held until it is up (agent-wake.ts · hold). */
   holdInput?: (terminalId: string, data: string) => boolean
   voice: VoiceEngine
@@ -1816,11 +1821,13 @@ export async function handle(
       return
     }
     const body = await readJson<{ text?: string }>(request)
-    const text = (body.text ?? '').trim()
-    if (!text) {
+    const typed = (body.text ?? '').trim()
+    if (!typed) {
       respondJson(response, 400, { error: 'Missing text' })
       return
     }
+    // A shared card is told which Room this is and that its owner is speaking (room-service.ts · ownerPrompt).
+    const text = deps.roomPrompt ? await deps.roomPrompt(inputMatch[1], typed).catch(() => typed) : typed
     // Producer serialization: mobile-api's 409 while a dispatch stamp is
     // armed ran BEFORE this handler, but it is a fast-path refusal only, not
     // load-bearing (Sol r5 P0-1) — a dispatch can arm in the await gaps

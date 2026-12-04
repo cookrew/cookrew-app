@@ -9628,6 +9628,8 @@ app.whenReady().then(() => {
     undoRestore,
     ptys,
     wakeAgent,
+    // A shared card's prompts name its Room and that the owner speaks (room/room-service.ts · ownerPrompt).
+    roomPrompt: async (terminalId: string, text: string) => (await sandboxRoom()?.service.ownerPrompt(terminalId, text)) ?? text,
     holdInput: (terminalId: string, data: string) => waker.hold(terminalId, data),
     voice,
     turns,

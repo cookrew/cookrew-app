@@ -1,4 +1,4 @@
-import { mentionsAgent, parseRoomMessage, ROOM_PROMPT_HEAD, roomPromptLine, type RoomMessage } from './room'
+import { mentionsAgent, parseRoomMessage, ROOM_PROMPT_HEAD, roomContextSpeaker, roomPromptLine, withoutRoomContext, type RoomMessage } from './room'
 
 /**
  * THE ROOM, INSIDE THE AGENT CARD'S CHAT (Room UX v5, 2026-11-30): no chat
@@ -397,7 +397,9 @@ export function roomTimeline(
   const facts = new Map<number, TurnRoomFacts>()
   for (const turn of ordered) {
     const fromRoom = turn.promptHead.startsWith(ROOM_PROMPT_HEAD.slice(0, 40))
-    const author = turn.author ?? (fromRoom ? null : options.owner)
+    // Words typed at the card under the Room's line say who spoke (shared/room.ts · roomContextLine).
+    const speaker = fromRoom ? null : roomContextSpeaker(turn.promptHead)
+    const author = turn.author ?? speaker ?? (fromRoom ? null : options.owner)
     let trigger: RoomMessage | null = null
     if (fromRoom) {
       for (const one of messages) {
@@ -442,11 +444,21 @@ export function timelineEntries(turns: readonly TimelineTurn[], timeline: RoomTi
   return entries
 }
 
-/** A room prompt, as the bubble shows it: the line that asked, or the prompt's own last line. */
+/** A room prompt, as the bubble shows it: the line that asked, or the prompt's own last line; words under the Room's line, alone. */
 export function shownRoomPrompt(prompt: string, facts: TurnRoomFacts | undefined): string {
   if (facts?.trigger) return facts.trigger.text
-  if (!isRoomPrompt(prompt)) return prompt
+  if (!isRoomPrompt(prompt)) return withoutRoomContext(prompt)
   return roomPromptTrigger(prompt)?.text ?? prompt
+}
+
+/**
+ * Any prompt as a card's face says it (turn-view-model.ts): a room's ask as
+ * `@member: words`, words under the Room's line alone, anything else as it is.
+ */
+export function promptAsSaid(prompt: string): string {
+  if (!isRoomPrompt(prompt)) return withoutRoomContext(prompt)
+  const trigger = roomPromptTrigger(prompt)
+  return trigger === null ? prompt : `@${trigger.username}: ${trigger.text}`
 }
 
 /** Re-exported for the renderer: the line form a trigger takes in a prompt. */
