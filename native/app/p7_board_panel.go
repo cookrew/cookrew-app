@@ -45,14 +45,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 	}
 	inner := w - 26
 	searching := strings.TrimSpace(b.query) != ""
-	all := s.boardRows(b)
-	agents := s.p7Rows(all)
-	var items []boardRow
-	for _, r := range all {
-		if r.kind != "agent" {
-			items = append(items, r)
-		}
-	}
+	agents, items := s.p7Found(b)
 	// The facets speak for the whole crew of the loaded workspace, whatever
 	// the search has narrowed the list to (RosterPanel.tsx · facets from `all`).
 	crew := agents
