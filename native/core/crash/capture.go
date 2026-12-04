@@ -52,6 +52,9 @@ type hintData struct {
 	// lastRun: a report of a run found unclean at this start, whose steps end
 	// where that run's did, not now (trail.go · breadcrumbs).
 	lastRun bool
+	// tags beside kind/shell/process: a daemon's exit ("signal killed"), which
+	// the crash bridge may show in public (registry/src/crash-issue-summary.ts · EXIT).
+	tags map[string]string
 }
 
 func (c *Capturer) now() time.Time {
@@ -95,6 +98,9 @@ func (c *Capturer) beforeSend(event *sentry.Event, hint *sentry.EventHint) *sent
 	event.Request = nil
 	if event.Tags == nil {
 		event.Tags = map[string]string{}
+	}
+	for k, v := range data.tags {
+		event.Tags[k] = v
 	}
 	event.Tags["kind"], event.Tags["shell"], event.Tags["process"] = data.kind, event.Environment, "app"
 	if event.Contexts == nil {
@@ -259,7 +265,7 @@ func (c *Capturer) DaemonExit(pid, code int, signal, logTail string) string {
 			return r.ID
 		}
 	}
-	return c.Message(KindDaemonExit, "cookrewd quit unexpectedly ("+how+")", sentry.LevelFatal, []Attachment{log})
+	return c.message(hintData{kind: KindDaemonExit, attachments: []Attachment{log}, tags: map[string]string{"exit": how}}, "cookrewd quit unexpectedly ("+how+")", sentry.LevelFatal)
 }
 
 func osName() string {

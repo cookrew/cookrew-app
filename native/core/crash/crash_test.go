@@ -233,6 +233,14 @@ func TestDaemonExitJoinsTheDaemonsOwnReport(t *testing.T) {
 	if r.Kind != KindDaemonExit || !strings.Contains(string(r.Event), "cookrewd quit unexpectedly (signal killed)") {
 		t.Errorf("%s %s", r.Kind, r.Event)
 	}
+	// Its exit is a tag too, as on a joined report: the public issue's title says it.
+	var exited struct {
+		Tags map[string]string `json:"tags"`
+	}
+	json.Unmarshal(r.Event, &exited)
+	if exited.Tags["exit"] != "signal killed" || exited.Tags["kind"] != KindDaemonExit {
+		t.Errorf("tags %v", exited.Tags)
+	}
 }
 
 func TestParseDSN(t *testing.T) {

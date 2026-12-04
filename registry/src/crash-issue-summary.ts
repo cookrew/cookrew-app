@@ -94,7 +94,8 @@ const exceptionOf = (event: Json): Json => {
 }
 
 const fileOf = (frame: Json): string | null => {
-  const paths = [str(frame.abs_path) || str(frame.absPath), str(frame.filename)].map((p) => p.replaceAll('\\', '/'))
+  // "async node:…" is how a daemon before 0.7.5 wrote V8's async frames: the runtime's, not ours.
+  const paths = [str(frame.abs_path) || str(frame.absPath), str(frame.filename)].map((p) => p.replaceAll('\\', '/').replace(/^async /, ''))
   if (paths.some((p) => p.includes('/node_modules/') || p.startsWith('node:'))) return null
   for (const p of paths) {
     for (const anchor of ANCHORS) {
@@ -184,8 +185,14 @@ export function publicSummary(rawIssue: unknown, rawEvent: unknown, link: string
   return { ...base, title: titleOf(base) }
 }
 
-/** The line in an issue's body the bridge finds it by again (crash-issues.ts · adopt). */
-export const issueMarker = (id: number): string => `<!-- cookrew-crash glitchtip-issue=${id} -->`
+/**
+ * The line in an issue's body the bridge finds it by again (crash-issues.ts ·
+ * adopt): GlitchTip's id AND when that issue was first seen, since a GlitchTip
+ * started over numbers its issues from 1 again, and an id alone would then
+ * name another crash's issue.
+ */
+export const issueMarker = (id: number, firstSeen: string): string =>
+  `<!-- cookrew-crash glitchtip-issue=${id} first-seen=${firstSeen === '' ? 'unknown' : firstSeen} -->`
 
 const when = (iso: string): string => (iso === '' ? '—' : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`)
 
@@ -217,7 +224,7 @@ const footer = (s: CrashSummary): string =>
 /** A new issue's body. */
 export function renderIssueBody(s: CrashSummary): string {
   return [
-    issueMarker(s.id),
+    issueMarker(s.id, s.firstSeen),
     tableOf(s),
     '',
     framesBlock(s),

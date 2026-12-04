@@ -8,7 +8,7 @@ import { createRegistry } from '../registry/src/server'
 import { RegistryStore } from '../registry/src/store'
 import { TransparencyLog } from '../registry/src/log'
 import { CRASH_ALERT_ROUTE, crashIssuesFile, createCrashIssues, readCrashIssuesEnv, type CrashIssues } from '../registry/src/crash-issues'
-import { publicSummary, renderIssueBody } from '../registry/src/crash-issue-summary'
+import { issueMarker, publicSummary, renderIssueBody } from '../registry/src/crash-issue-summary'
 
 /**
  * CRASHES INTO GITHUB ISSUES (registry/src/crash-issues.ts): a GlitchTip alert,
@@ -40,10 +40,13 @@ interface Seed {
   value?: string
   frames?: Json[]
   tags?: Record<string, string>
+  firstSeen?: string
 }
 
 const jsFrames = (): Json[] => [
   { filename: 'node:internal/process/task_queues', function: 'processTicksAndRejections', lineno: 95, in_app: false },
+  // As a daemon before 0.7.5's parser fix wrote V8's `at async node:…:650:26`: the runtime's, whatever in_app says.
+  { filename: 'async node:internal/modules/esm/loader', function: '?', lineno: 650, in_app: true },
   { filename: '~/Applications/Cookrew.app/Contents/Resources/app/node_modules/ws/lib/websocket.js', function: 'emit', lineno: 3, in_app: false },
   { filename: '~/Applications/Cookrew.app/Contents/Resources/app/out/daemon/index.js', function: 'Server.listen', lineno: 120, in_app: true },
   { filename: '~/Applications/Cookrew.app/Contents/Resources/app/out/daemon/index.js', function: 'openStore', lineno: 10, colno: 5, in_app: true }
@@ -56,6 +59,7 @@ class World {
   readonly calls: string[] = []
   readonly auth: string[] = []
   ghDown = false
+  filed = 0
 
   seed(s: Seed): void {
     const type = s.type ?? 'TypeError'
@@ -73,7 +77,7 @@ class World {
         metadata: { type, value, function: 'openStore' },
         project: { id: 1, slug: 'cookrew-desktop', name: 'cookrew-desktop' },
         shortId: `COOKREW-DESKTOP-${s.id}`,
-        firstSeen: '2026-12-04T02:00:00.000000Z',
+        firstSeen: s.firstSeen ?? '2026-12-04T02:00:00.000000Z',
         lastSeen: s.lastSeen ?? '2026-12-04T02:10:00.000000Z',
         firstRelease: { version: s.firstRelease ?? release, shortVersion: s.firstRelease ?? release },
         lastRelease: { version: release, shortVersion: release },
@@ -122,7 +126,9 @@ class World {
         return { number: n, html_url: `https://github.com/${REPO}/issues/${n}`, state: i?.state, title: i?.title, body: i?.body, labels: i?.labels.map((name) => ({ name })), ...(i?.pr ? { pull_request: {} } : {}) }
       }
       if (rest === '' && method === 'POST') {
-        const n = this.gh.size + 1
+        // GitHub never gives a number twice, a deleted issue's included.
+        const n = Math.max(this.filed, ...this.gh.keys()) + 1
+        this.filed = n
         this.gh.set(n, { title: String(body.title), body: String(body.body), labels: (body.labels as string[]) ?? [], state: 'open', comments: [] })
         return reply(201, view(n))
       }
@@ -272,9 +278,11 @@ describe('a crash becomes one public issue', () => {
     expect(issue?.labels).toEqual(['crash'])
     expect(issue?.title).toBe('[crash] TypeError in openStore')
     const body = issue?.body ?? ''
-    for (const shown of ['`cookrew@0.7.5`', '| Events | 3 |', 'openStore (out/daemon/index.js:10)', 'Server.listen (out/daemon/index.js:120)', `${GT}/${ORG}/issues/101`, 'js-exception', 'macOS', 'mygo']) {
+    for (const shown of ['`cookrew@0.7.5`', '| Events | 3 |', `${GT}/${ORG}/issues/101`, 'js-exception', 'macOS', 'mygo']) {
       expect(body).toContain(shown)
     }
+    // Our two frames, innermost first; the runtime's (node:, an async node: one too) and a library's are not ours.
+    expect(body).toContain('```text\nopenStore (out/daemon/index.js:10)\nServer.listen (out/daemon/index.js:120)\n```')
     // Never the message, the steps, the feedback, other people's code, or anyone's tokens.
     for (const hidden of ['cannot open', '[email]', '[redacted]', '.cookrew/store', 'terminal_opened', 'hunter2', 'node_modules', 'websocket.js', 'processTicksAndRejections', 'Applications', GT_TOKEN, GH_TOKEN]) {
       expect(body).not.toContain(hidden)
@@ -317,6 +325,31 @@ describe('a crash becomes one public issue', () => {
     world.seed({ id: 101, count: 4 })
     await alerted(again, 101)
     expect(world.gh.size).toBe(1)
+  })
+
+  it('GlitchTip started over (an id names another crash now): the old issue is left alone, a new one filed', async () => {
+    world.seed({ id: 101 })
+    const at = await up()
+    await alerted(at, 101)
+    // A new GlitchTip (or one restored without its issues) numbers from 1 again: the same id, another crash.
+    world.seed({ id: 101, type: 'RangeError', firstSeen: '2026-12-09T08:00:00.000000Z', lastSeen: '2026-12-09T08:00:00.000000Z' })
+    await alerted(at, 101)
+    expect(world.gh.size).toBe(2)
+    expect(world.gh.get(1)).toMatchObject({ state: 'open', comments: [], labels: ['crash'] })
+    expect(world.gh.get(2)?.title).toBe('[crash] RangeError in openStore')
+  })
+
+  it('an issue GitHub no longer has (deleted): filed again, never stuck on it', async () => {
+    world.seed({ id: 101 })
+    const at = await up()
+    await alerted(at, 101)
+    world.gh.delete(1)
+    world.seed({ id: 101, count: 9, lastSeen: '2026-12-04T05:00:00.000000Z' })
+    await alerted(at, 101)
+    expect([...world.gh.keys()]).toEqual([2])
+    world.seed({ id: 101, count: 30, release: 'cookrew@0.7.6', lastSeen: '2026-12-04T06:00:00.000000Z' })
+    await alerted(at, 101)
+    expect(world.gh.get(2)?.comments).toHaveLength(1)
   })
 
   it('user reports and info-level events are not crashes: no issue', async () => {
@@ -367,7 +400,7 @@ describe('the sweep: what GlitchTip never alerts on again', () => {
   })
 
   it('a pull request that carries the label is not a crash issue', async () => {
-    world.gh.set(1, { title: 'fix', body: '<!-- cookrew-crash glitchtip-issue=101 -->', labels: ['crash'], state: 'open', comments: [], pr: true })
+    world.gh.set(1, { title: 'fix', body: issueMarker(101, '2026-12-04T02:00:00.000Z'), labels: ['crash'], state: 'open', comments: [], pr: true })
     world.seed({ id: 101 })
     const at = await up()
     await alerted(at, 101)

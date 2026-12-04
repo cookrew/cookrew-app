@@ -75,9 +75,20 @@ export interface CrashIssues {
 interface Known {
   /** The GitHub issue, or null: GlitchTip's issue is no crash to file (a user report). */
   readonly number: number | null
+  /** When GlitchTip first saw it: the id names this issue only while this holds. */
+  readonly firstSeen: string
   readonly lastSeen: string
   readonly count: number
   readonly release: string
+}
+
+/** A GitHub answer other than 2xx, by its status. */
+class GitHubError extends Error {
+  readonly status: number
+  constructor(status: number, what: string) {
+    super(`GitHub answered ${status} for ${what}`)
+    this.status = status
+  }
 }
 
 interface Book {
@@ -140,6 +151,7 @@ const loadBook = (file: string): Book => {
           const k = obj(raw)
           const known: Known = {
             number: typeof k.number === 'number' && Number.isSafeInteger(k.number) ? k.number : null,
+            firstSeen: typeof k.firstSeen === 'string' ? k.firstSeen : '',
             lastSeen: typeof k.lastSeen === 'string' ? k.lastSeen : '',
             count: typeof k.count === 'number' ? k.count : 0,
             release: typeof k.release === 'string' ? k.release : ''
@@ -208,8 +220,18 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS)
     })
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${method} issues${pathname.split('?')[0]}`)
+    if (!response.ok) throw new GitHubError(response.status, `${method} issues${pathname.split('?')[0]}`)
     return response.json()
+  }
+
+  /** The issue as GitHub has it now, or null: it is gone (deleted, or moved away). */
+  const issueOrGone = async (number: number): Promise<Record<string, unknown> | null> => {
+    try {
+      return obj(await github('GET', `/${number}`))
+    } catch (error) {
+      if (error instanceof GitHubError && (error.status === 404 || error.status === 410)) return null
+      throw error
+    }
   }
 
   const numberOf = (value: unknown): number => {
@@ -218,9 +240,9 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
     return n
   }
 
-  /** The crash-labelled issue (not a pull request) whose body carries this id's marker. */
-  const adopt = async (id: number): Promise<number | null> => {
-    const marker = issueMarker(id)
+  /** The crash-labelled issue (not a pull request) whose body carries this issue's marker. */
+  const adopt = async (id: number, firstSeen: string): Promise<number | null> => {
+    const marker = issueMarker(id, firstSeen)
     for (let page = 1; page <= ADOPT_PAGES; page++) {
       const found = await github('GET', `?labels=crash&state=all&per_page=100&page=${page}`)
       const issues = Array.isArray(found) ? found.map(obj) : []
@@ -235,20 +257,31 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
     const issue = await readGlitchtip(`/api/0/issues/${id}/`)
     const event = await readGlitchtip(`/api/0/issues/${id}/events/latest/`)
     const s = publicSummary(issue, event, `${glitchtip.origin}${issuesPath}${id}`)
-    const known = book.issues[String(id)]
-    const record = (number: number | null): Known => ({ number, lastSeen: s.lastSeen, count: s.count, release: s.release })
+    let known: Known | undefined = book.issues[String(id)]
+    if (known !== undefined && known.firstSeen !== '' && s.firstSeen !== '' && known.firstSeen !== s.firstSeen) {
+      // GlitchTip started over and numbers from 1 again: this id is another crash. Its old issue is not this one's.
+      note(`[crash-issues] GlitchTip issue ${id} is another crash now (first seen ${s.firstSeen}): ${known.number === null ? 'its old record' : `${repo}#${known.number}`} is left alone`)
+      known = undefined
+    }
+    const record = (number: number | null): Known => ({ number, firstSeen: s.firstSeen, lastSeen: s.lastSeen, count: s.count, release: s.release })
     if (!s.filable) {
       await remember(id, record(null))
       return
     }
-    const number = known?.number ?? (await adopt(id))
-    if (number === null) {
+    let number = known?.number ?? null
+    let current = number === null ? null : await issueOrGone(number)
+    if (current === null) {
+      if (number !== null) note(`[crash-issues] ${repo}#${number} is gone: GlitchTip issue ${id} is filed again`)
+      known = undefined
+      number = await adopt(id, s.firstSeen)
+      current = number === null ? null : await issueOrGone(number)
+    }
+    if (number === null || current === null) {
       const filed = numberOf(await github('POST', '', { title: s.title, body: renderIssueBody(s), labels: ['crash'] }))
       await remember(id, record(filed))
       note(`[crash-issues] GlitchTip issue ${id} filed as ${repo}#${filed}`)
       return
     }
-    const current = obj(await github('GET', `/${number}`))
     if (current.state === 'closed') {
       const closedAt = isoOf(current.closed_at)
       const since = closedAt !== '' ? closedAt : (known?.lastSeen ?? '')

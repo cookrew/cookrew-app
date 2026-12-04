@@ -34,11 +34,15 @@ import { usageShellOf } from '../shared/usage-events'
  * (process-guards.ts), and a report written by a promise would never land.
  */
 
-/** V8's `    at fn (file:line:col)` and `    at file:line:col`. */
+/**
+ * V8's `    at fn (file:line:col)` and `    at file:line:col`, each maybe
+ * `async`. The `async` is the frame's, not its file's: `at async node:…:650:26`
+ * is the runtime's own module loader (a real GlitchTip showed it as ours).
+ */
 const v8Line: StackLineParser = [
   90,
   (line: string): StackFrame | undefined => {
-    const match = /^\s*at (?:(?:async )?(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(line)
+    const match = /^\s*at (?:async )?(?:(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(line)
     if (match === null) return undefined
     const filename = match[2]
     return {
