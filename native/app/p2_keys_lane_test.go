@@ -41,7 +41,7 @@ func TestP2KeyLaneKeepsItsBoundaries(t *testing.T) {
 			in := make(chan termKeys, len(tc.in))
 			queued := 0
 			for _, k := range tc.in {
-				in <- termKeys{k.id, k.data}
+				in <- termKeys{id: k.id, data: k.data}
 				queued += len(k.data)
 			}
 			ctx, cancel := context.WithCancel(context.Background())

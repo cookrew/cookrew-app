@@ -71,7 +71,10 @@ type promptBox struct {
 	// The box's words as shown (the draft without its pictures), kept in step by syncShown.
 	shown, lastShown, bufFor string
 	bufSet                   bool
-	focus, whoFocused        bool
+	// The agent whose line the draft was last put on, the draft then, and whether it was asking (live_line.go · followLine).
+	lineTo, lineDraft string
+	lineWaited        bool
+	focus, whoFocused bool
 
 	attaching int
 	// dropHeld shows the drop cue as a file drag held over the box or the folded face would

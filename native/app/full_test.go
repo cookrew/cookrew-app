@@ -78,8 +78,10 @@ func TestFullViewTerminal(t *testing.T) {
 	src.mu.Lock()
 	got := strings.Join(src.typed, "|")
 	src.mu.Unlock()
-	if !strings.Contains(got, "rr-reviewer:\x1b") || !strings.Contains(got, "rr-reviewer:ship it|rr-reviewer:\r") {
-		t.Fatalf("typed %q", got)
+	// The words go on the agent's line as they are typed; the send (Reviewer runs Codex) puts its
+	// box in whole and presses Enter on its own (live_line.go).
+	if want := "rr-reviewer:ship it|rr-reviewer:" + rebuildKeys("ship it") + "|rr-reviewer:\r"; !strings.Contains(got, "rr-reviewer:\x1b") || !strings.Contains(got, want) {
+		t.Fatalf("typed %q, want %q in it", got, want)
 	}
 
 	// Next settles the deck as a released drag does (deck.css · 360ms), then the next card is in front.

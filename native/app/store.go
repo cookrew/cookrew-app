@@ -196,6 +196,8 @@ type Store struct {
 	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
 	drafts map[string]*string
 	sent   map[string]sentReply
+	// lines is what this app typed into each agent's input line, and the tracker's reading of it (live_line.go).
+	lines map[string]liveLine
 	// unfolded is the words a card's body was unfolded on, by agent (CardBody.tsx · openOn).
 	unfolded map[string]string
 	// unfoldScroll is how far an unfolded body is scrolled, by agent; folding starts it over (CardBody.tsx · scrollTop = 0).
@@ -726,25 +728,18 @@ func (s *Store) sendReply(id string) {
 	}
 	*d = ""
 	s.noteInput(id)
-	if s.sent == nil {
-		s.sent = map[string]sentReply{}
-	}
-	s.sent[id] = sentReply{text, time.Now()}
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
-		defer cancel()
-		err := s.src.Input(ctx, id, text)
-		if err == nil {
-			err = s.src.Input(ctx, id, "\r")
-		}
+	s.markSent(id, text)
+	// The draft is the agent's line (live_line.go): what the box typed there already is not typed again.
+	s.submitLine(id, text, func(err error) {
 		if err != nil {
 			s.update(func() {
 				delete(s.sent, id)
-				*s.draftOf(id) = text // nothing typed: the words go back in the box
+				s.unsentLine(id)
+				*s.draftOf(id) = text // the Enter never went: the words go back in the box
 				s.Err = "Could not send: " + err.Error()
 			})
 		}
-	}()
+	})
 }
 
 // Sealer is the app's keychain sealer: Seal answers base64 of the sealed bytes,

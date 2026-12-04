@@ -108,7 +108,9 @@ func TestFilesDroppedOnThePromptBox(t *testing.T) {
 	if !tt.HasText("My Shot.png") || !tt.HasText("Screenshot 1.png") {
 		t.Errorf("the pictures' chips: %q", tt.Texts())
 	}
-	if typed := w.src.typedNow(); strings.Contains(typed, "notes.md") {
+	// The draft's words go on the agent's line (live_line.go), the file's path among them; the
+	// drop itself, pictures and all, never goes to the terminal under the box as a paste.
+	if typed := w.src.typedNow(); strings.Contains(typed, "Shot") || strings.Contains(typed, "\x1b[200~") {
 		t.Errorf("the drop went to the terminal under the box too: %q", typed)
 	}
 	// A file held over the box: the transcripts view's cue over the box alone.

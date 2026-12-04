@@ -146,7 +146,7 @@ func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin
 	if time.Since(lastInput) < openClaimFor {
 		t.usedAt = time.Now()
 	}
-	t.input = func(data string) { typed <- termKeys{id, data} }
+	t.input = func(data string) { typed <- termKeys{id: id, data: data} }
 	t.Scr, t.Err = mk((*termConn)(t), TermTheme(skin, k.Dark), wake)
 	if t.Err != nil {
 		cancel()
@@ -280,8 +280,12 @@ func (c *termConn) Resize(cols, rows int) error {
 	return nil
 }
 
-// termKeys is a batch of keys for a terminal; Store sends them in order.
-type termKeys struct{ id, data string }
+// termKeys is a batch of keys for a terminal; Store sends them in order. done, when
+// set, hears how the write went; such a batch is never joined to another.
+type termKeys struct {
+	id, data string
+	done     func(error)
+}
 
 // runKeys sends what is typed, in order, one batch at a time, joining
 // batches that wait (raw-input-queue.ts: one lane per terminal) — but never
@@ -302,10 +306,10 @@ func runKeys(ctx context.Context, src source.Source, in <-chan termKeys) {
 			}
 		}
 	more:
-		for !p2KeysGoAlone(k.data) {
+		for !p2KeysGoAlone(k.data) && k.done == nil {
 			select {
 			case next := <-in:
-				if next.id != k.id || p2KeysGoAlone(next.data) {
+				if next.id != k.id || p2KeysGoAlone(next.data) || next.done != nil {
 					held = &next
 					break more
 				}
@@ -314,6 +318,9 @@ func runKeys(ctx context.Context, src source.Source, in <-chan termKeys) {
 				break more
 			}
 		}
-		src.Input(ctx, k.id, k.data)
+		err := src.Input(ctx, k.id, k.data)
+		if k.done != nil {
+			k.done(err)
+		}
 	}
 }
