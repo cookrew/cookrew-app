@@ -36,7 +36,7 @@ function originFor(name: string, fallback: string): string {
   const raw = process.env[name] || fallback
   const url = new URL(raw)
   const bare = url.origin === raw.replace(/\/$/, '') && url.username === '' && url.password === ''
-  const local = process.env.COOKREW_CONSOLE_LOCAL === '1' && url.protocol === 'http:' && /^(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1)$/.test(url.hostname)
+  const local = process.env.COOKREW_CONSOLE_LOCAL === '1' && url.protocol === 'http:' && /^(localhost|([a-z0-9-]+\.)+localhost|127\.0\.0\.1)$/.test(url.hostname)
   if (!bare || (url.protocol !== 'https:' && !local)) throw new Error(`${name} must be a bare https origin (got ${JSON.stringify(raw)})`)
   return url.origin
 }

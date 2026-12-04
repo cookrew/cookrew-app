@@ -411,12 +411,33 @@ export async function proveForGrant(deps: PairClientDeps, password: string | nul
   }
 }
 
+/**
+ * ONE ENTRY AT A TIME PER MACHINE, DEVICE AND PASS. A machine's door keeps one
+ * challenge for a device and key: a second begin replaces the first, and the
+ * first finish is then refused ("That request has expired"). Two parts of a
+ * page (the Devices fleet read and the door a person opened) enter the same
+ * machine at once after a reload, and on the sealed path they line up exactly,
+ * both waiting on one session. So they share one entry and its answer.
+ */
+const entries = new Map<string, Promise<EnterResult>>()
+
 /** ENTER this machine with the held pass: its challenge, signed with this browser's key. */
 export async function enterWithGrant(deps: PairClientDeps, desktopId: string): Promise<EnterResult> {
   const device = await deps.device()
   if (device === null) return { kind: 'no-device' }
   const grant = heldGrant(deps, device.id)
   if (grant === null) return { kind: 'needs-proof' }
+  const key = `${desktopId}|${device.id}|${grant.grant}`
+  const going = entries.get(key)
+  if (going !== undefined) return going
+  const entry = enterOnce(deps, desktopId, device, grant).finally(() => {
+    if (entries.get(key) === entry) entries.delete(key)
+  })
+  entries.set(key, entry)
+  return entry
+}
+
+async function enterOnce(deps: PairClientDeps, desktopId: string, device: AccountDevice, grant: DeviceGrant): Promise<EnterResult> {
   const asking = { deviceId: device.id, jwk: device.jwk, name: device.name }
   const begun = await deps.machine.post(PAIR_PATHS.begin, { device: asking, grant: grant.grant })
   const challenge = isRecord(begun.body) ? begun.body : null
