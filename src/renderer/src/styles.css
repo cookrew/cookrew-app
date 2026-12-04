@@ -46,6 +46,20 @@
   font-display: swap;
   src: url('./fonts/vt323-400.woff2') format('woff2');
 }
+/* THE NAMES' FACE OFF A MAC (2026-12-04). --font-serif (ink-theme.css) is
+   Iowan Old Style, Palatino, Songti, Georgia: every one a font a Mac has and a
+   stock Linux has not, so a guest's Linux Chrome drew every name, heading and
+   line of the console in its own fallback (a Times-like serif, or a CJK
+   face's Latin). Literata is the shipped face every such stack names before
+   its generic: a Mac still finds Iowan first and never asks for this file.
+   tests/console-fonts.test.ts holds every face token to that. */
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('./fonts/literata.woff2') format('woff2');
+}
 
 :root {
   --cream: #faf8f4;
