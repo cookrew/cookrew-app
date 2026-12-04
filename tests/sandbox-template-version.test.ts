@@ -17,3 +17,30 @@ describe('sandbox/template/build.mjs', () => {
     expect(build).toContain(`'${TEMPLATE_VERSION_FILE}'`)
   })
 })
+
+/**
+ * COOKREW GOES IN LAST (version manager, 2026-12-05): the image's layers are cached up
+ * to the first step that changed, so with Cookrew copied early every release rebuilt
+ * about ten. Read off the SDK's own description of the image, not the source text.
+ */
+describe('sandbox/template/build.mjs · deviceTemplate', () => {
+  it('copies and unpacks Cookrew as its last two steps, as root, and nowhere before', async () => {
+    const { deviceTemplate } = await import('../sandbox/template/build.mjs')
+    const { Template } = await import('e2b')
+    const { steps } = JSON.parse(await Template.toJSON(deviceTemplate('/nonexistent-ctx'), false)) as {
+      steps: Array<{ type: string; args: string[] }>
+    }
+    const [copy, run] = steps.slice(-2)
+    expect(copy.type).toBe('COPY')
+    expect(copy.args.slice(0, 3)).toEqual(['cookrew.tgz', '/opt/', 'root'])
+    expect(run.type).toBe('RUN')
+    expect(run.args[1]).toBe('root')
+    expect(run.args[0]).toContain('tar -xzf /opt/cookrew.tgz -C /opt/cookrew')
+    expect(steps.slice(0, -2).some((step) => step.args.join(' ').includes('cookrew.tgz'))).toBe(false)
+    // The SDK joins a step's commands with &&: a `; true` in them hides a failed unpack.
+    expect(run.args[0]).not.toContain('; true')
+    // The sandbox runs as its own user; only these two steps are root's.
+    expect(steps.filter((step) => step.type === 'USER').at(-1)?.args).toEqual(['user'])
+  })
+})
+
