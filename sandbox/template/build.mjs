@@ -9,6 +9,9 @@
 // --node     a Node install whose bin/ holds claude and codex (default: ~/.local/node).
 // --magpie   the Magpie binary (default: ~/.local/bin/magpie).
 // --env      the Embed SDK settings, `export E2B_*=` lines (default: ~/.e2b-embed/env.sh).
+// --alias    the template's name (default: cookrew-device, the one every host starts:
+//            src/main/sandbox-host/vm-boot.ts · SANDBOX_TEMPLATE). Another name builds a test
+//            template beside it, e.g. cookrew-device-mygo-test, and leaves the live one alone.
 //
 // No account, key or token goes into the template: a sandbox joins the account at boot with a
 // one-time code the host writes into it (src/main/sandbox-host).
@@ -31,6 +34,19 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 export const TEMPLATE_VERSION = 2
 const VERSION_FILE = '/opt/cookrew-boot/version'
 const HOME = homedir()
+
+/** The name hosts start sandboxes from: build.mjs replaces it unless --alias names another. */
+export const LIVE_ALIAS = 'cookrew-device'
+
+/**
+ * The template's alias for --alias, LIVE_ALIAS when none is given. E2B's aliases are lower-case
+ * letters, digits and dashes; anything else is refused before an image is built.
+ */
+export function templateAlias(given) {
+  if (given === undefined) return LIVE_ALIAS
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(given)) throw new Error(`--alias ${JSON.stringify(given)}: lower-case letters, digits and dashes, up to 63`)
+  return given
+}
 
 function args(argv) {
   const out = {}
@@ -134,6 +150,7 @@ export function deviceTemplate(ctx) {
 async function main() {
   const a = args(process.argv.slice(2))
   if (!a.cookrew) throw new Error('--cookrew <folder or Cookrew-<version>-linux-x64.tar.gz> is required')
+  templateAlias(a.alias) // a bad name is refused before anything is unpacked or uploaded
   const unpacked = mkdtempSync(path.join(tmpdir(), 'cookrew-device-app-'))
   try {
     await buildTemplate(a, unpackCookrew(path.resolve(a.cookrew), unpacked))
@@ -143,6 +160,7 @@ async function main() {
 }
 
 async function buildTemplate(a, cookrew) {
+  const alias = templateAlias(a.alias)
   const kind = cookrewKind(cookrew)
   if (kind === 'mygo') {
     const problems = mygoProblems(cookrew)
@@ -171,7 +189,7 @@ async function buildTemplate(a, cookrew) {
 
     const t0 = Date.now()
     const info = await Template.build(template, {
-      alias: 'cookrew-device',
+      alias,
       cpuCount: 2,
       // Measured 2026-11-29: Cookrew + one Claude agent used 738 MB in a 3 GB VM.
       memoryMB: 2048,
@@ -180,7 +198,7 @@ async function buildTemplate(a, cookrew) {
       ...conn,
       onBuildLogs: defaultBuildLogger({ minLevel: 'info' })
     })
-    process.stdout.write(`built ${info.templateId} alias=cookrew-device (${kind}) in ${Math.round((Date.now() - t0) / 1000)} s\n`)
+    process.stdout.write(`built ${info.templateId} alias=${alias}${alias === LIVE_ALIAS ? ' (THE LIVE TEMPLATE)' : ''} (${kind}) in ${Math.round((Date.now() - t0) / 1000)} s\n`)
   } finally {
     rmSync(ctx, { recursive: true, force: true })
   }
