@@ -1618,9 +1618,9 @@ export async function handleMobileApi(
   // the machine, so the desktop, the console and a phone show one (owner, 2026-12-05).
   const swapMatch = p.match(/^\/api\/workspaces\/([^/]+)\/crew-swap$/);
   if (swapMatch && method === "POST") {
-    const body = await readJson<{ a?: unknown; b?: unknown }>(request);
-    const a = typeof body.a === "string" ? body.a : "";
-    const b = typeof body.b === "string" ? body.b : "";
+    const body = await readJson<{ a?: unknown; b?: unknown } | null>(request);
+    const a = typeof body?.a === "string" ? body.a : "";
+    const b = typeof body?.b === "string" ? body.b : "";
     const slots = store.swapCrew(decodeURIComponent(swapMatch[1]), a, b);
     if (slots === null) {
       respondJson(response, 400, { error: "Both must be agents of that workspace." });
