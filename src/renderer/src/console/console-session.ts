@@ -191,6 +191,21 @@ const passOf = (body: unknown, deviceId: string): DeviceGrant | null => {
     : null
 }
 
+/** How many round trips one tab keeps waiting at once: a page and its reload, a second press. */
+const PENDING_MAX = 4
+
+/**
+ * THE ROUND TRIPS THIS TAB HAS WAITING, BY THEIR STATE. Two pages of one tab can each start one
+ * (a page and its reload both learning the sign-in ended): one slot let the second overwrite the
+ * first, and the browser came back from the first to "not started in this tab". Each keeps its own
+ * verifier, found by the state the auth host hands back. A single kept by an older page is read too.
+ */
+const readPendings = (raw: unknown): Pending[] => {
+  if (Array.isArray(raw)) return raw.map(readPending).filter((one): one is Pending => one !== null)
+  const one = readPending(raw)
+  return one === null ? [] : [one]
+}
+
 const parsed = (raw: string | null): unknown => {
   if (raw === null) return null
   try {
@@ -444,7 +459,8 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     if (proved.status !== 204) return { ok: false, message: messageOf(proved, fallback) }
     const waiting: Pending = { state: stateToken, verifier, intent, returnTo: safeReturn(returnTo), at: now() }
     try {
-      deps.pending.setItem(PENDING_KEY, JSON.stringify(waiting))
+      const held = readPendings(parsed(deps.pending.getItem(PENDING_KEY))).filter((one) => now() - one.at <= PENDING_TTL_MS)
+      deps.pending.setItem(PENDING_KEY, JSON.stringify([...held, waiting].slice(-PENDING_MAX)))
     } catch {
       return { ok: false, message: 'This browser keeps nothing for this page, so it could not come back signed in. Private browsing does this.' }
     }
@@ -507,13 +523,15 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     signIn: (returnTo, mode, ended) => start('sign-in', returnTo, mode, ended),
     passElsewhere: (returnTo) => start('grant', returnTo),
     complete: async (back) => {
-      let waiting: Pending | null = null
+      let held: Pending[] = []
       try {
-        waiting = readPending(parsed(deps.pending.getItem(PENDING_KEY)))
+        held = readPendings(parsed(deps.pending.getItem(PENDING_KEY)))
       } catch {
-        waiting = null
+        held = []
       }
-      // Spent or not, a round trip is over once the browser is back: its verifier does not wait for a second try.
+      const waiting = back.state === null ? null : (held.find((one) => one.state === back.state) ?? null)
+      // Spent or not, a round trip is over once the browser is back: its verifier does not wait for a
+      // second try, and neither do the others this tab started (the browser came back from this one).
       safely(() => deps.pending.removeItem(PENDING_KEY))
       const returnTo = waiting?.returnTo ?? '/'
       const failed = (message: string): CompleteResult => ({ ok: false, intent: waiting?.intent ?? null, returnTo, message })
