@@ -62,11 +62,17 @@ func (s *Store) m17BarOpen(kind, id string, away bool, face rect, hasFace bool) 
 }
 
 // m17BarGoTo is the second tap: its full view, or where it lives.
+//
+// Another workspace's card goes to it THERE, as the renderer's jump does
+// (BarGroups.tsx · goTo → canvas-ui.ts · jumpToNode → zoom-store.ts · jumpTo):
+// through the tile's own doors, which move the level's workspace (`s.open`)
+// with the switch. A bare switchFront brought the workspace to the front and
+// left the agents level drawing the old crew.
 func (s *Store) m17BarGoTo(kind, id string, away bool) {
 	if kind == "agent" {
 		if away {
 			if ws, _ := s.m17AwayAgent(id); ws != nil {
-				s.switchFront(ws.ID)
+				s.p6OpenAgent(ws.ID, id, true)
 			}
 			return
 		}
@@ -77,7 +83,7 @@ func (s *Store) m17BarGoTo(kind, id string, away bool) {
 		if art, ok := s.m17ArtifactByID(id); ok {
 			for _, ws := range s.localWorkspaces() {
 				if ws.ID == art.WorkspaceID {
-					s.switchFront(ws.ID)
+					s.p6OpenItems(ws.ID, id, true)
 				}
 			}
 		}
@@ -322,7 +328,7 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 		title: ag.Name, where: ws.Name, line: line, key: "bar-away-" + ag.ID,
 		open: func() {
 			s.m17BarClose()
-			s.switchFront(ws.ID)
+			s.m17BarGoTo("agent", agent.ID, true)
 		},
 	})
 }
@@ -454,7 +460,7 @@ func (s *Store) m17BarItem(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	card := At(ui.Column(c).Width(p4ItemCardW).ZIndex(55).Padding(14).Gap(12).Background(k.Card).Radius(14).
 		Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Opacity(map[bool]float32{true: 1, false: 0}[cardH > 0]).IgnoreInput(cardH == 0).Children(func() {
 		s.p4ItemCard(c, k, it, crew, petControls{
-			Open:  func() { s.m17BarClose(); s.openItem(art.ID) },
+			Open:  func() { s.m17BarClose(); s.m17BarGoTo("item", art.ID, b.Away) },
 			Close: s.m17BarClose,
 		}, func(id string) { s.m17BarClose(); s.openFull(id) }, since, p4ItemCardW-30)
 	}), x, y).Key("bar-item-" + art.ID).Label(art.Title)
