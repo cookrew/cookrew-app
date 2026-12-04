@@ -58,21 +58,12 @@ func imagePathTokens(rs []rune) []pathToken {
 			i++
 			continue
 		}
-		if rs[i] == '/' && jsImageMime(string(tok)) != "" {
+		if rs[i] == '/' && pictureKindOf(string(tok)) != "" {
 			found = append(found, pathToken{string(tok), i, j})
 		}
 		i = j
 	}
 	return found
-}
-
-// jsImageMime is imageMimeOf with JavaScript's lower case.
-func jsImageMime(path string) string {
-	dot := strings.LastIndexByte(path, '.')
-	if dot < 0 || dot < strings.LastIndexByte(path, '/') {
-		return ""
-	}
-	return imageMime[jsLower(path[dot+1:])]
 }
 
 // pictureTokens is the picture paths a draft carries, as written there, each once, in order.
@@ -171,7 +162,7 @@ func withAttached(text string, paths []string) string {
 		if p == "" {
 			continue
 		}
-		if jsImageMime(p) != "" {
+		if pictureKindOf(p) != "" {
 			pictures = append(pictures, p)
 			continue
 		}

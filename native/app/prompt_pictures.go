@@ -68,6 +68,13 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 		default:
 			steadyGap(c)
 		}
+		// What it is, when it is no picture (pictures.go · mediaBadge), at the foot as a pasted image's label.
+		if badge := mediaBadge(pictureKindOf(p)); badge != "" && pic.state != picMissing {
+			ui.Text(c, badge).Font(Mono).FontSize(8.5).FontWeight(600).LineHeight(1.2).TextColor(ui.Hex("#fff")).
+				Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(0, 4).Radius(3).Absolute().Left(3).Bottom(3).PassThrough()
+		} else {
+			steadyGap(c)
+		}
 		ui.Box(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(9).Background(ui.RGBA(0, 0, 0, 0.6)).
 			AlignItems(ui.Center).Justify(ui.Center).Key("pic-off-" + p).Label("Remove " + name).
 			Tooltip("Take it out of the prompt").OnClick(func() { *d = withoutPicture(*d, p) }).Children(func() {
