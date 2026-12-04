@@ -17,8 +17,11 @@ import { bootConsoleStage, type ConsoleStage } from './support/console-stage'
  *      no banner and no pairing step; Studio is entered;
  *   2. the pass runs out: the page goes to auth.cookrew.dev by itself, the passkey is touched
  *      there, and it comes back open;
- *   3. the sign-in ends: the page goes to auth.cookrew.dev to sign in, and comes back to the
- *      machine it was on.
+ *   3. the sign-in ends: the page goes to auth.cookrew.dev to sign in, says why there, and comes
+ *      back to the machine it was on, its pairings kept;
+ *   4. this browser is removed from the account: it says so, and signs in again on a fresh key;
+ *   5. a machine that lets no account session in: the pairing message offers the pair page;
+ *   6. a machine's pairing link opened signed out keeps its code through the sign-in.
  *
  * GATED (COOKREW_ONE_SIGN_IN_E2E=1): it builds the console and launches Chrome.
  *   COOKREW_ONE_SIGN_IN_E2E=1 npx vitest run tests/one-sign-in.e2e.test.ts
@@ -143,18 +146,84 @@ suite.each([
     const machinePath = `/d/${stage.studio.deviceId}`
     await tab.goto(`${origin()}${machinePath}`)
     await tab.until(`document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`, 'inside Studio', 45_000)
+    // Item 1: a pairing this browser holds with a machine (its connect code) outlives the sign-in.
+    await tab.evaluate(`localStorage.setItem('cr_code:${stage.laptop.deviceId}', '${'k'.repeat(43)}')`)
     // The sign-in ended at the registry (as thirty days, a week unused, or a removal elsewhere end it).
     const kept = JSON.parse(await tab.evaluate<string>(`localStorage.getItem('cr_console_session')`)) as { token: string }
     const ended = await new Client(stage.site, 'elsewhere').call(stage.site.API, 'DELETE', '/v2/sessions/current', undefined, bearer(kept.token))
     expect(ended.status).toBeLessThan(300)
     await tab.reload()
     await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /passkey/i.test(document.body.innerText)`, 'the auth host, to sign in again', 45_000)
+    // Item 5: the auth host says why it is asked again.
+    await tab.until(`/ended elsewhere/i.test(document.body.innerText)`, 'the reason the sign-in ended, on the auth host', 15_000)
     await shot('3a-auth-host-sign-in-again')
     await tab.click('button', /sign in with a passkey/i)
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === ${JSON.stringify(machinePath)}`, 'back on the machine it was on', 30_000)
     await tab.until(`document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`, 'Studio’s workspaces again', 45_000)
     await noSecondStep('back inside Studio after signing in again')
+    expect(await tab.evaluate<string | null>(`localStorage.getItem('cr_code:${stage.laptop.deviceId}')`), 'item 1: the pairing outlived the ended sign-in').toBe('k'.repeat(43))
     await sleep(600)
     await shot('3b-back-inside-studio')
+  }, 4 * MINUTE)
+
+  it('4. this browser is removed from the account: the page says so, takes a fresh key, and signs in again', async () => {
+    await tab.goto(`${origin()}/`)
+    await tab.until(studioLive(), 'Devices, open', 45_000)
+    const kept = JSON.parse(await tab.evaluate<string>(`localStorage.getItem('cr_console_session')`)) as { deviceId: string }
+    // The console is closed when the browser is removed elsewhere, and opened again later (an open page
+    // would notice by itself, through its own failed reads).
+    await tab.goto('about:blank')
+    expect(stage.site.v2.accounts.revokeDevice(stage.username, kept.deviceId)).toEqual({ ok: true })
+    stage.clock.advance(20 * MINUTE)
+    // The tab's clock moves by the same twenty minutes (the driver's skew adds up).
+    await tab.skew(20 * MINUTE)
+    await tab.goto(`${origin()}/`)
+    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /removed from your account/i.test(document.body.innerText)`, 'the auth host, saying this browser was removed', 45_000)
+    expect(await text()).not.toContain('did not say what it is')
+    await shot('4a-removed-auth-host')
+    await tab.click('button', /sign in with a passkey/i)
+    await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/'`, 'back on the console', 30_000)
+    await tab.until(studioLive(), 'the machines open, on the fresh key', 45_000)
+    const now = JSON.parse(await tab.evaluate<string>(`localStorage.getItem('cr_console_session')`)) as { deviceId: string }
+    expect(now.deviceId).not.toBe(kept.deviceId)
+    await noSecondStep('Devices after signing in again on a fresh key')
+    await sleep(500)
+    await shot('4b-removed-back-open')
+  }, 4 * MINUTE)
+
+  it('5. a machine that refuses account sessions: the pairing message names New device → A phone and offers the pair page', async () => {
+    stage.studio.refuseAccountSeal(true)
+    await tab.evaluate(`Object.keys(localStorage).filter((key) => key.startsWith('cr_token:') || key.startsWith('cr_code:${stage.studio.deviceId}')).forEach((key) => localStorage.removeItem(key))`)
+    await tab.goto(`${origin()}/d/${stage.studio.deviceId}`)
+    await tab.until(`/New device → A phone/.test(document.body.innerText) && document.querySelector('a.cd-pair-action')`, 'the pairing message, with its link', 45_000)
+    expect(await text()).not.toMatch(/avatar → Devices/)
+    await sleep(400)
+    await shot('5a-pair-message-with-link')
+    await tab.click('a.cd-pair-action', /pair this browser/i)
+    await tab.until(`location.pathname === '/pair'`, 'the pair page', 30_000)
+    await sleep(600)
+    await shot('5b-pair-page')
+    stage.studio.refuseAccountSeal(false)
+  }, 4 * MINUTE)
+
+  it('6. a machine’s pairing link opened signed out keeps its code through the sign-in, and files it after', async () => {
+    const code = 'p'.repeat(43)
+    await tab.goto(`${origin()}/`)
+    await tab.until(`document.querySelector('.cd-acct-btn')`, 'the account button', 30_000)
+    await tab.click('.cd-acct-btn')
+    await tab.click('button', /sign out/i)
+    await tab.until(`document.querySelector('.cd-signin .cd-primary')`, 'signed out', 30_000)
+    await tab.evaluate(`localStorage.removeItem('cr_code:${stage.laptop.deviceId}')`)
+    await tab.goto(`${origin()}/d/${stage.laptop.deviceId}#code=${code}`)
+    await tab.until(`document.querySelector('.cd-signin .cd-primary')`, 'the sign-in view, at the link', 30_000)
+    expect(await tab.evaluate<string>('location.hash')).toBe('')
+    await shot('6a-link-signed-out')
+    await tab.click('.cd-primary', 'Sign in')
+    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /passkey/i.test(document.body.innerText)`, 'the auth host', 30_000)
+    await tab.click('button', /sign in with a passkey/i)
+    await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/d/${stage.laptop.deviceId}'`, 'back at the machine the link named', 30_000)
+    await tab.until(`localStorage.getItem('cr_code:${stage.laptop.deviceId}') === '${code}'`, 'the handed code, filed for its machine', 30_000)
+    await sleep(800)
+    await shot('6b-link-code-filed')
   }, 4 * MINUTE)
 })

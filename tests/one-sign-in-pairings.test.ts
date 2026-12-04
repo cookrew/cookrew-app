@@ -234,7 +234,7 @@ describe('an ended sign-in says why', () => {
     const state = new URL(later.page.went.at(-1) ?? '').searchParams.get('request')
     expect(state).not.toBeNull()
     // The person cancelled on the auth host and came back: the page stays, and says why.
-    const pending = JSON.parse(from.pending.getItem('cr_console_auth') ?? '{}') as { state: string }
+    const pending = (JSON.parse(from.pending.getItem('cr_console_auth') ?? '[]') as { state: string }[]).at(-1) ?? { state: '' }
     const returned = openPage(from, `/auth/complete?error=cancelled&state=${pending.state}`)
     await returned.runtime.boot()
     await settle()
@@ -243,3 +243,44 @@ describe('an ended sign-in says why', () => {
     expect(ENDED_COPY.neutral).toMatch(/auth\.cookrew\.dev|Sign in/)
   })
 })
+
+describe('a browser removed from the account', () => {
+  it('is sent to sign in again, says why, and comes back signed in on a fresh key', async () => {
+    const from = newTab()
+    const signed = await signIn(from, '/')
+    const old = (await signed.page.device()).id
+    expect(site.v2.accounts.revokeDevice('pairowner', old)).toEqual({ ok: true })
+    clock += 20 * 60_000
+    const later = openPage(from, '/')
+    await later.runtime.boot()
+    await settle()
+    expect(later.runtime.get().notice).toBe(ENDED_COPY.removed)
+    expect(later.page.went).toHaveLength(1)
+    const { back: home, summary } = await passkeyOnAuthHost(later.page.went[0])
+    expect(summary.ended).toBe('removed')
+    const landed = await back(from, home)
+    expect(landed.page.session.get()).toEqual({ status: 'signed-in', username: 'pairowner' })
+    expect((await landed.page.device()).id).not.toBe(old)
+    // And the sign-in works: the account answers it.
+    const token = await landed.page.session.fresh()
+    const me = await landed.page.registry('POST', '/v2/me/device-grant/options', {}, bearer(token ?? ''))
+    expect(me.status, JSON.stringify(me.body)).toBe(200)
+  })
+})
+
+describe('two sign-ins started in one tab', () => {
+  it('(a page and its reload, as a removal can make them) both complete: coming back from either is this tab’s', async () => {
+    const from = newTab()
+    const one = openPage(from, '/')
+    await one.runtime.boot()
+    const two = openPage(from, '/')
+    await two.runtime.boot()
+    expect((await one.runtime.signIn()).ok).toBe(true)
+    expect((await two.runtime.signIn()).ok).toBe(true)
+    // The browser went where the FIRST sent it: that way back is still this tab's.
+    const home = await back(from, (await passkeyOnAuthHost(one.page.went.at(-1) ?? '')).back)
+    expect(home.page.session.get()).toEqual({ status: 'signed-in', username: 'pairowner' })
+    expect(home.runtime.get().notice).toBeNull()
+  })
+})
+
