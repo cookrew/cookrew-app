@@ -124,12 +124,14 @@ const el = () => ({ style: { setProperty() {}, removeProperty() {} }, dataset: {
 function paint({ model, st }) {
   const L = F.layoutOf(model, false)
   const agents = new Map(model.agents.map((a) => [a.id, { node: el(), cardl: el(), card: el(), av: el(), nm: el(), st: el(), cnt: el(), dft: null, body: null, reply: null, emp: null, dot: null, nmW: 60, stW: 40, cntW: 30, nmH: 18, stH: 13 }]))
-  const els = { devices: el(), device: el(), scene: el(), panel: el(), wash: el(), label: el(), labelW: 120, labelH: 26, newCap: el(), agents, links: new Map(), items: new Map(), ties: new Map(), marks: new Map(), next: null, machine: el(), localAgents: el() }
-  F.paint(model, L, els, { ...st, narrow: false, pan: 0, tilesPan: 0, shelf: 0, hover: null, drag: null })
+  const els = { devices: el(), device: el(), scene: el(), panel: el(), wash: el(), label: el(), labelW: 120, labelH: 26, newCap: el(), agents, links: new Map(), items: new Map(), ties: new Map(), marks: new Map(), next: null, machine: el(), localAgents: el(), glow: el(), fold: el() }
+  // The fold round a hovered agent and the light at rest (⋯ → Agent light) are drawn too.
+  F.paint(model, L, els, { ...st, narrow: false, pan: 0, tilesPan: 0, shelf: 0, hover: st.hover ?? null, light: st.light, drag: null })
   const read = (e) => ({ t: e.style.transform ?? '', o: e._o ?? 1 })
   const faces = {}
-  for (const [id, e] of agents) faces[id] = { node: read(e.node), av: read(e.av), card: read(e.card) }
-  return { scene: read(els.scene), device: read(els.device), devices: read(els.devices), localAgents: read(els.localAgents), wash: read(els.wash), faces }
+  for (const [id, e] of agents) faces[id] = { node: read(e.node), av: { ...read(e.av), lift: e.av._l ?? 0 }, card: read(e.card) }
+  const svg = (e) => ({ html: e._h ?? '', o: e._o ?? 1 })
+  return { scene: read(els.scene), device: read(els.device), devices: read(els.devices), localAgents: read(els.localAgents), wash: read(els.wash), faces, glow: svg(els.glow), fold: svg(els.fold) }
 }
 
 const answer = ({ fn, args }) => {

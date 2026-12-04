@@ -646,8 +646,11 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   ten more than a shape: the theme's page/note icons are drawn smaller and a rule short, so Counts now uses
   page-parts.tsx's own PAGE_GLYPH (p4_page_glyph.go) and NOTE_GLYPH, the 0.06em track and a zero left out; 10.70 → 8.22,
   the numbers a pixel up (p4CntNumLift). P6 took it to [x] (below: Counts in the crew's head, held at three scales). The crew's hover fold (zoom-frame.ts: the hovered
-  face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
-  the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
+  face raised ×1.19, its tied faces carried out on the fold, the others a step back, the fold's faces in the paper's
+  light) and ⋯ → Agent light's light at rest (every agent its own peak, or one terrain) are drawn natively since
+  12-04 (crew_light.go, zoom/fold.go; zoom/fold_oracle_test.go asks paint for 1200 hovered and lit crews; before,
+  the row only changed its word). A card open on the crew is the card stop: the fold gives way there. The references
+  press the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
   machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk
   with room, at most 1.5 on a phone) — card 2.77 standing at the renderer's (446, 119) 291.5 wide, Stop 4.37.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.
