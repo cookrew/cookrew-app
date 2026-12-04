@@ -198,6 +198,8 @@ type Store struct {
 	sent   map[string]sentReply
 	// unfolded is the words a card's body was unfolded on, by agent (CardBody.tsx · openOn).
 	unfolded map[string]string
+	// unfoldScroll is how far an unfolded body is scrolled, by agent; folding starts it over (CardBody.tsx · scrollTop = 0).
+	unfoldScroll map[string]*ui.ScrollState
 	// full is the agent shown in full ("" = none); look is its body's look
 	// ("log", the terminal; "chat" the transcript, not ported yet).
 	full string
