@@ -157,7 +157,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					x += max(0, min(1, d)) * 176
 				}
 				op := float32(math.Max(0, math.Min(1, 1-math.Max(0, float64(-d))*1.4)))
-				At(Avatar(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, weightFor(36)), L(36)), float64(L(x)), float64(L(7.5))).
+				At(s.agentFace(c, k, a.ID, a.Harness, InkStatus(a.Phase), a.Orch, L(36), weightFor(36)), float64(L(x)), float64(L(7.5))).
 					Opacity(op).Key("head-" + a.ID).Label(a.Name).OnClick(func() { s.p6TileFace(ws, t, a.ID) })
 			}
 			if picked != nil {
@@ -257,7 +257,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					}).Children(func() {
 						ui.Box(c).Size(L(30), L(30)).Children(func() {
 							given := InkStatus(a.Phase)
-							Avatar(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, given), a.Orch, weightFor(30)), L(30))
+							s.inkFace(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, given), a.Orch, weightFor(30)), L(30), s.faceStatus(a.ID, given))
 							// WorkspaceTile.tsx · .dm-fan-tied: AgentFace at weight mini.
 							s.faceMarks(c, k, a.ID, given, L(30), "mini")
 						})

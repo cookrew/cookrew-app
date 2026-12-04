@@ -87,7 +87,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	box.Children(func() {
 		ui.Row(c).Gap(8).Padding(0, 2).AlignItems(ui.Start).Children(func() {
 			ui.Box(c).Size(22, 22).Margin(1, 0, 0, 0).Children(func() {
-				Avatar(c, FaceOf(to, HarnessOf(row.Preset), "waiting", row.Orch, "small"), 22)
+				s.inkFace(c, FaceOf(to, HarnessOf(row.Preset), "waiting", row.Orch, "small"), 22, "waiting")
 			})
 			ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Row(c).Gap(4).Children(func() {
@@ -351,7 +351,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		sub := map[string]string{"waiting": "needs you", "working": "working", "done": "done", "offline": "offline"}
 		agentRow := func(a whoRow) {
 			row(agentKey(a.ID), a.Name, sub[a.Status], a.Status == "waiting", func() {
-				Avatar(c, FaceOf(a.ID, HarnessOf(a.Preset), a.Status, a.Orch, weightFor(26)), 26)
+				s.inkFace(c, FaceOf(a.ID, HarnessOf(a.Preset), a.Status, a.Orch, weightFor(26)), 26, a.Status)
 			})
 		}
 		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Children(func() {

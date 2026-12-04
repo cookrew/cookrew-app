@@ -301,7 +301,7 @@ func (s *Store) dvFace(c *ui.Context, m *Machine, ws *FleetWorkspace, a FleetAge
 		s.dv.reveal = ""
 		el.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollNearest})
 	}
-	el.Children(func() { Avatar(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(size)), size) })
+	el.Children(func() { s.inkFace(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(size)), size, status) })
 }
 
 // dvBackground is the stop's own paper, under the machines: a press there,

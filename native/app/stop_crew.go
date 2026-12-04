@@ -255,7 +255,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			continue
 		}
 		a := byID[id]
-		At(Avatar(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
+		At(s.inkFace(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36, s.statusOf(a)).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
 	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
 		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)

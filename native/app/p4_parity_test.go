@@ -62,6 +62,7 @@ func p4DrawRow(t *testing.T, fx Fixture, r boardRow, tv *TurnView, height float3
 	RegisterFonts()
 	k := InkOf("ink", false)
 	s := &Store{}
+	s.p6.faceAt = func() float64 { return 0 } // the reference holds its moving faces at their first frame (as p6Store)
 	// The row reads its agent's activity out of the store, as the board's does.
 	for _, a := range fx.Activity {
 		if a.TerminalID == r.id {

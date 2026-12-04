@@ -96,8 +96,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, a FleetAgent, x, y, sc flo
 		ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
 		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, status), a.Orch, weightFor(L(64*0.62))), L(64*0.62))
-			s.faceMarks(c, k, a.ID, status, L(64*0.62), weightFor(L(64*0.62)))
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*0.62), weightFor(L(64*0.62)))
 		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
 		// Its name and its state.
 		At(ui.Column(c).Children(func() {

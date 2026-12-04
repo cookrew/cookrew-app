@@ -162,9 +162,15 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 	if f == nil {
 		return ui.Box(c).Size(size, size)
 	}
+	// prefers-reduced-motion (zoom.css): no lap, no blink — the clock held at the
+	// animations' start (the ring where it is drawn, the blink fully on).
+	reduced := c.Preferences().ReduceMotion
+	if reduced {
+		now = 0
+	}
 	l := m15CutFace(f.Markup, status)
 	base := &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup}
-	if m15FaceLive(status) {
+	if m15FaceLive(status) && !reduced {
 		s.m15.faceDrawn.Store(true)
 	}
 	if fx := s.p8BakeFraction(); fx != 0 && f.Logo == nil {

@@ -102,7 +102,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 		ring := ui.Box(c).Size(30, 30).Radius(15).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if to != "" {
 				r := rowOf(rows, to)
-				Avatar(c, FaceOf(to, HarnessOf(r.Preset), r.Status, r.Orch, "small"), 24)
+				s.agentFace(c, k, to, HarnessOf(r.Preset), r.Status, r.Orch, 24, "small")
 				return
 			}
 			// .pf-new .pf-disc .ink-avatar: 74% of the 34 disc; Chrome's grid centres it half a pixel up-left.

@@ -103,8 +103,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
 		face := At(ui.Box(c).Size(46, 46).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, status), a.Orch, weightFor(46)), 46)
-			s.faceMarks(c, k, a.ID, status, 46, weightFor(46))
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
 		}), 15, 11)
 		s.cardMenuPress(face, a.ID)
 		At(ui.Column(c).Children(func() {
@@ -275,6 +274,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64) {
 	deck := s.deckOf(crew)
 	at := s.deckAt(deck)
+	reduced, now := c.Preferences().ReduceMotion, s.p6FaceNow()
 	// DeckPager's arrows step the deck as a released drag does, and stop at its
 	// ends (disabled at .35) rather than wrap.
 	arrow := func(glyph, label string, d int) {
@@ -306,28 +306,47 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 					continue
 				}
 				i, a := i, s.crewAgent(crew, card.id)
-				on, st := i == at, InkStatus(a.Phase)
+				on, st := i == at, s.pipTone(a.ID, InkStatus(a.Phase))
 				pw := float32(20)
 				if on {
 					pw = 30
 				}
-				ui.Box(c).Size(pw, 24).Draw(func(p *ui.Painter, r ui.Rect) {
-					d := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + 8, W: 8, H: 8}
-					switch {
-					case on:
-						p.Fill(ui.Rect{X: r.X + 5, Y: d.Y, W: 20, H: 8}, k.Ink, 4)
-					case st == "waiting" || st == "failed":
-						p.Fill(d, k.Wait, 4)
-					case st == "done":
-						p.Fill(d, k.Seal, 4)
-					case st == "working":
-						p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
-						p.Stroke(d, k.Card, 4, 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
-						p.Stroke(d, k.Muted, 4, 1.5)
-					default:
-						p.Stroke(d, k.Muted, 4, 1.5)
+				// deck.css · cr-deck-lap / cr-deck-blink: the working arc turns, the waiting dot blinks.
+				turn, op := pipMotion(st, on, reduced, now)
+				if turn != 0 || op != 1 {
+					s.m15.faceDrawn.Store(true) // the face clock draws the next frame (m15_face.go)
+				}
+				if st == "offline" && !on {
+					op = 0.4 // .cr-deck-pip.agent.offline::before
+				}
+				ui.Box(c).Size(pw, 24).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }).Children(func() {
+					dx, dw := (pw-8)/2, float32(8)
+					if on {
+						dx, dw = 5, 20
 					}
-				}).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) })
+					dot := ui.Box(c).Absolute().Left(dx).Top(8).Size(dw, 8).Opacity(float32(op)).PassThrough()
+					if turn != 0 {
+						dot.TransformOrigin(0.5, 0.5).Rotate(float32(turn))
+					}
+					dot.Draw(func(p *ui.Painter, d ui.Rect) {
+						switch {
+						case on:
+							p.Fill(d, k.Ink, 4)
+						case st == "waiting" || st == "failed":
+							p.Fill(d, k.Wait, 4)
+						case st == "done":
+							p.Fill(d, k.Seal, 4)
+						case st == "monitoring":
+							p.Stroke(d, k.Watch, 4, 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
+						case st == "working":
+							p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
+							p.Stroke(d, k.Card, 4, 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
+							p.Stroke(d, k.Muted, 4, 1.5)
+						default:
+							p.Stroke(d, k.Muted, 4, 1.5)
+						}
+					})
+				})
 			}
 		})
 		arrow("›", "Next", 1)

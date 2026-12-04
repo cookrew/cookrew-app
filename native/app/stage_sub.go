@@ -168,7 +168,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
 		s.p1DeckGrip(c, card.key, f(sw), 78) // the head is the grip (use-deck-swipe.ts · MOUSE_FROM)
 		At(ui.Box(c).Size(46, 46).Children(func() {
-			Avatar(c, FaceOf("sub:"+info.ID, parent.Harness, subFace[info.State], false, weightFor(46)), 46)
+			s.inkFace(c, FaceOf("sub:"+info.ID, parent.Harness, subFace[info.State], false, weightFor(46)), 46, subFace[info.State])
 		}), 15, 11)
 		At(ui.Column(c).Gap(3).AlignItems(ui.Start).Children(func() {
 			what := "subagent"
