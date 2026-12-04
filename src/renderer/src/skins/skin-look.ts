@@ -48,6 +48,21 @@ interface Layer {
   readonly repeat?: string
 }
 
+/**
+ * A skin whose agent sheet is glass: the sheet shows the ground through it,
+ * blurred, under a tint of its card colour, and the live terminal draws no
+ * ground of its own, so its words sit on the glass. Corner brackets in the
+ * theme colour mark the sheet's edges.
+ */
+export interface Glass {
+  /** How much of the card colour tints the glass, 0 to 1. */
+  readonly tint: number
+  /** How far what is under the glass blurs, in px (CSS blur(), a Gaussian's deviation). */
+  readonly blur: number
+  /** The sheet's corner radius, in px: a terminal's window, nearly square. */
+  readonly radius: number
+}
+
 interface Look {
   readonly light?: Pal
   readonly dark?: Pal
@@ -57,6 +72,8 @@ interface Look {
   readonly body?: string
   /** The big type's glow, where the skin glows. */
   readonly glow?: string
+  /** The agent sheet as glass, where the skin has it. */
+  readonly glass?: Glass
   readonly texture: (p: Pal) => readonly Layer[]
 }
 
@@ -309,7 +326,19 @@ const facets = (): Layer => ({
   repeat: 'no-repeat'
 })
 
-// ── the twelve ──────────────────────────────────────────────────────────
+/** Lights out of focus behind the glass: soft discs, scattered the same on every boot. */
+const bokeh = (colors: readonly string[], count: number): Layer[] =>
+  Array.from({ length: count }, (_, i) =>
+    glowAt(
+      `${Math.round(hash(4 * i + 40) * 100)}%`,
+      `${Math.round(hash(4 * i + 41) * 100)}%`,
+      `${4 + Math.floor(hash(4 * i + 42) * 6)}vmax`,
+      colors[i % colors.length],
+      0.14 + 0.02 * Math.floor(hash(4 * i + 43) * 8)
+    )
+  )
+
+// ── the thirteen ────────────────────────────────────────────────────────
 
 export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
   broadsheet: {
@@ -487,6 +516,17 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
     display: FACE.din,
     texture: () => [facets(), glowAt('4%', '104%', '44vmax', '#ff7a1a', 0.15)]
   },
+  glass: {
+    dark: pal(true, {
+      paper: '#121418', paper2: '#171a1f', card: '#14244a', sheet: '#182b55',
+      ink: '#eef1f6', ink2: '#c5ccd9', mute: '#8f9ab0', faint: '#34405e',
+      signal: '#ff4f5e', good: '#4fd68a', warn: '#f2d338',
+      blue: '#7fa8ff', ai: '#b9a2ff', media: '#ff8fb0', dev: '#5fd3e6'
+    }),
+    display: FACE.mono,
+    glass: { tint: 0.6, blur: 22, radius: 4 },
+    texture: (p) => [...bokeh([p.warn, p.blue, p.ink, p.dev], 14), vignette('#000000', 0.5)]
+  },
   riso: {
     light: pal(false, {
       paper: '#f4efe3', paper2: '#ebe5d6', card: '#faf6ec', sheet: '#fdfaf2',
@@ -500,6 +540,9 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
 }
 
 export const isDrawnSkin = (id: SkinId): id is DrawnSkin => id in LOOKS
+
+/** The glass a skin's agent sheet is made of, or null for a sheet of paper. */
+export const skinGlass = (id: SkinId): Glass | null => (isDrawnSkin(id) ? (LOOKS[id].glass ?? null) : null)
 
 /** The palette a skin draws with: its dark one at night, else whichever it has. */
 export const paletteOf = (id: DrawnSkin, night: boolean): Pal => {
@@ -641,6 +684,25 @@ const paletteRules = (scope: string, look: Look, p: Pal, accent: string): string
 }
 
 /**
+ * The glass sheet (Look.glass): the agent's card tinted over a blur of what
+ * is under it, the theme colour's brackets at its corners, and the live
+ * terminal's ground let go, so its words sit on the glass (TerminalOverlay
+ * makes xterm's own ground transparent: terminal-theme.ts · liveTerminalTheme).
+ */
+const glassRules = (scope: string, g: Glass, p: Pal): string => {
+  const arm = 'linear-gradient(var(--sumi-gold), var(--sumi-gold))'
+  const corners = ['left top', 'right top', 'left bottom', 'right bottom'].flatMap((at) => [
+    `${arm} ${at} / 18px 2px no-repeat`,
+    `${arm} ${at} / 2px 18px no-repeat`
+  ])
+  const blur = `blur(${g.blur}px) saturate(1.2)`
+  return [
+    `${scope} .zv-fullview:is(.agent, .item) .zv-fv-card {\n  background: ${[...corners, alpha(p.card, g.tint)].join(',\n    ')};\n  -webkit-backdrop-filter: ${blur};\n  backdrop-filter: ${blur};\n  border-radius: ${g.radius}px;\n}`,
+    `${scope} :is(.zv-fullview, .lod-overlay) .popout-terminal {\n  background: transparent;\n}`
+  ].join('\n\n')
+}
+
+/**
  * The whole stylesheet for one skin. Only the skin worn is ever in the page,
  * so a pick swaps one <style> and its textures are drawn once.
  *
@@ -661,6 +723,7 @@ export const skinCss = (id: DrawnSkin): string => {
     `${scope} .lod-overlay .ctx-block.active {\n  background: var(--sumi-wash);\n}`
   ]
   if (look.glow) parts.push(`${scope} :is(${BIG_TYPE}) {\n  text-shadow: 0 0 12px ${look.glow};\n}`)
+  if (look.glass) parts.push(glassRules(scope, look.glass, first))
   if (look.light && look.dark) {
     const night = paletteRules(`html:root[data-scheme='auto'][data-theme='${id}']`, look, look.dark, accent)
     parts.push(`@media (prefers-color-scheme: dark) {\n${night}\n}`)

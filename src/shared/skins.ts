@@ -27,6 +27,7 @@ export const SKIN_IDS = [
   'dusk',
   'aurora',
   'obsidian',
+  'glass',
   'riso',
   'root'
 ] as const
@@ -61,6 +62,7 @@ export const SKINS: readonly SkinInfo[] = [
   { id: 'dusk', name: 'Dusk', zh: '暮色', note: 'An indigo sky sinking to a line of warm light', mode: 'dark', accent: '#FF9E7A' },
   { id: 'aurora', name: 'Aurora', zh: '极光', note: 'Curtains of green and violet over a polar night', mode: 'dark', accent: '#5FF0B0' },
   { id: 'obsidian', name: 'Obsidian', zh: '黑曜', note: 'True black, hairlines and one ember of orange', mode: 'dark', accent: '#FF7A1A' },
+  { id: 'glass', name: 'Glass', zh: '玻璃', note: 'A see-through navy terminal over a blurred desk, and one yellow', mode: 'dark', accent: '#F2D338' },
   { id: 'riso', name: 'Riso', zh: '孔版', note: 'Risograph: blue ink, fluorescent pink and halftone dots', mode: 'light', accent: '#FF48A0' },
   { id: 'root', name: 'Root', zh: '根', note: 'Black, pale ink and one red, as a terminal draws', mode: 'dark', accent: '#FF3B3B' }
 ]
