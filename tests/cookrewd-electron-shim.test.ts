@@ -88,12 +88,13 @@ describe('cookrewd boot guard', () => {
     expect(isolationProblems({ env: live, liveUserData: '/home/user/.config/cookrew', exists: () => false, entry: LINUX, platform: 'linux' })).toHaveLength(1)
   })
 
+  // Joined with this host's separator (the windows-2022 leg runs it too).
   it('names the live userData where Electron kept it on each system', () => {
-    expect(liveUserDataOf('darwin', '/Users/me', {})).toBe('/Users/me/Library/Application Support/cookrew')
-    expect(liveUserDataOf('linux', '/home/user', {})).toBe('/home/user/.config/cookrew')
-    expect(liveUserDataOf('linux', '/home/user', { XDG_CONFIG_HOME: '/srv/conf' })).toBe('/srv/conf/cookrew')
+    expect(liveUserDataOf('darwin', '/Users/me', {})).toBe(path.join('/Users/me', 'Library', 'Application Support', 'cookrew'))
+    expect(liveUserDataOf('linux', '/home/user', {})).toBe(path.join('/home/user', '.config', 'cookrew'))
+    expect(liveUserDataOf('linux', '/home/user', { XDG_CONFIG_HOME: '/srv/conf' })).toBe(path.join('/srv/conf', 'cookrew'))
     // A relative XDG_CONFIG_HOME is invalid by the spec, and Electron ignores it too.
-    expect(liveUserDataOf('linux', '/home/user', { XDG_CONFIG_HOME: 'conf' })).toBe('/home/user/.config/cookrew')
+    expect(liveUserDataOf('linux', '/home/user', { XDG_CONFIG_HOME: 'conf' })).toBe(path.join('/home/user', '.config', 'cookrew'))
   })
 
   it('lets the bundle\'s own daemon boot as the live app, herdr and all', () => {
