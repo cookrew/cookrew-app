@@ -15,6 +15,8 @@ import { createPortal } from 'react-dom'
 import { CrIcon } from './icons'
 import type { WorkspaceState } from '../../shared/model'
 import { boardActions, type BoardActionId } from './board-actions'
+import { BoardTodos } from './BoardTodos'
+import { TodoChip, TodoPushes } from './TodoPushes'
 
 const RosterPanel = lazy(() => import('./RosterPanel').then((m) => ({ default: m.RosterPanel })))
 
@@ -48,6 +50,10 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
   const input = useRef<HTMLInputElement>(null)
   /** The bar's bottom edge, read on open and on resize: where the panel hangs. */
   const [top, setTop] = useState<number | null>(null)
+  /** A pushed line that was pressed: the board opens on that agent's todos. */
+  const [todoFocus, setTodoFocus] = useState<{ id: string; seq: number } | null>(null)
+  /** Lines folded back into the box: each knocks the count once. */
+  const [folds, setFolds] = useState(0)
 
   const close = useCallback(() => {
     setOpen(false)
@@ -66,6 +72,12 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  const openOnTodos = (terminalId: string): void => {
+    setTodoFocus((f) => ({ id: terminalId, seq: (f?.seq ?? 0) + 1 }))
+    setOpen(true)
+    input.current?.focus()
+  }
 
   const actions = onAction ? boardActions(query) : []
   const run = (id: BoardActionId): void => {
@@ -136,6 +148,7 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
             {attentionCount}
           </span>
         )}
+        {!open && <TodoChip bump={folds} />}
         {!open && <kbd className="cr-board-kbd">/</kbd>}
         {open && (
           <button
@@ -169,6 +182,7 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
                 ))}
               </div>
             )}
+            <BoardTodos query={query} focus={todoFocus} onClose={close} />
             <Suspense fallback={<div className="cr-board-loading">Loading the board…</div>}>
               <RosterPanel
                 workspace={workspace}
@@ -183,6 +197,7 @@ export function BoardSearch({ workspace, activeWorkspaceId, attentionCount, onAc
           </div>,
           document.body
         )}
+      <TodoPushes anchor={root} workspace={workspace} boardOpen={open} onPick={openOnTodos} onFold={() => setFolds((n) => n + 1)} />
     </div>
   )
 }

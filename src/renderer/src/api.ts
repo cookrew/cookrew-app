@@ -33,6 +33,7 @@ import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAn
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
 import type { MonitorInfo } from '../../shared/monitors'
+import type { TodoList } from '../../shared/agent-todos'
 import type { LaunchOffer, LaunchTune } from '../../shared/launch-tune'
 import type { TranslateResult } from '../../shared/translate'
 import type { WorkspaceCheck, WorkspaceRemovePlan } from '../../shared/workspace-door'
@@ -544,6 +545,16 @@ export interface CookrewApi {
   onTerminalMonitors?: (cb: (row: { terminalId: string; monitors: MonitorInfo[] }) => void) => () => void;
   /** Every card's live monitors at once (a phone's stream opening, or coming back): they replace what is held. */
   onMonitorsSnapshot?: (cb: (lists: Record<string, MonitorInfo[]>) => void) => () => void;
+  /**
+   * Every card's todo list, as its agent keeps it (Claude's task tools or
+   * TodoWrite, Codex's update_plan: shared/agent-todos.ts), then one row per
+   * change. The board's box at the top right counts them and drops a line per
+   * change. Optional: a bridge without them draws none.
+   */
+  listTodos?: () => Promise<Record<string, TodoList>>;
+  onTerminalTodos?: (cb: (row: { terminalId: string; todos: TodoList }) => void) => () => void;
+  /** Every card's list at once (a phone's stream opening): they replace what is held. */
+  onTodosSnapshot?: (cb: (lists: Record<string, TodoList>) => void) => () => void;
   onTerminalTuning?: (
     cb: (row: { terminalId: string; tuning: AgentTuning }) => void
   ) => () => void;

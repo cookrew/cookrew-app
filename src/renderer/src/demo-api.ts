@@ -19,6 +19,7 @@ import type { Alternate } from '../../shared/sous-decide'
 import type { CookrewApi } from './api'
 import { freshDemoApi, freshMode } from './demo-first-run'
 import { demoMachineCalls, demoMachinesWanted } from './demo-machines'
+import { demoTodos } from './demo-todos'
 
 /**
  * Browser demo backend: when the renderer runs outside Electron (plain
@@ -195,6 +196,7 @@ export function createDemoApi(): CookrewApi {
 
   let telemetry = { on: false, locked: false }
   const api: CookrewApi = {
+    ...demoTodos(),
     telemetryStatus: async () => telemetry,
     setTelemetry: async (on) => {
       telemetry = { ...telemetry, on }

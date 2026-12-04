@@ -42,6 +42,7 @@ import { Dock } from './Dock'
 import { tuningStore } from './tuning-store'
 import { replaceSubagents, setSubagents, subagentStore } from './subagent-store'
 import { monitorStore, replaceMonitors, setMonitors } from './monitor-store'
+import { replaceTodos, setTodos, todoStore } from './todo-store'
 import { CardMenu, type CardMenuAnchor } from './CardMenu'
 import { onCardMenuRequest } from './card-menu-request'
 import { LodOverlays } from './LodOverlays'
@@ -675,6 +676,23 @@ function Canvas(): React.JSX.Element {
     }
     const offRows = cookrew().onTerminalMonitors?.((row) => setMonitors(row.terminalId, row.monitors))
     const offAll = cookrew().onMonitorsSnapshot?.((lists) => replaceMonitors(lists))
+    return () => {
+      offRows?.()
+      offAll?.()
+    }
+  }, [])
+
+  // Each card's todo list (todo-store.ts): the snapshot, then one row per
+  // change, which the board's box at the top right pushes as a line.
+  useEffect(() => {
+    const snapshot = cookrew().listTodos
+    if (snapshot) {
+      void snapshot()
+        .then((rows) => todoStore.seed(Object.entries(rows).filter(([, list]) => list.items.length > 0), true))
+        .catch(() => undefined)
+    }
+    const offRows = cookrew().onTerminalTodos?.((row) => setTodos(row.terminalId, row.todos))
+    const offAll = cookrew().onTodosSnapshot?.((lists) => replaceTodos(lists))
     return () => {
       offRows?.()
       offAll?.()
