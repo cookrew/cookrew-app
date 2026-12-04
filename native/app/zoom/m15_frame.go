@@ -97,10 +97,10 @@ type M15Model struct {
 	Active        string
 	CrewCols      int // 0: the default
 	// Slots is the crew as the hand arranged it (slots.go): the frame lays the faces where the stop does.
-	Slots map[string]string
-	DeviceCols    int
-	TileSize      float64 // 0: an agent card's own
-	FitCols       int
+	Slots      map[string]string
+	DeviceCols int
+	TileSize   float64 // 0: an agent card's own
+	FitCols    int
 }
 
 // M15LayoutOf is zoom-frame.ts · layoutOf(model, false).
