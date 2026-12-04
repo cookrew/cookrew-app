@@ -136,7 +136,7 @@ the registry's real router and bridge and a GitHub stand-in:
 **Later (not now):** let `publish ship` do step 6 from the plan's list of fixed issues (one
 script: milestone, close, resolve), so the last manual step is gone.
 
-## Deploying GlitchTip: plan A (on solis) and plan B (its own machine). Plans only, nothing deployed
+## Deploying GlitchTip: plan C (the existing EKS cluster, chosen), plan A (solis) and plan B (its own machine). Plans only, nothing deployed
 
 ### What it is either way
 
@@ -191,6 +191,43 @@ script: milestone, close, resolve), so the last manual step is gone.
   and check that its five reports arrive with their steps. Send one crash to
   `cookrew-desktop` only when a real issue on GitHub is wanted.
 
+### Plan C: in the existing EKS cluster, next to Grafana and Argo CD (the owner's choice, 2026-12-04)
+
+Not deployed. Everything goes in through the cluster's GitOps repository as one directory
+and one Argo CD Application; nothing is applied by hand except its Secret.
+
+- **GlitchTip.** A Deployment with the same image pinned to a 7.x tag (7.0.0 on
+  2026-12-04). It runs `./bin/run-all-in-one.sh`, requests 250m CPU and 512Mi with a 1Gi
+  limit, and is probed with the image's own `python3 /code/healthcheck.py`. Plus a Service.
+- **Its own Postgres 18.** A StatefulSet with 20Gi gp3 and `-c max_locks_per_transaction=512`.
+  It does not share the cluster's existing Postgres: GlitchTip partitions its tables and
+  wants that setting server-wide, and a crash flood must never reach another app's
+  database.
+- **Its own Valkey 9.** A Deployment with no volume, since it only holds a queue and a
+  cache: losing it loses in-flight tasks, nothing more.
+- **Ingress.** The cluster's nginx ingress class and its cert-manager cluster issuer, host
+  `crash.cookrew.dev`.
+- **Secret.** `SECRET_KEY`, `DATABASE_URL`, `VALKEY_URL` and the rest, created out of band
+  the way the repository's other apps get theirs. Never committed.
+- **Backups.** A CronJob runs a nightly `pg_dump` to S3 and keeps 7 days.
+- **Argo CD.** An Application synced by hand for the first rollout (it is stateful, and
+  the first migration should be watched). After that, automated, without prune. It gets the
+  same notification subscriptions as the other apps, and the cluster's Prometheus and
+  Grafana see its pods.
+- **DNS.** One CNAME in Cloudflare, `crash` → the ingress load balancer's hostname,
+  *DNS only*. cert-manager's HTTP-01 check reaches the ingress, so no Cloudflare token is
+  needed. The cluster's external-dns could do it with no hand step, but only on a domain it
+  manages, and the app's DSN would then name that domain in a public binary.
+- **Client addresses.** Our events carry no user, so GlitchTip has no reason to keep one.
+  Check one event's JSON after the first real report; if an address is there, clear
+  `X-Forwarded-For` and `X-Real-IP` on `/api/*/envelope/` at the ingress (only if the
+  controller allows that annotation).
+- **Cost.** About 0.5 vCPU and 1 GiB on nodes already paid for, 20 GiB of gp3 (about
+  $1.60 a month), cents of S3, no new load balancer: **about $2 a month**.
+- **Then** the same steps as either plan above: the superuser, the organization and
+  project, the alert and the bridge's token, the registry's `CRASH_*` variables, the labels,
+  the DSN in a release, the smoke test.
+
 ### Plan A: on solis (Solis-Core, the EC2 machine)
 
 Solis already runs Caddy (`models.cookrew.dev`, the gateway), the online cloud sandboxes
@@ -215,7 +252,7 @@ this plan could read without logging in, which it did not.
   migration runs on the machine paying users are on. It is also one more internet-facing
   service on the machine that holds the gateway's and E2B's secrets.
 
-### Plan B: its own small machine (recommended)
+### Plan B: its own small machine (recommended before plan C was on the table)
 
 1. A small VM with 2 vCPU, 4 GB and 40 GB:
    - **Hetzner Cloud**, whose entry plans list at **€5.49–5.99 a month** excl. VAT
@@ -234,6 +271,10 @@ this plan could read without logging in, which it did not.
   E2B's disk.
 - **Against it:** one more machine to patch, and a small bill.
 
-**Waiting on the owner:** A or B; for A, which E2B snapshots may go (and whether to grow
-the volume); the DNS record (or a Cloudflare token to make it); who holds the GlitchTip
-superuser.
+**Decided (2026-12-04):** plan C. **Still waiting on the owner:**
+- which cluster;
+- the go-ahead for the GitOps change (drafted on a branch and reviewed first: nothing
+  reaches the cluster until it is merged);
+- the CNAME;
+- who holds the GlitchTip superuser;
+- the bridge's GitHub token.

@@ -78,8 +78,9 @@ Electron builds write reports too (same `src/main`) but have no sheet; the MyGo 
 [CRASH-ISSUES.md](CRASH-ISSUES.md) covers:
 
 - **Where GlitchTip runs:** GlitchTip 7 is one container, plus Postgres and Valkey,
-  measured at about 250 MiB at rest. Plan A puts it on solis; plan B, recommended, gives it
-  its own small machine.
+  measured at about 250 MiB at rest. Plan C, the owner's choice, puts it in the existing
+  EKS cluster next to Grafana and Argo CD; plans A (solis) and B (its own machine) are
+  kept for the record.
 - **The crash bridge** (`registry/src/crash-issues.ts`): GlitchTip's alert webhook and a
   sweep file one public GitHub issue per fingerprint. The issue holds a summary only, is
   reopened on a regression, and judges that against the fix's milestone.
