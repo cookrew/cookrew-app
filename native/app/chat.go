@@ -77,7 +77,10 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 					m.viewR = r
 					m.mu.Unlock()
 				}).Children(func() {
-				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Children(func() {
+				// The record's words select and copy as the page's do (one selection over every
+				// turn: a drag, a double or triple click, Cmd+C, the context menu's Copy); the
+				// folds and buttons in it keep their clicks.
+				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Selectable().Children(func() {
 					if len(before) > 0 {
 						ui.Column(c.Key("room-before")).Width(w).Padding(14, 16, 10, 16).Gap(8).Children(func() {
 							s.p4TranscriptRoomLines(c, k, a, w-32, before)
