@@ -359,7 +359,7 @@
 
 .fr-access-head {
   margin: 0 0 6px;
-  font: 600 13px/1.4 var(--zv-mono, ui-monospace, Menlo, monospace);
+  font: 600 13px/1.4 var(--zv-mono, ui-monospace, Menlo, 'JetBrains Mono', monospace);
 }
 
 .fr-access-row {
@@ -492,7 +492,7 @@ body.cr-first-task .cr-prompt .cr-prompt-tools {
     inset 0 0 0 1px var(--zv-hair-2, rgba(0, 0, 0, 0.12)),
     0 12px 32px var(--zv-shadow, rgba(0, 0, 0, 0.18));
   color: var(--zv-ink, #1d1a16);
-  font: 12.5px/1.45 var(--zv-mono, ui-monospace, Menlo, monospace);
+  font: 12.5px/1.45 var(--zv-mono, ui-monospace, Menlo, 'JetBrains Mono', monospace);
 }
 
 .fr-hint p {
@@ -598,7 +598,7 @@ body.cr-first-task .cr-prompt .cr-prompt-tools {
   background: var(--zv-paper, #f4efe4);
   color: var(--zv-ink, #1d1a16);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), inset 0 0 0 1px var(--zv-hair-2, rgba(0, 0, 0, 0.12));
-  font: 12.5px/1.3 var(--zv-mono, ui-monospace, Menlo, monospace);
+  font: 12.5px/1.3 var(--zv-mono, ui-monospace, Menlo, 'JetBrains Mono', monospace);
 }
 
 @media (max-width: 700px) {

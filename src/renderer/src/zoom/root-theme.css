@@ -53,7 +53,7 @@
   --sumi-shadow-sm: rgba(0, 0, 0, 0.4);
   --sumi-lift: 0 0 0 1px rgba(220, 225, 219, 0.08), 0 12px 32px rgba(0, 0, 0, 0.6);
   /* Names in a clean sans; labels stay mono (--font-mono). */
-  --font-serif: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --font-serif: 'Helvetica Neue', Helvetica, Arial, Inter, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
   /* the header crumb and the full views name it --sumi-serif (Iowan by fallback) */
   --sumi-serif: var(--font-serif);
   /* The CRT panels were amber phosphor; here they are red. */
