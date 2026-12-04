@@ -20,7 +20,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/daemon"
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -152,26 +151,44 @@ func daemonGone() bool {
 	}
 }
 
+// daemonView is what watchDaemon tells of the daemon's end: app.Store's sheet.
+type daemonView interface {
+	DaemonGone(reason string)
+	DaemonRefused(words string)
+}
+
 // watchDaemon says so in the window when the daemon goes while the app runs
 // (shell/index.ts · daemonGone, app/daemon_sheet.go): the line closing, or the
-// process ending. A quit of ours is not that: quitting is set first.
-func watchDaemon(d *daemon.Daemon, win *mygo.Window, store *app.Store) {
+// process ending, or declining to start, said in its own words (refusalOf).
+// A quit of ours is not that: quitting is set first.
+func watchDaemon(d *daemon.Daemon, update func(func()), view daemonView) {
+	c := deskCrash
 	gone := func(reason string) {
 		if quitting.Load() {
 			return
 		}
-		win.Update(func() { store.DaemonGone(reason) })
+		update(func() { view.DaemonGone(reason) })
+	}
+	ended := func() {
+		words, refused := refusalOf(c, d)
+		if !refused {
+			gone(reasonOf(d))
+			return
+		}
+		if !quitting.Load() {
+			update(func() { view.DaemonRefused(words) })
+		}
 	}
 	go func() {
 		select {
 		case <-d.Exited():
-			gone(reasonOf(d))
+			ended()
 		case <-d.Link.Done():
 			// The line went: the process may still be exiting, or hang behind a
 			// closed link — either way the app has nothing left to drive.
 			select {
 			case <-d.Exited():
-				gone(reasonOf(d))
+				ended()
 			case <-time.After(5 * time.Second):
 				gone("closed its line to the app")
 			}
