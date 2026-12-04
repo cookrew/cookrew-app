@@ -106,9 +106,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
 		}), 15, 11)
 		s.cardMenuPress(face, a.ID)
-		At(ui.Column(c).Children(func() {
+		// Its field or refusal over the head's foot and the body under it.
+		who := ui.Column(c)
+		if s.nameOpen(a.ID, nameAtFull) {
+			who.ZIndex(5)
+		}
+		At(who.Children(func() {
 			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
+			s.nameHostWith(c, k, nameAtFull, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
 			})
 			s.stateWord(c, k, a, status)

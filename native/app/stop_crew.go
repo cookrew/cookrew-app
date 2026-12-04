@@ -141,8 +141,13 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		}
 		// Its name under the face, on a patch of paper.
 		// A click on the name opens, as the face does; a double-click renames it in place (name_edit.go).
-		At(ui.Row(c).Width(K.L(200)).Justify(ui.Center).Opacity(back).Children(func() {
-			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
+		// Its field or refusal over the neighbours, and over an open card's outside press (name-edit.css · z-index 44).
+		nameRow := ui.Row(c).Width(K.L(200)).Justify(ui.Center).Opacity(back)
+		if s.nameOpen(a.ID, nameAtCrew) {
+			nameRow.ZIndex(41)
+		}
+		At(nameRow.Children(func() {
+			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(Serif).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
 					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 			})
