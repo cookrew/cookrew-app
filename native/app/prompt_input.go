@@ -7,7 +7,7 @@ import (
 // The box's words and its tray (GlobalPrompt.tsx · the input; PromptExtras.tsx;
 // VoiceBar.tsx · TermKeys; extras-pref.ts).
 
-func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, menu *WaitChoice, waiting bool, d *string, svc ui.Services) {
+func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, menu *WaitChoice, waiting bool, d *string, svc ui.Services, sug promptSuggest, rows []whoRow) {
 	p := &s.pr
 	ph := ""
 	if s.listening() {
@@ -44,8 +44,14 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	if p.narrow {
 		in.MinWidth(60).Padding(0, 4, 0, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
 	}
+	s.takeSuggestion(in, rows)
 	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
+	draft := *d
 	in.OnTextKey(func(tk ui.TextKey) bool {
+		// The "@…" / "#…" list takes its keys first (GlobalPrompt.tsx · suggesting).
+		if s.suggestKey(tk, sug, draft) {
+			return true
+		}
 		switch tk.Key {
 		case ui.KeyEnter:
 			// Enter while listening closes the ear: the words land, the next Enter sends them.
@@ -81,7 +87,6 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 		return false
 	})
 	if in.Submitted() && !s.listening() {
-		rows := s.promptRows()
 		if planSend(*d, to, s.full, mentionTarget(*d, rows)).Kind != "none" && !p.busy {
 			s.promptSubmit(to, rows)
 		}

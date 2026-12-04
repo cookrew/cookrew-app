@@ -115,6 +115,62 @@ func withItemRef(text string, item *promptArtifact, arts []promptArtifact) strin
 	return "#" + item.Name + ": " + text
 }
 
+// pendingRef is the "@…" or "#…" being typed at the words' end (artifact-refs.ts · Pending).
+type pendingRef struct {
+	sigil string // "@" or "#"
+	start int    // where the sigil is, in UTF-16 units
+	query string
+}
+
+// pendingName is the "@…" or "#…" at the end of the words while it is still on its way to a
+// name: some name could still become it and none is it yet (artifact-refs.ts · pendingName).
+func pendingName(text string, ats, hashes []string) *pendingRef {
+	u := u16Of(text)
+	for i := len(u) - 1; i >= 0; i-- {
+		if u[i] != '@' && u[i] != '#' {
+			continue
+		}
+		if i > 0 && !isJSSpace(rune(u[i-1])) {
+			continue
+		}
+		query := u.slice(i+1, len(u))
+		q := jsLower(query)
+		list := ats
+		if u[i] == '#' {
+			list = hashes
+		}
+		if slices.ContainsFunc(list, func(n string) bool { return jsLower(n) == q }) {
+			return nil
+		}
+		if len(suggestionsFor(query, list, 1)) > 0 {
+			return &pendingRef{sigil: string(rune(u[i])), start: i, query: query}
+		}
+		// "#ro" may still be inside a longer reference further left: keep looking.
+	}
+	return nil
+}
+
+// suggestionsFor is which names a pending name could become, by index: those that start with it,
+// then (one word typed) those that contain it, max at most (artifact-refs.ts · suggestionsFor).
+func suggestionsFor(query string, names []string, max int) []int {
+	q := jsLower(query)
+	var out []int
+	for i, n := range names {
+		if strings.HasPrefix(jsLower(n), q) {
+			out = append(out, i)
+		}
+	}
+	if q != "" && !strings.ContainsFunc(q, isJSSpace) {
+		starts := slices.Clone(out)
+		for i, n := range names {
+			if !slices.Contains(starts, i) && strings.Contains(jsLower(n), q) {
+				out = append(out, i)
+			}
+		}
+	}
+	return out[:min(max, len(out))]
+}
+
 // mentionTarget is "@Name the rest": the agent named and the rest of the words.
 func mentionTarget(text string, rows []whoRow) *promptMention {
 	raw := strings.TrimLeftFunc(text, isJSSpace)

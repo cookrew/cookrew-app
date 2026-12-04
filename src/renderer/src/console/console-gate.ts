@@ -13,6 +13,13 @@
  * way goes to auth.cookrew.dev and comes back with the pass (decision F5,
  * console-session.ts · passByPassword). A passkey answers one challenge and
  * leaves nothing to steal, so it is used in place.
+ *
+ * SIGNING IN IS THE PROOF (owner 2026-12-04). A sign-in on the auth host that
+ * typed the password with its second step, or touched a passkey, made that
+ * very proof for this browser's key, so it comes back holding the pass
+ * (console-session.ts · complete → `took`) and the gate opens with no second
+ * ceremony. The gate asks only when no pass is held: a sign-in older than the
+ * twelve hours, or one that proved neither (a provider alone, a recovery code).
  */
 import { GRANT_MARGIN_MS, type DeviceGrant, type GrantOptions } from '../../../shared/account-pair'
 import { grantOptions, heldGrant, proveForGrant, readGrant, type GrantStore, type Http } from '../account-pair-client'

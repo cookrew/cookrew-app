@@ -113,9 +113,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
 		}), 15, 11)
 		s.cardMenuPress(face, a.ID)
-		At(ui.Column(c).Children(func() {
+		// Its field or refusal over the head's foot and the body under it.
+		who := ui.Column(c)
+		if s.nameOpen(a.ID, nameAtFull) {
+			who.ZIndex(5)
+		}
+		At(who.Children(func() {
 			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			s.nameHostWith(c, k, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
+			s.nameHostWith(c, k, nameAtFull, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
 			})
 			s.stateWord(c, k, a, status)
@@ -370,6 +375,11 @@ func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 
 // typeKeys sends keys to an agent's terminal, in order with what its view types.
 func (s *Store) typeKeys(id, data string) {
+	s.typeKeysThen(id, data, nil)
+}
+
+// typeKeysThen is typeKeys whose done (when set) hears how the write went, off the UI thread.
+func (s *Store) typeKeysThen(id, data string, done func(error)) {
 	if s.src == nil {
 		return
 	}
@@ -377,7 +387,7 @@ func (s *Store) typeKeys(id, data string) {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
 	}
-	s.keys <- termKeys{id, data}
+	s.keys <- termKeys{id, data, done}
 }
 
 // noteInput is when this window last typed into an agent: a view opened soon after claims its size.

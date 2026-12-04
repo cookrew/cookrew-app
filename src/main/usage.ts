@@ -69,6 +69,12 @@ export interface UsageDeps {
   readonly installId: () => string | null
   /** Schedules the write behind a burst of counts; tests pass one that never fires. */
   readonly schedule?: (fn: () => void, ms: number) => void
+  /**
+   * Every count is also a step on the crash trail (crash-trail.ts · note): the
+   * steps a crash report carries. Local, whatever the ⋯ switch says; it leaves
+   * only inside a report the person sends.
+   */
+  readonly trail?: (event: UsageEvent) => void
 }
 
 export interface Usage {
@@ -154,6 +160,11 @@ export function createUsage(deps: UsageDeps): Usage {
     const counts = retained[day] ?? {}
     const next = Math.min(USAGE_COUNT_MAX, (counts[event] ?? 0) + by)
     ledger = { ...ledger, [bucket]: { ...retained, [day]: { ...counts, [event]: next } } }
+    try {
+      deps.trail?.(event)
+    } catch {
+      // A step lost, never a count.
+    }
   }
 
   const count = (event: UsageEvent): void => {

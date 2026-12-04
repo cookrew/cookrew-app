@@ -17,6 +17,11 @@ import (
 //	away                   first run's "Look around first"
 //	workspace <name> <folder>  a workspace made as the sheet's Create makes it
 //	shell <name>           a Shell card made (as the Setup line makes one), opened live
+//	agent <name>           a Claude Code card made, its full view opened live
+//	look <chat|log|live>   the full view's look
+//	draft <words>          the box's words for the agent it carries, as typed
+//	send                   the box's Enter
+//	prompt <words>         draft and send at once
 //	type <text>            words to the open terminal, as its keys send them
 //	enter                  the Return key there
 //	stop <name>            the bar's devices / workspaces / agents / artifacts pill
@@ -56,57 +61,40 @@ func (s *Store) Drive(line string) string {
 				}
 			})
 		}()
-	case "shell":
+	case "shell", "agent":
 		makers, ok := s.src.(source.Makers)
 		if !ok {
 			return "this source makes no cards"
 		}
-		go func() {
-			ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
-			defer cancel()
-			raw, err := makers.CreateTerminal(ctx, map[string]any{"name": arg, "preset": "Shell", "position": map[string]float64{"x": 200, "y": 200}, "orch": false})
-			var made struct {
-				ID string `json:"id"`
-			}
-			if err == nil {
-				err = json.Unmarshal(raw, &made)
-			}
-			if err != nil || made.ID == "" {
-				s.update(func() { s.Err = "drive: shell: " + strings.TrimSpace(p8DriveErr(err)) })
-				return
-			}
-			// Opened only once the card is on the crew: the full view closes itself on a
-			// card it cannot find (stageFull), and the fleet's update can come after the
-			// create's answer.
-			for ctx.Err() == nil {
-				opened := make(chan bool, 1)
-				s.update(func() {
-					on := false
-					if ws := s.openWorkspace(); ws != nil {
-						for _, a := range ws.Agents {
-							on = on || a.ID == made.ID
-						}
-					}
-					if on {
-						s.openFull(made.ID)
-						s.look = LookLive
-					}
-					opened <- on
-				})
-				select {
-				case on := <-opened:
-					if on {
-						return
-					}
-				case <-ctx.Done():
-				}
-				select {
-				case <-time.After(200 * time.Millisecond):
-				case <-ctx.Done():
-				}
-			}
-			s.update(func() { s.Err = "drive: shell: the card never reached the crew" })
-		}()
+		preset := "Shell"
+		if verb == "agent" {
+			preset = "Claude Code"
+		}
+		go s.p8DriveCard(makers, verb, preset, arg)
+	case "look":
+		// look <chat|log|live>: the full view's look, as its look button picks it.
+		switch l := strings.TrimSpace(arg); l {
+		case LookChat, LookLog, LookLive:
+			s.look = l
+		default:
+			return "look chat | look log | look live"
+		}
+	case "draft", "send", "prompt":
+		// draft <words>: the box's words for the agent it carries, as typed (the next frames put
+		// them on its line); send: the box's Enter; prompt <words>: both at once.
+		to, rows := s.promptTo()
+		if to == "" {
+			return "the box carries no agent"
+		}
+		if verb != "send" {
+			*s.promptDraft(to) = arg
+		}
+		if verb != "draft" {
+			s.promptSubmit(to, rows)
+		}
+		if s.pr.err != "" {
+			return s.pr.err
+		}
 	case "stop":
 		// stop <devices|workspaces|agents|artifacts>: the bar's pill of that name.
 		stop, ok := p8DriveStops[strings.TrimSpace(arg)]
@@ -185,6 +173,54 @@ func (s *Store) Drive(line string) string {
 		return "unknown: " + verb
 	}
 	return ""
+}
+
+// p8DriveCard makes a card from a preset and opens its full view live, once the card is on the crew.
+func (s *Store) p8DriveCard(makers source.Makers, verb, preset, name string) {
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	raw, err := makers.CreateTerminal(ctx, map[string]any{"name": name, "preset": preset, "position": map[string]float64{"x": 200, "y": 200}, "orch": false})
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &made)
+	}
+	if err != nil || made.ID == "" {
+		s.update(func() { s.Err = "drive: " + verb + ": " + strings.TrimSpace(p8DriveErr(err)) })
+		return
+	}
+	// Opened only once the card is on the crew: the full view closes itself on a
+	// card it cannot find (stageFull), and the fleet's update can come after the
+	// create's answer.
+	for ctx.Err() == nil {
+		opened := make(chan bool, 1)
+		s.update(func() {
+			on := false
+			if ws := s.openWorkspace(); ws != nil {
+				for _, a := range ws.Agents {
+					on = on || a.ID == made.ID
+				}
+			}
+			if on {
+				s.openFull(made.ID)
+				s.look = LookLive
+			}
+			opened <- on
+		})
+		select {
+		case on := <-opened:
+			if on {
+				return
+			}
+		case <-ctx.Done():
+		}
+		select {
+		case <-time.After(200 * time.Millisecond):
+		case <-ctx.Done():
+		}
+	}
+	s.update(func() { s.Err = "drive: " + verb + ": the card never reached the crew" })
 }
 
 var p8DriveStops = map[string]Stop{"devices": StopDevices, "workspaces": StopWorkspaces, "agents": StopAgents, "artifacts": StopArtifacts}

@@ -524,6 +524,17 @@ const CSI_RE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|O[@-~])/g
  * chunks (so only the `]1x;rgb:…` tail remains).
  */
 const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+
+/**
+ * String sequences (DCS ESC P, APC ESC _, PM ESC ^, SOS ESC X … ST), on the
+ * INPUT side: a terminal's answer to a query (XTVERSION
+ * `\x1bP>|libghostty 1.2\x1b\\`, DECRQSS, a kitty graphics reply
+ * `\x1b_Gi=31;OK\x1b\\`) rides the same stream as a keystroke. The native
+ * app's LIVE view (libghostty) answers the queries an agent asks at its start,
+ * and the answers read as typed words, `P>|libghostty\_Gi=31;OK\`, which the
+ * prompt box then took for words typed in LIVE.
+ */
+const STRING_SEQ_RE = /\x1b[P_^X][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const OSC_COLOR_REMNANT_RE = /\x1b?\]1[01];rgb:[0-9a-fA-F/]+\\?/g
 
 /**
@@ -595,7 +606,7 @@ function appendPastedText(buffer: string, segment: string): string {
 function feedTypedSegment(buffer: string, segment: string): { line: string; submitted: string[] } {
   const submitted: string[] = []
   let line = buffer
-  const plain = stripTermNoise(segment).replace(CSI_RE, '')
+  const plain = stripTermNoise(segment).replace(STRING_SEQ_RE, '').replace(CSI_RE, '')
   for (let i = 0; i < plain.length; i += 1) {
     const char = plain[i]
     if (char === '\x1b' && (plain[i + 1] === '\r' || plain[i + 1] === '\n')) {
