@@ -7,7 +7,15 @@ import type { Server } from 'node:http'
 import { createRegistry } from '../registry/src/server'
 import { RegistryStore } from '../registry/src/store'
 import { TransparencyLog } from '../registry/src/log'
-import { CRASH_ALERT_ROUTE, crashIssuesFile, createCrashIssues, readCrashIssuesEnv, type CrashIssues } from '../registry/src/crash-issues'
+import {
+  CRASH_ALERT_ROUTE,
+  crashIssuesFile,
+  createCrashIssues,
+  readCrashIssuesEnv,
+  type CrashIssueEvent,
+  type CrashIssues,
+  type CrashIssuesConfig
+} from '../registry/src/crash-issues'
 import { issueMarker, publicSummary, renderIssueBody } from '../registry/src/crash-issue-summary'
 
 /**
@@ -41,6 +49,8 @@ interface Seed {
   frames?: Json[]
   tags?: Record<string, string>
   firstSeen?: string
+  /** The GlitchTip project's slug (cookrew-desktop unless said). */
+  project?: string
 }
 
 const jsFrames = (): Json[] => [
@@ -75,7 +85,7 @@ class World {
         level: s.level ?? 'error',
         status: s.status ?? 'unresolved',
         metadata: { type, value, function: 'openStore' },
-        project: { id: 1, slug: 'cookrew-desktop', name: 'cookrew-desktop' },
+        project: { id: s.project === undefined ? 1 : 2, slug: s.project ?? 'cookrew-desktop', name: s.project ?? 'cookrew-desktop' },
         shortId: `COOKREW-DESKTOP-${s.id}`,
         firstSeen: s.firstSeen ?? '2026-12-04T02:00:00.000000Z',
         lastSeen: s.lastSeen ?? '2026-12-04T02:10:00.000000Z',
@@ -179,14 +189,18 @@ let dir = ''
 let world = new World()
 let sites: Site[] = []
 
-const bridgeFor = (at: string = dir): CrashIssues =>
+const bridgeFor = (at: string = dir): CrashIssues => bridgeWith({ dataDir: at })
+
+/** A bridge with some settings of its own (no route, one project, a listener). */
+const bridgeWith = (extra: Partial<CrashIssuesConfig>): CrashIssues =>
   createCrashIssues({
     secret: SECRET,
     glitchtip: { origin: GT, org: ORG, token: GT_TOKEN },
     github: { repo: REPO, token: GH_TOKEN },
-    dataDir: at,
+    dataDir: dir,
     fetch: world.fetch,
-    note: () => {}
+    note: () => {},
+    ...extra
   })
 
 async function up(bridge: CrashIssues | null = bridgeFor()): Promise<Site> {
@@ -439,6 +453,46 @@ describe('the sweep: what GlitchTip never alerts on again', () => {
   })
 })
 
+describe('one project, no route, and what the bridge tells', () => {
+  it('a bridge with no secret has no route, and its sweep still files', async () => {
+    world.seed({ id: 101 })
+    const bridge = bridgeWith({ secret: undefined })
+    const at = await up(bridge)
+    expect((await post(at, alertFor(linkOf(101)))).status).toBe(404)
+    expect((await post(at, alertFor(linkOf(101)), '')).status).toBe(404)
+    expect(world.calls).toEqual([])
+    await bridge.sweep()
+    expect(world.gh.size).toBe(1)
+  })
+
+  it("files only the named project's crashes: another project's (a smoke test's) never, by sweep or by alert", async () => {
+    world.seed({ id: 101 })
+    world.seed({ id: 102, project: 'cookrew-smoke', lastSeen: '2026-12-04T02:30:00.000000Z' })
+    const bridge = bridgeWith({ glitchtip: { origin: GT, org: ORG, token: GT_TOKEN, project: 'cookrew-desktop' } })
+    const at = await up(bridge)
+    await alerted(at, 102)
+    expect(world.gh.size).toBe(0)
+    await bridge.sweep()
+    expect([...world.gh.values()].map((i) => /glitchtip-issue=(\d+)/.exec(i.body)?.[1])).toEqual(['101'])
+  })
+
+  it('tells of each issue it files and each regression it reopens, and of nothing else', async () => {
+    const told: CrashIssueEvent[] = []
+    world.seed({ id: 101 })
+    const bridge = bridgeWith({ onIssue: (event) => told.push(event) })
+    const at = await up(bridge)
+    await alerted(at, 101)
+    world.seed({ id: 101, count: 9, release: 'cookrew@0.7.6', lastSeen: '2026-12-04T05:00:00.000000Z' })
+    await alerted(at, 101) // a comment on the open issue: not news to tell
+    const issue = world.gh.get(1)
+    if (issue) issue.state = 'closed'
+    world.seed({ id: 101, count: 12, release: 'cookrew@0.7.7', lastSeen: '2026-12-05T05:00:00.000000Z' })
+    await bridge.sweep()
+    expect(told.map((e) => `${e.kind} #${e.number} ${e.glitchtipId}`)).toEqual(['filed #1 101', 'regression #1 101'])
+    expect(told[0]).toMatchObject({ title: '[crash] TypeError in openStore', url: `https://github.com/${REPO}/issues/1` })
+  })
+})
+
 describe('settings (main.ts reads them from the environment only)', () => {
   const full = {
     CRASH_ALERT_SECRET: SECRET,
@@ -459,6 +513,9 @@ describe('settings (main.ts reads them from the environment only)', () => {
     expect(all.config?.github).toEqual({ repo: 'cookrew/cookrew-app', token: GH_TOKEN })
     expect(all.sweepMinutes).toBe(10)
     expect(readCrashIssuesEnv({ ...full, CRASH_SWEEP_MINUTES: '0' }, '/data').sweepMinutes).toBe(10)
+    // One project, if named (CRASH_GLITCHTIP_PROJECT); else every project in the organization.
+    expect(all.config?.glitchtip.project).toBeUndefined()
+    expect(readCrashIssuesEnv({ ...full, CRASH_GLITCHTIP_PROJECT: ' cookrew-desktop ' }, '/data').config?.glitchtip.project).toBe('cookrew-desktop')
   })
 
   it('a short or odd secret is refused at the start, not used', () => {

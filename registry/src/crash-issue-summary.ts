@@ -208,6 +208,14 @@ export function publicSummary(rawIssue: unknown, rawEvent: unknown, link: string
 export const issueMarker = (id: number, firstSeen: string): string =>
   `<!-- cookrew-crash glitchtip-issue=${id} first-seen=${firstSeen === '' ? 'unknown' : firstSeen} -->`
 
+/** The GlitchTip issue a body's marker names; null: no marker, so not an issue the bridge filed. */
+export const issueMarkerIn = (body: unknown): { readonly id: number; readonly firstSeen: string } | null => {
+  const match = /<!-- cookrew-crash glitchtip-issue=(\d{1,12}) first-seen=(\S{1,40}) -->/.exec(typeof body === 'string' ? body : '')
+  if (match === null) return null
+  const id = Number(match[1])
+  return Number.isSafeInteger(id) && id > 0 ? { id, firstSeen: match[2] === 'unknown' ? '' : String(match[2]) } : null
+}
+
 const when = (iso: string): string => (iso === '' ? '—' : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`)
 
 const tableOf = (s: CrashSummary): string => {

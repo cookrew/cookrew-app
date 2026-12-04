@@ -54,15 +54,34 @@ const CALL_TIMEOUT_MS = 15_000
 const SECRET_SHAPE = /^[A-Za-z0-9_-]{32,128}$/
 
 export interface CrashIssuesConfig {
-  /** The webhook URL's last part: 32+ characters of [A-Za-z0-9_-]. */
-  readonly secret: string
-  /** GlitchTip's origin (GLITCHTIP_DOMAIN), its organization's slug, and an API token with event:read. */
-  readonly glitchtip: { readonly origin: string; readonly org: string; readonly token: string }
+  /**
+   * The webhook URL's last part: 32+ characters of [A-Za-z0-9_-]. None: no
+   * route at all, only the sweep (the bridge as a job on a machine GlitchTip
+   * cannot call: crash-issues-cli.ts).
+   */
+  readonly secret?: string
+  /**
+   * GlitchTip's origin (GLITCHTIP_DOMAIN), its organization's slug, an API token
+   * with event:read, and the one project whose crashes are filed (its slug).
+   * No project: every project in the organization, a smoke test's included.
+   */
+  readonly glitchtip: { readonly origin: string; readonly org: string; readonly token: string; readonly project?: string }
   /** owner/name, and a token that may write that repository's issues and nothing else. */
   readonly github: { readonly repo: string; readonly token: string; readonly api?: string }
   readonly dataDir: string
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>
   readonly note?: (message: string) => void
+  /** Told of each issue filed and each regression reopened: what someone has to act on. */
+  readonly onIssue?: (event: CrashIssueEvent) => void
+}
+
+/** A crash issue someone has to act on: just filed, or reopened as a regression. */
+export interface CrashIssueEvent {
+  readonly kind: 'filed' | 'regression'
+  readonly number: number
+  readonly title: string
+  readonly url: string
+  readonly glitchtipId: number
 }
 
 export interface CrashIssues {
@@ -71,6 +90,8 @@ export interface CrashIssues {
   readonly sweep: () => Promise<void>
   /** Resolves once everything queued so far has been worked. */
   readonly idle: () => Promise<void>
+  /** How many syncs and sweeps have failed so far (each is noted): a job's exit code reads it. */
+  readonly failures: () => number
 }
 
 interface Known {
@@ -109,6 +130,7 @@ export const CRASH_ISSUES_ENV = {
   origin: 'CRASH_GLITCHTIP_ORIGIN',
   org: 'CRASH_GLITCHTIP_ORG',
   glitchtipToken: 'CRASH_GLITCHTIP_TOKEN',
+  project: 'CRASH_GLITCHTIP_PROJECT',
   githubToken: 'CRASH_GITHUB_TOKEN',
   repo: 'CRASH_GITHUB_REPO',
   sweepMinutes: 'CRASH_SWEEP_MINUTES'
@@ -127,10 +149,16 @@ export function readCrashIssuesEnv(
   const sweepMinutes = Number.isFinite(minutes) && minutes >= 1 ? Math.min(minutes, 24 * 60) : CRASH_SWEEP_MINUTES
   if (missing.length > 0) return { config: null, missing, sweepMinutes }
   const value = (name: string): string => (env[name] ?? '').trim()
+  const project = value(CRASH_ISSUES_ENV.project)
   return {
     config: {
       secret: value(CRASH_ISSUES_ENV.secret),
-      glitchtip: { origin: value(CRASH_ISSUES_ENV.origin), org: value(CRASH_ISSUES_ENV.org), token: value(CRASH_ISSUES_ENV.glitchtipToken) },
+      glitchtip: {
+        origin: value(CRASH_ISSUES_ENV.origin),
+        org: value(CRASH_ISSUES_ENV.org),
+        token: value(CRASH_ISSUES_ENV.glitchtipToken),
+        ...(project === '' ? {} : { project })
+      },
       github: { repo: value(CRASH_ISSUES_ENV.repo) || CRASH_ISSUES_REPO, token: value(CRASH_ISSUES_ENV.githubToken) },
       dataDir
     },
@@ -170,7 +198,9 @@ const loadBook = (file: string): Book => {
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 
 export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
-  if (!SECRET_SHAPE.test(config.secret)) throw new Error('crash issues: the alert secret must be 32-128 characters of [A-Za-z0-9_-]')
+  if (config.secret !== undefined && !SECRET_SHAPE.test(config.secret)) {
+    throw new Error('crash issues: the alert secret must be 32-128 characters of [A-Za-z0-9_-]')
+  }
   const line = config.fetch ?? ((url: string, init: RequestInit): Promise<Response> => fetch(url, init))
   const note = config.note ?? ((message: string): void => console.error(message))
   const glitchtip = new URL(config.glitchtip.origin)
@@ -179,11 +209,22 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
   const repo = config.github.repo
   const api = (config.github.api ?? 'https://api.github.com').replace(/\/$/, '')
   const file = crashIssuesFile(config.dataDir)
-  const want = digest(config.secret)
+  const want = config.secret === undefined ? null : digest(config.secret)
+  const project = config.glitchtip.project
+  /** Not the project whose crashes are filed (a smoke test's, say): never filed, never recorded. */
+  const elsewhere = (issue: unknown): boolean => project !== undefined && obj(obj(issue).project).slug !== project
+  const tell = (kind: CrashIssueEvent['kind'], number: number, title: string, glitchtipId: number): void => {
+    try {
+      config.onIssue?.({ kind, number, title, url: `https://github.com/${repo}/issues/${number}`, glitchtipId })
+    } catch (error) {
+      note(`[crash-issues] telling of ${repo}#${number}: ${error instanceof Error ? error.message : 'failed'}`)
+    }
+  }
 
   let book = loadBook(file)
   let tail: Promise<void> = Promise.resolve()
   const queued = new Set<number>()
+  let failures = 0
 
   const save = async (): Promise<void> => {
     mkdirSync(config.dataDir, { recursive: true })
@@ -256,6 +297,10 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
 
   const sync = async (id: number): Promise<void> => {
     const issue = await readGlitchtip(`/api/0/issues/${id}/`)
+    if (elsewhere(issue)) {
+      note(`[crash-issues] GlitchTip issue ${id} is not ${project}'s: not filed`)
+      return
+    }
     const event = await readGlitchtip(`/api/0/issues/${id}/events/latest/`)
     const s = publicSummary(issue, event, `${glitchtip.origin}${issuesPath}${id}`)
     let known: Known | undefined = book.issues[String(id)]
@@ -281,6 +326,7 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
       const filed = numberOf(await github('POST', '', { title: s.title, body: renderIssueBody(s), labels: ['crash'] }))
       await remember(id, record(filed))
       note(`[crash-issues] GlitchTip issue ${id} filed as ${repo}#${filed}`)
+      tell('filed', filed, s.title, id)
       return
     }
     if (current.state === 'closed') {
@@ -297,6 +343,7 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
         await github('POST', `/${number}/labels`, { labels: ['regression'] })
         await github('POST', `/${number}/comments`, { body: renderComment(s, 'regression') })
         note(`[crash-issues] GlitchTip issue ${id} came back: ${repo}#${number} reopened`)
+        tell('regression', number, s.title, id)
       }
     } else if (known !== undefined && s.lastSeen > known.lastSeen && (s.release !== known.release || s.count >= known.count * 2)) {
       await github('POST', `/${number}/comments`, { body: renderComment(s, 'again') })
@@ -309,7 +356,10 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
     queued.add(id)
     tail = tail
       .then(() => sync(id))
-      .catch((error: unknown) => note(`[crash-issues] GlitchTip issue ${id}: ${error instanceof Error ? error.message : 'failed'}`))
+      .catch((error: unknown) => {
+        failures += 1
+        note(`[crash-issues] GlitchTip issue ${id}: ${error instanceof Error ? error.message : 'failed'}`)
+      })
       .finally(() => queued.delete(id))
   }
 
@@ -355,16 +405,20 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
           const issue = obj(raw)
           const id = Number(issue.id)
           if (!Number.isSafeInteger(id) || id <= 0 || (issue.status !== undefined && issue.status !== 'unresolved')) continue
+          if (elsewhere(issue)) continue
           const known = book.issues[String(id)]
           if (known === undefined || isoOf(issue.lastSeen) > known.lastSeen) enqueue(id)
         }
       })
-      .catch((error: unknown) => note(`[crash-issues] sweep: ${error instanceof Error ? error.message : 'failed'}`))
+      .catch((error: unknown) => {
+        failures += 1
+        note(`[crash-issues] sweep: ${error instanceof Error ? error.message : 'failed'}`)
+      })
     await idle()
   }
 
   const handle = (request: IncomingMessage, response: ServerResponse, pathname: string): boolean => {
-    if (!pathname.startsWith(CRASH_ALERT_ROUTE)) return false
+    if (want === null || !pathname.startsWith(CRASH_ALERT_ROUTE)) return false
     const given = digest(pathname.slice(CRASH_ALERT_ROUTE.length))
     // Not this secret: the same 404 as no route at all.
     if (!timingSafeEqual(given, want)) {
@@ -379,5 +433,5 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
     return true
   }
 
-  return { handle, sweep, idle }
+  return { handle, sweep, idle, failures: () => failures }
 }

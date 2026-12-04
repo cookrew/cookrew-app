@@ -5,12 +5,17 @@ issue reaches a fixing agent and a release, and where GlitchTip runs. The client
 (capture, consent, breadcrumbs, the envelope) is [CRASH-REPORTS.md](CRASH-REPORTS.md).
 
 ```
-app/daemon ──(person says Send)──▶ GlitchTip ──alert webhook──▶ registry /v1/crash-alerts/<secret>
- report + breadcrumbs               groups by fingerprint         │ reads GlitchTip's API (event:read)
-                                    reopens on a new release      ▼
-                                    ◀───────── sweep, every 10 min ── crash bridge ──▶ GitHub issue (label crash)
-                                                                                        public summary only
+app/daemon ──(person says Send)──▶ GlitchTip ◀── reads (event:read), every 10 min ── crash-issues sweep (owner's Mac, launchd)
+ report + breadcrumbs + log tail    groups by fingerprint                                 │            │
+                                    reopens on a new release      GitHub issue ◀──────────┘            ▼
+                                         ▲                        label crash, public summary   cookrew ask 版本经理
+                                         │                                 ▲                           │ recruits a fixer
+                                         └── crash-issues ship X ──────────┴── release X ◀── Refs #N ◀─┘ (crash-issues show)
+                                             resolve in last broken release; milestone X, close
 ```
+
+The same bridge can also run inside the registry, called by GlitchTip's alert webhook
+(below); on the Mac it needs no webhook, and it is where the version manager can be told.
 
 ## The bridge (registry/src/crash-issues.ts)
 
@@ -90,25 +95,42 @@ the registry's real router and bridge and a GitHub stand-in:
   reopened the GitHub issue with `regression`. A second sweep said nothing.
 - the bridge's token had `event:read` only, and that was enough.
 
-## From an issue to a fix (the flow; a plan, not built)
+## From an issue to a fix: the loop (registry/src/crash-issues-cli.ts)
 
-1. **Filed.** The bridge files `[crash] TypeError in openStore` with label `crash`.
-2. **Noticed.** A Cookrew scheduled task (hourly, on the owner's Mac) runs
-   `gh issue list -R cookrew/cookrew-app --label crash --state open --json number,title,labels,createdAt`.
-   For issues it has not seen, or that gained `regression` since, it asks the version
-   manager: `cookrew ask "版本经理" "crash #123 [crash] TypeError in openStore — new|regression"`.
-   No GitHub Action, and no secret on GitHub's side: the repository is public.
+The bridge runs as a job on the owner's Mac, where Cookrew and the version manager are:
+`crash-issues`, bundled from `registry/src/crash-issues-main.ts`, every 10 minutes from
+launchd (`registry/deploy/dev.cookrew.crash-bridge.plist`). It reads GlitchTip and is never
+called by it. Its folder, `~/.config/cookrew-crash-bridge/` (mode 700), holds:
+
+| File | What |
+|---|---|
+| `config.json` | `{"github":{"account":"<gh account>"},"notify":{"as":"<its card>","to":"版本经理"}}`. GlitchTip defaults to `https://crash.cookrew.dev`, organization `cookrew`, project `cookrew-desktop` |
+| `glitchtip-read.token` | a GlitchTip API token with **event:read**: sweep and show. Mode 600, or it is refused |
+| `glitchtip-write.token` | one with **event:write**: ship only. Mode 600 |
+| `crash-issues.json`, `notices.json` | the bridge's map, and what the version manager has not heard yet |
+
+GitHub's token is gh's, asked for on each run (`gh auth token -u <account>`) and never kept.
+No GitHub Action and no secret on GitHub's side: the repository is public.
+
+1. **Filed.** `crash-issues sweep` files `[crash] TypeError in openStore` (label `crash`) for
+   each new crash of the project `cookrew-desktop` (never another project's, such as
+   `cookrew-smoke`), and reopens a fixed one that came back, as in the table above.
+2. **Told.** The same run tells the version manager's card of each new issue and each
+   regression: `cookrew --as <card> ask 版本经理 --no-wait "<the issue, its link, how to read
+   the whole report, the rules>"`. A message the card refuses (the owner is typing in it)
+   waits in `notices.json` for the next run, 50 at most.
 3. **Triaged and dispatched** by the version manager: it puts the crash in the note
    「版本计划」, with the version it should go into, and recruits or picks the fixing agent:
    `cookrew recruit "修崩溃 #123" --preset "Claude Code" --prompt -`. The prompt holds:
    - the issue's link;
    - the GlitchTip issue id;
    - the rules below.
-4. **Read the whole report.** The fixing agent reads GlitchTip on the owner's machine with
-   its own `event:read` token, from the login keychain and never in the repo:
-   `GET /api/0/issues/<id>/events/latest/` gives the message, the steps before the crash,
-   the log lines and the person's note. None of that is ever pasted into the GitHub issue,
-   a commit or a PR: they are public.
+4. **Read the whole report.** `crash-issues show 123` (or `show gt:<GlitchTip id>`) prints,
+   on the owner's Mac only, what GlitchTip keeps of the latest event: the message, every
+   frame, the steps before the crash, the daemon's log tail and a Go stack, and the person's
+   note. None of it is ever pasted into the GitHub issue, a commit or a PR: they are public.
+   (GlitchTip 7 drops envelope attachments, `IgnoredItemType` in its ingest schema, so the
+   app also puts each attachment's text in the event's extra: `core/crash` · `withAttachments`.)
 5. **Fixed** the way every lane works:
    - a branch and worktree from `origin/dev`;
    - first a test that fails the way the report does, then the fix;
@@ -117,26 +139,42 @@ the registry's real router and bridge and a GitHub stand-in:
 
    The commit says `Refs #123`, not `Fixes #123`: `Fixes` would close the issue the
    moment it merges, before any release has the fix.
-6. **Shipped** by the version manager, who merges into dev and releases version X as the
-   plan says. Then, for each crash issue fixed in X:
-   - **GitHub**: set the milestone `X` and close the issue (completed), with a comment
-     "Fixed in `cookrew@X`". The milestone is what the bridge compares against, so a crash
-     from someone still on an older version does not count as a regression.
-   - **GlitchTip**: resolve the issue in its *last seen* release, the version that still has
-     the bug, with an `event:write` token:
+6. **Shipped.** The version manager merges into dev and releases X as the plan says, then runs
+   `crash-issues ship X --repo-dir <the repository>`. It takes the issues that the commits
+   since the release before X name with `Refs #N` (or `--issues 123,124`), and for each crash
+   issue:
+   - **GlitchTip** resolves it in its *last seen* release, the version that still has the
+     bug (the write token):
      `PUT /api/0/issues/<id>/ {"status":"resolved","statusDetails":{"inRelease":"<lastRelease>"}}`.
      GlitchTip reopens a resolved issue on an event from any release other than that one
      (`apps/event_ingest/process_event.py`). Stragglers on the buggy release stay quiet;
-     X or later reopens it. Do not resolve "in X": then X's own events would never reopen
-     it, and a fix that did not hold would go unseen.
-7. **Regression.** GlitchTip reopens its issue. The sweep sees it unresolved, newer than the
-   close, and from X or later, and reopens the GitHub issue with `regression`. Step 2
-   notices, and it goes around again.
+     X or later reopens it. Never "in X": X's own events would then never reopen it, and a
+     fix that did not hold would go unseen.
+   - **GitHub**: milestone `X`, a comment "Fixed in `cookrew@X`", closed as completed. The
+     milestone is what the bridge compares against, so a crash from someone still on an
+     older version is no regression.
+   - An issue GlitchTip already saw in X or later stays open, and `ship` exits 2: the fix
+     may not hold. An issue that is no crash issue (no `crash` label, no marker) is left
+     alone. `--dry-run` reads everything and writes nothing.
+7. **Regression.** GlitchTip reopens its issue on X's event. The next sweep reopens the
+   GitHub issue with `regression` and tells the version manager, and it goes around again.
 
-**Later (not now):** let `publish ship` do step 6 from the plan's list of fixed issues (one
-script: milestone, close, resolve), so the last manual step is gone.
+**Setting it up**, once, on the owner's Mac (after GlitchTip runs and has its tokens):
 
-## Deploying GlitchTip: plan C (the existing EKS cluster, chosen), plan A (solis) and plan B (its own machine). Plans only, nothing deployed
+```bash
+B=~/.config/cookrew-crash-bridge; mkdir -p "$B" && chmod 700 "$B"
+npx esbuild --bundle registry/src/crash-issues-main.ts --format=esm --platform=node --outfile="$B/crash-issues.mjs"
+# config.json as above; the two tokens (GlitchTip → Profile → Auth Tokens) in their files, chmod 600
+node "$B/crash-issues.mjs" sweep --dry-run
+cp registry/deploy/dev.cookrew.crash-bridge.plist ~/Library/LaunchAgents/
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dev.cookrew.crash-bridge.plist
+```
+
+Its log is `~/.config/cookrew-crash-bridge/sweep.log` (one line per thing done or failed;
+kept under 1 MB). With the job running, the registry's webhook route is optional: a new
+crash is on GitHub within 10 minutes without it.
+
+## Deploying GlitchTip: plan C (the existing EKS cluster, chosen and drafted), plan A (solis) and plan B (its own machine)
 
 ### What it is either way
 
@@ -193,8 +231,10 @@ script: milestone, close, resolve), so the last manual step is gone.
 
 ### Plan C: in the existing EKS cluster, next to Grafana and Argo CD (the owner's choice, 2026-12-04)
 
-Not deployed. Everything goes in through the cluster's GitOps repository as one directory
-and one Argo CD Application; nothing is applied by hand except its Secret.
+Drafted, not deployed yet (the status is at the end of this section). Everything goes in
+through the cluster's GitOps repository as one directory and one Argo CD Application;
+nothing is applied by hand except its Secret, and a first `kubectl apply -k` if it has to
+start before the Application exists (the repository's own bootstrap rule).
 
 - **GlitchTip.** A Deployment with the same image pinned to a 7.x tag (7.0.0 on
   2026-12-04). It runs `./bin/run-all-in-one.sh`, requests 250m CPU and 512Mi with a 1Gi
@@ -271,10 +311,16 @@ this plan could read without logging in, which it did not.
   E2B's disk.
 - **Against it:** one more machine to patch, and a small bill.
 
-**Decided (2026-12-04):** plan C. **Still waiting on the owner:**
-- which cluster;
-- the go-ahead for the GitOps change (drafted on a branch and reviewed first: nothing
-  reaches the cluster until it is merged);
-- the CNAME;
-- who holds the GlitchTip superuser;
-- the bridge's GitHub token.
+**Decided (2026-12-04):** plan C, in the cluster that already serves the registry
+(`api.cookrew.dev`), beside Grafana and Argo CD. **Drafted** the same day as a pull request
+on the cluster's GitOps repository (a private repository): the directory `glitchtip`
+(GlitchTip 7.0.0, its own postgres 18.7 on 20Gi gp3, valkey 9.2.1, all pinned by digest;
+the nginx ingress with cert-manager; a daily EBS snapshot kept 7 days) and the Argo CD
+Application `glitchtip` (automated, self-heal, no prune). The bridge's GitHub token is gh's
+on the owner's Mac (above), so no GitHub token goes on a server. **Still to do:**
+- cluster access (an MFA session) to make the namespace and its Secret and start it;
+- the CNAME `crash` → the ingress load balancer, DNS only, in Cloudflare;
+- the pull request merged, and `terraform apply` in the repository's `infra/argocd-apps`;
+- the superuser made at first start, its password kept in the owner's login keychain;
+- the organization, the two projects and the two tokens, then the DSN in
+  `native/crash.json` for the next release.
