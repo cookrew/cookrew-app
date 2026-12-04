@@ -67,9 +67,10 @@ import {
   type PaneCardInfo,
   type PaneLaunch,
   type ScrollState, observedRunner } from './multiplexer'
+import { HERDR_SESSION } from './herdr-session'
 
-/** Cookrew's own herdr session, isolated from the user's — tmux's `-L cookrew`. */
-export const HERDR_SESSION = 'cookrew'
+/** Cookrew's own herdr session, isolated from the user's — tmux's `-L cookrew` (herdr-session.ts). */
+export { HERDR_SESSION }
 
 /** Bare shells — what a restored husk runs, and what a live agent never is. */
 const SHELL_NAMES = /^(sh|bash|zsh|fish|dash|ksh)$/

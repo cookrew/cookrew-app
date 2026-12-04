@@ -55,7 +55,7 @@ import {
   turnDetails
 } from './dispatch'
 import { HerdrHostMultiplexer, HERDR_SESSION } from './herdr-host-multiplexer'
-import { selfHostedLaunch, selfHostRefusalMessage } from './self-host-guard'
+import { refuseSelfHostedLaunch } from './self-host-guard'
 import { DEEP_LINK_SCHEME, createDeepLinkQueue, deepLinkInArgv, parseDeepLink } from './deep-link'
 import { DEEP_LINK_CHANNEL } from '../shared/deep-link'
 import { createRegistryTokenVerifier, registryKeyOverHttp } from './registry-token'
@@ -8721,12 +8721,10 @@ if (!app.requestSingleInstanceLock()) {
 // See self-host-guard.ts. Same medicine as the single-instance lock above:
 // launching from a Cookrew card hands this instance the identity of the session
 // it is about to adopt, so it takes over its own launcher's pane and dies by
-// SIGTERM a minute later with nothing in the log to explain it.
-const selfHosted = selfHostedLaunch(process.env, HERDR_SESSION)
-if (selfHosted) {
-  console.error(selfHostRefusalMessage(selfHosted))
-  app.exit(1)
-}
+// SIGTERM a minute later with nothing in the log to explain it. cookrewd has
+// refused such a start in its entry already (daemon/entry.ts); this is for
+// Electron's main. Either leaves with EXIT_REFUSED, a refusal, not a crash.
+refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 
 /**
  * The CLI socket this process serves, if it owns the shared path at all

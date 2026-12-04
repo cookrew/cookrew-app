@@ -13,8 +13,10 @@
 //
 // The environments below are verbatim from the failing process.
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { selfHostRefusalMessage, selfHostedLaunch } from '../src/main/self-host-guard'
+import { EXIT_REFUSED } from '../src/main/daemon/exit-refused'
+import { refuseSelfHostedLaunch, selfHostRefusalMessage, selfHostedLaunch } from '../src/main/self-host-guard'
 
 const OWN = 'cookrew'
 
@@ -41,6 +43,60 @@ describe('the launch that killed the app', () => {
     const message = selfHostRefusalMessage(selfHostedLaunch(INSIDE_OUR_OWN_CARD, OWN)!)
     expect(message).toContain('db9b45d0-1793-4ca3-904a-696374e6446a')
     expect(message).toContain('outside')
+    // The app opened with `open -a` from a card sees these words in its window
+    // (crash issue #141): the Dock is its way out, not only another terminal.
+    expect(message).toContain('Dock')
+  })
+})
+
+// Crash issue #141 (2026-12-05): 0.7.7 opened with `open -a` from a Cookrew card
+// got that card's environment; cookrewd refused to start and left with 1, and the
+// MyGo app filed the refusal as "cookrewd quit unexpectedly (exit code 1)": a
+// crash sheet, a report sent, a GitHub issue. A refusal leaves with the code its
+// owner reads as one, and before main's modules load and start working (they
+// count a start's usage as they load: usage.ts · app_started, update_installed).
+describe('a refusal is no crash (crash issue #141)', () => {
+  const src = (file: string): string => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+
+  it('says why, then leaves with the refusal code, never 1', () => {
+    const exits: number[] = []
+    const said: string[] = []
+    const refused = refuseSelfHostedLaunch(INSIDE_OUR_OWN_CARD, OWN, (code) => void exits.push(code), (m) => void said.push(m))
+    expect(refused).toBe(true)
+    expect(said).toEqual([selfHostRefusalMessage(selfHostedLaunch(INSIDE_OUR_OWN_CARD, OWN)!)])
+    expect(exits).toEqual([EXIT_REFUSED])
+  })
+
+  it('lets a normal launch go on, and says nothing', () => {
+    const exits: number[] = []
+    const said: string[] = []
+    const refused = refuseSelfHostedLaunch({ TERM_PROGRAM: 'Apple_Terminal' }, OWN, (code) => void exits.push(code), (m) => void said.push(m))
+    expect(refused).toBe(false)
+    expect(exits).toEqual([])
+    expect(said).toEqual([])
+  })
+
+  it("is sysexits' EX_CONFIG, the code the MyGo app reads as a refusal (native/core/daemon · ExitRefused)", () => {
+    expect(EXIT_REFUSED).toBe(78)
+    expect(Number(/^const ExitRefused = (\d+)$/m.exec(src('native/core/daemon/daemon.go'))?.[1])).toBe(EXIT_REFUSED)
+  })
+
+  it("runs in cookrewd's entry before main loads, on a session name that loads nothing", () => {
+    const entry = src('src/main/daemon/entry.ts')
+    const guard = entry.indexOf('refuseSelfHostedLaunch(process.env, HERDR_SESSION')
+    expect(guard).toBeGreaterThan(-1)
+    expect(guard).toBeLessThan(entry.indexOf("await import('../index')"))
+    expect(entry).toMatch(/from '\.\.\/herdr-session'/)
+    expect(src('src/main/herdr-session.ts')).not.toMatch(/^import /m)
+  })
+
+  it('every refusal of cookrewd, and the Electron shell reading one, use the one constant', () => {
+    const entry = src('src/main/daemon/entry.ts')
+    const shell = src('src/main/shell/index.ts')
+    expect(entry).toMatch(/process\.exit\(EXIT_REFUSED\)/)
+    expect(shell).toMatch(/code === EXIT_REFUSED/)
+    expect(`${entry}\n${shell}`).not.toMatch(/\b78\b/)
+    expect(src('src/main/index.ts')).toMatch(/refuseSelfHostedLaunch\(process\.env, HERDR_SESSION, \(code\) => app\.exit\(code\)\)/)
   })
 })
 

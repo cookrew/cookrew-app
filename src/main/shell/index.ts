@@ -32,6 +32,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Socket } from 'node:net'
 import { createOwnerClient, type OwnerClient } from '../daemon/owner-client'
+import { EXIT_REFUSED } from '../daemon/exit-refused'
 import { isOwnerPage } from '../owner-grant'
 import { registryArgument } from '../../shared/machine-words'
 import { registryOrigin } from '../registry-origin'
@@ -113,7 +114,9 @@ function launchDaemon(): ChildProcess {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', COOKREWD: '1', COOKREWD_OWNER_FD: '3', COOKREWD_PARENT_PIPE: '1', COOKREWD_USER_DATA: userData },
     stdio: ['pipe', 'inherit', 'inherit', 'pipe']
   })
-  child.on('exit', (code, signal) => daemonGone(code === 78 ? 'refused to start (exit 78: see its log)' : `exited (${code ?? signal})`))
+  child.on('exit', (code, signal) =>
+    daemonGone(code === EXIT_REFUSED ? `refused to start (exit ${EXIT_REFUSED}: see its log)` : `exited (${code ?? signal})`)
+  )
   child.on('error', (error) => daemonGone(`did not start: ${error.message}`))
   return child
 }
