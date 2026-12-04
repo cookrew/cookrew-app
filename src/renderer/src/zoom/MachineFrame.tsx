@@ -57,7 +57,10 @@ export const MachineFrame = memo(function MachineFrame({ machine, frame, agentK,
   const screen = lit ? (
     <DevicesAgents machine={local ? LOCAL_MACHINE : machine.id} name={machine.name} marks={machine.marks} frame={frame} k={agentK} picked={picked} onPick={onPick} onOpenWorkspace={onOpenWorkspace} />
   ) : (
-    <p className="zv-om-say zv-om-blank">{say}</p>
+    // Clamped inside the frame (zoom.css · .zv-om-say-text): a long reason never spills onto the name below; the whole of it on hover.
+    <p className="zv-om-say zv-om-blank" title={say}>
+      <span className="zv-om-say-text">{say}</span>
+    </p>
   )
   return (
     // A press anywhere on it that is no face and no workspace's name (the bezel, the screen between

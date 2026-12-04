@@ -141,6 +141,17 @@ export const SEALED_ONLY_COPY = {
     'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once: on the machine, New device → A phone shows a code for the pair page.'
 } as const
 
+/**
+ * What a machine's TILE says for any of the pairing sentences above (QA 2026-12-04, phone-5a): one
+ * short line. The whole sentence, with its "Pair this browser" button, is the banner over the tiles.
+ */
+export const SEALED_ONLY_TILE = 'Pair this browser to see inside.'
+
+const PAIRING = new Set<string>([SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.unknown])
+
+/** Does this sentence ask this browser to pair? Only the page's own sentences do: a machine's words never carry a link. */
+export const needsPairing = (message: string | null | undefined): boolean => message != null && PAIRING.has(message)
+
 const SENTENCES: Readonly<Record<SealUnavailable, string>> = {
   'no-code': SEALED_ONLY_COPY.noCode,
   'code-replaced': SEALED_ONLY_COPY.codeReplaced,

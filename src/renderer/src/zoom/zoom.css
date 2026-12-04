@@ -1816,6 +1816,18 @@
   font: 13px/1.4 var(--zv-mono);
   color: var(--zv-seal-text);
   pointer-events: none;
+  /* Nothing of it outside the screen: a long reason must not spill onto the name below (QA 2026-12-04). */
+  overflow: hidden;
+}
+
+/* The reason itself: at most four lines, then an ellipsis; the whole of it is the screen's title. */
+.zv-om-say-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .zv-other.off {

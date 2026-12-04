@@ -197,6 +197,8 @@ suite.each([
     await tab.goto(`${origin()}/d/${stage.studio.deviceId}`)
     await tab.until(`/New device → A phone/.test(document.body.innerText) && document.querySelector('a.cd-pair-action')`, 'the pairing message, with its link', 45_000)
     expect(await text()).not.toMatch(/avatar → Devices/)
+    // The tile says one short line; the banner carries the sentence and its button (QA phone-5a).
+    await tab.until(`[...document.querySelectorAll('.dc-machine')].some((tile) => /Studio Mac/.test(tile.innerText) && /Pair this browser to see inside\./.test(tile.innerText))`, 'Studio’s tile, in one line', 20_000)
     await sleep(400)
     await shot('5a-pair-message-with-link')
     await tab.click('a.cd-pair-action', /pair this browser/i)
