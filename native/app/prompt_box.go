@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path"
 	"time"
 	"unicode/utf8"
 
@@ -279,26 +278,6 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 	} else {
 		steadyGap(c)
 	}
-}
-
-// promptPictures is the draft's pictures, each with its ×: the box shows the words, the paths ride along.
-func (s *Store) promptPictures(c *ui.Context, k Ink, d *string) {
-	tokens := pictureTokens(*d)
-	if len(tokens) == 0 {
-		steadyGap(c)
-		return
-	}
-	ui.Row(c).Gap(6).Children(func() {
-		for _, t := range tokens {
-			p := imagePathTokens([]rune(t))[0].path
-			ui.Row(c).Height(24).Padding(0, 4, 0, 8).Gap(4).AlignItems(ui.Center).Radius(6).Background(k.Card).
-				InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-				ui.Text(c, path.Base(p)).Font(Mono).FontSize(10).TextColor(k.InkSoft).NoWrap().MaxWidth(160)
-				ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted).Key("pic-off-" + p).Label("Remove " + path.Base(p)).
-					OnClick(func() { *d = withoutPicture(*d, p) })
-			})
-		}
-	})
 }
 
 // promptTune is model · effort: the agent's own tune (card_tune.go), or the new agent's chip.

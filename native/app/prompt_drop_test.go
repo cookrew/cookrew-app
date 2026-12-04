@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,12 +24,18 @@ type promptDropWorld struct {
 
 func newPromptDropWorld(t *testing.T) *promptDropWorld {
 	t.Helper()
+	return newPromptDropWorldOn(t, func(p *promptSource) source.Source { return p })
+}
+
+// newPromptDropWorldOn is the same world on the source wrap makes of the fixture (one that reads pictures, say).
+func newPromptDropWorldOn(t *testing.T, wrap func(*promptSource) source.Source) *promptDropWorld {
+	t.Helper()
 	src := &promptSource{accountSource: &accountSource{fx: loadFixture(t)}}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second*testSlow)
 	t.Cleanup(cancel)
 	updates := make(chan func(), 256)
 	s := &Store{stop: StopAgents}
-	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	s.Run(ctx, wrap(src), func(fn func()) { updates <- fn })
 	pump := func(what string, ready func() bool) {
 		t.Helper()
 		for !ready() {
