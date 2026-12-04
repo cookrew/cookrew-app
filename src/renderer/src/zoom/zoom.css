@@ -44,8 +44,8 @@
   --zv-grain: var(--sumi-grain, rgba(120, 100, 70, 0.06));
   --zv-shadow: var(--sumi-shadow, rgba(40, 30, 15, 0.1));
   --zv-shadow-sm: var(--sumi-shadow-sm, rgba(40, 30, 15, 0.08));
-  --zv-serif: var(--font-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
-  --zv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+  --zv-serif: var(--font-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Literata, Georgia, serif);
+  --zv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace);
   /* Text on a browser's tint (the coin's initial, the favicon). */
   --zv-on-tint: #fbf8f1;
 }
