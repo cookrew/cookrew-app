@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { isRoomCard, type ChatError, type ChatRoomNow } from '../../../shared/room-chat'
+import { noteRoomHead, roomHeadFor } from '../prompt/room-head'
 import type { RoomMessage } from '../../../shared/room'
 import { cookrew, isDemoMode, isRemoteMode } from '../api'
 import { scopeEpoch } from '../machine-scope'
@@ -32,7 +34,16 @@ export function useCardRoom(card: { readonly id: string; readonly name: string }
   const enabled = card !== null && pageMayHoldRoom()
   const key = roomKeyOf(null, scopeEpoch())
   const state = useRoomChatState(roomChatStore, key, null, enabled)
-  if (!enabled || state.kind !== 'ready' || card === null || !isRoomCard(state.room, card)) return null
+  const shared = enabled && state.kind === 'ready' && card !== null && isRoomCard(state.room, card)
+  // What this card's prompts carry (prompt/room-head.ts): its Room's line while it is a room's, else none.
+  // Not said while the room is being read or could not be: a card known a moment ago keeps its line.
+  const head = shared ? roomHeadFor(state.room) : null
+  const settled = !enabled || state.kind === 'ready' || state.kind === 'none'
+  const cardId = card?.id ?? null
+  useEffect(() => {
+    if (cardId !== null && settled) noteRoomHead(cardId, head)
+  }, [cardId, head, settled])
+  if (!shared || state.kind !== 'ready') return null
   return { key, deviceId: null, room: state.room, messages: state.messages, error: state.error }
 }
 

@@ -8,6 +8,7 @@ import { draftKey, getDraft, useDraft } from '../prompt/prompt-draft'
 import { noteSent } from '../prompt/input-refused'
 import { submitLine, typeLine, useLiveLine } from '../prompt/live-line'
 import { usePromptAttach } from '../prompt/use-prompt-attach'
+import { useCardRoom } from '../room-chat/card-room'
 import type { AgentView } from './zoom-model'
 
 /**
@@ -121,6 +122,8 @@ export function QuickReply({
 }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
+  // A shared card's reply goes under its Room's line (prompt/room-head.ts): this box knows which card it is.
+  useCardRoom({ id: agent.id, name: agent.name })
   useEffect(() => {
     if (note === null) return
     const timer = setTimeout(() => setNote(null), NOTE_MS)

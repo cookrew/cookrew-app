@@ -1273,6 +1273,7 @@ export class TurnTracker extends EventEmitter {
     // A read tail is the one the rest was taken over: what is owed is still to come.
     if (tail?.final === true && tail.seenAt === undefined && this.owedRest.delete(terminalId)) this.settleRest(terminalId, tail)
     const t = this.tracked.get(terminalId)
+    if (t && tail !== undefined) this.takeFiledWords(t, tail)
     if (t) this.push(t)
     this.ensureBackfillPump()
   }
@@ -2397,6 +2398,22 @@ export class TurnTracker extends EventEmitter {
     if (!this.turnOpen(terminalId)) return 'replied'
     this.owedRest.add(terminalId)
     return 'idle'
+  }
+
+  /**
+   * THE FILE'S WORDS FOR A TURN THE SCREEN ENDED FIRST (owner, 2026-12-04): a
+   * turn ends on a quiet screen a moment before the session file (synced every
+   * 2 s) closes it, and its reply was then the screen's — "Thought for 4s
+   * (ctrl+o to expand)", the rule, the prompt row — on the card's face while
+   * CHAT read the file. When the file closes THIS turn (ended at or after it
+   * began, as fileClosedTurn reads it), its prompt and reply are the card's.
+   * A running turn keeps its own; an older record changes nothing.
+   */
+  private takeFiledWords(t: TrackedTerminal, tail: TurnRecord): void {
+    if (!t.agent || tail.final !== true || (t.phase !== 'replied' && t.phase !== 'idle')) return
+    if (t.turnStartedAt <= 0 || tail.endedAt < t.turnStartedAt) return
+    if (tail.reply.trim().length > 0) t.reply = tail.reply
+    if (tail.prompt.trim().length > 0) t.prompt = tail.prompt
   }
 
   /** A turn rested as open has closed: the card takes the rest it was owed. */
