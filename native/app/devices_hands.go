@@ -342,7 +342,7 @@ func (s *Store) dvCardView(c *ui.Context, k Ink, w, h float64) {
 	sc := cardStopScale(w, h, w <= p6NarrowW)
 	x, y := p4RemoteSpot(face, cardW*sc, cardH*sc, 0, w, h)
 	spot := *p
-	s.agentCardScaled(c, k, a, x, y, sc, func() { s.dvOpen(spot) })
+	s.agentCardScaled(c, k, nameAtDesk, a, x, y, sc, func() { s.dvOpen(spot) })
 }
 
 // dvLocalAgent is this machine's agent p stands on, as the feed has it now.

@@ -198,7 +198,7 @@ func (s *Store) m17BarAgent(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 	// BarCardFrame: the remove mark hanging past the corner (markOverhang) is
 	// part of what must fit, on the right and under the stage's top.
 	x, y := m17BarSpot(face, cw+cardOverRight, ch, w, s.m17BarFloor(h, w), cardOverTop)
-	s.agentCardAt(c, k, *a, x, y)
+	s.agentCardAt(c, k, nameAtBar, *a, x, y)
 }
 
 // m17BarWait is the menu an agent waits on, as the box's own view of it.

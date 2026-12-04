@@ -23,9 +23,11 @@ type cardControls struct {
 	routes map[string]*cardRoute
 	tune   tuneMenu
 	menu   *cardMenu
-	names  map[string]*nameEdit
-	pages  map[string]*turnPaging
-	vault  *vaultState
+	names  map[string]*nameEdit // by nameKey: one field per place a name is drawn
+	// nameClick is the last click on any name (name_edit.go · nameClickOrDouble).
+	nameClick nameClick
+	pages     map[string]*turnPaging
+	vault     *vaultState
 }
 
 type cardTuning struct {
