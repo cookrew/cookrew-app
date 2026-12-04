@@ -241,7 +241,7 @@ describe('staying signed in', () => {
     clock += CONSOLE_SESSION_TTL_MS + MINUTE
     const page = openConsolePage(site, now, one)
     await page.session.boot()
-    expect(page.session.get()).toEqual({ status: 'signed-out', ended: true })
+    expect(page.session.get()).toEqual({ status: 'signed-out', ended: true, why: 'removed' })
     expect(page.session.token()).toBeNull()
     expect(page.kept.getItem(SESSION_KEY)).toBeNull()
   })
@@ -363,7 +363,7 @@ describe('two tabs of one browser', () => {
     again.kept.setItem(SESSION_KEY, one.kept.getItem(SESSION_KEY) ?? JSON.stringify({ token: live, exp: clock + MINUTE, username, deviceId: (await a.device()).id }))
     clock += CONSOLE_SESSION_TTL_MS
     await again.session.boot()
-    expect(again.session.get()).toEqual({ status: 'signed-out', ended: true })
+    expect(again.session.get()).toEqual({ status: 'signed-out', ended: true, why: 'signed-out' })
   })
 
   it('signing out in one signs the other out', async () => {

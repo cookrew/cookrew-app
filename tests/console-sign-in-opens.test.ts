@@ -108,6 +108,8 @@ function openPage(from: ConsoleBrowser, address: string): Opened {
     enterScope: () => undefined,
     takeSeat: () => undefined,
     forgetMachines: () => undefined,
+    forgetSitting: () => undefined,
+    pairingsOwner: { read: () => null, write: () => undefined },
     now
   })
   return { page, gate, runtime, gateAsks, doors }

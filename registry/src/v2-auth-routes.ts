@@ -20,6 +20,7 @@ import type { AuthOpener, AuthRequest } from './auth-requests'
 import { handoffFor, productOrigin, webOrigin } from './auth-finish'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 import { grantOnPage, grantOptionsOnPage, grantWaysOf, openerForGrant, spendGrant } from './auth-grant'
+import { isEndedWhy } from './auth-requests'
 import { cookie, refuse, signedIn, v2Json, asking, type V2Context, type V2Identity } from './v2-http'
 import { deviceShape } from './v2-factor-http'
 import { factorError } from './v2-factor-copy'
@@ -361,6 +362,8 @@ async function openRequest(ctx: V2Context): Promise<void> {
     back,
     returnPath: client === 'web' ? (safeReturnPath(body.return) ?? webHome(v2)) : null,
     usernameHint: opener?.username ?? (USERNAME.test(hint) ? hint : null),
+    // Why the client signs in again, said on the page: one of a few known reasons, never the client's own words.
+    ended: isEndedWhy(body.ended) ? body.ended : null,
     opener,
     act: parsed.act,
     address: asking(ctx)
@@ -419,6 +422,15 @@ async function proveRequest(ctx: V2Context, id: string): Promise<void> {
     return
   }
   const proved = v2.auth?.requests.prove(id, read.value.signature) ?? 'gone'
+  // A DEVICE THIS REGISTRY TOOK BACK, told to its key's holder now that the key proved itself (QA F3):
+  // it could never attach again, so rather than meet "This device did not say what it is" on the auth
+  // host with no way on, the client starts again on a fresh key. The request is over.
+  const asked = proved === 'ok' ? (v2.auth?.requests.get(id) ?? null) : null
+  if (asked !== null && v2.accounts.removedBy(asked.device.id) !== null) {
+    v2.auth?.requests.deny(asked, 'denied')
+    v2Json(response, 409, { error: 'device_removed', message: 'This browser was removed from its account. It signs in again with a new key.' })
+    return
+  }
   if (proved === 'ok') {
     response.writeHead(204, { 'cache-control': 'private, no-store' })
     response.end()
@@ -661,7 +673,8 @@ export function summaryOf(v2: V2Identity, request: AuthRequest): AuthRequestSumm
     stage: request.stage,
     enrol: enrolmentOf(v2, request),
     step: stepOf(v2, request),
-    grant: grantWaysOf({ v2 }, request)
+    grant: grantWaysOf({ v2 }, request),
+    ended: request.ended
   }
 }
 

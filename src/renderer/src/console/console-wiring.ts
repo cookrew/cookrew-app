@@ -62,6 +62,10 @@ export interface ConsoleParts {
 const TOKEN_PREFIX = 'cr_token:'
 /** Everything this browser keeps for a machine: its key, the seat taken on it, its connect code, a token pasted for it. */
 const MACHINE_KEYS = [TOKEN_PREFIX, 'cookrew.seat:', 'cr_code:', 'cookrew-pairing-token']
+/** What a sign-in alone held: the door keys it was let in with, and its seats. Its pairings are not among them. */
+const SITTING_KEYS = [TOKEN_PREFIX, 'cookrew.seat:']
+/** Whose account the pairings kept here are (console-runtime.ts · pairingsOwner). */
+const PAIRINGS_OWNER_KEY = 'cr_console_account'
 
 const storage = (pick: () => Storage): Storage | null => {
   try {
@@ -376,6 +380,16 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     takeHandedCode({ hash: win.location.hash, route: router.get(), pending })
     win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}`)
   }
+  /** Every key of this browser's lasting storage under these prefixes, removed. */
+  const forgetKept = (prefixes: readonly string[]): void => {
+    if (local === null) return
+    try {
+      const held = Array.from({ length: local.length }, (_, at) => local.key(at)).filter((key): key is string => key !== null)
+      for (const key of held) if (prefixes.some((prefix) => key.startsWith(prefix))) local.removeItem(key)
+    } catch {
+      // Storage that refuses held nothing.
+    }
+  }
   const runtime = createConsoleRuntime({
     session,
     gate,
@@ -388,15 +402,32 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
     },
     enterScope,
     takeSeat,
+    // A DIFFERENT ACCOUNT signed in here: every machine's pairing, key and seat goes, and a handed code.
     forgetMachines: () => {
       paths.forget()
       forgetHandedCode(pending)
-      if (local === null) return
-      try {
-        const held = Array.from({ length: local.length }, (_, at) => local.key(at)).filter((key): key is string => key !== null)
-        for (const key of held) if (MACHINE_KEYS.some((prefix) => key.startsWith(prefix))) local.removeItem(key)
-      } catch {
-        // Storage that refuses held nothing.
+      forgetKept(MACHINE_KEYS)
+    },
+    // A sign-in ended: the door keys it was let in with (cr_token:*, ended with its sitting anyway) and the
+    // seats it took. The pairings (connect codes, a handed code) are this browser's and stay (QA F2, F6).
+    forgetSitting: () => {
+      paths.forget()
+      forgetKept(SITTING_KEYS)
+    },
+    pairingsOwner: {
+      read: () => {
+        try {
+          return local?.getItem(PAIRINGS_OWNER_KEY) ?? null
+        } catch {
+          return null
+        }
+      },
+      write: (username) => {
+        try {
+          local?.setItem(PAIRINGS_OWNER_KEY, username)
+        } catch {
+          // A browser that keeps nothing kept no pairings either.
+        }
       }
     }
   })
