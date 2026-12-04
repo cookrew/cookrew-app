@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -29,6 +30,9 @@ type artsState struct {
 	// transcript's height while it shows (P2).
 	open, openFor string
 	cut           float32
+	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
+	opening   string
+	openingAt time.Time
 }
 
 // artsW is the column's width: flex 0 0 196px, but a flex item is no narrower than its
