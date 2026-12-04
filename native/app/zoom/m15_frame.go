@@ -190,9 +190,11 @@ type M15Layer struct {
 type M15Face struct {
 	X, Y, O, R, S, AvO    float64
 	CardKX, CardKY, CardO float64
+	// Lift is how high the fold round a hovered agent raises the face (its shadow, zoom.css · --zv-lift).
+	Lift float64
 }
 
-// M15FrameOut is what paint writes, for a desk with nothing hovered or dragged.
+// M15FrameOut is what paint writes, for a desk with nothing dragged.
 type M15FrameOut struct {
 	Scene      M15Cam
 	Device     M15Layer
@@ -200,6 +202,12 @@ type M15FrameOut struct {
 	AgentsOnly float64
 	Wash       struct{ Y, SX, SY, O float64 }
 	Faces      map[string]M15Face
+	// The crew's light at rest (⋯ → Agent light) and the fold's faces round a
+	// hovered agent, in the crew's units, and how much of each shows.
+	Glow  []FoldFace
+	GlowO float64
+	Fold  []FoldFace
+	FoldO float64
 }
 
 // M15FrameState is zoom-frame.ts · FrameState, the part a desk frame reads.
@@ -210,6 +218,10 @@ type M15FrameState struct {
 	Leaving    string
 	LeavingAmt float64
 	W, H       float64
+	// The agent the pointer rests on and how far its fold has come (0–1); how the crew is lit at rest.
+	Hover    string
+	HoverAmt float64
+	Light    string
 }
 
 // M15PaintDesk is zoom-frame.ts · paint's cameras, opacities and faces on a desk.
@@ -298,6 +310,13 @@ func M15PaintDesk(m M15Model, L M15Layout, st M15FrameState) M15FrameOut {
 	}
 	shelf := ShelfRowOf(L.Thumbs.Shelf, 0, 1/iS)
 	shelfS := GroupFace / (64 * iS)
+	// THE FOLD round the hovered agent: at the crew only, reckoned on the crew's own places.
+	rest := L.Crew.At
+	foldW := 0.0
+	if _, ok := rest[st.Hover]; ok && st.HoverAmt > 0.001 {
+		foldW = FoldWeight(st.HoverAmt, z, pc)
+	}
+	fold := NewCrewFold(rest, m.Ties, st.Hover, foldW)
 	out.Faces = map[string]M15Face{}
 	for i, a := range m.Agents {
 		zi := z
@@ -315,6 +334,10 @@ func M15PaintDesk(m M15Model, L M15Layout, st M15FrameState) M15FrameOut {
 		y := M15Lerp(far.Y, mid.Y, t)
 		s := M15Lerp(far.S, 1, t) * M15Lerp(1, 0.62, M15Ease(M15Clamp01(zi-1)))
 		r := M15Lerp(far.R, 0, t)
+		fa := fold.Agent(a.ID, mid)
+		x += fa.DX
+		y += fa.DY
+		s *= fa.K
 		ei := float64(min(i, 8))
 		pm := M15Ease(M15Ramp(P, 0.02*ei, 0.44+0.02*ei))
 		onShelf := M15Lerp(1, shelf.O[a.ID], pm)
@@ -324,12 +347,20 @@ func M15PaintDesk(m M15Model, L M15Layout, st M15FrameState) M15FrameOut {
 		cBase := M15Ramp(zi, 1.3, 1.85) * gone
 		ce := M15Ease(cBase)
 		out.Faces[a.ID] = M15Face{
-			X: x, Y: y, O: onShelf, R: r * (1 - pm), S: s,
+			X: x, Y: y, O: onShelf * fa.Back, R: r * (1 - pm), S: s, Lift: jsRound(fa.Lift*20) / 20,
 			AvO:    M15Ramp(zIn, -1, -0.6) * (1 - M15Ramp(iz*pc, 0, 0.35)),
 			CardKX: M15Lerp(64.0/260, 1, ce) * M15Lerp(1, shelfS, pm),
 			CardKY: M15Lerp(64.0/244, 1, ce) * M15Lerp(1, shelfS, pm),
 			CardO:  cBase,
 		}
 	}
+	// The crew's light at rest, where the agents rest; and the fold's faces.
+	tieIn := TieIn(z, P)
+	if st.Light != "" && st.Light != "hover" && tieIn > 0.01 {
+		out.Glow = RestLight(st.Light, rest, m.Ties)
+	}
+	out.GlowO = RestLightOpacity(st.Light, len(out.Glow) > 0, tieIn, foldW)
+	out.Fold = fold.Faces()
+	out.FoldO = foldW * tieIn
 	return out
 }

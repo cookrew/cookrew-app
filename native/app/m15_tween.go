@@ -121,6 +121,11 @@ func (s *Store) m15Move(w, h float64, reduced bool) bool {
 	if z.m == nil {
 		return false
 	}
+	// Away from the crew no face is hovered: the fold does not wait there to greet the next visit.
+	if s.stop != StopAgents && s.hoverFace != "" {
+		s.hoverFace = ""
+		z.m.Hover = zoom.M15Hover{}
+	}
 	now := nowMs()
 	z.now, z.reduced = now, reduced
 	if z.last == 0 {

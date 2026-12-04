@@ -193,6 +193,8 @@ type Store struct {
 	Activity map[string]Activity
 	// card is the agent whose card is open on the crew ("" = none).
 	card string
+	// hoverFace is the crew's face the pointer rests on, as last told to the zoom's motion (crew_light.go).
+	hoverFace string
 	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
 	drafts map[string]*string
 	sent   map[string]sentReply
