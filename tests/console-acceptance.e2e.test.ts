@@ -27,6 +27,11 @@ import { bootConsoleStage, type ConsoleStage } from './support/console-stage'
  * (`fits`). Inside a machine the controls are the app's own, as a phone has
  * always had them, and only the width is held here.
  *
+ * SIGNING IN IS THE PROOF (owner 2026-12-04): the sign-in typed the password,
+ * so the page comes back holding the pass and Devices opens with no gate. The
+ * gate is shown for the case it is for, a pass this browser no longer holds,
+ * and opened there by the password on the auth host, once.
+ *
  * NOT EXERCISED, because this stage cannot: a passkey (the gate is opened by
  * the password, on the auth host), a machine that answers a WebRTC offer or
  * has a name on the network (the fixture offers neither, so the path stays on
@@ -61,6 +66,7 @@ const EXPLAINED: readonly { readonly why: string; readonly match: RegExp }[] = [
   { why: 'the static host was stopped on purpose: the page asks it which build is out and gets no answer', match: /net::ERR_CONNECTION_REFUSED .*console\.localhost:\d+\/(version\.json|sw\.js)/ },
   { why: 'the static host was stopped on purpose (the console’s own report of the same)', match: /(version\.json|sw\.js).*(Failed to fetch|ERR_CONNECTION_REFUSED)|Failed to fetch.*(version\.json|sw\.js)/ },
   { why: 'signing out asks the registry, with the device key, whether the sign-in is really over: its 401 is the yes', match: /^401 POST http:\/\/api\.localhost:\d+\/v2\/sessions\/renew$/ },
+  { why: 'a browser holding no pass asks first whether it is a phone paired by a code: its 403 is the no (console-gate.ts · pairedPass)', match: /^403 POST http:\/\/api\.localhost:\d+\/v2\/me\/device-grant\/phone$/ },
   { why: 'a session that ended is refused once before it is renewed', match: /^401 (GET|POST) http:\/\/api\.localhost:\d+\/(v2\/me\/|api\/m\/)/ }
 ]
 
@@ -225,33 +231,21 @@ suite.each([
     // The code on the way back is in no address and no storage after it was read.
     expect(await tab.url()).toBe(`${origin()}/`)
     const kept = await storage(tab)
-    expect(kept.local).toEqual(['cr_console_session'])
+    // The sign-in typed the password: it came back with the pass for this browser's key (cr_grant),
+    // and with it the page may already hold a key for each machine it read (cr_token:<machine>).
+    expect(kept.local.filter((key) => !key.startsWith('cr_token:'))).toEqual(['cr_console_session', 'cr_grant'])
     expect(kept.session).toEqual([])
     await shot(tab, '1d-signed-in')
     settle('step 1', tab)
     passed.add(1)
   }, 3 * MINUTE)
 
-  it('2. the gate opens by the password, typed on the auth host; the machines are drawn as machines, the old one says to update and an offline one says so', async () => {
+  it('2. signing in was the proof: Devices opens with no gate, the machines are drawn as machines, the old one says to update and an offline one says so; a pass no longer held is asked for once, by the password on the auth host', async () => {
     needs(1)
-    await tab.until(`document.querySelector('.cd-gate .cd-primary')`, 'the gate, asking for proof')
-    expect(await tab.text()).toContain('Prove it’s you once to see inside your machines')
-    // Before the gate: names and lines only, and nothing asked of any machine.
-    expect(await tab.evaluate<number>(`document.querySelectorAll('.dc-machine').length`)).toBe(3)
-    expect(stage.studio.requests.length + stage.laptop.requests.length + stage.old.requests.length).toBe(0)
-    await fits(tab, 'the gate', ['.cd-gate .cd-primary'])
-    await shot(tab, '2a-gate')
-
-    await tab.click('.cd-gate .cd-primary', 'Use the account password')
-    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && document.querySelector('input[name=password]') && /OPEN YOUR MACHINES/i.test(document.body.innerText)`, 'the password page on the auth host')
-    await shot(tab, '2b-auth-host-password')
-    await tab.click('input[name=password]')
-    await tab.type(stage.password)
-    await tab.key('Enter')
-    await onConsole(tab, '/', 'the console, with the pass', 30_000)
-
-    // Past the gate each machine it can read lights with its own workspaces.
+    // No second ceremony: no gate, and each machine it can read lights with its own workspaces.
     await tab.until(`document.querySelectorAll('.dc-machine[data-standing=live]').length === 2`, 'the two machines it can read to answer', 30_000)
+    expect(await tab.evaluate<boolean>(`!document.querySelector('.cd-gate')`), 'the gate, after a sign-in that typed the password').toBe(true)
+    expect(await tab.text()).not.toContain('Prove it’s you')
     const tiles = await tab.evaluate<{ name: string; standing: string; frame: boolean; say: string; disabled: boolean; chips: number }[]>(`[...document.querySelectorAll('.dc-machine')].map((tile) => ({
       name: tile.querySelector('.zv-machine-label b').firstChild.textContent,
       standing: tile.dataset.standing,
@@ -288,6 +282,29 @@ suite.each([
     await tab.until(`document.querySelectorAll('.dc-machine[data-standing=live]').length === 1`, 'the machine still on its line to answer')
     await shot(tab, '2d-one-offline')
     await stage.laptop.online()
+    const studioLive = `[...document.querySelectorAll('.dc-machine[data-standing=live]')].some((tile) => /Studio Mac/.test(tile.innerText))`
+
+    // A PASS THIS BROWSER NO LONGER HOLDS (the twelve hours went by: console-gate.ts finds none
+    // held, as here). The gate asks, once, and is opened by the password on the auth host.
+    await tab.evaluate(`localStorage.removeItem('cr_grant')`)
+    await tab.reload()
+    await tab.until(`document.querySelector('.cd-gate .cd-primary')`, 'the gate, asking for proof')
+    expect(await tab.text()).toContain('Prove it’s you once to see inside your machines')
+    await fits(tab, 'the gate', ['.cd-gate .cd-primary'])
+    await shot(tab, '2e-gate-pass-gone')
+    await tab.click('.cd-gate .cd-primary', 'Use the account password')
+    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && document.querySelector('input[name=password]') && /OPEN YOUR MACHINES/i.test(document.body.innerText)`, 'the password page on the auth host')
+    await shot(tab, '2f-auth-host-password')
+    await tab.click('input[name=password]')
+    await tab.type(stage.password)
+    await tab.key('Enter')
+    await onConsole(tab, '/', 'the console, with the pass', 30_000)
+    await tab.until(`${studioLive} && !document.querySelector('.cd-gate')`, 'the machines open again, with no gate', 30_000)
+    // Once: a reload does not ask again.
+    await tab.reload()
+    await tab.until(studioLive, 'the machines after a reload', 30_000)
+    expect(await tab.evaluate<boolean>(`!document.querySelector('.cd-gate')`), 'the gate, after a reload with the pass held').toBe(true)
+    await shot(tab, '2g-devices-after-reload')
     settle('step 2', tab)
     passed.add(2)
   }, 3 * MINUTE)
