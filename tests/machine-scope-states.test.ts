@@ -39,6 +39,8 @@ const REGISTERED: Record<string, readonly string[]> = {
   'prompt/reply-voice.ts': ['reply voice'],
   // Which of one machine's cards are a Room's, and the line their prompts carry.
   'prompt/room-head.ts': ['room heads'],
+  // This page's room, read once at a reply's send (room-chat/card-room.ts · headBeforeSend).
+  'room-chat/card-room.ts': ['room read'],
   // An artifact drawn on this device (artifact/ArtifactSheet.tsx): one machine's page, closed on a change.
   'artifact/open-artifact.ts': ['artifact sheet'],
   'artifact/open-files.ts': ['files sheet'],

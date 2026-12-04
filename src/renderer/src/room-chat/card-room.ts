@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { isRoomCard, type ChatError, type ChatRoomNow } from '../../../shared/room-chat'
-import { noteRoomHead, roomHeadFor } from '../prompt/room-head'
+import { noteRoomHead, roomHeadFor, roomHeadOf } from '../prompt/room-head'
 import type { RoomMessage } from '../../../shared/room'
 import { cookrew, isDemoMode, isRemoteMode } from '../api'
-import { scopeEpoch } from '../machine-scope'
+import { registerScopeState, scopeEpoch } from '../machine-scope'
 import { createRoomChatStore, roomKeyOf, useRoomChatState } from './room-chat-store'
 
 /**
@@ -46,6 +46,48 @@ export function useCardRoom(card: { readonly id: string; readonly name: string }
   }, [cardId, head, settled])
   if (!shared || state.kind !== 'ready') return null
   return { key, deviceId: null, room: state.room, messages: state.messages, error: state.error }
+}
+
+/** How long one read of this page's room answers for every reply box (a send, not a render). */
+const ROOM_READ_MS = 30_000
+let roomRead: { readonly at: number; readonly room: Promise<ChatRoomNow | null> } | null = null
+
+// The room read is about ONE machine's page: another machine's is not this one.
+registerScopeState('room read', () => {
+  roomRead = null
+})
+
+/** Drop the held room read (a test; a machine change does it through the scope). */
+export function forgetRoomRead(): void {
+  roomRead = null
+}
+
+const thisPageRoom = (): Promise<ChatRoomNow | null> => {
+  const now = Date.now()
+  if (roomRead !== null && now - roomRead.at < ROOM_READ_MS) return roomRead.room
+  // Past every message: only the room is wanted, not its lines.
+  const asked = cookrew().chatRoom?.(null, 999_999_999_999)
+  const room: Promise<ChatRoomNow | null> = asked
+    ? asked.then(
+        (answer) => (answer.ok ? answer.value.room : null),
+        () => null
+      )
+    : Promise.resolve(null)
+  roomRead = { at: now, room }
+  return room
+}
+
+/**
+ * A REPLY BOX'S LINE, AT SEND (quick-reply.tsx). The popover's box is on every
+ * card of a boot screen, so it must ask nothing while the page draws (perf
+ * remote-open): the room is read when a reply is sent, once for all boxes, and
+ * the card's line noted for submitLine. A card whose line is known (its CHAT is
+ * open, useCardRoom) asks nothing; a read that fails sends without a line.
+ */
+export async function headBeforeSend(card: { readonly id: string; readonly name: string }): Promise<void> {
+  if (!pageMayHoldRoom() || roomHeadOf(card.id) !== null) return
+  const room = await thisPageRoom()
+  noteRoomHead(card.id, room !== null && isRoomCard(room, card) ? roomHeadFor(room) : null)
 }
 
 /** A member's room on another account's sandbox, by its device id (MemberRoomView.tsx). */
