@@ -188,8 +188,25 @@ func ground(c *ui.Context, k Ink, K cam, b zoom.Box, opacity float32) {
 	w, h := K.L(ew), K.L(eh)
 	fx, fy := K.L(96*ew/1352), K.L(96*eh/692)
 	At(ui.Box(c).Size(w, h).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Image(Wash(int(r.W*p.Scale()+0.5), int(r.H*p.Scale()+0.5), fx*p.Scale(), fy*p.Scale(), k.Wash, opacity), r, ui.FillBox)
+		pw, ph, pfx, pfy := washPixels(r.W*p.Scale(), r.H*p.Scale(), fx*p.Scale(), fy*p.Scale())
+		p.Image(Wash(pw, ph, pfx, pfy, k.Wash, opacity), r, ui.FillBox)
 	}), K.X(-ew/2), K.Y(b.CY-eh/2))
+}
+
+// washMax is the longest side a wash is made at. The artifacts stop's ground is
+// as tall as its whole grid: at the box's own device pixels a few hundred
+// artifacts in a big window made a texture past Metal's 16384, and Metal aborts
+// the app on one. A soft fade loses nothing made smaller and stretched over the box.
+const washMax = 2048
+
+// washPixels is the wash's bitmap for a box w×h device px with fades fx, fy:
+// the same size when it fits washMax, else scaled down as a whole, the fades with it.
+func washPixels(w, h, fx, fy float32) (pw, ph int, pfx, pfy float32) {
+	k := float32(1)
+	if long := max(w, h); long > washMax {
+		k = washMax / long
+	}
+	return max(1, int(w*k+0.5)), max(1, int(h*k+0.5)), fx * k, fy * k
 }
 
 // ── small helpers ───────────────────────────────────────────────────────
