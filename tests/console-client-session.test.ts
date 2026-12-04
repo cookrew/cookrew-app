@@ -241,7 +241,7 @@ describe('staying signed in', () => {
     clock += CONSOLE_SESSION_TTL_MS + MINUTE
     const page = openConsolePage(site, now, one)
     await page.session.boot()
-    expect(page.session.get()).toEqual({ status: 'signed-out' })
+    expect(page.session.get()).toEqual({ status: 'signed-out', ended: true })
     expect(page.session.token()).toBeNull()
     expect(page.kept.getItem(SESSION_KEY)).toBeNull()
   })
@@ -363,7 +363,7 @@ describe('two tabs of one browser', () => {
     again.kept.setItem(SESSION_KEY, one.kept.getItem(SESSION_KEY) ?? JSON.stringify({ token: live, exp: clock + MINUTE, username, deviceId: (await a.device()).id }))
     clock += CONSOLE_SESSION_TTL_MS
     await again.session.boot()
-    expect(again.session.get()).toEqual({ status: 'signed-out' })
+    expect(again.session.get()).toEqual({ status: 'signed-out', ended: true })
   })
 
   it('signing out in one signs the other out', async () => {
@@ -461,7 +461,7 @@ describe('the device pass by password', () => {
     const page = await signedIn()
     const device = (await page.device()).id
     const before = page.calls.length
-    expect(await page.session.passByPassword('/d/22222222-2222-4222-8222-222222222222')).toEqual({ ok: true })
+    expect(await page.session.passElsewhere('/d/22222222-2222-4222-8222-222222222222')).toEqual({ ok: true })
     expect(page.went.at(-1)?.startsWith(`${site.A}/?request=`)).toBe(true)
     // The page asked with its session and sent no password anywhere.
     const opened = page.calls.slice(before).find((call) => call.path === '/v2/auth/requests')
@@ -480,7 +480,7 @@ describe('the device pass by password', () => {
   it('is not started by a page that is not signed in', async () => {
     const page = openConsolePage(site, now)
     await page.session.boot()
-    expect(await page.session.passByPassword('/')).toEqual({ ok: false, message: 'Sign in first.' })
+    expect(await page.session.passElsewhere('/')).toEqual({ ok: false, message: 'Sign in first.' })
     expect(page.went).toEqual([])
     expect(page.calls).toEqual([])
   })

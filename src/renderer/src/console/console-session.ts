@@ -17,11 +17,16 @@
  * waits in sessionStorage for the length of that round trip and is dropped
  * the moment it is spent.
  *
- * THE DEVICE PASS BY PASSWORD is the same round trip with another intent
- * (`grant`): a password is typed on the auth host and nowhere else (decision
- * F5). A passkey is touched in place (console-gate.ts). A sign-in that made
+ * THE DEVICE PASS is the same round trip with another intent (`grant`): the
+ * proof, a passkey or the password, is made on the auth host and nowhere else
+ * (owner 2026-12-04: one sign-in, at auth.cookrew.dev). A sign-in that made
  * that proof already (the password with its second step, or a passkey) brings
- * the pass back with the session, so neither is asked for straight after.
+ * the pass back with the session, so nothing is asked for straight after.
+ *
+ * A SIGN-IN THAT ENDED (the registry refused the device key's renewal: thirty
+ * days, a week unused, the device taken back) is told apart from one signed
+ * out here on purpose (`ended`): the page sends the first to auth.cookrew.dev
+ * to sign in again, and leaves the second signed out.
  *
  * Everything outside the rule is injected (the registry, storage, the clock,
  * navigation), so the whole of it runs in node against the real registry.
@@ -47,7 +52,8 @@ export interface KeyValue {
 
 export type SessionState =
   | { readonly status: 'starting' }
-  | { readonly status: 'signed-out' }
+  /** `ended`: the registry said the sign-in is over; absent when it was never made here or was signed out on purpose. */
+  | { readonly status: 'signed-out'; readonly ended?: true }
   | { readonly status: 'signed-in'; readonly username: string }
 
 export type AuthIntent = 'sign-in' | 'grant'
@@ -97,8 +103,8 @@ export interface ConsoleSession {
    */
   reread(): void
   signIn(returnTo: string, mode?: 'create'): Promise<StartResult>
-  /** The device pass by password: typed on the auth host, never here. */
-  passByPassword(returnTo: string): Promise<StartResult>
+  /** The device pass, proved on the auth host (a passkey or the password), never here. */
+  passElsewhere(returnTo: string): Promise<StartResult>
   /** Back from the auth host with a code. */
   complete(back: { code: string | null; state: string | null; error: string | null }): Promise<CompleteResult>
   /**
@@ -207,7 +213,10 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
   let refusedAt = Number.NEGATIVE_INFINITY
 
   const tell = (next: SessionState): void => {
-    const same = next.status === state.status && (next.status !== 'signed-in' || (state.status === 'signed-in' && state.username === next.username))
+    const same =
+      next.status === state.status &&
+      (next.status !== 'signed-in' || (state.status === 'signed-in' && state.username === next.username)) &&
+      (next.status !== 'signed-out' || (state.status === 'signed-out' && state.ended === next.ended))
     state = same ? state : next
     if (!same) for (const listener of listeners) listener()
   }
@@ -241,14 +250,14 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
    * Signed out on this page. What the browser keeps is removed with it, unless it is no longer
    * this page's (another tab signed in again since): that is the other tab's to keep.
    */
-  const drop = (always = false): void => {
+  const drop = (always = false, ended = false): void => {
     const was = held
     held = null
     if (timer !== null) clearTimer(timer)
     timer = null
     const kept = always || was === null ? null : readKept()
     if (kept === null || kept.token === was?.token || (kept.username === was?.username && kept.deviceId === was?.deviceId)) safely(() => deps.kept.removeItem(SESSION_KEY))
-    tell({ status: 'signed-out' })
+    tell(ended ? { status: 'signed-out', ended: true } : { status: 'signed-out' })
   }
 
   function readKept(): Held | null {
@@ -346,7 +355,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     }
     // The registry says this sign-in is over (thirty days, a week unused, the device taken back).
     if (renewed.status === 401) {
-      if (held === was) drop()
+      if (held === was) drop(false, true)
       return null
     }
     return retryLater(was)
@@ -476,7 +485,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
       if (held !== null) tell({ status: 'signed-in', username: held.username })
     },
     signIn: (returnTo, mode) => start('sign-in', returnTo, mode),
-    passByPassword: (returnTo) => start('grant', returnTo),
+    passElsewhere: (returnTo) => start('grant', returnTo),
     complete: async (back) => {
       let waiting: Pending | null = null
       try {

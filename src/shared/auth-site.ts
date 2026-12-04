@@ -238,6 +238,8 @@ export interface AuthRequestSummary {
   enrol: AuthEnrolment | null
   /** A `step-up` request only: the act and the ways to prove it. */
   step: AuthStepUp | null
+  /** A `grant` request only: how this account proves itself for the pass, here. */
+  grant?: { readonly passkey: boolean; readonly password: boolean } | null
 }
 
 /** The header every page call on the auth origin carries. */

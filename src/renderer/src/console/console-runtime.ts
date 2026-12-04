@@ -6,6 +6,11 @@
  *
  * Its parts are handed in (console-wiring.ts builds the real ones), so the
  * whole order of events runs in a test with no browser.
+ *
+ * ONE SIGN-IN (owner 2026-12-04): a sign-in the registry says is over sends the
+ * person to auth.cookrew.dev to sign in, and back to the page they were on, once
+ * per page; a sign-out made here on purpose does not. The pass is the gate's
+ * (console-gate.ts): it goes to auth.cookrew.dev for one by itself.
  */
 import type { DeviceGrant } from '../../../shared/account-pair'
 import type { CompleteResult, SessionState, SignOutResult, StartResult } from './console-session'
@@ -43,6 +48,7 @@ export interface RuntimeDeps {
     subscribe(listener: () => void): () => void
     check(): Promise<void>
     took(grant: DeviceGrant): Promise<void>
+    declined(message: string | null): void
     forget(): void
   }
   readonly devices: {
@@ -115,6 +121,8 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
   /** `evaluate` is running; a change heard meanwhile is decided on its next turn, not inside this one. */
   let deciding = false
   let again = false
+  /** A sign-in round trip came back failed, or one was already started for an ended sign-in: not again on its own. */
+  let signInTripped = false
 
   const tell = (view: ConsoleView, notice: string | null = state.notice): void => {
     if (JSON.stringify(view) === JSON.stringify(state.view) && notice === state.notice) return
@@ -231,6 +239,12 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       stopDevices = deps.devices.start()
     }
     if (status === 'signed-out') {
+      const session = deps.session.get()
+      // THE SIGN-IN ENDED (not a sign-out made here): signed in again at auth.cookrew.dev, back here.
+      if (session.status === 'signed-out' && session.ended === true && !signInTripped) {
+        signInTripped = true
+        void deps.session.signIn(consoleRoutePath(deps.router.get())).catch(() => undefined)
+      }
       // WHENEVER NOBODY IS SIGNED IN, not only when somebody just signed out here: a sign-in that
       // ended while the page was away (a week unused, the device taken back) leaves the same
       // things behind, and the next person to sign in on this browser must not find them.
@@ -258,7 +272,10 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       if (first.kind === 'auth-complete') {
         const done = await deps.session.complete(first)
         if (done.ok && done.grant) await deps.gate.took(done.grant)
-        if (!done.ok && done.message !== CANCELLED) state = { ...state, notice: done.message }
+        // A trip that came back without what it went for is not made again on its own: the page says so instead.
+        if (!done.ok && done.intent === 'grant') deps.gate.declined(done.message === CANCELLED ? null : done.message)
+        if (!done.ok && done.intent !== 'grant') signInTripped = true
+        if (!done.ok && done.message !== CANCELLED && done.intent !== 'grant') state = { ...state, notice: done.message }
         const back = new URL(done.returnTo, 'https://console.invalid')
         deps.router.go(parseConsoleRoute(back.pathname, back.search))
       }
@@ -269,7 +286,12 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
         evaluate()
       })
       deps.devices.subscribe(evaluate)
-      deps.router.subscribe(evaluate)
+      deps.router.subscribe(() => {
+        // Closed while the page was somewhere that needs no machine: going to one, the gate looks again.
+        const kind = deps.router.get().kind
+        if (deps.gate.get().status === 'closed' && (kind === 'devices' || kind === 'machine')) void deps.gate.check()
+        evaluate()
+      })
       onSession()
       // Said even when nothing else changed (a notice from the way back).
       for (const listener of listeners) listener()

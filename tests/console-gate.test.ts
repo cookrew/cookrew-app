@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createConsoleGate, GATE_COPY, type GateDeps } from '../src/renderer/src/console/console-gate'
+import { createConsoleGate, GATE_COPY, TRIP_KEY, TRIP_QUIET_MS, type GateDeps } from '../src/renderer/src/console/console-gate'
 import { storageGrants, type Http } from '../src/renderer/src/account-pair-client'
 import type { GrantOptions } from '../src/shared/account-pair'
 import { memory } from './support/console-client'
 
 /**
- * THE GATE (0.6.0): one proof, twelve hours, every machine.
- *
- * Before it, the console shows names and nothing else. The proof is a passkey
- * touched on this page, or the account password typed on auth.cookrew.dev: a
- * password is never typed here (decision F5), because this is the page that
- * draws what machines send it.
+ * THE GATE: one pass, twelve hours, every machine — and no proof on this page
+ * (owner 2026-12-04: one sign-in, at auth.cookrew.dev). With no pass held the
+ * page goes to auth.cookrew.dev for one, coming back to where it was; it stays
+ * only when going would bounce or could not help, and then offers that one way.
  */
 
 const DEVICE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
@@ -24,20 +22,22 @@ const options = (over: Partial<GrantOptions> = {}): GrantOptions => ({
   ...over
 })
 
-const credential = (): Credential =>
-  ({ id: 'AQID', type: 'public-key', response: { clientDataJSON: new Uint8Array([1]).buffer, authenticatorData: new Uint8Array([2]).buffer, signature: new Uint8Array([3]).buffer } }) as unknown as Credential
-
 interface World {
   deps: GateDeps
   posts: { path: string; body: unknown }[]
   stored: ReturnType<typeof memory>
-  elsewhere: string[]
+  tab: ReturnType<typeof memory>
+  /** Where the page went for the pass, as the return address it named. */
+  trips: string[]
+  route: { at: string; leave: boolean }
 }
 
-const world = (over: { options?: GrantOptions | null; grant?: () => { status: number; body: unknown }; passkey?: GateDeps['passkey']; phonePass?: () => { status: number; body: unknown } } = {}): World => {
+const world = (over: { options?: GrantOptions | null; phonePass?: () => { status: number; body: unknown }; start?: () => { ok: true } | { ok: false; message: string } } = {}): World => {
   const posts: World['posts'] = []
   const stored = memory()
-  const elsewhere: string[] = []
+  const tab = memory()
+  const trips: string[] = []
+  const route = { at: '/d/abc', leave: true }
   const registry: Http = {
     get: async () => ({ status: 404, body: null }),
     post: async (path, body) => {
@@ -45,26 +45,32 @@ const world = (over: { options?: GrantOptions | null; grant?: () => { status: nu
       if (path.endsWith('/options')) return over.options === null ? { status: 0, body: null } : { status: 200, body: over.options ?? options() }
       // Not a paired phone unless the test says so (v2-device-grant.ts · issuePhoneGrant).
       if (path === '/v2/me/device-grant/phone') return over.phonePass?.() ?? { status: 403, body: { error: 'not_phone' } }
-      return over.grant?.() ?? { status: 201, body: { grant: 'a-pass', exp: clock + 12 * HOUR, deviceId: DEVICE } }
+      return { status: 404, body: null }
     }
   }
   return {
     posts,
     stored,
-    elsewhere,
+    tab,
+    trips,
+    route,
     deps: {
       registry,
       deviceId: async () => DEVICE,
-      passkey: over.passkey === undefined ? async () => credential() : over.passkey,
       grants: storageGrants(stored),
-      passwordElsewhere: async (returnTo) => {
-        elsewhere.push(returnTo)
-        return { ok: true }
+      elsewhere: async (returnTo) => {
+        trips.push(returnTo)
+        return over.start?.() ?? { ok: true }
       },
+      returnTo: () => route.at,
+      mayLeave: () => route.leave,
+      trips: tab,
       now: () => clock
     }
   }
 }
+
+const hold = (w: World, grant: { grant: string; exp: number; deviceId: string }): void => w.stored.setItem('cr_grant', JSON.stringify(grant))
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -72,177 +78,152 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-describe('before any proof', () => {
-  it('is closed, and says how this account can open it', async () => {
+describe('no pass held', () => {
+  it('goes to auth.cookrew.dev for one, coming back to the page it is on: no banner, no proof asked here', async () => {
     const w = world()
     const gate = createConsoleGate(w.deps)
     expect(gate.get().status).toBe('unknown')
     await gate.check()
-    expect(gate.get()).toMatchObject({ status: 'closed', ways: { passkey: true, password: true }, line: null, busy: false })
+    expect(gate.get()).toEqual({ status: 'away' })
+    expect(w.trips).toEqual(['/d/abc'])
+    // Nothing on this page proves anything: no passkey, no password, ever sent from here.
+    expect(w.posts.map((p) => p.path)).not.toContain('/v2/me/device-grant')
+    expect(Object.keys(gate)).not.toContain('withPasskey')
   })
 
-  it('an account with neither a password nor a passkey is told where to set one, and offered no button that cannot work', async () => {
+  it('an account with neither a password nor a passkey is told where to add one, and not sent where it cannot prove anything', async () => {
     const w = world({ options: options({ methods: { password: false, passkey: false }, needsPassword: true, passkey: null }) })
     const gate = createConsoleGate(w.deps)
     await gate.check()
-    expect(gate.get()).toMatchObject({ status: 'closed', ways: { passkey: false, password: false }, line: GATE_COPY.needsPassword })
+    expect(gate.get()).toEqual({ status: 'closed', line: GATE_COPY.needsPassword, busy: false, canSignIn: false })
+    expect(w.trips).toEqual([])
   })
 
-  it('a registry that does not answer is said plainly, and asked again on the next try', async () => {
+  it('a registry that does not answer is said plainly, and the way there stays', async () => {
     const w = world({ options: null })
     const gate = createConsoleGate(w.deps)
     await gate.check()
-    expect(gate.get()).toMatchObject({ status: 'closed', ways: null, line: GATE_COPY.unreachable })
+    expect(gate.get()).toEqual({ status: 'closed', line: GATE_COPY.unreachable, busy: false, canSignIn: true })
+    expect(w.trips).toEqual([])
   })
 
-  it('a browser that cannot use a passkey is offered the password only', async () => {
-    const w = world({ passkey: null })
+  it('a trip that could not start says why, and the button takes the person there when pressed', async () => {
+    let fails = true
+    const w = world({ start: () => (fails ? { ok: false, message: 'Sign-in could not start.' } : { ok: true }) })
     const gate = createConsoleGate(w.deps)
     await gate.check()
-    expect(gate.get()).toMatchObject({ status: 'closed', ways: { passkey: false, password: true } })
+    expect(gate.get()).toMatchObject({ status: 'closed', line: 'Sign-in could not start.', canSignIn: true })
+    fails = false
+    w.tab.removeItem(TRIP_KEY)
+    await gate.signIn()
+    expect(gate.get()).toEqual({ status: 'away' })
+    expect(w.trips).toHaveLength(2)
   })
-})
 
-describe('a passkey', () => {
-  it('is touched here and opens the gate for twelve hours', async () => {
+  it('does not bounce: a trip made a moment ago in this tab is not made again on its own, and the button still goes', async () => {
+    const w = world()
+    w.tab.setItem(TRIP_KEY, String(clock - 5_000))
+    const gate = createConsoleGate(w.deps)
+    await gate.check()
+    expect(gate.get()).toEqual({ status: 'closed', line: GATE_COPY.again, busy: false, canSignIn: true })
+    expect(w.trips).toEqual([])
+    await gate.signIn()
+    expect(w.trips).toEqual(['/d/abc'])
+    // A while later, a page opened in this tab goes on its own again.
+    clock += TRIP_QUIET_MS + 1
+    const later = createConsoleGate(w.deps)
+    await later.check()
+    expect(later.get()).toEqual({ status: 'away' })
+  })
+
+  it('a trip that came back without the pass is said, and not made again on its own', async () => {
     const w = world()
     const gate = createConsoleGate(w.deps)
+    gate.declined('That is not the account password.')
     await gate.check()
-    const heard: string[] = []
-    gate.subscribe(() => heard.push(gate.get().status))
-    await gate.withPasskey()
-    expect(gate.get()).toEqual({ status: 'open', until: clock + 12 * HOUR })
-    expect(heard.at(-1)).toBe('open')
-    // What went to the registry is the passkey's answer, and no password.
-    const sent = w.posts.find((post) => post.path === '/v2/me/device-grant')
-    expect(Object.keys(sent?.body as object)).toEqual(['credential'])
-    expect(JSON.parse(w.stored.getItem('cr_grant') ?? '{}')).toMatchObject({ grant: 'a-pass', deviceId: DEVICE })
+    expect(gate.get()).toEqual({ status: 'closed', line: 'That is not the account password.', busy: false, canSignIn: true })
+    expect(w.trips).toEqual([])
   })
 
-  it('cancelled leaves the gate closed with nothing said against the person', async () => {
-    const w = world({
-      passkey: async () => {
-        throw new DOMException('no', 'NotAllowedError')
-      }
-    })
-    const gate = createConsoleGate(w.deps)
-    await gate.check()
-    await gate.withPasskey()
-    expect(gate.get()).toMatchObject({ status: 'closed', line: null, busy: false })
-    expect(w.posts.some((post) => post.path === '/v2/me/device-grant')).toBe(false)
-  })
-
-  it('refused says what the registry said, with a fresh challenge for the next touch', async () => {
-    const w = world({ grant: () => ({ status: 401, body: { error: 'bad_credentials', message: 'That passkey did not answer.', triesLeft: 2 } }) })
-    const gate = createConsoleGate(w.deps)
-    await gate.check()
-    await gate.withPasskey()
-    expect(gate.get()).toMatchObject({ status: 'closed', line: 'That passkey did not answer.' })
-    expect(w.posts.filter((post) => post.path.endsWith('/options'))).toHaveLength(2)
-  })
-})
-
-describe('the password', () => {
-  it('is never asked for here: the page goes to the auth host, naming where to come back', async () => {
+  it('a page that needs no machine stays where it is', async () => {
     const w = world()
+    w.route.leave = false
     const gate = createConsoleGate(w.deps)
     await gate.check()
-    await gate.withPassword('/d/11111111-1111-4111-8111-111111111111')
-    expect(w.elsewhere).toEqual(['/d/11111111-1111-4111-8111-111111111111'])
-    // Nothing was posted for a pass from this page.
-    expect(w.posts.some((post) => post.path === '/v2/me/device-grant')).toBe(false)
-  })
-
-  it('says why when the round trip could not start', async () => {
-    const w = world()
-    const gate = createConsoleGate({ ...w.deps, passwordElsewhere: async () => ({ ok: false, message: 'Sign in first.' }) })
-    await gate.check()
-    await gate.withPassword('/')
-    expect(gate.get()).toMatchObject({ status: 'closed', line: 'Sign in first.', busy: false })
-  })
-
-  it('the pass it comes back with opens the gate, if it is for this browser’s key', async () => {
-    const w = world()
-    const gate = createConsoleGate(w.deps)
-    await gate.check()
-    await gate.took({ grant: 'from-the-auth-host', exp: clock + 12 * HOUR, deviceId: DEVICE })
-    expect(gate.get()).toEqual({ status: 'open', until: clock + 12 * HOUR })
-    const other = createConsoleGate(world().deps)
-    await other.check()
-    await other.took({ grant: 'for-another-key', exp: clock + 12 * HOUR, deviceId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' })
-    expect(other.get().status).toBe('closed')
+    expect(gate.get()).toMatchObject({ status: 'closed', canSignIn: true })
+    expect(w.trips).toEqual([])
   })
 })
 
 describe('a pass already held', () => {
   it('opens the gate without asking anyone anything', async () => {
     const w = world()
-    w.stored.setItem('cr_grant', JSON.stringify({ grant: 'held', exp: clock + 5 * HOUR, deviceId: DEVICE }))
+    hold(w, { grant: 'held', exp: clock + 6 * HOUR, deviceId: DEVICE })
     const gate = createConsoleGate(w.deps)
     await gate.check()
-    expect(gate.get()).toEqual({ status: 'open', until: clock + 5 * HOUR })
+    expect(gate.get()).toEqual({ status: 'open', until: clock + 6 * HOUR })
     expect(w.posts).toEqual([])
   })
 
-  it('held for another key, or about to end, is no pass', async () => {
-    for (const held of [
-      { grant: 'held', exp: clock + 5 * HOUR, deviceId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' },
-      { grant: 'held', exp: clock + 30_000, deviceId: DEVICE }
-    ]) {
-      const w = world()
-      w.stored.setItem('cr_grant', JSON.stringify(held))
-      const gate = createConsoleGate(w.deps)
-      await gate.check()
-      expect(gate.get().status).toBe('closed')
-    }
+  it('held for another key, or about to end, is no pass: the page goes for one', async () => {
+    const w = world()
+    hold(w, { grant: 'theirs', exp: clock + 6 * HOUR, deviceId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' })
+    const gate = createConsoleGate(w.deps)
+    await gate.check()
+    expect(gate.get().status).toBe('away')
+    const w2 = world()
+    hold(w2, { grant: 'ending', exp: clock + 30_000, deviceId: DEVICE })
+    const gate2 = createConsoleGate(w2.deps)
+    await gate2.check()
+    expect(gate2.get().status).toBe('away')
   })
 
-  it('closes by itself when the twelve hours are up, with the page still open', async () => {
+  it('when the twelve hours are up with the page still open, the page goes for a new one', async () => {
     const w = world()
-    w.stored.setItem('cr_grant', JSON.stringify({ grant: 'held', exp: clock + HOUR, deviceId: DEVICE }))
+    hold(w, { grant: 'held', exp: clock + 12 * HOUR, deviceId: DEVICE })
     const gate = createConsoleGate(w.deps)
     await gate.check()
     expect(gate.get().status).toBe('open')
-    clock += HOUR
-    await vi.advanceTimersByTimeAsync(HOUR)
-    expect(gate.get().status).toBe('closed')
+    clock += 12 * HOUR
+    await vi.advanceTimersByTimeAsync(12 * HOUR)
+    // Gone for a new one; a page the browser kept (Back) offers the way again rather than bouncing.
+    expect(w.trips).toEqual(['/d/abc'])
+    expect(gate.get()).toEqual({ status: 'closed', line: GATE_COPY.again, busy: false, canSignIn: true })
   })
 
-  it('is let go of on sign-out, and by nothing a machine says', async () => {
+  it('a pass that comes back from the auth host opens the gate, if it is for this browser’s key', async () => {
     const w = world()
     const gate = createConsoleGate(w.deps)
-    expect('reproof' in gate).toBe(false)
-    w.stored.setItem('cr_grant', JSON.stringify({ grant: 'held', exp: clock + 5 * HOUR, deviceId: DEVICE }))
+    await gate.took({ grant: 'other', exp: clock + 12 * HOUR, deviceId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' })
+    expect(gate.get()).toMatchObject({ status: 'closed', line: GATE_COPY.notThisBrowser })
+    await gate.took({ grant: 'mine', exp: clock + 12 * HOUR, deviceId: DEVICE })
+    expect(gate.get()).toEqual({ status: 'open', until: clock + 12 * HOUR })
+  })
+
+  it('is let go of on sign-out', async () => {
+    const w = world()
+    hold(w, { grant: 'held', exp: clock + 6 * HOUR, deviceId: DEVICE })
+    const gate = createConsoleGate(w.deps)
     await gate.check()
-    expect(gate.get().status).toBe('open')
     gate.forget()
-    expect(gate.get().status).toBe('unknown')
+    expect(gate.get()).toEqual({ status: 'unknown' })
     expect(w.stored.getItem('cr_grant')).toBeNull()
   })
 })
 
 describe('a phone paired with a code (console-pair.ts)', () => {
-  it('opens with no proof: the computer that showed the code kept it', async () => {
-    const w = world({ phonePass: () => ({ status: 201, body: { grant: 'phone-pass', exp: clock + 12 * HOUR, deviceId: DEVICE } }) })
+  it('opens with no proof and no trip: the computer that showed the code kept it', async () => {
+    const w = world({ phonePass: () => ({ status: 201, body: { grant: 'phone', exp: clock + 12 * HOUR, deviceId: DEVICE } }) })
     const gate = createConsoleGate(w.deps)
     await gate.check()
     expect(gate.get()).toEqual({ status: 'open', until: clock + 12 * HOUR })
-    expect(w.posts.map((p) => p.path)).toEqual(['/v2/me/device-grant/phone'])
-  })
-
-  it('any other browser is asked once, then shown its ways as before', async () => {
-    const w = world()
-    const gate = createConsoleGate(w.deps)
-    await gate.check()
-    await gate.check()
-    expect(gate.get()).toMatchObject({ status: 'closed' })
-    expect(w.posts.filter((p) => p.path === '/v2/me/device-grant/phone')).toHaveLength(1)
+    expect(w.trips).toEqual([])
   })
 
   it('takes no pass made for another device', async () => {
-    const w = world({ phonePass: () => ({ status: 201, body: { grant: 'phone-pass', exp: clock + 12 * HOUR, deviceId: 'eeeeeeee-dddd-4ddd-8ddd-dddddddddddd' } }) })
+    const w = world({ phonePass: () => ({ status: 201, body: { grant: 'phone', exp: clock + 12 * HOUR, deviceId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' } }) })
     const gate = createConsoleGate(w.deps)
     await gate.check()
-    expect(gate.get()).toMatchObject({ status: 'closed' })
+    expect(gate.get().status).toBe('away')
   })
 })
