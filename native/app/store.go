@@ -141,6 +141,10 @@ type Store struct {
 	// daemonDown is how cookrewd ended, when it did ("": it has not): the sheet
 	// says so and the app has nothing left to drive (daemon_sheet.go).
 	daemonDown string
+	// daemonRefused: it declined to start (exit 78), and daemonWords are why, in
+	// its own words (DaemonRefused); the sheet says those instead of "stopped".
+	daemonRefused bool
+	daemonWords   string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).

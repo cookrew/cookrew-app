@@ -20,7 +20,11 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/ownerlink"
 )
 
-// ExitRefused is cookrewd's exit code when it refuses to boot (entry.ts EX_CONFIG).
+// ExitRefused is cookrewd's exit code when it refuses to boot: sysexits'
+// EX_CONFIG, src/main/daemon/exit-refused.ts · EXIT_REFUSED (its test reads this
+// line). entry.ts leaves with it, not isolated where it must be or launched from
+// a pane of its own session; the app shows it as a refusal, never a crash
+// (crash_desktop.go · refusalOf, crash issue #141).
 const ExitRefused = 78
 
 // nativeShellEnv tells the daemon that its owner is this native app, which
