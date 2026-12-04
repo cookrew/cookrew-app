@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { sanitizeInput, sanitizePaste, type CdpInputCommand, type MapContext } from '../shared/cast-input'
 import { fieldsInFrame, type FieldReport } from './page-fields'
-import { capViewportScale, sanitizeViewportMessage, type ViewportMetrics } from '../shared/cast-viewport'
+import { capViewportScale, LOCAL_VIEWPORT_PIXEL_BUDGET, sanitizeViewportMessage, type ViewportMetrics } from '../shared/cast-viewport'
 import { CAST_STATS_TYPE, sanitizeCastStats } from '../shared/cast-stats'
 import { appendCastStats, type CastAsks, type CastStatsEntry } from './cast-stats-log'
 import { castTuning } from './cast-tuning'
@@ -100,6 +100,12 @@ export interface CastViewerOptions {
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
   readonly encoder?: CastEncoderHost
+  /**
+   * The Mac's own window (browser-cast-ipc.ts): its frames never leave the
+   * machine, so its scale is held to the Mac's budget, and only while it
+   * watches alone (ViewportAskOptions · solo).
+   */
+  readonly local?: boolean
 }
 
 /** A rounded percentile of what was measured; 0 for nothing. */
@@ -428,9 +434,16 @@ export class CastViewer {
       if (viewportMessage.type === 'release') instance.releaseViewport(this.id)
       else {
         this.countAsk(viewportMessage.type, viewportMessage.metrics)
-        const metrics = capViewportScale(viewportMessage.metrics, this.allowedScale())
-        if (viewportMessage.type === 'offer') instance.offerViewport(this.id, metrics)
-        else instance.claimViewport(this.id, metrics)
+        if (this.options.local) {
+          // The desktop's window: its own scale, which nobody else watching ever gets.
+          const metrics = capViewportScale(viewportMessage.metrics, this.allowedScale(), LOCAL_VIEWPORT_PIXEL_BUDGET)
+          if (viewportMessage.type === 'offer') instance.offerViewport(this.id, metrics, { solo: true })
+          else instance.claimViewport(this.id, metrics, { solo: true })
+        } else {
+          const metrics = capViewportScale(viewportMessage.metrics, this.allowedScale())
+          if (viewportMessage.type === 'offer') instance.offerViewport(this.id, metrics)
+          else instance.claimViewport(this.id, metrics)
+        }
       }
       this.pushViewportState(instance.viewportState)
       return

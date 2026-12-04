@@ -43,17 +43,35 @@ export function viewportScale(raw: unknown, max: number = VIEWPORT_SCALE_MAX): n
  */
 export const VIEWPORT_PIXEL_BUDGET = 1290 * 2796
 
+/**
+ * The Mac's own window's budget: a whole 16-inch MacBook Pro screen at its own
+ * pixels (3456x2234). Its frames go to nobody else (browser-viewport.ts · solo:
+ * the scale drops the moment another viewer attaches) and never leave the
+ * machine, so the shared budget's reason, a phone's line, is not theirs.
+ */
+export const LOCAL_VIEWPORT_PIXEL_BUDGET = 3456 * 2234
+
 /** The most scale a width x height viewport may have within the pixel budget, in half steps, never under 1. */
-export function budgetScale(width: number, height: number): number {
+export function budgetScale(width: number, height: number, budget: number = VIEWPORT_PIXEL_BUDGET): number {
   if (!(width > 0) || !(height > 0)) return 1
-  return Math.max(1, Math.floor(Math.sqrt(VIEWPORT_PIXEL_BUDGET / (width * height)) * 2) / 2)
+  return Math.max(1, Math.floor(Math.sqrt(budget / (width * height)) * 2) / 2)
 }
 
 /** The same metrics with their scale held to what this viewer may have, and to the pixel budget. */
-export function capViewportScale(metrics: ViewportMetrics, max: number): ViewportMetrics {
+export function capViewportScale(metrics: ViewportMetrics, max: number, budget: number = VIEWPORT_PIXEL_BUDGET): ViewportMetrics {
   const { scale: asked, ...rest } = metrics
-  const scale = Math.min(viewportScale(asked ?? 1, max), budgetScale(metrics.width, metrics.height))
+  const scale = Math.min(viewportScale(asked ?? 1, max), budgetScale(metrics.width, metrics.height, budget))
   return scale > 1 ? { ...rest, scale } : rest
+}
+
+/** How a viewer's viewport ask is held (browser-viewport.ts). */
+export interface ViewportAskOptions {
+  /**
+   * Its scale is its own: honoured only while it is the page's only viewer
+   * (the desktop's window, browser-cast-ipc.ts). With anyone else watching,
+   * the page is drawn at 1x, as it was before the desktop asked.
+   */
+  readonly solo?: boolean
 }
 
 export type ViewportWireMessage =

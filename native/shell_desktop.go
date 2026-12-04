@@ -180,6 +180,8 @@ func relaunch(bundle string) {
 // launch, and a daemon that went (main's own listeners in the Electron app).
 func attachDesk(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
+	// A browser card's page at the scale of the screen this window is on (app/desktop_page.go).
+	store.PageScale = func() float64 { return mygo.Screen.DisplayMatching(w.Bounds()).ScaleFactor }
 	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
 	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
 	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))

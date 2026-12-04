@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"image"
 	"math"
 	"runtime"
 	"time"
@@ -56,6 +57,8 @@ type castView struct {
 	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
 	frameAt    float64      // when the last frame was painted, ms
 	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
+	// pix is the desktop's page at its screen's scale (desktop_page.go); nil: as before.
+	pix *pagePix
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -86,6 +89,9 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src}
+	if sc := s.desktopPageScale(); sc > 0 {
+		v.pix = &pagePix{scale: sc}
+	}
 	if prev != nil {
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
@@ -104,6 +110,24 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			})
 		},
 		OnMessage: func(m map[string]any) {
+			if v.pix != nil && m["t"] == "frame" {
+				// The desktop's page: decoded beside the line, not on it (two frames may be
+				// on their way), into the pool's buffers (desktop_page.go).
+				go func() {
+					var img *image.RGBA
+					if b, ok := m["jpeg"].([]byte); ok && len(b) > 0 {
+						img, _ = v.pix.pool.Decode(b)
+					}
+					s.update(func() {
+						if s.cast != v {
+							v.pix.pool.Put(img)
+							return
+						}
+						v.takeDecoded(m, img)
+					})
+				}()
+				return
+			}
 			// Pictures are decoded off the UI thread; the rest is read there.
 			var img ui.ImageSource
 			var iw, ih float32
@@ -264,7 +288,12 @@ func (v *castView) offer(first bool) {
 	if !v.open || v.asked.cols == 0 {
 		return
 	}
-	v.line.Send(map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false})
+	msg := map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false}
+	if v.pix != nil {
+		// The desktop's page: at its screen's scale, which the Mac holds while it watches alone.
+		msg["scale"] = v.pix.scale
+	}
+	v.line.Send(msg)
 }
 
 // canDrive is browser-stream.ts · streamCanDrive: a live frame of the viewport now.
@@ -347,14 +376,13 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			dw, dh = float32(iw), float32(ih)
 		}
 	}
-	// Where the frame stands in the view (contain), and a view point as a page point.
+	// Where the frame stands in the view (pageBox: contain, or the desktop's page
+	// at its own size), and a view point as a page point.
 	fitRect := func() (x, y, fw, fh float32) {
 		if pw <= 0 || ph <= 0 || v.w <= 0 {
 			return 0, 0, w, h
 		}
-		sc := min(w/pw, h/ph)
-		fw, fh = pw*sc, ph*sc
-		return (w - fw) / 2, (h - fh) / 2, fw, fh
+		return v.pageBox(w, h, pw, ph)
 	}
 	// A view point as a point of the frame's own pixels (viewToFramePoint);
 	// the Mac takes them to the page's (cast-input.ts).
@@ -374,12 +402,11 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	macPointer := runtime.GOOS == "darwin" && c.Preferences().AnyPointer != ui.PointerCoarse
 	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
 		if pic != nil {
-			// The page as a rounded sheet in its letterbox (.browser-frame-img).
-			fx, fy, fw, fh := float32(0), float32(0), w, h
-			if dw > 0 && dh > 0 {
-				sc := min(w/dw, h/dh)
-				fw, fh = dw*sc, dh*sc
-				fx, fy = (w-fw)/2, (h-fh)/2
+			// The page as a rounded sheet in its letterbox (.browser-frame-img); the live
+			// frame where input maps it (pageBox), a still fitted in.
+			fx, fy, fw, fh := containBox(w, h, dw, dh)
+			if pic == v.frame {
+				fx, fy, fw, fh = v.pageBox(w, h, dw, dh)
 			}
 			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
 		} else {

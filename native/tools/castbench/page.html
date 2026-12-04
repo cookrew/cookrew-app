@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>cast bench</title>
+<style>
+  body { font: 13px/1.45 -apple-system, "Helvetica Neue", Arial, sans-serif; margin: 0; padding: 48px 32px; color: #1d1d1f; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 8px; } h2 { font-size: 16px; color: #0b5cad; }
+  code, pre { font: 12px/1.4 Menlo, monospace; background: #f3f3f5; }
+  pre { padding: 8px; } .small { font-size: 11px; color: #555; } .red { color: #c0392b; }
+  table { border-collapse: collapse; } td, th { border: 1px solid #ccc; padding: 2px 6px; font-size: 12px; }
+  #marker { position: fixed; left: 0; top: 0; width: 28px; height: 28px; background: rgb(255,0,0); z-index: 9; }
+  #field { position: fixed; left: 40px; top: 4px; width: 300px; font-size: 14px; z-index: 9; }
+</style></head>
+<body>
+<div id="marker"></div><input id="field" placeholder="type here">
+<script>
+  const palette = ['rgb(255,0,0)','rgb(0,200,0)','rgb(0,0,255)','rgb(255,255,0)','rgb(255,0,255)','rgb(0,255,255)','rgb(0,0,0)','rgb(255,128,0)']
+  let n = 0
+  const bump = () => { n = (n + 1) % palette.length; document.getElementById('marker').style.background = palette[n] }
+  addEventListener('mousedown', bump, true)
+  addEventListener('input', bump, true)
+  addEventListener('scroll', bump, true)
+  const words = 'The quick brown fox jumps over the lazy dog while agents keep working on the same page; crisp glyphs, thin rules and small type show every lost pixel. 0123456789 ÆØÅ éè ✓ — 中文字体渲染测试 ありがとう'.split(' ')
+  const out = []
+  for (let s = 0; s < 60; s++) {
+    out.push('<h2>Section ' + (s + 1) + ' · rendering</h2>')
+    for (let p = 0; p < 3; p++) {
+      let t = ''
+      for (let i = 0; i < 70; i++) t += words[(s * 7 + p * 13 + i) % words.length] + ' '
+      out.push('<p' + (p === 1 ? ' class="small"' : '') + '>' + t + '</p>')
+    }
+    if (s % 3 === 0) out.push('<pre>func (v *castView) send(msg map[string]any) { v.line.Send(msg) } // ' + s + '</pre>')
+    if (s % 4 === 1) out.push('<table><tr><th>col</th><th>value</th><th class="red">delta</th></tr><tr><td>a</td><td>1.25</td><td>+0.03</td></tr><tr><td>b</td><td>7.50</td><td>-1.20</td></tr></table>')
+  }
+  document.body.insertAdjacentHTML('beforeend', '<h1>Desktop native page — cast bench</h1>' + out.join(''))
+</script>
+</body></html>

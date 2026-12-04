@@ -153,6 +153,9 @@ type Store struct {
 	PickWorkspaceFolder func() (string, error)
 	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
 	PickFiles func() ([]string, error)
+	// PageScale is the scale of the screen the desktop's window is on, for a
+	// browser card's page drawn at it (desktop_page.go); nil off the desktop.
+	PageScale func() float64
 	// pr is the global prompt (prompt_state.go).
 	pr        promptBox
 	creating  *workspaceCreate

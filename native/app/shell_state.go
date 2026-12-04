@@ -29,6 +29,8 @@ type shellState struct {
 	titleMode string
 	light     string
 	later     string // the old-login card's LATER, by server start
+	// pageOff turns the desktop's page at its screen's scale off (desktop_page.go): 1x, as before.
+	pageOff bool
 
 	toasts   []*eventToast
 	toastSeq int
@@ -57,6 +59,8 @@ type shellPrefs struct {
 	Later  string `json:"cookrew.old-login.later,omitempty"`
 	// Title is checkpoint-sync.ts · TITLE_MODE_KEY: conclusion (default) or precise.
 	Title string `json:"cookrew-checkpoint-title-mode,omitempty"`
+	// Page is the desktop's browser pages at the screen's scale: "off", or on.
+	Page string `json:"cookrew.desktop-page,omitempty"`
 }
 
 // KeepShellPrefsAt keeps the ⋯ menu's own switches in a file (the renderer's localStorage keys).
@@ -74,6 +78,7 @@ func (s *Store) KeepShellPrefsAt(path string) {
 		}
 		s.shell.later = p.Later
 		s.shell.titleMode = p.Title
+		s.shell.pageOff = p.Page == "off"
 	}
 }
 
@@ -85,6 +90,9 @@ func (s *Store) saveShellPrefs() {
 	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode}
 	if sh.soundsOff {
 		p.Sounds = "off"
+	}
+	if sh.pageOff {
+		p.Page = "off"
 	}
 	raw, _ := json.Marshal(p)
 	os.MkdirAll(filepath.Dir(sh.prefs), 0o755)

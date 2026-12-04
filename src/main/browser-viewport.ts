@@ -1,4 +1,4 @@
-import type { ViewportMetrics } from '../shared/cast-viewport'
+import type { ViewportAskOptions, ViewportMetrics } from '../shared/cast-viewport'
 
 export const VIEWPORT_DEBOUNCE_MS = 200
 export const VIEWPORT_HYSTERESIS_PX = 12
@@ -23,6 +23,8 @@ type StateListener = (state: BrowserViewportState) => void
  */
 export class BrowserViewportCoordinator {
   private readonly viewers = new Map<string, ViewportMetrics | null>()
+  /** Viewers whose scale is theirs only while they watch alone (ViewportAskOptions · solo). */
+  private readonly solo = new Set<string>()
   private readonly listeners = new Set<StateListener>()
   private ownerId: string | null = null
   private source: 'node' | 'viewer' = 'node'
@@ -68,20 +70,23 @@ export class BrowserViewportCoordinator {
   registerViewer(id: string): void {
     if (this.disposed || this.viewers.has(id)) return
     this.viewers.set(id, null)
+    // A solo scale ends here, before this viewer's first frame: the owner's ask
+    // without it is scheduled now, and frames wait while it applies (transitioning).
+    this.refreshOwner()
     this.emit()
   }
 
-  offer(id: string, metrics: ViewportMetrics): void {
+  offer(id: string, metrics: ViewportMetrics, options: ViewportAskOptions = {}): void {
     if (this.disposed || !this.viewers.has(id)) return
-    this.viewers.set(id, metrics)
-    if (this.ownerId === id && !this.agentHeld()) this.schedule(metrics)
+    this.remember(id, metrics, options)
+    if (this.ownerId === id && !this.agentHeld()) this.schedule(this.effective(id) ?? metrics)
     else this.claimSoleViewer()
     this.emit()
   }
 
-  claim(id: string, metrics: ViewportMetrics): boolean {
+  claim(id: string, metrics: ViewportMetrics, options: ViewportAskOptions = {}): boolean {
     if (this.disposed || !this.viewers.has(id) || this.agentHeld()) return false
-    this.viewers.set(id, metrics)
+    this.remember(id, metrics, options)
     if (
       this.ownerId &&
       this.ownerId !== id &&
@@ -89,7 +94,7 @@ export class BrowserViewportCoordinator {
     ) {
       return false
     }
-    this.setOwner(id, metrics)
+    this.setOwner(id, this.effective(id) ?? metrics)
     return true
   }
 
@@ -102,8 +107,13 @@ export class BrowserViewportCoordinator {
 
   unregisterViewer(id: string): void {
     if (!this.viewers.delete(id)) return
+    this.solo.delete(id)
     if (this.ownerId === id) this.releaseOwnerAfterGrace(id)
-    else this.claimSoleViewer()
+    else {
+      this.claimSoleViewer()
+      // Alone again: an owner's own scale comes back.
+      this.refreshOwner()
+    }
     this.emit()
   }
 
@@ -155,11 +165,33 @@ export class BrowserViewportCoordinator {
     for (const resolve of this.stableWaiters) resolve()
     this.stableWaiters.clear()
     this.viewers.clear()
+    this.solo.clear()
     this.listeners.clear()
   }
 
   private agentHeld(): boolean {
     return this.agentDepth > 0 || this.agentTimer !== null
+  }
+
+  private remember(id: string, metrics: ViewportMetrics, options: ViewportAskOptions): void {
+    this.viewers.set(id, metrics)
+    if (options.solo) this.solo.add(id)
+    else this.solo.delete(id)
+  }
+
+  /** What a viewer's ask comes to now: a solo scale only while nobody else watches. */
+  private effective(id: string): ViewportMetrics | null {
+    const metrics = this.viewers.get(id) ?? null
+    if (!metrics || !this.solo.has(id) || this.viewers.size <= 1 || metrics.scale === undefined) return metrics
+    const { scale: _ownScale, ...shared } = metrics
+    return shared
+  }
+
+  /** The owner's ask again, as it stands with the viewers there are now. */
+  private refreshOwner(): void {
+    if (!this.ownerId || this.agentHeld()) return
+    const metrics = this.effective(this.ownerId)
+    if (metrics) this.schedule(metrics)
   }
 
   private claimSoleViewer(): void {
@@ -168,7 +200,7 @@ export class BrowserViewportCoordinator {
       (entry): entry is [string, ViewportMetrics] => entry[1] !== null
     )
     if (active.length !== 1) return
-    this.setOwner(active[0][0], active[0][1])
+    this.setOwner(active[0][0], this.effective(active[0][0]) ?? active[0][1])
   }
 
   private setOwner(id: string, metrics: ViewportMetrics): void {
@@ -253,7 +285,7 @@ export class BrowserViewportCoordinator {
 
   private resumeViewerViewport(): void {
     if (this.ownerId) {
-      const metrics = this.viewers.get(this.ownerId)
+      const metrics = this.effective(this.ownerId)
       if (metrics) this.schedule(metrics)
       return
     }

@@ -3,7 +3,7 @@ import type { CdpInputCommand } from '../shared/cast-input'
 import type { ViewerWho } from '../shared/remote-access'
 import type { UseStatus } from '../shared/use-signal'
 import type { Gesture } from './vphone-input'
-import type { ViewportMetrics } from '../shared/cast-viewport'
+import type { ViewportAskOptions, ViewportMetrics } from '../shared/cast-viewport'
 import type { BrowserTab } from '../shared/model'
 import type { BrowserViewportState } from './browser-viewport'
 import type { ArrivingDownload } from './browser-downloads'
@@ -55,8 +55,9 @@ export interface BrowserInstance {
   pageInfo(): Promise<HeadlessPageState & { viewport: string }>
 
   registerViewportViewer(id: string): void
-  offerViewport(id: string, metrics: ViewportMetrics): void
-  claimViewport(id: string, metrics: ViewportMetrics): boolean
+  /** `options.solo`: the ask's scale holds only while this viewer watches alone (cast-viewport.ts · ViewportAskOptions). */
+  offerViewport(id: string, metrics: ViewportMetrics, options?: ViewportAskOptions): void
+  claimViewport(id: string, metrics: ViewportMetrics, options?: ViewportAskOptions): boolean
   releaseViewport(id: string): void
   unregisterViewportViewer(id: string): void
   onViewportState(listener: (state: BrowserViewportState) => void): () => void

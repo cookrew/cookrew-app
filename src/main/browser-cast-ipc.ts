@@ -102,8 +102,9 @@ class PortViewer {
       },
       close: () => this.closePort()
     }
-    // The port is the owner window's own (index.ts · isOwnerSender): this is the Mac itself.
-    this.viewer = new CastViewer(sink, onClosed, browserId, MAC_VIEWER)
+    // The port is the owner window's own (index.ts · isOwnerSender): this is the Mac itself,
+    // whose frames stay on the machine (CastViewerOptions · local).
+    this.viewer = new CastViewer(sink, onClosed, browserId, MAC_VIEWER, { local: true })
     port.on('message', (event) => this.onMessage(event.data))
     port.on('close', () => this.close())
     port.start()

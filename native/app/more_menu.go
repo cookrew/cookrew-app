@@ -144,6 +144,18 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				}
 				s.saveShellPrefs()
 			}, nil)
+			// The desktop's own: browser pages at the screen's scale (desktop_page.go).
+			if s.PageScale != nil {
+				on := !sh.pageOff
+				label := "Sharp browser pages off"
+				if on {
+					label = "Sharp browser pages on"
+				}
+				s.moreItem(c, k, "browser", label, on, true, func() {
+					s.setDesktopPage(!on)
+					s.moreOpen = false
+				}, nil)
+			}
 			// ⋯ → APPLE WATCH (WatchPairRow, after Agent light): the sheet, and with a watch paired, forget it.
 			watch := s.watchRows()
 			for _, r := range watch {

@@ -16,7 +16,7 @@ import { DownloadWatcher, type ArrivingDownload } from './browser-downloads'
 import type { BrowserTab } from '../shared/model'
 import { BLANK_BROWSER_PAGE, observedBrowserUrl } from '../shared/browser-navigation'
 import type { CdpInputCommand } from '../shared/cast-input'
-import { VIEWPORT_SCALE_MAX, type ViewportMetrics } from '../shared/cast-viewport'
+import { VIEWPORT_SCALE_MAX, type ViewportAskOptions, type ViewportMetrics } from '../shared/cast-viewport'
 import { castTuning } from './cast-tuning'
 import {
   BrowserViewportCoordinator,
@@ -1258,12 +1258,12 @@ export class HeadlessInstance {
     this.viewportCoordinator.registerViewer(id)
   }
 
-  offerViewport(id: string, metrics: ViewportMetrics): void {
-    this.viewportCoordinator.offer(id, metrics)
+  offerViewport(id: string, metrics: ViewportMetrics, options?: ViewportAskOptions): void {
+    this.viewportCoordinator.offer(id, metrics, options)
   }
 
-  claimViewport(id: string, metrics: ViewportMetrics): boolean {
-    return this.viewportCoordinator.claim(id, metrics)
+  claimViewport(id: string, metrics: ViewportMetrics, options?: ViewportAskOptions): boolean {
+    return this.viewportCoordinator.claim(id, metrics, options)
   }
 
   releaseViewport(id: string): void {
