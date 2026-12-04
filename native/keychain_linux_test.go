@@ -93,7 +93,8 @@ func TestLinuxKeychainRefusesANewKeyOverSealedValues(t *testing.T) {
 	f := &fakeSecrets{items: map[string][]byte{}}
 	withStore(t, f)
 	home := t.TempDir()
-	was := sealedHome.Load()
+	// A string either way: an atomic.Value takes no nil back.
+	was, _ := sealedHome.Load().(string)
 	sealedHome.Store(home)
 	t.Cleanup(func() { sealedHome.Store(was) })
 	dir := filepath.Join(home, "secrets")
