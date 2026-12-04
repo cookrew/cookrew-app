@@ -30,6 +30,10 @@ type Capturer struct {
 	client  *sentry.Client
 	mu      sync.Mutex
 	written string // the id BeforeSend wrote last (one capture at a time: mu)
+
+	// The app's own trail (trail.go · Note): one writer at a time, and its length since it was last cut back.
+	trailMu    sync.Mutex
+	trailLines int
 }
 
 // nowhere is the SDK's transport: every event already stopped at BeforeSend,
@@ -45,6 +49,9 @@ func (nowhere) Close()                                {}
 type hintData struct {
 	kind        string
 	attachments []Attachment
+	// lastRun: a report of a run found unclean at this start, whose steps end
+	// where that run's did, not now (trail.go · breadcrumbs).
+	lastRun bool
 }
 
 func (c *Capturer) now() time.Time {
@@ -98,6 +105,21 @@ func (c *Capturer) beforeSend(event *sentry.Event, hint *sentry.EventHint) *sent
 	if err != nil {
 		return nil
 	}
+	// The steps before it, both processes' (trail.go): part of the event, so
+	// redacted with it here, shown in View report and sent only with it.
+	until := c.now().UnixMilli()
+	if data.lastRun {
+		until = -1
+	}
+	if steps := c.breadcrumbs(until); len(steps) > 0 {
+		var m map[string]any
+		if json.Unmarshal(raw, &m) == nil {
+			m["breadcrumbs"] = steps
+			if with, err := json.Marshal(m); err == nil {
+				raw = with
+			}
+		}
+	}
 	clean, err := RedactJSON(raw, c.Home)
 	if err != nil {
 		return nil
@@ -114,7 +136,7 @@ func (c *Capturer) beforeSend(event *sentry.Event, hint *sentry.EventHint) *sent
 	return nil
 }
 
-func (c *Capturer) capture(kind string, attachments []Attachment, do func(*sentry.Client, *sentry.EventHint, *sentry.Scope)) string {
+func (c *Capturer) capture(hint hintData, do func(*sentry.Client, *sentry.EventHint, *sentry.Scope)) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.init(); err != nil {
@@ -122,7 +144,7 @@ func (c *Capturer) capture(kind string, attachments []Attachment, do func(*sentr
 	}
 	c.written = ""
 	scope := sentry.NewScope()
-	do(c.client, &sentry.EventHint{Data: hintData{kind: kind, attachments: attachments}}, scope)
+	do(c.client, &sentry.EventHint{Data: hint}, scope)
 	return c.written
 }
 
@@ -130,7 +152,7 @@ func (c *Capturer) capture(kind string, attachments []Attachment, do func(*sentr
 func (c *Capturer) Recover(v any) string {
 	stack := make([]byte, attachmentMax)
 	n := runtime.Stack(stack, true)
-	id := c.capture(KindGoPanic, []Attachment{{Filename: "go-crash.txt", Text: string(stack[:n])}}, func(cl *sentry.Client, h *sentry.EventHint, s *sentry.Scope) {
+	id := c.capture(hintData{kind: KindGoPanic, attachments: []Attachment{{Filename: "go-crash.txt", Text: string(stack[:n])}}}, func(cl *sentry.Client, h *sentry.EventHint, s *sentry.Scope) {
 		s.SetLevel(sentry.LevelFatal)
 		cl.Recover(v, h, s)
 	})
@@ -143,7 +165,11 @@ func (c *Capturer) Recover(v any) string {
 
 // Message writes a report with no exception: a message, a level, files beside it.
 func (c *Capturer) Message(kind, message string, level sentry.Level, attachments []Attachment) string {
-	return c.capture(kind, attachments, func(cl *sentry.Client, h *sentry.EventHint, s *sentry.Scope) {
+	return c.message(hintData{kind: kind, attachments: attachments}, message, level)
+}
+
+func (c *Capturer) message(hint hintData, message string, level sentry.Level) string {
+	return c.capture(hint, func(cl *sentry.Client, h *sentry.EventHint, s *sentry.Scope) {
 		s.SetLevel(level)
 		cl.CaptureMessage(message, h, s)
 	})
@@ -180,11 +206,13 @@ func (c *Capturer) Arm() (found []string) {
 		if running.Version != "" {
 			msg += " (" + running.Version + ")"
 		}
-		if id := c.Message(KindUncleanExit, msg, sentry.LevelError, nil); id != "" {
+		// Its steps are the trails as that run left them: read before this run starts its own.
+		if id := c.message(hintData{kind: KindUncleanExit, lastRun: true}, msg, sentry.LevelError); id != "" {
 			found = append(found, id)
 		}
 	}
 	os.Remove(c.Store.path(recoveredFile))
+	c.startTrail()
 	data, _ := json.Marshal(map[string]any{"pid": os.Getpid(), "version": c.Version, "startedAt": c.now().UTC().Format(time.RFC3339)})
 	writeAtomic(c.Store.path(runningFile), data)
 	return found
@@ -219,6 +247,12 @@ func (c *Capturer) DaemonExit(pid, code int, signal, logTail string) string {
 		}
 		tags["exit"] = how
 		event["tags"] = tags
+		// Written by a daemon that kept no trail of its own (an older one): the steps on disk now.
+		if steps, _ := event["breadcrumbs"].([]any); len(steps) == 0 {
+			if steps := c.breadcrumbs(c.now().UnixMilli()); len(steps) > 0 {
+				event["breadcrumbs"] = RedactValue(asAnySlice(steps), c.Home)
+			}
+		}
 		r.Event, _ = json.Marshal(event)
 		r.Attachments = append(r.Attachments, log)
 		if c.Store.Write(r) == nil {

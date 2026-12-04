@@ -139,3 +139,82 @@ func TestCookrewHomeOfTheLaunchedDaemon(t *testing.T) {
 		t.Errorf("live %q", got)
 	}
 }
+
+// trailOf is a report's breadcrumbs as category:message, and each one's data.
+func trailOf(t *testing.T, r crash.Report) ([]string, []map[string]any) {
+	t.Helper()
+	var ev struct {
+		Breadcrumbs []struct {
+			Category string         `json:"category"`
+			Message  string         `json:"message"`
+			Data     map[string]any `json:"data"`
+		} `json:"breadcrumbs"`
+	}
+	if err := json.Unmarshal(r.Event, &ev); err != nil {
+		t.Fatal(err)
+	}
+	var steps []string
+	var data []map[string]any
+	for _, b := range ev.Breadcrumbs {
+		steps = append(steps, b.Category+":"+b.Message)
+		data = append(data, b.Data)
+	}
+	return steps, data
+}
+
+// The daemon died too hard to write anything (SIGKILL): its last steps were on
+// the disk already, and the app's report of its death carries them, with the app's own.
+func TestADaemonKilledHardLeavesItsLastStepsInTheReport(t *testing.T) {
+	dir, told, _ := runDyingDaemon(t, "mkdir -p \"$COOKREW_HOME/crash-reports/breadcrumbs\"\n"+
+		"printf '{\"t\":%s000,\"e\":\"terminal_opened\"}\\n' \"$(date +%s)\" >> \"$COOKREW_HOME/crash-reports/breadcrumbs/daemon.jsonl\"\n"+
+		"kill -KILL $$\n")
+	waitTold(t, told)
+	pending := (&crash.Store{Dir: dir}).Pending()
+	if len(pending) != 1 {
+		t.Fatalf("pending %d", len(pending))
+	}
+	steps, data := trailOf(t, pending[0])
+	have := strings.Join(steps, " ")
+	if !strings.Contains(have, "daemon:terminal_opened") || !strings.Contains(have, "app:app_started") || steps[len(steps)-1] != "app:daemon_exited" {
+		t.Fatalf("steps %v", steps)
+	}
+	if got := data[len(data)-1]["signal"]; got != "killed" {
+		t.Errorf("daemon_exited %v", data[len(data)-1])
+	}
+}
+
+// The app's own steps go on its trail as they happen: a power event by its name,
+// a link by its scheme alone, the quit.
+func TestTheAppsStepsGoOnItsTrail(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "cookrew")
+	opts := daemon.Options{Env: []string{"COOKREW_HOME=" + home}}
+	armCrashes(&opts)
+	t.Cleanup(func() { crashDisarm(); deskCrash = nil })
+	power("suspend")
+	crashNote("open_url", map[string]any{"scheme": linkScheme("cookrew://pair?code=secret")})
+	crashStopping()
+	raw, err := os.ReadFile(filepath.Join(home, crash.DirName, crash.TrailDirName, "app.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "secret") || strings.Contains(string(raw), "pair") {
+		t.Fatalf("the trail holds the link: %s", raw)
+	}
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var step struct {
+			E string            `json:"e"`
+			D map[string]string `json:"d"`
+		}
+		json.Unmarshal([]byte(line), &step)
+		got = append(got, strings.TrimSpace(step.E+" "+step.D["state"]+step.D["scheme"]))
+	}
+	if want := "app_started|power suspend|open_url cookrew|quit"; strings.Join(got, "|") != want {
+		t.Errorf("trail %q, want %q", strings.Join(got, "|"), want)
+	}
+	for link, want := range map[string]string{"cookrew://pair?code=x": "cookrew", "COOKREW-MACHINE://m1": "cookrew-machine", "https://evil.example/cookrew": "other", "": "other"} {
+		if got := linkScheme(link); got != want {
+			t.Errorf("linkScheme(%q) = %q, want %q", link, got, want)
+		}
+	}
+}

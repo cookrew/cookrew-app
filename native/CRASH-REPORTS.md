@@ -4,10 +4,44 @@ Two pipes, kept apart on purpose:
 
 | | Usage counts | Crash reports |
 |---|---|---|
-| What | daily counts of 10 core actions (`src/shared/usage-events.ts`) | one failure: Sentry event, available stack text and up to 200 filtered daemon log lines |
+| What | daily counts of 10 core actions (`src/shared/usage-events.ts`) | one failure: Sentry event, available stack text, both processes' last steps (breadcrumbs) and up to 200 filtered daemon log lines |
 | Consent | the ⋯ "Usage data" row (default on in packaged builds), `COOKREW_TELEMETRY=0` | asked **every time** in the sheet, unless the person picked *Always send* |
 | Goes to | our registry, `POST /v1/usage` (allowlist, sums only) | our Sentry-compatible server (GlitchTip), by DSN |
-| Code | `src/main/usage.ts`, `registry/src/usage-{counts,routes}.ts` | `src/main/crash-report.ts`, `native/core/crash`, `native/app/crash_sheet.go` |
+| Code | `src/main/usage.ts`, `registry/src/usage-{counts,routes}.ts` | `src/main/crash-{report,trail}.ts`, `src/shared/crash-trail.ts`, `native/core/crash`, `native/app/crash_sheet.go` |
+
+## The steps before a crash (breadcrumbs)
+
+Each process keeps its own last steps in `<COOKREW_HOME>/crash-reports/breadcrumbs/`:
+
+| File | Written by | Steps (closed lists) | Fields |
+|---|---|---|---|
+| `daemon.jsonl` | the daemon, at every usage count (`usage.ts · add` → `crash-trail.ts · note`) | the 10 usage events | none |
+| `app.jsonl` | the MyGo app (`crash_desktop.go · crashNote` → `core/crash · Note`) | `app_started`, `daemon_started`, `daemon_exited`, `power`, `open_url`, `second_instance`, `quit`, `relaunch` | `daemon_exited`: `code`, `signal`; `power`: `state`; `open_url`: `scheme` (`cookrew`, `cookrew-machine` or `other`, never the link) |
+
+- **On disk at once.** One `{"t": <ms>, "e": <name>, "d": <fields>}` line per step, appended with one
+  write the moment it happens, so a process killed the next instant (SIGKILL, OOM) has already left
+  it. A line torn by that death is skipped when read. Each run starts its file empty; a file is cut
+  back to its newest 100 steps whenever it reaches 200 lines.
+- **Nothing but names.** A step is a name on its process's list and that name's fields, each a word of
+  at most 40 of `[A-Za-z0-9_.[]-]` or a whole number. Anything else in a line (another name, another
+  field, a path, a URL) is dropped on write and again on read. The app's fields are redacted before
+  they are written.
+- **In every report.** Both processes' steps from the **30 minutes** before the report, at most **100**,
+  in time order (the app's first at a tie), become the event's `breadcrumbs` (`category`: `daemon` |
+  `app`). They are part of the event, so they pass the same redaction, show in *View report*, and
+  leave only inside a report the person sends. Who adds them:
+  - daemon `uncaughtException` / `unhandledRejection` → the daemon (`crash-report.ts · capture`);
+  - Go panic, *Report a problem…* → the app (`core/crash · beforeSend`);
+  - the daemon dying too hard to write anything (a signal, an OOM) → the app reads `daemon.jsonl`
+    from disk (`DaemonExit`); a daemon report without steps (an older daemon) gets them there too;
+  - an unclean exit found at the next start → the app reads both trails **before** this run resets
+    them, and the 30 minutes end at that run's newest step, not now.
+- **One set of rules, two copies.** `src/shared/crash-trail.ts` ≡ `native/core/crash/trail.go`, held to
+  `tests/fixtures/crash-trail-cases.json` (lists, limits, torn lines, ordering, window).
+- **The usage switch does not gate them.** The steps never leave on their own; they go only inside a
+  crash report, under that report's consent (asked each time, or *Always send*), and the sheet's text
+  says they are there. To make *Usage data off* drop them as well, gate `note` on the switch in
+  `index.ts` (one line).
 
 ## Crash pipeline
 

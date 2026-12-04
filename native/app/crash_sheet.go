@@ -53,8 +53,8 @@ type crashAsk struct {
 
 const (
 	crashBody = "A report of what went wrong was saved on this computer. Sending it helps us fix it. It holds the app version, " +
-		"your OS version, the error and the last lines of the app's log, with your home folder, tokens and email addresses taken out. " +
-		"Nothing is sent unless you choose to."
+		"your OS version, the error, the names of the app's last steps (like \"terminal opened\", never what was in them) and the last lines of its log, " +
+		"with your home folder, tokens and email addresses taken out. Nothing is sent unless you choose to."
 	crashManualBody = "Tell us what went wrong. The app version and your OS version go with it, nothing else from this computer."
 	crashNoServer   = "This build has no report server set, so the report stays on this computer."
 )
