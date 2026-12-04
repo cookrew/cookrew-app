@@ -27,6 +27,7 @@ func (s *Store) openFull(id string) {
 		s.chat = nil
 	}
 	s.full, s.card = id, ""
+	s.deep.arts.fl.clear() // floats belong to the full view they were made in (arts_float.go)
 	if id != "" {
 		s.stop = StopAgents
 		s.focus = id
@@ -219,7 +220,10 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 		}), 7, bodyY)
 		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
+		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw-1) - aw}
 		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
+		// The cards pulled out of it, over the transcript (arts_float.go).
+		s.artFloats(c, k, a)
 		s.monitorsPanel(c, k, a, f(sw))
 		s.secretMaker(c, k, a, 74, 54)
 	}), deckInset, deckInset).Key("full-sheet")
