@@ -46,11 +46,22 @@ func (s *Store) runFaceClock(ctx context.Context) {
 			// taken here: one more frame only while something on it moved.
 			live := s.m15.faceDrawn.Swap(false)
 			if live || was {
-				s.update(func() {})
+				s.askFaceFrame()
 			}
 			was = live
 		}
 	}
+}
+
+// askFaceFrame posts one frame for the faces, unless the last one asked has
+// not run yet: that one draws them at the clock's newest time anyway. The flag
+// is cleared on the UI thread as the request runs (every updater runs what it
+// is given: Window.Update queues without dropping).
+func (s *Store) askFaceFrame() {
+	if !s.m15.clockAsked.CompareAndSwap(false, true) {
+		return
+	}
+	s.update(func() { s.m15.clockAsked.Store(false) })
 }
 
 // m15FaceLive says a face of this phase moves on its own.

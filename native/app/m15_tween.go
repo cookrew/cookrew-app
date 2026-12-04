@@ -44,6 +44,10 @@ type m15Zoom struct {
 	// on it (a working agent's ensō, a waiting one's blink): the store's own
 	// clock redraws while it is set.
 	faceDrawn atomic.Bool
+	// clockAsked: the face clock's frame request is posted and has not run yet.
+	// One at a time (runFaceClock): a UI thread slower than the clock never
+	// gathers a queue of empty frames ahead of what the source says.
+	clockAsked atomic.Bool
 }
 
 // m15Path is the path a stop rests on, and where on it.
