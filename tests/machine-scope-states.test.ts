@@ -37,6 +37,8 @@ const REGISTERED: Record<string, readonly string[]> = {
   'prompt/live-line.ts': ['typed lines'],
   'prompt/prompt-draft.ts': ['prompt drafts'],
   'prompt/reply-voice.ts': ['reply voice'],
+  // Which of one machine's cards are a Room's, and the line their prompts carry.
+  'prompt/room-head.ts': ['room heads'],
   // An artifact drawn on this device (artifact/ArtifactSheet.tsx): one machine's page, closed on a change.
   'artifact/open-artifact.ts': ['artifact sheet'],
   'artifact/open-files.ts': ['files sheet'],
