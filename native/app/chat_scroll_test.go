@@ -1,11 +1,67 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// Pinned at the foot of a record whose newest turn is taller than the view,
+// with a few turns not read yet above it (the owner's 版本经理, 12-04): every
+// frame the app drew for anything else used to flip the transcript between its
+// foot and a place a few placeholders up. The placeholders' height was guessed
+// again each frame from the turns PAINTED last frame — the newest alone at the
+// foot, two turns a little higher — so the guess flipped with the view, every
+// placeholder above flipped with it, and the foot was written back only on the
+// frame after. TranscriptView.tsx guesses from every turn held, once per page.
+func TestTranscriptFootHoldsStillWhilePinned(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	tt := ui.NewTester(s.View, 1180, 760)
+	s.openFull("rr-reviewer")
+	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	for i := 0; i < 6; i++ {
+		tt.Frame()
+	}
+	m := s.chat
+	// A few turns not read yet above the ones held, and no older page to ask for.
+	var rows []StreamCheckpoint
+	for _, r := range m.index {
+		if r.Ordinal >= deepTurns-15 {
+			rows = append(rows, r)
+		}
+	}
+	m.index, m.atOldest, m.back = rows, true, ""
+	for i := 0; i < 6; i++ {
+		tt.Frame()
+	}
+	// The newest turn comes in, taller than the view.
+	reply := strings.Repeat("A long paragraph of the newest answer that wraps over several lines in the bubble, and then some more words.\n\n", 10)
+	tall := TraceBlock{ID: "t121", Ordinal: deepTurns + 1, Prompt: "One more", Reply: reply}
+	m.takeTail(streamTail{Block: &tall, Final: true, Total: deepTurns + 1})
+	for i := 0; i < 6; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+	}
+	if !m.stuck {
+		t.Fatalf("not pinned after the newest turn came in: Y %v of %v", m.scroll.Y, m.scroll.MaxY)
+	}
+	// Frames the app draws for anything else (the fleet, a face) leave it where it is.
+	est, foot := m.est, m.scroll.MaxY
+	for i := 0; i < 12; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+		if m.scroll.Y < m.scroll.MaxY-0.5 || m.scroll.MaxY != foot || m.est != est {
+			t.Fatalf("frame %d: pinned but drawn at Y %v of %v (foot was %v), placeholders %v (were %v)",
+				i, m.scroll.Y, m.scroll.MaxY, foot, m.est, est)
+		}
+	}
+	if !tt.HasText("One more") {
+		t.Fatalf("the foot does not show the newest turn: %q", tt.Texts())
+	}
+}
 
 // The reader scrolls up from the foot of a transcript as a touchpad does — a
 // few DIPs a frame — and as a wheel's notch glides: the view goes up and stays

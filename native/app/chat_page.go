@@ -50,6 +50,10 @@ type chatModel struct {
 	filling  bool
 	fillNext int
 	paging   bool
+
+	// Each held turn's height as the last frame laid it out, in view or not: the
+	// placeholders' height is guessed from all of them (TranscriptView.tsx · refine).
+	heights map[int]float32
 }
 
 // chatSeek holds a turn at a place in the view while the rows around it settle.
@@ -415,16 +419,39 @@ func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
 			s.pageChatBack(m)
 		}
 	}
-	if m.stuck {
-		var hs []float64
-		for _, b := range m.blocks {
-			if r, ok := seen[b.Ordinal]; ok {
-				hs = append(hs, float64(r.H))
-			}
+	m.refineChat()
+}
+
+// refineChat guesses the placeholders' height again, pinned, from every turn held
+// as laid out — not the ones painted last frame: those are the view's, and a
+// guess that moved with the view resized every placeholder above it, which
+// moved the view, which moved the guess, each frame the app drew (12-04: the
+// foot and a place a few placeholders up, by turns). A new guess moves all that
+// is above the foot, so the foot is written in the same frame, not the next.
+func (m *chatModel) refineChat() {
+	if !m.stuck {
+		return
+	}
+	var hs []float64
+	for _, b := range m.blocks {
+		if h, ok := m.heights[b.Ordinal]; ok {
+			hs = append(hs, float64(h))
 		}
-		if next := refineEstimate(m.est, hs); math.Abs(next-m.est) > 8 {
-			m.est = next
+	}
+	if next := refineEstimate(m.est, hs); math.Abs(next-m.est) > 8 {
+		m.est = next
+		m.scroll.Y = math.MaxFloat32
+	}
+}
+
+// measureChat notes a held turn's height as the last frame laid it out, in view
+// or not: a Draw runs only for what is painted.
+func (m *chatModel) measureChat(id int, row ui.Element) {
+	if r := row.Bounds(); r.H > 0 {
+		if m.heights == nil {
+			m.heights = map[int]float32{}
 		}
+		m.heights[id] = r.H
 	}
 }
 
@@ -468,8 +495,9 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 		blk := *b
 		f := id != newest || m.final
 		blk.Final = &f
-		ui.Box(c).Width(w+32).Padding(0, 16).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
+		row := ui.Box(c).Width(w+32).Padding(0, 16).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
 			s.chatTurnRoom(c, k, a, m, blk, w, id == sp[len(sp)-1], rooms[id])
 		})
+		m.measureChat(id, row)
 	}
 }
