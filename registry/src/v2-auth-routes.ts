@@ -19,7 +19,7 @@ import { readJsonBody } from './http'
 import type { AuthOpener, AuthRequest } from './auth-requests'
 import { handoffFor, productOrigin, webOrigin } from './auth-finish'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
-import { grantOnPage, openerForGrant, spendGrant } from './auth-grant'
+import { grantOnPage, grantOptionsOnPage, grantWaysOf, openerForGrant, spendGrant } from './auth-grant'
 import { cookie, refuse, signedIn, v2Json, asking, type V2Context, type V2Identity } from './v2-http'
 import { deviceShape } from './v2-factor-http'
 import { factorError } from './v2-factor-copy'
@@ -660,7 +660,8 @@ export function summaryOf(v2: V2Identity, request: AuthRequest): AuthRequestSumm
     providers: [...v2.oauth.providers.values()].map((p) => ({ id: p.id, label: PROVIDER_LABEL[p.id] })),
     stage: request.stage,
     enrol: enrolmentOf(v2, request),
-    step: stepOf(v2, request)
+    step: stepOf(v2, request),
+    grant: grantWaysOf({ v2 }, request)
   }
 }
 
@@ -715,7 +716,7 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
     if (request !== null) v2Json(response, 200, summaryOf(v2, request))
     return true
   }
-  if (method !== 'POST' || !['claim', 'device', 'continue', 'cancel', 'passkey/options', 'passkey', 'step-up', 'grant'].includes(name)) {
+  if (method !== 'POST' || !['claim', 'device', 'continue', 'cancel', 'passkey/options', 'passkey', 'step-up', 'grant', 'grant/options'].includes(name)) {
     refuse(response, 404, 'not_found')
     return true
   }
@@ -760,9 +761,9 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
   }
   const request = boundRequest(ctx)
   if (request === null) return true
-  // A device pass by password takes the password and a cancel, and no other
-  // page call: nothing a provider or a ladder says may finish it.
-  if (request.intent === 'grant' && name !== 'grant' && name !== 'cancel') {
+  // A device pass takes the password or a passkey answered here, and a cancel,
+  // and no other page call: nothing a provider or a ladder says may finish it.
+  if (request.intent === 'grant' && name !== 'grant' && name !== 'grant/options' && name !== 'cancel') {
     refuse(response, 404, 'not_found')
     return true
   }
@@ -780,6 +781,10 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
   }
   if (name === 'grant') {
     await grantOnPage({ ...ctx, auth: { request } }, request, read.value)
+    return true
+  }
+  if (name === 'grant/options') {
+    grantOptionsOnPage({ ...ctx, auth: { request } }, request)
     return true
   }
   // Over is over: a finished request keeps its code, a cancelled one is not

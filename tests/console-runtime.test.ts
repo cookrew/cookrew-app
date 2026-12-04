@@ -93,9 +93,10 @@ const world = (start: { route?: ConsoleRoute; session?: SessionState; gate?: Gat
         subscribe: gate.subscribe,
         check: async () => {
           w.log.push('gate-check')
-          if (!w.passHeld && gate.get().status === 'open') gate.set({ status: 'closed', ways: { passkey: true, password: true }, line: null, busy: false })
+          if (!w.passHeld && gate.get().status === 'open') gate.set({ status: 'closed', line: null, busy: false, canSignIn: true })
         },
         took: async (grant) => void w.log.push(`took ${grant.grant}`),
+        declined: (message) => void w.log.push(`declined ${message ?? ''}`),
         forget: () => {
           w.log.push('gate-forget')
           gate.set({ status: 'unknown' })
@@ -373,7 +374,7 @@ describe('inside a machine', () => {
 
   it('the gate closing takes the page out of the machine', async () => {
     const { w, runtime } = await inside()
-    w.gate.set({ status: 'closed', ways: { passkey: true, password: true }, line: null, busy: false })
+    w.gate.set({ status: 'closed', line: null, busy: false, canSignIn: true })
     await settle()
     expect(w.scope).toEqual([M, null])
     expect(runtime.get().view).toEqual({ kind: 'devices', wants: M })

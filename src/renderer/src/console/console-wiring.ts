@@ -24,7 +24,7 @@ import { browserDeviceStore, consoleDevice, type ConsoleDevice } from './device-
 import { SESSION_KEY, createConsoleSession, type ConsoleSession, type KeyValue, type RegistryCall } from './console-session'
 import { createConsoleGate, type ConsoleGate } from './console-gate'
 import { createConsoleDevices, type ConsoleDevices } from './console-devices'
-import type { ConsoleRoute } from './console-route'
+import { consoleRoutePath, type ConsoleRoute } from './console-route'
 import { browserHistoryPort, createConsoleRouter, type ConsoleRouter } from './console-router'
 import { createConsoleRuntime, type ConsoleRuntime, type DoorAnswer } from './console-runtime'
 import { createMachinePaths, type MachinePaths } from './machine-paths'
@@ -272,12 +272,19 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
       if (signedIn()) pair.grants.write(grant)
     }
   }
+  // ONE SIGN-IN (owner 2026-12-04): no proof on this page; with no pass the gate goes to auth.cookrew.dev for one.
   const gate = createConsoleGate({
     registry: pair.registry,
     deviceId: async () => (await device()).id,
-    passkey: pair.passkey,
     grants,
-    passwordElsewhere: (returnTo) => session.passByPassword(returnTo)
+    elsewhere: (returnTo) => session.passElsewhere(returnTo),
+    // Asked only once the page runs, long after the router below is made.
+    returnTo: () => consoleRoutePath(router.get()),
+    mayLeave: () => {
+      const kind = router.get().kind
+      return kind === 'devices' || kind === 'machine'
+    },
+    trips: pending
   })
 
   const devices = createConsoleDevices({
