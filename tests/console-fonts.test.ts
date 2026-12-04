@@ -101,6 +101,14 @@ describe('the faces the app and the console ship', () => {
     expect(readFileSync(path.join(RENDERER, 'console-main.tsx'), 'utf8')).toMatch(/^import '\.\/styles\.css'$/m)
   })
 
+  it('the fallback for names claims only its own characters, so a Mac never fetches it at boot', () => {
+    // perf remote-open (0.7.7 gate): with no unicode-range Chrome fetched Literata to look for any
+    // character Iowan or Georgia lacks, and the boot made one more request.
+    const body = /@font-face\s*{([^}]*font-family:\s*'Literata'[^}]*)}/.exec(bare(readFileSync(STYLES, 'utf8')))?.[1] ?? ''
+    expect(body).toMatch(/unicode-range:\s*U\+0020-007E/)
+    expect(body).not.toMatch(/U\+0000-|U\+4E00|U\+3000/)
+  })
+
   it('include a face for names, where a Mac’s Iowan is missing', () => {
     expect(SHIPPED.has('Literata')).toBe(true)
   })
