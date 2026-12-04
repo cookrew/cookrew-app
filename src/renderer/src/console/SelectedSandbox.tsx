@@ -4,6 +4,7 @@ import type { RoomView } from '../../../shared/rooms'
 import { APP_PAGE_URL, ROOM_WELCOME_COPY, whoIsHere } from '../../../shared/room-welcome'
 import { RoomWelcome } from '../room-chat/RoomWelcome'
 import { useRoomWelcome } from '../room-chat/use-room-welcome'
+import { SHARED_WORDS } from '../zoom/shared-sandbox'
 import type { ConsoleParts } from './console-wiring'
 
 type Selection = { readonly kind: 'loading' | 'missing' | 'offline' } | { readonly kind: 'found'; readonly room: RoomView }
@@ -59,7 +60,12 @@ export default function SelectedSandbox({ parts, deviceId, username = null }: { 
       <section className="cd-notice" aria-label="Selected sandbox" aria-current="true">
         <span role="status">
           {selection.kind === 'found' ? (
-            <><b>{selection.room.workspace}</b> · @{selection.room.account}’s sandbox{selection.room.state === 'ended' && ' · ended'}</>
+            // Its frame is on the canvas below (ConsoleDeviceCanvas.tsx): this line says whose it is and where it is worked.
+            selection.room.state === 'ended' ? (
+              <><b>{selection.room.workspace}</b> · {SHARED_WORDS.name(selection.room.account)} · ended</>
+            ) : (
+              SHARED_WORDS.selected(selection.room.account, selection.room.workspace)
+            )
           ) : selection.kind === 'loading' ? 'Finding the shared sandbox…' : selection.kind === 'missing' ? 'This sandbox is not shared with this account.' : 'The shared sandbox could not be loaded. Reload to try again.'}
         </span>
         <button type="button" className="cd-quiet" onClick={() => parts.runtime.leave()} aria-label="Clear sandbox selection">×</button>

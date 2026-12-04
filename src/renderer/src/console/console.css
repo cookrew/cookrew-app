@@ -91,6 +91,11 @@
   box-shadow: var(--sumi-lift);
 }
 
+/* A machine was pressed before the proof: the gate is where that press is answered (ConsoleDevicesView · Gate). */
+.cd-gate[data-asked] {
+  border-color: var(--sumi-seal);
+}
+
 .cd-gate p {
   margin: 0;
 }

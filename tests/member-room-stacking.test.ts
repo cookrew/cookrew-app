@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
  * A MEMBER'S VIEW OF A ROOM (room-chat/MemberRoomView.tsx) is opened from the
  * devices stop and mounted in .zv-root beside the stop's own layers: it must
  * stand over them. At z-index 20 it was drawn under the overview (41), and OPEN
- * on Shared with you showed nothing but the dock stepping aside.
+ * on a shared sandbox showed nothing but the dock stepping aside.
  */
 
 const css = (file: string): string => readFileSync(path.join(__dirname, '..', 'src/renderer/src', file), 'utf8')
@@ -20,11 +20,10 @@ const zOf = (sheet: string, selector: string): number => {
 }
 
 describe('the member’s view stands over the devices stop', () => {
-  it('over the overview, Shared with you and the errors', () => {
+  it('over the overview, where the shared sandboxes are drawn, and the errors', () => {
     const view = zOf(css('room-chat/room-chat.css'), '.cr-room-view')
     const zoom = css('zoom/zoom.css')
     expect(view).toBeGreaterThan(zOf(zoom, '.zv-overview'))
-    expect(view).toBeGreaterThan(zOf(css('room-chat/room-chat.css'), '.cr-room-shelf'))
     expect(view).toBeGreaterThan(zOf(zoom, '.zv-error'))
   })
 

@@ -76,7 +76,7 @@ function Workspace({ machine, mark, picked, onPick, onOpenWorkspace }: { machine
           )
         })}
         {still.map((preset, i) => <span key={i} className="da-face still"><GroupFace id={`${mark.id}:${i}`} preset={preset} /></span>)}
-        {agents.length === 0 && still.length === 0 && <span className="da-none">no agents</span>}
+        {agents.length === 0 && still.length === 0 && <span className={mark.unseen ? 'da-none da-unseen' : 'da-none'}>{mark.unseen ?? 'no agents'}</span>}
       </div>
     </section>
   )

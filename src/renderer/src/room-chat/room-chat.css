@@ -138,22 +138,15 @@
   border: 0;
   transform: none;
 }
-/* The room shelf on the devices stop: rooms of others this account is in. */
-.cr-room-shelf {
+/* Another account's sandbox at the devices stop (SharedSandboxFrames.tsx): placed as a machine is, its bezel dashed. */
+.zv-shared-machine {
   position: absolute;
-  z-index: 44;
-  left: 50%;
-  top: 12px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  max-width: calc(100% - 24px);
-  font: 11px/1.3 var(--font-mono);
-  color: var(--muted);
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
 }
-.cr-room-shelf button { display: inline-flex; gap: 6px; align-items: center }
+.zv-shared-machine .zv-machine { border-style: dashed }
 .cr-room-view-chat .ctx-transcript { padding: 6px 16px 24px }
 .cr-room-view-chat .ctx-block-prompt,
 .cr-room-view-chat .cr-room-line {
@@ -251,12 +244,6 @@
   align-items: center;
   gap: 6px;
 }
-.cr-room-shelf-room {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.cr-room-shelf-room small { color: var(--muted) }
 
 /* The owner's room collaboration switch (RoomCollabPanel.tsx). */
 .cr-room-collab { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft) }
