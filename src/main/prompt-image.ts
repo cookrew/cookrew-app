@@ -1,6 +1,8 @@
-import { open, readFile, realpath, stat, type FileHandle } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdtemp, open, readFile, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { imageMimeOf, imageRefKey, MAX_IMAGE_BYTES, type ImageBytes, type ImageRef } from '../shared/prompt-images'
+import { imageMimeOf, imageRefKey, MAX_IMAGE_BYTES, mediaMimeOf, type ImageBytes, type ImageRef } from '../shared/prompt-images'
 
 /**
  * A PROMPT'S PICTURES, READ (owner, 2026-11-01: draw a prompt's screenshots in
@@ -24,6 +26,35 @@ export interface PromptImageDeps {
   chainFiles: (terminalId: string) => Promise<readonly string[]>
   /** The attach store: the one directory an untrusted caller reads paths from. */
   attachmentsDir: string
+  /** A video's or a PDF's picture, as PNG bytes, or null (default: QuickLook on a Mac, nothing elsewhere). */
+  thumbnail?: (file: string) => Promise<Uint8Array | null>
+}
+
+/** How long QuickLook may take over one file. */
+const THUMB_TIMEOUT_MS = 15_000
+
+/**
+ * A VIDEO'S OR A PDF'S PICTURE (owner, 2026-12-04): the one QuickLook makes
+ * of it (`qlmanage -t`, the Finder's own thumbnails: a video's first frame, a
+ * PDF's first page), 512 px at most, as PNG bytes. Only a Mac has it; the view
+ * draws the file's name elsewhere.
+ */
+export async function quickLookThumbnail(file: string): Promise<Uint8Array | null> {
+  if (process.platform !== 'darwin') return null
+  const dir = await mkdtemp(path.join(tmpdir(), 'cookrew-thumb-'))
+  try {
+    await new Promise<void>((resolve, reject) => {
+      execFile('/usr/bin/qlmanage', ['-t', '-s', '512', '-o', dir, file], { timeout: THUMB_TIMEOUT_MS }, (error) =>
+        error ? reject(error) : resolve()
+      )
+    })
+    const bytes = await readFile(path.join(dir, `${path.basename(file)}.png`))
+    return bytes.length > 0 ? bytes : null
+  } catch {
+    return null
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
 }
 
 export interface PromptImageReader {
@@ -122,17 +153,30 @@ export function imageBlockOf(record: Record<string, unknown>, i: number): ImageB
 
 const within = (dir: string, file: string): boolean => file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep)
 
-async function readPath(filePath: string, trusted: boolean, attachmentsDir: string): Promise<ImageBytes | null> {
+async function readPath(
+  filePath: string,
+  trusted: boolean,
+  attachmentsDir: string,
+  thumbnail: (file: string) => Promise<Uint8Array | null>
+): Promise<ImageBytes | null> {
   const mime = imageMimeOf(filePath)
-  if (!mime) return null
+  const media = mediaMimeOf(filePath)
+  if (!mime && !media) return null
   const real = await realpath(filePath)
   if (!trusted && !within(await realpath(attachmentsDir), real)) return null
   const info = await stat(real)
-  if (!info.isFile() || info.size === 0 || info.size > MAX_IMAGE_BYTES) return null
+  if (!info.isFile() || info.size === 0) return null
+  // A video or a PDF is drawn as its picture, whatever its own size: its bytes are never sent.
+  if (!mime) {
+    const picture = await thumbnail(real)
+    return picture && picture.length > 0 && picture.length <= MAX_IMAGE_BYTES ? { mime: 'image/png', bytes: picture } : null
+  }
+  if (info.size > MAX_IMAGE_BYTES) return null
   return { mime, bytes: await readFile(real) }
 }
 
 export function createPromptImageReader(deps: PromptImageDeps): PromptImageReader {
+  const thumbnail = deps.thumbnail ?? quickLookThumbnail
   // Least recently read first: Map keeps insertion order, a hit re-inserts.
   let cache = new Map<string, ImageBytes>()
   let held = 0
@@ -163,7 +207,7 @@ export function createPromptImageReader(deps: PromptImageDeps): PromptImageReade
       const hit = cache.get(key)
       if (hit && (trusted || !('path' in ref))) return hit
       try {
-        const image = 'path' in ref ? await readPath(ref.path, trusted, deps.attachmentsDir) : await readBlock(ref)
+        const image = 'path' in ref ? await readPath(ref.path, trusted, deps.attachmentsDir, thumbnail) : await readBlock(ref)
         if (image) keep(key, image)
         return image
       } catch (error) {
