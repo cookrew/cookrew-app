@@ -4,6 +4,8 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -82,5 +84,43 @@ func TestLinuxKeychainWithoutAStoreHasNoKey(t *testing.T) {
 	}
 	if f.writes != 0 {
 		t.Fatalf("%d writes to a store that is not there", f.writes)
+	}
+}
+
+// A store that reads "nothing" while sealed values are kept (a locked collection whose
+// prompt was dismissed): no new key over them, and nothing written.
+func TestLinuxKeychainRefusesANewKeyOverSealedValues(t *testing.T) {
+	f := &fakeSecrets{items: map[string][]byte{}}
+	withStore(t, f)
+	home := t.TempDir()
+	was := sealedHome.Load()
+	sealedHome.Store(home)
+	t.Cleanup(func() { sealedHome.Store(was) })
+	dir := filepath.Join(home, "secrets")
+	os.MkdirAll(dir, 0o700)
+	// A value kept in the clear (no keyring when it was written) does not hold a key back.
+	os.WriteFile(filepath.Join(dir, "plain"), []byte(`{"value":"x","served":false}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "broken"), []byte(`{not json`), 0o600)
+	if err := keychainAPIAdd("Cookrew", secretsAccount, []byte("0123456789abcdef0123456789abcdef")); err != nil {
+		t.Fatalf("no sealed value, and the first key was refused: %v", err)
+	}
+	delete(f.items, secretsAccount)
+	f.writes = 0
+	os.WriteFile(filepath.Join(dir, "github-token"), []byte(`{"sealed":"bm9wZQ==","served":false}`), 0o600)
+	if err := keychainAPIAdd("Cookrew", secretsAccount, []byte("a new key that would orphan them")); !errors.Is(err, errSealedWithoutKey) {
+		t.Fatalf("a new key over sealed values answered %v", err)
+	}
+	if f.writes != 0 {
+		t.Fatalf("%d writes over sealed values", f.writes)
+	}
+}
+
+// With no bundle to name it, the key is kept under the build's own identifier.
+func TestLinuxServiceIsTheBuildsOwn(t *testing.T) {
+	if linuxService("Cookrew") != "" {
+		t.Fatal("the generic name went to the Secret Service, shared by every build")
+	}
+	if linuxService("dev.cookrew.app.side") != "dev.cookrew.app.side" {
+		t.Fatal("a named service was renamed")
 	}
 }

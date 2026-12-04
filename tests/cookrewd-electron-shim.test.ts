@@ -646,9 +646,12 @@ describe('cookrewd electron shim', () => {
   })
 
   it('maps blocker types to caffeinate flags', async () => {
-    const { caffeinateArgs } = await load()
+    const { caffeinateArgs, caffeinateFor } = await load()
     expect(caffeinateArgs('prevent-display-sleep', 42)).toEqual(['-d', '-i', '-w', '42'])
     expect(caffeinateArgs('prevent-app-suspension', 42)).toEqual(['-i', '-w', '42'])
+    // Linux has no caffeinate: no spawn that can only fail (the MyGo Linux build's log said so).
+    expect(caffeinateFor('darwin')).toBe('/usr/bin/caffeinate')
+    expect(caffeinateFor('linux')).toBeNull()
   })
 })
 

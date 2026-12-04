@@ -52,6 +52,8 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	// This daemon's crash folder, watched from here on; its log's last lines kept (crash_desktop.go).
 	armCrashes(&opts)
+	// Where its sealed secrets lie: a key is never made over them (keychain_linux.go).
+	sealedHome.Store(cookrewHomeOf(opts))
 	// The Electron build's sealed secrets, sealed again with this app's key (secrets_legacy.go).
 	// Off the launch path: the keychain may stop at a prompt, and the daemon must not wait on it.
 	if liveBundle() {

@@ -29,11 +29,12 @@ import { fileURLToPath } from 'node:url'
 const { NODE_VERSION } = createRequire(import.meta.url)('./node-runtime.cjs')
 
 /**
- * THE ARCHIVE'S BUDGET. Measured 2026-12-04 on the first build (0.7.7, linux-x64):
- * see LINUX_ARCHIVE_MEASURED_MIB. A sandbox template copies it into every VM image,
- * so growth past this is a decision, not an accident: raise it with the reason.
+ * THE ARCHIVE'S BUDGET. The first build (0.7.7, linux-x64, 2026-12-04) was 75.2 MiB:
+ * node 24.19.0 (111 MB unpacked), the MyGo app (25 MB), node_modules and out/. A sandbox
+ * template copies it into every VM image, so growth past this is a decision, not an
+ * accident: raise it with the reason.
  */
-export const LINUX_ARCHIVE_BUDGET_MIB = 200
+export const LINUX_ARCHIVE_BUDGET_MIB = 120
 
 /** ELF e_machine values, by electron-builder's arch name. */
 const MACHINES = { x64: 0x3e, arm64: 0xb7 }
@@ -80,7 +81,8 @@ export function checkLinuxFolder(dir, { arch = 'x64', run = null } = {}) {
     const bytes = readFileSync(exe)
     check(`cookrew is an ELF executable for ${arch}`, elfArch(bytes) === arch, `it is ${elfArch(bytes) ?? 'no ELF'}`)
     check('cookrew is the MyGo app (a Go executable), not Electron', isGoBinary(bytes))
-    check('cookrew may be run', (statSync(exe).mode & 0o111) !== 0)
+    // Windows has no execute bit to read (the folder is checked there only in tests).
+    check('cookrew may be run', process.platform === 'win32' || (statSync(exe).mode & 0o111) !== 0)
   }
   const electron = ELECTRON_FILES.filter((f) => existsSync(at(f)))
   check('no Electron in the folder', electron.length === 0, electron.join(', '))
