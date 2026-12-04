@@ -20,6 +20,7 @@ import type { NamesFeature } from './names'
 import { createCanvasRelay, type CanvasRelay } from './v2-canvas-relay'
 import { createFunnelRoute, type FunnelMount } from './funnel-routes'
 import { createUsageRoute, type UsageMount } from './usage-routes'
+import type { CrashIssues } from './crash-issues'
 import { authHostOf, handleAuthHost } from './auth-host'
 import { apiHostOf, enterApiHost } from './api-host'
 import { consoleScopeRefuses } from './console-scope'
@@ -131,6 +132,11 @@ export interface RegistryDeps {
   funnel?: FunnelMount
   /** The core flows' daily counts (usage-routes.ts). Absent → /v1/usage does not exist. */
   usage?: UsageMount
+  /**
+   * GlitchTip's alerts into GitHub issues (crash-issues.ts). Absent → no
+   * /v1/crash-alerts/ route: a deployment without the bridge's secrets has none.
+   */
+  crashIssues?: CrashIssues
 }
 
 /** An account name: the same shape a handle has everywhere else on this site. */
@@ -515,6 +521,8 @@ export function createRegistry(deps: RegistryDeps): Server {
     if (funnel && funnel.handle(request, response, url.pathname)) return
     // ── THE USAGE COUNTS: POST a finished day, GET the owner's totals ─────
     if (usage && usage.handle(request, response, url.pathname)) return
+    // ── CRASH ALERTS: GlitchTip's webhook, filed as GitHub issues ─────────
+    if (deps.crashIssues && deps.crashIssues.handle(request, response, url.pathname)) return
 
     // POST /v1/presets — PUBLISH. The write side of the gate (A3), mounted.
     //

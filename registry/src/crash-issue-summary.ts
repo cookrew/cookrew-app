@@ -1,0 +1,238 @@
+import { isCrashKind, type CrashKind } from '../../src/shared/crash-report'
+
+/**
+ * WHAT A CRASH MAY SAY IN PUBLIC — the GitHub issue the crash bridge files
+ * (crash-issues.ts) in cookrew/cookrew-app, a public repository.
+ *
+ * Built from GlitchTip's API answers, never from the alert's words, and only
+ * from fields with a shape too narrow to carry what a person wrote or had on
+ * screen: the kind of report (a closed list), the exception's TYPE (an
+ * identifier, never its message), versions (cookrew@x.y.z), the shell and OS
+ * (closed lists), counts, times, and the innermost frames of OUR code — a
+ * function name and a file under out/, native/ or src/, with its line. A
+ * field that does not have its shape is left out or shown as `?`.
+ *
+ * Never here: the message, the steps before the crash (breadcrumbs), the log
+ * lines, the person's note, paths outside our folders. They stay in GlitchTip,
+ * behind its sign-in, and the issue links there.
+ */
+
+type Json = Record<string, unknown>
+
+const obj = (value: unknown): Json => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : {})
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const str = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** An exception's type: TypeError, *runtime.TypeAssertionError. */
+const TYPE = /^\*?[A-Za-z_$][A-Za-z0-9_$.]{0,79}$/
+const RELEASE = /^cookrew@\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z.]{1,40})?$/
+/** A function's name: no @ (a mention), # (a link), ` or | (the markdown), no quote, no colon. */
+const FUNCTION = /^[A-Za-z0-9_.$<>()*[\] -]{1,80}$/
+const FILE = /^[A-Za-z0-9_.\-/]{1,120}$/
+/** The daemon-exit report's own tag (native/core/crash · DaemonExit). */
+const EXIT = /^(?:exit code -?\d{1,5}|signal [a-z][a-z -]{0,30})$/
+/** Our code's own folders: a frame's file is shown from one of them, or not at all. */
+const ANCHORS = ['/out/', '/native/', '/src/'] as const
+/** The app's Go module: its frames are ours, another module's are not. */
+const GO_MODULE = 'github.com/cookrew/cookrew-app/'
+const FRAMES_SHOWN = 5
+
+const LEVELS = ['fatal', 'error', 'warning', 'info', 'debug'] as const
+const STATUSES = ['unresolved', 'resolved', 'ignored'] as const
+const PROCESSES = ['cookrewd', 'app'] as const
+const SHELLS = ['mygo', 'electron'] as const
+const SYSTEMS = ['macOS', 'Windows', 'Linux'] as const
+
+const oneOf = <T extends string>(choices: readonly T[], value: unknown): T | '' => ((choices as readonly unknown[]).includes(value) ? (value as T) : '')
+
+export interface CrashSummary {
+  /** GlitchTip's issue id: the fingerprint's group, and the bridge's key. */
+  readonly id: number
+  readonly title: string
+  /** The exception's type; '' for a report with no exception (a message). */
+  readonly type: string
+  readonly kind: CrashKind | ''
+  readonly process: (typeof PROCESSES)[number] | ''
+  readonly release: string
+  readonly firstRelease: string
+  readonly environment: (typeof SHELLS)[number] | ''
+  readonly os: (typeof SYSTEMS)[number] | ''
+  readonly exit: string
+  readonly level: (typeof LEVELS)[number] | ''
+  readonly status: (typeof STATUSES)[number] | ''
+  readonly count: number
+  /** ISO times, '' when GlitchTip gave none. */
+  readonly firstSeen: string
+  readonly lastSeen: string
+  /** Innermost first: `function (file:line)`. */
+  readonly frames: readonly string[]
+  /** The innermost frame's function, '' if it has none that may be shown. */
+  readonly top: string
+  readonly link: string
+  /** An error or a fatal, and not a person's own report: a crash to file. */
+  readonly filable: boolean
+}
+
+export const isoOf = (value: unknown): string => {
+  const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : ''
+}
+
+const tagsOf = (event: Json): Record<string, string> => {
+  const tags = event.tags
+  if (Array.isArray(tags)) {
+    return Object.fromEntries(tags.map(obj).filter((t) => typeof t.key === 'string' && typeof t.value === 'string').map((t) => [t.key as string, t.value as string]))
+  }
+  return Object.fromEntries(Object.entries(obj(tags)).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+}
+
+/** The exception that was thrown last (Sentry lists a chain cause first). */
+const exceptionOf = (event: Json): Json => {
+  const entry = list(event.entries).map(obj).find((e) => e.type === 'exception')
+  const values = list(obj(entry?.data).values).map(obj)
+  return values.at(-1) ?? obj(list(obj(event.exception).values).at(-1))
+}
+
+const fileOf = (frame: Json): string | null => {
+  const paths = [str(frame.abs_path) || str(frame.absPath), str(frame.filename)].map((p) => p.replaceAll('\\', '/'))
+  if (paths.some((p) => p.includes('/node_modules/') || p.startsWith('node:'))) return null
+  for (const p of paths) {
+    for (const anchor of ANCHORS) {
+      const at = p.lastIndexOf(anchor)
+      const rel = at >= 0 ? p.slice(at + 1) : ANCHORS.some((a) => p.startsWith(a.slice(1))) ? p : ''
+      if (rel !== '' && FILE.test(rel) && !rel.split('/').includes('..')) return rel
+    }
+  }
+  return '?'
+}
+
+const functionOf = (frame: Json): string | null => {
+  const fn = str(frame.function)
+  const module = str(frame.module)
+  let name = fn
+  if (module !== '') {
+    // A Go frame: the app's own packages (and main), never a library's.
+    if (module !== 'main' && !module.startsWith(GO_MODULE)) return null
+    name = `${module.split('/').at(-1)}.${fn}`
+  }
+  return FUNCTION.test(name) && !name.includes('  ') ? name : '?'
+}
+
+const lineOf = (frame: Json): number | null => {
+  const line = frame.lineno ?? frame.lineNo
+  return typeof line === 'number' && Number.isInteger(line) && line > 0 && line < 10_000_000 ? line : null
+}
+
+/** Our own frames, innermost first: `function (file:line)`. */
+const framesOf = (exception: Json): { shown: string[]; top: string } => {
+  const frames = list(obj(exception.stacktrace).frames).map(obj)
+  const ours: { fn: string; file: string; line: number | null }[] = []
+  for (const frame of [...frames].reverse()) {
+    if (frame.in_app !== true && frame.inApp !== true) continue
+    const file = fileOf(frame)
+    const fn = functionOf(frame)
+    if (file === null || fn === null) continue
+    ours.push({ fn, file, line: lineOf(frame) })
+    if (ours.length === FRAMES_SHOWN) break
+  }
+  const shown = ours.map(({ fn, file, line }) => `${fn} (${file}${line === null || file === '?' ? '' : `:${line}`})`)
+  const top = ours[0]?.fn ?? ''
+  return { shown, top: top === '?' ? '' : top }
+}
+
+const titleOf = (s: Omit<CrashSummary, 'title'>): string => {
+  if (s.type === '' && s.kind === 'daemon-exit') return `[crash] cookrewd quit unexpectedly${s.exit === '' ? '' : ` (${s.exit})`}`
+  if (s.type === '' && s.kind === 'unclean-exit') return '[crash] Cookrew did not quit normally'
+  const what = s.type !== '' ? s.type : s.kind === 'go-panic' ? 'panic' : s.kind !== '' ? s.kind : 'error'
+  const rejection = s.kind === 'js-rejection' ? ' (unhandled rejection)' : ''
+  return `[crash] ${what}${rejection}${s.top === '' ? '' : ` in ${s.top}`}`.slice(0, 200)
+}
+
+/** What may be said in public of GlitchTip issue `rawIssue`, by its latest event. */
+export function publicSummary(rawIssue: unknown, rawEvent: unknown, link: string): CrashSummary {
+  const issue = obj(rawIssue)
+  const event = obj(rawEvent)
+  const tags = tagsOf(event)
+  const exception = exceptionOf(event)
+  const { shown, top } = framesOf(exception)
+  const typeOf = [str(exception.type), str(obj(issue.metadata).type)].find((t) => TYPE.test(t)) ?? ''
+  const releaseOf = (...values: unknown[]): string => values.map(str).find((r) => RELEASE.test(r)) ?? ''
+  const count = Number.parseInt(str(issue.count) || String(issue.count ?? ''), 10)
+  const tagKind: unknown = tags.kind
+  const kind: CrashKind | '' = isCrashKind(tagKind) ? tagKind : ''
+  const level = oneOf(LEVELS, issue.level ?? event.level)
+  const base = {
+    id: Number(issue.id),
+    type: typeOf,
+    kind,
+    process: oneOf(PROCESSES, tags.process),
+    release: releaseOf(tags.release, obj(issue.lastRelease).version, obj(issue.lastRelease).shortVersion),
+    firstRelease: releaseOf(obj(issue.firstRelease).version, obj(issue.firstRelease).shortVersion),
+    environment: oneOf(SHELLS, tags.environment),
+    os: oneOf(SYSTEMS, tags['os.name'] ?? obj(obj(event.contexts).os).name),
+    exit: EXIT.test(tags.exit ?? '') ? (tags.exit as string) : '',
+    level,
+    status: oneOf(STATUSES, issue.status),
+    count: Number.isSafeInteger(count) && count >= 0 ? count : 0,
+    firstSeen: isoOf(issue.firstSeen),
+    lastSeen: isoOf(issue.lastSeen),
+    frames: shown,
+    top,
+    link,
+    filable: (level === 'error' || level === 'fatal') && kind !== 'user-report'
+  }
+  return { ...base, title: titleOf(base) }
+}
+
+/** The line in an issue's body the bridge finds it by again (crash-issues.ts · adopt). */
+export const issueMarker = (id: number): string => `<!-- cookrew-crash glitchtip-issue=${id} -->`
+
+const when = (iso: string): string => (iso === '' ? '—' : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`)
+
+const tableOf = (s: CrashSummary): string => {
+  const version =
+    s.release === '' ? '—' : `\`${s.release}\`${s.firstRelease !== '' && s.firstRelease !== s.release ? ` (first seen in \`${s.firstRelease}\`)` : ''}`
+  const rows: [string, string][] = [
+    ['Kind', [s.kind || '—', s.process === '' ? '' : `(${s.process})`].filter(Boolean).join(' ')],
+    ['Version', version],
+    ...(s.exit === '' ? [] : ([['Exit', s.exit]] as [string, string][])),
+    ['Shell', s.environment || '—'],
+    ['OS', s.os || '—'],
+    ['Events', String(s.count)],
+    ['First seen', when(s.firstSeen)],
+    ['Last seen', when(s.lastSeen)],
+    ['GlitchTip', s.status || '—']
+  ]
+  return ['| | |', '|---|---|', ...rows.map(([key, value]) => `| ${key} | ${value} |`)].join('\n')
+}
+
+const framesBlock = (s: CrashSummary): string =>
+  s.frames.length === 0
+    ? '_No frames of our own code in this report._'
+    : ['**Top frames** (our code, innermost first):', '```text', ...s.frames, '```'].join('\n')
+
+const footer = (s: CrashSummary): string =>
+  `**Full report** (the message, the steps before it, log lines, the reporter's note): [GlitchTip issue ${s.id}](${s.link}), sign-in needed.`
+
+/** A new issue's body. */
+export function renderIssueBody(s: CrashSummary): string {
+  return [
+    issueMarker(s.id),
+    tableOf(s),
+    '',
+    framesBlock(s),
+    '',
+    footer(s),
+    '',
+    "<sub>Filed by the registry's crash bridge (registry/src/crash-issues.ts). Public here: the kind, the error's type, versions, counts and our own stack frames. Everything else stays in GlitchTip.</sub>"
+  ].join('\n')
+}
+
+/** A comment on an issue: the crash seen again, or seen again after the issue was closed. */
+export function renderComment(s: CrashSummary, why: 'again' | 'regression'): string {
+  const head =
+    why === 'regression'
+      ? `**Regression**: GlitchTip saw this crash again after this issue was closed${s.release === '' ? '' : `, in \`${s.release}\``}. Reopened.`
+      : `Seen again${s.release === '' ? '' : ` in \`${s.release}\``}.`
+  return [head, '', tableOf(s), '', framesBlock(s), '', footer(s)].join('\n')
+}
