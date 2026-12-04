@@ -12,6 +12,7 @@ import (
 // its rest stops, with the dock at its foot. Motion between the stops is not
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
+	s.openMadeCard() // a browser card made for a file, opened once the workspace has it (media_open.go)
 	ww, wh := c.Size()
 	s.viewSized(c, ww, wh)
 }

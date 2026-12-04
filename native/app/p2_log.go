@@ -48,7 +48,7 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 			}
 			prompt(words)
 		}
-		s.pictureStrip(c, k, picturesOfTurn(b, a.ID), w)
+		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
 		legs := ChatLegsOf(b)
 		closing := -1
 		for i := range legs {

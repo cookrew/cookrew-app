@@ -23,11 +23,14 @@ type TraceImage struct {
 }
 
 // Picture is one picture of a prompt.
+// Kind is "image", "video" or "pdf" (pictureKindOf): a video or a PDF is drawn as the picture QuickLook made
+// of it (prompt-image.ts), and a tap opens it in a browser card (media_open.go).
 type Picture struct {
 	Key    string
 	Ref    source.ImageRef
 	Label  string
 	Pasted bool
+	Kind   string
 }
 
 func imageRefKey(r source.ImageRef) string {
@@ -47,12 +50,12 @@ func picturesOfTurn(b TraceBlock, terminalID string) []Picture {
 			if im.N != nil {
 				label = fmt.Sprintf("Image #%d", *im.N)
 			}
-			out = append(out, Picture{imageRefKey(ref), ref, label, true})
+			out = append(out, Picture{imageRefKey(ref), ref, label, true, "image"})
 		}
 	}
 	for _, p := range imagePathsIn(b.Prompt) {
 		ref := source.ImageRef{Path: p}
-		out = append(out, Picture{imageRefKey(ref), ref, p[strings.LastIndexByte(p, '/')+1:], false})
+		out = append(out, Picture{imageRefKey(ref), ref, p[strings.LastIndexByte(p, '/')+1:], false, pictureKindOf(p)})
 	}
 	return out
 }
@@ -162,8 +165,9 @@ func (s *Store) loadPicture(key string, ref source.ImageRef) {
 	}()
 }
 
-// pictureStrip draws a prompt's pictures, right-aligned under its bubble, at most 80% of w.
-func (s *Store) pictureStrip(c *ui.Context, k Ink, pics []Picture, w float32) {
+// pictureStrip draws a prompt's pictures, right-aligned under its bubble, at most 80% of w. a is the agent whose
+// turn it is: a video or a PDF opens in a browser card given to it (media_open.go).
+func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture, w float32) {
 	if len(pics) == 0 {
 		return
 	}
@@ -184,7 +188,13 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, pics []Picture, w float32) {
 							s.update(func() { s.loadPicture(pic.Key, pic.Ref) })
 						}
 					}).
-					OnClick(func() { p.open = !p.open }).Children(func() {
+					OnClick(func() {
+						if pic.Kind == "video" || pic.Kind == "pdf" {
+							s.openMediaCard(a, pic.Ref.Path)
+							return
+						}
+						p.open = !p.open
+					}).Children(func() {
 					switch p.state {
 					case picShown:
 						fit := ui.Cover
@@ -201,6 +211,9 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, pics []Picture, w float32) {
 					if pic.Pasted {
 						ui.Text(c, pic.Label).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
 							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(4).Absolute().Left(4).Bottom(4)
+					} else if badge := mediaBadge(pic.Kind); badge != "" {
+						ui.Text(c, badge).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
+							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(4).Absolute().Left(4).Bottom(4).PassThrough()
 					}
 				})
 			}
