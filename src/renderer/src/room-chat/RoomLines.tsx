@@ -1,9 +1,11 @@
 import { memo, useContext } from 'react'
 import type { RoomMessage } from '../../../shared/room'
-import { initialsOf } from '../../../shared/room-chat'
 import { MarkdownText } from '../MarkdownText'
 import { TranscriptFaceContext } from '../transcript-face'
+import { RoomAvatar } from './RoomAvatar'
 import './room-chat.css'
+
+export { RoomAvatar }
 
 /**
  * THE ROOM'S LINES IN A CARD'S CHAT (Room UX v5, docs/room-ux/panel-card.html):
@@ -13,15 +15,6 @@ import './room-chat.css'
  * no turn holds them (its busy and failure notices, or a member's view that
  * reads no transcript), are its own bubble, as a turn's reply is drawn.
  */
-
-export function RoomAvatar({ username, present = false, owner = false }: { username: string; present?: boolean; owner?: boolean }): React.JSX.Element {
-  const title = `@${username}${owner ? ' (owner)' : ''}${present ? ' · here now' : ''}`
-  return (
-    <span className={`cr-acct-avatar cr-acct-claimed cr-room-ava${present ? ' present' : ''}`} title={title} aria-label={title} data-present={present ? '' : undefined}>
-      <span className="cr-acct-initials">{initialsOf(username)}</span>
-    </span>
-  )
-}
 
 /** Who said it, on the bubble: avatar and @name, and `asked` for a member's turn. */
 export function RoomTag({ text, username }: { text: string; username?: string }): React.JSX.Element {
