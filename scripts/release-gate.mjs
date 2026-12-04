@@ -3,6 +3,7 @@
 //   node scripts/release-gate.mjs tag <tag>         the tag names package.json's version
 //   node scripts/release-gate.mjs branch <tag>      the tag is a merge of dev into main
 //   node scripts/release-gate.mjs assets <tag>      the draft holds everything an app needs
+//   node scripts/release-gate.mjs assets <tag> --linux   and the Linux MyGo build too
 //   node scripts/release-gate.mjs prerelease <tag>  exits 0 for a tag with a suffix
 //   node scripts/release-gate.mjs latest <tag>      exits 0 when no newer release is published
 //
@@ -58,16 +59,21 @@ function branchFacts(tag) {
   }
 }
 
-/** What the updater reads, then what people download. */
-const required = (version) => [
+/**
+ * What the updater reads, then what people download. With linux, the Linux MyGo build
+ * too (scripts/dist-linux-mygo.mjs): what a sandbox template installs. Asked for by the
+ * workflow that builds it, so a workflow without that job still releases.
+ */
+const required = (version, { linux = false } = {}) => [
   'latest-mac.yml',
   'latest.yml',
   `Cookrew-${version}-arm64-mac.zip`,
   `Cookrew-${version}-arm64.dmg`,
-  `Cookrew-${version}-windows-preview-x64.exe`
+  `Cookrew-${version}-windows-preview-x64.exe`,
+  ...(linux ? [`Cookrew-${version}-linux-x64.tar.gz`] : [])
 ]
 
-export const missingAssets = (names, version) => required(version).filter((name) => !names.includes(name))
+export const missingAssets = (names, version, options = {}) => required(version, options).filter((name) => !names.includes(name))
 
 const PLAIN = /^v(\d+)\.(\d+)\.(\d+)$/
 
@@ -94,7 +100,7 @@ function fail(message) {
   process.exit(1)
 }
 
-function main([command, tag = '']) {
+function main([command, tag = '', ...flags]) {
   if (command === 'prerelease') process.exit(isPrerelease(tag) ? 0 : 1)
   if (command === 'latest') {
     const raw = execFileSync('gh', ['release', 'list', '--exclude-drafts', '--exclude-pre-releases', '--limit', '100', '--json', 'tagName'], { encoding: 'utf8' })
@@ -113,7 +119,7 @@ function main([command, tag = '']) {
   if (command === 'tag') return
   if (command !== 'assets') fail(`unknown command ${command}`)
   const raw = execFileSync('gh', ['release', 'view', tag, '--json', 'assets'], { encoding: 'utf8' })
-  const missing = missingAssets(JSON.parse(raw).assets.map((asset) => asset.name), version)
+  const missing = missingAssets(JSON.parse(raw).assets.map((asset) => asset.name), version, { linux: flags.includes('--linux') })
   if (missing.length > 0) fail(`${tag} is missing ${missing.join(', ')}`)
 }
 

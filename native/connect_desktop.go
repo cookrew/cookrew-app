@@ -365,12 +365,12 @@ func prefsDir() (string, error) {
 	}
 	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
-			home, err := os.UserHomeDir()
-			dir := "cookrew"
 			if sideBundle() {
-				dir = "cookrew-side"
+				home, err := os.UserHomeDir()
+				return filepath.Join(home, "Library", "Application Support", "cookrew-side", "mygo"), err
 			}
-			return filepath.Join(home, "Library", "Application Support", dir, "mygo"), err
+			live, err := daemon.LiveUserData()
+			return filepath.Join(live, "mygo"), err
 		}
 	}
 	dir, err := os.UserConfigDir()

@@ -31,8 +31,12 @@ const fuseConfig = (options) => ({
 exports.fuseConfig = fuseConfig
 
 exports.default = async function afterPack(context) {
-  // The one Linux step here: the fuses stay Mac only.
-  if (context.electronPlatformName === 'linux') return wrapBinary(context.appOutDir, context.packager.executableName)
+  // The fuses stay Mac only. On Linux: the MyGo folder when asked for
+  // (scripts/dist-linux-mygo.mjs), else the Electron app behind its launch script.
+  if (context.electronPlatformName === 'linux') {
+    if (process.env.COOKREW_MYGO === '1') return require('./mygo-graft-linux.cjs').graftMyGoLinux(context)
+    return wrapBinary(context.appOutDir, context.packager.executableName)
+  }
   if (context.electronPlatformName !== 'darwin') return
   const { flipFuses, FuseV1Options, FuseVersion } = await import('@electron/fuses')
   const app = `${context.appOutDir}/${context.packager.appInfo.productFilename}.app`

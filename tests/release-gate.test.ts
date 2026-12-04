@@ -36,6 +36,14 @@ describe('missingAssets', () => {
   it('assets of another version do not count', () => {
     expect(missingAssets(all, '0.6.0')).toContain('Cookrew-0.6.0-arm64-mac.zip')
   })
+
+  // The Linux MyGo build (dist-linux-mygo.mjs): required when the workflow that builds it asks.
+  it('asks for the Linux build only when told to, by the name dist:linux gives it', async () => {
+    const { linuxAssetName } = await import('../scripts/dist-linux-mygo.mjs')
+    expect(missingAssets(all, '0.5.0', { linux: true })).toEqual([linuxAssetName('0.5.0')])
+    expect(missingAssets([...all, 'Cookrew-0.5.0-linux-x64.tar.gz'], '0.5.0', { linux: true })).toEqual([])
+    expect(missingAssets(all, '0.5.0')).toEqual([])
+  })
 })
 
 describe('isPrerelease', () => {
