@@ -360,33 +360,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	})
 	stateRev, listRev := s.stateRev, s.listRev
 	go func() {
+		// The workspace and its list, read until they land (first_load.go).
+		s.firstLoad(ctx, src, update, stateRev, listRev)
 		load, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		// Each answer keeps its own error: the closures run later, on the UI thread.
-		state, stateErr := src.Workspace(load)
-		update(func() {
-			if ctx.Err() != nil || s.stateRev != stateRev || s.pending {
-				return
-			}
-			if stateErr != nil {
-				s.Err = stateErr.Error()
-				return
-			}
-			s.applyWorkspace(state)
-		})
-		list, listErr := src.Workspaces(load)
-		update(func() {
-			if ctx.Err() != nil || s.listRev != listRev || s.pending {
-				return
-			}
-			if listErr != nil {
-				if s.Err == "" {
-					s.Err = listErr.Error()
-				}
-				return
-			}
-			s.applyList(list)
-		})
 		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {
 			var gauges Gauges
 			if json.Unmarshal(g, &gauges) == nil {
