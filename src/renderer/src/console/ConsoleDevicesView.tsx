@@ -12,6 +12,7 @@ import '../header.css'
 import type { MachineView } from '../zoom/zoom-model'
 import type { ConsolePush } from './console-push'
 import { PushMenuItem } from './ConsolePushItem'
+import { PairAction } from './PairAction'
 
 /**
  * THE ACCOUNT'S MACHINES. Each is drawn as a machine: a frame, a screen, its
@@ -205,6 +206,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       {notice && (
         <p className="cd-notice" role="status">
           <span>{notice}</span>
+          <PairAction message={notice} />
           <button type="button" className="cd-quiet" onClick={() => runtime.dismissNotice()} aria-label="Dismiss">
             ×
           </button>

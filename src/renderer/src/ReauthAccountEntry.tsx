@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import type { GrantOptions, PairOffer } from '../../shared/account-pair'
 import { REAUTH_COPY, machineSentence } from './auth-gate'
 import { enterWithGrant, grantOptions, proveForGrant, type PairClientDeps, type ProveResult } from './account-pair-client'
+import { PairAction } from './console/PairAction'
+import { DEFAULT_CONSOLE_ORIGIN } from '../../shared/path-badge'
 
 /**
  * THE ACCOUNT'S WAY IN, on the Not paired card (owner 2026-11-09).
@@ -100,7 +102,15 @@ export function ReauthAccountEntry({ offer, deps, handle, onEntered }: ReauthAcc
   )
 
   if (phase.kind === 'entering') return <p className="cr-reauth-body">{REAUTH_COPY.enterEntering}</p>
-  if (phase.kind === 'said') return <p className="cr-reauth-body">{phase.sentence}</p>
+  if (phase.kind === 'said') {
+    return (
+      <>
+        <p className="cr-reauth-body">{phase.sentence}</p>
+        {/* A machine's own page: the pair page is the console's (QA F2, a way to press, not directions only). */}
+        <PairAction message={phase.sentence} base={DEFAULT_CONSOLE_ORIGIN} />
+      </>
+    )
+  }
   const { options } = phase
   const passkeyOffered = options.methods.passkey && options.passkey !== null && deps.passkey !== null
   return (

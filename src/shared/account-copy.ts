@@ -206,7 +206,7 @@ export const V3_COPY = machineTable({
    * --token` prints. USE WI-FI is gone from it: it was answered at the machine.
    */
   'm5.unpaired':
-    'Scan the QR on the Mac’s avatar → Pair a phone, or paste the link `cookrew mobile --token` printed.',
+    'On the Mac, press New device → A phone and type its code at console.cookrew.dev/pair, or paste the link `cookrew mobile --token` printed.',
   /**
    * M5, the card on a machine of the account: the way in that needs nobody
    * there. Owner 2026-11-09: one verification opens every machine of the
