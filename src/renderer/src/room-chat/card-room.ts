@@ -27,7 +27,8 @@ export interface CardRoom {
 }
 
 /** This machine's own page may hold a room: a page served by a machine, or the console's machine. */
-const pageMayHoldRoom = (): boolean => isRemoteMode() && !isDemoMode()
+// A render with no window (a server render, a test) is no machine's page, so it holds no room.
+const pageMayHoldRoom = (): boolean => typeof window !== 'undefined' && isRemoteMode() && !isDemoMode()
 
 /** The room whose CHAT this card is, or null for any other card. */
 export function useCardRoom(card: { readonly id: string; readonly name: string } | null): CardRoom | null {
