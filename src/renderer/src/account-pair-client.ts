@@ -125,20 +125,20 @@ export type SealUnavailable = 'no-code' | 'code-replaced' | 'code-unverified' | 
  */
 export const SEALED_ONLY_COPY = {
   noCode:
-    'This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once (on the machine: your avatar → Devices → Pair a phone), then try again.',
+    'This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once: on the machine, New device → A phone shows a code; type it on the pair page, then try again.',
   unopened:
     'This machine takes only sealed connections, and the sealed connection to it could not be opened just now. Try again in a moment.',
   // The Mac's own word, proved with the held code. Its new code, scanned, waits beside the held one, and the
   // next refusal vouches for exactly that code (path/seal-next-code.ts): scanning is what ends this.
   codeReplaced:
-    'This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Scan the code on the machine’s screen (your avatar → Devices → Pair a phone), then try again.',
+    'This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Get its new code on the machine (New device → A phone) and type it on the pair page, then try again.',
   // Not proved: it may not be the machine's word at all. So nothing is said about the machine, nothing this
   // browser holds was taken, dropped or replaced on the strength of it, and nothing is promised of waiting:
   // a code the machine really lost needs this machine set up again on this browser, by a person, on purpose.
   codeUnverified:
     'This machine takes only sealed connections, and the sealed connection turned down the connect code this browser holds, with no proof that the answer came from the machine. This browser changed nothing, and cannot replace that code on an unproven answer.',
   unknown:
-    'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once (on the machine: your avatar → Devices → Pair a phone).'
+    'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once: on the machine, New device → A phone shows a code for the pair page.'
 } as const
 
 const SENTENCES: Readonly<Record<SealUnavailable, string>> = {

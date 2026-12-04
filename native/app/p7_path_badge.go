@@ -51,7 +51,7 @@ var p7HeldSentences = map[string]string{
 	"unpaired":   "Via cookrew.dev relay. This browser has no sealed session with your Mac; pair it from the Mac once to go direct.",
 	"sealing":    "Via cookrew.dev relay. The sealed session to your Mac has not been confirmed yet.",
 	"ice":        "Via cookrew.dev relay. Your Mac answered, but the direct link never opened (its addresses did not connect from here).",
-	"sealedOnly": "Via cookrew.dev relay. Your Mac now refuses plain connections. Pair this device with it once (Pair a phone) to continue.",
+	"sealedOnly": "Via cookrew.dev relay. Your Mac now refuses plain connections. Pair this device with it once (on the Mac: New device → A phone, then type its code at console.cookrew.dev/pair) to continue.",
 }
 
 // ── reach-names.ts: an address from the name a Mac spells it in ──
