@@ -48,6 +48,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	to, rows := s.promptTo()
 	d := s.promptDraft(to)
 	p.syncShown(to, d)
+	s.followLine(to, d, rows)
 	// A row's key typed into an empty box answers the menu the agent waits on (WaitChoices.tsx).
 	if to != "" && p.waitKey == "" && utf8.RuneCountInString(*d) == 1 && !p.who && s.waitKeyed(to, *d) {
 		*d, p.shown, p.lastShown = "", "", ""

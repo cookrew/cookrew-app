@@ -362,6 +362,11 @@ func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 
 // typeKeys sends keys to an agent's terminal, in order with what its view types.
 func (s *Store) typeKeys(id, data string) {
+	s.typeKeysThen(id, data, nil)
+}
+
+// typeKeysThen is typeKeys whose done (when set) hears how the write went, off the UI thread.
+func (s *Store) typeKeysThen(id, data string, done func(error)) {
 	if s.src == nil {
 		return
 	}
@@ -369,7 +374,7 @@ func (s *Store) typeKeys(id, data string) {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
 	}
-	s.keys <- termKeys{id, data}
+	s.keys <- termKeys{id, data, done}
 }
 
 // noteInput is when this window last typed into an agent: a view opened soon after claims its size.
