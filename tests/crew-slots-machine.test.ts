@@ -7,7 +7,10 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import http from 'node:http'
+import type net from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { WorkspaceStore } from '../src/main/store'
 import { buildFleet, type FleetInput } from '../src/main/fleet/build'
 import { slotsAmong, slotsOf as readSlots, swapped, withSlots } from '../src/shared/crew-slots'
@@ -131,5 +134,56 @@ describe('a view', () => {
     fromFeed('w-quiet', { b: 'a', a: 'b' })
     off()
     expect(told).toBe(1)
+  })
+})
+
+describe('POST /api/workspaces/:id/crew-swap (every view: the Go app, the console, a phone)', () => {
+  const PAIRING = 'pairing-token-123'
+  const WALL = 'wall-token-456'
+  const cleanup: Array<() => void> = []
+  afterEach(() => {
+    for (const run of cleanup.splice(0)) run()
+  })
+  const start = async (store: WorkspaceStore): Promise<number> => {
+    const deps = { pairingToken: PAIRING, wallToken: WALL, store } as unknown as MobileApiDeps
+    const server = http.createServer((request, response) => {
+      const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
+      void handleMobileApi(request, response, url, deps).then((handled) => {
+        if (!handled) response.writeHead(404).end()
+      })
+    })
+    cleanup.push(() => server.close())
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return (server.address() as net.AddressInfo).port
+  }
+  const post = async (port: number, p: string, token: string, body: unknown) => {
+    const response = await fetch(`http://127.0.0.1:${port}${p}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+    const text = await response.text()
+    return { status: response.status, body: text ? JSON.parse(text) : {} }
+  }
+
+  it('swaps on the machine and answers the swaps as they now stand', async () => {
+    const { store, ws } = storeWith(['a', 'b', 'c'])
+    const port = await start(store)
+    expect(await post(port, `/api/workspaces/${ws}/crew-swap`, PAIRING, { a: 'a', b: 'c' })).toEqual({ status: 200, body: { slots: { a: 'c', c: 'a' } } })
+    expect(store.workspaceState(ws).crewSlots).toEqual({ a: 'c', c: 'a' })
+  })
+
+  it('refuses what is not two of its agents, and a body that is not one, as a 400', async () => {
+    const { store, ws } = storeWith(['a', 'b'])
+    const port = await start(store)
+    expect((await post(port, `/api/workspaces/${ws}/crew-swap`, PAIRING, { a: 'a', b: 'zz' })).status).toBe(400)
+    expect((await post(port, `/api/workspaces/${ws}/crew-swap`, PAIRING, null)).status).toBe(400)
+  })
+
+  it('the read-only wall token may not move anyone', async () => {
+    const { store, ws } = storeWith(['a', 'b'])
+    const port = await start(store)
+    expect((await post(port, `/api/workspaces/${ws}/crew-swap`, WALL, { a: 'a', b: 'b' })).status).toBe(401)
+    expect(store.workspaceState(ws).crewSlots).toBeUndefined()
   })
 })
