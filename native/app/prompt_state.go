@@ -29,6 +29,8 @@ type promptBox struct {
 	// inRef is the words' field: the box's ring is the seal's while it has the focus
 	// (global-prompt.css · .cr-prompt:focus-within).
 	inRef ui.Ref
+	// boxRef is the box: the "@…" list stands over the words' field, found from the box as last laid out.
+	boxRef ui.Ref
 	// tuneX is the new agent's tune chip's left, from the box's, as last drawn: its menu rises from there.
 	tuneX, boxX float32
 	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
@@ -53,6 +55,15 @@ type promptBox struct {
 	who      bool
 	whoQuery string
 	whoAt    string
+
+	// The "@…" / "#…" list (prompt_suggest.go): the pending name it was opened for, the row ⏎
+	// takes, the draft Esc put it away at, and a tapped name the field takes as it is built.
+	suggestFor    string
+	suggestSel    int
+	dismissed     bool
+	dismissedAt   string
+	suggestTaking bool
+	suggestTake   string
 
 	busy  bool
 	err   string

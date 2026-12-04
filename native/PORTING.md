@@ -556,10 +556,12 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   the TS on ~11k random cases with İ, Σ, CJK and emoji (parity/oracle/prompt.mjs: who-keys, item-user, wait-choice,
   wait-answer, WaitChoices' words, send-plan, prompt-words, extras-pref, SentToast, face-tip, launch-pref,
   NewAgentTune, launch-tune, new-agent-pick, speakable, dictation, attach, draft-pictures, clipboard-image,
-  artifact-refs, mentionTarget). Not yet: the folded face's and the box's flights (face-flip, fold-flight), drops on the
+  artifact-refs, mentionTarget, pendingName + suggestionsFor). "@…" and "#…" offer the names they could become
+  while the box has the focus (prompt_suggest.go): six at most over the words, ↑ ↓, ⏎ or Tab takes one, Esc puts the
+  list away until the words change, a tap takes one and the box keeps the focus (KeepFocus). Not yet: the folded face's and the box's flights (face-flip, fold-flight), drops on the
   box or the face, Enter opening a folded box, a press outside folding it, ⌘-hold to talk, the browser's and the phone's
   ears (the console shows no mic), a spoken sentence to Sous, the browser's voice when the Mac's is missing (it says so),
-  the console's 📎 (no picker on js), the "@"/"#" suggestion list, wiring a #ref to the agent (connectNodes), the first
+  the console's 📎 (no picker on js), wiring a #ref to the agent (connectNodes), the first
   screen's box (first-run keeps its own), the harness and tune picks surviving a restart, ＋ menu's OPEN NOW rows, the
   folded face's custom tip styling (the theme's tooltip draws it). Not pixel-compared yet: no reference capture of the
   open picker or the folded face; the wait box is drawn to wait-choices.css's numbers and sits in item-note's
