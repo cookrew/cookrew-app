@@ -1,6 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 import type { ThemeName } from './color-scheme'
-import { isDrawnSkin, skinTerminal } from './skins/skin-look'
+import { isDrawnSkin, skinGlass, skinTerminal } from './skins/skin-look'
 
 /* THE LIVE TERMINAL'S COLOURS. xterm draws on a canvas, so no stylesheet
    reaches it: each theme of the app names its palette here. */
@@ -96,3 +96,13 @@ export const ROOT_THEME = {
 /** Which palette the terminal wears: a skin's own, the root theme's, else night or paper. */
 export const terminalTheme = (theme: ThemeName, night: boolean): ITheme =>
   isDrawnSkin(theme) ? skinTerminal(theme, night) : theme === 'root' ? ROOT_THEME : night ? NIGHT_THEME : PAPER_THEME
+
+/**
+ * The live terminal's palette as it is drawn: on a glass skin (skin-look.ts ·
+ * Glass) it has no ground of its own, so the sheet's glass shows through its
+ * cells, and xterm must be told to allow it (allowTransparency).
+ */
+export const liveTerminalTheme = (theme: ThemeName, night: boolean): { theme: ITheme; transparent: boolean } => {
+  const palette = terminalTheme(theme, night)
+  return skinGlass(theme) ? { theme: { ...palette, background: 'rgba(0, 0, 0, 0)' }, transparent: true } : { theme: palette, transparent: false }
+}

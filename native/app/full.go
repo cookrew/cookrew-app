@@ -97,8 +97,15 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 // agentSheet is the agent's own sheet: its head, its body and its artifacts.
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
-	// The sheet.
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
+	// The sheet: paper, or glass on a skin whose sheet is glass (skin_glass.go).
+	sheet := ui.Box(c).Size(f(sw), f(sh))
+	gl := skinGlassOf(s.pageSkin())
+	if gl != nil {
+		sheet = glassSheet(sheet, gl, k)
+	} else {
+		sheet = sheet.Background(k.Card).Radius(16)
+	}
+	At(sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
 		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
 		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
@@ -199,8 +206,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			// The pane holds the terminal: .popout-terminal's card round the grid and the theme's ground
 			// under the cells, painted by the box under the (transparent) terminal (p2_term_ground.go).
+			// On glass the pane paints no ground: the terminal's words sit on the sheet's glass.
 			pane := ui.Box(c).Size(bw, gh).Clip()
-			if g, ok := t.Scr.(p2Grounded); ok {
+			if g, ok := t.Scr.(p2Grounded); ok && gl == nil {
 				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, k.Card) })
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
