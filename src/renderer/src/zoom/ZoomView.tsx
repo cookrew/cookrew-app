@@ -23,7 +23,7 @@ import { MachineTrustRow, useMachineTrust } from './MachineTrustRow'
 import { ShelfCard } from './ShelfCard'
 import { groupsOf } from './DevicesAgents'
 import { RemotePickCard } from './RemotePickCard'
-import { slotsOf, withSlots } from './crew-slots'
+import { fromFeed, setSwapAsk, slotsOf, withSlots } from './crew-slots'
 import { LOCAL_MACHINE, readingOrder, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
 import { focusPickBox, revealIn, useAgentKeys, type KeysStop } from './use-agent-keys'
 import { CardScaleContext } from './AgentCard'
@@ -156,6 +156,15 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const [nameAsked, setNameAsked] = useState<string | null>(null)
   const localMachine = fleet.machines.find((m) => m.local)
   const fleetWorkspaces = localMachine?.workspaces ?? []
+  // The crew's arrangement is the machine's (crew-slots.ts): each workspace's swaps from the feed, and a drop asks it.
+  useEffect(() => {
+    for (const w of fleetWorkspaces) fromFeed(w.id, w.slots)
+  }, [fleetWorkspaces])
+  useEffect(() => {
+    const swap = cookrew().swapCrew
+    setSwapAsk(swap ? (ws, a, b) => swap(ws, a, b) : null)
+    return () => setSwapAsk(null)
+  }, [])
   // The fleet's name is the one the phone can know: remote-api has no machineName().
   const machine = (nameAsked ?? localMachine?.name ?? 'This desktop').replace(/\.local$/i, '')
   const [error, setError] = useState<string | null>(null)

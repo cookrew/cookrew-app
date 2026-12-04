@@ -84,6 +84,7 @@ func (s *Store) m15Model() zoom.M15Model {
 		m.Agents = append(m.Agents, zoom.Agent{ID: a.ID, Orch: a.Orch})
 	}
 	m.Ties = s.tiesOf(ws)
+	m.Slots = s.crewSlotsOf(ws)
 	for _, a := range ws.Agents {
 		for _, at := range a.Attachments {
 			m.Items = append(m.Items, zoom.Item{ID: at.ID, Owners: []string{a.ID}})

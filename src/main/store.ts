@@ -37,6 +37,7 @@ import type { CookrewEvent, EventActor } from './event-log'
 import { upgradeNode } from './node-upgrades'
 import { multiInstanceDefault } from './launch-defaults'
 import { isWorkspaceIcon } from '../shared/workspace-door'
+import { slotsAmong, swapped } from '../shared/crew-slots'
 import type { RecoverableSnapshot } from './recoverable'
 
 const DATA_DIR = cookrewHome()
@@ -1441,6 +1442,24 @@ export class WorkspaceStore extends EventEmitter {
     })
     if (node?.kind === 'note') this.forgetNoteFile(node.id, this.here)
     if (node) this.emitOp(this.removedType(node.kind), node.id, node.name, this.here)
+  }
+
+  /**
+   * Two agents of a workspace swap places in its crew (shared/crew-slots.ts; owner, 2026-12-05:
+   * one arrangement on every view). Done here, on the machine, from the swaps as they stand, so
+   * two views swapping at once both land. Null when either is not an agent of that workspace.
+   */
+  swapCrew(workspaceId: string, aId: string, bId: string): Record<string, string> | null {
+    if (!this.registry.workspaces.some((w) => w.id === workspaceId) || aId === bId) return null
+    const agents = new Set(this.stateOf(workspaceId).nodes.filter((n) => n.kind === 'terminal').map((n) => n.id))
+    if (!agents.has(aId) || !agents.has(bId)) return null
+    let slots: Record<string, string> = {}
+    this.patchWorkspace(workspaceId, (state) => {
+      slots = slotsAmong(swapped(state.crewSlots ?? {}, aId, bId), agents)
+      const { crewSlots: _old, ...rest } = state
+      return Object.keys(slots).length > 0 ? { ...rest, crewSlots: slots } : rest
+    })
+    return slots
   }
 
   connect(aId: string, bId: string): Connection {

@@ -215,6 +215,12 @@ export interface FleetWorkspace {
    */
   newest?: FleetAttachment
   counts: { agents: number; notes: number; browsers: number }
+  /**
+   * The crew as the hand arranged it (WorkspaceState.crewSlots, shared/crew-slots.ts): which
+   * agent stands in whose laid-out place. Absent when nobody moved anyone, and from a desktop
+   * older than this field.
+   */
+  slots?: Record<string, string>
 }
 
 export interface FleetSnapshot {
