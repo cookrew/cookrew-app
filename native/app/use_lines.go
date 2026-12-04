@@ -274,8 +274,8 @@ func unlockSheetLines(p unlockSheetProps) []uline {
 		}
 		add(at, "body", "")
 		add("Open Cookrew and press New device → A phone, then type its code at console.cookrew.dev/pair.", "step", "")
-		add("Scan the QR code with this device, open the link in this browser, and sign in if asked. Then return to this Mac in Cookrew and try Unlock again.", "step", "")
-		add("Or paste the full link from the QR code", "label", "")
+		add("Then come back to this Mac in Cookrew and try Unlock again.", "step", "")
+		add("Or paste the full pairing link (`cookrew mobile` on the Mac prints one)", "label", "")
 		add("", "field:link", "")
 		if p.SetUp {
 			add("Use this link", "button", "use-link")

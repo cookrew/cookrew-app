@@ -335,7 +335,7 @@ describe('the Not paired copy', () => {
   it('speaks in the machine’s own word, and never says Mac before it knows', () => {
     // Before GET /api/pair answers, the neutral word.
     expect(reauthMessage('none')).toBe(
-      'Scan the QR on the machine’s avatar → Pair a phone, or paste the link `cookrew mobile --token` printed.'
+      'Scan the QR in the machine’s first-run hint “Pair a phone”, or paste the link `cookrew mobile --token` printed.'
     )
     expect(reauthMessage('none', 'linux')).not.toMatch(/\bMac\b/)
     expect(reauthMessage('none', 'darwin')).toBe(REAUTH_COPY.unpaired)
