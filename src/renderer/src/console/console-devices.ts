@@ -25,6 +25,7 @@ import { composeFleet, deckOf, snapshotOf, type ZoomCounts, type ZoomFleetMachin
 import { machineViewOf } from '../zoom/machine-view'
 import type { MachineView } from '../zoom/zoom-model'
 import type { MachineBlock } from '../relay-machine-call'
+import { needsPairing, SEALED_ONLY_TILE } from '../account-pair-client'
 
 /** A machine's own sentence is shown on the console's page: as its own, and no longer than this. */
 const MACHINE_WORDS_MAX = 160
@@ -134,7 +135,8 @@ export function standingOf(row: AccountMachine, at: { open: boolean; read: boole
   if (at.read) return { standing: 'live', say: null }
   if (at.block?.kind === 'refused') return { standing: 'blocked', say: DEVICES_COPY.says(row.name, at.block.message) }
   // The page's own sentence: whole, and not put in the machine's mouth.
-  if (at.block?.kind === 'page') return { standing: 'blocked', say: at.block.message }
+  // A pairing sentence is the banner's to say in full, with its button: the tile says it in one line.
+  if (at.block?.kind === 'page') return { standing: 'blocked', say: needsPairing(at.block.message) ? SEALED_ONLY_TILE : at.block.message }
   if (at.block?.kind === 'offline') return { standing: 'blocked', say: DEVICES_COPY.silent(row.name) }
   // One machine not taking the pass is about that machine: the gate, and the others, stand.
   if (at.block?.kind === 'needs-proof') return { standing: 'blocked', say: DEVICES_COPY.reproof(row.name) }
