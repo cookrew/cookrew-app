@@ -9,9 +9,12 @@
 // The rules these pin:
 //  - a wired card is still found first, wherever it lives (mirrored edges);
 //  - an unwired card on the CALLER'S canvas is found by name and wired;
-//  - a card on another workspace's canvas is never reached unwired;
-//  - a served caller keeps the old rule (wired only) — its canvas is a
-//    sandbox the owner prepared, not a room it may rewire;
+//  - then (owner, 2026-12-05) a card on ANOTHER workspace's canvas is found by
+//    name and wired too — but only when exactly one card there wears the name;
+//    two of them is refused, never guessed. The own canvas wins a clash with
+//    another workspace, as a wire wins a clash with the own canvas. The old
+//    "never reached unwired" and "a served caller keeps to its wires" rules
+//    are retired: there are no served agents;
 //  - `note delete` still needs a wire: removing is not asking;
 //  - any use of a browser or screen card wires it, before the verb runs (owner,
 //    2026-11-06): an agent's artifacts list must show what it has been using.
@@ -105,9 +108,50 @@ describe('reachByName — who a name can reach', () => {
     expect(hit).toBeNull()
   })
 
-  it('without a canvas (a served caller) reaches only what is wired', () => {
+  it('without a canvas reaches only what is wired', () => {
     const hit = reachByName({ selfId: me.id, name: 'Forge', kind: 'terminal', wired: [], canvas: null })
     expect(hit).toBeNull()
+  })
+
+  it('reaches a card on another workspace’s canvas and says to wire it', () => {
+    const hit = reachByName({
+      selfId: me.id, name: 'forge', kind: 'terminal', wired: [],
+      canvas: { workspaceId: 'ws', nodes: [me] },
+      elsewhere: () => [{ workspaceId: 'far', nodes: [farForge] }]
+    })
+    expect(hit).toEqual({ node: farForge, workspaceId: 'far', wire: true })
+  })
+
+  it('prefers its own canvas over another workspace', () => {
+    const hit = reachByName({
+      selfId: me.id, name: 'Forge', kind: 'terminal', wired: [],
+      canvas: { workspaceId: 'ws', nodes: [me, forge] },
+      elsewhere: () => [{ workspaceId: 'far', nodes: [farForge] }]
+    })
+    expect(hit).toEqual({ node: forge, workspaceId: 'ws', wire: true })
+  })
+
+  it('refuses a name two cards wear in other workspaces, never guesses', () => {
+    const otherForge = terminal('other-forge', 'FORGE')
+    const hit = reachByName({
+      selfId: me.id, name: 'Forge', kind: 'terminal', wired: [],
+      canvas: { workspaceId: 'ws', nodes: [me] },
+      elsewhere: () => [
+        { workspaceId: 'far', nodes: [farForge] },
+        { workspaceId: 'farther', nodes: [otherForge] }
+      ]
+    })
+    expect(hit).toEqual({ ambiguous: ['far', 'farther'] })
+  })
+
+  it('does not read other workspaces when the own canvas answers', () => {
+    let read = false
+    reachByName({
+      selfId: me.id, name: 'Forge', kind: 'terminal', wired: [],
+      canvas: { workspaceId: 'ws', nodes: [me, forge] },
+      elsewhere: () => { read = true; return [] }
+    })
+    expect(read).toBe(false)
   })
 })
 
@@ -153,12 +197,32 @@ describe('asking wires the asker to what it asked', () => {
     expect(store.workspaceState(other).connections).toHaveLength(0)
   })
 
-  it('does not reach a card on another workspace’s canvas', () => {
+  it('reaches a card on another workspace’s canvas and wires it', () => {
     const { store, deps, other } = setup()
     const me = store.addNode(terminal('t1', 'Velvet')) as TerminalNodeData
     store.addNodeToWorkspace(other, terminal('t9', 'Stranger'))
+    const target = reachCard(request('ask', ['Stranger', 'hi'], me.id), deps, 'Stranger', 'terminal', 'ask')
+    expect(target.id).toBe('t9')
+    expect(store.isConnected(me.id, 't9')).toBe(true)
+  })
+
+  it('refuses a name two other workspaces both have, naming them', () => {
+    const { store, deps, other } = setup()
+    const third = store.createWorkspace('Sandbox', '/tmp').id
+    const me = store.addNode(terminal('t1', 'Velvet')) as TerminalNodeData
+    store.addNodeToWorkspace(other, terminal('t8', 'Stranger'))
+    store.addNodeToWorkspace(third, terminal('t9', 'stranger'))
     expect(() => reachCard(request('ask', ['Stranger', 'hi'], me.id), deps, 'Stranger', 'terminal', 'ask'))
-      .toThrow(/not found in your workspace/)
+      .toThrow(/more than one agent is named 'Stranger' in other workspaces \(Playground, Sandbox\)/i)
+    expect(store.isConnected(me.id, 't8')).toBe(false)
+    expect(store.isConnected(me.id, 't9')).toBe(false)
+  })
+
+  it('still says not found when no workspace has the name', () => {
+    const { store, deps } = setup()
+    const me = store.addNode(terminal('t1', 'Velvet')) as TerminalNodeData
+    expect(() => reachCard(request('ask', ['Nobody', 'hi'], me.id), deps, 'Nobody', 'terminal', 'ask'))
+      .toThrow(/not found in any workspace/)
   })
 
   it('refuses to ask yourself', () => {
@@ -166,14 +230,6 @@ describe('asking wires the asker to what it asked', () => {
     const me = store.addNode(terminal('t1', 'Velvet')) as TerminalNodeData
     expect(() => reachCard(request('ask', ['Velvet', 'hi'], me.id), deps, 'Velvet', 'terminal', 'ask'))
       .toThrow(/that is you/i)
-  })
-
-  it('keeps a served caller to its wires', () => {
-    const { store, deps } = setup({ isServed: () => true })
-    const me = store.addNode(terminal('t1', 'Guest')) as TerminalNodeData
-    const plan = store.addNode(note('n1', '# Owner plan')) as NoteNodeData
-    expect(() => cmdNote(request('note', ['read', plan.name], me.id), deps)).toThrow(/not found/)
-    expect(store.isConnected(me.id, plan.id)).toBe(false)
   })
 
   it('still needs a wire to delete a note', () => {
