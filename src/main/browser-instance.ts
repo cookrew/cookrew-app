@@ -113,7 +113,7 @@ export interface BrowserInstance {
   /** The agent's hand on a screen: gestures in viewport points, resolved once the device took them. */
   act?(gestures: readonly Gesture[]): Promise<void>
   /**
-   * The active page's CDP connection, for the page replica's recorder
+   * The active page's CDP connection, for the layout stream's hooks
    * (replica/replica-tap.ts). Absent on a use card: a device screen has no DOM to record.
    */
   replicaTarget?(): LayoutCdp | null

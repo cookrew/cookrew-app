@@ -1,9 +1,8 @@
 /**
  * WHAT IS SECRET IN A DOCUMENT, REMEMBERED ON THE MAC (layout-scrub.ts uses it).
  *
- * The page replica keeps this book inside the page (replica/sensitive-script.ts);
- * the layout stream reads raw values from DOMSnapshot instead, so the same
- * rules are kept here, by backendNodeId, for the life of one document:
+ * The security audit of 2026-12-02 kept this book inside the page; the layout stream reads raw values from
+ * DOMSnapshot instead, so the same rules are kept here, by backendNodeId, for the life of one document:
  *
  *   A field is SENSITIVE when it is secret now (password, hidden, a secret
  *   autocomplete token anywhere in its token list), was ever secret in this

@@ -246,7 +246,7 @@ export interface HeadlessOptions {
   restoredCookies?: readonly VaultCookie[]
   /**
    * Keep the page's image bodies (layout/page-bodies.ts), so a phone can draw what the page loaded before it came,
-   * without a request of its own. True while the Mac's page replica switch is on.
+   * without a request of its own. True while the Mac's layout switch is on.
    */
   keepPageBodies?: () => boolean
   /**
@@ -860,7 +860,7 @@ export class HeadlessInstance {
   }
 
   /**
-   * The active tab's own CDP connection, for the page replica's recorder
+   * The active tab's own CDP connection, for the layout stream's hooks
    * (replica/replica-tap.ts), which goes into an isolated world of that page.
    * Null before a page is attached.
    */
