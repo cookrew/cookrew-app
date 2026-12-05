@@ -266,6 +266,7 @@ describe('the profile, the desktops and the password', () => {
     expect(store.get('drej')?.skin).toBe('shanshui')
     expect(store.setProfile('drej', { skin: 'Shanshui' }).ok).toBe(false)
     expect(store.setProfile('drej', { skin: 42 }).ok).toBe(false)
+    expect(store.setProfile('drej', { skin: 'poi' })).toEqual({ ok: false, reason: 'bad_profile' })
     expect(store.get('drej')?.skin).toBe('shanshui')
     expect(store.setProfile('drej', { skin: null }).ok).toBe(true)
     expect(store.get('drej')?.skin).toBeNull()

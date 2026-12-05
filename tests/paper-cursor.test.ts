@@ -13,6 +13,9 @@ describe("Claude Code's cursor on paper", () => {
   it('keeps the background swap when the text colour comes in another sequence', () => {
     expect(paperCursor('\x1b[38;2;0;0;0m\x1b[48;2;255;255;255m x')).toBe('\x1b[38;2;0;0;0m\x1b[48;2;45;42;32m x')
   })
+  it.each([false, true])('keeps the white cursor on the navy POI terminal (%s)', (night) => {
+    expect(paperCursor(CURSOR, 'poi', night)).toBe(CURSOR)
+  })
   it('passes everything else as sent', () => {
     const plain = '\x1b[38;2;215;119;87;49m✢ Beaming…\x1b[0m \x1b[48;2;40;80;40m+ added\x1b[0m'
     expect(paperCursor(plain)).toBe(plain)

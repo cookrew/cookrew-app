@@ -836,7 +836,7 @@ function TerminalOverlay({
         node.id,
         (raw) => {
           // On paper, Claude Code's white cursor cell is drawn as an ink block (paper-cursor.ts).
-          const chunk = isNight() ? raw : paperCursor(raw)
+          const chunk = paperCursor(raw, themeNow(), isNight())
           if (localScroll.admit(chunk)) curtain.write(detoxify(chunk), (c, done) => term.write(c, done))
         },
         (hello) => {

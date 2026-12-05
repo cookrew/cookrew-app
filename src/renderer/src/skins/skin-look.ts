@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
-import { skinInfo, type SkinId } from '../../../shared/skins'
+import { POI_ACCENT, skinInfo, type SkinId } from '../../../shared/skins'
+import { POI_CLASSIC, POI_MONITOR, POI_SANS, POI_TERMINAL, poiRules } from './poi-machine'
 
 /*
  * HOW EACH SKIN IS DRAWN (shared/skins.ts says which there are).
@@ -527,6 +528,13 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
     glass: { tint: 0.6, blur: 22, radius: 4 },
     texture: (p) => [...bokeh([p.warn, p.blue, p.ink, p.dev], 14), vignette('#000000', 0.5)]
   },
+  poi: {
+    light: POI_CLASSIC,
+    dark: POI_MONITOR,
+    display: POI_SANS,
+    body: POI_SANS,
+    texture: () => [{ image: 'none' }]
+  },
   riso: {
     light: pal(false, {
       paper: '#f4efe3', paper2: '#ebe5d6', card: '#faf6ec', sheet: '#fdfaf2',
@@ -580,8 +588,9 @@ export const skinSwatch = (id: SkinId, night: boolean): Swatch => {
 
 /** Every --sumi-* the ink theme defines, from one palette and its accent. */
 export const sumiTokens = (p: Pal, accent: string): Record<string, string> => {
-  const seal = legible(accent, p.paper, 3)
   const sealText = legible(accent, p.paper)
+  // The classic seal also holds small workspace counts in light ink.
+  const seal = accent === POI_ACCENT && !p.dark ? sealText : legible(accent, p.paper, 3)
   const shadow = p.dark ? '#000000' : mix(p.ink, '#000000', 0.4)
   return {
     'color-scheme': p.dark ? 'dark' : 'light',
@@ -674,8 +683,10 @@ const layered = (layers: readonly Layer[], grain: boolean): Record<string, strin
 /** One palette's rules, under `scope` (the skin's attribute, and night's where it has one). */
 const paletteRules = (scope: string, look: Look, p: Pal, accent: string): string => {
   const texture = look.texture(p)
+  const tokens = sumiTokens(p, accent)
+  const surface = look === LOOKS.poi ? { ...tokens, '--poi-edge': p.faint } : tokens
   const rules = [
-    `${scope} {\n${declare(sumiTokens(p, accent))}\n}`,
+    `${scope} {\n${declare(surface)}\n}`,
     `${scope} :is(body.cr-ink, .cr-stage) {\n${declare(layered(texture, false))}\n}`,
     `${scope} .zv-overview {\n${declare(layered(texture, true))}\n}`
   ]
@@ -724,6 +735,7 @@ export const skinCss = (id: DrawnSkin): string => {
   ]
   if (look.glow) parts.push(`${scope} :is(${BIG_TYPE}) {\n  text-shadow: 0 0 12px ${look.glow};\n}`)
   if (look.glass) parts.push(glassRules(scope, look.glass, first))
+  if (id === 'poi') parts.push(poiRules(scope))
   if (look.light && look.dark) {
     const night = paletteRules(`html:root[data-scheme='auto'][data-theme='${id}']`, look, look.dark, accent)
     parts.push(`@media (prefers-color-scheme: dark) {\n${night}\n}`)
@@ -735,6 +747,7 @@ export const skinCss = (id: DrawnSkin): string => {
 
 /** xterm draws on a canvas, so a skin names its terminal's colours here. */
 export const skinTerminal = (id: DrawnSkin, night: boolean): ITheme => {
+  if (id === 'poi') return POI_TERMINAL
   const p = paletteOf(id, night)
   const ground = p.dark ? p.paper2 : p.sheet
   const bright = (color: string): string => mix(color, p.dark ? '#ffffff' : '#000000', p.dark ? 0.3 : 0.15)

@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SKIN, SKINS, SKIN_IDS, skinFrom, type SkinId } from '../src/shared/skins'
+import { accountSkinFrom, DEFAULT_SKIN, POI_ACCENT, SKINS, SKIN_IDS, skinFrom, type SkinId } from '../src/shared/skins'
 import { applyColorScheme, applyTheme, isNight, themeFrom } from '../src/renderer/src/color-scheme'
 import { NIGHT_THEME, PAPER_THEME, ROOT_THEME, liveTerminalTheme, terminalTheme } from '../src/renderer/src/terminal-theme'
 import {
@@ -54,9 +54,9 @@ const palettes = drawn.flatMap((id) => {
 }) as [string, ReturnType<typeof paletteOf>][]
 
 describe('the list', () => {
-  it('is bowel’s thirteen, Cookrew’s glass and root, ink first and the default', () => {
-    expect(SKIN_IDS).toHaveLength(15)
-    expect(new Set(SKIN_IDS).size).toBe(15)
+  it('includes POI without changing the default', () => {
+    expect(SKIN_IDS).toContain('poi')
+    expect(new Set(SKIN_IDS).size).toBe(SKIN_IDS.length)
     expect(SKINS.map((s) => s.id)).toEqual([...SKIN_IDS])
     expect(DEFAULT_SKIN).toBe('ink')
     expect(SKIN_IDS[0]).toBe('ink')
@@ -71,7 +71,7 @@ describe('the list', () => {
   })
 
   it('draws every skin but ink and root from a palette, in the mode the list says', () => {
-    expect(drawn).toHaveLength(13)
+    expect(drawn).toEqual(SKIN_IDS.filter((id) => id !== 'ink' && id !== 'root'))
     for (const skin of SKINS.filter((s) => isDrawnSkin(s.id))) {
       const look = LOOKS[skin.id as DrawnSkin]
       const mode = look.light && look.dark ? 'both' : look.light ? 'light' : 'dark'
@@ -209,6 +209,37 @@ describe('the glass sheet', () => {
   })
 })
 
+describe('POI Machine', () => {
+  const poi = 'poi' as DrawnSkin
+
+  it('wears the classic window by day and the black monitor at night', () => {
+    expect(SKINS.find((skin) => skin.id === poi)).toMatchObject({ mode: 'both', accent: '#f2e02a' })
+    expect(skinSwatch(poi, false)).toMatchObject({ paper: '#d4ccb8' })
+    expect(skinSwatch(poi, true)).toMatchObject({ paper: '#050505' })
+    const css = bare(skinCss(poi))
+    expect(css).toMatch(/\.zv-fv-card[^}]*border-radius:\s*0/)
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)/)
+  })
+
+  it('keeps small text readable on the classic seal', () => {
+    const tokens = sumiTokens(paletteOf(poi, false), POI_ACCENT)
+    expect(contrast(tokens['--sumi-seal-fill'], tokens['--sumi-on-seal'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('extends the navy terminal across the xterm viewport, including beside the cell grid', () => {
+    expect(bare(skinCss(poi))).toMatch(/\.popout-terminal[^}]*--cr-terminal-viewport:\s*#0c1a3d/)
+    const transcript = readFileSync('src/renderer/src/transcript-paper.css', 'utf8')
+    expect(transcript).toMatch(/\.xterm-viewport[^}]*background-color:\s*var\(--cr-terminal-viewport, var\(--cream-hi\)\)/)
+  })
+
+  it.each([false, true])('keeps the opaque navy terminal by day and night (%s)', (night) => {
+    const { theme, transparent } = liveTerminalTheme(poi, night)
+    expect(transparent).toBe(false)
+    expect(theme).toMatchObject({ background: '#0c1a3d', foreground: '#ece4cf', cursor: '#f2e02a' })
+    expect(contrast(theme.foreground!, theme.background!)).toBeGreaterThanOrEqual(7)
+  })
+})
+
 describe('the picker’s swatches', () => {
   it('show every skin in its own ground and ink', () => {
     for (const id of SKIN_IDS) {
@@ -270,6 +301,17 @@ describe('the account’s pick, on this Mac', () => {
     expect(createSkinStore({ file, account: acct }).get()).toBe('celadon')
   })
 
+  it('keeps the POI preview local even when a previous account skin is held', async () => {
+    const acct = account('sakura')
+    const store = createSkinStore({ file, account: acct })
+    expect(store.choose('poi')).toBe('poi')
+    expect(await store.pull()).toBe('poi')
+    expect(await createSkinStore({ file, account: account(null) }).pull()).toBe('poi')
+    expect(acct.sent).toEqual([])
+    expect(store.choose('riso')).toBe('riso')
+    expect(acct.sent).toEqual(['riso'])
+  })
+
   it('takes the account’s pick from another Mac', async () => {
     const store = createSkinStore({ file, account: account('aurora') })
     const heard: string[] = []
@@ -304,6 +346,14 @@ describe('the account’s pick, on this Mac', () => {
 })
 
 describe('the registry', () => {
+  it('distinguishes an unset profile from a newer or machine-only value', () => {
+    expect(accountSkinFrom(null)).toBeNull()
+    expect(accountSkinFrom('riso')).toBe('riso')
+    expect(accountSkinFrom('poi')).toBeUndefined()
+    expect(accountSkinFrom('future-skin')).toBeUndefined()
+    expect(accountSkinFrom(undefined)).toBeUndefined()
+  })
+
   it('tells the owner the account’s skin, and none for an older account', () => {
     const account = { username: 'drej', displayName: 'Drej', avatar: null, claimedAt: 0, devices: [], desktops: [], recovery: [] } as unknown as V2Account
     expect(meBody(account, 'dev').skin).toBeNull()

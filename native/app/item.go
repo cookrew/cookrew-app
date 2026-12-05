@@ -101,7 +101,19 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	sw, sh := w-2*insetX, h-insetY-foot
 	f := func(v float64) float32 { return float32(v) }
 
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
+	poi := s.pageSkin() == "poi"
+	sheet := ui.Box(c).Size(f(sw), f(sh))
+	head, faceFont, titleInk, closeRadius := k, Serif, k.Ink, float32(11)
+	if poi {
+		sheet = poiFrame(sheet, k)
+		head, faceFont, titleInk, closeRadius = InkOf("poi", true), poiFace, k.Gold, 0
+	} else {
+		sheet = sheet.Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow)
+	}
+	At(sheet.Clip().Children(func() {
+		if poi {
+			poiHead(c, k, f(sw), f(g.rule))
+		}
 		// The head: its face, its name and what it is, the agent holding it, and the ×.
 		At(s.itemFace(c, k, t, 38), g.face[0], g.face[1])
 		line := "note"
@@ -114,8 +126,8 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			}
 		}
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - g.who[0] - 120))
-			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(sw - g.who[0] - 120))
+			ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(sw - g.who[0] - 120))
+			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(head.Muted).SingleLine().Width(f(sw - g.who[0] - 120))
 		}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		for i, o := range t.owners {
 			a := byID[o]
@@ -125,10 +137,12 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
-		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+		At(ui.Box(c).Size(22, 22).Radius(closeRadius).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
 		}), sw-g.del[0], g.del[1]).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
-		ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
+		if !poi {
+			ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
+		}
 
 		body := f(sh - g.rule - 1)
 		At(ui.Box(c).Size(f(sw), body).Children(func() {

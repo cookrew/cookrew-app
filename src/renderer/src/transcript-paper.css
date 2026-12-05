@@ -191,7 +191,7 @@
 }
 
 .lod-overlay .xterm .xterm-viewport {
-  background-color: var(--cream-hi) !important;
+  background-color: var(--cr-terminal-viewport, var(--cream-hi)) !important;
 }
 
 /* The phone: the transcript's text keeps clear of the checkpoint rail (30px

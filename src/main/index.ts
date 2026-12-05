@@ -359,7 +359,7 @@ import { findChrome } from './headless-chrome'
 import { interactiveBrowserDefault, relayOrigin, widenedPath } from './launch-defaults'
 import { createLaunchSettings, launchSettingsPath } from './launch-settings'
 import { createSkinStore, skinPath } from './skin-store'
-import { isSkinId, type SkinId } from '../shared/skins'
+import { accountSkinFrom, type SkinId } from '../shared/skins'
 import { forgetCardWindow } from './use-window-memory'
 import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, paintFailure } from './boot-failure'
@@ -1317,9 +1317,7 @@ const skins = createSkinStore({
     read: async () => {
       if (accounts.account() === null) return undefined
       const result = await accounts.profile()
-      // A registry that keeps no skins says nothing, which is not "none".
-      if (!result.ok || result.value.skin === undefined) return undefined
-      return isSkinId(result.value.skin) ? result.value.skin : null
+      return result.ok ? accountSkinFrom(result.value.skin) : undefined
     },
     write: async (skin) => accounts.account() !== null && (await accounts.setProfile({ skin })).ok
   }
