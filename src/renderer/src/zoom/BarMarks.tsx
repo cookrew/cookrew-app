@@ -1,4 +1,4 @@
-import { SNOOZE_MS, type HitlMark } from '../../../shared/hitl-book'
+import type { HitlMark } from '../../../shared/hitl-book'
 
 /**
  * MARK READ AND LATER, BESIDE THE CARD'S × (owner, 2026-12-05: a minimize
@@ -10,14 +10,14 @@ import { SNOOZE_MS, type HitlMark } from '../../../shared/hitl-book'
  *   ✓  Mark read   clears why it is here: a reply read (the tracker's, as
  *                  opening it does), a wait dismissed (that wait only: a new
  *                  one brings the face back)
- *   –  Later      its face put off for SNOOZE_MS, or until something new
- *                  happens to it (a new wait, a new reply)
+ *   –  Later      the card folds away and nothing else: the agent keeps its
+ *                  state and its face stays in the bar, to be dealt with later
+ *                  (owner, 2026-12-05: "Later是不改变状态继续留在hitl")
  *
- * Both name the reason by its start, the fleet's phaseSince on that agent's
- * machine (shared/fleet.ts; this machine's: bar-phases.ts): the value MyGo
- * writes too, so the two agree on which wait a mark clears. Where that start is
- * not known, neither is shown.
- * Each closes the card after.
+ * A dismissed wait is named by its start, the fleet's phaseSince on that
+ * agent's machine (shared/fleet.ts; this machine's: bar-phases.ts): the value
+ * MyGo writes too, so the two agree on which wait a mark clears. Where that
+ * start is not known, neither button is shown. Each closes the card.
  */
 
 /** Why an agent's face is in the bar, and since when (its machine's phaseSince). */
@@ -50,10 +50,8 @@ export function agentMarks(id: string, reason: FaceReason | undefined, deps: Mar
       else deps.write([{ kind: 'read', what: 'wait', id, at }])
       deps.close()
     },
-    onLater: () => {
-      deps.write([{ kind: 'snooze', what: 'agent', id, at, until: deps.now() + SNOOZE_MS }])
-      deps.close()
-    }
+    // Later changes nothing: the card folds away and the face stays where it is.
+    onLater: () => deps.close()
   }
 }
 
@@ -71,7 +69,7 @@ export function HitlMarkButtons({ name, actions, look }: { name: string; actions
       <button type="button" className={`${cls} read`} aria-label="Mark read" title={`Mark ${name} read`} onClick={actions.onRead}>
         ✓
       </button>
-      <button type="button" className={`${cls} later`} aria-label="Later" title="Later: back in 30 minutes, or sooner when something new happens" onClick={actions.onLater}>
+      <button type="button" className={`${cls} later`} aria-label="Later" title="Later: fold the card away; it stays in the bar" onClick={actions.onLater}>
         –
       </button>
     </>
