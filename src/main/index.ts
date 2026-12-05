@@ -278,7 +278,8 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
-import { boardBase, boardPrompt, boardUrl, ensureBoardCard } from './todo-board'
+import { boardBase, boardLines, boardPrompt, boardUrl, ensureBoardCard, postBoardOp } from './todo-board'
+import { BoardTurns } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -10743,8 +10744,25 @@ function registerIpc(handlers: RestoreHandlers): void {
     return shell.openExternal(canonical)
   })
 
+  // The TODO board kept from every card's turns, whatever its harness
+  // (board-turns.ts). Off while no board address is set: cardOf says null.
+  const boardTurns = new BoardTurns({
+    cardOf: (id) => {
+      const base = boardBase()
+      const hit = base ? store.nodeAcrossWorkspaces(id) : undefined
+      if (!base || !hit || hit.node.kind !== 'terminal') return null
+      return { url: boardUrl(base, store.slugOf(hit.workspaceId), hit.workspaceId), name: hit.node.name }
+    },
+    post: postBoardOp,
+    lines: boardLines,
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    log: (message) => console.error(message)
+  })
+
   // Turn/summary activity for the canvas cards.
   turns.on('activity', (activity) => {
+    boardTurns.onActivity(activity)
     lazyTerminals.reconsider(activity.terminalId)
     noteMoments(activity)
     // A routed card in flight is followed at the gateway; at rest, it is not.

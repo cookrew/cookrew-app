@@ -7,13 +7,15 @@ export interface Line {
   parent: string | null
   for: string | null
   claim: string | null
-  status: 'open' | 'doing' | 'done'
+  status: 'open' | 'doing' | 'waiting' | 'done'
   by: string | null
+  /** 'cookrew': added by the app from the agent's turn. */
+  via: 'cookrew' | null
   result: string | null
   doneBy: string | null
   note: string | null
 }
-export interface LogEntry { at: number; by: string; ok: boolean; msg: string; line: string | null }
+export interface LogEntry { at: number; by: string; ok: boolean; msg: string; line: string | null; via: 'cookrew' | null }
 export interface Doc {
   rev: number
   next: number
@@ -28,4 +30,4 @@ export const LANES: readonly string[]
 export const VERBS: readonly string[]
 export function emptyDoc(): Doc
 export function splitCommand(value: string): { name: string; rest: string } | null
-export function applyOp(doc: Doc, op: { input: string; value: string }, now: number): { doc: Doc; result: Result }
+export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew' }, now: number): { doc: Doc; result: Result }

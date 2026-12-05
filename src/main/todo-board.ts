@@ -136,3 +136,40 @@ export function ensureBoardCard(
   })
   return added.name
 }
+
+/** The board's HTTP API for a document address (note-site/server.mjs): /d/<doc> → /api/d/<doc>. */
+export function boardApi(docUrl: string): string | null {
+  try {
+    const url = new URL(docUrl)
+    const m = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(url.pathname)
+    return m ? `${url.origin}/api/d/${m[1]}` : null
+  } catch {
+    return null
+  }
+}
+
+const BOARD_TIMEOUT_MS = 5_000
+
+/** One command to the board, as Cookrew for an agent. */
+export async function postBoardOp(docUrl: string, op: { input: string; value: string; via: 'cookrew' }): Promise<{ ok: boolean; msg: string; line: string | null }> {
+  const api = boardApi(docUrl)
+  if (!api) return { ok: false, msg: 'not a board address', line: null }
+  const res = await fetch(`${api}/op`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(op),
+    signal: AbortSignal.timeout(BOARD_TIMEOUT_MS)
+  })
+  const body = (await res.json()) as { ok?: unknown; msg?: unknown; line?: unknown }
+  return { ok: body.ok === true, msg: typeof body.msg === 'string' ? body.msg : `HTTP ${res.status}`, line: typeof body.line === 'string' ? body.line : null }
+}
+
+/** The document's lines, as the board holds them. */
+export async function boardLines(docUrl: string): Promise<{ id: string; claim: string | null; status: string; lane: string }[]> {
+  const api = boardApi(docUrl)
+  if (!api) return []
+  const res = await fetch(api, { signal: AbortSignal.timeout(BOARD_TIMEOUT_MS) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = (await res.json()) as { lines?: unknown }
+  return Array.isArray(body.lines) ? (body.lines as { id: string; claim: string | null; status: string; lane: string }[]) : []
+}

@@ -8,6 +8,7 @@ import { harnessLaunchLine } from '../src/main/harness-launch'
 import { harnessFor } from '../src/main/harness'
 import {
   BOARD_CARD_NAME,
+  boardApi,
   boardBase,
   boardName,
   boardPrompt,
@@ -131,5 +132,14 @@ describe('the board card', () => {
 
   it('takes the name the workspace gave it when TODO was taken', () => {
     expect(ensureBoardCard([], 'u', (n) => ({ ...n, name: 'TODO 2' }))).toBe('TODO 2')
+  })
+})
+
+describe('the board API', () => {
+  it('is the document address under /api, and nothing else', () => {
+    expect(boardApi('https://note.cookrew.dev/d/cookrew-dev')).toBe('https://note.cookrew.dev/api/d/cookrew-dev')
+    expect(boardApi('http://127.0.0.1:5410/d/w-1')).toBe('http://127.0.0.1:5410/api/d/w-1')
+    expect(boardApi('https://note.cookrew.dev/d/../x')).toBeNull()
+    expect(boardApi('not a url')).toBeNull()
   })
 })
