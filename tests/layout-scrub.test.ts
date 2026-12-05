@@ -167,6 +167,49 @@ describe('echoes', () => {
   })
 })
 
+describe('a shaped echo of a secret (final scrub, main/layout/layout-echo.ts)', () => {
+  const pw = (): FakeNode => input({ type: 'password' }, SENTINEL)
+
+  it('is blanked through text-transform uppercase (the drawn string is upper case)', () => {
+    const out = take(fresh(), page(pw(), text('echo ' + SENTINEL.toUpperCase(), 300)))
+    const said = wire(out)
+    expect(said).not.toContain(SENTINEL.toUpperCase())
+    expect(said).not.toContain(SENTINEL)
+  })
+
+  it('is blanked when spaces are put between its characters', () => {
+    const spaced = SENTINEL.split('').join(' ')
+    const out = take(fresh(), page(pw(), text('echo ' + spaced, 300)))
+    expect(wire(out)).not.toContain('Z q 9')
+    expect(wire(out)).not.toContain(SENTINEL)
+  })
+
+  it('any 4+ character run of it is blanked, not only its start', () => {
+    const middle = SENTINEL.slice(4, 12)
+    const out = take(fresh(), page(pw(), text('echo ' + middle, 300)))
+    expect(wire(out)).not.toContain(middle)
+  })
+
+  it('is blanked when split across spans of one line (joined before matching)', () => {
+    const left: FakeNode = { text: SENTINEL.slice(0, 8), box: [8, 300, 80, 20] }
+    const right: FakeNode = { text: SENTINEL.slice(8), box: [88, 300, 120, 20] }
+    const out = take(fresh(), page(pw(), left, right))
+    expect(wire(out)).not.toContain(SENTINEL)
+    expect(wire(out)).not.toContain(SENTINEL.slice(0, 8))
+  })
+
+  it('is blanked inside an inline svg text node', () => {
+    const svg: FakeNode = { tag: 'svg', box: [0, 400, 200, 40], children: [{ tag: 'text', box: [0, 400, 200, 40], children: [text('echo ' + SENTINEL.toUpperCase(), 400)] }] }
+    const out = take(fresh(), page(pw(), svg))
+    expect(wire(out)).not.toContain(SENTINEL.toUpperCase())
+  })
+
+  it('ordinary words on the same line are kept', () => {
+    const out = take(fresh(), page(pw(), text('order 123 shipped', 300)))
+    expect(wire(out)).toContain('order 123 shipped')
+  })
+})
+
 describe('payment fields seal the document (the picture)', () => {
   const sealed = (root: FakeNode): void => {
     const out = take(fresh(), root)

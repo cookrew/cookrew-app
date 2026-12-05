@@ -17,6 +17,7 @@ import { diffLayoutLists, emptyLayoutDelta, type LayoutList } from '../../shared
 import { LAYOUT_LIST_MAX, layoutParts, type LayoutDown, type LayoutPictureReason } from '../../shared/layout-wire'
 import { newLayoutTables, toLayoutList, type LayoutTables } from './layout-convert'
 import type { LayoutImages } from './layout-images'
+import { scrubOutgoing } from './layout-echo'
 import { scrubSnapshot } from './layout-scrub'
 import { SecretBook } from './layout-secrets'
 import { geometryScale, normalizeScale, readSnapshot } from './layout-snapshot'
@@ -92,7 +93,8 @@ export class LayoutDocument {
       this.sealed = 'overflow'
       return { kind: 'sealed', reason: 'overflow' }
     }
-    const list = converted.list
+    // The last scrub, over what will actually be drawn (layout-echo.ts): CSS-transformed, spaced or split echoes.
+    const list = scrubOutgoing(converted.list, this.book)
     const messages: LayoutDown[] = []
     const last = this.last
     // A new viewport (the phone's size taken, or lost to an agent) is a whole list: deltas carry no viewport.

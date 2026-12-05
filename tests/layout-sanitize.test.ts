@@ -33,7 +33,7 @@ describe('a payment field is found in its own words', () => {
 
   it('ordinary fields are not card fields', () => {
     for (const attributes of [{ name: 'email' }, { name: 'search' }, { placeholder: 'Your name' }, { type: 'checkbox' }]) {
-      expect(field(attributes as Record<string, string>), JSON.stringify(attributes)).toBe(false)
+      expect(field(attributes as unknown as Record<string, string>), JSON.stringify(attributes)).toBe(false)
     }
     expect(isPaymentField('div', { name: 'cardnumber' })).toBe(false)
   })
