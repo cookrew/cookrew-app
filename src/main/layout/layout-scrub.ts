@@ -26,7 +26,7 @@
  * Frames' documents are judged (their secrets feed the echo search) but never
  * converted: a frame on the phone is ROI video, never its DOM.
  */
-import { PAYMENT_HINT, SECRET_AUTOCOMPLETE, isPaymentField } from '../../shared/replica-sanitize'
+import { PAYMENT_HINT, SECRET_AUTOCOMPLETE, isPaymentField } from '../../shared/layout-sanitize'
 import type { SecretBook, FieldFacts } from './layout-secrets'
 import { indexDocument, type DocumentIndex, type Snapshot } from './layout-snapshot'
 

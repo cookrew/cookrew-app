@@ -5,7 +5,7 @@
  */
 import type { LayoutOp } from '../../shared/layout-list'
 import { LAYOUT_STRING_MAX } from '../../shared/layout-list-read'
-import { SECRET_AUTOCOMPLETE } from '../../shared/replica-sanitize'
+import { SECRET_AUTOCOMPLETE } from '../../shared/layout-sanitize'
 import { backgroundLayers, cornerRadius, cssColor, px, round2 as r2, shadows, type LayoutStyle } from './layout-css'
 import type { DocumentIndex } from './layout-snapshot'
 
