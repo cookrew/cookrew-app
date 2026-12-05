@@ -75,13 +75,17 @@ function fakeClock() {
         if (at >= 0) timers.splice(at, 1)
       }
     },
-    /** Fire the timer armed for `ms` (the stat poll is always the shortest, so pick by delay). */
-    async fire(ms: number) {
-      const at = timers.findIndex((t) => t.ms === ms)
+    /**
+     * Fire the LAST timer armed for `ms`: the one just armed. Two delays can
+     * agree (the online cadence and the first backoff are both 30 s), and a
+     * test that means "the timer the monitor just armed" must not pick the
+     * stale one that is being replaced.
+     */
+    fire(ms: number) {
+      const at = timers.findLastIndex((t) => t.ms === ms)
       if (at < 0) throw new Error(`no timer at ${ms} ms; armed: ${timers.map((t) => t.ms).join(',')}`)
       const [t] = timers.splice(at, 1)
       t.fn()
-      await new Promise((r) => setTimeout(r, 30))
     }
   }
 }
@@ -138,7 +142,8 @@ describe('the monitor', () => {
     const clock = fakeClock()
     let binary = false
     const env: Record<string, string | undefined> = {}
-    const monitor = new GatewayMonitor({ discovery: { home, env }, hasBinary: () => binary, schedule: clock.schedule, watchDir: null, helloTimeoutMs: 500 })
+    const monitor = new GatewayMonitor({ discovery: { home, env }, hasBinary: () => binary, schedule: clock.schedule, watchDir: null })
+    let stop: (() => void) | undefined
     try {
       expect((await monitor.refresh()).status).toBe('absent')
       expect(fake.hits).toEqual([])
@@ -147,9 +152,9 @@ describe('the monitor', () => {
       binary = true
       env.MAGPIE_ADDR = `:${fake.port}`
       const seen: GatewayProbe[] = []
-      const stop = monitor.listen((p) => seen.push(p))
-      await new Promise((r) => setTimeout(r, 50))
-      expect(monitor.probe.status).toBe('online')
+      stop = monitor.listen((p) => seen.push(p))
+      // listen() starts the probe but does not wait for its HTTP response.
+      await expect.poll(() => monitor.probe.status, { timeout: 5_000 }).toBe('online')
       expect(monitor.probe.gateway).toMatchObject({ url: fake.url, v1: `${fake.url}/v1`, port: fake.port, version: '1.2.3', source: 'probe' })
       expect(monitor.probe.key).toBe('magpie-cookrew')
       expect(seen.map((p) => p.status)).toEqual(['online'])
@@ -158,22 +163,24 @@ describe('the monitor', () => {
       expect(clockTimer).toBeDefined()
 
       fake.answer = false
-      await clock.fire(ONLINE_EVERY_MS)
-      expect(monitor.probe.status).toBe('offline')
+      clock.fire(ONLINE_EVERY_MS)
+      await expect.poll(() => monitor.probe.status, { timeout: 5_000 }).toBe('offline')
       expect(clock.timers.some((t) => t.ms === OFFLINE_BACKOFF_MS[0])).toBe(true)
-      await clock.fire(OFFLINE_BACKOFF_MS[0])
-      expect(clock.timers.some((t) => t.ms === OFFLINE_BACKOFF_MS[1])).toBe(true)
+      clock.fire(OFFLINE_BACKOFF_MS[0])
+      await expect.poll(() => clock.timers.map((t) => t.ms), { timeout: 5_000 }).toContain(OFFLINE_BACKOFF_MS[1])
       // watchDir is null here (no watch could be placed), so the stat poll is
       // the backstop, re-armed each time it fires.
-      await clock.fire(10_000)
+      clock.fire(10_000)
       expect(clock.timers.filter((t) => t.ms === 10_000)).toHaveLength(1)
 
       stop()
+      stop = undefined
       expect(clock.timers).toHaveLength(0)
       fake.answer = true
       expect((await monitor.refresh()).status).toBe('online')
       expect(clock.timers).toHaveLength(0)
     } finally {
+      stop?.()
       await fake.close()
     }
   })
@@ -193,8 +200,9 @@ describe('the monitor', () => {
       },
       helloTimeoutMs: 500
     })
+    let stop: (() => void) | undefined
     try {
-      const stop = monitor.listen(() => {})
+      stop = monitor.listen(() => {})
       // Polled, not slept on: each step is a real round trip to the fake gateway, which a
       // loaded CI Mac does not finish in a fixed 50 ms (dev CI, 2026-12-03: source undefined).
       const seen = (): unknown[] => [monitor.probe.gateway?.source, monitor.probe.defaultModel]
@@ -210,7 +218,9 @@ describe('the monitor', () => {
       dirListener!()
       await expect.poll(seen, { timeout: 5_000 }).toEqual(['probe', null])
       stop()
+      stop = undefined
     } finally {
+      stop?.()
       await fake.close()
     }
   })
