@@ -276,6 +276,7 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
+import { boardBase, boardPrompt, boardUrl, ensureBoardCard } from './todo-board'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -4484,6 +4485,26 @@ function adoptablePiSession(terminalId: string, cwd: string): string | null {
  */
 // Every harness's session field, from the registry's own type: a new harness's
 // field cannot be left off what a spawn reads (contract rule 9).
+/**
+ * THE TODO BOARD for an agent about to start (todo-board.ts): when a board
+ * address is set, the workspace's pinned "TODO" card (made if missing) and the
+ * instructions its agents get. Undefined when the board is off; a failure only
+ * costs this spawn its board, never the spawn.
+ */
+function boardPromptFor(node: TerminalNodeData): string | undefined {
+  const base = boardBase()
+  const workspaceId = base ? store.ownerOf(node.id) : undefined
+  if (!base || !workspaceId) return undefined
+  try {
+    const url = boardUrl(base, store.slugOf(workspaceId), workspaceId)
+    const card = ensureBoardCard(store.workspaceState(workspaceId).nodes, url, (made) => store.addNodeToWorkspace(workspaceId, made))
+    return boardPrompt({ url, card, name: node.name, role: node.role })
+  } catch (error) {
+    console.error('[cookrew] todo board: no board for this spawn:', error)
+    return undefined
+  }
+}
+
 function spawnTracked(t: {
   id: string
   command: string
@@ -4603,10 +4624,12 @@ function spawnTracked(t: {
   const spawnRoute = route && !served ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] } : null
   // A routed card runs the route's model: a launch pick's model gives way to it.
   // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).
-  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings.
+  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
+  // and the TODO board's instructions. Never a served session's: a stranger's seat writes to no board.
+  const board = !served && cardNode?.kind === 'terminal' ? boardPromptFor(cardNode) : undefined
   const launched = harnessLaunchLine(
     spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessFor(effective)?.id) : directClaudeLine(effective),
-    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}) }
+    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}), ...(board ? { boardPrompt: board } : {}) }
   )
   const fresh = !ptys.get(t.id)
   let session: PtySession
