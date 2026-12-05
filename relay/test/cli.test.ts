@@ -114,20 +114,34 @@ describe('up', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('up with TURN', () => {
-  const turnConfig = async (name: string, binary: string, health = 0): Promise<string> =>
-    writeConfig(name, {
+  /**
+   * A free port OUTSIDE coturn's relay range. The config refuses a TURN port
+   * that falls inside minPort-maxPort, and on Linux freePort draws from the
+   * ephemeral range, which overlaps 40 000-40 100: turn.tlsPort was 40005 on
+   * CI (ubuntu, 12-05) and the relay exited 78 before it listened.
+   */
+  const turnPort = async (minPort: number, maxPort: number, except?: number): Promise<number> => {
+    for (;;) {
+      const port = await freePort()
+      if ((port < minPort || port > maxPort) && port !== except) return port
+    }
+  }
+  const turnConfig = async (name: string, binary: string, health = 0): Promise<string> => {
+    const port = await turnPort(40_000, 40_100)
+    return writeConfig(name, {
       ...rawTestConfig(dir, tls, [signer.jwk], { listen: { https: '127.0.0.1:0', http: null, health: `127.0.0.1:${health}` } }),
       turn: {
         enabled: true,
         binary,
         listenIp: '127.0.0.1',
         publicIp: '203.0.113.7',
-        port: await freePort(),
-        tlsPort: await freePort(),
+        port,
+        tlsPort: await turnPort(40_000, 40_100, port),
         minPort: 40_000,
         maxPort: 40_100
       }
     })
+  }
 
   it('exits 70, naming where it looked, when there is no coturn — and --no-turn still runs', async () => {
     const file = await turnConfig('no-coturn.json', path.join(dir, 'no', 'turnserver'))
