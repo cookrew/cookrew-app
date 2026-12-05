@@ -13,15 +13,18 @@ import { bootConsoleStage, type ConsoleStage } from './support/console-stage'
  * console on its static host, the registry on its split hosts, and three machines on real lines,
  * one of which (Studio) takes ONLY sealed connections, as the owner's MacBook does.
  *
- *   1. a fresh passkey sign-in: Devices opens the machines, the sealed-only one included, with
- *      no banner and no pairing step; Studio is entered;
- *   2. the pass runs out: the page goes to auth.cookrew.dev by itself, the passkey is touched
+ *   1. a fresh passkey sign-in: Devices opens the machines with no proof banner; the sealed-only
+ *      one says "Pair this browser to see inside." (owner 2026-12-05: a sealed-only Mac is opened
+ *      by pairing, never by signing in), and the page offers the pair page;
+ *   2. pairing by that link: the code Studio's New device → A phone shows, the six words, SAME
+ *      WORDS on Studio, and Studio opens, sealed;
+ *   3. signing out and in again: the pairing stays, and Studio opens with no pairing again;
+ *   4. the pass runs out: the page goes to auth.cookrew.dev by itself, the passkey is touched
  *      there, and it comes back open;
- *   3. the sign-in ends: the page goes to auth.cookrew.dev to sign in, says why there, and comes
+ *   5. the sign-in ends: the page goes to auth.cookrew.dev to sign in, says why there, and comes
  *      back to the machine it was on, its pairings kept;
- *   4. this browser is removed from the account: it says so, and signs in again on a fresh key;
- *   5. a machine that lets no account session in: the pairing message offers the pair page;
- *   6. a machine's pairing link opened signed out keeps its code through the sign-in.
+ *   6. this browser is removed from the account: it says so, and signs in again on a fresh key;
+ *   7. a machine's pairing link opened signed out keeps its code through the sign-in.
  *
  * GATED (COOKREW_ONE_SIGN_IN_E2E=1): it builds the console and launches Chrome.
  *   COOKREW_ONE_SIGN_IN_E2E=1 npx vitest run tests/one-sign-in.e2e.test.ts
@@ -60,13 +63,22 @@ suite.each([
   const text = (): Promise<string> => tab.text()
   const studioLive = (): string => `[...document.querySelectorAll('.dc-machine[data-standing=live]')].some((tile) => /Studio Mac/.test(tile.innerText))`
 
-  /** Nothing on the page asks for a proof of its own, or for a pairing step. */
-  const noSecondStep = async (where: string): Promise<void> => {
-    const said = await text()
-    expect(said, where).not.toContain('Prove it’s you')
-    expect(said, where).not.toContain('Pair this browser')
-    expect(said, where).not.toContain('takes only sealed connections')
+  /** Nothing on the page asks for a proof of its own. */
+  const noProof = async (where: string): Promise<void> => {
+    expect(await text(), where).not.toContain('Prove it’s you')
     expect(await tab.evaluate<boolean>(`!document.querySelector('.cd-gate .cd-primary')`), `${where}: no banner`).toBe(true)
+  }
+  /** And, Studio paired, nothing asks for a pairing either. */
+  const noPairing = async (where: string): Promise<void> => {
+    await noProof(where)
+    expect(await text(), where).not.toContain('Pair this browser')
+    expect(await text(), where).not.toContain('takes only sealed connections')
+  }
+  const insideStudio = `document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`
+  const signInWithPasskey = async (): Promise<void> => {
+    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /passkey/i.test(document.body.innerText)`, 'the sign-in page on the auth host', 30_000)
+    await tab.click('button', /sign in with a passkey/i)
+    await tab.until(`location.origin === ${JSON.stringify(origin())}`, 'back on the console', 30_000)
   }
 
   beforeAll(async () => {
@@ -91,7 +103,7 @@ suite.each([
     await stage?.close()
   })
 
-  it('1. a fresh passkey sign-in: Devices opens every machine, the sealed-only one too, with no banner and no pairing step', async () => {
+  it('1. a fresh passkey sign-in: no proof banner; the sealed-only machine says to pair, and the page offers the pair page', async () => {
     await tab.goto(`${origin()}/`)
     await tab.until(`document.querySelector('.cd-signin .cd-primary')`, 'the sign-in view')
     await shot('1a-signed-out')
@@ -100,31 +112,67 @@ suite.each([
     await shot('1b-auth-host-sign-in')
     await tab.click('button', /sign in with a passkey/i)
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/'`, 'back on the console, signed in', 30_000)
-    await tab.until(`document.querySelectorAll('.dc-machine[data-standing=live]').length === 2 && ${studioLive()}`, 'both up-to-date machines read, Studio (sealed only) among them', 45_000)
-    await noSecondStep('Devices after a passkey sign-in')
-    expect(stage.studio.sealed().sessions, 'Studio was reached on a sealed session').toBeGreaterThanOrEqual(1)
+    await tab.until(`document.querySelectorAll('.dc-machine[data-standing=live]').length === 1`, 'the machine that takes plain connections, read', 45_000)
+    await tab.until(
+      `[...document.querySelectorAll('.dc-machine')].some((tile) => /Studio Mac/.test(tile.innerText) && /Pair this browser to see inside\\./.test(tile.innerText)) && document.querySelector('a.cd-pair-action')`,
+      'Studio, sealed only, saying to pair, and the link to the pair page',
+      45_000
+    )
+    await noProof('Devices after a passkey sign-in')
+    const said = await text()
+    expect(said).toContain('New device → A phone')
+    expect(said).not.toMatch(/avatar → Devices/)
+    // Signing in never opens a sealed-only machine: nothing in the clear reached it but the refusals.
+    expect(stage.studio.sealed().sessions).toBe(0)
+    expect(stage.studio.sealed().refusedPlain).toBeGreaterThan(0)
     await sleep(500)
-    await shot('1c-devices-open')
-
-    // Pressed where a finger would: an empty corner of Studio's screen (its workspaces' chips sit on the rest).
-    const studioBox = await tab.evaluate<{ x: number; y: number; width: number; height: number } | null>(`(() => {
-      const tile = [...document.querySelectorAll('.dc-machine[data-standing=live]')].find((one) => /Studio Mac/.test(one.innerText))
-      const screen = tile && tile.querySelector('.zv-machine')
-      if (!screen) return null
-      screen.scrollIntoView({ block: 'center' })
-      const r = screen.getBoundingClientRect()
-      return { x: r.x, y: r.y, width: r.width, height: r.height }
-    })()`)
-    expect(studioBox).not.toBeNull()
-    await tab.clickAt((studioBox?.x ?? 0) + (studioBox?.width ?? 0) * 0.88, (studioBox?.y ?? 0) + (studioBox?.height ?? 0) * 0.85)
-    await tab.until(`location.pathname === '/d/${stage.studio.deviceId}'`, 'the address of Studio')
-    await tab.until(`document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`, 'Studio’s workspaces, read sealed', 45_000)
-    await noSecondStep('inside Studio')
-    await sleep(600)
-    await shot('1d-inside-sealed-studio')
+    await shot('1c-devices-pair-asked')
   }, 4 * MINUTE)
 
-  it('2. the pass runs out: the page goes to auth.cookrew.dev by itself, the passkey is touched there, and it comes back open', async () => {
+  it('2. pairing by that link: Studio’s code, its six words, SAME WORDS there, and Studio opens sealed', async () => {
+    const code = await stage.studio.armPhonePair(stage.password)
+    await tab.click('a.cd-pair-action', /pair this browser/i)
+    await tab.until(`location.pathname === '/pair' && document.querySelector('input.cd-pair-code')`, 'the pair page', 30_000)
+    await tab.click('input.cd-pair-code')
+    await tab.type(code)
+    await sleep(300)
+    await shot('2a-pair-page-code')
+    await tab.click('.cd-primary', 'Pair')
+    await tab.until(`document.querySelector('.cd-pair-words')`, 'the six words, on this page', 30_000)
+    await sleep(300)
+    await shot('2b-pair-words')
+    let words: readonly string[] | null = null
+    for (let i = 0; i < 40 && words === null; i += 1) {
+      words = await stage.studio.sameWords()
+      if (words === null) await sleep(250)
+    }
+    expect(words).not.toBeNull()
+    expect(await text()).toContain(words?.[0] ?? '?')
+    await tab.until(`location.pathname === '/d/${stage.studio.deviceId}'`, 'Studio, at last', 30_000)
+    await tab.until(insideStudio, 'Studio’s workspaces, read sealed', 45_000)
+    await noPairing('inside Studio, paired')
+    expect(stage.studio.sealed().sessions).toBeGreaterThanOrEqual(1)
+    expect(await tab.evaluate<string | null>(`localStorage.getItem('cr_code:${stage.studio.deviceId}')`)).not.toBeNull()
+    await sleep(600)
+    await shot('2c-inside-studio-paired')
+  }, 4 * MINUTE)
+
+  it('3. signing out and in again keeps the pairing: Studio opens with no pairing step', async () => {
+    await tab.goto(`${origin()}/`)
+    await tab.until(`document.querySelector('.cd-acct-btn')`, 'the account button', 30_000)
+    await tab.click('.cd-acct-btn')
+    await tab.click('button', /sign out/i)
+    await tab.until(`document.querySelector('.cd-signin .cd-primary')`, 'signed out', 30_000)
+    expect(await tab.evaluate<string | null>(`localStorage.getItem('cr_code:${stage.studio.deviceId}')`), 'the pairing, kept through the sign-out').not.toBeNull()
+    await tab.click('.cd-primary', 'Sign in')
+    await signInWithPasskey()
+    await tab.until(studioLive(), 'Studio, read again', 45_000)
+    await noPairing('Devices after signing out and in')
+    await sleep(500)
+    await shot('3a-devices-paired-after-sign-in')
+  }, 4 * MINUTE)
+
+  it('4. the pass runs out: the page goes to auth.cookrew.dev by itself, the passkey is touched there, and it comes back open', async () => {
     await tab.goto(`${origin()}/`)
     await tab.until(studioLive(), 'Devices, open', 45_000)
     const later = GRANT_TTL_MS + 2 * MINUTE
@@ -133,16 +181,16 @@ suite.each([
     await tab.reload()
     await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /OPEN YOUR MACHINES/i.test(document.body.innerText)`, 'the auth host, gone to by the page itself for the pass', 30_000)
     expect(await text()).toMatch(/use your passkey/i)
-    await shot('2a-auth-host-pass')
+    await shot('4a-auth-host-pass')
     await tab.click('button', /use your passkey/i)
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/'`, 'back on the console', 30_000)
     await tab.until(`${studioLive()} && !document.querySelector('.cd-gate')`, 'the machines open again', 45_000)
-    await noSecondStep('Devices after the pass came back')
+    await noPairing('Devices after the pass came back')
     await sleep(500)
-    await shot('2b-back-open')
+    await shot('4b-back-open')
   }, 4 * MINUTE)
 
-  it('3. the sign-in ends: the page goes to auth.cookrew.dev to sign in, and comes back to the machine it was on', async () => {
+  it('5. the sign-in ends: the page goes to auth.cookrew.dev to sign in, and comes back to the machine it was on', async () => {
     const machinePath = `/d/${stage.studio.deviceId}`
     await tab.goto(`${origin()}${machinePath}`)
     await tab.until(`document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`, 'inside Studio', 45_000)
@@ -156,17 +204,17 @@ suite.each([
     await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /passkey/i.test(document.body.innerText)`, 'the auth host, to sign in again', 45_000)
     // Item 5: the auth host says why it is asked again.
     await tab.until(`/ended elsewhere/i.test(document.body.innerText)`, 'the reason the sign-in ended, on the auth host', 15_000)
-    await shot('3a-auth-host-sign-in-again')
+    await shot('5a-auth-host-sign-in-again')
     await tab.click('button', /sign in with a passkey/i)
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === ${JSON.stringify(machinePath)}`, 'back on the machine it was on', 30_000)
     await tab.until(`document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`, 'Studio’s workspaces again', 45_000)
-    await noSecondStep('back inside Studio after signing in again')
+    await noPairing('back inside Studio after signing in again')
     expect(await tab.evaluate<string | null>(`localStorage.getItem('cr_code:${stage.laptop.deviceId}')`), 'item 1: the pairing outlived the ended sign-in').toBe('k'.repeat(43))
     await sleep(600)
-    await shot('3b-back-inside-studio')
+    await shot('5b-back-inside-studio')
   }, 4 * MINUTE)
 
-  it('4. this browser is removed from the account: the page says so, takes a fresh key, and signs in again', async () => {
+  it('6. this browser is removed from the account: the page says so, takes a fresh key, and signs in again', async () => {
     await tab.goto(`${origin()}/`)
     await tab.until(studioLive(), 'Devices, open', 45_000)
     const kept = JSON.parse(await tab.evaluate<string>(`localStorage.getItem('cr_console_session')`)) as { deviceId: string }
@@ -180,35 +228,18 @@ suite.each([
     await tab.goto(`${origin()}/`)
     await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /removed from your account/i.test(document.body.innerText)`, 'the auth host, saying this browser was removed', 45_000)
     expect(await text()).not.toContain('did not say what it is')
-    await shot('4a-removed-auth-host')
+    await shot('6a-removed-auth-host')
     await tab.click('button', /sign in with a passkey/i)
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/'`, 'back on the console', 30_000)
     await tab.until(studioLive(), 'the machines open, on the fresh key', 45_000)
     const now = JSON.parse(await tab.evaluate<string>(`localStorage.getItem('cr_console_session')`)) as { deviceId: string }
     expect(now.deviceId).not.toBe(kept.deviceId)
-    await noSecondStep('Devices after signing in again on a fresh key')
+    await noPairing('Devices after signing in again on a fresh key')
     await sleep(500)
-    await shot('4b-removed-back-open')
+    await shot('6b-removed-back-open')
   }, 4 * MINUTE)
 
-  it('5. a machine that refuses account sessions: the pairing message names New device → A phone and offers the pair page', async () => {
-    stage.studio.refuseAccountSeal(true)
-    await tab.evaluate(`Object.keys(localStorage).filter((key) => key.startsWith('cr_token:') || key.startsWith('cr_code:${stage.studio.deviceId}')).forEach((key) => localStorage.removeItem(key))`)
-    await tab.goto(`${origin()}/d/${stage.studio.deviceId}`)
-    await tab.until(`/New device → A phone/.test(document.body.innerText) && document.querySelector('a.cd-pair-action')`, 'the pairing message, with its link', 45_000)
-    expect(await text()).not.toMatch(/avatar → Devices/)
-    // The tile says one short line; the banner carries the sentence and its button (QA phone-5a).
-    await tab.until(`[...document.querySelectorAll('.dc-machine')].some((tile) => /Studio Mac/.test(tile.innerText) && /Pair this browser to see inside\./.test(tile.innerText))`, 'Studio’s tile, in one line', 20_000)
-    await sleep(400)
-    await shot('5a-pair-message-with-link')
-    await tab.click('a.cd-pair-action', /pair this browser/i)
-    await tab.until(`location.pathname === '/pair'`, 'the pair page', 30_000)
-    await sleep(600)
-    await shot('5b-pair-page')
-    stage.studio.refuseAccountSeal(false)
-  }, 4 * MINUTE)
-
-  it('6. a machine’s pairing link opened signed out keeps its code through the sign-in, and files it after', async () => {
+  it('7. a machine’s pairing link opened signed out keeps its code through the sign-in, and files it after', async () => {
     const code = 'p'.repeat(43)
     await tab.goto(`${origin()}/`)
     await tab.until(`document.querySelector('.cd-acct-btn')`, 'the account button', 30_000)
@@ -219,13 +250,13 @@ suite.each([
     await tab.goto(`${origin()}/d/${stage.laptop.deviceId}#code=${code}`)
     await tab.until(`document.querySelector('.cd-signin .cd-primary')`, 'the sign-in view, at the link', 30_000)
     expect(await tab.evaluate<string>('location.hash')).toBe('')
-    await shot('6a-link-signed-out')
+    await shot('7a-link-signed-out')
     await tab.click('.cd-primary', 'Sign in')
     await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && /passkey/i.test(document.body.innerText)`, 'the auth host', 30_000)
     await tab.click('button', /sign in with a passkey/i)
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/d/${stage.laptop.deviceId}'`, 'back at the machine the link named', 30_000)
     await tab.until(`localStorage.getItem('cr_code:${stage.laptop.deviceId}') === '${code}'`, 'the handed code, filed for its machine', 30_000)
     await sleep(800)
-    await shot('6b-link-code-filed')
+    await shot('7b-link-code-filed')
   }, 4 * MINUTE)
 })
