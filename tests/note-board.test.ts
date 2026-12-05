@@ -124,7 +124,9 @@ describe('waiting on the owner', () => {
     expect(line(doc, 'L1')).toMatchObject({ status: 'waiting', note: 'waiting: on the owner', claim: 'Remy' })
     const back = run(['new', 'Remy: A'], ['L1', 'Remy: wait'], ['L1', 'Remy: resume'], ['L1', 'Remy: resume'])
     expect(line(back.doc, 'L1')).toMatchObject({ status: 'doing', note: null })
-    expect(back.results[3]).toMatchObject({ ok: false, code: 409 })
+    // A retried resume is the state it asks for; someone else's is refused.
+    expect(back.results[3]).toMatchObject({ ok: true, msg: 'Remy is already back on L1' })
+    expect(run(['new', 'Remy: A'], ['L1', 'Pike: resume']).results[1]).toMatchObject({ ok: false, code: 403 })
   })
 
   it('finishes from waiting', () => {
@@ -150,5 +152,48 @@ describe('an agent slower than Cookrew', () => {
     expect(doc.lines[0]).toMatchObject({ text: 'Sort the board by activity', via: null, claim: 'Remy' })
     // A second task of its own is a second line.
     expect(applyOp(doc, { input: 'new', value: 'Remy: Another task' }, T).doc.lines).toHaveLength(2)
+  })
+})
+
+describe('a command sent twice', () => {
+  it('changes nothing the second time: claim, wait, resume, release, done', () => {
+    let doc = applyOp(emptyDoc(), { input: 'new', value: 'Remy: A' }, T).doc
+    const twice = (input: string, value: string) => {
+      const one = applyOp(doc, { input, value }, T)
+      doc = one.doc
+      const two = applyOp(doc, { input, value }, T)
+      const before = JSON.stringify(doc.lines)
+      doc = two.doc
+      return { two: two.result, same: before === JSON.stringify(doc.lines) }
+    }
+    expect(twice('L1', 'Remy: claim')).toMatchObject({ same: true, two: { ok: true, msg: 'Remy already holds L1' } })
+    expect(twice('L1', 'Remy: wait')).toMatchObject({ same: true, two: { ok: true } })
+    expect(twice('L1', 'Remy: resume')).toMatchObject({ same: true, two: { ok: true } })
+    expect(twice('L1', 'Remy: done 12/12 tests')).toMatchObject({ same: true, two: { ok: true, msg: 'Remy had already finished L1' } })
+    expect(twice('L1', 'Remy: release')).toMatchObject({ two: { ok: false, code: 403 } })
+    // A release of an open line is the state it asks for.
+    const open = applyOp(applyOp(emptyDoc(), { input: 'new', value: 'Remy: B' }, T).doc, { input: 'L1', value: 'Remy: release' }, T).doc
+    expect(applyOp(open, { input: 'L1', value: 'Pike: release' }, T).result).toMatchObject({ ok: true, msg: 'L1 is already open' })
+  })
+})
+
+describe('a child comes back', () => {
+  it('brings its finished parent back with it: the summary is no longer true', () => {
+    const { doc, results } = run(
+      ['join', 'Atlas: orchestrator'],
+      ['join', 'Quinn: coordinator test'],
+      ['new', 'Atlas: Build it'],
+      ['L1', 'Atlas: sub Core'],
+      ['L1', 'Atlas: sub CLI'],
+      ['L2', 'Remy: claim'],
+      ['L2', 'Remy: done core'],
+      ['L3', 'Pike: claim'],
+      ['L3', 'Pike: done cli'],
+      ['L1', 'Atlas: done shipped'],
+      ['L2', 'Quinn: reopen boundary bug'],
+    )
+    expect(results[9]).toMatchObject({ ok: true })
+    expect(line(doc, 'L1')).toMatchObject({ status: 'doing', claim: 'Atlas', note: 'reopened by Quinn: L2 came back', result: null })
+    expect(line(doc, 'L2')).toMatchObject({ status: 'doing', claim: 'Remy', note: 'reopened by Quinn: boundary bug' })
   })
 })
