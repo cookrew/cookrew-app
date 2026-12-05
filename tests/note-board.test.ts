@@ -115,3 +115,27 @@ describe('a coordinator', () => {
     expect(results.map((r) => r.code)).toEqual([400, 400])
   })
 })
+
+describe('waiting on the owner', () => {
+  it('marks a held line waiting and back, and only its holder can', () => {
+    const { doc, results } = run(['new', 'Remy: A'], ['L1', 'Remy: wait on the owner'], ['L1', 'Pike: resume'])
+    expect(results[1]).toMatchObject({ ok: true })
+    expect(results[2]).toMatchObject({ ok: false, code: 403 })
+    expect(line(doc, 'L1')).toMatchObject({ status: 'waiting', note: 'waiting: on the owner', claim: 'Remy' })
+    const back = run(['new', 'Remy: A'], ['L1', 'Remy: wait'], ['L1', 'Remy: resume'], ['L1', 'Remy: resume'])
+    expect(line(back.doc, 'L1')).toMatchObject({ status: 'doing', note: null })
+    expect(back.results[3]).toMatchObject({ ok: false, code: 409 })
+  })
+
+  it('finishes from waiting', () => {
+    const { doc } = run(['new', 'Remy: A'], ['L1', 'Remy: wait'], ['L1', 'Remy: done'])
+    expect(line(doc, 'L1')).toMatchObject({ status: 'done', note: null })
+  })
+
+  it('says a line Cookrew added for the agent', () => {
+    const step = applyOp(emptyDoc(), { input: 'new', value: 'Remy: A', via: 'cookrew' }, T)
+    expect(step.doc.lines[0]).toMatchObject({ via: 'cookrew', claim: 'Remy' })
+    expect(step.doc.log[0]).toMatchObject({ via: 'cookrew' })
+    expect(applyOp(emptyDoc(), { input: 'new', value: 'Remy: A' }, T).doc.lines[0].via).toBeNull()
+  })
+})
