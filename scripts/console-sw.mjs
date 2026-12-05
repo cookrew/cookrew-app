@@ -160,13 +160,28 @@ function noteOf(data) {
   if (!isId(machineId, MACHINE_ID) || !isOptionalId(workspaceId) || !isOptionalId(agentId)) return null
   // An artifact's (an agent made or changed it): kept only when it is an id, else the message is its workspace's.
   const item = isId(payload.itemId, PLAIN_ID) ? { itemId: payload.itemId } : {}
-  return { title: title.slice(0, 120), body: body.slice(0, 400), tag, data: { machineId, workspaceId, agentId, ...item } }
+  return { title: title.slice(0, 120), body: body.slice(0, 400), tag, data: { machineId, workspaceId, agentId, ...item }, clear: clearOf(payload.clear) }
 }
+
+// The tags the desktop took down since its last push (answered, read, put off, gone): taken down here too.
+function clearOf(list) {
+  return Array.isArray(list) ? list.slice(0, 24).filter((tag) => isId(tag, TAG)) : []
+}
+
+const takeDown = (tags) =>
+  tags.length === 0
+    ? Promise.resolve()
+    : self.registration
+        .getNotifications()
+        .then((shown) => shown.filter((n) => tags.includes(n.tag)).forEach((n) => n.close()))
+        .catch(() => undefined)
 
 self.addEventListener('push', (event) => {
   const note = noteOf(event.data)
   const shown = note || { ...GENERIC, data: NOWHERE }
-  event.waitUntil(self.registration.showNotification(shown.title, { body: shown.body, tag: shown.tag, data: shown.data, icon: ICON }))
+  event.waitUntil(
+    takeDown(note ? note.clear : []).then(() => self.registration.showNotification(shown.title, { body: shown.body, tag: shown.tag, data: shown.data, icon: ICON }))
+  )
 })
 
 // The console's address for where a notification came from: the agent, its workspace, its machine, or the machines.

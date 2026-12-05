@@ -404,6 +404,31 @@
   pointer-events: auto;
 }
 
+/* MARK READ AND LATER (BarMarks.tsx): the bar's card only, two more round
+   buttons the ×'s own size and look (zoom.css · .zv-del), left of it in one
+   row: ✓ – ×, 6px apart. */
+.zv-hitl-mark {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--zv-hair-2);
+  border-radius: 50%;
+  background: var(--zv-card);
+  color: var(--zv-muted);
+  font: 13px/1 var(--zv-mono);
+  cursor: pointer;
+}
+
+.zv-hitl-mark:hover { border-color: var(--zv-ink); color: var(--zv-ink); }
+
+.ag-plate .zv-hitl-mark {
+  position: absolute;
+  top: -46px;
+}
+
+.ag-plate .zv-hitl-mark.read { left: 166px; }
+.ag-plate .zv-hitl-mark.later { left: 194px; }
+
 /* WHY IT IS NOT RUNNING (AgentFailure.tsx): read whole, so nothing here is clipped to a line. */
 .ag-failure > * {
   white-space: normal;

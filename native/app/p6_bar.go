@@ -121,6 +121,7 @@ func (f p6Face) m17At() float64 { return f.at }
 func (s *Store) p6AgentFaces() []p6Face {
 	var faces []p6Face
 	front := s.frontWorkspace()
+	book, now := s.m17art().hitl, nowMs()
 	for pass := 0; pass < 2; pass++ {
 		for _, ws := range s.localWorkspaces() {
 			here := front != nil && ws.ID == front.ID
@@ -129,6 +130,10 @@ func (s *Store) p6AgentFaces() []p6Face {
 			}
 			for _, a := range ws.Agents {
 				if a.Phase != "waiting" && a.Phase != "replied" {
+					continue
+				}
+				// Its wait dismissed, or its face put off, with nothing new since (hitl-book.ts · agentHeld).
+				if hitlAgentHeld(book, a.ID, map[bool]string{true: "waiting", false: "reply"}[a.Phase == "waiting"], a.PhaseSince, now) {
 					continue
 				}
 				f := p6Face{a: a, isAway: !here, rank: 1}
@@ -178,8 +183,8 @@ func p6Coin(total, size, page int) (start, end int, more, label string) {
 func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	s.m17.ensure()
 	s.m17ArtifactsStart()
-	faces := s.p6AgentFaces()
-	items := s.m17ArtifactInbox()
+	faces := s.m17HeldFaces(s.p6AgentFaces()) // the open card's face held
+	items := s.m17HeldItems(s.m17ArtifactInbox())
 	ritems := s.p7HeldRemoteItems(s.m17RemoteItems()) // the open card's face held
 	nItems := len(items) + len(ritems)
 	aStart, aEnd, aMore, aMoreLabel := p6Coin(len(faces), m17GroupSize, s.p6.agentPage)

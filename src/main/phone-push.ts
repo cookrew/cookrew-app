@@ -26,6 +26,13 @@ export interface PushPayload {
   readonly agentId: string | null
   /** An artifact an agent made or changed: the phone opens its workspace's artifacts. Absent for an agent's. */
   readonly itemId?: string
+  /**
+   * The tags whose notifications came down here since the last push (answered,
+   * read, put off, gone): the phone's worker takes them down too, before it
+   * shows this one. A push cannot be sent to take one down alone: a push that
+   * shows nothing is one a browser (iOS above all) takes push away for.
+   */
+  readonly clear?: readonly string[]
 }
 
 export interface PushSubscriptionKeys {
@@ -55,6 +62,9 @@ export interface PhonePushDeps {
   topicKey?: Buffer
 }
 
+/** How many taken-down tags the next push carries at most, the newest. */
+export const CLEAR_MAX = 24
+
 /** How long a waiting or a reply is worth delivering to a phone that was off. */
 export const PUSH_TTL_S = 3600
 /** How long the subscriptions read are trusted before they are read again. */
@@ -71,8 +81,14 @@ const OFF_KEPT_MS = 30 * 60_000
  */
 export const topicOf = (tag: string, key: Buffer): string => createHmac('sha256', key).update(tag).digest('base64url').slice(0, 32)
 
-export function createPhonePush(deps: PhonePushDeps): { send: (payload: PushPayload, urgency: Urgency) => Promise<void> } {
+export function createPhonePush(deps: PhonePushDeps): {
+  send: (payload: PushPayload, urgency: Urgency) => Promise<void>
+  /** That notification came down here: the next push takes it down on the phones too. */
+  cleared: (tag: string) => void
+} {
   const topicKey = deps.topicKey ?? randomBytes(32)
+  /** Tags taken down since the last push that reached a phone, oldest first. */
+  let toClear: readonly string[] = []
   let list: readonly PushSubscriptionKeys[] | null = null
   let readAt = Number.NEGATIVE_INFINITY
   let offUntil = Number.NEGATIVE_INFINITY
@@ -101,10 +117,16 @@ export function createPhonePush(deps: PhonePushDeps): { send: (payload: PushPayl
   }
 
   return {
+    cleared(tag) {
+      toClear = [...toClear.filter((t) => t !== tag), tag].slice(-CLEAR_MAX)
+    },
     async send(payload, urgency) {
       try {
         const subs = await current()
-        const words = Buffer.from(JSON.stringify(payload))
+        // This push's own tag is news again, not a thing to take down.
+        const carried = toClear.filter((t) => t !== payload.tag)
+        toClear = carried
+        const words = Buffer.from(JSON.stringify(carried.length > 0 ? { ...payload, clear: carried } : payload))
         const outcomes = await Promise.all(
           subs.map(async (sub) => {
             const body = sealFor(sub, words)
@@ -114,6 +136,8 @@ export function createPhonePush(deps: PhonePushDeps): { send: (payload: PushPayl
         )
         // A phone the push service has forgotten: read the list again next time.
         if (outcomes.includes('gone')) list = null
+        // Said to a phone: those are down there. Tags taken down meanwhile stay for the next.
+        if (outcomes.includes('sent')) toClear = toClear.filter((t) => !carried.includes(t))
       } catch (error) {
         console.error('A phone push could not be sent:', error)
       }

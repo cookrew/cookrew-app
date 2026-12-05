@@ -194,6 +194,12 @@ export function answerJson(method: string, url: URL, state: WorkspaceState & { d
       return ok({ frames: [] })
     case '/api/events/query':
       return ok(queryLog(url.searchParams))
+    // mobile-api.ts · GET /api/hitl/cutoff (main/hitl-marks.ts): the machine's one starting point for the HITL bar.
+    case '/api/hitl/cutoff':
+      return ok({ cutoff: LOG[LOG.length - 1].timestamp })
+    // mobile-api.ts · GET /api/hitl/book: that starting point and the owner's marks, folded (shared/hitl-book.ts · compactBook).
+    case '/api/hitl/book':
+      return ok({ cutoff: LOG[LOG.length - 1].timestamp, rows: [] })
     case '/api/agents':
       return ok({ agents: agentsOf(state) })
     case '/api/route':
