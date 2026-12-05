@@ -84,6 +84,68 @@ describe('secret fields', () => {
   })
 })
 
+describe('fields masked only by CSS (-webkit-text-security)', () => {
+  const pin: FakeNode = { tag: 'INPUT', attrs: { type: 'tel', name: 'pin' }, value: SENTINEL, box: [8, 100, 200, 30], style: { '-webkit-text-security': 'disc' } }
+  const area: FakeNode = { tag: 'TEXTAREA', attrs: { name: 'note' }, textValue: SENTINEL, box: [8, 200, 300, 60], style: { '-webkit-text-security': 'circle' } }
+
+  it('a CSS-masked PIN field and textarea send bullets, never their value', () => {
+    const out = take(fresh(), page(pin, area))
+    expect(wire(out)).not.toContain(SENTINEL)
+    expect(wire(out)).toContain('•'.repeat(SENTINEL.length))
+  })
+
+  it('its value is fed to the echo search (a script echoing it is blanked too)', () => {
+    const out = take(fresh(), page(pin, text('pin is ' + SENTINEL, 400)))
+    const said = wire(out)
+    expect(said).not.toContain(SENTINEL)
+    expect(said).not.toContain(SENTINEL.slice(0, 5))
+  })
+
+  it('stays masked after the CSS mask is removed (sticky by node)', () => {
+    const doc = fresh()
+    take(doc, page(pin))
+    const revealed: FakeNode = { ...pin, style: { '-webkit-text-security': 'none' } }
+    const out = take(doc, page(revealed))
+    expect(wire(out)).not.toContain(SENTINEL)
+  })
+
+  it('a plain text field is drawn as it is', () => {
+    const plain: FakeNode = { ...pin, attrs: { type: 'text' }, style: { '-webkit-text-security': 'none' } }
+    expect(wire(take(fresh(), page(plain)))).toContain(SENTINEL)
+  })
+})
+
+describe('fields masked only by CSS (-webkit-text-security)', () => {
+  const pin: FakeNode = { tag: 'INPUT', attrs: { type: 'tel', name: 'pin' }, value: SENTINEL, box: [8, 100, 200, 30], style: { '-webkit-text-security': 'disc' } }
+  const area: FakeNode = { tag: 'TEXTAREA', attrs: { name: 'note' }, textValue: SENTINEL, box: [8, 200, 300, 60], style: { '-webkit-text-security': 'circle' } }
+
+  it('a CSS-masked PIN field and textarea send bullets, never their value', () => {
+    const out = take(fresh(), page(pin, area))
+    expect(wire(out)).not.toContain(SENTINEL)
+    expect(wire(out)).toContain('•'.repeat(SENTINEL.length))
+  })
+
+  it('its value is fed to the echo search (a script echoing it is blanked too)', () => {
+    const out = take(fresh(), page(pin, text('pin is ' + SENTINEL, 400)))
+    const said = wire(out)
+    expect(said).not.toContain(SENTINEL)
+    expect(said).not.toContain(SENTINEL.slice(0, 5))
+  })
+
+  it('stays masked after the CSS mask is removed (sticky by node)', () => {
+    const doc = fresh()
+    take(doc, page(pin))
+    const revealed: FakeNode = { ...pin, style: { '-webkit-text-security': 'none' } }
+    const out = take(doc, page(revealed))
+    expect(wire(out)).not.toContain(SENTINEL)
+  })
+
+  it('a plain text field is drawn as it is', () => {
+    const plain: FakeNode = { ...pin, attrs: { type: 'text' }, style: { '-webkit-text-security': 'none' } }
+    expect(wire(take(fresh(), page(plain)))).toContain(SENTINEL)
+  })
+})
+
 describe('echoes', () => {
   it('a visible secret echoed in the page text is blanked, and so is any 4+ character prefix of it', () => {
     const doc = fresh()

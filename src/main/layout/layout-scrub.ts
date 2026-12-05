@@ -28,6 +28,7 @@
  */
 import { PAYMENT_HINT, SECRET_AUTOCOMPLETE, isPaymentField } from '../../shared/layout-sanitize'
 import type { SecretBook, FieldFacts } from './layout-secrets'
+import { STYLE_INDEX } from './layout-css'
 import { indexDocument, type DocumentIndex, type Snapshot } from './layout-snapshot'
 
 export type ScrubOutcome = { readonly kind: 'ok'; readonly snap: Snapshot; readonly masked: number } | { readonly kind: 'sealed'; readonly reason: 'payment' | 'overflow' }
@@ -88,6 +89,14 @@ interface Field {
   readonly facts: FieldFacts
 }
 
+/** Is this field masked by CSS (`-webkit-text-security: disc|circle|square`, the bank PIN pattern)? */
+function cssMasked(ix: DocumentIndex, n: number): boolean {
+  const li = ix.layoutOf.get(n)
+  if (li === undefined) return false
+  const value = ix.str(ix.L.styles[li]?.[STYLE_INDEX['-webkit-text-security']])
+  return value !== '' && value !== 'none'
+}
+
 function fieldsOf(ix: DocumentIndex, book: SecretBook): Field[] {
   const words = labelWords(ix)
   const out: Field[] = []
@@ -102,7 +111,8 @@ function fieldsOf(ix: DocumentIndex, book: SecretBook): Field[] {
     const value =
       tag === 'textarea' ? ix.str(ix.textValue.get(n) ?? -1) || ix.str(ix.inputValue.get(n) ?? -1) : ix.str(ix.inputValue.get(n) ?? -1) || (attrs.value ?? '')
     const keys = [attrs.name ? `${tag}|name|${attrs.name}` : '', attrs.id ? `${tag}|id|${attrs.id}` : ''].filter(Boolean)
-    const secretNow = type === 'password' || type === 'hidden' || SECRET_AUTOCOMPLETE.test(attrs.autocomplete ?? '')
+    // A PIN or a CVV is often a text field masked by CSS alone: secret like any password.
+    const secretNow = type === 'password' || type === 'hidden' || SECRET_AUTOCOMPLETE.test(attrs.autocomplete ?? '') || cssMasked(ix, n)
     out.push({ n, facts: { id: ix.N.backendNodeId[n], tag, keys, secretNow, visible: type !== 'hidden', value } })
   }
   return out

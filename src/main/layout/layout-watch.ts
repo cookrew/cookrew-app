@@ -46,7 +46,7 @@ export function layoutWatchScript(binding: string): string {
   var kick = function () {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(function () { pending = false; call('m'); if (anim > 0) kick(); });
+    requestAnimationFrame(function () { pending = false; if (scanPending) { scanPending = false; scanMasked(); } call('m'); if (anim > 0) kick(); });
   };
   var isField = function (el) { var t = el && el.nodeType === 1 ? String(el.localName || '').toLowerCase() : ''; return t === 'input' || t === 'textarea' || t === 'select'; };
   var labelWords = function (el) {
@@ -72,6 +72,24 @@ export function layoutWatchScript(binding: string): string {
     return PAY_WORDS.test(words) || PAY_WORDS.test(labelWords(el));
   };
   var paid = false;
+  // FIELDS MASKED BY CSS ALONE (-webkit-text-security: disc|circle|square, the bank PIN pattern): when that stops,
+  // the Mac must still mask them, so the element goes to the world store and the Mac makes it sticky (layout-scrub.ts).
+  var cssMasked = new WeakSet();
+  var scanPending = false;
+  var scanMasked = function () {
+    var lists = [document].concat(roots || []);
+    var seen = 0;
+    for (var l = 0; l < lists.length; l++) {
+      var all = lists[l].querySelectorAll ? lists[l].querySelectorAll('input, textarea') : [];
+      for (var i = 0; i < all.length && seen < 4000; i++, seen++) {
+        var el = all[i];
+        var now = false;
+        try { var v = getComputedStyle(el).webkitTextSecurity; now = !!v && v !== 'none'; } catch (_) {}
+        if (cssMasked.has(el) && !now) { turned.push(el); call('s'); }
+        if (now) cssMasked.add(el);
+      }
+    }
+  };
   var checkPayment = function (node) {
     if (paid || !node || node.nodeType !== 1) return;
     if (isPayment(node)) { paid = true; call('p'); return; }
@@ -88,6 +106,7 @@ export function layoutWatchScript(binding: string): string {
       var rec = records[r];
       if (rec.type === 'attributes' && isField(rec.target)) {
         if (wasSecret(rec.attributeName, rec.oldValue)) { turned.push(rec.target); call('s'); }
+        scanPending = true;
         checkPayment(rec.target);
       }
       if (rec.type === 'attributes' && String(rec.attributeName) === 'for') checkPayment(rec.target.control || null);
@@ -108,6 +127,8 @@ export function layoutWatchScript(binding: string): string {
     }
   };
   findRoots(document);
+  // A CSS-masked field from the start is known before any change (and its masking may be removed later).
+  scanMasked();
   var inputs = document.querySelectorAll('input, textarea, select');
   for (var k = 0; k < inputs.length && k < 4000; k++) checkPayment(inputs[k]);
   ['input', 'change', 'scroll', 'load', 'error', 'pointerup', 'click', 'resize', 'DOMContentLoaded', 'animationiteration'].forEach(function (t) {
