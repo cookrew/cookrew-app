@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameS
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createCrashIssues, crashIssuesFile, type CrashIssueEvent } from './crash-issues'
-import { compareVersions, isoOf, issueMarkerIn, versionIn } from './crash-issue-summary'
+import { compareVersions, isPipelineVersion, isoOf, issueMarkerIn, versionIn } from './crash-issue-summary'
 import { checkFilePrivacy, type FilePrivacy } from '../../src/main/file-privacy'
 
 /**
@@ -474,10 +474,11 @@ const refsFromGit = async (deps: CliDeps, dir: string, version: string): Promise
   return found
 }
 
-const shipComment = (release: string, id: number, last: string): string =>
+const shipComment = (release: string, id: number, last: string, pipeline: boolean): string =>
   [
     `Fixed in \`${release}\`.`,
     '',
+    ...(pipeline ? [] : [`It was last seen in \`${last}\`, not a release build (the release pipeline did not make it), so that does not count against the fix.`, '']),
     `GlitchTip issue ${id} is resolved in \`${last}\`, the last release it was seen in. The same crash from \`${release}\` or later reopens this issue as a regression; one from an older release (someone not updated yet) does not.`,
     '',
     "<sub>Closed by the crash bridge's `ship` (registry/src/crash-issues-cli.ts).</sub>"
@@ -531,12 +532,16 @@ const shipCommand = async (s: CliSettings, deps: CliDeps, a: ShipArgs): Promise<
       }
       const last = releaseOf(gtIssue.lastRelease)
       const lastVersion = versionIn(last)
-      if (lastVersion === null) {
+      // A build the release pipeline did not make (a lane's demo copy: #141) is no evidence the fix failed.
+      const pipeline = isPipelineVersion(last)
+      if (last === '?') {
         look += 1
         deps.out(`#${number}: GlitchTip names no release it was last seen in: left open, look at it`)
         continue
       }
-      if (compareVersions(lastVersion, shipped) >= 0) {
+      if (!pipeline || lastVersion === null) {
+        deps.out(`#${number}: last seen in ${last}, not a release build: it does not count against ${release}`)
+      } else if (compareVersions(lastVersion, shipped) >= 0) {
         look += 1
         deps.out(`#${number}: GlitchTip saw it in ${last} already, at or after ${release}: the fix may not hold, left open; look at it`)
         continue
@@ -553,7 +558,7 @@ const shipCommand = async (s: CliSettings, deps: CliDeps, a: ShipArgs): Promise<
         body: { status: 'resolved', statusDetails: { inRelease: last } }
       })
       const m = await milestoneNumber()
-      await gh(`/issues/${number}/comments`, 'POST', { body: shipComment(release, marker.id, last) })
+      await gh(`/issues/${number}/comments`, 'POST', { body: shipComment(release, marker.id, last, pipeline) })
       await gh(`/issues/${number}`, 'PATCH', { state: 'closed', state_reason: 'completed', milestone: m })
       deps.out(`#${number}: closed in ${release}; GlitchTip issue ${marker.id} resolved in ${last}`)
     } catch (error) {
