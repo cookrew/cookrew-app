@@ -26,6 +26,12 @@ describe('cacheSettled', () => {
     ])).toBe(true)
   })
 
+  it('waits for deps-cache on a merge CI trusts, its skipped checks aside', () => {
+    const skipped = { name: 'check (macos-latest, 1/3)', status: 'completed', conclusion: 'skipped', steps: [] }
+    expect(cacheSettled([skipped, job('deps-cache (macOS)', 'in_progress')])).toBe(false)
+    expect(cacheSettled([skipped, job('deps-cache (macOS)', 'in_progress', 'completed')])).toBe(true)
+  })
+
   it('is false with no check job at all: the run has not been laid out yet', () => {
     expect(cacheSettled([job('phone-core', 'completed')])).toBe(false)
   })
