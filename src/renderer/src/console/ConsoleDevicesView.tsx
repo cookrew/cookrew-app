@@ -111,7 +111,7 @@ export function initialsOf(username: string): string {
 /** What the bar's search and ⋯ work on: the account's machines, a way into one, and a read of them again. */
 export interface TopBarTools {
   readonly machines: readonly ConsoleMachine[]
-  readonly onEnter: (machine: string, workspace: string, side: 'agents' | 'items', agent?: string | null) => void
+  readonly onEnter: (machine: string, workspace: string, side: 'agents' | 'items', agent?: string | null, item?: string | null) => void
   readonly onRefresh: () => void
 }
 
@@ -234,7 +234,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
     setMachineCaller(async (machineId, method, route, body) => (await relayMachines()).call(machineId, method, route, body))
     return () => setMachineCaller(null)
   }, [])
-  const enter = useCallback((id: string, workspace: string | null, side: 'agents' | 'items', agent?: string | null) => runtime.open(id, workspace, side, agent ?? null), [runtime])
+  const enter = useCallback((id: string, workspace: string | null, side: 'agents' | 'items', agent?: string | null, item?: string | null) => runtime.open(id, workspace, side, agent ?? null, item ?? null), [runtime])
 
   const wantsId = view.kind === 'devices' ? view.wants : null
   const selectedSandbox = view.kind === 'devices' ? view.selectedSandbox : undefined

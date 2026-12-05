@@ -81,6 +81,16 @@ describe('writing an address', () => {
     expect(consoleRoutePath(machine({ workspace: W, side: 'items' }))).toBe(`/d/${M}/w/${W}?side=items`)
   })
 
+  it('keeps a BOARD artifact result distinct from the workspace and other results', () => {
+    const items = machine({ workspace: W, side: 'items' })
+    const picked = machine({ workspace: W, side: 'items', item: A })
+    const url = new URL(consoleRoutePath(picked), 'https://console.cookrew.dev')
+    expect(parseConsoleRoute(url.pathname, url.search)).toEqual(picked)
+    expect(sameRoute(items, picked)).toBe(false)
+    expect(sameRoute(picked, machine({ workspace: W, side: 'items', item: 'other' }))).toBe(false)
+    expect(routeOut(picked)).toEqual(items)
+  })
+
   it('never writes a credential: the way back from sign-in is not an address the page goes to', () => {
     expect(consoleRoutePath({ kind: 'auth-complete', code: 'abc', state: 'xyz', error: null })).toBe('/')
   })

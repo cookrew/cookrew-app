@@ -100,14 +100,20 @@ export function consoleRoutePath(route: ConsoleRoute): string {
   const base = `/d/${route.machine}`
   if (route.workspace === null) return base
   if (route.agent !== null) return `${base}/w/${route.workspace}/a/${route.agent}`
-  return `${base}/w/${route.workspace}${route.side === 'items' ? '?side=items' : ''}`
+  if (route.side !== 'items') return `${base}/w/${route.workspace}`
+  // An artifact's own full view (a BOARD row): `?side=items&item=<id>`, read back by parseConsoleRoute.
+  return `${base}/w/${route.workspace}?side=items${route.item !== undefined ? `&item=${route.item}` : ''}`
 }
 
 /** One level out: what the back of a level is when there is no history to go back through. */
 export function routeOut(route: ConsoleRoute): ConsoleRoute {
   if (route.kind !== 'machine') return DEVICES_ROUTE
   if (route.agent !== null) return { ...route, agent: null }
-  if (route.workspace !== null) return { ...route, workspace: null, side: 'agents' }
+  if (route.workspace !== null) {
+    // An artifact's full view backs out to its workspace's artifacts, then to the machine.
+    if (route.item !== undefined) return { kind: 'machine', machine: route.machine, workspace: route.workspace, agent: null, side: 'items' }
+    return { ...route, workspace: null, side: 'agents' }
+  }
   return DEVICES_ROUTE
 }
 
