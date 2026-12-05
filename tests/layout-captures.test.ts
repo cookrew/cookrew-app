@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { captureSnapshot } from '../src/main/layout/layout-captures'
 import { estimateJson } from '../src/main/layout/layout-capture'
 import type { ReplicaCdp } from '../src/main/replica/replica-tap'
+import { LAYOUT_LIST_MIN_MS, listWaitMs } from '../src/main/layout/layout-session'
 import { LAYOUT_LIST_MAX } from '../src/shared/layout-wire'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -38,6 +39,14 @@ describe('one capture per card', () => {
     await captureSnapshot(cdp, ['display'])
     await captureSnapshot(cdp, ['display'])
     expect(calls()).toBe(2)
+  })
+})
+
+describe('whole lists are spaced', () => {
+  it('one a second per session, at most; a later ask waits for the end of the spacing', () => {
+    expect(listWaitMs(1000, 1000)).toBe(LAYOUT_LIST_MIN_MS)
+    expect(listWaitMs(1000, 1500)).toBe(500)
+    expect(listWaitMs(1000, 5000)).toBe(0)
   })
 })
 
