@@ -97,6 +97,8 @@ const PAGES_MAX = 5
 const PAGE = 200
 const RETRY_FIRST_MS = 2_000
 const RETRY_MOST_MS = 30_000
+/** The least time between two asks of the registry whether a turned-away member is still on the Room. */
+const MEMBER_CHECK_MS = 5_000
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,128}$/
 const deviceOf = (value: unknown): string | null => (typeof value === 'string' && DEVICE_ID.test(value) ? value : null)
@@ -128,6 +130,9 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
   const sleep = deps.sleep ?? defaultSleep
   let held: { readonly at: number; readonly rooms: readonly RoomView[] } | null = null
   let watching = new Map<string, () => void>()
+  /** Sandboxes this account was a member on, this session: one it is no longer on was a removal, not "no room". */
+  let wasMember = new Set<string>()
+  let checkedAt = 0
 
   const roomsNow = async (fresh = false): Promise<readonly RoomView[] | null> => {
     if (!fresh && held !== null && now() - held.at < ROOMS_FRESH_MS) return held.rooms
@@ -145,13 +150,35 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
     const room = find(await roomsNow()) ?? find(await roomsNow(true))
     if (room === null) return null
     if (room.account === self) return { role: 'owner', room }
-    return room.members.some((one) => one.username === self) ? { role: 'member', room } : null
+    if (!room.members.some((one) => one.username === self)) return null
+    if (!wasMember.has(deviceId)) wasMember = new Set([...wasMember, deviceId])
+    return { role: 'member', room }
   }
+
+  /** No longer this account's Room to be in: taken off it (or it was handed over without them). */
+  const REMOVED: RoomCallAnswer = { status: 403, body: { error: 'not_member' } }
+
+  /**
+   * IS THE MEMBER STILL ON IT? Asked of the registry when a member's call is turned away in a way
+   * that does not say why: the relay answers an account that is no longer a guest exactly as it
+   * answers anything not theirs (404 `not_found`), and a pass that can no longer be minted is no
+   * answer at all (0). At most every few seconds, so a member who is offline does not ask it per call.
+   */
+  const stillMember = async (deviceId: string): Promise<boolean> => {
+    const at = now()
+    if (at - checkedAt >= MEMBER_CHECK_MS) {
+      checkedAt = at
+      await roomsNow(true)
+    }
+    return (await placeOf(deviceId)) !== null
+  }
+  const unsaid = (answer: RoomCallAnswer): boolean => answer.status === 0 || (answer.status === 404 && (answer.body as { error?: unknown } | null)?.error === 'not_found')
 
   const call = async (place: Place, method: 'GET' | 'POST', route: string, body?: Record<string, unknown>): Promise<RoomCallAnswer> => {
     if (place.role === 'owner') return deps.ownerCall(place.room.deviceId, method, route, body).catch(() => ({ status: 0, body: null }))
     const answer: GuestAnswer = await deps.guest.call({ owner: place.room.account, deviceId: place.room.deviceId }, method, route, body).catch(() => ({ status: 0, body: null }))
-    return answer
+    if (!unsaid(answer)) return answer
+    return (await stillMember(place.room.deviceId)) ? answer : REMOVED
   }
 
   const messagesAfter = async (place: Place, after: number): Promise<ChatAnswer<RoomMessage[]>> => {
@@ -220,8 +247,15 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
         },
         (status) => {
           if (stopped) return
-          if (status === 401 || status === 403 || status === 404) {
+          if (status === 401 || status === 403) {
             deps.push({ deviceId, error: chatErrorOf(status, null) })
+            return
+          }
+          if (status === 404) {
+            // The relay's 404 is its word for "not yours": the registry says whether that means taken off the Room.
+            void stillMember(deviceId).then((still) => {
+              if (!stopped) deps.push({ deviceId, error: still ? chatErrorOf(status, null) : 'removed' })
+            })
             return
           }
           void sleep(wait).then(stream)
@@ -253,7 +287,7 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       const device = deviceOf(deviceId)
       if (device === null) return { ok: false, error: 'no_room' }
       const place = await placeOf(device)
-      if (place === null) return { ok: false, error: 'no_room' }
+      if (place === null) return { ok: false, error: wasMember.has(device) ? 'removed' : 'no_room' }
       const info = await call(place, 'GET', 'api/room')
       if (info.status !== 200) return { ok: false, error: chatErrorOf(info.status, info.body) }
       const parsed: ChatRoomNow | null = chatRoomOf(info.body, { role: place.role, roomId: place.room.id, deviceId: device })
@@ -320,7 +354,8 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
     reach: async (deviceId, method, route, body) => {
       const device = deviceOf(deviceId)
       const place = device === null ? null : await placeOf(device)
-      return place === null ? null : call(place, method, route, body)
+      if (place === null) return device !== null && wasMember.has(device) ? REMOVED : null
+      return call(place, method, route, body)
     },
     stopAll: () => {
       for (const stop of watching.values()) stop()
