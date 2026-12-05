@@ -491,6 +491,51 @@ let eventsOffPlane: (() => void) | null = null
 let streamOpenedOnce = false
 
 /**
+ * THE HITL BOOK, AS THE STREAM OPENED WITH IT (mobile-api.ts · GET /api/events
+ * sends a `hitl-book` frame to a paired page): the bar's boot read of its
+ * machine's book with no request of its own (perf budget, tests/perf/budgets.ts).
+ * A machine that sends no such frame (an older one) is asked by GET after
+ * BOOK_FRAME_MS. Forgotten when the stream is (another machine entered).
+ */
+type HitlBookAnswer = { cutoff: number; rows: unknown[] }
+let bookFrame: HitlBookAnswer | null = null
+let bookWaiters: Array<(book: HitlBookAnswer) => void> = []
+const BOOK_FRAME_MS = 5000
+
+const isBookAnswer = (v: unknown): v is HitlBookAnswer =>
+  typeof v === 'object' && v !== null && typeof (v as HitlBookAnswer).cutoff === 'number' && Array.isArray((v as HitlBookAnswer).rows)
+
+function tookBookFrame(book: unknown): void {
+  if (!isBookAnswer(book)) return
+  bookFrame = book
+  const waiting = bookWaiters
+  bookWaiters = []
+  for (const resolve of waiting) resolve(book)
+}
+
+/** The book from the stream's opening frame, else (an older machine) from its own read. */
+function hitlBookOf(read: () => Promise<HitlBookAnswer>): Promise<HitlBookAnswer> {
+  if (bookFrame) return Promise.resolve(bookFrame)
+  sharedEvents()
+  return new Promise((resolve, reject) => {
+    let done = false
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      bookWaiters = bookWaiters.filter((w) => w !== take)
+      read().then(resolve, reject)
+    }, BOOK_FRAME_MS)
+    const take = (book: HitlBookAnswer): void => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(book)
+    }
+    bookWaiters = [...bookWaiters, take]
+  })
+}
+
+/**
  * WHO WANTS TO KNOW THE STREAM IS BACK. A frame sent into a gap is lost, and
  * the stream reopens with the workspace but not with everything that only
  * ever comes as changes. `live` is the one sign of a gap that always arrives:
@@ -574,6 +619,7 @@ function sharedEvents(): ReconnectingStream {
     stream.on('workspaces', (e) => {
       if (settleSeat(parseOnce<WorkspaceList>(e))) stream.reopen()
     })
+    stream.on('hitl-book', (e) => tookBookFrame(parseOnce<unknown>(e)))
   }
   return events
 }
@@ -686,6 +732,7 @@ function leaveMachine(): void {
   events?.close()
   events = null
   streamOpenedOnce = false
+  bookFrame = null
   streamConnectedOrFailed = false
   rawInput.drop()
   inFlightGets.clear()
@@ -864,6 +911,10 @@ export function createRemoteApi(): CookrewApi {
     translateCheckpoint: (text, language) =>
       req(apiPath('/api/translate'), 'POST', { text, language }),
     turnSeen: (terminalId) => passivePost(apiPath(`/api/terminal/${terminalId}/seen`), {}),
+    // The HITL book (shared/hitl-book.ts): the machine's one starting point, and the owner's marks as its log rows.
+    hitlCutoff: () => req<{ cutoff: number }>(apiPath('/api/hitl/cutoff')).then((r) => r.cutoff),
+    hitlBook: () => hitlBookOf(() => req<{ cutoff: number; rows: unknown[] }>(apiPath('/api/hitl/book'))),
+    hitlMarks: (marks) => req<{ written: number }>(apiPath('/api/hitl/marks'), 'POST', { marks }).then((r) => r.written),
     ptyResize: (terminalId, cols, rows) =>
       passivePost(apiPath(`/api/terminal/${terminalId}/resize`), { cols, rows }),
     ptySeed: async (terminalId, nonce, lines) => {

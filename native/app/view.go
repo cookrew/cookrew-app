@@ -24,6 +24,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.p7RoomPass()    // a room no part drew last frame is let go
 	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
 	s.p2ReplicaBoot()
+	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	s.keepPageSkin()

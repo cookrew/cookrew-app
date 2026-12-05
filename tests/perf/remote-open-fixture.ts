@@ -3,7 +3,7 @@ import http from 'node:http'
 import type net from 'node:net'
 import path from 'node:path'
 import type { BrowserNodeData, GitInfo, NoteNodeData, TerminalNodeData, WorkspaceState } from '../../src/shared/model'
-import { GIT, WORKSPACES, answerJson, fleetSnapshot } from './remote-open-answers'
+import { GIT, HITL_BOOK, WORKSPACES, answerJson, fleetSnapshot } from './remote-open-answers'
 
 /**
  * A FIXTURE COMPANION: what a phone's boot talks to, without the app.
@@ -164,7 +164,7 @@ export async function startFixtureCompanion(): Promise<FixtureCompanion> {
     if (method === 'GET' && p === '/api/events') {
       // A boot nonce skips the opening snapshot (the companion spends it once).
       const opening = url.searchParams.get('boot') ? [] : [`event: workspace\ndata: ${JSON.stringify(state)}\n\n`]
-      openSse(request, response, [':ok\n\n', ...opening, `event: workspaces\ndata: ${JSON.stringify(WORKSPACES)}\n\n`], ':hb\n\n', 5000)
+      openSse(request, response, [':ok\n\n', ...opening, `event: workspaces\ndata: ${JSON.stringify(WORKSPACES)}\n\n`, `event: hitl-book\ndata: ${JSON.stringify(HITL_BOOK)}\n\n`], ':hb\n\n', 5000)
       return
     }
     // fleet/routes.ts · openStream: unnamed data frames, the snapshot first.

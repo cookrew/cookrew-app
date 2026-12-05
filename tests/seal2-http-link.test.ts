@@ -12,13 +12,35 @@ import { randomBytes } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRecordReader, SEAL_WINDOW } from '../src/shared/canvas-seal-wire'
 import { readBody, sealedFetch } from '../src/shared/seal2/http'
-import { runSeal2Link, type Seal2Link, UP_BYTES_IN_FLIGHT, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
+import { runSeal2Link, type Seal2Link, UP_BYTES_IN_FLIGHT, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
 import { createSeal2Session } from '../src/shared/seal2/records'
 import { farLine, slowLine } from './support/seal2-slow-line'
 
 const session = () => createSeal2Session('s-test', randomBytes(32), randomBytes(32), 'toResponder')
-const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const seqsOf = (body: Uint8Array): number[] => createRecordReader().push(body).map((record) => record.seq)
+const seqsOn = (line: ReturnType<typeof slowLine>): number[] => line.ups.flatMap((up) => seqsOf(up.body))
+
+/**
+ * Sealing is the platform's cipher on its own threads, so how long it takes is the machine's: on a
+ * loaded CI runner any fixed wait is sometimes too short. A test waits for what it then checks,
+ * to a deadline past which the check itself says what is wrong.
+ */
+const WAIT_MS = 3_000
+const until = async (what: () => boolean): Promise<void> => {
+  for (const deadline = Date.now() + WAIT_MS; !what() && Date.now() < deadline; ) await settle(5)
+}
+
+/**
+ * Every record handed to the link is sealed, and what the link does with it has been done: a
+ * record that may open a POST waits UP_GATHER_MS for the rest of its burst, a timer set when it
+ * was sealed, so before the one set here (timers fire in the order they fall due). The fake line
+ * shows a POST the moment it is sent.
+ */
+async function sealedAndGathered(link: Seal2Link): Promise<void> {
+  await until(() => link.connection.stats().queued === 0)
+  await settle(UP_GATHER_MS)
+}
 const url = (path: string): string => `https://relay.test${path}`
 const quietly = (promise: Promise<unknown>): void => void promise.catch(() => undefined)
 const get = (link: Seal2Link, path: string): void => quietly(sealedFetch(link.connection, { method: 'GET', path }))
@@ -39,13 +61,12 @@ const chunked = (count: number, size = 4, pause: (n: number) => number = () => 0
   })
 }
 
-/** Answers what is on the line, round after round, until nothing new comes. */
-async function answerAll(line: ReturnType<typeof slowLine>, status = 204): Promise<void> {
-  for (let quiet = 0; quiet < 3; ) {
-    const open = line.open()
-    quiet = open.length === 0 ? quiet + 1 : 0
-    for (const up of open) up.answer(status)
-    await settle(10)
+/** Answers what is on the line, round after round, until every record the link sealed has gone up and been answered. */
+async function answerAll(line: ReturnType<typeof slowLine>, link: Seal2Link, status = 204): Promise<void> {
+  const allUp = (): boolean => link.connection.stats().queued === 0 && new Set(seqsOn(line)).size === link.connection.stats().sent
+  for (const deadline = Date.now() + WAIT_MS; !(line.open().length === 0 && allUp()) && Date.now() < deadline; ) {
+    for (const up of line.open()) up.answer(status)
+    await settle(5)
   }
 }
 
@@ -68,11 +89,11 @@ describe('the sealed carrier, sending up over a slow line', () => {
     const line = slowLine()
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
     get(link, '/api/a')
-    await settle()
+    await sealedAndGathered(link)
     const first = line.ups.length
     expect(first).toBeGreaterThanOrEqual(1)
     get(link, '/api/a2')
-    await settle()
+    await sealedAndGathered(link)
     // The first POST is still unanswered: what was sealed after it is already on its way.
     expect(line.ups.length).toBeGreaterThan(first)
     inOrderOnce(line.ups.flatMap((up) => seqsOf(up.body)))
@@ -83,30 +104,30 @@ describe('the sealed carrier, sending up over a slow line', () => {
     const line = slowLine()
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
     get(link, '/api/b')
-    await settle()
+    await sealedAndGathered(link)
     get(link, '/api/b2')
-    await settle()
+    await sealedAndGathered(link)
     const [first, ...rest] = line.ups
     expect(rest.length).toBeGreaterThan(0)
     const firstSeqs = seqsOf(first.body)
     for (const up of rest) up.answer(204)
     first.answer(502)
-    await settle(120)
+    await until(() => line.ups.length > rest.length + 1)
     const again = line.ups.slice(rest.length + 1).find((up) => seqsOf(up.body)[0] === firstSeqs[0])
     expect(again).toBeDefined()
     expect(Buffer.from(again!.body).equals(Buffer.from(first.body))).toBe(true)
     // Only the lost one went again.
     expect(line.ups.slice(rest.length + 1).every((up) => seqsOf(up.body)[0] === firstSeqs[0])).toBe(true)
-    await answerAll(line)
+    await answerAll(line, link)
   })
 
   it('"ahead" is slow down, not a failure: the same bytes go again however often it is said', async () => {
     const line = slowLine()
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 5 }, session())
     get(link, '/api/ahead')
-    await settle()
+    await sealedAndGathered(link)
     get(link, '/api/ahead2')
-    await settle()
+    await sealedAndGathered(link)
     const first = line.ups[0]
     const second = line.ups[1]
     second.answer(204)
@@ -114,13 +135,13 @@ describe('the sealed carrier, sending up over a slow line', () => {
     for (let round = 0, at = first; round < 9; round += 1) {
       const seen = line.ups.length
       at.answer(409)
-      for (let wait = 0; wait < 40 && line.ups.length === seen; wait += 1) await settle(5)
+      await until(() => line.ups.length > seen)
       expect(line.ups.length).toBe(seen + 1)
       at = line.ups[line.ups.length - 1]
       expect(Buffer.from(at.body).equals(Buffer.from(first.body))).toBe(true)
     }
     expect(link.connection.closed).toBe(false)
-    await answerAll(line)
+    await answerAll(line, link)
     expect(link.connection.closed).toBe(false)
   })
 
@@ -129,15 +150,17 @@ describe('the sealed carrier, sending up over a slow line', () => {
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
     for (let n = 0; n < UP_IN_FLIGHT + 2; n += 1) {
       get(link, `/api/q-${n}`)
-      await settle(15)
+      await sealedAndGathered(link)
     }
     // The line is full: two requests wait their turn.
     expect(line.ups.length).toBe(UP_IN_FLIGHT)
     line.ups[0].answer(status)
-    await settle(60)
+    // The session ends before the POST's end lets the link put anything more on the line (the fake line shows it at once).
+    await until(() => link!.connection.closed)
     expect(link.connection.closed).toBe(true)
     expect(line.ups.length).toBe(UP_IN_FLIGHT)
     for (const up of line.open()) up.answer(502)
+    // A window, not a wait for something: past the longest pause before a retry, nothing went again.
     await settle(150)
     expect(line.ups.length).toBe(UP_IN_FLIGHT)
   })
@@ -148,29 +171,31 @@ describe('what the carrier costs the relay', () => {
     const line = slowLine()
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
     link.connection.ping()
-    await settle()
+    await sealedAndGathered(link)
     // Nothing was on the line: it goes.
     expect(line.ups.length).toBe(1)
     for (let n = 0; n < 4; n += 1) {
       link.connection.ping()
-      await settle(10)
+      await sealedAndGathered(link)
     }
     // A POST is on the line: they wait for it, however far apart they were sealed.
     expect(line.ups.length).toBe(1)
     line.ups[0].answer(204)
-    await settle()
+    await until(() => line.ups.length >= 2)
     // ...and then leave together.
     expect(line.ups.length).toBe(2)
     expect(seqsOf(line.ups[1].body)).toEqual([1, 2, 3, 4])
     link.connection.ping()
-    await settle(10)
+    await sealedAndGathered(link)
     get(link, '/api/c')
-    await settle()
-    // A request does not wait: it opens a POST of its own and takes the ping ahead of it.
-    expect(line.ups.length).toBe(3)
+    await sealedAndGathered(link)
+    // A request does not wait: it opens a POST of its own and takes the ping ahead of it. (Its end rides
+    // along when it is sealed within UP_GATHER_MS of the open, or opens one more POST: the cipher's timing.)
+    expect(line.ups[1].answered()).toBe(false)
     expect(seqsOf(line.ups[2].body).slice(0, 2)).toEqual([5, 6])
-    inOrderOnce(line.ups.flatMap((up) => seqsOf(up.body)))
-    await answerAll(line)
+    expect(line.ups.slice(2).flatMap((up) => seqsOf(up.body))).toEqual([5, 6, 7])
+    inOrderOnce(seqsOn(line))
+    await answerAll(line, link)
   })
 
   it('a streamed download over a slow line costs about one up-POST per round trip, as one at a time did', async () => {
@@ -207,8 +232,8 @@ describe('what the carrier costs the relay', () => {
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
     // Four uploads of a stream window each: 4 MiB sealed, nothing answered.
     for (let n = 0; n < 4; n += 1) quietly(sealedFetch(link.connection, { method: 'POST', path: `/api/up-${n}`, body: new Uint8Array(1024 * 1024 - 64).fill(n) }))
-    await settle(300)
     const onTheLine = (): number => line.open().reduce((sum, up) => sum + up.body.length, 0)
+    await until(() => link!.connection.stats().queued === 0 && onTheLine() > UP_BYTES_IN_FLIGHT / 2)
     expect(onTheLine()).toBeLessThanOrEqual(UP_BYTES_IN_FLIGHT)
     expect(onTheLine()).toBeGreaterThan(UP_BYTES_IN_FLIGHT / 2)
     const before = line.ups.length
@@ -221,8 +246,8 @@ describe('what the carrier costs the relay', () => {
       expect(onTheLine()).toBeLessThanOrEqual(UP_BYTES_IN_FLIGHT)
     }
     expect(line.ups.length).toBeGreaterThan(before)
-    await answerAll(line)
-    inOrderOnce(line.ups.flatMap((up) => seqsOf(up.body)))
+    await answerAll(line, link)
+    inOrderOnce(seqsOn(line))
   })
 
   it('never sends a record past the span the Mac holds out of order, counted from the oldest POST not yet answered', async () => {
@@ -230,24 +255,28 @@ describe('what the carrier costs the relay', () => {
     const line = slowLine()
     link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
     // One stream, thousands of tiny records: far past the span, well under every byte limit.
-    quietly(sealedFetch(link.connection, { method: 'POST', path: '/api/tiny', body: chunked(2_000) }))
-    await settle(150)
+    const records = 2_000 + 2 // the open, one a chunk, the end
+    quietly(sealedFetch(link.connection, { method: 'POST', path: '/api/tiny', body: chunked(records - 2) }))
+    // Nothing is answered: the line fills to the POSTs it may hold, or to the span, whichever the batching reaches first.
+    await until(() => line.ups.length >= UP_IN_FLIGHT || Math.max(-1, ...seqsOn(line)) >= UP_SEQ_SPAN - 1)
     expect(line.ups.length).toBeGreaterThanOrEqual(1)
     expect(line.ups.length).toBeLessThanOrEqual(UP_IN_FLIGHT)
-    // Every POST but the first is answered, again and again: the first still holds the span.
+    // Every POST but the first is answered, again and again, until every record is sealed and the link
+    // has put on the line all it would: the first still holds the span.
     const first = line.ups[0]
-    for (let quiet = 0; quiet < 3; ) {
-      const open = line.open().filter((up) => up !== first)
-      quiet = open.length === 0 ? quiet + 1 : 0
-      for (const up of open) up.answer(204)
-      await settle(15)
+    const others = (): typeof line.ups => line.open().filter((up) => up !== first)
+    const held = (): boolean => link!.connection.stats().sent === records && link!.connection.stats().queued === 0 && others().length === 0
+    for (const deadline = Date.now() + WAIT_MS; !held() && Date.now() < deadline; ) {
+      for (const up of others()) up.answer(204)
+      await settle(5)
     }
-    const sent = line.ups.flatMap((up) => seqsOf(up.body))
+    await sealedAndGathered(link)
+    const sent = seqsOn(line)
     expect(Math.max(...sent)).toBe(UP_SEQ_SPAN - 1)
     // Once the oldest is answered the rest follows, in order and each record once.
     first.answer(204)
-    await answerAll(line)
-    const all = line.ups.flatMap((up) => seqsOf(up.body))
+    await answerAll(line, link)
+    const all = seqsOn(line)
     expect(Math.max(...all)).toBeGreaterThan(2_000)
     inOrderOnce(all)
   })

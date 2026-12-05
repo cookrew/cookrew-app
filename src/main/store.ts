@@ -1329,8 +1329,8 @@ export class WorkspaceStore extends EventEmitter {
    */
   private static readonly PATCHABLE: Record<CanvasNode['kind'], ReadonlySet<string>> = {
     terminal: new Set(['name', 'position', 'size', 'role', 'brief']),
-    note: new Set(['name', 'customName', 'content', 'locked', 'position', 'size']),
-    browser: new Set(['name', 'url', 'tabs', 'activeTabId', 'position', 'size'])
+    note: new Set(['name', 'customName', 'content', 'locked', 'pinned', 'position', 'size']),
+    browser: new Set(['name', 'url', 'tabs', 'activeTabId', 'pinned', 'position', 'size'])
   }
 
   /** Allow-listed update — the only mutation surface exposed to IPC/mobile. */

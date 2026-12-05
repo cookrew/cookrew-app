@@ -467,6 +467,10 @@ export function createDemoApi(): CookrewApi {
     ptyResize: () => undefined,
     ptyJump: () => undefined,
     turnSeen: () => undefined,
+    // No log here to write to: the demo's bar starts with nothing before now, and a mark is taken.
+    hitlCutoff: () => Promise.resolve(0),
+    hitlBook: () => Promise.resolve({ cutoff: 0, rows: [] }),
+    hitlMarks: (marks) => Promise.resolve(marks.length),
     ptyAttach: (terminalId, onData) => {
       ptyListeners.set(terminalId, onData)
       setTimeout(() => {

@@ -14,7 +14,9 @@ export { parseRemoteCards, sendRefusal, menuCall, replyCall, stopCall, trustCall
 export { turnFailure, refusalKind } from './src/shared/turn-failure.ts'
 export { REFUSED_COPY } from './src/shared/first-run-copy.ts'
 export { asLogEvent, foldArtifacts, artifactInbox, EMPTY_ARTIFACTS, ARTIFACT_TYPES, ENDING_TYPES } from './src/renderer/src/zoom/hitl-artifacts.ts'
-export { markSeen, withCutoff, pruneBook, EMPTY_BOOK } from './src/renderer/src/zoom/bar-seen.ts'
+export { withCutoff, EMPTY_BOOK } from './src/renderer/src/zoom/bar-seen.ts'
+export { asHitlMark, rowOfMark, markOfRow, foldHitlBook, itemSeenAt, itemSnoozed, agentHeld, nextSnoozeEnd, EMPTY_HITL_BOOK, HITL_BOOK_TYPES, SNOOZE_MS, MARKS_MAX } from './src/shared/hitl-book.ts'
+export { HITL_EVENTS_ROUTE, remoteMachineCall } from './src/shared/remote-machine-calls.ts'
 export { sinceWord, groupSize } from './src/renderer/src/zoom/bar-inbox.ts'
 export { badgeOf } from './src/renderer/src/zoom/bar-reach.ts'
 export { machineMark, remoteAgentLabel, remoteItemLabel, oneOrder, remoteKey } from './src/renderer/src/zoom/remote-hitl.ts'
@@ -53,6 +55,11 @@ const stateOut = (s) => ({
   ready: s.ready === true
 })
 
+// The HITL book in and out as [key, value] pairs in its Maps' order (the order the trim forgets by).
+const hitlIn = (b) => ({ items: new Map(b.items), waits: new Map(b.waits), snoozes: new Map(b.snoozes) })
+const hitlOut = (b) => ({ items: [...b.items], waits: [...b.waits], snoozes: [...b.snoozes] })
+const finite = (v) => (Number.isFinite(v) ? v : null)
+
 const FNS = {
   parseRemoteCards: (q) => m.parseRemoteCards(q.body),
   sendRefusal: (q) => m.sendRefusal(q.answer, q.machine),
@@ -68,15 +75,24 @@ const FNS = {
   answered: (q) => m.answered({ status: q.status, body: null }),
   asLogEvent: (q) => m.asLogEvent(q.raw),
   foldArtifacts: (q) => stateOut(m.foldArtifacts(stateIn(q.state), q.events)),
-  markSeen: (q) => m.markSeen(q.book, q.id, q.at),
   withCutoff: (q) => m.withCutoff(q.book, q.at),
-  pruneBook: (q) => m.pruneBook(q.book, (id) => q.keep.includes(id)),
   artifactInbox: (q) =>
     m.artifactInbox(
       Object.values(q.entries),
-      q.book,
-      { workspaces: new Map(q.workspaces.map((w) => [w.id, { name: w.name, icon: w.icon ?? null, ...(w.served === true ? { served: true } : {}) }])), here: q.here, onCanvas: () => false }
+      { cutoff: q.cutoff, book: hitlIn(q.book) },
+      { workspaces: new Map(q.workspaces.map((w) => [w.id, { name: w.name, icon: w.icon ?? null, ...(w.served === true ? { served: true } : {}) }])), here: q.here, onCanvas: (id) => (q.canvas ?? []).includes(id) },
+      q.now
     ),
+  hitlConsts: () => ({ types: m.HITL_BOOK_TYPES, snoozeMs: m.SNOOZE_MS, marksMax: m.MARKS_MAX, route: m.HITL_EVENTS_ROUTE }),
+  remoteCallAllowed: (q) => m.remoteMachineCall(q.method, q.route) !== null,
+  asHitlMark: (q) => m.asHitlMark(q.raw),
+  rowOfMark: (q) => m.rowOfMark(q.mark),
+  markOfRow: (q) => m.markOfRow(q.row),
+  foldHitlBook: (q) => hitlOut(m.foldHitlBook(hitlIn(q.book), q.rows)),
+  itemSeenAt: (q) => finite(m.itemSeenAt(hitlIn(q.book), q.id)),
+  itemSnoozed: (q) => m.itemSnoozed(hitlIn(q.book), q.id, q.at, q.now),
+  agentHeld: (q) => m.agentHeld(hitlIn(q.book), q.agent, q.now),
+  nextSnoozeEnd: (q) => m.nextSnoozeEnd(hitlIn(q.book), q.now),
   sinceWord: (q) => m.sinceWord(q.at, q.now),
   groupSize: (q) => m.groupSize(q.narrow),
   badgeOf: (q) => m.badgeOf(q.ws),

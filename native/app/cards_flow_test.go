@@ -165,7 +165,9 @@ type cardsRig struct {
 
 func newCardsRig(t *testing.T) *cardsRig {
 	src := newCardsSource(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
+	// A hang detector, not a budget: a 30-step flow under a loaded gate (load 60-170)
+	// outran 10 s and failed while correct (12-05). go test -timeout still bounds a hang.
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second*testSlow)
 	t.Cleanup(cancel)
 	r := &cardsRig{t: t, s: &Store{stop: StopAgents}, src: src, ups: make(chan func(), 256), ctx: ctx}
 	r.s.Run(ctx, src, func(fn func()) { r.ups <- fn })

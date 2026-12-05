@@ -116,6 +116,30 @@ describe('the phone sender', () => {
     expect(JSON.parse(decrypt(b64(body), h.p.ecdh.getPrivateKey(), Buffer.alloc(16, 3)).toString())).toEqual(payload)
   })
 
+  it('carries the tags taken down here since the last push, once, never its own tag', async () => {
+    const h = harness()
+    const read = (i: number) => JSON.parse(decrypt(b64(h.sent[i].body), h.p.ecdh.getPrivateKey(), Buffer.alloc(16, 3)).toString())
+    h.push.cleared('item:n1')
+    h.push.cleared('agent:a')
+    h.push.cleared('item:n1')
+    await h.push.send(payload, 'high')
+    expect(read(0).clear).toEqual(['item:n1'])
+    await h.push.send(payload, 'high')
+    expect(read(1).clear).toBeUndefined()
+  })
+
+  it('a push that reached no phone keeps the tags for the next', async () => {
+    const bodies: string[] = []
+    const outcomes: Array<'failed' | 'sent'> = ['failed', 'sent']
+    const h = harness({ send: vi.fn((req) => (bodies.push(req.body), Promise.resolve(outcomes.shift() ?? 'sent'))) })
+    const read = (i: number) => JSON.parse(decrypt(b64(bodies[i]), h.p.ecdh.getPrivateKey(), Buffer.alloc(16, 3)).toString())
+    h.push.cleared('agent:b')
+    await h.push.send(payload, 'normal')
+    await h.push.send(payload, 'normal')
+    expect(read(0).clear).toEqual(['agent:b'])
+    expect(read(1).clear).toEqual(['agent:b'])
+  })
+
   it('the registry sees no words: nothing readable leaves in the request', async () => {
     const h = harness()
     await h.push.send(payload, 'normal')

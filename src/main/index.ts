@@ -253,6 +253,8 @@ import { isGuidePane } from './settings-guide'
 import { createSettingsGuide } from './settings-guide-window'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
 import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
+import { createHitlCutoff, readHitlBook, recordHitlMarks } from './hitl-marks'
+import { markOfRow, parseHitlMarks, type HitlMark } from '../shared/hitl-book'
 import { readNotifyGuided, readNotifyPref, writeNotifyGuided, writeNotifyPref } from './notify-pref'
 import { createPhonePush, type PushSubscriptionKeys } from './phone-push'
 import { LazyTerminalAttachments } from './lazy-terminal'
@@ -276,6 +278,7 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
+import { boardBase, boardPrompt, boardUrl, ensureBoardCard } from './todo-board'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -3559,7 +3562,7 @@ function noteMoments(activity: { terminalId: string; phase: TurnPhase; waitSeq?:
     if (waiting) tellOwner(waiting)
     const dispatched = Boolean(activity.dispatchId) || turns.hasArmedDispatch(activity.terminalId)
     const moment = moments.observe(activity.terminalId, activity.phase, dispatched)
-    if (moment === 'settled') notifier.settle(activity.terminalId)
+    if (moment === 'settled') settleAgentNotes(activity.terminalId)
     if (moment === 'reply') {
       const reply = agentMoment(activity.terminalId, 'reply')
       if (reply) tellOwner(reply)
@@ -3724,13 +3727,52 @@ function tellOwner(moment: MomentNote): void {
   phoneToldAt = now
   phoneNotifier.notify(moment)
 }
+/**
+ * THE NOTIFICATIONS COME DOWN WITH THE BAR'S FACES (owner, 2026-12-05: "sync with the notifications"; design
+ * docs/hitl-clear-2026-12-05). A wait answered or dismissed, a reply read, an artifact looked at,
+ * changed by the owner, put off or gone: its notification here comes down, and the phones' come
+ * down with the next push (a push cannot be taken back from a phone; phone-push.ts · clear) or when
+ * the console is opened there.
+ */
+function settleAgentNotes(agentId: string): void {
+  notifier.settle(agentId)
+  phoneNotifier.settle(agentId)
+  phonePush.cleared(`agent:${agentId}`)
+}
+function settleItemNotes(itemId: string): void {
+  notifier.settleItem(itemId)
+  phoneArtifacts.settleItem(itemId)
+  phonePush.cleared(`item:${itemId}`)
+}
+const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
+function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
+  if (e.actor === 'user' && OWN_CHANGES.has(e.type)) return settleItemNotes(e.entityId)
+  const mark = markOfRow(e)
+  if (!mark) return
+  if (mark.what === 'item') settleItemNotes(mark.id)
+  else settleAgentNotes(mark.id)
+}
+/** The HITL book's machine half (hitl-marks.ts): one starting point, and the owner's marks as log rows. */
+const hitlCutoff = createHitlCutoff({ file: path.join(cookrewHome(), 'hitl-book.json'), query: (q) => events.query(q) })
+function hitlPlace(id: string): { name: string; workspaceId: string; workspaceName: string } | null {
+  const hit = store.nodeAcrossWorkspaces(id)
+  if (!hit) return null
+  const workspaceName = store.list().workspaces.find((w) => w.id === hit.workspaceId)?.name ?? hit.workspaceId
+  return { name: hit.node.name, workspaceId: hit.workspaceId, workspaceName }
+}
+const hitlApi = {
+  cutoff: hitlCutoff,
+  book: () => readHitlBook({ cutoff: hitlCutoff, query: (q) => events.query(q), now: Date.now }),
+  mark: (marks: HitlMark[]): number => recordHitlMarks(marks, { place: hitlPlace, append: (e) => events.append(e), now: Date.now })
+}
 events.on('event', (e) => mainWindow?.webContents.send('event:new', e))
 // The log's own rows are what the bar's ARTIFACTS group is folded from: the same rows are told.
 events.on('event', (e) => {
   try {
     const gone = artifactEndOf(e)
-    if (gone && 'item' in gone) notifier.settleItem(gone.item)
+    if (gone && 'item' in gone) settleItemNotes(gone.item)
     if (gone && 'workspace' in gone) notifier.settleWorkspace(gone.workspace)
+    settleByOwner(e)
     const made = artifactMomentOf(e)
     if (made) tellOwner(made)
   } catch (error) {
@@ -4484,6 +4526,26 @@ function adoptablePiSession(terminalId: string, cwd: string): string | null {
  */
 // Every harness's session field, from the registry's own type: a new harness's
 // field cannot be left off what a spawn reads (contract rule 9).
+/**
+ * THE TODO BOARD for an agent about to start (todo-board.ts): when a board
+ * address is set, the workspace's pinned "TODO" card (made if missing) and the
+ * instructions its agents get. Undefined when the board is off; a failure only
+ * costs this spawn its board, never the spawn.
+ */
+function boardPromptFor(node: TerminalNodeData): string | undefined {
+  const base = boardBase()
+  const workspaceId = base ? store.ownerOf(node.id) : undefined
+  if (!base || !workspaceId) return undefined
+  try {
+    const url = boardUrl(base, store.slugOf(workspaceId), workspaceId)
+    const card = ensureBoardCard(store.workspaceState(workspaceId).nodes, url, (made) => store.addNodeToWorkspace(workspaceId, made))
+    return boardPrompt({ url, card, name: node.name, role: node.role })
+  } catch (error) {
+    console.error('[cookrew] todo board: no board for this spawn:', error)
+    return undefined
+  }
+}
+
 function spawnTracked(t: {
   id: string
   command: string
@@ -4603,10 +4665,12 @@ function spawnTracked(t: {
   const spawnRoute = route && !served ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] } : null
   // A routed card runs the route's model: a launch pick's model gives way to it.
   // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).
-  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings.
+  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
+  // and the TODO board's instructions. Never a served session's: a stranger's seat writes to no board.
+  const board = !served && cardNode?.kind === 'terminal' ? boardPromptFor(cardNode) : undefined
   const launched = harnessLaunchLine(
     spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessFor(effective)?.id) : directClaudeLine(effective),
-    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}) }
+    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}), ...(board ? { boardPrompt: board } : {}) }
   )
   const fresh = !ptys.get(t.id)
   let session: PtySession
@@ -9535,6 +9599,7 @@ app.whenReady().then(() => {
       })
     },
     events,
+    hitl: hitlApi,
     agents,
     traces: {
       index: traceIndexFor,
@@ -10813,6 +10878,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('events:query', (_e, query) => events.query(query ?? {}))
   ipcMain.handle('events:count', (_e, query) => events.count(query ?? {}))
   ipcMain.handle('agents:list', () => agents.list())
+  ipcMain.handle('hitl:cutoff', () => hitlApi.cutoff())
+  ipcMain.handle('hitl:book', () => hitlApi.book())
+  ipcMain.handle('hitl:marks', (_e, body: unknown) => {
+    const marks = parseHitlMarks(body)
+    if (!marks) throw new Error('Marks are a list of read or snooze marks')
+    return hitlApi.mark(marks)
+  })
   ipcMain.handle('notify:get', () => notifyEnabled())
   ipcMain.handle('notify:set', (_e, on: unknown) => {
     if (typeof on !== 'boolean') throw new Error('Notifications are on or off')

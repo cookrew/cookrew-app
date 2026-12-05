@@ -3,6 +3,7 @@ import { InkAvatar } from './InkAvatar'
 import { WaitBrief, WaitReviewList, WaitRows, WaitSteps } from '../prompt/WaitChoices'
 import type { WaitAnswering, WaitView } from '../prompt/wait-answer'
 import type { AgentView } from './zoom-model'
+import { HitlMarkButtons, type MarkActions } from './BarMarks'
 
 /**
  * A WAITING AGENT'S CARD FROM THE BAR'S GROUP (owner task, 2026-11-04; cut
@@ -11,13 +12,15 @@ import type { AgentView } from './zoom-model'
  * the menu is answered without going anywhere. Its foot opens the full view
  * or hands over to the box (the agent is already in it: the card selected it).
  */
-export function BarWaitCard({ agent, view, wait, onOpen, onReply, onClose }: {
+export function BarWaitCard({ agent, view, wait, onOpen, onReply, onClose, marks }: {
   agent: AgentView
   view: WaitView
   wait: WaitAnswering
   onOpen: () => void
   onReply: () => void
   onClose: () => void
+  /** Mark read and Later, left of the × (BarMarks.tsx). */
+  marks?: MarkActions | null
 }): React.JSX.Element {
   const qid = useId()
   return (
@@ -30,6 +33,7 @@ export function BarWaitCard({ agent, view, wait, onOpen, onReply, onClose }: {
           <span className="cr-pet-card-name wc-card-name">{agent.name}</span>
           <span className="wc-card-needs">needs you</span>
         </div>
+        <HitlMarkButtons name={agent.name} actions={marks} look="wait" />
         <button type="button" className="wc-card-x" aria-label={`Close ${agent.name}'s card`} onClick={onClose}>
           ×
         </button>

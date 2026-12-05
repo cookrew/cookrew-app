@@ -165,15 +165,18 @@ describe('deleting a note (bug 12)', () => {
   } as NoteNodeData)
   const fileOf = (s: WorkspaceStore, id: string): string =>
     path.join(s.baseDirForTests, 'workspaces', s.focusedId, 'notes', `${id}.md`)
-  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30))
+  // The .md mirror is background work, queued per note. Wait for that queue to
+  // drain, not for a fixed time: on a loaded Windows runner the write, write,
+  // rm chain outlasted a 30 ms sleep and the file was read before its rm ran.
+  const settled = (s: WorkspaceStore): Promise<void> => s.noteFilesSettled()
 
   it('removes the .md, so the words are really gone', async () => {
     const s = store()
     s.addNode(note('n1'))
-    await settled()
+    await settled(s)
     expect(readFileSync(fileOf(s, 'n1'), 'utf8')).toBe('secret words')
     s.removeNode('n1')
-    await settled()
+    await settled(s)
     expect(existsSync(fileOf(s, 'n1'))).toBe(false)
   })
 
@@ -182,7 +185,7 @@ describe('deleting a note (bug 12)', () => {
     s.addNode(note('n2'))
     s.writeNote('n2', 'newer words')
     s.removeNode('n2')
-    await settled()
+    await settled(s)
     expect(existsSync(fileOf(s, 'n2'))).toBe(false)
   })
 
@@ -190,11 +193,11 @@ describe('deleting a note (bug 12)', () => {
     const s = store()
     const other = s.createWorkspace('Other', '/tmp').id
     s.addNodeToWorkspace(other, note('n3'))
-    await settled()
+    await settled(s)
     const file = path.join(s.baseDirForTests, 'workspaces', other, 'notes', 'n3.md')
     expect(existsSync(file)).toBe(true)
     await s.inSeat(other, async () => s.removeNode('n3'))
-    await settled()
+    await settled(s)
     expect(existsSync(file)).toBe(false)
   })
 })

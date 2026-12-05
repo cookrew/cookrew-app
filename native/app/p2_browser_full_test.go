@@ -32,10 +32,13 @@ import (
 // p2MacCasts is a desktop with that cast; p2MacLine one stream of it.
 type p2MacCasts struct {
 	*accountSource
-	mu    sync.Mutex
-	front string // the tab in front, as the card says (node:update)
-	lines []*p2MacLine
-	sent  []map[string]any
+	// painting keeps frames in the order they were made, as the Mac's port does:
+	// two paints racing must not deliver the older one last.
+	painting sync.Mutex
+	mu       sync.Mutex
+	front    string // the tab in front, as the card says (node:update)
+	lines    []*p2MacLine
+	sent     []map[string]any
 }
 
 type p2MacLine struct {
@@ -83,6 +86,8 @@ func (l *p2MacLine) state() map[string]any {
 }
 
 func (l *p2MacLine) paint() {
+	l.mac.painting.Lock()
+	defer l.mac.painting.Unlock()
 	l.mac.mu.Lock()
 	l.seq++
 	w, h, rev, seq, tab := l.w, l.h2, l.rev, l.seq, l.tab

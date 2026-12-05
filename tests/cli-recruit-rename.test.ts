@@ -18,7 +18,7 @@ const terminal = (id: string, name: string, orch = false): TerminalNodeData => (
 })
 const request = (cmd: string, args: string[], terminalId: string, flags: Record<string, string | boolean> = {}): CliRequest => ({ id: 'r', cmd, args, flags, terminalId })
 
-function setup(options: { sousName?: string | null; deliver?: 'ok' | 'refused'; served?: string[] } = {}) {
+function setup(options: { sousName?: string | null; deliver?: 'ok' | 'refused' } = {}) {
   const store = new WorkspaceStore(path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-cli-recruit-')), 'data'))
   const home = store.focusedId
   store.renameWorkspace(home, 'Home')
@@ -63,7 +63,7 @@ function setup(options: { sousName?: string | null; deliver?: 'ok' | 'refused'; 
     listWorkspaces: () => store.list(),
     renameCard,
     autoNameTerminal,
-    isServed: (id: string) => (options.served ?? []).includes(id),
+    isServed: () => false,
     dispatch
   } as unknown as SocketServerDeps
   return { store, deps, home, spawnTerminal, addWorkspaceDir, autoNameTerminal, dispatched }
@@ -255,12 +255,11 @@ describe('cookrew rename', () => {
     expect([store.nodeAcrossWorkspaces(here.id)?.node.name, store.nodeAcrossWorkspaces(there.id)?.node.name]).toContain('Critic')
   })
 
-  it('never reaches another workspace\'s card unwired, and holds a served caller to its wires', () => {
-    const { store, deps } = setup({ served: ['t1'] })
-    const me = store.addNode(terminal('t1', 'Finch')) as TerminalNodeData
-    store.addNode(terminal('t2', 'Neighbour'))
-    expect(() => cmdRename(request('rename', ['Neighbour', 'Mine'], me.id), deps)).toThrow(/not you or a card wired to you/)
-
+  // Asking reaches every workspace (owner, 2026-12-05; ask-reach.ts), but a
+  // rename is a write, like `note delete`: it stays inside the caller's own
+  // workspace and its wires. The old served-caller half of this test is gone
+  // with the served rule — there are no served agents.
+  it('never renames another workspace\'s card unwired', () => {
     const open = setup()
     const caller = open.store.addNode(terminal('t1', 'Finch')) as TerminalNodeData
     const other = open.store.list().workspaces.find((w) => w.id !== open.home)!.id

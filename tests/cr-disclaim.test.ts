@@ -18,7 +18,8 @@ describe.runIf(built)('cr-disclaim', () => {
     const child = spawn(binary, ['/bin/sh', '-c', 'echo $$'], { stdio: ['ignore', 'pipe', 'inherit'] })
     let out = ''
     child.stdout.on('data', (chunk) => (out += chunk))
-    await new Promise((resolve) => child.on('exit', resolve))
+    // 'close', not 'exit': 'exit' can come before the pipe's last data is read.
+    await new Promise((resolve) => child.on('close', resolve))
     expect(Number(out.trim())).toBe(child.pid)
   })
 
