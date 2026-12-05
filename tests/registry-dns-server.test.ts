@@ -1,6 +1,6 @@
-import { connect } from 'node:net'
+import { connect, Server } from 'node:net'
 import { createSocket } from 'node:dgram'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { RCODE, UDP_FLOOR } from '../registry/src/dns-wire'
 import { Buckets, createDnsServer, sourceGroup, type DnsServer } from '../registry/src/dns-server'
 import { createZone } from '../registry/src/dns-zone'
@@ -9,7 +9,7 @@ import { T, askTcp, askUdp, buildQuery, parseAnswer } from './support/dns-probe'
 /**
  * THE TWO LISTENERS, OVER REAL SOCKETS.
  *
- * Nothing is stubbed: a UDP socket and a TCP connection on 127.0.0.1, the same
+ * The wire tests use a UDP socket and a TCP connection on 127.0.0.1, the same
  * two paths a resolver uses. What is being proved is the behaviour a resolver
  * depends on and an attacker probes — one port for both transports, TC over
  * UDP with the full answer waiting on TCP, RA never set, and a flood answered
@@ -483,6 +483,27 @@ describe('the budget, and what going over it looks like', () => {
  * Node treats an emitter with no 'error' listener as a crash.
  */
 describe('the listener’s own errors', () => {
+  it('tries another ephemeral pair when TCP denies the UDP-selected port', async () => {
+    // Inject the Windows listen error, then let the next attempt use real sockets.
+    const listen = vi.spyOn(Server.prototype, 'listen').mockImplementationOnce(function (this: Server) {
+      const denied = Object.assign(new Error('listen EACCES: permission denied'), { code: 'EACCES' })
+      // Delivered after `server.once('error', refused)`, as a failed bind is.
+      process.nextTick(() => this.emit('error', denied))
+      return this
+    })
+    const retrying = createDnsServer({ port: 0, address: '127.0.0.1', respond: responder })
+    try {
+      const on = await retrying.start()
+      expect(listen).toHaveBeenCalledTimes(2)
+      const query = buildQuery({ name: ZONE, type: T.SOA })
+      expect(parseAnswer((await askUdp(on, query))!).rcode).toBe(RCODE.NOERROR)
+      expect(parseAnswer((await askTcp(on, query))!).rcode).toBe(RCODE.NOERROR)
+    } finally {
+      listen.mockRestore()
+      await retrying.stop()
+    }
+  })
+
   it('refuses to start on a port it cannot have, and says so', async () => {
     const taken = createDnsServer({ port: 0, address: '127.0.0.1', respond: responder })
     const on = await taken.start()
