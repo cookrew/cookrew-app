@@ -41,6 +41,11 @@ import { LayoutRoi, type RoiFrameMeta, type RoiRegion } from './layout-roi'
 export const LAYOUT_MIN_GAP_MS = 16
 /** A capture that took longer than this is not repeated sooner than it took (a heavy page cannot own the loop). */
 export const LAYOUT_CAPTURE_SLACK = 1.25
+/** A whole list is at most this often per session: a phone asking for one every 10 ms costs 12 MB in 3 s. */
+export const LAYOUT_LIST_MIN_MS = 1000
+
+/** How long a whole list asked for now must wait: the end of the minimum spacing. */
+export const listWaitMs = (lastListAt: number, now: number): number => Math.max(0, lastListAt + LAYOUT_LIST_MIN_MS - now)
 /** Captures that fail in a row before the card is the picture. */
 const FAILURES_MAX = 3
 
@@ -95,6 +100,9 @@ export class LayoutSession {
   private lastAt = 0
   /** How long the last capture took (snapshot, convert, diff): the next one waits at least that long. */
   private lastCost = 0
+  /** When this session last sent a whole list (Date.now()). */
+  private lastListAt = 0
+  private listWait: ReturnType<typeof setTimeout> | null = null
   private failures = 0
   private turned: Promise<void> = Promise.resolve()
   private chain: Promise<void> = Promise.resolve()
@@ -152,9 +160,21 @@ export class LayoutSession {
             return this.roi.near(message.on)
           case 'lkeyframe':
             return this.roi.key(message.id)
-          case 'lresync':
-            if (message.gen === this.gen) this.doc?.resync()
+          case 'lresync': {
+            if (message.gen !== this.gen) return
+            // At most one whole list a second: a flood of resyncs waits for the same one.
+            const wait = listWaitMs(this.lastListAt, Date.now())
+            if (wait > 0) {
+              this.listWait ??= setTimeout(() => {
+                this.listWait = null
+                this.doc?.resync()
+                this.schedule()
+              }, wait)
+              return
+            }
+            this.doc?.resync()
             return this.schedule()
+          }
           default:
             return this.input.handle(message)
         }
@@ -166,6 +186,7 @@ export class LayoutSession {
     if (this.ended) return
     this.ended = true
     if (this.timer) clearTimeout(this.timer)
+    if (this.listWait) clearTimeout(this.listWait)
     this.unwatchTab?.()
     this.unwatchViewport?.()
     void this.detach()
@@ -328,7 +349,12 @@ export class LayoutSession {
     if (this.doc !== doc || this.ended) return
     const outcome = doc.take(raw, echo, viewport)
     if (outcome.kind === 'sealed') return this.picture(outcome.reason)
-    if (outcome.kind === 'messages') for (const message of outcome.messages) this.post(message)
+    if (outcome.kind === 'messages') {
+      for (const message of outcome.messages) {
+        if (message.t === 'lupd' && message.kind === 'list') this.lastListAt = Date.now()
+        this.post(message)
+      }
+    }
     const list = outcome.list
     if (list) {
       this.input.setScrollY(list.sy)
