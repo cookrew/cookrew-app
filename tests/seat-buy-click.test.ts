@@ -656,9 +656,17 @@ describeWithChrome('BUY A SEAT, pressed', () => {
         expect(said, what).not.toMatch(/PAY 1\.00 USD|BUY A SEAT/)
         if (button === MKT_PAY['mkt.pay.card.check']) {
           // Off the pay step main holds no Bearer to settle on: CHECK AGAIN asks the GATE, which presents the session first.
+          // A press that lands in the middle of the sheet's re-render is a press nobody took (macOS CI, 12-05): press
+          // again only while the gate has not been asked yet, and never after it has.
+          const canPress = async (): Promise<boolean> =>
+            (await text(page, PRIMARY)) === button &&
+            !(await page.evaluate<boolean>(`document.querySelector(${JSON.stringify(PRIMARY)})?.disabled === true`))
           const before = gates
-          await click(page, PRIMARY)
-          await until(() => gates > before)
+          for (let attempt = 0; attempt < 3 && gates === before; attempt += 1) {
+            if (attempt > 0 && !(await canPress())) break
+            await click(page, PRIMARY)
+            for (const settle = Date.now() + 2_000; gates === before && Date.now() < settle; ) await sleep(50)
+          }
           expect(gates, what).toBe(before + 1)
           expect(settles, what).toEqual([])
         }
