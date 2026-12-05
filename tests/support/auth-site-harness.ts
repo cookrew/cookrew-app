@@ -48,15 +48,29 @@ const freePort = (): Promise<number> =>
   })
 
 export async function bootAuthSite(
-  options: { auth?: boolean; secondStep?: 'required' | 'legacy'; freshWindowMs?: number; split?: boolean; now?: () => number; consoleOrigin?: string } = {}
+  options: {
+    auth?: boolean
+    secondStep?: 'required' | 'legacy'
+    freshWindowMs?: number
+    split?: boolean
+    now?: () => number
+    consoleOrigin?: string
+    /**
+     * The product's host, the auth and API hosts beneath it. 'localhost' by default. A browser suite
+     * that touches a passkey names one with two labels ('cookrew.localhost'): Chrome takes a lone
+     * 'localhost' for a public suffix, which can be no passkey's rpId, so the auth host could not ask.
+     */
+    domain?: string
+  } = {}
 ): Promise<AuthSite> {
   const dir = mkdtempSync(path.join(tmpdir(), 'auth-site-'))
   const fake = await fakeOAuth()
   const port = await freePort()
-  const P = `http://localhost:${port}`
-  const A = `http://auth.localhost:${port}`
+  const domain = options.domain ?? 'localhost'
+  const P = `http://${domain}:${port}`
+  const A = `http://auth.${domain}:${port}`
   // A SPLIT REGISTRY (0.6.0): the API on its own host, and the console's origin, which this process only names.
-  const API = options.split === true ? `http://api.localhost:${port}` : ''
+  const API = options.split === true ? `http://api.${domain}:${port}` : ''
   // A console served by a static host of its own (a browser suite) is named by that host's origin.
   const C = options.split === true ? (options.consoleOrigin ?? `http://console.localhost:${port}`) : ''
   const logged: string[] = []

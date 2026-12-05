@@ -4,6 +4,7 @@ import { deckView } from './machine-view'
 import { badgeOf } from './bar-reach'
 import { sinceWord } from './bar-inbox'
 import { BarAwayCard } from './BarCards'
+import type { MarkActions } from './BarMarks'
 import { machineMark, remoteAgentLabel, remoteItemLabel, type RemoteAgentEntry, type RemoteItemEntry } from './remote-hitl'
 
 /**
@@ -74,11 +75,11 @@ interface CardProps<T> {
   onClose: () => void
 }
 
-export function RemoteAgentCard({ entry, anchor, onOpen, onOutside, onClose }: CardProps<RemoteAgentEntry>): React.JSX.Element {
+export function RemoteAgentCard({ entry, anchor, onOpen, onOutside, onClose, marks }: CardProps<RemoteAgentEntry> & { marks?: MarkActions | null }): React.JSX.Element {
   const word = entry.why === 'waiting' ? 'needs you' : 'replied'
   return (
     <BarAwayCard face={avatarOf(entry)} title={entry.name} where={entry.workspaceName} machine={entry.machineName}
-      line={entry.line ? `${word} · ${entry.line}` : word} anchor={anchor} onOpen={onOpen} onOutside={onOutside} onClose={onClose} />
+      line={entry.line ? `${word} · ${entry.line}` : word} anchor={anchor} onOpen={onOpen} onOutside={onOutside} onClose={onClose} marks={marks} />
   )
 }
 

@@ -981,7 +981,8 @@ describe('the console’s origin, on a registry that serves one', () => {
     })
     expect(res.status).toBe(204)
     expect(res.headers.get('access-control-allow-origin')).toBe(CONSOLE)
-    expect(res.headers.get('access-control-allow-headers')).toBe('authorization, content-type, if-none-match, last-event-id, x-cookrew-session, x-cookrew-machine, x-cookrew-route')
+    // x-cookrew-guest-proof: a console that is a Room's member signs each of its requests (shared/room-guest-client.ts).
+    expect(res.headers.get('access-control-allow-headers')).toBe('authorization, content-type, if-none-match, last-event-id, x-cookrew-session, x-cookrew-machine, x-cookrew-route, x-cookrew-guest-proof')
     expect(res.headers.get('access-control-allow-methods')).toBe('GET, POST, PUT, DELETE')
     expect(res.headers.get('access-control-allow-credentials')).toBeNull()
     expect(res.headers.get('vary')).toContain('origin')

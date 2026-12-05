@@ -31,6 +31,7 @@ type accountSource struct {
 	sentCast []map[string]any
 	patches  []map[string]any
 	updated  []string
+	nodeErr  error // what UpdateNode answers, after recording the patch
 }
 
 func (a *accountSource) Input(_ context.Context, id, data string) error {
@@ -223,5 +224,5 @@ func (a *accountSource) UpdateNode(_ context.Context, id string, patch map[strin
 	defer a.mu.Unlock()
 	a.updated = append(a.updated, id)
 	a.patches = append(a.patches, patch)
-	return nil
+	return a.nodeErr
 }

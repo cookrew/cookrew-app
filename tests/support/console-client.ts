@@ -62,6 +62,8 @@ export function openConsolePage(site: AuthSite, now: () => number, from: Browser
     registry,
     authOrigin: site.A,
     device,
+    // Erasing this browser's key, as console-wiring.ts does (keys.clear): the next key is a fresh one.
+    forgetDevice: async () => from.keys.clear(),
     kept: from.kept,
     pending: from.pending,
     navigate: (url) => void went.push(url),

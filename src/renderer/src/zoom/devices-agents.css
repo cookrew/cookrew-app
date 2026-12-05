@@ -143,6 +143,12 @@
   color: var(--zv-muted);
 }
 
+/* Where another account's agents would be, when this surface cannot read them (zoom/shared-sandbox.ts): a sentence, set tight. */
+.da-none.da-unseen {
+  line-height: 1.4;
+  padding-top: 8px;
+}
+
 /* This machine's screen: placed by its frame (.zv-machine), shown by the painter (zoom-frame.ts · AGENTS_ONLY). */
 .zv-local-agents {
   position: absolute;

@@ -22,6 +22,7 @@ type boardPanel struct {
 	scroll                                                       ui.ScrollState
 	pick                                                         boardPick // RosterPanel's selection mode (board_select.go)
 	p7                                                           p7BoardState
+	clock                                                        map[string]boardMoment // when each agent last did something (board_order.go)
 }
 
 type boardRow struct {
@@ -162,10 +163,24 @@ func clipRunes(text string, n int) string {
 	return string(r[:n]) + "…"
 }
 
+// boardRows is every agent the board knows (in a fixed order: the local
+// workspaces' crews, then the roster's) and the loaded canvas's notes and
+// browsers, each with its search score. The two kinds are scored on different
+// scales and never sorted together (board-sections.ts): agents keep this order
+// for p7SearchOrder to rank, elements come ranked by item-search.ts's rule.
+// Nothing here may depend on map order: the board rebuilds every frame, and a
+// row that moves between two frames is the 12-04 flicker.
 func (s *Store) boardRows(b *boardPanel) []boardRow {
 	rows := make([]boardRow, 0, len(b.agents))
 	terms := strings.Fields(strings.ToLower(b.query))
 	byID := make(map[string]boardRow)
+	var ids []string
+	keep := func(r boardRow) {
+		if _, ok := byID[r.id]; !ok {
+			ids = append(ids, r.id)
+		}
+		byID[r.id] = r
+	}
 	cards := make(map[string]Card)
 	if s.Workspace != nil {
 		for _, card := range s.Workspace.Nodes {
@@ -181,16 +196,17 @@ func (s *Store) boardRows(b *boardPanel) []boardRow {
 					break
 				}
 			}
-			byID[a.ID] = r
+			keep(r)
 		}
 	}
 	for _, a := range b.agents {
 		r := byID[a.ID]
 		r.id, r.name, r.kind, r.preset, r.role, r.workspace, r.workspaceName = a.ID, a.Name, "agent", a.Preset, a.Role, a.WorkspaceID, a.WorkspaceName
 		r.active, r.orch, r.at = a.Active, a.Orch, a.SpawnedAt
-		byID[a.ID] = r
+		keep(r)
 	}
-	for id, r := range byID {
+	for _, id := range ids {
+		r := byID[id]
 		r.brief = cards[id].Brief
 		fields := []boardField{{text: r.name, weight: 100}, {text: r.role, weight: 60}, {text: r.preset, weight: 50}, {text: r.workspaceName, weight: 40}, {text: r.brief, weight: 30}, {text: r.detail, weight: 10}}
 		if a, ok := s.Activity[id]; ok {
@@ -217,41 +233,20 @@ func (s *Store) boardRows(b *boardPanel) []boardRow {
 			rows = append(rows, r)
 		}
 	}
+	var elements []boardRow
 	if s.Workspace != nil {
 		for _, card := range s.Workspace.Nodes {
 			if card.Kind != "note" && card.Kind != "browser" {
 				continue
 			}
 			if row, ok := boardArtifact(card, s.List.ActiveID, terms); ok {
-				rows = append(rows, row)
+				elements = append(elements, row)
 			}
 		}
 	}
-	slices.SortFunc(rows, func(a, b boardRow) int {
-		if a.kind == b.kind && a.score != b.score {
-			return b.score - a.score
-		}
-		if a.active != b.active {
-			if a.active {
-				return -1
-			}
-			return 1
-		}
-		if a.kind != b.kind {
-			return strings.Compare(a.kind, b.kind)
-		}
-		if a.at != b.at {
-			if a.at > b.at {
-				return -1
-			}
-			return 1
-		}
-		if n := strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)); n != 0 {
-			return n
-		}
-		return strings.Compare(a.id, b.id)
-	})
-	return rows
+	// item-search.ts · searchItems: score, then the canvas's order.
+	slices.SortStableFunc(elements, func(a, b boardRow) int { return b.score - a.score })
+	return slices.Concat(rows, elements)
 }
 
 func (s *Store) openBoardRow(b *boardPanel, r boardRow) {

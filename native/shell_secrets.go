@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/cookrew/cookrew-app/native/app"
 )
@@ -190,6 +191,10 @@ func (s *sealer) key() ([]byte, error) {
 
 // errNoStoredKey is the store's plain "none": the one answer a new key may follow.
 var errNoStoredKey = errors.New("no Cookrew key is stored yet")
+
+// sealedHome is the daemon's COOKREW_HOME, once its options are known (connect): its
+// secrets/ holds the values the key seals.
+var sealedHome atomic.Value
 
 // The keychain, as the sealer reaches it: the app's own API calls
 // (keychain_darwin_cgo.go), swapped by tests to refuse.

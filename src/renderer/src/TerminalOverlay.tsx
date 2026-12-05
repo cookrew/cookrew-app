@@ -26,6 +26,7 @@ import { recordedTail, streamPagerOf } from './stream/stream-pager'
 import { useStream } from './stream/use-stream'
 import { useCardRoom } from './room-chat/card-room'
 import { roomRowsOf } from './room-chat/room-rows'
+import { CardJoinedNotice } from './room-chat/RoomJoinedNotice'
 import { useTitleMode } from './checkpoint-sync'
 import { attachFilesToTerminal, pasteClipboardImages } from './AttachButton'
 import { handleTerminalPaste } from './terminal-paste'
@@ -1522,6 +1523,8 @@ function TerminalOverlay({
         </TranscriptView>
         </TranscriptLookContext.Provider>
         </TranscriptFaceContext.Provider>
+        {/* A shared card's owner hears who joined its Room, in its CHAT (shared/room-welcome.ts). */}
+        {isRecordLook(look) && !failure && <CardJoinedNotice room={cardRoom?.room ?? null} />}
         {failure && (
           <div className="chat-failure" role="status">
             <AgentFailure failure={failure} agentId={node.id} />

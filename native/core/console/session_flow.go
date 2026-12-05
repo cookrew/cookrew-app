@@ -13,7 +13,7 @@ const (
 	copyNoStartSignIn   = "Sign-in could not start. Try again in a moment."
 	copyNoStartGrant    = "Confirming it is you could not start. Try again in a moment."
 	copyKeepsNothing    = "This browser keeps nothing for this page, so it could not come back signed in. Private browsing does this."
-	copyNotThisTab      = "That sign-in was not started in this tab. Start again here."
+	copyNotThisTab      = "That sign-in was not started in this browser. Start again here."
 	copyTooLong         = "That took too long. Start again."
 	copyCancelled       = "Cancelled."
 	copyDidNotFinish    = "That did not finish. Try again."

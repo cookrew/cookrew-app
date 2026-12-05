@@ -122,10 +122,10 @@ function NeedsCode({ stale, changed, onCode, onSetUp, onClose }: Pick<UnlockShee
       )}
       <p>{onSetUp ? 'Or, at the unlocked Mac:' : 'At the unlocked Mac:'}</p>
       <ol className="rp-unlock-steps">
-        <li>Open Cookrew and select your avatar → Devices → Pair a phone.</li>
-        <li>Scan the QR code with this device, open the link in this browser, and sign in if asked. Then return to this Mac in Cookrew and try Unlock again.</li>
+        <li>Open Cookrew and press New device → A phone, then type its code at console.cookrew.dev/pair.</li>
+        <li>Then come back to this Mac in Cookrew and try Unlock again.</li>
       </ol>
-      <label className="rp-unlock-label" htmlFor="unlock-pairing-link">Or paste the full link from the QR code</label>
+      <label className="rp-unlock-label" htmlFor="unlock-pairing-link">Or paste the full pairing link (`cookrew mobile` on the Mac prints one)</label>
       <input id="unlock-pairing-link" className="rp-unlock-input" aria-label="Pairing link" autoComplete="off" spellCheck={false} value={pasted} onChange={(event) => setPasted(event.target.value)} />
       <div className="rp-actions">
         <button type="button" className={onSetUp ? 'rp-action' : 'rp-action rp-primary'} disabled={pasted.trim() === ''} onClick={() => onCode(pasted)}>Use this link</button>

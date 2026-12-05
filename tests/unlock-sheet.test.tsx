@@ -32,15 +32,15 @@ describe('UnlockSheetView', () => {
     expect(html).not.toContain('Remember on this device')
     expect(html).toContain('pairing code')
     expect(html).toContain('aria-label="Pairing link"')
-    expect(html).toContain('avatar → Devices → Pair a phone')
-    expect(html).toContain('open the link in this browser')
-    expect(html).toContain('Or paste the full link from the QR code')
+    expect(html).toContain('New device → A phone')
+    expect(html).toContain('console.cookrew.dev/pair')
+    expect(html).toContain('Or paste the full pairing link')
   })
 
   it('with no connect code it offers the set-up from here first, the QR after', () => {
     const html = draw({ needsCode: true, onSetUp: noop })
     expect(html).toContain('Set up from here')
-    expect(html.indexOf('Set up from here')).toBeLessThan(html.indexOf('Pair a phone'))
+    expect(html.indexOf('Set up from here')).toBeLessThan(html.indexOf('New device → A phone'))
     expect(html).toContain('Or, at the unlocked Mac')
   })
 

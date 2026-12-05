@@ -850,12 +850,21 @@ function fromShell(channel: string, args: readonly unknown[]): boolean {
 export const caffeinateArgs = (type: string, pid: number): string[] =>
   type === 'prevent-display-sleep' ? ['-d', '-i', '-w', String(pid)] : ['-i', '-w', String(pid)]
 
+/**
+ * What holds the machine awake for a blocker: the Mac's caffeinate. Elsewhere nothing
+ * here: Linux has no caffeinate (its inhibitors are a desktop session's D-Bus, which a
+ * sandbox VM under Xvfb has none of), so a blocker there is an id and no process.
+ */
+export const caffeinateFor = (platform: NodeJS.Platform): string | null => (platform === 'darwin' ? '/usr/bin/caffeinate' : null)
+
 const blockers = new Map<number, ChildProcess>()
 let nextBlocker = 1
 export const powerSaveBlocker = {
   start(type: string): number {
     const id = nextBlocker++
-    const child = spawn('/usr/bin/caffeinate', caffeinateArgs(type, process.pid), { stdio: 'ignore' })
+    const caffeinate = caffeinateFor(process.platform)
+    if (caffeinate === null) return id
+    const child = spawn(caffeinate, caffeinateArgs(type, process.pid), { stdio: 'ignore' })
     child.on('error', (error) => console.error('[cookrewd] caffeinate failed:', error))
     child.on('exit', () => blockers.delete(id))
     blockers.set(id, child)

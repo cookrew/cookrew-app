@@ -74,6 +74,9 @@ function build(out: string, origins: { api: string; auth: string }, config: stri
   return { dir: out, id: version.build }
 }
 
+/** The console, built for these hosts (a suite that stages its own registry and machines). */
+export { build as buildConsole }
+
 async function joined(site: AuthSite, owner: string, device: Device): Promise<string> {
   const api = new Client(site, 'enrol')
   const minted = await api.call(site.API, 'POST', '/v2/me/join-codes', { current: PASSWORD }, bearer(owner))
@@ -94,7 +97,16 @@ async function described(site: AuthSite, token: string, device: Device, appVersi
   if (put.status >= 300) throw new Error(`the registry did not take ${device.payload.name}'s summary: ${put.status} ${put.text}`)
 }
 
-export async function bootConsoleStage(): Promise<ConsoleStage> {
+export interface StageOptions {
+  /** Studio takes only sealed connections, as the owner's MacBook does, and pairs a browser by its code (console-machine.ts · sealedOnly). */
+  readonly sealedStudio?: boolean
+  /** Build the console once: `next` is the same build (a suite that deploys no second one). */
+  readonly oneBuild?: boolean
+  /** The registry's product host (auth-site-harness.ts · domain): two labels for a suite that touches a passkey. */
+  readonly domain?: string
+}
+
+export async function bootConsoleStage(options: StageOptions = {}): Promise<ConsoleStage> {
   const scratch = mkdtempSync(path.join(tmpdir(), 'cookrew-console-stage-'))
   const undo: (() => Promise<void> | void)[] = [() => rmSync(scratch, { recursive: true, force: true })]
   const close = async (): Promise<void> => {
@@ -111,13 +123,13 @@ export async function bootConsoleStage(): Promise<ConsoleStage> {
 
     let offset = 0
     const now = (): number => Date.now() + offset
-    const site = await bootAuthSite({ split: true, secondStep: 'legacy', consoleOrigin: host.origin, now })
+    const site = await bootAuthSite({ split: true, secondStep: 'legacy', consoleOrigin: host.origin, now, ...(options.domain ? { domain: options.domain } : {}) })
     undo.push(() => site.close())
 
     const origins = { api: site.API, auth: site.A }
     const first = build(path.join(scratch, 'console-1'), origins, 'vite.console.config.ts')
-    const next = build(path.join(scratch, 'console-2'), origins, 'tests/support/console-next-build.config.ts')
-    if (first.id === next.id) throw new Error('the two builds are the same build')
+    const next = options.oneBuild === true ? first : build(path.join(scratch, 'console-2'), origins, 'tests/support/console-next-build.config.ts')
+    if (options.oneBuild !== true && first.id === next.id) throw new Error('the two builds are the same build')
     host.deploy(first.dir)
 
     // One account, three machines.
@@ -131,8 +143,10 @@ export async function bootConsoleStage(): Promise<ConsoleStage> {
     await described(site, tokens.laptop, devices.laptop, NEW_VERSION)
     await described(site, tokens.old, devices.old, OLD_VERSION)
 
+    const sealedOf = (which: keyof typeof devices): { sealedOnly?: { consoleOrigin: string } } =>
+      which === 'studio' && options.sealedStudio === true ? { sealedOnly: { consoleOrigin: host.origin } } : {}
     const machine = async (which: keyof typeof devices, appVersion: string): Promise<FixtureMachine> => {
-      const started = await startFixtureMachine({ registry: site.API, username: USERNAME, deviceId: devices[which].payload.id, name: devices[which].payload.name, appVersion, token: tokens[which], now })
+      const started = await startFixtureMachine({ registry: site.API, username: USERNAME, deviceId: devices[which].payload.id, name: devices[which].payload.name, appVersion, token: tokens[which], now, ...sealedOf(which) })
       undo.push(() => started.close())
       await started.online()
       return started

@@ -90,6 +90,66 @@ export const ROOM_PROMPT_HEAD = 'Room chat on this sandbox (its members wrote th
 export const ROOM_PROMPT_LINE_MAX = 2000
 
 /**
+ * THE ROOM, AS EVERY PROMPT TO ITS CARD SAYS IT (owner, 2026-12-04): asked from
+ * his own composer "is pseudoyu in this conversation?", the room's agent said it
+ * was a one-to-one session. One line names the Room, its members and who is
+ * speaking, the same from every way in: a member's room line (room-agent.ts, after
+ * ROOM_PROMPT_HEAD), the owner's composer and reply box (renderer prompt/live-line.ts),
+ * the phone's /input and /ask (room-service.ts · ownerPrompt). One line, so it
+ * rides in the same paste as the words and can never be a turn of its own.
+ */
+export const ROOM_CONTEXT_HEAD = 'Room context: '
+
+/** What the context line is made of: the room's workspace, its owner, and everyone in it. */
+export interface RoomContextFacts {
+  readonly workspace: string
+  readonly owner: string
+  readonly members: readonly { readonly username: string }[]
+}
+
+const CONTEXT_NAME = /^[A-Za-z0-9_.-]{1,64}$/
+/** The most members named; a room holds 20. */
+const CONTEXT_MEMBERS_MAX = 24
+const CONTEXT_WORKSPACE_MAX = 80
+/** The speaker comes first: a turn's index keeps only a prompt's first 120 characters (stream-index.ts · promptHeadOf). */
+const SPEAKER_RE = /^Room context: @([A-Za-z0-9_.-]{1,64}) is speaking\b/
+
+/** The owner first, then every other member once, names that cannot carry a line or a quote. */
+function contextNames(facts: RoomContextFacts): string[] {
+  const all = [facts.owner, ...facts.members.map((one) => one.username)].filter((one) => CONTEXT_NAME.test(one))
+  return [...new Set(all)].slice(0, CONTEXT_MEMBERS_MAX)
+}
+
+/** Anyone in the room besides its owner. */
+export const roomHasMembers = (facts: RoomContextFacts): boolean => contextNames(facts).some((one) => one !== facts.owner)
+
+/** The context line, `speaker` speaking. */
+export function roomContextLine(facts: RoomContextFacts, speaker: string): string {
+  const workspace = facts.workspace
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
+    .replace(/"/g, "'")
+    .trim()
+    .slice(0, CONTEXT_WORKSPACE_MAX)
+  const owner = CONTEXT_NAME.test(facts.owner) ? facts.owner : 'owner'
+  const members = contextNames(facts).map((one) => (one === facts.owner ? `@${one} (owner)` : `@${one}`))
+  const who = CONTEXT_NAME.test(speaker) ? speaker : owner
+  return `${ROOM_CONTEXT_HEAD}@${who} is speaking to you, the agent of the shared Room "${workspace || 'room'}" on @${owner}'s sandbox. Its members: ${members.join(', ')}.`
+}
+
+/** Who spoke, from a context line; null for any other line. */
+export function roomContextSpeaker(line: string): string | null {
+  return SPEAKER_RE.exec(line)?.[1] ?? null
+}
+
+/** A prompt without its leading context line: the words as they were said. */
+export function withoutRoomContext(prompt: string): string {
+  if (!prompt.startsWith(ROOM_CONTEXT_HEAD)) return prompt
+  const at = prompt.indexOf('\n')
+  return at === -1 ? '' : prompt.slice(at + 1)
+}
+
+/**
  * A message as a line of the agent's prompt, `[@user] text`: line breaks become
  * ` / ` (no member can start a line that reads `[@owner] …`) and every control
  * character is dropped (no escape sequence reaches the pane).
@@ -110,7 +170,7 @@ export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): s
  * `<unix-ms>.<base64url(public JWK JSON)>.<base64url(signature)>`, the
  * signature over `guestProofMessage(method, path, at)`.
  */
-export const GUEST_PROOF_HEADER = 'x-cookrew-guest-proof'
+export { GUEST_PROOF_HEADER } from './room-guest-routes'
 /** The relay's hint of who the guest is (the pass is the authority, never this). */
 export const GUEST_HINT_HEADER = 'x-cookrew-guest'
 /** How far a proof's clock may be from the machine's. */

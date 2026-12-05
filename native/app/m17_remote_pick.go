@@ -354,6 +354,7 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 		if in.Submitted() {
 			s.m17RemoteReply()
 		}
+		s.akReplyBox(in, remoteBox, p.draft)
 		bg, fg := k.Paper2, k.Dim
 		if ready {
 			bg, fg = k.Ink, k.Paper

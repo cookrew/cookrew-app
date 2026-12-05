@@ -56,7 +56,7 @@
   border-radius: 8px;
   background: var(--cr-bg, #faf8f4);
   color: var(--cr-ink, #2d2a20);
-  font-family: var(--cr-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--cr-mono, ui-monospace, SFMono-Regular, Menlo, 'JetBrains Mono', monospace);
   /* 16px: anything smaller makes iOS Safari zoom the viewport on focus. */
   font-size: 16px;
 }

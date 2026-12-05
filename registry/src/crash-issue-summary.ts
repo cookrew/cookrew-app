@@ -75,17 +75,65 @@ export interface CrashSummary {
 
 /**
  * A version's numbers, from `cookrew@0.7.6`, `v0.7.6` or `0.7.6` (a milestone's
- * title, a release); null for anything else. A preview's suffix is set aside:
- * 0.7.6-preview.x is 0.7.6 here.
+ * title, a release) with its prerelease, if any (0.7.6-preview.x: 'preview.x');
+ * null for anything else. compareVersions orders them.
  */
-export const versionIn = (text: string): readonly [number, number, number] | null => {
-  const match = /^(?:cookrew@|v)?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,40})?$/.exec(text.trim())
-  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null
+export const versionIn = (text: string): Version | null => {
+  const match = /^(?:cookrew@|v)?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-([0-9A-Za-z]{1,40}(?:\.[0-9A-Za-z]{1,40}){0,8}))?$/.exec(text.trim())
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3]), match[4] ?? ''] : null
 }
 
-/** Negative, zero or positive, as a is older than, the same as, or newer than b. */
-export const compareVersions = (a: readonly number[], b: readonly number[]): number =>
-  a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+/** major, minor, patch, and the prerelease ('' for a release): 0.7.8-preview.202612041722. */
+export type Version = readonly [number, number, number, string]
+
+const NUMERIC = /^\d+$/
+
+/** Semver's prerelease order: '' (a release) after any prerelease; then identifier by identifier. */
+const comparePrerelease = (a: string, b: string): number => {
+  if (a === b) return 0
+  if (a === '') return 1
+  if (b === '') return -1
+  const x = a.split('.')
+  const y = b.split('.')
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const p = x[i] ?? ''
+    const q = y[i] ?? ''
+    if (p === q) continue
+    const pn = NUMERIC.test(p)
+    const qn = NUMERIC.test(q)
+    if (pn && qn) return p.length - q.length || (p < q ? -1 : 1)
+    if (pn !== qn) return pn ? -1 : 1
+    return p < q ? -1 : 1
+  }
+  return x.length - y.length
+}
+
+/**
+ * Negative, zero or positive, as a is older than, the same as, or newer than b,
+ * as semver orders them: a prerelease is BEFORE its release (0.7.8-preview.x <
+ * 0.7.8). Crash issue #141: read as equal, `ship 0.7.8` took a crash last seen
+ * in a 0.7.8 preview from before the fix for "seen in the fixed version".
+ */
+export const compareVersions = (a: Version, b: Version): number =>
+  a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || comparePrerelease(a[3], b[3])
+
+/**
+ * A version the release pipeline made: a published tag (0.7.8) or a preview
+ * stamped with its UTC minute (0.7.8-preview.202612041722; publish's
+ * release.sh · `date -u +%Y%m%d%H%M`). Only these may judge a fix: reopen an
+ * issue, mark a regression, or keep one open at ship. Anything else — a lane's
+ * demo copy (0.7.10-demo.1205 reopened #141), -dev, a bare branch name — is
+ * reported, never acted on.
+ */
+export const isPipelineVersion = (text: string): boolean => PIPELINE_VERSION.test(text.trim())
+
+/**
+ * The one pattern for "the release pipeline made it", shared with the app:
+ * native/crash_desktop.go · pipelineVersion sends reports only from such a
+ * build, and its test reads this line to check the two agree. Keep it on one
+ * line, as a literal.
+ */
+export const PIPELINE_VERSION = /^(?:cookrew@|v)?\d{1,4}\.\d{1,4}\.\d{1,4}(?:-preview\.\d{12})?$/
 
 export const isoOf = (value: unknown): string => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN

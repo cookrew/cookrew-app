@@ -21,8 +21,8 @@
   --fv-hair-2: var(--sumi-hair-2, rgba(29, 26, 22, 0.16));
   --fv-seal: var(--sumi-seal, #a8692b);
   --fv-wait: var(--sumi-wait, #c0392b);
-  --fv-serif: var(--sumi-serif, 'Iowan Old Style', Palatino, Georgia, serif);
-  --fv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+  --fv-serif: var(--sumi-serif, 'Iowan Old Style', Palatino, Literata, Georgia, serif);
+  --fv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace);
 
   /* The lanes an attached side group takes beside the sheet (pets/pet-dock.ts). */
   --fv-lane-left: 0px;

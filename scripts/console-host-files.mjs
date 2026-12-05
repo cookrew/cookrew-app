@@ -45,7 +45,7 @@ function apiOrigin(raw, local) {
     throw new Error(`the API host is not an origin: ${JSON.stringify(raw)}`)
   }
   const bare = url.origin === String(raw).replace(/\/$/, '') && url.username === '' && url.password === '' && /^[a-z0-9.-]+(:\d+)?$/.test(url.host)
-  const loopback = local === true && url.protocol === 'http:' && /^(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1)$/.test(url.hostname)
+  const loopback = local === true && url.protocol === 'http:' && /^(localhost|([a-z0-9-]+\.)+localhost|127\.0\.0\.1)$/.test(url.hostname)
   if (!bare || (url.protocol !== 'https:' && !loopback)) throw new Error(`the API host must be a bare https origin: ${JSON.stringify(raw)}`)
   return url.origin
 }

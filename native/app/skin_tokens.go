@@ -37,12 +37,12 @@ func skinSwatchOf(id string, night bool) skinSwatch {
 	}
 	if id == "ink" {
 		if night {
-			return skinSwatch{Paper: "#15130f", Card: "#211e18", Ink: "#ece4d2", Muted: "#9a917f", Accent: "#d6a24e", OnAccent: "#15130f", Display: "'Iowan Old Style', Palatino, Georgia, serif"}
+			return skinSwatch{Paper: "#15130f", Card: "#211e18", Ink: "#ece4d2", Muted: "#9a917f", Accent: "#d6a24e", OnAccent: "#15130f", Display: "'Iowan Old Style', Palatino, Literata, Georgia, serif"}
 		}
-		return skinSwatch{Paper: "#f4efe4", Card: "#fbf8f1", Ink: "#1d1a16", Muted: "#6f675b", Accent: "#e2b866", OnAccent: "#1d1a16", Display: "'Iowan Old Style', Palatino, Georgia, serif"}
+		return skinSwatch{Paper: "#f4efe4", Card: "#fbf8f1", Ink: "#1d1a16", Muted: "#6f675b", Accent: "#e2b866", OnAccent: "#1d1a16", Display: "'Iowan Old Style', Palatino, Literata, Georgia, serif"}
 	}
 	if id == "root" {
-		return skinSwatch{Paper: "#050706", Card: "#0e1210", Ink: "#dce1db", Muted: "#8a948b", Accent: "#ff3b3b", OnAccent: "#050706", Display: "'Helvetica Neue', Helvetica, Arial, sans-serif"}
+		return skinSwatch{Paper: "#050706", Card: "#0e1210", Ink: "#dce1db", Muted: "#8a948b", Accent: "#ff3b3b", OnAccent: "#050706", Display: "'Helvetica Neue', Helvetica, Arial, Inter, sans-serif"}
 	}
 	p := skinPaletteOf(id, night)
 	accent := skinOf(id).Accent

@@ -1,0 +1,210 @@
+/* ── the prompt's box on the console's Devices level (ConsolePrompt.tsx) ──
+   As the desktop's devices stop draws it: under the bar, the width of the row,
+   a new agent's dashed face, its harness chip, where it goes, the words, Send. */
+.dc-prompt {
+  position: absolute;
+  z-index: 44;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(1040px, calc(100% - 24px));
+  color: var(--zv-ink);
+  font: 13px/1.3 var(--zv-mono);
+}
+
+.dcp-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 6px 4px 8px;
+  border-radius: 999px;
+  background: var(--zv-card);
+  box-shadow:
+    inset 0 0 0 1px var(--zv-hair-2),
+    0 8px 24px var(--zv-shadow);
+}
+
+.dcp-box:focus-within {
+  box-shadow:
+    inset 0 0 0 1.5px var(--zv-seal),
+    0 8px 24px var(--zv-shadow);
+}
+
+/* A new agent's face: the dashed ring (prompt-face.css · .pf-chip-face.pf-new). */
+.dcp-face {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--zv-ink-soft);
+}
+
+.dcp-menu-at {
+  position: relative;
+  flex: none;
+}
+
+.dcp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  max-width: 260px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--zv-paper);
+  box-shadow: inset 0 0 0 1px var(--zv-hair-2);
+  color: var(--zv-ink);
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.dcp-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dcp-where-ws,
+.dcp-where-m {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dcp-where-m {
+  color: var(--zv-ink-soft);
+}
+
+.dcp-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--zv-card);
+  box-shadow:
+    inset 0 0 0 1px var(--zv-hair-2),
+    0 10px 30px var(--zv-shadow);
+}
+
+.dcp-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--zv-ink);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dcp-menu button:hover,
+.dcp-menu button:focus-visible,
+.dcp-menu button[aria-checked='true'] {
+  background: var(--zv-paper-2, var(--zv-paper));
+}
+
+.dcp-menu small {
+  color: var(--zv-ink-soft);
+  font-size: 11px;
+}
+
+.dcp-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--zv-ink);
+  font: inherit;
+}
+
+.dcp-words::placeholder {
+  color: var(--zv-muted, var(--zv-ink-soft));
+}
+
+/* Send: the seal when there is something to send (the desktop's →). */
+.dcp-send {
+  flex: none;
+  width: 36px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--zv-seal);
+  color: var(--zv-on-seal, var(--zv-paper));
+  font: 600 15px/1 var(--zv-mono);
+  cursor: pointer;
+}
+
+.dcp-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.dcp-said {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 62px);
+  transform: translateX(-50%);
+  max-width: min(520px, 100%);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--zv-card);
+  box-shadow: inset 0 0 0 1px var(--zv-hair-2);
+  color: var(--zv-ink);
+  font: 13px/1.4 var(--zv-serif);
+  text-align: center;
+}
+
+.dcp-said.bad {
+  color: var(--zv-wait);
+}
+
+@media (max-width: 700px) {
+  .dc-prompt {
+    width: calc(100% - 16px);
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dcp-box {
+    gap: 6px;
+    padding-left: 6px;
+  }
+
+  /* A phone's box gives the words the room: no dashed face, the chips as short as they go. */
+  .dcp-face {
+    display: none;
+  }
+
+  .dcp-chip {
+    max-width: 92px;
+    padding: 0 8px;
+  }
+
+  .dcp-where .dcp-where-ws {
+    max-width: 64px;
+  }
+}
+
+/* Where: the workspace whole, the machine's name gives way. */
+.dcp-where .dcp-where-ws {
+  flex: none;
+  max-width: 140px;
+}
+
+.dcp-where .dcp-where-m {
+  min-width: 0;
+}

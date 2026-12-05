@@ -9,18 +9,19 @@ describe('the one line that lets this machine see the account’s others', () =>
     expect(machineTrustLine(null, 2, 'darwin')).toBeNull()
   })
 
-  it('otherwise one button that says what it asks, and how: the proof, not another sign-in', () => {
+  it('otherwise one button that says where it goes: auth.cookrew.dev, to sign in again (owner 2026-12-04: one sign-in)', () => {
     const mac = machineTrustLine({ trusted: false }, 1, 'darwin')
     expect(mac).toEqual({
       kind: 'button',
-      text: 'Prove it’s you on this Mac to see your other machines',
-      how: 'Your account password or a passkey, in the browser. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not.'
+      text: 'Sign in again at auth.cookrew.dev to see your other machines',
+      how: 'With your account password or a passkey. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not.'
     })
-    expect(mac?.text).not.toMatch(/again/)
+    expect(mac?.text).toMatch(/auth\.cookrew\.dev/)
+    expect(mac?.text).not.toMatch(/Prove/)
     const box = machineTrustLine({ trusted: false }, 1, 'linux')
-    expect(box?.text).toBe('Prove it’s you on this machine to see your other machines')
+    expect(box?.text).toBe('Sign in again at auth.cookrew.dev to see your other machines')
     expect(box?.how).toContain('The sign-in on this machine did not include one')
-    expect(TRUST_BUTTON).toBe('Prove it’s you on this Mac to see your other machines')
+    expect(TRUST_BUTTON).toBe('Sign in again at auth.cookrew.dev to see your other machines')
   })
 })
 

@@ -186,7 +186,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
 	// And the daemon going while the app runs: said in the window (B2).
 	if deskDaemon != nil {
-		watchDaemon(deskDaemon, w, store)
+		watchDaemon(deskDaemon, w.Update, store)
 	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
@@ -194,11 +194,14 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		if daemonBridge != nil {
 			daemonBridge.Focused(true)
 		}
+		// A reply landing in a full view is read only while the window is in front (page-in-view.ts).
+		w.Update(func() { store.SetWindowFocused(true) })
 	})
 	w.OnBlur(func() {
 		if daemonBridge != nil {
 			daemonBridge.Focused(false)
 		}
+		w.Update(func() { store.SetWindowFocused(false) })
 	})
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
 	if bundle := runBundle(); bundle != "" {

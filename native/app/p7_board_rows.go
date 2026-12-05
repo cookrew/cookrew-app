@@ -212,6 +212,9 @@ func (s *Store) p7Rows(rows []boardRow) []p7Row {
 			row.unread = a.Phase == "replied"
 			row.turnCount = a.TurnCount
 			row.last = int64(p2SortKeyOf(a))
+			if s.board != nil {
+				row.last = s.board.lastDid(r.id, a)
+			}
 			row.phase = p7PhaseOf(&a, r.active, row.view)
 		} else {
 			row.phase = p7PhaseOf(nil, r.active, nil)

@@ -1,0 +1,175 @@
+// THE CREW'S TODO BOARD (owner 2026-12-05). note.cookrew.dev is a site of
+// its own (note-site/): one document per workspace, a line per TODO, each line
+// held by one agent at a time. Cookrew's part is small:
+//
+// - the board is a browser card in the workspace, named "TODO" and pinned
+//   (BrowserNodeData.pinned), which the Agents view shows on its right;
+// - every agent it launches is told, in its system prompt, to put its task on
+//   the board before it starts, hold its line while it works, mark it done,
+//   and split the work by its role's kind (coordinator, orchestrator,
+//   executor). Claude takes it as --append-system-prompt, Codex as
+//   developer_instructions; the other harnesses have no such switch yet.
+//
+// Off until a board address is set: ~/.cookrew/todo-board.json {"url": "…"}
+// or COOKREW_TODO_BOARD. note.cookrew.dev becomes the default once it is up.
+
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import type { BrowserNodeData, BrowserTab, CanvasNode } from '../shared/model'
+import type { HarnessId } from '../shared/harness-catalog'
+import { cookrewHome } from './cookrew-home'
+import { shellQuote } from './shell-quote'
+
+export const BOARD_CARD_NAME = 'TODO'
+const CONFIG_FILE = 'todo-board.json'
+const DOC = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+/** The board's address, or null when the board is off. Only http(s), never a path or a query. */
+export function boardBase(env: NodeJS.ProcessEnv = process.env, home: string = cookrewHome()): string | null {
+  let raw: unknown = env.COOKREW_TODO_BOARD
+  if (!raw) {
+    try {
+      raw = (JSON.parse(readFileSync(path.join(home, CONFIG_FILE), 'utf8')) as { url?: unknown }).url
+    } catch {
+      return null
+    }
+  }
+  if (typeof raw !== 'string') return null
+  try {
+    const url = new URL(raw.trim())
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    return url.origin
+  } catch {
+    return null
+  }
+}
+
+/** A workspace's document on the board: its URL slug, or one made of its id. */
+export function boardUrl(base: string, slug: string | undefined, workspaceId: string): string {
+  const doc = slug && DOC.test(slug) ? slug : `w-${workspaceId.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40) || 'workspace'}`
+  return `${base}/d/${doc}`
+}
+
+/** A name as the board's "Name: command" grammar reads it: no colon, one line, at most 32 characters. */
+export function boardName(name: string): string {
+  return name.replace(/[:：\s]+/g, ' ').trim().slice(0, 32) || 'Agent'
+}
+
+export interface BoardPromptInput {
+  url: string
+  /** The board card's name in this workspace (normally "TODO"). */
+  card: string
+  /** The agent's own card name. */
+  name: string
+  /** Its saved role, when it was started from one. */
+  role: string | null
+}
+
+/** What every agent is told about the board. English: it is the product's own wording. */
+export function boardPrompt({ url, card, name, role }: BoardPromptInput): string {
+  const me = boardName(name)
+  const fill = (input: string, command: string): string => `cookrew browser fill "${card}" "${input}" "${me}: ${command}"`
+  return [
+    '## Cookrew TODO board',
+    `This workspace keeps its TODO board at ${url}. It is open as the browser card "${card}", pinned beside the crew in the Agents view: the owner watches every line live, and every agent of the workspace writes to it at once. Each line is one TODO, held by one agent at a time. Drive the board only through that card, one command per fill:`,
+    `  ${fill('<input>', '<command>')}`,
+    '',
+    `You are "${me}"${role ? `, in the role "${role}"` : ''}. Your role decides your kind:`,
+    '- coordinator: a role that follows the crew\'s work, such as a release manager (lane release) or a test manager (lane test). You never take the owner\'s tasks. When a work line is done, fill its "#act-L<n>" with "follow" to put it in your lane (you hold the new line), check it, then "done <result>" on your line; when it fails, fill the work line with "reopen <why>" and it goes back to whoever did it.',
+    '- orchestrator: a role that owns a feature or leads, such as a feature owner. Hold your line, split it by difficulty with "sub <child>", give each child to a teammate who already has the context ("assign <name>", then `cookrew ask "<name>"` naming the line id) or recruit one, and finish your line with a summary once every child is done.',
+    '- executor: any other role, and no role at all. You do the work yourself.',
+    '',
+    `Once per session, join: ${fill('#join', '<kind>')} (a coordinator adds its lane, e.g. "coordinator test").`,
+    `When you take on a task (the owner's prompt, or an ask): before you start, distill it into one short line and add it: ${fill('#new', '<one line>')}. It is added and held by you. Read the board, and your line's id (L<n>), with: cookrew browser text "${card}" "#board".`,
+    'If an ask names a line already assigned to you, work on that line instead of adding a new one.',
+    `On a line you hold, fill "#act-L<n>": "done <one-line result>" only when the work is really done (a reply is not done), "release" if you stop, "edit <words>" to reword it, "sub <child>" to split your own task. Never fill a line another agent holds; take an open one with "claim".`,
+    'A refused command says why under its line and in "#log". Keep lines short, and never put secrets, file paths, host names or account names on the board.'
+  ].join('\n')
+}
+
+// One POSIX single-quoted argument, as shellQuote writes it: 'a'\''b'.
+const QUOTED = `'[^']*'(?:\\\\''[^']*')*`
+const CLAUDE_FLAG = new RegExp(`\\s--append-system-prompt\\s+${QUOTED}`, 'g')
+const CODEX_FLAG = new RegExp(`\\s-c\\s+'developer_instructions=[^']*'(?:\\\\''[^']*')*`, 'g')
+
+/** The launch line without the board's prompt: what a copy of the card is made from. */
+export function stripBoardPrompt(line: string): string {
+  return line.replace(CLAUDE_FLAG, '').replace(CODEX_FLAG, '')
+}
+
+/** The launch line carrying the prompt, right after the harness's own word (before any variadic flag). */
+export function withBoardPrompt(harness: HarnessId, line: string, prompt: string): string {
+  const bare = stripBoardPrompt(line)
+  const flag =
+    harness === 'claude' ? `--append-system-prompt ${shellQuote(prompt)}`
+    : harness === 'codex' ? `-c ${shellQuote(`developer_instructions=${JSON.stringify(prompt)}`)}`
+    : null
+  if (!flag) return line
+  return bare.replace(/^(\s*\S+)/, `$1 ${flag}`)
+}
+
+/**
+ * The workspace's board card, made (pinned) when it has none. A card is the
+ * board by its address, pinned or not: one the owner unpinned stays unpinned
+ * and is never made again. Returns the card's name.
+ */
+export function ensureBoardCard(
+  nodes: readonly CanvasNode[],
+  url: string,
+  add: (node: BrowserNodeData) => CanvasNode
+): string {
+  const isBoard = (u: string): boolean => u === url || u.startsWith(`${url}?`) || u.startsWith(`${url}#`)
+  const board = nodes.find((n): n is BrowserNodeData => n.kind === 'browser' && (isBoard(n.url) || (n.tabs ?? []).some((t) => isBoard(t.url))))
+  if (board) return board.name
+  const tab: BrowserTab = { id: randomUUID(), url, title: 'TODO' }
+  const added = add({
+    kind: 'browser',
+    id: randomUUID(),
+    name: BOARD_CARD_NAME,
+    url,
+    tabs: [tab],
+    activeTabId: tab.id,
+    pinned: true,
+    position: { x: 0, y: 0 },
+    size: { width: 560, height: 720 }
+  })
+  return added.name
+}
+
+/** The board's HTTP API for a document address (note-site/server.mjs): /d/<doc> → /api/d/<doc>. */
+export function boardApi(docUrl: string): string | null {
+  try {
+    const url = new URL(docUrl)
+    const m = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(url.pathname)
+    return m ? `${url.origin}/api/d/${m[1]}` : null
+  } catch {
+    return null
+  }
+}
+
+const BOARD_TIMEOUT_MS = 5_000
+
+/** One command to the board, as Cookrew for an agent. */
+export async function postBoardOp(docUrl: string, op: { input: string; value: string; via: 'cookrew' }): Promise<{ ok: boolean; msg: string; line: string | null }> {
+  const api = boardApi(docUrl)
+  if (!api) return { ok: false, msg: 'not a board address', line: null }
+  const res = await fetch(`${api}/op`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(op),
+    signal: AbortSignal.timeout(BOARD_TIMEOUT_MS)
+  })
+  const body = (await res.json()) as { ok?: unknown; msg?: unknown; line?: unknown }
+  return { ok: body.ok === true, msg: typeof body.msg === 'string' ? body.msg : `HTTP ${res.status}`, line: typeof body.line === 'string' ? body.line : null }
+}
+
+/** The document's lines, as the board holds them. */
+export async function boardLines(docUrl: string): Promise<{ id: string; claim: string | null; status: string; lane: string }[]> {
+  const api = boardApi(docUrl)
+  if (!api) return []
+  const res = await fetch(api, { signal: AbortSignal.timeout(BOARD_TIMEOUT_MS) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = (await res.json()) as { lines?: unknown }
+  return Array.isArray(body.lines) ? (body.lines as { id: string; claim: string | null; status: string; lane: string }[]) : []
+}

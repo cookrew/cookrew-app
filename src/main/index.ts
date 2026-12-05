@@ -55,7 +55,7 @@ import {
   turnDetails
 } from './dispatch'
 import { HerdrHostMultiplexer, HERDR_SESSION } from './herdr-host-multiplexer'
-import { selfHostedLaunch, selfHostRefusalMessage } from './self-host-guard'
+import { refuseSelfHostedLaunch } from './self-host-guard'
 import { DEEP_LINK_SCHEME, createDeepLinkQueue, deepLinkInArgv, parseDeepLink } from './deep-link'
 import { DEEP_LINK_CHANNEL } from '../shared/deep-link'
 import { createRegistryTokenVerifier, registryKeyOverHttp } from './registry-token'
@@ -253,6 +253,8 @@ import { isGuidePane } from './settings-guide'
 import { createSettingsGuide } from './settings-guide-window'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
 import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
+import { createHitlCutoff, readHitlBook, recordHitlMarks } from './hitl-marks'
+import { markOfRow, parseHitlMarks, type HitlMark } from '../shared/hitl-book'
 import { readNotifyGuided, readNotifyPref, writeNotifyGuided, writeNotifyPref } from './notify-pref'
 import { createPhonePush, type PushSubscriptionKeys } from './phone-push'
 import { LazyTerminalAttachments } from './lazy-terminal'
@@ -276,6 +278,8 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
+import { boardBase, boardLines, boardPrompt, boardUrl, ensureBoardCard, postBoardOp } from './todo-board'
+import { BoardTurns } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -386,7 +390,8 @@ import { createShareUploads } from './sandbox-share/uploads'
 import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createRoomHost } from './room/room-host'
-import { runMemberBrowse } from './room/room-browse'
+import { memberBrowser } from './room/room-browse'
+import { ROOM_BROWSE_COMMAND } from '../shared/room-cards'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
@@ -3559,7 +3564,7 @@ function noteMoments(activity: { terminalId: string; phase: TurnPhase; waitSeq?:
     if (waiting) tellOwner(waiting)
     const dispatched = Boolean(activity.dispatchId) || turns.hasArmedDispatch(activity.terminalId)
     const moment = moments.observe(activity.terminalId, activity.phase, dispatched)
-    if (moment === 'settled') notifier.settle(activity.terminalId)
+    if (moment === 'settled') settleAgentNotes(activity.terminalId)
     if (moment === 'reply') {
       const reply = agentMoment(activity.terminalId, 'reply')
       if (reply) tellOwner(reply)
@@ -3724,13 +3729,52 @@ function tellOwner(moment: MomentNote): void {
   phoneToldAt = now
   phoneNotifier.notify(moment)
 }
+/**
+ * THE NOTIFICATIONS COME DOWN WITH THE BAR'S FACES (owner, 2026-12-05: "sync with the notifications"; design
+ * docs/hitl-clear-2026-12-05). A wait answered or dismissed, a reply read, an artifact looked at,
+ * changed by the owner, put off or gone: its notification here comes down, and the phones' come
+ * down with the next push (a push cannot be taken back from a phone; phone-push.ts · clear) or when
+ * the console is opened there.
+ */
+function settleAgentNotes(agentId: string): void {
+  notifier.settle(agentId)
+  phoneNotifier.settle(agentId)
+  phonePush.cleared(`agent:${agentId}`)
+}
+function settleItemNotes(itemId: string): void {
+  notifier.settleItem(itemId)
+  phoneArtifacts.settleItem(itemId)
+  phonePush.cleared(`item:${itemId}`)
+}
+const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
+function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
+  if (e.actor === 'user' && OWN_CHANGES.has(e.type)) return settleItemNotes(e.entityId)
+  const mark = markOfRow(e)
+  if (!mark) return
+  if (mark.what === 'item') settleItemNotes(mark.id)
+  else settleAgentNotes(mark.id)
+}
+/** The HITL book's machine half (hitl-marks.ts): one starting point, and the owner's marks as log rows. */
+const hitlCutoff = createHitlCutoff({ file: path.join(cookrewHome(), 'hitl-book.json'), query: (q) => events.query(q) })
+function hitlPlace(id: string): { name: string; workspaceId: string; workspaceName: string } | null {
+  const hit = store.nodeAcrossWorkspaces(id)
+  if (!hit) return null
+  const workspaceName = store.list().workspaces.find((w) => w.id === hit.workspaceId)?.name ?? hit.workspaceId
+  return { name: hit.node.name, workspaceId: hit.workspaceId, workspaceName }
+}
+const hitlApi = {
+  cutoff: hitlCutoff,
+  book: () => readHitlBook({ cutoff: hitlCutoff, query: (q) => events.query(q), now: Date.now }),
+  mark: (marks: HitlMark[]): number => recordHitlMarks(marks, { place: hitlPlace, append: (e) => events.append(e), now: Date.now })
+}
 events.on('event', (e) => mainWindow?.webContents.send('event:new', e))
 // The log's own rows are what the bar's ARTIFACTS group is folded from: the same rows are told.
 events.on('event', (e) => {
   try {
     const gone = artifactEndOf(e)
-    if (gone && 'item' in gone) notifier.settleItem(gone.item)
+    if (gone && 'item' in gone) settleItemNotes(gone.item)
     if (gone && 'workspace' in gone) notifier.settleWorkspace(gone.workspace)
+    settleByOwner(e)
     const made = artifactMomentOf(e)
     if (made) tellOwner(made)
   } catch (error) {
@@ -4151,11 +4195,10 @@ function sandboxRoom(): RoomDoor | null {
         return marked?.kind === 'note' ? marked : null
       },
       createNote: (workspaceId, content, author, near) => roomNoteBeside(workspaceId, content, author, near),
-      // The card's own Chrome (started if cold), through the live viewer's input whitelist (room/room-browse.ts).
+      // The card's own Chrome (started if cold), through the live viewer's input whitelist; or, where pages are the
+      // window's webviews (a Cookrew Cloud sandbox has no Chrome), its webview through the browser engine (room/room-browse.ts).
       browse: async (card, action) => {
-        const page = await browserManager.syncNode(card).catch(() => null)
-        if (page === null) return 'unavailable'
-        const outcome = await runMemberBrowse(page, action)
+        const outcome = await memberBrowse(card, action)
         // Something was just done to the page: the next look takes a new picture whatever the held one's age.
         if (outcome === 'done') void browserThumbs.refresh(card.id, { force: true }).catch(() => undefined)
         return outcome
@@ -4484,6 +4527,26 @@ function adoptablePiSession(terminalId: string, cwd: string): string | null {
  */
 // Every harness's session field, from the registry's own type: a new harness's
 // field cannot be left off what a spawn reads (contract rule 9).
+/**
+ * THE TODO BOARD for an agent about to start (todo-board.ts): when a board
+ * address is set, the workspace's pinned "TODO" card (made if missing) and the
+ * instructions its agents get. Undefined when the board is off; a failure only
+ * costs this spawn its board, never the spawn.
+ */
+function boardPromptFor(node: TerminalNodeData): string | undefined {
+  const base = boardBase()
+  const workspaceId = base ? store.ownerOf(node.id) : undefined
+  if (!base || !workspaceId) return undefined
+  try {
+    const url = boardUrl(base, store.slugOf(workspaceId), workspaceId)
+    const card = ensureBoardCard(store.workspaceState(workspaceId).nodes, url, (made) => store.addNodeToWorkspace(workspaceId, made))
+    return boardPrompt({ url, card, name: node.name, role: node.role })
+  } catch (error) {
+    console.error('[cookrew] todo board: no board for this spawn:', error)
+    return undefined
+  }
+}
+
 function spawnTracked(t: {
   id: string
   command: string
@@ -4603,10 +4666,12 @@ function spawnTracked(t: {
   const spawnRoute = route && !served ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] } : null
   // A routed card runs the route's model: a launch pick's model gives way to it.
   // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).
-  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings.
+  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
+  // and the TODO board's instructions. Never a served session's: a stranger's seat writes to no board.
+  const board = !served && cardNode?.kind === 'terminal' ? boardPromptFor(cardNode) : undefined
   const launched = harnessLaunchLine(
     spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessFor(effective)?.id) : directClaudeLine(effective),
-    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}) }
+    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}), ...(board ? { boardPrompt: board } : {}) }
   )
   const fresh = !ptys.get(t.id)
   let session: PtySession
@@ -8498,6 +8563,13 @@ const useSources = createUseSourceService({
   }
 })
 
+/** A room member's action on a browser card (room/room-browse.ts · memberBrowser). Main's own request to the engine: no terminal. */
+const memberBrowse = memberBrowser({
+  pagesHeadless: () => interactiveBrowserEnabled(),
+  headless: (card) => browserManager.syncNode(card),
+  renderer: (cardId, action) => rendererBrowserCommand([ROOM_BROWSE_COMMAND, cardId, JSON.stringify(action)], '')
+})
+
 function rendererBrowserCommand(args: string[], terminalId: string): Promise<string> {
   if (!mainWindow) return Promise.reject(new Error('No window'))
   const id = randomUUID()
@@ -8721,12 +8793,10 @@ if (!app.requestSingleInstanceLock()) {
 // See self-host-guard.ts. Same medicine as the single-instance lock above:
 // launching from a Cookrew card hands this instance the identity of the session
 // it is about to adopt, so it takes over its own launcher's pane and dies by
-// SIGTERM a minute later with nothing in the log to explain it.
-const selfHosted = selfHostedLaunch(process.env, HERDR_SESSION)
-if (selfHosted) {
-  console.error(selfHostRefusalMessage(selfHosted))
-  app.exit(1)
-}
+// SIGTERM a minute later with nothing in the log to explain it. cookrewd has
+// refused such a start in its entry already (daemon/entry.ts); this is for
+// Electron's main. Either leaves with EXIT_REFUSED, a refusal, not a crash.
+refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 
 /**
  * The CLI socket this process serves, if it owns the shared path at all
@@ -9537,6 +9607,7 @@ app.whenReady().then(() => {
       })
     },
     events,
+    hitl: hitlApi,
     agents,
     traces: {
       index: traceIndexFor,
@@ -9628,6 +9699,8 @@ app.whenReady().then(() => {
     undoRestore,
     ptys,
     wakeAgent,
+    // A shared card's prompts name its Room and that the owner speaks (room/room-service.ts · ownerPrompt).
+    roomPrompt: async (terminalId: string, text: string) => (await sandboxRoom()?.service.ownerPrompt(terminalId, text)) ?? text,
     holdInput: (terminalId: string, data: string) => waker.hold(terminalId, data),
     voice,
     turns,
@@ -10671,8 +10744,25 @@ function registerIpc(handlers: RestoreHandlers): void {
     return shell.openExternal(canonical)
   })
 
+  // The TODO board kept from every card's turns, whatever its harness
+  // (board-turns.ts). Off while no board address is set: cardOf says null.
+  const boardTurns = new BoardTurns({
+    cardOf: (id) => {
+      const base = boardBase()
+      const hit = base ? store.nodeAcrossWorkspaces(id) : undefined
+      if (!base || !hit || hit.node.kind !== 'terminal') return null
+      return { url: boardUrl(base, store.slugOf(hit.workspaceId), hit.workspaceId), name: hit.node.name }
+    },
+    post: postBoardOp,
+    lines: boardLines,
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    log: (message) => console.error(message)
+  })
+
   // Turn/summary activity for the canvas cards.
   turns.on('activity', (activity) => {
+    boardTurns.onActivity(activity)
     lazyTerminals.reconsider(activity.terminalId)
     noteMoments(activity)
     // A routed card in flight is followed at the gateway; at rest, it is not.
@@ -10813,6 +10903,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('events:query', (_e, query) => events.query(query ?? {}))
   ipcMain.handle('events:count', (_e, query) => events.count(query ?? {}))
   ipcMain.handle('agents:list', () => agents.list())
+  ipcMain.handle('hitl:cutoff', () => hitlApi.cutoff())
+  ipcMain.handle('hitl:book', () => hitlApi.book())
+  ipcMain.handle('hitl:marks', (_e, body: unknown) => {
+    const marks = parseHitlMarks(body)
+    if (!marks) throw new Error('Marks are a list of read or snooze marks')
+    return hitlApi.mark(marks)
+  })
   ipcMain.handle('notify:get', () => notifyEnabled())
   ipcMain.handle('notify:set', (_e, on: unknown) => {
     if (typeof on !== 'boolean') throw new Error('Notifications are on or off')

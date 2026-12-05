@@ -8,6 +8,7 @@ import { draftKey, getDraft, useDraft } from '../prompt/prompt-draft'
 import { noteSent } from '../prompt/input-refused'
 import { submitLine, typeLine, useLiveLine } from '../prompt/live-line'
 import { usePromptAttach } from '../prompt/use-prompt-attach'
+import { headBeforeSend } from '../room-chat/card-room'
 import type { AgentView } from './zoom-model'
 
 /**
@@ -43,7 +44,7 @@ export interface QuickReplyState {
  * subscription to the agent's activity, and a face re-rendering on every push
  * is what the zoom view's render budget cannot pay.
  */
-export function useQuickReply(agentId: string, onDraft?: (text: string) => void, watching = true): QuickReplyState {
+export function useQuickReply(agentId: string, onDraft?: (text: string) => void, watching = true, agentName = ''): QuickReplyState {
   const [draft, setDraftState] = useDraft(draftKey(agentId))
   const [sent, setSent] = useState<string | null>(null)
   /** One send at a time: a double tap over a slow link must not send twice. */
@@ -72,6 +73,8 @@ export function useQuickReply(agentId: string, onDraft?: (text: string) => void,
       // Read now: the check can take a relay's round trip, and words go on being typed.
       const text = getDraft(draftKey(agentId)).trim()
       if (!text) return null
+      // A shared card's reply goes under its Room's line (prompt/room-head.ts), learnt now, not at render.
+      await headBeforeSend({ id: agentId, name: agentName })
       noteSent({ id: agentId, box: draftKey(agentId), words: text, at: Date.now() })
       submitLine(agentId, text)
       onDraft?.('')

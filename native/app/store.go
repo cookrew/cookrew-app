@@ -47,6 +47,8 @@ type Card struct {
 	Content     string    `json:"content,omitempty"`
 	CustomName  string    `json:"customName,omitempty"`
 	Locked      bool      `json:"locked,omitempty"`
+	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
+	Pinned bool `json:"pinned,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
 	ServedSession json.RawMessage `json:"servedSession,omitempty"`
 	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
@@ -141,6 +143,10 @@ type Store struct {
 	// daemonDown is how cookrewd ended, when it did ("": it has not): the sheet
 	// says so and the app has nothing left to drive (daemon_sheet.go).
 	daemonDown string
+	// daemonRefused: it declined to start (exit 78), and daemonWords are why, in
+	// its own words (DaemonRefused); the sheet says those instead of "stopped".
+	daemonRefused bool
+	daemonWords   string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
@@ -237,7 +243,10 @@ type Store struct {
 	m17 m17Cards
 	// dv is the devices stop's hands: the picked face, each screen's scroll, the keys' ring (devices_hands.go).
 	dv devicesHands
-	p6 p6State
+	ak akHands
+	// crew is the crew's drag and the swaps a drop made (crew_slots.go).
+	crew crewHands
+	p6   p6State
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
@@ -256,6 +265,8 @@ type Store struct {
 	// noCast is a bridge with no browser stream (the renderer's demo client): a
 	// page in full stands on its unavailable surface (cast.go).
 	noCast bool
+	// railShown is the width of the Agents view's rail this frame drew, 0 for none (todo_rail.go).
+	railShown float64
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 
@@ -353,6 +364,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyWatch(c)
 			case source.RemoteHostChanged, source.UnlockGrantsChanged:
 				s.applyUsePush(c)
+			case source.UseSignalChanged:
+				s.applyUseSignal(c.Payload, time.Now())
 			default:
 				s.shellChange(c)
 			}
@@ -360,33 +373,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	})
 	stateRev, listRev := s.stateRev, s.listRev
 	go func() {
+		// The workspace and its list, read until they land (first_load.go).
+		s.firstLoad(ctx, src, update, stateRev, listRev)
 		load, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		// Each answer keeps its own error: the closures run later, on the UI thread.
-		state, stateErr := src.Workspace(load)
-		update(func() {
-			if ctx.Err() != nil || s.stateRev != stateRev || s.pending {
-				return
-			}
-			if stateErr != nil {
-				s.Err = stateErr.Error()
-				return
-			}
-			s.applyWorkspace(state)
-		})
-		list, listErr := src.Workspaces(load)
-		update(func() {
-			if ctx.Err() != nil || s.listRev != listRev || s.pending {
-				return
-			}
-			if listErr != nil {
-				if s.Err == "" {
-					s.Err = listErr.Error()
-				}
-				return
-			}
-			s.applyList(list)
-		})
 		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {
 			var gauges Gauges
 			if json.Unmarshal(g, &gauges) == nil {
@@ -633,6 +623,9 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 func (s *Store) goStop(stop Stop) {
 	s.openFull("")
 	s.openItem("")
+	if stop != StopAgents {
+		s.leaveTodoRail()
+	}
 	s.stop = stop
 	s.card = ""
 	if stop == StopDevices || stop == StopWorkspaces {

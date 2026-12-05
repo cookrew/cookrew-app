@@ -4,6 +4,7 @@ import { useNameEdit } from './NameEdit'
 import { CardBody } from './CardBody'
 import { QuickReply, useQuickReply, type QuickReplyState } from './quick-reply'
 import { NOTE_GLYPH, Page } from './ZoomParts'
+import { HitlMarkButtons, type MarkActions } from './BarMarks'
 import type { AgentView, ItemView } from './zoom-model'
 import './agent-card.css'
 
@@ -109,7 +110,8 @@ export function AgentCardPlate({
   attach = true,
   onOpen,
   onItem,
-  onDelete
+  onDelete,
+  marks
 }: {
   agent: AgentView
   items: readonly ItemView[]
@@ -119,6 +121,8 @@ export function AgentCardPlate({
   onOpen: () => void
   onItem: (id: string) => void
   onDelete?: () => void
+  /** The bar's card: Mark read and Later, left of the × (BarMarks.tsx); absent on every other card. */
+  marks?: MarkActions | null
 }): React.JSX.Element {
   const { origin, face, name, meta, body, thumb, coin } = CARD_POSE
   const shown = useAgentWord(agent.id, agent.status, agent.word)
@@ -135,6 +139,7 @@ export function AgentCardPlate({
         {/* No count of browsers and notes: the artifacts' own count below says it (owner, 2026-11-30). */}
         <span className="zv-cnt" />
       </div>
+      <HitlMarkButtons name={agent.name} actions={marks} look="plate" />
       {onDelete && (
         <button type="button" className="zv-del" title={`Remove ${agent.name}`} aria-label={`Remove ${agent.name}`} onClick={onDelete}>
           ×
@@ -165,7 +170,8 @@ export function AgentCard({
   onOpen,
   onItem,
   onDelete,
-  onDraft
+  onDraft,
+  marks
 }: {
   agent: AgentView
   /** Its browsers and notes, newest wire first. */
@@ -177,9 +183,11 @@ export function AgentCard({
   onDelete?: () => void
   /** The draft, so a tap outside does not throw it away (PetTroop). */
   onDraft: (text: string) => void
+  /** The bar's card only: Mark read and Later (BarMarks.tsx). */
+  marks?: MarkActions | null
 }): React.JSX.Element {
-  const reply = useQuickReply(agent.id, onDraft)
+  const reply = useQuickReply(agent.id, onDraft, true, agent.name)
   // Its name renames on a double-click, as the crew card's does (NameEdit.tsx).
   const title = useNameEdit(agent.id, agent.name)
-  return <AgentCardPlate agent={agent} items={items} title={title} reply={reply} onOpen={onOpen} onItem={onItem} onDelete={onDelete} />
+  return <AgentCardPlate agent={agent} items={items} title={title} reply={reply} onOpen={onOpen} onItem={onItem} onDelete={onDelete} marks={marks} />
 }

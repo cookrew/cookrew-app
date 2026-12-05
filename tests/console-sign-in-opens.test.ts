@@ -6,7 +6,7 @@ import { storageGrants, type Http } from '../src/renderer/src/account-pair-clien
 import { createConsoleGate, type ConsoleGate } from '../src/renderer/src/console/console-gate'
 import { createConsoleRuntime, type DoorAnswer, type ConsoleRuntime } from '../src/renderer/src/console/console-runtime'
 import type { ConsoleDevicesState } from '../src/renderer/src/console/console-devices'
-import { parseConsoleRoute, type ConsoleRoute } from '../src/renderer/src/console/console-route'
+import { consoleRoutePath, parseConsoleRoute, type ConsoleRoute } from '../src/renderer/src/console/console-route'
 import { bearer, bootAuthSite, Client, PASSWORD, pkce, signTranscript, desktopDevice, type AuthSite } from './support/auth-site-harness'
 import { browser as newBrowser, memory, openConsolePage, typePasswordOnAuthHost, type Browser, type ConsolePage } from './support/console-client'
 import { codeNow } from './support/second-step'
@@ -21,7 +21,7 @@ import { b64u, getAssertion, GET_FLAGS_VERIFIED, p256 } from './support/webauthn
  * gate and its runtime are the real modules (console-wiring.ts builds the
  * same), against the real registry on its split hosts. The banner still comes
  * for the case it was for: a browser whose proof is older than the twelve
- * hours. It comes once: proved, a reload does not bring it back.
+ * hours, and then never as a banner: the page goes to auth.cookrew.dev for it.
  */
 
 const MACHINE = '11111111-1111-4111-8111-111111111111'
@@ -35,8 +35,9 @@ const passkey = { pair: p256(), id: randomBytes(16) }
 /** One browser: its key, what it keeps, and the pass it holds (cr_grant). */
 interface ConsoleBrowser extends Browser {
   readonly grants: ReturnType<typeof memory>
+  readonly tab: ReturnType<typeof memory>
 }
-const consoleBrowser = (): ConsoleBrowser => ({ ...newBrowser(), grants: memory() })
+const consoleBrowser = (): ConsoleBrowser => ({ ...newBrowser(), grants: memory(), tab: memory() })
 
 interface Opened {
   readonly page: ConsolePage
@@ -63,17 +64,18 @@ function openPage(from: ConsoleBrowser, address: string): Opened {
       return page.registry('POST', path, body, bearer((await page.session.fresh()) ?? ''))
     }
   }
+  const at = new URL(address, 'https://console.invalid')
+  let route: ConsoleRoute = parseConsoleRoute(at.pathname, at.search)
   const gate = createConsoleGate({
     registry,
     deviceId: async () => (await page.device()).id,
-    // A browser that can touch a passkey: the banner, when it comes, offers one.
-    passkey: async () => null,
     grants: storageGrants(from.grants),
-    passwordElsewhere: (returnTo) => page.session.passByPassword(returnTo),
+    elsewhere: (returnTo) => page.session.passElsewhere(returnTo),
+    returnTo: () => consoleRoutePath(route),
+    mayLeave: () => route.kind === 'devices' || route.kind === 'machine',
+    trips: from.tab,
     now
   })
-  const at = new URL(address, 'https://console.invalid')
-  let route: ConsoleRoute = parseConsoleRoute(at.pathname, at.search)
   const routeListeners = new Set<() => void>()
   // As console-devices.ts stands them: locked behind a closed gate, read once it opens.
   const listed = (standing: 'locked' | 'reading'): ConsoleDevicesState => ({
@@ -106,6 +108,8 @@ function openPage(from: ConsoleBrowser, address: string): Opened {
     enterScope: () => undefined,
     takeSeat: () => undefined,
     forgetMachines: () => undefined,
+    forgetSitting: () => undefined,
+    pairingsOwner: { read: () => null, write: () => undefined },
     now
   })
   return { page, gate, runtime, gateAsks, doors }
@@ -153,7 +157,7 @@ async function signInAt(from: ConsoleBrowser, address: string, onAuthHost: (auth
 }
 
 /** What the person sees: Devices with no banner and the machine asked for opening, or the banner. */
-const bannerShown = (opened: Opened): boolean => opened.gate.get().status === 'closed'
+const bannerShown = (opened: Opened): boolean => { const state = opened.gate.get(); return state.status === 'closed' && state.line === null }
 
 beforeAll(async () => {
   site = await bootAuthSite({ split: true, secondStep: 'required', now })
@@ -210,7 +214,7 @@ describe('a fresh sign-in on this browser', () => {
 })
 
 describe('a sign-in older than the twelve hours', () => {
-  it('shows the banner once; proved, a reload does not bring it back', async () => {
+  it('no banner: the page goes to auth.cookrew.dev for the pass by itself, and a reload after it does not go again', async () => {
     clock += 60_000
     const from = consoleBrowser()
     const landed = await signInAt(from, '/', passkeyOnAuthHost)
@@ -222,25 +226,23 @@ describe('a sign-in older than the twelve hours', () => {
     await later.runtime.boot()
     await settle()
     expect(later.page.session.get()).toEqual({ status: 'signed-in', username })
-    expect(bannerShown(later)).toBe(true)
-    expect(later.gate.get()).toMatchObject({ status: 'closed', ways: { password: true } })
-    expect(later.runtime.get().view).toEqual({ kind: 'devices', wants: MACHINE })
+    expect(bannerShown(later)).toBe(false)
+    expect(later.gate.get().status).toBe('away')
     expect(later.doors).toEqual([])
 
-    // The one proof: the password, typed on the auth host.
-    await later.gate.withPassword(`/d/${MACHINE}`)
+    // The one proof, on the auth host: the password typed there.
     const back = await typePasswordOnAuthHost(site, later.page.went.at(-1) ?? '')
     const proved = openPage(from, new URL(back).pathname + new URL(back).search)
     await proved.runtime.boot()
     await settle()
-    expect(bannerShown(proved)).toBe(false)
+    expect(proved.gate.get().status).toBe('open')
     expect(proved.doors).toEqual([MACHINE])
 
-    // And a reload in the same browser: no banner again.
+    // And a reload in the same browser: the pass is held, nothing is asked.
     const reload = openPage(from, '/')
     await reload.runtime.boot()
     await settle()
-    expect(bannerShown(reload)).toBe(false)
+    expect(reload.gate.get().status).toBe('open')
     expect(reload.gateAsks.filter((path) => path.startsWith('/v2/me/device-grant'))).toEqual([])
   })
 })

@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { RoomRow } from '../../../shared/room-chat'
 import type { CookrewApi } from '../api'
+import type { SharedAgent, SharedSandbox } from '../zoom/shared-sandbox'
 import { MachineRoomRow, roomOfMachine } from './MachineRoomRow'
-import { MemberRoomsShelf } from './MemberRoomsShelf'
 import { RoomShareSheet } from './RoomShareSheet'
+import type { SharedFrame } from './SharedSandboxFrames'
 import { SheetPortal } from './sheet-portal'
 import { memberRoomPlace } from './member-room-place'
+import { agentsOf } from './shared-agents'
 
 /**
  * ROOMS AT THE DEVICES STOP (Room UX v5), from one read of every room this
  * account is in (main/room/room-chat.ts · rooms, chat:rooms):
  *
  *   actionOf(machine)   the room row on this account's own sandbox's card (MachineRoomRow)
- *   overlays            Shared with you (others' rooms) and the Share sheet
+ *   shared              others' sandboxes this account is a member of, each with the agents
+ *                       its room lets a member see: frames on the stop (SharedSandboxFrames.tsx)
+ *   openShared(id)      the member's view of one (MemberRoomView.tsx)
+ *   overlays            the Share sheet
  *
  * Read while the stop shows, every minute, and again after the sheet closes.
  */
@@ -28,11 +33,18 @@ export interface DevicesMachine {
 
 export interface DevicesRooms {
   readonly actionOf: (machine: DevicesMachine) => ReactNode
+  readonly shared: readonly SharedFrame[]
+  readonly openShared: (deviceId: string) => void
   readonly overlays: ReactNode
 }
 
-export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' | 'chatShare' | 'chatLeave'>, showing: boolean): DevicesRooms {
+/** A member's open rooms: other accounts' sandboxes shared with this one (a row's `owner` is the sandbox's account). */
+export const sharedOfRows = (rows: readonly RoomRow[]): SharedSandbox[] =>
+  rows.filter((row) => row.role === 'member' && row.state === 'open').map((row) => ({ deviceId: row.deviceId, account: row.owner, workspace: row.workspace, state: row.state }))
+
+export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' | 'chatShare' | 'chatLeave' | 'chatCards'>, showing: boolean): DevicesRooms {
   const [rooms, setRooms] = useState<readonly RoomRow[]>([])
+  const [agents, setAgents] = useState<ReadonlyMap<string, readonly SharedAgent[]>>(new Map())
   const [sharing, setSharing] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const refresh = useCallback(() => setTick((n) => n + 1), [])
@@ -41,7 +53,14 @@ export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' |
     let live = true
     const read = (): void => {
       api.chatRooms?.().then(
-        (answer) => live && answer.ok && setRooms(answer.value),
+        (answer) => {
+          if (!live || !answer.ok) return
+          setRooms(answer.value)
+          // Each shared sandbox's agents, through its room (a member's pass: main/room/guest-client.ts).
+          void Promise.all(sharedOfRows(answer.value).map(async (one) => [one.deviceId, await agentsOf(api, one.deviceId)] as const)).then((found) => {
+            if (live) setAgents(new Map(found.flatMap(([id, list]) => (list === null ? [] : [[id, list] as const]))))
+          })
+        },
         () => undefined
       )
     }
@@ -59,7 +78,7 @@ export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' |
     return (machine: DevicesMachine): ReactNode => {
       const sandbox = Boolean(machine.sandboxOn || machine.sandboxCloud)
       const room = roomOfMachine(rooms, machine.id)
-      // A machine of this account: only its own room draws here (a member's room is on Shared with you).
+      // A machine of this account: only its own room draws here (a member's room is a frame of its own: SharedSandboxFrames.tsx).
       const own = room?.role === 'owner' ? room : null
       if (own === null && !sandbox) return null
       const key = `${machine.id}|${sandbox}`
@@ -70,9 +89,18 @@ export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' |
     }
   }, [rooms])
 
+  // Kept once read, as the account's machines are: the row does not reflow as the camera leaves the stop.
+  const shared = useMemo((): SharedFrame[] => sharedOfRows(rooms).map((sandbox) => ({ sandbox, agents: agents.get(sandbox.deviceId) ?? null })), [rooms, agents])
+  const openShared = useCallback(
+    (deviceId: string): void => {
+      const row = roomOfMachine(rooms, deviceId)
+      if (row !== null && row.role === 'member') memberRoomPlace.open(row)
+    },
+    [rooms]
+  )
+
   const overlays = (
     <>
-      <MemberRoomsShelf rooms={rooms} showing={showing} onOpen={(room) => memberRoomPlace.open(room)} />
       {sharing !== null && (
         <SheetPortal>
           <RoomShareSheet
@@ -87,5 +115,5 @@ export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' |
       )}
     </>
   )
-  return { actionOf, overlays }
+  return { actionOf, shared, openShared, overlays }
 }

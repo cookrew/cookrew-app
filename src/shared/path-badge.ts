@@ -123,6 +123,8 @@ export type PathBadgeView = {
  * offers nothing rather than a guess at a site.
  */
 export const DEFAULT_REGISTRY_ORIGIN = 'https://api.cookrew.dev'
+/** Where a browser pairs with a machine by the code its New device → A phone shows (console/ConsolePairPage.tsx). */
+export const DEFAULT_CONSOLE_ORIGIN = 'https://console.cookrew.dev'
 
 const PATH_SENTENCES: Record<PathState, string> = {
   LAN: 'Direct over this Wi-Fi.',
@@ -144,7 +146,7 @@ const PATH_SENTENCES: Record<PathState, string> = {
  * default one promises to go direct "when your Mac can be reached", which is
  * untrue here: it was reached, and the link was not taken on purpose.
  */
-const HELD_SENTENCES: Record<DirectHeld, string> = {
+export const PATH_BADGE_COPY: Readonly<Record<DirectHeld, string>> = {
   'old-mac': 'Via cookrew.dev relay. Update Cookrew on your Mac to go direct: this version cannot prove a direct link is its own.',
   browser: 'Via cookrew.dev relay. This browser cannot check your Mac\'s signature, so it does not go direct.',
   unproved: 'Via cookrew.dev relay. A direct link answered but could not prove it was your Mac, so it was not used.',
@@ -154,7 +156,7 @@ const HELD_SENTENCES: Record<DirectHeld, string> = {
   ice: 'Via cookrew.dev relay. Your Mac answered, but the direct link never opened (its addresses did not connect from here).',
   // Sealed-only on the Mac: every plain relayed request is refused until this
   // device holds a sealed code (Seal 2), so the badge says what to do.
-  sealedOnly: 'Via cookrew.dev relay. Your Mac now refuses plain connections. Pair this device with it once (Pair a phone) to continue.'
+  sealedOnly: 'Via cookrew.dev relay. Your Mac now refuses plain connections. Pair this device with it once (on the Mac: New device → A phone, then type its code at console.cookrew.dev/pair) to continue.'
 }
 
 /** Strip brackets so an IPv6 literal from a URL can be matched as an address. */
@@ -254,7 +256,7 @@ export const pathBadgeView = (input: PathBadgeInput): PathBadgeView => {
     state,
     word: state,
     pulsing: state === 'PROBING',
-    sentence: state === 'RELAY' && input.held ? HELD_SENTENCES[input.held] : PATH_SENTENCES[state],
+    sentence: state === 'RELAY' && input.held ? PATH_BADGE_COPY[input.held] : PATH_SENTENCES[state],
     desktopName: input.desktopName ?? null,
     latencyMs: typeof input.latencyMs === 'number' ? input.latencyMs : null,
     switchDesktopUrl: input.machinesUrl ?? null

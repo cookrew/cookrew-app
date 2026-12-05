@@ -28,6 +28,13 @@
  * `..`, encoded segment or trailing extra can ride through. Pure: no I/O.
  */
 
+/**
+ * The header a member's every request carries its device key's proof in (shared/room.ts says its
+ * form). Here, beside the table, so the relay names it for the console's preflight without reading
+ * anything else of a room.
+ */
+export const GUEST_PROOF_HEADER = 'x-cookrew-guest-proof'
+
 export type GuestRouteName =
   | 'room'
   | 'messages'

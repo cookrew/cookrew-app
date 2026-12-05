@@ -2,9 +2,20 @@ import { randomBytes } from 'node:crypto'
 import { readJsonBody } from './http'
 import { asking, cookie, refuse, v2Json, type V2Context } from './v2-http'
 import { verifyDeviceSignature } from './v2-reach'
+import { deviceIdOf, type DeviceJwk } from './auth-device-transaction'
+
 import { tokenExpiry } from './v2-session-age'
 import { livesUntilRevoked } from './v2-accounts'
 import { SESSION_TTL_MS } from './v2-tokens'
+
+/** The id a key would have, or null for anything that is not a device key. */
+const safeId = (jwk: DeviceJwk): string | null => {
+  try {
+    return deviceIdOf(jwk)
+  } catch {
+    return null
+  }
+}
 
 /**
  * A SESSION THAT RENEWS ITSELF ON THE DEVICE KEY.
@@ -158,8 +169,30 @@ async function renewSession(ctx: V2Context): Promise<void> {
     refuse(response, 401, 'bad_credentials')
     return
   }
+  /**
+   * WHY A SIGN-IN ENDED, TOLD ONLY TO THE KEY THAT PROVES IT (QA 2026-12-04, F7). A refusal says
+   * nothing more until this device's own signature over this nonce has opened: then whether it
+   * was removed from its account, its thirty days (or a week unused) ran out, or its sign-in was
+   * ended elsewhere. A browser that was removed holds the only copy of its key the registry no
+   * longer keeps, so it sends its public half (`jwk`), whose id must be the one it names.
+   */
+  const ended = (reason: 'expired' | 'signed-out' | 'removed'): void =>
+    v2Json(response, 401, {
+      error: 'unauthenticated',
+      reason,
+      message:
+        reason === 'removed'
+          ? 'This browser was removed from its account. Sign in again: it gets a new key.'
+          : reason === 'expired'
+            ? 'This sign-in is over: a sign-in lasts thirty days, or ends after a week unused. Sign in again.'
+            : 'This sign-in was ended. Sign in again.'
+    })
   const found = v2.accounts.deviceOwner(deviceId)
   if (found === null) {
+    const jwk = body.value.jwk as DeviceJwk | undefined
+    const removedBy = v2.accounts.removedBy(deviceId)
+    const own = removedBy !== null && typeof jwk === 'object' && jwk !== null && safeId(jwk) === deviceId
+    if (own && verifyDeviceSignature(jwk as never, renewMessage(removedBy, deviceId, String(body.value.nonce)), body.value.sig)) return ended('removed')
     refuse(response, 401, 'bad_credentials')
     return
   }
@@ -170,6 +203,7 @@ async function renewSession(ctx: V2Context): Promise<void> {
    * thirty days, which is the whole point of taking it back.
    */
   if (v2.accounts.revokedFor(found.username).includes(deviceId)) {
+    if (verifyDeviceSignature(found.device.jwk, renewMessage(found.username, deviceId, String(body.value.nonce)), body.value.sig)) return ended('removed')
     refuse(response, 401, 'bad_credentials')
     return
   }
@@ -190,13 +224,8 @@ async function renewSession(ctx: V2Context): Promise<void> {
     return
   }
   const live = v2.accounts.liveSessionOf(found.username, deviceId)
-  if (live === null) {
-    v2Json(response, 401, {
-      error: 'unauthenticated',
-      message: 'This sign-in is over: a sign-in lasts thirty days, or ends after a week unused. Sign in again.'
-    })
-    return
-  }
+  // Its signature opened above: a sitting it still holds ended by age; none at all was ended elsewhere.
+  if (live === null) return ended(v2.accounts.hasSitting(found.username, deviceId) ? 'expired' : 'signed-out')
   // The same sign-in, continued: its clock and its sitting carry over.
   const session = v2.accounts.startSession(found.username, deviceId, {
     signedInAt: live.signedInAt ?? v2.now(),

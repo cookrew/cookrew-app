@@ -1,4 +1,6 @@
 import { cookrew } from '../api'
+import { submitLine } from './live-line'
+import { roomHeadOf } from './room-head'
 
 /**
  * A prompt into an agent's own terminal: the words, then Enter on its own —
@@ -8,6 +10,8 @@ import { cookrew } from '../api'
  */
 export function sendToAgent(agentId: string, text: string): void {
   const words = text.trim()
+  // A shared card's words go under its Room's line, in one paste (live-line.ts · submitLine).
+  if (words && roomHeadOf(agentId) !== null) return submitLine(agentId, words)
   if (words) cookrew().ptyInput(agentId, words)
   cookrew().ptyInput(agentId, '\r')
 }

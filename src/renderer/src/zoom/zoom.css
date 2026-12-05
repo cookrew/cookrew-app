@@ -44,8 +44,8 @@
   --zv-grain: var(--sumi-grain, rgba(120, 100, 70, 0.06));
   --zv-shadow: var(--sumi-shadow, rgba(40, 30, 15, 0.1));
   --zv-shadow-sm: var(--sumi-shadow-sm, rgba(40, 30, 15, 0.08));
-  --zv-serif: var(--font-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
-  --zv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+  --zv-serif: var(--font-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Literata, Georgia, serif);
+  --zv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace);
   /* Text on a browser's tint (the coin's initial, the favicon). */
   --zv-on-tint: #fbf8f1;
 }
@@ -1816,6 +1816,18 @@
   font: 13px/1.4 var(--zv-mono);
   color: var(--zv-seal-text);
   pointer-events: none;
+  /* Nothing of it outside the screen: a long reason must not spill onto the name below (QA 2026-12-04). */
+  overflow: hidden;
+}
+
+/* The reason itself: at most four lines, then an ellipsis; the whole of it is the screen's title. */
+.zv-om-say-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .zv-other.off {

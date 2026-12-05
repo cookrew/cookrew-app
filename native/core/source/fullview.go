@@ -50,6 +50,13 @@ type Wiring interface {
 	ConnectNodes(ctx context.Context, a, b string) error
 }
 
+// CrewSwap swaps two agents' places in a workspace's crew, on the machine
+// (POST /api/workspaces/<id>/crew-swap; shared/crew-slots.ts): the arrangement
+// every view lays the crew out by. Answers the workspace's swaps as they now stand.
+type CrewSwap interface {
+	SwapCrew(ctx context.Context, workspaceID, a, b string) (map[string]string, error)
+}
+
 // Watches is every card's subagents and live monitors, by terminal id.
 type Watches interface {
 	Subagents(ctx context.Context) (json.RawMessage, error)
@@ -154,6 +161,14 @@ func (r *Remote) ConnectNodes(ctx context.Context, a, b string) error {
 	return r.API.Do(ctx, http.MethodPost, "/api/connections", map[string]string{"a": a, "b": b}, nil)
 }
 
+func (r *Remote) SwapCrew(ctx context.Context, workspaceID, a, b string) (map[string]string, error) {
+	var out struct {
+		Slots map[string]string `json:"slots"`
+	}
+	err := r.API.Do(ctx, http.MethodPost, "/api/workspaces/"+url.PathEscape(workspaceID)+"/crew-swap", map[string]string{"a": a, "b": b}, &out)
+	return out.Slots, err
+}
+
 // The console has no list route: the events stream opens with subagents-all and monitors-all.
 func (r *Remote) Subagents(context.Context) (json.RawMessage, error) { return nil, nil }
 func (r *Remote) Monitors(context.Context) (json.RawMessage, error)  { return nil, nil }
@@ -165,6 +180,8 @@ func watchKind(name string) (Kind, bool) {
 		return SubagentsChanged, true
 	case "terminal:monitors", "monitors", "monitors-all":
 		return MonitorsChanged, true
+	case "use:signal", "use":
+		return UseSignalChanged, true
 	case "use:remote-host":
 		return RemoteHostChanged, true
 	case "unlock-grants":

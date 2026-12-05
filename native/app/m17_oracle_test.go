@@ -346,59 +346,27 @@ func TestM17FoldArtifacts(t *testing.T) {
 
 func TestM17BarSeenAndInbox(t *testing.T) {
 	r := rand.New(rand.NewPCG(17, 12))
-	book := func() map[string]any {
-		seen := map[string]any{}
-		for _, id := range []string{"e1", "e2", "🍳"} {
-			if r.IntN(2) == 0 {
-				seen[id] = float64([]int{1, 5, 90000}[r.IntN(3)])
-			}
-		}
-		out := map[string]any{"seen": seen}
-		if r.IntN(2) == 0 {
-			out["cutoff"] = float64([]int{2, 10, 100}[r.IntN(3)])
-		} else {
-			out["cutoff"] = nil
-		}
-		return out
-	}
 	var qs []m17Q
 	for i := 0; i < 400; i++ {
-		bk := book()
-		at := float64([]int{1, 3, 50, 120000}[r.IntN(4)])
-		id := []string{"e1", "e2", "新"}[r.IntN(3)]
-		qs = append(qs, m17Q{"markSeen", map[string]any{"book": bk, "id": id, "at": at}, func() any {
-			var in struct {
-				Seen   map[string]float64 `json:"seen"`
-				Cutoff *float64           `json:"cutoff"`
-			}
-			b, _ := json.Marshal(bk)
-			_ = json.Unmarshal(b, &in)
-			s := &Store{}
-			a := s.m17art()
-			a.book = in.Seen
-			if a.book == nil {
-				a.book = map[string]float64{}
-			}
-			s.m17Seen(id, at)
-			cut := in.Cutoff
-			return map[string]any{"seen": a.book, "cutoff": cut}
-		}})
-		qs[len(qs)-1].q["_"] = nil
-	}
-	// withCutoff and the inbox need their own shapes.
-	var qs2 []m17Q
-	for i := 0; i < 300; i++ {
 		cut := (*float64)(nil)
 		if r.IntN(2) == 0 {
 			v := float64([]int{1, 7, 90}[r.IntN(3)])
 			cut = &v
 		}
-		seen := map[string]float64{}
+		// The machine's book: looks, and faces put off (some since changed, some run out by now).
+		var book hitlBook
 		for _, id := range []string{"e1", "e2", "e3"} {
 			if r.IntN(2) == 0 {
-				seen[id] = float64([]int{0, 2, 8, 100}[r.IntN(4)])
+				book.items, _ = hitlForward(book.items, id, float64([]int{0, 2, 8, 100}[r.IntN(4)]))
+			}
+			if r.IntN(3) == 0 {
+				at := float64([]int{1, 3, 9, 101}[r.IntN(4)])
+				snoozes := book.snoozes.clone()
+				snoozes.moved(hitlSnoozeKey("item", id), hitlSnooze{At: at, Until: at + float64([]int{5, 500}[r.IntN(2)])})
+				book.snoozes = snoozes
 			}
 		}
+		now := float64([]int{0, 50, 1000}[r.IntN(3)])
 		var entries []m17Artifact
 		entriesJ := map[string]any{}
 		for _, spec := range []struct{ id, ws string }{{"e1", "w1"}, {"e2", "w2"}, {"e3", "w1"}} {
@@ -419,22 +387,20 @@ func TestM17BarSeenAndInbox(t *testing.T) {
 			}
 		}
 		here := []string{"w1", "w2", ""}[r.IntN(3)]
-		seenJ := map[string]any{}
-		for k, v := range seen {
-			seenJ[k] = v
+		// What the open canvas holds: front-workspace cards are in the inbox (BarGroups.tsx · nodeOf).
+		canvas, canvasJ := map[string]bool{}, []any{}
+		for _, id := range []string{"e1", "e2", "e3"} {
+			if r.IntN(3) == 0 {
+				canvas[id] = true
+				canvasJ = append(canvasJ, id)
+			}
 		}
-		bkJ := map[string]any{"seen": seenJ, "cutoff": cut}
-		if cut == nil {
-			bkJ["cutoff"] = nil
-		} else {
-			bkJ["cutoff"] = *cut
+		var cutJ any
+		if cut != nil {
+			cutJ = *cut
 		}
-		entriesCopy, seenCopy, wsCopy, cutCopy, hereCopy := append([]m17Artifact{}, entries...), map[string]float64{}, workspaces, cut, here
-		for k, v := range seen {
-			seenCopy[k] = v
-		}
-		qs2 = append(qs2, m17Q{"artifactInbox", map[string]any{"entries": entriesJ, "book": bkJ, "workspaces": wsJ, "here": hereCopy}, func() any {
-			out := m17InboxOf(entriesCopy, seenCopy, cutCopy, wsCopy, hereCopy)
+		qs = append(qs, m17Q{"artifactInbox", map[string]any{"entries": entriesJ, "book": hitlBookJSON(book), "cutoff": cutJ, "workspaces": wsJ, "here": here, "canvas": canvasJ, "now": now}, func() any {
+			out := m17InboxOf(entries, book, cut, workspaces, here, canvas, now)
 			js := make([]any, 0, len(out))
 			for _, e := range out {
 				js = append(js, map[string]any{"id": e.ID, "kind": e.Kind, "title": e.Title, "workspaceId": e.WorkspaceID, "workspaceName": e.WorkspaceName, "at": e.At})
@@ -442,7 +408,23 @@ func TestM17BarSeenAndInbox(t *testing.T) {
 			return js
 		}})
 	}
-	runM17Oracle(t, append(qs2, m17Q{"withCutoff", map[string]any{"book": map[string]any{"seen": map[string]any{}, "cutoff": nil}, "at": 5.0}, func() any {
+	// A look here is the machine's read mark: folded at once, forward only (bar-seen.ts · markSeen's rule kept).
+	for i := 0; i < 200; i++ {
+		var book hitlBook
+		if r.IntN(2) == 0 {
+			book.items, _ = hitlForward(book.items, "e1", float64([]int{1, 5, 90000}[r.IntN(3)]))
+		}
+		at := float64([]int{1, 3, 50, 120000}[r.IntN(4)])
+		mark := hitlMarkRead("item", "e1", at)
+		row := hitlRowsOfMarks([]hitlMark{mark})[0]
+		qs = append(qs, m17Q{"foldHitlBook", map[string]any{"book": hitlBookJSON(book), "rows": []any{hitlRowJSON(row)}}, func() any {
+			s := &Store{}
+			s.m17art().hitl = book
+			s.m17Seen("e1", at)
+			return hitlBookJSON(s.m17art().hitl)
+		}})
+	}
+	runM17Oracle(t, append(qs, m17Q{"withCutoff", map[string]any{"book": map[string]any{"seen": map[string]any{}, "cutoff": nil}, "at": 5.0}, func() any {
 		return map[string]any{"seen": map[string]any{}, "cutoff": 5.0}
 	}}))
 }

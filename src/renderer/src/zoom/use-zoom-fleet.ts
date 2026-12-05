@@ -617,7 +617,7 @@ export interface ZoomFleetView {
     signedIn?: boolean
     os: string | null
     display: MachineDisplay | null
-    workspaces: { id: string; name: string; icon: string | null; agents: { id: string; name: string; harness: string; phase: string; task: string | null; reply: string | null; orch: boolean; attachments: { kind: 'browser' | 'note' }[] }[]; counts: ZoomCounts | null; deck: { id: string; kind: 'browser' | 'note'; title: string; host: string | null; owners: string[] }[] }[]
+    workspaces: { id: string; name: string; icon: string | null; agents: { id: string; name: string; harness: string; phase: string; task: string | null; reply: string | null; orch: boolean; attachments: { kind: 'browser' | 'note' }[] }[]; counts: ZoomCounts | null; deck: { id: string; kind: 'browser' | 'note'; title: string; host: string | null; owners: string[] }[]; slots?: Record<string, string> }[]
   }[]
 }
 
@@ -648,7 +648,9 @@ export function fleetViewOf(fleet: ZoomFleet): ZoomFleetView {
           icon: w.icon,
           agents: w.agents.map((a) => ({ id: a.id, name: a.name, harness: a.harness, phase: a.phase, task: a.task, reply: a.reply, orch: a.orch, attachments: a.attachments ?? [] })),
           counts: w.counts,
-          deck: deckOf(w).map((d) => ({ id: d.id, kind: d.kind, title: d.title, host: d.host ?? null, owners: owners.get(d.id) ?? [] }))
+          deck: deckOf(w).map((d) => ({ id: d.id, kind: d.kind, title: d.title, host: d.host ?? null, owners: owners.get(d.id) ?? [] })),
+          // The crew as the hand arranged it, on the machine (crew-slots.ts · fromFeed).
+          ...(w.slots ? { slots: w.slots } : {})
         }
       })
     }))

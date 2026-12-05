@@ -1,0 +1,21 @@
+/* A sandbox's Remove, in its Share sheet's foot on the console (ConsoleOwnerRoom.tsx):
+   the sheet's own button (.cr-ws-cancel, workspace-wall.css). */
+.cr-ws-new-foot .cr-sandbox-remove {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  background: transparent;
+  border: 1.5px solid var(--line-soft);
+  border-radius: 3px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.cr-ws-new-foot .cr-sandbox-remove:hover:not(:disabled) { color: var(--ink); border-color: var(--line) }
+.cr-ws-new-foot .cr-sandbox-remove:disabled { opacity: 0.55; cursor: default }
+
+/* On the console's canvas a sandbox's caption says more than the desktop's ("Cloud sandbox · cookrew · …"):
+   SHARE stands in its row after the avatars, never over the caption. */
+.dc-canvas .zv-machine-label .cr-room-row .cr-look-corner {
+  position: static;
+}

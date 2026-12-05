@@ -20,25 +20,37 @@ const path = require('node:path')
 
 const NODE_VERSION = '24.19.0'
 
-/** nodejs.org's SHASUMS256.txt for v24.19.0, the darwin tarballs. */
+/** nodejs.org's SHASUMS256.txt for v24.19.0: the darwin tarballs, and linux for the Linux build. */
 const SHA256 = {
   arm64: '3f1cf157479c1480352083105e13faf9d008ede98e7e157746b6df940d197b94',
-  x64: 'd35e95230f46f6f0751df497c56622c6735e05d5e1fb1630996a005b9d328fe4'
+  x64: 'd35e95230f46f6f0751df497c56622c6735e05d5e1fb1630996a005b9d328fe4',
+  'linux-arm64': '01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc',
+  'linux-x64': '14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647'
 }
 
-const cacheDir = () => process.env.COOKREW_NODE_CACHE || path.join(os.homedir(), 'Library', 'Caches', 'cookrew-node', NODE_VERSION)
+/** Where a fetched node is kept: the Mac's Caches, or XDG's on Linux. */
+function cacheDir() {
+  if (process.env.COOKREW_NODE_CACHE) return process.env.COOKREW_NODE_CACHE
+  const base = process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Caches') : process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache')
+  return path.join(base, 'cookrew-node', NODE_VERSION)
+}
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 
-/** The checked, stripped node for one arch ('arm64' | 'x64'), downloading it the first time. */
-function nodeFor(arch) {
-  const want = SHA256[arch]
-  if (!want) throw new Error(`no pinned Node for darwin-${arch}`)
-  const dir = path.join(cacheDir(), arch)
+/**
+ * The checked, stripped node for one arch ('arm64' | 'x64') of one system ('darwin' |
+ * 'linux'), downloading it the first time. The Mac's keeps its cache folder by arch
+ * alone, as it always has; Linux's is linux-<arch>.
+ */
+function nodeFor(arch, platform = 'darwin') {
+  const id = platform === 'darwin' ? arch : `${platform}-${arch}`
+  const want = SHA256[id]
+  if (!want) throw new Error(`no pinned Node for ${platform}-${arch}`)
+  const dir = path.join(cacheDir(), id)
   const bin = path.join(dir, 'node')
   if (fs.existsSync(bin)) return bin
   fs.mkdirSync(dir, { recursive: true })
-  const name = `node-v${NODE_VERSION}-darwin-${arch}`
+  const name = `node-v${NODE_VERSION}-${platform}-${arch}`
   const tarball = path.join(dir, `${name}.tar.xz`)
   if (!fs.existsSync(tarball) || sha256(tarball) !== want) {
     execFileSync('/usr/bin/curl', ['-sfL', '--retry', '3', '-o', tarball, `https://nodejs.org/dist/v${NODE_VERSION}/${name}.tar.xz`], { stdio: 'inherit' })
@@ -52,9 +64,10 @@ function nodeFor(arch) {
   try {
     execFileSync('/usr/bin/tar', ['-xJf', tarball, '-C', unpack, `${name}/bin/node`])
     const raw = path.join(unpack, name, 'bin', 'node')
-    // Local symbols only; strip invalidates Node's own signature, which the bundle's replaces.
+    // Local symbols only (the napi_* exports node-pty binds to are dynamic and stay).
+    // On the Mac strip invalidates Node's own signature, which the bundle's replaces.
     execFileSync('/usr/bin/strip', ['-x', raw], { stdio: ['ignore', 'ignore', 'ignore'] })
-    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', raw], { stdio: 'ignore' })
+    if (platform === 'darwin') execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', raw], { stdio: 'ignore' })
     fs.renameSync(raw, bin)
   } finally {
     fs.rmSync(unpack, { recursive: true, force: true })
@@ -76,4 +89,4 @@ function daemonNode(arch) {
   return out
 }
 
-module.exports = { NODE_VERSION, daemonNode }
+module.exports = { NODE_VERSION, SHA256, daemonNode, nodeFor }

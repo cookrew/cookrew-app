@@ -87,3 +87,40 @@ describe('imageRefOf', () => {
     expect(imageRefOf(null)).toBeNull()
   })
 })
+
+// A VIDEO OR A PDF IS DRAWN AS ITS QUICKLOOK PICTURE (owner, 2026-12-04): the reader hands back the thumbnail
+// the system makes for it, never the file's own bytes (a recording is far past a picture's size), under the same
+// trust rules as a screenshot.
+describe('the prompt image reader, for media', () => {
+  it('a video or a PDF comes back as its thumbnail, made once, and the phone gets only what is in the attach store', async () => {
+    const { root, attachments } = setup()
+    const mov = path.join(attachments, 'Screen Recording.mov')
+    writeFileSync(mov, Buffer.alloc(30 * 1024 * 1024))
+    const pdf = path.join(root, 'report.pdf')
+    writeFileSync(pdf, '%PDF-1.4')
+    const asked: string[] = []
+    const reader = createPromptImageReader({
+      chainFiles: async () => [],
+      attachmentsDir: attachments,
+      thumbnail: async (file) => {
+        asked.push(file)
+        return PNG
+      }
+    })
+    const video = await reader.read({ path: mov }, { trusted: false })
+    expect(video?.mime).toBe('image/png')
+    expect(Buffer.from(video!.bytes).equals(PNG)).toBe(true)
+    expect((await reader.read({ path: pdf }, { trusted: true }))?.mime).toBe('image/png')
+    expect(await reader.read({ path: pdf }, { trusted: false })).toBeNull()
+    await reader.read({ path: mov }, { trusted: true })
+    expect(asked.map((f) => path.basename(f))).toEqual(['Screen Recording.mov', 'report.pdf'])
+  })
+
+  it('a medium with no thumbnail is nothing, so its name is drawn', async () => {
+    const { attachments } = setup()
+    const mov = path.join(attachments, 'broken.mov')
+    writeFileSync(mov, 'not a movie')
+    const reader = createPromptImageReader({ chainFiles: async () => [], attachmentsDir: attachments, thumbnail: async () => null })
+    expect(await reader.read({ path: mov }, { trusted: true })).toBeNull()
+  })
+})

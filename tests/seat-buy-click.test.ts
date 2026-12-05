@@ -177,6 +177,17 @@ describeWithChrome('BUY A SEAT, pressed', () => {
 
   const left = (page: CdpPage): Promise<Left> => page.evaluate<Left>('window.__left()')
 
+  /** What the sheet handed over once DONE/OPEN placed the card: waited for, as a click lands in its own time. */
+  async function leftOncePlaced(page: CdpPage, ms = 20_000): Promise<Left> {
+    const deadline = Date.now() + ms
+    let seen = await left(page)
+    while (seen.placed === null && Date.now() < deadline) {
+      await sleep(100)
+      seen = await left(page)
+    }
+    return seen
+  }
+
   const cardSignIn = (app: AppOn): Promise<string> =>
     doorBearer(
       { admit: (target, team) => app.ops.admitCard(target, team), withKey: () => Promise.reject(new Error('no key')) },
@@ -230,8 +241,7 @@ describeWithChrome('BUY A SEAT, pressed', () => {
 
       // ── DONE hands the import what was paid: the card is placed with its receipt ──
       await click(page, PRIMARY)
-      await sleep(200)
-      expect(await left(page)).toEqual({
+      expect(await leftOncePlaced(page)).toEqual({
         nodes: [],
         windows: [],
         placed: { price: '1.00', asset: 'USD', rail: 'stripe' },
@@ -432,8 +442,7 @@ describeWithChrome('BUY A SEAT, pressed', () => {
       expect(seen.checkouts).toBe(1)
       expect(new Set(seen.presented)).toEqual(new Set([PAID]))
       await click(page, PRIMARY)
-      await sleep(200)
-      expect((await left(page)).placed).toEqual({ price: '1.00', asset: 'USD', rail: 'stripe' })
+      expect((await leftOncePlaced(page)).placed).toEqual({ price: '1.00', asset: 'USD', rail: 'stripe' })
       expect(errors).toEqual([])
     } finally {
       world.budget(true)
@@ -570,7 +579,7 @@ describeWithChrome('BUY A SEAT, pressed', () => {
       // REOPEN asks main for the card page: the same session comes back, and the door makes nothing.
       const asked = seen.checkouts
       await click(page, PRIMARY)
-      await sleep(600)
+      await until(() => seen.checkouts > asked)
       expect(seen.checkouts).toBe(asked + 1)
       expect(world.checkoutsMade()).toBe(made + 1)
       expect(await page.evaluate<boolean>(`document.querySelector(${JSON.stringify(PRIMARY)})?.disabled === true`)).toBe(true)
@@ -580,8 +589,7 @@ describeWithChrome('BUY A SEAT, pressed', () => {
       await primaryReads(page, MKT_GATE['mkt.gate.open.action'], 30_000)
       expect(new Set(seen.presented)).toEqual(new Set([session]))
       await click(page, PRIMARY)
-      await sleep(200)
-      expect((await left(page)).placed).toEqual({ price: '1.00', asset: 'USD', rail: 'stripe' })
+      expect((await leftOncePlaced(page)).placed).toEqual({ price: '1.00', asset: 'USD', rail: 'stripe' })
       expect(errors).toEqual([])
     } finally {
       page.close()
@@ -600,7 +608,8 @@ describeWithChrome('BUY A SEAT, pressed', () => {
       await click(first.page, PRIMARY)
       await primaryReads(first.page, 'PAY 1.00 USD')
       await click(first.page, PRIMARY)
-      await sleep(500)
+      // The card page asked for, before the sheet is closed under it.
+      await until(() => seen.checkouts >= 1)
     } finally {
       first.page.close()
     }
@@ -611,8 +620,7 @@ describeWithChrome('BUY A SEAT, pressed', () => {
       await primaryReads(page, MKT_GATE['mkt.gate.open.action'], 30_000)
       expect(seen.checkouts).toBe(1)
       await click(page, PRIMARY)
-      await sleep(200)
-      expect((await left(page)).placed).toEqual({ price: '1.00', asset: 'USD', rail: 'stripe' })
+      expect((await leftOncePlaced(page)).placed).toEqual({ price: '1.00', asset: 'USD', rail: 'stripe' })
       expect(errors).toEqual([])
     } finally {
       page.close()
@@ -650,7 +658,7 @@ describeWithChrome('BUY A SEAT, pressed', () => {
           // Off the pay step main holds no Bearer to settle on: CHECK AGAIN asks the GATE, which presents the session first.
           const before = gates
           await click(page, PRIMARY)
-          await sleep(400)
+          await until(() => gates > before)
           expect(gates, what).toBe(before + 1)
           expect(settles, what).toEqual([])
         }

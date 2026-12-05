@@ -764,7 +764,7 @@ span.cr-sub-crumb {
 }
 
 .cr-mon li b {
-  font: 600 12.5px/1.3 var(--fv-serif, Georgia, serif);
+  font: 600 12.5px/1.3 var(--fv-serif, Georgia, Literata, serif);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

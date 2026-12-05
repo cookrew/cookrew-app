@@ -152,12 +152,13 @@ func TestP6GuestOpensTheMachinesApp(t *testing.T) {
 	if g.st.stop != StopWorkspaces || g.st.headH() != 0 {
 		t.Fatalf("the guest at %v with a title line %v", g.st.stop, g.st.headH())
 	}
-	desk.mu.Lock()
-	asked := strings.Join(desk.asked, "\n")
-	desk.mu.Unlock()
-	if !strings.Contains(asked, "Bearer K-other /api/workspaces") {
-		t.Fatalf("the machine was not asked with its key: %s", asked)
+	// The guest's list of workspaces is its own read, beside the fleet's: it may land a beat later.
+	askedNow := func() string {
+		desk.mu.Lock()
+		defer desk.mu.Unlock()
+		return strings.Join(desk.asked, "\n")
 	}
+	wait("the machine asked with its key", func() bool { return strings.Contains(askedNow(), "Bearer K-other /api/workspaces") })
 	if in := s.p7Inside; in == nil || in.device != other.nameOf() || in.workspace != "" {
 		t.Fatalf("title line %+v", in)
 	}

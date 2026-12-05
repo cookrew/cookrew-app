@@ -62,6 +62,8 @@ export interface MarkView {
   /** What its tile's deck shows, newest first (use-zoom-fleet.ts · deckOf); empty when the feed names none. */
   deck: ItemView[]
   agents?: AgentView[]
+  /** Said where its faces would be when this surface cannot read them (another account's sandbox: zoom/shared-sandbox.ts). */
+  unseen?: string
 }
 export interface ZoomModel {
   frame: FrameModel

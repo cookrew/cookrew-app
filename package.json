@@ -1,6 +1,6 @@
 {
   "name": "cookrew",
-  "version": "0.7.7",
+  "version": "0.7.12",
   "description": "Cookrew — a desktop app for running a crew of AI coding agents. One zoom from your devices down to a single agent, with artifacts, a phone companion and a CLI agents use to reach each other.",
   "main": "out/main/index.js",
   "type": "module",
@@ -38,6 +38,7 @@
     "dist": "npm run daemon:build && electron-vite build && electron-builder",
     "dist:win": "npm run daemon:build && electron-vite build && electron-builder --win",
     "dist:mac": "npm run daemon:build && electron-vite build && electron-builder --mac",
+    "dist:linux": "npm run daemon:build && electron-vite build && node scripts/dist-linux-mygo.mjs",
     "dist:mac:side": "npm run daemon:build && electron-vite build && node scripts/pack-side.mjs",
     "install-cli": "node scripts/install-cli.mjs"
   },

@@ -1,13 +1,15 @@
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 import type { AuthOpener, AuthRequest } from './auth-requests'
 import { finishRequest } from './auth-finish'
-import { tryGrantPassword } from './v2-device-grant'
+import { passkeyOptionsFor, tryGrantPasskey, tryGrantPassword } from './v2-device-grant'
 import { isSandbox } from './v2-accounts'
 import { signedIn, v2Json, type Signed, type V2Context } from './v2-http'
 
 /**
- * THE DEVICE PASS BY PASSWORD, FOR THE CONSOLE — typed here, never there
- * (owner 2026-11-10).
+ * THE DEVICE PASS ON THE AUTH HOST, FOR THE CONSOLE — the password typed here,
+ * never there (owner 2026-11-10), or a passkey touched here (owner 2026-12-04:
+ * one sign-in, and whenever it is needed again it is made at auth.cookrew.dev,
+ * so the console no longer asks for any proof on its own page).
  *
  * The console is the page that draws what machines send and keeps its tokens
  * where a script could read them. A passkey is safe to touch on such a page: a
@@ -35,10 +37,13 @@ const SAID = {
   over: 'This already finished. Start again from the console.',
   sessionOver: 'The console session that asked for this has ended. Sign in to the console again, then try once more.',
   locked: 'This account is locked down after “Not me”. Change the password at auth.cookrew.dev first.',
-  noPassword: 'This account has no password. Use a passkey in the console, or set a password at auth.cookrew.dev first.',
+  noPassword: 'This account has no password. Use your passkey.',
+  noWay: 'This account has no password and no passkey yet. Add one in Account & security, then come back.',
+  noPasskey: 'This account has no passkey. Type the account password.',
   wrong: 'That is not the account password.',
+  wrongPasskey: 'That passkey did not answer for this account.',
   resting: 'Too many wrong tries. Try again in a minute.',
-  empty: 'Type your account password.',
+  empty: 'Use your passkey, or type your account password.',
   badDevice: 'This device’s key cannot be named. Sign in to the console again.',
   sandbox: 'This is a sandbox. Your machines can enter it, but it never enters them.'
 } as const
@@ -79,32 +84,91 @@ export function openerForGrant(ctx: V2Context, signed: Signed | null, deviceId: 
     said(ctx, 403, 'locked', SAID.locked)
     return null
   }
-  if (signed.account.passwordless === true) {
-    said(ctx, 409, 'password_required', SAID.noPassword)
+  // A pass takes the password or a passkey: an account with neither has nothing to prove it with here.
+  if (signed.account.passwordless === true && !ctx.v2.factors.store.hasPasskey(signed.account.username)) {
+    said(ctx, 409, 'password_required', SAID.noWay)
     return null
   }
   return { username: signed.account.username, jti: sittingOf(ctx, signed), device: signed.claims.dev }
 }
 
-/** POST /auth/api/grant {password} — on the auth origin, for the bound request. */
+/** The ways this request's account proves itself on this page, for its summary; null for any other request. */
+export function grantWaysOf(ctx: Pick<V2Context, 'v2'>, request: AuthRequest): { readonly passkey: boolean; readonly password: boolean } | null {
+  const opener = request.opener
+  if (request.intent !== 'grant' || opener === null) return null
+  const account = ctx.v2.accounts.get(opener.username)
+  if (account === null) return null
+  return { passkey: ctx.v2.factors.store.hasPasskey(opener.username), password: account.passwordless !== true }
+}
+
+/** A passkey challenge belongs to the request it was issued for: another page cannot spend it. */
+const pageChallengeKey = (request: AuthRequest): string => `grant-page|${request.id}`
+
+/** The gates every page call on a `grant` request passes. Answers the opener, or null with the refusal written. */
+function liveOpener(ctx: V2Context, request: AuthRequest): AuthOpener | null {
+  const opener = request.opener
+  if (request.intent !== 'grant' || opener === null) {
+    said(ctx, 404, 'not_this_request', SAID.notThisRequest)
+    return null
+  }
+  if (ctx.v2.auth?.requests.isOpen(request) !== true) {
+    said(ctx, 410, 'expired', SAID.over)
+    return null
+  }
+  if (ctx.v2.accounts.get(opener.username) === null || !openerLive(ctx, opener)) {
+    said(ctx, 401, 'session_over', SAID.sessionOver)
+    return null
+  }
+  if (ctx.v2.factors.store.mustChangePassword(opener.username)) {
+    said(ctx, 403, 'locked', SAID.locked)
+    return null
+  }
+  return opener
+}
+
+/** POST /auth/api/grant/options — the passkey challenge for this request, on the auth origin. */
+export function grantOptionsOnPage(ctx: V2Context, request: AuthRequest): void {
+  const opener = liveOpener(ctx, request)
+  if (opener === null) return
+  if (!ctx.v2.factors.options.take(`grant-page|${request.id}`)) return said(ctx, 429, 'rate_limited', SAID.resting)
+  const passkey = passkeyOptionsFor(ctx, opener.username, pageChallengeKey(request))
+  if (passkey === null) return said(ctx, 409, 'no_passkey', SAID.noPasskey)
+  v2Json(ctx.response, 200, { passkey })
+}
+
+/**
+ * POST /auth/api/grant {password} | {credential} — on the auth origin, for the
+ * bound request. A proof made NOW, as every pass takes (v2-device-grant.ts ·
+ * provenNow): the password typed here, or a passkey answered here by a verified
+ * person for this request's own challenge. Both count against the same tries.
+ */
 export async function grantOnPage(ctx: V2Context, request: AuthRequest, body: Record<string, unknown>): Promise<void> {
   const { v2 } = ctx
-  const opener = request.opener
-  if (request.intent !== 'grant' || opener === null) return said(ctx, 404, 'not_this_request', SAID.notThisRequest)
-  if (v2.auth?.requests.isOpen(request) !== true) return said(ctx, 410, 'expired', SAID.over)
+  const opener = liveOpener(ctx, request)
+  if (opener === null) return
   const account = v2.accounts.get(opener.username)
-  if (account === null || !openerLive(ctx, opener)) return said(ctx, 401, 'session_over', SAID.sessionOver)
-  if (v2.factors.store.mustChangePassword(opener.username)) return said(ctx, 403, 'locked', SAID.locked)
-  if (account.passwordless === true) return said(ctx, 409, 'password_required', SAID.noPassword)
-  if (typeof body.password !== 'string' || body.password === '') return said(ctx, 400, 'proof_required', SAID.empty)
-  const tried = await tryGrantPassword(ctx, opener.username, opener.device, body.password)
-  if (!tried.ok) {
-    if (tried.resting) return said(ctx, 429, 'resting', SAID.resting, { retryAfterMs: tried.retryAfterMs })
-    return said(ctx, 401, 'wrong', SAID.wrong, { triesLeft: tried.triesLeft })
+  if (account === null) return said(ctx, 401, 'session_over', SAID.sessionOver)
+  let by: 'passkey' | 'password'
+  if (body.credential !== undefined) {
+    const tried = tryGrantPasskey(ctx, opener.username, opener.device, pageChallengeKey(request), body.credential)
+    if (!tried.ok) {
+      if (tried.resting) return said(ctx, 429, 'resting', SAID.resting, { retryAfterMs: tried.retryAfterMs })
+      return said(ctx, 401, 'wrong', SAID.wrongPasskey, { triesLeft: tried.triesLeft })
+    }
+    by = 'passkey'
+  } else {
+    if (account.passwordless === true) return said(ctx, 409, 'password_required', SAID.noPassword)
+    if (typeof body.password !== 'string' || body.password === '') return said(ctx, 400, 'proof_required', SAID.empty)
+    const tried = await tryGrantPassword(ctx, opener.username, opener.device, body.password)
+    if (!tried.ok) {
+      if (tried.resting) return said(ctx, 429, 'resting', SAID.resting, { retryAfterMs: tried.retryAfterMs })
+      return said(ctx, 401, 'wrong', SAID.wrong, { triesLeft: tried.triesLeft })
+    }
+    by = 'password'
   }
-  v2.auth.log('device pass: password typed on the auth origin')
-  // What is held for the console is that a password was typed, and nothing
-  // else: the pass itself is minted when the console that asked spends the code.
+  v2.auth?.log(`device pass: ${by} on the auth origin`)
+  // What is held for the console is that a proof was made, and nothing else:
+  // the pass itself is minted when the console that asked spends the code.
   finishRequest(ctx, request, { status: 201, body: { status: 'grant' } })
 }
 

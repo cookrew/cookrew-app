@@ -25,6 +25,7 @@ import { composeFleet, deckOf, snapshotOf, type ZoomCounts, type ZoomFleetMachin
 import { machineViewOf } from '../zoom/machine-view'
 import type { MachineView } from '../zoom/zoom-model'
 import type { MachineBlock } from '../relay-machine-call'
+import { needsPairing, SEALED_ONLY_TILE } from '../account-pair-client'
 
 /** A machine's own sentence is shown on the console's page: as its own, and no longer than this. */
 const MACHINE_WORDS_MAX = 160
@@ -125,6 +126,19 @@ export interface ConsoleDevices {
 
 const outdated = machineOutdated
 
+/**
+ * THE LINE OVER THE MACHINES WHEN ONE ASKS THIS BROWSER TO PAIR (owner 2026-12-05: a sealed-only machine
+ * is opened by pairing, never by signing in). Its tile says one short line and cannot be pressed; this
+ * line names it, says the way that exists, and comes with the pair page's link. Null when none asks.
+ */
+export function pairingBanner(machines: readonly { readonly name: string; readonly say: string | null }[]): string | null {
+  const names = machines.filter((machine) => machine.say === SEALED_ONLY_TILE).map((machine) => machine.name)
+  if (names.length === 0) return null
+  const named = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const one = names.length === 1
+  return `${named} ${one ? 'takes' : 'take'} only sealed connections, and this browser is not paired with ${one ? 'it' : 'them'} yet. On ${one ? 'it' : 'each'}, New device → A phone shows a code; type it on the pair page.`
+}
+
 /** Where one machine stands, and what it says about itself when it cannot be read. */
 export function standingOf(row: AccountMachine, at: { open: boolean; read: boolean; block: MachineBlock | null }): { standing: MachineStanding; say: string | null } {
   // Signed out is not off (owner 2026-11-11): the registry says which, and each asks for a different thing.
@@ -134,7 +148,8 @@ export function standingOf(row: AccountMachine, at: { open: boolean; read: boole
   if (at.read) return { standing: 'live', say: null }
   if (at.block?.kind === 'refused') return { standing: 'blocked', say: DEVICES_COPY.says(row.name, at.block.message) }
   // The page's own sentence: whole, and not put in the machine's mouth.
-  if (at.block?.kind === 'page') return { standing: 'blocked', say: at.block.message }
+  // A pairing sentence is the banner's to say in full, with its button: the tile says it in one line.
+  if (at.block?.kind === 'page') return { standing: 'blocked', say: needsPairing(at.block.message) ? SEALED_ONLY_TILE : at.block.message }
   if (at.block?.kind === 'offline') return { standing: 'blocked', say: DEVICES_COPY.silent(row.name) }
   // One machine not taking the pass is about that machine: the gate, and the others, stand.
   if (at.block?.kind === 'needs-proof') return { standing: 'blocked', say: DEVICES_COPY.reproof(row.name) }

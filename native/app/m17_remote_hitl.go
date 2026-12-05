@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,6 +24,13 @@ import (
 // The one read of another machine's log (shared/remote-machine-calls.ts · HITL_EVENTS_ROUTE).
 const (
 	m17RemoteEventsRoute = "api/events/query?types=note.created,note.updated,browser.created,browser.navigated,note.deleted,browser.closed,workspace.deleted&limit=300"
+	// m17RemoteBookRoute is its HITL book folded there ({cutoff, rows}, allow-listed GET):
+	// the owner's marks are not in the log read.
+	m17RemoteBookRoute = "api/hitl/book"
+	// m17RemoteMarksRoute is where the owner's marks go on that machine (allow-listed POST),
+	// and m17RemoteCutoffRoute its starting point ({cutoff}, allow-listed GET).
+	m17RemoteMarksRoute  = "api/hitl/marks"
+	m17RemoteCutoffRoute = "api/hitl/cutoff"
 	m17RemoteRowsMax     = 1000
 	m17RemoteEvery       = 15 * time.Second
 )
@@ -43,7 +52,9 @@ type m17RemoteAgent struct {
 	Orch    bool
 	Why     string // waiting | reply
 	At      float64
-	Line    *string
+	// Since is its phaseSince on that machine's clock (nil: unknown; never held, no buttons).
+	Since *float64
+	Line  *string
 }
 
 type m17RemoteItem struct {
@@ -59,24 +70,30 @@ type m17RemoteItem struct {
 type m17RemoteLog struct {
 	// mu guards the log: its read runs off the UI thread, and a read that
 	// changed nothing wakes nobody (the frame would only be redrawn as it was).
-	mu     sync.Mutex
-	art    m17Artifacts
-	book   map[string]float64
+	mu  sync.Mutex
+	art m17Artifacts
+	// hitl is that machine's HITL book, folded from its rows and the marks made here.
+	hitl   hitlBook
 	cutoff *float64
-	at     time.Time
-	busy   bool
-	gen    uint64
+	// cutoffFrom is where cutoff came from: "machine" (its own, kept across runs),
+	// "own" (an older machine refused the ask: this run's first read), "" not yet settled.
+	cutoffFrom string
+	at         time.Time
+	busy       bool
+	gen        uint64
 }
 
 // m17RemoteAgents is remote-hitl.ts · remoteAgentsOf: the other machines'
 // agents that want you, in their own fleet reads.
 func (s *Store) m17RemoteAgents() []m17RemoteAgent {
 	var out []m17RemoteAgent
+	now := nowMs()
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		if m.Local || m.Snapshot == nil {
 			continue
 		}
+		book := s.m17RemoteBook(m.ID)
 		for _, ws := range m.Snapshot.Workspaces {
 			if ws.Served {
 				continue
@@ -93,10 +110,15 @@ func (s *Store) m17RemoteAgents() []m17RemoteAgent {
 					At:  m.Snapshot.At, Line: a.Reply,
 				}
 				if a.PhaseSince != nil {
-					e.At = *a.PhaseSince
+					since := *a.PhaseSince
+					e.At, e.Since = since, &since
 				}
 				if e.Line == nil {
 					e.Line = a.Task
+				}
+				// Its wait dismissed, or its face put off, with nothing new since (hitl-book.ts · agentHeld).
+				if hitlAgentHeld(book, e.AgentID, e.Why, e.Since, now) {
+					continue
 				}
 				out = append(out, e)
 			}
@@ -147,10 +169,7 @@ func (s *Store) m17RemoteItems() []m17RemoteItem {
 			continue
 		}
 		log.mu.Lock()
-		cutoff, book := log.cutoff, make(map[string]float64, len(log.book))
-		for id, at := range log.book {
-			book[id] = at
-		}
+		cutoff, book := log.cutoff, log.hitl
 		all := make([]m17Artifact, 0, len(log.art.entries))
 		for _, e := range log.art.entries {
 			all = append(all, e)
@@ -166,7 +185,7 @@ func (s *Store) m17RemoteItems() []m17RemoteItem {
 			names[ws.ID] = !ws.Served
 			byID[ws.ID] = ws
 		}
-		for _, e := range m17InboxOf(all, book, cutoff, names, "") {
+		for _, e := range m17InboxOf(all, book, cutoff, names, "", nil, nowMs()) {
 			ws, ok := byID[e.WorkspaceID]
 			if !ok {
 				continue
@@ -193,7 +212,7 @@ func (s *Store) m17RemoteRead(machineID string) {
 	}
 	log := s.m17.remoteLogs[machineID]
 	if log == nil {
-		log = &m17RemoteLog{book: map[string]float64{}, art: m17Artifacts{}}
+		log = &m17RemoteLog{art: m17Artifacts{}}
 		s.m17.remoteLogs[machineID] = log
 	}
 	log.mu.Lock()
@@ -208,9 +227,27 @@ func (s *Store) m17RemoteRead(machineID string) {
 	gen := log.gen
 	log.mu.Unlock()
 	s.wakeAfter(m17RemoteEvery)
+	log.mu.Lock()
+	settled := log.cutoffFrom != ""
+	log.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
 		defer cancel()
+		// Its book: the marks made there (and here), folded by that machine, and its
+		// starting point with them, until that is settled. A machine with no book (an
+		// older one) is asked for the starting point alone; no answer at all, again next time.
+		var machineCut *float64
+		var bookRows []hitlRow
+		refused := false
+		if b := calls.CallMachine(ctx, machineID, "GET", m17RemoteBookRoute, nil); b.Status == 200 {
+			cut, rows, ok := hitlBookAnswer(b.Body)
+			bookRows = rows
+			if !settled {
+				machineCut, refused = cut, !ok || cut == nil
+			}
+		} else if !settled {
+			machineCut, refused = m17RemoteCutoffOf(calls.CallMachine(ctx, machineID, "GET", m17RemoteCutoffRoute, nil))
+		}
 		a := calls.CallMachine(ctx, machineID, "GET", m17RemoteEventsRoute, nil)
 		var events []m17LogEvent
 		// A read is the machine's when it answered 200 with a log (remote-hitl.ts · logOf).
@@ -243,14 +280,20 @@ func (s *Store) m17RemoteRead(machineID string) {
 			return
 		}
 		q.busy, q.at = false, time.Now()
+		if machineCut != nil && q.cutoffFrom == "" {
+			// That machine's own starting point: the same on every run and every device.
+			q.cutoff, q.cutoffFrom = machineCut, "machine"
+		} else if refused && q.cutoffFrom == "" {
+			q.cutoffFrom = "own"
+		}
 		if !answered {
 			q.mu.Unlock()
 			return // no answer: nothing known, the book not started
 		}
-		// The first answer starts the book at its newest change (0 for a log with
-		// none): what was there before is not news, what comes after is
-		// (remote-hitl.ts · land, isArtifactChange).
-		if q.cutoff == nil {
+		// An older machine keeps none: its first answer starts the book at its newest
+		// change (0 for a log with none): what was there before is not news, what
+		// comes after is (remote-hitl.ts · land, isArtifactChange).
+		if q.cutoff == nil && q.cutoffFrom == "own" {
 			newest := 0.0
 			for _, e := range events {
 				if _, change := m17Kinds[e.Type]; change {
@@ -259,19 +302,42 @@ func (s *Store) m17RemoteRead(machineID string) {
 			}
 			q.cutoff = &newest
 		}
-		if len(events) == 0 {
+		if len(events) == 0 && len(bookRows) == 0 {
 			q.mu.Unlock()
 			return // nothing new: no frame to redraw
 		}
-		before := len(q.art.entries)
+		before := q.art.version
 		m17FoldInto(&q.art, events)
-		changed := len(q.art.entries) != before
+		// The owner's own changes there are looks too; then the book's rows.
+		rows := make([]hitlRow, 0, len(events)+len(bookRows))
+		for _, e := range events {
+			rows = append(rows, hitlRowOf(e))
+		}
+		book, booked := hitlFold(q.hitl, append(rows, bookRows...))
+		q.hitl = book
+		changed := q.art.version != before || booked
 		q.mu.Unlock()
 		if !changed {
 			return
 		}
 		s.update(func() {})
 	}()
+}
+
+// m17RemoteCutoffOf reads a machine's answer to GET api/hitl/cutoff: its starting
+// point, or refused when it answered but has none (an older machine). No answer
+// at all (status 0) is neither: it is asked again.
+func m17RemoteCutoffOf(a source.MachineAnswer) (*float64, bool) {
+	if a.Status == 0 {
+		return nil, false
+	}
+	var body struct {
+		Cutoff *float64 `json:"cutoff"`
+	}
+	if a.Status != 200 || json.Unmarshal(a.Body, &body) != nil || body.Cutoff == nil || math.IsNaN(*body.Cutoff) || math.IsInf(*body.Cutoff, 0) {
+		return nil, true
+	}
+	return body.Cutoff, false
 }
 
 // m17RemotePump asks every other machine that is read, while the bar is up.
@@ -288,21 +354,68 @@ func (s *Store) m17RemotePump() {
 	}
 }
 
-// m17RemoteSeen marks one artifact of another machine as looked at.
+// m17RemoteSeen marks one artifact of another machine as looked at, there.
 func (s *Store) m17RemoteSeen(machineID, id string, at float64) {
-	if s.m17.remoteLogs == nil {
+	if hitlItemSeenAt(s.m17RemoteBook(machineID), id) >= at {
 		return
+	}
+	s.m17RemoteMarks(machineID, []hitlMark{hitlMarkRead("item", id, at)})
+}
+
+// m17RemoteBook is another machine's HITL book as this window holds it.
+func (s *Store) m17RemoteBook(machineID string) hitlBook {
+	if s.m17.remoteLogs == nil {
+		return hitlBook{}
 	}
 	log := s.m17.remoteLogs[machineID]
 	if log == nil {
-		return
+		return hitlBook{}
 	}
 	log.mu.Lock()
 	defer log.mu.Unlock()
-	if held, ok := log.book[id]; ok && held >= at {
+	return log.hitl
+}
+
+// m17RemoteMarks folds marks into another machine's book here and writes them
+// there (CallMachine POST api/hitl/marks, its allow-list's one write of them).
+func (s *Store) m17RemoteMarks(machineID string, marks []hitlMark) {
+	if s.m17.remoteLogs == nil {
+		s.m17.remoteLogs = map[string]*m17RemoteLog{}
+	}
+	q := s.m17.remoteLogs[machineID]
+	if q == nil {
+		q = &m17RemoteLog{art: m17Artifacts{}}
+		s.m17.remoteLogs[machineID] = q
+	}
+	q.mu.Lock()
+	q.hitl, _ = hitlFold(q.hitl, hitlRowsOfMarks(marks))
+	q.mu.Unlock()
+	calls, ok := s.m17Calls()
+	if !ok || s.ctx == nil || len(marks) == 0 {
 		return
 	}
-	log.book[id] = at
+	wire := make([]any, 0, len(marks))
+	for _, m := range marks[:min(len(marks), hitlMarksMax)] {
+		wire = append(wire, m.wire())
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
+		defer cancel()
+		calls.CallMachine(ctx, machineID, "POST", m17RemoteMarksRoute, map[string]any{"marks": wire})
+	}()
+}
+
+// m17RemoteTurnSeen reads an agent's reply on its own machine (remote-open.ts · readRemoteReply).
+func (s *Store) m17RemoteTurnSeen(machineID, agentID string) {
+	calls, ok := s.m17Calls()
+	if !ok || s.ctx == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
+		defer cancel()
+		calls.CallMachine(ctx, machineID, "POST", "api/terminal/"+url.PathEscape(agentID)+"/seen", nil)
+	}()
 }
 
 // wsOS is a machine's os as a place names it (nil for none).
@@ -393,9 +506,13 @@ func (s *Store) m17BarRemoteCard(c *ui.Context, k Ink, b *m17BarCard, face rect,
 			}
 			agent := e
 			status := map[bool]string{true: "waiting", false: "done"}[agent.Why == "waiting"]
+			var hitl *m17HitlReason
+			if r, ok := m17RemoteReasonOf(agent); ok {
+				hitl = &r
+			}
 			s.m17AwayCard(c, k, b, face, w, h, m17Away{
 				face:  func() { s.inkFace(c, FaceOf(agent.AgentID, agent.Harness, status, agent.Orch, "small"), 32, status) },
-				title: e.Name, where: e.WorkspaceName, machine: e.MachineName, line: line, key: "bar-remote-" + b.ID, open: open,
+				title: e.Name, where: e.WorkspaceName, machine: e.MachineName, line: line, key: "bar-remote-" + b.ID, open: open, hitl: hitl,
 			})
 			return
 		}

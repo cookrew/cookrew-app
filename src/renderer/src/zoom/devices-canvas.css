@@ -4,6 +4,17 @@
   opacity: 1;
 }
 
+/* Another account's sandbox (zoom/shared-sandbox.ts): the same frame, its bezel dashed, so it never reads as this account's. */
+.dc-machine[data-shared] .zv-machine {
+  border-style: dashed;
+}
+
+/* The one the address names (?sandbox=). */
+.dc-machine[data-selected] .zv-machine {
+  outline: 3px solid var(--zv-seal);
+  outline-offset: 6px;
+}
+
 .dc-world {
   position: absolute;
   left: 0;
@@ -55,4 +66,46 @@
 .dc-canvas .zv-machine-label .cd-path {
   font-size: 0.55em;
   margin-left: 0.5em;
+}
+
+/* ── the bar, then the prompt's box under it (the desktop's devices stop; console/ConsolePrompt.tsx) ── */
+.dc-canvas[data-prompt] .zv-controls {
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 700px) {
+  .dc-canvas[data-prompt] .zv-controls {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* The phone's New device door stands above the bar (zoom.css): above it again while the box is open. */
+  .dc-canvas[data-prompt] .zv-new-workspace {
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The prompt's face at the bar's end: a new agent's dashed ring, the seal's ＋ on it. */
+.dc-canvas .dc-seed {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1.5px dashed var(--zv-ink-soft);
+  border-radius: 50%;
+  background: var(--zv-paper);
+  color: var(--zv-seal-text, var(--zv-ink));
+  font: 600 13px/1 var(--zv-mono);
+  cursor: pointer;
+}
+
+.dc-canvas .dc-seed[aria-expanded='true'] {
+  border-style: solid;
+  border-color: var(--zv-ink);
+}
+
+.dc-canvas .dc-seed:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

@@ -31,6 +31,7 @@ import { chatFoldLabel, chatLegsOf, latestStepLine, type ChatFold, type ChatStep
 import { PictureStrip, picturesOfTurn } from './pictures/PictureStrip'
 import type { RoomMessage } from '../../shared/room'
 import { shownRoomPrompt, type TurnRoomFacts } from '../../shared/room-chat'
+import { ROOM_CONTEXT_HEAD, withoutRoomContext } from '../../shared/room'
 import { RoomLines, RoomTag } from './room-chat/RoomLines'
 
 /** What a shared card's room adds to one row (shared/room-chat.ts · roomTimeline). */
@@ -87,8 +88,8 @@ export const TranscriptRow = memo(
             <div className="ctx-block-head">
               <span className="ctx-block-idx">T{id}</span>
               <span className="ctx-block-title">
-                {/* A room's turn is titled by the line that asked, not by the room's long prompt. */}
-                {checkpointTitle(room?.facts?.fromRoom ? { ...block, prompt: shownRoomPrompt(block.prompt, room.facts) } : block, titleMode)}
+                {/* A room's turn is titled by the line that asked, not by the room's long prompt; words under the Room's line by the words. */}
+                {checkpointTitle(room?.facts?.fromRoom || block.prompt.startsWith(ROOM_CONTEXT_HEAD) ? { ...block, prompt: shownRoomPrompt(block.prompt, room?.facts) } : block, titleMode)}
               </span>
             </div>
             {/* Commands you ran before this turn's words, where the file opened on them. */}
@@ -110,7 +111,7 @@ export const TranscriptRow = memo(
               <div className="ctx-block-prompt" data-translated={translated ? '' : undefined}>
                 {/* A shared card's turn says who it is for: the owner's, or `@mira asked` (shared/room-chat.ts). */}
                 {room?.facts && <RoomTag text={room.facts.tag} />}
-                {(translated?.prompt ?? (room?.facts ? shownRoomPrompt(block.prompt, room.facts) : block.prompt)) || '(empty prompt)'}
+                {(translated?.prompt ?? (room?.facts ? shownRoomPrompt(block.prompt, room.facts) : withoutRoomContext(block.prompt))) || '(empty prompt)'}
               </div>
             )}
             <PictureStrip pictures={pictures} className="ctx-prompt-pics" expandable />

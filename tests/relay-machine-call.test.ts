@@ -220,12 +220,18 @@ describe('relayMachines, as the page wires it', () => {
   it('enters a machine’s door with a guard that holds whichever machine is in scope', async () => {
     vi.resetModules()
     const options: DoorOptions[] = []
+    const retrying: DoorOptions[] = []
     vi.doMock('../src/renderer/src/account-pair-client', () => ({
       browserPairDeps: (_base: string, _device: unknown, _scope: unknown, given?: DoorOptions) => {
         options.push(given)
         return { grants: { read: () => null, write: () => undefined, clear: () => undefined } }
       },
-      enterWithGrant: async () => ({ kind: 'needs-proof' as const })
+      enterWithGrant: async () => ({ kind: 'needs-proof' as const }),
+      // The fleet's reads go again sealed when a machine refuses them in the clear (one sign-in).
+      sealedRetrying: (send: unknown, given?: DoorOptions) => {
+        retrying.push(given)
+        return send
+      }
     }))
     try {
       const { inConsole } = await import('./support/console-scope')
@@ -243,6 +249,9 @@ describe('relayMachines, as the page wires it', () => {
       expect(guard()).toBe(true)
       scope.enterMachine(null)
       expect(guard()).toBe(true)
+      // The reads' own sealed retry holds the relay, not the machine in scope.
+      expect(retrying).toHaveLength(1)
+      expect(retrying[0]?.held).toBeTypeOf('function')
     } finally {
       vi.doUnmock('../src/renderer/src/account-pair-client')
       vi.resetModules()

@@ -23,7 +23,7 @@ import { MachineTrustRow, useMachineTrust } from './MachineTrustRow'
 import { ShelfCard } from './ShelfCard'
 import { groupsOf } from './DevicesAgents'
 import { RemotePickCard } from './RemotePickCard'
-import { slotsOf, withSlots } from './crew-slots'
+import { fromFeed, setSwapAsk, slotsOf, withSlots } from './crew-slots'
 import { LOCAL_MACHINE, readingOrder, pickKey, ringOf, samePick, type PickGroup, type PickSpot } from './agent-keys'
 import { focusPickBox, revealIn, useAgentKeys, type KeysStop } from './use-agent-keys'
 import { CardScaleContext } from './AgentCard'
@@ -58,6 +58,7 @@ import { gaugedMachines } from './gauged-machines'
 import { MachineGuestView } from './MachineGuestView'
 import { MemberRoomView } from '../room-chat/MemberRoomView'
 import { useDevicesRooms } from '../room-chat/use-devices-rooms'
+import { SharedSandboxFrames } from '../room-chat/SharedSandboxFrames'
 import { openMachine } from './machine-opener'
 import { leftWords } from './machine-guest-words'
 import type { TilePick } from './WorkspaceTile'
@@ -156,6 +157,15 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   const [nameAsked, setNameAsked] = useState<string | null>(null)
   const localMachine = fleet.machines.find((m) => m.local)
   const fleetWorkspaces = localMachine?.workspaces ?? []
+  // The crew's arrangement is the machine's (crew-slots.ts): each workspace's swaps from the feed, and a drop asks it.
+  useEffect(() => {
+    for (const w of fleetWorkspaces) fromFeed(w.id, w.slots)
+  }, [fleetWorkspaces])
+  useEffect(() => {
+    const swap = cookrew().swapCrew
+    setSwapAsk(swap ? (ws, a, b) => swap(ws, a, b) : null)
+    return () => setSwapAsk(null)
+  }, [])
   // The fleet's name is the one the phone can know: remote-api has no machineName().
   const machine = (nameAsked ?? localMachine?.name ?? 'This desktop').replace(/\.local$/i, '')
   const [error, setError] = useState<string | null>(null)
@@ -286,7 +296,11 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   )
   const device = useMemo(() => deviceOfModel(frame, narrow), [frame, narrow])
   const deviceCreation = useDesktopDeviceTiles(model.machines.map((machine) => machine.id))
-  const extraDeviceCount = deviceCreation.tiles.length
+  // Rooms at the devices stop: this account's on its sandboxes' cards, others' sandboxes as frames of their own (room-chat/).
+  const devicesRooms = useDevicesRooms(cookrew(), whyShows)
+  // In the row after the account's machines: the shared sandboxes, then the tiles that make a device.
+  const sharedCount = devicesRooms.shared.length
+  const extraDeviceCount = sharedCount + deviceCreation.tiles.length
   // The painter's camera frames the same row as the tiles' places and agentK (one layout for all three).
   const motion = useZoomMotion(frame, collect, root, pan, extraDeviceCount)
   const layout = useMemo(() => layoutOf(frame, narrow, extraDeviceCount), [frame, narrow, extraDeviceCount])
@@ -808,8 +822,6 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
   // This desktop is itself a sandbox device: its caption says whose (shared/sandbox.ts).
   const localSandboxOn = model.machines.find((m) => m.local)?.sandboxOn ?? null
   const localSandboxCloud = model.machines.find((m) => m.local)?.sandboxCloud ?? null
-  // Rooms at the devices stop: this account's on its sandboxes' cards, others' on Shared with you (room-chat/).
-  const devicesRooms = useDevicesRooms(cookrew(), whyShows)
   const others = model.machines.filter((m) => !m.local).map((m) => ({ m, say: machineSays(m, { surface: machineSurface(), trusted: trust[0]?.trusted ?? null, platform: hostPlatform(), floor: scopeNeedsMachine(), block: cookrew().machineWhy?.(m.id) ?? null }) }))
   /** A stop's agents, workspace by workspace, as drawn: this machine first, then each other one whose screen lights. */
   const groupsAt = (stop: KeysStop): PickGroup[] => {
@@ -1119,8 +1131,16 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
               onOpenWorkspace={(id) => enterMachine(m, { id, name: m.marks.find((one) => one.id === id)?.name ?? id })}
             />
           ))}
+          {/* Other accounts' sandboxes this one is a member of: the same frame, named as theirs, no owner's action. */}
+          <SharedSandboxFrames
+            sandboxes={devicesRooms.shared}
+            places={devicePlaces.at.slice(otherMachineCount, otherMachineCount + sharedCount)}
+            frame={frameOf}
+            agentK={agentK}
+            onOpen={devicesRooms.openShared}
+          />
           {addingDevice && deviceCreation.tiles.map((tile, i) => {
-            const at = devicePlaces.at[otherMachineCount + i]
+            const at = devicePlaces.at[otherMachineCount + sharedCount + i]
             if (!at) return null
             return (
               <div key={tile.key} className="zv-device-extra" style={{ width: frameOf.w, minHeight: frameOf.h, transform: `translate(${at.x - frameOf.w / 2}px, ${at.y - frameOf.h / 2}px)` }}>
@@ -1281,7 +1301,7 @@ export function ZoomView({ workspace, workspaceId, attachIndex, crew, onDelete, 
       )}
       {pickCard()}
       <MachineGuestView />
-      {/* Another account's sandbox this account is a member of (room-chat/): listed at the devices stop, opened as its agent's room. */}
+      {/* The Share sheet of this account's own sandbox's room; another's opens as its member's view, below (room-chat/). */}
       {devicesRooms.overlays}
       <MemberRoomView />
       {/* Why the last machine was left, when it was not by a step out (machine-guest-words.ts). */}

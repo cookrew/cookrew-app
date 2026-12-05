@@ -6,9 +6,14 @@
  *
  * Its parts are handed in (console-wiring.ts builds the real ones), so the
  * whole order of events runs in a test with no browser.
+ *
+ * ONE SIGN-IN (owner 2026-12-04): a sign-in the registry says is over sends the
+ * person to auth.cookrew.dev to sign in, and back to the page they were on, once
+ * per page; a sign-out made here on purpose does not. The pass is the gate's
+ * (console-gate.ts): it goes to auth.cookrew.dev for one by itself.
  */
 import type { DeviceGrant } from '../../../shared/account-pair'
-import type { CompleteResult, SessionState, SignOutResult, StartResult } from './console-session'
+import type { CompleteResult, EndedWhy, SessionState, SignOutResult, StartResult } from './console-session'
 import type { GateState } from './console-gate'
 import type { ConsoleDevicesState } from './console-devices'
 import { DEVICES_ROUTE, consoleRoutePath, parseConsoleRoute, type ConsoleRoute } from './console-route'
@@ -26,6 +31,14 @@ export type DoorAnswer =
 
 /** A machine's sentence, cut to a sentence's length: it is shown on the console's own page. */
 export const MACHINE_WORDS_MAX = 160
+/** Why the sign-in ended, said on the sign-in view (and the auth host is told the same, auth.js). */
+export const ENDED_COPY = {
+  expired: 'Your sign-in on this browser ended: a sign-in lasts thirty days, or a week unused. Sign in again at auth.cookrew.dev.',
+  'signed-out': 'Your sign-in on this browser was ended elsewhere (signed out, or “Not me”). Sign in again at auth.cookrew.dev.',
+  removed: 'This browser was removed from your account. Sign in again at auth.cookrew.dev: it gets a new key.',
+  neutral: 'Your sign-in on this browser has ended. Sign in again at auth.cookrew.dev.'
+} as const
+
 export const UNTOLD_SIGN_OUT =
   'Signed out on this browser. Cookrew’s registry could not be reached to end the sign-in, so this browser’s key was erased instead.'
 
@@ -35,7 +48,7 @@ export interface RuntimeDeps {
     subscribe(listener: () => void): () => void
     boot(): Promise<void>
     complete(back: { code: string | null; state: string | null; error: string | null }): Promise<CompleteResult>
-    signIn(returnTo: string, mode?: 'create'): Promise<StartResult>
+    signIn(returnTo: string, mode?: 'create', ended?: EndedWhy): Promise<StartResult>
     signOut(): Promise<SignOutResult>
   }
   readonly gate: {
@@ -43,6 +56,7 @@ export interface RuntimeDeps {
     subscribe(listener: () => void): () => void
     check(): Promise<void>
     took(grant: DeviceGrant): Promise<void>
+    declined(message: string | null): void
     forget(): void
   }
   readonly devices: {
@@ -67,8 +81,15 @@ export interface RuntimeDeps {
   readonly enterScope: (machineId: string | null) => void
   /** Stand on a workspace of the machine now in scope (device-seat.ts). */
   readonly takeSeat: (workspaceId: string) => void
-  /** Signed out: every machine's key and seat this browser kept. */
+  /**
+   * A DIFFERENT ACCOUNT signs in on this browser: every machine's pairing, key and seat it kept, and a
+   * code a machine handed this tab. Never for a sign-in that merely ended (QA 2026-12-04, F2).
+   */
   readonly forgetMachines: () => void
+  /** A sign-in ended (expired, signed out here or elsewhere): what was that sign-in's own, its door keys. The pairings stay. */
+  readonly forgetSitting: () => void
+  /** Whose account this browser's pairings are, kept beside them: a different one signing in lets them go. */
+  readonly pairingsOwner: { read(): string | null; write(username: string): void }
   readonly now?: () => number
 }
 
@@ -115,6 +136,8 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
   /** `evaluate` is running; a change heard meanwhile is decided on its next turn, not inside this one. */
   let deciding = false
   let again = false
+  /** A sign-in round trip came back failed, or one was already started for an ended sign-in: not again on its own. */
+  let signInTripped = false
 
   const tell = (view: ConsoleView, notice: string | null = state.notice): void => {
     if (JSON.stringify(view) === JSON.stringify(state.view) && notice === state.notice) return
@@ -226,11 +249,28 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
 
   const onSession = (): void => {
     const status = deps.session.get().status
+    if (status === 'signed-in') {
+      const session = deps.session.get()
+      const username = session.status === 'signed-in' ? session.username : ''
+      // ANOTHER ACCOUNT on this browser: the pairings were the last one's, and go. The same account keeps them.
+      const owner = deps.pairingsOwner.read()
+      if (owner !== null && owner !== username) deps.forgetMachines()
+      if (owner !== username) deps.pairingsOwner.write(username)
+    }
     if (status === 'signed-in' && stopDevices === null) {
       void deps.gate.check()
       stopDevices = deps.devices.start()
     }
     if (status === 'signed-out') {
+      const session = deps.session.get()
+      // THE SIGN-IN ENDED (not a sign-out made here): why, said; then signed in again at auth.cookrew.dev, back here.
+      if (session.status === 'signed-out' && session.ended === true) {
+        state = { ...state, notice: session.why === undefined ? ENDED_COPY.neutral : ENDED_COPY[session.why] }
+        if (!signInTripped) {
+          signInTripped = true
+          void deps.session.signIn(consoleRoutePath(deps.router.get()), undefined, session.why).catch(() => undefined)
+        }
+      }
       // WHENEVER NOBODY IS SIGNED IN, not only when somebody just signed out here: a sign-in that
       // ended while the page was away (a week unused, the device taken back) leaves the same
       // things behind, and the next person to sign in on this browser must not find them.
@@ -240,7 +280,8 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       leaveScope()
       retried = null
       deps.gate.forget()
-      deps.forgetMachines()
+      // The pairings stay (QA F2): only what was this sign-in's own goes.
+      deps.forgetSitting()
       if (wasIn && deps.router.get().kind !== 'invite') deps.router.go(DEVICES_ROUTE)
     }
     evaluate()
@@ -258,7 +299,10 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       if (first.kind === 'auth-complete') {
         const done = await deps.session.complete(first)
         if (done.ok && done.grant) await deps.gate.took(done.grant)
-        if (!done.ok && done.message !== CANCELLED) state = { ...state, notice: done.message }
+        // A trip that came back without what it went for is not made again on its own: the page says so instead.
+        if (!done.ok && done.intent === 'grant') deps.gate.declined(done.message === CANCELLED ? null : done.message)
+        if (!done.ok && done.intent !== 'grant') signInTripped = true
+        if (!done.ok && done.message !== CANCELLED && done.intent !== 'grant') state = { ...state, notice: done.message }
         const back = new URL(done.returnTo, 'https://console.invalid')
         deps.router.go(parseConsoleRoute(back.pathname, back.search))
       }
@@ -269,7 +313,12 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
         evaluate()
       })
       deps.devices.subscribe(evaluate)
-      deps.router.subscribe(evaluate)
+      deps.router.subscribe(() => {
+        // Closed while the page was somewhere that needs no machine: going to one, the gate looks again.
+        const kind = deps.router.get().kind
+        if (deps.gate.get().status === 'closed' && (kind === 'devices' || kind === 'machine')) void deps.gate.check()
+        evaluate()
+      })
       onSession()
       // Said even when nothing else changed (a notice from the way back).
       for (const listener of listeners) listener()

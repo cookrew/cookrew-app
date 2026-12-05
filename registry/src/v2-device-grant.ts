@@ -115,34 +115,42 @@ export function grantOptions(ctx: V2Context, signed: Signed): void {
     return
   }
   const { username } = signed.account
-  const passkeys = passkeysOf(ctx, username)
+  const passkey = passkeyOptionsFor(ctx, username, challengeKey(signed))
   const password = signed.account.passwordless !== true
-  const { rpId } = relyingParty(ctx)
   v2Json(ctx.response, 200, {
-    methods: { password, passkey: passkeys.length > 0 },
+    methods: { password, passkey: passkey !== null },
     // The console's page never takes the password itself (issueGrant): it sends the person to the auth host.
     ...(signed.claims.via === 'console' ? { passwordAt: 'auth' } : {}),
-    needsPassword: !password && passkeys.length === 0,
-    passkey:
-      passkeys.length === 0
-        ? null
-        : {
-            challenge: ctx.v2.factors.challenges.issue(challengeKey(signed)),
-            rpId,
-            timeout: 120_000,
-            userVerification: 'required',
-            allowCredentials: passkeys.map((p) => ({ type: 'public-key', id: p.credentialId }))
-          }
+    needsPassword: !password && passkey === null,
+    passkey
   })
 }
 
-/** The passkey answered, for this sitting's challenge, with a person verified. */
-function passkeyProof(ctx: V2Context, signed: Signed, credential: unknown): boolean {
+/** The passkey options a pass is proved with: one challenge, kept under `key`, for this account's passkeys. Null with none. */
+export function passkeyOptionsFor(ctx: V2Context, username: string, key: string): Record<string, unknown> | null {
+  const passkeys = passkeysOf(ctx, username)
+  if (passkeys.length === 0) return null
+  const { rpId } = relyingParty(ctx)
+  return {
+    challenge: ctx.v2.factors.challenges.issue(key),
+    rpId,
+    timeout: 120_000,
+    userVerification: 'required',
+    allowCredentials: passkeys.map((p) => ({ type: 'public-key', id: p.credentialId }))
+  }
+}
+
+/**
+ * THE PASSKEY ANSWERED, for the challenge kept under `key`, with a person
+ * verified. One copy for every pass that takes a passkey: the console's page
+ * (its sitting's challenge) and auth.cookrew.dev (its request's).
+ */
+function passkeyAnswered(ctx: V2Context, username: string, key: string, credential: unknown): boolean {
   if (typeof credential !== 'object' || credential === null) return false
   const held = credential as { id?: unknown; response?: Record<string, unknown> }
   const response = held.response ?? {}
-  const passkey = passkeysOf(ctx, signed.account.username).find((p) => p.credentialId === held.id)
-  const challenge = spendChallenge(ctx.v2.factors.challenges, challengeKey(signed), response.clientDataJSON)
+  const passkey = passkeysOf(ctx, username).find((p) => p.credentialId === held.id)
+  const challenge = spendChallenge(ctx.v2.factors.challenges, key, response.clientDataJSON)
   if (passkey === undefined || challenge === null) return false
   const { origin, rpId } = relyingParty(ctx)
   const out = verifyAssertion(
@@ -150,9 +158,11 @@ function passkeyProof(ctx: V2Context, signed: Signed, credential: unknown): bool
     passkey,
     { challenge, origin, rpId, requireUserVerification: true }
   )
-  if (out.ok) ctx.v2.factors.store.noteSignCount(signed.account.username, passkey.id, out.signCount)
+  if (out.ok) ctx.v2.factors.store.noteSignCount(username, passkey.id, out.signCount)
   return out.ok
 }
+
+const passkeyProof = (ctx: V2Context, signed: Signed, credential: unknown): boolean => passkeyAnswered(ctx, signed.account.username, challengeKey(signed), credential)
 
 /**
  * A PROOF MADE NOW: a passkey verified by a person, or the account password.
@@ -211,6 +221,24 @@ export async function tryGrantPassword(ctx: Pick<V2Context, 'v2'>, username: str
     return { ok: true }
   }
   const left = missed(key, now)
+  return left === 0 ? { ok: false, resting: true, retryAfterMs: GRANT_REST_MS } : { ok: false, resting: false, triesLeft: left }
+}
+
+/**
+ * ONE TRY AT A PASSKEY FOR A DEVICE PASS, under the same rule as the password's
+ * (tryGrantPassword): a passkey this account does not hold, or one that was not
+ * answered by a verified person for this very challenge, is a wrong try.
+ */
+export function tryGrantPasskey(ctx: V2Context, username: string, deviceId: string, key: string, credential: unknown): PasswordTry {
+  const now = ctx.v2.now()
+  const rest = restKeyOf(username, deviceId)
+  const resting = restingFor(rest, now)
+  if (resting > 0) return { ok: false, resting: true, retryAfterMs: resting }
+  if (passkeyAnswered(ctx, username, key, credential)) {
+    rests.delete(rest)
+    return { ok: true }
+  }
+  const left = missed(rest, now)
   return left === 0 ? { ok: false, resting: true, retryAfterMs: GRANT_REST_MS } : { ok: false, resting: false, triesLeft: left }
 }
 

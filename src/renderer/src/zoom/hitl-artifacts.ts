@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { cookrew } from '../api'
 import { registerScopeState } from '../machine-scope'
+import { itemSeenAt, itemSnoozed } from '../../../shared/hitl-book'
 import { barSeen, type SeenBook } from './bar-seen'
 import type { WorkspaceFace } from './bar-reach'
 
@@ -12,6 +13,11 @@ import type { WorkspaceFace } from './bar-reach'
  * ARTIFACTS group is the newest of those per card that you have not looked at
  * since: the owner's own changes are logged too, as the user's, and never
  * count. The log is read once at boot, by type, then followed live.
+ *
+ * Every row read or heard also goes to the HITL book (bar-seen.ts), which
+ * folds the ones it knows: the owner's own changes (a look), and the marks
+ * that arrive live (hitl.read, hitl.snoozed). The marks from before come
+ * folded with the machine's book (GET /api/hitl/book), never from this read.
  */
 
 export interface LogEvent {
@@ -22,6 +28,8 @@ export interface LogEvent {
   readonly workspaceName: string
   readonly actor: string
   readonly timestamp: number
+  /** A mark's own words (hitl.read, hitl.snoozed: shared/hitl-book.ts · rowOfMark); metadata only. */
+  readonly details?: string
 }
 
 export interface ArtifactEntry {
@@ -69,7 +77,16 @@ export function asLogEvent(raw: unknown): LogEvent | null {
   const strings = ['type', 'entityId', 'entityName', 'workspaceId', 'workspaceName', 'actor'] as const
   if (strings.some((key) => typeof r[key] !== 'string')) return null
   if (typeof r.timestamp !== 'number' || !Number.isFinite(r.timestamp)) return null
-  return r as unknown as LogEvent
+  const row: LogEvent = {
+    type: r.type as string,
+    entityId: r.entityId as string,
+    entityName: r.entityName as string,
+    workspaceId: r.workspaceId as string,
+    workspaceName: r.workspaceName as string,
+    actor: r.actor as string,
+    timestamp: r.timestamp
+  }
+  return typeof r.details === 'string' ? { ...row, details: r.details } : row
 }
 
 /**
@@ -130,11 +147,12 @@ export interface ArtifactPlace {
 
 /**
  * The ARTIFACTS group: what an agent changed after the starting point and after
- * you last looked, newest first, every workspace. Nothing before the starting
- * point is set (the log still being read): the first boot is not a flood.
+ * you last looked, newest first, every workspace; none the owner put off until
+ * `now` (unless it changed since). Nothing before the starting point is set
+ * (the machine not asked yet): the first boot is not a flood.
  */
-export function artifactInbox(entries: Iterable<ArtifactEntry>, book: SeenBook, place: ArtifactPlace): ArtifactEntry[] {
-  const { cutoff } = book
+export function artifactInbox(entries: Iterable<ArtifactEntry>, seen: SeenBook, place: ArtifactPlace, now: number): ArtifactEntry[] {
+  const { cutoff, book } = seen
   if (cutoff === null) return []
   return [...entries]
     .filter((e) => {
@@ -145,7 +163,7 @@ export function artifactInbox(entries: Iterable<ArtifactEntry>, book: SeenBook, 
       const ws = wsId === null ? undefined : place.workspaces.get(wsId)
       if (!ws || ws.served === true) return false
       if (!here && e.workspaceId === place.here) return false
-      return e.at > Math.max(cutoff, book.seen[e.id] ?? Number.NEGATIVE_INFINITY)
+      return e.at > Math.max(cutoff, itemSeenAt(book, e.id)) && !itemSnoozed(book, e.id, e.at, now)
     })
     .sort((a, b) => b.at - a.at)
 }
@@ -168,6 +186,17 @@ export interface ArtifactFeed {
   stop: () => void
 }
 
+/** Where the feed's rows go besides its own artifacts (bar-seen.ts). */
+export interface FeedBook {
+  /** Every row read or heard: the book folds the ones it knows. */
+  rows: (rows: readonly LogEvent[]) => void
+  /**
+   * The newest change the boot read held (less one, when a change landed while
+   * it was read): the starting point only where the machine cannot say its own.
+   */
+  booted: (at: number) => void
+}
+
 /**
  * The log, read once at boot in two typed reads (/api/events/query · types),
  * then followed live. On a phone each read is a relay exchange of the boot; it
@@ -179,13 +208,11 @@ export interface ArtifactFeed {
  * and cannot push an older, unseen change of a quiet type out of the bar.
  *
  * The endings are read with no limit back to the oldest change the window
- * holds, so a bulk close cannot leave a ghost. The first boot sets the seen
- * book's starting point at the newest change it read, so what was there before
- * is not news; a change that lands while the boot is in flight stays news.
+ * holds, so a bulk close cannot leave a ghost.
  */
 export function createArtifactFeed(
   api: EventApi,
-  onCutoff: (at: number) => void,
+  book: FeedBook,
   schedule: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms)
 ): ArtifactFeed {
   let state = EMPTY_ARTIFACTS
@@ -213,11 +240,12 @@ export function createArtifactFeed(
       // The machine was left while this was read: it is the last machine's, not this one's.
       if (!alive) return
       apply([...changes, ...ends])
+      book.rows([...changes, ...ends])
       const newest = changes.reduce((at, e) => Math.max(at, e.timestamp), 0)
       booted = true
       state = { ...state, ready: true }
       for (const listener of listeners) listener()
-      onCutoff(liveFirst === null ? newest : Math.min(newest, liveFirst - 1))
+      book.booted(liveFirst === null ? newest : Math.min(newest, liveFirst - 1))
     } catch {
       if (alive) schedule(() => void boot(), BOOT_RETRY_MS)
     }
@@ -237,6 +265,7 @@ export function createArtifactFeed(
         if (!e) return
         if (!booted && KIND_OF[e.type]) liveFirst = liveFirst === null ? e.timestamp : Math.min(liveFirst, e.timestamp)
         apply([e])
+        book.rows([e])
       }) ?? null
       void boot()
     },
@@ -253,7 +282,7 @@ export function createArtifactFeed(
 
 let shared: ArtifactFeed | null = null
 const sharedFeed = (): ArtifactFeed =>
-  (shared ??= createArtifactFeed(cookrew() as unknown as EventApi, (at) => barSeen.cutoff(at)))
+  (shared ??= createArtifactFeed(cookrew() as unknown as EventApi, { rows: barSeen.fold, booted: barSeen.booted }))
 
 // The feed is ONE machine's log (a console entering another machine gets another
 // api): left, it stops, and the next read makes the next machine's.
@@ -269,7 +298,11 @@ registerScopeState(
 /** The artifacts every workspace's agents made or changed, as the log says (BarGroups.tsx). */
 export function useArtifacts(): ArtifactState {
   const feed = sharedFeed()
-  useEffect(() => feed.start(), [feed])
+  // A new feed is a new machine's: its starting point is asked of it too (bar-seen.ts), whoever reads the book.
+  useEffect(() => {
+    barSeen.ask()
+    feed.start()
+  }, [feed])
   return useSyncExternalStore(feed.subscribe, feed.get, feed.get)
 }
 

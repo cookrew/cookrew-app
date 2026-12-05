@@ -7,6 +7,7 @@ import { cookrew } from '../api'
 import { agentRefs, artifactRefs, expandRefs, pendingName, type NamedAgent, type PromptArtifact } from './artifact-refs'
 import { draftKey, getDraft, setDraft } from './prompt-draft'
 import { draftOf, pictureTokens, shownWords, withShownWords } from './draft-pictures'
+import { roomHeadOf } from './room-head'
 
 /**
  * THE DRAFT IS THE AGENT'S OWN INPUT LINE (owner, 2026-11-01: the prompt box
@@ -229,9 +230,22 @@ function rebuildKeys(text: string): string {
   return CODEX_CLEAR + (words ? pasted(words) : '') + pictures.join('')
 }
 
+/**
+ * A SHARED CARD'S WORDS GO UNDER ITS ROOM'S LINE (room-head.ts): what was typed
+ * live is taken back, and the line and the words go as ONE paste, its line break
+ * inside it, so who is speaking is never a submission of its own; Enter follows
+ * alone (the raw route paces it after a paste, enter-pacing.ts).
+ */
+function roomKeys(agentId: string, head: string, text: string): string {
+  const clear = rebuilt.has(agentId) ? CODEX_CLEAR : lineKeys(lineOf(agentId).typed, '')
+  return clear + pasted(`${head}\n${text}`)
+}
+
 /** Enter on the agent's line, holding `text` (an empty text submits what is there). */
 export function submitLine(agentId: string, text: string): void {
-  if (text && rebuilt.has(agentId)) cookrew().ptyInput(agentId, rebuildKeys(text))
+  const head = text ? roomHeadOf(agentId) : null
+  if (head !== null) cookrew().ptyInput(agentId, roomKeys(agentId, head, text))
+  else if (text && rebuilt.has(agentId)) cookrew().ptyInput(agentId, rebuildKeys(text))
   else if (text) typeLine(agentId, text, true)
   cookrew().ptyInput(agentId, '\r')
   endLine(agentId)

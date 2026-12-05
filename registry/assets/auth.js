@@ -228,8 +228,16 @@
   const setEnrol = (enrol) => (summary = { ...summary, enrol: enrol || null })
   const enrolUi = () => ({ call, screen, head, button, sayer, field, form, submitter, busy, badge, links, notNow, outcome, toProvider, label, setEnrol, first, rung, summary: () => summary })
 
+  /* Why the client is signing in again, when its sign-in ended and it could tell (QA 2026-12-04, F7). */
+  const ENDED = {
+    expired: 'Your sign-in on that browser ended: a sign-in lasts thirty days, or a week unused. Sign in again here.',
+    'signed-out': 'Your sign-in on that browser was ended elsewhere (signed out, or “Not me”). Sign in again here.',
+    removed: 'That browser was removed from your account. Sign in again here: it has a new key now.'
+  }
+
   function first(note) {
     const intent = summary.intent
+    if (!note && intent === 'sign-in' && Object.prototype.hasOwnProperty.call(ENDED, summary.ended)) note = ENDED[summary.ended]
     if (intent === 'passkey') return window.cookrewAuthEnrol.start(enrolUi(), note)
     if (intent === 'step-up') return window.cookrewAuthStep.start(enrolUi(), note)
     if (intent === 'grant') return window.cookrewAuthGrant.start(enrolUi(), note)

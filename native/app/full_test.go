@@ -16,7 +16,8 @@ import (
 // reach it, the pager steps through the crew, and back is the crew.
 func TestFullViewTerminal(t *testing.T) {
 	src := &accountSource{fx: loadFixture(t)}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	// A hang detector, not a budget (see newCardsRig): 8 s, unscaled even under -race, failed it under load.
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second*testSlow)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopAgents}

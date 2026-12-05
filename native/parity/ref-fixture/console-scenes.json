@@ -214,6 +214,24 @@
    "view": "invite",
    "kind": "failed",
    "message": "Too many tries for now. Try again in an hour."
+  },
+  "guest": {
+   "view": "devices",
+   "gate": "closed",
+   "sandbox": "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601",
+   "own": "none"
+  },
+  "guest-own": {
+   "view": "devices",
+   "gate": "closed",
+   "rooms": true,
+   "clouds": true,
+   "orders": true
+  },
+  "guest-open": {
+   "view": "devices",
+   "gate": "open",
+   "rooms": true
   }
  },
  "providers": [

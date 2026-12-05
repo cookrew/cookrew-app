@@ -154,7 +154,10 @@ describe('board probe — one pass over 40 detached panes forks nothing synchron
           outlastsFreshness: wallMs > ADMISSION_FRESH_MS
         }
       }
-    }, 10)
+      // The harness's default sample count (30), not 10: with 10 the p95 is the slowest
+      // tick, and one tick a loaded release gate slowed failed the whole perf step
+      // (14.7 ms over 12, 12-05; usual p95 2-8 ms). ~0.7 s a sample.
+    })
     expectTail(measured, LATENCY.probeTick40Detached)
     expectEvery(measured, 'syncChildren', 0)
     expectEvery(measured, 'listingsWithinContract', true)

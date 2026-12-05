@@ -75,7 +75,7 @@ describe('DevicesCanvas', () => {
 
   it('a gauge only on a machine whose screen is lit', () => {
     const asked: string[] = []
-    const html = render([lit('a', 'Studio Mac'), { view: view('c', 'Road Laptop', 3), say: 'Prove it’s you to see inside.', caption: 'Mac · online', standing: 'locked', openable: true }], null, (m) => {
+    const html = render([lit('a', 'Studio Mac'), { view: view('c', 'Road Laptop', 3), say: 'Sign in at auth.cookrew.dev to see inside.', caption: 'Mac · online', standing: 'locked', openable: true }], null, (m) => {
       asked.push(m.id)
       return <i className="probe-gauge" />
     })
@@ -84,7 +84,7 @@ describe('DevicesCanvas', () => {
   })
 
   it('with no machine to read, the bar goes nowhere', () => {
-    const html = render([{ view: view('c', 'Road Laptop', 0), say: 'Prove it’s you to see inside.', caption: '', standing: 'locked', openable: true }])
+    const html = render([{ view: view('c', 'Road Laptop', 0), say: 'Sign in at auth.cookrew.dev to see inside.', caption: '', standing: 'locked', openable: true }])
     expect(html).toMatch(/aria-label="workspaces" disabled=""/)
     expect(html).toMatch(/aria-label="artifacts" disabled=""/)
     expect(html).toMatch(/aria-label="agents" disabled=""/)
@@ -117,7 +117,7 @@ describe('the console\'s canvas machine', () => {
 
   it('before the gate: a blank screen that asks for proof, no tiles, no counts, but it can still be opened', () => {
     const one = canvasMachineOf(machine('locked'))
-    expect(one.say).toBe('Prove it’s you to see inside.')
+    expect(one.say).toBe('Sign in at auth.cookrew.dev to see inside.')
     expect(one.view.marks).toEqual([])
     expect(one.caption).toBe('Mac · online')
     expect(one.openable).toBe(true)

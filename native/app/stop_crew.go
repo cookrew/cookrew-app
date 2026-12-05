@@ -60,6 +60,10 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	narrow := p6Narrow(w)
 	ties := s.tiesOf(ws)
 	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, ties)
+	// The crew as the hand arranged it, on the machine (crew_slots.go, zoom/slots.go).
+	crew.At = zoom.WithSlots(zoom.AgentIDs(agentsOf(ws)), crew.At, s.crewSlotsOf(ws))
+	s.crewDragFrame()
+	defer s.crewDragDone(ws)
 	rest := fitCam(crew.Box, w, h)
 	if narrow {
 		pc := zoom.P6PhoneCrew(crew, w, h, 0)
@@ -90,6 +94,21 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		nameW = float32(max(40, min(180, (zoom.COL*K.S-8)*15/11)) * 11 / 15)
 	}
 
+	// The keys walk the crew as it stands on screen, row by row (agent_keys.go · readingOrder).
+	ids := make([]string, len(ws.Agents))
+	for i, a := range ws.Agents {
+		ids[i] = a.ID
+	}
+	local := s.localID()
+	for _, id := range readingOrder(ids, func(id string) (float64, float64, bool) {
+		p, ok := crew.At[id]
+		return p.X, p.Y, ok
+	}) {
+		p := crew.At[id]
+		face := 64 * K.S
+		s.ak.add(dvSpot{Machine: local, Workspace: ws.ID, Agent: id, Local: true}, rect{K.X(p.X) - face/2, K.Y(p.Y) - face/2, face, face})
+	}
+
 	hovered := ""
 	for _, a := range ws.Agents {
 		p := crew.At[a.ID]
@@ -101,6 +120,9 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		fa := zoom.FoldedAgent{K: 1, Back: 1}
 		if f := s.m15FaceOf(a.ID, K); f != nil {
 			p, per, inRow = zoom.Pos{X: f.X, Y: f.Y}, f.S, false
+		} else if at, dragged := s.crewDragged(a.ID, p, K); dragged {
+			// Dragged: it stands where the pointer took it, lifted over the rest.
+			p, per = at, 1.08
 		} else {
 			fa = fold.Agent(a.ID, p)
 			p, per = zoom.Pos{X: p.X + fa.DX, Y: p.Y + fa.DY}, fa.K
@@ -116,7 +138,19 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		av := At(ui.Box(c).Size(face, face).Radius(face/2).Background(k.Paper).Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.Shadow).Opacity(back).Children(func() {
 			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
 			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
-		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() { s.focusAgent(a.ID) })
+		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() {
+			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
+			if !s.crewClickIsDrag(a.ID) {
+				s.focusAgent(a.ID)
+			}
+		})
+		if inRow {
+			s.crewFace(av, a.ID, crew.At, K)
+		}
+		if s.crewDropOn() == a.ID {
+			// The face a drop would swap with: the seal's ring round it.
+			av.Border(L2(K, 3), k.Seal)
+		}
 		s.cardMenuPress(av, a.ID)
 		if inRow && av.Hovered() {
 			hovered = a.ID

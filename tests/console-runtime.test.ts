@@ -47,6 +47,8 @@ interface World {
   doors: { machine: string; answer: (answer: DoorAnswer) => void }[]
   seats: string[]
   log: string[]
+  /** Whose the pairings are (console-runtime.ts · pairingsOwner). */
+  owner: string | null
   completes: { ok: boolean; returnTo: string; grant?: DeviceGrant; message?: string }
   registryReachable: boolean
   /** What the gate finds when it looks at its pass again. */
@@ -67,6 +69,7 @@ const world = (start: { route?: ConsoleRoute; session?: SessionState; gate?: Gat
     doors: [],
     seats: [],
     log: [],
+    owner: null,
     completes: { ok: true, returnTo: '/' },
     registryReachable: true,
     passHeld: true,
@@ -93,9 +96,10 @@ const world = (start: { route?: ConsoleRoute; session?: SessionState; gate?: Gat
         subscribe: gate.subscribe,
         check: async () => {
           w.log.push('gate-check')
-          if (!w.passHeld && gate.get().status === 'open') gate.set({ status: 'closed', ways: { passkey: true, password: true }, line: null, busy: false })
+          if (!w.passHeld && gate.get().status === 'open') gate.set({ status: 'closed', line: null, busy: false, canSignIn: true })
         },
         took: async (grant) => void w.log.push(`took ${grant.grant}`),
+        declined: (message) => void w.log.push(`declined ${message ?? ''}`),
         forget: () => {
           w.log.push('gate-forget')
           gate.set({ status: 'unknown' })
@@ -116,7 +120,10 @@ const world = (start: { route?: ConsoleRoute; session?: SessionState; gate?: Gat
       forgetDoor: (id) => void w.log.push(`forget-door ${id}`),
       enterScope: (id) => void w.scope.push(id),
       takeSeat: (workspace) => void w.seats.push(workspace),
-      forgetMachines: () => void w.log.push('forget-machines')
+      forgetMachines: () => void w.log.push('forget-machines'),
+      // A sign-in that ends lets go of its own door keys only: the pairings stay (QA 2026-12-04, F2).
+      forgetSitting: () => void w.log.push('forget-sitting'),
+      pairingsOwner: { read: () => w.owner, write: (username) => void (w.owner = username) }
     }
   }
   return w
@@ -162,7 +169,7 @@ describe('opening the page', () => {
     await runtime.boot()
     expect(runtime.get().view).toEqual({ kind: 'sign-in' })
     // And nothing a sign-in that ended while the page was away left behind is kept: no pass, no machine's key.
-    expect(w.log.filter((line) => line !== 'gate-changed')).toEqual(['boot', 'gate-forget', 'forget-machines'])
+    expect(w.log.filter((line) => line !== 'gate-changed')).toEqual(['boot', 'gate-forget', 'forget-sitting'])
     expect(w.log).not.toContain('devices-start')
     await runtime.signIn()
     expect(w.log.at(-1)).toBe('sign-in /')
@@ -373,7 +380,7 @@ describe('inside a machine', () => {
 
   it('the gate closing takes the page out of the machine', async () => {
     const { w, runtime } = await inside()
-    w.gate.set({ status: 'closed', ways: { passkey: true, password: true }, line: null, busy: false })
+    w.gate.set({ status: 'closed', line: null, busy: false, canSignIn: true })
     await settle()
     expect(w.scope).toEqual([M, null])
     expect(runtime.get().view).toEqual({ kind: 'devices', wants: M })
@@ -508,7 +515,8 @@ describe('signing out', () => {
     await runtime.signOut()
     await settle()
     expect(w.scope).toEqual([M, null])
-    expect(w.log).toEqual(expect.arrayContaining(['sign-out', 'gate-forget', 'forget-machines', 'devices-stop']))
+    expect(w.log).toEqual(expect.arrayContaining(['sign-out', 'gate-forget', 'forget-sitting', 'devices-stop']))
+    expect(w.log).not.toContain('forget-machines')
     expect(runtime.get().view).toEqual({ kind: 'sign-in' })
     expect(w.route.get()).toEqual(DEVICES)
   })
@@ -529,7 +537,8 @@ describe('signing out', () => {
     await runtime.boot()
     w.session.set({ status: 'signed-out' })
     await settle()
-    expect(w.log).toEqual(expect.arrayContaining(['gate-forget', 'forget-machines', 'devices-stop']))
+    expect(w.log).toEqual(expect.arrayContaining(['gate-forget', 'forget-sitting', 'devices-stop']))
+    expect(w.log).not.toContain('forget-machines')
     expect(runtime.get().view).toEqual({ kind: 'sign-in' })
   })
 

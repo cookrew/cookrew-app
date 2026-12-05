@@ -737,6 +737,24 @@ export class V2Accounts {
     return true
   }
 
+  /**
+   * THE ACCOUNT THAT REMOVED THIS DEVICE, or null (QA 2026-12-04, F3). A device id taken back
+   * stays taken back for good: its old key never comes back in. Asked only once a caller has
+   * proved it holds that key, so what it tells is told to the device's own holder, who then
+   * starts again on a fresh key.
+   */
+  removedBy(deviceId: string): string | null {
+    for (const account of this.accounts) {
+      if ((account.revoked ?? []).some((r) => r.id === deviceId && r.kind !== 'session')) return account.username
+    }
+    return null
+  }
+
+  /** Does this device still hold any sitting at all, live or ended by age (an ended sign-in's why)? */
+  hasSitting(username: string, deviceId: string): boolean {
+    return (this.get(username)?.sessions ?? []).some((s) => s.dev === deviceId)
+  }
+
   /** The ids one account has taken back — for tests and for a person's own page. */
   revokedFor(username: string): string[] {
     return (this.get(username)?.revoked ?? []).map((r) => r.id)

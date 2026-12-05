@@ -163,11 +163,11 @@ func machineSentence(body json.RawMessage, fallback string) string {
 
 // SealedOnlyCopy is account-pair-client.ts · SEALED_ONLY_COPY.
 var SealedOnlyCopy = map[string]string{
-	"no-code":         "This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once (on the machine: your avatar → Devices → Pair a phone), then try again.",
+	"no-code":         "This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once: on the machine, New device → A phone shows a code; type it on the pair page, then try again.",
 	"unopened":        "This machine takes only sealed connections, and the sealed connection to it could not be opened just now. Try again in a moment.",
-	"code-replaced":   "This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Scan the code on the machine’s screen (your avatar → Devices → Pair a phone), then try again.",
+	"code-replaced":   "This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Get its new code on the machine (New device → A phone) and type it on the pair page, then try again.",
 	"code-unverified": "This machine takes only sealed connections, and the sealed connection turned down the connect code this browser holds, with no proof that the answer came from the machine. This browser changed nothing, and cannot replace that code on an unproven answer.",
-	"unknown":         "This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once (on the machine: your avatar → Devices → Pair a phone).",
+	"unknown":         "This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once: on the machine, New device → A phone shows a code for the pair page.",
 }
 
 // refusalOf is a machine's refusal as this page reports it: a sealed-only one in the page's own words.

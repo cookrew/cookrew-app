@@ -30,7 +30,7 @@ interface FakeClient {
   postMessage: ReturnType<typeof vi.fn>
 }
 
-function worker(clients: FakeClient[] = []) {
+function worker(clients: FakeClient[] = [], standing: string[] = []) {
   const handlers: Handlers = {}
   const shown: Shown[] = []
   const opened: string[] = []
@@ -39,7 +39,10 @@ function worker(clients: FakeClient[] = []) {
     location: { origin: ORIGIN },
     addEventListener: (type: string, handler: never) => void ((handlers as Record<string, unknown>)[type] = handler),
     registration: {
-      showNotification: async (title: string, options: Shown['options']) => void shown.push({ title, options })
+      showNotification: async (title: string, options: Shown['options']) => void shown.push({ title, options }),
+      // What the phone already shows: each closes itself out of the list.
+      getNotifications: async () =>
+        standing.map((tag) => ({ tag, close: () => void standing.splice(standing.indexOf(tag), 1) }))
     },
     clients: {
       claim: async () => undefined,
@@ -70,7 +73,7 @@ function worker(clients: FakeClient[] = []) {
     await work
     return state
   }
-  return { handlers, shown, opened, asked, push, click, pending }
+  return { handlers, shown, opened, asked, push, click, pending, standing }
 }
 
 const client = (url: string, focused = false): FakeClient => ({ url, focused, focus: vi.fn(async () => undefined), postMessage: vi.fn() })
@@ -232,5 +235,24 @@ describe('a press with the console not running (owner 2026-11-29)', () => {
     kept.set(CONSOLE_PENDING_KEY, JSON.stringify({ path: '//evil.example/', at: 1000 }))
     expect(await takePendingOpen(store, 2000)).toBeNull()
     expect(await takePendingOpen(undefined)).toBeNull()
+  })
+})
+
+describe('a push takes down what was handled at the desk (owner 2026-12-05: notifications follow the bar)', () => {
+  it('closes the notifications whose tags the desktop took down, then shows its own', async () => {
+    const page = worker([], ['agent:a1', 'item:n2', 'agent:keep'])
+    await page.push({ ...GOOD, clear: ['agent:a1', 'item:n2'] })
+    expect(page.standing).toEqual(['agent:keep'])
+    expect(page.shown).toHaveLength(1)
+  })
+
+  it('ignores a clear list of odd tags, or too long a one, and still shows the push', async () => {
+    const page = worker([], ['agent:a1'])
+    await page.push({ ...GOOD, clear: ['../x', 7, null] })
+    expect(page.standing).toEqual(['agent:a1'])
+    const long = worker([], ['t25'])
+    await long.push({ ...GOOD, clear: Array.from({ length: 30 }, (_, i) => `t${i}`) })
+    expect(long.standing).toEqual(['t25'])
+    expect(long.shown).toHaveLength(1)
   })
 })

@@ -1,3 +1,6 @@
+// DEPRECATED (owner, 2026-12-05): there are no served agents and nothing in use
+// spawns one. This module stays only until the served code is removed; do not
+// build on it. Name-reach (ask-reach.ts) no longer treats served callers apart.
 import { isStripeCheckoutUrl } from '../shared/stripe-checkout'
 import type { ServedResponse } from './served-endpoints'
 import type { ServedTemplate } from './session-served'

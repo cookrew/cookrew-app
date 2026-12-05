@@ -8,7 +8,7 @@
  * only when it is provably on its own: its own userData, and no herdr on its
  * PATH. Pure, so the rule is tested without booting anything.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 export interface IsolationInput {
@@ -19,7 +19,12 @@ export interface IsolationInput {
   readonly exists?: (file: string) => boolean
   /** This daemon's own entry file (entry.ts's bundle, out/daemon/index.js). */
   readonly entry?: string
+  /** The system (process.platform; injected for tests). */
+  readonly platform?: NodeJS.Platform
 }
+
+/** A regular file is there (a folder or nothing is not). */
+const fileAt = (file: string): boolean => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false
 
 /**
  * THE APP'S OWN DAEMON (P8: the MyGo app replaces Electron). Inside the shipped
@@ -28,10 +33,33 @@ export interface IsolationInput {
  * node's bundle: the app unpacked, scripts/mygo-graft.cjs) or, as 0.7.x shipped,
  * `<…>/Resources/app.asar/out/daemon/index.js` — places no checkout has; this
  * returns that bundle's Resources folder, or null.
+ *
+ * On Linux the shipped app is a folder (scripts/mygo-graft-linux.cjs): the entry is
+ * `<dir>/resources/app/out/daemon/index.js` with the daemon's node at `<dir>/cookrewd`.
+ * A checkout's resources/ holds no app/, and no cookrewd beside it, so the runtime's
+ * presence is part of the answer there.
  */
-export function bundledResources(entry: string): string | null {
-  const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(entry.split(path.sep).join('/'))
-  return match ? match[1] : null
+export function bundledResources(entry: string, platform: NodeJS.Platform = process.platform, isFile: (file: string) => boolean = fileAt): string | null {
+  const posix = entry.split(path.sep).join('/')
+  const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(posix)
+  if (match) return match[1]
+  if (platform !== 'linux') return null
+  const folder = /^(.*)\/resources\/app\/out\/daemon\/index\.js$/.exec(posix)
+  // A file, as native/core/daemon · linuxBundleOf asks: a folder by that name is no runtime.
+  if (!folder || !isFile(`${folder[1]}/cookrewd`)) return null
+  return `${folder[1]}/resources`
+}
+
+/**
+ * The live app's userData, which only the bundle's own daemon may use: Electron's
+ * appData and package.json's name — ~/Library/Application Support/cookrew on the
+ * Mac, $XDG_CONFIG_HOME/cookrew (~/.config/cookrew) on Linux, as Electron reads XDG.
+ */
+export function liveUserDataOf(platform: NodeJS.Platform, home: string, env: Readonly<Record<string, string | undefined>>): string {
+  // Every system but Linux keeps the Mac's answer, as before Linux had a build of its own.
+  if (platform !== 'linux') return path.join(home, 'Library', 'Application Support', 'cookrew')
+  const config = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(home, '.config')
+  return path.join(config, 'cookrew')
 }
 
 /** Why this daemon must not boot here; empty when it may. */
@@ -42,7 +70,7 @@ export function isolationProblems(input: IsolationInput): readonly string[] {
   // The release boot (COOKREWD_RELEASE=1, set by the bundle's own launcher) is
   // the live app, and only from inside a bundle: a checkout cannot claim it.
   if (env.COOKREWD_RELEASE === '1') {
-    if (input.entry !== undefined && bundledResources(input.entry) !== null) return problems
+    if (input.entry !== undefined && bundledResources(input.entry, input.platform ?? process.platform, input.exists ?? fileAt) !== null) return problems
     problems.push('COOKREWD_RELEASE is set outside Cookrew.app: only the bundle\'s own daemon runs as the live app')
     return problems
   }

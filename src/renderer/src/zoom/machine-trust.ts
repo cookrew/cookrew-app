@@ -31,8 +31,9 @@ export interface MachineTrustLine {
 }
 
 /** The button, as written for a Mac. Quoted by the sentence that points at it (machine-why.ts). */
-export const TRUST_BUTTON = 'Prove it’s you on this Mac to see your other machines'
-const TRUST_HOW = 'Your account password or a passkey, in the browser. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not.'
+/** One sign-in (owner 2026-12-04): the press signs this machine in again at auth.cookrew.dev (index.ts · proveThisMachine). */
+export const TRUST_BUTTON = 'Sign in again at auth.cookrew.dev to see your other machines'
+const TRUST_HOW = 'With your account password or a passkey. The sign-in on this Mac did not include one: Google, GitHub or a code alone does not.'
 
 /** The account's other machines the proof would open: online, and not read from here. */
 export function blockedByTrust(machines: readonly { readonly local: boolean; readonly online: boolean; readonly detail: 'live' | 'connecting' | 'listed' }[]): number {

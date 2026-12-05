@@ -34,11 +34,13 @@ export interface RoomShareSheetProps {
   readonly onLeft?: () => void
   /** The room as already read (a caller holding it, or a test): drawn at once, then read again. */
   readonly initial?: ChatRoomNow
+  /** An owner's act on the sandbox itself, before Close (the console's Remove); the desktop passes none. */
+  readonly foot?: React.ReactNode
 }
 
 type Read = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly why: string } | { readonly kind: 'ready'; readonly room: ChatRoomNow }
 
-export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: RoomShareSheetProps): React.JSX.Element {
+export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial, foot }: RoomShareSheetProps): React.JSX.Element {
   const [read, setRead] = useState<Read>(initial ? { kind: 'ready', room: initial } : { kind: 'loading' })
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
@@ -222,6 +224,7 @@ export function RoomShareSheet({ api, deviceId, onClose, onLeft, initial }: Room
               Leave
             </button>
           )}
+          {foot}
           <button type="button" className="cr-ws-cancel" autoFocus onClick={onClose}>
             Close
           </button>

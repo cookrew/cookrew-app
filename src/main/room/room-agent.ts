@@ -1,4 +1,14 @@
-import { AGENT_USERNAME, mentionsAgent, ROOM_PROMPT_HEAD, ROOM_TEXT_MAX, roomPromptLine, type RoomAuthor, type RoomMessage } from '../../shared/room'
+import {
+  AGENT_USERNAME,
+  mentionsAgent,
+  ROOM_PROMPT_HEAD,
+  ROOM_TEXT_MAX,
+  roomContextLine,
+  roomPromptLine,
+  type RoomAuthor,
+  type RoomContextFacts,
+  type RoomMessage
+} from '../../shared/room'
 import type { RoomLog } from './room-log'
 
 /**
@@ -61,6 +71,8 @@ export interface RoomAgentDeps {
    * Absent: the owner's tasks run, owner-only; a member's never does.
    */
   readonly mayRun?: (trigger: RoomMessage) => Promise<RunVerdict>
+  /** The Room as each prompt names it (its workspace, owner and members), read at the task's turn; absent or null: not named. */
+  readonly context?: () => Promise<RoomContextFacts | null>
 }
 
 /** What the room is told when a queued task is not run. */
@@ -102,7 +114,7 @@ export function buildAgentPrompt(
   history: readonly RoomMessage[],
   trigger: RoomMessage,
   notices: ReadonlySet<number> = new Set(),
-  options: { readonly shared?: boolean } = {}
+  options: { readonly shared?: boolean; readonly context?: RoomContextFacts | null } = {}
 ): string {
   const before = history.filter((one) => one.id < trigger.id)
   const lastSpoke = before.reduce((at, one) => (one.author.role === 'agent' && !notices.has(one.id) ? one.id : at), 0)
@@ -111,15 +123,17 @@ export function buildAgentPrompt(
   const since = before.filter((one) => one.id > lastSpoke && (shared ? one.author.role !== 'agent' : one.author.role === 'owner')).slice(-AGENT_CONTEXT_LINES)
   const last = promptLine(trigger)
   const lines = since.map(promptLine)
+  // Which Room, who is in it, and who asked (shared/room.ts · roomContextLine): right under the head.
+  const context = options.context ? [roomContextLine(options.context, trigger.author.username)] : []
   // Over the whole bound, the oldest lines go first; the trigger always stays.
-  let total = PROMPT_HEAD.length + last.length + 2
+  let total = PROMPT_HEAD.length + last.length + 2 + context.reduce((sum, line) => sum + line.length + 1, 0)
   const kept: string[] = []
   for (const line of [...lines].reverse()) {
     if (total + line.length + 1 > PROMPT_MAX) break
     total += line.length + 1
     kept.unshift(line)
   }
-  return [PROMPT_HEAD, ...kept, last].join('\n')
+  return [PROMPT_HEAD, ...context, ...kept, last].join('\n')
 }
 
 const AGENT: RoomAuthor = { username: AGENT_USERNAME, role: 'agent' }
@@ -153,7 +167,8 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
       return
     }
     const history = deps.log.latest(AGENT_CONTEXT_LINES * 4 + 50)
-    const prompt = buildAgentPrompt(history, trigger, notices, { shared: allowed.shared })
+    const context = deps.context ? await deps.context().catch(() => null) : null
+    const prompt = buildAgentPrompt(history, trigger, notices, { shared: allowed.shared, context })
     let reply: string | null = null
     try {
       reply = await deps.ask(prompt, trigger.author, { shared: allowed.shared })

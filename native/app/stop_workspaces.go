@@ -72,11 +72,16 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 		}), left, k2.Y(d.TitleBottom)-24.2)
 	}
 
+	local := s.localID()
 	for i := range wss {
 		ws := &wss[i]
 		at := d.At[ws.ID]
 		x, y := k2.X(at.X+zoom.SWS*zoom.TileLeft), k2.Y(at.Y+zoom.SWS*d.TileTop)
 		At(s.tile(c, k, ws, tileW, tileH), x, y).Key("tile-" + ws.ID)
+		// The keys walk the tiles in the grid's order, each tile's agents as its row draws them (agent_keys.go).
+		for _, a := range ByStatus(ws.Agents) {
+			s.ak.add(dvSpot{Machine: local, Workspace: ws.ID, Agent: a.ID, Local: true}, rect{x, y, float64(tileW), float64(tileH)})
+		}
 	}
 }
 

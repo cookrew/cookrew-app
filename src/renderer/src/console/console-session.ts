@@ -14,14 +14,25 @@
  * device key and a PKCE challenge of its own, the person signs in on
  * auth.cookrew.dev, and the browser comes back to /auth/complete with a
  * one-use code that only the holder of the verifier can spend. The verifier
- * waits in sessionStorage for the length of that round trip and is dropped
- * the moment it is spent.
+ * waits, under its round trip's state, in this browser's lasting storage
+ * beside the session itself (localStorage), for at most PENDING_TTL_MS, and is
+ * dropped the moment the browser is back. Not in sessionStorage: coming back
+ * from the auth host, whose page is cross-origin isolated (COOP same-origin),
+ * Chrome can hand the console an older copy of the tab's session storage, and
+ * the verifier just written was not in it (one-sign-in e2e, 2026-12-05). A
+ * script on this origin could read it there as it can read the session; what
+ * it would open is the very sign-in that page already holds.
  *
- * THE DEVICE PASS BY PASSWORD is the same round trip with another intent
- * (`grant`): a password is typed on the auth host and nowhere else (decision
- * F5). A passkey is touched in place (console-gate.ts). A sign-in that made
+ * THE DEVICE PASS is the same round trip with another intent (`grant`): the
+ * proof, a passkey or the password, is made on the auth host and nowhere else
+ * (owner 2026-12-04: one sign-in, at auth.cookrew.dev). A sign-in that made
  * that proof already (the password with its second step, or a passkey) brings
- * the pass back with the session, so neither is asked for straight after.
+ * the pass back with the session, so nothing is asked for straight after.
+ *
+ * A SIGN-IN THAT ENDED (the registry refused the device key's renewal: thirty
+ * days, a week unused, the device taken back) is told apart from one signed
+ * out here on purpose (`ended`): the page sends the first to auth.cookrew.dev
+ * to sign in again, and leaves the second signed out.
  *
  * Everything outside the rule is injected (the registry, storage, the clock,
  * navigation), so the whole of it runs in node against the real registry.
@@ -37,7 +48,7 @@ export interface Answer {
 }
 
 /** One call at the registry's API origin. Never throws for an HTTP status; status 0 is "did not arrive". */
-export type RegistryCall = (method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, headers?: Record<string, string>) => Promise<Answer>
+export type RegistryCall = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, headers?: Record<string, string>) => Promise<Answer>
 
 export interface KeyValue {
   getItem(key: string): string | null
@@ -47,10 +58,19 @@ export interface KeyValue {
 
 export type SessionState =
   | { readonly status: 'starting' }
-  | { readonly status: 'signed-out' }
+  /**
+   * `ended`: the registry said the sign-in is over; absent when it was never made here or was signed
+   * out on purpose. `why`, when the registry could tell this key (v2-renew.ts): its time ran out, it was
+   * ended elsewhere, or this browser was removed from the account.
+   */
+  | { readonly status: 'signed-out'; readonly ended?: true; readonly why?: EndedWhy }
   | { readonly status: 'signed-in'; readonly username: string }
 
 export type AuthIntent = 'sign-in' | 'grant'
+
+/** Why a sign-in ended, as the registry told this browser's key. */
+export type EndedWhy = 'expired' | 'signed-out' | 'removed'
+const isEndedWhy = (value: unknown): value is EndedWhy => value === 'expired' || value === 'signed-out' || value === 'removed'
 
 export type CompleteResult =
   | { readonly ok: true; readonly intent: AuthIntent; readonly returnTo: string; readonly grant?: DeviceGrant }
@@ -96,9 +116,10 @@ export interface ConsoleSession {
    * the one this tab held), and be signed out if it signed out.
    */
   reread(): void
-  signIn(returnTo: string, mode?: 'create'): Promise<StartResult>
-  /** The device pass by password: typed on the auth host, never here. */
-  passByPassword(returnTo: string): Promise<StartResult>
+  /** `ended`: why the last sign-in ended, said on the auth host. */
+  signIn(returnTo: string, mode?: 'create', ended?: EndedWhy): Promise<StartResult>
+  /** The device pass, proved on the auth host (a passkey or the password), never here. */
+  passElsewhere(returnTo: string): Promise<StartResult>
   /** Back from the auth host with a code. */
   complete(back: { code: string | null; state: string | null; error: string | null }): Promise<CompleteResult>
   /**
@@ -176,6 +197,21 @@ const passOf = (body: unknown, deviceId: string): DeviceGrant | null => {
     : null
 }
 
+/** How many round trips this browser keeps waiting at once: a page and its reload, a second press, another tab. */
+const PENDING_MAX = 4
+
+/**
+ * THE ROUND TRIPS THIS BROWSER HAS WAITING, BY THEIR STATE. Two pages can each start one (a page
+ * and its reload both learning the sign-in ended): one slot let the second overwrite the first,
+ * and the browser came back from the first to "not started here". Each keeps its own verifier,
+ * found by the state the auth host hands back. A single kept by an older page is read too.
+ */
+const readPendings = (raw: unknown): Pending[] => {
+  if (Array.isArray(raw)) return raw.map(readPending).filter((one): one is Pending => one !== null)
+  const one = readPending(raw)
+  return one === null ? [] : [one]
+}
+
 const parsed = (raw: string | null): unknown => {
   if (raw === null) return null
   try {
@@ -207,7 +243,10 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
   let refusedAt = Number.NEGATIVE_INFINITY
 
   const tell = (next: SessionState): void => {
-    const same = next.status === state.status && (next.status !== 'signed-in' || (state.status === 'signed-in' && state.username === next.username))
+    const same =
+      next.status === state.status &&
+      (next.status !== 'signed-in' || (state.status === 'signed-in' && state.username === next.username)) &&
+      (next.status !== 'signed-out' || (state.status === 'signed-out' && state.ended === next.ended && state.why === next.why))
     state = same ? state : next
     if (!same) for (const listener of listeners) listener()
   }
@@ -241,14 +280,14 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
    * Signed out on this page. What the browser keeps is removed with it, unless it is no longer
    * this page's (another tab signed in again since): that is the other tab's to keep.
    */
-  const drop = (always = false): void => {
+  const drop = (always = false, ended = false, why?: EndedWhy): void => {
     const was = held
     held = null
     if (timer !== null) clearTimer(timer)
     timer = null
     const kept = always || was === null ? null : readKept()
     if (kept === null || kept.token === was?.token || (kept.username === was?.username && kept.deviceId === was?.deviceId)) safely(() => deps.kept.removeItem(SESSION_KEY))
-    tell({ status: 'signed-out' })
+    tell(ended ? { status: 'signed-out', ended: true, ...(why === undefined ? {} : { why }) } : { status: 'signed-out' })
   }
 
   function readKept(): Held | null {
@@ -280,7 +319,8 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     const nonce = isRecord(asked.body) && typeof asked.body.nonce === 'string' ? asked.body.nonce : null
     if (asked.status !== 200 || nonce === null) return { status: 0, body: null }
     const sig = b64u(await device.sign(encoder.encode(renewMessage(username, device.id, nonce))))
-    return deps.registry('POST', '/v2/sessions/renew', { device: device.id, nonce, sig })
+    // The key's public half too: a browser the account removed is told so only when this proves it (v2-renew.ts).
+    return deps.registry('POST', '/v2/sessions/renew', { device: device.id, nonce, sig, jwk: device.jwk })
   }
 
   /**
@@ -346,7 +386,11 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     }
     // The registry says this sign-in is over (thirty days, a week unused, the device taken back).
     if (renewed.status === 401) {
-      if (held === was) drop()
+      const why = isRecord(renewed.body) && isEndedWhy(renewed.body.reason) ? renewed.body.reason : undefined
+      // REMOVED FROM THE ACCOUNT: this key never comes back in (QA F3). It is let go of, so the next
+      // sign-in is made on a fresh one, not refused on the auth host with no way on.
+      if (why === 'removed') await deps.forgetDevice?.().catch(() => undefined)
+      if (held === was) drop(false, true, why)
       return null
     }
     return retryLater(was)
@@ -375,7 +419,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
   const usable = (): string | null => (held !== null && held.exp - now() > DEAD_ON_ARRIVAL_MS ? held.token : null)
 
   /** Open a request on the auth host for this device, prove the key, and go there. */
-  const start = async (intent: AuthIntent, returnTo: string, mode?: 'create'): Promise<StartResult> => {
+  const start = async (intent: AuthIntent, returnTo: string, mode?: 'create', ended?: EndedWhy, again = true): Promise<StartResult> => {
     const fallback = intent === 'grant' ? 'Confirming it is you could not start. Try again in a moment.' : 'Sign-in could not start. Try again in a moment.'
     let device: ConsoleDevice
     try {
@@ -395,7 +439,7 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     const opened = await deps.registry(
       'POST',
       '/v2/auth/requests',
-      { client: 'console', ...(intent === 'grant' ? { intent } : mode === 'create' ? { intent: mode } : {}), device: device.payload, challenge, state: stateToken },
+      { client: 'console', ...(intent === 'grant' ? { intent } : mode === 'create' ? { intent: mode } : {}), ...(ended === undefined ? {} : { ended }), device: device.payload, challenge, state: stateToken },
       session === null ? {} : bearer(session)
     )
     const body = isRecord(opened.body) ? opened.body : {}
@@ -412,10 +456,17 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     if (!isAuthTranscript(body.transcript, body.request, { audience: authOrigin, deviceId: device.id })) return { ok: false, message: fallback }
     const signature = b64u(await device.sign(encoder.encode(String(body.transcript))))
     const proved = await deps.registry('POST', `/v2/auth/requests/${encodeURIComponent(body.request)}/proof`, { signature })
+    // THIS BROWSER WAS REMOVED FROM ITS ACCOUNT, told now that its key proved itself (QA F3): that key never
+    // comes back in, so it is let go of and the sign-in starts again, once, on a fresh one.
+    if (proved.status === 409 && isRecord(proved.body) && proved.body.error === 'device_removed' && again && intent === 'sign-in' && deps.forgetDevice !== undefined) {
+      await deps.forgetDevice().catch(() => undefined)
+      return start(intent, returnTo, mode, ended ?? 'removed', false)
+    }
     if (proved.status !== 204) return { ok: false, message: messageOf(proved, fallback) }
     const waiting: Pending = { state: stateToken, verifier, intent, returnTo: safeReturn(returnTo), at: now() }
     try {
-      deps.pending.setItem(PENDING_KEY, JSON.stringify(waiting))
+      const held = readPendings(parsed(deps.kept.getItem(PENDING_KEY))).filter((one) => now() - one.at <= PENDING_TTL_MS)
+      deps.kept.setItem(PENDING_KEY, JSON.stringify([...held, waiting].slice(-PENDING_MAX)))
     } catch {
       return { ok: false, message: 'This browser keeps nothing for this page, so it could not come back signed in. Private browsing does this.' }
     }
@@ -475,21 +526,27 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
       await renew()
       if (held !== null) tell({ status: 'signed-in', username: held.username })
     },
-    signIn: (returnTo, mode) => start('sign-in', returnTo, mode),
-    passByPassword: (returnTo) => start('grant', returnTo),
+    signIn: (returnTo, mode, ended) => start('sign-in', returnTo, mode, ended),
+    passElsewhere: (returnTo) => start('grant', returnTo),
     complete: async (back) => {
-      let waiting: Pending | null = null
-      try {
-        waiting = readPending(parsed(deps.pending.getItem(PENDING_KEY)))
-      } catch {
-        waiting = null
+      const read = (store: KeyValue): Pending[] => {
+        try {
+          return readPendings(parsed(store.getItem(PENDING_KEY)))
+        } catch {
+          return []
+        }
       }
-      // Spent or not, a round trip is over once the browser is back: its verifier does not wait for a second try.
+      // A trip a page from before kept for its tab is read too, once.
+      const held = [...read(deps.kept), ...read(deps.pending)]
+      const waiting = back.state === null ? null : (held.find((one) => one.state === back.state) ?? null)
+      // Spent or not, a round trip is over once the browser is back: its verifier does not wait for a
+      // second try, and neither do the others started here (a way back nobody asked for ends them too).
+      safely(() => deps.kept.removeItem(PENDING_KEY))
       safely(() => deps.pending.removeItem(PENDING_KEY))
       const returnTo = waiting?.returnTo ?? '/'
       const failed = (message: string): CompleteResult => ({ ok: false, intent: waiting?.intent ?? null, returnTo, message })
       // A way back nobody on this page asked for (another tab's, a link somebody sent) is spent by nobody.
-      if (waiting === null || back.state === null || back.state !== waiting.state) return failed('That sign-in was not started in this tab. Start again here.')
+      if (waiting === null || back.state === null || back.state !== waiting.state) return failed('That sign-in was not started in this browser. Start again here.')
       if (now() - waiting.at > PENDING_TTL_MS) return failed('That took too long. Start again.')
       if (back.code === null) return failed(back.error === 'cancelled' ? 'Cancelled.' : 'That did not finish. Try again.')
       if (waiting.intent === 'grant') {

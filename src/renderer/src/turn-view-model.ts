@@ -1,4 +1,5 @@
 import { isHarnessNotice, noticeLine } from '../../shared/harness-notice'
+import { promptAsSaid } from '../../shared/room-chat'
 import type { TerminalActivity } from '../../shared/turn'
 
 /**
@@ -68,7 +69,8 @@ export function checkpointViewModel(cp: LatestCheckpoint | null): TurnViewModel 
   // A turn the harness started is nobody's ask (harness-notice.ts): no "You:"
   // line, and what it says stands in for a title until Sous has one.
   const notice = isHarnessNotice(cp.prompt)
-  const ask = !notice && cp.prompt.trim() ? firstLine(cp.prompt) : null
+  // A shared card's prompt says its words, or a member's as theirs, never the Room's own lines (room-chat.ts).
+  const ask = !notice && cp.prompt.trim() ? firstLine(promptAsSaid(cp.prompt)) : null
   const reply = cp.reply.trim() ? said(cp.reply, 'done') : null
   const title = cp.title ? firstLine(cp.title) : notice ? noticeLine(cp.prompt) : null
   if (!ask && !reply && !title) return null
@@ -167,7 +169,7 @@ export function turnViewOf(activity: TerminalActivity | undefined): TurnViewMode
       : notice && activity.prompt !== null
         ? noticeLine(activity.prompt)
         : null,
-    ask: activity.prompt === null || notice ? null : firstLine(activity.prompt),
+    ask: activity.prompt === null || notice ? null : firstLine(promptAsSaid(activity.prompt)),
     tools: inTurn ? (activity.glance?.tools ?? []) : [],
     latest,
     pendingInput,

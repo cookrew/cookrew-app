@@ -197,34 +197,12 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 			})
 		}), 17*sc, 67*sc)
 		// The reply box: Enter or the arrow sends (quick-reply.tsx).
-		draft := s.draftOf(a.ID)
-		reply := At(ui.Row(c.Key("card-reply")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
-			InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
-			hint := "Reply to " + a.Name + "…"
-			if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
-				hint = a.Name + " could not start"
-			}
-			in := imeTextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
-				TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4)).
-				Label("Quick reply to " + a.Name)
-			if in.Submitted() {
-				s.sendReply(a.ID)
-			}
-			// quick-reply.tsx · usePromptAttach: a picture pasted here goes into this agent's draft.
-			in.OnPaste(func(string) bool { return s.takeClipboardPictures(c.Services(), a.ID) })
-			ready := *draft != ""
-			bg, fg := k.Paper2, k.Dim
-			if ready {
-				bg, fg = k.Ink, k.Paper
-			}
-			ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
-				// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
-				ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
-			}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
-		}), 17*sc, 205*sc)
-		if files := reply.DroppedFiles(); files != nil {
-			s.p1CardDropped(a.ID, files)
+		s.replyBox(c, k, a, L, 228, 17*sc, 205*sc)
+		// The bar's card: ✓ and – just left of the corner's ×, as round as it (owner 12-05).
+		if r := m17LocalReason(a); host == nameAtBar && r != nil {
+			look := m17ButtonLook{size: L(22), radius: L(11), font: L(13), edged: true}
+			At(ui.Row(c).Gap(float32(m17ButtonGap*sc)).Children(func() { s.m17HitlButtons(c, k, r, look) }),
+				w-4.2-2*(22+m17ButtonGap)*sc, -15.4)
 		}
 		// The × that removes the agent hangs off the corner (the app's confirm asks first);
 		// not on a card the devices stop popped for another workspace's agent (pickCard: no onDelete).
@@ -237,6 +215,43 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
 	s.cardMenuPress(cardEl, a.ID)
+}
+
+// replyBox is the card's quick reply (quick-reply.tsx · QuickReply), wide units of the
+// card's drawing at L's scale, its top left at (x, y): the agent's own draft, Enter or the
+// arrow sends, a picture pasted or dropped goes into the draft. The keys put the caret in
+// it (agent_keys.go · akReplyBox). The floating card's and a workspace tile's card's.
+func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) float32, wide, x, y float64) {
+	draft := s.draftOf(a.ID)
+	reply := At(ui.Row(c.Key("card-reply")).Size(L(wide), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+		InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
+		hint := "Reply to " + a.Name + "…"
+		if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
+			hint = a.Name + " could not start"
+		}
+		in := imeTextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
+			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(wide) - L(13) - L(24) - L(4)).
+			Label("Quick reply to " + a.Name)
+		if in.Submitted() {
+			s.sendReply(a.ID)
+		}
+		s.akReplyBox(in, a.ID, *draft)
+		// quick-reply.tsx · usePromptAttach: a picture pasted here goes into this agent's draft.
+		in.OnPaste(func(string) bool { return s.takeClipboardPictures(c.Services(), a.ID) })
+		ready := *draft != ""
+		bg, fg := k.Paper2, k.Dim
+		if ready {
+			bg, fg = k.Ink, k.Paper
+		}
+		ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
+			// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
+			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
+		}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
+	}), x, y)
+	if files := reply.DroppedFiles(); files != nil {
+		s.p1CardDropped(a.ID, files)
+	}
 }
 
 func nowLine(c *ui.Context, k Ink, L func(float64) float32, text string, color ui.Color, weight int) {

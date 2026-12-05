@@ -71,7 +71,7 @@ export function machineWhyWords(machine: OffMachine & { readonly appVersion?: st
   }
   switch (ctx.block?.kind) {
     case 'needs-proof':
-      return `Prove it’s you once on the console (a passkey, or the account password), and ${name} opens here.`
+      return `Sign in again at auth.cookrew.dev, and ${name} opens here.`
     case 'no-device':
       return `Sign this browser in on the console, and ${name} opens here.`
     case 'refused':
@@ -103,12 +103,12 @@ export function machineSays(
   if (machine.detail === 'live') return null
   if (machine.detail === 'connecting') return 'Reading…'
   // The button is at the foot of the view (ZoomView · zv-trust-bar), under the machines.
-  if (ctx.surface === 'desktop' && ctx.trusted === false) return machineCopy('Prove it’s you on this Mac, below, to read it.', ctx.platform ?? 'darwin')
+  if (ctx.surface === 'desktop' && ctx.trusted === false) return 'Sign in again at auth.cookrew.dev, below, to read it.'
   if (ctx.surface === 'none') return 'Open console.cookrew.dev to read it.'
   // A page that enters machines with the account's pass knows what stood in the way the last time it asked.
   switch (ctx.block?.kind) {
     case 'needs-proof':
-      return 'Prove it’s you on the console to read it.'
+      return 'Sign in again at auth.cookrew.dev to read it.'
     case 'no-device':
       return 'Sign this browser in on the console to read it.'
     case 'refused':

@@ -37,6 +37,10 @@ const REGISTERED: Record<string, readonly string[]> = {
   'prompt/live-line.ts': ['typed lines'],
   'prompt/prompt-draft.ts': ['prompt drafts'],
   'prompt/reply-voice.ts': ['reply voice'],
+  // Which of one machine's cards are a Room's, and the line their prompts carry.
+  'prompt/room-head.ts': ['room heads'],
+  // This page's room, read once at a reply's send (room-chat/card-room.ts · headBeforeSend).
+  'room-chat/card-room.ts': ['room read'],
   // An artifact drawn on this device (artifact/ArtifactSheet.tsx): one machine's page, closed on a change.
   'artifact/open-artifact.ts': ['artifact sheet'],
   'artifact/open-files.ts': ['files sheet'],
@@ -275,20 +279,37 @@ describe('entering another machine lets go of', () => {
     expect(arrival.heldForArrival({ type: 'workspace.created' }, 1_001)).toBe(false)
   })
 
-  it("the other machines' seen books stay under their own ids; the one in scope is its live book", async () => {
+  it("the book in scope is that machine's, asked of it again; the other machines' are read again from their own logs", async () => {
     const seen = await import('../src/renderer/src/zoom/bar-seen')
-    // From A, B's book is another machine's: written under B's own key.
+    const row = (id: string, at: number) => ({ type: 'hitl.read', entityId: id, actor: 'user', timestamp: at, details: JSON.stringify({ what: 'item', at }) })
+    // From A: B's book is another machine's, its starting point under B's own id.
     seen.machineSeen.cutoff(B, 10)
-    seen.machineSeen.mark(B, 'n1', 20)
-    expect(localStorage.getItem(seen.bookKeyFor(B))).toContain('"n1":20')
-    // A's own goes to the live book.
-    seen.machineSeen.mark(A, 'm1', 5)
-    expect(seen.barSeen.get().seen.m1).toBe(5)
+    seen.machineSeen.fold(B, [row('n1', 20)])
+    expect(localStorage.getItem(seen.cutoffKeyFor(B))).toBe('10')
+    // A's own rows go to the live book.
+    seen.machineSeen.fold(A, [row('m1', 5)])
+    expect(seen.barSeen.get().book.items.get('m1')).toBe(5)
     scope.enterMachine(B)
-    // B in scope: its live book is the one written as another machine's, and A's is read from A's key.
-    expect(seen.barSeen.get()).toEqual({ cutoff: 10, seen: { n1: 20 } })
+    // B in scope: its live book starts from nothing (its rows and its starting point are B's to say), and A's is read again.
+    expect(seen.barSeen.get().cutoff).toBeNull()
+    expect(seen.barSeen.get().book.items.size).toBe(0)
     expect(seen.machineSeen.get(B)).toBe(seen.barSeen.get())
-    expect(seen.machineSeen.get(A).seen.m1).toBe(5)
+    expect(seen.machineSeen.get(A).book.items.size).toBe(0)
+  })
+
+  it('a machine entered under a mounted bar is asked for its own book', async () => {
+    const seen = await import('../src/renderer/src/zoom/bar-seen')
+    const { cookrew } = await import('../src/renderer/src/api')
+    const onA = vi.spyOn(cookrew(), 'hitlBook' as never).mockImplementation((() => new Promise(() => undefined)) as never)
+    seen.barSeen.subscribe(() => undefined)
+    seen.barSeen.ask()
+    expect(onA).toHaveBeenCalledTimes(1)
+    scope.enterMachine(B)
+    const onB = vi.spyOn(cookrew(), 'hitlBook' as never).mockImplementation((() => new Promise(() => undefined)) as never)
+    // The bar stays subscribed; the next machine's feed starting asks (hitl-artifacts.ts · useArtifacts), and asks B.
+    seen.barSeen.ask()
+    expect(onB).toHaveBeenCalledTimes(1)
+    expect(onA).toHaveBeenCalledTimes(1)
   })
 
   it("what the bar read of the other machines, read through the last machine's keys", async () => {

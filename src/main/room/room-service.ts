@@ -1,5 +1,16 @@
 import { FixedWindowLimiter } from '../../shared/fixed-window-limiter'
-import { ROOM_RATE_PER_MIN, ROOM_TEXT_MAX, type RoomAuthor, type RoomInfo, type RoomMessage } from '../../shared/room'
+import {
+  ROOM_CONTEXT_HEAD,
+  ROOM_PROMPT_HEAD,
+  ROOM_RATE_PER_MIN,
+  ROOM_TEXT_MAX,
+  roomContextLine,
+  roomHasMembers,
+  type RoomAuthor,
+  type RoomContextFacts,
+  type RoomInfo,
+  type RoomMessage
+} from '../../shared/room'
 import type { RoomState } from '../../shared/rooms'
 import { createRoomAgent, type RoomAgent, type RoomAgentDeps, type RunVerdict } from './room-agent'
 import type { CollabSet, RoomCollab, RoomCollabState } from './room-collab'
@@ -71,6 +82,12 @@ export interface RoomService {
   collab(): Promise<RoomCollabState | null>
   /** The owner's switch (routes.ts checks it is the owner); no collaboration here: 404. */
   setCollab(on: boolean, by: string, ack: unknown): Promise<CollabSet>
+  /**
+   * The owner's own words to a card, as they go (mobile-server /input and /ask, the owner's pairing): to the
+   * room's card, while the room has members, under its context line (shared/room.ts · roomContextLine), the
+   * owner speaking. Any other card, a room of the owner alone, or words already headed: as they are.
+   */
+  ownerPrompt(cardId: string, text: string): Promise<string>
   readonly members: RoomMembers
   readonly agent: RoomAgent
 }
@@ -111,7 +128,20 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     if (read.state === 'ended') return { ok: false, why: 'room_ended' }
     return { ok: true, shared: true }
   }
-  const agent = createRoomAgent({ log: deps.log, ask: deps.ask, mayRun })
+  /** The Room as a prompt names it: its workspace, its owner and its members now (a list at most 60 s old). */
+  const context = async (): Promise<RoomContextFacts | null> => {
+    const owner = deps.owner()
+    if (owner === null) return null
+    return { workspace: deps.about().name, owner, members: await deps.members.members() }
+  }
+  const ownerPrompt = async (cardId: string, text: string): Promise<string> => {
+    const owner = deps.owner()
+    if (owner === null || deps.about().cardId !== cardId) return text
+    if (text.startsWith(ROOM_CONTEXT_HEAD) || text.startsWith(ROOM_PROMPT_HEAD)) return text
+    const facts = await context().catch(() => null)
+    return facts !== null && roomHasMembers(facts) ? `${roomContextLine(facts, owner)}\n${text}` : text
+  }
+  const agent = createRoomAgent({ log: deps.log, ask: deps.ask, mayRun, context })
   deps.log.subscribe((message) => agent.heard(message))
 
   return {
@@ -153,6 +183,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     stateKnown,
     collab,
     setCollab: (on, by, ack) => (deps.collab ? deps.collab.set(on, by, ack) : Promise.resolve({ ok: false, status: 404, error: 'no_collaboration' } as const)),
+    ownerPrompt,
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))

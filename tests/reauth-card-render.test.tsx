@@ -52,7 +52,7 @@ describe('the Not paired card', () => {
     // The typographic apostrophe, not the escaped straight one: React escapes
     // ' to &#x27; and leaves \u2019 alone, so an assertion written with the
     // wrong one passes only while the copy uses the wrong one too.
-    expect(markup).toContain('Scan the QR on the machine\u2019s avatar')
+    expect(markup).toContain('Scan the QR in the machine\u2019s first-run hint')
     expect(markup).toContain('Pair a phone')
     expect(markup).toContain('cookrew mobile --token')
     expect(markup).not.toMatch(/\bMac\b/)

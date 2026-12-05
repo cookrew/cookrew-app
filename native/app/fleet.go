@@ -48,6 +48,8 @@ type FleetWorkspace struct {
 	Loose  []FleetAttachment `json:"loose"`
 	Newest *FleetAttachment  `json:"newest,omitempty"`
 	Counts FleetCounts       `json:"counts"`
+	// Slots is the crew as the hand arranged it, on the machine (shared/crew-slots.ts · zoom/slots.go).
+	Slots map[string]string `json:"slots,omitempty"`
 }
 
 type MachineProfile struct {

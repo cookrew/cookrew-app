@@ -233,7 +233,8 @@ func (s *Store) machineSay(c *ui.Context, k Ink, m *Machine, say string, w float
 	}
 	ui.Box(c).Absolute().Left(L(10)).Top(L(10)).Right(L(10)).Bottom(L(10)).Padding(0, pad).AlignItems(ui.Center).Justify(ui.Center).
 		PassThrough().Children(func() {
-		ui.Text(c, say).Font(Mono).FontSize(size).LineHeight(1.4).TextColor(ink).TextAlign(ui.Center).Wrap().MaxWidth(w - 2*L(10) - 2*pad)
+		// At most four lines, as the renderer clamps them (zoom.css · .zv-om-say-text): never over the name below.
+		ui.Text(c, say).Font(Mono).FontSize(size).LineHeight(1.4).TextColor(ink).TextAlign(ui.Center).Wrap().MaxLines(4).MaxWidth(w - 2*L(10) - 2*pad)
 	})
 }
 

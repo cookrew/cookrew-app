@@ -5,6 +5,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -23,6 +24,13 @@ import (
 //
 // The daemon knows the bundle by where its entry lies (isolation.ts ·
 // bundledResources) and is then packaged; with COOKREWD_RELEASE it is the live app.
+//
+// On Linux the shipped app is a folder (scripts/mygo-graft-linux.cjs), electron-builder's
+// linux-unpacked with Electron taken out:
+//
+//	cookrew/cookrew              this app
+//	cookrew/cookrewd             a plain node (node-runtime.cjs, linux)
+//	cookrew/resources/app/       out/daemon/index.js and node_modules
 
 // RuntimeName is the daemon's runtime's name inside the bundle.
 const RuntimeName = "cookrewd"
@@ -36,10 +44,14 @@ type Bundle struct {
 
 // BundleOf finds the bundle an executable at exe runs from: a .app whose
 // Contents/MacOS holds cookrewd beside it and whose Resources hold the app
-// (a folder with out/daemon/index.js, or app.asar).
+// (a folder with out/daemon/index.js, or app.asar); on Linux, a folder that
+// holds cookrewd and resources/app beside it (linuxBundleOf).
 func BundleOf(exe string) (Bundle, bool) {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
+	}
+	if runtime.GOOS == "linux" {
+		return linuxBundleOf(exe)
 	}
 	macos := filepath.Dir(exe)
 	contents := filepath.Dir(macos)
@@ -67,6 +79,45 @@ func BundleOf(exe string) (Bundle, bool) {
 		return b, true
 	}
 	return Bundle{}, false
+}
+
+// linuxBundleOf is BundleOf for the Linux folder: cookrewd beside the executable, and
+// resources/app/out/daemon/index.js under it. Only a folder, never an asar: a plain node
+// reads none. No checkout has both (its resources/ is the repository's, with no app/).
+func linuxBundleOf(exe string) (Bundle, bool) {
+	dir := filepath.Dir(exe)
+	b := Bundle{
+		Resources: filepath.Join(dir, "resources"),
+		Runtime:   filepath.Join(dir, RuntimeName),
+	}
+	if fi, err := os.Stat(b.Runtime); err != nil || fi.IsDir() {
+		return Bundle{}, false
+	}
+	b.Root = filepath.Join(b.Resources, "app")
+	b.Entry = filepath.Join(b.Root, "out", "daemon", "index.js")
+	if _, err := os.Stat(b.Entry); err != nil {
+		return Bundle{}, false
+	}
+	return b, true
+}
+
+// LiveUserData is the folder the Electron app kept as its userData, which the
+// shipped MyGo app's daemon keeps on with: ~/Library/Application Support/cookrew on
+// the Mac, $XDG_CONFIG_HOME/cookrew (~/.config/cookrew) on Linux — Electron's
+// appData and package.json's name.
+func LiveUserData() (string, error) {
+	if runtime.GOOS == "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, "Library", "Application Support", "cookrew"), nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "cookrew"), nil
 }
 
 // appRoot is the daemon's app root (its package.json is there).
@@ -128,18 +179,18 @@ func (b Bundle) Side(base string) (Options, error) {
 const sideMobilePort = 8649
 
 // Live is the bundle's daemon as the app in use: the user's own environment,
-// the userData the Electron app kept (~/Library/Application Support/cookrew,
-// so workspaces, keys and grants carry over), and COOKREWD_RELEASE, which the
-// daemon accepts only from inside a bundle.
+// the userData the Electron app kept (LiveUserData, so workspaces, keys and grants
+// carry over), and COOKREWD_RELEASE, which the daemon accepts only from inside a
+// bundle.
 func (b Bundle) Live() (Options, error) {
-	home, err := os.UserHomeDir()
+	userData, err := LiveUserData()
 	if err != nil {
 		return Options{}, err
 	}
 	return Options{
 		Runtime:  b.Runtime,
 		Entry:    b.Entry,
-		UserData: filepath.Join(home, "Library", "Application Support", "cookrew"),
+		UserData: userData,
 		Dir:      b.Resources,
 		Env:      []string{"COOKREWD_RELEASE=1", "COOKREWD_APP_ROOT=" + b.appRoot()},
 		Scrub:    true,

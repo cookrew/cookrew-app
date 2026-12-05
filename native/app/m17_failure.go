@@ -169,6 +169,11 @@ type m17Cards struct {
 	proof m17TrustRow
 	// remote is the devices stop's card of another machine's agent (m17_remote_pick.go).
 	remote *m17RemotePick
+	// blurred: the window is not in front (SetWindowFocused); fullSeen the reply in full
+	// view already read (m17_hitl_bar.go); snoozeWake the snooze end a frame is asked for.
+	blurred    bool
+	fullSeen   string
+	snoozeWake float64
 }
 
 type m17Fix struct{ state, raw string }

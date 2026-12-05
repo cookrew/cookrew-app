@@ -91,6 +91,11 @@
   box-shadow: var(--sumi-lift);
 }
 
+/* A machine was pressed before the proof: the gate is where that press is answered (ConsoleDevicesView · Gate). */
+.cd-gate[data-asked] {
+  border-color: var(--sumi-seal);
+}
+
 .cd-gate p {
   margin: 0;
 }
@@ -330,4 +335,161 @@
 }
 .cd-pair .cd-pair-problem {
   max-width: 100%;
+}
+
+/* A shared sandbox selected is its Room (SelectedSandbox.tsx · room-chat/MemberRoomView.tsx): over the
+   canvas, under the top bar, as the desktop draws it over its stop. Its words wait in a notice on top. */
+.cd-canvas .cd-room {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--cream, #f4efe4);
+}
+.cd-canvas > .cd-room-notice {
+  position: absolute;
+  top: 12px;
+  left: max(20px, env(safe-area-inset-left));
+  right: max(20px, env(safe-area-inset-right));
+  z-index: 46;
+  margin: 0;
+}
+
+/* ---- THE BAR'S SEARCH AND ⋯, AS THE DESKTOP'S (ConsoleHeaderTools.tsx, owner 2026-12-05) ----
+   The search box and ⋯ wear the desktop's own looks (header.css · .cr-board-*, .cr-more-*); the
+   avatar keeps its menu in a box of its own between them. The toolbar itself is not the menus'
+   frame: a phone's open search lies across the whole bar (header.css · max-width 700px). */
+.cd-bar .cd-acct {
+  position: static;
+}
+
+.cd-acct-one {
+  position: relative;
+  display: inline-flex;
+}
+
+/* While the chunk is on its way: the same box and ⋯, not yet pressable. */
+.cd-find-held {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.cd-more-held {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The drop under the box: every machine's agents first, then the browsers and notes their tiles show. */
+.cd-find {
+  width: 100%;
+  max-height: min(72vh, 720px);
+  overflow: auto;
+  padding: 4px;
+  background: var(--cream-hi);
+  border: 2px solid var(--line);
+  box-shadow: 4px 4px 0 var(--line);
+}
+
+.cd-find-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cd-find-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr);
+  grid-template-areas: 'mark name where' '. line line';
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.cd-find-row[aria-selected='true'] {
+  background: var(--cream-lo);
+}
+
+.cd-find-mark {
+  grid-area: mark;
+  display: inline-flex;
+  align-self: center;
+  justify-content: center;
+}
+
+.cd-find-mark .cr-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.cd-find-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.cd-find-row[data-status='working'] .cd-find-dot {
+  background: var(--ink);
+}
+
+.cd-find-row[data-status='waiting'] .cd-find-dot,
+.cd-find-row[data-status='failed'] .cd-find-dot {
+  background: var(--sumi-wait, var(--rose));
+}
+
+.cd-find-row[data-status='offline'] .cd-find-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.cd-find-name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 14px/1.35 var(--font-serif);
+  color: var(--ink);
+}
+
+.cd-find-where {
+  grid-area: where;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11px/1.35 var(--font-mono);
+  color: var(--muted);
+}
+
+.cd-find-line {
+  grid-area: line;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px/1.4 var(--font-mono);
+  color: var(--ink-soft, var(--muted));
+}
+
+.cd-find-none,
+.cd-find-more {
+  margin: 0;
+  padding: 8px 10px;
+  font: 12px/1.4 var(--font-mono);
+  color: var(--muted);
+}
+
+/* The ⋯ menu's first line: a coin lit while any agent works (HeaderMore.tsx · StatusCoin). */
+.cd-more-coin {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.cd-more-coin.on {
+  background: var(--ink);
+  box-shadow: none;
 }

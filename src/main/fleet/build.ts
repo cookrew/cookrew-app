@@ -22,6 +22,7 @@ import type {
   WorkspaceTrait
 } from '../../shared/fleet'
 import { TRAITS_MAX, isWorkspaceTrait } from '../../shared/fleet'
+import { slotsAmong } from '../../shared/crew-slots'
 import { scrubShapes, type Scrub } from '../scrub'
 import { hostOf, line, noteTitle, replyLine, statusVerb, taskLine } from './lines'
 import { phaseSinceOf, phaseVerdict } from './phase'
@@ -203,6 +204,8 @@ function workspaceRow(
   // Nodes are kept in creation order: the last browser is the newest.
   const newestNode = state.nodes.findLast((node) => node.kind === 'browser')
   const newest = newestNode ? attachment(newestNode.id) : null
+  // Only the swaps of agents still here (a gone one leaves its partner at its own place).
+  const slots = slotsAmong(state.crewSlots ?? {}, new Set(terminals.map((node) => node.id)))
   return {
     id: meta.id,
     name: line(meta.name, scrub) ?? meta.id,
@@ -215,6 +218,7 @@ function workspaceRow(
     agents,
     loose,
     ...(newest ? { newest } : {}),
+    ...(Object.keys(slots).length > 0 ? { slots } : {}),
     counts: {
       agents: terminals.length,
       notes: state.nodes.filter((node) => node.kind === 'note').length,

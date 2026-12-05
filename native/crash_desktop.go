@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/crash"
@@ -39,13 +41,42 @@ func crashDSN() string {
 	return strings.TrimSpace(c.DSN)
 }
 
+// pipelineVersion is a version the release pipeline stamps: a tag (0.7.10) or a
+// preview with its UTC minute (0.7.10-preview.202612050658). The same pattern as
+// registry/src/crash-issue-summary.ts · PIPELINE_VERSION, which the crash bridge
+// judges a fix by (TestThePipelinePatternIsTheBridges holds them together).
+var pipelineVersion = regexp.MustCompile(`^(?:cookrew@|v)?\d{1,4}\.\d{1,4}\.\d{1,4}(?:-preview\.\d{12})?$`)
+
+// crashSendDSN is where this build's reports may go, from its packaged version
+// (packagedVersion: the packaging's or the bundle's, never a source tree's).
+// Only a build the release pipeline made sends: crash issue #141 (2026-12-05)
+// was reopened by a report from a lane's demo copy, cookrew@0.7.10-demo.1205.
+// COOKREW_CRASH_DSN still names a server for any build (the real-server smoke).
+func crashSendDSN(packaged string) (dsn string, release bool) {
+	release = pipelineVersion.MatchString(strings.TrimSpace(packaged))
+	if _, set := os.LookupEnv("COOKREW_CRASH_DSN"); set || release {
+		return crashDSN(), release
+	}
+	return "", false
+}
+
 type crashDesk struct {
-	capt     *crash.Capturer
-	tail     *crash.Tail
+	capt *crash.Capturer
+	tail *crash.Tail
+	// errTail is the daemon's stderr alone: a refusal's own words (refusalOf).
+	errTail  *crash.Tail
 	dsn      string
+	release  bool // the release pipeline made this build (crashSendDSN)
 	stopping atomic.Bool
 	notify   atomic.Pointer[func()]
 }
+
+// refusalLines and refusalChars bound what a refusal says in the window: the
+// last lines of the daemon's stderr, a sentence or two, never a page.
+const (
+	refusalLines = 6
+	refusalChars = 1200
+)
 
 var deskCrash *crashDesk
 
@@ -78,10 +109,11 @@ func cookrewHomeOf(opts daemon.Options) string {
 func armCrashes(opts *daemon.Options) {
 	home, _ := os.UserHomeDir()
 	d := &crashDesk{
-		capt: &crash.Capturer{Store: &crash.Store{Dir: filepath.Join(cookrewHomeOf(*opts), crash.DirName)}, Home: home, Version: appVersion(), Shell: "mygo"},
-		tail: &crash.Tail{},
-		dsn:  crashDSN(),
+		capt:    &crash.Capturer{Store: &crash.Store{Dir: filepath.Join(cookrewHomeOf(*opts), crash.DirName)}, Home: home, Version: appVersion(), Shell: "mygo"},
+		tail:    &crash.Tail{},
+		errTail: &crash.Tail{Lines: refusalLines},
 	}
+	d.dsn, d.release = crashSendDSN(packagedVersion())
 	out, errOut := opts.Stdout, opts.Stderr
 	if out == nil {
 		out = os.Stdout
@@ -89,13 +121,52 @@ func armCrashes(opts *daemon.Options) {
 	if errOut == nil {
 		errOut = os.Stderr
 	}
-	opts.Stdout, opts.Stderr = io.MultiWriter(out, d.tail), io.MultiWriter(errOut, d.tail)
+	opts.Stdout, opts.Stderr = io.MultiWriter(out, d.tail), io.MultiWriter(errOut, d.tail, d.errTail)
 	d.capt.Arm()
 	deskCrash = d
 }
 
+// refusalOf says whether the daemon declined to start (exit daemon.ExitRefused:
+// src/main/daemon/exit-refused.ts · EXIT_REFUSED) rather than died, and why, in
+// its own words: the last of its stderr. A refusal is no crash, so no report
+// and no sheet asking to send one (watchDaemonDeath); the window says why
+// instead (connect_desktop.go · watchDaemon). c nil: refused, without words.
+//
+// Crash issue #141 (2026-12-05): cookrewd's self-host guard refused a start
+// (then with exit 1), and the app filed it as "cookrewd quit unexpectedly".
+func refusalOf(c *crashDesk, d *daemon.Daemon) (words string, refused bool) {
+	if code, sig := d.ExitStatus(); code != daemon.ExitRefused || sig != "" {
+		return "", false
+	}
+	if c != nil && c.errTail != nil {
+		words = lastWords(c.errTail.String())
+	}
+	return words, true
+}
+
+// lastWords is the end of what was said, blank lines out: at most
+// refusalChars, cut where a character starts.
+func lastWords(text string) string {
+	var said []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimRight(line, " \t\r"); strings.TrimSpace(line) != "" {
+			said = append(said, line)
+		}
+	}
+	out := strings.Join(said, "\n")
+	if len(out) > refusalChars {
+		cut := len(out) - refusalChars
+		for cut < len(out) && !utf8.RuneStart(out[cut]) {
+			cut++
+		}
+		out = "…" + out[cut:]
+	}
+	return strings.TrimSpace(out)
+}
+
 // watchDaemonDeath writes the report of a daemon that ended on its own and
-// tells the view (the sheet comes up then, not at the next start).
+// tells the view (the sheet comes up then, not at the next start). A refusal
+// to start is no crash: no report (refusalOf).
 func watchDaemonDeath(d *daemon.Daemon, relaunching func() bool) {
 	c := deskCrash
 	if c == nil {
@@ -109,6 +180,11 @@ func watchDaemonDeath(d *daemon.Daemon, relaunching func() bool) {
 			return
 		}
 		if code == 0 && sig == "" {
+			return
+		}
+		// It declined to start: no crash, so no report and no sheet asking to send
+		// one. The window says why, in its words (connect_desktop.go · watchDaemon).
+		if _, refused := refusalOf(c, d); refused {
 			return
 		}
 		c.capt.DaemonExit(d.Pid(), code, sig, c.tail.String())
@@ -228,3 +304,5 @@ func (r deskReports) CanSend() bool {
 	_, err := crash.ParseDSN(r.d.dsn)
 	return err == nil
 }
+
+func (r deskReports) Release() bool { return r.d.release }

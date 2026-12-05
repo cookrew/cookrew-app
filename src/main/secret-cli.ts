@@ -53,7 +53,12 @@ export interface SecretCliDeps {
   readonly audit: (event: SecretAudit) => void
 }
 
-/** A served session's pane: the seat of someone who is not the owner. */
+/**
+ * A served session's pane: the seat of someone who is not the owner.
+ *
+ * @deprecated Owner, 2026-12-05: there are no served agents. Kept only so the
+ * secret refusal stays closed until the served code is removed.
+ */
 export const isServedPane = (me: TerminalNodeData): boolean =>
   me.servedSession !== undefined && me.servedSession !== null
 

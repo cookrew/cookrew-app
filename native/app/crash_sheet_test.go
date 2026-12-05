@@ -11,14 +11,16 @@ import (
 
 // A crash folder the sheet can be driven against: what it was asked, in order.
 type fakeCrashes struct {
-	mu       sync.Mutex
-	pending  []CrashItem
-	mode     string
-	canSend  bool
-	sendErr  error
-	sent     []string // "id|words"
-	gone     []string
-	userMade int
+	mu      sync.Mutex
+	pending []CrashItem
+	mode    string
+	canSend bool
+	// notRelease: a build the release pipeline did not make (Release() false).
+	notRelease bool
+	sendErr    error
+	sent       []string // "id|words"
+	gone       []string
+	userMade   int
 }
 
 func (f *fakeCrashes) Pending() []CrashItem {
@@ -69,6 +71,7 @@ func (f *fakeCrashes) Mode() string {
 }
 func (f *fakeCrashes) SetMode(m string) { f.mu.Lock(); f.mode = m; f.mu.Unlock() }
 func (f *fakeCrashes) CanSend() bool    { return f.canSend }
+func (f *fakeCrashes) Release() bool    { return !f.notRelease }
 func (f *fakeCrashes) calls() (sent, gone []string, mode string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -158,6 +161,25 @@ func TestCrashSheetWithoutAServer(t *testing.T) {
 	s.update(func() { s.Crashes = f; s.CheckCrashes() })
 	settle()
 	wait("the hint", func() bool { return tt.HasText(crashNoServer) })
+	click(t, tt, settle, "Send report")
+	time.Sleep(100 * time.Millisecond)
+	settle()
+	if sent, _, _ := f.calls(); len(sent) != 0 || s.crashAsk == nil {
+		t.Fatalf("sent %q", sent)
+	}
+}
+
+// A build the release pipeline did not make (a demo copy: crash issue #141):
+// says so, not "no report server", and SEND does nothing.
+func TestCrashSheetInABuildThatIsNotARelease(t *testing.T) {
+	f := &fakeCrashes{pending: []CrashItem{{ID: crashA, Kind: "daemon-exit"}}, notRelease: true}
+	s, tt, settle, wait := runWatch(t, &watchFake{pending: `[]`, waiting: `[]`})
+	s.update(func() { s.Crashes = f; s.CheckCrashes() })
+	settle()
+	wait("the hint", func() bool { return tt.HasText(crashNotRelease) })
+	if tt.HasText(crashNoServer) {
+		t.Fatal("said there is no server")
+	}
 	click(t, tt, settle, "Send report")
 	time.Sleep(100 * time.Millisecond)
 	settle()

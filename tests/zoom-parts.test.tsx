@@ -186,9 +186,21 @@ describe('another machine of the account, on the devices stop', () => {
     expect(html).toContain('no workspaces')
   })
 
+  it('a long reason on its screen is clamped inside the frame, never spilled onto its name below (QA 2026-12-04, phone-5a)', () => {
+    const long = 'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once.'
+    const html = draw({ ...live, detail: 'listed', agents: null, waiting: null }, long, long)
+    // The sentence sits in a clamp of its own, and the whole of it is still there to be read on hover.
+    expect(html).toMatch(/<p class="zv-om-say zv-om-blank" title="[^"]+"><span class="zv-om-say-text">/)
+    const css = readFileSync(new URL('../src/renderer/src/zoom/zoom.css', import.meta.url), 'utf8')
+    const rule = (selector: string): string => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    expect(rule('.zv-om-say')).toMatch(/overflow: hidden/)
+    expect(rule('.zv-om-say-text')).toMatch(/-webkit-line-clamp: \d/)
+    expect(rule('.zv-om-say-text')).toMatch(/overflow: hidden/)
+  })
+
   it('one that cannot be read keeps its shape, a blank screen saying the one thing to do, and nothing of it drawn', () => {
-    const html = draw({ ...live, detail: 'listed', agents: null, waiting: null }, 'Prove it’s you on this Mac, below, to read it.', 'Prove it’s you on this Mac, below, to read it.')
-    expect(html).toContain('Prove it’s you on this Mac, below, to read it.')
+    const html = draw({ ...live, detail: 'listed', agents: null, waiting: null }, 'Sign in again at auth.cookrew.dev, below, to read it.', 'Sign in again at auth.cookrew.dev, below, to read it.')
+    expect(html).toContain('Sign in again at auth.cookrew.dev, below, to read it.')
     expect(html).not.toContain('listed only')
     expect(html).toContain('data-read="false"')
     expect(html).not.toContain('Home lab')

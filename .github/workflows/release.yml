@@ -24,6 +24,10 @@ on:
       - 'scripts/build-cr-phone-window.mjs'
       - 'scripts/mac-signing-plan.mjs'
       - 'scripts/verify-mac-release.sh'
+      - 'scripts/mygo-graft-linux.cjs'
+      - 'scripts/dist-linux-mygo.mjs'
+      - 'scripts/check-mygo-linux.mjs'
+      - 'scripts/node-runtime.cjs'
 
 # electron-builder publishes to a GitHub release on a tag build, and that path
 # needs a token with release-write access. Both build steps pass --publish onTag:
@@ -49,6 +53,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: read
+      actions: read
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -63,6 +68,14 @@ jobs:
 
       - run: node scripts/release-gate.mjs tag "$GITHUB_REF_NAME"
 
+      # The tag's code passed CI on the commit before its version bump
+      # (scripts/release-trust.mjs): the builds do not wait ~2 min for the same
+      # suite again. Not trusted, for any reason: the suite runs as always.
+      - id: trust
+        run: node scripts/release-trust.mjs "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,10 +86,10 @@ jobs:
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
 
-      - if: matrix.task == 'typecheck'
+      - if: steps.trust.outputs.trusted != 'true' && matrix.task == 'typecheck'
         run: npm run typecheck
 
-      - if: matrix.task != 'typecheck'
+      - if: steps.trust.outputs.trusted != 'true' && matrix.task != 'typecheck'
         run: npm test -- --shard=${{ matrix.task }}/6
 
   # ONE DRAFT PER TAG, MADE BEFORE ANY BUILD. Left to the builds, the Mac and
@@ -129,8 +142,8 @@ jobs:
           node-version: 22
 
       # The macOS app IS the MyGo app since 0.7.0: electron-builder packages the bundle and
-      # scripts/mygo-graft.cjs puts `go tool mygo build`'s binary in it (P8). Windows and
-      # Linux stay Electron, which needs no Go.
+      # scripts/mygo-graft.cjs puts `go tool mygo build`'s binary in it (P8). Windows stays
+      # Electron, which needs no Go; Linux is its own job below.
       - uses: actions/setup-go@v5
         if: runner.os == 'macOS'
         with:
@@ -328,12 +341,58 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # THE LINUX MYGO BUILD: the folder a sandbox template installs at /opt/cookrew
+  # (sandbox/template/build.mjs), as Cookrew-<version>-linux-x64.tar.gz. electron-builder
+  # packs linux-unpacked, scripts/mygo-graft-linux.cjs swaps Electron for the MyGo app and
+  # a plain node, and scripts/dist-linux-mygo.mjs checks the folder (check-mygo-linux.mjs:
+  # Go app, node 24.19.0 that loads node-pty, no Electron) and the archive's size. Nothing
+  # is signed, so no secret: the token is only in the upload step, into this tag's one draft.
+  linux:
+    needs: [verify, draft]
+    if: ${{ !cancelled() && ((needs.verify.result == 'success' && needs.draft.result == 'success') || (!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped' && needs.draft.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+
+      - uses: ./.github/actions/restore-installed-deps
+        id: deps
+
+      # On a miss, postinstall builds node-pty for this runner (N-API: the plain node loads it).
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Build the Linux MyGo app
+        run: npm run dist:linux
+
+      - name: Upload to this tag's draft
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" release/Cookrew-*-linux-x64.tar.gz --clobber -R "$GITHUB_REPOSITORY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cookrew-linux
+          path: release/Cookrew-*-linux-x64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
   # LATEST ONLY MOVES FORWARD. Tags go out minutes apart, and runs finish out of
   # order: on 2026-11-30 v0.6.94's run published two minutes after v0.6.95's and
   # took Latest back, so every app was offered 0.6.94. Publishes run one at a
   # time, and a tag older than a published release goes out without Latest.
   publish:
-    needs: build
+    needs: [build, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     concurrency:
@@ -346,7 +405,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/release-gate.mjs assets "$GITHUB_REF_NAME"
+          node scripts/release-gate.mjs assets "$GITHUB_REF_NAME" --linux
           if node scripts/release-gate.mjs prerelease "$GITHUB_REF_NAME"; then
             gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease
           elif node scripts/release-gate.mjs latest "$GITHUB_REF_NAME"; then

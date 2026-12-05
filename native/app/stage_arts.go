@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -29,6 +30,13 @@ type artsState struct {
 	// transcript's height while it shows (P2).
 	open, openFor string
 	cut           float32
+	// fl is the cards floating over the transcript (arts_float.go).
+	fl artFloats
+	// railFront is the pinned browser tapped live in the Agents view's rail (pin.go · railSections), "" for the first.
+	railFront string
+	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
+	opening   string
+	openingAt time.Time
 }
 
 // artsW is the column's width: flex 0 0 196px, but a flex item is no narrower than its
@@ -108,34 +116,86 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 			return
 		}
 		ui.Scroll(c).Width(w - 20).Grow(1).Key("arts-list").Children(func() {
-			ui.Column(c).Padding(2, 8, 12, 2).Gap(16).Children(func() {
+			ui.Column(c).Padding(2, 8, 12, 2).Gap(14).Children(func() {
 				for _, t := range arts {
-					t := t
-					title := t.Title
-					cell := ui.Box(c).Size(168, 108).Key("art-" + t.ID)
-					// Its × shows while the cell is hovered (full-views.css · .zv-fv-art-cell:hover > .zv-fv-art-del).
-					hot := cell.Hovered()
-					cell.Children(func() {
-						// A thumb opens it under the transcript, or folds it away (attachView.toggle).
-						on := st.open == t.ID && st.openFor == a.ID
-						ui.Box(c).Key("art-open-" + t.ID).Label(title).OnClick(func() { s.p2ToggleAttach(a.ID, t.ID) }).Children(func() {
-							s.p2BigThumb(c, k, t)
-							if on { // .zv-fv-art.on > .zv-th::before: the seal along its edge
-								ui.Box(c).Absolute().Left(0).Top(0).Size(168, 108).Radius(8).InsetShadow(0, 0, 0, 2, k.Seal).PassThrough()
-							}
-						})
-						del := "Remove " + title
-						x := ui.Box(c).Absolute().Right(6).Top(6).Size(20, 20).Radius(10).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
-							Key("art-del-" + t.ID).Label(del).OnClick(func() { s.closing, s.closeErr = t.ID, "" }).Children(func() {
-							ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted)
-						})
-						if !hot {
-							x.Opacity(0)
-						}
-					})
+					s.artCell(c, k, a, t)
 				}
 			})
 		})
+	})
+	// A float brought near: the column lit, gold over it and a 2px gold edge at its left (arts_float.go).
+	if st.fl.hot != "" {
+		ui.Box(c).Absolute().Left(x).Top(y).Size(w, h).Background(k.Gold.Alpha(0.14)).PassThrough().HitTest(p6NoHit).Key("arts-lit").Children(func() {
+			ui.Box(c).Absolute().Left(0).Top(0).Size(2, h).Background(k.Gold)
+		})
+	}
+}
+
+// artCellH is a column card's height: its head line, 4, the thumb.
+const artCellH = 16 + 4 + 108
+
+// artCell is one artifact in the column, a compact card: its glyph and name on one line over the
+// thumb, its × on hover. A press pulls it out as a float (arts_float.go); a click opens it under the
+// transcript. While a float of it is near, or being pulled out, its place is a dashed gold slot.
+func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
+	st := &s.deep.arts
+	fl := &st.fl
+	pulling := fl.drag.id == t.ID && fl.drag.via == "pull"
+	if f := fl.cards[t.ID]; f != nil && !pulling && fl.hot != t.ID && !f.docking {
+		return
+	}
+	title := t.Title
+	// Keyed as it is made: its press (Dragged) is read before its children are.
+	cell := ui.Box(c.Key("art-open-"+t.ID)).Size(168, artCellH).Label(title)
+	s.artPull(cell, t.ID)
+	if fl.floating(t.ID) {
+		cell.Children(func() {
+			ui.Box(c).Size(168, artCellH).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(r, k.Gold.Alpha(0.12), 8)
+				p.StrokePath(dashedRoundRect(r, 1.5, 8, 6, 4), 1.5, k.Gold)
+			})
+		})
+		return
+	}
+	// Its × shows while the cell is hovered (full-views.css · .zv-fv-art-cell:hover > .zv-fv-art-del).
+	hot := cell.Hovered()
+	on := st.open == t.ID && st.openFor == a.ID
+	cell.OnClick(func() {
+		if fl.pulled == t.ID { // the press that pulled it out is no click
+			fl.pulled = ""
+			return
+		}
+		s.p2ToggleAttach(a.ID, t.ID)
+	}).Children(func() {
+		ui.Column(c).Gap(4).Children(func() {
+			// The head line: glyph and name, mono 10.5, cut with an ellipsis.
+			ui.Row(c).Height(16).Width(168).Gap(5).Padding(0, 2).AlignItems(ui.Center).PassThrough().Children(func() {
+				CrGlyph(c, t.Kind, k.InkSoft, 11)
+				ui.Text(c, title).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+			})
+			ui.Box(c).Size(168, 108).PassThrough().Children(func() {
+				s.p2BigThumb(c, k, t)
+				if on { // .zv-fv-art.on > .zv-th::before: the seal along its edge
+					ui.Box(c).Absolute().Left(0).Top(0).Size(168, 108).Radius(8).InsetShadow(0, 0, 0, 2, k.Seal).PassThrough()
+				}
+			})
+		})
+		x := ui.Box(c).Absolute().Right(6).Top(16+4+6).Size(20, 20).Radius(10).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+			Key("art-del-" + t.ID).Label("Remove " + title).OnClick(func() { s.closing, s.closeErr = t.ID, "" }).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted)
+		})
+		if !hot {
+			x.Opacity(0)
+		}
+		// Its pin, left of the ×: shown on hover, and always while the card is pinned (its mark).
+		pinned := false
+		if card := s.itemCard(t.ID); card != nil {
+			pinned = card.Pinned
+		}
+		pin := s.pinButton(c, k, "art-pin-"+t.ID, t.ID, title).Absolute().Right(30).Top(16+4+5).Background(k.Card).Border(1, k.Hair2).Radius(11)
+		if !hot && !pinned {
+			pin.Opacity(0)
+		}
 	})
 }
 

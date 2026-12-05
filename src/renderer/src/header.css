@@ -1113,7 +1113,7 @@
     border-radius: 50%;
     background: var(--sumi-card, var(--cream-hi));
     color: var(--sumi-ink, var(--ink));
-    font: 600 20px/1 var(--sumi-serif, Georgia, serif);
+    font: 600 20px/1 var(--sumi-serif, Georgia, Literata, serif);
     cursor: pointer;
     -webkit-app-region: no-drag;
   }
@@ -1151,7 +1151,7 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-family: var(--sumi-serif, 'Iowan Old Style', Palatino, Georgia, serif);
+    font-family: var(--sumi-serif, 'Iowan Old Style', Palatino, Literata, Georgia, serif);
     font-weight: 600;
     line-height: 1.05;
     color: var(--sumi-ink, var(--ink));

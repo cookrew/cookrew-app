@@ -104,6 +104,7 @@ describe('signing in', () => {
     expect((await page.registry('POST', '/v2/me/password', { next: 'another-password-123' }, bearer(token ?? ''))).status).toBe(403)
     // The verifier is gone the moment it is spent.
     expect(page.pending.getItem(PENDING_KEY)).toBeNull()
+    expect(page.kept.getItem(PENDING_KEY)).toBeNull()
   })
 
   it('is the same device every time this browser signs in', async () => {
@@ -142,7 +143,7 @@ describe('signing in', () => {
     const page = openConsolePage(site, now)
     await page.session.boot()
     await page.session.signIn('/d/x')
-    const state = JSON.parse(page.pending.getItem(PENDING_KEY) ?? '{}').state as string
+    const state = (JSON.parse(page.kept.getItem(PENDING_KEY) ?? '[]') as { state: string }[]).at(-1)?.state as string
     expect(await page.session.complete({ code: null, state, error: 'cancelled' })).toMatchObject({ ok: false, message: 'Cancelled.' })
 
     await page.session.signIn('/')
@@ -241,7 +242,7 @@ describe('staying signed in', () => {
     clock += CONSOLE_SESSION_TTL_MS + MINUTE
     const page = openConsolePage(site, now, one)
     await page.session.boot()
-    expect(page.session.get()).toEqual({ status: 'signed-out' })
+    expect(page.session.get()).toEqual({ status: 'signed-out', ended: true, why: 'removed' })
     expect(page.session.token()).toBeNull()
     expect(page.kept.getItem(SESSION_KEY)).toBeNull()
   })
@@ -363,7 +364,7 @@ describe('two tabs of one browser', () => {
     again.kept.setItem(SESSION_KEY, one.kept.getItem(SESSION_KEY) ?? JSON.stringify({ token: live, exp: clock + MINUTE, username, deviceId: (await a.device()).id }))
     clock += CONSOLE_SESSION_TTL_MS
     await again.session.boot()
-    expect(again.session.get()).toEqual({ status: 'signed-out' })
+    expect(again.session.get()).toEqual({ status: 'signed-out', ended: true, why: 'signed-out' })
   })
 
   it('signing out in one signs the other out', async () => {
@@ -461,7 +462,7 @@ describe('the device pass by password', () => {
     const page = await signedIn()
     const device = (await page.device()).id
     const before = page.calls.length
-    expect(await page.session.passByPassword('/d/22222222-2222-4222-8222-222222222222')).toEqual({ ok: true })
+    expect(await page.session.passElsewhere('/d/22222222-2222-4222-8222-222222222222')).toEqual({ ok: true })
     expect(page.went.at(-1)?.startsWith(`${site.A}/?request=`)).toBe(true)
     // The page asked with its session and sent no password anywhere.
     const opened = page.calls.slice(before).find((call) => call.path === '/v2/auth/requests')
@@ -480,7 +481,7 @@ describe('the device pass by password', () => {
   it('is not started by a page that is not signed in', async () => {
     const page = openConsolePage(site, now)
     await page.session.boot()
-    expect(await page.session.passByPassword('/')).toEqual({ ok: false, message: 'Sign in first.' })
+    expect(await page.session.passElsewhere('/')).toEqual({ ok: false, message: 'Sign in first.' })
     expect(page.went).toEqual([])
     expect(page.calls).toEqual([])
   })

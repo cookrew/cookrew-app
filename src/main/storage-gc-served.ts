@@ -1,3 +1,6 @@
+// DEPRECATED (owner, 2026-12-05): there are no served agents and nothing in use
+// spawns one. This module stays only until the served code is removed; do not
+// build on it. Name-reach (ask-reach.ts) no longer treats served callers apart.
 import { readdirSync, statSync, type Dirent } from 'node:fs'
 import path from 'node:path'
 import { safeSegment, sessionSegment } from './session-sandbox'

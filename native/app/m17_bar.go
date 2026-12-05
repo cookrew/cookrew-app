@@ -37,6 +37,12 @@ type m17BarCard struct {
 	p7Agent  *m17RemoteAgent
 	p7Item   *m17RemoteItem
 	p7ItemAt int
+	// heldFace and heldItem are the face the card opened from, kept in its stack at
+	// heldFaceAt / heldItemAt while the card is up (bar-inbox.ts · withHeld).
+	heldFace   *p6Face
+	heldFaceAt int
+	heldItem   *m17Artifact
+	heldItemAt int
 	// face is the face it opened from, in stage coordinates; set while it is open.
 	face    rect
 	hasFace bool
@@ -62,11 +68,17 @@ func (s *Store) m17BarOpen(kind, id string, away bool, face rect, hasFace bool) 
 }
 
 // m17BarGoTo is the second tap: its full view, or where it lives.
+//
+// Another workspace's card goes to it THERE, as the renderer's jump does
+// (BarGroups.tsx · goTo → canvas-ui.ts · jumpToNode → zoom-store.ts · jumpTo):
+// through the tile's own doors, which move the level's workspace (`s.open`)
+// with the switch. A bare switchFront brought the workspace to the front and
+// left the agents level drawing the old crew.
 func (s *Store) m17BarGoTo(kind, id string, away bool) {
 	if kind == "agent" {
 		if away {
 			if ws, _ := s.m17AwayAgent(id); ws != nil {
-				s.switchFront(ws.ID)
+				s.p6OpenAgent(ws.ID, id, true)
 			}
 			return
 		}
@@ -77,7 +89,7 @@ func (s *Store) m17BarGoTo(kind, id string, away bool) {
 		if art, ok := s.m17ArtifactByID(id); ok {
 			for _, ws := range s.localWorkspaces() {
 				if ws.ID == art.WorkspaceID {
-					s.switchFront(ws.ID)
+					s.p6OpenItems(ws.ID, id, true)
 				}
 			}
 		}
@@ -224,7 +236,7 @@ func (s *Store) m17WaitCard(c *ui.Context, k Ink, b *m17BarCard, a FleetAgent, v
 	cardH := b.p4H
 	x, y := m17BarSpot(face, cw, cardH, w, floor, 0)
 	shown := cardH > 0
-	card := At(s.waitCardLook(c, k, a, v, float32(math.Max(180, floor-20))).ZIndex(55).
+	card := At(s.waitCardLook(c, k, a, v, float32(math.Max(180, floor-20)), m17LocalReason(a)).ZIndex(55).
 		Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown), x, y).Key("bar-card-" + a.ID).Label(a.Name + " needs you")
 	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
 		b.p4H = float64(r.H)
@@ -233,8 +245,9 @@ func (s *Store) m17WaitCard(c *ui.Context, k Ink, b *m17BarCard, a FleetAgent, v
 }
 
 // waitCardLook is the card itself (BarWaitCard.tsx · .cr-pet-card.wc-card),
-// as tall as it reads up to maxH (0: no bound): the bar's, and a pet's.
-func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, maxH float32) ui.Element {
+// as tall as it reads up to maxH (0: no bound): the bar's, and a pet's. The
+// bar's carries ✓ and – before its × (hitl: its reason; nil for none).
+func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, maxH float32, hitl *m17HitlReason) ui.Element {
 	ch := v.choice
 	const cw = 340.0
 	card := ui.Column(c).Width(cw).Padding(10, 12, 12, 12).Gap(8).
@@ -252,9 +265,13 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 				ui.Text(c, a.Name).Font(Serif).FontSize(15).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Height(18).Translate(0, -2)
 				ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).FontWeight(600).LetterSpacing(0.95).LineHeight(1.3).TextColor(k.Wait).NoWrap().Height(12.35).Translate(0, -1)
 			})
-			ui.Box(c).Size(28, 28).Margin(-4, -6, 0, 0).AlignSelf(ui.Start).Radius(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
-			}).Key("bar-wait-x").Label("Close " + a.Name + "'s card").OnClick(s.m17BarClose)
+			// ✓ and – just before the ×, as round as it (owner 12-05: read, later, close).
+			ui.Row(c).Gap(m17ButtonGap).Margin(-4, -6, 0, 0).AlignSelf(ui.Start).Children(func() {
+				s.m17HitlButtons(c, k, hitl, m17WaitX)
+				ui.Box(c).Size(28, 28).Radius(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
+				}).Key("bar-wait-x").Label("Close " + a.Name + "'s card").OnClick(s.m17BarClose)
+			})
 		})
 		// .wc-card-ask: the question, the steps, the rows, 6 apart.
 		ui.Column(c).FillWidth().Gap(6).Shrink(1).MinHeight(0).Children(func() {
@@ -319,10 +336,10 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	agent := *ag
 	s.m17AwayCard(c, k, b, face, w, h, m17Away{
 		face:  func() { s.agentFace(c, k, agent.ID, agent.Harness, status, agent.Orch, 32, "small") },
-		title: ag.Name, where: ws.Name, line: line, key: "bar-away-" + ag.ID,
+		title: ag.Name, where: ws.Name, line: line, key: "bar-away-" + ag.ID, hitl: m17LocalReason(agent),
 		open: func() {
 			s.m17BarClose()
-			s.switchFront(ws.ID)
+			s.m17BarGoTo("agent", agent.ID, true)
 		},
 	})
 }
@@ -332,6 +349,8 @@ type m17Away struct {
 	face                                    func()
 	title, where, machine, line, since, key string
 	open                                    func()
+	// hitl is an agent's reason: ✓ and – and a × stand in the card's corner (nil: none).
+	hitl *m17HitlReason
 }
 
 // m17AwayCard is BarAwayCard: read-only — who or what, where, why it is here, and the way there.
@@ -348,19 +367,31 @@ func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 		openWord = "Open on " + a.machine
 		whereCol, openCol = k.Seal, k.Seal
 	}
+	// An agent's reason puts ✓, – and × in the card's top right corner, the words beside them narrower.
+	head := float32(208)
+	if a.hitl != nil {
+		// The card's 280 less its left 14, the face and its 10, the buttons 6 from the edge, and 4 clear.
+		head = 280 - 14 - 42 - (6 + m17ButtonsW(m17WaitX, 3)) - 4
+	}
 	// .cr-pet-card.zv-away-card: 280 wide, 12/14 in, its parts 8 apart (a flex column: no margin collapses).
 	card := At(ui.Column(c).Width(280).ZIndex(55).Padding(12, 14).Gap(8).
 		Background(k.Card).Radius(14).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).
 		Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown).Children(func() {
+		if a.hitl != nil {
+			ui.Row(c).Absolute().Top(6).Right(6).Gap(m17ButtonGap).ZIndex(2).Children(func() {
+				s.m17HitlButtons(c, k, a.hitl, m17WaitX)
+				m17HitlButton(c, k, m17WaitX, "×", "Close "+a.title+"'s card", "bar-away-x", s.m17BarClose)
+			})
+		}
 		// .zv-away-head: the face (32), 10 to the name (Inter 16/700) over where it is (mono 11/1.3).
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(32, 32).AlignItems(ui.Center).Justify(ui.Center).Children(a.face)
-			ui.Column(c).Width(208).Children(func() {
+			ui.Column(c).Width(head).Children(func() {
 				ui.Text(c, a.title).Font(Sans).FontSize(16).FontWeight(700).TextColor(k.Ink).SingleLine().Height(20)
 				// It wraps (another machine's runs to two lines), 14.3 to a line, the mono lifted 2.
 				ww, _ := c.MeasureText(0, ui.Span{Text: where, Font: Mono, Size: 11})
-				lines := max(1, float32(math.Ceil(float64((ww+0.22*float32(len([]rune(where))))/208))))
-				ui.Text(c, where).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(whereCol).Wrap().Width(208).
+				lines := max(1, float32(math.Ceil(float64((ww+0.22*float32(len([]rune(where))))/head))))
+				ui.Text(c, where).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(whereCol).Wrap().Width(head).
 					Height(14.3*lines).Translate(0, -2)
 			})
 		})
@@ -454,7 +485,7 @@ func (s *Store) m17BarItem(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	card := At(ui.Column(c).Width(p4ItemCardW).ZIndex(55).Padding(14).Gap(12).Background(k.Card).Radius(14).
 		Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Opacity(map[bool]float32{true: 1, false: 0}[cardH > 0]).IgnoreInput(cardH == 0).Children(func() {
 		s.p4ItemCard(c, k, it, crew, petControls{
-			Open:  func() { s.m17BarClose(); s.openItem(art.ID) },
+			Open:  func() { s.m17BarClose(); s.m17BarGoTo("item", art.ID, b.Away) },
 			Close: s.m17BarClose,
 		}, func(id string) { s.m17BarClose(); s.openFull(id) }, since, p4ItemCardW-30)
 	}), x, y).Key("bar-item-" + art.ID).Label(art.Title)

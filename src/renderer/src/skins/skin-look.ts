@@ -132,12 +132,12 @@ export const onFill = (fill: string, p: Pal): string => {
 const pal = (dark: boolean, c: Omit<Pal, 'dark'>): Pal => ({ dark, ...c })
 
 const FACE = {
-  serif: "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif",
-  songti: "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, serif",
+  serif: "Georgia, Literata, 'Songti SC', 'STSong', 'Noto Serif SC', serif",
+  songti: "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, Literata, serif",
   mono: "'JetBrains Mono', 'SF Mono', Menlo, 'PingFang SC', monospace",
-  din: "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif",
-  futura: "Futura, 'Century Gothic', 'Avenir Next', 'PingFang SC', sans-serif",
-  rounded: "'Arial Rounded MT Bold', 'SF Pro Rounded', Nunito, 'PingFang SC', sans-serif"
+  din: "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', Inter, 'PingFang SC', sans-serif",
+  futura: "Futura, 'Century Gothic', 'Avenir Next', Inter, 'PingFang SC', sans-serif",
+  rounded: "'Arial Rounded MT Bold', 'SF Pro Rounded', Nunito, Inter, 'PingFang SC', sans-serif"
 } as const
 
 // ── textures, drawn once per pick ───────────────────────────────────────
@@ -354,7 +354,7 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
       signal: '#e0533f', good: '#6fb87a', warn: '#e2a540',
       blue: '#7d9bd1', ai: '#b48ac4', media: '#e0705f', dev: '#66b3a9'
     }),
-    display: "Georgia, 'Times New Roman', 'Songti SC', 'STSong', serif",
+    display: "Georgia, 'Times New Roman', Literata, 'Songti SC', 'STSong', serif",
     texture: (p) => [specks(p.ink, p.dark ? 0.05 : 0.07, 90), vignette('#5a3c14', p.dark ? 0.3 : 0.14)]
   },
   phosphor: {
@@ -565,11 +565,11 @@ export const skinSwatch = (id: SkinId, night: boolean): Swatch => {
   // Ink and root draw from their own sheets (ink-theme.css, root-theme.css); these are their values.
   if (id === 'ink') {
     return night
-      ? { paper: '#15130f', card: '#211e18', ink: '#ece4d2', muted: '#9a917f', accent: '#d6a24e', onAccent: '#15130f', display: "'Iowan Old Style', Palatino, Georgia, serif" }
-      : { paper: '#f4efe4', card: '#fbf8f1', ink: '#1d1a16', muted: '#6f675b', accent: '#e2b866', onAccent: '#1d1a16', display: "'Iowan Old Style', Palatino, Georgia, serif" }
+      ? { paper: '#15130f', card: '#211e18', ink: '#ece4d2', muted: '#9a917f', accent: '#d6a24e', onAccent: '#15130f', display: "'Iowan Old Style', Palatino, Literata, Georgia, serif" }
+      : { paper: '#f4efe4', card: '#fbf8f1', ink: '#1d1a16', muted: '#6f675b', accent: '#e2b866', onAccent: '#1d1a16', display: "'Iowan Old Style', Palatino, Literata, Georgia, serif" }
   }
   if (id === 'root') {
-    return { paper: '#050706', card: '#0e1210', ink: '#dce1db', muted: '#8a948b', accent: '#ff3b3b', onAccent: '#050706', display: "'Helvetica Neue', Helvetica, Arial, sans-serif" }
+    return { paper: '#050706', card: '#0e1210', ink: '#dce1db', muted: '#8a948b', accent: '#ff3b3b', onAccent: '#050706', display: "'Helvetica Neue', Helvetica, Arial, Inter, sans-serif" }
   }
   const p = paletteOf(id, night)
   const accent = skinInfo(id).accent

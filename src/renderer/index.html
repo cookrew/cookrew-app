@@ -23,8 +23,9 @@
          refuses every path under /relay/@user/desktop/<id>/ that has no session. -->
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <meta name="theme-color" content="#f4efe4" />
-    <!-- No third-party fonts: the five families are @font-face rules in
-         styles.css over hashed woff2 assets on this origin (perf lane L7). -->
+    <!-- No third-party fonts: every family is an @font-face rule in styles.css
+         over hashed woff2 assets on this origin (perf lane L7), and every face
+         stack names one of them before its generic (tests/console-fonts.test.ts). -->
   </head>
   <body>
     <div id="root"></div>

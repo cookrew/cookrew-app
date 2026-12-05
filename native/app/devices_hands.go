@@ -76,7 +76,12 @@ func (s *Store) dvAtRest() bool {
 // [aria-modal] and focusPlace 'elsewhere'): a field that takes text (the prompt, a
 // card's reply box, a name), the board, the wall, a sheet, a menu.
 func (s *Store) dvKeysFree(c *ui.Context) bool {
-	return s.dvAtRest() && !c.FocusTakesText() && s.p1NothingOver() && s.shell.crash == nil && s.crashAsk == nil &&
+	return s.dvAtRest() && s.p1NothingOver() && s.keysNoSheet()
+}
+
+// keysNoSheet: none of the sheets and asks the stops' keys give way to is up (any stop's: agent_keys.go too).
+func (s *Store) keysNoSheet() bool {
+	return s.shell.crash == nil && s.crashAsk == nil &&
 		s.m17.bar == nil && (s.hints == nil || !s.hints.pairing) && s.launch == nil && !s.modelGuide.sheetOpen &&
 		s.daemonDown == "" && !s.shell.upd.confirm && (s.remote == nil || !s.remote.confirm) && !s.pr.open
 }
@@ -121,6 +126,11 @@ func (s *Store) dvOpen(p dvSpot) {
 // dvPickByKey stands on p, as a press would, and brings its face into sight.
 func (s *Store) dvPickByKey(p dvSpot) {
 	s.dv.reveal = p.key()
+	// The caret goes to its card's reply box (use-agent-keys.ts · focusPickBox).
+	s.ak.caret = p.Agent
+	if !p.Local {
+		s.ak.caret = remoteBox
+	}
 	if !p.Local {
 		if r := s.m17.remote; r != nil && r.MachineID == p.Machine && r.AgentID == p.Agent {
 			return
@@ -157,7 +167,9 @@ func (s *Store) dvKeys(c *ui.Context) {
 		return
 	}
 	at := s.dvPicked()
-	if at != nil && c.Shortcut(0, ui.KeyEscape) {
+	// A popped card's reply box: Tab still steps on, the arrows only while it is empty (agent_keys.go · akMayRead).
+	tab, arrows := s.akMayRead(c, true), s.akMayRead(c, false)
+	if at != nil && tab && c.Shortcut(0, ui.KeyEscape) {
 		s.dvClose()
 		return
 	}
@@ -165,14 +177,17 @@ func (s *Store) dvKeys(c *ui.Context) {
 		return
 	}
 	var next *dvSpot
-	switch {
-	case c.Shortcut(0, ui.KeyTab), c.Shortcut(0, ui.KeyRight):
+	sides := s.akSides(c)
+	switch step := s.ak.takeStep(); {
+	case step != 0 && arrows:
+		next = dvStep(s.dv.ring, at, step)
+	case tab && c.Shortcut(0, ui.KeyTab), sides && c.Shortcut(0, ui.KeyRight):
 		next = dvStep(s.dv.ring, at, 1)
-	case c.Shortcut(ui.Shift, ui.KeyTab), c.Shortcut(0, ui.KeyLeft):
+	case tab && c.Shortcut(ui.Shift, ui.KeyTab), sides && c.Shortcut(0, ui.KeyLeft):
 		next = dvStep(s.dv.ring, at, -1)
-	case c.Shortcut(0, ui.KeyDown):
+	case arrows && c.Shortcut(0, ui.KeyDown):
 		next = s.dvToward(at, 1)
-	case c.Shortcut(0, ui.KeyUp):
+	case arrows && c.Shortcut(0, ui.KeyUp):
 		next = s.dvToward(at, -1)
 	}
 	if next != nil {

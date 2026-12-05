@@ -19,6 +19,8 @@
  * self-destruction into an immediate refusal that says why.
  */
 
+import { EXIT_REFUSED } from './daemon/exit-refused'
+
 export interface SelfHostRefusal {
   terminalId: string
   session: string
@@ -50,6 +52,28 @@ export function selfHostRefusalMessage(refusal: SelfHostRefusal): string {
     `Refusing to start: this shell is a Cookrew terminal (${refusal.terminalId}) hosted by the ` +
     `'${refusal.session}' session this instance would adopt. Booting here makes the app take over ` +
     `its own launcher's pane and kill itself about a minute in. Launch it from a terminal outside ` +
-    `Cookrew instead.`
+    `Cookrew, or from the Dock or Finder, instead.`
   )
+}
+
+/**
+ * The guard as an entry runs it, first: on a pane of its own session it says
+ * why (stderr) and leaves with EXIT_REFUSED, a refusal its owner shows in these
+ * words, never a crash. True: it refused (exit was called).
+ *
+ * cookrewd runs it in its entry, before main loads (daemon/entry.ts); Electron's
+ * main in index.ts. Crash issue #141: it left with 1, and the MyGo app filed
+ * the refusal as "cookrewd quit unexpectedly (exit code 1)".
+ */
+export function refuseSelfHostedLaunch(
+  env: Record<string, string | undefined>,
+  ownSession: string,
+  exit: (code: number) => void,
+  say: (message: string) => void = (message) => console.error(message)
+): boolean {
+  const refusal = selfHostedLaunch(env, ownSession)
+  if (!refusal) return false
+  say(selfHostRefusalMessage(refusal))
+  exit(EXIT_REFUSED)
+  return true
 }

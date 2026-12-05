@@ -22,6 +22,8 @@ type useDesk struct {
 	host    *remoteHostView
 	cards   map[string]*cardDesk
 	confirm *remoteActs // whose question is up (RemoteConfirmView)
+	// The agents' cursors over each browser card, by card id (agent_cursors.go).
+	cursors map[string][]agentCursor
 	// What this device holds to reach a locked Mac (authStore().connectCode(), the vault).
 	connectCode string
 	vault       *unlockVault
