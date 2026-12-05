@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { EncoderPage } from '../../src/main/cast-encoder'
+import { keychainOutOfReach } from '../../src/main/headless-chrome'
 
 export async function encoderChrome(chrome: string, url: string): Promise<{ page: EncoderPage; close: () => void }> {
   const profile = mkdtempSync(path.join(tmpdir(), 'cookrew-encoder-'))
@@ -20,6 +21,8 @@ export async function encoderChrome(chrome: string, url: string): Promise<{ page
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
+    // A HOME that is not the account's has no login keychain: without this, macOS asks for one (chrome-keychain.mjs).
+    ...(keychainOutOfReach() ? ['--use-mock-keychain'] : []),
     url
   ]
   const proc: ChildProcess = spawn(chrome, args, { stdio: ['ignore', 'ignore', 'pipe'] })
