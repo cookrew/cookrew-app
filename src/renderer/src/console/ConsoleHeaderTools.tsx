@@ -2,13 +2,33 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from 'react-dom'
 import { CrIcon } from '../icons'
 import { isBoardKey } from '../BoardSearch'
-import { askCanvasPick } from '../zoom/agent-keys'
+import { InkAvatar } from '../zoom/InkAvatar'
 import { FOLD_LIGHTS, FOLD_LIGHT_NAMES, setFoldLight, useFoldLight } from '../zoom/fold-light'
 import { canFullscreen, installedFullscreen, pageMedia, toggleFullscreen, useFullscreen } from '../fullscreen'
 import { schemeIsDark, setTheme, useTheme } from '../color-scheme'
 import { skinInfo } from '../../../shared/skins'
 import type { ConsoleMachine } from './console-devices'
-import { matchRows, pickRow, searchRowsOf, SEARCH_SHOWN, stepActive, waitingOf, workingOf, type SearchRow } from './console-search'
+import {
+  boardEntries,
+  foundWords,
+  kindCountsOf,
+  matchRows,
+  pickRow,
+  rowsOfKind,
+  ROW_KINDS,
+  searchRowsOf,
+  stepActive,
+  waitingOf,
+  workingOf,
+  KIND_WORDS,
+  type BoardKind,
+  type SearchRow
+} from './console-search'
+// THE DESKTOP'S BOARD IS DRAWN WITH THE DESKTOP'S OWN SHEETS: its panel, its rows, its chips
+// (agent-roster.css · RosterPanel/AgentRow; team-fork.css · tf-panel/tf-head). Loaded with this
+// chunk, not the console's first load.
+import '../team-fork.css'
+import '../agent-roster.css'
 
 /**
  * THE CONSOLE'S BAR, ITS RIGHT SIDE, AS THE DESKTOP'S (owner 2026-12-05: the
@@ -24,16 +44,16 @@ const SkinSheetView = lazy(() => import('../skins/SkinSheet').then((m) => ({ def
 /** The drop hangs this far under the bar's bottom edge (BoardSearch.tsx · DROP_PX). */
 const DROP_PX = 6
 
-const placeOf = (row: SearchRow): string => `${row.workspaceName} · ${row.machineName}`
-
 export interface ConsoleSearchProps {
   readonly machines: readonly ConsoleMachine[]
-  readonly onEnter: (machine: string, workspace: string, side: 'agents' | 'items', agent?: string | null) => void
+  /** Into a machine at the row's own place: a workspace's crew with the agent named, or an artifact's full view. */
+  readonly onEnter: (machine: string, workspace: string, side: 'agents' | 'items', agent?: string | null, item?: string | null) => void
 }
 
 export function ConsoleSearch({ machines, onEnter }: ConsoleSearchProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<BoardKind>('all')
   const [active, setActive] = useState(-1)
   const [top, setTop] = useState<number | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -41,18 +61,21 @@ export function ConsoleSearch({ machines, onEnter }: ConsoleSearchProps): React.
   const input = useRef<HTMLInputElement>(null)
   const rows = useMemo(() => searchRowsOf(machines), [machines])
   const found = useMemo(() => matchRows(rows, query), [rows, query])
-  const shown = found.slice(0, SEARCH_SHOWN)
+  const searching = query.trim() !== ''
+  // The rows the keys walk: all of them, or the one kind the chips chose.
+  const shown = useMemo(() => rowsOfKind(found, kind), [found, kind])
   const waiting = waitingOf(rows)
 
   const close = useCallback((): void => {
     setOpen(false)
     setQuery('')
+    setKind('all')
     setActive(-1)
     input.current?.blur()
   }, [])
   const pick = (row: SearchRow): void => {
     close()
-    pickRow(row, { askPick: askCanvasPick, enter: onEnter })
+    pickRow(row, { enter: onEnter })
   }
 
   // `/` from anywhere that is not a text field (BoardSearch.tsx · isBoardKey).
@@ -67,8 +90,11 @@ export function ConsoleSearch({ machines, onEnter }: ConsoleSearchProps): React.
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // A new query starts the list at its top.
-  useEffect(() => setActive(query.trim() ? 0 : -1), [query])
+  // A new query starts the list at its top, every kind showing again.
+  useEffect(() => {
+    setKind('all')
+    setActive(query.trim() ? 0 : -1)
+  }, [query])
 
   useLayoutEffect(() => {
     if (!open) return undefined
@@ -105,7 +131,7 @@ export function ConsoleSearch({ machines, onEnter }: ConsoleSearchProps): React.
 
   // The row the keys stand on stays in sight.
   useEffect(() => {
-    if (active >= 0) pop.current?.querySelector(`[data-row="${active}"]`)?.scrollIntoView?.({ block: 'nearest' })
+    if (active >= 0) pop.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -174,7 +200,7 @@ export function ConsoleSearch({ machines, onEnter }: ConsoleSearchProps): React.
         top !== null &&
         createPortal(
           <div className="cr-board-pop" ref={pop} style={{ top }}>
-            <SearchList rows={shown} total={found.length} empty={rows.length === 0} active={active} onActive={setActive} onPick={pick} />
+            <SearchList rows={found} searching={searching} kind={kind} active={active} query={query} onKind={setKind} onActive={setActive} onPick={pick} />
           </div>,
           document.body
         )}
@@ -182,51 +208,155 @@ export function ConsoleSearch({ machines, onEnter }: ConsoleSearchProps): React.
   )
 }
 
-/** The drop: a row per agent, browser or note, the one the keys stand on lit. */
-export function SearchList({ rows, total, empty, active, onActive, onPick }: {
+/** The phase a face and its rail say (AgentRow.tsx · PHASE_LABEL), from the status the summary gave. */
+const PHASE: Record<string, { phase: string; label: string }> = {
+  waiting: { phase: 'waiting', label: 'NEEDS YOU' },
+  working: { phase: 'working', label: 'WORKING' },
+  failed: { phase: 'failed', label: 'FAILED' },
+  done: { phase: 'done', label: 'DONE' },
+  idle: { phase: 'quiet', label: 'QUIET' },
+  offline: { phase: 'offline', label: 'OFFLINE' }
+}
+
+/** One agent of any machine's crew, as the desktop's AgentRow draws it: rail by phase, face, chips and its latest line. */
+function AgentResult({ row, active, onPick }: { readonly row: Extract<SearchRow, { kind: 'agent' }>; readonly active: boolean; readonly onPick: () => void }): React.JSX.Element {
+  const phase = PHASE[row.status] ?? PHASE.idle
+  return (
+    <div className={`ags-row${active ? ' selected' : ''}`} data-phase={phase.phase} data-active={active || undefined} role="option" aria-selected={active} tabIndex={-1} title={row.name} onMouseDown={(e) => e.preventDefault()} onClick={onPick}>
+      <span className="ags-avatar">
+        <span className={`vi-avatar ${row.status}`}>
+          <InkAvatar id={row.agent} preset={row.preset} orch={row.orch} status={row.status} weight="small" />
+        </span>
+      </span>
+      <span className="ags-body">
+        <span className="ags-nameline">
+          <span className="ags-name">{row.name}</span>
+          <span className="cr-chip">{row.preset}</span>
+          {row.orch && <span className="cr-chip amber">ORCH</span>}
+          <span className="cr-chip violet">{row.workspaceName}</span>
+          <span className="cr-chip" title={row.machineName}>
+            {row.machineName}
+          </span>
+        </span>
+        {(row.line || row.word) && (
+          <span className="ags-turn">
+            {row.line && <span className="ags-latest-text">{row.line}</span>}
+            <span className="ags-meta">
+              <span className="ags-phase">{phase.label}</span>
+            </span>
+          </span>
+        )}
+      </span>
+    </div>
+  )
+}
+
+/** A browser or a note of any machine's workspace, as NoteRow/BrowserRow draw one: the tile, the kind chip, where it is. */
+function ElementResult({ row, active, onPick }: { readonly row: Extract<SearchRow, { kind: 'browser' | 'note' }>; readonly active: boolean; readonly onPick: () => void }): React.JSX.Element {
+  const kind = row.kind === 'browser' ? 'BROWSER' : 'NOTE'
+  return (
+    <div className={`ags-row ags-element${active ? ' selected' : ''}`} data-active={active || undefined} role="option" aria-selected={active} tabIndex={-1} title={row.name} onMouseDown={(e) => e.preventDefault()} onClick={onPick}>
+      <span className={`ags-avatar ags-el-tile ${row.kind}`}>
+        <CrIcon name={row.kind} />
+      </span>
+      <span className="ags-body">
+        <span className="ags-nameline">
+          <span className="ags-name">{row.name}</span>
+          <span className="cr-chip">{kind}</span>
+          <span className="cr-chip violet">{row.workspaceName}</span>
+          <span className="cr-chip" title={row.machineName}>
+            {row.machineName}
+          </span>
+        </span>
+        {row.line && <span className="ags-line">{row.line}</span>}
+      </span>
+    </div>
+  )
+}
+
+/**
+ * THE DROP: the desktop's BOARD panel (RosterPanel.tsx, variant popover), over
+ * every machine the console can read. A search groups what it found by kind —
+ * agents, browsers, notes — each kind's first few under its head and an "all N"
+ * under them, with the kind chips above; at rest it is the plain board. The
+ * row the keys stand on is lit; a press opens that row's own place.
+ */
+export function SearchList({ rows, searching = false, kind = 'all', active = -1, query = '', onKind = () => undefined, onActive = () => undefined, onPick }: {
+  /** Every row that matched, every kind. */
   readonly rows: readonly SearchRow[]
-  readonly total: number
-  /** No machine can be read: there is nothing to look through yet. */
-  readonly empty: boolean
-  readonly active: number
-  readonly onActive: (at: number) => void
+  /** A query is up: the count reads what was found, and the kind chips show. */
+  readonly searching?: boolean
+  readonly kind?: BoardKind
+  /** The row the keys stand on: its place in rowsOfKind(rows, kind). */
+  readonly active?: number
+  readonly query?: string
+  readonly onKind?: (kind: BoardKind) => void
+  readonly onActive?: (at: number) => void
   readonly onPick: (row: SearchRow) => void
 }): React.JSX.Element {
-  if (rows.length === 0) {
-    return (
-      <div className="cd-find">
-        <p className="cd-find-none">{empty ? 'No machine can be read yet.' : 'Nothing matches.'}</p>
-      </div>
+  const counts = kindCountsOf(rows)
+  // At rest the plain board: every row, no heads and no "all N" (the desktop's panel at rest).
+  const entries: ReturnType<typeof boardEntries> = searching ? boardEntries(rows, kind) : rowsOfKind(rows, kind).map((row, at) => ({ kind: 'row', row, at }))
+  const agents = rows.filter((row) => row.kind === 'agent')
+  // At rest the count is who has run, as the desktop's panel says it: resting and offline agents are not "active".
+  const live = agents.filter((row) => row.kind === 'agent' && row.status !== 'idle' && row.status !== 'offline').length
+  const count = searching ? foundWords(counts) : `${live} active · ${agents.length} total`
+  const chips = searching && rows.length > 0
+  const row = (entry: Extract<ReturnType<typeof boardEntries>[number], { kind: 'row' }>): React.JSX.Element =>
+    entry.row.kind === 'agent' ? (
+      <AgentResult key={entry.row.key} row={entry.row} active={entry.at === active} onPick={() => onPick(entry.row)} />
+    ) : (
+      <ElementResult key={entry.row.key} row={entry.row} active={entry.at === active} onPick={() => onPick(entry.row)} />
     )
-  }
   return (
-    <div className="cd-find">
-      <ul className="cd-find-list" id="cd-find-list" role="listbox" aria-label="Found">
-        {rows.map((row, i) => (
-          <li
-            key={row.key}
-            id={`cd-find-${i}`}
-            data-row={i}
-            role="option"
-            aria-selected={i === active}
-            className="cd-find-row"
-            data-kind={row.kind}
-            data-status={row.kind === 'agent' ? row.status : undefined}
-            // Down, not click: the box would lose focus first and the list fold under the press.
-            onMouseDown={(e) => e.preventDefault()}
-            onMouseEnter={() => onActive(i)}
-            onClick={() => onPick(row)}
-          >
-            <span className="cd-find-mark" aria-hidden="true">
-              {row.kind === 'agent' ? <span className="cd-find-dot" /> : <CrIcon name={row.kind} />}
-            </span>
-            <span className="cd-find-name">{row.name}</span>
-            <span className="cd-find-where">{row.kind === 'agent' ? `${row.word} · ${placeOf(row)}` : placeOf(row)}</span>
-            {row.line && <span className="cd-find-line">{row.line}</span>}
-          </li>
-        ))}
-      </ul>
-      {total > rows.length && <p className="cd-find-more">{total - rows.length} more: type to narrow.</p>}
+    <div className="tf-panel roster-panel popover">
+      <div className="tf-head">
+        <CrIcon name="agent" />
+        <span className="tf-title">BOARD</span>
+        <span className="roster-count">{count}</span>
+      </div>
+      {chips && (
+        <div className="roster-kinds" role="tablist" aria-label="Show">
+          {(['all', ...ROW_KINDS] as const)
+            .filter((one) => one === 'all' || counts[one] > 0)
+            .map((one) => (
+              <button
+                key={one}
+                type="button"
+                role="tab"
+                aria-selected={kind === one}
+                className={`roster-kind${kind === one ? ' on' : ''}`}
+                onClick={() => {
+                  onKind(one)
+                  onActive(-1)
+                }}
+              >
+                {one === 'all' ? 'All' : KIND_WORDS[one].many}
+                <span className="roster-kind-count">{one === 'all' ? rows.length : counts[one]}</span>
+              </button>
+            ))}
+        </div>
+      )}
+      <div className="roster-list" id="cd-find-list" role="listbox" aria-label="Found">
+        {rows.length === 0 ? (
+          <div className="tf-role-note">{searching ? `Nothing matches “${query.trim()}”.` : 'No agents yet.'}</div>
+        ) : (
+          entries.map((entry) =>
+            entry.kind === 'row' ? (
+              row(entry)
+            ) : entry.kind === 'head' ? (
+              <div key={`head-${entry.of}`} className="roster-kind-head">
+                <span>{KIND_WORDS[entry.of].many}</span>
+                <span className="roster-kind-count">{entry.count}</span>
+              </div>
+            ) : (
+              <button key={`more-${entry.of}`} type="button" className="roster-kind-more" onClick={() => onKind(entry.of)}>
+                All {entry.count} {KIND_WORDS[entry.of].many} →
+              </button>
+            )
+          )
+        )}
+      </div>
     </div>
   )
 }

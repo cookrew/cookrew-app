@@ -110,8 +110,11 @@ export interface ConsoleRuntime {
   signOut(): Promise<void>
   /** Go to a machine (the Devices level's tile), optionally straight to one of its workspaces. */
   /** Into a machine: its workspaces, or a workspace's agents or artifacts (`side`). */
-  /** With an agent (and its workspace): that agent's full view, as a face pressed twice opens it on the desktop. */
-  open(machineId: string, workspaceId?: string | null, side?: 'agents' | 'items', agentId?: string | null): void
+  /**
+   * With an agent (and its workspace): that agent's full view, as a face pressed twice opens it on the
+   * desktop. With an artifact (and its workspace): that artifact's own full view, as a board row opens it.
+   */
+  open(machineId: string, workspaceId?: string | null, side?: 'agents' | 'items', agentId?: string | null, itemId?: string | null): void
   /** Select a newly joined sandbox on Devices, or open it through the machine gate if it is ours. */
   selectRoom(room: { readonly deviceId: string; readonly account: string }): void
   /** Back to the machines. */
@@ -328,7 +331,7 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       const done = await deps.session.signOut()
       if (!done.ended) tell(state.view, UNTOLD_SIGN_OUT)
     },
-    open: (machineId, workspaceId = null, side = 'agents', agentId = null) => {
+    open: (machineId, workspaceId = null, side = 'agents', agentId = null, itemId = null) => {
       retried = null
       // Chosen by a person: whatever the page meant to ask on its own is this person's ask now.
       reasking = null
@@ -336,7 +339,16 @@ export function createConsoleRuntime(deps: RuntimeDeps): ConsoleRuntime {
       if (door?.state === 'refused') door = null
       tell(state.view, null)
       const agent = workspaceId === null ? null : agentId
-      deps.router.go({ kind: 'machine', machine: machineId, workspace: workspaceId, agent, side: workspaceId === null || agent !== null ? 'agents' : side, ...(agent !== null ? { full: true } : {}) })
+      const item = workspaceId === null || agent !== null || itemId === null ? null : itemId
+      deps.router.go({
+        kind: 'machine',
+        machine: machineId,
+        workspace: workspaceId,
+        agent,
+        side: item !== null ? 'items' : workspaceId === null || agent !== null ? 'agents' : side,
+        ...(agent !== null ? { full: true } : {}),
+        ...(item !== null ? { item } : {})
+      })
     },
     selectRoom: ({ deviceId, account }) => {
       const session = deps.session.get()
