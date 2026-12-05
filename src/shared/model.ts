@@ -243,6 +243,8 @@ export interface BrowserNodeData {
    * grant (main/room/room-grants.ts).
    */
   createdBy?: string
+  /** Shown in the Agents view's right rail (the workspace's TODO board, note.cookrew.dev). */
+  pinned?: boolean
   position: CanvasPosition
   size: CanvasSize
 }
