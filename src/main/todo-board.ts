@@ -72,7 +72,7 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
   const fill = (input: string, command: string): string => `cookrew browser fill "${card}" "${input}" "${me}: ${command}"`
   return [
     '## Cookrew TODO board',
-    `This workspace keeps its TODO board at ${url}. It is open as the browser card "${card}", pinned beside the crew in the Agents view: the owner watches every line live, and every agent of the workspace writes to it at once. Each line is one TODO, held by one agent at a time. Drive the board only through that card, one command per fill:`,
+    `This workspace keeps its TODO board at ${url}. It is open as the browser card "${card}", pinned beside the crew in the Agents view: the owner watches every line live, and every agent of the workspace writes to it at once. Each line is one TODO, held by one agent at a time. Before you act on it, read the sheet's rules for agents: ${url}/agents.txt (or: cookrew browser text "${card}" "#agent-rules"). Drive the board only through that card, one command per fill:`,
     `  ${fill('<input>', '<command>')}`,
     '',
     `You are "${me}"${role ? `, in the role "${role}"` : ''}. Your role decides your kind:`,
