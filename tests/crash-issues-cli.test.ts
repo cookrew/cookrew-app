@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { loadSettings, mergeNotices, deliverNotices, refsIn, runCli, type CliDeps, type Notice } from '../registry/src/crash-issues-cli'
 import { crashIssuesFile } from '../registry/src/crash-issues'
-import { issueMarker } from '../registry/src/crash-issue-summary'
+import { compareVersions, issueMarker, versionIn } from '../registry/src/crash-issue-summary'
 
 /**
  * THE CRASH BRIDGE AS A JOB ON THE OWNER'S MAC (registry/src/crash-issues-cli.ts):
@@ -357,6 +357,45 @@ describe('show: the whole report, for the fixer, on this machine only', () => {
   })
 })
 
+describe('versions compare as semver: a prerelease is before its release (#141)', () => {
+  const cmp = (a: string, b: string): number => {
+    const x = versionIn(a)
+    const y = versionIn(b)
+    if (x === null || y === null) throw new Error(`not a version: ${a} ${b}`)
+    return Math.sign(compareVersions(x, y))
+  }
+
+  it('orders releases, previews and their identifiers', () => {
+    const ordered = [
+      'cookrew@0.7.7',
+      '0.7.8-alpha',
+      '0.7.8-preview.9',
+      '0.7.8-preview.202612041722',
+      'cookrew@0.7.8-preview.202612050142',
+      'v0.7.8',
+      '0.7.9-preview.1',
+      '0.7.10',
+      '1.0.0-rc.1',
+      '1.0.0'
+    ]
+    for (let i = 0; i < ordered.length; i++) {
+      for (let j = 0; j < ordered.length; j++) {
+        expect(`${ordered[i]} ? ${ordered[j]} = ${cmp(ordered[i] ?? '', ordered[j] ?? '')}`).toBe(
+          `${ordered[i]} ? ${ordered[j]} = ${Math.sign(i - j)}`
+        )
+      }
+    }
+  })
+
+  it('the same version in its three spellings is equal; a numeric identifier is before an alphanumeric one', () => {
+    expect(cmp('cookrew@0.7.8', 'v0.7.8')).toBe(0)
+    expect(cmp('0.7.8', 'cookrew@0.7.8')).toBe(0)
+    expect(cmp('0.7.8-preview.1', 'cookrew@0.7.8-preview.1')).toBe(0)
+    expect(cmp('0.7.8-1', '0.7.8-a')).toBe(-1)
+    expect(cmp('0.7.8-preview', '0.7.8-preview.1')).toBe(-1)
+  })
+})
+
 describe('ship: after a release, its fixed crashes are closed and resolved', () => {
   beforeEach(() => {
     fake.gtIssue(7) // last seen in 0.7.5
@@ -390,6 +429,21 @@ describe('ship: after a release, its fixed crashes are closed and resolved', () 
     expect(fake.writes).toEqual([])
     expect(said.join('\n')).toMatch(/\[dry-run\] #12/)
     expect(fake.runs.filter((r) => r[0] === 'git').map((r) => r[2])).toEqual(['/repo', '/repo'])
+  })
+
+  // Crash issue #141 (2026-12-05): last seen in cookrew@0.7.8-preview.202612041722, a preview
+  // from before the fix; `ship 0.7.8` read the preview as 0.7.8 itself and left #141 open.
+  it("a preview of the release is before it: an issue last seen there is closed (#141's case)", async () => {
+    fake.gtIssue(9, { release: 'cookrew@0.7.8-preview.202612041722' })
+    fake.ghIssue(15, { gtId: 9 })
+    expect(await cli('ship', '0.7.8', '--issues', '15')).toBe(0)
+    expect(fake.gh.get(15)).toMatchObject({ state: 'closed', stateReason: 'completed' })
+    expect(fake.gt.get(9)?.issue).toMatchObject({ status: 'resolved', statusDetails: { inRelease: 'cookrew@0.7.8-preview.202612041722' } })
+    // A preview of a LATER release has the fix in it, so a crash there still means it did not hold.
+    fake.gtIssue(10, { release: 'cookrew@0.7.9-preview.1' })
+    fake.ghIssue(16, { gtId: 10 })
+    expect(await cli('ship', '0.7.8', '--issues', '16')).toBe(2)
+    expect(fake.gh.get(16)).toMatchObject({ state: 'open', comments: [] })
   })
 
   it('refsIn reads Refs #N in its forms, and nothing else', () => {

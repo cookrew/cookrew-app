@@ -456,7 +456,7 @@ const refsFromGit = async (deps: CliDeps, dir: string, version: string): Promise
   const before = releases
     .map((tag) => ({ tag, v: versionIn(tag) }))
     .filter((x) => x.v !== null && compareVersions(x.v, shipped) < 0)
-    .sort((a, b) => compareVersions(b.v ?? [0, 0, 0], a.v ?? [0, 0, 0]))[0]
+    .sort((a, b) => compareVersions(b.v ?? [0, 0, 0, ''], a.v ?? [0, 0, 0, '']))[0]
   const range = before === undefined ? want : `${before.tag}..${want}`
   const log = await deps.run('git', ['-C', dir, 'log', range, '--format=%B%x00'])
   if (log.code !== 0) throw new CliError(`git log ${range} in ${dir} failed (${firstLine(log.stderr)})`)
