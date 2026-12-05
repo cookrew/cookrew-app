@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { SEALED_ONLY_COPY, SEALED_ONLY_TILE } from '../src/renderer/src/account-pair-client'
-import { standingOf } from '../src/renderer/src/console/console-devices'
+import { pairingBanner, standingOf } from '../src/renderer/src/console/console-devices'
 
 /**
  * A MACHINE'S TILE SAYS ONE SHORT LINE (QA 2026-12-04, phone-5a): the sealed-only sentence filled
@@ -32,3 +32,23 @@ describe('MyGo draws the same screen', () => {
     expect(body).toMatch(/\.MaxLines\(\d\)/)
   })
 })
+
+describe('the Devices page, with a machine that asks this browser to pair', () => {
+  const tile = (name: string, say: string | null) => ({ name, say })
+  it('says so over the machines, naming it and the way that exists, and never that signing in opens it', () => {
+    const line = pairingBanner([tile('Road Laptop', null), tile('Studio Mac', SEALED_ONLY_TILE)])
+    expect(line).toContain('Studio Mac')
+    expect(line).toContain('New device → A phone')
+    expect(line).toMatch(/pair/i)
+    expect(line).not.toMatch(/sign(ing)? in/i)
+  })
+
+  it('says nothing when no machine asks for it', () => {
+    expect(pairingBanner([tile('Road Laptop', null), tile('Attic Mac', 'Update Cookrew on Attic Mac.')])).toBeNull()
+  })
+
+  it('names more than one in one line', () => {
+    expect(pairingBanner([tile('Studio Mac', SEALED_ONLY_TILE), tile('Road Laptop', SEALED_ONLY_TILE)])).toContain('Studio Mac and Road Laptop')
+  })
+})
+

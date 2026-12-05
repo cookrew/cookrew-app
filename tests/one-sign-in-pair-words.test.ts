@@ -58,4 +58,13 @@ describe('the pairing messages', () => {
     expect(html).toContain('Pair this browser')
     expect(renderToStaticMarkup(createElement(PairAction, { message: 'Studio Mac is not answering.' }))).toBe('')
   })
+
+  it('never promise that signing in opens a sealed-only machine: pairing does (owner 2026-12-05), in TS and MyGo alike', () => {
+    const go = ['native/core/console/pass.go', 'native/app/p7_path_badge.go'].map((file) => readFileSync(path.join(root, file), 'utf8')).join('\n')
+    for (const sentence of [...Object.values(SEALED_ONLY_COPY), PATH_BADGE_COPY.sealedOnly]) {
+      expect(sentence).not.toMatch(/sign(ing)? in|signed in/i)
+      // MyGo's console says each one word for word.
+      expect(go).toContain(sentence)
+    }
+  })
 })

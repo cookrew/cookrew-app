@@ -126,6 +126,19 @@ export interface ConsoleDevices {
 
 const outdated = machineOutdated
 
+/**
+ * THE LINE OVER THE MACHINES WHEN ONE ASKS THIS BROWSER TO PAIR (owner 2026-12-05: a sealed-only machine
+ * is opened by pairing, never by signing in). Its tile says one short line and cannot be pressed; this
+ * line names it, says the way that exists, and comes with the pair page's link. Null when none asks.
+ */
+export function pairingBanner(machines: readonly { readonly name: string; readonly say: string | null }[]): string | null {
+  const names = machines.filter((machine) => machine.say === SEALED_ONLY_TILE).map((machine) => machine.name)
+  if (names.length === 0) return null
+  const named = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const one = names.length === 1
+  return `${named} ${one ? 'takes' : 'take'} only sealed connections, and this browser is not paired with ${one ? 'it' : 'them'} yet. On ${one ? 'it' : 'each'}, New device → A phone shows a code; type it on the pair page.`
+}
+
 /** Where one machine stands, and what it says about itself when it cannot be read. */
 export function standingOf(row: AccountMachine, at: { open: boolean; read: boolean; block: MachineBlock | null }): { standing: MachineStanding; say: string | null } {
   // Signed out is not off (owner 2026-11-11): the registry says which, and each asks for a different thing.
