@@ -22,6 +22,14 @@ describe('ciVerdict', () => {
     expect(ciVerdict(jobs)).toEqual({ verdict: 'red', failed: ['native (race, 2/3)'] })
   })
 
+  it('waits while another gating job is still running, then red', () => {
+    const jobs = [
+      { name: 'check (macos-latest, 1/3)', status: 'completed', conclusion: 'failure' },
+      { name: 'native (test, 1/1)', status: 'in_progress', conclusion: null }
+    ]
+    expect(ciVerdict(jobs).verdict).toBe('pending')
+  })
+
   it('counts a cancelled gating job as red, never as passed', () => {
     const jobs = full().map((j) => (j.name === 'check (macos-latest, 2/3)' ? done(j.name, 'cancelled') : j))
     expect(ciVerdict(jobs).verdict).toBe('red')
