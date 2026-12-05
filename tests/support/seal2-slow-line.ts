@@ -25,13 +25,18 @@ const silentDown = (signal: AbortSignal | null | undefined): Response =>
     { status: 200 }
   )
 
-/** Up POSTs answered only when the test says so; an aborted POST fails as a real fetch does. */
+/**
+ * Up POSTs answered only when the test says so; an aborted POST fails as a real fetch does.
+ * A POST is on `ups` the moment the link sends it (the carrier's bodies are bytes, copied at
+ * once), so what a test sees is what the link has done, never a body still being read.
+ */
 export function slowLine() {
   const ups: Up[] = []
   const fetchFn: typeof fetch = async (input, init) => {
     const signal = init?.signal
     if (String(input).includes('/~seal/down')) return silentDown(signal)
-    const body = new Uint8Array(await new Response(init?.body as BodyInit).arrayBuffer())
+    const sent = init?.body
+    const body: Uint8Array = sent instanceof Uint8Array ? new Uint8Array(sent) : new Uint8Array(await new Response(sent as BodyInit).arrayBuffer())
     return new Promise<Response>((resolve, reject) => {
       let done = false
       if (signal?.aborted) return reject(aborted())
