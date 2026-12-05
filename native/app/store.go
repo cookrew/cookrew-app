@@ -265,6 +265,8 @@ type Store struct {
 	// noCast is a bridge with no browser stream (the renderer's demo client): a
 	// page in full stands on its unavailable surface (cast.go).
 	noCast bool
+	// useCur is each card's agents' last pointed actions, card → agent (use_cursors.go).
+	useCur map[string]map[string]useCursor
 	// railShown is the width of the Agents view's rail this frame drew, 0 for none (todo_rail.go).
 	railShown float64
 	// m15 is the zoom's motion between its stops (m15_tween.go).
@@ -362,6 +364,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.onListen(c.Payload)
 			case source.SubagentsChanged, source.MonitorsChanged:
 				s.applyWatch(c)
+			case source.UseSignalChanged:
+				s.applyUseSignal(c.Payload)
 			case source.RemoteHostChanged, source.UnlockGrantsChanged:
 				s.applyUsePush(c)
 			default:

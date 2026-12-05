@@ -50,12 +50,13 @@ type castView struct {
 	err        string
 	cancel     context.CancelFunc
 	buttons    int
-	touch      touchGesture // the fingers on the page (cast_touch.go)
-	fingered   bool         // the last press was a finger's: its scrolls are its own
-	fingerDown bool         // a finger presses the page now
-	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
-	frameAt    float64      // when the last frame was painted, ms
-	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
+	touch      touchGesture  // the fingers on the page (cast_touch.go)
+	fingered   bool          // the last press was a finger's: its scrolls are its own
+	fingerDown bool          // a finger presses the page now
+	device     *useStatus    // a screen card's t:"status" (use_overlay.go)
+	frameAt    float64       // when the last frame was painted, ms
+	cursors    []shownCursor // the agents acting on the page now (use_cursors.go)
+	kbd        p3Keyboard    // the phone's keyboard on the page (p3_keyboard.go)
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -67,11 +68,14 @@ func (s *Store) castOf(id string) *castView { return s.castFor(id, "") }
 // attaches to the page now in front. One stream for the card kept painting the
 // tab left behind.
 func (s *Store) castFor(id, tab string) *castView {
-	if s.cast != nil && s.cast.id == id && s.cast.tab == tab && s.cast.src == s.src {
-		return s.cast
+	v := s.cast
+	if v == nil || v.id != id || v.tab != tab || v.src != s.src {
+		s.closeCast()
+		v = s.openCast(id, tab, nil)
 	}
-	s.closeCast()
-	return s.openCast(id, tab, nil)
+	// The agents acting on it, for its frame to draw (use_cursors.go).
+	v.cursors = s.cursorsOn(id)
+	return v
 }
 
 // openCast dials a card's stream. prev is the line this one replaces after it
@@ -382,6 +386,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 				fx, fy = (w-fw)/2, (h-fh)/2
 			}
 			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
+			drawCursors(c, v.cursors, fx, fy, fw, fh)
 		} else {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {

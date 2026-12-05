@@ -180,6 +180,8 @@ func watchKind(name string) (Kind, bool) {
 		return SubagentsChanged, true
 	case "terminal:monitors", "monitors", "monitors-all":
 		return MonitorsChanged, true
+	case "use:signal", "use":
+		return UseSignalChanged, true
 	case "use:remote-host":
 		return RemoteHostChanged, true
 	case "unlock-grants":
