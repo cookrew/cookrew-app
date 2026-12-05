@@ -151,16 +151,13 @@ export function scrubOutgoing(list: LayoutList, book: SecretBook): LayoutList {
     const next = blank(run.text, rangeOf(run.text), 0)
     if (next !== run.text) changed.set(key, next)
   }
-  // An inline svg's own text (an icon's <text>, a rebuilt path label) is drawn too: its text nodes are scrubbed.
-  for (let e = 0; e < list.e.length; e += 1) {
-    const entry = list.e[e]
-    entry.o.forEach((op, o) => {
-      if (op[0] !== 8 || typeof op[5] !== 'string') return
-      const next = scrubSvgText(op[5] as string, book)
-      if (next !== op[5]) changed.set(`${e}/${o}`, next)
-    })
-  }
-  if (changed.size === 0) return list
+  // An inline svg's own text (an icon's <text>, a rebuilt label) is drawn too: the table's markup is scrubbed.
+  const svgs = list.svgs.map(([id, markup]) => {
+    const next = scrubSvgText(markup, book)
+    return (next === markup ? [id, markup] : [id, next]) as readonly [number, string]
+  })
+  const svgChanged = svgs.some(([, markup], i) => markup !== list.svgs[i][1])
+  if (changed.size === 0 && !svgChanged) return list
   const entries: LayoutEntry[] = list.e.map((entry, e) => {
     let ops: LayoutOp[] | null = null
     entry.o.forEach((op, o) => {
@@ -171,7 +168,7 @@ export function scrubOutgoing(list: LayoutList, book: SecretBook): LayoutList {
     })
     return ops === null ? entry : { ...entry, o: ops }
   })
-  return { ...list, e: entries }
+  return { ...list, e: entries, svgs }
 }
 
 /** A string drawn from the card's screen (an svg's text, gone through the echo scrub too). */

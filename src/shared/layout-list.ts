@@ -21,7 +21,7 @@
  *     [4, x,y,w,h, cssGradient, r]                        gradient (the phone paints the CSS)
  *     [5, x,y,w,h, img, fit, pos, r, size?, repeat?]      image by id; fit = fill|contain|cover|none|scale-down|bg
  *     [6, x,y,w,h, text, font, color, deco | 0, flags]    one text box; flags 1 = a field's text, 2 = centred
- *     [8, x,y,w,h, svgMarkup]                             inline svg rebuilt from the DOM, no address in it
+ *     [8, x,y,w,h, svgId]                                 inline svg from the list's `svgs` table (one markup per icon)
  *     [9, x,y,w,h, kind]                                  a region the list cannot hold (frame, canvas, video): ROI video
  *     [10, x,y,w,h, kind, checked, color]                 a native control drawn approximately
  *
@@ -49,6 +49,8 @@ export interface LayoutEntry {
 
 /** An image the list draws: its id (per gen), its size in bytes, its type. Never its address. */
 export type LayoutImage = readonly [id: number, bytes: number, mime: string]
+/** Rebuilt inline svg markup, one copy per identical icon: its id in this gen, and the markup. */
+export type LayoutSvg = readonly [id: number, markup: string]
 /** A canvas font and its letter spacing in px. */
 export type LayoutFont = readonly [css: string, letterSpacing: number]
 /** A sticky group: its box top and height, its CSS `top`, and the bottom its container allows. */
@@ -66,6 +68,7 @@ export interface LayoutList {
   readonly sy: number
   readonly fonts: readonly LayoutFont[]
   readonly imgs: readonly LayoutImage[]
+  readonly svgs: readonly LayoutSvg[]
   readonly stick: readonly LayoutSticky[]
   readonly e: readonly LayoutEntry[]
 }
@@ -79,6 +82,7 @@ export interface LayoutDelta {
   readonly ord: readonly LayoutOrderPart[] | null
   readonly fonts: readonly LayoutFont[]
   readonly imgs: readonly LayoutImage[]
+  readonly svgs: readonly LayoutSvg[]
   readonly stick?: readonly LayoutSticky[]
   readonly docW?: number
   readonly docH?: number
@@ -123,7 +127,8 @@ export function diffLayoutLists(prev: LayoutList, next: LayoutList): LayoutDelta
     rm,
     ord: sameOrder || emptyBefore ? null : ord,
     fonts: next.fonts.slice(prev.fonts.length),
-    imgs: next.imgs.slice(prev.imgs.length)
+    imgs: next.imgs.slice(prev.imgs.length),
+    svgs: next.svgs.slice(prev.svgs.length)
   }
   if (JSON.stringify(prev.stick) !== JSON.stringify(next.stick)) delta.stick = next.stick
   for (const key of SCALARS) if (prev[key] !== next[key]) (delta as Record<string, unknown>)[key] = next[key]
@@ -138,6 +143,7 @@ export function emptyLayoutDelta(delta: LayoutDelta): boolean {
     delta.ord === null &&
     delta.fonts.length === 0 &&
     delta.imgs.length === 0 &&
+    delta.svgs.length === 0 &&
     delta.stick === undefined &&
     SCALARS.every((key) => delta[key] === undefined)
   )
@@ -174,6 +180,7 @@ export function applyLayoutDelta(prev: LayoutList, delta: LayoutDelta): { list: 
     e: entries,
     fonts: prev.fonts.concat(delta.fonts),
     imgs: prev.imgs.concat(delta.imgs),
+    svgs: prev.svgs.concat(delta.svgs),
     ...(delta.stick !== undefined ? { stick: delta.stick } : {}),
     ...(delta.docW !== undefined ? { docW: delta.docW } : {}),
     ...(delta.docH !== undefined ? { docH: delta.docH } : {}),

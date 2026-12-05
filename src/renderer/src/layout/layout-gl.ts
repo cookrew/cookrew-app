@@ -25,7 +25,7 @@ export interface Decoded {
 
 export interface LayoutResources {
   readonly images: ReadonlyMap<number, Decoded | null>
-  readonly svgs: ReadonlyMap<string, Decoded | null>
+  readonly svgs: ReadonlyMap<number, Decoded | null>
 }
 
 export interface RendererStats {
@@ -186,10 +186,10 @@ export function createLayoutRenderer(canvas: HTMLCanvasElement, scale: number): 
       if (!textures.has(key)) makeTexture(key, raster(pw, ph, (ctx, cw, ch) => ctx.drawImage(im.src as CanvasImageSource, 0, 0, cw, ch)), pw, ph)
       return { key, w: im.w, h: im.h }
     },
-    svg: (markup, w, h) => {
-      const im = resources.svgs.get(markup)
+    svg: (svgId, w, h) => {
+      const im = resources.svgs.get(svgId)
       if (!im) return null
-      const key = `s|${markup.length}|${hash(markup)}|${w}x${h}`
+      const key = `s|${svgId}|${w}x${h}`
       if (!textures.has(key)) makeTexture(key, raster(w * scale, h * scale, (ctx, cw, ch) => ctx.drawImage(im.src as CanvasImageSource, 0, 0, cw, ch)), w * scale, h * scale)
       return key
     },

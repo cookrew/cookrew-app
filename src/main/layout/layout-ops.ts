@@ -26,6 +26,8 @@ export interface OpContext {
   readonly fontIndex: (css: string, letterSpacing: number) => number
   /** An image's id in the list; IMAGE_WAITING while its bytes are asked for; IMAGE_NONE when there are none to have. */
   readonly imageId: (url: string) => number
+  /** An identical svg's id in the list's table, or -1 past its budget. */
+  readonly svgId: (markup: string) => number
   /** The second lock: a field the secret book holds (layout-secrets.ts), whatever the snapshot says. */
   readonly sensitive: (backendNodeId: number) => boolean
 }

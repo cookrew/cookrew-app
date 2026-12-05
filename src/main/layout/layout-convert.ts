@@ -12,8 +12,8 @@
  * Bounded: past LAYOUT_ENTRIES_MAX entries the conversion reports overflow and
  * the card is the picture; an entry keeps at most LAYOUT_OPS_MAX ops.
  */
-import type { LayoutEntry, LayoutFont, LayoutImage, LayoutList, LayoutOp, LayoutSticky } from '../../shared/layout-list'
-import { LAYOUT_ENTRIES_MAX, LAYOUT_FONTS_MAX, LAYOUT_OPS_MAX } from '../../shared/layout-list-read'
+import type { LayoutEntry, LayoutFont, LayoutImage, LayoutList, LayoutOp, LayoutSticky, LayoutSvg } from '../../shared/layout-list'
+import { LAYOUT_ENTRIES_MAX, LAYOUT_FONTS_MAX, LAYOUT_OPS_MAX, LAYOUT_SVGS_MAX } from '../../shared/layout-list-read'
 import { EFFECT_STYLES, STYLE_INDEX, cssColor, px, round2 as r2, type LayoutStyle } from './layout-css'
 import type { ImageState } from './layout-images'
 import { IMAGE_NONE, IMAGE_WAITING, TEXT_INPUTS, boxOps, controlOps, imageOp, textOps, type OpContext, type StyleReader } from './layout-ops'
@@ -23,15 +23,33 @@ import { svgMarkup } from './layout-svg'
 const ROI_TAGS = new Set(['CANVAS', 'VIDEO', 'IFRAME', 'EMBED', 'OBJECT', 'FRAME'])
 const DRAG = /^(move|grab|grabbing|ew-resize|col-resize)$/
 
-/** The font and image tables of one document: indexes stay put, so deltas only append. */
+/**
+ * SVG markup one list may carry in all: past it the conversion stops and the card is the picture
+ * (review 2026-12-05: 4-6k icons sharing a large attribute were a 4 s stall and ~1 GB of heap).
+ */
+export const LAYOUT_SVG_BYTES_MAX = 2 * 1024 * 1024
+
+/** The font, image and svg tables of one document: indexes stay put, so deltas only append. */
 export interface LayoutTables {
   readonly fonts: LayoutFont[]
   readonly fontIndex: Map<string, number>
   readonly imgs: LayoutImage[]
   readonly imgIndex: Set<number>
+  readonly svgs: LayoutSvg[]
+  /** Rebuilt markup -> its id: one copy per identical icon, however many nodes draw it. */
+  readonly svgIndex: Map<string, number>
+  svgBytes: number
 }
 
-export const newLayoutTables = (): LayoutTables => ({ fonts: [], fontIndex: new Map(), imgs: [], imgIndex: new Set() })
+export const newLayoutTables = (): LayoutTables => ({
+  fonts: [],
+  fontIndex: new Map(),
+  imgs: [],
+  imgIndex: new Set(),
+  svgs: [],
+  svgIndex: new Map(),
+  svgBytes: 0
+})
 
 export interface ConvertOptions {
   readonly tables: LayoutTables
@@ -89,6 +107,16 @@ export function toLayoutList(snap: Snapshot, options: ConvertOptions): ConvertOu
       tables.fontIndex.set(key, tables.fonts.length)
       tables.fonts.push([css, ls])
       return tables.fonts.length - 1
+    },
+    svgId: (markup) => {
+      const known = tables.svgIndex.get(markup)
+      if (known !== undefined) return known
+      if (tables.svgs.length >= LAYOUT_SVGS_MAX || tables.svgBytes + markup.length > LAYOUT_SVG_BYTES_MAX) return -1
+      tables.svgBytes += markup.length
+      const id = tables.svgs.length + 1
+      tables.svgIndex.set(markup, id)
+      tables.svgs.push([id, markup])
+      return id
     },
     imageId: (url) => {
       const got = options.resolveImage(url)
@@ -159,7 +187,12 @@ export function toLayoutList(snap: Snapshot, options: ConvertOptions): ConvertOu
             if (op) ops.push(op)
           } else if (name === 'svg') {
             const markup = b[2] > 0 && b[3] > 0 ? svgMarkup(ix, n, r2(b[2]), r2(b[3]), idIndex) : null
-            if (markup !== null) ops.push([8, r2(b[0]), r2(b[1]), r2(b[2]), r2(b[3]), markup])
+            if (markup !== null) {
+              const id = ctx.svgId(markup)
+              // Past the svg budget the list can no longer be drawn faithfully: the card is the picture.
+              if (id < 0) return { kind: 'overflow' }
+              ops.push([8, r2(b[0]), r2(b[1]), r2(b[2]), r2(b[3]), id])
+            }
           } else if (ROI_TAGS.has(name)) {
             ops.push([9, r2(b[0]), r2(b[1]), r2(b[2]), r2(b[3]), name.toLowerCase()])
           } else if (name === 'INPUT' || name === 'TEXTAREA' || name === 'SELECT') {
@@ -228,6 +261,7 @@ export function toLayoutList(snap: Snapshot, options: ConvertOptions): ConvertOu
     sy: r2(doc.scrollOffsetY),
     fonts: [...tables.fonts],
     imgs: [...tables.imgs],
+    svgs: [...tables.svgs],
     stick,
     e: entries
   }
