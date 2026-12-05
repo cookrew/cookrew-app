@@ -19,7 +19,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A RELEASE'S OWN COMMITS (dev's version bump, main's merge of it) carry code
+  # CI already passed on the commit before the bump. Their tests are skipped:
+  # run again, they took up to twelve macOS jobs against the plan's five, and
+  # the release's own Mac build waited behind them. scripts/release-trust.mjs
+  # decides; any doubt (another change, no green run before) tests as always.
+  trust:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.trust.outputs.trusted }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: trust
+        run: node scripts/release-trust.mjs "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   check:
+    needs: trust
+    # Runs unless trusted, and also when the trust job itself failed.
+    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -135,6 +160,8 @@ jobs:
   # (scripts/native-test-shards.mjs), and the -race run across two jobs as
   # well. The job names are what ci-verdict.mjs reads.
   native:
+    needs: trust
+    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' }}
     name: native (${{ matrix.mode }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -197,6 +224,43 @@ jobs:
           path: native-times.json
           if-no-files-found: ignore
           retention-days: 14
+
+  # On a trusted merge into main check does not run, so it does not save the
+  # installed trees release.yml restores: this job does, and only that. A hit
+  # (the usual case: the lockfile and runner image unchanged) ends in seconds.
+  deps-cache:
+    needs: trust
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.trust.outputs.tested == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-2022]
+    name: deps-cache (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: ./.github/actions/restore-installed-deps
+        id: deps
+
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Check the fresh install before saving
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: node scripts/check-installed-deps.mjs
+
+      # The name is what scripts/wait-main-deps-cache.mjs waits for.
+      - name: Save installed dependencies
+        uses: actions/cache/save@v4
+        if: steps.deps.outputs.restored != 'true'
+        with:
+          path: node_modules
+          key: ${{ steps.deps.outputs.key }}
 
   # The native phone client's core (phone/core, pure Go). It reads the same
   # contract fixtures `npm test` pins to the TypeScript (tests/fixtures/phone-contract),
