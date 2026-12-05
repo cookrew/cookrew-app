@@ -39,6 +39,13 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
     const d = 'M0 0' + 'L1 1'.repeat(4000) // ~16 KB
     pages.icons = `${HEAD}<h1>icons</h1>${Array.from({ length: 4000 }, () => `<svg width="16" height="16" viewBox="0 0 10 10"><path d="${d}" fill="#333"/></svg>`).join('')}`
     pages.rows = `${HEAD}<h1>rows</h1>${Array.from({ length: 6000 }, (_, i) => `<p>row ${i}: the quick brown fox jumps over the lazy dog</p>`).join('')}`
+    // A secret armed by the page (the string scrub then runs on every capture) over ~36 MB of text in many strings.
+    const block = (i: number): string => `${'lorem ipsum dolor sit amet '.repeat(240)}${String(i).padStart(8, '0')}`
+    pages.manyStrings = `${HEAD}<input type="password" value="armed-secret-41"><h1>many</h1>${Array.from({ length: 6000 }, (_, i) => `<p>${block(i)}</p>`).join('')}`
+    // One 8 M-character text node.
+    pages.hugeNode = `${HEAD}<input type="password" value="armed-secret-41"><p id="h">${'x'.repeat(8_000_000)}</p>`
+    // The same armed secret over a page that fits: the scrub runs, and stays fast because it is bounded.
+    pages.armed = `${HEAD}<input type="password" value="armed-secret-41"><h1>armed</h1><p>order 123 shipped</p><p>${'small text '.repeat(2000)}</p>`
     server = http.createServer((request, response) => {
       const name = (request.url ?? '').replace(/^\//, '').split('?')[0]
       const body = pages[name]
@@ -92,6 +99,42 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
     expect(first.svgs).toBe(1)
     expect(first.convertMs).toBeLessThan(2500)
     expect(second.convertMs).toBeLessThan(2500)
+  }, 120_000)
+
+  const p50 = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+
+  const measure = async (name: string, times = 5): Promise<{ capture: number; take: number; sealed: string | null; entries: number }> => {
+    await instance.navigate(`${origin}/${name}`)
+    await until(async () => (await instance.evaluate('document.readyState')) === 'complete', `${name} loads`)
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    const results = []
+    for (let i = 0; i < times; i += 1) results.push(await convert())
+    return {
+      capture: p50(results.map((r) => r.captureMs)),
+      take: p50(results.map((r) => r.convertMs)),
+      sealed: results[0].sealed,
+      entries: results[0].entries
+    }
+  }
+
+  it('a secret over ~36 MB of strings and an 8 M-character node: bounded (sealed), no seconds-long block', async () => {
+    // Chrome serialises the 36 MB table before we can look at it (capture, reported); the Mac's own take (read,
+    // bound check) is what this bounds, and it never scrubs: both pages are the picture, not a drawn list.
+    const many = await measure('manyStrings', 3)
+    const huge = await measure('hugeNode')
+    report.strings = { manyStrings: many, hugeNode: huge }
+    expect(many.sealed).toBe('overflow')
+    expect(huge.sealed).toBe('overflow')
+    expect(many.take).toBeLessThan(150)
+    expect(huge.capture + huge.take).toBeLessThan(150)
+  }, 180_000)
+
+  it('the same armed secret over a page that fits: the scrub runs and stays under the bound', async () => {
+    const armed = await measure('armed')
+    report.armed = armed
+    expect(armed.sealed).toBeNull()
+    expect(armed.entries).toBeGreaterThan(0)
+    expect(armed.take).toBeLessThan(150)
   }, 120_000)
 
   it('a 6000-row page: per-capture cost stays a few tens of ms, which is what the next capture waits', async () => {

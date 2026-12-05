@@ -1,6 +1,6 @@
 /**
  * ONE PHONE'S LAYOUT STREAM OF ONE CARD (shared/layout-wire.ts says what
- * travels; replica/replica-route.ts lets it in).
+ * travels; layout/layout-route.ts lets it in).
  *
  *   start    hooks into the card's active page (layout-page.ts), starts the
  *            strict resource fetcher, joins the card's viewport viewers, says

@@ -28,10 +28,30 @@
  */
 import { PAYMENT_HINT, SECRET_AUTOCOMPLETE, isPaymentField } from '../../shared/layout-sanitize'
 import type { SecretBook, FieldFacts } from './layout-secrets'
+import { LAYOUT_STRING_MAX } from '../../shared/layout-list-read'
 import { STYLE_INDEX } from './layout-css'
 import { indexDocument, type DocumentIndex, type Snapshot } from './layout-snapshot'
 
 export type ScrubOutcome = { readonly kind: 'ok'; readonly snap: Snapshot; readonly masked: number } | { readonly kind: 'sealed'; readonly reason: 'payment' | 'overflow' }
+
+/**
+ * The most string bytes one scrub walks in a capture (review 2026-12-05: a page with a secret armed let the
+ * scrub run over 37 MB of snapshot strings and a single 8 M-character node: 1.2-2.2 s of synchronous work per
+ * capture, repeated by a self-mutating page). Past this, or past LAYOUT_STRING_MAX for any one string, the
+ * document fails closed: the card is the picture. There is never a partial scrub.
+ */
+export const LAYOUT_SCRUB_BYTES_MAX = 4 * 1024 * 1024
+
+/** Are this snapshot's strings within what one scrub may walk? Checked before anything is read, converted or scrubbed. */
+export function scrubWithinBounds(snap: Snapshot): boolean {
+  let total = 0
+  for (const text of snap.strings) {
+    if (text.length > LAYOUT_STRING_MAX) return false
+    total += text.length
+    if (total > LAYOUT_SCRUB_BYTES_MAX) return false
+  }
+  return true
+}
 
 const DOT = '•'
 /** Characters of a label read for its words. */
@@ -136,6 +156,8 @@ function maskField(ix: DocumentIndex, field: Field, masked: Map<number, string>)
 
 /** The snapshot as it may be converted, or the seal. Never throws for a well-read snapshot. */
 export function scrubSnapshot(snap: Snapshot, book: SecretBook): ScrubOutcome {
+  // A string the list would clip, or a table too big to walk, is the picture: fail closed, never scrub half.
+  if (!scrubWithinBounds(snap)) return { kind: 'sealed', reason: 'overflow' }
   const masked = new Map<number, string>()
   const indexes = snap.documents.map((_, i) => indexDocument(snap, i))
   const fields = indexes.map((ix) => fieldsOf(ix, book))

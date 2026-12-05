@@ -2,10 +2,9 @@
  * WHAT THE LAYOUT STREAM SAYS (owner 2026-12-03: this version is good, integrate it and release).
  *
  * The Mac's card Chrome lays the page out; the phone draws the result itself
- * (layout-list.ts) and scrolls it locally. It opens on the card's replica
- * socket with `mode=layout` in the query, so it is let in, gated and bridged
- * like the live view's socket: never on the plain relay line, only with the
- * Mac's switch (~/.cookrew/replica.json) on.
+ * (layout-list.ts) and scrolls it locally. It opens on `/api/browser/:id/layout`,
+ * let in, gated and bridged like the live view's socket: never on the plain relay
+ * line, only with the Mac's switch (~/.cookrew/replica.json) on.
  *
  * Mac → phone (text frames, JSON):
  *   lhello    the stream is on: the gen, the Mac's viewport, whether ROI video can run
