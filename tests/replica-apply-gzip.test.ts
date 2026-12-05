@@ -5,7 +5,7 @@
 // before it is drawn, in the order it came: a plain batch behind a compressed
 // one waits for it. What does not open is a broken copy, back to the picture.
 import { gzipSync } from 'node:zlib'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { snapshotChunks, type ReplicaHello, type ReplicaUp } from '../src/shared/replica-wire'
 import { packSnapshot } from '../src/main/replica/replica-pack'
 import { createReplicaApply, type RecordedEvent, type ReplicaPhase } from '../src/renderer/src/replica/replica-apply'
@@ -24,9 +24,58 @@ const plainSnapshot = (gen: number, events: object[] = [META, FULL]): object[] =
 const gzMut = (gen: number, seq: number, ops: object[] = [op(seq)]): object => ({ t: 'rmut', gen, seq, ops: b64gz(JSON.stringify(ops)), enc: 'gzip' })
 const mut = (gen: number, seq: number, ops: object[] = [op(seq)]): object => ({ t: 'rmut', gen, seq, ops: JSON.stringify(ops) })
 
-/** Inflating is a stream: let it run to the end. */
+/**
+ * Inflating is the platform's DecompressionStream, on zlib's own threads: how long it takes is the
+ * machine's, never a count of turns (two misses on a loaded Windows runner). Each inflater the copy
+ * opens is counted while it runs, and `opened` waits (to a deadline) until none is: what a finished
+ * one resolved to is drawn in the microtasks after it, so before the next timer.
+ */
+let running = { inflaters: 0 }
+
+function countedInflater(Real: typeof DecompressionStream, count: { inflaters: number }) {
+  return class CountedInflater {
+    readonly writable: DecompressionStream['writable']
+    readonly readable: ReadableStream<Uint8Array>
+    constructor(format: CompressionFormat) {
+      const inner = new Real(format)
+      const out = inner.readable.getReader()
+      let live = true
+      const over = (): void => {
+        if (live) count.inflaters -= 1
+        live = false
+      }
+      count.inflaters += 1
+      this.writable = inner.writable
+      this.readable = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { done, value } = await out.read()
+            if (!done) return controller.enqueue(value)
+            over()
+            controller.close()
+          } catch (error) {
+            over()
+            controller.error(error)
+          }
+        },
+        cancel: (reason) => {
+          over()
+          return out.cancel(reason)
+        }
+      })
+    }
+  }
+}
+
+beforeEach(() => {
+  running = { inflaters: 0 }
+  vi.stubGlobal('DecompressionStream', countedInflater(DecompressionStream, running))
+})
+
 const opened = async (): Promise<void> => {
-  for (let n = 0; n < 20; n += 1) await new Promise((done) => setTimeout(done, 0))
+  const deadline = Date.now() + 3_000
+  do await new Promise((done) => setTimeout(done, 5))
+  while (running.inflaters > 0 && Date.now() < deadline)
 }
 
 function rig(resources?: ReplicaResourceLoader) {
