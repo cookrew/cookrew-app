@@ -8,12 +8,12 @@
  * bounded by the run's own wait. The stage is the phone's view: the Mac lays the
  * page out at its size, and the run draws it into one canvas there and takes
  * the finger on it. The badge says which face is drawn and what it has cost
- * (replica-face.ts), the same words as the page replica's.
+ * (layout-face.ts), the same words as the page replica's.
  */
 import { useRef, type CSSProperties } from 'react'
 import { MobileBrowserFrame } from '../MobileBrowserFrame'
-import { REPLICA_HINT_TEXT } from '../replica/replica-acting'
-import { replicaBadgeText } from '../replica/replica-face'
+import { LAYOUT_HINT_TEXT } from './layout-face'
+import { layoutBadgeText } from './layout-face'
 import { useLayoutStream } from './use-layout-stream'
 
 type FrameProps = Parameters<typeof MobileBrowserFrame>[0]
@@ -63,7 +63,7 @@ export function LayoutFrame(props: FrameProps): React.JSX.Element {
   const stageRef = useRef<HTMLDivElement>(null)
   const { view, bytes, hint } = useLayoutStream(props.browserId, props.open, stageRef)
   const picture = view.kind === 'picture' || view.kind === 'off'
-  const said = props.open ? replicaBadgeText(view, { bytes, lowData: false }) : null
+  const said = props.open ? layoutBadgeText(view, { bytes }) : null
 
   return (
     <div className="browser-body layout-face" data-layout={view.kind} data-layout-reason={view.kind === 'picture' ? view.reason : undefined} style={FACE}>
@@ -76,7 +76,7 @@ export function LayoutFrame(props: FrameProps): React.JSX.Element {
       )}
       {!picture && hint !== null && (
         <span className="layout-hint" role="status" aria-live="polite" style={HINT}>
-          {REPLICA_HINT_TEXT[hint]}
+          {LAYOUT_HINT_TEXT[hint]}
         </span>
       )}
     </div>

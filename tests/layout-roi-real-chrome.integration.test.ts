@@ -14,7 +14,7 @@ import type { Duplex } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createCastEncoder } from '../src/main/cast-encoder'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
-import { createReplicaRoute, dispatchUpgrade, type ReplicaRoute } from '../src/main/replica/replica-route'
+import { createLayoutRoute, dispatchUpgrade, type LayoutRoute } from '../src/main/layout/layout-route'
 import type { LayoutVideo } from '../src/shared/layout-wire'
 import { encoderChrome } from './support/encoder-chrome'
 import { LayoutWatcher } from './support/layout-watcher'
@@ -42,7 +42,7 @@ describe.skipIf(!enabled)('ROI video on the layout stream, in real Chrome', () =
   let origin = ''
   let port = 0
   let instance: HeadlessInstance
-  let route: ReplicaRoute
+  let route: LayoutRoute
   let encoder: Awaited<ReturnType<typeof encoderChrome>>
   const pages: Record<string, string> = {}
 
@@ -67,12 +67,12 @@ describe.skipIf(!enabled)('ROI video on the layout stream, in real Chrome', () =
         const g = document.getElementById('c').getContext('2d'); let t = 0;
         (function draw() { if (on) { t++; g.fillStyle = 'hsl(' + (t * 7 % 360) + ',80%,50%)'; g.fillRect(0, 0, 200, 100); } requestAnimationFrame(draw); })();</script>`
     encoder = await encoderChrome(chrome as string, `${origin}/encoder`)
-    route = createReplicaRoute({
+    route = createLayoutRoute({
       getInstance: async () => instance,
       enabled: () => true,
       paired: (token) => token === 'tok',
-      replicaOn: () => true,
-      layout: { encoder: createCastEncoder(async () => encoder.page) }
+      layoutOn: () => true,
+      encoder: createCastEncoder(async () => encoder.page)
     })
     instance = new HeadlessInstance({
       executablePath: chrome as string,

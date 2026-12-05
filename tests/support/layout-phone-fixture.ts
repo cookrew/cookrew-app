@@ -3,12 +3,12 @@
  * the Mac's route, the real WebGL view in #stage, the real finger and keyboard on its canvas. A test drives it with
  * CDP touch/text like a person, and reads back the phase, the stats (timed on this page's own clock) and the canvas.
  */
-import type { ReplicaPhase } from '../../src/renderer/src/replica/replica-apply'
-import type { ReplicaSocket } from '../../src/renderer/src/replica/replica-run'
+import type { LayoutPhase } from '../../src/renderer/src/layout/layout-phase'
+import type { LayoutSocket } from '../../src/renderer/src/layout/layout-run'
 import { startLayoutRun, type LayoutRun } from '../../src/renderer/src/layout/layout-run'
 
 let run: LayoutRun | null = null
-let phase: ReplicaPhase = { kind: 'loading' }
+let phase: LayoutPhase = { kind: 'loading' }
 const phases: string[] = []
 let wire = 0
 let closed = 0
@@ -23,7 +23,7 @@ Object.assign(window, {
         openSocket: (path) => {
           const socket = new WebSocket(`${wsBase}${path}${path.includes('?') ? '&' : '?'}token=${token}`)
           socket.addEventListener('message', (event) => void (wire += String(event.data).length))
-          return socket as unknown as ReplicaSocket
+          return socket as unknown as LayoutSocket
         },
         onPhase: (next) => {
           phase = next
@@ -35,7 +35,7 @@ Object.assign(window, {
     stop(): void {
       run?.stop()
     },
-    phase: (): ReplicaPhase => phase,
+    phase: (): LayoutPhase => phase,
     phases: (): string[] => phases,
     wire: (): number => wire,
     closed: (): number => closed,

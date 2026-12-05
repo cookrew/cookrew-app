@@ -27,9 +27,9 @@ import type { LayoutDown, LayoutPictureReason } from '../../shared/layout-wire'
 import { readLayoutUp } from '../../shared/layout-wire'
 import type { BrowserViewportState } from '../browser-viewport'
 import type { CastEncoderHost } from '../cast-encoder'
-import type { ReplicaFetcher } from '../replica/replica-fetch'
+import type { PageFetcher } from './page-fetch'
 import { acquirePageBodies } from './page-bodies'
-import type { ReplicaCdp } from '../replica/replica-tap'
+import type { LayoutCdp } from './cdp'
 import { LayoutDocument, type CaptureViewport } from './layout-capture'
 import { LAYOUT_STYLES } from './layout-css'
 import { captureSnapshot } from './layout-captures'
@@ -51,7 +51,7 @@ const FAILURES_MAX = 3
 
 /** What a card offers the layout stream (headless-chrome.ts). */
 export interface LayoutCard {
-  replicaTarget?(): ReplicaCdp | null
+  replicaTarget?(): LayoutCdp | null
   onActiveTab?(listener: () => void): () => void
   readonly viewportState: BrowserViewportState
   readonly scaleCeiling?: number
@@ -82,13 +82,13 @@ export interface LayoutSessionOptions {
   /** May this viewer drive the card now (no agent holds it, the viewer may steer)? */
   readonly mayDrive: () => boolean
   readonly drainThreshold?: number
-  readonly startFetcher?: (cdp: ReplicaCdp) => Promise<ReplicaFetcher>
+  readonly startFetcher?: (cdp: LayoutCdp) => Promise<PageFetcher>
 }
 
 export class LayoutSession {
-  private cdp: ReplicaCdp | null = null
+  private cdp: LayoutCdp | null = null
   private page: LayoutPageHooks | null = null
-  private fetcher: ReplicaFetcher | null = null
+  private fetcher: PageFetcher | null = null
   private doc: LayoutDocument | null = null
   private readonly images: LayoutImages
   private readonly input: LayoutInput

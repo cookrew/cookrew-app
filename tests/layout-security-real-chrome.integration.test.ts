@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
-import { createReplicaRoute, dispatchUpgrade, type ReplicaRoute } from '../src/main/replica/replica-route'
+import { createLayoutRoute, dispatchUpgrade, type LayoutRoute } from '../src/main/layout/layout-route'
 import { LayoutWatcher } from './support/layout-watcher'
 
 const chrome = findChrome()
@@ -63,11 +63,11 @@ describe.skipIf(!enabled)('the layout stream keeps secrets on the Mac, in real C
   let server: http.Server
   let origin = ''
   let instance: HeadlessInstance
-  let route: ReplicaRoute
+  let route: LayoutRoute
   const logged: string[] = []
 
   beforeAll(async () => {
-    route = createReplicaRoute({ getInstance: async () => instance, enabled: () => true, paired: (token) => token === 'tok', replicaOn: () => true })
+    route = createLayoutRoute({ getInstance: async () => instance, enabled: () => true, paired: (token) => token === 'tok', layoutOn: () => true })
     server = http.createServer((request, response) => {
       const name = (request.url ?? '').replace(/^\/page\//, '').split('?')[0]
       const body = PAGES[name]
@@ -284,9 +284,9 @@ describe.skipIf(!enabled)('the layout stream keeps secrets on the Mac, in real C
   })
 
   it('the plain relay line is refused for mode=layout, and the switch off refuses it before anything', async () => {
-    const off = createReplicaRoute({ getInstance: async () => instance, enabled: () => true, paired: () => true, replicaOn: () => false })
+    const off = createLayoutRoute({ getInstance: async () => instance, enabled: () => true, paired: () => true, layoutOn: () => false })
     expect(off.handles({ url: `/api/browser/${CARD}/replica?mode=layout` })).toBe(true)
-    const { replicaLineRefused } = await import('../src/main/replica/replica-line')
-    expect(replicaLineRefused(`/api/browser/${CARD}/replica?mode=layout&enc=gzip`, true)).toBe(true)
+    const { layoutLineRefused } = await import('../src/main/layout/layout-line')
+    expect(layoutLineRefused(`/api/browser/${CARD}/replica?mode=layout&enc=gzip`, true)).toBe(true)
   })
 })

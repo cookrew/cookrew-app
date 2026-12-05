@@ -39,7 +39,7 @@ import {
   type BridgeUp
 } from './socket-bridge-session'
 import { dialLoopbackSocket, type LoopbackSocket, type LoopbackSocketDeps } from './ws-client'
-import { isReplicaSocketPath } from '../shared/replica-wire'
+import { isLayoutSocketPath } from '../shared/layout-wire'
 
 export {
   SOCKET_BRIDGE_CREDIT,
@@ -70,10 +70,10 @@ export const SOCKET_BRIDGE_MESSAGE_MAX = 64 * 1024
 
 /**
  * The paths that may be bridged: the browser card's live stream, its page
- * replica (replica/replica-route.ts; refused on the plain relay line by
+ * replica (layout/layout-route.ts; refused on the plain relay line by
  * mobile-api.ts), and nothing else.
  */
-const BRIDGEABLE = /^\/api\/browser\/[^/?#]+\/(?:stream|replica)(?:\?[^#]*)?$/
+const BRIDGEABLE = /^\/api\/browser\/[^/?#]+\/(?:stream|layout)(?:\?[^#]*)?$/
 
 export interface SocketBridgeDeps {
   readonly port?: number
@@ -89,8 +89,8 @@ export interface SocketBridgeOpenOptions {
   readonly plainLine?: boolean
 }
 
-/** A card's page replica: it travels sealed or direct, never on the plain relay line (replica/replica-route.ts). */
-const isReplicaPath = (path: string): boolean => isReplicaSocketPath(path.split('?')[0] ?? '')
+/** A card's layout stream: it travels sealed or direct, never on the plain relay line (layout/layout-route.ts). */
+const isLayoutPath = (path: string): boolean => isLayoutSocketPath(path.split('?')[0] ?? '')
 
 export interface SocketBridge {
   /**
@@ -108,7 +108,7 @@ export interface SocketBridge {
   readonly resume: (id: string, after: number, response: http.ServerResponse, credential?: string | null, plainLine?: boolean) => boolean
   /**
    * What the phone sent; false for a session that is not open, not this
-   * phone's, or a page replica's asked from the plain relay line (`plainLine`):
+   * phone's, or a layout stream's asked from the plain relay line (`plainLine`):
    * a replica opened sealed is never driven, acked or ended from the clear.
    */
   readonly post: (id: string, up: BridgeUp, credential?: string | null, plainLine?: boolean) => boolean
@@ -128,8 +128,8 @@ const withCredential = (path: string, credential: string | null | undefined): st
 export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge => {
   const sessions = new Map<string, LoopbackSocket>()
   const resumable = new Map<string, BridgeSession>()
-  /** Sessions (resumable or not) that carry a page replica: never resumed onto, or posted from, the plain relay line. */
-  const replicas = new Set<string>()
+  /** Sessions (resumable or not) that carry a layout stream: never resumed onto, or posted from, the plain relay line. */
+  const layouts = new Set<string>()
   const max = deps.max ?? SOCKET_BRIDGE_MAX
   const now = deps.now ?? Date.now
   const size = (): number => sessions.size + resumable.size
@@ -154,12 +154,12 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       now,
       (id) => {
         resumable.delete(id)
-        replicas.delete(id)
+        layouts.delete(id)
       },
       () => void setTimeout(sweep, SOCKET_BRIDGE_RESUME_MS + 100).unref?.()
     )
     resumable.set(session.id, session)
-    if (isReplicaPath(path)) replicas.add(session.id)
+    if (isLayoutPath(path)) layouts.add(session.id)
     session.attach(response)
     session.bind(
       (deps.dial ?? dialLoopbackSocket)({
@@ -181,7 +181,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     options: SocketBridgeOpenOptions = {}
   ): boolean => {
     if (!bridgeablePath(path)) return false
-    if (options.plainLine === true && isReplicaPath(path)) return false
+    if (options.plainLine === true && isLayoutPath(path)) return false
     makeRoom()
     if (size() >= max) return false
     if (options.v === 2) return openResumable(path, response, credential)
@@ -209,7 +209,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       if (frameTimer !== null) clearTimeout(frameTimer)
       heldFrame = null
       sessions.delete(id)
-      replicas.delete(id)
+      layouts.delete(id)
       upstream.close()
       if (!response.writableEnded) response.end()
     }
@@ -239,18 +239,18 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       onClose: end
     })
     sessions.set(id, upstream)
-    if (isReplicaPath(path)) replicas.add(id)
+    if (isLayoutPath(path)) layouts.add(id)
     response.on('close', end)
     return true
   }
 
   const resume = (id: string, after: number, response: http.ServerResponse, credential?: string | null, plainLine = false): boolean => {
-    if (plainLine && replicas.has(id)) return false
+    if (plainLine && layouts.has(id)) return false
     return resumable.get(id)?.resume(after, response, credential ?? '') ?? false
   }
 
   const post = (id: string, up: BridgeUp, credential?: string | null, plainLine = false): boolean => {
-    if (plainLine && replicas.has(id)) return false
+    if (plainLine && layouts.has(id)) return false
     const session = resumable.get(id)
     if (session) {
       if (!session.owns(credential ?? '')) return false

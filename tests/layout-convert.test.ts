@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { LayoutDocument } from '../src/main/layout/layout-capture'
 import { LayoutImages } from '../src/main/layout/layout-images'
-import type { ReplicaFetcher } from '../src/main/replica/replica-fetch'
+import type { PageFetcher } from '../src/main/layout/page-fetch'
 import { readLayoutDelta, readLayoutList } from '../src/shared/layout-list-read'
 import type { LayoutDown } from '../src/shared/layout-wire'
 import { fakeSnapshot, input, page, text, type FakeNode } from './support/layout-snapshot-fixture'
@@ -12,7 +12,7 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 
 function imagesWith(bodies: Record<string, Buffer>): { images: LayoutImages; ready: () => Promise<void> } {
   let pending: Promise<unknown>[] = []
-  const fetcher: ReplicaFetcher = {
+  const fetcher: PageFetcher = {
     fetch: (url) => {
       const body = bodies[url]
       const answer = Promise.resolve(body ? ({ kind: 'ok', body, type: 'image/png' } as const) : ({ kind: 'none' } as const))

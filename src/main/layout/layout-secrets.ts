@@ -17,11 +17,13 @@
  *
  * A payment field, once seen, makes the whole document the picture.
  */
-import { REPLICA_FIELD_HISTORY, REPLICA_SCRUB_MIN, REPLICA_SECRET_FIELDS } from '../replica/sensitive-script'
+/** Values shorter than this are masked in their own field only, never searched for in other text. */
+export const LAYOUT_SCRUB_MIN = 4
+/** Visible secret fields one document may have before it fails closed. */
+export const LAYOUT_SECRET_FIELDS = 32
+/** Values kept per field (the newest), for echoes that lag behind; forgetting one that is not covered fails closed. */
+export const LAYOUT_FIELD_HISTORY = 16
 
-export const LAYOUT_SCRUB_MIN = REPLICA_SCRUB_MIN
-export const LAYOUT_SECRET_FIELDS = REPLICA_SECRET_FIELDS
-export const LAYOUT_FIELD_HISTORY = REPLICA_FIELD_HISTORY
 
 const DOT = '•'
 

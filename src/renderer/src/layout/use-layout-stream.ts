@@ -1,11 +1,11 @@
 /**
  * A CARD'S LAYOUT STREAM, WHILE THE CARD IS OPEN ON THE PHONE/CONSOLE.
  *
- * The same rules as the page replica's line (replica/use-replica-stream.ts):
+ * The same rules as the live view's line:
  * opened on the card's own viewer transport (rtc-plane.ts · openWebSocket),
- * never over the relay in the clear (replica-line.ts: an unsealed relay is the
+ * never over the relay in the clear (layout-line.ts: an unsealed relay is the
  * picture without dialing), dialled again a few times after a line that drew
- * a page drops (replica-redial.ts), and never blank to wait: the run bounds
+ * a page drops (layout-redial.ts), and never blank to wait: the run bounds
  * every wait and any failure is the picture.
  *
  * The run (WebGL, text, video) is a chunk of its own, fetched here by a
@@ -17,14 +17,14 @@ import { apiPath } from '../api-base'
 import { openWebSocket } from '../rtc-plane'
 import { useDataPlaneRoute } from '../use-data-plane'
 import { currentClient } from '../useBrowserStream'
-import type { ReplicaView } from '../replica/replica-face'
-import { replicaLineAllowed, replicaLineFacts } from '../replica/replica-line'
-import { redialWait, viewWhileDialing } from '../replica/replica-redial'
-import type { ReplicaSocket } from '../replica/replica-run'
-import type { LayoutRun } from './layout-run'
+import type { LayoutView } from './layout-face'
+import { layoutLineAllowed, layoutLineFacts } from './layout-line'
+import { redialWait, viewWhileDialing } from './layout-redial'
+
+import type { LayoutRun, LayoutSocket } from './layout-run'
 
 export interface LayoutStream {
-  readonly view: ReplicaView
+  readonly view: LayoutView
   /** Text received on the line since this card opened, for the badge. */
   readonly bytes: number
   /** The Mac refused the finger just now (an agent holds the card); null when there is nothing to say. */
@@ -38,7 +38,7 @@ const HINT_MS = 2500
 const loadRun = (): Promise<typeof import('./layout-run')> => import('./layout-run')
 
 export function useLayoutStream(browserId: string, open: boolean, stage: RefObject<HTMLElement | null>): LayoutStream {
-  const [view, setView] = useState<ReplicaView>({ kind: 'off' })
+  const [view, setView] = useState<LayoutView>({ kind: 'off' })
   const [bytes, setBytes] = useState(0)
   const [hint, setHint] = useState<'readonly' | null>(null)
   const [dial, setDial] = useState(0)
@@ -53,7 +53,7 @@ export function useLayoutStream(browserId: string, open: boolean, stage: RefObje
       setView({ kind: 'off' })
       return
     }
-    if (!replicaLineAllowed(replicaLineFacts(browserId))) {
+    if (!layoutLineAllowed(layoutLineFacts(browserId))) {
       setView({ kind: 'picture', reason: 'unsealed' })
       return
     }
@@ -68,7 +68,7 @@ export function useLayoutStream(browserId: string, open: boolean, stage: RefObje
         run = module.startLayoutRun({
           browserId,
           container,
-          openSocket: (path) => openWebSocket(apiPath(path)) as unknown as ReplicaSocket,
+          openSocket: (path) => openWebSocket(apiPath(path)) as unknown as LayoutSocket,
           onPhase: (phase) => {
             if (phase.kind === 'native') redials.current = 0
             setView(phase)

@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
-import { createReplicaRoute, dispatchUpgrade, type ReplicaRoute } from '../src/main/replica/replica-route'
+import { createLayoutRoute, dispatchUpgrade, type LayoutRoute } from '../src/main/layout/layout-route'
 import { BENCH_PAGE } from './support/layout-bench-page'
 import { LayoutWatcher } from './support/layout-watcher'
 
@@ -41,10 +41,10 @@ describe.skipIf(!enabled)('trusted input on the layout stream, in real Chrome', 
   let server: http.Server
   let origin = ''
   let instance: HeadlessInstance
-  let route: ReplicaRoute
+  let route: LayoutRoute
 
   beforeAll(async () => {
-    route = createReplicaRoute({ getInstance: async () => instance, enabled: () => true, paired: (token) => token === 'tok', replicaOn: () => true })
+    route = createLayoutRoute({ getInstance: async () => instance, enabled: () => true, paired: (token) => token === 'tok', layoutOn: () => true })
     server = http.createServer((_request, response) => void response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(BENCH_PAGE))
     server.on('upgrade', (request: http.IncomingMessage, s: Duplex) => dispatchUpgrade(route, (_r, d) => d.destroy())(request, s))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))

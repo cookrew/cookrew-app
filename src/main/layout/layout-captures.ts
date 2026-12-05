@@ -7,7 +7,7 @@
  * finished first, then a fresh one is taken), instead of each asking Chrome on its own. Each phone still converts
  * and diffs for itself: its viewport, its gen and its tables are its own.
  */
-import type { ReplicaCdp } from '../replica/replica-tap'
+import type { LayoutCdp } from './cdp'
 
 /** A capture this young is joined rather than waited out and taken again. */
 export const CAPTURE_JOIN_MS = 1_500
@@ -17,10 +17,10 @@ interface Inflight {
   readonly answer: Promise<unknown>
 }
 
-const inflight = new WeakMap<ReplicaCdp, Inflight>()
+const inflight = new WeakMap<LayoutCdp, Inflight>()
 
 /** The next capture of this card's active page: the one in flight, or a new one after it. */
-export function captureSnapshot(cdp: ReplicaCdp, computedStyles: readonly string[]): Promise<unknown> {
+export function captureSnapshot(cdp: LayoutCdp, computedStyles: readonly string[]): Promise<unknown> {
   const running = inflight.get(cdp)
   if (running && Date.now() - running.started <= CAPTURE_JOIN_MS) return running.answer
   const started = Date.now()

@@ -2,14 +2,14 @@
 // disables the Network domain under the card or another phone; only the last reference does.
 import { describe, expect, it } from 'vitest'
 import { acquirePageBodies, pageBodiesRefs } from '../src/main/layout/page-bodies'
-import type { ReplicaFetcher } from '../src/main/replica/replica-fetch'
-import type { ReplicaCdp } from '../src/main/replica/replica-tap'
+import type { PageFetcher } from '../src/main/layout/page-fetch'
+import type { LayoutCdp } from '../src/main/layout/cdp'
 
 function rig() {
-  const cdp: ReplicaCdp = { send: async () => undefined, on: () => undefined, off: () => undefined }
+  const cdp: LayoutCdp = { send: async () => undefined, on: () => undefined, off: () => undefined }
   const events: string[] = []
   let made = 0
-  const start = async (): Promise<ReplicaFetcher> => {
+  const start = async (): Promise<PageFetcher> => {
     made += 1
     const n = made
     events.push(`enable ${n}`)

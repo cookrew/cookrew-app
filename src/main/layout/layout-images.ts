@@ -14,7 +14,7 @@
  * LAYOUT_IMAGE_FETCHES asks at once; past a bound an image is simply not drawn.
  */
 import { LAYOUT_IMAGE_MAX } from '../../shared/layout-wire'
-import type { Fetched, ReplicaFetcher } from '../replica/replica-fetch'
+import type { Fetched, PageFetcher } from './page-fetch'
 
 export const LAYOUT_GEN_IMAGES = 400
 export const LAYOUT_GEN_IMAGE_BYTES = 48 * 1024 * 1024
@@ -29,7 +29,7 @@ type Known =
 export type ImageState = { readonly id: number; readonly bytes: number; readonly mime: string } | 'waiting' | 'none'
 
 export interface ImageStoreOptions {
-  readonly fetcher: () => ReplicaFetcher | null
+  readonly fetcher: () => PageFetcher | null
   /** A body arrived: the next capture can draw it. */
   readonly onReady: () => void
 }

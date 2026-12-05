@@ -14,10 +14,9 @@ import {
 } from './browser-engine'
 import { cookrew, hasNativeWebview, isRemoteMode } from './api'
 import { MobileBrowserFrame } from './MobileBrowserFrame'
-import { ReplicaFrame } from './replica/ReplicaFrame'
 import { LayoutFrame } from './layout/LayoutFrame'
-import { replicaFaceFor, type LiveFace } from './replica/replica-face'
-import { layoutEnabled, replicaEnabled } from './path/replica-flag'
+import { layoutFaceFor, type LiveFace } from './layout/layout-face'
+import { replicaEnabled } from './path/replica-flag'
 import { OpenExternal } from './nodes/OpenExternal'
 import {
   initialBackoff,
@@ -38,10 +37,9 @@ import { attachView, useAttachView } from './attach-view'
 import { hostPlatform, machineCopy } from '../../shared/machine-words'
 
 const THUMB_INTERVAL_MS = 5000
-/** What draws a headless card, per face (replica/replica-face.ts). */
+/** What draws a headless card, per face (layout/layout-face.ts). */
 const FACES: Record<LiveFace, typeof MobileBrowserFrame> = {
   picture: MobileBrowserFrame,
-  replica: ReplicaFrame,
   layout: LayoutFrame
 }
 const THUMB_WIDTH = 512
@@ -665,9 +663,9 @@ function BrowserTabView({
     case 'pending':
       return visible ? <BrowserCapabilityLoading browserId={browserId} /> : null
     case 'headless-stream': {
-      // A web page on the phone/console: the layout stream by default, the old DOM replica when its flag
-      // asks for it; otherwise the picture, exactly as it was (replica/replica-face.ts).
-      const Face = FACES[replicaFaceFor({ client, vphone, enabled: replicaEnabled(), layout: layoutEnabled() })]
+      // A web page on the phone/console: the layout stream by default; otherwise the picture, exactly as it was
+      // (layout/layout-face.ts).
+      const Face = FACES[layoutFaceFor({ client, vphone, enabled: replicaEnabled() })]
       return visible ? (
         <Face
           browserId={browserId}
