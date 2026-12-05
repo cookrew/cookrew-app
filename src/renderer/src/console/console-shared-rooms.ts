@@ -53,8 +53,11 @@ async function readRooms({ registry, session }: Pick<ConsoleParts, 'registry' | 
   return answer.status === 200 ? parseRoomViews(answer.body) : null
 }
 
-/** The account's rooms, read while the canvas shows; the last good read stands through a failed one. */
-export function useConsoleRooms(parts: Pick<ConsoleParts, 'registry' | 'session'>): readonly RoomView[] {
+/**
+ * The account's rooms, read while the canvas shows; the last good read stands through a failed one.
+ * A new `again` reads them at once (the Share sheet closed: its members may have changed).
+ */
+export function useConsoleRooms(parts: Pick<ConsoleParts, 'registry' | 'session'>, again = 0): readonly RoomView[] {
   const [rooms, setRooms] = useState<readonly RoomView[]>([])
   useEffect(() => {
     let live = true
@@ -71,7 +74,7 @@ export function useConsoleRooms(parts: Pick<ConsoleParts, 'registry' | 'session'
       live = false
       clearInterval(timer)
     }
-  }, [parts])
+  }, [parts, again])
   return rooms
 }
 

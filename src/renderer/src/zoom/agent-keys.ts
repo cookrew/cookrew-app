@@ -116,3 +116,28 @@ export function readingOrder(ids: readonly string[], at: Readonly<Record<string,
   })
   return [...sorted, ...rest]
 }
+
+/**
+ * AN AGENT ASKED FOR FROM OUTSIDE THE DEVICES CANVAS (the console's header
+ * search): the canvas stands on it as the keys would, its card popped and its
+ * screen scrolled to it (DevicesCanvas.tsx). One listener, the canvas on
+ * screen; an ask with none is dropped. Here, not a file of its own: the
+ * console's first load counts its files (tests/console-first-load.test.ts).
+ */
+/** Whether the canvas stood on it: one it does not draw, or one asked while a machine opens, is not. */
+type CanvasPickListener = (spot: PickSpot) => boolean
+
+let canvasPickListener: CanvasPickListener | null = null
+
+/** The canvas listens while it is drawn; the returned function lets go. */
+export function listenCanvasPick(next: CanvasPickListener): () => void {
+  canvasPickListener = next
+  return () => {
+    if (canvasPickListener === next) canvasPickListener = null
+  }
+}
+
+/** Stand on this agent on the canvas; false when no canvas is drawn or it did not stand on it (the caller goes in instead). */
+export function askCanvasPick(spot: PickSpot): boolean {
+  return canvasPickListener !== null && canvasPickListener(spot)
+}
