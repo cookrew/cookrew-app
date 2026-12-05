@@ -97,12 +97,12 @@ describe('what the console loads before anyone opens a machine', () => {
     // 72 since room invite links (2026-11-30): the token is taken off the address at boot, before
     // the fragment is cleared (console-invite-token.ts), its shape read from the contract
     // (shared/room-invites.ts, a leaf). The Join page itself is a lazy chunk.
-    // The layout stream's switch is read from the address at boot (?replica=0/1, path/replica-flag.ts): the
+    // The layout stream's switch is read from the address at boot (?replica=0/1, path/layout-flag.ts): the
     // flag, a leaf, as ?rtc-turn's. The stream itself is a dynamic import, not on this load.
     // 75 since a pairing message offers its page (QA 2026-12-04, F2): console/PairAction.tsx, a leaf over
     // account-pair-client.ts, which this load already held.
     expect(names.length).toBeLessThan(76)
-    // The layout stream (the default face of a web card) is not on this load: only its flag is, in path/replica-flag.ts.
+    // The layout stream (the default face of a web card) is not on this load: only its flag is, in path/layout-flag.ts.
     expect(names.filter((name) => name.includes('/layout/'))).toEqual([])
   })
 

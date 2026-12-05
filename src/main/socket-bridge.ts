@@ -70,7 +70,7 @@ export const SOCKET_BRIDGE_MESSAGE_MAX = 64 * 1024
 
 /**
  * The paths that may be bridged: the browser card's live stream, its page
- * replica (layout/layout-route.ts; refused on the plain relay line by
+ * layout stream (layout/layout-route.ts; refused on the plain relay line by
  * mobile-api.ts), and nothing else.
  */
 const BRIDGEABLE = /^\/api\/browser\/[^/?#]+\/(?:stream|layout)(?:\?[^#]*)?$/
@@ -85,7 +85,7 @@ export interface SocketBridgeDeps {
 export interface SocketBridgeOpenOptions {
   /** 2: the phone can resume and sends paint receipts. */
   readonly v?: number
-  /** This request came down the plain relay line (seal-proof.ts · cameOverRelayLine): no page replica on it. */
+  /** This request came down the plain relay line (seal-proof.ts · cameOverRelayLine): no layout stream on it. */
   readonly plainLine?: boolean
 }
 
@@ -109,7 +109,7 @@ export interface SocketBridge {
   /**
    * What the phone sent; false for a session that is not open, not this
    * phone's, or a layout stream's asked from the plain relay line (`plainLine`):
-   * a replica opened sealed is never driven, acked or ended from the clear.
+   * a layout stream opened sealed is never driven, acked or ended from the clear.
    */
   readonly post: (id: string, up: BridgeUp, credential?: string | null, plainLine?: boolean) => boolean
   /** End the sessions nobody came back for. */
