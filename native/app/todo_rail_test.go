@@ -28,7 +28,7 @@ func TestPinnedCardTakesTheAgentsRail(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	tt.Frame()
-	if tt.HasText("PINNED") {
+	if railUp(tt) {
 		t.Fatalf("a rail with nothing pinned: %q", tt.Texts())
 	}
 	if !tt.HasText("Planner") {
@@ -41,14 +41,14 @@ func TestPinnedCardTakesTheAgentsRail(t *testing.T) {
 	pinCard(t, s, "rr-browser")
 	tt.Frame()
 	tt.Frame()
-	if !tt.HasText("PINNED") || !tt.HasText("Release notes") {
+	if !railUp(tt) {
 		t.Fatalf("the pinned card has no rail: %q", tt.Texts())
 	}
 	rw := s.todoRailW(w)
 	if rw < todoRailMin || rw > todoRailMax {
 		t.Fatalf("rail width %v", rw)
 	}
-	pin, _ := tt.Find("PINNED")
+	pin, _ := tt.Find("Unpin Release notes")
 	if float64(pin.X) < w-rw {
 		t.Errorf("the rail's head at %v, left of the rail's edge %v", pin.X, w-rw)
 	}
@@ -69,7 +69,7 @@ func TestPinnedCardTakesTheAgentsRail(t *testing.T) {
 	// A window too narrow for both shows the crew alone.
 	tt.SetSize(1000, 760)
 	tt.Frame()
-	if tt.HasText("PINNED") {
+	if railUp(tt) {
 		t.Errorf("a rail that leaves the crew a phone's width: %q", tt.Texts())
 	}
 }
@@ -101,16 +101,25 @@ func TestPinnedCardsAndTheirSections(t *testing.T) {
 	}
 	pinCard(t, s, "rr-screen")
 	pinCard(t, s, "rr-browser")
-	pinCard(t, s, "rr-note") // a note is not pinned in this pass
 	got := s.pinnedCards()
 	if len(got) != 2 || got[0].ID != "rr-browser" || got[1].ID != "rr-screen" {
 		t.Fatalf("pinned %v", got)
 	}
-	secs := railSections(got, 800)
-	if len(secs) != 1 || secs[0].card.ID != "rr-browser" || secs[0].top != 0 || secs[0].h != 800 {
+	secs := railSections(got, "", 800)
+	if len(secs) != 2 || secs[1].card.ID != "rr-browser" || !secs[1].live || secs[1].top+secs[1].h != 800 {
 		t.Fatalf("sections %+v", secs)
 	}
-	if railSections(nil, 800) != nil {
+	if railSections(nil, "", 800) != nil {
 		t.Fatal("sections with nothing pinned")
 	}
+}
+
+// railUp: the rail's head stands (its unpin), whatever is pinned.
+func railUp(tt *ui.Tester) bool {
+	for _, s := range tt.Texts() {
+		if len(s) > 6 && s[:6] == "Unpin " {
+			return true
+		}
+	}
+	return false
 }

@@ -32,6 +32,8 @@ type artsState struct {
 	cut           float32
 	// fl is the cards floating over the transcript (arts_float.go).
 	fl artFloats
+	// railFront is the pinned browser tapped live in the Agents view's rail (pin.go · railSections), "" for the first.
+	railFront string
 	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
 	opening   string
 	openingAt time.Time
@@ -184,6 +186,15 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 		})
 		if !hot {
 			x.Opacity(0)
+		}
+		// Its pin, left of the ×: shown on hover, and always while the card is pinned (its mark).
+		pinned := false
+		if card := s.itemCard(t.ID); card != nil {
+			pinned = card.Pinned
+		}
+		pin := s.pinButton(c, k, "art-pin-"+t.ID, t.ID, title).Absolute().Right(30).Top(16+4+5).Background(k.Card).Border(1, k.Hair2).Radius(11)
+		if !hot && !pinned {
+			pin.Opacity(0)
 		}
 	})
 }

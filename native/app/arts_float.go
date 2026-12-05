@@ -262,7 +262,7 @@ func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFlo
 	})
 }
 
-// artFloatHead is the float's head: what it is, ⤢ and ×; a press on the rest of it moves the float.
+// artFloatHead is the float's head: what it is, ⤢, its pin and ×; a press on the rest of it moves the float.
 func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 	fl := &s.deep.arts.fl
 	id := t.ID
@@ -294,6 +294,8 @@ func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 			fl.remove(id)
 			s.openItem(id)
 		})
+		// Pinned into the Agents view's rail, or taken out of it (pin.go).
+		s.pinButton(c, k, "float-pin-"+id, id, t.Title)
 		btn("×", "Dock "+t.Title, "Put it back in the artifacts", func() { f.docking = true })
 	})
 }
