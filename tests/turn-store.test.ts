@@ -121,6 +121,16 @@ describe('TurnStore — the reader', () => {
     expect(store.load('../evil/../../id')).toEqual(RECORDS)
   })
 
+  it('loadAll follows an annotation that changed while the ledger did not (mark read: replied -> idle)', () => {
+    const { store, writer } = freshStore()
+    writer.save('term-r', RECORDS)
+    const last = (): TurnRecord | undefined => store.loadAll().get('term-r')?.at(-1)
+    expect(last()?.seenAt).toBeUndefined()
+    // Another writer of the same directories marks the last reply read: only the sidecar moves.
+    writer.save('term-r', RECORDS.map((r, i) => (i === RECORDS.length - 1 ? { ...r, seenAt: 1234 } : r)))
+    expect(last()?.seenAt).toBe(1234)
+  })
+
   it('loadAll omits empty ledgers and follows a file that changed', () => {
     const { store, writer, dir } = freshStore()
     writer.save('term-i', RECORDS)

@@ -8,7 +8,8 @@
 //
 //   GH_TOKEN=... node scripts/release-trust.mjs <tag or sha>
 //
-// A commit is trusted when
+// A commit is trusted when another finished run on the very same commit was
+// green, or when
 //   - it is a version bump, or a merge whose tree is the bump's (main's merge
 //     of dev; the tag sits on that merge),
 //   - the bump changed only the app's version (package.json, package-lock.json),
@@ -39,8 +40,18 @@ export function onlyVersionChanged(file, before, after) {
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 
+const VERDICT = path.join(path.dirname(new URL(import.meta.url).pathname), 'ci-verdict.mjs')
+
 function trust(ref) {
   const tip = git('rev-parse', `${ref}^{commit}`)
+  // The same commit already passed in another run (a release gates its tree on
+  // gate/<sha>, then lands that commit on dev): nothing to test again.
+  try {
+    const out = execFileSync(process.execPath, [VERDICT, tip, '--any-green'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+    return { trusted: true, why: `this commit already passed CI: ${out.trim()}` }
+  } catch {
+    // No green run of this exact commit: is it a release's bump of one?
+  }
   const parents = git('rev-list', '--parents', '-n', '1', tip).split(' ').slice(1)
   if (parents.length === 0 || parents.length > 2) return { trusted: false, why: 'a root or octopus commit' }
   // A merge counts only when it brought exactly its second parent's tree.

@@ -117,6 +117,24 @@ const comparePrerelease = (a: string, b: string): number => {
 export const compareVersions = (a: Version, b: Version): number =>
   a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || comparePrerelease(a[3], b[3])
 
+/**
+ * A version the release pipeline made: a published tag (0.7.8) or a preview
+ * stamped with its UTC minute (0.7.8-preview.202612041722; publish's
+ * release.sh · `date -u +%Y%m%d%H%M`). Only these may judge a fix: reopen an
+ * issue, mark a regression, or keep one open at ship. Anything else — a lane's
+ * demo copy (0.7.10-demo.1205 reopened #141), -dev, a bare branch name — is
+ * reported, never acted on.
+ */
+export const isPipelineVersion = (text: string): boolean => PIPELINE_VERSION.test(text.trim())
+
+/**
+ * The one pattern for "the release pipeline made it", shared with the app:
+ * native/crash_desktop.go · pipelineVersion sends reports only from such a
+ * build, and its test reads this line to check the two agree. Keep it on one
+ * line, as a literal.
+ */
+export const PIPELINE_VERSION = /^(?:cookrew@|v)?\d{1,4}\.\d{1,4}\.\d{1,4}(?:-preview\.\d{12})?$/
+
 export const isoOf = (value: unknown): string => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
   return Number.isFinite(ms) ? new Date(ms).toISOString() : ''

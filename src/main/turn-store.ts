@@ -352,7 +352,9 @@ export class TurnStore {
   private forAll(terminalId: string, isLines: boolean, file: string): TurnRecord[] {
     try {
       if (!isLines) return this.readLegacy(terminalId) ?? []
-      const stamp = this.stampOf(terminalId)
+      // The sidecar too: marking a reply read writes seenAt there and leaves the ledger
+      // as it was, and a ledger-only agent's replied -> idle is read from that seenAt.
+      const stamp = `${this.stampOf(terminalId)}|${this.annotations.stamp(this.safeId(terminalId))}`
       const cached = this.all.get(terminalId)
       if (cached !== undefined && cached.stamp === stamp) return cached.records
       const records = this.hydrate(terminalId, this.readLines(file))

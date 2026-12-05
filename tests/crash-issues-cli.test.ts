@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { loadSettings, mergeNotices, deliverNotices, refsIn, runCli, type CliDeps, type Notice } from '../registry/src/crash-issues-cli'
 import { crashIssuesFile } from '../registry/src/crash-issues'
-import { compareVersions, issueMarker, versionIn } from '../registry/src/crash-issue-summary'
+import { compareVersions, isPipelineVersion, issueMarker, versionIn } from '../registry/src/crash-issue-summary'
 
 /**
  * THE CRASH BRIDGE AS A JOB ON THE OWNER'S MAC (registry/src/crash-issues-cli.ts):
@@ -404,6 +404,17 @@ describe('versions compare as semver: a prerelease is before its release (#141)'
   })
 })
 
+describe('isPipelineVersion: only what the release pipeline stamps counts (#141)', () => {
+  it('a tag x.y.z or a preview x.y.z-preview.<UTC minute>; nothing else', () => {
+    for (const yes of ['0.7.8', 'v0.7.8', 'cookrew@0.7.8', 'cookrew@0.7.8-preview.202612041722', '0.7.10-preview.202612050658']) {
+      expect(`${yes} ${isPipelineVersion(yes)}`).toBe(`${yes} true`)
+    }
+    for (const no of ['cookrew@0.7.10-demo.1205', '0.7.10-dev', '0.7.8-preview.1', '0.7.8-preview.2026120417', '0.7.8-preview.202612041722.1', '0.7.8-rc.1', 'main', '?', '']) {
+      expect(`${no} ${isPipelineVersion(no)}`).toBe(`${no} false`)
+    }
+  })
+})
+
 describe('ship: after a release, its fixed crashes are closed and resolved', () => {
   beforeEach(() => {
     fake.gtIssue(7) // last seen in 0.7.5
@@ -448,10 +459,20 @@ describe('ship: after a release, its fixed crashes are closed and resolved', () 
     expect(fake.gh.get(15)).toMatchObject({ state: 'closed', stateReason: 'completed' })
     expect(fake.gt.get(9)?.issue).toMatchObject({ status: 'resolved', statusDetails: { inRelease: 'cookrew@0.7.8-preview.202612041722' } })
     // A preview of a LATER release has the fix in it, so a crash there still means it did not hold.
-    fake.gtIssue(10, { release: 'cookrew@0.7.9-preview.1' })
+    fake.gtIssue(10, { release: 'cookrew@0.7.9-preview.202612060101' })
     fake.ghIssue(16, { gtId: 10 })
     expect(await cli('ship', '0.7.8', '--issues', '16')).toBe(2)
     expect(fake.gh.get(16)).toMatchObject({ state: 'open', comments: [] })
+  })
+
+  // #141 again: last seen in cookrew@0.7.10-demo.1205 (a demo copy), which is no release to judge a fix by.
+  it('last seen only in a build the pipeline did not make: that does not keep the issue open', async () => {
+    fake.gtIssue(11, { release: 'cookrew@0.7.10-demo.1205' })
+    fake.ghIssue(17, { gtId: 11 })
+    expect(await cli('ship', '0.7.8', '--issues', '17')).toBe(0)
+    expect(fake.gh.get(17)).toMatchObject({ state: 'closed', stateReason: 'completed' })
+    expect(fake.gh.get(17)?.comments[0]).toContain('not a release build')
+    expect(said.join('\n')).toMatch(/#17.*cookrew@0\.7\.10-demo\.1205.*not a release build/)
   })
 
   it('refsIn reads Refs #N in its forms, and nothing else', () => {

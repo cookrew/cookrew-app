@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -40,12 +41,32 @@ func crashDSN() string {
 	return strings.TrimSpace(c.DSN)
 }
 
+// pipelineVersion is a version the release pipeline stamps: a tag (0.7.10) or a
+// preview with its UTC minute (0.7.10-preview.202612050658). The same pattern as
+// registry/src/crash-issue-summary.ts · PIPELINE_VERSION, which the crash bridge
+// judges a fix by (TestThePipelinePatternIsTheBridges holds them together).
+var pipelineVersion = regexp.MustCompile(`^(?:cookrew@|v)?\d{1,4}\.\d{1,4}\.\d{1,4}(?:-preview\.\d{12})?$`)
+
+// crashSendDSN is where this build's reports may go, from its packaged version
+// (packagedVersion: the packaging's or the bundle's, never a source tree's).
+// Only a build the release pipeline made sends: crash issue #141 (2026-12-05)
+// was reopened by a report from a lane's demo copy, cookrew@0.7.10-demo.1205.
+// COOKREW_CRASH_DSN still names a server for any build (the real-server smoke).
+func crashSendDSN(packaged string) (dsn string, release bool) {
+	release = pipelineVersion.MatchString(strings.TrimSpace(packaged))
+	if _, set := os.LookupEnv("COOKREW_CRASH_DSN"); set || release {
+		return crashDSN(), release
+	}
+	return "", false
+}
+
 type crashDesk struct {
 	capt *crash.Capturer
 	tail *crash.Tail
 	// errTail is the daemon's stderr alone: a refusal's own words (refusalOf).
 	errTail  *crash.Tail
 	dsn      string
+	release  bool // the release pipeline made this build (crashSendDSN)
 	stopping atomic.Bool
 	notify   atomic.Pointer[func()]
 }
@@ -91,8 +112,8 @@ func armCrashes(opts *daemon.Options) {
 		capt:    &crash.Capturer{Store: &crash.Store{Dir: filepath.Join(cookrewHomeOf(*opts), crash.DirName)}, Home: home, Version: appVersion(), Shell: "mygo"},
 		tail:    &crash.Tail{},
 		errTail: &crash.Tail{Lines: refusalLines},
-		dsn:     crashDSN(),
 	}
+	d.dsn, d.release = crashSendDSN(packagedVersion())
 	out, errOut := opts.Stdout, opts.Stderr
 	if out == nil {
 		out = os.Stdout
@@ -283,3 +304,5 @@ func (r deskReports) CanSend() bool {
 	_, err := crash.ParseDSN(r.d.dsn)
 	return err == nil
 }
+
+func (r deskReports) Release() bool { return r.d.release }
