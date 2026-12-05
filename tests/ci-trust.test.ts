@@ -9,7 +9,6 @@ type Job = { needs?: string | string[]; if?: string; permissions?: Record<string
 const load = (name: string) => (yaml.load(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as { jobs: Record<string, Job> }).jobs
 const ci = load('ci')
 const release = load('release')
-const UNLESS = "${{ !cancelled() && needs.trust.outputs.tested != 'true' }}"
 
 describe('ci.yml trust', () => {
   it('asks release-trust about the exact commit, able to read CI runs', () => {
@@ -19,10 +18,22 @@ describe('ci.yml trust', () => {
   })
 
   it('tests unless trusted, and also when the trust job itself failed', () => {
-    for (const name of ['check', 'native']) {
+    for (const name of ['check', 'native', 'related']) {
       expect(ci[name].needs).toBe('trust')
-      expect(ci[name].if).toBe(UNLESS)
+      expect(ci[name].if).toContain("!cancelled() && needs.trust.outputs.tested != 'true'")
     }
+    // check runs unless the scope said "related" in so many words: an empty output is full.
+    expect(ci.check.if).toContain("needs.trust.outputs.full != 'false'")
+    expect(ci.related.if).toContain("needs.trust.outputs.full == 'false'")
+  })
+
+  it('runs related tests on ubuntu: typecheck, the guards, vitest related, the whole suite when wide', () => {
+    const runs = ci.related.steps.map((s) => s.run ?? '').join('\n')
+    expect(runs).toContain('npm run typecheck')
+    expect(runs).toContain('maestri')
+    expect(runs).toContain('npx vitest related --run --passWithNoTests')
+    expect(runs).toContain('npm test')
+    expect(runs).toContain('node scripts/ci-scope.mjs --files')
   })
 
   it('saves the installed trees on a trusted merge into main, by the name the release waits for', () => {

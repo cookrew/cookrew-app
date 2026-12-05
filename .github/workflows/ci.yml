@@ -31,6 +31,9 @@ jobs:
       actions: read
     outputs:
       tested: ${{ steps.trust.outputs.trusted }}
+      full: ${{ steps.scope.outputs.full }}
+      wide: ${{ steps.scope.outputs.wide }}
+      native-matrix: ${{ steps.scope.outputs.native-matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,10 +44,75 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      # Full CI (every OS and shard, native -race) for the release gate's own
+      # run, main, and PRs into main; the tests of what changed for the rest
+      # (scripts/ci-scope.mjs, owner 12-05).
+      - id: scope
+        run: node scripts/ci-scope.mjs
+
+  # THE TESTS OF WHAT CHANGED, for a PR into dev or a push to dev (owner
+  # 12-05: a PR runs lint and related tests, not the whole suite). One ubuntu
+  # job: typecheck, the guards, and vitest related over the changed files;
+  # the whole web suite when what every test runs under changed (ci-scope's
+  # WIDE). Full CI runs on the release gate's own run before anything ships.
+  related:
+    needs: trust
+    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.full == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: ./.github/actions/restore-installed-deps
+        id: deps
+
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+
+      - name: Guard against pre-rename residue
+        run: |
+          if grep -rn --exclude-dir=node_modules --exclude-dir=out --exclude-dir=.git \
+              --exclude=package-lock.json --exclude=launch-plan.html \
+              -i "cava" src cli mobile tests README.md | grep -v "\.cava"; then
+            echo "::error::Found leftover pre-rename 'cava' references (see above)"
+            exit 1
+          fi
+          if grep -rn --exclude-dir=node_modules --exclude-dir=out --exclude-dir=.git \
+              --exclude=package-lock.json \
+              -i "maestri" src cli mobile tests docs README.md package.json; then
+            echo "::error::Found 'maestri' references — product copy must stand on its own (see above)"
+            exit 1
+          fi
+
+      - name: The tests of what changed
+        env:
+          WIDE: ${{ needs.trust.outputs.wide }}
+        run: |
+          if [ "$WIDE" = true ]; then
+            echo "a change every test runs under: the whole web suite"
+            npm test
+            exit
+          fi
+          node scripts/ci-scope.mjs --files > "$RUNNER_TEMP/changed.txt"
+          echo "changed: $(wc -l < "$RUNNER_TEMP/changed.txt") files"
+          # shellcheck disable=SC2046 # one word per file
+          npx vitest related --run --passWithNoTests $(cat "$RUNNER_TEMP/changed.txt")
+
   check:
     needs: trust
-    # Runs unless trusted, and also when the trust job itself failed.
-    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' }}
+    # Full CI only. Runs unless trusted, and also when the trust job itself
+    # failed (its outputs are then empty: not 'false').
+    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -161,17 +229,17 @@ jobs:
   # well. The job names are what ci-verdict.mjs reads.
   native:
     needs: trust
-    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.native-matrix != '[]' }}
     name: native (${{ matrix.mode }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-latest, mode: test, shard: 1, of: 1 }
-          - { os: macos-latest, mode: race, shard: 1, of: 2 }
-          - { os: macos-latest, mode: race, shard: 2, of: 2 }
+        # scripts/ci-scope.mjs: test + two -race shards for full CI, the plain
+        # suite alone for a related run that touched native/ or src/. With no
+        # answer from trust (it failed): the full set.
+        include: ${{ fromJSON(needs.trust.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1},{"os":"macos-latest","mode":"race","shard":1,"of":2},{"os":"macos-latest","mode":"race","shard":2,"of":2}]') }}
     steps:
       - uses: actions/checkout@v4
 
