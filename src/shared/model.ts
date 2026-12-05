@@ -216,6 +216,8 @@ export interface NoteNodeData {
    * member's or the owner's username. Absent: written on this machine itself.
    */
   author?: string
+  /** Shown in the Agents view's right rail, beside the crew. */
+  pinned?: boolean
   position: CanvasPosition
   size: CanvasSize
 }
@@ -243,6 +245,8 @@ export interface BrowserNodeData {
    * grant (main/room/room-grants.ts).
    */
   createdBy?: string
+  /** Shown in the Agents view's right rail (the workspace's TODO board, note.cookrew.dev). */
+  pinned?: boolean
   position: CanvasPosition
   size: CanvasSize
 }

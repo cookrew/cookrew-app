@@ -11,7 +11,7 @@ import type { WorkspaceStore } from './store'
 import { backingOf, type HeadlessBrowserManager } from './headless-browser-manager'
 import type { BrowserInstance } from './browser-instance'
 import { parseUseUrl } from '../shared/use-url'
-import type { UseSignal } from '../shared/use-signal'
+import { LABEL_MAX, type UseSignal } from '../shared/use-signal'
 import { handlesUseCommand, runUseCommand } from './use-commands'
 import { browserDownloadsDir, downloadsReport, listDownloads } from './browser-downloads'
 import type { EventActor } from './event-log'
@@ -41,11 +41,23 @@ export interface HeadlessBrowserCommandDeps {
 }
 
 /** The centre of the element a selector names, in viewport points — where the cursor goes for a DOM action. */
-const CENTER_OF = (selector: string): string => `(() => {
-  const el = ${selectorFor(selector)}
+/**
+ * Where a DOM action lands: the element (by selector, ref, or the words on it,
+ * as click finds it), its centre, its box and a few words naming it, in
+ * viewport points. What the cursor over the card points at (use-signal.ts).
+ */
+export const CENTER_OF = (selector: string): string => `(() => {
+  const el = (${selectorFor(selector)}) || (${byText(selector)})
   if (!el) return null
   const r = el.getBoundingClientRect()
-  return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: innerWidth, h: innerHeight }
+  const id = el.id ? '#' + el.id : ''
+  const words = (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim()
+  const label = (el.tagName.toLowerCase() + id + (words ? ' "' + words.slice(0, 32) + '"' : '')).slice(0, ${LABEL_MAX})
+  return {
+    x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: innerWidth, h: innerHeight,
+    box: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+    label
+  }
 })()`
 
 const SNAPSHOT_SCRIPT = `(() => {
@@ -353,7 +365,7 @@ export class HeadlessBrowserCommandEngine {
   /** The cursor for a DOM action: the element's centre. Best effort — a miss never blocks the action. */
   private async signalAt(instance: BrowserInstance, card: string, agent: string, verb: string, selector: string | undefined): Promise<void> {
     if (!this.deps.onUse || !selector) return
-    type Center = { x: number; y: number; w: number; h: number }
+    type Center = { x: number; y: number; w: number; h: number; box?: UseSignal['box']; label?: string }
     const at = await instance.evaluate(CENTER_OF(selector)).then(
       (value) => (value ?? null) as Center | null,
       () => null
@@ -365,6 +377,8 @@ export class HeadlessBrowserCommandEngine {
       verb,
       point: at ? { x: at.x, y: at.y } : null,
       viewport: at ? { width: at.w, height: at.h } : null,
+      box: at?.box ?? null,
+      label: at?.label ?? null,
       at: (this.deps.now ?? Date.now)()
     })
   }
