@@ -190,7 +190,8 @@ export function MemberBrowserCard({ api, deviceId, owner, card, closed }: Column
           </button>
         </form>
       )}
-      <p className="cr-ws-say quiet">{card.operable ? ROOM_CHAT_COPY.browserYours : ROOM_CHAT_COPY.browserViewOnly(card.creator || owner)}</p>
+      {/* Closed (ended, or this member taken off it): nothing here is anyone's to use, so nothing says who may. */}
+      {!closed && <p className="cr-ws-say quiet">{card.operable ? ROOM_CHAT_COPY.browserYours : ROOM_CHAT_COPY.browserViewOnly(card.creator || owner)}</p>}
       {said !== null && (
         <p className="cr-room-view-say" role="status">
           {chatErrorSentence(said, owner)}
