@@ -27,6 +27,13 @@ describe('ciVerdict', () => {
     expect(ciVerdict(jobs).verdict).toBe('red')
   })
 
+  // A release's bump and merge skip the tests CI already ran on the commit before
+  // the bump (scripts/release-trust.mjs): skipped is not a failure.
+  it('is green when the gating jobs were skipped as trusted', () => {
+    const jobs = full().map((j) => (j.name === 'phone-core' ? j : { ...j, conclusion: 'skipped' }))
+    expect(ciVerdict(jobs).verdict).toBe('green')
+  })
+
   it('is pending while a gating job runs', () => {
     const jobs = full().map((j) => (j.name === 'native (test, 1/1)' ? running(j.name) : j))
     expect(ciVerdict(jobs).verdict).toBe('pending')

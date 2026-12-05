@@ -128,6 +128,13 @@ export function mayOperateBrowser(facts: { readonly caller: CardCaller; readonly
 }
 
 /** The keys a member may press on a page: no shortcut, no function key. */
+/**
+ * The browser engine's word for a member's action main hands it (main/room/room-browse.ts ·
+ * memberBrowser, renderer/room-browse-webview.ts): `[ROOM_BROWSE_COMMAND, cardId, action JSON]`,
+ * taken only from main itself, never from an agent's terminal.
+ */
+export const ROOM_BROWSE_COMMAND = 'room-browse'
+
 export const MEMBER_KEYS = ['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const
 export type MemberKey = (typeof MEMBER_KEYS)[number]
 

@@ -80,11 +80,19 @@ type agentCursor struct {
 	Hue int
 }
 
-// hueWheel is the fixed wheel a cursor falls back on, 30° apart.
-var hueWheel = []int{0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330}
+// hueWheel is the wheel a cursor falls back on, 15° apart.
+var hueWheel = func() []int {
+	w := make([]int, 0, 24)
+	for h := 0; h < 360; h += 15 {
+		w = append(w, h)
+	}
+	return w
+}()
 
-// hueGap is how far apart two cursors' hues on one card stay.
-const hueGap = 30
+// hueGap is how far apart two cursors' hues on one card should be for a
+// person to tell them apart: 30° is not enough among the greens (owner's
+// shot, 12-05: Reviewer and Planner read as one colour), so 60°.
+const hueGap = 60
 
 func hueDistance(a, b int) int {
 	d := (a - b) % 360
@@ -97,35 +105,32 @@ func hueDistance(a, b int) int {
 	return d
 }
 
-// distinctHue is a new cursor's hue among those already on the card: its own
-// hueOf when none is within hueGap, else the first wheel slot at or after it
-// that is clear of all of them. Deterministic, by order of arrival.
-func distinctHue(agent string, taken []int) int {
-	clear := func(h int) bool {
+// distinctHue is a new cursor's hue among those already on the card
+// (pickHue over its hueOf). Deterministic, by order of arrival.
+func distinctHue(agent string, taken []int) int { return pickHue(hueOf(agent), taken) }
+
+// pickHue keeps own when every hue taken is at least hueGap away; else it takes
+// the wheel slot farthest from all of them (nearest own on a tie), so a ninth
+// cursor still lands as far from the rest as the wheel allows.
+func pickHue(own int, taken []int) int {
+	nearest := func(h int) int {
+		d := 180
 		for _, t := range taken {
-			if hueDistance(h, t) < hueGap {
-				return false
-			}
+			d = min(d, hueDistance(h, t))
 		}
-		return true
+		return d
 	}
-	own := hueOf(agent)
-	if clear(own) {
+	if nearest(own) >= hueGap {
 		return own
 	}
-	start := 0
-	for i, h := range hueWheel {
-		if h >= own {
-			start = i
-			break
+	best, bestGap, bestOwn := own, nearest(own), 181
+	for _, h := range hueWheel {
+		g, o := nearest(h), hueDistance(h, own)
+		if g > bestGap || (g == bestGap && o < bestOwn) {
+			best, bestGap, bestOwn = h, g, o
 		}
 	}
-	for k := 0; k < len(hueWheel); k++ {
-		if h := hueWheel[(start+k)%len(hueWheel)]; clear(h) {
-			return h
-		}
-	}
-	return own
+	return best
 }
 
 // pointedVerb is UseOverlay.tsx's `pointed`: the actions that land on a point.

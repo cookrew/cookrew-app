@@ -242,3 +242,26 @@ describe('a member taken off the Room is told so, not "no room" (console QA 2026
     expect(await still.chat.reach('sand1', 'GET', 'api/room/cards')).toEqual({ status: 404, body: { error: 'There is no room on this computer.' } })
   })
 })
+
+describe('the member list is the registry’s, not the sandbox’s older copy (room removed leftovers, 2026-12-05)', () => {
+  // The sandbox shows a guest list up to a minute old (main/room/room-members.ts · MEMBERS_SHOW_MS): right after a
+  // removal it still names the member who is gone. The registry's room is what this client already holds.
+  const STALE = { ...INFO, members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'guest' }, { username: 'carol', role: 'guest' }] }
+  const answering = (method: string, route: string): RoomCallAnswer => (route === 'api/room' ? { status: 200, body: STALE } : routed(method, route))
+
+  it('the owner, right after taking a member off, reads the list without them', async () => {
+    const owner = vi.fn(async (_d: string, method: 'GET' | 'POST', route: string) => answering(method, route))
+    const { chat } = chatAs('anvztor', [view({ members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'member' }] })], guestOf(answering), owner)
+    const read = await chat.room('sand1')
+    expect(read.ok && read.value.room.members).toEqual([
+      { username: 'anvztor', role: 'owner' },
+      { username: 'mira', role: 'member' }
+    ])
+  })
+
+  it('a member reads the list the registry gave them, the owner first', async () => {
+    const { chat } = chatAs('mira', [view({ members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'member' }] })], guestOf(answering))
+    const read = await chat.room('sand1')
+    expect(read.ok && read.value.room.members.map((one) => one.username)).toEqual(['anvztor', 'mira'])
+  })
+})

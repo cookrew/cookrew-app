@@ -107,7 +107,7 @@ func randIDs(r *rand.Rand) []int {
 }
 
 func randWords(r *rand.Rand, n int) string {
-	parts := []string{"word", "the", " ", "  ", "\n", "\n\n", "\n\n\n", ". ", "! ", "? ", "。", "！ ", "```", "```js\ncode\n```", "x\ty", "长句子", "😀", "\u00a0", "/tmp/a.png", "/x/y\\ z.JPG", "\\", "\\\n", "a.webp", "/b/c.gif", "-", "--", "İ", "_", "Key", "🔒 ", "🔒 ab-c", " \u2003"}
+	parts := []string{"word", "the", " ", "  ", "\n", "\n\n", "\n\n\n", ". ", "! ", "? ", "。", "！ ", "```", "```js\ncode\n```", "x\ty", "长句子", "😀", "\u00a0", "/tmp/a.png", "/x/y\\ z.JPG", "/tmp/rec.MOV", "/d/r\\ 1.pdf", "/v/c.webm", "\\", "\\\n", "a.webp", "/b/c.gif", "-", "--", "İ", "_", "Key", "🔒 ", "🔒 ab-c", " \u2003"}
 	var b strings.Builder
 	for i := 0; i < n; i++ {
 		b.WriteString(parts[r.IntN(len(parts))])

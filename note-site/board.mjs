@@ -10,7 +10,7 @@
 
 export const KINDS = ['coordinator', 'orchestrator', 'executor']
 export const LANES = ['test', 'release']
-export const VERBS = ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen']
+export const VERBS = ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume']
 const MAX_TEXT = 160
 const MAX_LINES = 500
 const MAX_LOG = 80
@@ -32,8 +32,8 @@ const ok = (msg, line = null) => ({ ok: true, code: 200, msg, line })
 const no = (code, msg, line = null) => ({ ok: false, code, msg, line })
 
 /** The document after a command, logged either way: a refusal says why where the agent reads. */
-function record(doc, by, result, now, patch = {}) {
-  const entry = { at: now, by, ok: result.ok, msg: result.msg, line: result.line }
+function record(doc, by, result, now, patch = {}, via = null) {
+  const entry = { at: now, by, ok: result.ok, msg: result.msg, line: result.line, via }
   return {
     ...doc,
     ...patch,
@@ -46,7 +46,7 @@ function record(doc, by, result, now, patch = {}) {
 const withLine = (lines, id, change) => lines.map((l) => (l.id === id ? { ...l, ...change } : l))
 
 function newLine(doc, fields) {
-  const line = { id: `L${doc.next}`, text: '', lane: 'work', parent: null, for: null, claim: null, status: 'open', by: null, result: null, doneBy: null, note: null, ...fields }
+  const line = { id: `L${doc.next}`, text: '', lane: 'work', parent: null, for: null, claim: null, status: 'open', by: null, via: null, result: null, doneBy: null, note: null, ...fields }
   return { line, next: doc.next + 1 }
 }
 
@@ -58,12 +58,12 @@ function join(doc, who, rest) {
   return { patch: { roster }, result: ok(`${who} joined as ${kind}${kind === 'coordinator' ? ` (${lane})` : ''}`) }
 }
 
-function add(doc, who, rest) {
+function add(doc, who, rest, via) {
   const text = oneLine(rest)
   if (!text) return { result: no(400, 'write the TODO after the colon') }
   if (doc.lines.length >= MAX_LINES) return { result: no(409, 'this board is full') }
   const coordinator = kindOf(doc, who) === 'coordinator'
-  const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who })
+  const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who, via })
   return { patch: { lines: [...doc.lines, line], next }, result: ok(`${who} added and holds ${line.id}`, line.id) }
 }
 
@@ -101,6 +101,14 @@ function lineOp(doc, who, id, rest) {
       if (!holds) return { result: notHeld }
       if (!arg) return { result: no(400, 'edit takes the new words', id) }
       return { patch: { lines: withLine(doc.lines, id, { text: arg }) }, result: ok(`${who} reworded ${id}`, id) }
+    case 'wait':
+      if (!holds) return { result: notHeld }
+      if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'waiting', note: arg ? `waiting: ${arg}` : 'waiting' }) }, result: ok(`${who} is waiting on ${id}`, id) }
+    case 'resume':
+      if (!holds) return { result: notHeld }
+      if (line.status !== 'waiting') return { result: no(409, `${id} is not waiting`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'doing', note: null }) }, result: ok(`${who} is back on ${id}`, id) }
     case 'done': {
       if (!holds) return { result: notHeld }
       const open = children.filter((c) => c.status !== 'done')
@@ -153,10 +161,12 @@ export function applyOp(doc, op, now) {
   const parsed = splitCommand(typeof op?.value === 'string' ? op.value : '')
   if (!parsed) return { doc: record(doc, '?', no(400, 'write "Name: command"'), now), result: no(400, 'write "Name: command"') }
   const { name, rest } = parsed
+  // 'cookrew': the app wrote it for the agent, from the agent's turn (src/main/board-turns.ts).
+  const via = op?.via === 'cookrew' ? 'cookrew' : null
   const step =
     input === 'join' ? join(doc, name, rest)
-    : input === 'new' ? add(doc, name, rest)
+    : input === 'new' ? add(doc, name, rest, via)
     : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest)
     : { result: no(400, 'input must be join, new or a line id') }
-  return { doc: record(doc, name, step.result, now, step.patch ?? {}), result: step.result }
+  return { doc: record(doc, name, step.result, now, step.patch ?? {}, via), result: step.result }
 }

@@ -23,7 +23,10 @@ const NO_RUN_LIMIT_MS = 2 * 60_000
  * (other shards) skip the step too, so they settle at the same point.
  */
 export function cacheSettled(jobs) {
-  const checks = jobs.filter((job) => job.name.startsWith('check ('))
+  // The tree is saved by check's first shard, or, on a release's merge that CI
+  // trusts (scripts/release-trust.mjs), by deps-cache alone.
+  const checks = jobs.filter((job) => job.name.startsWith('check (') || job.name.startsWith('deps-cache ('))
+    .filter((job) => job.conclusion !== 'skipped')
   if (checks.length === 0) return false
   return checks.every((job) => job.status === 'completed'
     || (job.steps ?? []).some((step) => step.name === SAVE_STEP && step.status === 'completed'))

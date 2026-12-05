@@ -292,8 +292,11 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       if (info.status !== 200) return { ok: false, error: chatErrorOf(info.status, info.body) }
       const parsed: ChatRoomNow | null = chatRoomOf(info.body, { role: place.role, roomId: place.room.id, deviceId: device })
       if (parsed === null) return { ok: false, error: 'failed' }
+      // Who is in it is the registry's word, held here already: the sandbox shows a list up to a minute old
+      // (main/room/room-members.ts · MEMBERS_SHOW_MS), so right after a removal it still named who was gone.
+      const listed = rowOf(place.room, deps.self() ?? '')[0]?.members ?? parsed.members
       // The registry ends a room with its sandbox; the sandbox may not have heard yet.
-      const room: ChatRoomNow = place.room.state === 'ended' ? { ...parsed, state: 'ended' } : parsed
+      const room: ChatRoomNow = { ...parsed, members: listed, ...(place.room.state === 'ended' ? { state: 'ended' as const } : {}) }
       const messages = await messagesAfter(place, afterOf(after) ?? 0)
       return { ok: true, value: { room, messages: messages.ok ? messages.value : [] } }
     },

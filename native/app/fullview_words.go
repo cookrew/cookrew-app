@@ -403,12 +403,27 @@ func looksUntranslated(src, output, code string) bool {
 
 var imageMime = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
 
-func imageMimeOf(path string) string {
+// mediaMime is prompt-images.ts · MEDIA_MIME: a video or a PDF a prompt names is drawn as a picture too,
+// the one QuickLook makes of it (prompt-image.ts · quickLookThumbnail).
+var mediaMime = map[string]string{"mov": "video/quicktime", "mp4": "video/mp4", "m4v": "video/x-m4v", "webm": "video/webm", "pdf": "application/pdf"}
+
+// pictureKindOf is prompt-images.ts · pictureKindOf: "image", "video", "pdf", or "" for what is not drawn.
+// The extension is lowered as JavaScript lowers it (jsLower), as the TS does.
+func pictureKindOf(path string) string {
 	dot := strings.LastIndexByte(path, '.')
 	if dot < 0 || dot < strings.LastIndexByte(path, '/') {
 		return ""
 	}
-	return imageMime[strings.ToLower(path[dot+1:])]
+	ext := jsLower(path[dot+1:])
+	switch {
+	case imageMime[ext] != "":
+		return "image"
+	case ext == "pdf":
+		return "pdf"
+	case mediaMime[ext] != "":
+		return "video"
+	}
+	return ""
 }
 
 // imagePathsIn is the absolute image paths a prompt names, once each, in order (backslash escapes keep a space in one).
@@ -442,7 +457,7 @@ func imagePathsIn(text string) []string {
 			continue
 		}
 		path := string(tok)
-		if imageMimeOf(path) == "" || seen[path] {
+		if pictureKindOf(path) == "" || seen[path] {
 			continue
 		}
 		seen[path] = true
