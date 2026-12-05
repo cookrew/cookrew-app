@@ -80,7 +80,7 @@ func chip(c *ui.Context, k Ink, text string, violet bool) {
 	if violet {
 		bg, fg = k.VioletSoft, k.Violet
 	}
-	ui.Box(c).Height(16).Padding(0, 5).Radius(3).Background(bg).AlignItems(ui.Center).Children(func() {
+	ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(3)).Background(bg).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, text).Font(Mono).FontSize(9).FontWeight(600).LetterSpacing(.6).TextColor(fg).NoWrap()
 	})
 }
@@ -98,9 +98,9 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 	tabCount := len(browserTabs(card))
 	terms := termsOf(query)
 	searching := query != ""
-	ui.Row(c).FillWidth().Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(k.Paper2).Radius(4).
+	ui.Row(c).FillWidth().Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(k.Paper2).Radius(k.R(4)).
 		Key("browser-row-" + card.ID).Label(card.Name).OnClick(open).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(4).Background(k.Paper3).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(28, 28).Radius(k.R(4)).Background(k.Paper3).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Icon(c, IconOf("fv-browser")).Size(15, 15).TextColor(k.Ink)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -175,7 +175,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 	return ui.Column(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).Clip().Key("browser-node-" + card.ID).Children(func() {
 		// The head: dot, name, open-in-browser, the address, ✕ (BrowserNode.tsx).
 		ui.Row(c).FillWidth().Height(30).Padding(6, 10).Gap(7).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Box(c).Size(8, 8).Radius(4).Background(k.Violet).Border(1.5, k.Rule)
+			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.Violet).Border(1.5, k.Rule)
 			ui.Text(c, Caps(card.Name)).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(k.Ink).SingleLine().Shrink(1)
 			ui.Box(c).Grow(1)
 			s.p4ExternalButton(c, k, card.URL)

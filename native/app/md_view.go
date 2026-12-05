@@ -127,7 +127,7 @@ func markdownIn(c *ui.Context, k Ink, src string, w float32, itemFont string, li
 					}
 				})
 			case "code":
-				ui.Box(c).MaxWidth(w).Padding(8, 10).Background(k.Paper2).Radius(4).Clip().Margin(gap, 0, 0, 0).Children(func() {
+				ui.Box(c).MaxWidth(w).Padding(8, 10).Background(k.Paper2).Radius(k.R(4)).Clip().Margin(gap, 0, 0, 0).Children(func() {
 					ui.Text(c, b.Value).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 				})
 			case "table":
@@ -177,7 +177,7 @@ func mdTable(c *ui.Context, k Ink, b MdBlock, w, gap float32) {
 		})
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 	}
-	ui.Column(c).Width(w).Margin(gap, 0, 0, 0).Border(1, k.Hair2).Radius(6).Clip().Children(func() {
+	ui.Column(c).Width(w).Margin(gap, 0, 0, 0).Border(1, k.Hair2).Radius(k.R(6)).Clip().Children(func() {
 		row(b.Head, true)
 		for _, r := range b.Rows {
 			row(r, false)

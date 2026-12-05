@@ -40,7 +40,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				return
 			}
 			ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
-				Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
+				Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
 				// The phone's or the console's path, worn as a dot on the device step (HeaderRoute · PathDot).
 				if s.PathRelayed {
 					p7PathDot(c, k, s.pathView())
@@ -53,7 +53,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			if ws := s.routeWorkspace(); ws != nil {
 				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 				agent, _ := s.fullAgent()
-				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(6).Children(func() {
+				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(12).Width(15.1).NoWrap() // .cr-route-emoji: 12px, 15.1 wide
 					ui.Text(c, ws.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
@@ -64,7 +64,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 					wsStep.Border(1, ui.Color{})
 					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
 					ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
+					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
 						Glyph(c, "agent", k.Ink, 13)
 						ui.Text(c, agent.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 					}).Key("route-agent")
@@ -83,7 +83,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 		}
 		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
-			Background(k.Card).Radius(6).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {
+			Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {
 			ui.Icon(c, IconOf("search")).Size(14, 14).TextColor(k.Muted)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
 				ui.Text(c, "Search agents, browsers, notes").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
@@ -94,13 +94,13 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(8)
 			}
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
-				LineHeight(1.6).Background(k.Paper2).Radius(3).Border(1, k.Hair2)
+				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)
 		})
 		moreBg := k.Card
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 		}
-		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(6).Border(1, k.Rule).Children(func() {
+		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(ui.Icon(c, IconOf("more")).Size(14, 14).TextColor(k.Ink), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {
@@ -151,7 +151,7 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 			}
 		}
 	}
-	ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).
+	ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).
 		Key("route-device").Label(in.device + ": its workspaces, and again every device").OnClick(command("device")).Children(func() {
 		if s.PathRelayed {
 			p7PathDot(c, k, s.pathView())
@@ -166,7 +166,7 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 		steadyGap(c)
 	} else {
 		ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-		ws := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(6).Key("route-workspace").
+		ws := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Key("route-workspace").
 			Label("back to the workspace").OnClick(command("workspace")).Children(func() {
 			ui.Text(c, "🗂").FontSize(12).Width(15.1).NoWrap()
 			ui.Text(c, in.workspace).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
@@ -183,7 +183,7 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 		return
 	}
 	ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-	ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).
+	ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).
 		Key("route-agent").Label(in.agent).Children(func() {
 		Glyph(c, "agent", k.Ink, 13)
 		ui.Text(c, in.agent).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()

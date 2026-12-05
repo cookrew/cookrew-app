@@ -80,6 +80,57 @@ export const skinFrom = (value: unknown): SkinId => (isSkinId(value) ? value : D
 
 export const skinInfo = (id: SkinId): SkinInfo => SKINS.find((skin) => skin.id === id) ?? SKINS[0]
 
+/**
+ * A theme's whole-app visual identity, not only its palette: the shape language,
+ * the type treatment, what the chrome is made of, and how the terminal sits in it.
+ * A skin without one keeps the app's ordinary drawing.
+ */
+export interface SkinVI {
+  readonly shape: {
+    readonly square: boolean
+    readonly radius: number
+    readonly edge: number
+    readonly shadow: 'none' | 'soft'
+    readonly mark: { readonly arm: number; readonly thickness: number; readonly ink: 'accent' | 'edge' } | null
+  }
+  readonly type: { readonly label: 'mono-upper' | 'sans'; readonly tracking?: number }
+  readonly chrome: {
+    readonly focus: 'marks' | 'ring'
+    readonly strip: 'dark' | 'paper' | 'none'
+    readonly status: boolean
+    readonly terminal: 'frame' | 'glass'
+  }
+  /** Glass layers by surface role: tint, blur and saturation. Null for an opaque theme. */
+  readonly surfaces: Partial<Record<'card' | 'sheet' | 'prompt' | 'menu', { readonly tint: number; readonly blur: number; readonly saturate: number }>> | null
+  readonly motion: { readonly material: number; readonly focus: number }
+}
+
+export const SKIN_VI: Partial<Record<SkinId, SkinVI>> = {
+  // POI Machine (poi-theme): square 1px chrome, yellow focus marks, a navy terminal.
+  poi: {
+    shape: { square: true, radius: 0, edge: 1, shadow: 'none', mark: { arm: 10, thickness: 2, ink: 'accent' } },
+    type: { label: 'mono-upper', tracking: 0.08 },
+    chrome: { focus: 'marks', strip: 'dark', status: true, terminal: 'frame' },
+    surfaces: null,
+    motion: { material: 0, focus: 120 }
+  },
+  // Glass: a see-through foreground over a solid frame, with the terminal as the glass.
+  glass: {
+    shape: { square: false, radius: 4, edge: 1, shadow: 'none', mark: { arm: 18, thickness: 2, ink: 'accent' } },
+    type: { label: 'mono-upper', tracking: 0.08 },
+    chrome: { focus: 'marks', strip: 'dark', status: true, terminal: 'glass' },
+    surfaces: {
+      card: { tint: 0.6, blur: 22, saturate: 1.2 },
+      sheet: { tint: 0.72, blur: 16, saturate: 1.2 },
+      prompt: { tint: 0.65, blur: 12, saturate: 1.2 },
+      menu: { tint: 0.7, blur: 14, saturate: 1.2 }
+    },
+    motion: { material: 180, focus: 120 }
+  }
+}
+
+export const skinVI = (id: SkinId): SkinVI | null => SKIN_VI[id] ?? null
+
 /** POI stays on a machine and its paired views until older clients can coexist with it. */
 export const isAccountSkinId = (value: unknown): value is Exclude<SkinId, 'poi'> => isSkinId(value) && value !== 'poi'
 

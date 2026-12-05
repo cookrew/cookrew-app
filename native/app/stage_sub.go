@@ -165,7 +165,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 		s.pickSub(nil)
 		return
 	}
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
+	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
 		s.p1DeckGrip(c, card.key, f(sw), 78) // the head is the grip (use-deck-swipe.ts · MOUSE_FROM)
 		At(ui.Box(c).Size(46, 46).Children(func() {
 			s.inkFace(c, FaceOf("sub:"+info.ID, parent.Harness, subFace[info.State], false, weightFor(46)), 46, subFace[info.State])
@@ -176,7 +176,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 				what = "workflow"
 			}
 			ui.Text(c, parent.Name+" › "+what+" "+itoa(card.nth)+"/"+itoa(card.of)).Font(Mono).FontSize(10).LetterSpacing(0.4).LineHeight(1.3).
-				TextColor(k.Seal).Padding(2, 8).Radius(9).Background(k.Wash).NoWrap().
+				TextColor(k.Seal).Padding(2, 8).Radius(k.R(9)).Background(k.Wash).NoWrap().
 				Key("sub-crumb").Label("Back to " + parent.Name).OnClick(func() { s.pickSub(nil) })
 			ui.Text(c, info.Type).Font(Serif).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
 			ui.Row(c).Gap(10).Children(func() {
@@ -205,7 +205,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 				small("read-only", k.InkSoft)
 			})
 		}), 73, 8)
-		At(ui.Box(c).Size(f(sw-14), f(sh-82)).Radius(12).Clip().Background(k.Card).Children(func() {
+		At(ui.Box(c).Size(f(sw-14), f(sh-82)).Radius(k.R(12)).Clip().Background(k.Card).Children(func() {
 			if info.Workflow != nil {
 				s.workflowRun(c, k, parent, card, f(sw-14), f(sh-82))
 				return
@@ -254,7 +254,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 				label = ag.Phase + " · " + label
 			}
 			ui.Column(c).Size(w, h).Children(func() {
-				ui.Text(c, "‹ "+label).Font(Mono).FontSize(10.5).TextColor(k.Ink).Padding(3, 9).Margin(8, 14, 0, 14).Radius(9).Background(k.Wash).
+				ui.Text(c, "‹ "+label).Font(Mono).FontSize(10.5).TextColor(k.Ink).Padding(3, 9).Margin(8, 14, 0, 14).Radius(k.R(9)).Background(k.Wash).
 					Key("wf-back").Label("Back to the run").OnClick(func() { p.open = "" })
 				s.subTranscript(c, k, parent, p, parent.ID+"/sub/"+card.info.ID+"~"+ag.ID, ag.State == "running", w, h-34)
 			})
@@ -290,7 +290,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 			ui.Text(c, card.info.Description).Font(Serif).FontSize(14).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(iw)
 			ui.Row(c).Width(iw).Wrap().Gap(4).Children(func() {
 				for i, ph := range phases {
-					t := ui.Text(c, itoa(i+1)+" "+ph).Font(Mono).FontSize(10.5).LetterSpacing(0.4).LineHeight(1.3).Padding(3, 9).Radius(10)
+					t := ui.Text(c, itoa(i+1)+" "+ph).Font(Mono).FontSize(10.5).LetterSpacing(0.4).LineHeight(1.3).Padding(3, 9).Radius(k.R(10))
 					switch {
 					case i < nowAt || (!running && i <= nowAt):
 						t.TextColor(k.Ink).InsetShadow(0, 0, 0, 1, k.Muted)
@@ -322,7 +322,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 					})
 					for _, ag := range here {
 						ag := ag
-						ui.Row(c).Width(iw).Padding(6, 8).Gap(8).Radius(8).AlignItems(ui.Center).Key("wf-" + ag.ID).Label("Open its transcript").
+						ui.Row(c).Width(iw).Padding(6, 8).Gap(8).Radius(k.R(8)).AlignItems(ui.Center).Key("wf-" + ag.ID).Label("Open its transcript").
 							OnClick(func() { p.open = ag.ID }).Children(func() {
 							ui.Box(c).Size(7, 7).Draw(func(pt *ui.Painter, r ui.Rect) {
 								switch ag.State {

@@ -119,8 +119,8 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 			nw := (dw - L(4)) * 0.16
 			ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(8)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
 			ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(8)).Size(nw-L(4), L(2)).Background(k.Paper2)
-			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow)
-			ui.Box(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(L(6)).Background(k.Paper).
+			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow)
+			ui.Box(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(k.R(L(6))).Background(k.Paper).
 				InsetShadow(0, 0, 0, L(1), k.Hair).Clip().Children(func() {
 				if !blank {
 					s.machineScroll(c, m, u(12), u(14), u(12), u(10.4), screen(w-L(24)-2*u(14)))
@@ -140,9 +140,9 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		nw := (w + 2*side - L(4)) * 0.16
 		ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(7.9)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
 		ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(7.9)).Size(nw-L(4), L(2)).Background(k.Paper2)
-		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
+		ui.Box(c).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
 			// .da-scroll's 12/14 in; MyGo sets the screen's serif 2px lower than Chrome: lifted.
-			ui.Box(c).Fill().Radius(L(6)).Background(k.Paper).Clip().
+			ui.Box(c).Fill().Radius(k.R(L(6))).Background(k.Paper).Clip().
 				InsetShadow(0, 0, 0, L(1), k.Hair).Children(func() { // .zv-machine::before: radius 6, a hair ring
 				if blank {
 					return
@@ -355,7 +355,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 				}
 				if ce.Share >= 0 {
 					ui.Box(c).FillWidth().Height(trackH + extra).Children(func() {
-						ui.Box(c).FillWidth().Height(trackH).Radius(L(2)).Background(k.Hair2).Clip().Children(func() {
+						ui.Box(c).FillWidth().Height(trackH).Radius(k.R(L(2))).Background(k.Hair2).Clip().Children(func() {
 							ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, ce.Share)))).Background(fill)
 						})
 					})

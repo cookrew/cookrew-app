@@ -55,7 +55,7 @@ func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *s
 	// .cr-sheet .gs-input in the ink theme: paper, 1px rule, radius 8, 9/11 in at
 	// 13px (a sheet's field is 36 tall with that padding and its line).
 	field := imeTextInputBase(c.Key("account-field-"+key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8).Disabled(disabled)
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Disabled(disabled)
 	if secret {
 		field.Password()
 	}
@@ -125,7 +125,7 @@ func (s *Store) accountAvatarButtonAt(c *ui.Context, k Ink, right float32) {
 	b := ui.Box(c).Absolute().Right(right).Top(12).Size(24, 24).Label(avatarTitle(status.Username, requests)).Children(func() {
 		s.account.avatar.draw(c, k, face, 24)
 		if requests > 0 && !status.Locked {
-			ui.Box(c).Absolute().Right(-8).Top(-6).Padding(1, 4).Radius(8).Background(k.Wait).Children(func() {
+			ui.Box(c).Absolute().Right(-8).Top(-6).Padding(1, 4).Radius(k.R(8)).Background(k.Wait).Children(func() {
 				ui.Text(c, itoa(requests)).Font(Mono).FontSize(8).TextColor(k.Card)
 			})
 		}

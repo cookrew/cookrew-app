@@ -54,7 +54,7 @@ func p4TurnedCorner(k Ink, size float32) *ui.SVG {
 // p4CardButton is .item-card .cr-pet-card-open / -x: paper, rounded 8, a 1.5
 // hair-2 ring inside, 600 10px mono.
 func p4CardButton(c *ui.Context, k Ink, word string, w float32) ui.Element {
-	b := ui.Row(c).Height(24).Radius(8).Background(k.Paper).InsetShadow(0, 0, 0, 1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center)
+	b := ui.Row(c).Height(24).Radius(k.R(8)).Background(k.Paper).InsetShadow(0, 0, 0, 1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center)
 	if w > 0 {
 		b = b.Width(w)
 	} else {
@@ -81,7 +81,7 @@ func p4WordUp(e ui.Element, word string) ui.Element {
 func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open func()) ui.Element {
 	label := "Open " + it.Kind + ": " + it.Title
 	if it.Kind == "note" {
-		return ui.Box(c).Width(w).Height(120).Radius(8).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+		return ui.Box(c).Width(w).Height(120).Radius(k.R(8)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
 			Label(label).OnClick(open).Children(func() {
 			ui.Column(c).FillWidth().Padding(14, 12, 0, 12).Gap(6).Children(func() {
 				ui.Image(c, p4NoteGlyph(k.InkSoft)).Size(13, 13)
@@ -99,10 +99,10 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 	}
 	tint := tintOf(it.ID)
 	// A button centres what it holds: the bar and the blank page stand in the middle of the 168.
-	return ui.Column(c).Width(w).Height(168).Radius(8).Background(k.Paper).Shadow(0, 2, 8, 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.Paper).Shadow(0, 2, 8, 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
 		Label(label).OnClick(open).Children(func() {
 		ui.Row(c).FillWidth().Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Box(c).Size(12, 12).Radius(6).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, it.Initial).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.Card)
 			})
 			ui.Text(c, it.Host).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).SingleLine().Translate(0, -1)
@@ -112,9 +112,9 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 			return
 		}
 		ui.Column(c).FillWidth().Padding(9, 10).Gap(7).Children(func() {
-			ui.Box(c).FillWidth().Height(24).Radius(2).Background(tint).Opacity(0.85)
-			ui.Box(c).FillWidth().Height(5).Radius(2).Background(k.Hair2)
-			ui.Box(c).WidthPercent(70).Height(5).Radius(2).Background(k.Hair2)
+			ui.Box(c).FillWidth().Height(24).Radius(k.R(2)).Background(tint).Opacity(0.85)
+			ui.Box(c).FillWidth().Height(5).Radius(k.R(2)).Background(k.Hair2)
+			ui.Box(c).WidthPercent(70).Height(5).Radius(k.R(2)).Background(k.Hair2)
 		})
 	})
 }
@@ -128,7 +128,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 		}
 	}
 	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		seal := ui.Box(c).Size(52, 52).Radius(26).AlignItems(ui.Center).Justify(ui.Center)
+		seal := ui.Box(c).Size(52, 52).Radius(k.R(26)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
 			initial := it.Initial
 			if initial == "" {
@@ -200,7 +200,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 			ui.Text(c, "USED BY").Font(Mono).FontSize(10.5).LineHeight(1).LetterSpacing(1.26).TextColor(k.Muted).NoWrap()
 			for _, u := range users[:min(4, len(users))] {
-				ui.Row(c).Height(26).Padding(2, 8, 2, 2).Gap(5).Radius(13).Background(k.Paper).AlignItems(ui.Center).
+				ui.Row(c).Height(26).Padding(2, 8, 2, 2).Gap(5).Radius(k.R(13)).Background(k.Paper).AlignItems(ui.Center).
 					Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
 					Avatar(c, FaceOf(u.ID, HarnessOf(u.Harness), "idle", u.Orch, "regular"), 22)
 					ui.Text(c, u.Name).Font(Serif).FontSize(11.5).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Translate(0, -1)
@@ -349,7 +349,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint ui.Color) ui.Element {
 	w, h := L(70), L(46)
 	if it.Kind == "note" {
-		return ui.Box(c).Size(w, h).Radius(L(5)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+		return ui.Box(c).Size(w, h).Radius(k.R(L(5))).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 			ui.Column(c).FillWidth().Padding(L(13), L(6), 0, L(6)).Gap(L(3)).Children(func() {
 				// Each line its CSS line box (MyGo keeps the face's own line height otherwise).
 				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(L(7.5 * 1.1))
@@ -365,15 +365,15 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 			ui.Image(c, p4TurnedCorner(k, L(10))).Absolute().Right(0).Top(0).Size(L(10), L(10))
 		})
 	}
-	return ui.Column(c).Size(w, h).Radius(L(5)).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
+	return ui.Column(c).Size(w, h).Radius(k.R(L(5))).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
 		ui.Row(c).FillWidth().Height(L(11)).Padding(0, 0, 0, L(14)).Gap(L(4)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap().Translate(0, -L(1))
 		})
 		ui.Box(c).FillWidth().Height(1).Background(k.Hair)
 		ui.Column(c).FillWidth().Padding(L(4), L(5)).Gap(L(3)).Children(func() {
-			ui.Box(c).FillWidth().Height(L(9)).Radius(L(2)).Background(tint).Opacity(0.85)
-			ui.Box(c).FillWidth().Height(L(3)).Radius(L(2)).Background(k.Hair2)
-			ui.Box(c).WidthPercent(70).Height(L(3)).Radius(L(2)).Background(k.Hair2)
+			ui.Box(c).FillWidth().Height(L(9)).Radius(k.R(L(2))).Background(tint).Opacity(0.85)
+			ui.Box(c).FillWidth().Height(L(3)).Radius(k.R(L(2))).Background(k.Hair2)
+			ui.Box(c).WidthPercent(70).Height(L(3)).Radius(k.R(L(2))).Background(k.Hair2)
 		})
 	})
 }

@@ -389,7 +389,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 				fw, fh = dw*sc, dh*sc
 				fx, fy = (w-fw)/2, (h-fh)/2
 			}
-			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
+			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
 			// Who is acting on the page, over it (every host of a cast draws this one).
 			if v.overlay != nil {
 				v.overlay(c, fx, fy, fw, fh)
@@ -405,7 +405,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 		}
 		// The live dot keeps the corner to itself (.browser-frame-live).
 		if state == "live" && v.device == nil {
-			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(4.5).Background(p6LiveDot).ZIndex(2)
+			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
 		}
 	}).HandleInput(func(ev ui.InputEvent) bool {
 		if !macPointer && v.fingerInput(ev) {

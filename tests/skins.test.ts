@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { accountSkinFrom, DEFAULT_SKIN, POI_ACCENT, SKINS, SKIN_IDS, skinFrom, type SkinId } from '../src/shared/skins'
+import { accountSkinFrom, DEFAULT_SKIN, POI_ACCENT, SKIN_IDS, SKIN_VI, SKINS, skinFrom, type SkinId } from '../src/shared/skins'
 import { applyColorScheme, applyTheme, isNight, themeFrom } from '../src/renderer/src/color-scheme'
 import { NIGHT_THEME, PAPER_THEME, ROOT_THEME, liveTerminalTheme, terminalTheme } from '../src/renderer/src/terminal-theme'
 import {
@@ -219,6 +219,27 @@ describe('POI Machine', () => {
     const css = bare(skinCss(poi))
     expect(css).toMatch(/\.zv-fv-card[^}]*border-radius:\s*0/)
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\)/)
+  })
+
+  it('declares a whole-app VI, not only a palette', () => {
+    expect(SKIN_VI.poi).toMatchObject({
+      shape: { square: true, radius: 0, edge: 1, shadow: 'none' },
+      chrome: { focus: 'marks', strip: 'dark', terminal: 'frame' }
+    })
+    expect(SKIN_VI.glass).toMatchObject({
+      shape: { square: false, radius: 4, edge: 1, shadow: 'none' },
+      chrome: { focus: 'marks', terminal: 'glass' }
+    })
+    expect(SKIN_VI.glass?.surfaces?.card).toMatchObject({ tint: 0.6, blur: 22 })
+    for (const id of SKIN_IDS) if (id !== 'poi' && id !== 'glass') expect(SKIN_VI[id], id).toBeUndefined()
+  })
+
+  it('builds the app in that VI: one radius rule, focus marks, one selection', () => {
+    const css = bare(skinCss(poi))
+    expect(css).toMatch(/border-radius:\s*0 !important/)
+    expect(css).toMatch(/linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\)/)
+    expect(css).toMatch(/::selection \{\s*background: var\(--sumi-gold\);\s*color: var\(--sumi-on-gold\)/)
+    expect(css).not.toMatch(/backdrop-filter/)
   })
 
   it('keeps small text readable on the classic seal', () => {
