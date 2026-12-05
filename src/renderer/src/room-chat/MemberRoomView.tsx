@@ -8,6 +8,7 @@ import {
   timelineEntries,
   type ChatAnswer,
   type ChatError,
+  type ChatRoomNow,
   type MemberRoomRow
 } from '../../../shared/room-chat'
 import { ROOM_TEXT_MAX, type RoomMessage } from '../../../shared/room'
@@ -65,6 +66,12 @@ export async function sendAsMember(api: MemberSendApi, deviceId: string, text: s
   if (sent === undefined) return { ok: false, error: 'failed' }
   return sent.catch((): ChatAnswer<RoomMessage> => ({ ok: false, error: 'offline' }))
 }
+
+/**
+ * The members a member's head shows: the room's while they are in it, or it ended; none once they were taken
+ * off it, when the registry gives this account no list at all (the last one read named them among the rest).
+ */
+export const memberHeadOf = (room: ChatRoomNow | null, stopped: ChatError | null): ChatRoomNow | null => (stopped === 'removed' ? null : room)
 
 export function MemberRoomView({ api, store }: MemberRoomSource = {}): React.JSX.Element | null {
   const open = useMemberRoomOpen()
@@ -129,6 +136,7 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
   // Taken off the list shows on whichever line hears it first: the cards' poll, or the room's stream.
   const stopped: ChatError | null = roomStopped ?? (cardsError === 'removed' ? 'removed' : null)
   const closed = stopped === 'room_ended' || stopped === 'removed' || stopped === 'no_room'
+  const head = memberHeadOf(room, stopped)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -198,7 +206,7 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
           </small>
         </span>
         <span className="zv-fv-tools">
-          {room && <RoomMembers room={room} />}
+          {head && <RoomMembers room={head} />}
           {/* Members, and Leave: a member's sheet changes nothing else (RoomShareSheet.tsx). */}
           <button type="button" className="cr-look-toggle cr-look-corner" title="Members" onClick={() => setSheet(true)}>
             ⋯
