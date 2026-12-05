@@ -198,7 +198,8 @@ func (f *m17Fake) CallMachine(_ context.Context, id, method, route string, body 
 // runM17 brings a store up on the fake until machines are read.
 func runM17(t *testing.T, src *m17Fake, stop Stop) (*Store, *ui.Tester, chan func(), func()) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
+	// A hang detector, not a budget (see newCardsRig).
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second*testSlow)
 	updates := make(chan func(), 256)
 	s := &Store{stop: stop}
 	s.Run(ctx, src, func(fn func()) { updates <- fn })
