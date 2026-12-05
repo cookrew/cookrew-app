@@ -113,10 +113,14 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
     else if (message.t === 'ldown' || message.t === 'lup' || message.t === 'lcancel') sentAt.set(message.seq, at)
     while (sentAt.size > 512) sentAt.delete(sentAt.keys().next().value as number)
   }
+  /** A finger message carries the document it is for: the Mac drops one meant for another. */
+  const FINGER = new Set(['ldown', 'lmove', 'lup', 'lcancel', 'lscroll', 'ltext', 'lkey'])
   const send = (message: LayoutUp): void => {
     if (ended || !socket || socket.readyState !== OPEN) return
-    noteSent(message)
-    socket.send(JSON.stringify(message))
+    const gen = sequence.gen()
+    const out = (gen !== null && FINGER.has(message.t) ? { ...message, gen } : message) as LayoutUp
+    noteSent(out)
+    socket.send(JSON.stringify(out))
   }
   const stageSize = (): { width: number; height: number; dpr: number } => ({
     width: Math.max(1, options.container.clientWidth),

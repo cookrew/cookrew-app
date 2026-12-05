@@ -134,12 +134,12 @@ export interface LayoutPoint {
 
 export type LayoutUp =
   | { readonly t: 'lhi'; readonly vw: number; readonly vh: number; readonly dpr: number }
-  | { readonly t: 'ldown'; readonly seq: number; readonly kind: 'touch' | 'mouse'; readonly x: number; readonly y: number; readonly sy: number }
-  | { readonly t: 'lmove'; readonly pts: readonly LayoutPoint[] }
-  | { readonly t: 'lup' | 'lcancel'; readonly seq: number; readonly t0: number; readonly x: number; readonly y: number }
-  | { readonly t: 'lscroll'; readonly y: number }
-  | { readonly t: 'ltext'; readonly seq: number; readonly text: string }
-  | { readonly t: 'lkey'; readonly seq: number; readonly key: ReplicaKey }
+  | { readonly t: 'ldown'; readonly seq: number; readonly kind: 'touch' | 'mouse'; readonly x: number; readonly y: number; readonly sy: number; readonly gen?: number }
+  | { readonly t: 'lmove'; readonly pts: readonly LayoutPoint[]; readonly gen?: number }
+  | { readonly t: 'lup' | 'lcancel'; readonly seq: number; readonly t0: number; readonly x: number; readonly y: number; readonly gen?: number }
+  | { readonly t: 'lscroll'; readonly y: number; readonly gen?: number }
+  | { readonly t: 'ltext'; readonly seq: number; readonly text: string; readonly gen?: number }
+  | { readonly t: 'lkey'; readonly seq: number; readonly key: ReplicaKey; readonly gen?: number }
   | { readonly t: 'lnear'; readonly on: boolean }
   | { readonly t: 'lkeyframe'; readonly id: number }
   | { readonly t: 'lresync'; readonly gen: number }
@@ -241,8 +241,17 @@ function readPoint(raw: unknown): LayoutPoint | null {
 }
 
 /** One message from the phone, or null. */
+/** The gen a finger message was meant for (a tap from the last document must not land on the next), or undefined. */
+function readGen(raw: Record<string, unknown>): number | undefined | null {
+  if (raw.gen === undefined) return undefined
+  return count(raw.gen, Number.MAX_SAFE_INTEGER)
+}
+
 export function readLayoutUp(raw: unknown): LayoutUp | null {
   if (!isRecord(raw)) return null
+  const gen = readGen(raw)
+  if (gen === null) return null
+  const g = gen === undefined ? {} : { gen }
   switch (raw.t) {
     case 'lhi': {
       const vw = coord(raw.vw)
@@ -257,7 +266,7 @@ export function readLayoutUp(raw: unknown): LayoutUp | null {
       const y = coord(raw.y)
       const sy = coord(raw.sy)
       if (seq === null || x === null || y === null || sy === null || (raw.kind !== 'touch' && raw.kind !== 'mouse')) return null
-      return { t: 'ldown', seq, kind: raw.kind, x, y, sy }
+      return { t: 'ldown', seq, kind: raw.kind, x, y, sy, ...g }
     }
     case 'lmove': {
       if (!Array.isArray(raw.pts) || raw.pts.length === 0 || raw.pts.length > LAYOUT_MOVE_POINTS_MAX) return null
@@ -267,7 +276,7 @@ export function readLayoutUp(raw: unknown): LayoutUp | null {
         if (point === null) return null
         pts.push(point)
       }
-      return { t: 'lmove', pts }
+      return { t: 'lmove', pts, ...g }
     }
     case 'lup':
     case 'lcancel': {
@@ -275,20 +284,20 @@ export function readLayoutUp(raw: unknown): LayoutUp | null {
       const t0 = count(raw.t0, LAYOUT_GESTURE_MS_MAX)
       const x = coord(raw.x)
       const y = coord(raw.y)
-      return seq === null || t0 === null || x === null || y === null ? null : { t: raw.t, seq, t0, x, y }
+      return seq === null || t0 === null || x === null || y === null ? null : { t: raw.t, seq, t0, x, y, ...g }
     }
     case 'lscroll': {
       const y = coord(raw.y)
-      return y === null ? null : { t: 'lscroll', y }
+      return y === null ? null : { t: 'lscroll', y, ...g }
     }
     case 'ltext': {
       const seq = positive(raw.seq)
       if (seq === null || typeof raw.text !== 'string' || raw.text.length === 0 || raw.text.length > LAYOUT_TEXT_MAX) return null
-      return { t: 'ltext', seq, text: raw.text }
+      return { t: 'ltext', seq, text: raw.text, ...g }
     }
     case 'lkey': {
       const seq = positive(raw.seq)
-      return seq === null || !isReplicaKey(raw.key) ? null : { t: 'lkey', seq, key: raw.key }
+      return seq === null || !isReplicaKey(raw.key) ? null : { t: 'lkey', seq, key: raw.key, ...g }
     }
     case 'lnear':
       return typeof raw.on === 'boolean' ? { t: 'lnear', on: raw.on } : null
