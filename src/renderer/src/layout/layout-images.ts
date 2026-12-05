@@ -28,7 +28,8 @@ interface Held {
 
 export interface LayoutImages {
   readonly images: Map<number, Decoded | null>
-  readonly svgs: Map<string, Decoded | null>
+  /** Rebuilt inline svg by the list's own id (op 8 names it), one copy per identical markup. */
+  readonly svgs: Map<number, Decoded | null>
   /** One part; resolves true when an image became drawable. */
   take(chunk: LayoutImageChunk, list: LayoutList | null): Promise<boolean>
   /** The list named new images or svgs: whole images waiting for their type, and new svgs, are decoded. */
@@ -58,7 +59,7 @@ async function decodeBlob(blob: Blob, mime: string): Promise<Decoded> {
 export function createLayoutImages(): LayoutImages {
   let gen = -1
   const images = new Map<number, Decoded | null>()
-  const svgs = new Map<string, Decoded | null>()
+  const svgs = new Map<number, Decoded | null>()
   const held = new Map<number, Held>()
   /** Whole images whose type the list has not named yet. */
   const whole = new Map<number, Uint8Array>()
@@ -134,16 +135,15 @@ export function createLayoutImages(): LayoutImages {
         whole.delete(id)
         jobs.push(decode(id, bytes, mime, at))
       }
-      const markups = new Set<string>()
-      for (const entry of list.e) for (const op of entry.o) if (op[0] === 8 && typeof op[5] === 'string' && !svgs.has(op[5])) markups.add(op[5])
-      for (const markup of markups) {
+      for (const [id, markup] of list.svgs) {
+        if (svgs.has(id)) continue
         if (svgs.size >= SVGS_MAX) break
-        svgs.set(markup, null)
+        svgs.set(id, null)
         jobs.push(
           decodeBlob(new Blob([markup], { type: 'image/svg+xml' }), 'image/svg+xml').then(
             (decoded) => {
               if (at !== gen) return false
-              svgs.set(markup, decoded)
+              svgs.set(id, decoded)
               return true
             },
             () => false

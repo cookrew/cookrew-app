@@ -29,7 +29,8 @@ export interface InstanceSources {
   /** An image's texture key and natural size for this op, or null while it has not arrived. */
   image(id: number, op: LayoutOp): { key: string; w: number; h: number } | null
   /** An svg's texture key at this size, or null while it is decoding. */
-  svg(markup: string, w: number, h: number): string | null
+  /** An svg by its list id (op 8), rasterized at the size it is drawn. */
+  svg(svgId: number, w: number, h: number): string | null
   /** The newest video of an ROI node: its texture key and the document rect it covers. */
   video(nid: number): { key: string; rect: readonly number[] } | null
 }
@@ -109,7 +110,7 @@ export function entryInstances(entry: LayoutEntry, group: number, src: InstanceS
     } else if (kind === 6) {
       textInstances(op, src, push)
     } else if (kind === 8) {
-      const key = typeof op[5] === 'string' ? src.svg(op[5], box[2], box[3]) : null
+      const key = typeof op[5] === 'number' ? src.svg(op[5], box[2], box[3]) : null
       if (!key) {
         incomplete = true
         continue

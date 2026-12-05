@@ -4,7 +4,7 @@
  * bounds makes the whole message null, and the phone shows the picture or asks
  * for the list again; nothing half-read is drawn.
  */
-import type { LayoutDelta, LayoutEntry, LayoutFont, LayoutImage, LayoutList, LayoutOp, LayoutOrderPart, LayoutSticky, LayoutValue } from './layout-list'
+import type { LayoutDelta, LayoutEntry, LayoutFont, LayoutImage, LayoutList, LayoutOp, LayoutOrderPart, LayoutSticky, LayoutSvg, LayoutValue } from './layout-list'
 
 /** Entries one list may hold. */
 export const LAYOUT_ENTRIES_MAX = 40_000
@@ -17,6 +17,7 @@ export const LAYOUT_STRING_MAX = 64 * 1024
 /** Fonts and images a list may name; sticky groups it may have. */
 export const LAYOUT_FONTS_MAX = 2000
 export const LAYOUT_IMAGES_MAX = 2000
+export const LAYOUT_SVGS_MAX = 4000
 const STICKY_MAX = 64
 const COORD_MAX = 10_000_000
 const MIME = /^image\/[a-z0-9.+-]{1,40}$/
@@ -94,6 +95,19 @@ function readEntry(raw: unknown): LayoutEntry | null {
   return entry
 }
 
+function readSvgs(raw: unknown): LayoutSvg[] | null {
+  if (!Array.isArray(raw) || raw.length > LAYOUT_SVGS_MAX) return null
+  const out: LayoutSvg[] = []
+  for (const one of raw) {
+    if (!Array.isArray(one) || one.length !== 2) return null
+    const svgId = typeof one[0] === 'number' && Number.isSafeInteger(one[0]) && one[0] > 0 ? one[0] : null
+    const markup = shortText(one[1], LAYOUT_STRING_MAX)
+    if (svgId === null || markup === null) return null
+    out.push([svgId, markup])
+  }
+  return out
+}
+
 function readEntries(raw: unknown): LayoutEntry[] | null {
   if (!Array.isArray(raw) || raw.length > LAYOUT_ENTRIES_MAX) return null
   const out: LayoutEntry[] = []
@@ -168,10 +182,11 @@ export function readLayoutList(raw: unknown): LayoutList | null {
   if (vw <= 0 || vh <= 0 || dpr <= 0 || dpr > 8) return null
   const fonts = readFonts(raw.fonts)
   const imgs = readImages(raw.imgs)
+  const svgs = readSvgs(raw.svgs)
   const stick = readSticky(raw.stick)
   const e = readEntries(raw.e)
-  if (fonts === null || imgs === null || stick === null || e === null) return null
-  return { v: 1, bg, vw, vh, dpr, docW, docH, sx, sy, fonts, imgs, stick, e }
+  if (fonts === null || imgs === null || svgs === null || stick === null || e === null) return null
+  return { v: 1, bg, vw, vh, dpr, docW, docH, sx, sy, fonts, imgs, svgs, stick, e }
 }
 
 /** A delta from the Mac's JSON value, or null. */
@@ -180,7 +195,8 @@ export function readLayoutDelta(raw: unknown): LayoutDelta | null {
   const up = readEntries(raw.up)
   const fonts = readFonts(raw.fonts)
   const imgs = readImages(raw.imgs)
-  if (up === null || fonts === null || imgs === null || !Array.isArray(raw.rm) || raw.rm.length > LAYOUT_ENTRIES_MAX) return null
+  const svgs = readSvgs(raw.svgs)
+  if (up === null || fonts === null || imgs === null || svgs === null || !Array.isArray(raw.rm) || raw.rm.length > LAYOUT_ENTRIES_MAX) return null
   const rm: number[] = []
   for (const one of raw.rm) {
     const n = id(one)
@@ -192,7 +208,7 @@ export function readLayoutDelta(raw: unknown): LayoutDelta | null {
     ord = readOrder(raw.ord)
     if (ord === null) return null
   }
-  const delta: { -readonly [K in keyof LayoutDelta]: LayoutDelta[K] } = { up, rm, ord, fonts, imgs }
+  const delta: { -readonly [K in keyof LayoutDelta]: LayoutDelta[K] } = { up, rm, ord, fonts, imgs, svgs }
   if (raw.stick !== undefined) {
     const stick = readSticky(raw.stick)
     if (stick === null) return null

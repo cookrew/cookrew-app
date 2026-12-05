@@ -25,6 +25,12 @@ function imagesWith(bodies: Record<string, Buffer>): { images: LayoutImages; rea
   return { images, ready: async () => { await Promise.all(pending); await new Promise((r) => setTimeout(r, 0)) } }
 }
 
+const markupOf = (list: NonNullable<ReturnType<typeof readLayoutList>>, idOf: (op: readonly unknown[]) => unknown): string => {
+  const op = list.e.flatMap((e) => e.o).find((one) => one[0] === 8)
+  const id = op ? idOf(op) : undefined
+  return String(list.svgs.find(([svgId]) => svgId === id)?.[1] ?? '')
+}
+
 const listOf = (messages: readonly LayoutDown[]): ReturnType<typeof readLayoutList> => {
   const parts = messages.filter((m): m is Extract<LayoutDown, { t: 'lupd' }> => m.t === 'lupd')
   return readLayoutList(JSON.parse(parts.map((m) => m.data).join('')))
@@ -111,7 +117,7 @@ describe('the list', () => {
     }
     const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(svg)]), 0, VIEW)
     const list = out.kind === 'messages' ? listOf(out.messages) : null
-    const markup = list!.e.flatMap((e) => e.o).find((op) => op[0] === 8)?.[5] as string
+    const markup = markupOf(list!, (op) => op[5])
     expect(markup).toContain('<path')
     expect(markup).toContain('href="#icon"')
     expect(markup).not.toMatch(/evil\.example|onload|foreignObject|hidden html|<image|<a /)
@@ -132,7 +138,7 @@ describe('the list', () => {
     }
     const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(svg)]), 0, VIEW)
     const list = out.kind === 'messages' ? listOf(out.messages) : null
-    const markup = String(list!.e.flatMap((e) => e.o).find((op) => op[0] === 8)?.[5] ?? '')
+    const markup = markupOf(list!, (op) => op[5])
     expect(markup).toContain('d="M0 0L10 10"')
     expect(markup).not.toContain('evil.example')
     expect(markup).not.toContain('SENTINEL-TOKEN')
@@ -140,6 +146,26 @@ describe('the list', () => {
     expect(markup).not.toContain('relative/icon.svg')
     expect(markup).not.toContain('onclick')
     expect(markup).not.toContain('style=')
+  })
+
+  it('identical svg markup is one table entry (however many nodes draw it)', () => {
+    const icon: FakeNode = { tag: 'svg', attrs: { viewBox: '0 0 10 10' }, box: [0, 0, 20, 20], children: [{ tag: 'path', attrs: { d: 'M0 0L10 10' }, box: [0, 0, 10, 10] }] }
+    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(icon, icon, icon)]), 0, VIEW)
+    const list = out.kind === 'messages' ? listOf(out.messages) : null
+    expect(list!.svgs).toHaveLength(1)
+    const ids = list!.e.flatMap((e) => e.o).filter((op) => op[0] === 8).map((op) => op[5])
+    expect(new Set(ids)).toEqual(new Set([list!.svgs[0][0]]))
+  })
+
+  it('a page past the svg byte budget is the picture, and stops early (no 1 GB of copies)', () => {
+    // 200 distinct icons of ~16 KB each (the audit's shape: thousands sharing a large attribute).
+    const d = 'M0 0' + 'L1 1'.repeat(4000)
+    const icons = Array.from({ length: 200 }, (_, i) => ({ tag: 'svg', attrs: { viewBox: '0 0 10 10' }, box: [0, i, 10, 10], children: [{ tag: 'path', attrs: { d: d + i }, box: [0, i, 10, 10] }] }) as FakeNode)
+    const started = performance.now()
+    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(...icons)]), 0, VIEW)
+    const ms = performance.now() - started
+    expect(out).toEqual({ kind: 'sealed', reason: 'overflow' })
+    expect(ms).toBeLessThan(3000)
   })
 
   it('first a list, then a delta, then only an echo when nothing changed; gzip when asked and smaller', () => {

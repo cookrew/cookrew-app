@@ -5,7 +5,7 @@ import { LAYOUT_ENTRIES_MAX, readLayoutDelta, readLayoutList } from '../src/shar
 
 const entry = (n: number, y: number, text = `t${n}`): LayoutEntry => ({ n, o: [[6, 0, y, 100, 20, text, 0, '#000000', 0, 0]] })
 const list = (entries: LayoutEntry[], extra: Partial<LayoutList> = {}): LayoutList => ({
-  v: 1, bg: '#ffffff', vw: 390, vh: 844, dpr: 3, docW: 390, docH: 2000, sx: 0, sy: 0, fonts: [['400 16px Arial', 0]], imgs: [], stick: [], e: entries, ...extra
+  v: 1, bg: '#ffffff', vw: 390, vh: 844, dpr: 3, docW: 390, docH: 2000, sx: 0, sy: 0, fonts: [['400 16px Arial', 0]], imgs: [], svgs: [], stick: [], e: entries, ...extra
 })
 const roundTrip = (a: LayoutList, b: LayoutList): LayoutList => {
   const delta = readLayoutDelta(JSON.parse(JSON.stringify(diffLayoutLists(a, b))))
@@ -49,8 +49,8 @@ describe('deltas keyed by node', () => {
 
   it('a delta that does not fit the list it is applied to is refused (the phone asks again)', () => {
     const a = list([entry(1, 0)])
-    expect(applyLayoutDelta(a, { up: [], rm: [], ord: [[0, 5]], fonts: [], imgs: [] })).toBeNull()
-    expect(applyLayoutDelta(a, { up: [], rm: [], ord: [77], fonts: [], imgs: [] })).toBeNull()
+    expect(applyLayoutDelta(a, { up: [], rm: [], ord: [[0, 5]], fonts: [], imgs: [], svgs: [] })).toBeNull()
+    expect(applyLayoutDelta(a, { up: [], rm: [], ord: [77], fonts: [], imgs: [], svgs: [] })).toBeNull()
   })
 })
 
