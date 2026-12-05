@@ -12,7 +12,7 @@ import (
 // face stays until its reason is handled. A reply leaves when it is read (its
 // face tapped, its full view open with the window in view, or ✓); a waiting
 // agent when it stops waiting or its wait is dismissed (✓); an artifact once
-// it is looked at. – puts a face off for SNOOZE_MS, or until its reason moves.
+// it is looked at. – only folds the card away: the face stays.
 // The open card's face is held where it stood, so a second tap reaches it.
 
 // m17HitlReason is why an agent's face is in the bar, as its card's buttons act on it.
@@ -60,16 +60,10 @@ func (s *Store) m17HitlRead(r m17HitlReason) {
 	}
 }
 
-// m17HitlLater is –: the face put off until SNOOZE_MS from now, or a new reason.
-func (s *Store) m17HitlLater(r m17HitlReason) {
+// m17HitlLater is –: the card folds away and nothing else. The agent keeps its
+// state and its face stays in the bar, to be dealt with later (owner 12-05).
+func (s *Store) m17HitlLater(_ m17HitlReason) {
 	s.m17BarClose()
-	mark := hitlMarkSnooze("agent", r.id, *r.since, nowMs())
-	if r.machine != "" {
-		s.m17RemoteMarks(r.machine, []hitlMark{mark})
-	} else {
-		s.m17Marks([]hitlMark{mark})
-	}
-	s.m17WakeAtSnoozeEnd()
 }
 
 // m17ButtonLook is how a card's × is drawn, which ✓ and – are drawn as.

@@ -2,8 +2,8 @@
 // to deal with it later, a read button to clear its HITL state, next to the agent
 // card's small round close button). Two round
 // buttons the size of the × it stands beside, ✓ then – then ×: ✓ clears why the
-// agent is here (its reply read, its wait dismissed), – puts its face off for a
-// while (shared/hitl-book.ts · SNOOZE_MS). Each closes the card. A face is held
+// agent is here (its reply read, its wait dismissed); – only folds the card away,
+// the agent's state and its face stay (owner 12-05). Each closes the card. A face is held
 // back by the machine's book (agentHeld, itemSnoozed): the bar's own and every
 // other machine's.
 //
@@ -14,7 +14,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { FleetAgent, FleetSnapshot, FleetWorkspace } from '../src/shared/fleet'
-import { EMPTY_HITL_BOOK, foldHitlBook, rowOfMark, SNOOZE_MS, type HitlMark } from '../src/shared/hitl-book'
+import { EMPTY_HITL_BOOK, foldHitlBook, rowOfMark, type HitlMark } from '../src/shared/hitl-book'
 import { agentMarks, HitlMarkButtons } from '../src/renderer/src/zoom/BarMarks'
 import { createPhaseReader, sinceFor } from '../src/renderer/src/zoom/bar-phases'
 import { remoteAgentsOf, remoteAgentsShown, type RemoteMachineRead } from '../src/renderer/src/zoom/remote-hitl'
@@ -53,7 +53,7 @@ const bookOf = (...marks: HitlMark[]) => foldHitlBook(EMPTY_HITL_BOOK, marks.map
 describe('what ✓ and – do', () => {
   const deps = () => ({ readReply: vi.fn(), write: vi.fn(), close: vi.fn(), now: () => 5_000 })
 
-  it('a waiting agent: ✓ dismisses that wait (its phaseSince), – puts its face off; each closes the card', () => {
+  it('a waiting agent: ✓ dismisses that wait (its phaseSince); – only folds the card, its state and face stay', () => {
     const d = deps()
     const acts = agentMarks('t1', { why: 'waiting', since: 40 }, d)!
     acts.onRead()
@@ -61,18 +61,20 @@ describe('what ✓ and – do', () => {
     expect(d.readReply).not.toHaveBeenCalled()
     expect(d.close).toHaveBeenCalledTimes(1)
     acts.onLater()
-    expect(d.write).toHaveBeenLastCalledWith([{ kind: 'snooze', what: 'agent', id: 't1', at: 40, until: 5_000 + SNOOZE_MS }])
+    expect(d.write).toHaveBeenCalledTimes(1)
     expect(d.close).toHaveBeenCalledTimes(2)
   })
 
-  it('a reply: ✓ is the tracker’s read, never a row; – the same snooze', () => {
+  it('a reply: ✓ is the tracker’s read (replied -> idle), never a row; – writes and reads nothing', () => {
     const d = deps()
     const acts = agentMarks('t1', { why: 'reply', since: 70 }, d)!
+    acts.onLater()
+    expect(d.readReply).not.toHaveBeenCalled()
+    expect(d.write).not.toHaveBeenCalled()
+    expect(d.close).toHaveBeenCalledTimes(1)
     acts.onRead()
     expect(d.readReply).toHaveBeenCalledTimes(1)
     expect(d.write).not.toHaveBeenCalled()
-    acts.onLater()
-    expect(d.write).toHaveBeenCalledWith([{ kind: 'snooze', what: 'agent', id: 't1', at: 70, until: 5_000 + SNOOZE_MS }])
   })
 
   it('no buttons when its phase has no known start, or it is not here for a reason', () => {

@@ -394,6 +394,23 @@ export class AnnotationStore {
   }
 
   /**
+   * A stat-shaped fingerprint of this agent's snapshot and op log (size, mtime,
+   * inode of each): what a reader caching hydrated records keys on beside the
+   * ledger's own, so a title or a seenAt written by another store is seen.
+   */
+  stamp(safeId: string): string {
+    const one = (file: string): string => {
+      try {
+        const stat = statSync(file)
+        return `${stat.size}:${stat.mtimeMs}:${stat.ino}`
+      } catch {
+        return 'absent'
+      }
+    }
+    return `${one(this.fileFor(safeId))}|${one(this.logFor(safeId))}`
+  }
+
+  /**
    * Annotations for one agent, keyed by checkpoint index. Served from the
    * in-memory picture once one exists — including retained un-landed work, so
    * a read never loses what a failed write is still carrying — otherwise read

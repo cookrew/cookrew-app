@@ -264,22 +264,26 @@ func TestHitlCardButtons(t *testing.T) {
 	if s.m17.bar != nil || hitlHasFace(s, "rr-planner") {
 		t.Fatalf("after ✓ the card or the face stayed: %+v", s.m17.bar)
 	}
-	// A reply: – puts it off; ✓ reads it on the tracker.
+	// A reply: – folds the card away and changes nothing; the face stays (owner 12-05).
 	hitlAgent(s, "rr-checker", "replied", hitlAt(hitlSince))
 	tt.Frame()
 	pressFace(tt, s.m17.face["rr-checker"])
 	tt.Frame()
 	tt.Frame()
+	before := len(src.seen())
 	if err := tt.Click("Later"); err != nil {
 		t.Fatalf("no – on the reply card: %v (%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	hitlPump(updates, tt, hitlSaid(src, `"kind":"snooze"`))
-	if !hitlSaid(src, `"id":"rr-checker","kind":"snooze","until":`)() || hitlHasFace(s, "rr-checker") {
-		t.Fatalf("– wrote no snooze or the face stayed: %v", src.seen())
+	tt.Frame()
+	if s.m17.bar != nil {
+		t.Fatalf("– left the card up: %+v", s.m17.bar)
 	}
-	if s.m17.snoozeWake == 0 {
-		t.Fatal("no frame asked for at the snooze's end")
+	if !hitlHasFace(s, "rr-checker") {
+		t.Fatal("– took the face out of the bar: Later keeps it there")
+	}
+	if said := src.seen()[before:]; len(said) != 0 {
+		t.Fatalf("– told the machine something: %v", said)
 	}
 }
 
@@ -313,12 +317,12 @@ func TestHitlRemoteFacesAndButtons(t *testing.T) {
 		t.Fatalf("no – on another machine's card: %v (%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	hitlPump(updates, tt, hitlSaid(src, "POST demo-build api/hitl/marks"))
-	if !hitlSaid(src, "POST demo-build api/hitl/marks")() {
-		t.Fatalf("– wrote nothing there: %v", src.seen())
+	tt.Frame()
+	if s.m17.bar != nil || !hitlHasFace(s, builder) {
+		t.Fatalf("– must fold the card and keep the face: card %+v", s.m17.bar)
 	}
-	if hitlHasFace(s, builder) {
-		t.Fatal("put off there, its face stayed here")
+	if hitlSaid(src, "POST demo-build api/hitl/marks")() {
+		t.Fatalf("– wrote to the other machine: %v", src.seen())
 	}
 }
 
