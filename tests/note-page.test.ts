@@ -11,7 +11,7 @@ const page = readFileSync('note-site/page.html', 'utf8')
 
 describe('a page an agent can drive', () => {
   it('has one stable id per command, and one per message', () => {
-    for (const id of ['new', 'join', 'msg-new', 'board', 'col-work', 'col-handoff', 'log', 'ax-state', 'json']) {
+    for (const id of ['new', 'join', 'msg-new', 'board', 'log', 'ax-state', 'agent-rules', 'json', 'rules']) {
       expect(page).toContain(`id="${id}"`)
     }
     expect(page).toContain('id="act-${l.id}"')
@@ -21,7 +21,7 @@ describe('a page an agent can drive', () => {
 
   it('keeps #board visible: the prompt reads it with cookrew browser text', () => {
     // Hidden, innerText is empty and every agent that reads #board would see nothing.
-    expect(page).toContain('<div class="columns" id="board"')
+    expect(page).toContain('id="board" role="table"')
     expect(page).not.toMatch(/id="board"[^>]*hidden/)
   })
 
@@ -35,6 +35,13 @@ describe('a page an agent can drive', () => {
     expect(page).toContain('id="msg-${l.id}" role="status"')
     expect(page).toContain(`role="log" aria-live="polite"`)
     expect(page).toContain('[${nm.code')
+  })
+
+  it('gives agents their own rules page, fetched where they can read it', () => {
+    expect(page).toContain('id="agent-rules"')
+    expect(page).toContain('fetch(`/d/${doc}/agents.txt`)')
+    expect(page).toContain("$('agent-rules').textContent = text")
+    expect(page).toContain('rel = \'alternate\'')
   })
 
   it('exposes the whole document as JSON, readable off-screen', () => {

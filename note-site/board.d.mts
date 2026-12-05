@@ -15,7 +15,7 @@ export interface Line {
   doneBy: string | null
   note: string | null
 }
-export interface LogEntry { at: number; by: string; ok: boolean; msg: string; line: string | null; via: 'cookrew' | null }
+export interface LogEntry { at: number; by: string; ok: boolean; code?: number; msg: string; line: string | null; via: 'cookrew' | null }
 export interface Doc {
   rev: number
   next: number
@@ -24,7 +24,7 @@ export interface Doc {
   log: LogEntry[]
   last: LogEntry | null
 }
-export interface Result { ok: boolean; code: number; msg: string; line: string | null }
+export interface Result { ok: boolean; code?: number; msg: string; line: string | null }
 export const KINDS: readonly Kind[]
 export const LANES: readonly string[]
 export const VERBS: readonly string[]

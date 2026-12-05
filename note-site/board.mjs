@@ -33,7 +33,7 @@ const no = (code, msg, line = null) => ({ ok: false, code, msg, line })
 
 /** The document after a command, logged either way: a refusal says why where the agent reads. */
 function record(doc, by, result, now, patch = {}, via = null) {
-  const entry = { at: now, by, ok: result.ok, msg: result.msg, line: result.line, via }
+  const entry = { at: now, by, ok: result.ok, code: result.code, msg: result.msg, line: result.line, via }
   return {
     ...doc,
     ...patch,
