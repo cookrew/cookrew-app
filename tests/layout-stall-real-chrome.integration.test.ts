@@ -1,0 +1,110 @@
+// THE PAGE THAT STALLED THE MAIN PROCESS, IN REAL CHROME (COOKREW_REAL_CHROME_TEST=1): 4000 svg icons sharing a
+// 16 KB attribute (review 2026-12-05: 4 s stall, ~1 GB heap) and a 6000-row page. Times the Mac's conversion
+// (read, scrub, convert) and the per-capture cost the adaptive gap is based on.
+import http from 'node:http'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import type { AddressInfo } from 'node:net'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { LayoutDocument } from '../src/main/layout/layout-capture'
+import { LayoutImages } from '../src/main/layout/layout-images'
+import { LAYOUT_STYLES } from '../src/main/layout/layout-css'
+import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
+
+const chrome = findChrome()
+const enabled = process.env.COOKREW_REAL_CHROME_TEST === '1' && chrome !== null
+const HEAD = '<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14px system-ui}</style>'
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+async function until<T>(read: () => T | Promise<T>, why: string, ms = 20_000): Promise<T> {
+  const deadline = Date.now() + ms
+  for (;;) {
+    const value = await read()
+    if (value) return value
+    if (Date.now() > deadline) throw new Error(`timed out: ${why}`)
+    await sleep(50)
+  }
+}
+
+describe.skipIf(!enabled)('a page that used to stall the main process', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'cookrew-layout-stall-'))
+  const pages: Record<string, string> = {}
+  let server: http.Server
+  let origin = ''
+  let instance: HeadlessInstance
+  const report: Record<string, unknown> = {}
+
+  beforeAll(async () => {
+    const d = 'M0 0' + 'L1 1'.repeat(4000) // ~16 KB
+    pages.icons = `${HEAD}<h1>icons</h1>${Array.from({ length: 4000 }, () => `<svg width="16" height="16" viewBox="0 0 10 10"><path d="${d}" fill="#333"/></svg>`).join('')}`
+    pages.rows = `${HEAD}<h1>rows</h1>${Array.from({ length: 6000 }, (_, i) => `<p>row ${i}: the quick brown fox jumps over the lazy dog</p>`).join('')}`
+    server = http.createServer((request, response) => {
+      const name = (request.url ?? '').replace(/^\//, '').split('?')[0]
+      const body = pages[name]
+      if (body === undefined) return void response.writeHead(404).end()
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(body)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    instance = new HeadlessInstance({
+      executablePath: chrome as string,
+      profileDir: path.join(root, 'profile'),
+      width: 390,
+      height: 844,
+      tabs: [{ id: 'tab-a', url: `${origin}/icons`, title: '' }],
+      activeTabId: 'tab-a'
+    })
+    await instance.start()
+  }, 60_000)
+
+  afterAll(async () => {
+    // eslint-disable-next-line no-console -- the measured numbers, for the report
+    console.info(`LAYOUT-STALL-REPORT ${JSON.stringify(report)}`)
+    await instance?.stop()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const convert = async (): Promise<{ captureMs: number; convertMs: number; entries: number; svgs: number; sealed: string | null }> => {
+    const cdp = instance.replicaTarget()!
+    const doc = new LayoutDocument(1, new LayoutImages({ fetcher: () => null, onReady: () => undefined }), false)
+    const t0 = performance.now()
+    const raw = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [...LAYOUT_STYLES], includePaintOrder: true, includeDOMRects: true })
+    const t1 = performance.now()
+    const out = doc.take(raw, 0, { width: 390, height: 844, scale: 1 })
+    const t2 = performance.now()
+    return {
+      captureMs: Math.round(t1 - t0),
+      convertMs: Math.round(t2 - t1),
+      entries: out.kind === 'messages' ? out.list.e.length : 0,
+      svgs: out.kind === 'messages' ? out.list.svgs.length : 0,
+      sealed: out.kind === 'sealed' ? out.reason : null
+    }
+  }
+
+  it('4000 icons sharing a 16 KB attribute: one svg copy, converted well under the old 4 s stall', async () => {
+    await until(async () => (await instance.evaluate('document.readyState')) === 'complete', 'the icons load')
+    await sleep(500)
+    const first = await convert()
+    const second = await convert()
+    report.icons = { first, second }
+    expect(first.svgs).toBe(1)
+    expect(first.convertMs).toBeLessThan(2500)
+    expect(second.convertMs).toBeLessThan(2500)
+  }, 120_000)
+
+  it('a 6000-row page: per-capture cost stays a few tens of ms, which is what the next capture waits', async () => {
+    await instance.navigate(`${origin}/rows`)
+    await until(async () => (await instance.evaluate('document.readyState')) === 'complete', 'the rows load')
+    await sleep(500)
+    const runs = []
+    for (let i = 0; i < 5; i += 1) {
+      runs.push(await convert())
+      await sleep(50)
+    }
+    const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+    report.rows = { captureMs: median(runs.map((r) => r.captureMs)), convertMs: median(runs.map((r) => r.convertMs)), entries: runs[0]?.entries ?? 0 }
+    expect(median(runs.map((r) => r.convertMs))).toBeLessThan(500)
+  }, 120_000)
+})
