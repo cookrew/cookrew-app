@@ -90,7 +90,10 @@ export function controlOps(ctx: OpContext, n: number, s: StyleReader, b: Rect, a
   const type = (attrs.type ?? '').toLowerCase()
   const textOp = (text: string, color: string, flags: number): LayoutOp => [6, r2(cx), r2(cy), r2(cw), r2(ch), clip(text), font, color, 0, flags]
   const placeholder = (): LayoutOp[] => (attrs.placeholder ? [textOp(attrs.placeholder, PLACEHOLDER, 1)] : [])
-  const secret = secretByAttributes(attrs) || ctx.sensitive(ix.N.backendNodeId[n])
+  // A field masked only by CSS (-webkit-text-security: disc|circle|square) holds a secret all the same.
+  const security = s('-webkit-text-security')
+  const cssMasked = security !== 'none' && security !== ''
+  const secret = cssMasked || secretByAttributes(attrs) || ctx.sensitive(ix.N.backendNodeId[n])
   if (name === 'INPUT' && (type === 'checkbox' || type === 'radio')) {
     return [[10, r2(bx), r2(by), r2(bw), r2(bh), type, ix.checked.has(n) ? 1 : 0, '#0b57d0']]
   }
