@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BoardTurns, CLAIM_DELAY_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
+import { BoardTurns, CLAIM_DELAY_MS, SETTLE_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
 import { applyOp, emptyDoc } from '../note-site/board.mjs'
 import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
 
@@ -135,12 +135,41 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.posts.filter((p) => p.includes('done'))).toHaveLength(1)
   })
 
-  it('writes nothing for a card off the board, a shell, or a phase herdr only guessed', async () => {
+  it('writes nothing for a card off the board, or a shell', async () => {
     turns.onActivity(act('thinking', { terminalId: 't2' }))
     turns.onActivity(act('thinking', { terminalId: 't1', agent: false }))
-    turns.onActivity(act('thinking', { mirrorless: true }))
     await settle(CLAIM_DELAY_MS)
     expect(board.posts).toEqual([])
+  })
+
+  // The demo, 12-05: Remy and Pike, resumed after a restart and never opened,
+  // were known only by detection, and got no line and no wait mark.
+  it('keeps the line of a card known only by detection, once its end and wait hold', async () => {
+    const m = { mirrorless: true as const }
+    board.seed('new', 'Remy: Tests for wc-lite')
+    turns.onActivity(act('thinking', m))
+    await settle(CLAIM_DELAY_MS)
+    turns.onActivity(act('waiting', m))
+    await settle(SETTLE_MS)
+    expect(board.doc.lines[0].status).toBe('waiting')
+    turns.onActivity(act('thinking', m))
+    await settle()
+    expect(board.doc.lines[0].status).toBe('doing')
+  })
+
+  it('takes a detector that flaps for one turn, not two', async () => {
+    const m = { mirrorless: true as const }
+    turns.onActivity(act('thinking', { ...m, title: 'Writing the README' }))
+    await settle(CLAIM_DELAY_MS)
+    turns.onActivity(act('idle', m))
+    await settle(SETTLE_MS / 2)
+    turns.onActivity(act('thinking', m))
+    await settle(SETTLE_MS)
+    expect(board.doc.lines).toHaveLength(1)
+    expect(board.doc.lines[0]).toMatchObject({ status: 'doing', via: 'cookrew' })
+    turns.onActivity(act('replied', { ...m, reply: 'README written.' }))
+    await settle(SETTLE_MS)
+    expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'README written.' })
   })
 
   it('keeps going when the board is down', async () => {
