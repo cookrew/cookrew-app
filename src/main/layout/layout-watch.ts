@@ -20,7 +20,7 @@
  * Runtime.enable must be on for the binding to reach the world (measured
  * 12-03); the card's own connection has it on (headless-chrome.ts).
  */
-import { PAYMENT_AUTOCOMPLETE, PAYMENT_HINT, SECRET_AUTOCOMPLETE } from '../../shared/replica-sanitize'
+import { PAYMENT_AUTOCOMPLETE, PAYMENT_HINT, SECRET_AUTOCOMPLETE } from '../../shared/layout-sanitize'
 
 /** Every session's world and binding carry its own random tag: two phones on one card never hear each other. */
 export const layoutWorldName = (tag: string): string => `cookrew-layout-${tag}`
