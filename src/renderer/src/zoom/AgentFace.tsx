@@ -24,6 +24,7 @@ export function AgentFace(props: React.ComponentProps<typeof InkAvatar>): React.
  */
 export function useAgentWord(id: string, status: InkStatus, word: string): { word: string; tone: Tone } {
   const running = useRunningSubagents(id)
-  const watching = useMonitors(id).length
-  return waitingWordOf(status, running, watching, word)
+  const activity = useMonitors(id)
+  const shells = activity.filter((task) => task.kind === 'shell').length
+  return waitingWordOf(status, running, activity.length - shells, word, shells)
 }

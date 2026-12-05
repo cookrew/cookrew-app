@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -45,9 +46,10 @@ type WorkflowAgentInfo struct {
 	Latest string  `json:"latest"`
 }
 
-// MonitorInfo is one watcher an agent started (shared/monitors.ts).
+// MonitorInfo is a Monitor or a background Bash task (shared/monitors.ts).
 type MonitorInfo struct {
 	ID          string   `json:"id"`
+	Kind        string   `json:"kind,omitempty"`
 	Description string   `json:"description"`
 	StartedAt   float64  `json:"startedAt"`
 	TimeoutMs   *float64 `json:"timeoutMs"`
@@ -175,31 +177,61 @@ func delegatingWord(n int) string {
 	return "waiting for " + itoa(n) + " subagents"
 }
 
-// waitingWordOf is the word under a face with both kinds of waiting, and its tone.
-func waitingWordOf(status string, running, live int, fallback string) (string, string) {
+func shellRunningWord(n int) string { return "shell running · " + itoa(n) }
+
+func shellCount(tasks []MonitorInfo) int {
+	n := 0
+	for _, task := range tasks {
+		if task.Kind == "shell" {
+			n++
+		}
+	}
+	return n
+}
+
+// waitingWordOf is the word under a face with background activity, and its tone.
+func waitingWordOf(status string, running, live, shells int, fallback string) (string, string) {
 	switch status {
 	case "working", "waiting", "failed", "offline":
 		return fallback, status
 	}
-	monitors := itoa(live) + " monitors"
-	if live == 1 {
-		monitors = "1 monitor"
+	var parts []string
+	tone := "monitoring"
+	if running > 0 {
+		parts = append(parts, delegatingWord(running))
+		tone = "delegating"
 	}
-	switch {
-	case running > 0 && live > 0:
-		return delegatingWord(running) + " · " + monitors, "delegating"
-	case running > 0:
-		return delegatingWord(running), "delegating"
-	case live > 0:
-		return monitoringWord(live), "monitoring"
+	if live > 0 {
+		word := monitoringWord(live)
+		if running > 0 {
+			word = countWord(live, "monitor")
+		}
+		parts = append(parts, word)
 	}
-	return fallback, status
+	if shells > 0 {
+		word := shellRunningWord(shells)
+		if len(parts) > 0 {
+			word = countWord(shells, "shell")
+		}
+		parts = append(parts, word)
+	}
+	if len(parts) == 0 {
+		return fallback, status
+	}
+	return strings.Join(parts, " · "), tone
+}
+
+func countWord(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return itoa(n) + " " + noun
 }
 
 // stateWord draws the head's word (stage/StageView.tsx · .zv-fv-state): while it
 // watches, a button that opens what it is watching.
 func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
-	word, tone := waitingWordOf(status, runningCount(s.subsOf(a.ID)), len(s.monsOf(a.ID)), StatusWord(status))
+	word, tone := s.shownWord(a.ID, status, StatusWord(status))
 	col := k.InkSoft
 	switch tone {
 	case "delegating":
@@ -208,14 +240,18 @@ func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
 		col = k.Watch
 	}
 	t := ui.Text(c, Caps(word)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(col).NoWrap()
-	if len(s.monsOf(a.ID)) > 0 {
-		t.Key("fv-watch").Label("What is it watching?").OnClick(func() { s.deep.watchOn = !s.deep.watchOn })
+	if tasks := s.monsOf(a.ID); len(tasks) > 0 {
+		label := "What is it watching?"
+		if shellCount(tasks) > 0 {
+			label = "Background activity"
+		}
+		t.Key("fv-watch").Label(label).OnClick(func() { s.deep.watchOn = !s.deep.watchOn })
 	}
 }
 
 // monitorsPanel is what the word opens: each live monitor, how long it has
 // watched, its events and the newest, and its timeout (MonitorsPanel.tsx).
-func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
+func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, activityBelowTools bool) {
 	mons := s.monsOf(a.ID)
 	if !s.deep.watchOn || len(mons) == 0 {
 		s.deep.watchOn = false
@@ -231,6 +267,15 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 			parked = append(parked, x)
 		}
 	}
+	shells := shellCount(mons)
+	monitorCount := len(mons) - shells
+	heading, label := monitoringWord(monitorCount), "Monitors"
+	if shells > 0 {
+		label = "Background activity"
+	}
+	if monitorCount == 0 {
+		heading = shellRunningWord(shells)
+	}
 	now := float64(time.Now().UnixMilli())
 	pw := min(420, w-28)
 	item := func(key, title, small, body string) {
@@ -239,13 +284,19 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 			if small != "" {
 				ui.Text(c, small).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
 			}
-			ui.Text(c, body).Font(Mono).FontSize(11.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Margin(2, 0, 0, 0)
+			if body != "" {
+				ui.Text(c, body).Font(Mono).FontSize(11.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Margin(2, 0, 0, 0)
+			}
 		})
 	}
-	ui.Column(c).Absolute().Top(58).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.shadow(k.Shadow)).ZIndex(6).Key("monitors").Label("Monitors").OnClick(func() {}).Children(func() {
+	top := float32(58)
+	if activityBelowTools {
+		top = 65
+	}
+	ui.Column(c).Absolute().Top(top).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.shadow(k.Shadow)).ZIndex(6).Key("monitors").Label(label).OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(pw - 24).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, Caps(monitoringWord(len(mons)))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
+			ui.Text(c, Caps(heading)).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
 			ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
 			}).Key("monitors-close").Label("Close").OnClick(func() { s.deep.watchOn = false })
@@ -253,6 +304,9 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 		ui.Scroll(c).Width(pw - 24).MaxHeight(300).Children(func() {
 			ui.Column(c).Width(pw - 24).Gap(8).Children(func() {
 				for _, m := range mons {
+					if m.Kind == "shell" {
+						continue
+					}
 					small := ageWords(now - m.StartedAt)
 					if m.Events > 0 {
 						small += " · " + itoa(m.Events) + " event"
@@ -271,6 +325,14 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 					}
 					item("mon-"+m.ID, m.Description, small, body)
 				}
+				if monitorCount > 0 && shells > 0 {
+					ui.Text(c, Caps(shellRunningWord(shells))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch)
+				}
+				for _, task := range mons {
+					if task.Kind == "shell" {
+						item("shell-"+task.ID, task.Description, ageWords(now-task.StartedAt), "")
+					}
+				}
 			})
 		})
 		if len(parked) > 0 {
@@ -287,6 +349,8 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 				item("parked-"+x.ID, x.Type, "", body)
 			}
 		}
-		ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
+		if monitorCount > 0 {
+			ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
+		}
 	})
 }

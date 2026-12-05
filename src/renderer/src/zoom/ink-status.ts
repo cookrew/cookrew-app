@@ -68,13 +68,16 @@ export const monitoringWord = (n: number): string => `monitoring · ${n}`
  * still come first. `tone` picks the colour: the subagents' ink, or the
  * monitors' own teal.
  */
-export const waitingWordOf = (status: InkStatus, running: number, live: number, fallback: string = statusWord(status)): { word: string; tone: Tone } => {
+export const shellRunningWord = (n: number): string => `shell running · ${n}`
+
+export const waitingWordOf = (status: InkStatus, running: number, live: number, fallback: string = statusWord(status), shells = 0): { word: string; tone: Tone } => {
   if (status === 'working' || status === 'waiting' || status === 'failed' || status === 'offline') return { word: fallback, tone: status }
-  const monitors = `${live} monitor${live === 1 ? '' : 's'}`
-  if (running > 0 && live > 0) return { word: `${delegatingWord(running)} · ${monitors}`, tone: 'delegating' }
-  if (running > 0) return { word: delegatingWord(running), tone: 'delegating' }
-  if (live > 0) return { word: monitoringWord(live), tone: 'monitoring' }
-  return { word: fallback, tone: status }
+  const parts: string[] = []
+  if (running > 0) parts.push(delegatingWord(running))
+  if (live > 0) parts.push(running > 0 ? `${live} monitor${live === 1 ? '' : 's'}` : monitoringWord(live))
+  if (shells > 0) parts.push(parts.length > 0 ? `${shells} shell${shells === 1 ? '' : 's'}` : shellRunningWord(shells))
+  if (parts.length === 0) return { word: fallback, tone: status }
+  return { word: parts.join(' · '), tone: running > 0 ? 'delegating' : 'monitoring' }
 }
 
 export const cornerOf = (status: InkStatus): CornerMark | null => (status === 'done' ? 'tick' : status === 'offline' ? 'zee' : null)

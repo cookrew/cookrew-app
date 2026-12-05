@@ -51,7 +51,9 @@ func (s *Store) faceStatus(id, status string) string {
 
 // shownWord is the word under an agent's face and its tone (AgentFace.tsx · useAgentWord).
 func (s *Store) shownWord(id, status, fallback string) (string, string) {
-	return waitingWordOf(status, runningCount(s.subsOf(id)), len(s.monsOf(id)), fallback)
+	tasks := s.monsOf(id)
+	shells := shellCount(tasks)
+	return waitingWordOf(status, runningCount(s.subsOf(id)), len(tasks)-shells, shells, fallback)
 }
 
 // toneColor is .zv-st's colour for a tone the waiting words add (zoom.css · .zv-st.delegating/.monitoring).
