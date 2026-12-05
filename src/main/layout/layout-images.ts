@@ -2,7 +2,7 @@
  * THE IMAGES A LAYOUT LIST DRAWS, BY OPAQUE ID (layout-convert.ts asks,
  * layout-session.ts sends).
  *
- * The bytes come ONLY from the page replica's strict fetcher
+ * The bytes come ONLY from the page's strict fetcher
  * (replica/replica-fetch.ts): a body Chrome watched the card page load while
  * the fetcher ran, never a new request, never a page, script or JSON. An image
  * the page loaded before the phone came has no body there: it is not drawn

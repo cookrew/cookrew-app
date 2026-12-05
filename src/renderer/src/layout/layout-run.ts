@@ -33,7 +33,7 @@ import { createLayoutSequence, type WholeUpdate } from './layout-sequence'
 import { createLayoutVideos, type RoiFrame } from './layout-video'
 import { createLayoutView, type LayoutView } from './layout-view'
 
-/** How long a card may wait with nothing arriving before its first list (as the page replica's REPLICA_MOUNT_MS). */
+/** How long a card may wait with nothing arriving before its first list. */
 export const LAYOUT_MOUNT_MS = 8000
 /** A resize is said to the Mac this long after the stage stops changing. */
 const RESIZE_MS = 200
@@ -253,7 +253,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
       return
     }
     const message = readLayoutDown(parsed)
-    // The first word must be the layout stream's: an older Mac answers with the page replica's hello, or nothing.
+    // The first word must be the layout stream's: anything else (an older Mac, a stranger) is the picture.
     if (!heard && (message === null || (message.t !== 'lhello' && message.t !== 'lpicture'))) return end('refused')
     if (message === null) return
     heard = true

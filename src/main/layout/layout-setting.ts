@@ -35,7 +35,7 @@ export function layoutOn(file: string = layoutSettingFile()): boolean {
   try {
     return parseLayoutSetting(JSON.parse(text))
   } catch (error) {
-    console.error('The page replica switch could not be read; it stays off:', error)
+    console.error('The layout stream switch could not be read; it stays off:', error)
     return false
   }
 }

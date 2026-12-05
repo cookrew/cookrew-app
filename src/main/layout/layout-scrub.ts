@@ -1,6 +1,6 @@
 /**
  * NO SECRET LEAVES THE MAC IN A LAYOUT LIST (security audit carried over from
- * the page replica, 2026-12-02; layout-secrets.ts keeps the book).
+ * the audit of 2026-12-02; layout-secrets.ts keeps the book).
  *
  * DOMSnapshot hands the Mac every field's live value (`inputValue`, the value
  * attribute, a textarea's text), for every document in the capture and inside

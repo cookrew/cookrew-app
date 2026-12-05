@@ -192,7 +192,7 @@ export async function startPageFetcher(cdp: LayoutCdp, options: { readonly total
     await cdp.send('Network.enable', { maxTotalBufferSize: options.totalBytes ?? BUFFER_TOTAL, maxResourceBufferSize: LAYOUT_RESOURCE_MAX })
   } catch (error) {
     // Without the domain nothing is known, so every ask answers none: never a load of our own.
-    console.error('The page replica could not watch the card page’s network:', error)
+    console.error('The layout stream could not watch the card page’s network:', error)
   }
 
   /** Wait for request `id` to end, or for `signal` (the ask's deadline): either way this waiter is gone after. */

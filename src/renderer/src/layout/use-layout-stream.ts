@@ -31,7 +31,7 @@ export interface LayoutStream {
   readonly hint: 'readonly' | null
 }
 
-/** How long the read-only hint stays (as the page replica's REPLICA_HINT_MS). */
+/** How long the read-only hint stays. */
 const HINT_MS = 2500
 
 /** The run's module, loaded once per page. */

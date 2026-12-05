@@ -8429,7 +8429,7 @@ function chromeLauncher(): string | null {
 const watchedCards = new Set<string>()
 const browserManager = new HeadlessBrowserManager({
   enabled: interactiveBrowserEnabled,
-  // With the page replica switch on, each card page keeps its image bodies for a phone that comes later (layout/page-bodies.ts).
+  // With the layout switch on, each card page keeps its image bodies for a phone that comes later (layout/page-bodies.ts).
   keepPageBodies: () => layoutOn(),
   wasWatched: (browserId) => watchedCards.has(browserId),
   onCardWatched: (browserId) => void watchedCards.add(browserId),

@@ -4,7 +4,7 @@
  * The Mac's card Chrome lays the page out; the phone draws the result itself
  * (layout-list.ts) and scrolls it locally. It opens on the card's replica
  * socket with `mode=layout` in the query, so it is let in, gated and bridged
- * exactly as the page replica is: never on the plain relay line, only with the
+ * like the live view's socket: never on the plain relay line, only with the
  * Mac's switch (~/.cookrew/replica.json) on.
  *
  * Mac → phone (text frames, JSON):
@@ -38,7 +38,7 @@ export const LAYOUT_CHUNK = 48 * 1024
 export const LAYOUT_LIST_MAX = 8 * 1024 * 1024
 /** Parts one list or delta may have. */
 export const LAYOUT_PARTS_MAX = Math.ceil(LAYOUT_LIST_MAX / LAYOUT_CHUNK)
-/** One image's bytes at most (as the page replica's resources). */
+/** One image's bytes at most. */
 export const LAYOUT_IMAGE_MAX = 4 * 1024 * 1024
 /** Parts one image may have, as base64. */
 export const LAYOUT_IMAGE_PARTS_MAX = Math.ceil((LAYOUT_IMAGE_MAX * 4) / 3 / LAYOUT_CHUNK) + 1

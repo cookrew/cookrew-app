@@ -8,7 +8,7 @@
  * bounded by the run's own wait. The stage is the phone's view: the Mac lays the
  * page out at its size, and the run draws it into one canvas there and takes
  * the finger on it. The badge says which face is drawn and what it has cost
- * (layout-face.ts), the same words as the page replica's.
+ * (layout-face.ts).
  */
 import { useRef, type CSSProperties } from 'react'
 import { MobileBrowserFrame } from '../MobileBrowserFrame'

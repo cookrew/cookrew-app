@@ -1,7 +1,7 @@
 import type { Duplex } from 'node:stream'
 import type { LayoutPictureReason } from '../../shared/layout-wire'
 import { decodeFrame, encodeControlFrame, encodeTextFrame, MAX_CLIENT_FRAME_BYTES, OPCODE, OVERSIZED_FRAME } from '../ws-frame'
-/** Who speaks for a replica socket: the page replica's viewer, or a layout stream (layout/layout-session.ts). */
+/** Who speaks for a layout socket: one phone's layout session (layout/layout-session.ts). */
 export interface LayoutSocketViewer {
   handle(raw: unknown): void
   close(): void
