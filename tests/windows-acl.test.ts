@@ -10,6 +10,7 @@ import {
   powershellArgs,
   runPowershellWith,
   privacyProblem,
+  readWithOneRetry,
   sidText
 } from '../src/main/windows-acl'
 import { ACE_ALLOWED, ACE_DENIED, INHERIT_ONLY, ace, acl, descriptor, sid } from './support/security-descriptor'
@@ -210,6 +211,27 @@ describe('a PowerShell that overruns its time', () => {
     expect(closedAt).toBeGreaterThan(0)
     expect(Date.now()).toBeGreaterThanOrEqual(closedAt)
     expect(Date.now() - started).toBeGreaterThanOrEqual(40)
+  })
+
+  it('a READ a stalled PowerShell took too long over is asked once more; any other failure is not', async () => {
+    const report = { userSid: ME, descriptor: PRIVATE }
+    const timedOut = Object.assign(new Error('PowerShell took over 10000 ms'), { code: 'POWERSHELL_TIMEOUT' })
+    const tries: number[] = []
+    const stalledOnce = async (): Promise<typeof report> => {
+      tries.push(1)
+      if (tries.length === 1) throw timedOut
+      return report
+    }
+    expect(await readWithOneRetry(READ_FOLDER_SCRIPT, 'C:\\temp', stalledOnce)).toEqual(report)
+    expect(tries).toHaveLength(2)
+    // A genuine refusal (an unreadable descriptor, a non-zero exit) is final.
+    let other = 0
+    const refused = async (): Promise<typeof report> => {
+      other += 1
+      throw new Error('PowerShell exited 1: no such file')
+    }
+    await expect(readWithOneRetry(READ_FOLDER_SCRIPT, 'C:\\temp', refused)).rejects.toThrow(/exited 1/)
+    expect(other).toBe(1)
   })
 
   it('still settles if a killed child never says it closed', async () => {
