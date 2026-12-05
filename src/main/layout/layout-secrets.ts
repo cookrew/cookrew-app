@@ -61,6 +61,33 @@ export function scrubValue(text: string, value: string): string {
   return out + text.slice(from)
 }
 
+/** A text for echo matching: lowercased, whitespace removed, and where each kept character was. */
+export interface EchoText {
+  readonly text: string
+  readonly at: readonly number[]
+}
+
+export function normalizeForEcho(text: string): EchoText {
+  let out = ''
+  const at: number[] = []
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i)
+    if (/\s/.test(ch)) continue
+    out += ch.toLowerCase()
+    at.push(i)
+  }
+  return { text: out, at }
+}
+
+/** One secret's four-character run and where it starts in the secret. */
+export interface SecretGram {
+  readonly value: string
+  readonly offset: number
+}
+
+/** Grams built at most (a bound on memory: 32 fields x 16 values is well under it in practice). */
+const GRAM_MAX = 200_000
+
 export class SecretBook {
   private readonly sticky = new Set<number>()
   private readonly entries: SecretEntry[] = []
@@ -97,12 +124,63 @@ export class SecretBook {
     return hit
   }
 
-  /** Every string with every known visible secret blanked (4+ characters, and prefixes of them). */
+  /**
+   * Every string with every known visible secret blanked: case-insensitive, whitespace-insensitive, any 4+
+   * character run of a secret (not only its start), so a transformed or spaced echo is caught too.
+   */
   scrubText(text: string): string {
     if (text.length < LAYOUT_SCRUB_MIN || this.entries.length === 0) return text
-    let out = text
-    for (const value of this.searchValues()) out = scrubValue(out, value)
-    return out
+    const norm = normalizeForEcho(text)
+    const grams = this.grams()
+    if (grams.size === 0) return text
+    let out = ''
+    let last = 0
+    for (let i = 0; i + 4 <= norm.text.length; ) {
+      const found = grams.get(norm.text.slice(i, i + 4))
+      if (found === undefined) {
+        i += 1
+        continue
+      }
+      let best = 4
+      for (const one of found) {
+        let length = 4
+        while (i + length < norm.text.length && one.offset + length < one.value.length && norm.text.charAt(i + length) === one.value.charAt(one.offset + length)) length += 1
+        if (length > best) best = length
+      }
+      const start = norm.at[i]
+      const stop = norm.at[i + best - 1] + 1
+      if (start !== undefined && stop > last) {
+        out += text.slice(last, start) + DOT
+        last = stop
+      }
+      i += best
+    }
+    return out + text.slice(last)
+  }
+
+  /**
+   * Every four-character run of every known value, normalized as the text is (a lookup per position of a text).
+   * Only built while there is a secret worth searching; rebuilt when one is remembered.
+   */
+  grams(): ReadonlyMap<string, readonly SecretGram[]> {
+    if (this.gramCache) return this.gramCache
+    const map = new Map<string, SecretGram[]>()
+    let built = 0
+    for (const entry of this.entries) {
+      for (const raw of entry.values) {
+        const value = normalizeForEcho(raw).text
+        if (value.length < LAYOUT_SCRUB_MIN) continue
+        for (let offset = 0; offset + 4 <= value.length && built < GRAM_MAX; offset += 1) {
+          const gram = value.slice(offset, offset + 4)
+          const list = map.get(gram)
+          if (list) list.push({ value, offset })
+          else map.set(gram, [{ value, offset }])
+          built += 1
+        }
+      }
+    }
+    this.gramCache = map
+    return map
   }
 
   hasEchoes(): boolean {
@@ -110,6 +188,7 @@ export class SecretBook {
   }
 
   private searchCache: string[] | null = null
+  private gramCache: ReadonlyMap<string, readonly SecretGram[]> | null = null
 
   /** The values worth searching: each entry's values that are not a prefix of another kept one (that one covers them). */
   private searchValues(): string[] {
@@ -161,5 +240,6 @@ export class SecretBook {
     }
     entry.values = values
     this.searchCache = null
+    this.gramCache = null
   }
 }
