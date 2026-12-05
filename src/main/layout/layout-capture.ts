@@ -33,6 +33,32 @@ export type CaptureOutcome =
   | { readonly kind: 'none'; readonly list: LayoutList | null }
   | { readonly kind: 'sealed'; readonly reason: LayoutPictureReason }
 
+/**
+ * A cheap upper bound of a value's JSON length, walked without building the string: every string once, every
+ * other value as a few characters. A list that cannot fit the wire is refused before the main thread spends a
+ * stringify and a copy on it (review 2026-12-05).
+ */
+export function estimateJson(value: unknown): number {
+  let total = 0
+  const stack: unknown[] = [value]
+  let visited = 0
+  while (stack.length > 0 && visited < 2_000_000) {
+    visited += 1
+    const one = stack.pop()
+    if (typeof one === 'string') total += one.length + 2
+    else if (typeof one === 'number' || typeof one === 'boolean' || one === null) total += 8
+    else if (Array.isArray(one)) {
+      total += 2 + one.length
+      for (const inner of one) stack.push(inner)
+    } else if (typeof one === 'object') {
+      total += 2
+      for (const inner of Object.values(one)) stack.push(inner)
+    }
+    if (total > LAYOUT_LIST_MAX) return total
+  }
+  return total
+}
+
 /** Text gzipped as base64 when that is smaller on the wire; null otherwise. */
 export function packed(text: string): string | null {
   const bytes = Buffer.from(text, 'utf8')
@@ -99,6 +125,11 @@ export class LayoutDocument {
     const last = this.last
     // A new viewport (the phone's size taken, or lost to an agent) is a whole list: deltas carry no viewport.
     const resized = last !== null && (last.vw !== list.vw || last.vh !== list.vh || last.dpr !== list.dpr)
+    // The size is known before the string is built: a page that cannot fit is the picture, never a stall.
+    if (estimateJson(list) > LAYOUT_LIST_MAX) {
+      this.sealed = 'overflow'
+      return { kind: 'sealed', reason: 'overflow' }
+    }
     if (last === null || this.needFull || resized) {
       const sent = this.update('list', JSON.stringify(list), echo, messages)
       if (!sent) return { kind: 'sealed', reason: this.sealed ?? 'overflow' }
