@@ -44,7 +44,11 @@ const PAGES: Record<string, string> = {
   // Text hidden on screen by a blur is pixels, never text.
   blurred: `${HEAD}<input id="pw" type="password"><div id="blur" style="filter: blur(6px)">-</div>`,
   // A card named only in Chinese.
-  labelZh: `${HEAD}<label for="f1">银行卡号</label><input id="f1"><p>支付</p>`
+  labelZh: `${HEAD}<label for="f1">银行卡号</label><input id="f1"><p>支付</p>`,
+  // Big strings no node draws: a 1 MB hydration payload and 120 KB of critical CSS must not cost the page its layout.
+  payload: `${HEAD}<script>window.__data = "${'hydrationPayload'.repeat(64_000)}";</script>
+    <style>body{margin:0}${'.p{margin:0;padding:0}'.repeat(6000)}</style>
+    <input id="pw" type="password"><p id="echo">-</p><p>page words</p>`
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -264,6 +268,19 @@ describe.skipIf(!enabled)('the layout stream keeps secrets on the Mac, in real C
     expect(said).not.toContain(SENTINEL.toUpperCase())
     expect(said).not.toContain(SENTINEL.slice(0, 7))
     expect(said).not.toContain(SENTINEL.split('').join(' '))
+    w.close()
+  })
+
+  it('a 1 MB inline script and a 120 KB inline style do not seal the page, and a typed password stays absent', async () => {
+    const w = await open('payload')
+    expect(w.picture()).toBeNull()
+    expect(w.list).not.toBeNull()
+    await typeInto(`document.getElementById('pw')`, SENTINEL)
+    await instance.evaluate(`document.getElementById('echo').textContent = 'typed ' + document.getElementById('pw').value.toUpperCase()`)
+    await until(() => w.texts().some((t) => t.startsWith('typed ')), 'the echo is drawn')
+    expect(w.texts()).toContain('page words')
+    expect(w.all()).not.toContain(SENTINEL)
+    expect(w.all()).not.toContain(SENTINEL.toUpperCase())
     w.close()
   })
 

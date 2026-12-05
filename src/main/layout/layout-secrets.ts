@@ -68,6 +68,16 @@ export interface EchoText {
   readonly at: readonly number[]
 }
 
+/** The normalized text alone: what a search needs, without the index back to the original (cheap to build). */
+export function normalizedText(text: string): string {
+  let out = ''
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i)
+    if (!/\s/.test(ch)) out += ch.toLowerCase()
+  }
+  return out
+}
+
 export function normalizeForEcho(text: string): EchoText {
   let out = ''
   const at: number[] = []
@@ -84,7 +94,13 @@ export function normalizeForEcho(text: string): EchoText {
 export interface SecretGram {
   readonly value: string
   readonly offset: number
+  /** The run's four characters, kept for a hash hit's check (no slice per position of a text). */
+  readonly chars: string
 }
+
+/** A 32-bit key for four UTF-16 code units: a hash, verified on every hit (never trusted alone). */
+const gramKey = (a: number, b: number, c: number, d: number): number =>
+  ((((a * 33 + b) * 33 + c) * 33 + d) | 0) >>> 0
 
 /** Grams built at most (a bound on memory: 32 fields x 16 values is well under it in practice). */
 const GRAM_MAX = 200_000
@@ -131,51 +147,71 @@ export class SecretBook {
    */
   scrubText(text: string): string {
     if (text.length < LAYOUT_SCRUB_MIN || this.entries.length === 0) return text
+    // The normal form is cheap; the index back to the original is built only for a text that actually matched.
+    if (this.matchRanges(normalizedText(text)).length === 0) return text
     const norm = normalizeForEcho(text)
-    const grams = this.grams()
-    if (grams.size === 0) return text
+    const ranges = this.matchRanges(norm.text)
+    if (ranges.length === 0) return text
     let out = ''
     let last = 0
-    for (let i = 0; i + 4 <= norm.text.length; ) {
-      const found = grams.get(norm.text.slice(i, i + 4))
-      if (found === undefined) {
-        i += 1
-        continue
-      }
-      let best = 4
-      for (const one of found) {
-        let length = 4
-        while (i + length < norm.text.length && one.offset + length < one.value.length && norm.text.charAt(i + length) === one.value.charAt(one.offset + length)) length += 1
-        if (length > best) best = length
-      }
-      const start = norm.at[i]
-      const stop = norm.at[i + best - 1] + 1
-      if (start !== undefined && stop > last) {
-        out += text.slice(last, start) + DOT
-        last = stop
-      }
-      i += best
+    for (const [from, to] of ranges) {
+      const start = norm.at[from]
+      const stop = norm.at[to - 1] + 1
+      if (start === undefined || stop <= last) continue
+      out += text.slice(last, start) + DOT
+      last = stop
     }
     return out + text.slice(last)
   }
 
+  /** The ranges of known secrets in a NORMALIZED text (see normalizeForEcho), any 4+ character run. */
+  matchRanges(normalized: string): [number, number][] {
+    const grams = this.grams()
+    if (grams.size === 0) return []
+    const out: [number, number][] = []
+    const length = normalized.length
+    for (let i = 0; i + 4 <= length; ) {
+      const found = grams.get(gramKey(normalized.charCodeAt(i), normalized.charCodeAt(i + 1), normalized.charCodeAt(i + 2), normalized.charCodeAt(i + 3)))
+      let best = 0
+      if (found !== undefined) {
+        for (const one of found) {
+          // A hash hit is checked against the run itself, then extended: only hits pay for a slice.
+          if (normalized.startsWith(one.chars, i)) {
+            let run = 4
+            while (i + run < length && one.offset + run < one.value.length && normalized.charCodeAt(i + run) === one.value.charCodeAt(one.offset + run)) run += 1
+            if (run > best) best = run
+          }
+        }
+      }
+      if (best === 0) {
+        i += 1
+        continue
+      }
+      out.push([i, i + best])
+      i += best
+    }
+    return out
+  }
+
   /**
-   * Every four-character run of every known value, normalized as the text is (a lookup per position of a text).
-   * Only built while there is a secret worth searching; rebuilt when one is remembered.
+   * Every four-character run of every known value, keyed by a hash of its characters (a lookup per position of a
+   * text, no slice allocated). Only built while there is a secret worth searching; rebuilt when one is remembered.
    */
-  grams(): ReadonlyMap<string, readonly SecretGram[]> {
+  grams(): ReadonlyMap<number, readonly SecretGram[]> {
     if (this.gramCache) return this.gramCache
-    const map = new Map<string, SecretGram[]>()
+    const map = new Map<number, SecretGram[]>()
     let built = 0
     for (const entry of this.entries) {
       for (const raw of entry.values) {
         const value = normalizeForEcho(raw).text
         if (value.length < LAYOUT_SCRUB_MIN) continue
         for (let offset = 0; offset + 4 <= value.length && built < GRAM_MAX; offset += 1) {
-          const gram = value.slice(offset, offset + 4)
-          const list = map.get(gram)
-          if (list) list.push({ value, offset })
-          else map.set(gram, [{ value, offset }])
+          const chars = value.slice(offset, offset + 4)
+          const key = gramKey(chars.charCodeAt(0), chars.charCodeAt(1), chars.charCodeAt(2), chars.charCodeAt(3))
+          const one: SecretGram = { value, offset, chars }
+          const list = map.get(key)
+          if (list) list.push(one)
+          else map.set(key, [one])
           built += 1
         }
       }
@@ -189,7 +225,7 @@ export class SecretBook {
   }
 
   private searchCache: string[] | null = null
-  private gramCache: ReadonlyMap<string, readonly SecretGram[]> | null = null
+  private gramCache: ReadonlyMap<number, readonly SecretGram[]> | null = null
 
   /** The values worth searching: each entry's values that are not a prefix of another kept one (that one covers them). */
   private searchValues(): string[] {
