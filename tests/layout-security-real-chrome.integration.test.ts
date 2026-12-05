@@ -34,7 +34,17 @@ const PAGES: Record<string, string> = {
   </script>`,
   frame: `${HEAD}<h1>Frames</h1>`,
   child: `${HEAD}<input id="fp" type="password"><p>CHILDTEXT</p>`,
-  turned: `${HEAD}<div id="spot"></div><p id="echo">-</p>`
+  turned: `${HEAD}<div id="spot"></div><p id="echo">-</p>`,
+  // A bank PIN: a plain text field masked by CSS alone.
+  pin: `${HEAD}<label>PIN <input id="pin" type="tel" style="-webkit-text-security: disc"></label><p id="pecho">-</p>`,
+  // Every shape an echo leaks in: text-transform, ::after attr(), spaces, two spans, script toUpperCase.
+  shapes: `${HEAD}<style>#up{text-transform:uppercase}#aft::after{content:attr(data-echo)}</style>
+    <input id="pw" type="password"><div id="up">-</div><p id="aft" data-echo="-"></p>
+    <p id="spaced">-</p><p><span id="left">-</span><span id="right">-</span></p><p id="nosplit">-</p>`,
+  // Text hidden on screen by a blur is pixels, never text.
+  blurred: `${HEAD}<input id="pw" type="password"><div id="blur" style="filter: blur(6px)">-</div>`,
+  // A card named only in Chinese.
+  labelZh: `${HEAD}<label for="f1">银行卡号</label><input id="f1"><p>支付</p>`
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -217,6 +227,60 @@ describe.skipIf(!enabled)('the layout stream keeps secrets on the Mac, in real C
     expect(all).toContain('SRCDOC')
     expect(all).toContain('BLANKTEXT')
     expect(all.filter((t) => t === 'CHILDTEXT')).toHaveLength(1)
+  })
+
+  it('a PIN masked only by CSS is bullets, and stays masked when the CSS mask is removed and more is typed', async () => {
+    const w = await open('pin')
+    await typeInto(`document.getElementById('pin')`, SENTINEL)
+    await until(() => w.texts().includes('•'.repeat(SENTINEL.length)), 'the PIN is bullets')
+    await instance.evaluate(`document.getElementById('pecho').textContent = 'pin ' + document.getElementById('pin').value.toUpperCase()`)
+    await until(() => w.texts().some((t) => t.startsWith('pin ')), 'the echo is drawn')
+    // The mask is taken off and more is typed into what is now a plain field.
+    await instance.evaluate(`document.getElementById('pin').style.webkitTextSecurity = 'none'`)
+    await typeInto(`document.getElementById('pin')`, 'X')
+    await sleep(500)
+    expect(w.all()).not.toContain(SENTINEL)
+    expect(w.all()).not.toContain(SENTINEL.toUpperCase())
+    expect(w.all()).not.toContain(SENTINEL.slice(0, 5))
+    w.close()
+  })
+
+  it('shaped echoes (uppercase, ::after attr(), spaces, split spans, toUpperCase) never carry the password', async () => {
+    const w = await open('shapes')
+    await typeInto(`document.getElementById('pw')`, SENTINEL)
+    await instance.evaluate(`(() => {
+      const v = document.getElementById('pw').value
+      document.getElementById('up').textContent = 'up ' + v
+      document.getElementById('aft').setAttribute('data-echo', 'after ' + v)
+      document.getElementById('spaced').textContent = 'spaced ' + v.split('').join(' ')
+      document.getElementById('left').textContent = v.slice(0, 7)
+      document.getElementById('right').textContent = v.slice(7)
+      document.getElementById('nosplit').textContent = 'script ' + v.toUpperCase()
+    })()`)
+    await until(() => w.texts().some((t) => t.startsWith('spaced ')), 'the shaped echoes are drawn')
+    await sleep(500)
+    const said = w.all()
+    expect(said).not.toContain(SENTINEL)
+    expect(said).not.toContain(SENTINEL.toUpperCase())
+    expect(said).not.toContain(SENTINEL.slice(0, 7))
+    expect(said).not.toContain(SENTINEL.split('').join(' '))
+    w.close()
+  })
+
+  it('text hidden on screen by a blur is an effect ROI, never its text', async () => {
+    const w = await open('blurred')
+    await typeInto(`document.getElementById('pw')`, SENTINEL)
+    await instance.evaluate(`document.getElementById('blur').textContent = 'secret ' + ${JSON.stringify(SENTINEL)}`)
+    await until(() => w.list !== null && w.list.e.some((e) => e.o.some((op) => op[0] === 9 && op[5] === 'effect')), 'the blur is an effect ROI')
+    await sleep(400)
+    expect(w.all()).not.toContain(SENTINEL)
+    w.close()
+  })
+
+  it('a card named only in Chinese is the picture', async () => {
+    const w = await open('labelZh')
+    expect(w.picture()).toBe('payment')
+    expect(w.list).toBeNull()
   })
 
   it('the plain relay line is refused for mode=layout, and the switch off refuses it before anything', async () => {
