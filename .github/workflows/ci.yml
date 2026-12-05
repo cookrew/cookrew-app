@@ -120,6 +120,84 @@ jobs:
             exit 1
           fi
 
+  # THE NATIVE APP (native/, the MyGo UI since 0.7.0). Until now only the
+  # publish gate ran these, serially on the owner's Mac before each release:
+  # vet + wasm vet, go test (4.4 min; native/app 260 s on one core) and, before
+  # the tag, go test -race (21-44 min). Here they run on every push, and the
+  # gate trusts a green run on the same commit (scripts/ci-verdict.mjs).
+  #
+  # macOS, the gate's own platform: mygo lays text out with CoreText there and
+  # Pango on Linux, and the layout and parity tests were written against the
+  # first. Linux would skip GitHub's macOS queue (5-10 min) and its 5-job macOS
+  # limit; flip `os` below once one Linux run has shown the suite green there.
+  # native/app is ~500 tests that plain go test runs one at a time: it runs as
+  # one compiled test binary split across processes
+  # (scripts/native-test-shards.mjs), and the -race run across two jobs as
+  # well. The job names are what ci-verdict.mjs reads.
+  native:
+    name: native (${{ matrix.mode }}, ${{ matrix.shard }}/${{ matrix.of }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, mode: test, shard: 1, of: 1 }
+          - { os: macos-latest, mode: race, shard: 1, of: 2 }
+          - { os: macos-latest, mode: race, shard: 2, of: 2 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+
+      # A macOS runner has 3 cores: three processes per job.
+      # The oracle tests bundle the renderer's modules with esbuild and run them
+      # in node, and Node 22's URL leaves '^' unencoded where the renderer's does
+      # not (TestBrowserAddressMatchesRenderer): Node 24, and the JS deps
+      # without their install scripts (no Electron download, no native rebuild).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: npm ci --ignore-scripts
+
+      - name: gofmt, go vet, WebAssembly vet
+        if: matrix.mode == 'test'
+        working-directory: native
+        run: |
+          bad=$(gofmt -l . | grep -v '^parity/' || true)
+          test -z "$bad" || { echo "$bad"; echo "::error::gofmt would change the files above"; exit 1; }
+          go vet ./...
+          GOOS=js GOARCH=wasm go vet ./...
+
+      # Every package but native/app, whole, on the first job of each mode.
+      - name: go test, every package but native/app
+        if: matrix.shard == 1
+        working-directory: native
+        run: |
+          # shellcheck disable=SC2046 # one word per package
+          go test -count=1 -timeout 20m ${{ matrix.mode == 'race' && '-race' || '' }} $(go list ./... | grep -v '/native/app$')
+
+      # A failed test runs once more, alone: the gate's rule, only a second
+      # failure counts. A panic, timeout or build error fails at once.
+      - name: native/app
+        run: >-
+          node scripts/native-test-shards.mjs --pkg ./app ${{ matrix.mode == 'race' && '--race' || '' }}
+          --shard ${{ matrix.shard }}/${{ matrix.of }} --procs 3 --retry-failed
+          --weights native/app/test-times.json --times native-times.json
+
+      # Per-test seconds, to refresh native/app/test-times.json (the shard balance).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-times-${{ matrix.mode }}-${{ matrix.shard }}
+          path: native-times.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The native phone client's core (phone/core, pure Go). It reads the same
   # contract fixtures `npm test` pins to the TypeScript (tests/fixtures/phone-contract),
   # so a wire change on either side turns one of the two jobs red.
