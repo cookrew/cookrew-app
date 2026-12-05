@@ -14,7 +14,7 @@
  */
 import type { LayoutEntry, LayoutFont, LayoutImage, LayoutList, LayoutOp, LayoutSticky } from '../../shared/layout-list'
 import { LAYOUT_ENTRIES_MAX, LAYOUT_FONTS_MAX, LAYOUT_OPS_MAX } from '../../shared/layout-list-read'
-import { STYLE_INDEX, cssColor, px, round2 as r2, type LayoutStyle } from './layout-css'
+import { EFFECT_STYLES, STYLE_INDEX, cssColor, px, round2 as r2, type LayoutStyle } from './layout-css'
 import type { ImageState } from './layout-images'
 import { IMAGE_NONE, IMAGE_WAITING, TEXT_INPUTS, boxOps, controlOps, imageOp, textOps, type OpContext, type StyleReader } from './layout-ops'
 import { indexDocument, type Snapshot } from './layout-snapshot'
@@ -143,7 +143,16 @@ export function toLayoutList(snap: Snapshot, options: ConvertOptions): ConvertOu
           group = 1 + stick.length
         }
         const ops: LayoutOp[] = []
-        if (own > 0 && s('visibility') === 'visible') {
+        // filter, backdrop-filter, clip-path or mask on a subtree: styles cannot carry it, so it is pixels
+        // (an ROI from the card's own screen), and none of its text is sent.
+        const effect = EFFECT_STYLES.some((name) => {
+          const value = s(name)
+          return value !== '' && value !== 'none'
+        })
+        if (own > 0 && s('visibility') === 'visible' && effect) {
+          ops.push(...boxOps(ctx, n, s, b))
+          if (b[2] > 0 && b[3] > 0) ops.push([9, r2(b[0]), r2(b[1]), r2(b[2]), r2(b[3]), 'effect'])
+        } else if (own > 0 && s('visibility') === 'visible') {
           ops.push(...boxOps(ctx, n, s, b))
           if (name === 'IMG') {
             const op = imageOp(ctx, n, s, b, attrs)
@@ -173,7 +182,7 @@ export function toLayoutList(snap: Snapshot, options: ConvertOptions): ConvertOu
           const clipY = oy === 'visible' ? [-1e6, 2e6] : [inner[1], inner[3]]
           groupClip = intersect([clipX[0], clipY[0], clipX[1], clipY[1]], groupClip)
         }
-        next = { n, opacity: own, g: group, clip: groupClip, skip: own <= 0 || name === 'svg' || ROI_TAGS.has(name) || name === 'SELECT' }
+        next = { n, opacity: own, g: group, clip: groupClip, skip: own <= 0 || effect || name === 'svg' || ROI_TAGS.has(name) || name === 'SELECT' }
       }
       if (pending.length > LAYOUT_ENTRIES_MAX) return { kind: 'overflow' }
     }

@@ -54,10 +54,18 @@ export const LAYOUT_STYLES = [
   'object-position',
   'fill',
   'stroke',
-  'cursor'
+  'cursor',
+  // Effects the list cannot carry: a subtree with one of these is drawn from the card's screen (pixels).
+  'filter',
+  'backdrop-filter',
+  'clip-path',
+  'mask-image'
 ] as const
 
 export type LayoutStyle = (typeof LAYOUT_STYLES)[number]
+
+/** A subtree that draws with one of these is not drawn from styles: its pixels come as an ROI. */
+export const EFFECT_STYLES = ['filter', 'backdrop-filter', 'clip-path', 'mask-image'] as const
 export const STYLE_INDEX: Readonly<Record<LayoutStyle, number>> = Object.fromEntries(LAYOUT_STYLES.map((name, i) => [name, i])) as Record<
   LayoutStyle,
   number
