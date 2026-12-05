@@ -61,6 +61,8 @@ describe('the prompt', () => {
     expect(PROMPT).toContain('You are "Atlas", in the role "Feature owner\'s lead"')
     expect(PROMPT).toContain('cookrew browser fill "TODO" "#new" "Atlas: <one line>"')
     expect(PROMPT).toContain('https://note.cookrew.dev/d/cookrew-dev')
+    expect(PROMPT).toContain('https://note.cookrew.dev/d/cookrew-dev/agents.txt')
+    expect(PROMPT).toContain('"#agent-rules"')
     for (const kind of ['coordinator', 'orchestrator', 'executor']) expect(PROMPT).toContain(`- ${kind}:`)
   })
 })

@@ -17,6 +17,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from '
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyOp, emptyDoc } from './board.mjs'
+import { agentRules } from './rules.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT ?? 5410)
@@ -83,7 +84,16 @@ function readBody(req) {
 async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://local')
   const [, first, slug, tail] = url.pathname.split('/')
-  if (first === 'd' && slug && SLUG.test(slug) && !tail) return send(res, 200, PAGE, 'text/html; charset=utf-8')
+  if (first === 'd' && slug && SLUG.test(slug)) {
+    if (!tail) return send(res, 200, PAGE, 'text/html; charset=utf-8')
+    if (tail === 'agents.txt') {
+      const state = load(slug)
+      const host = req.headers.host ?? 'localhost'
+      const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]
+      const base = `${proto}://${host}/d/${slug}`
+      return send(res, 200, agentRules({ doc: slug, url: base, api: `${proto}://${host}/api/d/${slug}`, card: 'TODO', state }), 'text/plain; charset=utf-8')
+    }
+  }
   if (first !== 'api' || slug !== 'd') return send(res, 404, { ok: false, msg: 'not found' })
   const [, , , doc, action] = url.pathname.split('/')
   if (!doc || !SLUG.test(doc)) return send(res, 400, { ok: false, msg: 'bad document name' })

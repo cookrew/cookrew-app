@@ -27,7 +27,7 @@ describe('a command', () => {
   it('is refused into the log, so the agent reads why', () => {
     const { doc, results } = run(['L9', 'Atlas: claim'])
     expect(results[0]).toMatchObject({ ok: false, code: 404 })
-    expect(doc.log[0]).toMatchObject({ by: 'Atlas', ok: false, msg: 'no line L9' })
+    expect(doc.log[0]).toMatchObject({ by: 'Atlas', ok: false, code: 404, msg: 'no line L9' })
   })
 })
 
