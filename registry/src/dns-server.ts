@@ -463,12 +463,9 @@ export function createDnsServer(options: DnsServerOptions): DnsServer {
    *
    * The UDP socket picks the ephemeral port and TCP is then told to take the
    * same number, because a resolver's TC retry has to arrive at this server.
-   * But an ephemeral UDP port says nothing about the TCP port of the same
-   * number, and under vitest every worker is listening on TCP ephemerals —
-   * so the second bind lost the race and `start()` rejected with EADDRINUSE
-   * on a port nobody asked for (tests/registry-cert-issuance.test.ts, once,
-   * on 50597). A caller that asked for a SPECIFIC port still fails loudly on
-   * the first try; only the "any port" case draws again.
+   * UDP's ephemeral port can already be in use or reserved for TCP. The
+   * second bind can report EADDRINUSE or, on Windows, EACCES. Only a caller
+   * asking for any port can draw again.
    */
   const PORT_0_ATTEMPTS = 8
 
@@ -515,7 +512,9 @@ export function createDnsServer(options: DnsServerOptions): DnsServer {
           // this server does not serve TCP on is worse than no server.
           server.close(() => undefined)
           socket.close(() => {
-            if (options.port === 0 && error.code === 'EADDRINUSE') return resolve('taken')
+            if (options.port === 0 && (error.code === 'EADDRINUSE' || error.code === 'EACCES')) {
+              return resolve('taken')
+            }
             reject(error)
           })
         }
