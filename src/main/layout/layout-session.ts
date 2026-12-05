@@ -108,7 +108,9 @@ export class LayoutSession {
       send: (method, params) => (this.cdp ? this.cdp.send(method, params) : Promise.reject(new Error('no page'))),
       scrollTo: (y) => this.scrollTo(y),
       allowed: () => options.mayDrive(),
-      onRefused: () => this.post({ t: 'lhint', hint: 'readonly' })
+      onRefused: () => this.post({ t: 'lhint', hint: 'readonly' }),
+      // A finger from the document before this one lands on nothing.
+      gen: () => this.gen
     })
     this.roi = new LayoutRoi({
       ...(options.encoder ? { encoder: options.encoder } : {}),

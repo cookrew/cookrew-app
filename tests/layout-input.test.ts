@@ -8,11 +8,12 @@ interface Sent {
   readonly at: number
 }
 
-function rig(options: { allowed?: () => boolean; answer?: 'now' | 'never' } = {}) {
+function rig(options: { allowed?: () => boolean; answer?: 'now' | 'never'; gen?: () => number | null } = {}) {
   let clock = 1000
   const timers: { due: number; run: () => void }[] = []
   const sent: Sent[] = []
   const answers: (() => void)[] = []
+  const scrolls: number[] = []
   let refused = 0
   const input = new LayoutInput({
     send: (method, params) => {
@@ -20,8 +21,12 @@ function rig(options: { allowed?: () => boolean; answer?: 'now' | 'never' } = {}
       if (options.answer === 'never') return new Promise((resolve) => answers.push(() => resolve(undefined)))
       return Promise.resolve()
     },
-    scrollTo: async (y) => y,
+    scrollTo: async (y) => {
+      scrolls.push(y)
+      return y
+    },
     allowed: options.allowed ?? (() => true),
+    ...(options.gen ? { gen: options.gen } : {}),
     onRefused: () => void (refused += 1),
     platform: 'linux',
     now: () => clock,
@@ -43,8 +48,54 @@ function rig(options: { allowed?: () => boolean; answer?: 'now' | 'never' } = {}
     }
     clock = end
   }
-  return { input, sent, advance, answers, refused: () => refused, flush: () => new Promise((r) => setTimeout(r, 0)) }
+  return { input, sent, scrolls, advance, answers, refused: () => refused, flush: () => new Promise((r) => setTimeout(r, 0)) }
 }
+
+describe('a card an agent takes, a finger from another document, and a hostile phone', () => {
+  it('a finger meant for another document lands on nothing', async () => {
+    const r = rig({ gen: () => 7 })
+    await r.input.handle({ t: 'ldown', seq: 1, kind: 'touch', x: 10, y: 10, sy: 0, gen: 6 })
+    await r.input.handle({ t: 'ltext', seq: 2, text: 'x', gen: 6 })
+    expect(r.sent).toEqual([])
+    await r.input.handle({ t: 'ldown', seq: 3, kind: 'touch', x: 10, y: 10, sy: 0, gen: 7 })
+    expect(r.sent.map((m) => m.params.type)).toEqual(['touchStart'])
+  })
+
+  it('a gesture is cancelled when the card is taken mid-gesture', async () => {
+    let allow = true
+    const r = rig({ allowed: () => allow })
+    await r.input.handle({ t: 'ldown', seq: 1, kind: 'touch', x: 10, y: 10, sy: 0 })
+    allow = false
+    await r.input.handle({ t: 'lmove', pts: [{ t: 16, x: 20, y: 10, seq: 2 }] })
+    r.advance(100)
+    expect(r.sent.map((m) => m.params.type)).toEqual(['touchStart', 'touchCancel'])
+  })
+
+  it('the phone scroll is gated (never on a taken card) and rate-limited', async () => {
+    let allow = false
+    const r = rig({ allowed: () => allow })
+    await r.input.handle({ t: 'lscroll', y: 100 })
+    expect(r.scrolls).toEqual([])
+    allow = true
+    await r.input.handle({ t: 'lscroll', y: 120 })
+    await r.input.handle({ t: 'lscroll', y: 200 })
+    expect(r.scrolls).toEqual([120])
+    r.advance(100)
+    await r.input.handle({ t: 'lscroll', y: 300 })
+    expect(r.scrolls).toEqual([120, 300])
+  })
+
+  it('the queue is bounded and points far in the future are dropped', async () => {
+    const r = rig({ answer: 'never' })
+    await r.input.handle({ t: 'ldown', seq: 1, kind: 'touch', x: 0, y: 0, sy: 0 })
+    const pts = Array.from({ length: 64 }, (_, i) => ({ t: 16 * (i + 1), x: i, y: 0, seq: i + 2 }))
+    for (let batch = 0; batch < 20; batch += 1) await r.input.handle({ t: 'lmove', pts: pts.map((p) => ({ ...p, seq: p.seq + batch * 64 })) })
+    await r.input.handle({ t: 'lmove', pts: [{ t: 600_000, x: 1, y: 0, seq: 9999 }] })
+    r.advance(5_000)
+    expect(r.sent.filter((m) => m.params.type === 'touchMove').length).toBeLessThanOrEqual(512)
+    expect(r.sent.some((m) => m.params.type === 'touchMove' && (m.params.x as number) === 1)).toBe(false)
+  })
+})
 
 describe('replay timing', () => {
   it('moves are dispatched at the phone spacing, as touch, in viewport coordinates', async () => {

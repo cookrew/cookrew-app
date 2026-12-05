@@ -24,13 +24,19 @@
  * `allowed` is asked for each gesture and each key, and a refusal is said once
  * per gesture (`onRefused`).
  */
-import type { LayoutUp } from '../../shared/layout-wire'
+import { LAYOUT_GESTURE_MS_MAX, type LayoutUp } from '../../shared/layout-wire'
 import { KEYS } from '../replica/replica-intents'
 
 /** A backlog later than this is re-anchored to now. */
 export const LAYOUT_LATE_MS = 40
 /** A gesture with no up after this long is ended by the Mac. */
 export const LAYOUT_GESTURE_IDLE_MS = 10_000
+/** Phone points waiting to be dispatched, at most (a hostile phone cannot queue closures without end). */
+export const LAYOUT_INPUT_QUEUE_MAX = 512
+/** A point whose time is this far ahead of the Mac's clock is dropped rather than held. */
+const LAYOUT_AHEAD_MS = 2_000
+/** The phone's own document scroll is applied to the Mac at most this often. */
+export const LAYOUT_SCROLL_MS = 80
 
 export interface InputDeps {
   /** One CDP command on the card page; resolves when Chrome answered. */
@@ -40,6 +46,8 @@ export interface InputDeps {
   readonly allowed: () => boolean
   readonly onRefused: () => void
   readonly platform?: string
+  /** The document the finger is meant for; a message from another one is dropped. */
+  readonly gen?: () => number | null
   readonly now?: () => number
   readonly schedule?: (run: () => void, ms: number) => () => void
 }
@@ -66,6 +74,7 @@ export class LayoutInput {
   private done = 0
   private chain: Promise<unknown> = Promise.resolve()
   private macScrollY = 0
+  private lastScrollAt = Number.NEGATIVE_INFINITY
   private stopped = false
   private readonly now: () => number
   private readonly schedule: (run: () => void, ms: number) => () => void
@@ -95,6 +104,20 @@ export class LayoutInput {
 
   async handle(message: LayoutUp): Promise<void> {
     if (this.stopped) return
+    // A finger from the document before this one (the page navigated under it) lands on nothing.
+    const intended = 'gen' in message ? message.gen : undefined
+    const now = this.deps.gen?.() ?? null
+    if (intended !== undefined && intended !== now) {
+      this.release()
+      return
+    }
+    // A card an agent has taken does not keep a finger: the gesture is cancelled, not just ignored.
+    const finger = message.t === 'ldown' || message.t === 'lmove' || message.t === 'lup' || message.t === 'lcancel'
+    if (finger && !this.deps.allowed()) {
+      if (this.gesture) this.release()
+      if (message.t === 'ldown') this.deps.onRefused()
+      return
+    }
     switch (message.t) {
       case 'ldown':
         return this.down(message)
@@ -117,9 +140,15 @@ export class LayoutInput {
         this.cancelIdle?.()
         return
       }
-      case 'lscroll':
-        if (!this.gesture) await this.scroll(message.y)
+      case 'lscroll': {
+        // The scroll is a hand on the page too: an agent's card, or a viewer who may not drive, gets none.
+        if (this.gesture || !this.permit()) return
+        const at = this.now()
+        if (at - this.lastScrollAt < LAYOUT_SCROLL_MS) return
+        this.lastScrollAt = at
+        await this.scroll(message.y)
         return
+      }
       case 'ltext':
         if (!this.permit()) return
         this.command('Input.insertText', { text: message.text }, message.seq)
@@ -209,9 +238,14 @@ export class LayoutInput {
   }
 
   private enqueue(g: Gesture, t: number, run: () => void): void {
+    // Bounded: past the cap a point is dropped (the gesture still ends with its up).
+    if (this.queue.length >= LAYOUT_INPUT_QUEUE_MAX) return
     const now = this.now()
-    if (now > g.base + t + LAYOUT_LATE_MS) g.base = now - t
-    this.queue.push({ due: g.base + t, run })
+    const at = Math.min(Math.max(0, t), LAYOUT_GESTURE_MS_MAX)
+    if (now > g.base + at + LAYOUT_LATE_MS) g.base = now - at
+    const due = g.base + at
+    if (due > now + LAYOUT_AHEAD_MS) return
+    this.queue.push({ due, run })
     if (!this.cancelPump) this.pump()
   }
 
