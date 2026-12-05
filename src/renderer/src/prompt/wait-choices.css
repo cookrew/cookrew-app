@@ -490,6 +490,21 @@
   color: var(--sumi-wait, var(--rose));
 }
 
+/* Mark read and Later (zoom/BarMarks.tsx): left of the ×, its size and look. */
+.wc-card-hitl {
+  flex: none;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  margin: -4px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sumi-muted, var(--muted));
+  font: 400 18px/1 var(--font-mono);
+  cursor: pointer;
+}
+
 .wc-card-x {
   flex: none;
   align-self: flex-start;

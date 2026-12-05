@@ -55,6 +55,7 @@ const ID = '[A-Za-z0-9_-]{1,128}'
  * account.*) would come back with its details, and a read without `types`
  * walks the whole log for counts.
  */
+// The owner's marks there are not in it: they come folded from api/hitl/book, so they never take these rows.
 export const HITL_EVENT_TYPES: readonly string[] = ['note.created', 'note.updated', 'browser.created', 'browser.navigated', 'note.deleted', 'browser.closed', 'workspace.deleted']
 export const HITL_EVENTS_LIMIT = 300
 export const HITL_EVENTS_ROUTE = `api/events/query?types=${HITL_EVENT_TYPES.join(',')}&limit=${HITL_EVENTS_LIMIT}`
@@ -72,6 +73,12 @@ const ALLOWED: readonly { method: 'GET' | 'POST'; pattern: RegExp; binary?: true
   { method: 'GET', pattern: new RegExp(`^api/watch/item/${ID}/frame\\?w=\\d{1,4}(&peek=1)?$`), binary: true },
   // Its activity log: the HITL bar's one read (above), exactly.
   { method: 'GET', pattern: new RegExp(`^${literal(HITL_EVENTS_ROUTE)}$`) },
+  // The owner's marks on its faces (shared/hitl-book.ts · parseHitlMarks checks each there).
+  // Its one starting point for news (a number), so every surface counts from the same moment.
+  { method: 'GET', pattern: /^api\/hitl\/cutoff$/ },
+  // Its book folded (shared/hitl-book.ts · compactBook): what was looked at, dismissed or put off, apart from the log's 300 rows.
+  { method: 'GET', pattern: /^api\/hitl\/book$/ },
+  { method: 'POST', pattern: /^api\/hitl\/marks$/, bodyMax: 32_768 },
   // A sandbox host's sandboxes: the list, a new one, one taken away (above).
   { method: 'GET', pattern: /^api\/sandboxes$/ },
   { method: 'POST', pattern: /^api\/sandboxes$/ },

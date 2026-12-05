@@ -190,6 +190,10 @@
   min-width: 0;
 }
 
+/* An agent's read-only card: Mark read and Later at the head's end (BarMarks.tsx; their look: agent-card.css). */
+.zv-away-head .zv-hitl-mark { flex: none; align-self: flex-start; }
+.zv-away-head .zv-hitl-mark.read { margin-left: auto; }
+
 .zv-away-names b {
   display: block;
   overflow: hidden;

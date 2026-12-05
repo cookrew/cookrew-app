@@ -36,7 +36,7 @@ func p7RemoteDesk(t *testing.T) *Store {
 		}
 	}
 	cutoff := 0.0 // the first read held no change
-	log := &m17RemoteLog{cutoff: &cutoff, book: map[string]float64{}, at: time.Now()}
+	log := &m17RemoteLog{cutoff: &cutoff, at: time.Now()}
 	m17FoldInto(&log.art, []m17LogEvent{{Type: "note.updated", EntityID: "nb-notes", EntityName: "Build notes", WorkspaceID: "demo-nightly",
 		WorkspaceName: "Nightly Builds", Actor: "agent", Timestamp: float64(time.Now().UnixMilli() - 60000)}})
 	s.m17.remoteLogs = map[string]*m17RemoteLog{"demo-build": log}

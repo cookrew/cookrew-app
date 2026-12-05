@@ -47,8 +47,8 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 	if stageW >= 760 {
 		size = m17GroupSize
 	}
-	faces := s.p6AgentFaces()
-	items := s.m17ArtifactInbox()
+	faces := s.m17HeldFaces(s.p6AgentFaces()) // the open card's face held
+	items := s.m17HeldItems(s.m17ArtifactInbox())
 	ritems := s.p7HeldRemoteItems(s.m17RemoteItems()) // the open card's face held
 	aStart, aEnd, aMore, aMoreLabel := p6Coin(len(faces), size, s.p6.agentPage)
 	iStart, iEnd, iMore, iMoreLabel := p6Coin(len(items)+len(ritems), size, s.p6.itemPage)

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { FleetSnapshot } from '../../../shared/fleet'
 import { HITL_EVENTS_ROUTE, type RemoteMachineAnswer } from '../../../shared/remote-machine-calls'
+import { agentHeld, type BookRow, type HitlBook } from '../../../shared/hitl-book'
 import { registerScopeState } from '../machine-scope'
-import { machineSeen, type SeenBook } from './bar-seen'
+import { bookAnswerOf, machineSeen, useHitlClock, type SeenBook } from './bar-seen'
 import type { WorkspaceFace } from './bar-reach'
 import {
   artifactInbox,
@@ -31,9 +32,10 @@ import { sharedZoomFleet, type RemoteFleetRead } from './use-zoom-fleet'
  *              the same address each time, so an unchanged log is a 304
  *
  * Every entry is that machine's: keyed by machine and id (never merged by
- * name), seen in that machine's own book (bar-seen.ts · machineSeen), opened in
- * that machine's view (remote-open.ts). A served workspace, one its fleet does
- * not name, and a machine that does not answer hold nothing.
+ * name), seen in that machine's own book (bar-seen.ts · machineSeen: its log's
+ * marks, so a look or a dismissal on any surface counts here), opened in that
+ * machine's view (remote-open.ts). A served workspace, one its fleet does not
+ * name, and a machine that does not answer hold nothing.
  */
 
 export type RemoteMachineRead = RemoteFleetRead
@@ -59,6 +61,8 @@ export interface RemoteAgentEntry extends RemotePlace {
   readonly why: 'waiting' | 'reply'
   /** When it came to this phase, on that machine's clock. */
   readonly at: number
+  /** That phase's start as its fleet says it (FleetAgent.phaseSince): what a mark on it names; null when unknown. */
+  readonly since: number | null
   /** Its reply's first line, else what it is on. */
   readonly line: string | null
 }
@@ -90,11 +94,17 @@ export function remoteAgentsOf(reads: readonly RemoteMachineRead[]): RemoteAgent
           orch: agent.orch,
           why: agent.phase === 'waiting' ? 'waiting' : 'reply',
           at: agent.phaseSince ?? read.snapshot.at,
+          since: agent.phaseSince,
           line: agent.reply ?? agent.task
         }]
       })
     })
   )
+}
+
+/** The faces its book does not hold back now: a wait dismissed or a face put off, with nothing new since. */
+export function remoteAgentsShown(entries: readonly RemoteAgentEntry[], bookOf: (machineId: string) => HitlBook, now: number): RemoteAgentEntry[] {
+  return entries.filter((e) => !agentHeld(bookOf(e.machineId), { id: e.agentId, why: e.why, since: e.since }, now))
 }
 
 /** The most rows one read is folded from: the route asks for fewer. */
@@ -106,6 +116,19 @@ const ROWS_MAX = 1000
  * (tests/hitl-machines.test.ts holds the two lists together).
  */
 export const REMOTE_EVENTS_ROUTE = HITL_EVENTS_ROUTE
+/**
+ * That machine's own starting point (main/hitl-marks.ts, allow-listed:
+ * `{ cutoff }`), the one every surface of it counts from. An older machine
+ * refuses it: this device's own starting point stands in, as before.
+ */
+export const REMOTE_CUTOFF_ROUTE = 'api/hitl/cutoff'
+/**
+ * That machine's book, folded and compacted there (shared/hitl-book.ts ·
+ * compactBook; allow-listed: `{ cutoff, rows }`): its starting point and the
+ * owner's marks, apart from the log read's 300 rows. Read in each round; where
+ * it is not answered 200, REMOTE_CUTOFF_ROUTE is asked instead.
+ */
+export const REMOTE_BOOK_ROUTE = 'api/hitl/book'
 
 /** The rows of a log read (main/mobile-api.ts · `{ events }`), well-formed ones only. */
 export function logRowsOf(body: unknown): LogEvent[] {
@@ -123,9 +146,9 @@ const facesOf = (snapshot: FleetSnapshot): ReadonlyMap<string, WorkspaceFace> =>
   new Map(snapshot.workspaces.map((w) => [w.id, { name: w.name, icon: w.icon, ...(w.served === true ? { served: true } : {}) }]))
 
 /** What an agent changed on that machine since you looked there, newest first (hitl-artifacts.ts · artifactInbox). */
-export function remoteItemsOf(read: RemoteMachineRead, log: ArtifactState, book: SeenBook): RemoteItemEntry[] {
+export function remoteItemsOf(read: RemoteMachineRead, log: ArtifactState, book: SeenBook, now: number): RemoteItemEntry[] {
   const nowNamed = new Map(read.snapshot.workspaces.map((w) => [w.id, w]))
-  return artifactInbox(log.entries.values(), book, { workspaces: facesOf(read.snapshot), here: null, onCanvas: () => false }).flatMap((entry) => {
+  return artifactInbox(log.entries.values(), book, { workspaces: facesOf(read.snapshot), here: null, onCanvas: () => false }, now).flatMap((entry) => {
     const workspace = nowNamed.get(entry.workspaceId)
     return workspace ? [{ ...entry, ...placeOf(read, workspace, entry.id), workspaceName: workspace.name }] : []
   })
@@ -178,6 +201,15 @@ export interface RemoteArtifactFeedDeps {
   /** That machine's starting point, null before its first read set one. */
   cutoffOf: (machineId: string) => number | null
   onCutoff: (machineId: string, at: number) => void
+  /** Every row of each read, for that machine's book (bar-seen.ts · machineSeen.fold). */
+  onRows?: (machineId: string, rows: readonly LogEvent[]) => void
+  /**
+   * That machine's own starting point, from its book or, where it has none,
+   * asked once (REMOTE_CUTOFF_ROUTE); absent = never asked. It wins over this device's.
+   */
+  onMachineCutoff?: (machineId: string, at: number) => void
+  /** That machine's book's rows, each round, before its log (REMOTE_BOOK_ROUTE); absent = the book is never read. */
+  onBook?: (machineId: string, rows: readonly BookRow[]) => void
   everyMs?: number
   now?: () => number
 }
@@ -202,11 +234,21 @@ const sameLog = (a: ArtifactState | undefined, b: ArtifactState): boolean =>
 const logOf = (answer: RemoteMachineAnswer): object | null =>
   answer.status === 200 && 'body' in answer && typeof answer.body === 'object' && answer.body !== null ? answer.body : null
 
+/** A machine's own starting point off its answer, else null. */
+const cutoffIn = (answer: RemoteMachineAnswer): number | null => {
+  const body = logOf(answer) as { cutoff?: unknown } | null
+  return body !== null && typeof body.cutoff === 'number' && Number.isFinite(body.cutoff) ? body.cutoff : null
+}
+/** It answered and said no (an older build, a route it does not have): not asked again. No answer, or a 5xx, is asked again. */
+const refusedOutright = (status: number): boolean => status === 200 || (status >= 400 && status < 500)
+
 export function createRemoteArtifactFeed(deps: RemoteArtifactFeedDeps): RemoteArtifactFeed {
   const everyMs = deps.everyMs ?? HITL_REMOTE_MS
   const now = deps.now ?? Date.now
   const listeners = new Set<() => void>()
   const inFlight = new Set<string>()
+  /** The machines whose own starting point was had, or refused: not asked again. */
+  const cutoffSettled = new Set<string>()
   /** When each machine was last asked: a round before it is due again asks nothing. */
   const askedAt = new Map<string, number>()
   let logs: ReadonlyMap<string, ArtifactState> = new Map()
@@ -231,15 +273,40 @@ export function createRemoteArtifactFeed(deps: RemoteArtifactFeedDeps): RemoteAr
     const rows = logRowsOf(body)
     // First sight of this machine: its own newest change is the starting point, so what was there is not news.
     if (deps.cutoffOf(machineId) === null) deps.onCutoff(machineId, rows.filter((e) => isArtifactChange(e.type)).reduce((at, e) => Math.max(at, e.timestamp), 0))
+    // Its marks first: a read that only says something was looked at changes no artifact.
+    deps.onRows?.(machineId, rows)
     const next = foldArtifacts(READ, rows)
     if (sameLog(logs.get(machineId), next)) return
     publish(new Map([...logs, [machineId, next]]))
+  }
+  /** That machine's own starting point, in the same round as its log, before it: no clock of its own. */
+  const askCutoff = async (machineId: string): Promise<void> => {
+    if (!deps.onMachineCutoff || cutoffSettled.has(machineId)) return
+    const answer = await deps.call(machineId, REMOTE_CUTOFF_ROUTE).catch((): RemoteMachineAnswer => ({ status: 0, body: null }) as RemoteMachineAnswer)
+    if (!alive) return
+    const at = cutoffIn(answer)
+    if (at !== null) {
+      cutoffSettled.add(machineId)
+      deps.onMachineCutoff(machineId, at)
+    } else if (refusedOutright(answer.status)) cutoffSettled.add(machineId)
+  }
+  /** Its book, in the same round: its starting point and its marks. False where it did not answer 200 with one. */
+  const readBook = async (machineId: string): Promise<boolean> => {
+    if (!deps.onBook) return false
+    const answer = await deps.call(machineId, REMOTE_BOOK_ROUTE).catch((): RemoteMachineAnswer => ({ status: 0, body: null }) as RemoteMachineAnswer)
+    if (!alive) return true
+    const book = bookAnswerOf(logOf(answer))
+    if (!book) return false
+    deps.onMachineCutoff?.(machineId, book.cutoff)
+    deps.onBook(machineId, book.rows)
+    return true
   }
   const readOne = async (machineId: string): Promise<void> => {
     if (inFlight.has(machineId)) return
     inFlight.add(machineId)
     askedAt.set(machineId, now())
     try {
+      if (!(await readBook(machineId))) await askCutoff(machineId)
       land(machineId, logOf(await deps.call(machineId, REMOTE_EVENTS_ROUTE).catch(() => ({ status: 0, body: null }))))
     } finally {
       inFlight.delete(machineId)
@@ -287,7 +354,14 @@ const sharedFeed = (): RemoteArtifactFeed =>
     machines: readMachines,
     rounds: (listener) => sharedZoomFleet().onRemoteRound(listener),
     cutoffOf: (machineId) => machineSeen.get(machineId).cutoff,
-    onCutoff: (machineId, at) => machineSeen.cutoff(machineId, at)
+    onCutoff: (machineId, at) => machineSeen.cutoff(machineId, at),
+    onMachineCutoff: (machineId, at) => machineSeen.machineCutoff(machineId, at),
+    onBook: (machineId, rows) => machineSeen.fold(machineId, rows),
+    onRows: (machineId, rows) => {
+      machineSeen.fold(machineId, rows)
+      // What this device's old book held of it goes to it, once (bar-seen.ts).
+      void machineSeen.handOver(machineId)
+    }
   }))
 
 // Read through the keys of the machine in scope: left, it stops, and the next read makes the next one's.
@@ -315,7 +389,7 @@ export interface RemoteHitl {
   readonly logged: readonly string[]
 }
 
-const agentSig = (e: RemoteAgentEntry): string => [e.key, e.why, e.at, e.name, e.line, e.workspaceName, e.workspaceIcon, e.machineName].join('\u0000')
+const agentSig = (e: RemoteAgentEntry): string => [e.key, e.why, e.at, e.since, e.name, e.line, e.workspaceName, e.workspaceIcon, e.machineName].join('\u0000')
 const itemSig = (e: RemoteItemEntry): string => [e.key, e.at, e.title, e.kind, e.workspaceName, e.workspaceIcon, e.machineName].join('\u0000')
 
 /** The last list while nothing a face draws changed: the bar does not redraw on every poll. */
@@ -346,21 +420,26 @@ export function useRemoteHitl(): RemoteHitl {
   const feed = sharedFeed()
   const logs = useSyncExternalStore(feed.subscribe, feed.get, feed.get)
   const seenAt = useSyncExternalStore(machineSeen.subscribe, machineSeen.version, machineSeen.version)
+  // The time faces are judged at: moved when a snooze runs out (bar-seen.ts).
+  const clock = useHitlClock()
   const ids = reads.machines.map((m) => m.id).join(' ')
   useEffect(() => feed.machinesChanged(), [feed, ids])
-  // A big book keeps only what that machine still holds, once its log is read.
-  useEffect(() => {
-    for (const [machineId, log] of logs) machineSeen.prune(machineId, (id) => log.entries.has(id))
-  }, [logs])
-  const agents = useSteady(useMemo(() => remoteAgentsOf(reads.machines), [reads]), agentSig)
+  const agents = useSteady(
+    useMemo(
+      () => remoteAgentsShown(remoteAgentsOf(reads.machines), (machineId) => machineSeen.get(machineId).book, clock),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [reads, seenAt, clock]
+    ),
+    agentSig
+  )
   const items = useSteady(
     useMemo(
       () => reads.machines.flatMap((read) => {
         const log = logs.get(read.id)
-        return log ? remoteItemsOf(read, log, machineSeen.get(read.id)) : []
+        return log ? remoteItemsOf(read, log, machineSeen.get(read.id), clock) : []
       }),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [reads, logs, seenAt]
+      [reads, logs, seenAt, clock]
     ),
     itemSig
   )

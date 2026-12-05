@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"math"
 	"sort"
 	"time"
@@ -22,6 +23,8 @@ type m17LogEvent struct {
 	WorkspaceName string  `json:"workspaceName"`
 	Actor         string  `json:"actor"`
 	Timestamp     float64 `json:"timestamp"`
+	// Details is the row's metadata as the log keeps it (a JSON string; the HITL book's marks).
+	Details string `json:"-"`
 }
 
 type m17Artifact struct {
@@ -44,8 +47,9 @@ type m17Artifacts struct {
 	liveFirst float64
 	// booting: a read is in flight.
 	booting bool
-	// book is what was looked at (bar-seen.ts), and cutoff the newest change before the bar existed.
-	book    map[string]float64
+	// hitl is the machine's HITL book as its rows say (m17_hitl_book.go), and cutoff its
+	// starting point (GET /api/hitl/cutoff): changes at or before it are not news.
+	hitl    hitlBook
 	cutoff  *float64
 	version uint64
 	dirty   bool
@@ -69,7 +73,7 @@ const (
 func (s *Store) m17art() *m17Artifacts {
 	a := &s.m17.art
 	if a.entries == nil {
-		a.entries, a.gone, a.book = map[string]m17Artifact{}, map[string]float64{}, map[string]float64{}
+		a.entries, a.gone = map[string]m17Artifact{}, map[string]float64{}
 	}
 	return a
 }
@@ -94,6 +98,8 @@ func m17AsLogEvent(raw json.RawMessage) (m17LogEvent, bool) {
 	if json.Unmarshal(raw, &e) != nil {
 		return m17LogEvent{}, false
 	}
+	// details is optional: a row without one (or with another shape) is still a row.
+	_ = json.Unmarshal(probe["details"], &e.Details)
 	return e, true
 }
 
@@ -158,34 +164,88 @@ func m17FoldInto(a *m17Artifacts, events []m17LogEvent) {
 	}
 }
 
-// m17Seen is bar-seen.ts · markSeen.
+// m17Seen is a look at an artifact up to the change at `at`: folded here at
+// once (bar-seen.ts · markSeen, forward only) and written to the machine as
+// the owner's read mark, so every surface and the next run agree.
 func (s *Store) m17Seen(id string, at float64) {
-	a := s.m17art()
-	if held, ok := a.book[id]; ok && held >= at {
+	if hitlItemSeenAt(s.m17art().hitl, id) >= at {
 		return
 	}
-	a.book[id] = at
-	a.version++
-	a.dirty = true
+	s.m17Marks([]hitlMark{hitlMarkRead("item", id, at)})
 }
 
-// m17InboxOf is hitl-artifacts.ts · artifactInbox for this machine (the canvas
-// retired, so nothing is on it): what an agent changed that no one has looked
-// at, newest first. workspaces: id → the workspace is this machine's and not served.
-func m17InboxOf(entries []m17Artifact, book map[string]float64, cutoff *float64, workspaces map[string]bool, here string) []m17Artifact {
+// m17Marks folds the owner's marks into this machine's book and writes them there.
+func (s *Store) m17Marks(marks []hitlMark) {
+	a := s.m17art()
+	if book, changed := hitlFold(a.hitl, hitlRowsOfMarks(marks)); changed {
+		a.hitl = book
+		a.version++
+		a.dirty = true
+	}
+	s.m17WriteMarks(marks)
+}
+
+// m17WriteMarks sends marks to this machine (POST /api/hitl/marks, the shell's hitl:marks).
+func (s *Store) m17WriteMarks(marks []hitlMark) {
+	src, ok := s.src.(source.HitlBook)
+	if !ok || s.ctx == nil || len(marks) == 0 {
+		return
+	}
+	for start := 0; start < len(marks); start += hitlMarksMax {
+		chunk := marks[start:min(len(marks), start+hitlMarksMax)]
+		wire := make([]map[string]any, 0, len(chunk))
+		for _, m := range chunk {
+			wire = append(wire, m.wire())
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			defer cancel()
+			if err := src.HitlMarks(ctx, wire); err != nil && s.ctx.Err() == nil {
+				// Held here for this run; the machine will not have it after a restart.
+				log.Printf("cookrew: the HITL marks were not written: %v", err)
+			}
+		}()
+	}
+}
+
+// m17TurnSeen reads an agent's reply on this machine's tracker (turnSeen).
+func (s *Store) m17TurnSeen(id string) {
+	src, ok := s.src.(source.HitlBook)
+	if !ok || s.ctx == nil || id == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+		defer cancel()
+		if err := src.TurnSeen(ctx, id); err != nil && s.ctx.Err() == nil {
+			log.Printf("cookrew: the reply was not marked read: %v", err)
+		}
+	}()
+}
+
+// m17InboxOf is hitl-artifacts.ts · artifactInbox: what an agent changed that
+// no one has looked at nor put off until now, newest first. workspaces: id →
+// the workspace is this machine's and not served; here the open workspace;
+// onCanvas what is on it (on the open canvas it is HERE, whatever workspace
+// the log named).
+func m17InboxOf(entries []m17Artifact, book hitlBook, cutoff *float64, workspaces map[string]bool, here string, onCanvas map[string]bool, now float64) []m17Artifact {
 	if cutoff == nil {
 		return []m17Artifact{}
 	}
 	out := []m17Artifact{}
 	for _, e := range entries {
-		if !workspaces[e.WorkspaceID] || e.WorkspaceID == here {
+		on := onCanvas[e.ID]
+		ws := e.WorkspaceID
+		if on {
+			ws = here
+		}
+		if ws == "" || !workspaces[ws] {
 			continue
 		}
-		floor := *cutoff
-		if seen, ok := book[e.ID]; ok && seen > floor {
-			floor = seen
+		if !on && e.WorkspaceID == here {
+			continue
 		}
-		if e.At > floor {
+		if e.At > math.Max(*cutoff, hitlItemSeenAt(book, e.ID)) && !hitlItemSnoozed(book, e.ID, e.At, now) {
 			out = append(out, e)
 		}
 	}
@@ -193,22 +253,40 @@ func m17InboxOf(entries []m17Artifact, book map[string]float64, cutoff *float64,
 	return out
 }
 
+// m17OnCanvas is what the open workspace holds: its loose pages and its crew's.
+func (s *Store) m17OnCanvas(front *FleetWorkspace) map[string]bool {
+	on := map[string]bool{}
+	if front == nil {
+		return on
+	}
+	for _, at := range front.Loose {
+		on[at.ID] = true
+	}
+	for _, a := range front.Agents {
+		for _, at := range a.Attachments {
+			on[at.ID] = true
+		}
+	}
+	return on
+}
+
 // m17ArtifactInbox is m17InboxOf over the store's own workspaces and book.
 func (s *Store) m17ArtifactInbox() []m17Artifact {
 	a := s.m17art()
 	names := map[string]bool{}
 	for _, ws := range s.localWorkspaces() {
-		names[ws.ID] = true
+		names[ws.ID] = !ws.Served
 	}
 	here := ""
-	if front := s.frontWorkspace(); front != nil {
+	front := s.frontWorkspace()
+	if front != nil {
 		here = front.ID
 	}
 	all := make([]m17Artifact, 0, len(a.entries))
 	for _, e := range a.entries {
 		all = append(all, e)
 	}
-	return m17InboxOf(all, a.book, a.cutoff, names, here)
+	return m17InboxOf(all, a.hitl, a.cutoff, names, here, s.m17OnCanvas(front), nowMs())
 }
 
 func (s *Store) workspaceByID(id string) *FleetWorkspace {
@@ -278,18 +356,32 @@ func (s *Store) m17ArtifactsBoot(src source.EventQuery, round int) {
 	if !math.IsInf(oldest, 1) {
 		ends, _ = ask(map[string]any{"types": strings4(m17EndingTypes), "since": oldest})
 	}
+	// The machine's one starting point, shared by every surface and kept across runs,
+	// and its book folded there (old dismissed waits included, past the boot's window).
+	machineCutoff, hasCutoff := s.m17MachineCutoff()
+	bookRows := s.m17MachineBook()
 	s.update(func() {
 		a := s.m17art()
 		if !a.alive {
 			return
 		}
-		s.m17Fold(append(changes, ends...))
+		rows := append(changes, ends...)
+		s.m17Fold(rows)
+		s.m17FoldBook(rows)
+		if book, changed := hitlFold(a.hitl, bookRows); changed {
+			a.hitl = book
+			a.version++
+			a.dirty = true
+		}
 		newest := 0.0
 		for _, e := range changes {
 			newest = math.Max(newest, e.Timestamp)
 		}
 		a.booted, a.ready = true, true
-		if a.cutoff == nil {
+		if hasCutoff {
+			a.cutoff = &machineCutoff
+		} else if a.cutoff == nil {
+			// A machine without the book (an older one): this run's own starting point.
 			at := newest
 			if a.liveFirst != 0 && a.liveFirst > 0 {
 				at = math.Min(newest, a.liveFirst-1)
@@ -297,6 +389,57 @@ func (s *Store) m17ArtifactsBoot(src source.EventQuery, round int) {
 			a.cutoff = &at
 		}
 	})
+}
+
+// m17MachineCutoff asks the machine for its starting point (GET /api/hitl/cutoff).
+func (s *Store) m17MachineCutoff() (float64, bool) {
+	src, ok := s.src.(source.HitlBook)
+	if !ok {
+		return 0, false
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
+	defer cancel()
+	at, err := src.HitlCutoff(ctx)
+	if err != nil {
+		if s.ctx.Err() == nil {
+			log.Printf("cookrew: no HITL starting point from the machine, this run keeps its own: %v", err)
+		}
+		return 0, false
+	}
+	return at, true
+}
+
+// m17MachineBook reads this machine's book (GET /api/hitl/book): nil from one without it.
+func (s *Store) m17MachineBook() []hitlRow {
+	src, ok := s.src.(source.HitlBook)
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
+	defer cancel()
+	raw, err := src.ReadHitlBook(ctx)
+	if err != nil {
+		if s.ctx.Err() == nil {
+			log.Printf("cookrew: no HITL book from the machine, only its live rows count: %v", err)
+		}
+		return nil
+	}
+	_, rows, _ := hitlBookAnswer(raw)
+	return rows
+}
+
+// m17FoldBook folds log rows into this machine's HITL book.
+func (s *Store) m17FoldBook(events []m17LogEvent) {
+	a := s.m17art()
+	rows := make([]hitlRow, 0, len(events))
+	for _, e := range events {
+		rows = append(rows, hitlRowOf(e))
+	}
+	if book, changed := hitlFold(a.hitl, rows); changed {
+		a.hitl = book
+		a.version++
+		a.dirty = true
+	}
 }
 
 func (s *Store) m17RetryBoot(src source.EventQuery, round int) {
@@ -340,6 +483,7 @@ func (s *Store) m17Event(raw json.RawMessage) {
 			}
 		}
 		s.m17Fold([]m17LogEvent{e})
+		s.m17FoldBook([]m17LogEvent{e})
 	})
 }
 

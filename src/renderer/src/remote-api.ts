@@ -864,6 +864,10 @@ export function createRemoteApi(): CookrewApi {
     translateCheckpoint: (text, language) =>
       req(apiPath('/api/translate'), 'POST', { text, language }),
     turnSeen: (terminalId) => passivePost(apiPath(`/api/terminal/${terminalId}/seen`), {}),
+    // The HITL book (shared/hitl-book.ts): the machine's one starting point, and the owner's marks as its log rows.
+    hitlCutoff: () => req<{ cutoff: number }>(apiPath('/api/hitl/cutoff')).then((r) => r.cutoff),
+    hitlBook: () => req<{ cutoff: number; rows: unknown[] }>(apiPath('/api/hitl/book')),
+    hitlMarks: (marks) => req<{ written: number }>(apiPath('/api/hitl/marks'), 'POST', { marks }).then((r) => r.written),
     ptyResize: (terminalId, cols, rows) =>
       passivePost(apiPath(`/api/terminal/${terminalId}/resize`), { cols, rows }),
     ptySeed: async (terminalId, nonce, lines) => {

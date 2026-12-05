@@ -177,6 +177,18 @@ describe('the live stream', () => {
     stream.close()
   })
 
+  it("carries the owner's HITL marks too (shared/hitl-book.ts), to the owner only", async () => {
+    const mark = { ...ROW, type: 'hitl.read', entityId: 'note-hitl', details: '{"what":"item","at":5}' }
+    const stream = await open(OWNER)
+    stream.events.emit('event', mark)
+    expect(stream.text()).toContain('note-hitl')
+    stream.close()
+    const wall = await open(WALL)
+    wall.events.emit('event', mark)
+    expect(wall.text()).not.toContain('note-hitl')
+    wall.close()
+  })
+
   it('tells the wall and a page with no token nothing', async () => {
     for (const token of [WALL, null]) {
       const stream = await open(token)

@@ -1,0 +1,84 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+)
+
+// The HITL book's machine half (shared/hitl-book.ts, main/hitl-marks.ts): a
+// reply read on the tracker, the machine's one starting point, and the owner's
+// marks written to its activity log as rows. The desktop asks its shell (the
+// preload's turnSeen, hitlCutoff, hitlMarks); a page asks the machine's API.
+
+// HitlBook is what the bar asks of its machine about the faces it shows.
+type HitlBook interface {
+	// TurnSeen reads an agent's reply (turn:seen; POST /api/terminal/:id/seen).
+	TurnSeen(ctx context.Context, id string) error
+	// HitlCutoff is the machine's starting point: changes at or before it are not news.
+	HitlCutoff(ctx context.Context) (float64, error)
+	// HitlMarks writes the owner's marks (≤ 200, shared/hitl-book.ts · HitlMark).
+	HitlMarks(ctx context.Context, marks []map[string]any) error
+	// ReadHitlBook is the machine's book as one answer, {cutoff, rows}
+	// (hitl:book; GET /api/hitl/book): rows every surface folds (compactBook).
+	ReadHitlBook(ctx context.Context) (json.RawMessage, error)
+}
+
+func (o *Owner) ReadHitlBook(ctx context.Context) (json.RawMessage, error) {
+	return o.invoke(ctx, "hitl:book")
+}
+
+func (r *Remote) ReadHitlBook(ctx context.Context) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := r.API.Get(ctx, "/api/hitl/book", &out)
+	return out, err
+}
+
+func (o *Owner) TurnSeen(_ context.Context, id string) error {
+	if o.Link == nil {
+		return errors.New("no shell")
+	}
+	return o.Link.Send("turn:seen", id)
+}
+
+func (o *Owner) HitlCutoff(ctx context.Context) (float64, error) {
+	raw, err := o.invoke(ctx, "hitl:cutoff")
+	if err != nil {
+		return 0, err
+	}
+	var at float64
+	if err := json.Unmarshal(raw, &at); err != nil {
+		return 0, err
+	}
+	return at, nil
+}
+
+func (o *Owner) HitlMarks(ctx context.Context, marks []map[string]any) error {
+	_, err := o.invoke(ctx, "hitl:marks", map[string]any{"marks": marks})
+	return err
+}
+
+func (r *Remote) TurnSeen(ctx context.Context, id string) error {
+	var out json.RawMessage
+	return r.API.Do(ctx, http.MethodPost, "/api/terminal/"+url.PathEscape(id)+"/seen", map[string]any{}, &out)
+}
+
+func (r *Remote) HitlCutoff(ctx context.Context) (float64, error) {
+	var out struct {
+		Cutoff *float64 `json:"cutoff"`
+	}
+	if err := r.API.Get(ctx, "/api/hitl/cutoff", &out); err != nil {
+		return 0, err
+	}
+	if out.Cutoff == nil {
+		return 0, errors.New("no cutoff in the answer")
+	}
+	return *out.Cutoff, nil
+}
+
+func (r *Remote) HitlMarks(ctx context.Context, marks []map[string]any) error {
+	var out json.RawMessage
+	return r.API.Do(ctx, http.MethodPost, "/api/hitl/marks", map[string]any{"marks": marks}, &out)
+}
