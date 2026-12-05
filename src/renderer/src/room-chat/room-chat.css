@@ -108,8 +108,8 @@
   --fv-hair-2: var(--sumi-hair-2, rgba(29, 26, 22, 0.16));
   --fv-seal: var(--sumi-seal, #a8692b);
   --fv-wait: var(--sumi-wait, #c0392b);
-  --fv-serif: var(--sumi-serif, 'Iowan Old Style', Palatino, Georgia, serif);
-  --fv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+  --fv-serif: var(--sumi-serif, 'Iowan Old Style', Palatino, Literata, Georgia, serif);
+  --fv-mono: var(--font-mono, ui-monospace, 'SF Mono', Menlo, 'JetBrains Mono', monospace);
 }
 /* Back stands first in the head: .cr-look-corner alone is placed at a transcript's top right,
    where it lay over Members (⋯). */
@@ -138,22 +138,15 @@
   border: 0;
   transform: none;
 }
-/* The room shelf on the devices stop: rooms of others this account is in. */
-.cr-room-shelf {
+/* Another account's sandbox at the devices stop (SharedSandboxFrames.tsx): placed as a machine is, its bezel dashed. */
+.zv-shared-machine {
   position: absolute;
-  z-index: 44;
-  left: 50%;
-  top: 12px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  max-width: calc(100% - 24px);
-  font: 11px/1.3 var(--font-mono);
-  color: var(--muted);
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
 }
-.cr-room-shelf button { display: inline-flex; gap: 6px; align-items: center }
+.zv-shared-machine .zv-machine { border-style: dashed }
 .cr-room-view-chat .ctx-transcript { padding: 6px 16px 24px }
 .cr-room-view-chat .ctx-block-prompt,
 .cr-room-view-chat .cr-room-line {
@@ -251,12 +244,6 @@
   align-items: center;
   gap: 6px;
 }
-.cr-room-shelf-room {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.cr-room-shelf-room small { color: var(--muted) }
 
 /* The owner's room collaboration switch (RoomCollabPanel.tsx). */
 .cr-room-collab { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft) }
@@ -269,3 +256,122 @@
 .cr-room-grant small { color: var(--muted); font: 11px/1.3 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .cr-room-grant-who { display: flex; flex-wrap: wrap; gap: 6px }
 .cr-room-grant-who .on { border-color: currentColor; font-weight: 600 }
+
+/* A member's welcome to a Room (RoomWelcome.tsx): the banner's place in the member's view, or
+   under the selected sandbox on the console. The app's paper and hairlines; names in the names'
+   face, the steps' words in the app's own buttons (.cr-ws-cancel). */
+.cr-room-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft, var(--sumi-hair, rgba(29, 26, 22, 0.1)));
+  background: var(--sumi-card, var(--cream-hi, #fbf8f1));
+  color: var(--sumi-ink, var(--ink, #1d1a16));
+  font: 13px/1.45 var(--font-body);
+}
+.cr-room-welcome-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cr-room-welcome-head > button {
+  margin-left: auto;
+  flex: none;
+}
+.cr-room-welcome-head > .cr-look-corner {
+  position: static;
+}
+.cr-room-welcome-title {
+  margin: 0;
+  font: 600 16px/1.25 var(--sumi-serif, var(--font-serif, 'Iowan Old Style', Palatino, Literata, Georgia, serif));
+}
+.cr-room-welcome-here {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--sumi-ink-soft, var(--muted, #5d554a));
+  font: 12px/1.3 var(--font-mono);
+}
+.cr-room-welcome-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sumi-ink, var(--ink, #1d1a16));
+}
+.cr-room-welcome-who .cr-room-ava {
+  width: 20px;
+  height: 20px;
+  border-width: 1px;
+  font-size: 7px;
+}
+.cr-room-welcome-who small {
+  color: var(--sumi-muted, var(--muted, #6f675b));
+}
+.cr-room-welcome-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cr-room-welcome-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cr-room-welcome-steps li > :first-child {
+  flex: none;
+  min-width: 112px;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+.cr-room-welcome-steps li > span {
+  min-width: 0;
+  color: var(--sumi-ink-soft, var(--muted, #5d554a));
+}
+@media (max-width: 560px) {
+  .cr-room-welcome-steps li { align-items: flex-start; flex-direction: column; gap: 4px }
+}
+
+/* Who joined, over the owner's CHAT of a shared card (RoomJoinedNotice.tsx): one line, at its top. */
+.lod-overlay .cr-room-joined,
+.cr-room-joined {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--line, var(--sumi-hair-2, rgba(29, 26, 22, 0.16)));
+  border-radius: 999px;
+  background: var(--cream-hi, var(--sumi-card, #fbf8f1));
+  color: var(--ink, var(--sumi-ink, #1d1a16));
+  font: 12px/1.4 var(--font-mono);
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+.cr-room-joined span { overflow: hidden; text-overflow: ellipsis }
+.cr-room-joined-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted, var(--sumi-muted, #6f675b));
+  font: 15px/1 var(--font-body);
+  cursor: pointer;
+}
+.cr-room-joined-x:hover { color: var(--ink, var(--sumi-ink, #1d1a16)) }

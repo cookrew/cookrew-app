@@ -2,11 +2,16 @@
 //
 //   node sandbox/template/build.mjs --cookrew <dir> [--node <dir>] [--magpie <file>] [--env <file>]
 //
-// --cookrew  a built Cookrew: a source tree after `npm ci && npm run build`, or a linux-unpacked
-//            folder with its `cookrew` binary. Usually the folder the host's own Cookrew runs from.
+// --cookrew  a built Cookrew. The MyGo build (start.sh runs it): the release's
+//            Cookrew-<version>-linux-x64.tar.gz (`npm run dist:linux`, mygo-graft-linux.cjs),
+//            or that archive unpacked. Still taken, for Electron: a linux-unpacked folder with
+//            its `cookrew` binary, or a source tree after `npm ci && npm run build`.
 // --node     a Node install whose bin/ holds claude and codex (default: ~/.local/node).
 // --magpie   the Magpie binary (default: ~/.local/bin/magpie).
 // --env      the Embed SDK settings, `export E2B_*=` lines (default: ~/.e2b-embed/env.sh).
+// --alias    the template's name (default: cookrew-device, the one every host starts:
+//            src/main/sandbox-host/vm-boot.ts · SANDBOX_TEMPLATE). Another name builds a test
+//            template beside it, e.g. cookrew-device-mygo-test, and leaves the live one alone.
 //
 // No account, key or token goes into the template: a sandbox joins the account at boot with a
 // one-time code the host writes into it (src/main/sandbox-host).
@@ -16,6 +21,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cookrewKind, mygoProblems, unpackCookrew } from './cookrew-folder.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -28,6 +34,19 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 export const TEMPLATE_VERSION = 2
 const VERSION_FILE = '/opt/cookrew-boot/version'
 const HOME = homedir()
+
+/** The name hosts start sandboxes from: build.mjs replaces it unless --alias names another. */
+export const LIVE_ALIAS = 'cookrew-device'
+
+/**
+ * The template's alias for --alias, LIVE_ALIAS when none is given. E2B's aliases are lower-case
+ * letters, digits and dashes; anything else is refused before an image is built.
+ */
+export function templateAlias(given) {
+  if (given === undefined) return LIVE_ALIAS
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(given)) throw new Error(`--alias ${JSON.stringify(given)}: lower-case letters, digits and dashes, up to 63`)
+  return given
+}
 
 function args(argv) {
   const out = {}
@@ -81,10 +100,74 @@ export function cookrewMembers(dir) {
   return [...needed, ...['cli', 'LICENSE'].filter((extra) => existsSync(path.join(dir, extra)))]
 }
 
+/**
+ * THE cookrew-device IMAGE, step by step, from the build context ctx (what main() writes
+ * there: node.tgz, magpie, start.sh, version, home.tgz, cookrew.tgz).
+ */
+export function deviceTemplate(ctx) {
+  // Everything a release does not change first, Cookrew LAST: the layers before it stay
+  // cached, so a new Cookrew rebuilds only its own two steps (the copy and the unpack)
+  // instead of every step after an early copy.
+  return Template({ fileContextPath: ctx })
+    .fromImage('ubuntu:24.04')
+    .setUser('root')
+    .aptInstall(APT, { noInstallRecommends: true })
+    .copy('node.tgz', '/opt/')
+    .copy('magpie', '/usr/local/bin/magpie', { mode: 0o755 })
+    .copy('start.sh', '/opt/cookrew-boot/start.sh', { mode: 0o755 })
+    .copy('version', VERSION_FILE, { mode: 0o644 })
+    .copy('home.tgz', '/opt/')
+    .runCmd([
+      'mkdir -p /opt/node',
+      'tar -xzf /opt/node.tgz -C /opt/node && rm /opt/node.tgz',
+      'ln -sf /opt/node/bin/node /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/claude /opt/node/bin/codex /usr/local/bin/',
+      // The first-run answers: Claude's onboarding and bypass consent, tmux and Magpie remote on.
+      'tar -xzf /opt/home.tgz -C /home/user && rm /opt/home.tgz && chown -R user:user /home/user',
+      'mkdir -p /home/user/work && chown user:user /home/user/work'
+    ])
+    .setUser('user')
+    .setEnvs({ DISPLAY: ':99', PATH: '/opt/node/bin:/usr/local/bin:/usr/bin:/bin' })
+    .setWorkdir('/home/user')
+    // COOKREW, LAST, as root (the sandbox's own user stays the default).
+    .copy('cookrew.tgz', '/opt/', { user: 'root' })
+    .runCmd(
+      [
+        'mkdir -p /opt/cookrew',
+        'tar -xzf /opt/cookrew.tgz -C /opt/cookrew && rm /opt/cookrew.tgz',
+        // The SDK joins these with &&, so none ends in `; true`: that would let a failed
+        // unpack build a template with no Cookrew in it.
+        // The MyGo app and its daemon's node are root's: tar keeps the building host's uid,
+        // which may be the VM's own user, and an agent must not swap what the app runs.
+        'if [ -x /opt/cookrew/cookrewd ]; then chown -R root:root /opt/cookrew; fi',
+        // Electron's setuid sandbox helper must be root-owned 4755, or Electron aborts at start
+        // (an Electron build only: the MyGo folder has none).
+        'for f in /opt/cookrew/chrome-sandbox /opt/cookrew/node_modules/electron/dist/chrome-sandbox; do if [ -f "$f" ]; then chown root:root "$f" && chmod 4755 "$f"; fi; done'
+      ],
+      { user: 'root' }
+    )
+}
+
 async function main() {
   const a = args(process.argv.slice(2))
-  if (!a.cookrew) throw new Error('--cookrew <dir> is required')
-  const cookrew = path.resolve(a.cookrew)
+  if (!a.cookrew) throw new Error('--cookrew <folder or Cookrew-<version>-linux-x64.tar.gz> is required')
+  templateAlias(a.alias) // a bad name is refused before anything is unpacked or uploaded
+  const unpacked = mkdtempSync(path.join(tmpdir(), 'cookrew-device-app-'))
+  try {
+    await buildTemplate(a, unpackCookrew(path.resolve(a.cookrew), unpacked))
+  } finally {
+    rmSync(unpacked, { recursive: true, force: true })
+  }
+}
+
+async function buildTemplate(a, cookrew) {
+  const alias = templateAlias(a.alias)
+  const kind = cookrewKind(cookrew)
+  if (kind === 'mygo') {
+    const problems = mygoProblems(cookrew)
+    if (problems.length > 0) throw new Error(`${cookrew} is not a whole Linux x64 MyGo build:\n  ${problems.join('\n  ')}`)
+  } else {
+    process.stdout.write(`note: ${cookrew} is ${kind === 'electron' ? 'an Electron build' : 'a source tree'}: the template's Cookrew will be Electron, not MyGo\n`)
+  }
   const node = path.resolve(a.node ?? path.join(HOME, '.local/node'))
   const magpie = path.resolve(a.magpie ?? path.join(HOME, '.local/bin/magpie'))
   const conn = readEmbedEnv(a.env ?? path.join(HOME, '.e2b-embed/env.sh'))
@@ -102,34 +185,11 @@ async function main() {
     writeFileSync(path.join(ctx, 'version'), `${TEMPLATE_VERSION}\n`)
     tar(path.join(here, 'home'), path.join(ctx, 'home.tgz'), [])
 
-    const template = Template({ fileContextPath: ctx })
-      .fromImage('ubuntu:24.04')
-      .setUser('root')
-      .aptInstall(APT, { noInstallRecommends: true })
-      .copy('node.tgz', '/opt/')
-      .copy('cookrew.tgz', '/opt/')
-      .copy('magpie', '/usr/local/bin/magpie', { mode: 0o755 })
-      .copy('start.sh', '/opt/cookrew-boot/start.sh', { mode: 0o755 })
-      .copy('version', VERSION_FILE, { mode: 0o644 })
-      .copy('home.tgz', '/opt/')
-      .runCmd([
-        'mkdir -p /opt/node /opt/cookrew',
-        'tar -xzf /opt/node.tgz -C /opt/node && rm /opt/node.tgz',
-        'tar -xzf /opt/cookrew.tgz -C /opt/cookrew && rm /opt/cookrew.tgz',
-        // Electron's setuid sandbox helper must be root-owned 4755, or Electron aborts at start.
-        'for f in /opt/cookrew/chrome-sandbox /opt/cookrew/node_modules/electron/dist/chrome-sandbox; do [ -f "$f" ] && chown root:root "$f" && chmod 4755 "$f"; done; true',
-        'ln -sf /opt/node/bin/node /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/claude /opt/node/bin/codex /usr/local/bin/',
-        // The first-run answers: Claude's onboarding and bypass consent, tmux and Magpie remote on.
-        'tar -xzf /opt/home.tgz -C /home/user && rm /opt/home.tgz && chown -R user:user /home/user',
-        'mkdir -p /home/user/work && chown user:user /home/user/work'
-      ])
-      .setUser('user')
-      .setEnvs({ DISPLAY: ':99', PATH: '/opt/node/bin:/usr/local/bin:/usr/bin:/bin' })
-      .setWorkdir('/home/user')
+    const template = deviceTemplate(ctx)
 
     const t0 = Date.now()
     const info = await Template.build(template, {
-      alias: 'cookrew-device',
+      alias,
       cpuCount: 2,
       // Measured 2026-11-29: Cookrew + one Claude agent used 738 MB in a 3 GB VM.
       memoryMB: 2048,
@@ -138,7 +198,7 @@ async function main() {
       ...conn,
       onBuildLogs: defaultBuildLogger({ minLevel: 'info' })
     })
-    process.stdout.write(`built ${info.templateId} alias=cookrew-device in ${Math.round((Date.now() - t0) / 1000)} s\n`)
+    process.stdout.write(`built ${info.templateId} alias=${alias}${alias === LIVE_ALIAS ? ' (THE LIVE TEMPLATE)' : ''} (${kind}) in ${Math.round((Date.now() - t0) / 1000)} s\n`)
   } finally {
     rmSync(ctx, { recursive: true, force: true })
   }

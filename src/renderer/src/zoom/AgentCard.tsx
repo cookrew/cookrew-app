@@ -178,7 +178,7 @@ export function AgentCard({
   /** The draft, so a tap outside does not throw it away (PetTroop). */
   onDraft: (text: string) => void
 }): React.JSX.Element {
-  const reply = useQuickReply(agent.id, onDraft)
+  const reply = useQuickReply(agent.id, onDraft, true, agent.name)
   // Its name renames on a double-click, as the crew card's does (NameEdit.tsx).
   const title = useNameEdit(agent.id, agent.name)
   return <AgentCardPlate agent={agent} items={items} title={title} reply={reply} onOpen={onOpen} onItem={onItem} onDelete={onDelete} />

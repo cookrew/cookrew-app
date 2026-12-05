@@ -125,21 +125,32 @@ export type SealUnavailable = 'no-code' | 'code-replaced' | 'code-unverified' | 
  */
 export const SEALED_ONLY_COPY = {
   noCode:
-    'This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once (on the machine: your avatar → Devices → Pair a phone), then try again.',
+    'This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once: on the machine, New device → A phone shows a code; type it on the pair page, then try again.',
   unopened:
     'This machine takes only sealed connections, and the sealed connection to it could not be opened just now. Try again in a moment.',
-  // The Mac's own word, proved with the held code. Its new code, scanned, waits beside the held one, and the
-  // next refusal vouches for exactly that code (path/seal-next-code.ts): scanning is what ends this.
+  // The Mac's own word, proved with the held code. Its new code, paired again, waits beside the held one, and the
+  // next refusal vouches for exactly that code (path/seal-next-code.ts): pairing again is what ends this.
   codeReplaced:
-    'This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Scan the code on the machine’s screen (your avatar → Devices → Pair a phone), then try again.',
+    'This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Get its new code on the machine (New device → A phone) and type it on the pair page, then try again.',
   // Not proved: it may not be the machine's word at all. So nothing is said about the machine, nothing this
   // browser holds was taken, dropped or replaced on the strength of it, and nothing is promised of waiting:
   // a code the machine really lost needs this machine set up again on this browser, by a person, on purpose.
   codeUnverified:
     'This machine takes only sealed connections, and the sealed connection turned down the connect code this browser holds, with no proof that the answer came from the machine. This browser changed nothing, and cannot replace that code on an unproven answer.',
   unknown:
-    'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once (on the machine: your avatar → Devices → Pair a phone).'
+    'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once: on the machine, New device → A phone shows a code for the pair page.'
 } as const
+
+/**
+ * What a machine's TILE says for any of the pairing sentences above (QA 2026-12-04, phone-5a): one
+ * short line. The whole sentence, with its "Pair this browser" button, is the banner over the tiles.
+ */
+export const SEALED_ONLY_TILE = 'Pair this browser to see inside.'
+
+const PAIRING = new Set<string>([SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.unknown])
+
+/** Does this sentence ask this browser to pair? Only the page's own sentences do: a machine's words never carry a link. */
+export const needsPairing = (message: string | null | undefined): boolean => message != null && PAIRING.has(message)
 
 const SENTENCES: Readonly<Record<SealUnavailable, string>> = {
   'no-code': SEALED_ONLY_COPY.noCode,
@@ -411,12 +422,33 @@ export async function proveForGrant(deps: PairClientDeps, password: string | nul
   }
 }
 
+/**
+ * ONE ENTRY AT A TIME PER MACHINE, DEVICE AND PASS. A machine's door keeps one
+ * challenge for a device and key: a second begin replaces the first, and the
+ * first finish is then refused ("That request has expired"). Two parts of a
+ * page (the Devices fleet read and the door a person opened) enter the same
+ * machine at once after a reload, and on the sealed path they line up exactly,
+ * both waiting on one session. So they share one entry and its answer.
+ */
+const entries = new Map<string, Promise<EnterResult>>()
+
 /** ENTER this machine with the held pass: its challenge, signed with this browser's key. */
 export async function enterWithGrant(deps: PairClientDeps, desktopId: string): Promise<EnterResult> {
   const device = await deps.device()
   if (device === null) return { kind: 'no-device' }
   const grant = heldGrant(deps, device.id)
   if (grant === null) return { kind: 'needs-proof' }
+  const key = `${desktopId}|${device.id}|${grant.grant}`
+  const going = entries.get(key)
+  if (going !== undefined) return going
+  const entry = enterOnce(deps, desktopId, device, grant).finally(() => {
+    if (entries.get(key) === entry) entries.delete(key)
+  })
+  entries.set(key, entry)
+  return entry
+}
+
+async function enterOnce(deps: PairClientDeps, desktopId: string, device: AccountDevice, grant: DeviceGrant): Promise<EnterResult> {
   const asking = { deviceId: device.id, jwk: device.jwk, name: device.name }
   const begun = await deps.machine.post(PAIR_PATHS.begin, { device: asking, grant: grant.grant })
   const challenge = isRecord(begun.body) ? begun.body : null

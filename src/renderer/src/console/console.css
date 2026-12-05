@@ -91,6 +91,11 @@
   box-shadow: var(--sumi-lift);
 }
 
+/* A machine was pressed before the proof: the gate is where that press is answered (ConsoleDevicesView · Gate). */
+.cd-gate[data-asked] {
+  border-color: var(--sumi-seal);
+}
+
 .cd-gate p {
   margin: 0;
 }
@@ -330,4 +335,20 @@
 }
 .cd-pair .cd-pair-problem {
   max-width: 100%;
+}
+
+/* A Room's welcome under the selected sandbox (SelectedSandbox.tsx · RoomWelcome.tsx): a card as the gate's,
+   on the same margins as the notice above it. */
+.cd-room-welcome {
+  margin: 10px max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+}
+.cd-room-welcome .cr-room-welcome {
+  border: 1px solid var(--sumi-hair-2);
+  border-radius: 12px;
+  box-shadow: var(--sumi-lift);
+}
+.cd-room-welcome .cr-room-welcome-steps a.cd-primary {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
 }

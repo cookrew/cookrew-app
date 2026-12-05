@@ -130,7 +130,7 @@ export const ItemNode = memo(function ItemNode({ item, names, bind, onClick, onD
  * not one per agent behind the crew; the pets open this same card.
  */
 export const AgentNode = memo(function AgentNode({ agent, card = true, bind, onOpen, onDelete, onHoverIn, onHoverOut, onDragStart }: { agent: AgentView; card?: boolean; bind: Bind; onOpen: () => void; onDelete?: () => void; onHoverIn?: () => void; onHoverOut?: () => void; onDragStart?: (id: string, e: React.PointerEvent) => void }): React.JSX.Element {
-  const reply = useQuickReply(agent.id, undefined, card)
+  const reply = useQuickReply(agent.id, undefined, card, agent.name)
   const typing = typingOf(reply.draft, agent.turn?.pendingInput, agent.name)
   // A click on the name opens, as the face does; a double-click renames it in place (NameEdit.tsx).
   const title = useNameEdit(agent.id, agent.name, { onPress: onOpen })

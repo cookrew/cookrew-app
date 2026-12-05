@@ -28,9 +28,9 @@ import { bootConsoleStage, type ConsoleStage } from './support/console-stage'
  * always had them, and only the width is held here.
  *
  * SIGNING IN IS THE PROOF (owner 2026-12-04): the sign-in typed the password,
- * so the page comes back holding the pass and Devices opens with no gate. The
- * gate is shown for the case it is for, a pass this browser no longer holds,
- * and opened there by the password on the auth host, once.
+ * so the page comes back holding the pass and Devices opens with no gate. A
+ * pass this browser no longer holds is never asked for on the page: it goes to
+ * the auth host by itself and comes back with it (one sign-in).
  *
  * NOT EXERCISED, because this stage cannot: a passkey (the gate is opened by
  * the password, on the auth host), a machine that answers a WebRTC offer or
@@ -67,6 +67,7 @@ const EXPLAINED: readonly { readonly why: string; readonly match: RegExp }[] = [
   { why: 'the static host was stopped on purpose (the console’s own report of the same)', match: /(version\.json|sw\.js).*(Failed to fetch|ERR_CONNECTION_REFUSED)|Failed to fetch.*(version\.json|sw\.js)/ },
   { why: 'signing out asks the registry, with the device key, whether the sign-in is really over: its 401 is the yes', match: /^401 POST http:\/\/api\.localhost:\d+\/v2\/sessions\/renew$/ },
   { why: 'a browser holding no pass asks first whether it is a phone paired by a code: its 403 is the no (console-gate.ts · pairedPass)', match: /^403 POST http:\/\/api\.localhost:\d+\/v2\/me\/device-grant\/phone$/ },
+  { why: 'the sign-in ended (thirty days on): its renewal is refused once, and the page goes to sign in again', match: /^401 GET http:\/\/api\.localhost:\d+\/v2\/sessions\/renew-nonce$/ },
   { why: 'a session that ended is refused once before it is renewed', match: /^401 (GET|POST) http:\/\/api\.localhost:\d+\/(v2\/me\/|api\/m\/)/ }
 ]
 
@@ -285,15 +286,12 @@ suite.each([
     const studioLive = `[...document.querySelectorAll('.dc-machine[data-standing=live]')].some((tile) => /Studio Mac/.test(tile.innerText))`
 
     // A PASS THIS BROWSER NO LONGER HOLDS (the twelve hours went by: console-gate.ts finds none
-    // held, as here). The gate asks, once, and is opened by the password on the auth host.
+    // held, as here). One sign-in (owner 2026-12-04): no banner; the page goes to the auth host by
+    // itself, the proof is made there, and the page comes back holding the pass.
     await tab.evaluate(`localStorage.removeItem('cr_grant')`)
     await tab.reload()
-    await tab.until(`document.querySelector('.cd-gate .cd-primary')`, 'the gate, asking for proof')
-    expect(await tab.text()).toContain('Prove it’s you once to see inside your machines')
-    await fits(tab, 'the gate', ['.cd-gate .cd-primary'])
-    await shot(tab, '2e-gate-pass-gone')
-    await tab.click('.cd-gate .cd-primary', 'Use the account password')
-    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && document.querySelector('input[name=password]') && /OPEN YOUR MACHINES/i.test(document.body.innerText)`, 'the password page on the auth host')
+    await tab.until(`location.origin === ${JSON.stringify(stage.site.A)} && document.querySelector('input[name=password]') && /OPEN YOUR MACHINES/i.test(document.body.innerText)`, 'the auth host, gone to by the page itself')
+    await shot(tab, '2e-pass-gone-to-auth-host')
     await shot(tab, '2f-auth-host-password')
     await tab.click('input[name=password]')
     await tab.type(stage.password)

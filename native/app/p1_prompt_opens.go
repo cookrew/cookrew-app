@@ -32,7 +32,12 @@ func (s *Store) p1FoldedKeys(c *ui.Context) {
 // ⋯ menu, the account sheet, the room's sheet, the close confirmation, the
 // Activity panel and a hint card (each has an Enter, or a field, of its own).
 func (s *Store) p1NothingOver() bool {
-	return s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil &&
+	return s.card == "" && s.p1NothingElseOver()
+}
+
+// p1NothingElseOver is p1NothingOver but for an agent's card: the crew's keys walk from one card to the next (agent_keys.go).
+func (s *Store) p1NothingElseOver() bool {
+	return s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.wall == nil &&
 		s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() &&
 		(s.routing == nil || !s.routing.open) && !s.moreOpen && s.account.sheet == nil && !s.p7RoomUI.Open &&
 		s.closing == "" && s.metrics == nil && (s.hints == nil || s.hints.shown == "")

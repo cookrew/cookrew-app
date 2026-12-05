@@ -42,6 +42,8 @@ export interface ZoomFleetWorkspace {
   counts: ZoomCounts | null
   /** Its newest browser: the feed's, else the last one it lists. Null for a name only. */
   newest: ZoomFleetAttachment | null
+  /** The crew as the hand arranged it, on its machine (shared/crew-slots.ts); absent when nobody moved anyone. */
+  slots?: Record<string, string>
 }
 
 /**
@@ -136,7 +138,8 @@ const liveWorkspace = (workspace: FleetWorkspace): ZoomFleetWorkspace => ({
   agents: workspace.agents,
   loose: workspace.loose,
   counts: countsOf(workspace),
-  newest: workspace.newest ?? lastBrowserOf(workspace)
+  newest: workspace.newest ?? lastBrowserOf(workspace),
+  ...(workspace.slots ? { slots: workspace.slots } : {})
 })
 
 /**

@@ -200,7 +200,8 @@ func TestDevicesRemoteDraftKeepsItsCard(t *testing.T) {
 	}
 }
 
-// The keys stay with a field that takes text: Tab in the card's reply box does not walk the faces.
+// The arrows stay with a reply box that holds words (use-agent-keys.ts · ownsKey 'box': Tab
+// always, the arrows only while it is empty), and with every other field.
 func TestDevicesKeysLeaveATextField(t *testing.T) {
 	src := newM17Fake(t)
 	s, tt, cancel := runDevices(t, src)
@@ -212,6 +213,8 @@ func TestDevicesKeysLeaveATextField(t *testing.T) {
 	if err := tt.Click("Quick reply to Planner"); err != nil {
 		t.Fatalf("no reply box: %v", err)
 	}
+	tt.Frame()
+	tt.Type("ok")
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync
 import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bundledResources, isolationProblems } from '../src/main/daemon/isolation'
+import { bundledResources, isolationProblems, liveUserDataOf } from '../src/main/daemon/isolation'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -68,6 +68,33 @@ describe('cookrewd boot guard', () => {
     expect(bundledResources('/Applications/Cookrew.app/Contents/Resources/app/out/daemon/index.js')).toBe('/Applications/Cookrew.app/Contents/Resources')
     expect(bundledResources('/x/Cookrew.app/Contents/Resources/apps/out/daemon/index.js')).toBeNull()
     expect(bundledResources('/x/Cookrew.app/Contents/Resources/app/out/main/index.js')).toBeNull()
+  })
+
+  // The Linux build is a folder (mygo-graft-linux.cjs): cookrewd beside resources/app.
+  const LINUX = '/opt/cookrew/resources/app/out/daemon/index.js'
+  const runtimeAt = (dir: string) => (file: string): boolean => file === `${dir}/cookrewd`
+  it('knows the Linux folder by its entry and the runtime beside it', () => {
+    expect(bundledResources(LINUX, 'linux', runtimeAt('/opt/cookrew'))).toBe('/opt/cookrew/resources')
+    // No cookrewd beside it: a checkout or a copy, never the live app.
+    expect(bundledResources(LINUX, 'linux', () => false)).toBeNull()
+    expect(bundledResources('/home/me/cookrew-app/out/daemon/index.js', 'linux', () => true)).toBeNull()
+    expect(bundledResources('/opt/cookrew/resources/app.asar/out/daemon/index.js', 'linux', () => true)).toBeNull()
+    expect(bundledResources('/opt/cookrew/resources/app/out/main/index.js', 'linux', () => true)).toBeNull()
+    // Only on Linux: the Mac's bundle is a .app, whatever lies beside a folder.
+    expect(bundledResources(LINUX, 'darwin', () => true)).toBeNull()
+    expect(bundledResources(BUNDLED, 'linux', () => false)).toBe('/Applications/Cookrew.app/Contents/Resources')
+    const live = { COOKREWD_RELEASE: '1', PATH: '/usr/bin' }
+    expect(isolationProblems({ env: live, liveUserData: '/home/user/.config/cookrew', exists: runtimeAt('/opt/cookrew'), entry: LINUX, platform: 'linux' })).toEqual([])
+    expect(isolationProblems({ env: live, liveUserData: '/home/user/.config/cookrew', exists: () => false, entry: LINUX, platform: 'linux' })).toHaveLength(1)
+  })
+
+  // Joined with this host's separator (the windows-2022 leg runs it too).
+  it('names the live userData where Electron kept it on each system', () => {
+    expect(liveUserDataOf('darwin', '/Users/me', {})).toBe(path.join('/Users/me', 'Library', 'Application Support', 'cookrew'))
+    expect(liveUserDataOf('linux', '/home/user', {})).toBe(path.join('/home/user', '.config', 'cookrew'))
+    expect(liveUserDataOf('linux', '/home/user', { XDG_CONFIG_HOME: '/srv/conf' })).toBe(path.join('/srv/conf', 'cookrew'))
+    // A relative XDG_CONFIG_HOME is invalid by the spec, and Electron ignores it too.
+    expect(liveUserDataOf('linux', '/home/user', { XDG_CONFIG_HOME: 'conf' })).toBe(path.join('/home/user', '.config', 'cookrew'))
   })
 
   it('lets the bundle\'s own daemon boot as the live app, herdr and all', () => {
@@ -620,9 +647,12 @@ describe('cookrewd electron shim', () => {
   })
 
   it('maps blocker types to caffeinate flags', async () => {
-    const { caffeinateArgs } = await load()
+    const { caffeinateArgs, caffeinateFor } = await load()
     expect(caffeinateArgs('prevent-display-sleep', 42)).toEqual(['-d', '-i', '-w', '42'])
     expect(caffeinateArgs('prevent-app-suspension', 42)).toEqual(['-i', '-w', '42'])
+    // Linux has no caffeinate: no spawn that can only fail (the MyGo Linux build's log said so).
+    expect(caffeinateFor('darwin')).toBe('/usr/bin/caffeinate')
+    expect(caffeinateFor('linux')).toBeNull()
   })
 })
 

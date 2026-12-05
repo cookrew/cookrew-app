@@ -79,7 +79,10 @@ describe('what the console loads before anyone opens a machine', () => {
       // The Join page of a room's invite link is its own chunk, asked for only on /invite.
       'renderer/src/console/ConsoleInvite.tsx',
       'renderer/src/console/console-invite.ts',
-      'renderer/src/console/SelectedSandbox.tsx'
+      'renderer/src/console/SelectedSandbox.tsx',
+      // Other accounts' sandboxes on the canvas read the account's rooms in the canvas's own chunk.
+      'renderer/src/console/console-shared-rooms.ts',
+      'renderer/src/zoom/shared-sandbox.ts'
     ]) {
       expect(names, heavy).not.toContain(heavy)
     }
@@ -98,7 +101,9 @@ describe('what the console loads before anyone opens a machine', () => {
     // path/replica-flag.ts): the flag, a leaf, as ?rtc-turn's. The replica itself is not on this load.
     // 74 since rrweb's chunk is fetched at idle (console/replica-warm.ts, QA 2026-12-01 load time): the
     // scheduler, a leaf beside the flag; the replica it fetches is a dynamic import, not on this load.
-    expect(names.length).toBeLessThan(75)
+    // 75 since a pairing message offers its page (QA 2026-12-04, F2): console/PairAction.tsx, a leaf over
+    // account-pair-client.ts, which this load already held.
+    expect(names.length).toBeLessThan(76)
     expect(names.filter((name) => name.includes('/replica/'))).toEqual([])
   })
 

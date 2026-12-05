@@ -30,6 +30,9 @@ for (const [name, shot] of Object.entries(shots)) {
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('walked')) { localStorage.clear(); sessionStorage.setItem('walked', '1') } } catch {}" })
   if (shot.early) await t.send('Page.addScriptToEvaluateOnNewDocument', { source: shot.early })
   await t.size(shot.w ?? 1180, shot.h ?? 760, { mobile: !!shot.mobile, dsf: 1, scheme: 'light' })
+  // The native sheets draw no scrollbar: a Chrome launched without --hide-scrollbars would
+  // paint one into the reference (the skin picker drifted to mean 12 that way, 2026-12-04).
+  await t.send('Emulation.setScrollbarsHidden', { hidden: true })
   await t.go(`http://127.0.0.1:${server}/${shot.q ?? ''}`)
   await sleep(shot.boot ?? 7000)
   const run = (js) => t.value(`(async () => { const api = (await import(${JSON.stringify(mod('api.ts'))})).cookrew(); const mod = (p) => import(${JSON.stringify(mod(''))} + p); const mount = async (make) => { const pick = (m, k) => m[k] ?? (m.default && m.default[k]); const React = (await import('/@id/react')).default; const createRoot = pick(await import('/@id/react-dom/client'), 'createRoot'); const dom = document.createElement('div'); document.body.appendChild(dom); createRoot(dom).render(await make(React)); }; ${js} })()`)

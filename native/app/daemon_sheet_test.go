@@ -46,6 +46,52 @@ func TestDaemonGoneSheet(t *testing.T) {
 	}
 }
 
+// A start cookrewd declined (exit 78) is no crash, and "Start Cookrew again"
+// from the same place is refused again: the sheet says so in the daemon's own
+// words, and its way out quits (crash issue #141).
+func TestDaemonRefusedSheet(t *testing.T) {
+	words := "Refusing to start: this shell is a Cookrew terminal (t-141) hosted by the 'cookrew' session this instance would adopt. Launch it from a terminal outside Cookrew, or from the Dock or Finder, instead."
+	fx := loadFixture(t)
+	quit := 0
+	s := &Store{Machines: fx.Machines, update: func(func()) {}, Quit: func() { quit++ }}
+	s.Workspace = &Workspace{Name: "Release Room"}
+	s.DaemonRefused(words)
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.Frame()
+	has := func(want string) bool {
+		for _, text := range tt.Texts() {
+			if text == want || strings.Contains(text, want) {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("Cookrew didn't start") || !has(words) {
+		t.Fatalf("the refusal is not said in its own words: %q", tt.Texts())
+	}
+	if has("Cookrew stopped") || has("Start Cookrew again") {
+		t.Fatalf("a refusal reads as a stop: %q", tt.Texts())
+	}
+	if err := tt.Click("Quit Cookrew"); err != nil {
+		t.Fatal(err)
+	}
+	if quit != 1 {
+		t.Fatalf("Quit ran %d times", quit)
+	}
+	// No words (it refused before saying why): still a refusal, said plainly.
+	s.DaemonRefused("")
+	tt.Frame()
+	if !has("Cookrew's background process refused to start.") {
+		t.Fatalf("no words: %q", tt.Texts())
+	}
+	// And a later stop of another kind is said as one.
+	s.DaemonGone("exited (1)")
+	tt.Frame()
+	if !has("Cookrew stopped") || has("Cookrew didn't start") {
+		t.Fatalf("a stop after a refusal: %q", tt.Texts())
+	}
+}
+
 // The reason reaches the sentence as the daemon gave it: a refused start says
 // why, a closed line says that.
 func TestDaemonGoneReasons(t *testing.T) {

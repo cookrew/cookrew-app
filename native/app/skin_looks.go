@@ -1,6 +1,6 @@
 package app
 
-// THE SKINS (shared/skins.ts) and the twelve drawn ones' looks
+// THE SKINS (shared/skins.ts) and the thirteen drawn ones' looks
 // (skins/skin-look.ts · LOOKS): bowel's palettes, each skin's face, its glow
 // and its texture. Checked against the renderer: skin_look_oracle_test.go.
 
@@ -23,6 +23,7 @@ var skinCatalog = []skinInfo{
 	{ID: "dusk", Name: "Dusk", Zh: "暮色", Note: "An indigo sky sinking to a line of warm light", Mode: "dark", Accent: "#FF9E7A"},
 	{ID: "aurora", Name: "Aurora", Zh: "极光", Note: "Curtains of green and violet over a polar night", Mode: "dark", Accent: "#5FF0B0"},
 	{ID: "obsidian", Name: "Obsidian", Zh: "黑曜", Note: "True black, hairlines and one ember of orange", Mode: "dark", Accent: "#FF7A1A"},
+	{ID: "glass", Name: "Glass", Zh: "玻璃", Note: "A see-through navy terminal over a blurred desk, and one yellow", Mode: "dark", Accent: "#F2D338"},
 	{ID: "riso", Name: "Riso", Zh: "孔版", Note: "Risograph: blue ink, fluorescent pink and halftone dots", Mode: "light", Accent: "#FF48A0"},
 	{ID: "root", Name: "Root", Zh: "根", Note: "Black, pale ink and one red, as a terminal draws", Mode: "dark", Accent: "#FF3B3B"},
 }
@@ -51,16 +52,17 @@ func isSkinID(id string) bool {
 type skinLook struct {
 	Light, Dark         *skinPal
 	Display, Body, Glow string
+	Glass               *skinGlass
 	Texture             func(p skinPal) []skinLayer
 }
 
 const (
-	faceSerif   = "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
-	faceSongti  = "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, serif"
+	faceSerif   = "Georgia, Literata, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
+	faceSongti  = "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, Literata, serif"
 	faceMono    = "'JetBrains Mono', 'SF Mono', Menlo, 'PingFang SC', monospace"
-	faceDin     = "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', 'PingFang SC', sans-serif"
-	faceFutura  = "Futura, 'Century Gothic', 'Avenir Next', 'PingFang SC', sans-serif"
-	faceRounded = "'Arial Rounded MT Bold', 'SF Pro Rounded', Nunito, 'PingFang SC', sans-serif"
+	faceDin     = "'DIN Alternate', 'DIN Condensed', Bahnschrift, 'OPPO Sans 4.0', Inter, 'PingFang SC', sans-serif"
+	faceFutura  = "Futura, 'Century Gothic', 'Avenir Next', Inter, 'PingFang SC', sans-serif"
+	faceRounded = "'Arial Rounded MT Bold', 'SF Pro Rounded', Nunito, Inter, 'PingFang SC', sans-serif"
 )
 
 // skinPick is `p.dark ? a : b`.
@@ -82,7 +84,7 @@ var skinLooks = map[string]skinLook{
 	"broadsheet": {
 		Light:   &skinPal{Dark: false, Paper: "#efe7d4", Paper2: "#e7dec8", Card: "#f5eedd", Sheet: "#f8f2e4", Ink: "#1b1712", Ink2: "#3e372d", Mute: "#6f6555", Faint: "#bcb098", Signal: "#b3261e", Good: "#2f6b3a", Warn: "#a8700c", Blue: "#1f3f74", AI: "#6b3d7a", Media: "#b3261e", Dev: "#2b6a66"},
 		Dark:    &skinPal{Dark: true, Paper: "#1a1814", Paper2: "#201d18", Card: "#24211b", Sheet: "#2a261f", Ink: "#efe6d0", Ink2: "#cdc3ab", Mute: "#9a917b", Faint: "#4e483b", Signal: "#e0533f", Good: "#6fb87a", Warn: "#e2a540", Blue: "#7d9bd1", AI: "#b48ac4", Media: "#e0705f", Dev: "#66b3a9"},
-		Display: "Georgia, 'Times New Roman', 'Songti SC', 'STSong', serif",
+		Display: "Georgia, 'Times New Roman', Literata, 'Songti SC', 'STSong', serif",
 		Texture: func(p skinPal) []skinLayer {
 			return []skinLayer{skinSpecks(p.Ink, skinPickN(p.Dark, 0.05, 0.07), 90, 220), skinVignette("#5a3c14", skinPickN(p.Dark, 0.3, 0.14))}
 		},

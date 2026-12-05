@@ -100,6 +100,20 @@ describe('the built console', () => {
     }
   })
 
+  it('declares, in the styles it starts with, a face for every family its names are set in, each a file it serves (2026-12-04)', () => {
+    // A guest's Linux Chrome drew the console's names in a Times-like fallback: --font-serif named
+    // only faces a Mac has. tests/console-fonts.test.ts holds the sources; this holds what was built.
+    const styles = firstLoad(file('index.html')).filter((name: string) => name.endsWith('.css')).map((name: string) => file(name)).join('\n')
+    const faces = [...styles.matchAll(/@font-face\s*{([^}]*)}/g)].map(([, body]) => ({
+      family: (/font-family:\s*["']?([^;"']+)/.exec(body)?.[1] ?? '').trim(),
+      url: /url\(["']?(\/assets\/[^"')]+\.woff2)/.exec(body)?.[1] ?? ''
+    }))
+    expect(faces.map((face) => face.family)).toEqual(expect.arrayContaining(['Inter', 'JetBrains Mono', 'Literata']))
+    for (const face of faces) expect(existsSync(path.join(out, face.url)), `${face.family} → ${face.url}`).toBe(true)
+    const serif = /--font-serif:\s*([^;}]+)/.exec(styles)?.[1] ?? ''
+    expect(serif.split(',').map((name) => name.trim().replace(/^["']|["']$/g, ''))).toContain('Literata')
+  })
+
   it('passes the size gate over THIS build, and the gate fails a page over its limit or a directory that is no build', () => {
     const size = path.join(root, 'scripts', 'console-size.mjs')
     const passed = run([size, out])

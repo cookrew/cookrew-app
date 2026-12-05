@@ -28,7 +28,13 @@ if ! running 'magpie serve'; then
 fi
 
 if ! running '/opt/cookrew/'; then
-  if [ -x /opt/cookrew/cookrew ]; then
+  if [ -x /opt/cookrew/cookrew ] && [ -x /opt/cookrew/cookrewd ]; then
+    # The MyGo app (scripts/mygo-graft-linux.cjs), its daemon on the node beside it. Go's
+    # flags, not Chromium's: --disable-gpu would stop it at the door, and with no GPU
+    # device it draws in memory by itself.
+    APP=(/opt/cookrew/cookrew)
+  elif [ -x /opt/cookrew/cookrew ]; then
+    # An Electron linux-unpacked build.
     APP=(/opt/cookrew/cookrew --disable-gpu)
   else
     APP=(/opt/cookrew/node_modules/electron/dist/electron /opt/cookrew --disable-gpu)

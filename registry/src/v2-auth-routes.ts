@@ -19,7 +19,8 @@ import { readJsonBody } from './http'
 import type { AuthOpener, AuthRequest } from './auth-requests'
 import { handoffFor, productOrigin, webOrigin } from './auth-finish'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
-import { grantOnPage, openerForGrant, spendGrant } from './auth-grant'
+import { grantOnPage, grantOptionsOnPage, grantWaysOf, openerForGrant, spendGrant } from './auth-grant'
+import { isEndedWhy } from './auth-requests'
 import { cookie, refuse, signedIn, v2Json, asking, type V2Context, type V2Identity } from './v2-http'
 import { deviceShape } from './v2-factor-http'
 import { factorError } from './v2-factor-copy'
@@ -361,6 +362,8 @@ async function openRequest(ctx: V2Context): Promise<void> {
     back,
     returnPath: client === 'web' ? (safeReturnPath(body.return) ?? webHome(v2)) : null,
     usernameHint: opener?.username ?? (USERNAME.test(hint) ? hint : null),
+    // Why the client signs in again, said on the page: one of a few known reasons, never the client's own words.
+    ended: isEndedWhy(body.ended) ? body.ended : null,
     opener,
     act: parsed.act,
     address: asking(ctx)
@@ -419,6 +422,15 @@ async function proveRequest(ctx: V2Context, id: string): Promise<void> {
     return
   }
   const proved = v2.auth?.requests.prove(id, read.value.signature) ?? 'gone'
+  // A DEVICE THIS REGISTRY TOOK BACK, told to its key's holder now that the key proved itself (QA F3):
+  // it could never attach again, so rather than meet "This device did not say what it is" on the auth
+  // host with no way on, the client starts again on a fresh key. The request is over.
+  const asked = proved === 'ok' ? (v2.auth?.requests.get(id) ?? null) : null
+  if (asked !== null && v2.accounts.removedBy(asked.device.id) !== null) {
+    v2.auth?.requests.deny(asked, 'denied')
+    v2Json(response, 409, { error: 'device_removed', message: 'This browser was removed from its account. It signs in again with a new key.' })
+    return
+  }
   if (proved === 'ok') {
     response.writeHead(204, { 'cache-control': 'private, no-store' })
     response.end()
@@ -660,7 +672,9 @@ export function summaryOf(v2: V2Identity, request: AuthRequest): AuthRequestSumm
     providers: [...v2.oauth.providers.values()].map((p) => ({ id: p.id, label: PROVIDER_LABEL[p.id] })),
     stage: request.stage,
     enrol: enrolmentOf(v2, request),
-    step: stepOf(v2, request)
+    step: stepOf(v2, request),
+    grant: grantWaysOf({ v2 }, request),
+    ended: request.ended
   }
 }
 
@@ -715,7 +729,7 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
     if (request !== null) v2Json(response, 200, summaryOf(v2, request))
     return true
   }
-  if (method !== 'POST' || !['claim', 'device', 'continue', 'cancel', 'passkey/options', 'passkey', 'step-up', 'grant'].includes(name)) {
+  if (method !== 'POST' || !['claim', 'device', 'continue', 'cancel', 'passkey/options', 'passkey', 'step-up', 'grant', 'grant/options'].includes(name)) {
     refuse(response, 404, 'not_found')
     return true
   }
@@ -760,9 +774,9 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
   }
   const request = boundRequest(ctx)
   if (request === null) return true
-  // A device pass by password takes the password and a cancel, and no other
-  // page call: nothing a provider or a ladder says may finish it.
-  if (request.intent === 'grant' && name !== 'grant' && name !== 'cancel') {
+  // A device pass takes the password or a passkey answered here, and a cancel,
+  // and no other page call: nothing a provider or a ladder says may finish it.
+  if (request.intent === 'grant' && name !== 'grant' && name !== 'grant/options' && name !== 'cancel') {
     refuse(response, 404, 'not_found')
     return true
   }
@@ -780,6 +794,10 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
   }
   if (name === 'grant') {
     await grantOnPage({ ...ctx, auth: { request } }, request, read.value)
+    return true
+  }
+  if (name === 'grant/options') {
+    grantOptionsOnPage({ ...ctx, auth: { request } }, request)
     return true
   }
   // Over is over: a finished request keeps its code, a cancelled one is not

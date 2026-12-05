@@ -68,7 +68,7 @@ var securityCopy = map[string]string{
 
 	"REAUTH_COPY.title":            "Not paired",
 	"REAUTH_COPY.readOnlyTitle":    "Read-only device",
-	"REAUTH_COPY.unpaired":         "Scan the QR on the Mac’s avatar → Pair a phone, or paste the link `cookrew mobile --token` printed.",
+	"REAUTH_COPY.unpaired":         "Scan the QR in the Mac’s first-run hint “Pair a phone”, or paste the link `cookrew mobile --token` printed.",
 	"REAUTH_COPY.enterLede":        "Enter this Mac with your account — a passkey, or the account password. Every machine of your account then lets this browser in for twelve hours.",
 	"REAUTH_COPY.enterEntering":    "Entering with your account…",
 	"REAUTH_COPY.enterPasskey":     "Use a passkey",

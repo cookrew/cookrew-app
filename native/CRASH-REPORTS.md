@@ -53,7 +53,10 @@ Each process keeps its own last steps in `<COOKREW_HOME>/crash-reports/breadcrum
 2. **What is caught.** Daemon `uncaughtException` / `unhandledRejection` (≤3 a run); Go panics (main's
    recover with a redacted goroutine dump); an unclean exit (the `running.json` mark survived,
    including worker panics that bypass main's recover); the daemon ending on its own (exit code / signal, joined to its
-   own report by pid).
+   own report by pid). **Not** a daemon that declines to start: exit 78 (`EXIT_REFUSED`,
+   `src/main/daemon/exit-refused.ts` = `core/daemon · ExitRefused`: not isolated where it must be, or launched from a
+   pane of its own session) writes no report; the window's sheet says *Cookrew didn't start* in the daemon's own words,
+   the last lines of its stderr (`crash_desktop.go · refusalOf`). Crash issue #141 was such a refusal, then with exit 1.
 3. **Ask.** At start, and the moment the daemon dies, the sheet shows the newest report: *View report*
    is exactly what will be sent; optional words; *Send report* / *Don't send*; *Next time: Ask each
    time · Always send · Never ask* (`crash-reports/prefs.json`). ⋯ → *Report a problem…* sends an info

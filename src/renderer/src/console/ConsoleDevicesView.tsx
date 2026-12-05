@@ -1,10 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CrIcon } from '../icons'
 import type { ConsoleParts } from './console-wiring'
-import type { ConsoleMachine } from './console-devices'
+import { pairingBanner, type ConsoleMachine } from './console-devices'
 import type { ConsoleView } from './console-navigator'
 import type { GateState } from './console-gate'
-import { consoleRoutePath } from './console-route'
 import { DevicesCanvas, type CanvasMachine } from '../zoom/DevicesCanvas'
 import { deviceCaption } from '../zoom/machine-view'
 import { setMachineCaller } from '../zoom/machine-caller'
@@ -13,6 +12,7 @@ import '../header.css'
 import type { MachineView } from '../zoom/zoom-model'
 import type { ConsolePush } from './console-push'
 import { PushMenuItem } from './ConsolePushItem'
+import { PairAction, PairLink } from './PairAction'
 
 /**
  * THE ACCOUNT'S MACHINES. Each is drawn as a machine: a frame, a screen, its
@@ -47,14 +47,14 @@ const blankView = (machine: ConsoleMachine): MachineView => ({
 const captionOf = (machine: ConsoleMachine, read: boolean): string =>
   deviceCaption({ workspaces: machine.workspaces.length, agents: machine.counts?.agents ?? null, online: machine.online, os: machine.os, sandboxOn: machine.sandboxOn ?? null, sandboxCloud: machine.sandboxCloud ?? null }, read && machine.counts !== null)
 
-/** Can it be gone into from here: a locked one can (its door asks for proof), one offline, outdated or blocked cannot. */
+/** Can it be gone into from here: a locked one can (its door sends the person to sign in again), one offline, outdated or blocked cannot. */
 const openable = (machine: ConsoleMachine): boolean => machine.standing === 'locked' || machine.standing === 'reading' || machine.standing === 'live'
 
 /**
  * Its screen: lit with its own tiles only when it is read (`live`); else the
  * one thing to do. Nothing of a machine is drawn before the gate opens.
  */
-const sayOf = (machine: ConsoleMachine): string | null => machine.say ?? (machine.standing === 'live' ? null : machine.standing === 'locked' ? 'Prove it’s you to see inside.' : '…')
+const sayOf = (machine: ConsoleMachine): string | null => machine.say ?? (machine.standing === 'live' ? null : machine.standing === 'locked' ? 'Sign in at auth.cookrew.dev to see inside.' : '…')
 
 /** One machine on the canvas, as this page knows it. */
 export function canvasMachineOf(machine: ConsoleMachine): CanvasMachine {
@@ -148,41 +148,43 @@ export function TopBar({ username, accountHref, onSignOut, push }: { username: s
   )
 }
 
-function Gate({ gate, state, wants, returnTo }: { gate: ConsoleParts['gate']; state: Extract<GateState, { status: 'closed' }>; wants: string | null; returnTo: string }): React.JSX.Element {
+/**
+ * NO PASS, AND THE PAGE STAYED (console-gate.ts): why, and the one way on, which is
+ * auth.cookrew.dev. Nothing is proved on this page (owner 2026-12-04: one sign-in).
+ * On its way there (`away`), a line that says so.
+ */
+function Gate({ gate, state, asked }: { gate: ConsoleParts['gate']; state: Extract<GateState, { status: 'closed' | 'away' }>; asked: string | null }): React.JSX.Element {
+  const ways = useRef<HTMLDivElement>(null)
+  // A machine pressed with no pass: the press is answered HERE, where the way in is (a guest found the
+  // locked frames "dead", 2026-12-04). The way in is auth.cookrew.dev.
+  useEffect(() => {
+    if (asked !== null) ways.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  }, [asked])
+  if (state.status === 'away') {
+    return (
+      <section className="cd-gate" aria-label="Signing in again">
+        <p role="status">Signing in again at auth.cookrew.dev…</p>
+      </section>
+    )
+  }
   return (
-    <section className="cd-gate" aria-label="Prove it is you">
-      <p>
-        Prove it’s you once to see inside your machines{wants ? `, and ${wants} opens` : ''}. It lasts twelve hours on this browser.
-      </p>
-      <div className="cd-gate-ways">
-        {state.ways?.passkey && (
-          <button type="button" className="cd-primary" disabled={state.busy} onClick={() => void gate.withPasskey()}>
-            Use a passkey
+    <section className="cd-gate" aria-label="Sign in again" data-asked={asked !== null || undefined}>
+      {state.line && <p role="status">{state.line}</p>}
+      {state.canSignIn && (
+        <div className="cd-gate-ways" ref={ways}>
+          <button type="button" className="cd-primary" disabled={state.busy} onClick={() => void gate.signIn()}>
+            Sign in at auth.cookrew.dev
           </button>
-        )}
-        {state.ways?.password && (
-          <button type="button" className={state.ways.passkey ? 'cd-quiet' : 'cd-primary'} disabled={state.busy} onClick={() => void gate.withPassword(returnTo)}>
-            Use the account password
-          </button>
-        )}
-        {state.ways === null && (
-          <button type="button" className="cd-quiet" disabled={state.busy} onClick={() => void gate.check()}>
-            Try again
-          </button>
-        )}
-      </div>
-      {state.line && (
-        <p className="cd-line" role="status">
-          {state.line}
-        </p>
+        </div>
       )}
     </section>
   )
 }
 
 export function ConsoleDevicesView({ parts, view, notice, username }: { parts: ConsoleParts; view: Extract<ConsoleView, { kind: 'devices' | 'entering' }>; notice: string | null; username: string }): React.JSX.Element {
-  const { devices, gate, runtime, router, config, push } = parts
+  const { devices, gate, runtime, config, push } = parts
   const list = useSyncExternalStore(devices.subscribe, devices.get, devices.get)
+  const pairing = pairingBanner(list.machines)
   const gateState = useSyncExternalStore(gate.subscribe, gate.get, gate.get)
   // On screen: each readable machine is asked for its own summary, and asked again, until this is gone.
   useEffect(() => devices.watch(), [devices])
@@ -195,7 +197,6 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
 
   const wantsId = view.kind === 'devices' ? view.wants : null
   const selectedSandbox = view.kind === 'devices' ? view.selectedSandbox : undefined
-  const wantsName = wantsId ? (list.machines.find((machine) => machine.id === wantsId)?.name ?? null) : null
   const openingId = view.kind === 'entering' ? view.machine : null
 
   const canvas = { machines: list.machines.map(canvasMachineOf), openingId, gaugeOf, onEnter: enter }
@@ -206,15 +207,23 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       {notice && (
         <p className="cd-notice" role="status">
           <span>{notice}</span>
+          <PairAction message={notice} />
           <button type="button" className="cd-quiet" onClick={() => runtime.dismissNotice()} aria-label="Dismiss">
             ×
           </button>
         </p>
       )}
-      {gateState.status === 'closed' && <Gate gate={gate} state={gateState} wants={wantsName} returnTo={consoleRoutePath(router.get())} />}
+      {(gateState.status === 'closed' || gateState.status === 'away') && <Gate gate={gate} state={gateState} asked={wantsId} />}
+      {/* A machine that takes only sealed connections, not paired with yet: the way that opens it is pairing. */}
+      {!notice && pairing !== null && (
+        <p className="cd-notice" role="status">
+          <span>{pairing}</span>
+          <PairLink />
+        </p>
+      )}
       {selectedSandbox && (
         <Suspense fallback={null}>
-          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} />
+          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
         </Suspense>
       )}
       {list.error && (
@@ -225,7 +234,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
       <div className="cd-canvas">
         <Suspense fallback={<DevicesCanvas {...canvas} />}>
-          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} />
+          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} selectedSandbox={selectedSandbox ?? null} />
         </Suspense>
         {openingId !== null && (
           <p className="cd-opening" role="status">

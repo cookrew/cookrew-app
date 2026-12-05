@@ -141,6 +141,10 @@ type Store struct {
 	// daemonDown is how cookrewd ended, when it did ("": it has not): the sheet
 	// says so and the app has nothing left to drive (daemon_sheet.go).
 	daemonDown string
+	// daemonRefused: it declined to start (exit 78), and daemonWords are why, in
+	// its own words (DaemonRefused); the sheet says those instead of "stopped".
+	daemonRefused bool
+	daemonWords   string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
@@ -237,7 +241,10 @@ type Store struct {
 	m17 m17Cards
 	// dv is the devices stop's hands: the picked face, each screen's scroll, the keys' ring (devices_hands.go).
 	dv devicesHands
-	p6 p6State
+	ak akHands
+	// crew is the crew's drag and the swaps a drop made (crew_slots.go).
+	crew crewHands
+	p6   p6State
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
@@ -360,33 +367,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	})
 	stateRev, listRev := s.stateRev, s.listRev
 	go func() {
+		// The workspace and its list, read until they land (first_load.go).
+		s.firstLoad(ctx, src, update, stateRev, listRev)
 		load, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		// Each answer keeps its own error: the closures run later, on the UI thread.
-		state, stateErr := src.Workspace(load)
-		update(func() {
-			if ctx.Err() != nil || s.stateRev != stateRev || s.pending {
-				return
-			}
-			if stateErr != nil {
-				s.Err = stateErr.Error()
-				return
-			}
-			s.applyWorkspace(state)
-		})
-		list, listErr := src.Workspaces(load)
-		update(func() {
-			if ctx.Err() != nil || s.listRev != listRev || s.pending {
-				return
-			}
-			if listErr != nil {
-				if s.Err == "" {
-					s.Err = listErr.Error()
-				}
-				return
-			}
-			s.applyList(list)
-		})
 		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {
 			var gauges Gauges
 			if json.Unmarshal(g, &gauges) == nil {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +107,46 @@ func TestAQuitIsNoCrash(t *testing.T) {
 	}
 	if n := len((&crash.Store{Dir: dir}).Pending()); n != 0 {
 		t.Fatalf("pending %d", n)
+	}
+}
+
+// daemonViewTold is the window's side of watchDaemon, as a test hears it.
+type daemonViewTold chan string
+
+func (v daemonViewTold) DaemonGone(reason string)   { v <- "gone: " + reason }
+func (v daemonViewTold) DaemonRefused(words string) { v <- "refused: " + words }
+
+// Crash issue #141 (2026-12-05): 0.7.7 opened with `open -a` from a Cookrew card
+// got that card's environment; cookrewd's self-host guard refused to start, and
+// the app filed the refusal as "cookrewd quit unexpectedly (exit code 1)": a
+// crash sheet, a report sent, a GitHub issue. A refusal leaves with
+// daemon.ExitRefused (src/main/daemon/exit-refused.ts · EXIT_REFUSED): no report
+// and no crash sheet; the window says why, in the daemon's own words (its
+// stderr's, not its stdout's).
+func TestARefusedStartIsNoCrashAndSaysWhy(t *testing.T) {
+	words := "Refusing to start: this shell is a Cookrew terminal (t-141) hosted by the 'cookrew' session this instance would adopt."
+	dir, told, d := runDyingDaemon(t, fmt.Sprintf("echo 'cookrewd: starting'\necho \"%s\" >&2\nexit %d\n", words, daemon.ExitRefused))
+	view := make(daemonViewTold, 2)
+	watchDaemon(d, func(fn func()) { fn() }, view)
+	select {
+	case got := <-view:
+		if got != "refused: "+words {
+			t.Fatalf("the window was told %q", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the window was never told")
+	}
+	time.Sleep(300 * time.Millisecond)
+	select {
+	case <-told:
+		t.Fatal("a refusal was reported as a crash")
+	default:
+	}
+	if n := len((&crash.Store{Dir: dir}).Pending()); n != 0 {
+		t.Fatalf("pending %d: a refusal left a crash report", n)
+	}
+	if code, sig := d.ExitStatus(); code != daemon.ExitRefused || sig != "" {
+		t.Fatalf("exit %d %q", code, sig)
 	}
 }
 

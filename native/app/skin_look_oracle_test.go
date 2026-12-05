@@ -85,7 +85,11 @@ func TestSkinLookOracle(t *testing.T) {
 				p := skinPaletteOf(id, night)
 				look := skinLooks[id]
 				got["pal"] = palJSON(p)
-				got["look"] = []string{look.Display, look.Body, look.Glow}
+				glassWords := ""
+				if g := look.Glass; g != nil {
+					glassWords = jsNum(g.Tint) + " " + jsNum(g.Blur) + " " + jsNum(g.Radius)
+				}
+				got["look"] = []string{look.Display, look.Body, look.Glow, glassWords}
 				var toks [][]string
 				for _, tk := range skinSumiTokens(p, info.Accent) {
 					toks = append(toks, []string{tk.Name, tk.Value})

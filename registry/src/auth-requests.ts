@@ -71,6 +71,10 @@ export interface HeldPasskey {
   name: string
 }
 
+/** Why a client's sign-in ended, as it heard it from its renewal (v2-renew.ts). */
+export type EndedWhy = 'expired' | 'signed-out' | 'removed'
+export const isEndedWhy = (value: unknown): value is EndedWhy => value === 'expired' || value === 'signed-out' || value === 'removed'
+
 export interface AuthRequest {
   readonly id: string
   readonly client: AuthClient
@@ -85,6 +89,8 @@ export interface AuthRequest {
   readonly back: OAuthBack | null
   readonly returnPath: string | null
   readonly usernameHint: string | null
+  /** Why the client is signing in again (its sign-in ended): a reason the page can say, or null. */
+  readonly ended: EndedWhy | null
   readonly userCode: string | null
   readonly opener: AuthOpener | null
   /** A `step-up` request's one act; null for every other intent. */
@@ -142,6 +148,7 @@ export interface OpenInput {
   back: OAuthBack | null
   returnPath: string | null
   usernameHint: string | null
+  ended?: EndedWhy | null
   opener: AuthOpener | null
   /** `step-up` only. */
   act?: StepUpAct | null
@@ -222,6 +229,7 @@ export class AuthRequests {
       back: input.back,
       returnPath: input.returnPath,
       usernameHint: input.usernameHint,
+      ended: input.ended ?? null,
       userCode: code,
       opener: input.opener,
       act: input.act ?? null,

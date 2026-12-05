@@ -162,7 +162,7 @@ describe('a fresh link to a machine that takes only sealed connections', () => {
     })
     const runtime = createConsoleRuntime({
       session: { ...fixed({ status: 'signed-in' as const, username: 'drej' }), boot: async () => undefined, complete: async () => ({ ok: false as const, intent: 'sign-in' as const, returnTo: '/', message: 'no' }), signIn: async () => ({ ok: true as const }), signOut: async () => ({ ended: true }) },
-      gate: { ...fixed({ status: 'open' as const, until: 9e15 }), check: async () => undefined, took: async () => undefined, forget: () => undefined },
+      gate: { ...fixed({ status: 'open' as const, until: 9e15 }), check: async () => undefined, took: async () => undefined, declined: () => undefined, forget: () => undefined },
       devices: { ...fixed({ status: 'ready' as const, machines: [live(M), live(OTHER)], error: null }), start: () => () => undefined, gateChanged: () => undefined },
       // A router that goes where it is sent: a refused door sends the page back to the machines.
       router: { get: () => at, subscribe: () => () => undefined, go: (next) => void (at = next) },
@@ -171,7 +171,9 @@ describe('a fresh link to a machine that takes only sealed connections', () => {
       forgetDoor: (id) => kept.removeItem(tokenKeyForBase(scope.machineBaseOf(id) as string)),
       enterScope: (id) => void log.push(`scope ${id}`),
       takeSeat: () => undefined,
-      forgetMachines: () => undefined
+      forgetMachines: () => undefined,
+      forgetSitting: () => undefined,
+      pairingsOwner: { read: () => null, write: () => undefined }
     })
     await runtime.boot()
     for (let i = 0; i < 6; i += 1) await Promise.resolve()

@@ -9,7 +9,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SKIN, SKINS, SKIN_IDS, skinFrom, type SkinId } from '../src/shared/skins'
 import { applyColorScheme, applyTheme, isNight, themeFrom } from '../src/renderer/src/color-scheme'
-import { NIGHT_THEME, PAPER_THEME, ROOT_THEME, terminalTheme } from '../src/renderer/src/terminal-theme'
+import { NIGHT_THEME, PAPER_THEME, ROOT_THEME, liveTerminalTheme, terminalTheme } from '../src/renderer/src/terminal-theme'
 import {
   LOOKS,
   ON_ACCENT,
@@ -17,6 +17,7 @@ import {
   isDrawnSkin,
   paletteOf,
   skinCss,
+  skinGlass,
   skinSwatch,
   skinTerminal,
   sumiTokens,
@@ -53,9 +54,9 @@ const palettes = drawn.flatMap((id) => {
 }) as [string, ReturnType<typeof paletteOf>][]
 
 describe('the list', () => {
-  it('is bowel’s thirteen and Cookrew’s root, ink first and the default', () => {
-    expect(SKIN_IDS).toHaveLength(14)
-    expect(new Set(SKIN_IDS).size).toBe(14)
+  it('is bowel’s thirteen, Cookrew’s glass and root, ink first and the default', () => {
+    expect(SKIN_IDS).toHaveLength(15)
+    expect(new Set(SKIN_IDS).size).toBe(15)
     expect(SKINS.map((s) => s.id)).toEqual([...SKIN_IDS])
     expect(DEFAULT_SKIN).toBe('ink')
     expect(SKIN_IDS[0]).toBe('ink')
@@ -70,7 +71,7 @@ describe('the list', () => {
   })
 
   it('draws every skin but ink and root from a palette, in the mode the list says', () => {
-    expect(drawn).toHaveLength(12)
+    expect(drawn).toHaveLength(13)
     for (const skin of SKINS.filter((s) => isDrawnSkin(s.id))) {
       const look = LOOKS[skin.id as DrawnSkin]
       const mode = look.light && look.dark ? 'both' : look.light ? 'light' : 'dark'
@@ -175,6 +176,36 @@ describe('the live terminal', () => {
     expect(theme).toEqual(skinTerminal(id, night))
     expect(contrast(theme.foreground!, theme.background!)).toBeGreaterThanOrEqual(7)
     expect(contrast(theme.cursor!, theme.background!)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+// GLASS (owner 2026-12-04, from a see-through terminal over a blurred desk):
+// the agent's sheet shows the ground through it, blurred, and the live
+// terminal draws no ground of its own, so its words sit on the glass.
+describe('the glass sheet', () => {
+  it('is glass only where a skin says so', () => {
+    expect(skinGlass('glass')).toMatchObject({ tint: expect.any(Number), blur: expect.any(Number) })
+    for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinGlass(id), id).toBeNull()
+  })
+
+  it('tints the sheet over a blur and lets the terminal’s ground go', () => {
+    const css = bare(skinCss('glass'))
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(\d+px\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*rgba\(20, 36, 74, 0\.6\)/)
+    expect(css).toMatch(/\.popout-terminal \{\s*background: transparent;/)
+    expect(bare(skinCss('obsidian'))).not.toMatch(/backdrop-filter/)
+  })
+
+  it('draws the live terminal transparent on glass, and opaque everywhere else', () => {
+    const glass = liveTerminalTheme('glass', true)
+    expect(glass.transparent).toBe(true)
+    expect(glass.theme.background).toBe('rgba(0, 0, 0, 0)')
+    expect(glass.theme.foreground).toBe(terminalTheme('glass', true).foreground)
+    for (const id of SKIN_IDS.filter((s) => s !== 'glass')) {
+      const live = liveTerminalTheme(id, true)
+      expect(live.transparent, id).toBe(false)
+      expect(live.theme, id).toEqual(terminalTheme(id, true))
+    }
   })
 })
 

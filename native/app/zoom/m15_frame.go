@@ -96,9 +96,11 @@ type M15Model struct {
 	ScreenAspect  float64 // 0: 16:10
 	Active        string
 	CrewCols      int // 0: the default
-	DeviceCols    int
-	TileSize      float64 // 0: an agent card's own
-	FitCols       int
+	// Slots is the crew as the hand arranged it (slots.go): the frame lays the faces where the stop does.
+	Slots      map[string]string
+	DeviceCols int
+	TileSize   float64 // 0: an agent card's own
+	FitCols    int
 }
 
 // M15LayoutOf is zoom-frame.ts · layoutOf(model, false).
@@ -108,6 +110,7 @@ func M15LayoutOf(m M15Model) M15Layout {
 		aspect = DefaultScreenAspect
 	}
 	crew := CrewOf(m.Agents, false, m.CrewCols, m.Ties)
+	crew.At = WithSlots(AgentIDs(m.Agents), crew.At, m.Slots)
 	device := DeviceOf(m.Workspaces, false, aspect, m.DeviceCols, m.TileSize, m.FitCols)
 	fw, fh := MachineFrameOf(device.Screen, false)
 	machines := MachinesAt(m.OtherMachines, fw, fh, false)

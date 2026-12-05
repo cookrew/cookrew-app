@@ -135,6 +135,22 @@ describe('entering machines from the phone', () => {
     }
   })
 
+  it('two parts of one page entering the same machine at once (the fleet read and the door, after a reload) make ONE entry: the second begin never spends the first one\'s challenge', async () => {
+    const grants = memoryGrants()
+    const options = await grantOptions(browser.registry)
+    expect(await proveForGrant(deps(machines[0], grants), PASSWORD, options!)).toEqual({ kind: 'granted' })
+    const begins: string[] = []
+    const counted = (m: Machine): Machine => ({ ...m, http: { get: m.http.get, post: async (p, b) => (p.endsWith('/begin') && begins.push(p), m.http.post(p, b)) } })
+    const m = counted(machines[0])
+    const [fleet, door] = await Promise.all([enterWithGrant(deps(m, grants), m.desktopId), enterWithGrant(deps(m, grants), m.desktopId)])
+    expect(fleet.kind).toBe('entered')
+    expect(door).toEqual(fleet)
+    expect(begins).toHaveLength(1)
+    // Over, it is asked anew: a later entry is its own.
+    expect((await enterWithGrant(deps(m, grants), m.desktopId)).kind).toBe('entered')
+    expect(begins).toHaveLength(2)
+  })
+
   it('proves with a passkey', async () => {
     const { pair, credentialId } = world.addPasskey(username)
     const grants = memoryGrants()
@@ -215,7 +231,8 @@ describe('entering machines from the phone', () => {
     // Proven: the Mac's own word, checked against the held code (seal-client.ts · checkReplaced). Scanning its new code
     // ends it: the next refusal vouches for exactly that code (seal-next-code.ts).
     expect(SEALED_ONLY_COPY.codeReplaced).toMatch(/proved/)
-    expect(SEALED_ONLY_COPY.codeReplaced).toMatch(/[Ss]can/)
+    // The new code comes the way that exists (QA 2026-12-04, F2): the machine's New device → A phone, typed on the pair page.
+    expect(SEALED_ONLY_COPY.codeReplaced).toMatch(/New device → A phone/)
     // Not proven: anybody on the line could have said it. Nothing is asserted about the machine, nothing was changed.
     expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/no proof/)
     expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/changed nothing/)
@@ -224,7 +241,7 @@ describe('entering machines from the phone', () => {
     expect(SEALED_ONLY_COPY.codeUnverified).not.toMatch(/[Tt]ry again|later|in a moment/)
     expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/cannot replace/)
     expect(SEALED_ONLY_COPY.noCode).toMatch(/none with it yet/)
-    expect(SEALED_ONLY_COPY.noCode).toMatch(/Pair a phone/)
+    expect(SEALED_ONLY_COPY.noCode).toMatch(/New device → A phone/)
     // A session that did not open just now is passing: this browser is paired, and re-pairing is not the remedy.
     expect(SEALED_ONLY_COPY.unopened).toMatch(/could not be opened just now/)
     expect(SEALED_ONLY_COPY.unopened).toMatch(/[Tt]ry again/)

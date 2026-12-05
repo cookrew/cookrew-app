@@ -15,7 +15,12 @@ import (
 func TestSkinGroundParity(t *testing.T) {
 	const W, H = 640, 400
 	// Budgets by name where one needs its own; the rest share the default below.
-	budget := map[string][2]float64{}
+	budget := map[string][2]float64{
+		// Glass's fourteen out-of-focus lights are radial glows at up to 0.28 alpha, twice the
+		// brightest any other ground lays: MyGo's gradient ramps each a little off Chrome's
+		// inside the disc (1.86 on 2026-12-04, every disc in place, no pixel off by 32).
+		"glass-night": {2.2, 0.001},
+	}
 	for id, look := range skinLooks {
 		for _, scheme := range []string{"day", "night"} {
 			if scheme == "day" && look.Light == nil || scheme == "night" && look.Dark == nil {

@@ -20,7 +20,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/daemon"
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -52,6 +51,8 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}
 	// This daemon's crash folder, watched from here on; its log's last lines kept (crash_desktop.go).
 	armCrashes(&opts)
+	// Where its sealed secrets lie: a key is never made over them (keychain_linux.go).
+	sealedHome.Store(cookrewHomeOf(opts))
 	// The Electron build's sealed secrets, sealed again with this app's key (secrets_legacy.go).
 	// Off the launch path: the keychain may stop at a prompt, and the daemon must not wait on it.
 	if liveBundle() {
@@ -152,26 +153,44 @@ func daemonGone() bool {
 	}
 }
 
+// daemonView is what watchDaemon tells of the daemon's end: app.Store's sheet.
+type daemonView interface {
+	DaemonGone(reason string)
+	DaemonRefused(words string)
+}
+
 // watchDaemon says so in the window when the daemon goes while the app runs
 // (shell/index.ts · daemonGone, app/daemon_sheet.go): the line closing, or the
-// process ending. A quit of ours is not that: quitting is set first.
-func watchDaemon(d *daemon.Daemon, win *mygo.Window, store *app.Store) {
+// process ending, or declining to start, said in its own words (refusalOf).
+// A quit of ours is not that: quitting is set first.
+func watchDaemon(d *daemon.Daemon, update func(func()), view daemonView) {
+	c := deskCrash
 	gone := func(reason string) {
 		if quitting.Load() {
 			return
 		}
-		win.Update(func() { store.DaemonGone(reason) })
+		update(func() { view.DaemonGone(reason) })
+	}
+	ended := func() {
+		words, refused := refusalOf(c, d)
+		if !refused {
+			gone(reasonOf(d))
+			return
+		}
+		if !quitting.Load() {
+			update(func() { view.DaemonRefused(words) })
+		}
 	}
 	go func() {
 		select {
 		case <-d.Exited():
-			gone(reasonOf(d))
+			ended()
 		case <-d.Link.Done():
 			// The line went: the process may still be exiting, or hang behind a
 			// closed link — either way the app has nothing left to drive.
 			select {
 			case <-d.Exited():
-				gone(reasonOf(d))
+				ended()
 			case <-time.After(5 * time.Second):
 				gone("closed its line to the app")
 			}
@@ -365,12 +384,12 @@ func prefsDir() (string, error) {
 	}
 	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
-			home, err := os.UserHomeDir()
-			dir := "cookrew"
 			if sideBundle() {
-				dir = "cookrew-side"
+				home, err := os.UserHomeDir()
+				return filepath.Join(home, "Library", "Application Support", "cookrew-side", "mygo"), err
 			}
-			return filepath.Join(home, "Library", "Application Support", dir, "mygo"), err
+			live, err := daemon.LiveUserData()
+			return filepath.Join(live, "mygo"), err
 		}
 	}
 	dir, err := os.UserConfigDir()

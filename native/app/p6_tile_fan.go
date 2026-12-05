@@ -50,6 +50,8 @@ type p6Tile struct {
 	agentMode  bool
 	agent      string
 	cardLinger time.Time
+	// keys: the keys put the card up (agent_keys.go): it stays until they move on, a mouse gone or not.
+	keys bool
 }
 
 func (s *Store) p6TileOf(id string) *p6Tile {
@@ -97,7 +99,7 @@ func (s *Store) p6TileWatch(t *p6Tile) func(ui.InputEvent) {
 	return func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			t.pointer, t.downAt, t.upAt, t.travel = ev.Pointer, ev.Time, time.Time{}, 0
+			t.pointer, t.downAt, t.upAt, t.travel, t.keys = ev.Pointer, ev.Time, time.Time{}, 0, false
 			t.downX, t.downY = ev.X, ev.Y
 		case ui.InputPointerMove, ui.InputPointerUp:
 			if !t.downAt.IsZero() && t.upAt.IsZero() {
@@ -255,6 +257,8 @@ func (s *Store) p6TileFace(ws *FleetWorkspace, t *p6Tile, agentID string) {
 		return
 	}
 	t.agentMode, t.agent, t.open, t.linger = true, agentID, false, time.Time{}
+	// The keys go on from the face pressed (ZoomView.tsx · tilePicked).
+	s.ak.pick = &dvSpot{Machine: s.localID(), Workspace: ws.ID, Agent: agentID, Local: true}
 }
 
 // p6OpenAgent is the tile's onOpen(agentId, full): the crew with its card, or the agent in full.
@@ -293,6 +297,12 @@ func p6FanZ(open bool) int {
 	return 3
 }
 
+// p6TileCardLines is how many lines of what the agent said fit over the reply box (words at 12 × 1.4).
+func p6TileCardLines(h, f float32) int {
+	room := h - f*(10+30+10+8)
+	return max(1, min(6, int(room/(f*12*1.4))))
+}
+
 // p6TileCard is .dm-ov-layer.on with the picked agent's card (WorkspaceTileCard): its face, name,
 // word and what it last said, over the folder. A press on it opens the agent in full; the mouse
 // gone from the agent (its row and its card) a second, it goes back to the fan.
@@ -315,10 +325,13 @@ func (s *Store) p6TileCard(c *ui.Context, k Ink, ws *FleetWorkspace, t *p6Tile, 
 		if said == "" {
 			said = StatusWord(InkStatus(a.Phase))
 		}
-		ui.Text(c, said).Font(Sans).FontSize(L(12)).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxWidth(w - L(32)).MaxLines(6)
+		ui.Text(c, said).Font(Sans).FontSize(L(12)).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxWidth(w - L(32)).MaxLines(p6TileCardLines(h, f))
+		// Its quick reply, as the web's tile card has it (WorkspaceTileCard · AgentCard · QuickReply), along its foot.
+		sc := float64(f)
+		s.replyBox(c, k, a, func(v float64) float32 { return float32(v * sc) }, float64((w-L(32))/f), float64(L(16)), float64(h-L(10)-L(30)))
 	})
 	now := c.Now()
-	if t.pointer != ui.PointerMouse {
+	if t.pointer != ui.PointerMouse || t.keys {
 		return
 	}
 	if rowHovered || card.Hovered() {

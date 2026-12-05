@@ -186,7 +186,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
 	// And the daemon going while the app runs: said in the window (B2).
 	if deskDaemon != nil {
-		watchDaemon(deskDaemon, w, store)
+		watchDaemon(deskDaemon, w.Update, store)
 	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).

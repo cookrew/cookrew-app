@@ -11,7 +11,12 @@ import type { AgentRegistryEntry } from '../../src/main/agent-registry'
 import { companionAccount } from '../../src/main/companion-account'
 import { ADD_KEY_STEM, setupLines } from '../../src/main/route/setup'
 import { createAdmittedDeviceStore } from '../../src/main/admitted-devices'
-import { createCanvasBridge, loopbackDialer } from '../../src/main/canvas-bridge'
+import { createCanvasBridge, loopbackDialer, RELAY_MARKER } from '../../src/main/canvas-bridge'
+import { createSealTerminus, isSealPath, routeSeal, type SealTerminus } from '../../src/main/canvas-seal-terminus'
+import { createConnectCodes } from '../../src/main/connect-code'
+import { handlePhonePairRoutes, PhonePairing } from '../../src/main/phone-pairing'
+import { carriesSealProof, sealProofHeaders } from '../../src/main/seal-proof'
+import { passesSealedOnly } from '../../src/main/seal-marks'
 import { createCanvasLink, type CanvasLink } from '../../src/main/canvas-link'
 import { handleFleetRoutes } from '../../src/main/fleet/routes'
 import { createFleetService } from '../../src/main/fleet/service'
@@ -84,6 +89,20 @@ export interface FixtureMachine {
   readonly typed: readonly TypedInput[]
   /** Is the line to the registry held now. */
   held(): boolean
+  /** A sealed-only machine: sealed sessions open with it now, and plain relayed requests it refused. */
+  sealed(): { readonly sessions: number; readonly refusedPlain: number }
+  /**
+   * The owner at a sealed-only machine, New device → A phone: a pair code minted at the registry (its
+   * step-up is the account password) and armed here. Answers the code the machine shows.
+   */
+  armPhonePair(password: string): Promise<string>
+  /**
+   * The owner presses SAME WORDS for the browser waiting with its six words (main/index.ts ·
+   * 'phone-pair:answer', as tests/pair-qa-matrix.test.ts · macSays reproduces it): the console page
+   * of this machine, its connect code in the fragment, sealed to that browser, then published.
+   * Answers the words both screens showed, or null when nobody waits.
+   */
+  sameWords(): Promise<readonly string[] | null>
   /** Hold the line (a machine with Cookrew open), or let go of it (closed). */
   online(): Promise<void>
   offline(): Promise<void>
@@ -100,6 +119,12 @@ export interface FixtureMachineOptions {
   /** The desktop's own session at the registry: what holds its line. */
   readonly token: string
   readonly now?: () => number
+  /**
+   * TAKES ONLY SEALED CONNECTIONS on the relay line (the owner's MacBook, 2026-12-04: main/seal-marks.ts ·
+   * sealedOnly), answering cookrew-seal/2 on its connect code. A browser reaches it only once paired:
+   * console.cookrew.dev/pair with the code its New device → A phone shows, then the code in the handout.
+   */
+  readonly sealedOnly?: { readonly consoleOrigin: string }
 }
 
 const ESC = '\u001b'
@@ -273,6 +298,8 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     const method = request.method ?? 'GET'
     const p = url.pathname
     const bridged = takeRelayDevice(request)
+    // A phone's pair ceremony, above everything: its code is single use and minted here (phone-pairing.ts).
+    if (pairing !== null && (await handlePhonePairRoutes({ request, response, method, path: p, deviceId: bridged?.deviceId ?? null, deviceName: bridged?.name ?? null, pairing, machine: () => options.deviceId }))) return true
     // Above the gate, as on a desktop: the door is for a device that holds no key here yet.
     if (await handleAccountPairRoutes(request, response, url, door, bridged)) return true
     if (method === 'POST' && p === '/api/pair') {
@@ -402,9 +429,22 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     return false
   }
 
+  let terminus: SealTerminus | undefined
+  let refusedPlain = 0
+  const pairing = options.sealedOnly === undefined ? null : new PhonePairing({ now })
+  const codes = options.sealedOnly === undefined ? null : createConnectCodes(path.join(base, 'connect-code'))
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://machine.invalid')
     const method = request.method ?? 'GET'
+    if (options.sealedOnly !== undefined) {
+      if (isSealPath(url.pathname)) return void routeSeal(request, response, terminus)
+      // As a Mac with "sealed only" on answers a plain request off the relay line (mobile-server.ts): refused,
+      // but for the one ceremony that has to come plain, a phone's pairing (seal-marks.ts · passesSealedOnly).
+      if (request.headers[RELAY_MARKER] !== undefined && !carriesSealProof(request) && !passesSealedOnly(method, url.pathname)) {
+        refusedPlain += 1
+        return void respondJson(response, 403, { error: 'sealed-only' })
+      }
+    }
     response.on('finish', () => requests.push({ method, path: `${url.pathname}${url.search}`, status: response.statusCode, at: now() }))
     response.on('close', () => {
       if (!response.writableFinished) requests.push({ method, path: `${url.pathname}${url.search}`, status: response.statusCode, at: now() })
@@ -423,6 +463,24 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = (server.address() as AddressInfo).port
+  if (codes !== null) {
+    terminus = createSealTerminus({
+      codeFor: (id) => codes.codeFor(id),
+      replacedKeyFor: (id) => codes.replacedKeyFor(id),
+      currentCodeId: async () => codes.currentId(),
+      dial: loopbackDialer(port, undefined, sealProofHeaders()),
+      now
+    })
+  }
+  const registryCall = async (method: string, route: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const answer = await fetch(`${options.registry}${route}`, {
+      method,
+      headers: { authorization: `Bearer ${options.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    })
+    const text = await answer.text()
+    return { status: answer.status, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) }
+  }
 
   // ── its line to the registry ──────────────────────────────────────────────
   let link: CanvasLink | null = null
@@ -453,9 +511,28 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     unanswered,
     typed,
     held: () => link?.held() ?? false,
+    sealed: () => ({ sessions: terminus?.stats().sessions ?? 0, refusedPlain }),
+    armPhonePair: async (password) => {
+      if (pairing === null) throw new Error(`${options.name} pairs no phone: it is not sealed only`)
+      const minted = await registryCall('POST', '/v2/me/join-codes', { current: password })
+      if (minted.status !== 201) throw new Error(`no pair code: ${minted.status} ${JSON.stringify(minted.body)}`)
+      pairing.arm(String(minted.body.code), Number(minted.body.expiresAt))
+      return String(minted.body.code)
+    },
+    sameWords: async () => {
+      const waiting = pairing?.waiting() ?? null
+      if (pairing === null || codes === null || waiting === null || options.sealedOnly === undefined) return null
+      const url = `${options.sealedOnly.consoleOrigin}/d/${options.deviceId}#code=${codes.encoded()}`
+      if (!(await pairing.seal(waiting.deviceId, { url, machine: options.deviceId }))) throw new Error('the handout could not be sealed')
+      // Kept at the registry as a phone; a browser the account already knows is answered no, and is published all the same.
+      await registryCall('POST', `/v2/me/phones/${encodeURIComponent(waiting.deviceId)}/keep`, {})
+      if (!pairing.publish(waiting.deviceId)) throw new Error('the handout was not published')
+      return waiting.words
+    },
     online,
     offline,
     close: async () => {
+      terminus?.close()
       await offline()
       for (const stream of streams) stream.destroy()
       await new Promise<void>((resolve) => {

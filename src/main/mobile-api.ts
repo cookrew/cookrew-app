@@ -1614,6 +1614,21 @@ export async function handleMobileApi(
     respondJson(response, 200, store.connectAcross(body.a ?? "", body.b ?? ""));
     return true;
   }
+  // Two agents swap places in a workspace's crew (store.ts · swapCrew): the arrangement lives on
+  // the machine, so the desktop, the console and a phone show one (owner, 2026-12-05).
+  const swapMatch = p.match(/^\/api\/workspaces\/([^/]+)\/crew-swap$/);
+  if (swapMatch && method === "POST") {
+    const body = await readJson<{ a?: unknown; b?: unknown } | null>(request);
+    const a = typeof body?.a === "string" ? body.a : "";
+    const b = typeof body?.b === "string" ? body.b : "";
+    const slots = store.swapCrew(decodeURIComponent(swapMatch[1]), a, b);
+    if (slots === null) {
+      respondJson(response, 400, { error: "Both must be agents of that workspace." });
+    } else {
+      respondJson(response, 200, { slots });
+    }
+    return true;
+  }
   const connMatch = p.match(/^\/api\/connections\/([^/]+)$/);
   if (connMatch && method === "DELETE") {
     store.disconnect(connMatch[1]);

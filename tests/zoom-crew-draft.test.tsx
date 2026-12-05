@@ -73,7 +73,7 @@ describe('the crew face', () => {
   // the draft's way in is read from the source; typingOf above is its logic.
   it('shows its draft under its face, from its one draft (the reply box’s)', () => {
     const parts = readFileSync('src/renderer/src/zoom/ZoomParts.tsx', 'utf8')
-    expect(parts).toContain('const reply = useQuickReply(agent.id, undefined, card)')
+    expect(parts).toContain('const reply = useQuickReply(agent.id, undefined, card, agent.name)')
     expect(parts).toContain('typingOf(reply.draft, agent.turn?.pendingInput, agent.name)')
   })
 

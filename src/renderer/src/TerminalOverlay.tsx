@@ -26,6 +26,7 @@ import { recordedTail, streamPagerOf } from './stream/stream-pager'
 import { useStream } from './stream/use-stream'
 import { useCardRoom } from './room-chat/card-room'
 import { roomRowsOf } from './room-chat/room-rows'
+import { CardJoinedNotice } from './room-chat/RoomJoinedNotice'
 import { useTitleMode } from './checkpoint-sync'
 import { attachFilesToTerminal, pasteClipboardImages } from './AttachButton'
 import { handleTerminalPaste } from './terminal-paste'
@@ -53,7 +54,7 @@ import { requestRename } from './zoom/rename-request'
 import { requestCardMenu } from './card-menu-request'
 import { CardTune } from './nodes/CardTune'
 import { isNight, themeNow, useNight, useTheme } from './color-scheme'
-import { PAPER_THEME, terminalTheme } from './terminal-theme'
+import { PAPER_THEME, liveTerminalTheme } from './terminal-theme'
 import { paperCursor } from './paper-cursor'
 import { createSizeOwner, openedAt, SETTLE_CHECK_MS, tookOthers, type PaneSize } from './pane-size'
 import { lastUserInputAt } from './user-input'
@@ -467,7 +468,11 @@ function TerminalOverlay({
   const night = useNight()
   const theme = useTheme()
   useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = terminalTheme(theme, night)
+    const term = termRef.current
+    if (!term) return
+    const live = liveTerminalTheme(theme, night)
+    term.options.allowTransparency = live.transparent
+    term.options.theme = live.theme
   }, [theme, night])
 
   // Owner ruling 2026-08-30: LIVE is PTY-DIRECT. CHAT and LOG are record
@@ -482,8 +487,10 @@ function TerminalOverlay({
     const container = containerRef.current
     if (!container) return
 
+    const live = liveTerminalTheme(themeNow(), isNight())
     const term = new Terminal({
-      theme: terminalTheme(themeNow(), isNight()),
+      theme: live.theme,
+      allowTransparency: live.transparent,
       minimumContrastRatio: 4.5,
       fontFamily: 'JetBrains Mono, SF Mono, Menlo, monospace',
       fontSize: 13,
@@ -1516,6 +1523,8 @@ function TerminalOverlay({
         </TranscriptView>
         </TranscriptLookContext.Provider>
         </TranscriptFaceContext.Provider>
+        {/* A shared card's owner hears who joined its Room, in its CHAT (shared/room-welcome.ts). */}
+        {isRecordLook(look) && !failure && <CardJoinedNotice room={cardRoom?.room ?? null} />}
         {failure && (
           <div className="chat-failure" role="status">
             <AgentFailure failure={failure} agentId={node.id} />

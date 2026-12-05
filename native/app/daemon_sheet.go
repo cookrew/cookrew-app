@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,12 +18,32 @@ import (
 // "closed its line to the app", "refused to start (exit 78: see its log)".
 func (s *Store) DaemonGone(reason string) {
 	s.daemonDown = reason
+	s.daemonRefused, s.daemonWords = false, ""
+}
+
+// DaemonRefused puts the sheet up for a start cookrewd declined: exit 78
+// (core/daemon · ExitRefused, src/main/daemon/exit-refused.ts). Not a crash,
+// so no report is asked for (crash_desktop.go · refusalOf). words are its own,
+// the last of its stderr ("Refusing to start: this shell is a Cookrew terminal
+// …"), shown as they are: "Start Cookrew again" from the same place is refused
+// again, so the way out is the one they name (crash issue #141).
+func (s *Store) DaemonRefused(words string) {
+	s.daemonDown = "refused to start"
+	s.daemonRefused, s.daemonWords = true, strings.TrimSpace(words)
 }
 
 // daemonSheet is the sheet itself: the title, the sentence, and one way out.
 func (s *Store) daemonSheet(c *ui.Context, k Ink, w, h float32) {
 	if s.daemonDown == "" {
 		return
+	}
+	title := "Cookrew stopped"
+	say := "Cookrew's background process " + s.daemonDown + ". Start Cookrew again."
+	if s.daemonRefused {
+		title, say = "Cookrew didn't start", s.daemonWords
+		if say == "" {
+			say = "Cookrew's background process refused to start."
+		}
 	}
 	sw := min(float32(420), w-40)
 	quit := func() {
@@ -30,11 +52,11 @@ func (s *Store) daemonSheet(c *ui.Context, k Ink, w, h float32) {
 		}
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(300).Background(ui.RGB(0, 0, 0).Alpha(.55)).
-		Key("daemon-gone").Label("Cookrew stopped").OnClick(func() {}).Children(func() {
+		Key("daemon-gone").Label(title).OnClick(func() {}).Children(func() {
 		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(12).
 			Shadow(0, 14, 36, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
-			ui.Text(c, "Cookrew stopped").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink)
-			ui.Text(c, "Cookrew's background process "+s.daemonDown+". Start Cookrew again.").
+			ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink)
+			ui.Text(c, say).
 				Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)
 			ui.Row(c).Gap(8).Justify(ui.End).Width(sw - 44).Children(func() {
 				frButton(c, k, "Quit Cookrew", true, false, quit)
