@@ -1,5 +1,7 @@
 import { sanitizeInput, type CdpInputCommand } from '../../shared/cast-input'
+import type { BrowserNodeData } from '../../shared/model'
 import { memberAddress, type MemberBrowse } from '../../shared/room-cards'
+import { mainDrawsCard } from '../browser-owner'
 
 /**
  * A MEMBER'S ACTION ON A PAGE (room-cards.ts · browse), once the door has said
@@ -31,6 +33,40 @@ function inputOf(action: Exclude<MemberBrowse, { kind: 'navigate' }>, width: num
       return { t: 'key', key: action.key }
     case 'scroll':
       return { t: 'wheel', x: width / 2, y: height / 2, dy: action.dy }
+  }
+}
+
+export interface MemberBrowserDeps {
+  /** Does a headless Chrome own this machine's pages (index.ts · interactiveBrowserEnabled)? */
+  readonly pagesHeadless: () => boolean
+  /** The card's headless page, started if cold; null when it has none here. */
+  readonly headless: (card: BrowserNodeData) => Promise<BrowsePage | null>
+  /**
+   * The action, already checked, on the card's <webview> in this machine's window
+   * (renderer/room-browse-webview.ts, through the browser engine); rejects when that
+   * webview is not there.
+   */
+  readonly renderer: (cardId: string, action: MemberBrowse) => Promise<unknown>
+}
+
+/**
+ * WHERE A MEMBER'S ACTION GOES (prod QA 0.7.9): the page main draws (a headless
+ * Chrome's, or a use card's device), or else the card's webview in the window,
+ * which is where every Cookrew Cloud sandbox draws its pages: its template has
+ * no Chrome, so before this every action there was `browser_unavailable`. The
+ * address is asked here first, whichever way it then goes.
+ */
+export function memberBrowser(deps: MemberBrowserDeps): (card: BrowserNodeData, action: MemberBrowse) => Promise<BrowseOutcome | 'unavailable'> {
+  return async (card, action) => {
+    if (action.kind === 'navigate' && memberAddress(action.url) !== null) return 'bad_address'
+    if (!mainDrawsCard(card, deps.pagesHeadless())) {
+      return deps.renderer(card.id, action).then(
+        () => 'done' as const,
+        () => 'unavailable' as const
+      )
+    }
+    const page = await deps.headless(card).catch(() => null)
+    return page === null ? 'unavailable' : runMemberBrowse(page, action)
   }
 }
 
