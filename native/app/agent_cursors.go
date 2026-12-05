@@ -276,10 +276,13 @@ type placedCursor struct {
 	// Toward is where an off-frame point lies from its edge dot: "down", "up", "left" or "right".
 	Toward string
 	// Tethered: stacking moved the chip away from its cursor, so a line ties them.
-	Tethered   bool
-	ChipX      float64
-	ChipY      float64
-	ChipW      float64
+	Tethered bool
+	ChipX    float64
+	ChipY    float64
+	ChipW    float64
+	// Turn is the agent's OWN state (thinking, waiting, replied, idle), read at
+	// draw time: a dot on the chip says what it is doing, not only what it did.
+	Turn       string
 	Phase      cursorPhase
 	Box        *fracBox
 	BoxVisible bool
@@ -287,7 +290,26 @@ type placedCursor struct {
 
 // chipWidth is the chip's width for its words, as the 10 pt sans measures them roughly.
 func chipWidth(words string) float64 {
-	return 12 + 6.2*float64(utf8.RuneCountInString(words))
+	// 10 for the state dot before the words.
+	return 22 + 6.2*float64(utf8.RuneCountInString(words))
+}
+
+// turnDot is an agent's own state as the dot on its chip: white while it works,
+// red while it waits on the owner (the app's one red), moss once it has replied,
+// grey when idle (and for a phase this build does not know).
+func turnDot(turn string) (ui.Color, bool) {
+	switch turn {
+	case "thinking", "working":
+		return ui.RGB(0xff, 0xff, 0xff), true
+	case "waiting":
+		return ui.RGB(0xc0, 0x39, 0x2b), true
+	case "replied", "done":
+		return ui.RGB(0x5f, 0x8a, 0x4c), true
+	case "idle":
+		return ui.RGB(0x8c, 0x83, 0x74), true
+	default:
+		return ui.RGB(0xff, 0xff, 0xff), false
+	}
 }
 
 // chipWords is what a cursor's chip says.
@@ -513,6 +535,11 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 	now := c.Now()
 	reduced := c.Preferences().ReduceMotion
 	placed := layoutCursors(list, s.cursorName, float64(fw), float64(fh), now, reduced)
+	for i := range placed {
+		// The agent's own turn state, not the cursor's: a waiter reads red even
+		// while its cursor sits still on the line it holds.
+		placed[i].Turn = s.phaseOf(placed[i].Agent)
+	}
 	moving := false
 	for _, p := range placed {
 		if !reduced && (now.Sub(p.MovedAt) < cursorMove || (p.Pressed && now.Sub(p.ActedAt) < cursorRipple)) {
@@ -574,6 +601,11 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 	// The chip: who and what (.use-verb), held while it parks, so the crew stays legible.
 	words := chipWords(p.Name, p.agentCursor)
 	At(ui.Box(c).Height(chipH).Width(float32(p.ChipW)).Radius(8).Background(withAlpha(ink, a)).Children(func() {
-		ui.Text(c, words).FontSize(10).TextColor(ui.RGB(0xff, 0xff, 0xff)).NoWrap().Absolute().Left(6).Top(1)
+		ui.Text(c, words).FontSize(10).TextColor(ui.RGB(0xff, 0xff, 0xff)).NoWrap().Absolute().Left(17).Top(1)
 	}), float64(fx)+p.ChipX, float64(fy)+p.ChipY)
+	// What the agent itself is doing: a dot before its name, white while it
+	// works, red while it waits on the owner, moss once it has replied.
+	if dot, ok := turnDot(p.Turn); ok {
+		At(ui.Box(c).Size(7, 7).Radius(4).Background(withAlpha(dot, a)).Border(1, withAlpha(ui.RGB(0xff, 0xff, 0xff), 0.9*a)), float64(fx)+p.ChipX+7, float64(fy)+p.ChipY+5)
+	}
 }
