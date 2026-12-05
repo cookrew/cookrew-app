@@ -20,8 +20,8 @@ it('partitions the whole suite, with a separate typecheck, before either install
   const count = Number(test?.run?.match(/\/(\d+)$/)?.[1])
   expect(count).toBeGreaterThan(1)
   expect(verify.strategy?.matrix.task).toEqual(['typecheck', ...Array.from({ length: count }, (_, i) => i + 1)])
-  expect(test).toMatchObject({ run: `npm test -- --shard=\${{ matrix.task }}/${count}`, if: "matrix.task != 'typecheck'" })
-  expect(verify.steps.find((step) => step.run === 'npm run typecheck')?.if).toBe("matrix.task == 'typecheck'")
+  expect(test).toMatchObject({ run: `npm test -- --shard=\${{ matrix.task }}/${count}`, if: "steps.trust.outputs.trusted != 'true' && matrix.task != 'typecheck'" })
+  expect(verify.steps.find((step) => step.run === 'npm run typecheck')?.if).toBe("steps.trust.outputs.trusted != 'true' && matrix.task == 'typecheck'")
   // After verify, and after the tag's one draft (release-gate.test.ts): never beside the tests.
   expect(build.needs).toEqual(['verify', 'draft'])
   expect(build.if).toContain("!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped'")
