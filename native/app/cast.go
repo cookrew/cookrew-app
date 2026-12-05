@@ -56,6 +56,7 @@ type castView struct {
 	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
 	frameAt    float64      // when the last frame was painted, ms
 	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
+	copied     string       // what the page copied, for this Mac's clipboard (cast_edit.go)
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -244,6 +245,8 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		v.err, _ = m["msg"].(string)
 	case "status":
 		v.device = parseUseStatus(m) // a screen card's state (use_overlay.go)
+	case "copy":
+		v.tookCopy(m) // the page's copy, for the clipboard (cast_edit.go)
 	}
 	if m["t"] == "frame" && img != nil {
 		v.frameAt = nowMs()
@@ -337,6 +340,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 // pageView is the page itself: its picture (or what the line is doing) and what is done on it.
 func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	v.fit(w, h)
+	v.flushCopy(c)
 	pic, pw, ph := v.frame, v.frameW, v.frameH
 	// What is drawn is letterboxed by its own size: the still's until a live frame's (onLoad · natural).
 	dw, dh := pw, ph
@@ -439,6 +443,8 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			}
 			v.send(msg, true)
 			return true
+		case ui.InputCommand:
+			return v.editCommand(c, ev.Text) // the Edit menu's ⌘C, ⌘A, ⌘V… (cast_edit.go)
 		case ui.InputText:
 			if ev.Text != "" {
 				t := ev.Text
