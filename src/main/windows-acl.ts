@@ -252,7 +252,7 @@ export function runPowershellWith(runner: PowershellRunner, script: string, targ
       finish()
     }
     const timer = setTimeout(() => {
-      overran = new Error(`PowerShell took over ${runner.timeoutMs} ms`)
+      overran = Object.assign(new Error(`PowerShell took over ${runner.timeoutMs} ms`), { code: 'POWERSHELL_TIMEOUT' })
       child.kill()
       const failure = overran
       grace = setTimeout(() => settle(() => reject(failure)), runner.killGraceMs ?? KILL_GRACE_MS)
@@ -282,14 +282,36 @@ function runPowershell(script: string, target: string, stdin = ''): Promise<Wind
   return runPowershellWith({ spawn, timeoutMs: POWERSHELL_TIMEOUT_MS }, script, target, stdin)
 }
 
+/**
+ * A READ that a loaded machine stalled is asked once more before it is
+ * refused: what overran was PowerShell's own start (.NET, Defender's scan of
+ * it), not the script, and the second start finds that work warm. Two reads
+ * died of exactly this on CI — served-endpoints (12-04) and call-endpoints
+ * (12-05), both on windows-2022, both a temp folder's list "taking over
+ * 10000 ms". A PowerShell that truly hangs is still bounded: two tries, then
+ * refused. CREATE is not retried: a timed-out create may have made the file.
+ */
+export async function readWithOneRetry(
+  script: string,
+  target: string,
+  run: (script: string, target: string) => Promise<WindowsSecurity> = runPowershell
+): Promise<WindowsSecurity> {
+  try {
+    return await run(script, target)
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== 'POWERSHELL_TIMEOUT') throw error
+    return run(script, target)
+  }
+}
+
 /** The file's owner and access list as Windows has them now. Rejects when they cannot be read. */
 export function readWindowsSecurity(file: string): Promise<WindowsSecurity> {
-  return runPowershell(READ_FILE_SCRIPT, file)
+  return readWithOneRetry(READ_FILE_SCRIPT, file)
 }
 
 /** The folder's owner and access list as Windows has them now. Rejects when they cannot be read. */
 export function readWindowsFolderSecurity(dir: string): Promise<WindowsSecurity> {
-  return runPowershell(READ_FOLDER_SCRIPT, dir)
+  return readWithOneRetry(READ_FOLDER_SCRIPT, dir)
 }
 
 /** Create `file` private from its first instant, write `data` through that handle, report what Windows kept. */
