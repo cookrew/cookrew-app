@@ -85,6 +85,17 @@ describe('the list', () => {
     expect(said).not.toContain('gone.png')
   })
 
+  it('a subtree with filter, clip-path, mask or backdrop-filter is an effect ROI: its text is never sent', () => {
+    for (const style of [{ filter: 'blur(4px)' }, { 'clip-path': 'inset(0 0 0 0)' }, { 'mask-image': 'linear-gradient(#000,#0000)' }, { 'backdrop-filter': 'blur(8px)' }]) {
+      const cover: FakeNode = { tag: 'DIV', box: [0, 50, 300, 120], style, children: [text('SECRETISH TEXT', 60)] }
+      const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(cover)]), 0, VIEW)
+      const list = out.kind === 'messages' ? listOf(out.messages) : null
+      const ops = list!.e.flatMap((e) => e.o)
+      expect(ops, JSON.stringify(style)).toContainEqual([9, 0, 50, 300, 120, 'effect'])
+      expect(JSON.stringify(list)).not.toContain('SECRETISH TEXT')
+    }
+  })
+
   it('an inline svg is rebuilt without any address, script or foreign object', () => {
     const svg: FakeNode = {
       tag: 'svg',
