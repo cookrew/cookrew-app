@@ -392,3 +392,39 @@ func TestTwoGreensOnACardArePulledApart(t *testing.T) {
 		}
 	}
 }
+
+// The owner (12-05): a cursor must carry the agent's own state, not only where
+// it last acted. Waiting is the one red; a reply is moss; working is white.
+func TestCursorChipDotFollowsTheAgentsOwnState(t *testing.T) {
+	for _, c := range []struct {
+		turn string
+		want ui.Color
+	}{
+		{"thinking", ui.RGB(0xff, 0xff, 0xff)},
+		{"working", ui.RGB(0xff, 0xff, 0xff)},
+		{"waiting", ui.RGB(0xc0, 0x39, 0x2b)},
+		{"replied", ui.RGB(0x5f, 0x8a, 0x4c)},
+		{"done", ui.RGB(0x5f, 0x8a, 0x4c)},
+		{"idle", ui.RGB(0x8c, 0x83, 0x74)},
+	} {
+		got, ok := turnDot(c.turn)
+		if !ok || got != c.want {
+			t.Errorf("%s: %v %v, want %v", c.turn, got, ok, c.want)
+		}
+	}
+	if _, ok := turnDot(""); ok {
+		t.Error("an unknown phase draws no dot")
+	}
+	if turnDotColor(t, "waiting") == turnDotColor(t, "thinking") {
+		t.Error("waiting and working share a dot colour")
+	}
+	if chipWidth("Atlas · click")-6.2*float64(len([]rune("Atlas · click"))) < 22 {
+		t.Error("the chip leaves no room for the dot")
+	}
+}
+
+func turnDotColor(t *testing.T, turn string) ui.Color {
+	t.Helper()
+	col, _ := turnDot(turn)
+	return col
+}
