@@ -146,7 +146,7 @@ func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin
 	if time.Since(lastInput) < openClaimFor {
 		t.usedAt = time.Now()
 	}
-	t.input = func(data string) { typed <- termKeys{id, data} }
+	t.input = func(data string) { typed <- termKeys{id: id, data: data} }
 	t.Scr, t.Err = mk((*termConn)(t), TermTheme(skin, k.Dark), wake)
 	if t.Err != nil {
 		cancel()
@@ -178,6 +178,9 @@ func (t *liveTerm) data(chunk string) {
 	}
 	if !t.night {
 		chunk = paperCursor(chunk)
+	}
+	if f, ok := t.Scr.(streamFilter); ok {
+		chunk = f.Filter(chunk) // the desktop's terminal keeps the pointer (live_mouse.go)
 	}
 	t.pw.Write([]byte(chunk))
 	if seed {
@@ -246,6 +249,23 @@ type screen interface {
 	Close()
 }
 
+// streamFilter is a screen that takes the pane's stream changed (live_mouse.go).
+type streamFilter interface {
+	Filter(chunk string) string
+}
+
+// touch is a press in the view: it is this viewer's for ownFor, as a key's
+// (Write) is, and the pane takes its size.
+func (t *liveTerm) touch() {
+	t.mu.Lock()
+	claim := !t.owns()
+	t.usedAt = time.Now()
+	t.mu.Unlock()
+	if claim {
+		go t.claim()
+	}
+}
+
 // termConn is the terminal's Conn: it reads the pane's screen and writes keys.
 type termConn liveTerm
 
@@ -280,8 +300,12 @@ func (c *termConn) Resize(cols, rows int) error {
 	return nil
 }
 
-// termKeys is a batch of keys for a terminal; Store sends them in order.
-type termKeys struct{ id, data string }
+// termKeys is a batch of keys for a terminal; Store sends them in order. done, when
+// set, hears how the write went; such a batch is never joined to another.
+type termKeys struct {
+	id, data string
+	done     func(error)
+}
 
 // runKeys sends what is typed, in order, one batch at a time, joining
 // batches that wait (raw-input-queue.ts: one lane per terminal) — but never
@@ -302,10 +326,10 @@ func runKeys(ctx context.Context, src source.Source, in <-chan termKeys) {
 			}
 		}
 	more:
-		for !p2KeysGoAlone(k.data) {
+		for !p2KeysGoAlone(k.data) && k.done == nil {
 			select {
 			case next := <-in:
-				if next.id != k.id || p2KeysGoAlone(next.data) {
+				if next.id != k.id || p2KeysGoAlone(next.data) || next.done != nil {
 					held = &next
 					break more
 				}
@@ -314,6 +338,9 @@ func runKeys(ctx context.Context, src source.Source, in <-chan termKeys) {
 				break more
 			}
 		}
-		src.Input(ctx, k.id, k.data)
+		err := src.Input(ctx, k.id, k.data)
+		if k.done != nil {
+			k.done(err)
+		}
 	}
 }

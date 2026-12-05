@@ -83,8 +83,49 @@ func (o Outgoing) Preview() string {
 	return string(data)
 }
 
-// Envelope is the Sentry envelope for id: the event, each attachment, and the
-// feedback as a user_report (https://develop.sentry.dev/sdk/envelopes/).
+// withAttachments is the event with each attachment's text in its extra, under
+// "attachment: <filename>". GlitchTip drops envelope attachment items (7.0's
+// ingest lists them as ignored), so without this the daemon's log tail and a Go
+// stack would never reach it. The text is the attachment's, already redacted:
+// what VIEW REPORT shows is still what goes. An event that is not a JSON object
+// goes as it was.
+func withAttachments(event json.RawMessage, attachments []Attachment) json.RawMessage {
+	if len(attachments) == 0 {
+		return event
+	}
+	var e map[string]json.RawMessage
+	if err := json.Unmarshal(event, &e); err != nil || e == nil {
+		return event
+	}
+	var extra map[string]json.RawMessage
+	if raw, ok := e["extra"]; ok {
+		json.Unmarshal(raw, &extra)
+	}
+	if extra == nil {
+		extra = map[string]json.RawMessage{}
+	}
+	for _, a := range attachments {
+		text, err := json.Marshal(a.Text)
+		if err != nil {
+			return event
+		}
+		extra["attachment: "+a.Filename] = text
+	}
+	merged, err := json.Marshal(extra)
+	if err != nil {
+		return event
+	}
+	e["extra"] = merged
+	out, err := json.Marshal(e)
+	if err != nil {
+		return event
+	}
+	return out
+}
+
+// Envelope is the Sentry envelope for id: the event (its attachments' text in
+// its extra, for GlitchTip), each attachment (for a Sentry), and the feedback as
+// a user_report (https://develop.sentry.dev/sdk/envelopes/).
 func (o Outgoing) Envelope(id string, dsn DSN, now time.Time) []byte {
 	var b bytes.Buffer
 	head, _ := json.Marshal(map[string]string{"event_id": id, "sent_at": now.UTC().Format(time.RFC3339), "dsn": dsn.Raw})
@@ -98,7 +139,7 @@ func (o Outgoing) Envelope(id string, dsn DSN, now time.Time) []byte {
 		b.Write(body)
 		b.WriteByte('\n')
 	}
-	item(map[string]any{"type": "event", "content_type": "application/json"}, o.Event)
+	item(map[string]any{"type": "event", "content_type": "application/json"}, withAttachments(o.Event, o.Attachments))
 	for _, a := range o.Attachments {
 		item(map[string]any{"type": "attachment", "filename": a.Filename, "content_type": "text/plain", "attachment_type": "event.attachment"}, []byte(a.Text))
 	}

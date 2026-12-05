@@ -68,7 +68,9 @@ describe('creating an account from a room invitation', () => {
     const made = await auth.page('POST', '/v2/accounts', request, { username: 'invited-guest', password: PASSWORD })
     expect(made.status, made.text).toBe(200)
     const back = String((made.body.handoff as { url: string }).url)
-    expect(await page.session.complete(backFrom(back))).toEqual({ ok: true, intent: 'sign-in', returnTo: '/invite' })
+    // Made with a password typed on the auth host: the sign-in is the proof, and brings the pass with it.
+    const done = await page.session.complete(backFrom(back))
+    expect(done).toMatchObject({ ok: true, intent: 'sign-in', returnTo: '/invite', grant: { deviceId: (await page.device()).id } })
     expect(page.session.get()).toEqual({ status: 'signed-in', username: 'invited-guest' })
   })
 })
@@ -89,7 +91,10 @@ describe('signing in', () => {
     const back = await signInOnAuthHost(site, page.went[0], who())
     expect(back.startsWith(`${site.C}/auth/complete?`)).toBe(true)
     const done = await page.session.complete(backFrom(back))
-    expect(done).toEqual({ ok: true, intent: 'sign-in', returnTo: '/d/11111111-1111-4111-8111-111111111111' })
+    // The password was typed on the auth host: the sign-in is the proof, and the pass for this browser's key comes with it.
+    const device = (await page.device()).id
+    expect(done).toEqual({ ok: true, intent: 'sign-in', returnTo: '/d/11111111-1111-4111-8111-111111111111', grant: { grant: expect.any(String), exp: expect.any(Number), deviceId: device } })
+    expect(site.v2.tokens.verify(String(done.ok ? done.grant?.grant : ''), 'grant')?.dev).toBe(device)
     expect(page.session.get()).toEqual({ status: 'signed-in', username })
     expect(heard).toEqual(['signed-in'])
     const token = page.session.token()

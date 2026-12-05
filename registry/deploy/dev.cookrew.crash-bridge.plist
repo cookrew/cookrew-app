@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The crash bridge's sweep, every 10 minutes, on the owner's Mac (native/CRASH-ISSUES.md ·
+  From an issue to a fix). launchd expands no ~ or $HOME, so a shell does: it finds node,
+  gh and cookrew on the usual paths, keeps the log under 1 MB, and runs the bundle.
+
+    cp registry/deploy/dev.cookrew.crash-bridge.plist ~/Library/LaunchAgents/
+    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dev.cookrew.crash-bridge.plist
+    launchctl bootout "gui/$(id -u)/dev.cookrew.crash-bridge"     # to stop it
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.cookrew.crash-bridge</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-c</string>
+    <string>export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; B="$HOME/.config/cookrew-crash-bridge"; L="$B/sweep.log"; [ -f "$L" ] &amp;&amp; [ "$(wc -c &lt; "$L")" -gt 1000000 ] &amp;&amp; mv -f "$L" "$L.1"; { date -u '+%FT%TZ sweep'; node "$B/crash-issues.mjs" sweep; echo "exit $?"; } &gt;&gt; "$L" 2&gt;&amp;1</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+</dict>
+</plist>

@@ -58,7 +58,7 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 		}
 		kbdRow("note", "Rename", "", func() {
 			s.moreOpen = false
-			s.startRename(id, name)
+			s.startRename(id, nameAtFull, name)
 		})
 		kbdRow("fork", "Role, fork, lane…", "", func() {
 			s.moreOpen = false

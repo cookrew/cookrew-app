@@ -107,7 +107,33 @@ func nameEditReducer(st nameEditState, a nameAction) nameEditState {
 	return st
 }
 
-// nameEdit is one card's field: the reducer's state and NameEdit.tsx's refs.
+// The places a card's name is drawn. Each place is a field of its own, as each
+// useNameEdit is (NameEdit.tsx): a card open over the crew draws the name twice,
+// and one state for both opened two fields, focused the one under the card,
+// and closed both on the press into the one in sight.
+const (
+	nameAtCrew = "crew"    // under the face on the agents stop (ZoomParts.tsx · title)
+	nameAtCard = "card"    // the open card (AgentCard.tsx · title)
+	nameAtFull = "full"    // the full view's head (StageView.tsx · NameHost menu): ⋯ → Rename lands here
+	nameAtBar  = "bar"     // the bar's card (m17_bar.go)
+	nameAtDesk = "devices" // the devices stop's pick card (devices_hands.go)
+	nameAtPet  = "pet"     // a troop pet's card (pet_cards.go)
+)
+
+// nameKey is the state's key: the card and the place.
+func nameKey(id, host string) string { return host + "\x00" + id }
+
+// osDoubleClick is the system's double-click window (platform.DefaultDoubleClick;
+// macOS: about half a second), longer than doubleMs, the press's wait.
+var osDoubleClick = 500 * time.Millisecond
+
+// nameClick is the last click on a name: which card, where, when.
+type nameClick struct {
+	id, host string
+	at       time.Time
+}
+
+// nameEdit is one place's field: the reducer's state and NameEdit.tsx's refs.
 type nameEdit struct {
 	st         nameEditState
 	phase      string // idle, editing, saving
@@ -117,19 +143,27 @@ type nameEdit struct {
 	fresh      bool // just opened: the whole name is selected
 }
 
-func (s *Store) nameEditOf(id string) *nameEdit {
+func (s *Store) nameEditOf(id, host string) *nameEdit {
 	if s.cards.names == nil {
 		s.cards.names = map[string]*nameEdit{}
 	}
-	e := s.cards.names[id]
+	key := nameKey(id, host)
+	e := s.cards.names[key]
 	if e == nil {
 		e = &nameEdit{phase: "idle"}
-		s.cards.names[id] = e
+		s.cards.names[key] = e
 	}
 	return e
 }
 
-func (e *nameEdit) dispatch(s *Store, name string, a nameAction) {
+// nameOpen is whether id's name at host is a field or says a refusal: the
+// place drawing it lifts it over its neighbours (name-edit.css · z-index 5, 44).
+func (s *Store) nameOpen(id, host string) bool {
+	e := s.cards.names[nameKey(id, host)]
+	return e != nil && (e.st.Editing || e.st.Error != nil)
+}
+
+func (e *nameEdit) dispatch(s *Store, a nameAction) {
 	e.st = nameEditReducer(e.st, a)
 	// The saved name until the card wears it; a refusal on a closed field for a moment.
 	if !e.st.Editing && (e.st.Shown != nil || e.st.Error != nil) {
@@ -148,20 +182,20 @@ func (e *nameEdit) dispatch(s *Store, name string, a nameAction) {
 	}
 }
 
-// startRename opens id's field (⋯ → Rename, a double-click).
-func (s *Store) startRename(id, name string) {
-	e := s.nameEditOf(id)
+// startRename opens the field of id's name at host (⋯ → Rename, a double-click).
+func (s *Store) startRename(id, host, name string) {
+	e := s.nameEditOf(id, host)
 	if e.phase != "idle" {
 		return
 	}
 	e.phase, e.fresh = "editing", true
 	e.generation++
 	e.clickGen++
-	e.dispatch(s, name, nameAction{Type: "start", Name: name})
+	e.dispatch(s, nameAction{Type: "start", Name: name})
 }
 
-func (s *Store) commitRename(id, name, how string) {
-	e := s.nameEditOf(id)
+func (s *Store) commitRename(id, host, name, how string) {
+	e := s.nameEditOf(id, host)
 	if e.phase != "editing" {
 		return
 	}
@@ -170,17 +204,17 @@ func (s *Store) commitRename(id, name, how string) {
 	switch plan.kind {
 	case "close":
 		e.phase = "idle"
-		e.dispatch(s, name, nameAction{Type: "cancel"})
+		e.dispatch(s, nameAction{Type: "cancel"})
 		return
 	case "refuse":
 		if !keepOpen {
 			e.phase = "idle"
 		}
-		e.dispatch(s, name, nameAction{Type: "refused", Error: plan.text, KeepOpen: keepOpen})
+		e.dispatch(s, nameAction{Type: "refused", Error: plan.text, KeepOpen: keepOpen})
 		return
 	}
 	e.phase = "saving"
-	e.dispatch(s, name, nameAction{Type: "saving"})
+	e.dispatch(s, nameAction{Type: "saving"})
 	mine := e.generation
 	src, ok := s.src.(source.Renamer)
 	save := func(ctx context.Context) (source.RenameOutcome, error) {
@@ -198,7 +232,7 @@ func (s *Store) commitRename(id, name, how string) {
 		}
 		if out.OK {
 			e.phase = "idle"
-			e.dispatch(s, name, nameAction{Type: "saved", Name: out.Name})
+			e.dispatch(s, nameAction{Type: "saved", Name: out.Name})
 			return
 		}
 		if keepOpen {
@@ -206,17 +240,47 @@ func (s *Store) commitRename(id, name, how string) {
 		} else {
 			e.phase = "idle"
 		}
-		e.dispatch(s, name, nameAction{Type: "refused", Error: out.Error, KeepOpen: keepOpen})
+		e.dispatch(s, nameAction{Type: "refused", Error: out.Error, KeepOpen: keepOpen})
 	})
 }
 
-func (s *Store) cancelRename(id, name string) {
-	e := s.nameEditOf(id)
+func (s *Store) cancelRename(id, host string) {
+	e := s.nameEditOf(id, host)
 	if e.phase != "editing" {
 		return
 	}
 	e.phase = "idle"
-	e.dispatch(s, name, nameAction{Type: "cancel"})
+	e.dispatch(s, nameAction{Type: "cancel"})
+}
+
+// nameClickOrDouble is name-edit.ts · clickOrDouble on the name at host. One
+// click presses after doubleMs; a double-click renames, even after the press
+// fired (the system's window is longer than ours). The browser counts a click
+// run by the pointer, not the element: when the press opened the card over
+// the name, the second click lands on the card's name, and renames there. MyGo
+// counts a run per element, so a second click on another place of the same
+// card, inside the system's window, is that double-click.
+func (s *Store) nameClickOrDouble(e *nameEdit, id, host, name string, double bool, press func()) {
+	last := s.cards.nameClick
+	now := time.Now()
+	s.cards.nameClick = nameClick{id: id, host: host, at: now}
+	if double || (last.id == id && last.host != host && now.Sub(last.at) < osDoubleClick) {
+		e.clickGen++
+		s.startRename(id, host, name)
+		return
+	}
+	if press == nil || e.phase != "idle" {
+		return
+	}
+	e.clickGen++
+	gen := e.clickGen
+	time.AfterFunc(doubleMs, func() {
+		s.update(func() {
+			if e.clickGen == gen {
+				press()
+			}
+		})
+	})
 }
 
 // nameLook is how a name is drawn where it stands.
@@ -225,31 +289,51 @@ type nameLook struct {
 	size   float32
 	weight int
 	color  ui.Color
-	width  float32
+	width  float32 // the most the field may take (.cr-name-input · max-width)
 }
 
-// nameHost draws id's name, or its field: one click presses (after the
-// double-click window), a double-click renames.
-func (s *Store) nameHost(c *ui.Context, k Ink, id, name string, look nameLook, press func()) {
-	s.nameHostWith(c, k, id, name, look, press, nil)
+// nameFieldWidth is .cr-name-input's: as wide as its words (field-sizing:
+// content), never under 6ch, never over the place's width, plus the padding
+// and border its negative margin gives back.
+func nameFieldWidth(c *ui.Context, look nameLook, draft string) float32 {
+	span := ui.Span{Font: look.font, Size: look.size, Weight: look.weight}
+	span.Text = draft
+	words, _ := c.MeasureText(0, span)
+	span.Text = "000000"
+	six, _ := c.MeasureText(0, span)
+	inner := max(words+2, six) // +2: the caret at the end
+	if look.width > 0 {
+		inner = min(inner, look.width)
+	}
+	return inner + 2*(5+1)
 }
 
-// nameHostWith is nameHost with the caller's own drawing of the name at rest.
-func (s *Store) nameHostWith(c *ui.Context, k Ink, id, name string, look nameLook, press func(), draw func(shown string) ui.Element) {
-	e := s.nameEditOf(id)
+// nameAlertWidth is .cr-name-error's: as wide as its words (max-content), up
+// to 320, the padding and border included.
+func nameAlertWidth(c *ui.Context, say string) float32 {
+	words, _ := c.MeasureText(0, ui.Span{Text: say, Font: Mono, Size: 11, Weight: 500})
+	return min(words+1, 320-2*(7+1)) + 2*(7+1)
+}
+
+// nameHostWith draws id's name at host, or its field: one click presses
+// (after the double-click window), a double-click renames. draw is the
+// caller's own drawing of the name at rest.
+func (s *Store) nameHostWith(c *ui.Context, k Ink, host, id, name string, look nameLook, press func(), draw func(shown string) ui.Element) {
+	e := s.nameEditOf(id, host)
 	if e.st.Shown != nil && *e.st.Shown == name {
 		e.st = nameEditReducer(e.st, nameAction{Type: "settled"})
 	}
-	// A name the caller draws sizes to its words (the crew centres it); the field keeps look.width.
-	col := ui.Column(c)
-	if draw == nil {
-		col.Width(look.width)
+	col := ui.Column(c.Key("name-host-" + host + "-" + id))
+	if e.st.Editing || e.st.Error != nil {
+		col.ZIndex(5) // over the words beside it, which its refusal falls on
 	}
 	col.Children(func() {
 		if e.st.Editing {
-			in := imeTextInputBase(c.Key("rename-"+id), &e.st.Draft).Font(look.font).FontSize(look.size).FontWeight(look.weight).
-				TextColor(k.Ink).CaretColor(k.Ink).Background(k.Paper).Border(1, k.Ink).Radius(4).Padding(1, 5).Width(look.width).
-				InsetShadow(0, 0, 0, 3, k.Wait.Alpha(0.22)).Label("Rename " + name)
+			// .cr-name-input: its margin gives back its padding and border, so the words stay where they stood.
+			in := imeTextInputBase(c.Key("rename-"+host+"-"+id), &e.st.Draft).Font(look.font).FontSize(look.size).FontWeight(look.weight).
+				TextColor(k.Ink).CaretColor(k.Ink).Background(k.Paper).Border(1, k.Ink).Radius(4).Padding(1, 5).Margin(-2, -6).
+				Width(nameFieldWidth(c, look, e.st.Draft)).InsetShadow(0, 0, 0, 3, k.Wait.Alpha(0.22)).ReadOnly(e.st.Saving).
+				Label("Rename " + name)
 			if e.st.Error != nil {
 				in.Border(1, k.Wait)
 			}
@@ -259,15 +343,15 @@ func (s *Store) nameHostWith(c *ui.Context, k Ink, id, name string, look nameLoo
 				in.Focus().SetTextSelection(0, len([]rune(e.st.Draft)))
 			}
 			if in.Changed() && e.st.Error != nil {
-				e.dispatch(s, name, nameAction{Type: "type", Draft: e.st.Draft})
+				e.dispatch(s, nameAction{Type: "type", Draft: e.st.Draft})
 			}
 			switch {
 			case in.Submitted():
-				s.commitRename(id, name, "enter")
+				s.commitRename(id, host, name, "enter")
 			case in.Shortcut(0, ui.KeyEscape):
-				s.cancelRename(id, name)
+				s.cancelRename(id, host)
 			case in.FocusLeft():
-				s.commitRename(id, name, "blur")
+				s.commitRename(id, host, name, "blur")
 			}
 		} else {
 			shown := name
@@ -283,23 +367,17 @@ func (s *Store) nameHostWith(c *ui.Context, k Ink, id, name string, look nameLoo
 			t.Key("name-" + id).Tooltip("Double-click to rename")
 			switch {
 			case t.DoubleClicked():
-				e.clickGen++
-				s.startRename(id, name)
-			case t.Clicked() && press != nil && e.phase == "idle":
-				e.clickGen++
-				gen := e.clickGen
-				time.AfterFunc(doubleMs, func() {
-					s.update(func() {
-						if e.clickGen == gen {
-							press()
-						}
-					})
-				})
+				s.nameClickOrDouble(e, id, host, name, true, press)
+			case t.Clicked():
+				s.nameClickOrDouble(e, id, host, name, false, press)
 			}
 		}
 		if e.st.Error != nil {
-			ui.Text(c, *e.st.Error).Font(Mono).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(k.Paper).Background(k.Wait).
-				Radius(4).Padding(3, 7).Wrap().MaxWidth(320).Margin(5, 0, 0, -6).Label("alert: " + *e.st.Error)
+			// .cr-name-error: said under the name, over what is there, taking no press and no room.
+			ui.Text(c, *e.st.Error).Font(Mono).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(k.Wait).Background(k.Paper).
+				Border(1, k.Wait.Alpha(0.45)).Radius(4).Shadow(0, 2, 8, 0, ui.RGB(0, 0, 0).Alpha(0.18)).Padding(3, 7).Wrap().
+				Width(nameAlertWidth(c, *e.st.Error)).
+				Attach(ui.AnchorBottomLeft, ui.AnchorTopLeft).Top(5).Left(-6).ZIndex(60).PassThrough().Label("alert: " + *e.st.Error)
 		}
 	})
 }

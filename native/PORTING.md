@@ -556,10 +556,12 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   the TS on ~11k random cases with İ, Σ, CJK and emoji (parity/oracle/prompt.mjs: who-keys, item-user, wait-choice,
   wait-answer, WaitChoices' words, send-plan, prompt-words, extras-pref, SentToast, face-tip, launch-pref,
   NewAgentTune, launch-tune, new-agent-pick, speakable, dictation, attach, draft-pictures, clipboard-image,
-  artifact-refs, mentionTarget). Not yet: the folded face's and the box's flights (face-flip, fold-flight), drops on the
+  artifact-refs, mentionTarget, pendingName + suggestionsFor). "@…" and "#…" offer the names they could become
+  while the box has the focus (prompt_suggest.go): six at most over the words, ↑ ↓, ⏎ or Tab takes one, Esc puts the
+  list away until the words change, a tap takes one and the box keeps the focus (KeepFocus). Not yet: the folded face's and the box's flights (face-flip, fold-flight), drops on the
   box or the face, Enter opening a folded box, a press outside folding it, ⌘-hold to talk, the browser's and the phone's
   ears (the console shows no mic), a spoken sentence to Sous, the browser's voice when the Mac's is missing (it says so),
-  the console's 📎 (no picker on js), the "@"/"#" suggestion list, wiring a #ref to the agent (connectNodes), the first
+  the console's 📎 (no picker on js), wiring a #ref to the agent (connectNodes), the first
   screen's box (first-run keeps its own), the harness and tune picks surviving a restart, ＋ menu's OPEN NOW rows, the
   folded face's custom tip styling (the theme's tooltip draws it). Not pixel-compared yet: no reference capture of the
   open picker or the folded face; the wait box is drawn to wait-choices.css's numbers and sits in item-note's
@@ -644,8 +646,11 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   ten more than a shape: the theme's page/note icons are drawn smaller and a rule short, so Counts now uses
   page-parts.tsx's own PAGE_GLYPH (p4_page_glyph.go) and NOTE_GLYPH, the 0.06em track and a zero left out; 10.70 → 8.22,
   the numbers a pixel up (p4CntNumLift). P6 took it to [x] (below: Counts in the crew's head, held at three scales). The crew's hover fold (zoom-frame.ts: the hovered
-  face raised ×1.19, and a card opened under the pointer stands off it) is not drawn natively: the references press
-  the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
+  face raised ×1.19, its tied faces carried out on the fold, the others a step back, the fold's faces in the paper's
+  light) and ⋯ → Agent light's light at rest (every agent its own peak, or one terrain) are drawn natively since
+  12-04 (crew_light.go, zoom/fold.go; zoom/fold_oracle_test.go asks paint for 1200 hovered and lit crews; before,
+  the row only changed its word). A card open on the crew is the card stop: the fold gives way there. The references
+  press the face without a pointer. P4: zoom/DevicesPickCard against p4-remotesmall.png (1000×440): another
   machine's card at the card stop's scale for the stage it floats over (cardStopScale: 1.1211 there, 1.4 on a desk
   with room, at most 1.5 on a phone) — card 2.77 standing at the renderer's (446, 119) 291.5 wide, Stop 4.37.
   a part (p4SecretSlot, empty 4.03 / sealed 3.99), since the renderer mounts it only inside the retired canvas card.

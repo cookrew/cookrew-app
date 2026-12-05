@@ -330,7 +330,7 @@ func TestNameEditInPlace(t *testing.T) {
 	r.called("rename rr-planner Release Planner")
 	// The saved name shows until the card wears it.
 	r.see("Release Planner")
-	if r.s.nameEditOf("rr-planner").st.Editing {
+	if r.s.nameEditOf("rr-planner", nameAtCrew).st.Editing {
 		t.Fatal("the field stayed open after the save")
 	}
 }

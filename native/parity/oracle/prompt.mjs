@@ -21,7 +21,7 @@ const entry = [
   `export { keysWord, rowLabel, subWords, footWords } from '${p}WaitChoices.tsx'`,
   `export { sendPlan } from '${p}send-plan.ts'`,
   `export { promptPlaceholder, withItemRef } from '${p}prompt-words.ts'`,
-  `export { artifactRefs, agentRefs, expandRefs } from '${p}artifact-refs.ts'`,
+  `export { artifactRefs, agentRefs, expandRefs, pendingName, suggestionsFor } from '${p}artifact-refs.ts'`,
   `export { mentionTarget } from '${p}prompt-target.ts'`,
   `export { toolsOpen } from '${p}extras-pref.ts'`,
   `export { sentLine } from '${p}SentToast.tsx'`,
@@ -113,6 +113,13 @@ const fns = {
       withItem: v.withItemRef(text, arts.find((a) => a.id === item) ?? null, arts),
       mention: v.mentionTarget(text, agents)
     }
+  },
+  // The "@…" or "#…" being typed, and the names it could become (GlobalPrompt.tsx · the suggestion list).
+  pending: (text, ats, hashes) => {
+    const pend = v.pendingName(text, { '@': ats, '#': hashes })
+    if (pend === null) return null
+    const list = (pend.sigil === '@' ? ats : hashes).map((name, i) => ({ name, i }))
+    return { sigil: pend.sigil, start: pend.start, query: pend.query, options: v.suggestionsFor(pend.query, list).map((o) => o.i) }
   },
   heard: (draft, heard, ear, phase) => [v.withHeard(draft, heard), v.earSays(ear || null, phase, heard) ?? ''],
   attach: (draft, paths, path, mime) => ({

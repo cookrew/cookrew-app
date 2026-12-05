@@ -48,6 +48,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	to, rows := s.promptTo()
 	d := s.promptDraft(to)
 	p.syncShown(to, d)
+	s.followLine(to, d, rows)
 	// A row's key typed into an empty box answers the menu the agent waits on (WaitChoices.tsx).
 	if to != "" && p.waitKey == "" && utf8.RuneCountInString(*d) == 1 && !p.who && s.waitKeyed(to, *d) {
 		*d, p.shown, p.lastShown = "", "", ""
@@ -81,6 +82,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		pw, x, y = w-16, 8, h-8-48
 	}
 	focused := c.FocusWithin(p.inRef)
+	sug := s.promptSuggestions(focused, *d, rows)
 	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
 	lift := 0.0 // --cr-tray-lift: what stands over the box stands over the tray too
 	if trayUp {
@@ -128,7 +130,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		ring = k.Seal
 	}
 	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
-	box := ui.Row(c.Key("prompt")).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
+	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
 	}
@@ -148,7 +150,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				s.itemRefChip(c, k, *it, float32(pw))
 			}
 		}
-		s.promptInput(c, k, to, name, row, menu, waiting, d, svc)
+		s.promptInput(c, k, to, name, row, menu, waiting, d, svc, sug, rows)
 		if !narrow {
 			s.promptTray(c, k, to, waiting, w, svc)
 		}
@@ -211,6 +213,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		}
 		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-top+6))
 	}
+	// The names an "@…" or "#…" could become, over everything (.cr-prompt-menu · z-index 200).
+	s.promptSuggestList(c, k, sug, x, y, w, h)
 }
 
 // promptChip is who the words go to: the agent's face and name (a tap chooses who, × lets go), or ＋ harness.

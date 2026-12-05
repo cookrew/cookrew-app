@@ -69,6 +69,7 @@ import { StarStore } from './stars'
 import { Pulse } from './pulse'
 import { FunnelCounts } from './funnel-counts'
 import { UsageCounts } from './usage-counts'
+import { createCrashIssues, readCrashIssuesEnv, type CrashIssues } from './crash-issues'
 import { createV2 } from './v2-routes'
 import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
@@ -380,9 +381,28 @@ const pricing = {
   now: () => Date.now()
 }
 
+// CRASHES INTO GITHUB ISSUES (crash-issues.ts): GlitchTip's alerts, and a sweep
+// for what it never alerts on again (a crash back after its fix). Environment
+// only — tokens never ride a flag into `ps`. Not all set: no route, one line.
+const crashEnv = readCrashIssuesEnv(process.env, DATA)
+let crashIssues: CrashIssues | undefined
+if (crashEnv.config !== null) {
+  try {
+    crashIssues = createCrashIssues(crashEnv.config)
+  } catch (error) {
+    console.error(`crash issues off: ${error instanceof Error ? error.message : 'bad settings'}`)
+  }
+}
+if (crashIssues !== undefined) {
+  const bridge = crashIssues
+  setTimeout(() => void bridge.sweep(), 30_000).unref()
+  setInterval(() => void bridge.sweep(), crashEnv.sweepMinutes * 60_000).unref()
+}
+
 createRegistry({
   store,
   log,
+  ...(crashIssues === undefined ? {} : { crashIssues }),
   identity,
   pricing,
   dev: DEV,
@@ -436,6 +456,11 @@ createRegistry({
   if (origins.api !== null) console.log(`API on ${origins.api}, called by ${origins.console}`)
   else console.log('one host answers everything (--dev)')
   if (payments.facilitator === null) console.log('payments off: no facilitator, priced presets are refused')
+  console.log(
+    crashIssues === undefined
+      ? `crash issues off${crashEnv.missing.length > 0 ? ` (not set: ${crashEnv.missing.join(', ')})` : ''}`
+      : `crash issues: GlitchTip alerts → ${crashEnv.config?.github.repo} issues, swept every ${crashEnv.sweepMinutes} min`
+  )
   if (names !== undefined && DNS_NS !== null) {
     // ONE LINE PER FEATURE, and nothing in either of them that is a secret:
     // the zone, the port and the glue are public by definition (they are typed

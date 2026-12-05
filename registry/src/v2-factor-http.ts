@@ -6,7 +6,7 @@ import { SESSION_COOKIE, type V2Context } from './v2-routes'
 import type { Pending } from './v2-pending'
 import { SESSION_TTL_MS } from './v2-tokens'
 import { tokenExpiry, type VerifiedBy } from './v2-session-age'
-import { authorizeSession, stillOpen } from './auth-finish'
+import { authorizeSession, stillOpen, type FirstFactor } from './auth-finish'
 import { heldForOpener } from './auth-step-up'
 
 /**
@@ -167,7 +167,8 @@ export function finishRung(ctx: V2Context, pending: Pending, id: string, by: Ver
     noContent(ctx.response)
     return
   }
-  if (completeSignIn(ctx, pending.username, pending.device, by)) ctx.v2.factors.pending.close(id)
+  // A sign-in pending was opened by its first step: the password, or a provider's trip (`via`).
+  if (completeSignIn(ctx, pending.username, pending.device, by, true, pending.via === undefined ? 'password' : 'provider')) ctx.v2.factors.pending.close(id)
 }
 
 /**
@@ -178,8 +179,16 @@ export function finishRung(ctx: V2Context, pending: Pending, id: string, by: Ver
 /**
  * `trust: false`: the second step was set up in this same sign-in, so it proves
  * no more than the first factor did, and the machine is not trusted by it.
+ * `firstFactor`: what the sign-in's first step was (auth-finish.ts · signInProvesPass).
  */
-export function completeSignIn(ctx: V2Context, username: string, device: unknown, by: VerifiedBy | null, trust: boolean = true): boolean {
+export function completeSignIn(
+  ctx: V2Context,
+  username: string,
+  device: unknown,
+  by: VerifiedBy | null,
+  trust: boolean = true,
+  firstFactor: FirstFactor = null
+): boolean {
   const { v2, response } = ctx
   // Cancelled while this rung was being climbed: nothing attaches.
   if (ctx.auth !== undefined && !stillOpen(ctx, ctx.auth.request)) return false
@@ -193,7 +202,8 @@ export function completeSignIn(ctx: V2Context, username: string, device: unknown
   if (ctx.auth !== undefined) {
     return authorizeSession(ctx, ctx.auth.request, username, attached.device.id, attached.account.passwordless !== true, {
       ...(by === null ? {} : { verifiedBy: by }),
-      ...(trust ? {} : { trust: false as const })
+      ...(trust ? {} : { trust: false as const }),
+      firstFactor
     })
   }
   const session = v2.accounts.startSession(username, attached.device.id, { ...(by === null ? {} : { verifiedBy: by }), ...(trust ? {} : { trust: false as const }) })

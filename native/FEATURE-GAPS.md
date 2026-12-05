@@ -149,6 +149,7 @@ fixed one driven by a Tester or a real cookrewd.
 | C4 | Agent life on a real daemon: board → card → full → type in its shell → note + browser wired → × removes, shell ends | yes | untested end to end | P1 | 6c1cc142 · TestRealCookrewdAgentLifecycle |
 | C5 | Notifications main takes back on focus leave Notification Center (notifier.ts · clear) | yes | CloseNotification was empty | P1 | 8968e205 · TestP1ShownNotesClose |
 | C6 | A make's event toasts (.spawn-toasts, top 60 right 16) cover the full view's tool corner until they clear | same in both | same | — | logged, not a gap |
+| C7 | The box's draft IS the agent's input line (live-line.ts, owner 2026-12-04: a send from the box stayed in LIVE unsent, CHAT/LOG never saw it): words typed onto the line as written, a send is what is left + an Enter of its own (Codex: box rebuilt), LIVE's words come back into the box | yes | the whole draft in one burst with its Enter behind it on send; LIVE's words never came back | — | live_line.go · TestTheBoxTypesItsWordsOnTheLineAndSendsOnlyEnter, TestWordsTypedInLiveComeIntoTheBox |
 
 Checked and the same in both: notifications and their click, tray rows, focus/blur to
 the notifier, dialogs, ⌘V into a terminal, files dropped on a terminal, "/" opens the

@@ -1,0 +1,109 @@
+{
+  "about": "The steps before a crash (breadcrumbs): one list of cases both halves are held to — src/shared/crash-trail.ts (tests/crash-trail.test.ts) and native/core/crash/trail.go (trail_test.go). A trail is <COOKREW_HOME>/crash-reports/breadcrumbs/<daemon|app>.jsonl, one {t, e, d?} a line; until is the report's time (null: the newest step, for a run found unclean at the next start).",
+  "limits": { "entries": 100, "ageMs": 1800000 },
+  "events": {
+    "daemon": {
+      "app_started": [],
+      "workspace_created": [],
+      "terminal_opened": [],
+      "agent_started": [],
+      "browser_card_opened": [],
+      "room_shared": [],
+      "pair_started": [],
+      "pair_done": [],
+      "update_installed": [],
+      "crash_reported": []
+    },
+    "app": {
+      "app_started": [],
+      "daemon_started": [],
+      "daemon_exited": ["code", "signal"],
+      "power": ["state"],
+      "open_url": ["scheme"],
+      "second_instance": [],
+      "quit": [],
+      "relaunch": []
+    }
+  },
+  "cases": [
+    {
+      "name": "both trails, in time order, each step marked with the process it came from",
+      "until": 1796344200000,
+      "daemon": "{\"t\":1796344102000,\"e\":\"app_started\"}\n{\"t\":1796344150500,\"e\":\"terminal_opened\"}\n{\"t\":1796344160000,\"e\":\"agent_started\"}\n",
+      "app": "{\"t\":1796344100000,\"e\":\"app_started\"}\n{\"t\":1796344101000,\"e\":\"daemon_started\"}\n{\"t\":1796344190000,\"e\":\"power\",\"d\":{\"state\":\"resume\"}}\n",
+      "breadcrumbs": [
+        { "timestamp": 1796344100, "type": "default", "category": "app", "level": "info", "message": "app_started" },
+        { "timestamp": 1796344101, "type": "default", "category": "app", "level": "info", "message": "daemon_started" },
+        { "timestamp": 1796344102, "type": "default", "category": "daemon", "level": "info", "message": "app_started" },
+        { "timestamp": 1796344150.5, "type": "default", "category": "daemon", "level": "info", "message": "terminal_opened" },
+        { "timestamp": 1796344160, "type": "default", "category": "daemon", "level": "info", "message": "agent_started" },
+        { "timestamp": 1796344190, "type": "default", "category": "app", "level": "info", "message": "power", "data": { "state": "resume" } }
+      ]
+    },
+    {
+      "name": "the same moment in both: the app's first, then each file's own order",
+      "until": 1796344200000,
+      "daemon": "{\"t\":1796344150000,\"e\":\"terminal_opened\"}\n{\"t\":1796344150000,\"e\":\"agent_started\"}\n",
+      "app": "{\"t\":1796344150000,\"e\":\"quit\"}\n",
+      "breadcrumbs": [
+        { "timestamp": 1796344150, "type": "default", "category": "app", "level": "info", "message": "quit" },
+        { "timestamp": 1796344150, "type": "default", "category": "daemon", "level": "info", "message": "terminal_opened" },
+        { "timestamp": 1796344150, "type": "default", "category": "daemon", "level": "info", "message": "agent_started" }
+      ]
+    },
+    {
+      "name": "a line torn by the process dying mid-write, and lines that are not steps, are passed over",
+      "until": 1796344200000,
+      "daemon": "{\"t\":1796344150000,\"e\":\"terminal_opened\"}\nnot json\n[1,2]\n{\"e\":\"pair_done\"}\n{\"t\":\"soon\",\"e\":\"pair_done\"}\n{\"t\":1796344155000.5,\"e\":\"pair_done\"}\n{\"t\":-5,\"e\":\"pair_done\"}\n{\"t\":1796344156000,\"e\":7}\n\n{\"t\":1796344160000,\"e\":\"agent_started\"}\n{\"t\":1796344170000,\"e\":\"workspace_cr",
+      "app": "",
+      "breadcrumbs": [
+        { "timestamp": 1796344150, "type": "default", "category": "daemon", "level": "info", "message": "terminal_opened" },
+        { "timestamp": 1796344160, "type": "default", "category": "daemon", "level": "info", "message": "agent_started" }
+      ]
+    },
+    {
+      "name": "older than 30 minutes before the report: left out (the boundary itself is in)",
+      "until": 1796344200000,
+      "daemon": "{\"t\":1796342399999,\"e\":\"terminal_opened\"}\n{\"t\":1796342400000,\"e\":\"agent_started\"}\n",
+      "app": "{\"t\":1796340000000,\"e\":\"app_started\"}\n",
+      "breadcrumbs": [
+        { "timestamp": 1796342400, "type": "default", "category": "daemon", "level": "info", "message": "agent_started" }
+      ]
+    },
+    {
+      "name": "only the names and fields on the lists: anything else is left out, never passed on",
+      "until": 1796344200000,
+      "daemon": "{\"t\":1796344100000,\"e\":\"prompt_sent\"}\n{\"t\":1796344101000,\"e\":\"terminal_opened\",\"d\":{\"preset\":\"Claude\",\"cwd\":\"/Users/alice/work\"}}\n{\"t\":1796344102000,\"e\":\"constructor\"}\n{\"t\":1796344103000,\"e\":\"__proto__\"}\n",
+      "app": "{\"t\":1796344110000,\"e\":\"power\",\"d\":{\"state\":\"lock-screen\",\"note\":\"/Users/alice/secret\"}}\n{\"t\":1796344111000,\"e\":\"daemon_exited\",\"d\":{\"code\":1,\"signal\":\"\"}}\n{\"t\":1796344112000,\"e\":\"open_url\",\"d\":{\"scheme\":\"cookrew://pair?code=x\"}}\n{\"t\":1796344113000,\"e\":\"terminal_opened\"}\n{\"t\":1796344114000,\"e\":\"daemon_exited\",\"d\":{\"code\":1.5,\"signal\":\"SIGKILL\"}}\n{\"t\":1796344115000,\"e\":\"daemon_exited\",\"d\":{\"code\":99999999999}}\n{\"t\":1796344116000,\"e\":\"open_url\",\"d\":{\"scheme\":\"cookrew-machine\"}}\n{\"t\":1796344117000,\"e\":\"daemon_exited\",\"d\":{\"code\":-1,\"signal\":[\"SIGTERM\"]}}\n{\"t\":1796344118000,\"e\":\"power\",\"d\":{\"state\":\"a-very-long-state-name-that-is-past-forty-chars\"}}\n{\"t\":1796344119000,\"e\":\"power\",\"d\":\"resume\"}\n",
+      "breadcrumbs": [
+        { "timestamp": 1796344101, "type": "default", "category": "daemon", "level": "info", "message": "terminal_opened" },
+        { "timestamp": 1796344110, "type": "default", "category": "app", "level": "info", "message": "power", "data": { "state": "lock-screen" } },
+        { "timestamp": 1796344111, "type": "default", "category": "app", "level": "info", "message": "daemon_exited", "data": { "code": 1 } },
+        { "timestamp": 1796344112, "type": "default", "category": "app", "level": "info", "message": "open_url" },
+        { "timestamp": 1796344114, "type": "default", "category": "app", "level": "info", "message": "daemon_exited", "data": { "signal": "SIGKILL" } },
+        { "timestamp": 1796344115, "type": "default", "category": "app", "level": "info", "message": "daemon_exited" },
+        { "timestamp": 1796344116, "type": "default", "category": "app", "level": "info", "message": "open_url", "data": { "scheme": "cookrew-machine" } },
+        { "timestamp": 1796344117, "type": "default", "category": "app", "level": "info", "message": "daemon_exited", "data": { "code": -1 } },
+        { "timestamp": 1796344118, "type": "default", "category": "app", "level": "info", "message": "power" },
+        { "timestamp": 1796344119, "type": "default", "category": "app", "level": "info", "message": "power" }
+      ]
+    },
+    {
+      "name": "no time given (a run found unclean at the next start): the window ends at the newest step",
+      "until": null,
+      "daemon": "{\"t\":1796330000000,\"e\":\"terminal_opened\"}\n{\"t\":1796342200000,\"e\":\"agent_started\"}\n",
+      "app": "{\"t\":1796344000000,\"e\":\"power\",\"d\":{\"state\":\"suspend\"}}\n",
+      "breadcrumbs": [
+        { "timestamp": 1796342200, "type": "default", "category": "daemon", "level": "info", "message": "agent_started" },
+        { "timestamp": 1796344000, "type": "default", "category": "app", "level": "info", "message": "power", "data": { "state": "suspend" } }
+      ]
+    },
+    {
+      "name": "no trail at all",
+      "until": 1796344200000,
+      "daemon": "",
+      "app": "",
+      "breadcrumbs": []
+    }
+  ]
+}
