@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CrIcon } from '../icons'
 import type { ConsoleParts } from './console-wiring'
-import type { ConsoleMachine } from './console-devices'
+import { pairingBanner, type ConsoleMachine } from './console-devices'
 import type { ConsoleView } from './console-navigator'
 import type { GateState } from './console-gate'
 import { DevicesCanvas, type CanvasMachine } from '../zoom/DevicesCanvas'
@@ -12,7 +12,7 @@ import '../header.css'
 import type { MachineView } from '../zoom/zoom-model'
 import type { ConsolePush } from './console-push'
 import { PushMenuItem } from './ConsolePushItem'
-import { PairAction } from './PairAction'
+import { PairAction, PairLink } from './PairAction'
 
 /**
  * THE ACCOUNT'S MACHINES. Each is drawn as a machine: a frame, a screen, its
@@ -184,6 +184,7 @@ function Gate({ gate, state, asked }: { gate: ConsoleParts['gate']; state: Extra
 export function ConsoleDevicesView({ parts, view, notice, username }: { parts: ConsoleParts; view: Extract<ConsoleView, { kind: 'devices' | 'entering' }>; notice: string | null; username: string }): React.JSX.Element {
   const { devices, gate, runtime, config, push } = parts
   const list = useSyncExternalStore(devices.subscribe, devices.get, devices.get)
+  const pairing = pairingBanner(list.machines)
   const gateState = useSyncExternalStore(gate.subscribe, gate.get, gate.get)
   // On screen: each readable machine is asked for its own summary, and asked again, until this is gone.
   useEffect(() => devices.watch(), [devices])
@@ -213,6 +214,13 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
         </p>
       )}
       {(gateState.status === 'closed' || gateState.status === 'away') && <Gate gate={gate} state={gateState} asked={wantsId} />}
+      {/* A machine that takes only sealed connections, not paired with yet: the way that opens it is pairing. */}
+      {!notice && pairing !== null && (
+        <p className="cd-notice" role="status">
+          <span>{pairing}</span>
+          <PairLink />
+        </p>
+      )}
       {selectedSandbox && (
         <Suspense fallback={null}>
           <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />

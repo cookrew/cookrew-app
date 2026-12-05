@@ -10,11 +10,15 @@ import { needsPairing } from '../account-pair-client'
  */
 export { needsPairing }
 
-export function PairAction({ message, base = '' }: { message: string | null | undefined; base?: string }): React.JSX.Element | null {
-  if (!needsPairing(message)) return null
+/** The link itself: to the pair page, where the machine's code is typed. */
+export function PairLink({ base = '' }: { base?: string }): React.JSX.Element {
   return (
     <a className="cd-primary cd-pair-action" href={`${base}/pair`}>
       Pair this browser
     </a>
   )
+}
+
+export function PairAction({ message, base = '' }: { message: string | null | undefined; base?: string }): React.JSX.Element | null {
+  return needsPairing(message) ? <PairLink base={base} /> : null
 }

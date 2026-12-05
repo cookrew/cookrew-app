@@ -67,7 +67,6 @@ const EXPLAINED: readonly { readonly why: string; readonly match: RegExp }[] = [
   { why: 'the static host was stopped on purpose (the console’s own report of the same)', match: /(version\.json|sw\.js).*(Failed to fetch|ERR_CONNECTION_REFUSED)|Failed to fetch.*(version\.json|sw\.js)/ },
   { why: 'signing out asks the registry, with the device key, whether the sign-in is really over: its 401 is the yes', match: /^401 POST http:\/\/api\.localhost:\d+\/v2\/sessions\/renew$/ },
   { why: 'a browser holding no pass asks first whether it is a phone paired by a code: its 403 is the no (console-gate.ts · pairedPass)', match: /^403 POST http:\/\/api\.localhost:\d+\/v2\/me\/device-grant\/phone$/ },
-  { why: 'a machine that takes only sealed connections refuses the first plain request; the page goes again sealed on its account session', match: /^403 (GET|POST) http:\/\/api\.localhost:\d+\/api\/m$/ },
   { why: 'the sign-in ended (thirty days on): its renewal is refused once, and the page goes to sign in again', match: /^401 GET http:\/\/api\.localhost:\d+\/v2\/sessions\/renew-nonce$/ },
   { why: 'a session that ended is refused once before it is renewed', match: /^401 (GET|POST) http:\/\/api\.localhost:\d+\/(v2\/me\/|api\/m\/)/ }
 ]
