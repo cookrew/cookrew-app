@@ -1,8 +1,9 @@
-import { remoteMachineCall, type RemoteMachineAnswer } from '../../shared/remote-machine-calls'
+import { remoteMachineCall, type RemoteMachineAnswer, type RemoteMachineCall } from '../../shared/remote-machine-calls'
 import type { EnterResult } from './account-pair-client'
 import { tokenKeyForBase } from './pairing-scope'
 import { CROSS_ORIGIN_NO_COOKIE } from './data-plane'
 import { RELAY_NO_LINK, RELAY_UNAUTHENTICATED } from '../../shared/machine-relay'
+import type { NewAgentChoice } from './new-agent-call'
 
 /**
  * EVERY MACHINE OF THE ACCOUNT, FROM THE CONSOLE, WHICHEVER ONE IS IN SCOPE
@@ -51,9 +52,32 @@ export interface RelayMachines {
   gaugesOf(machineId: string): Promise<unknown | null>
   /** What stood in the way the last time it was asked; null once it answered. */
   why(machineId: string): MachineBlock | null
+  /** The harnesses a new agent can take there (new-agent-call.ts); [] when it does not say. */
+  presetsOf(machineId: string): Promise<string[]>
+  /** A new agent in that machine's workspace, its first task given (new-agent-call.ts); NOTHING for a call that is not one. */
+  newAgent(machineId: string, workspaceId: string, choice: NewAgentChoice): Promise<RemoteMachineAnswer>
 }
 
 const NOTHING: RemoteMachineAnswer = { status: 0, body: null }
+
+/**
+ * TWO MORE A PAGE MAKES AND A MACHINE DOES NOT (console 2026-12-05): its own sandbox's room
+ * cards and who may use each browser, as the owner's Share sheet reads and sets them
+ * (console/console-owner-room.ts). The page holds the owner's key to that sandbox already;
+ * the machine-to-machine list (shared/remote-machine-calls.ts) is not widened by them.
+ */
+const PAGE_ONLY: readonly { readonly method: 'GET' | 'POST'; readonly pattern: RegExp }[] = [
+  { method: 'GET', pattern: /^api\/room\/cards$/ },
+  { method: 'POST', pattern: /^api\/room\/cards\/[A-Za-z0-9_-]{1,128}\/grants$/ }
+]
+
+/** The call as this page may make it: the machines' own list, then the page's two. */
+export function pageMachineCall(method: unknown, route: unknown): RemoteMachineCall | null {
+  const shared = remoteMachineCall(method, route)
+  if (shared) return shared
+  if ((method !== 'GET' && method !== 'POST') || typeof route !== 'string' || route.length > 300) return null
+  return PAGE_ONLY.some((one) => one.method === method && one.pattern.test(route)) ? { method, route, binary: false } : null
+}
 const MACHINE_ID = /^[0-9a-f-]{36}$/i
 const BODY_MAX = 64 * 1024
 const PICTURE_MAX = 4 * 1024 * 1024
@@ -244,7 +268,7 @@ export function createRelayMachines(deps: RelayMachineDeps): RelayMachines {
 
   return {
     call(machineId, method, route, body) {
-      const call = remoteMachineCall(method, route)
+      const call = pageMachineCall(method, route)
       if (call === null) return Promise.resolve(NOTHING)
       let sent: string | undefined
       if (call.method === 'POST' && body !== undefined) {
@@ -256,7 +280,20 @@ export function createRelayMachines(deps: RelayMachineDeps): RelayMachines {
     },
     fleetOf: (machineId) => read(machineId, 'api/fleet'),
     gaugesOf: (machineId) => read(machineId, 'api/fleet/gauges'),
-    why: (machineId) => blocks.get(machineId.toLowerCase()) ?? null
+    why: (machineId) => blocks.get(machineId.toLowerCase()) ?? null,
+    // Asked for only by the prompt's box: its module is a chunk, not the console's first load.
+    presetsOf: async (machineId) => {
+      const { presetNamesOf, PRESETS_ROUTE } = await import('./new-agent-call')
+      return presetNamesOf(await read(machineId, PRESETS_ROUTE))
+    },
+    async newAgent(machineId, workspaceId, choice) {
+      const { newAgentCall } = await import('./new-agent-call')
+      const call = newAgentCall(workspaceId, choice)
+      if (call === null) return NOTHING
+      const sent = JSON.stringify(call.body)
+      if (sent.length > BODY_MAX) return NOTHING
+      return send(machineId, 'POST', call.route, sent, false)
+    }
   }
 }
 
