@@ -24,8 +24,31 @@
  * `allowed` is asked for each gesture and each key, and a refusal is said once
  * per gesture (`onRefused`).
  */
-import { LAYOUT_GESTURE_MS_MAX, type LayoutUp } from '../../shared/layout-wire'
-import { KEYS } from '../replica/replica-intents'
+import { LAYOUT_GESTURE_MS_MAX, type LayoutUp, type LayoutKey } from '../../shared/layout-wire'
+/** How each allowed key is pressed: its virtual key code, Enter's text, and macOS's editing command. */
+export interface KeyCode {
+  readonly code: number
+  readonly text?: string
+  readonly mac?: string
+}
+
+export const KEYS: Record<LayoutKey, KeyCode> = {
+  Enter: { code: 13, text: '\r' },
+  Tab: { code: 9 },
+  Backspace: { code: 8, mac: 'deleteBackward' },
+  Delete: { code: 46, mac: 'deleteForward' },
+  Escape: { code: 27, mac: 'cancelOperation' },
+  ArrowUp: { code: 38, mac: 'moveUp' },
+  ArrowDown: { code: 40, mac: 'moveDown' },
+  ArrowLeft: { code: 37, mac: 'moveLeft' },
+  ArrowRight: { code: 39, mac: 'moveRight' },
+  Home: { code: 36, mac: 'scrollToBeginningOfDocument' },
+  End: { code: 35, mac: 'scrollToEndOfDocument' },
+  PageUp: { code: 33, mac: 'scrollPageUp' },
+  PageDown: { code: 34, mac: 'scrollPageDown' }
+}
+
+
 
 /** A backlog later than this is re-anchored to now. */
 export const LAYOUT_LATE_MS = 40

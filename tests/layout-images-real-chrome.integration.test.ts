@@ -16,7 +16,7 @@ import type { Duplex } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createCastEncoder } from '../src/main/cast-encoder'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
-import { createReplicaRoute, dispatchUpgrade, type ReplicaRoute } from '../src/main/replica/replica-route'
+import { createLayoutRoute, dispatchUpgrade, type LayoutRoute } from '../src/main/layout/layout-route'
 import type { LayoutVideo } from '../src/shared/layout-wire'
 import { encoderChrome } from './support/encoder-chrome'
 import { LayoutWatcher } from './support/layout-watcher'
@@ -83,7 +83,7 @@ describe.skipIf(!enabled)('images loaded before the phone came, in real Chrome',
   const pages: Record<string, string> = {}
   let server: http.Server
   let origin = ''
-  let route: ReplicaRoute
+  let route: LayoutRoute
   let instance: HeadlessInstance
   let encoder: Awaited<ReturnType<typeof encoderChrome>>
   const report: Record<string, unknown> = {}
@@ -110,12 +110,12 @@ describe.skipIf(!enabled)('images loaded before the phone came, in real Chrome',
       <img src="/big.png" style="width:200px;height:170px">${photos.map((_, i) => `<img src="/photo${i}.png">`).join('')}`
     pages.heavy = `<!doctype html><style>img{width:40px;height:40px}</style>${heavy.map((_, i) => `<img src="/heavy${i}.png">`).join('')}`
     encoder = await encoderChrome(chrome as string, `${origin}/encoder`)
-    route = createReplicaRoute({
+    route = createLayoutRoute({
       getInstance: async () => instance,
       enabled: () => true,
       paired: (token) => token === 'tok',
-      replicaOn: () => true,
-      layout: { encoder: createCastEncoder(async () => encoder.page) }
+      layoutOn: () => true,
+      encoder: createCastEncoder(async () => encoder.page)
     })
   }, 60_000)
 

@@ -80,7 +80,7 @@ import { fromTheMacsOwnPage, handleUseSourceRoutes, isUseSourceRoute } from "./u
 import { handleUnlockGrantRoutes, isUnlockGrantRoute } from "./unlock-grant-routes";
 import type { UnlockGrantDoor } from "./unlock-grant";
 import { cameOverRelayLine, carriesSealProof, sealedPeerOf, sealedV2Of } from "./seal-proof";
-import { replicaLineRefused } from "./replica/replica-line";
+import { layoutLineRefused } from "./layout/layout-line";
 import { DOOR_MARKER } from "../shared/remote-unlock";
 import { UNLOCK_GRANT_EVENT } from "../shared/unlock-grant";
 import type { ViewerWho } from "../shared/remote-access";
@@ -1222,7 +1222,7 @@ export async function handleMobileApi(
   // THE BROWSER CARD'S SOCKET OVER PLAIN HTTP (socket-bridge.ts): down as an
   // event stream, up as POSTs — the two things the relay carries.
   if (deps.socketBridge && p === SOCKET_BRIDGE_PATH && method === "GET") {
-    // A card's page replica is its text: never on the plain relay line (replica/replica-route.ts).
+    // A card's layout stream is its text: never on the plain relay line (layout/layout-route.ts).
     const plainLine = cameOverRelayLine(request);
     const resuming = url.searchParams.get("resume");
     if (resuming !== null) {
@@ -1232,8 +1232,8 @@ export async function handleMobileApi(
       return true;
     }
     const target = url.searchParams.get("path") ?? "";
-    if (replicaLineRefused(target, plainLine)) {
-      respondJson(response, 403, { error: "the page replica travels sealed or direct only" });
+    if (layoutLineRefused(target, plainLine)) {
+      respondJson(response, 403, { error: "the layout stream travels sealed or direct only" });
       return true;
     }
     const v = Number(url.searchParams.get("v") ?? 1);
@@ -1258,7 +1258,7 @@ export async function handleMobileApi(
       respondJson(response, 400, { error: "m must be a short list of strings" });
       return true;
     }
-    // A page replica's input is its text too: never taken from the plain relay line (socket-bridge.ts · post).
+    // The layout stream's input is its text too: never taken from the plain relay line (socket-bridge.ts · post).
     if (!deps.socketBridge.post(bridgePost[1], { m: messages, s: start, a: painted, v: decoded, end: leaving }, presentedToken(request, url), cameOverRelayLine(request))) {
       respondJson(response, 404, { error: "no such bridged socket" });
       return true;

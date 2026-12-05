@@ -13,7 +13,7 @@
  */
 import type { LayoutList } from '../../../shared/layout-list'
 import { LAYOUT_IMAGE_PARTS_MAX, type LayoutImageChunk } from '../../../shared/layout-wire'
-import { fromBase64 } from '../replica/replica-inflate'
+import { fromBase64 } from './layout-inflate'
 import type { Decoded } from './layout-gl'
 
 /** Base64 characters held for images not yet whole, across all of them. */

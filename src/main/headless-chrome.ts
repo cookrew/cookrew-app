@@ -34,7 +34,7 @@ import { COPY_BINDING, PAGE_COPY_SCRIPT, PASTE_FUNCTION, copyText } from './page
 import { FIELDS_BINDING, FIELDS_WATCH, PAGE_FIELDS_SCRIPT, sanitizeFieldReport, type FieldReport } from './page-fields'
 import { restoreCardCookies } from './card-cookie-restore'
 import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
-import type { ReplicaCdp } from './replica/replica-tap'
+import type { LayoutCdp } from './layout/cdp'
 import { keychainOutOfReach as keychainOutOfReachFor } from './chrome-keychain.mjs'
 import { PAGE_BODIES_TOTAL_BYTES, acquirePageBodies } from './layout/page-bodies'
 
@@ -864,7 +864,7 @@ export class HeadlessInstance {
    * (replica/replica-tap.ts), which goes into an isolated world of that page.
    * Null before a page is attached.
    */
-  replicaTarget(): ReplicaCdp | null {
+  replicaTarget(): LayoutCdp | null {
     return this.pages.get(this.activeTabId)?.cdp ?? null
   }
 

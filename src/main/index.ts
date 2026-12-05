@@ -341,8 +341,8 @@ import type { PresetPricing } from '../shared/preset-manifest'
 import { carrySessionToCwd } from './session-move'
 import { moveTerminalCwd } from './terminal-cwd'
 import { createBrowserCast } from './browser-cast'
-import { createReplicaRoute, dispatchUpgrade } from './replica/replica-route'
-import { replicaEnabled } from './replica/replica-setting'
+import { createLayoutRoute, dispatchUpgrade } from './layout/layout-route'
+import { layoutOn } from './layout/layout-setting'
 import { createCastEncoder } from './cast-encoder'
 import { ElectronEncoderWindow } from './cast-encoder-window'
 import { createBrowserCastIpc } from './browser-cast-ipc'
@@ -8430,7 +8430,7 @@ const watchedCards = new Set<string>()
 const browserManager = new HeadlessBrowserManager({
   enabled: interactiveBrowserEnabled,
   // With the page replica switch on, each card page keeps its image bodies for a phone that comes later (layout/page-bodies.ts).
-  keepPageBodies: () => replicaEnabled(),
+  keepPageBodies: () => layoutOn(),
   wasWatched: (browserId) => watchedCards.has(browserId),
   onCardWatched: (browserId) => void watchedCards.add(browserId),
   chromePath: findChrome,
@@ -8464,7 +8464,7 @@ const browserManager = new HeadlessBrowserManager({
     remoteDesk.cardGone(browserId)
     browserCast.drop(browserId)
     browserCastIpc.drop(browserId)
-    replicaRoute.drop(browserId)
+    layoutRoute.drop(browserId)
   }
 })
 
@@ -8513,15 +8513,15 @@ const browserCast = createBrowserCast({
  * beside the live view and let in by the same pairing. Off unless
  * ~/.cookrew/replica.json says {"enabled": true}, read per viewer.
  */
-const replicaRoute = createReplicaRoute({
+const layoutRoute = createLayoutRoute({
   getInstance: (browserId) => browserManager.get(browserId),
   enabled: streamsCard,
   allowedOrigins: () => allowedCompanionOrigins(consoleOrigin()),
   paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
   who: viewerWho,
-  replicaOn: () => replicaEnabled(),
-  // The layout stream (`mode=layout`) encodes its ROI video in the live view's encoder window, within its session cap.
-  layout: { encoder: castEncoder }
+  layoutOn: () => layoutOn(),
+  // ROI video is encoded in the live view's own encoder window, within its session cap.
+  encoder: castEncoder
 })
 
 const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
@@ -9774,10 +9774,8 @@ app.whenReady().then(() => {
     interactiveBrowserEnabled,
     browserThumbRequested: noteBrowserViewed,
     browserTileWake: (ids) => tileWake.want(ids),
-    // The page replica's own path to it; every other socket to the cast exactly as before.
-    onUpgrade: dispatchUpgrade(replicaRoute, (request, socket) => browserCast.upgrade(request, socket)),
-    // A page replica's pictures and fonts, by ref, on the replica's own guards (replica/replica-res-route.ts).
-    replicaResource: (request, response) => replicaRoute.serveResource(request, response),
+    // The layout stream's own path to it; every other socket to the cast exactly as before.
+    onUpgrade: dispatchUpgrade(layoutRoute, (request, socket) => browserCast.upgrade(request, socket)),
     // Built renderer bundle — served to phones so mobile gets the full
     // desktop canvas UI. Dev proxies Vite so LAN phones get live code; a
     // tailnet peer gets this bundle instead, because the unbundled graph is
@@ -10012,7 +10010,7 @@ app.on('before-quit', (event) => {
   defaultProducerLease().retireAll()
   browserCast.shutdown()
   browserCastIpc.shutdown()
-  replicaRoute.shutdown()
+  layoutRoute.shutdown()
   // The line goes down BEFORE the app does, so the registry stops handing the
   // owner's phone a name whose Mac is quitting — a downlink the process drops
   // silently is a relay that claims this desktop for as long as it takes the

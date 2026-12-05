@@ -9,7 +9,7 @@
  * away mid-stop must not keep the rest from running).
  */
 import { randomBytes } from 'node:crypto'
-import type { ReplicaCdp } from '../replica/replica-tap'
+import type { LayoutCdp } from './cdp'
 import { LAYOUT_STOP, LAYOUT_TURNED_STORE, layoutBindingName, layoutWatchScript, layoutWorldName } from './layout-watch'
 
 export type WatchSignal = 'm' | 'f1' | 'f0' | 's' | 'p'
@@ -37,7 +37,7 @@ const SIGNALS = new Set<WatchSignal>(['m', 'f1', 'f0', 's', 'p'])
 /** Turned fields read back in one ask, at most (more: the document fails closed). */
 const TURNED_MAX = 256
 
-export async function startLayoutPage(cdp: ReplicaCdp, events: LayoutPageEvents): Promise<LayoutPageHooks> {
+export async function startLayoutPage(cdp: LayoutCdp, events: LayoutPageEvents): Promise<LayoutPageHooks> {
   const tag = randomBytes(6).toString('hex')
   const world = layoutWorldName(tag)
   const binding = layoutBindingName(tag)

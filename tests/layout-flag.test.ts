@@ -1,44 +1,43 @@
-// The layout stream is the phone's default face for a web card; `?layout=0` and storage turn it off; an explicit
-// replica opt-in keeps the old DOM replica (path/replica-flag.ts, replica/replica-face.ts), and its order of sequences.
+// The layout stream is the phone's default face for a web card; `cookrew.replica = '0'` and `?replica=0` turn it
+// off (the picture), and the order of layout updates (path/replica-flag.ts, layout/layout-face.ts).
 import { afterEach, describe, expect, it } from 'vitest'
-import { applyLayoutParam, forgetPageLayoutChoice, layoutEnabled, LAYOUT_FLAG } from '../src/renderer/src/path/replica-flag'
-import { replicaFaceFor } from '../src/renderer/src/replica/replica-face'
+import { applyReplicaParam, forgetPageReplicaChoice, replicaEnabled, REPLICA_FLAG } from '../src/renderer/src/path/replica-flag'
+import { layoutFaceFor } from '../src/renderer/src/layout/layout-face'
 import { createLayoutSequence } from '../src/renderer/src/layout/layout-sequence'
 import type { LayoutUpdate } from '../src/shared/layout-wire'
 
 const storage = (value: string | null): Pick<Storage, 'getItem' | 'setItem'> & { saved: Record<string, string> } => {
-  const saved: Record<string, string> = value === null ? {} : { [LAYOUT_FLAG]: value }
+  const saved: Record<string, string> = value === null ? {} : { [REPLICA_FLAG]: value }
   return { saved, getItem: (k) => saved[k] ?? null, setItem: (k, v) => void (saved[k] = v) }
 }
 
-afterEach(() => forgetPageLayoutChoice())
+afterEach(() => forgetPageReplicaChoice())
 
 describe('the flag', () => {
   it('is on by default and when storage cannot be read; only "0" turns it off', () => {
-    expect(layoutEnabled(storage(null))).toBe(true)
-    expect(layoutEnabled(null)).toBe(true)
-    expect(layoutEnabled(storage('1'))).toBe(true)
-    expect(layoutEnabled(storage('0'))).toBe(false)
-    expect(layoutEnabled({ getItem: () => { throw new Error('denied') } })).toBe(true)
+    expect(replicaEnabled(storage(null))).toBe(true)
+    expect(replicaEnabled(null)).toBe(true)
+    expect(replicaEnabled(storage('1'))).toBe(true)
+    expect(replicaEnabled(storage('0'))).toBe(false)
+    expect(replicaEnabled({ getItem: () => { throw new Error('denied') } })).toBe(true)
   })
 
-  it('?layout=0 / =1 is written and taken off the address; storage that throws keeps it for the page', () => {
+  it('?replica=0 / =1 is written and taken off the address; storage that throws keeps it for the page', () => {
     const s = storage(null)
-    expect(applyLayoutParam('?a=1&layout=0', s)).toBe('?a=1')
-    expect(s.saved[LAYOUT_FLAG]).toBe('0')
-    expect(applyLayoutParam('?b=2', s)).toBeNull()
-    expect(applyLayoutParam('?layout=0', null)).toBe('')
-    expect(layoutEnabled(storage('1'))).toBe(false)
+    expect(applyReplicaParam('?a=1&replica=0', s)).toBe('?a=1')
+    expect(s.saved[REPLICA_FLAG]).toBe('0')
+    expect(applyReplicaParam('?b=2', s)).toBeNull()
+    expect(applyReplicaParam('?replica=0', null)).toBe('')
+    expect(replicaEnabled(storage('1'))).toBe(false)
   })
 })
 
 describe('which face', () => {
-  it('the layout stream for a remote web card, the replica only when opted in, the picture otherwise', () => {
-    expect(replicaFaceFor({ client: 'remote', vphone: false, enabled: false, layout: true })).toBe('layout')
-    expect(replicaFaceFor({ client: 'remote', vphone: false, enabled: true, layout: true })).toBe('replica')
-    expect(replicaFaceFor({ client: 'remote', vphone: false, enabled: false, layout: false })).toBe('picture')
-    expect(replicaFaceFor({ client: 'remote', vphone: true, enabled: false, layout: true })).toBe('picture')
-    expect(replicaFaceFor({ client: 'desktop', vphone: false, enabled: false, layout: true })).toBe('picture')
+  it('the layout stream for a remote web card with the switch on, the picture otherwise', () => {
+    expect(layoutFaceFor({ client: 'remote', vphone: false, enabled: true })).toBe('layout')
+    expect(layoutFaceFor({ client: 'remote', vphone: false, enabled: false })).toBe('picture')
+    expect(layoutFaceFor({ client: 'remote', vphone: true, enabled: true })).toBe('picture')
+    expect(layoutFaceFor({ client: 'desktop', vphone: false, enabled: true })).toBe('picture')
   })
 })
 

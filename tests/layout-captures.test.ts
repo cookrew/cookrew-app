@@ -3,15 +3,15 @@
 import { describe, expect, it } from 'vitest'
 import { captureSnapshot } from '../src/main/layout/layout-captures'
 import { estimateJson } from '../src/main/layout/layout-capture'
-import type { ReplicaCdp } from '../src/main/replica/replica-tap'
+import type { LayoutCdp } from '../src/main/layout/cdp'
 import { LAYOUT_LIST_MIN_MS, listWaitMs } from '../src/main/layout/layout-session'
 import { LAYOUT_LIST_MAX } from '../src/shared/layout-wire'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-function fakeCdp(): { cdp: ReplicaCdp; calls: () => number } {
+function fakeCdp(): { cdp: LayoutCdp; calls: () => number } {
   let calls = 0
-  const cdp: ReplicaCdp = {
+  const cdp: LayoutCdp = {
     send: async (method) => {
       if (method === 'DOMSnapshot.captureSnapshot') {
         calls += 1

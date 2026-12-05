@@ -1,8 +1,7 @@
 // What the layout stream says, read strictly on both ends (shared/layout-wire.ts).
 import { describe, expect, it } from 'vitest'
-import { LAYOUT_CHUNK, LAYOUT_MOVE_POINTS_MAX, LAYOUT_TEXT_MAX, layoutModeAsked, layoutParts, layoutSocketPath, readLayoutDown, readLayoutUp } from '../src/shared/layout-wire'
-import { isReplicaSocketPath } from '../src/shared/replica-wire'
-import { replicaLineRefused } from '../src/main/replica/replica-line'
+import { LAYOUT_CHUNK, LAYOUT_MOVE_POINTS_MAX, LAYOUT_TEXT_MAX, isLayoutSocketPath, layoutEncodingAsked, layoutParts, layoutSocketPath, readLayoutDown, readLayoutUp } from '../src/shared/layout-wire'
+import { layoutLineRefused } from '../src/main/layout/layout-line'
 
 describe('phone → Mac', () => {
   it('reads the finger, the keys and the view, and nothing else', () => {
@@ -54,15 +53,16 @@ describe('Mac → phone', () => {
   })
 })
 
-describe('the door is the replica socket', () => {
-  it('the layout path is the replica socket with mode=layout, refused on the plain relay line', () => {
+describe('the door is the card layout socket', () => {
+  it('the layout path is its own socket, refused on the plain relay line', () => {
     const path = layoutSocketPath('card 1', true)
-    expect(path).toBe('/api/browser/card%201/replica?mode=layout&enc=gzip')
+    expect(path).toBe('/api/browser/card%201/layout?enc=gzip')
     const url = new URL(path, 'http://x')
-    expect(isReplicaSocketPath(url.pathname)).toBe(true)
-    expect(layoutModeAsked(url.searchParams)).toBe(true)
-    expect(replicaLineRefused(path, true)).toBe(true)
-    expect(replicaLineRefused(path, false)).toBe(false)
-    expect(layoutModeAsked(new URLSearchParams('mode=LAYOUT'))).toBe(false)
+    expect(isLayoutSocketPath(url.pathname)).toBe(true)
+    expect(layoutEncodingAsked(url.searchParams)).toBe('gzip')
+    expect(layoutLineRefused(path, true)).toBe(true)
+    expect(layoutLineRefused(path, false)).toBe(false)
+    expect(isLayoutSocketPath(`/api/browser/${'x'.repeat(300)}/layout`)).toBe(true)
+    expect(isLayoutSocketPath('/api/browser/card/replicax')).toBe(false)
   })
 })

@@ -15,19 +15,19 @@
  * responses in memory for as long as the page lives; older bodies are evicted first, and an evicted body is a
  * gap (the image is drawn from the card's screen instead, layout-roi.ts), never a request.
  */
-import { startReplicaFetcher, type ReplicaFetcher } from '../replica/replica-fetch'
-import type { ReplicaCdp } from '../replica/replica-tap'
+import { startPageFetcher, type PageFetcher } from './page-fetch'
+import type { LayoutCdp } from './cdp'
 
 interface Shared {
-  readonly fetcher: Promise<ReplicaFetcher>
+  readonly fetcher: Promise<PageFetcher>
   refs: number
 }
 
-const shared = new WeakMap<ReplicaCdp, Shared>()
+const shared = new WeakMap<LayoutCdp, Shared>()
 /** A last reference let go and its Network.disable still on the way: a new fetcher starts after it, or it would be disabled. */
-const stopping = new WeakMap<ReplicaCdp, Promise<void>>()
+const stopping = new WeakMap<LayoutCdp, Promise<void>>()
 
-export type FetcherStarter = (cdp: ReplicaCdp, options?: { readonly totalBytes?: number }) => Promise<ReplicaFetcher>
+export type FetcherStarter = (cdp: LayoutCdp, options?: { readonly totalBytes?: number }) => Promise<PageFetcher>
 
 /**
  * What a card page keeps while it is watched: 32 MB of responses in all, 4 MB per body (the strict fetcher's own
@@ -40,10 +40,10 @@ export const PAGE_BODIES_TOTAL_BYTES = 32 * 1024 * 1024
  * fetcher stops, and the domain is disabled, when the last one does).
  */
 export async function acquirePageBodies(
-  cdp: ReplicaCdp,
-  start: FetcherStarter = startReplicaFetcher,
+  cdp: LayoutCdp,
+  start: FetcherStarter = startPageFetcher,
   options: { readonly totalBytes?: number } = {}
-): Promise<ReplicaFetcher> {
+): Promise<PageFetcher> {
   let entry = shared.get(cdp)
   if (!entry) {
     const fetcher = (stopping.get(cdp) ?? Promise.resolve()).then(() => start(cdp, options))
@@ -55,7 +55,7 @@ export async function acquirePageBodies(
   }
   const held = entry
   held.refs += 1
-  let fetcher: ReplicaFetcher
+  let fetcher: PageFetcher
   try {
     fetcher = await held.fetcher
   } catch (error) {
@@ -80,6 +80,6 @@ export async function acquirePageBodies(
 }
 
 /** How many references the page's fetcher has now (tests). */
-export function pageBodiesRefs(cdp: ReplicaCdp): number {
+export function pageBodiesRefs(cdp: LayoutCdp): number {
   return shared.get(cdp)?.refs ?? 0
 }

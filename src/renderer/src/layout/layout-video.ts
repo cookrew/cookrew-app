@@ -10,7 +10,7 @@
  */
 import { CAST_CODEC } from '../../../shared/cast-video'
 import type { LayoutVideo } from '../../../shared/layout-wire'
-import { fromBase64 } from '../replica/replica-inflate'
+import { fromBase64 } from './layout-inflate'
 
 export const LAYOUT_KEY_ASK_MS = 500
 /** Chunks a decoder may have queued before deltas are skipped to the next key. */

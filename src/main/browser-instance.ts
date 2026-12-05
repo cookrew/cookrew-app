@@ -8,7 +8,7 @@ import type { BrowserTab } from '../shared/model'
 import type { BrowserViewportState } from './browser-viewport'
 import type { ArrivingDownload } from './browser-downloads'
 import type { FrameMeta, HeadlessCookie, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
-import type { ReplicaCdp } from './replica/replica-tap'
+import type { LayoutCdp } from './layout/cdp'
 
 /**
  * WHAT A BROWSER CARD'S BACKING INSTANCE HAS TO BE.
@@ -116,7 +116,7 @@ export interface BrowserInstance {
    * The active page's CDP connection, for the page replica's recorder
    * (replica/replica-tap.ts). Absent on a use card: a device screen has no DOM to record.
    */
-  replicaTarget?(): ReplicaCdp | null
+  replicaTarget?(): LayoutCdp | null
   /** Hear when another tab becomes the active one (replica/replica-hub.ts). */
   onActiveTab?(listener: () => void): () => void
 }

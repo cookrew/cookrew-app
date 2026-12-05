@@ -16,7 +16,7 @@ import { build } from 'esbuild'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createCastEncoder } from '../src/main/cast-encoder'
 import { findChrome, HeadlessInstance } from '../src/main/headless-chrome'
-import { createReplicaRoute, dispatchUpgrade, type ReplicaRoute } from '../src/main/replica/replica-route'
+import { createLayoutRoute, dispatchUpgrade, type LayoutRoute } from '../src/main/layout/layout-route'
 import { launchBrowser, type Browser, type Tab } from './support/chrome-driver'
 import { encoderChrome } from './support/encoder-chrome'
 import { BENCH_PAGE } from './support/layout-bench-page'
@@ -79,7 +79,7 @@ describe.skipIf(!enabled)('the phone layout view against a real card, in real Ch
   let origin = ''
   let port = 0
   let instance: HeadlessInstance
-  let route: ReplicaRoute
+  let route: LayoutRoute
   let browser: Browser
   let phone: Tab
   let encoder: Awaited<ReturnType<typeof encoderChrome>>
@@ -113,12 +113,12 @@ describe.skipIf(!enabled)('the phone layout view against a real card, in real Ch
       checkout: `${HEAD}<h1>Checkout</h1><p>Total 12.00</p>`
     })
     encoder = await encoderChrome(chrome as string, `${origin}/encoder`)
-    route = createReplicaRoute({
+    route = createLayoutRoute({
       getInstance: async () => instance,
       enabled: () => true,
       paired: (token) => token === 'tok',
-      replicaOn: () => true,
-      layout: { encoder: createCastEncoder(async () => encoder.page) }
+      layoutOn: () => true,
+      encoder: createCastEncoder(async () => encoder.page)
     })
     instance = new HeadlessInstance({
       executablePath: chrome as string,

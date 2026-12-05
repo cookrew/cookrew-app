@@ -23,10 +23,9 @@
  */
 import { readLayoutDelta, readLayoutList } from '../../../shared/layout-list-read'
 import { LAYOUT_LIST_MAX, layoutSocketPath, readLayoutDown, type LayoutDown, type LayoutPictureReason, type LayoutUp, type LayoutUpdate } from '../../../shared/layout-wire'
-import type { ReplicaPhase, ReplicaReason } from '../replica/replica-apply'
-import { canInflate, fromBase64, inflateText } from '../replica/replica-inflate'
-import { createTrafficMeter } from '../replica/replica-traffic'
-import type { ReplicaSocket } from '../replica/replica-run'
+import type { LayoutPhase, LayoutReason } from './layout-phase'
+import { canInflate, fromBase64, inflateText } from './layout-inflate'
+import { createTrafficMeter } from './layout-traffic'
 import { createLayoutImages } from './layout-images'
 import { attachLayoutInput, type LayoutInput } from './layout-input'
 import { createLayoutMarks, type LayoutMarks } from './layout-marks'
@@ -44,8 +43,8 @@ export interface LayoutRunOptions {
   readonly browserId: string
   /** The stage the canvas goes in; its CSS size is the phone's view. */
   readonly container: HTMLElement
-  readonly openSocket: (path: string) => ReplicaSocket
-  readonly onPhase: (phase: ReplicaPhase) => void
+  readonly openSocket: (path: string) => LayoutSocket
+  readonly onPhase: (phase: LayoutPhase) => void
   /** The line closed under the run (not a fallback); `afterMount`: a list had been drawn. */
   readonly onLineClosed: (afterMount: boolean) => void
   readonly onBytes?: (total: number) => void
@@ -73,7 +72,19 @@ export function layoutSupported(): boolean {
   }
 }
 
-const PICTURE_REASON: Record<LayoutPictureReason, ReplicaReason> = {
+/**
+ * The socket as a layout run uses it: a WebSocket, a bridged one, or one on the data channel.
+ */
+export interface LayoutSocket {
+  readonly readyState: number
+  onmessage: ((event: { data: unknown }) => void) | null
+  onclose: (() => void) | null
+  onerror: (() => void) | null
+  send(text: string): void
+  close(): void
+}
+
+const PICTURE_REASON: Record<LayoutPictureReason, LayoutReason> = {
   off: 'refused',
   payment: 'page',
   overflow: 'overflow',
@@ -94,7 +105,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   const traffic = createTrafficMeter({ report: (bytes) => options.onBytes?.(bytes) })
   let view: LayoutView | null = null
   let input: LayoutInput | null = null
-  let socket: ReplicaSocket | null = null
+  let socket: LayoutSocket | null = null
   let ended = false
   let mounted = false
   let heard = false
@@ -134,7 +145,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
     send({ t: 'lhi', vw: size.width, vh: size.height, dpr: size.dpr })
   }
 
-  const end = (reason: ReplicaReason): void => {
+  const end = (reason: LayoutReason): void => {
     if (ended) return
     ended = true
     cleanup()
@@ -330,7 +341,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   socket.onerror = () => socket?.onclose?.()
   if (socket.readyState === OPEN) sayView()
   else {
-    const opened = socket as ReplicaSocket & { onopen?: (() => void) | null }
+    const opened = socket as LayoutSocket & { onopen?: (() => void) | null }
     opened.onopen = () => sayView()
   }
   options.onPhase({ kind: 'loading' })

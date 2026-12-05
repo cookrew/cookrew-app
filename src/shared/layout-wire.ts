@@ -30,7 +30,7 @@
  *
  * Everything is read strictly on both ends; anything out of shape is dropped.
  */
-import { REPLICA_KEYS, type ReplicaKey, isReplicaKey } from './replica-wire'
+
 
 /** One part of a list, a delta or an image: characters of the text that travels (a multiple of 4). */
 export const LAYOUT_CHUNK = 48 * 1024
@@ -139,12 +139,17 @@ export type LayoutUp =
   | { readonly t: 'lup' | 'lcancel'; readonly seq: number; readonly t0: number; readonly x: number; readonly y: number; readonly gen?: number }
   | { readonly t: 'lscroll'; readonly y: number; readonly gen?: number }
   | { readonly t: 'ltext'; readonly seq: number; readonly text: string; readonly gen?: number }
-  | { readonly t: 'lkey'; readonly seq: number; readonly key: ReplicaKey; readonly gen?: number }
+  | { readonly t: 'lkey'; readonly seq: number; readonly key: LayoutKey; readonly gen?: number }
   | { readonly t: 'lnear'; readonly on: boolean }
   | { readonly t: 'lkeyframe'; readonly id: number }
   | { readonly t: 'lresync'; readonly gen: number }
 
-export { REPLICA_KEYS as LAYOUT_KEYS }
+/** Keys a phone may press; anything else is refused (a phone cannot make the Mac type a shortcut). */
+export const LAYOUT_KEYS = ['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'] as const
+export type LayoutKey = (typeof LAYOUT_KEYS)[number]
+
+export const isLayoutKey = (value: unknown): value is LayoutKey =>
+  typeof value === 'string' && (LAYOUT_KEYS as readonly string[]).includes(value)
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const GZIP_START = 'H4sI'
@@ -297,7 +302,7 @@ export function readLayoutUp(raw: unknown): LayoutUp | null {
     }
     case 'lkey': {
       const seq = positive(raw.seq)
-      return seq === null || !isReplicaKey(raw.key) ? null : { t: 'lkey', seq, key: raw.key, ...g }
+      return seq === null || !isLayoutKey(raw.key) ? null : { t: 'lkey', seq, key: raw.key, ...g }
     }
     case 'lnear':
       return typeof raw.on === 'boolean' ? { t: 'lnear', on: raw.on } : null
@@ -314,12 +319,19 @@ export function readLayoutUp(raw: unknown): LayoutUp | null {
   }
 }
 
-/** The card's replica socket in layout mode; `gzip` when this phone can open gzip. */
+/** The card's layout socket; `gzip` when this phone can open gzip. */
 export const layoutSocketPath = (browserId: string, gzip: boolean): string =>
-  `/api/browser/${encodeURIComponent(browserId)}/replica?mode=layout${gzip ? '&enc=gzip' : ''}`
+  `/api/browser/${encodeURIComponent(browserId)}/layout${gzip ? '?enc=gzip' : ''}`
 
-/** Did this socket ask for the layout stream? Only when its query says exactly `mode=layout`. */
-export const layoutModeAsked = (query: URLSearchParams): boolean => query.get('mode') === 'layout'
+const LAYOUT_SOCKET = /^\/api\/browser\/[^/?#]+\/layout$/
+
+/** Is this pathname (no query) a card's layout socket? */
+export const isLayoutSocketPath = (pathname: string): boolean => LAYOUT_SOCKET.test(pathname)
+
+/** What a phone's query asks for: gzip only when it says exactly `enc=gzip`. */
+export function layoutEncodingAsked(query: URLSearchParams): 'plain' | 'gzip' {
+  return query.get('enc') === 'gzip' ? 'gzip' : 'plain'
+}
 
 /** Cut a text into parts the wire accepts (LAYOUT_CHUNK is a multiple of 4, so base64 parts decode alone). */
 export function layoutParts(text: string): string[] {
