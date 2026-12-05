@@ -174,9 +174,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.ShadowSm).Children(func() {
 		ui.Box(c).Size(28, 28).Radius(14).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
+			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
 		}).Key("item-back").Label("Back to artifacts").OnClick(func() { s.openItem("") })
-		ui.Text(c, "artifacts").Font(Serif).FontSize(12).Italic().TextColor(k.InkSoft)
+		ui.Text(c, "artifacts").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10)
 
 	s.itemPager(c, k, ids, things, w, insetY+sh+6)
@@ -289,9 +289,9 @@ func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float
 		case locked:
 			ui.Text(c, "locked").Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted)
 		case editing:
-			ui.Text(c, "Esc to save").Font(Serif).FontSize(12).TextColor(k.Muted)
+			ui.Text(c, "Esc to save").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		default:
-			ui.Text(c, "Double-click to edit").Font(Serif).FontSize(12).TextColor(k.Muted)
+			ui.Text(c, "Double-click to edit").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		}
 		s.artifactOpenHere(c, k, t.ID, t.Title)
 		if !minimize {

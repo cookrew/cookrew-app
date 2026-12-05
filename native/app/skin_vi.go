@@ -61,6 +61,15 @@ func skinFaceOf(id string) string {
 	return Serif
 }
 
+// face is what a name is set in: the skin's own face when it declares a VI,
+// else the app's serif.
+func (k Ink) face() string {
+	if k.VI != nil {
+		return k.Face
+	}
+	return Serif
+}
+
 // squareChrome is the VI's shape rule: no circle, no radius, anywhere.
 func (k Ink) squareChrome() bool { return k.VI != nil && k.VI.Shape.Square }
 

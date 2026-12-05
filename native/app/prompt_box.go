@@ -102,7 +102,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			ui.Row(c).AlignSelf(ui.Center).Height(28.2).MaxWidth(min(float32(pw), 520)).Margin(0, 0, 1, 0).Padding(0, 12).Gap(4).AlignItems(ui.Center).Radius(10).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).
 				PassThrough().Key("prompt-sent").Label("Sent to " + p.toast.who + " " + p.toast.words).Children(func() {
-				ui.Text(c, p.toast.who).Font(Serif).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
+				ui.Text(c, p.toast.who).Font(k.face()).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
 				ui.Text(c, " "+p.toast.words).Font(Mono).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
 			})
 		} else {
@@ -261,7 +261,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 			ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
 				s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
 			})
-			ui.Text(c, name).Font(Serif).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
+			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
 		ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted).Key("prompt-off").Label("Stop prompting " + name).
 			Tooltip("Prompt nobody: a new agent takes it").OnClick(func() { s.letGo(to) })

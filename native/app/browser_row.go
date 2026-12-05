@@ -108,7 +108,7 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 				if searching {
 					marked(c, k, markParts(card.Name, terms), Serif, 14, k.Ink).FontWeight(600).SingleLine()
 				} else {
-					ui.Text(c, card.Name).Font(Serif).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
+					ui.Text(c, card.Name).Font(k.face()).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
 				}
 				chip(c, k, "BROWSER", false)
 				if tabCount > 1 {

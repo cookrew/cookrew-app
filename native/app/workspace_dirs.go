@@ -102,7 +102,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(10).Radius(k.R(12)).Background(k.Card).Border(1, k.Hair2).
 			Shadow(0, 14, 36, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, meta.Name+" · Directories").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1)
+				ui.Text(c, meta.Name+" · Directories").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1)
 				workspaceSheetButton(c, k, "Close", false, f.busy, closePanel)
 			})
 			ui.Scroll(c).FillWidth().MaxHeight(max(100, h-154)).Children(func() {

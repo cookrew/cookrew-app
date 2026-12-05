@@ -189,7 +189,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 	page := ui.Column(c).Size(w, h).Background(k.Card).Radius(L(6), L(6), 0, 0).InsetShadow(0, 0, 0, 1, k.Hair2).Clip()
 	if t.Kind == "note" {
 		page.Padding(L(10)).Gap(L(5)).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(L(10)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(w - L(20))
+			ui.Text(c, t.Title).Font(k.face()).FontSize(L(10)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(w - L(20))
 			for _, pct := range []float32{1, 1, 0.62} {
 				ui.Box(c).Size((w-L(20))*pct, L(4)).Radius(L(2)).Background(k.Hair2)
 			}

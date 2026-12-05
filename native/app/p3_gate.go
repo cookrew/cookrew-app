@@ -29,7 +29,7 @@ func gkPanel(c *ui.Context, k Ink, w, h float32, label string, dismiss func(), b
 // gkHead is .tf-head: the serif title, the spacer, and the agents chip.
 func gkHead(c *ui.Context, k Ink, title, chip string) {
 	ui.Row(c).FillWidth().Height(25).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1).SingleLine()
+		ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1).SingleLine()
 		if chip != "" {
 			gkChip(c, k, chip, false, nil)
 		}

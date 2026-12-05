@@ -62,12 +62,12 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 		// the line 12 px over the grid (zoom-frame.ts · paint: titleY, TITLE_LIFT_PX),
 		// 12 between the name and the count.
 		At(ui.Row(c).Gap(12).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(14).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
+			ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
 			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 		}), left, k2.Y(d.GridTop)-12-15.4-3) // MyGo's line box for Iowan sits 3 below Chrome's
 	} else {
 		At(ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(22).FontWeight(600).TextColor(k.Ink).NoWrap()
+			ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(22).FontWeight(600).TextColor(k.Ink).NoWrap()
 			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 		}), left, k2.Y(d.TitleBottom)-24.2)
 	}
@@ -138,7 +138,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			if waiting > 0 {
 				room -= L(24)
 			}
-			ui.Text(c, ws.Name).Font(Serif).FontSize(L(17)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
+			ui.Text(c, ws.Name).Font(k.face()).FontSize(L(17)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
 			if waiting > 0 {
 				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.Card).
 					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(L(9)).Background(k.Wait)
@@ -174,11 +174,11 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 						s.p6OpenAgent(ws.ID, a.ID, false)
 					}
 				}).Children(func() {
-					ui.Text(c, a.Name).Font(Serif).FontSize(L(13)).FontWeight(600).TextColor(k.Ink).SingleLine().Width(L(160))
+					ui.Text(c, a.Name).Font(k.face()).FontSize(L(13)).FontWeight(600).TextColor(k.Ink).SingleLine().Width(L(160))
 					ui.Text(c, Caps(StatusWord(InkStatus(a.Phase)))).Font(Mono).FontSize(L(9)).LetterSpacing(L(0.9)).TextColor(k.InkSoft).NoWrap()
 				})
 			}
-			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
+			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
 				Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(L(2)).Background(k.SealFill).
 				Absolute().Right(L(10)).Top(L(17))
 		}).Key("tile-row").OnClick(func() {
@@ -210,7 +210,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					title = front.Title
 				}
 				// MyGo sets the pocket's serif and mono a pixel under Chrome's: lifted (the card's edge measured equal).
-				ui.Text(c, title).Font(Serif).FontSize(L(12.5)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).Translate(0, -1)
+				ui.Text(c, title).Font(k.face()).FontSize(L(12.5)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).Translate(0, -1)
 				// .dm-count.items: the place in muted (its em), then ▭n and ▤n as words, each when there are any.
 				ui.Row(c).Gap(L(6)).AlignItems(ui.Center).Translate(0, -1).Children(func() {
 					word := func(t string, col ui.Color) {

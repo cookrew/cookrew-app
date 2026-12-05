@@ -67,7 +67,7 @@ func p1Close(c *ui.Context, k Ink, closeIt func()) {
 // on the row's top (the head aligns h2 and ✕ on their baselines); call
 // p1HeadTitle for that.
 func p1Title(c *ui.Context, k Ink, title string) ui.Element {
-	return ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).NoWrap()
+	return ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).NoWrap()
 }
 
 // p1Btn is the sheet's buttons: "primary", "ghost" (boxed, the footer's),
@@ -140,7 +140,7 @@ func p1HeadTitle(c *ui.Context, k Ink, title string) {
 // and the ✕ on the head's top (baseline-aligned there), the ✕ 1 lower.
 func p1CardHead(c *ui.Context, k Ink, w float32, title, closeLabel string, closeIt func()) {
 	ui.Row(c).Width(w).AlignItems(ui.Start).Label(title).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).LineHeight(25.0 / 18).TextColor(k.Ink).Wrap().Width(w - 29)
+		ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).LineHeight(25.0 / 18).TextColor(k.Ink).Wrap().Width(w - 29)
 		ui.Box(c).Margin(1, 0, 0, 0).Height(26).Width(28).AlignItems(ui.Center).Justify(ui.Center).Label(closeLabel).OnClick(closeIt).Children(func() {
 			ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft)
 		})

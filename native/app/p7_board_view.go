@@ -41,11 +41,11 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 		// which an input here cannot set: the words lie under it, the field over them.
 		ui.Box(c).Height(26).Grow(1).MinWidth(0).Children(func() {
 			if b.query == "" {
-				ui.Text(c, "Search agents, browsers, notes…").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).SingleLine().
+				ui.Text(c, "Search agents, browsers, notes…").Font(k.face()).FontSize(14).Italic().TextColor(k.Muted).SingleLine().
 					Absolute().Left(0).Top(3).Right(0)
 			}
 			in := imeTextInputBase(c.Key("board-query"), &b.query).AutoFocus().Label("Search the board").Placeholder("Search agents, browsers, notes…").
-				PlaceholderColor(ui.Color{}).CaretColor(k.Ink).Height(26).FillWidth().Font(Serif).FontSize(14).TextColor(k.Ink)
+				PlaceholderColor(ui.Color{}).CaretColor(k.Ink).Height(26).FillWidth().Font(k.face()).FontSize(14).TextColor(k.Ink)
 			if b.p7.refocus {
 				b.p7.refocus = false
 				in.Focus()

@@ -35,7 +35,7 @@ func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
 // seatHeadWith is seatHead; without its name and counts (only the seal), the caller draws them where Chrome does (p6_counts.go).
 func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCounts bool) ui.Element {
 	return ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
+		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
 			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(3).Background(k.SealFill)
 		if !withCounts {
 			return
@@ -188,7 +188,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		}
 		At(nameRow.Children(func() {
 			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
-				return ui.Text(c, shown).Font(Serif).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
+				return ui.Text(c, shown).Font(k.face()).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
 					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 			})
 		}), cx-100*K.S, cy+42*K.S)
@@ -326,7 +326,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 		a := byID[id]
 		At(s.inkFace(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36, s.statusOf(a)).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
-	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(Serif).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
+	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
 		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)
 
 	for _, id := range th.Order {
@@ -350,7 +350,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			}
 		}
 		At(ui.Column(c).Width(cw).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
+			ui.Text(c, t.Title).Font(k.face()).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
 			ui.Text(c, kind).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
 			if owner != "" {
 				ui.Text(c, owner).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).NoWrap()
