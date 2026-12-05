@@ -30,6 +30,17 @@ async function leaderWithHelper(): Promise<{ leader: ChildProcess; helper: numbe
   return { leader, helper }
 }
 
+/**
+ * A stand-in Chrome: this same node, idle until killed. A real program on
+ * every OS, where /bin/sleep is not (Windows has no /bin).
+ */
+function idle(): ChildProcess {
+  return spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], { stdio: 'ignore' })
+}
+
+/** Process groups are POSIX: on Windows a Chrome is started in none (ownGroup false), so it has no group to take. */
+const groupsOnly = describe.skipIf(process.platform === 'win32')
+
 async function gone(pid: number): Promise<boolean> {
   for (let i = 0; i < 40 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50))
   return !alive(pid)
@@ -40,8 +51,8 @@ describe('a Chrome still running when the process ends', () => {
     vi.resetModules()
     const before = process.listenerCount('exit')
     const { trackChrome } = await import('../src/main/headless-chrome')
-    const a = spawn('/bin/sleep', ['30'], { stdio: 'ignore' })
-    const b = spawn('/bin/sleep', ['30'], { stdio: 'ignore' })
+    const a = idle()
+    const b = idle()
     trackChrome(a)
     trackChrome(b)
     const added = process.listeners('exit').slice(before)
@@ -53,30 +64,32 @@ describe('a Chrome still running when the process ends', () => {
 
   it('never signals a Chrome it has seen exit', async () => {
     const { trackChrome, killRunningChromes } = await import('../src/main/headless-chrome')
-    const proc = spawn('/usr/bin/true', [], { stdio: 'ignore' })
+    const proc = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
     trackChrome(proc)
     await exited(proc)
     expect(killRunningChromes()).toEqual([])
   })
 
-  it('takes a Chrome\'s helpers with it on the way out', async () => {
-    const { trackChrome, killRunningChromes } = await import('../src/main/headless-chrome')
-    const { leader, helper } = await leaderWithHelper()
-    trackChrome(leader, true)
-    const leaderGone = exited(leader)
-    expect(killRunningChromes()).toEqual([leader.pid])
-    expect(await leaderGone).toBe('SIGKILL')
-    expect(await gone(helper)).toBe(true)
-  })
+  groupsOnly('with its own process group', () => {
+    it('takes a Chrome\'s helpers with it on the way out', async () => {
+      const { trackChrome, killRunningChromes } = await import('../src/main/headless-chrome')
+      const { leader, helper } = await leaderWithHelper()
+      trackChrome(leader, true)
+      const leaderGone = exited(leader)
+      expect(killRunningChromes()).toEqual([leader.pid])
+      expect(await leaderGone).toBe('SIGKILL')
+      expect(await gone(helper)).toBe(true)
+    })
 
-  it('kills the helpers a browser leaves behind when it exits', async () => {
-    const { trackChrome } = await import('../src/main/headless-chrome')
-    const { leader, helper } = await leaderWithHelper()
-    trackChrome(leader, true)
-    // The browser goes alone (as a SIGTERM in stop does); its helper is still there.
-    leader.kill('SIGKILL')
-    await exited(leader)
-    expect(await gone(helper)).toBe(true)
+    it('kills the helpers a browser leaves behind when it exits', async () => {
+      const { trackChrome } = await import('../src/main/headless-chrome')
+      const { leader, helper } = await leaderWithHelper()
+      trackChrome(leader, true)
+      // The browser goes alone (as a SIGTERM in stop does); its helper is still there.
+      leader.kill('SIGKILL')
+      await exited(leader)
+      expect(await gone(helper)).toBe(true)
+    })
   })
 
   it('is held from the moment a card starts its Chrome, in its own group', () => {
