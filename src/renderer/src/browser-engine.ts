@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { cookrew } from './api'
 import { activeBrowserTab, browserTabs } from '../../shared/model'
 import type { CanvasNode, BrowserNodeData, BrowserTab } from '../../shared/model'
+import { ROOM_BROWSE_COMMAND } from '../../shared/room-cards'
+import { runMemberWebview, type WebviewInputEvent } from './room-browse-webview'
 
 type WebviewElement = HTMLElement & {
   loadURL: (url: string) => Promise<void>
@@ -9,6 +11,8 @@ type WebviewElement = HTMLElement & {
   getTitle: () => string
   getWebContentsId: () => number
   executeJavaScript: (code: string) => Promise<unknown>
+  sendInputEvent: (event: WebviewInputEvent) => void
+  insertText: (text: string) => Promise<void>
 }
 
 interface RegisteredBrowser {
@@ -247,8 +251,30 @@ async function runTabCommand(sub: string, name: string, params: string[]): Promi
 
 const TAB_COMMANDS = new Set(['tabs', 'tab-new', 'tab-select', 'tab-close'])
 
+/** A room member's action, handed over by main (room-browse-webview.ts): the card by its id, its active tab. */
+async function runRoomBrowse(cardId: string | undefined, action: string | undefined): Promise<string> {
+  const record = cardId === undefined ? undefined : browsers.get(cardId)
+  const webview = record && ((record.activeTabId ? record.tabs.get(record.activeTabId) : undefined) ?? [...record.tabs.values()][0])
+  if (!webview) throw new Error('That browser has no page open in this window just now.')
+  await waitForReady(webview)
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(action ?? '')
+  } catch {
+    parsed = null
+  }
+  const outcome = await runMemberWebview(webview, parsed)
+  if (outcome !== 'done') throw new Error(outcome)
+  return 'Done'
+}
+
 async function runBrowserCommand(args: string[], terminalId: string): Promise<string> {
   const [sub, ...rest] = args
+  // Main's own, never an agent's: an agent's command always names the terminal it came from.
+  if (sub === ROOM_BROWSE_COMMAND) {
+    if (terminalId !== '') throw new Error(`Unknown browser command '${sub}'`)
+    return runRoomBrowse(rest[0], rest[1])
+  }
   if (sub === 'create') {
     const [url, name] = rest
     if (!url) throw new Error('Usage: cookrew browser create URL ["Name"] [--workspace <name>]')
