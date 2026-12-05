@@ -237,20 +237,36 @@ describe('payment fields seal the document (the picture)', () => {
 })
 
 describe('the scrub itself is bounded (review 2026-12-05)', () => {
-  it('any one string past what the list carries seals the document (it would be clipped anyway)', () => {
-    const huge = 'x'.repeat(70_000)
+  it('one string past 1 MB seals the document', () => {
+    const huge = 'x'.repeat(1024 * 1024 + 1)
     const out = take(fresh(), page(input({ type: 'password' }, SENTINEL), text(huge, 300)))
     expect(out).toEqual({ kind: 'sealed', reason: 'overflow' })
   })
 
-  it('a string table past the byte budget seals it, with no partial scrub', () => {
-    // 80 distinct blocks of 60 KB: 4.8 MB, past the 4 MB one scrub may walk.
-    const many = Array.from({ length: 80 }, (_, i) => text(`${'y'.repeat(59_990)}${String(i).padStart(10, '0')}`, i * 20))
+  it('large strings a node never draws (a script, critical CSS, a JSON block) do not seal a page', () => {
+    // 900 KB of script text, 300 KB of style text and a 200 KB JSON block: all under the per-string cap, and the
+    // table stays under 2 MB, so the list is drawn.
+    const script = 'export const data = ' + 'scriptPayload'.repeat(70_000)
+    const style = 'body{' + 'margin:0;'.repeat(40_000) + '}'
+    const json = '{"a":"' + 'j'.repeat(200_000) + '"}'
+    const pageNodes = [
+      { tag: 'SCRIPT', box: [0, 0, 0, 0], children: [{ text: script, box: [0, 0, 0, 0] }] },
+      { tag: 'STYLE', box: [0, 0, 0, 0], children: [{ text: style, box: [0, 0, 0, 0] }] },
+      { tag: 'SCRIPT', attrs: { type: 'application/json' }, box: [0, 0, 0, 0], children: [{ text: json, box: [0, 0, 0, 0] }] }
+    ] as FakeNode[]
+    const out = take(fresh(), page(input({ type: 'password' }, SENTINEL), ...pageNodes, text('visible words', 500)))
+    expect(out.kind).toBe('messages')
+    expect(wire(out)).toContain('visible words')
+  })
+
+  it('a string table past the 2 MB budget seals it, with no partial scrub', () => {
+    // 40 distinct blocks of 60 KB: 2.4 MB, past the 2 MB one scrub may walk.
+    const many = Array.from({ length: 40 }, (_, i) => text(`${'y'.repeat(59_990)}${String(i).padStart(10, '0')}`, i * 20))
     expect(take(fresh(), page(input({ type: 'password' }, SENTINEL), ...many))).toEqual({ kind: 'sealed', reason: 'overflow' })
   })
 
-  it('a table exactly under the budget is scrubbed as before', () => {
-    const many = Array.from({ length: 60 }, (_, i) => text(`${'z'.repeat(59_990)}${String(i).padStart(10, '0')}`, i * 20))
+  it('a table just under the budget is scrubbed as before', () => {
+    const many = Array.from({ length: 30 }, (_, i) => text(`${'z'.repeat(59_990)}${String(i).padStart(10, '0')}`, i * 20))
     const out = take(fresh(), page(input({ type: 'password' }, SENTINEL), ...many))
     expect(out.kind).toBe('messages')
   })

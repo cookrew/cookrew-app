@@ -46,6 +46,10 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
     pages.hugeNode = `${HEAD}<input type="password" value="armed-secret-41"><p id="h">${'x'.repeat(8_000_000)}</p>`
     // The same armed secret over a page that fits: the scrub runs, and stays fast because it is bounded.
     pages.armed = `${HEAD}<input type="password" value="armed-secret-41"><h1>armed</h1><p>order 123 shipped</p><p>${'small text '.repeat(2000)}</p>`
+    // Just under and just over the 2 MB scrub budget (60 KB blocks, each a drawn paragraph).
+    const blocks = (count: number): string => Array.from({ length: count }, (_, i) => `<p>${'w'.repeat(59_970)}${String(i).padStart(10, '0')}</p>`).join('')
+    pages.nearUnder = `${HEAD}<input id="pw" type="password"><p id="echo">-</p>${blocks(31)}`
+    pages.nearOver = `${HEAD}<input id="pw" type="password"><p id="echo">-</p>${blocks(40)}`
     server = http.createServer((request, response) => {
       const name = (request.url ?? '').replace(/^\//, '').split('?')[0]
       const body = pages[name]
@@ -73,7 +77,7 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  const convert = async (): Promise<{ captureMs: number; convertMs: number; entries: number; svgs: number; sealed: string | null }> => {
+  const convert = async (): Promise<{ captureMs: number; convertMs: number; entries: number; svgs: number; sealed: string | null; wire: string }> => {
     const cdp = instance.replicaTarget()!
     const doc = new LayoutDocument(1, new LayoutImages({ fetcher: () => null, onReady: () => undefined }), false)
     const t0 = performance.now()
@@ -86,7 +90,8 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
       convertMs: Math.round(t2 - t1),
       entries: out.kind === 'messages' ? out.list.e.length : 0,
       svgs: out.kind === 'messages' ? out.list.svgs.length : 0,
-      sealed: out.kind === 'sealed' ? out.reason : null
+      sealed: out.kind === 'sealed' ? out.reason : null,
+      wire: out.kind === 'messages' ? JSON.stringify(out.messages) : ''
     }
   }
 
@@ -136,6 +141,45 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
     expect(armed.entries).toBeGreaterThan(0)
     expect(armed.take).toBeLessThan(150)
   }, 120_000)
+
+  it('near the 2 MB budget: just under draws and masks a typed sentinel; just over seals to the picture', async () => {
+    const sentinel = 'Zq9-NEARCAP-pw-91'
+    // Just under: the page is drawn, and the password typed into it never reaches the list (upper case echo too).
+    await instance.navigate(`${origin}/nearUnder`)
+    await until(async () => (await instance.evaluate('document.readyState')) === 'complete', 'nearUnder loads')
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await instance.evaluate(`document.getElementById('pw').focus()`)
+    await instance.replicaTarget()!.send('Input.insertText', { text: sentinel })
+    await instance.evaluate(`document.getElementById('echo').textContent = 'typed ' + document.getElementById('pw').value.toUpperCase()`)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const under = []
+    for (let i = 0; i < 3; i += 1) under.push(await convert())
+    const p50Under = {
+      capture: p50(under.map((r) => r.captureMs)),
+      take: p50(under.map((r) => r.convertMs)),
+      sealed: under[0].sealed,
+      entries: under[0].entries,
+      wire: under.at(-1)!.wire
+    }
+    expect(p50Under.sealed).toBeNull()
+    expect(p50Under.entries).toBeGreaterThan(0)
+    expect(p50Under.wire).toContain('typed ')
+    expect(p50Under.wire).not.toContain(sentinel)
+    expect(p50Under.wire).not.toContain(sentinel.toUpperCase())
+    // The reviewer's bound: the worst in-budget page stays about 150 ms of Mac work.
+    expect(p50Under.take).toBeLessThan(150)
+
+    // Just over: the scrub would walk more than the budget, so the page is the picture, with no partial scrub.
+    await instance.navigate(`${origin}/nearOver`)
+    await until(async () => (await instance.evaluate('document.readyState')) === 'complete', 'nearOver loads')
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    const over = []
+    for (let i = 0; i < 3; i += 1) over.push(await convert())
+    const p50Over = { capture: p50(over.map((r) => r.captureMs)), take: p50(over.map((r) => r.convertMs)), sealed: over[0].sealed }
+    expect(p50Over.sealed).toBe('overflow')
+    expect(p50Over.take).toBeLessThan(50)
+    report.nearCap = { under: { capture: p50Under.capture, take: p50Under.take, entries: p50Under.entries }, over: p50Over }
+  }, 180_000)
 
   it('a 6000-row page: per-capture cost stays a few tens of ms, which is what the next capture waits', async () => {
     await instance.navigate(`${origin}/rows`)

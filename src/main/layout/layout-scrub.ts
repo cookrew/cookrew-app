@@ -28,7 +28,6 @@
  */
 import { PAYMENT_HINT, SECRET_AUTOCOMPLETE, isPaymentField } from '../../shared/layout-sanitize'
 import type { SecretBook, FieldFacts } from './layout-secrets'
-import { LAYOUT_STRING_MAX } from '../../shared/layout-list-read'
 import { STYLE_INDEX } from './layout-css'
 import { indexDocument, type DocumentIndex, type Snapshot } from './layout-snapshot'
 
@@ -37,16 +36,25 @@ export type ScrubOutcome = { readonly kind: 'ok'; readonly snap: Snapshot; reado
 /**
  * The most string bytes one scrub walks in a capture (review 2026-12-05: a page with a secret armed let the
  * scrub run over 37 MB of snapshot strings and a single 8 M-character node: 1.2-2.2 s of synchronous work per
- * capture, repeated by a self-mutating page). Past this, or past LAYOUT_STRING_MAX for any one string, the
- * document fails closed: the card is the picture. There is never a partial scrub.
+ * capture, repeated by a self-mutating page). The scrub is linear (~72 ms per MB measured), so 2 MB keeps the
+ * worst in-budget capture at about 150 ms. Past it the document fails closed: the card is the picture, and there
+ * is never a partial scrub.
  */
-export const LAYOUT_SCRUB_BYTES_MAX = 4 * 1024 * 1024
+export const LAYOUT_SCRUB_BYTES_MAX = 2 * 1024 * 1024
+
+/**
+ * The longest ONE string may be before the document fails closed. The table also holds strings no node draws —
+ * an inline <script> (a hydration payload), an inline <style> (critical CSS), a JSON data block — which are
+ * commonly 100 KB to 1 MB and whose size must not cost a page its layout. A drawn text longer than 64 KB is
+ * clipped when it is drawn, and one longer than this is not a page a phone can draw.
+ */
+export const LAYOUT_SCRUB_STRING_MAX = 1024 * 1024
 
 /** Are this snapshot's strings within what one scrub may walk? Checked before anything is read, converted or scrubbed. */
 export function scrubWithinBounds(snap: Snapshot): boolean {
   let total = 0
   for (const text of snap.strings) {
-    if (text.length > LAYOUT_STRING_MAX) return false
+    if (text.length > LAYOUT_SCRUB_STRING_MAX) return false
     total += text.length
     if (total > LAYOUT_SCRUB_BYTES_MAX) return false
   }
