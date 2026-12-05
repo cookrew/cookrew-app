@@ -20,7 +20,23 @@ export const LAYOUT_SVG_DEPTH_MAX = 64
 export const LAYOUT_SVG_MARKUP_MAX = 64 * 1024
 
 const SKIPPED_TAGS = new Set(['foreignobject', 'script', 'image', 'a', 'style', 'iframe', 'video', 'audio', 'feimage', 'animate', 'set'])
-const SKIP_ATTR = /^(on|class$|style$|data-|aria-|tabindex$|focusable$|role$|xmlns|href$|xlink:href$|src$)/i
+/**
+ * ONLY these attributes are copied (review 2026-12-05: a denylist let a relative URL or a token ride in).
+ * Geometry, paint, gradients, markers and the text attributes an icon needs; `href`/\`xlink:href\` separately,
+ * and only as a fragment. Anything else (style, class, data-*, aria-*, on*, src, formaction, fill with a url())
+ * is dropped, and every copied value is refused if it names an address.
+ */
+const ALLOWED_ATTR = new Set([
+  "d", "points", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height",
+  "viewBox", "preserveAspectRatio", "pathLength", "transform", "opacity", "color",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap",
+  "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset", "stroke-miterlimit", "clip-rule", "clip-path",
+  "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod", "fx", "fy", "fr",
+  "patternUnits", "patternContentUnits", "patternTransform",
+  "markerWidth", "markerHeight", "markerUnits", "refX", "refY", "orient", "marker-start", "marker-mid", "marker-end",
+  "id", "version", "font-family", "font-size", "font-weight", "font-style", "text-anchor", "dominant-baseline", "letter-spacing", "textLength",
+  "vector-effect", "shape-rendering"
+])
 const NAME = /^[A-Za-z_][A-Za-z0-9_.:-]{0,63}$/
 
 const esc = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -59,7 +75,7 @@ function openTag(ix: DocumentIndex, n: number, rootColor: string, walk: Walk): s
       parts.push(`${key}="${esc(raw)}"`)
       continue
     }
-    if (!NAME.test(key) || SKIP_ATTR.test(key)) continue
+    if (!ALLOWED_ATTR.has(key)) continue
     const value = raw.replace(/currentColor/gi, rootColor)
     if (namesAddress(value) || value.length > 16 * 1024) continue
     parts.push(`${key}="${esc(value)}"`)

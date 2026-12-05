@@ -117,6 +117,31 @@ describe('the list', () => {
     expect(markup).not.toMatch(/evil\.example|onload|foreignObject|hidden html|<image|<a /)
   })
 
+  it('an svg copies only allowlisted attributes: no relative URL, token or handler rides in', () => {
+    const svg: FakeNode = {
+      tag: 'svg',
+      box: [0, 0, 20, 20],
+      children: [
+        {
+          tag: 'path',
+          attrs: { d: 'M0 0L10 10', 'data-src': 'https://evil.example/a.png', 'data-token': 'SENTINEL-TOKEN', formaction: '/steal', style: 'fill:url(#x)', class: 'c', onclick: 'x()' },
+          box: [0, 0, 10, 10]
+        },
+        { tag: 'use', attrs: { href: '/relative/icon.svg#a' }, box: [0, 0, 10, 10] }
+      ]
+    }
+    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(svg)]), 0, VIEW)
+    const list = out.kind === 'messages' ? listOf(out.messages) : null
+    const markup = String(list!.e.flatMap((e) => e.o).find((op) => op[0] === 8)?.[5] ?? '')
+    expect(markup).toContain('d="M0 0L10 10"')
+    expect(markup).not.toContain('evil.example')
+    expect(markup).not.toContain('SENTINEL-TOKEN')
+    expect(markup).not.toContain('formaction')
+    expect(markup).not.toContain('relative/icon.svg')
+    expect(markup).not.toContain('onclick')
+    expect(markup).not.toContain('style=')
+  })
+
   it('first a list, then a delta, then only an echo when nothing changed; gzip when asked and smaller', () => {
     const many = Array.from({ length: 80 }, (_, i) => text(`line number ${i}`, i * 20))
     const doc = new LayoutDocument(7, imagesWith({}).images, true)
