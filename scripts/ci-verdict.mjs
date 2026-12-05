@@ -3,6 +3,12 @@
 // runs the same work again on the owner's Mac.
 //
 //   GH_TOKEN=... node scripts/ci-verdict.mjs <sha> [--wait-min 45]
+//   GH_TOKEN=... node scripts/ci-verdict.mjs <sha> --any-green
+//
+// --any-green answers at once: did ANY finished run on <sha> other than this
+// one ($GITHUB_RUN_ID) come out green? The commit a release lands on dev was
+// gated on a gate/<sha> branch a moment before; its dev push need not run the
+// same jobs again (release-trust.mjs).
 //
 // Prints one JSON line {verdict, run, url, failed} and exits
 //   0 green   every gating job of the newest run on <sha> passed
@@ -61,16 +67,31 @@ function gh(path) {
 
 function parseArgs(argv) {
   const [sha, ...rest] = argv
-  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error('usage: ci-verdict.mjs <full 40-char sha> [--wait-min N]')
+  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error('usage: ci-verdict.mjs <full 40-char sha> [--wait-min N | --any-green]')
   const at = rest.indexOf('--wait-min')
   const minutes = at >= 0 ? Number(rest[at + 1]) : 45
   if (!(minutes >= 0)) throw new Error('--wait-min takes a number')
-  return { sha, waitMs: minutes * 60_000 }
+  return { sha, waitMs: minutes * 60_000, anyGreen: rest.includes('--any-green') }
+}
+
+async function anyGreen(repo, sha) {
+  const self = Number(process.env.GITHUB_RUN_ID || 0)
+  const runs = gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=20`)?.workflow_runs ?? []
+  for (const run of runs.filter((r) => r.id !== self && r.status === 'completed')) {
+    const jobs = gh(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs
+    if (jobs && ciVerdict(jobs).verdict === 'green') return run
+  }
+  return null
 }
 
 async function main() {
-  const { sha, waitMs } = parseArgs(process.argv.slice(2))
+  const { sha, waitMs, anyGreen: any } = parseArgs(process.argv.slice(2))
   const repo = process.env.GITHUB_REPOSITORY || 'cookrew/cookrew-app'
+  if (any) {
+    const run = await anyGreen(repo, sha)
+    process.stdout.write(JSON.stringify({ verdict: run ? 'green' : 'absent', failed: [], run: run?.id ?? null, url: run?.html_url ?? null }) + '\n')
+    process.exit(run ? 0 : 3)
+  }
   const started = Date.now()
   const deadline = started + waitMs
   const say = (result) => process.stdout.write(JSON.stringify(result) + '\n')
