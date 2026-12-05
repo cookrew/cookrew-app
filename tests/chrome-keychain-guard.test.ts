@@ -18,7 +18,7 @@ import { keychainOutOfReach as mainJudgment } from '../src/main/headless-chrome'
 const ROOT = path.resolve(__dirname, '..')
 const SCAN = ['src', 'tests', 'scripts', 'cli']
 const SKIP_DIRS = new Set(['node_modules', 'out', 'dist', 'release', '.git'])
-const SELF = path.join('tests', 'chrome-keychain-guard.test.ts')
+const SELF = 'tests/chrome-keychain-guard.test.ts'
 
 const LAUNCH = /\b(spawn|spawnSync|execFile|execFileSync|fork)\s*\(/
 const CHROME_FLAG = /['"`]--(remote-debugging-port|headless)\b/
@@ -39,7 +39,8 @@ function launchers(): Array<{ file: string; judged: boolean }> {
   const found: Array<{ file: string; judged: boolean }> = []
   for (const top of SCAN) {
     for (const full of sources(path.join(ROOT, top))) {
-      const file = path.relative(ROOT, full)
+      // Repository paths, '/' on every OS: Windows' relative paths use '\\'.
+      const file = path.relative(ROOT, full).split(path.sep).join('/')
       if (file === SELF) continue
       const text = readFileSync(full, 'utf8')
       if (LAUNCH.test(text) && CHROME_FLAG.test(text)) found.push({ file, judged: JUDGED.test(text) })
