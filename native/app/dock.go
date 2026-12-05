@@ -64,7 +64,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		bottom += dockH + 8
 	}
 	// Stage pages can add or remove siblings while the pointer is down.
-	ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).
+	ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(0).Right(float32(s.railShown)).Justify(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).
