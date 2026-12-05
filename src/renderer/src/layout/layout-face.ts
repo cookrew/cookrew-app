@@ -26,15 +26,15 @@ export interface LayoutBadge {
 }
 
 const WHY: Record<LayoutReason | 'loading', string> = {
-  loading: 'loading',
-  page: 'this page needs the picture',
-  overflow: 'page too large',
-  unsteady: 'sync unstable',
-  broken: 'native failed',
-  closed: 'native line closed',
-  refused: 'native line not connected',
-  timeout: 'native load timed out',
-  unsealed: 'line not encrypted'
+  loading: 'Loading',
+  page: "This page can't be drawn here",
+  overflow: 'Page too large',
+  unsteady: 'Lost sync',
+  broken: 'Render failed',
+  closed: 'Connection closed',
+  refused: "Couldn't connect",
+  timeout: 'Timed out',
+  unsealed: 'Needs a secure connection'
 }
 
 export function layoutBadge(view: LayoutView): LayoutBadge | null {
@@ -69,7 +69,7 @@ export function layoutBadgeText(view: LayoutView, facts: LayoutBadgeFacts): stri
 
 /** What the hint over the copy says: the Mac refused the finger because an agent holds the card. */
 export const LAYOUT_HINT_TEXT = {
-  readonly: 'read-only · the Mac did not carry this out'
+  readonly: "Read-only — the Mac didn't run this"
 } as const
 
 export type LayoutHint = keyof typeof LAYOUT_HINT_TEXT
