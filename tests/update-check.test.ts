@@ -126,11 +126,20 @@ describe('createUpdateCheck', () => {
     const fetcher = answer(release('v0.5.0'))
     const check = make(fetcher)
     check.start()
-    expect(check.status()).toMatchObject({ on: true, available: null })
+    expect(check.status()).toMatchObject({ on: true, available: null, updateChannel: 'stable' })
     await pass(BOOT_DELAY_MS - 1)
     expect(fetcher).not.toHaveBeenCalled()
     await pass(1)
     expect(fetcher).toHaveBeenCalledOnce()
+    // Today's stable path, unchanged: the same endpoint, prereleases never seen.
+    expect(fetcher).toHaveBeenCalledWith(RELEASES_API, expect.anything())
+  })
+
+  it('stable ignores a prerelease the feed would name', async () => {
+    const check = make(answer({ ...release('v0.5.0-preview.1'), prerelease: true }))
+    check.start()
+    await pass(BOOT_DELAY_MS)
+    expect(check.status()).toMatchObject({ available: null, updateChannel: 'stable', reinstall: null })
   })
 
   it('a newer release becomes the row, and the page hears at once', async () => {

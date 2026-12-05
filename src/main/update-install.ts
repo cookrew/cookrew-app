@@ -72,6 +72,7 @@ const updater = async (): Promise<Updater> => autoUpdaterOf(await import('electr
 
 export function electronUpdateInstaller(load: () => Promise<UpdateProvider> = updater): UpdateInstaller {
   let lastChannel: UpdateChannel = 'stable'
+  let lastUpdater: UpdateProvider | null = null
   let staged: UpdateProvider | null = null
   let selection = 0
   return {
@@ -79,11 +80,10 @@ export function electronUpdateInstaller(load: () => Promise<UpdateProvider> = up
     async fetch(release, channel) {
       const selected = ++selection
       staged = null
-      const autoUpdater = await load()
+      const autoUpdater = lastUpdater = await load()
       autoUpdater.autoDownload = false
-      // Only the restart confirmation may apply a staged build. A quit could
-      // otherwise apply a download superseded by a channel change.
-      autoUpdater.autoInstallOnAppQuit = false
+      // A quit the owner chose installs what is ready; it is never a surprise restart.
+      autoUpdater.autoInstallOnAppQuit = true
       autoUpdater.allowPrerelease = channel === 'preview'
       autoUpdater.allowDowngrade = false
       if (channel === 'preview') {
@@ -102,6 +102,8 @@ export function electronUpdateInstaller(load: () => Promise<UpdateProvider> = up
     discard() {
       selection += 1
       staged = null
+      // A build staged for another channel is never applied on a plain quit.
+      if (lastUpdater !== null) lastUpdater.autoInstallOnAppQuit = false
     },
     install() {
       staged?.quitAndInstall()

@@ -82,6 +82,8 @@ describe('electronUpdateInstaller', () => {
     expect(updater.setFeedURL).not.toHaveBeenCalled()
     expect(updater.allowPrerelease).toBe(false)
     expect(updater.allowDowngrade).toBe(false)
+    // Today's stable path: the download is staged now and applied on the owner's restart.
+    expect(updater.autoInstallOnAppQuit).toBe(true)
   })
 
   it('pins preview to the selected tag, ignores a mismatched asset, and restores the stable feed', async () => {
@@ -95,6 +97,8 @@ describe('electronUpdateInstaller', () => {
     expect(await installer.fetch(stable, 'stable')).toBe(stable.version)
     expect(updater.setFeedURL).toHaveBeenLastCalledWith({ provider: 'github', owner: 'cookrew', repo: 'cookrew-app' })
     installer.discard?.()
+    // A staged build from the previous channel must not apply on a plain quit.
+    expect(updater.autoInstallOnAppQuit).toBe(false)
     installer.install()
     expect(updater.quitAndInstall).not.toHaveBeenCalled()
   })

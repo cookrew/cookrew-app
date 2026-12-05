@@ -85,7 +85,6 @@ export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
   let asking = 0
   let selection = 0
   let auto = false
-  let answered = false
   let manuallyChecked = false
   let previewUnavailable = false
   let fetching: string | null = null
@@ -157,7 +156,6 @@ export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
       if (saved.on) next(RETRY_MS)
       return
     }
-    answered = true
     manuallyChecked = manual && !saved.on
     previewUnavailable = false
     if (held !== null && held !== answer.version) {
@@ -188,7 +186,6 @@ export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
         void deps.installer.supported().catch(() => false).then((can) => {
           auto = can
           deps.publish(status())
-          if (answered) take()
         })
       }
       if (!saved.on) return
