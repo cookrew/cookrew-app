@@ -424,6 +424,10 @@ describe('the sweep: what GlitchTip never alerts on again', () => {
     world.seed({ id: 101, count: 4, release: 'cookrew@0.7.5', lastSeen: '2026-12-05T01:00:00.000000Z' })
     await at.bridge?.sweep()
     expect(issue).toMatchObject({ state: 'closed', labels: ['crash'], comments: [] })
+    // A preview of the fix's version is before it (semver), and may predate the fix (#141).
+    world.seed({ id: 101, count: 4, release: 'cookrew@0.7.6-preview.202612041722', lastSeen: '2026-12-05T01:30:00.000000Z' })
+    await at.bridge?.sweep()
+    expect(issue).toMatchObject({ state: 'closed', labels: ['crash'], comments: [] })
     // The fixed version itself, or a later one: the fix did not hold.
     world.seed({ id: 101, count: 5, release: 'cookrew@0.7.6', lastSeen: '2026-12-05T02:00:00.000000Z' })
     await at.bridge?.sweep()
