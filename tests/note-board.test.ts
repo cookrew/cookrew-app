@@ -5,7 +5,7 @@ type Doc = ReturnType<typeof emptyDoc>
 const T = 1_800_000_000_000
 
 /** Runs commands in order; returns the last document and every result. */
-function run(...ops: [string, string][]): { doc: Doc; results: { ok: boolean; code: number; msg: string; line: string | null }[] } {
+function run(...ops: [string, string][]): { doc: Doc; results: ReturnType<typeof applyOp>['result'][] } {
   let doc = emptyDoc()
   const results = []
   for (const [input, value] of ops) {
