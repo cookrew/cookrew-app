@@ -734,6 +734,8 @@ const api = {
   magpieSheetOpen: () => ipcRenderer.invoke('magpie-web:sheet'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   setUpdateCheck: (on: boolean) => ipcRenderer.invoke('update:set', on),
+  setUpdateChannel: (channel: import('../shared/update-check').UpdateChannel) => ipcRenderer.invoke('update:set-channel', channel),
+  checkUpdateNow: () => ipcRenderer.invoke('update:check-now'),
   restartToUpdate: () => ipcRenderer.invoke('update:restart'),
   onUpdateStatus: (cb: (status: unknown) => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)

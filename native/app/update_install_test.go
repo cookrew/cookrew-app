@@ -95,6 +95,39 @@ func TestUpdateInstalledByTheShell(t *testing.T) {
 	}
 }
 
+func TestUpdateChannelSwitchAndReinstall(t *testing.T) {
+	s, src, tt, wait := shellTester(t)
+	wait(func() bool { return s.shell.update != nil })
+	s.shell.doors, s.shell.session = nil, nil
+	s.shell.update = parseUpdateStatus([]byte(`{"on":false,"updateChannel":"preview","previewBuild":true}`))
+	tt.Frame()
+	must(t, tt.Click("More, Preview"))
+	if !tt.HasText("UPDATE CHANNEL: PREVIEW") {
+		t.Fatalf("preview channel: %q", tt.Texts())
+	}
+	must(t, tt.Click("Update channel: Preview"))
+	wait(func() bool { return strings.Contains(strings.Join(src.seen(), "|"), "update:set-channel stable") })
+
+	s.shell.update = parseUpdateStatus([]byte(`{"on":false,"updateChannel":"stable","previewBuild":true,"reinstall":{"version":"1.2.3","url":"https://github.com/cookrew/cookrew-app/releases/tag/v1.2.3"}}`))
+	tt.Frame()
+	must(t, tt.Click("More, Preview"))
+	must(t, tt.Click("Reinstall stable 1.2.3"))
+	wait(func() bool {
+		return strings.Contains(strings.Join(src.seen(), "|"), "open https://github.com/cookrew/cookrew-app/releases/tag/v1.2.3")
+	})
+}
+
+func TestStagedPreviewCannotRestartAfterChangingChannels(t *testing.T) {
+	in := &fakeInstaller{}
+	s := &Store{Updater: in}
+	s.shell.upd.held = "1.3.0-preview.2"
+	s.shell.update = parseUpdateStatus([]byte(`{"on":true,"updateChannel":"stable"}`))
+	s.restartToUpdate()
+	if in.installed != 0 {
+		t.Fatal("the update belongs to the previous channel")
+	}
+}
+
 // A download that fails falls back to the release page, and is not tried again for that release.
 func TestUpdateDownloadFailsToThePage(t *testing.T) {
 	s, src, tt, wait := shellTester(t)

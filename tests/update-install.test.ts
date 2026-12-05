@@ -1,7 +1,7 @@
 // WHO MAY INSTALL ITS OWN UPDATE. A Mac only swaps in a build for a signed one,
 // so an unsigned build must say so and keep to the release page.
 import { describe, expect, it, vi } from 'vitest'
-import { autoUpdaterOf, canUpdateItself, shellInstallsUpdates, type InstallFacts } from '../src/main/update-install'
+import { autoUpdaterOf, canUpdateItself, electronUpdateInstaller, shellInstallsUpdates, type InstallFacts } from '../src/main/update-install'
 
 const facts = (over: Partial<InstallFacts>): InstallFacts => ({
   platform: 'darwin',
@@ -63,6 +63,40 @@ describe('autoUpdaterOf', () => {
 
   it('says so rather than failing on a property of undefined', () => {
     expect(() => autoUpdaterOf({})).toThrow('no autoUpdater')
+  })
+})
+
+describe('electronUpdateInstaller', () => {
+  const stable = { version: '0.7.12', url: 'https://github.com/cookrew/cookrew-app/releases/tag/v0.7.12' }
+  const preview = { version: '0.7.14-preview.202612060101', url: 'https://github.com/cookrew/cookrew-app/releases/tag/v0.7.14-preview.202612060101' }
+  const provider = () => ({
+    allowPrerelease: true, allowDowngrade: true, autoDownload: true, autoInstallOnAppQuit: true,
+    setFeedURL: vi.fn(), checkForUpdates: vi.fn(async () => ({ isUpdateAvailable: true, updateInfo: { version: stable.version } })),
+    downloadUpdate: vi.fn(async () => [] as string[]), quitAndInstall: vi.fn()
+  })
+
+  it('leaves the configured stable feed in place and disables prerelease and downgrade', async () => {
+    const updater = provider()
+    const installer = electronUpdateInstaller(async () => updater)
+    expect(await installer.fetch(stable, 'stable')).toBe(stable.version)
+    expect(updater.setFeedURL).not.toHaveBeenCalled()
+    expect(updater.allowPrerelease).toBe(false)
+    expect(updater.allowDowngrade).toBe(false)
+  })
+
+  it('pins preview to the selected tag, ignores a mismatched asset, and restores the stable feed', async () => {
+    const updater = provider()
+    const installer = electronUpdateInstaller(async () => updater)
+    expect(await installer.fetch(preview, 'preview')).toBeNull()
+    expect(updater.setFeedURL).toHaveBeenCalledWith({
+      provider: 'generic', url: `https://github.com/cookrew/cookrew-app/releases/download/v${preview.version}/`
+    })
+    expect(updater.downloadUpdate).not.toHaveBeenCalled()
+    expect(await installer.fetch(stable, 'stable')).toBe(stable.version)
+    expect(updater.setFeedURL).toHaveBeenLastCalledWith({ provider: 'github', owner: 'cookrew', repo: 'cookrew-app' })
+    installer.discard?.()
+    installer.install()
+    expect(updater.quitAndInstall).not.toHaveBeenCalled()
   })
 })
 

@@ -44,6 +44,12 @@ type UpdateCheck interface {
 	OpenExternal(context.Context, string) error
 }
 
+// UpdateChannelSettings changes the desktop owner's update feed or checks it once.
+type UpdateChannelSettings interface {
+	SetUpdateChannel(context.Context, string) error
+	CheckUpdateNow(context.Context) error
+}
+
 // TelemetryStatus is shared/funnel-events.ts · TelemetryStatus.
 type TelemetryStatus struct {
 	On     bool `json:"on"`
@@ -103,6 +109,16 @@ func (o *Owner) UpdateStatus(ctx context.Context) (json.RawMessage, error) {
 
 func (o *Owner) SetUpdateCheck(ctx context.Context, on bool) error {
 	_, err := o.Link.Invoke(ctx, "update:set", on)
+	return err
+}
+
+func (o *Owner) SetUpdateChannel(ctx context.Context, channel string) error {
+	_, err := o.Link.Invoke(ctx, "update:set-channel", channel)
+	return err
+}
+
+func (o *Owner) CheckUpdateNow(ctx context.Context) error {
+	_, err := o.Link.Invoke(ctx, "update:check-now")
 	return err
 }
 

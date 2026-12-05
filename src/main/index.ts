@@ -307,7 +307,7 @@ import { createUnlockGrantDoor } from './unlock-grant'
 import type { SealKeyPair } from '../shared/relay-seal'
 import { fingerprintOfDigest } from '../shared/key-fingerprint'
 import { electronUpdateInstaller, shellInstallsUpdates } from './update-install'
-import type { UpdateStatus } from '../shared/update-check'
+import { isUpdateChannel, type UpdateStatus } from '../shared/update-check'
 import { commandRun, createSessionReader, linuxSession, remoteBuild, remoteSettingsFile } from './remote-probe'
 import { createRemoteTray } from './remote-tray'
 import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } from './claude-model-route'
@@ -11039,6 +11039,13 @@ function registerIpc(handlers: RestoreHandlers): void {
     publishUpdateStatus(status)
     return status
   })
+  ipcMain.handle('update:set-channel', ownerOnly((channel: unknown) => {
+    if (updateCheck === null || !isUpdateChannel(channel)) return null
+    const status = updateCheck.setChannel(channel)
+    publishUpdateStatus(status)
+    return status
+  }))
+  ipcMain.handle('update:check-now', ownerOnly(() => updateCheck?.checkNow()))
   // A restart ends the app, so the owner reads what it does to agents first.
   ipcMain.handle('update:restart', async (event) => {
     if (updateCheck === null || !ownerFrame(event) || !mainWindow) return false

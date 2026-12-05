@@ -116,10 +116,14 @@ func coalesceIndex(toasts []*eventToast, t, ws string, now int64) int {
 
 // UpdateStatus is shared/update-check.ts · UpdateStatus.
 type UpdateStatus struct {
-	On        bool           `json:"on"`
-	Auto      bool           `json:"auto"`
-	Install   string         `json:"install"`
-	Available *UpdateRelease `json:"available"`
+	On                 bool           `json:"on"`
+	Auto               bool           `json:"auto"`
+	Install            string         `json:"install"`
+	Available          *UpdateRelease `json:"available"`
+	UpdateChannel      string         `json:"updateChannel"`
+	PreviewBuild       bool           `json:"previewBuild"`
+	PreviewUnavailable bool           `json:"previewUnavailable"`
+	Reinstall          *UpdateRelease `json:"reinstall"`
 }
 
 type UpdateRelease struct {
@@ -134,7 +138,7 @@ const (
 	releasePages   = "https://github.com/cookrew/cookrew-app/releases/"
 )
 
-var semver = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+var updateVersion = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-preview\.(0|[1-9]\d*))?$`)
 
 // parseUpdateStatus reads a status off the bridge, never trusting its shape; nil when it is not one.
 func parseUpdateStatus(raw json.RawMessage) *UpdateStatus {
@@ -153,16 +157,28 @@ func parseUpdateStatus(raw json.RawMessage) *UpdateStatus {
 	if install != "downloading" && install != "ready" {
 		install = "page"
 	}
-	st := &UpdateStatus{On: on, Auto: auto && isJSONBool(s["auto"]), Install: install}
-	var rel map[string]json.RawMessage
-	if json.Unmarshal(s["available"], &rel) == nil && rel != nil {
-		var version, url string
-		if json.Unmarshal(rel["version"], &version) == nil && json.Unmarshal(rel["url"], &url) == nil &&
-			semver.MatchString(version) && strings.HasPrefix(url, releasePages) {
-			st.Available = &UpdateRelease{Version: version, URL: url}
-		}
+	var channel string
+	json.Unmarshal(s["updateChannel"], &channel)
+	if channel != "preview" {
+		channel = "stable"
 	}
-	return st
+	return &UpdateStatus{
+		On: on, Auto: auto && isJSONBool(s["auto"]), Install: install,
+		Available: readUpdateRelease(s["available"], channel), UpdateChannel: channel,
+		PreviewBuild: string(s["previewBuild"]) == "true", PreviewUnavailable: string(s["previewUnavailable"]) == "true",
+		Reinstall: readUpdateRelease(s["reinstall"], "stable"),
+	}
+}
+
+func readUpdateRelease(raw json.RawMessage, channel string) *UpdateRelease {
+	var release UpdateRelease
+	if json.Unmarshal(raw, &release) != nil || len(release.Version) > 80 || !updateVersion.MatchString(release.Version) || !strings.HasPrefix(release.URL, releasePages) {
+		return nil
+	}
+	if strings.Contains(release.Version, "-preview.") != (channel == "preview") {
+		return nil
+	}
+	return &release
 }
 
 func isJSONBool(raw json.RawMessage) bool {

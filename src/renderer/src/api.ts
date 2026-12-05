@@ -802,6 +802,8 @@ export interface CookrewApi {
   magpieSheetOpen?: () => Promise<{ ok: true; url: string } | { ok: false; why: string }>;
   updateStatus?: () => Promise<unknown>;
   setUpdateCheck?: (on: boolean) => Promise<unknown>;
+  setUpdateChannel?: (channel: import('../../shared/update-check').UpdateChannel) => Promise<unknown>;
+  checkUpdateNow?: () => Promise<unknown>;
   restartToUpdate?: () => Promise<unknown>;
   onUpdateStatus?: (cb: (status: unknown) => void) => () => void;
   /**

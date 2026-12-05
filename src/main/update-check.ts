@@ -1,21 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { isNewer, parseUpdateRelease, readRelease, RELEASES_API, type UpdateInstall, type UpdateRelease, type UpdateStatus } from '../shared/update-check'
+import {
+  isPreviewVersion, parseUpdateRelease, readChannelRelease, releaseVerdict, updateChannelOf,
+  PREVIEW_RELEASES_API, RELEASES_API, type UpdateChannel, type UpdateRelease, type UpdateStatus
+} from '../shared/update-check'
 import { writeFileAtomic } from './atomic-file'
 
-/**
- * ASKING GITHUB WHETHER THERE IS A NEWER COOKREW.
- *
- * One small unauthenticated read, soon after launch and then on a timer, in a
- * packaged build only: a source build moves by git, so its version says
- * nothing. A failure is never news: the row stays as it was and the next try
- * comes sooner. The last check is remembered so a day of restarts stays a few
- * reads, and Off is remembered so it holds across them.
- *
- * With an installer (update-install.ts) a found release is also downloaded, and
- * the row turns into a restart. Only the owner's press ever installs one.
- */
-
-/** Long enough that the check is never part of the launch. */
 export const BOOT_DELAY_MS = 30_000
 export const CHECK_EVERY_MS = 6 * 60 * 60_000
 export const RETRY_MS = 60 * 60_000
@@ -25,30 +14,31 @@ interface Saved {
   readonly on: boolean
   readonly checkedAt: number
   readonly latest: UpdateRelease | null
+  readonly updateChannel: UpdateChannel
 }
-
-const FRESH: Saved = { on: true, checkedAt: 0, latest: null }
 
 function readSaved(file: string): Saved {
   try {
-    const raw = JSON.parse(readFileSync(file, 'utf8')) as { on?: unknown; checkedAt?: unknown; latest?: unknown } | null
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<Record<keyof Saved, unknown>> | null
+    const updateChannel = updateChannelOf(raw?.updateChannel)
+    const latest = parseUpdateRelease(raw?.latest)
     return {
       on: raw?.on !== false,
       checkedAt: typeof raw?.checkedAt === 'number' && Number.isFinite(raw.checkedAt) ? raw.checkedAt : 0,
-      latest: parseUpdateRelease(raw?.latest)
+      latest: latest !== null && isPreviewVersion(latest.version) === (updateChannel === 'preview') ? latest : null,
+      updateChannel
     }
   } catch {
-    return FRESH
+    return { on: true, checkedAt: 0, latest: null, updateChannel: 'stable' }
   }
 }
 
-/** The one seam onto electron-updater. */
 export interface UpdateInstaller {
-  /** This build can replace itself. */
   supported(): Promise<boolean>
-  /** Downloads the feed's release; answers its version, or null when the feed has none. */
-  fetch(): Promise<string | null>
-  /** Quits and starts the downloaded build. */
+  /** Stages only the selected release. */
+  fetch(release: UpdateRelease, channel: UpdateChannel): Promise<string | null>
+  /** Disarms a previous download when the channel or automation changes. */
+  discard?(): void
   install(): void
 }
 
@@ -57,7 +47,6 @@ export interface UpdateCheckDeps {
   readonly installer?: UpdateInstaller
   readonly file: string
   fetch(url: string, init: RequestInit): Promise<Response>
-  /** The page should hear this status. */
   publish(status: UpdateStatus): void
   now?: () => number
   schedule?: (fn: () => void, ms: number) => () => void
@@ -68,7 +57,8 @@ export interface UpdateCheck {
   stop(): void
   status(): UpdateStatus
   setOn(on: boolean): UpdateStatus
-  /** Installs a downloaded update. False when none is ready. */
+  setChannel(channel: UpdateChannel): UpdateStatus
+  checkNow(): void
   restart(): boolean
 }
 
@@ -78,15 +68,13 @@ const timer = (fn: () => void, ms: number): (() => void) => {
   return () => clearTimeout(handle)
 }
 
-async function askGitHub(fetcher: UpdateCheckDeps['fetch']): Promise<UpdateRelease> {
-  const response = await fetcher(RELEASES_API, {
+async function askGitHub(fetcher: UpdateCheckDeps['fetch'], channel: UpdateChannel): Promise<UpdateRelease | null> {
+  const response = await fetcher(channel === 'preview' ? PREVIEW_RELEASES_API : RELEASES_API, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Cookrew-update-check' },
     signal: AbortSignal.timeout(ANSWER_DEADLINE_MS)
   })
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
-  const release = readRelease(await response.json())
-  if (release === null) throw new Error('GitHub answered with no readable release')
-  return release
+  return readChannelRelease(channel, await response.json())
 }
 
 export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
@@ -94,11 +82,13 @@ export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
   const schedule = deps.schedule ?? timer
   let saved = readSaved(deps.file)
   let cancel: (() => void) | null = null
-  /** Which ask is current: an answer begun before Off is no answer after it. */
   let asking = 0
+  let selection = 0
   let auto = false
-  let install: UpdateInstall = 'page'
-  /** The version already downloaded. */
+  let answered = false
+  let manuallyChecked = false
+  let previewUnavailable = false
+  let fetching: string | null = null
   let held: string | null = null
 
   const remember = (next: Saved): void => {
@@ -106,79 +96,102 @@ export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
     try {
       writeFileAtomic(deps.file, JSON.stringify(next))
     } catch (error) {
-      // Worst case the next launch asks a little early, or Off needs pressing again.
       console.error('[cookrew] could not save the update check:', error)
     }
   }
 
-  const available = (): UpdateRelease | null =>
-    saved.on && saved.latest !== null && isNewer(saved.latest.version, deps.version) ? saved.latest : null
+  const verdict = (): ReturnType<typeof releaseVerdict> =>
+    saved.latest === null ? 'current' : releaseVerdict(saved.updateChannel, deps.version, saved.latest.version)
+
+  const available = (): UpdateRelease | null => (saved.on || manuallyChecked) && verdict() === 'update' ? saved.latest : null
 
   const status = (): UpdateStatus => {
     const release = available()
-    return { on: saved.on, auto, install: release === null ? 'page' : install, available: release }
+    const install = release === null || !saved.on ? 'page' : release.version === held ? 'ready' : release.version === fetching ? 'downloading' : 'page'
+    return {
+      on: saved.on, auto, install, available: release, updateChannel: saved.updateChannel,
+      previewBuild: isPreviewVersion(deps.version), previewUnavailable, reinstall: verdict() === 'reinstall' ? saved.latest : null
+    }
   }
 
   const download = async (installer: UpdateInstaller, release: UpdateRelease): Promise<void> => {
-    install = 'downloading'
+    const selected = selection
+    fetching = release.version
     deps.publish(status())
-    const got = await installer.fetch().catch((error: unknown) => {
+    const got = await installer.fetch(release, saved.updateChannel).catch((error: unknown) => {
       console.error('[cookrew] could not download the update:', error)
       return null
     })
-    held = got === release.version ? got : null
-    install = held === null ? 'page' : 'ready'
+    fetching = null
+    const same = selection === selected && saved.on && available()?.version === release.version
+    held = same && got === release.version ? got : null
+    if (held === null) installer.discard?.()
     deps.publish(status())
+    if (!same) take()
   }
 
-  /** Downloads what the check found, unless it is held or on its way. */
-  const take = (): void => {
+  function take(): void {
     const release = available()
-    if (!auto || !deps.installer || release === null || install === 'downloading' || held === release.version) return
-    void download(deps.installer, release)
+    if (saved.on && auto && deps.installer && release !== null && fetching === null && held !== release.version) {
+      void download(deps.installer, release)
+    }
   }
 
-  const next = (ms: number): void => {
+  const next = (ms: number, manual = false): void => {
     cancel?.()
     cancel = schedule(() => {
       cancel = null
-      void ask()
+      void ask(manual)
     }, ms)
   }
 
-  async function ask(): Promise<void> {
-    asking += 1
-    const mine = asking
-    const answer = await askGitHub(deps.fetch).catch(() => null)
-    if (mine !== asking || !saved.on) return
-    if (answer === null) return next(RETRY_MS)
+  async function ask(manual: boolean): Promise<void> {
+    const mine = ++asking
+    const answer = await askGitHub(deps.fetch, saved.updateChannel).catch(() => null)
+    if (mine !== asking) return
+    if (answer === null) {
+      if (saved.updateChannel === 'preview') {
+        previewUnavailable = true
+        deps.publish(status())
+      }
+      if (saved.on) next(RETRY_MS)
+      return
+    }
+    answered = true
+    manuallyChecked = manual && !saved.on
+    previewUnavailable = false
+    if (held !== null && held !== answer.version) {
+      held = null
+      deps.installer?.discard?.()
+    }
     remember({ ...saved, checkedAt: now(), latest: answer })
     deps.publish(status())
     take()
-    next(CHECK_EVERY_MS)
-  }
-
-  /** Finds out whether this build can install itself, once, off the launch path. */
-  const learnAuto = (installer: UpdateInstaller): void => {
-    void installer
-      .supported()
-      .catch(() => false)
-      .then((can) => {
-        auto = can
-        deps.publish(status())
-      })
+    if (saved.on) next(CHECK_EVERY_MS)
   }
 
   const stop = (): void => {
+    asking += 1
     cancel?.()
     cancel = null
   }
 
+  const clearDownload = (): void => {
+    selection += 1
+    held = null
+    deps.installer?.discard?.()
+  }
+
   return {
     start() {
-      if (deps.installer) learnAuto(deps.installer)
+      if (deps.installer) {
+        void deps.installer.supported().catch(() => false).then((can) => {
+          auto = can
+          deps.publish(status())
+          if (answered) take()
+        })
+      }
       if (!saved.on) return
-      // A release found before the last quit is fetched soon, not at the next check.
       const known = deps.installer && available() !== null
       next(known ? BOOT_DELAY_MS : Math.max(BOOT_DELAY_MS, saved.checkedAt + CHECK_EVERY_MS - now()))
     },
@@ -186,14 +199,29 @@ export function createUpdateCheck(deps: UpdateCheckDeps): UpdateCheck {
     status,
     setOn(on) {
       if (on === saved.on) return status()
-      asking += 1
+      stop()
+      manuallyChecked = false
       remember({ ...saved, on })
       if (on) next(0)
-      else stop()
+      else clearDownload()
       return status()
     },
+    setChannel(updateChannel) {
+      if (updateChannel === saved.updateChannel) return status()
+      stop()
+      clearDownload()
+      manuallyChecked = false
+      previewUnavailable = false
+      remember({ ...saved, updateChannel, checkedAt: 0, latest: null })
+      next(0, true)
+      return status()
+    },
+    checkNow() {
+      stop()
+      next(0, true)
+    },
     restart() {
-      if (install !== 'ready' || !deps.installer) return false
+      if (!saved.on || held === null || held !== available()?.version || !deps.installer) return false
       deps.installer.install()
       return true
     }

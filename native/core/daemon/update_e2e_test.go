@@ -28,7 +28,16 @@ func TestRealCookrewdUpdateCheck(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("darwin only for now")
 	}
-	for _, shell := range []bool{true, false} {
+	for _, tc := range []struct {
+		shell   bool
+		prefs   string
+		channel string
+		release string
+	}{
+		{true, "", "stable", "99.0.0"},
+		{true, `"updateChannel":"preview",`, "preview", "99.0.0-preview.2"},
+		{false, "", "stable", "99.0.0"},
+	} {
 		repo, _ := filepath.Abs("../../..")
 		base, err := os.MkdirTemp("/tmp", "cru-")
 		if err != nil {
@@ -39,14 +48,18 @@ func TestRealCookrewdUpdateCheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if shell {
+		if tc.shell {
 			opts.Env = append(opts.Env, "COOKREWD_UPDATES=1")
 		}
 		// Checked a minute ago, a newer release known: the next ask is six hours away.
 		saved := filepath.Join(base, "home", ".cookrew", "update-check.json")
-		os.MkdirAll(filepath.Dir(saved), 0o700)
-		os.WriteFile(saved, []byte(`{"on":true,"checkedAt":`+itoa(int(time.Now().UnixMilli()-60_000))+
-			`,"latest":{"version":"99.0.0","url":"https://github.com/cookrew/cookrew-app/releases/tag/v99.0.0"}}`), 0o600)
+		if err := os.MkdirAll(filepath.Dir(saved), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(saved, []byte(`{`+tc.prefs+`"on":true,"checkedAt":`+itoa(int(time.Now().UnixMilli()-60_000))+
+			`,"latest":{"version":"`+tc.release+`","url":"https://github.com/cookrew/cookrew-app/releases/tag/v`+tc.release+`"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		opts.Runtime = CheckoutRuntime(repo)
 		var logs bytes.Buffer
 		opts.Stdout, opts.Stderr = &logs, &logs
@@ -68,18 +81,19 @@ func TestRealCookrewdUpdateCheck(t *testing.T) {
 		if err != nil {
 			t.Fatalf("update:status: %v\n%s", err, logs.String())
 		}
-		if !shell {
+		if !tc.shell {
 			if string(raw) != "null" {
 				t.Fatalf("a daemon not under the shell has a check: %s", raw)
 			}
 			continue
 		}
 		var st struct {
-			On, Auto  bool
-			Install   string
-			Available *struct{ Version, URL string }
+			On, Auto      bool
+			Install       string
+			UpdateChannel string `json:"updateChannel"`
+			Available     *struct{ Version, URL string }
 		}
-		if err := json.Unmarshal(raw, &st); err != nil || !st.On || st.Auto || st.Install != "page" || st.Available == nil || st.Available.Version != "99.0.0" {
+		if err := json.Unmarshal(raw, &st); err != nil || !st.On || st.Auto || st.Install != "page" || st.UpdateChannel != tc.channel || st.Available == nil || st.Available.Version != tc.release {
 			t.Fatalf("under the shell: %s (%v)\n%s", raw, err, logs.String())
 		}
 	}

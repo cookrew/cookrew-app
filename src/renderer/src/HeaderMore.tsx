@@ -22,7 +22,7 @@ import { SkinSheet } from './skins/SkinSheet'
 import { FOLD_LIGHTS, FOLD_LIGHT_NAMES, setFoldLight, useFoldLight } from './zoom/fold-light'
 import { canFullscreen, installedFullscreen, pageMedia, toggleFullscreen, useFullscreen } from './fullscreen'
 import { TelemetryRow } from './TelemetryRow'
-import { UpdateRows, useUpdateStatus } from './UpdateRow'
+import { PreviewBadge, UpdateRows, useUpdateStatus } from './UpdateRow'
 import { LaunchSettingsRow, LaunchSettingsSheet } from './LaunchSettingsSheet'
 import { WatchPairRow } from './WatchPairRow'
 import { RemoteSwitchRow } from './use/RemoteSwitch'
@@ -122,6 +122,7 @@ export function HeaderMore({
   return (
     <>
     <div className="cr-more" ref={root}>
+      {update?.previewBuild && <PreviewBadge />}
       <button
         type="button"
         className={`cr-more-btn${open ? ' on' : ''}${busyCount > 0 ? ' busy' : ''}${update?.available ? ' update' : ''}`}

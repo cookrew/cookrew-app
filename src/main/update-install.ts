@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { UpdateInstaller } from './update-check'
+import type { UpdateChannel } from '../shared/update-check'
 
 /**
  * WHETHER THIS BUILD CAN REPLACE ITSELF, AND THE SEAM ONTO electron-updater.
@@ -62,27 +63,48 @@ export const autoUpdaterOf = (module: { autoUpdater?: Updater; default?: { autoU
   return found
 }
 
-/** Loaded only when asked: importing electron-updater reads the packaged app. */
-const updater = async (): Promise<Updater> => {
-  const autoUpdater = autoUpdaterOf(await import('electron-updater'))
-  autoUpdater.autoDownload = false
-  // A quit the owner chose installs what is ready; it is never a surprise restart.
-  autoUpdater.autoInstallOnAppQuit = true
-  return autoUpdater
+type UpdateProvider = Pick<Updater, 'allowPrerelease' | 'allowDowngrade' | 'autoDownload' | 'autoInstallOnAppQuit' | 'setFeedURL' | 'downloadUpdate' | 'quitAndInstall'> & {
+  checkForUpdates(): Promise<{ isUpdateAvailable: boolean; updateInfo: { version: string } } | null>
 }
 
-export function electronUpdateInstaller(): UpdateInstaller {
+/** Loaded only when asked: importing electron-updater reads the packaged app. */
+const updater = async (): Promise<Updater> => autoUpdaterOf(await import('electron-updater'))
+
+export function electronUpdateInstaller(load: () => Promise<UpdateProvider> = updater): UpdateInstaller {
+  let lastChannel: UpdateChannel = 'stable'
+  let staged: UpdateProvider | null = null
+  let selection = 0
   return {
     supported: () => canUpdateItself({ platform: process.platform, env: process.env, execPath: process.execPath, describeSignature }),
-    async fetch() {
-      const autoUpdater = await updater()
+    async fetch(release, channel) {
+      const selected = ++selection
+      staged = null
+      const autoUpdater = await load()
+      autoUpdater.autoDownload = false
+      // Only the restart confirmation may apply a staged build. A quit could
+      // otherwise apply a download superseded by a channel change.
+      autoUpdater.autoInstallOnAppQuit = false
+      autoUpdater.allowPrerelease = channel === 'preview'
+      autoUpdater.allowDowngrade = false
+      if (channel === 'preview') {
+        autoUpdater.setFeedURL({ provider: 'generic', url: `https://github.com/cookrew/cookrew-app/releases/download/v${release.version}/` })
+      } else if (lastChannel === 'preview') {
+        autoUpdater.setFeedURL({ provider: 'github', owner: 'cookrew', repo: 'cookrew-app' })
+      }
+      lastChannel = channel
       const found = await autoUpdater.checkForUpdates()
-      if (!found?.isUpdateAvailable) return null
+      if (selected !== selection || !found?.isUpdateAvailable || found.updateInfo.version !== release.version) return null
       await autoUpdater.downloadUpdate()
-      return found.updateInfo.version
+      if (selected !== selection) return null
+      staged = autoUpdater
+      return release.version
+    },
+    discard() {
+      selection += 1
+      staged = null
     },
     install() {
-      void updater().then((autoUpdater) => autoUpdater.quitAndInstall())
+      staged?.quitAndInstall()
     }
   }
 }

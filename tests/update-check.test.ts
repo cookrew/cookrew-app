@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOOT_DELAY_MS, CHECK_EVERY_MS, RETRY_MS, createUpdateCheck, type UpdateInstaller } from '../src/main/update-check'
-import { isNewer, readRelease, parseUpdateStatus } from '../src/shared/update-check'
+import { isNewer, readRelease, parseUpdateStatus, readChannelRelease, releaseVerdict, RELEASES_API, PREVIEW_RELEASES_API } from '../src/shared/update-check'
 
 const page = (tag: string): string => `https://github.com/cookrew/cookrew-app/releases/tag/${tag}`
 const release = (tag: string): Record<string, unknown> => ({ tag_name: tag, html_url: page(tag), draft: false, prerelease: false })
@@ -50,11 +50,32 @@ describe('readRelease', () => {
   })
 })
 
+describe('update channels', () => {
+  it('chooses only published preview releases and orders by version then numeric build', () => {
+    const preview = (tag: string) => ({ ...release(tag), prerelease: true })
+    expect(readChannelRelease('preview', [
+      preview('v0.9.0-preview.20'), preview('v0.10.0-preview.9'), preview('v0.10.0-preview.10'),
+      preview('v0.11.0-beta.1'), release('v1.0.0'), { ...preview('v2.0.0-preview.1'), draft: true }, null
+    ])).toEqual({ version: '0.10.0-preview.10', url: page('v0.10.0-preview.10') })
+    expect(readChannelRelease('preview', [])).toBeNull()
+    expect(readChannelRelease('stable', preview('v0.10.0-preview.10'))).toBeNull()
+  })
+
+  it('requires a reinstall only when the running preview is ahead of the latest stable', () => {
+    expect(releaseVerdict('stable', '0.10.0-preview.10', '0.9.0')).toBe('reinstall')
+    expect(releaseVerdict('stable', '0.10.0-preview.10', '0.10.0')).toBe('update')
+    expect(releaseVerdict('stable', '0.10.0', '0.9.0')).toBe('current')
+    expect(releaseVerdict('preview', '0.10.0-preview.10', '0.10.0-preview.9')).toBe('current')
+    expect(releaseVerdict('preview', '0.10.0', '0.10.0-preview.11')).toBe('current')
+  })
+})
+
 describe('parseUpdateStatus', () => {
   it('keeps a status, and refuses a shape it cannot draw', () => {
-    const status = { on: true, auto: true, install: 'ready', available: { version: '0.5.0', url: page('v0.5.0') } }
+    const stable = { updateChannel: 'stable', previewBuild: false, previewUnavailable: false, reinstall: null }
+    const status = { ...stable, on: true, auto: true, install: 'ready', available: { version: '0.5.0', url: page('v0.5.0') } }
     expect(parseUpdateStatus(status)).toEqual(status)
-    expect(parseUpdateStatus({ on: true, available: null })).toEqual({ on: true, auto: false, install: 'page', available: null })
+    expect(parseUpdateStatus({ on: true, available: null })).toEqual({ ...stable, on: true, auto: false, install: 'page', available: null })
     expect(parseUpdateStatus({ ...status, install: 'teleport' })?.install).toBe('page')
     expect(parseUpdateStatus({ ok: false })).toBeNull()
     expect(parseUpdateStatus(null)).toBeNull()
@@ -117,7 +138,10 @@ describe('createUpdateCheck', () => {
     const check = make(answer(release('v0.5.0')), publish)
     check.start()
     await pass(BOOT_DELAY_MS)
-    const status = { on: true, auto: false, install: 'page', available: { version: '0.5.0', url: page('v0.5.0') } }
+    const status = {
+      on: true, auto: false, install: 'page', available: { version: '0.5.0', url: page('v0.5.0') },
+      updateChannel: 'stable', previewBuild: false, previewUnavailable: false, reinstall: null
+    }
     expect(check.status()).toEqual(status)
     expect(publish).toHaveBeenLastCalledWith(status)
   })
@@ -207,6 +231,44 @@ describe('createUpdateCheck', () => {
     check.setOn(true)
     await pass(0)
     expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it('persists the choice in the device’s update settings and checks once per change', async () => {
+    const preview = { ...release('v0.5.0-preview.202612060101'), prerelease: true }
+    const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url === PREVIEW_RELEASES_API ? [preview] : release('v0.4.0'))))
+    const check = createUpdateCheck({ version: '0.5.0-preview.202612060101', file, fetch: fetched, publish: vi.fn(), now: () => now, schedule })
+    check.start()
+    expect(check.status().updateChannel).toBe('stable')
+    check.setOn(false)
+    check.setChannel('preview')
+    await pass(0)
+    expect(fetched.mock.calls).toEqual([[PREVIEW_RELEASES_API, expect.anything()]])
+    check.setChannel('preview')
+    await pass(0)
+    expect(fetched).toHaveBeenCalledOnce()
+    expect(make(answer(null)).status()).toMatchObject({ on: false, updateChannel: 'preview' })
+    const other = createUpdateCheck({ version: '0.4.0', file: path.join(dir, 'other.json'), fetch: fetched, publish: vi.fn() })
+    expect(other.status().updateChannel).toBe('stable')
+    check.setChannel('stable')
+    await pass(0)
+    expect(fetched.mock.calls.at(-1)?.[0]).toBe(RELEASES_API)
+    expect(check.status()).toMatchObject({ on: false, available: null, reinstall: { version: '0.4.0' } })
+  })
+
+  it('drops an in-flight preview answer after switching to stable', async () => {
+    let land: (answer: Response) => void = () => undefined
+    const fetched = vi.fn((url: string) => url === PREVIEW_RELEASES_API
+      ? new Promise<Response>((resolve) => { land = resolve })
+      : Promise.resolve(new Response(JSON.stringify(release('v0.5.0')))))
+    const check = createUpdateCheck({ version: '0.4.0', file, fetch: fetched, publish: vi.fn(), now: () => now, schedule })
+    check.start()
+    check.setChannel('preview')
+    await pass(0)
+    check.setChannel('stable')
+    await pass(0)
+    land(new Response(JSON.stringify([{ ...release('v1.0.0-preview.1'), prerelease: true }])))
+    await pass(0)
+    expect(check.status()).toMatchObject({ updateChannel: 'stable', available: { version: '0.5.0' } })
   })
 
   it('an update already installed stops being one', async () => {
@@ -310,6 +372,31 @@ describe('createUpdateCheck', () => {
       await pass(BOOT_DELAY_MS)
       expect(check.status()).toMatchObject({ auto: false, install: 'page', available: { version: '0.5.0' } })
       expect(installer.fetch).not.toHaveBeenCalled()
+    })
+
+    it('switching to stable disarms an in-flight preview and stages the selected stable release', async () => {
+      const preview = { ...release('v0.6.0-preview.1'), prerelease: true }
+      let finishPreview: (version: string) => void = () => undefined
+      const installer = installs({
+        discard: vi.fn(),
+        fetch: vi.fn((candidate, channel) => channel === 'preview'
+          ? new Promise<string>((resolve) => { finishPreview = resolve })
+          : Promise.resolve(candidate.version))
+      })
+      const fetched = vi.fn(async (url: string) => new Response(JSON.stringify(url === PREVIEW_RELEASES_API ? [preview] : release('v0.5.0'))))
+      const check = make(fetched as unknown as typeof fetch, undefined, installer)
+      check.start()
+      check.setChannel('preview')
+      await pass(0)
+      expect(check.status()).toMatchObject({ install: 'downloading' })
+      check.setChannel('stable')
+      await pass(0)
+      expect(check.restart()).toBe(false)
+      finishPreview('0.6.0-preview.1')
+      await pass(0)
+      expect(installer.discard).toHaveBeenCalled()
+      expect(installer.fetch).toHaveBeenLastCalledWith({ version: '0.5.0', url: page('v0.5.0') }, 'stable')
+      expect(check.status()).toMatchObject({ install: 'ready', updateChannel: 'stable' })
     })
 
     it('off downloads nothing', async () => {

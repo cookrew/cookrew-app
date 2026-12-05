@@ -60,7 +60,8 @@ const fns = {
   kindFor: (type) => v.kindFor(type) ?? null,
   coalesceIndex: (toasts, event, now) => v.coalesceIndex(toasts, event, now),
   parseUpdateStatus: (raw) => v.parseUpdateStatus(raw),
-  updateRows: (status) => rows(v.renderToStaticMarkup(v.createElement(v.UpdateRowsView, { status, onToggle: noop, onOpen: noop, onRestart: noop }))),
+  updateRows: (status) => rows(v.renderToStaticMarkup(v.createElement(v.UpdateRowsView, { status, onToggle: noop, onOpen: noop, onRestart: noop })))
+    .filter((row) => row.label !== ''),
   telemetryRow: (status) => rows(v.renderToStaticMarkup(v.createElement(v.TelemetryRowView, { status, onToggle: noop }))),
   sealedRow: (on) => rows(v.renderToStaticMarkup(v.createElement(v.SealedOnlyRowView, { on, onToggle: noop }))),
   doorMoved: (team, by) => v.doorMovedSentence(team, by),

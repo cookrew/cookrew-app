@@ -48,7 +48,7 @@ func (s *Store) updateStatus() *UpdateStatus {
 	v := *st
 	v.Auto = true
 	v.Install = "page"
-	if r := v.Available; r != nil {
+	if r := v.Available; v.On && r != nil {
 		switch r.Version {
 		case u.held:
 			v.Install = "ready"
@@ -102,16 +102,23 @@ func (s *Store) takeUpdate() {
 				log.Printf("[cookrew] could not download the update: %v", err)
 				// The page, until a newer release is found.
 				u.failed = version
-				return
+			} else {
+				u.held = got
 			}
-			u.held = got
+			// The daemon may have found a release on another channel while this downloaded.
+			s.takeUpdate()
 		})
 	}()
 }
 
+func (s *Store) hasCurrentUpdate() bool {
+	st := s.shell.update
+	return st != nil && st.On && st.Available != nil && st.Available.Version == s.shell.upd.held
+}
+
 // askRestartToUpdate puts the restart's question up (index.ts · update:restart's dialog).
 func (s *Store) askRestartToUpdate() {
-	if s.shell.upd.held != "" {
+	if s.hasCurrentUpdate() {
 		s.shell.upd.confirm = true
 	}
 }
@@ -120,7 +127,7 @@ func (s *Store) askRestartToUpdate() {
 func (s *Store) restartToUpdate() {
 	u := &s.shell.upd
 	u.confirm = false
-	if s.Updater == nil || u.held == "" {
+	if s.Updater == nil || !s.hasCurrentUpdate() {
 		return
 	}
 	if err := s.Updater.Install(); err != nil {
@@ -137,7 +144,7 @@ func (s *Store) restartToUpdate() {
 func (s *Store) updateRestartAsk(c *ui.Context, k Ink, w, h float32) {
 	u := &s.shell.upd
 	no := func() { u.confirm = false }
-	if c.Shortcut(0, ui.KeyEscape) {
+	if !s.hasCurrentUpdate() || c.Shortcut(0, ui.KeyEscape) {
 		no()
 		return
 	}

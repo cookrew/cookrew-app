@@ -1,0 +1,36 @@
+.cr-update-channel {
+  display: grid;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.cr-update-options {
+  display: flex;
+  gap: 4px;
+}
+
+.cr-update-options button {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cr-update-options button[aria-pressed='true'] {
+  font-weight: 700;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.cr-preview-badge {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.2;
+}
