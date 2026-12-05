@@ -234,7 +234,7 @@ describe('an ended sign-in says why', () => {
     const state = new URL(later.page.went.at(-1) ?? '').searchParams.get('request')
     expect(state).not.toBeNull()
     // The person cancelled on the auth host and came back: the page stays, and says why.
-    const pending = (JSON.parse(from.pending.getItem('cr_console_auth') ?? '[]') as { state: string }[]).at(-1) ?? { state: '' }
+    const pending = (JSON.parse(from.kept.getItem('cr_console_auth') ?? '[]') as { state: string }[]).at(-1) ?? { state: '' }
     const returned = openPage(from, `/auth/complete?error=cancelled&state=${pending.state}`)
     await returned.runtime.boot()
     await settle()
@@ -281,6 +281,29 @@ describe('two sign-ins started in one tab', () => {
     const home = await back(from, (await passkeyOnAuthHost(one.page.went.at(-1) ?? '')).back)
     expect(home.page.session.get()).toEqual({ status: 'signed-in', username: 'pairowner' })
     expect(home.runtime.get().notice).toBeNull()
+  })
+})
+
+describe('a tab whose session storage the way back did not keep', () => {
+  it('(Chrome, coming back from a cross-origin-isolated auth host, can hand the page an older one) still completes its sign-in', async () => {
+    const from = newTab()
+    const first = openPage(from, `/d/${MACHINE}`)
+    await first.runtime.boot()
+    expect((await first.runtime.signIn()).ok).toBe(true)
+    const { back: home } = await passkeyOnAuthHost(first.page.went.at(-1) ?? '')
+    // Back in the same browser with an emptied tab storage: what lasts (localStorage, the key) is all there is.
+    const landed = await back({ ...from, pending: memory(), tab: memory() }, home)
+    expect(landed.page.session.get()).toEqual({ status: 'signed-in', username: 'pairowner' })
+    expect(landed.runtime.get().notice).toBeNull()
+  })
+
+  it('a way back this browser never started is still spent by nobody', async () => {
+    const from = newTab()
+    const page = openPage(from, '/')
+    await page.runtime.boot()
+    const done = await page.page.session.complete({ code: 'a'.repeat(43), state: 'never-started', error: null })
+    expect(done.ok).toBe(false)
+    expect(page.page.session.get().status).toBe('signed-out')
   })
 })
 

@@ -104,6 +104,7 @@ describe('signing in', () => {
     expect((await page.registry('POST', '/v2/me/password', { next: 'another-password-123' }, bearer(token ?? ''))).status).toBe(403)
     // The verifier is gone the moment it is spent.
     expect(page.pending.getItem(PENDING_KEY)).toBeNull()
+    expect(page.kept.getItem(PENDING_KEY)).toBeNull()
   })
 
   it('is the same device every time this browser signs in', async () => {
@@ -142,7 +143,7 @@ describe('signing in', () => {
     const page = openConsolePage(site, now)
     await page.session.boot()
     await page.session.signIn('/d/x')
-    const state = (JSON.parse(page.pending.getItem(PENDING_KEY) ?? '[]') as { state: string }[]).at(-1)?.state as string
+    const state = (JSON.parse(page.kept.getItem(PENDING_KEY) ?? '[]') as { state: string }[]).at(-1)?.state as string
     expect(await page.session.complete({ code: null, state, error: 'cancelled' })).toMatchObject({ ok: false, message: 'Cancelled.' })
 
     await page.session.signIn('/')
