@@ -57,6 +57,9 @@ type castView struct {
 	frameAt    float64      // when the last frame was painted, ms
 	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
 	copied     string       // what the page copied, for this Mac's clipboard (cast_edit.go)
+	// overlay draws over the frame where it stands in the page box (the agents'
+	// cursors, agent_cursors.go); set by the store that opened the cast.
+	overlay func(c *ui.Context, fx, fy, fw, fh float32)
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -87,6 +90,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src}
+	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	if prev != nil {
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
@@ -386,6 +390,10 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 				fx, fy = (w-fw)/2, (h-fh)/2
 			}
 			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
+			// Who is acting on the page, over it (every host of a cast draws this one).
+			if v.overlay != nil {
+				v.overlay(c, fx, fy, fw, fh)
+			}
 		} else {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {

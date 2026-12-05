@@ -360,6 +360,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyWatch(c)
 			case source.RemoteHostChanged, source.UnlockGrantsChanged:
 				s.applyUsePush(c)
+			case source.UseSignalChanged:
+				s.applyUseSignal(c.Payload, time.Now())
 			default:
 				s.shellChange(c)
 			}
