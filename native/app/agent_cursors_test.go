@@ -301,14 +301,15 @@ func TestEveryCursorOnACardHasItsOwnHue(t *testing.T) {
 	if list[0].Hue == list[1].Hue || (list[0].Agent == "pike" && list[0].Hue != before) || (list[1].Agent == "pike" && list[1].Hue != before) {
 		t.Fatalf("colours swapped while they worked: %+v", list)
 	}
-	// Eight on one card: every pair at least hueGap apart.
+	// Eight on one card: the wheel cannot hold eight at hueGap, but every pair
+	// stays at least 30° apart.
 	var many []agentCursor
 	for i := 0; i < cursorsPerCard; i++ {
 		many = withSignal(many, sig(string(rune('a'+i))+"gent", "click", 10, 10, nil), t0.Add(time.Duration(i)*time.Second))
 	}
 	for i := range many {
 		for j := i + 1; j < len(many); j++ {
-			if hueDistance(many[i].Hue, many[j].Hue) < hueGap {
+			if hueDistance(many[i].Hue, many[j].Hue) < 30 {
 				t.Fatalf("%s %d and %s %d are too close", many[i].Agent, many[i].Hue, many[j].Agent, many[j].Hue)
 			}
 		}
@@ -360,4 +361,34 @@ func inkNear(img image.Image, col ui.Color, x, y, r int) bool {
 		}
 	}
 	return false
+}
+
+// The owner's shot (12-05): two greens 30° apart read as one colour.
+func TestTwoGreensOnACardArePulledApart(t *testing.T) {
+	for _, c := range []struct{ own, taken int }{{95, 150}, {120, 150}, {150, 180}, {180, 150}} {
+		h := pickHue(c.own, []int{c.taken})
+		if d := hueDistance(h, c.taken); d < hueGap {
+			t.Fatalf("own %d beside %d became %d, only %d° apart", c.own, c.taken, h, d)
+		}
+	}
+	if h := pickHue(262, []int{95}); h != 262 {
+		t.Fatalf("a hue already far enough is kept: got %d", h)
+	}
+	// Agents that all want the same green: the first four stay hueGap apart,
+	// and six still 40° apart.
+	taken := []int{}
+	for range 6 {
+		taken = append(taken, pickHue(150, taken))
+	}
+	for i := range taken {
+		for j := i + 1; j < len(taken); j++ {
+			floor := 40
+			if j < 4 {
+				floor = hueGap
+			}
+			if hueDistance(taken[i], taken[j]) < floor {
+				t.Fatalf("%v: %d and %d are under %d°", taken, taken[i], taken[j], floor)
+			}
+		}
+	}
 }
