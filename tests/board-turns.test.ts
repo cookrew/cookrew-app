@@ -88,6 +88,16 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'Sorted by the activity clock; 12/12 tests pass.', doneBy: 'Remy' })
   })
 
+  it('leaves the line to an agent that took it over, and does not finish it', async () => {
+    turns.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    board.seed('new', 'Remy: Sort the board by activity')
+    turns.onActivity(act('replied', { reply: 'Sorted.' }))
+    await settle()
+    expect(board.doc.lines).toHaveLength(1)
+    expect(board.doc.lines[0]).toMatchObject({ text: 'Sort the board by activity', status: 'doing', via: null })
+  })
+
   it('leaves a short turn off the board', async () => {
     turns.onActivity(act('thinking'))
     await settle(5_000)

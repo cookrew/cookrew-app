@@ -61,6 +61,12 @@ function join(doc, who, rest) {
 function add(doc, who, rest, via) {
   const text = oneLine(rest)
   if (!text) return { result: no(400, 'write the TODO after the colon') }
+  // The agent's own words take over the line Cookrew added for its turn (an
+  // agent slower than Cookrew's 20 s): one line per task, never two.
+  const auto = via ? null : doc.lines.find((l) => l.claim === who && l.via === 'cookrew' && l.lane === 'work' && l.status !== 'done')
+  if (auto) {
+    return { patch: { lines: withLine(doc.lines, auto.id, { text, via: null, by: who }) }, result: ok(`${who} took over ${auto.id}`, auto.id) }
+  }
   if (doc.lines.length >= MAX_LINES) return { result: no(409, 'this board is full') }
   const coordinator = kindOf(doc, who) === 'coordinator'
   const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who, via })
