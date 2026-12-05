@@ -236,6 +236,26 @@ describe('payment fields seal the document (the picture)', () => {
   })
 })
 
+describe('the scrub itself is bounded (review 2026-12-05)', () => {
+  it('any one string past what the list carries seals the document (it would be clipped anyway)', () => {
+    const huge = 'x'.repeat(70_000)
+    const out = take(fresh(), page(input({ type: 'password' }, SENTINEL), text(huge, 300)))
+    expect(out).toEqual({ kind: 'sealed', reason: 'overflow' })
+  })
+
+  it('a string table past the byte budget seals it, with no partial scrub', () => {
+    // 80 distinct blocks of 60 KB: 4.8 MB, past the 4 MB one scrub may walk.
+    const many = Array.from({ length: 80 }, (_, i) => text(`${'y'.repeat(59_990)}${String(i).padStart(10, '0')}`, i * 20))
+    expect(take(fresh(), page(input({ type: 'password' }, SENTINEL), ...many))).toEqual({ kind: 'sealed', reason: 'overflow' })
+  })
+
+  it('a table exactly under the budget is scrubbed as before', () => {
+    const many = Array.from({ length: 60 }, (_, i) => text(`${'z'.repeat(59_990)}${String(i).padStart(10, '0')}`, i * 20))
+    const out = take(fresh(), page(input({ type: 'password' }, SENTINEL), ...many))
+    expect(out.kind).toBe('messages')
+  })
+})
+
 describe('bounds fail closed', () => {
   it('more visible secret fields than the book keeps apart seals the document', () => {
     const fields = Array.from({ length: 40 }, (_, i) => input({ type: 'password', name: `p${i}` }, `secret-value-${i}`, i * 40))

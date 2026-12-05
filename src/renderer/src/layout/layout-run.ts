@@ -1,8 +1,8 @@
 /**
  * ONE RUN OF A CARD'S LAYOUT STREAM ON THE PHONE (shared/layout-wire.ts).
  *
- * The line is the card's replica socket with `mode=layout`, opened like every
- * socket of this page (rtc-plane.ts · openWebSocket). The run:
+ * The line is the card's layout socket (`/api/browser/:id/layout`), opened like
+ * every socket of this page (rtc-plane.ts · openWebSocket). The run:
  *
  *   - says the stage's size and the phone's ratio (`lhi`) on open and after a
  *     resize, so the Mac lays the page out for this phone;

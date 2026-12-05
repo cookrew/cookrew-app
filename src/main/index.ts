@@ -8509,7 +8509,7 @@ const browserCast = createBrowserCast({
 })
 
 /**
- * A card's page as a replica a phone renders itself (replica/replica-route.ts),
+ * A card's page as a layout stream a phone draws itself (layout/layout-route.ts),
  * beside the live view and let in by the same pairing. Off unless
  * ~/.cookrew/replica.json says {"enabled": true}, read per viewer.
  */
