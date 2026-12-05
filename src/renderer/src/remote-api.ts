@@ -450,7 +450,11 @@ const rawInput = createRawInputQueue(
         ? error.status >= 502 && error.status <= 504
         : !(error instanceof AuthError) && !(error instanceof SyntaxError),
     refused: (terminalId, data, error) => {
-      if (error instanceof HttpStatusError && error.status === 409) inputRefused.emit(terminalId, data)
+      // The refusal's own sentence, when the Mac named one: the box shows why
+      // the keys came back instead of guessing at a task that may be over.
+      if (error instanceof HttpStatusError && error.status === 409) {
+        inputRefused.emit(terminalId, data, error.message === `HTTP ${error.status}` ? undefined : error.message)
+      }
     }
   }
 )

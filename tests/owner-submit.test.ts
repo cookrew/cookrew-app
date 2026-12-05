@@ -484,6 +484,36 @@ describe('mobile /raw submits through the primitive', () => {
     expect(captured.status).toBe(200)
     expect(owned).toEqual([paste('hi'), '\r'])
   })
+
+  it('a phone\'s Enter reaches the preemption guard even while a dispatch is armed', async () => {
+    // The armed stamp is not a route-level refusal: /raw submits through the
+    // primitive whose beforeOwnerInput preempts the dispatch — the same
+    // takeover the desktop keyboard makes. Refusing at the gate meant a phone
+    // could not even say "stop" to an agent on a task it was given.
+    const asked: string[] = []
+    const { session, owned } = fakeSession('raw-6', {
+      beforeOwnerInput: (_id: string, data: string) => {
+        asked.push(data)
+        return 'allow' as const
+      }
+    })
+    const deps = {
+      pairingToken: TOKEN,
+      ptys: { get: () => session },
+      hasArmedDispatch: (id: string) => id === 'raw-6',
+      holdInput: () => false
+    } as unknown as MobileApiDeps
+    const { response, captured } = rawResponse()
+    await handleMobileApi(
+      rawRequest(JSON.stringify({ data: 'stop\r' })),
+      response,
+      new URL('/api/terminal/raw-6/raw', 'http://lan.local'),
+      deps
+    )
+    expect(captured.status).toBe(200)
+    expect(asked).toEqual(['stop\r'])
+    expect(owned).toEqual([paste('stop'), '\r'])
+  })
 })
 
 describe('the remaining producers are structurally routed (source pins)', () => {

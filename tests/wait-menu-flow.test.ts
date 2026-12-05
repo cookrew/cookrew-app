@@ -420,11 +420,18 @@ describe('the phone answers a menu in a dispatched turn', () => {
     await post('')
     expect(held).toEqual([`\x1b[200~${words}\x1b[201~`, words])
   })
-  it('nothing else rides /raw past the dispatch', async () => {
+  it("the owner's keys ride /raw past the dispatch — words, arrows and Enter alike", async () => {
+    // 2026-12-06 (owner: a phone must be able to say "stop"): a merely-armed
+    // stamp no longer refuses a person's keys. What the submit primitive does
+    // with them is the guard's answer — a delivery HOLDING the window still
+    // refuses mid-paste (owner-submit.test.ts), and an Enter preempts the
+    // dispatch as the keyboard does.
     for (const data of ['hello', '\r', '\x1b[A', '\x1b\r', 'x\x1b', '']) {
-      expect((await route('/api/terminal/t1/raw', { data })).status).toBe(409)
+      expect((await route('/api/terminal/t1/raw', { data })).status).toBe(200)
     }
-    expect((await route('/api/terminal/t1/raw', {})).status).toBe(409)
+    // No bytes at all was never a refusal by the stamp: with nothing running
+    // there is simply nothing to type into.
+    expect((await route('/api/terminal/t1/raw', {})).status).toBe(404)
   })
   it('a new prompt is still held back by the same dispatch', async () => {
     const reply = await route('/api/terminal/t1/input', { data: 'hello' })

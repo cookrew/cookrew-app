@@ -919,11 +919,15 @@ describe('the principal comes from the auth, never the body', () => {
 // ---------------------------------------------------------------------------
 
 describe('POST /api/terminal/:id/{input,ask,raw} while a dispatch is armed', () => {
-  it('refuses 409 for every HTTP producer while the stamp is armed — raw included', async () => {
-    // /raw writes arbitrary bytes (a prompt plus Enter included) straight
-    // into the same input box; leaving it outside the choke point was a
-    // reservation with a side door.
-    for (const route of ['input', 'ask', 'raw']) {
+  it('refuses 409 for a competing HTTP dispatch, but never for the owner\'s raw keys', async () => {
+    // A second WHOLE dispatch would interleave two principals in one input box
+    // and poison the correlation both ways — /input and /ask wait their turn.
+    // /raw is a person's keyboard: the 2026-11-04 ruling refused it down to
+    // Esc, and the owner lifted that on 2026-12-06 — a merely-armed stamp is
+    // not a reason to refuse their words. The submit primitive preempts it on
+    // Enter as the desktop's keyboard does, and a delivery HOLDING the window
+    // still refuses through the lease.
+    for (const route of ['input', 'ask']) {
       const { response, captured } = stubResponse()
       const handled = await handleMobileApi(
         stubRequest('POST', { text: 'a competing prompt' }),
@@ -935,6 +939,17 @@ describe('POST /api/terminal/:id/{input,ask,raw} while a dispatch is armed', () 
       expect(captured.status).toBe(409)
       expect(captured.body).toMatchObject({ error: 'agent has a dispatch in flight' })
     }
+    // /raw goes on to its own handler: with no session it is a 404, never the
+    // armed-dispatch 409 — and crucially the words are not thrown away.
+    const { response, captured } = stubResponse()
+    await handleMobileApi(
+      stubRequest('POST', { data: 'stop' }),
+      response,
+      url('/api/terminal/term-1/raw'),
+      { hasArmedDispatch: (id: string) => id === 'term-1', ptys: { get: () => undefined } } as unknown as MobileApiDeps
+    )
+    expect(captured.status).toBe(404)
+    expect(captured.body).toMatchObject({ error: 'Terminal not running' })
   })
 
   it('stands aside (unhandled) when no dispatch is armed — the server route serves it', async () => {

@@ -1,19 +1,20 @@
 /**
- * KEYS THE MAC WOULD NOT TAKE (a dispatch in flight answers a phone's /raw with
- * a 409). The keys are fire and forget and the box clears as it sends, so the
- * refusal has to come back here for the words not to vanish: GlobalPrompt puts
- * them back and says why, live-line.ts forgets what it thought it had typed.
+ * KEYS THE MAC WOULD NOT TAKE (a submission in flight answers a phone's /raw
+ * with a 409). The keys are fire and forget and the box clears as it sends, so
+ * the refusal has to come back here for the words not to vanish: GlobalPrompt
+ * puts them back and says why — in the refusal's own words when it named a
+ * reason — and live-line.ts forgets what it thought it had typed.
  */
 
 import { registerScopeState } from '../machine-scope'
 
-type Listener = (terminalId: string, data: string) => void
+type Listener = (terminalId: string, data: string, reason?: string) => void
 
 const listeners = new Set<Listener>()
 
 export const inputRefused = {
-  emit(terminalId: string, data: string): void {
-    for (const listener of listeners) listener(terminalId, data)
+  emit(terminalId: string, data: string, reason?: string): void {
+    for (const listener of listeners) listener(terminalId, data, reason)
   },
   subscribe(listener: Listener): () => void {
     listeners.add(listener)
