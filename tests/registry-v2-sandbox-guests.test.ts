@@ -353,6 +353,32 @@ describe('POST /v2/guest-pass — a short pass into one sandbox, for one guest d
     expect(world.v2.tokens.verify(fromDesk, 'guest')).toBeNull()
   })
 
+  it('the console is a device of the guest too: its session (via console) mints a pass bound to the console’s own key', async () => {
+    const owner = await host()
+    const vm = await sandboxOf(owner)
+    const ana = await host('ana')
+    expect((await putGuests(owner, vm.deviceId, [ana.username])).status).toBe(200)
+    // A console page of ana's: a P-256 key of its own, signed in through the console.
+    const page = { id: randomUUID(), kind: 'phone' as const, name: 'Console on iPhone', jwk: { kty: 'EC', crv: 'P-256', x: randomBytes(32).toString('base64url'), y: randomBytes(32).toString('base64url') } }
+    expect(world.v2.accounts.attachDevice(ana.username, page).ok).toBe(true)
+    const sitting = world.v2.accounts.startSession(ana.username, page.id, { via: 'console' })
+    expect(sitting).not.toBeNull()
+    const token = world.v2.tokens.mintSession(ana.username, page.id, sitting!.jti, undefined, 'console').token
+    const res = await call('POST', '/v2/guest-pass', { owner: owner.username, deviceId: vm.deviceId }, bearer(token))
+    expect(res.status).toBe(201)
+    const { pass } = await bodyOf<{ pass: string }>(res)
+    expect(world.v2.tokens.verify(pass, 'guest')).toMatchObject({ sub: ana.username, dev: vm.deviceId, gdev: page.id, jkt: jwkThumbprint(page.jwk) })
+    // Still a guest's pass and nothing more: a stranger's console is refused alike.
+    const bo = await host('bo')
+    const boPage = { ...page, id: randomUUID() }
+    expect(world.v2.accounts.attachDevice(bo.username, boPage).ok).toBe(true)
+    const boSitting = world.v2.accounts.startSession(bo.username, boPage.id, { via: 'console' })
+    const boToken = world.v2.tokens.mintSession(bo.username, boPage.id, boSitting!.jti, undefined, 'console').token
+    const refused = await call('POST', '/v2/guest-pass', { owner: owner.username, deviceId: vm.deviceId }, bearer(boToken))
+    expect(refused.status).toBe(403)
+    expect(await errorOf(refused)).toBe('not_guest')
+  })
+
   it('a sandbox is nobody’s guest, and "Not me" on the guest’s account stops passes', async () => {
     const owner = await host()
     const vm = await sandboxOf(owner)
