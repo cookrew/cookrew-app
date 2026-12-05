@@ -66,6 +66,23 @@ func TestPinnedCardTakesTheAgentsRail(t *testing.T) {
 		writePNG(t, "/tmp/todo-rail-shots/2-pinned.png", tt.Image())
 	}
 
+	// A laptop's window: the rail narrows rather than leave (it vanished whole
+	// at 1180 before, the side copy's own window).
+	for _, c := range []struct{ w, rw float64 }{{1180, 420}, {1120, 360}, {1300, 520}, {1440, 560}} {
+		if got := s.todoRailW(c.w); got != c.rw {
+			t.Errorf("at %v the rail is %v wide, want %v", c.w, got, c.rw)
+		}
+		if got := s.todoRailW(c.w); got > 0 && p6Narrow(c.w-got) {
+			t.Errorf("at %v the rail leaves the crew %v", c.w, c.w-got)
+		}
+	}
+	tt.SetSize(1180, 760)
+	tt.Frame()
+	tt.Frame()
+	if !railUp(tt) {
+		t.Errorf("no rail in a 1180 pt window: %q", tt.Texts())
+	}
+
 	// A window too narrow for both shows the crew alone.
 	tt.SetSize(1000, 760)
 	tt.Frame()

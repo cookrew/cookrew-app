@@ -21,6 +21,9 @@ import (
 // a phone's (p6Narrow), so a window too narrow for both shows the crew alone.
 // TODO(phone): a phone gets no rail in this pass.
 
+// p6DeskMinW is the narrowest the crew stays a desk's (p6Narrow's bound).
+const p6DeskMinW = 760.0
+
 const (
 	todoRailMin   = 360.0
 	todoRailMax   = 560.0
@@ -59,7 +62,14 @@ func (s *Store) todoRailW(w float64) float64 {
 		return 0
 	}
 	rw := math.Max(todoRailMin, math.Min(todoRailMax, w*todoRailShare))
+	// A window too narrow for 40% beside a desk-wide crew gives the rail what
+	// the crew can spare, down to its minimum: at 1180 pt (the side copy's
+	// window, a laptop's half screen) the crew keeps 760 and the rail 420,
+	// where it used to vanish whole.
 	if p6Narrow(w - rw) {
+		rw = w - p6DeskMinW
+	}
+	if rw < todoRailMin {
 		return 0
 	}
 	return rw
