@@ -16,7 +16,7 @@ import { cookrew, hasNativeWebview, isRemoteMode } from './api'
 import { MobileBrowserFrame } from './MobileBrowserFrame'
 import { LayoutFrame } from './layout/LayoutFrame'
 import { layoutFaceFor, type LiveFace } from './layout/layout-face'
-import { replicaEnabled } from './path/replica-flag'
+import { layoutEnabled } from './path/layout-flag'
 import { OpenExternal } from './nodes/OpenExternal'
 import {
   initialBackoff,
@@ -665,7 +665,7 @@ function BrowserTabView({
     case 'headless-stream': {
       // A web page on the phone/console: the layout stream by default; otherwise the picture, exactly as it was
       // (layout/layout-face.ts).
-      const Face = FACES[layoutFaceFor({ client, vphone, enabled: replicaEnabled() })]
+      const Face = FACES[layoutFaceFor({ client, vphone, enabled: layoutEnabled() })]
       return visible ? (
         <Face
           browserId={browserId}

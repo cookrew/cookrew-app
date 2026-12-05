@@ -9,10 +9,10 @@
  *   localStorage.setItem('cookrew.replica', '0')   // off (the picture)
  *   localStorage.setItem('cookrew.replica', '1')   // on (the layout stream)
  */
-export const REPLICA_FLAG = 'cookrew.replica'
+export const LAYOUT_FLAG = 'cookrew.replica'
 
 /** The address parameter that sets the flag: `?replica=0` off, `?replica=1` on (kept). */
-export const REPLICA_PARAM = 'replica'
+export const LAYOUT_PARAM = 'replica'
 
 const pageStorage = (): Pick<Storage, 'getItem'> | null => {
   try {
@@ -26,16 +26,16 @@ const pageStorage = (): Pick<Storage, 'getItem'> | null => {
 let pageChoice: boolean | null = null
 
 /** Tests only: the page's own choice forgotten. */
-export const forgetPageReplicaChoice = (): void => {
+export const forgetPageLayoutChoice = (): void => {
   pageChoice = null
 }
 
-export function replicaEnabled(storage: Pick<Storage, 'getItem'> | null = pageStorage()): boolean {
+export function layoutEnabled(storage: Pick<Storage, 'getItem'> | null = pageStorage()): boolean {
   if (pageChoice !== null) return pageChoice
   // ON BY DEFAULT (owner 2026-12-05): the layout stream is the phone's view of a browser card.
   if (storage === null) return true
   try {
-    return storage.getItem(REPLICA_FLAG) !== '0'
+    return storage.getItem(LAYOUT_FLAG) !== '0'
   } catch {
     return true
   }
@@ -49,13 +49,13 @@ export function replicaEnabled(storage: Pick<Storage, 'getItem'> | null = pageSt
  */
 export function applyReplicaParam(search: string, storage: Pick<Storage, 'setItem'> | null): string | null {
   const params = new URLSearchParams(search)
-  if (!params.has(REPLICA_PARAM)) return null
-  const value = params.get(REPLICA_PARAM)
-  params.delete(REPLICA_PARAM)
+  if (!params.has(LAYOUT_PARAM)) return null
+  const value = params.get(LAYOUT_PARAM)
+  params.delete(LAYOUT_PARAM)
   if (value === '1' || value === '0') {
     try {
       if (storage === null) throw new Error('no storage')
-      storage.setItem(REPLICA_FLAG, value)
+      storage.setItem(LAYOUT_FLAG, value)
       pageChoice = null
     } catch {
       // A private window or a full quota: this page holds the choice itself.

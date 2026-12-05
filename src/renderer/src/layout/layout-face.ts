@@ -2,7 +2,7 @@
  * WHICH FACE A BROWSER CARD SHOWS, AND WHAT ITS BADGE AND HINT SAY.
  *
  * The picture (MobileBrowserFrame: the card's Chrome as video) is the face of every card when the layout stream
- * is off (path/replica-flag.ts), refused, or has fallen back. A web page on the phone/console gets the layout
+ * is off (path/layout-flag.ts), refused, or has fallen back. A web page on the phone/console gets the layout
  * stream (LayoutFrame.tsx) by default, and a badge says which of the two is drawn: the Chinese word for native,
  * or for picture, with why the picture when it fell back.
  */

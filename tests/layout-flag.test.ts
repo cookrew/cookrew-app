@@ -1,34 +1,34 @@
 // The layout stream is the phone's default face for a web card; `cookrew.replica = '0'` and `?replica=0` turn it
-// off (the picture), and the order of layout updates (path/replica-flag.ts, layout/layout-face.ts).
+// off (the picture), and the order of layout updates (path/layout-flag.ts, layout/layout-face.ts).
 import { afterEach, describe, expect, it } from 'vitest'
-import { applyReplicaParam, forgetPageReplicaChoice, replicaEnabled, REPLICA_FLAG } from '../src/renderer/src/path/replica-flag'
+import { applyReplicaParam, forgetPageLayoutChoice, layoutEnabled, LAYOUT_FLAG } from '../src/renderer/src/path/layout-flag'
 import { layoutFaceFor } from '../src/renderer/src/layout/layout-face'
 import { createLayoutSequence } from '../src/renderer/src/layout/layout-sequence'
 import type { LayoutUpdate } from '../src/shared/layout-wire'
 
 const storage = (value: string | null): Pick<Storage, 'getItem' | 'setItem'> & { saved: Record<string, string> } => {
-  const saved: Record<string, string> = value === null ? {} : { [REPLICA_FLAG]: value }
+  const saved: Record<string, string> = value === null ? {} : { [LAYOUT_FLAG]: value }
   return { saved, getItem: (k) => saved[k] ?? null, setItem: (k, v) => void (saved[k] = v) }
 }
 
-afterEach(() => forgetPageReplicaChoice())
+afterEach(() => forgetPageLayoutChoice())
 
 describe('the flag', () => {
   it('is on by default and when storage cannot be read; only "0" turns it off', () => {
-    expect(replicaEnabled(storage(null))).toBe(true)
-    expect(replicaEnabled(null)).toBe(true)
-    expect(replicaEnabled(storage('1'))).toBe(true)
-    expect(replicaEnabled(storage('0'))).toBe(false)
-    expect(replicaEnabled({ getItem: () => { throw new Error('denied') } })).toBe(true)
+    expect(layoutEnabled(storage(null))).toBe(true)
+    expect(layoutEnabled(null)).toBe(true)
+    expect(layoutEnabled(storage('1'))).toBe(true)
+    expect(layoutEnabled(storage('0'))).toBe(false)
+    expect(layoutEnabled({ getItem: () => { throw new Error('denied') } })).toBe(true)
   })
 
   it('?replica=0 / =1 is written and taken off the address; storage that throws keeps it for the page', () => {
     const s = storage(null)
     expect(applyReplicaParam('?a=1&replica=0', s)).toBe('?a=1')
-    expect(s.saved[REPLICA_FLAG]).toBe('0')
+    expect(s.saved[LAYOUT_FLAG]).toBe('0')
     expect(applyReplicaParam('?b=2', s)).toBeNull()
     expect(applyReplicaParam('?replica=0', null)).toBe('')
-    expect(replicaEnabled(storage('1'))).toBe(false)
+    expect(layoutEnabled(storage('1'))).toBe(false)
   })
 })
 

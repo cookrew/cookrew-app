@@ -33,7 +33,7 @@ import { heldInviteToken, inviteTokenHold, takeInviteToken, type InviteTokenHold
 import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
-import { applyReplicaParam } from '../path/replica-flag'
+import { applyReplicaParam } from '../path/layout-flag'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -356,7 +356,7 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
   })()
   // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
   const turnSearch = applyRtcTurnParam(win.location.search, pageStorage)
-  // ?replica=1 / =0: browser cards drawn as the layout stream (on by default), kept (path/replica-flag.ts).
+  // ?replica=1 / =0: browser cards drawn as the layout stream (on by default), kept (path/layout-flag.ts).
   const replicaSearch = applyReplicaParam(turnSearch ?? win.location.search, pageStorage)
   const keptSearch = replicaSearch ?? turnSearch
   if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)

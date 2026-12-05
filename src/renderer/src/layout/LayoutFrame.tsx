@@ -1,6 +1,6 @@
 /**
  * A BROWSER CARD ON THE PHONE/CONSOLE, DRAWN BY THE LAYOUT STREAM (the default
- * for a web page there; path/replica-flag.ts · layoutEnabled).
+ * for a web page there; path/layout-flag.ts · layoutEnabled).
  *
  * ONE LINE AT A TIME (owner, 2026-11-30): the picture (MobileBrowserFrame,
  * untouched) is mounted only once the layout stream has said it cannot draw
