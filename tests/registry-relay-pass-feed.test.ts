@@ -33,7 +33,9 @@ import { callerRequest, claimsOf, lineRequest, PASS_PATH, relayPassWorld, WORLD_
 const nodes = ['fra-1']
 let world: RelayPassWorld
 let n = 0
-const name = (): string => `fed${++n}`
+// Not hex: "its name nowhere" reads the whole feed, and `fed3` turned up
+// inside a revoked device's random UUID (5f1d15ad-…-18365fed3b46), CI 12-04.
+const name = (): string => `feedwhom${++n}`
 
 beforeAll(async () => {
   world = await relayPassWorld({ relay: { nodes, feedCacheMs: 0 } })
