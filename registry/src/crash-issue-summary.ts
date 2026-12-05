@@ -125,10 +125,15 @@ export const compareVersions = (a: Version, b: Version): number =>
  * demo copy (0.7.10-demo.1205 reopened #141), -dev, a bare branch name — is
  * reported, never acted on.
  */
-export const isPipelineVersion = (text: string): boolean => {
-  const v = versionIn(text)
-  return v !== null && (v[3] === '' || /^preview\.\d{12}$/.test(v[3]))
-}
+export const isPipelineVersion = (text: string): boolean => PIPELINE_VERSION.test(text.trim())
+
+/**
+ * The one pattern for "the release pipeline made it", shared with the app:
+ * native/crash_desktop.go · pipelineVersion sends reports only from such a
+ * build, and its test reads this line to check the two agree. Keep it on one
+ * line, as a literal.
+ */
+export const PIPELINE_VERSION = /^(?:cookrew@|v)?\d{1,4}\.\d{1,4}\.\d{1,4}(?:-preview\.\d{12})?$/
 
 export const isoOf = (value: unknown): string => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
