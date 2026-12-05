@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -248,11 +249,18 @@ describe('settings', () => {
   })
 
   it('a token file that others can read is refused, and its contents are never said', async () => {
-    // A file's mode is set as it is made: made again, readable by all.
-    rmSync(path.join(home, 'glitchtip-read.token'))
-    writeFileSync(path.join(home, 'glitchtip-read.token'), READ_TOKEN, { mode: 0o644 })
+    const file = path.join(home, 'glitchtip-read.token')
+    if (process.platform === 'win32') {
+      // Windows has no mode bits (stat says 0o666 for every file): Everyone,
+      // by its well-known SID, is let in on the access list instead.
+      execFileSync('icacls', [file, '/grant', '*S-1-1-0:(R)'], { stdio: 'ignore' })
+    } else {
+      // A file's mode is set as it is made: made again, readable by all.
+      rmSync(file)
+      writeFileSync(file, READ_TOKEN, { mode: 0o644 })
+    }
     expect(await cli('sweep')).toBe(1)
-    expect(said.join('\n')).toMatch(/chmod 600/)
+    expect(said.join('\n')).toMatch(process.platform === 'win32' ? /S-1-1-0/ : /chmod 600/)
     expect(said.join('\n')).not.toContain(READ_TOKEN)
   })
 })
