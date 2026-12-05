@@ -21,6 +21,8 @@ func (s *Store) openItem(id string) {
 	if s.item == id {
 		return
 	}
+	// A full view opened is a look: news of it is read, whatever path opened it.
+	s.m17ItemNews(id)
 	s.closeCast()
 	s.noteEdit = nil
 	s.browser.full = false
@@ -257,6 +259,11 @@ type noteEdit struct {
 }
 
 func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {
+	s.noteBodyIn(c, k, t, card, w, h, true)
+}
+
+// noteBodyIn is noteBody, with its Minimize where the note can be minimized (not in the Agents view's rail).
+func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float32, minimize bool) {
 	content := ""
 	locked := false
 	if card != nil {
@@ -273,6 +280,9 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 			ui.Text(c, "Double-click to edit").Font(Serif).FontSize(12).TextColor(k.Muted)
 		}
 		s.artifactOpenHere(c, k, t.ID, t.Title)
+		if !minimize {
+			return
+		}
 		ui.Box(c).Size(28, 18).Radius(5).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(7, 1.5).Background(k.Ink).Margin(4, 0, 0, 0)
 		}).Label("Minimize").OnClick(s.p2Minimize)

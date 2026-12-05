@@ -21,6 +21,9 @@ const (
 	RemoteHostChanged Kind = "remote-host"
 	// UnlockGrantsChanged carries {waiting: n}: devices asking to unlock (console only).
 	UnlockGrantsChanged Kind = "unlock-grants"
+	// UseSignalChanged carries one UseSignal (shared/use-signal.ts): an agent acted on a
+	// card. The desktop's owner link names it use:signal, the console's stream "use".
+	UseSignalChanged Kind = "use-signal"
 )
 
 const useSourcesPath = "/api/use/sources"

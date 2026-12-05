@@ -7,6 +7,7 @@ import { draftKey, getDraft } from '../prompt/prompt-draft'
 import type { AgentView, ItemView } from './zoom-model'
 import type { FaceBox } from './bar-pick'
 import { BarWaitCard } from './BarWaitCard'
+import { HitlMarkButtons, type MarkActions } from './BarMarks'
 import { useWaitAnswer } from '../prompt/wait-answer'
 import { promptBox } from '../prompt/box-focus'
 import { isRemoteMode } from '../api'
@@ -22,7 +23,8 @@ import './agent-card.css'
  * is the troop's item card (ItemCard: the picture, who made it). It stands
  * over the face it opened from, above the bar — and above the prompt box,
  * which an agent's card opens in the bar's place. A press outside, Esc or ×
- * closes it; a card holding a draft stays.
+ * closes it; a card holding a draft stays. An agent's card wears Mark read and
+ * Later left of its × (BarMarks.tsx).
  */
 
 const GAP = 10
@@ -136,7 +138,7 @@ function BarCardFrame({ anchor, className, label, keep, onOutside, onClose, size
 /** The card's words live in the agent's draft store already (quick-reply.tsx): nothing more to keep. */
 const KEEP_DRAFT = (): void => undefined
 
-export function BarAgentCard({ agent, items, anchor, onOpen, onItem, onDelete, onOutside, onClose }: {
+export function BarAgentCard({ agent, items, anchor, onOpen, onItem, onDelete, onOutside, onClose, marks }: {
   agent: AgentView
   items: readonly ItemView[]
   anchor: HTMLElement | null
@@ -145,6 +147,8 @@ export function BarAgentCard({ agent, items, anchor, onOpen, onItem, onDelete, o
   onDelete?: () => void
   onOutside: (target: EventTarget | null) => boolean
   onClose: () => void
+  /** Mark read and Later (BarMarks.tsx): null while the agent is not here for a reason with a known start. */
+  marks?: MarkActions | null
 }): React.JSX.Element {
   const keep = useRef(() => getDraft(draftKey(agent.id)).trim() !== '').current
   const size = useCardScale()
@@ -153,13 +157,13 @@ export function BarAgentCard({ agent, items, anchor, onOpen, onItem, onDelete, o
   if (wait.view) {
     return (
       <BarCardFrame anchor={anchor} className="wc-card needs" label={`${agent.name} needs you`} keep={keep} onOutside={onOutside} onClose={onClose}>
-        <BarWaitCard agent={agent} view={wait.view} wait={wait} onOpen={onOpen} onReply={promptBox.focus} onClose={onClose} />
+        <BarWaitCard agent={agent} view={wait.view} wait={wait} onOpen={onOpen} onReply={promptBox.focus} onClose={onClose} marks={marks} />
       </BarCardFrame>
     )
   }
   return (
     <BarCardFrame anchor={anchor} className={`ag-card zv-shelf-card${agent.phase === 'waiting' ? ' needs' : ''}`} label={`${agent.name}'s card`} keep={keep} onOutside={onOutside} onClose={onClose} size={size}>
-      <AgentCard agent={agent} items={items} onOpen={onOpen} onItem={onItem} onDelete={onDelete} onDraft={KEEP_DRAFT} />
+      <AgentCard agent={agent} items={items} onOpen={onOpen} onItem={onItem} onDelete={onDelete} onDraft={KEEP_DRAFT} marks={marks} />
     </BarCardFrame>
   )
 }
@@ -209,12 +213,7 @@ export function BarItemCard({ item, crew, since, anchor, onOpen, onAgent, onOuts
   )
 }
 
-/**
- * A CARD OF ANOTHER WORKSPACE, READ-ONLY (plan docs/hitl-cross-workspace-2026-11-15
- * · v6.2): who or what it is, where, and why it is here. No reply box: the box
- * speaks only to the open workspace. Open (or the face tapped again) jumps there.
- */
-export function BarAwayCard({ face, title, where, machine, line, since, anchor, onOpen, onOutside, onClose }: {
+interface AwayCardProps {
   face: React.ReactNode
   title: string
   where: string
@@ -223,24 +222,44 @@ export function BarAwayCard({ face, title, where, machine, line, since, anchor, 
   /** What it waits for, its reply's first line, or what changed. */
   line: string | null
   since?: string
-  anchor: HTMLElement | null
   onOpen: () => void
-  onOutside: (target: EventTarget | null) => boolean
-  onClose: () => void
-}): React.JSX.Element {
-  const on = machine ? `, on ${machine}` : ''
+  /** An agent's: Mark read and Later at the head's end (BarMarks.tsx). Never an artifact's. */
+  marks?: MarkActions | null
+}
+
+/** The read-only card's words and its way there, without its frame. */
+export function AwayCardBody({ face, title, where, machine, line, since, onOpen, marks }: AwayCardProps): React.JSX.Element {
   return (
-    <BarCardFrame anchor={anchor} className={`zv-away-card${machine ? ' remote' : ''}`} label={`${title}, in ${where}${on}`} keep={NEVER} onOutside={onOutside} onClose={onClose}>
+    <>
       <div className="zv-away-head">
         <span className="zv-away-face" aria-hidden="true">{face}</span>
         <div className="zv-away-names">
           <b>{title}</b>
           <p className="zv-bar-where">in {where}{machine ? ` · on ${machine}` : ''}</p>
         </div>
+        <HitlMarkButtons name={title} actions={marks} look="away" />
       </div>
       {line && <p className="zv-away-line">{line}</p>}
       {since && <p className="cr-pet-since">{since}</p>}
       <button type="button" className="zv-away-open" onClick={onOpen}>{machine ? `Open on ${machine}` : `Open in ${where}`}</button>
+    </>
+  )
+}
+
+/**
+ * A CARD OF ANOTHER WORKSPACE, READ-ONLY (plan docs/hitl-cross-workspace-2026-11-15
+ * · v6.2): who or what it is, where, and why it is here. No reply box: the box
+ * speaks only to the open workspace. Open (or the face tapped again) jumps there.
+ */
+export function BarAwayCard({ anchor, onOutside, onClose, ...body }: AwayCardProps & {
+  anchor: HTMLElement | null
+  onOutside: (target: EventTarget | null) => boolean
+  onClose: () => void
+}): React.JSX.Element {
+  const on = body.machine ? `, on ${body.machine}` : ''
+  return (
+    <BarCardFrame anchor={anchor} className={`zv-away-card${body.machine ? ' remote' : ''}`} label={`${body.title}, in ${body.where}${on}`} keep={NEVER} onOutside={onOutside} onClose={onClose}>
+      <AwayCardBody {...body} />
     </BarCardFrame>
   )
 }

@@ -36,6 +36,16 @@ type m17Fake struct {
 	cards     string
 	answering bool
 	jpeg      []byte
+	// cutoff is the machine's HITL starting point (GET /api/hitl/cutoff).
+	cutoff float64
+	// book is this machine's book answer's rows (GET /api/hitl/book).
+	book []map[string]any
+	// remoteCutoff is another machine's (CallMachine GET api/hitl/cutoff; nil: an older
+	// machine, which refuses it and its book), remoteEvents that machine's log, and
+	// remoteBook its book's rows, the marks posted there.
+	remoteCutoff *float64
+	remoteEvents []map[string]any
+	remoteBook   []map[string]any
 }
 
 func newM17Fake(t *testing.T) *m17Fake {
@@ -108,6 +118,44 @@ func (f *m17Fake) QueryEvents(context.Context, map[string]any) ([]json.RawMessag
 	return out, nil
 }
 
+// TurnSeen, HitlCutoff and HitlMarks are the HITL book's machine half (source.HitlBook).
+func (f *m17Fake) TurnSeen(_ context.Context, id string) error {
+	f.note("seen " + id)
+	return nil
+}
+
+func (f *m17Fake) HitlCutoff(context.Context) (float64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cutoff, nil
+}
+
+func (f *m17Fake) HitlMarks(_ context.Context, marks []map[string]any) error {
+	b, _ := json.Marshal(marks)
+	f.note("marks " + string(b))
+	return nil
+}
+
+func (f *m17Fake) ReadHitlBook(context.Context) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return json.Marshal(map[string]any{"cutoff": f.cutoff, "rows": append([]map[string]any{}, f.book...)})
+}
+
+// hitlRowsJSON are marks as the rows a machine's book answer carries.
+func hitlRowsJSON(body map[string]any) []map[string]any {
+	var out []map[string]any
+	marks, _ := body["marks"].([]any)
+	for _, raw := range marks {
+		m, _ := raw.(map[string]any)
+		if mark, ok := hitlAsMark(m); ok {
+			row := hitlRowsOfMarks([]hitlMark{mark})[0]
+			out = append(out, map[string]any{"type": row.Type, "entityId": row.EntityID, "actor": "user", "timestamp": row.Timestamp, "details": row.Details})
+		}
+	}
+	return out
+}
+
 func (f *m17Fake) CallMachine(_ context.Context, id, method, route string, body map[string]any) source.MachineAnswer {
 	f.note(method + " " + id + " " + route)
 	if method == "GET" && strings.HasPrefix(route, "api/watch/cards") {
@@ -116,13 +164,42 @@ func (f *m17Fake) CallMachine(_ context.Context, id, method, route string, body 
 		}
 		return source.MachineAnswer{Status: 200, Body: json.RawMessage(f.cards)}
 	}
+	switch {
+	case method == "GET" && route == m17RemoteCutoffRoute:
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.remoteCutoff == nil {
+			return source.MachineAnswer{Status: 404, Body: json.RawMessage(`{"error":"Not found"}`)}
+		}
+		b, _ := json.Marshal(map[string]any{"cutoff": *f.remoteCutoff})
+		return source.MachineAnswer{Status: 200, Body: b}
+	case method == "GET" && route == m17RemoteEventsRoute:
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		b, _ := json.Marshal(map[string]any{"events": append([]map[string]any{}, f.remoteEvents...)})
+		return source.MachineAnswer{Status: 200, Body: b}
+	case method == "GET" && route == m17RemoteBookRoute:
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.remoteCutoff == nil {
+			return source.MachineAnswer{Status: 404, Body: json.RawMessage(`{"error":"Not found"}`)}
+		}
+		b, _ := json.Marshal(map[string]any{"cutoff": *f.remoteCutoff, "rows": append([]map[string]any{}, f.remoteBook...)})
+		return source.MachineAnswer{Status: 200, Body: b}
+	case method == "POST" && route == m17RemoteMarksRoute:
+		// That machine keeps each mark in its book (main/hitl-marks.ts · recordHitlMarks, readHitlBook).
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.remoteBook = append(f.remoteBook, hitlRowsJSON(body)...)
+	}
 	return source.MachineAnswer{Status: 200, Body: json.RawMessage(`{"ok":true}`)}
 }
 
 // runM17 brings a store up on the fake until machines are read.
 func runM17(t *testing.T, src *m17Fake, stop Stop) (*Store, *ui.Tester, chan func(), func()) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
+	// A hang detector, not a budget (see newCardsRig).
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second*testSlow)
 	updates := make(chan func(), 256)
 	s := &Store{stop: stop}
 	s.Run(ctx, src, func(fn func()) { updates <- fn })
@@ -715,6 +792,11 @@ func TestM17SecurityLinks(t *testing.T) {
 			unlinked = "github"
 			links = nil
 			return ok(nil)
+		case "hitl:book":
+			return map[string]any{"cutoff": 0, "rows": []any{}}
+		case "hitl:cutoff":
+			// And its starting point (m17_artifacts.go · m17MachineCutoff).
+			return 0
 		case "events:query":
 			return []any{}
 		}

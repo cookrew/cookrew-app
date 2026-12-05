@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+import { applyOp, emptyDoc, splitCommand } from '../note-site/board.mjs'
+
+type Doc = ReturnType<typeof emptyDoc>
+const T = 1_800_000_000_000
+
+/** Runs commands in order; returns the last document and every result. */
+function run(...ops: [string, string][]): { doc: Doc; results: { ok: boolean; code: number; msg: string; line: string | null }[] } {
+  let doc = emptyDoc()
+  const results = []
+  for (const [input, value] of ops) {
+    const step = applyOp(doc, { input, value }, T)
+    doc = step.doc
+    results.push(step.result)
+  }
+  return { doc, results }
+}
+const line = (doc: Doc, id: string) => doc.lines.find((l: { id: string }) => l.id === id)
+
+describe('a command', () => {
+  it('names who does it before the first colon, full-width too', () => {
+    expect(splitCommand('Atlas: done tests pass: 12/12')).toEqual({ name: 'Atlas', rest: 'done tests pass: 12/12' })
+    expect(splitCommand('版本经理：follow')).toEqual({ name: '版本经理', rest: 'follow' })
+    expect(splitCommand('no colon here')).toBeNull()
+  })
+
+  it('is refused into the log, so the agent reads why', () => {
+    const { doc, results } = run(['L9', 'Atlas: claim'])
+    expect(results[0]).toMatchObject({ ok: false, code: 404 })
+    expect(doc.log[0]).toMatchObject({ by: 'Atlas', ok: false, msg: 'no line L9' })
+  })
+})
+
+describe('an executor', () => {
+  it('adds a line it holds, and finishes it with a result', () => {
+    const { doc, results } = run(['new', 'Remy: Fix the board sort'], ['L1', 'Remy: done sorted by activity'])
+    expect(results.map((r) => r.ok)).toEqual([true, true])
+    expect(line(doc, 'L1')).toMatchObject({ text: 'Fix the board sort', status: 'done', claim: null, doneBy: 'Remy', result: 'sorted by activity' })
+  })
+
+  it('cannot take or touch a line another agent holds', () => {
+    const { results } = run(['new', 'Remy: A'], ['L1', 'Pike: claim'], ['L1', 'Pike: done'], ['L1', 'Pike: edit B'])
+    expect(results.slice(1).map((r) => [r.code, r.msg])).toEqual([
+      [409, 'L1 is held by Remy'],
+      [403, 'L1 is held by Remy'],
+      [403, 'L1 is held by Remy']
+    ])
+  })
+
+  it('takes a released line', () => {
+    const { doc } = run(['new', 'Remy: A'], ['L1', 'Remy: release'], ['L1', 'Pike: claim'])
+    expect(line(doc, 'L1')).toMatchObject({ claim: 'Pike', status: 'doing' })
+  })
+})
+
+describe('an orchestrator', () => {
+  const split = (): [string, string][] => [
+    ['join', 'Atlas: orchestrator'],
+    ['new', 'Atlas: Roles rail'],
+    ['L1', 'Atlas: sub Role storage'],
+    ['L1', 'Atlas: sub Board API']
+  ]
+
+  it('splits its line and assigns the children', () => {
+    const { doc, results } = run(...split(), ['L2', 'Atlas: assign Remy'], ['L3', 'Atlas: assign Nova'])
+    expect(results.every((r) => r.ok)).toBe(true)
+    expect(line(doc, 'L2')).toMatchObject({ parent: 'L1', claim: 'Remy', status: 'doing', note: 'assigned by Atlas' })
+  })
+
+  it('finishes its line only when every child is done', () => {
+    const { doc, results } = run(...split(), ['L2', 'Remy: claim'], ['L1', 'Atlas: done'], ['L2', 'Remy: done'], ['L3', 'Pike: claim'], ['L3', 'Pike: done'], ['L1', 'Atlas: done all three in'])
+    expect(results[5]).toMatchObject({ ok: false, code: 409, msg: 'L1 has 2 open: L2, L3' })
+    expect(line(doc, 'L1')).toMatchObject({ status: 'done', result: 'all three in' })
+  })
+
+  it('is the only one who assigns, and never to a coordinator', () => {
+    const { results } = run(...split(), ['join', 'Quinn: coordinator test'], ['L2', 'Remy: assign Pike'], ['L2', 'Atlas: assign Quinn'])
+    expect(results.slice(-2).map((r) => r.code)).toEqual([403, 403])
+  })
+})
+
+describe('a coordinator', () => {
+  const finished = (): [string, string][] => [
+    ['join', 'Quinn: coordinator test'],
+    ['join', 'Vera: coordinator release'],
+    ['new', 'Remy: Fix the sort'],
+    ['L1', 'Remy: done']
+  ]
+
+  it('takes no work lines', () => {
+    const { results } = run(['join', 'Quinn: coordinator test'], ['new', 'Remy: A'], ['L1', 'Remy: release'], ['L1', 'Quinn: claim'])
+    expect(results[3]).toMatchObject({ code: 403 })
+  })
+
+  it('follows finished work into its own lane, held, and only into its own', () => {
+    const { doc, results } = run(...finished(), ['L1', 'Quinn: follow'], ['L2', 'Vera: claim'], ['L2', 'Quinn: done passes in the app'], ['L1', 'Vera: follow'])
+    expect(results[4]).toMatchObject({ ok: true, line: 'L2' })
+    expect(results[5]).toMatchObject({ ok: false, code: 409 })
+    expect(line(doc, 'L2')).toMatchObject({ lane: 'test', for: 'L1', status: 'done', result: 'passes in the app' })
+    expect(line(doc, 'L3')).toMatchObject({ lane: 'release', for: 'L1', claim: 'Vera' })
+  })
+
+  it('does not follow unfinished work, and an executor follows nothing', () => {
+    const { results } = run(['join', 'Quinn: coordinator test'], ['new', 'Remy: A'], ['L1', 'Quinn: follow'], ['L1', 'Remy: follow'])
+    expect(results.slice(2).map((r) => r.code)).toEqual([409, 403])
+  })
+
+  it('reopens failed work back to whoever did it, with the reason', () => {
+    const { doc } = run(...finished(), ['L1', 'Quinn: reopen empty input crashes'])
+    expect(line(doc, 'L1')).toMatchObject({ status: 'doing', claim: 'Remy', note: 'reopened by Quinn: empty input crashes' })
+  })
+
+  it('must name its lane', () => {
+    const { results } = run(['join', 'Quinn: coordinator'], ['join', 'Quinn: boss'])
+    expect(results.map((r) => r.code)).toEqual([400, 400])
+  })
+})
+
+describe('waiting on the owner', () => {
+  it('marks a held line waiting and back, and only its holder can', () => {
+    const { doc, results } = run(['new', 'Remy: A'], ['L1', 'Remy: wait on the owner'], ['L1', 'Pike: resume'])
+    expect(results[1]).toMatchObject({ ok: true })
+    expect(results[2]).toMatchObject({ ok: false, code: 403 })
+    expect(line(doc, 'L1')).toMatchObject({ status: 'waiting', note: 'waiting: on the owner', claim: 'Remy' })
+    const back = run(['new', 'Remy: A'], ['L1', 'Remy: wait'], ['L1', 'Remy: resume'], ['L1', 'Remy: resume'])
+    expect(line(back.doc, 'L1')).toMatchObject({ status: 'doing', note: null })
+    expect(back.results[3]).toMatchObject({ ok: false, code: 409 })
+  })
+
+  it('finishes from waiting', () => {
+    const { doc } = run(['new', 'Remy: A'], ['L1', 'Remy: wait'], ['L1', 'Remy: done'])
+    expect(line(doc, 'L1')).toMatchObject({ status: 'done', note: null })
+  })
+
+  it('says a line Cookrew added for the agent', () => {
+    const step = applyOp(emptyDoc(), { input: 'new', value: 'Remy: A', via: 'cookrew' }, T)
+    expect(step.doc.lines[0]).toMatchObject({ via: 'cookrew', claim: 'Remy' })
+    expect(step.doc.log[0]).toMatchObject({ via: 'cookrew' })
+    expect(applyOp(emptyDoc(), { input: 'new', value: 'Remy: A' }, T).doc.lines[0].via).toBeNull()
+  })
+})

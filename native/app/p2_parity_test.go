@@ -209,6 +209,9 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "wait", image.Rect(110, 495, 630, 700), 4.5, 0.06)
 	})
 	t.Run("arts", func(t *testing.T) {
+		// The column's compact cards (owner 2026-12-04, docs/media-cards-2026-12-04.html P3: glyph and name over
+		// the thumb, pulled out to float) are ahead of the renderer: back on once its artifacts column draws the same.
+		t.Skip("the native column's compact cards are ahead of the renderer (media-cards P3)")
 		s, settle := p2Store(t)
 		s.openFull("rr-checker")
 		p2Draw(t, s, settle, "arts", image.Rect(958, 129, 1159, 653), 4.5, 0.06)

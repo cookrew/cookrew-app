@@ -122,22 +122,37 @@ func debugHandler(port int, version string, sample debugSample) http.Handler {
 	})
 }
 
+// packagedVersion is the version a packaging gave this build: -ldflags, else
+// the bundle's Info.plist. "" for a source build (crash_desktop.go · crashSendDSN
+// sends nothing from one).
+func packagedVersion() string {
+	if buildVersion != "" {
+		return buildVersion
+	}
+	exe, _ := os.Executable()
+	if exe == "" {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	if runtime.GOOS == "darwin" {
+		return plistVersion(filepath.Join(filepath.Dir(exe), "..", "Info.plist"))
+	}
+	return ""
+}
+
 // appVersion is the build's version: the packaging's, else the bundle's
 // Info.plist (Contents/MacOS/<exe> → Contents/Info.plist), else the
 // repository's package.json for a source build.
 func appVersion() string {
-	if buildVersion != "" {
-		return buildVersion
+	if v := packagedVersion(); v != "" {
+		return v
 	}
 	exe, _ := os.Executable()
 	if exe != "" {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
-		}
-		if runtime.GOOS == "darwin" {
-			if v := plistVersion(filepath.Join(filepath.Dir(exe), "..", "Info.plist")); v != "" {
-				return v
-			}
 		}
 	}
 	wd, _ := os.Getwd()

@@ -4,7 +4,7 @@ import { rename, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { json, readJsonBody } from './http'
-import { compareVersions, isoOf, issueMarker, publicSummary, renderComment, renderIssueBody, versionIn } from './crash-issue-summary'
+import { compareVersions, isPipelineVersion, isoOf, issueMarker, publicSummary, renderComment, renderIssueBody, versionIn } from './crash-issue-summary'
 
 /**
  * CRASHES INTO GITHUB ISSUES — GlitchTip groups crash reports by fingerprint
@@ -338,7 +338,13 @@ export function createCrashIssues(config: CrashIssuesConfig): CrashIssues {
       const fixedIn = versionIn(typeof obj(current.milestone).title === 'string' ? (obj(current.milestone).title as string) : '')
       const seenIn = versionIn(s.release)
       const fromBeforeTheFix = fixedIn !== null && seenIn !== null && compareVersions(seenIn, fixedIn) < 0
-      if (!fromBeforeTheFix && current.state_reason !== 'not_planned' && s.status === 'unresolved' && s.lastSeen !== '' && s.lastSeen > since) {
+      const cameBack = current.state_reason !== 'not_planned' && s.status === 'unresolved' && s.lastSeen !== '' && s.lastSeen > since
+      // Only a build the release pipeline made judges a fix (#141: a lane's 0.7.10-demo copy reopened it).
+      if (cameBack && !isPipelineVersion(s.release)) {
+        if (known?.lastSeen !== s.lastSeen) {
+          note(`[crash-issues] GlitchTip issue ${id} seen again in ${s.release || 'no release'}, not a release build: ${repo}#${number} left closed`)
+        }
+      } else if (cameBack && !fromBeforeTheFix) {
         await github('PATCH', `/${number}`, { state: 'open' })
         await github('POST', `/${number}/labels`, { labels: ['regression'] })
         await github('POST', `/${number}/comments`, { body: renderComment(s, 'regression') })

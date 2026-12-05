@@ -12,6 +12,7 @@ import (
 // its rest stops, with the dock at its foot. Motion between the stops is not
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
+	s.openMadeCard() // a browser card made for a file, opened once the workspace has it (media_open.go)
 	ww, wh := c.Size()
 	s.viewSized(c, ww, wh)
 }
@@ -24,6 +25,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.p7RoomPass()    // a room no part drew last frame is let go
 	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
 	s.p2ReplicaBoot()
+	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	s.keepPageSkin()
@@ -157,6 +159,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
 		reduced := c.Preferences().ReduceMotion
 		moving := s.m15Move(w, h, reduced)
+		// The rail this frame draws (todo_rail.go): the dock and the tools make room for it.
+		s.railShown = 0
 		switch {
 		case len(s.Machines) == 0 || s.localMachine() == nil || s.localMachine().Snapshot == nil:
 			msg := "Reading this machine…"
@@ -180,8 +184,15 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
 		case s.stop == StopAgents:
+			// The pinned card's rail takes the right of the stage once the zoom has
+			// settled there; the crew fits the rest (todo_rail.go).
+			rw := s.todoRailW(w)
 			s.m15Under(c, k, w, h)
-			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
+			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rw, h) })
+			if rw > 0 && !moving {
+				s.todoRail(c, k, w-rw, rw, h)
+				s.railShown = rw
+			}
 		case s.stop == StopArtifacts:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
@@ -218,7 +229,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			steadyGap(c)
 		}
 		s.m17TrustRowView(c, k, w)
-		s.dock(c, k, float32(w), float32(h))
+		s.dock(c, k, float32(w-s.railShown), float32(h))
 		s.m17BarCardView(c, k, w, h)
 		s.m17RemoteCardView(c, k, w, h)
 		s.dvCardView(c, k, w, h)
@@ -291,7 +302,7 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 	// (crew-cols.ts · perRowChoices, zoom-layout.ts · CREW_COLS).
 	ww, _ := c.Size()
 	narrow := p6Narrow(float64(ww))
-	right := float32(12)
+	right := float32(12) + float32(s.railShown)
 	if narrow {
 		right = 16
 	}

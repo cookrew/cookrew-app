@@ -45,7 +45,10 @@ const CONSOLE_ROOM_ROUTES: readonly [method: string, path: RegExp][] = [
   ['GET', /^\/v2\/me\/rooms$/],
   ['PUT', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/members$/],
   ['PUT', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/owner$/],
-  ['DELETE', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/members\/me$/]
+  ['DELETE', /^\/v2\/rooms\/[A-Za-z0-9_-]{22}\/members\/me$/],
+  // A member's pass into a room it is on (v2-guests.ts · issueGuestPass): ten minutes, that one sandbox,
+  // bound to this page's own non-extractable key, and good only with a proof that key signed per request.
+  ['POST', /^\/v2\/guest-pass$/]
 ]
 
 export const consoleMayAskRooms = (method: string, pathname: string): boolean =>

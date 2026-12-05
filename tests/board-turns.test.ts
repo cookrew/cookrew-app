@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BoardTurns, CLAIM_DELAY_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
+import { applyOp, emptyDoc } from '../note-site/board.mjs'
+import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
+
+describe('a phase change, for the board', () => {
+  it('starts, waits, resumes and ends a turn', () => {
+    expect(turnStep(null, 'thinking')).toBe('start')
+    expect(turnStep('replied', 'thinking')).toBe('start')
+    expect(turnStep('idle', 'waiting')).toBe('start')
+    expect(turnStep('thinking', 'waiting')).toBe('wait')
+    expect(turnStep('waiting', 'thinking')).toBe('resume')
+    expect(turnStep('thinking', 'replied')).toBe('end')
+    expect(turnStep('waiting', 'idle')).toBe('end')
+    expect(turnStep('thinking', 'thinking')).toBeNull()
+    expect(turnStep('replied', 'idle')).toBeNull()
+  })
+})
+
+describe('a prompt as one board line', () => {
+  it('takes the first real line and keeps paths, hosts, addresses and tokens off the board', () => {
+    expect(boardLine('\n[Image #1]\nFix the sort in /Users/drej/workspace/app/src/x.ts for ann@corp.io')).toBe('Fix the sort in <path> for <email>')
+    expect(boardLine('Deploy to https://admin.corp.io/x and 10.0.0.4:22')).toBe('Deploy to <link> and <host>')
+    expect(boardLine(`use key ${'a'.repeat(40)} now`)).toBe('use key <token> now')
+    expect(boardLine('word '.repeat(60))?.length).toBe(120)
+    expect(boardLine('   ')).toBeNull()
+    expect(boardLine(null)).toBeNull()
+  })
+})
+
+/** A board in memory, behind the same rules the site runs. */
+function fakeBoard() {
+  let doc = emptyDoc()
+  const posts: string[] = []
+  return {
+    posts,
+    get doc() {
+      return doc
+    },
+    seed(input: string, value: string) {
+      doc = applyOp(doc, { input, value }, 1).doc
+    },
+    post: vi.fn(async (_url: string, op: { input: string; value: string; via: 'cookrew' }) => {
+      posts.push(`${op.input} ${op.value}`)
+      const step = applyOp(doc, op, 1)
+      doc = step.doc
+      return step.result
+    }),
+    lines: vi.fn(async (): Promise<BoardLineView[]> => doc.lines)
+  }
+}
+
+const act = (phase: TurnPhase, extra: Partial<TerminalActivity> = {}): TerminalActivity =>
+  ({ terminalId: 't1', agent: true, phase, prompt: 'Fix the board sort', pendingInput: null, lines: [], reply: null, glance: null, title: null, turnCount: 1, ...extra }) as TerminalActivity
+
+describe('Cookrew keeps a line per turn', () => {
+  let board: ReturnType<typeof fakeBoard>
+  let turns: BoardTurns
+  beforeEach(() => {
+    vi.useFakeTimers()
+    board = fakeBoard()
+    turns = new BoardTurns({
+      cardOf: (id) => (id === 't1' ? { url: 'http://b/d/w', name: 'Remy' } : null),
+      post: board.post,
+      lines: board.lines,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>)
+    })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const settle = async (ms = 0): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+
+  it('adds and holds the turn, marks its wait, and finishes it with the reply', async () => {
+    turns.onActivity(act('thinking', { title: 'Sorting the board by activity' }))
+    await settle(CLAIM_DELAY_MS)
+    expect(board.doc.lines[0]).toMatchObject({ text: 'Sorting the board by activity', claim: 'Remy', via: 'cookrew', status: 'doing' })
+    turns.onActivity(act('waiting'))
+    await settle()
+    expect(board.doc.lines[0].status).toBe('waiting')
+    turns.onActivity(act('thinking'))
+    await settle()
+    expect(board.doc.lines[0].status).toBe('doing')
+    turns.onActivity(act('replied', { reply: 'Sorted by the activity clock; 12/12 tests pass.\nMore.' }))
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'Sorted by the activity clock; 12/12 tests pass.', doneBy: 'Remy' })
+  })
+
+  it('leaves a short turn off the board', async () => {
+    turns.onActivity(act('thinking'))
+    await settle(5_000)
+    turns.onActivity(act('replied', { reply: 'ok' }))
+    await settle(CLAIM_DELAY_MS)
+    expect(board.posts).toEqual([])
+  })
+
+  it('adopts the line an agent reported itself, marks its wait, and never finishes it', async () => {
+    board.seed('new', 'Remy: My own line')
+    turns.onActivity(act('thinking'))
+    turns.onActivity(act('waiting'))
+    await settle(CLAIM_DELAY_MS)
+    expect(board.doc.lines).toHaveLength(1)
+    expect(board.doc.lines[0].status).toBe('waiting')
+    turns.onActivity(act('replied', { reply: 'done' }))
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ status: 'doing', via: null })
+  })
+
+  it('finishes a line whose add was still in flight when the turn ended, once', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const real = board.post.getMockImplementation()!
+    board.post.mockImplementationOnce(async (u, op) => {
+      await gate
+      return real(u, op)
+    })
+    turns.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    turns.onActivity(act('replied', { reply: 'All done' }))
+    release()
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'All done' })
+    expect(board.posts.filter((p) => p.includes('done'))).toHaveLength(1)
+  })
+
+  it('writes nothing for a card off the board, a shell, or a phase herdr only guessed', async () => {
+    turns.onActivity(act('thinking', { terminalId: 't2' }))
+    turns.onActivity(act('thinking', { terminalId: 't1', agent: false }))
+    turns.onActivity(act('thinking', { mirrorless: true }))
+    await settle(CLAIM_DELAY_MS)
+    expect(board.posts).toEqual([])
+  })
+
+  it('keeps going when the board is down', async () => {
+    const log = vi.fn()
+    const down = new BoardTurns({
+      cardOf: () => ({ url: 'http://b/d/w', name: 'Remy' }),
+      post: async () => Promise.reject(new Error('ECONNREFUSED')),
+      lines: async () => Promise.reject(new Error('ECONNREFUSED')),
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      log
+    })
+    down.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    down.onActivity(act('replied'))
+    await settle()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('board unreachable'))
+  })
+})

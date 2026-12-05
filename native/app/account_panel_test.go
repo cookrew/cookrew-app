@@ -190,6 +190,11 @@ func TestAccountPanelSignedIn(t *testing.T) {
 			}
 			approved = true
 			return ok(map[string]any{"username": "fixture", "requests": 0})
+		case "hitl:book":
+			return map[string]any{"cutoff": 0, "rows": []any{}}
+		case "hitl:cutoff":
+			// And its starting point (m17_artifacts.go · m17MachineCutoff).
+			return 0
 		case "events:query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
 			return []any{}
@@ -283,6 +288,11 @@ func TestAccountPanelSignedOut(t *testing.T) {
 			return ok(map[string]any{"username": "joiner"})
 		case "account:oauthCancel":
 			return true
+		case "hitl:book":
+			return map[string]any{"cutoff": 0, "rows": []any{}}
+		case "hitl:cutoff":
+			// And its starting point (m17_artifacts.go · m17MachineCutoff).
+			return 0
 		case "events:query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
 			return []any{}
@@ -343,6 +353,18 @@ func TestAccountPanelConsoleFace(t *testing.T) {
 			// The bar's ARTIFACTS group reads the log (m17_artifacts.go): nothing to fold.
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"events":[]}`))
+			return
+		}
+		if r.URL.Path == "/api/hitl/cutoff" {
+			// And the machine's starting point (m17_artifacts.go · m17MachineCutoff).
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"cutoff":0}`))
+			return
+		}
+		if r.URL.Path == "/api/hitl/book" {
+			// And its HITL book (m17_artifacts.go · m17MachineBook): nothing marked.
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"cutoff":0,"rows":[]}`))
 			return
 		}
 		if r.URL.Path != "/api/account" || r.Method != http.MethodGet {

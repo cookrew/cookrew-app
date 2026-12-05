@@ -48,7 +48,7 @@ export interface Answer {
 }
 
 /** One call at the registry's API origin. Never throws for an HTTP status; status 0 is "did not arrive". */
-export type RegistryCall = (method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, headers?: Record<string, string>) => Promise<Answer>
+export type RegistryCall = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, headers?: Record<string, string>) => Promise<Answer>
 
 export interface KeyValue {
   getItem(key: string): string | null

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { loadSettings, mergeNotices, deliverNotices, refsIn, runCli, type CliDeps, type Notice } from '../registry/src/crash-issues-cli'
 import { crashIssuesFile } from '../registry/src/crash-issues'
-import { issueMarker } from '../registry/src/crash-issue-summary'
+import { compareVersions, isPipelineVersion, issueMarker, versionIn } from '../registry/src/crash-issue-summary'
 
 /**
  * THE CRASH BRIDGE AS A JOB ON THE OWNER'S MAC (registry/src/crash-issues-cli.ts):
@@ -248,11 +249,18 @@ describe('settings', () => {
   })
 
   it('a token file that others can read is refused, and its contents are never said', async () => {
-    // A file's mode is set as it is made: made again, readable by all.
-    rmSync(path.join(home, 'glitchtip-read.token'))
-    writeFileSync(path.join(home, 'glitchtip-read.token'), READ_TOKEN, { mode: 0o644 })
+    const file = path.join(home, 'glitchtip-read.token')
+    if (process.platform === 'win32') {
+      // Windows has no mode bits (stat says 0o666 for every file): Everyone,
+      // by its well-known SID, is let in on the access list instead.
+      execFileSync('icacls', [file, '/grant', '*S-1-1-0:(R)'], { stdio: 'ignore' })
+    } else {
+      // A file's mode is set as it is made: made again, readable by all.
+      rmSync(file)
+      writeFileSync(file, READ_TOKEN, { mode: 0o644 })
+    }
     expect(await cli('sweep')).toBe(1)
-    expect(said.join('\n')).toMatch(/chmod 600/)
+    expect(said.join('\n')).toMatch(process.platform === 'win32' ? /S-1-1-0/ : /chmod 600/)
     expect(said.join('\n')).not.toContain(READ_TOKEN)
   })
 })
@@ -357,6 +365,56 @@ describe('show: the whole report, for the fixer, on this machine only', () => {
   })
 })
 
+describe('versions compare as semver: a prerelease is before its release (#141)', () => {
+  const cmp = (a: string, b: string): number => {
+    const x = versionIn(a)
+    const y = versionIn(b)
+    if (x === null || y === null) throw new Error(`not a version: ${a} ${b}`)
+    return Math.sign(compareVersions(x, y))
+  }
+
+  it('orders releases, previews and their identifiers', () => {
+    const ordered = [
+      'cookrew@0.7.7',
+      '0.7.8-alpha',
+      '0.7.8-preview.9',
+      '0.7.8-preview.202612041722',
+      'cookrew@0.7.8-preview.202612050142',
+      'v0.7.8',
+      '0.7.9-preview.1',
+      '0.7.10',
+      '1.0.0-rc.1',
+      '1.0.0'
+    ]
+    for (let i = 0; i < ordered.length; i++) {
+      for (let j = 0; j < ordered.length; j++) {
+        expect(`${ordered[i]} ? ${ordered[j]} = ${cmp(ordered[i] ?? '', ordered[j] ?? '')}`).toBe(
+          `${ordered[i]} ? ${ordered[j]} = ${Math.sign(i - j)}`
+        )
+      }
+    }
+  })
+
+  it('the same version in its three spellings is equal; a numeric identifier is before an alphanumeric one', () => {
+    expect(cmp('cookrew@0.7.8', 'v0.7.8')).toBe(0)
+    expect(cmp('0.7.8', 'cookrew@0.7.8')).toBe(0)
+    expect(cmp('0.7.8-preview.1', 'cookrew@0.7.8-preview.1')).toBe(0)
+    expect(cmp('0.7.8-1', '0.7.8-a')).toBe(-1)
+    expect(cmp('0.7.8-preview', '0.7.8-preview.1')).toBe(-1)
+  })
+})
+
+describe('isPipelineVersion: only what the release pipeline stamps counts (#141)', () => {
+  it('a tag x.y.z or a preview x.y.z-preview.<UTC minute>; nothing else', () => {
+    for (const yes of ['0.7.8', 'v0.7.8', 'cookrew@0.7.8', 'cookrew@0.7.8-preview.202612041722', '0.7.10-preview.202612050658']) {
+      expect(`${yes} ${isPipelineVersion(yes)}`).toBe(`${yes} true`)
+    }
+    for (const no of ['cookrew@0.7.10-demo.1205', '0.7.10-dev', '0.7.8-preview.1', '0.7.8-preview.2026120417', '0.7.8-preview.202612041722.1', '0.7.8-rc.1', 'main', '?', '']) {
+      expect(`${no} ${isPipelineVersion(no)}`).toBe(`${no} false`)
+    }
+  })
+})
+
 describe('ship: after a release, its fixed crashes are closed and resolved', () => {
   beforeEach(() => {
     fake.gtIssue(7) // last seen in 0.7.5
@@ -390,6 +448,31 @@ describe('ship: after a release, its fixed crashes are closed and resolved', () 
     expect(fake.writes).toEqual([])
     expect(said.join('\n')).toMatch(/\[dry-run\] #12/)
     expect(fake.runs.filter((r) => r[0] === 'git').map((r) => r[2])).toEqual(['/repo', '/repo'])
+  })
+
+  // Crash issue #141 (2026-12-05): last seen in cookrew@0.7.8-preview.202612041722, a preview
+  // from before the fix; `ship 0.7.8` read the preview as 0.7.8 itself and left #141 open.
+  it("a preview of the release is before it: an issue last seen there is closed (#141's case)", async () => {
+    fake.gtIssue(9, { release: 'cookrew@0.7.8-preview.202612041722' })
+    fake.ghIssue(15, { gtId: 9 })
+    expect(await cli('ship', '0.7.8', '--issues', '15')).toBe(0)
+    expect(fake.gh.get(15)).toMatchObject({ state: 'closed', stateReason: 'completed' })
+    expect(fake.gt.get(9)?.issue).toMatchObject({ status: 'resolved', statusDetails: { inRelease: 'cookrew@0.7.8-preview.202612041722' } })
+    // A preview of a LATER release has the fix in it, so a crash there still means it did not hold.
+    fake.gtIssue(10, { release: 'cookrew@0.7.9-preview.202612060101' })
+    fake.ghIssue(16, { gtId: 10 })
+    expect(await cli('ship', '0.7.8', '--issues', '16')).toBe(2)
+    expect(fake.gh.get(16)).toMatchObject({ state: 'open', comments: [] })
+  })
+
+  // #141 again: last seen in cookrew@0.7.10-demo.1205 (a demo copy), which is no release to judge a fix by.
+  it('last seen only in a build the pipeline did not make: that does not keep the issue open', async () => {
+    fake.gtIssue(11, { release: 'cookrew@0.7.10-demo.1205' })
+    fake.ghIssue(17, { gtId: 11 })
+    expect(await cli('ship', '0.7.8', '--issues', '17')).toBe(0)
+    expect(fake.gh.get(17)).toMatchObject({ state: 'closed', stateReason: 'completed' })
+    expect(fake.gh.get(17)?.comments[0]).toContain('not a release build')
+    expect(said.join('\n')).toMatch(/#17.*cookrew@0\.7\.10-demo\.1205.*not a release build/)
   })
 
   it('refsIn reads Refs #N in its forms, and nothing else', () => {

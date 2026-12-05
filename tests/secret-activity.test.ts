@@ -149,6 +149,7 @@ describe('the live stream', () => {
       store: Object.assign(new EventEmitter(), { focusedState: { name: 'ws', dir: '/tmp', nodes: [], connections: [] } }),
       turns: Object.assign(new EventEmitter(), { list: () => [] }),
       events,
+      hitl: { cutoff: () => 7, book: () => ({ cutoff: 7, rows: [{ type: 'hitl.read', entityId: 'note-in-book', actor: 'user', timestamp: 9 }] }), mark: () => 0 },
       ops: { listWorkspaces: () => ({ workspaces: [], activeId: 'w' }) }
     } as unknown as MobileApiDeps
     await handleMobileApi(request, response, new URL('http://lan.local/api/events'), deps)
@@ -175,6 +176,29 @@ describe('the live stream', () => {
     stream.events.emit('event', { ...ROW, type: 'note.created', details: 'not-doubled' })
     expect(stream.text()).not.toContain('not-doubled')
     stream.close()
+  })
+
+  it("carries the owner's HITL marks too (shared/hitl-book.ts), to the owner only", async () => {
+    const mark = { ...ROW, type: 'hitl.read', entityId: 'note-hitl', details: '{"what":"item","at":5}' }
+    const stream = await open(OWNER)
+    stream.events.emit('event', mark)
+    expect(stream.text()).toContain('note-hitl')
+    stream.close()
+    const wall = await open(WALL)
+    wall.events.emit('event', mark)
+    expect(wall.text()).not.toContain('note-hitl')
+    wall.close()
+  })
+
+  it("opens with the machine's HITL book for the owner (no boot request of its own), and for nobody else", async () => {
+    const owner = await open(OWNER)
+    expect(owner.text()).toMatch(/event: hitl-book\ndata: .*note-in-book/)
+    owner.close()
+    for (const token of [WALL, null]) {
+      const other = await open(token)
+      expect(other.text()).not.toContain('hitl-book')
+      other.close()
+    }
   })
 
   it('tells the wall and a page with no token nothing', async () => {

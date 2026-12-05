@@ -468,6 +468,9 @@ const api = {
   ptyJump: (terminalId: string, text: string | null) =>
     ipcRenderer.send('pty:jump', terminalId, text),
   turnSeen: (terminalId: string) => ipcRenderer.send('turn:seen', terminalId),
+  hitlCutoff: (): Promise<number> => ipcRenderer.invoke('hitl:cutoff'),
+  hitlBook: (): Promise<{ cutoff: number; rows: unknown[] }> => ipcRenderer.invoke('hitl:book'),
+  hitlMarks: (marks: unknown[]): Promise<number> => ipcRenderer.invoke('hitl:marks', { marks }),
   ptySeed: (terminalId: string, nonce: string, lines: number): Promise<boolean> =>
     ipcRenderer.invoke('pty:seed', terminalId, nonce, lines),
   ptyAttach: (

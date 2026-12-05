@@ -23,9 +23,9 @@ func TestPromptSpeechAndAttachMatchRenderer(t *testing.T) {
 		return strings.Join(parts, []string{"\n", "\n\n", " "}[r.IntN(3)])
 	}
 	paths := []string{"/tmp/a.png", "/tmp/My File.PNG", "/Users/x/图片 1.jpeg", "/tmp/doc.pdf", "/tmp/notes.txt", "", "/tmp/İ.GIF", "/tmp/a\tb.webp",
-		"/tmp/x.png", "rel/a.png", "/tmp/emoji🚀.png", "/tmp/(1).jpg"}
+		"/tmp/x.png", "rel/a.png", "/tmp/emoji🚀.png", "/tmp/(1).jpg", "/tmp/Screen Recording 1.MOV", "/tmp/clip.webm", "/tmp/İ.Mp4"}
 	drafts := []string{"", "hello", "hello /tmp/a.png", "/tmp/a.png hello", "words /tmp/My\\ File.PNG /tmp/x.png", "a /tmp/doc.pdf ", "中文 /tmp/x.png  ",
-		"/tmp/a.png /tmp/a.png", "x\\ /tmp/a.png", "/tmp/İ.GIF", "trailing "}
+		"/tmp/a.png /tmp/a.png", "x\\ /tmp/a.png", "/tmp/İ.GIF", "trailing ", "see /tmp/Screen\\ Recording\\ 1.MOV and /tmp/doc.pdf", "/tmp/clip.webm words"}
 	var cases []promptCase
 	for i := 0; i < 2400; i++ {
 		switch i % 3 {

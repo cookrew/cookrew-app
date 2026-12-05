@@ -74,6 +74,7 @@ Electron builds write reports too (same `src/main`) but have no sheet; the MyGo 
 - Build default: `native/crash.json` → `{"dsn": "https://<public key>@crash.cookrew.dev/<project id>"}`.
   Empty (today) = reports stay on the machine and *Send report* is disabled with a note.
 - Runtime override: `COOKREW_CRASH_DSN` (set-but-empty also means local only).
+- Only a build the release pipeline made uses the build default: its packaged version (`-ldflags` or the bundle's Info.plist) must be a tag `x.y.z` or a preview `x.y.z-preview.<UTC minute>` (`pipelineVersion`, the same pattern as the bridge's `PIPELINE_VERSION`). Any other build (a demo copy, `-dev`, a source build) keeps its reports here, and the sheet says "This build doesn't send reports (not a release)". `COOKREW_CRASH_DSN` still applies to any build. Crash issue #141 was reopened by a demo copy's report.
 - The DSN's key is public by design (it can only post events); no secret ships in the client.
 - `release` = `cookrew@<version>`, `environment` = `mygo` | `electron`. Go symbols / dSYM: later.
 

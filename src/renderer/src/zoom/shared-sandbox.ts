@@ -33,10 +33,8 @@ export const SHARED_WORDS = {
   name: (account: string): string => `@${account}’s sandbox`,
   /** Under its name: shared, and how many agents when they can be read here. */
   caption: (agents: number | null): string => (agents === null ? 'Shared with you' : `Shared with you · ${agentsWord(agents)}`),
-  /** On its screen where its agents cannot be read from this surface (the console holds no member's pass). */
-  unseen: 'Its agent opens in the Cookrew app',
-  /** The console's line for the one selected (console/SelectedSandbox.tsx). */
-  selected: (account: string, workspace: string): string => `@${account} shared ${workspace} with you. Work in it from the Cookrew app, under Devices.`
+  /** On its screen while its agents are not read (yet, or its sandbox is not answering): what a press does, on the desktop and the console alike. */
+  unseen: 'Press to open its Room'
 } as const
 
 /** The same account, in any case. */

@@ -1,0 +1,172 @@
+// THE BOARD'S RULES: one pure fold from (document, command) to (document,
+// result). Every command is "Name: verb words", the name before the first
+// colon, so a single input's value says who did what.
+//
+// Kinds (a role decides its kind; anyone who never joined is an executor):
+//   coordinator  — does not take the owner's tasks; owns one lane (test or
+//                  release) and follows finished work into it, or reopens it.
+//   orchestrator — splits its line into children, assigns them, sums up.
+//   executor     — takes a line, does it, marks it done.
+
+export const KINDS = ['coordinator', 'orchestrator', 'executor']
+export const LANES = ['test', 'release']
+export const VERBS = ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume']
+const MAX_TEXT = 160
+const MAX_LINES = 500
+const MAX_LOG = 80
+
+export const emptyDoc = () => ({ rev: 0, next: 1, lines: [], roster: {}, log: [], last: null })
+
+const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)
+
+/** "Name: rest" → {name, rest}; the name is at most 32 characters, with no colon. */
+export function splitCommand(value) {
+  const m = /^\s*([^:：\n]{1,32}?)\s*[:：]\s*([\s\S]*)$/.exec(String(value))
+  return m && m[1].trim() ? { name: m[1].trim(), rest: m[2].trim() } : null
+}
+
+const kindOf = (doc, name) => doc.roster[name]?.kind ?? 'executor'
+const laneOf = (doc, name) => doc.roster[name]?.lane ?? null
+
+const ok = (msg, line = null) => ({ ok: true, code: 200, msg, line })
+const no = (code, msg, line = null) => ({ ok: false, code, msg, line })
+
+/** The document after a command, logged either way: a refusal says why where the agent reads. */
+function record(doc, by, result, now, patch = {}, via = null) {
+  const entry = { at: now, by, ok: result.ok, msg: result.msg, line: result.line, via }
+  return {
+    ...doc,
+    ...patch,
+    rev: doc.rev + 1,
+    log: [entry, ...doc.log].slice(0, MAX_LOG),
+    last: entry
+  }
+}
+
+const withLine = (lines, id, change) => lines.map((l) => (l.id === id ? { ...l, ...change } : l))
+
+function newLine(doc, fields) {
+  const line = { id: `L${doc.next}`, text: '', lane: 'work', parent: null, for: null, claim: null, status: 'open', by: null, via: null, result: null, doneBy: null, note: null, ...fields }
+  return { line, next: doc.next + 1 }
+}
+
+function join(doc, who, rest) {
+  const [kind, lane] = rest.toLowerCase().split(/\s+/)
+  if (!KINDS.includes(kind)) return { result: no(400, `kind must be one of ${KINDS.join(', ')}`) }
+  if (kind === 'coordinator' && !LANES.includes(lane)) return { result: no(400, 'a coordinator names its lane: test or release') }
+  const roster = { ...doc.roster, [who]: { kind, lane: kind === 'coordinator' ? lane : null } }
+  return { patch: { roster }, result: ok(`${who} joined as ${kind}${kind === 'coordinator' ? ` (${lane})` : ''}`) }
+}
+
+function add(doc, who, rest, via) {
+  const text = oneLine(rest)
+  if (!text) return { result: no(400, 'write the TODO after the colon') }
+  if (doc.lines.length >= MAX_LINES) return { result: no(409, 'this board is full') }
+  const coordinator = kindOf(doc, who) === 'coordinator'
+  const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who, via })
+  return { patch: { lines: [...doc.lines, line], next }, result: ok(`${who} added and holds ${line.id}`, line.id) }
+}
+
+function claimRefusal(doc, who, line) {
+  const kind = kindOf(doc, who)
+  if (line.status === 'done') return no(409, `${line.id} is done; reopen it first`, line.id)
+  if (line.claim && line.claim !== who) return no(409, `${line.id} is held by ${line.claim}`, line.id)
+  if (line.lane === 'work' && kind === 'coordinator') return no(403, 'a coordinator does not take work lines; follow finished ones into your lane', line.id)
+  if (line.lane !== 'work' && !(kind === 'coordinator' && laneOf(doc, who) === line.lane)) return no(403, `the ${line.lane} lane belongs to its coordinator`, line.id)
+  return null
+}
+
+function lineOp(doc, who, id, rest) {
+  const line = doc.lines.find((l) => l.id === id)
+  if (!line) return { result: no(404, `no line ${id}`) }
+  const [verbWord, ...words] = rest.split(/\s+/)
+  const verb = (verbWord ?? '').toLowerCase()
+  const arg = oneLine(words.join(' '))
+  const kind = kindOf(doc, who)
+  const holds = line.claim === who
+  const notHeld = no(403, line.claim ? `${id} is held by ${line.claim}` : `${id} is not held by you; claim it first`, id)
+  const children = doc.lines.filter((l) => l.parent === id)
+  const parent = line.parent ? doc.lines.find((l) => l.id === line.parent) : null
+
+  switch (verb) {
+    case 'claim': {
+      const refused = claimRefusal(doc, who, line)
+      if (refused) return { result: refused }
+      return { patch: { lines: withLine(doc.lines, id, { claim: who, status: 'doing' }) }, result: ok(`${who} holds ${id}`, id) }
+    }
+    case 'release':
+      if (!holds) return { result: notHeld }
+      return { patch: { lines: withLine(doc.lines, id, { claim: null, status: 'open' }) }, result: ok(`${who} let go of ${id}`, id) }
+    case 'edit':
+      if (!holds) return { result: notHeld }
+      if (!arg) return { result: no(400, 'edit takes the new words', id) }
+      return { patch: { lines: withLine(doc.lines, id, { text: arg }) }, result: ok(`${who} reworded ${id}`, id) }
+    case 'wait':
+      if (!holds) return { result: notHeld }
+      if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'waiting', note: arg ? `waiting: ${arg}` : 'waiting' }) }, result: ok(`${who} is waiting on ${id}`, id) }
+    case 'resume':
+      if (!holds) return { result: notHeld }
+      if (line.status !== 'waiting') return { result: no(409, `${id} is not waiting`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'doing', note: null }) }, result: ok(`${who} is back on ${id}`, id) }
+    case 'done': {
+      if (!holds) return { result: notHeld }
+      const open = children.filter((c) => c.status !== 'done')
+      if (open.length) return { result: no(409, `${id} has ${open.length} open: ${open.map((c) => c.id).join(', ')}`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, doneBy: who, result: arg || null, note: null }) }, result: ok(`${who} finished ${id}`, id) }
+    }
+    case 'sub': {
+      if (!holds) return { result: notHeld }
+      if (line.parent) return { result: no(400, 'split a top line; a child does not split again', id) }
+      if (!arg) return { result: no(400, 'sub takes the child line', id) }
+      const made = newLine(doc, { text: arg, lane: line.lane, parent: id, by: who })
+      return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} split ${made.line.id} from ${id}`, made.line.id) }
+    }
+    case 'assign': {
+      if (!parent || parent.claim !== who || kind !== 'orchestrator') return { result: no(403, 'only the orchestrator holding the parent assigns its children', id) }
+      if (!arg) return { result: no(400, 'assign takes a name', id) }
+      if (kindOf(doc, arg) === 'coordinator') return { result: no(403, `${arg} is a coordinator and takes no work lines`, id) }
+      if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
+      if (line.claim && line.claim !== arg) return { result: no(409, `${id} is held by ${line.claim}`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { claim: arg, status: 'doing', note: `assigned by ${who}` }) }, result: ok(`${who} gave ${id} to ${arg}`, id) }
+    }
+    case 'follow': {
+      if (kind !== 'coordinator') return { result: no(403, 'only a coordinator follows work into its lane', id) }
+      if (line.lane !== 'work' || line.status !== 'done') return { result: no(409, `${id} is not finished work`, id) }
+      const lane = laneOf(doc, who)
+      const existing = doc.lines.find((l) => l.for === id && l.lane === lane)
+      if (existing) {
+        const refused = claimRefusal(doc, who, existing)
+        if (refused) return { result: refused }
+        return { patch: { lines: withLine(doc.lines, existing.id, { claim: who, status: 'doing' }) }, result: ok(`${who} holds ${existing.id} for ${id}`, existing.id) }
+      }
+      const made = newLine(doc, { text: line.text, lane, for: id, claim: who, status: 'doing', by: who })
+      return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} put ${id} in the ${lane} lane as ${made.line.id}`, made.line.id) }
+    }
+    case 'reopen': {
+      const mayReopen = (kind === 'coordinator' && line.lane === 'work') || (parent && parent.claim === who)
+      if (!mayReopen) return { result: no(403, 'a coordinator, or the holder of its parent, reopens a line', id) }
+      if (line.status !== 'done') return { result: no(409, `${id} is not done`, id) }
+      if (!arg) return { result: no(400, 'reopen takes the reason', id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'doing', claim: line.doneBy, result: null, note: `reopened by ${who}: ${arg}` }) }, result: ok(`${who} reopened ${id} for ${line.doneBy ?? 'anyone'}`, id) }
+    }
+    default:
+      return { result: no(400, `unknown command; use one of ${VERBS.join(', ')}`, id) }
+  }
+}
+
+/** One command, from an input on the page or the HTTP API: {input: 'join' | 'new' | 'L<n>', value: 'Name: …'}. */
+export function applyOp(doc, op, now) {
+  const input = typeof op?.input === 'string' ? op.input : ''
+  const parsed = splitCommand(typeof op?.value === 'string' ? op.value : '')
+  if (!parsed) return { doc: record(doc, '?', no(400, 'write "Name: command"'), now), result: no(400, 'write "Name: command"') }
+  const { name, rest } = parsed
+  // 'cookrew': the app wrote it for the agent, from the agent's turn (src/main/board-turns.ts).
+  const via = op?.via === 'cookrew' ? 'cookrew' : null
+  const step =
+    input === 'join' ? join(doc, name, rest)
+    : input === 'new' ? add(doc, name, rest, via)
+    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest)
+    : { result: no(400, 'input must be join, new or a line id') }
+  return { doc: record(doc, name, step.result, now, step.patch ?? {}, via), result: step.result }
+}

@@ -24,7 +24,7 @@ import { claimSocket, type SocketClaim } from './socket-claim'
 import { cliTransport } from './cli-transport'
 import { noteWriteReply, parseNoteWrite } from './note-write-guard'
 import { bareBrowserHint, bareNoteArgs } from './bare-card'
-import { reachByName, type ReachKind } from './ask-reach'
+import { reachByName, type ReachKind, type WorkspaceCanvas } from './ask-reach'
 import { adoptedNoteAnswer, findClaimedNote } from './note-adopt'
 import type { PairingHandout } from '../shared/account-v2'
 import type { MobileEndpoint } from './mobile-endpoints'
@@ -141,8 +141,13 @@ export interface SocketServerDeps {
   /** The line each attempt leaves in the event log. Never anything typed. */
   auditLogin?: (event: LoginAudit) => void
   /**
-   * Was this terminal spawned for a served session? Read for the secret verbs
-   * only, and REQUIRED: an optional predicate fails open when nobody wires it.
+   * Was this terminal spawned for a served session? REQUIRED: an optional
+   * predicate fails open when nobody wires it.
+   *
+   * @deprecated Owner, 2026-12-05: there are no served agents and nothing
+   * spawns one. Name-reach (ask-reach.ts) no longer reads it; the secret and
+   * browser refusals still do, until the served code is removed. Do not add
+   * new readers.
    */
   isServed: (terminalId: string) => boolean
   /** Fork an agent from one of its turns (same path as IPC forking). */
@@ -724,10 +729,10 @@ function findConnected(
 }
 
 /**
- * The card a teammate names: from its wires, else from its own canvas
- * (ask-reach.ts). Reaching an unwired card lays the cable, its event labelled
- * with the verb that asked — the inquiry IS the relation (owner, 2026-10-31).
- * A served caller is held to its wires.
+ * The card a teammate names: from its wires, else from its own canvas, else
+ * from the one other workspace that has it (ask-reach.ts). Reaching an unwired
+ * card lays the cable, its event labelled with the verb that asked — the
+ * inquiry IS the relation (owner, 2026-10-31; any workspace, 2026-12-05).
  */
 export function reachCard(
   request: CliRequest,
@@ -747,8 +752,18 @@ export function reachCard(
     name,
     kind,
     wired: connectedOf(deps.store, me.id),
-    canvas: ownCanvas(deps, me.id)
+    canvas: ownCanvas(deps, me.id),
+    elsewhere: () => otherCanvases(deps)
   })
+  if (hit && 'ambiguous' in hit) {
+    // Checked before the registry fallback: a name two workspaces wear must not
+    // be settled by whichever registry entry happens to come first.
+    throw new Error(
+      `More than one ${label.toLowerCase()} is named '${name}' in other workspaces ` +
+        `(${workspaceNames(deps, hit.ambiguous).join(', ')}). Nothing was done. ` +
+        `Wire the one you mean first (cookrew connect), or rename one.`
+    )
+  }
   if (hit) {
     if (hit.wire) wire(deps, me, hit.node.id, via)
     return hit.node
@@ -762,19 +777,27 @@ export function reachCard(
     if (entry) return terminalFromRegistry(entry)
   }
   throw new Error(
-    `${label} '${name}' not found in your workspace or among your connections. Run 'cookrew list --workspace'.`
+    `${label} '${name}' not found in any workspace or among your connections. Run 'cookrew list --all'.`
   )
 }
 
-/** The caller's own canvas, or null when it may only reach what it is wired to. */
-function ownCanvas(
-  deps: SocketServerDeps,
-  selfId: string
-): { workspaceId: string; nodes: readonly CanvasNode[] } | null {
-  if (deps.isServed(selfId)) return null
+/** The caller's own canvas, or null for a caller no workspace holds (registry-only). */
+function ownCanvas(deps: SocketServerDeps, selfId: string): WorkspaceCanvas | null {
   const workspaceId = deps.store.ownerOf(selfId)
   if (workspaceId === undefined) return null
   return { workspaceId, nodes: deps.store.workspaceState(workspaceId).nodes }
+}
+
+/** Every workspace's canvas; reachByName skips the caller's own. Read only when needed. */
+function otherCanvases(deps: SocketServerDeps): WorkspaceCanvas[] {
+  const metas = deps.store.list?.().workspaces ?? []
+  return metas.map((meta) => ({ workspaceId: meta.id, nodes: deps.store.workspaceState(meta.id).nodes }))
+}
+
+/** Workspace ids as the names the caller knows them by. */
+function workspaceNames(deps: SocketServerDeps, ids: readonly string[]): string[] {
+  const metas = deps.store.list?.().workspaces ?? []
+  return ids.map((id) => metas.find((meta) => meta.id === id)?.name ?? id)
 }
 
 /** Lay the cable an inquiry made, attributed to the asker and the verb. */

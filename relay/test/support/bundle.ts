@@ -70,3 +70,26 @@ export const freePort = (): Promise<number> =>
       probe.close(() => resolve(port))
     })
   })
+
+/** Where a running relay listens, from its "listening {…}" line. */
+export interface Listening {
+  readonly https: { readonly port: number }
+  readonly health: { readonly port: number }
+}
+
+/**
+ * Wait for the relay to say where it listens. A relay that exits first fails
+ * the wait at once; either way the error carries everything it said, so a
+ * failure names its cause instead of only "timed out".
+ */
+export async function listening(running: Running, ms = 15_000): Promise<Listening> {
+  const deadline = Date.now() + ms
+  for (;;) {
+    const said = /listening (\{.*\})/.exec(running.output())
+    if (said) return JSON.parse(said[1] as string) as Listening
+    const { exitCode, signalCode } = running.child
+    if (exitCode !== null || signalCode !== null) throw new Error(`the relay exited (${exitCode ?? signalCode}) before it listened:\n${running.output()}`)
+    if (Date.now() > deadline) throw new Error(`the relay did not listen within ${ms} ms; it said:\n${running.output()}`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}

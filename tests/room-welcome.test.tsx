@@ -7,14 +7,12 @@
 // renderToStaticMarkup, no jsdom.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { ConsoleRoomWelcome } from '../src/renderer/src/console/SelectedSandbox'
 import { MemberCanvas } from '../src/renderer/src/room-chat/MemberRoomView'
 import { RoomJoinedNotice } from '../src/renderer/src/room-chat/RoomJoinedNotice'
 import { RoomWelcome } from '../src/renderer/src/room-chat/RoomWelcome'
 import { focusMemberCard } from '../src/renderer/src/room-chat/room-welcome-actions'
 import type { MemberCard } from '../src/shared/room-cards'
 import type { ChatRoomNow } from '../src/shared/room-chat'
-import type { RoomView } from '../src/shared/rooms'
 import {
   JOINED_SEEN_MAX,
   joinedKeyOf,
@@ -229,39 +227,5 @@ describe('the owner hears who joined, in the shared card’s CHAT', () => {
   })
 })
 
-describe('the welcome on the console, under the selected sandbox', () => {
-  const view = (over: Partial<RoomView> = {}): RoomView => ({
-    id: 'room-1',
-    deviceId: 'sb-1',
-    account: 'anvztor',
-    workspace: 'main',
-    owner: 'anvztor',
-    members: MEMBERS,
-    state: 'open',
-    createdAt: 1,
-    endsAt: 2,
-    lastMessageAt: 0,
-    ...over
-  })
-
-  it('who shared it and who is here, this account as you, in the console’s own buttons', () => {
-    const html = renderToStaticMarkup(<ConsoleRoomWelcome room={view()} username="pseudoyu" />)
-    expect(html).toContain('@anvztor shared')
-    expect(html).toContain('<b>main</b>')
-    expect(html).toMatch(/class="cr-room-welcome-who"><span[^>]*>.*?<\/span>you</)
-    expect(html).toContain('class="cd-quiet"')
-  })
-
-  it('promises nothing the page cannot do: its one step is the app, a real link', () => {
-    const html = renderToStaticMarkup(<ConsoleRoomWelcome room={view()} username="pseudoyu" />)
-    expect(html.match(/data-welcome-step="/g)).toHaveLength(1)
-    expect(html).toContain('data-welcome-step="app"')
-    expect(html).toMatch(/<a class="cd-primary" href="https:\/\/cookrew\.dev\/"/)
-    expect(html).toContain('Shared with you')
-    expect(html).not.toContain('SAY HELLO')
-  })
-
-  it('nothing for a Room that has ended', () => {
-    expect(renderToStaticMarkup(<ConsoleRoomWelcome room={view({ state: 'ended' })} username="pseudoyu" />)).toBe('')
-  })
-})
+// The console no longer draws a welcome of its own under the selected sandbox: a selected shared
+// sandbox opens the desktop's member Room, welcome and all (tests/console-member-room-view.test.tsx).

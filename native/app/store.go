@@ -47,6 +47,8 @@ type Card struct {
 	Content     string    `json:"content,omitempty"`
 	CustomName  string    `json:"customName,omitempty"`
 	Locked      bool      `json:"locked,omitempty"`
+	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
+	Pinned bool `json:"pinned,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
 	ServedSession json.RawMessage `json:"servedSession,omitempty"`
 	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
@@ -263,6 +265,8 @@ type Store struct {
 	// noCast is a bridge with no browser stream (the renderer's demo client): a
 	// page in full stands on its unavailable surface (cast.go).
 	noCast bool
+	// railShown is the width of the Agents view's rail this frame drew, 0 for none (todo_rail.go).
+	railShown float64
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 
@@ -360,6 +364,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyWatch(c)
 			case source.RemoteHostChanged, source.UnlockGrantsChanged:
 				s.applyUsePush(c)
+			case source.UseSignalChanged:
+				s.applyUseSignal(c.Payload, time.Now())
 			default:
 				s.shellChange(c)
 			}
@@ -617,6 +623,9 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 func (s *Store) goStop(stop Stop) {
 	s.openFull("")
 	s.openItem("")
+	if stop != StopAgents {
+		s.leaveTodoRail()
+	}
 	s.stop = stop
 	s.card = ""
 	if stop == StopDevices || stop == StopWorkspaces {

@@ -93,7 +93,7 @@ func TestGlobalPromptWorks(t *testing.T) {
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopAgents}
-	s.PickFiles = func() ([]string, error) { return []string{"/tmp/My File.png", "/tmp/doc.pdf"}, nil }
+	s.PickFiles = func() ([]string, error) { return []string{"/tmp/My File.png", "/tmp/doc.txt"}, nil }
 	s.Run(ctx, src, func(fn func()) { updates <- fn })
 	pump := func(what string, ready func() bool) {
 		t.Helper()
@@ -184,7 +184,7 @@ func TestGlobalPromptWorks(t *testing.T) {
 	// The paperclip: a file goes in as its escaped path, a picture rides at the end, out of the words.
 	must(tt.Click("Attach files"))
 	pump("the attached paths", func() bool { tt.Frame(); return strings.Contains(*s.draftOf("rr-reviewer"), `/tmp/My\ File.png`) })
-	if d := *s.draftOf("rr-reviewer"); s.pr.shown != "/tmp/doc.pdf " || !strings.HasSuffix(d, `/tmp/My\ File.png`) {
+	if d := *s.draftOf("rr-reviewer"); s.pr.shown != "/tmp/doc.txt " || !strings.HasSuffix(d, `/tmp/My\ File.png`) {
 		t.Fatalf("draft %q shown %q", d, s.pr.shown)
 	}
 	if !tt.HasText("My File.png") {

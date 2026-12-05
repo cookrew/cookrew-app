@@ -9,12 +9,15 @@ import { agySessionLine } from './agy-bind'
 import { codexInlineLine } from './codex-inline'
 import { devinSessionLine } from './devin-bind'
 import { harnessFor } from './harness'
+import { withBoardPrompt } from './todo-board'
 
 export interface LaunchContext {
   cwd: string
   terminalId: string
   /** The route's session settings (route-env.ts RouteEnv.settings), for a harness that reads them from its line. */
   settings?: Readonly<Record<string, unknown>>
+  /** The TODO board's instructions (todo-board.ts), for a harness that takes a system prompt on its line. */
+  boardPrompt?: string
 }
 
 type LaunchLine = (line: string, card: LaunchContext) => string
@@ -22,9 +25,14 @@ type LaunchLine = (line: string, card: LaunchContext) => string
 const AS_IS: LaunchLine = (line) => line
 
 export const LAUNCH_LINE: Readonly<Record<HarnessId, LaunchLine>> = {
-  claude: AS_IS,
-  // Inline, never on its own alternate screen (codex-inline.ts).
-  codex: (line) => codexInlineLine(line),
+  // The TODO board's instructions as an appended system prompt (todo-board.ts).
+  claude: (line, card) => (card.boardPrompt ? withBoardPrompt('claude', line, card.boardPrompt) : line),
+  // Inline, never on its own alternate screen (codex-inline.ts); the board's
+  // instructions as developer_instructions.
+  codex: (line, card) => {
+    const inline = codexInlineLine(line)
+    return card.boardPrompt ? withBoardPrompt('codex', inline, card.boardPrompt) : inline
+  },
   opencode: AS_IS,
   pi: AS_IS,
   // The card's folder trusted and inline rendering, for this session only,

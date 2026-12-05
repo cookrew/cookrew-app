@@ -77,7 +77,9 @@ describe('the ACP host', () => {
     const [block] = parseHostedTrace(lines(file))
     expect(block).toMatchObject({ prompt: 'hello there', reply: 'you said: hello there', final: true })
     expect(block.activity).toEqual([expect.objectContaining({ tool: 'bash', args: 'Say hi', result: 'hi' })])
-    expect(h.screen()).toContain('⏺ bash')
+    // The transcript (a file, written in step) and the screen (a pipe, read in
+    // this process's own time) are two channels: one being done says nothing of the other.
+    await h.until(() => h.screen().includes('⏺ bash'), 'tool line drawn')
     await h.until(() => (h.screen().match(/⏎ send/g) ?? []).length >= 2, 'box drawn again')
   })
 
@@ -216,7 +218,8 @@ describe('the ACP host', () => {
     running.push(h)
     let err = ''
     h.stderr.on('data', (d) => { err += d })
-    const code = await new Promise((r) => h.on('exit', r))
+    // 'close', not 'exit': the stderr read below may still be in the pipe at 'exit'.
+    const code = await new Promise((r) => h.on('close', r))
     expect(code).toBe(127)
     expect(err).toContain('npm i -g @deepseek-ai/dsh')
   })

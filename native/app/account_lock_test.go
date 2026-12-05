@@ -29,6 +29,11 @@ func TestLockScreen(t *testing.T) {
 			return ok(nil)
 		case "account:requests":
 			return map[string]any{"pending": []any{}, "answered": []any{}}
+		case "hitl:book":
+			return map[string]any{"cutoff": 0, "rows": []any{}}
+		case "hitl:cutoff":
+			// And its starting point (m17_artifacts.go · m17MachineCutoff).
+			return 0
 		case "events:query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
 			return []any{}
@@ -87,6 +92,11 @@ func TestResumeLadder(t *testing.T) {
 			return ok(status)
 		case "account:profile":
 			return ok(map[string]any{"username": "fixture", "devices": []any{}})
+		case "hitl:book":
+			return map[string]any{"cutoff": 0, "rows": []any{}}
+		case "hitl:cutoff":
+			// And its starting point (m17_artifacts.go · m17MachineCutoff).
+			return 0
 		case "events:query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
 			return []any{}
@@ -139,6 +149,11 @@ func TestAccountPasswordAsk(t *testing.T) {
 			}
 			waits = ""
 			return ok(nil)
+		case "hitl:book":
+			return map[string]any{"cutoff": 0, "rows": []any{}}
+		case "hitl:cutoff":
+			// And its starting point (m17_artifacts.go · m17MachineCutoff).
+			return 0
 		case "events:query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
 			return []any{}

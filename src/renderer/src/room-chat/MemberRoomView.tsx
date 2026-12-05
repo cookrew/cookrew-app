@@ -8,6 +8,7 @@ import {
   timelineEntries,
   type ChatAnswer,
   type ChatError,
+  type ChatRoomNow,
   type MemberRoomRow
 } from '../../../shared/room-chat'
 import { ROOM_TEXT_MAX, type RoomMessage } from '../../../shared/room'
@@ -18,7 +19,8 @@ import { MemberCardsColumn, useMemberCards, type MemberCardsApi } from './Member
 import { useMemberRoom, roomChatStore } from './card-room'
 import { RoomMembers } from './CardRoomTools'
 import { RoomLines } from './RoomLines'
-import { RoomShareSheet } from './RoomShareSheet'
+import { RoomShareSheet, type ShareSheetApi } from './RoomShareSheet'
+import type { RoomChatApi, RoomChatStore } from './room-chat-store'
 import { memberRoomPlace, useMemberRoomOpen } from './member-room-place'
 import { RoomWelcome } from './RoomWelcome'
 import { focusMemberCard } from './room-welcome-actions'
@@ -39,9 +41,23 @@ import './room-chat.css'
  * on one its maker let this member use, an address, the picture to press and a
  * line to type) and each note (read and written).
  * No LIVE, no terminal, no Share, no files: absent, not disabled (memberMaySee).
+ *
+ * THE SAME VIEW ON THE CONSOLE (owner 2026-12-05): there, `api` is the page's
+ * own (console/console-room-api.ts, the same room clients main runs) and
+ * `store` holds the room it reads; on the desktop both default to the window's.
  */
 
 export type MemberSendApi = Pick<CookrewApi, 'chatPost' | 'chatSend'>
+
+/** Everything a member's view asks: its room, its box, its cards, its members sheet. */
+export type MemberRoomApi = MemberSendApi & MemberCardsApi & RoomChatApi & ShareSheetApi
+
+export interface MemberRoomSource {
+  /** Where the room is asked; the window's own (cookrew()) when left out. */
+  readonly api?: MemberRoomApi
+  /** Where the room is held while it shows; the window's own when left out. */
+  readonly store?: RoomChatStore
+}
 
 /** Send what a member typed where it goes (shared/room-chat.ts · composerRoute). */
 export async function sendAsMember(api: MemberSendApi, deviceId: string, text: string): Promise<ChatAnswer<RoomMessage>> {
@@ -51,10 +67,16 @@ export async function sendAsMember(api: MemberSendApi, deviceId: string, text: s
   return sent.catch((): ChatAnswer<RoomMessage> => ({ ok: false, error: 'offline' }))
 }
 
-export function MemberRoomView(): React.JSX.Element | null {
+/**
+ * The members a member's head shows: the room's while they are in it, or it ended; none once they were taken
+ * off it, when the registry gives this account no list at all (the last one read named them among the rest).
+ */
+export const memberHeadOf = (room: ChatRoomNow | null, stopped: ChatError | null): ChatRoomNow | null => (stopped === 'removed' ? null : room)
+
+export function MemberRoomView({ api, store }: MemberRoomSource = {}): React.JSX.Element | null {
   const open = useMemberRoomOpen()
   if (open === null || !memberMaySee('agent')) return null
-  return <MemberRoom key={open.deviceId} row={open} />
+  return <MemberRoom key={open.deviceId} row={open} api={api ?? cookrew()} store={store ?? roomChatStore} />
 }
 
 /**
@@ -98,9 +120,8 @@ export function MemberCanvas(props: {
   )
 }
 
-function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
-  const { key, state } = useMemberRoom(row.deviceId)
-  const api = cookrew()
+function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomApi; store: RoomChatStore }): React.JSX.Element {
+  const { key, state } = useMemberRoom(row.deviceId, store)
   const { cards, error: cardsError, reread } = useMemberCards(api, row.deviceId)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -115,6 +136,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
   // Taken off the list shows on whichever line hears it first: the cards' poll, or the room's stream.
   const stopped: ChatError | null = roomStopped ?? (cardsError === 'removed' ? 'removed' : null)
   const closed = stopped === 'room_ended' || stopped === 'removed' || stopped === 'no_room'
+  const head = memberHeadOf(room, stopped)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -129,11 +151,11 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
     if (words === '' || busy || closed) return
     setBusy(true)
     setSaid(null)
-    void sendAsMember(cookrew(), row.deviceId, words)
+    void sendAsMember(api, row.deviceId, words)
       .then((answer) => {
         if (!answer.ok) return setSaid(answer.error)
         setText('')
-        roomChatStore.heard(key, answer.value)
+        store.heard(key, answer.value)
       })
       .finally(() => setBusy(false))
   }
@@ -184,7 +206,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
           </small>
         </span>
         <span className="zv-fv-tools">
-          {room && <RoomMembers room={room} />}
+          {head && <RoomMembers room={head} />}
           {/* Members, and Leave: a member's sheet changes nothing else (RoomShareSheet.tsx). */}
           <button type="button" className="cr-look-toggle cr-look-corner" title="Members" onClick={() => setSheet(true)}>
             ⋯
@@ -251,7 +273,7 @@ function MemberRoom({ row }: { row: MemberRoomRow }): React.JSX.Element {
           </>
         }
       />
-      {sheet && <RoomShareSheet api={cookrew()} deviceId={row.deviceId} onClose={() => setSheet(false)} onLeft={() => memberRoomPlace.close()} />}
+      {sheet && <RoomShareSheet api={api} deviceId={row.deviceId} onClose={() => setSheet(false)} onLeft={() => memberRoomPlace.close()} />}
     </section>
   )
 }

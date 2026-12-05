@@ -1,4 +1,5 @@
 import type { HarnessId } from "../../shared/harness-catalog";
+import type { HitlMark } from '../../shared/hitl-book'
 import type { AgentPageRow } from "../../shared/agents-page"
 import type { LaunchSaveResult, LaunchStatus, LaunchValues, LiveValues } from '../../shared/launch-settings'
 import type { MenuAct } from '../../shared/wait-choice'
@@ -559,6 +560,23 @@ export interface CookrewApi {
   ptyJump: (terminalId: string, text: string | null) => void;
   /** Acknowledge-on-view: user is looking at this terminal's result. */
   turnSeen: (terminalId: string) => void;
+  /**
+   * The HITL book's starting point on this machine (main/hitl-marks.ts): changes
+   * at or before it are not news. Set once, the first time any surface asks.
+   * Optional: an older machine has none (zoom/bar-seen.ts falls back).
+   */
+  hitlCutoff?: () => Promise<number>;
+  /**
+   * This machine's HITL book, folded and compacted (shared/hitl-book.ts ·
+   * compactBook): its starting point and the owner's marks as rows. Optional:
+   * an older machine has none (zoom/bar-seen.ts asks hitlCutoff then).
+   */
+  hitlBook?: () => Promise<{ cutoff: number; rows: unknown[] }>;
+  /**
+   * The owner's marks on the bar's faces (shared/hitl-book.ts: a look, a wait
+   * dismissed, a face put off), written to this machine's log. Returns how many.
+   */
+  hitlMarks?: (marks: HitlMark[]) => Promise<number>;
   /**
    * Stream a terminal's output. `onHello` (optional) fires once PER ATTACH,
    * before that attach's first byte, with the mirror's geometry: the replay

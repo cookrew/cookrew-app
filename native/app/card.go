@@ -198,6 +198,12 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}), 17*sc, 67*sc)
 		// The reply box: Enter or the arrow sends (quick-reply.tsx).
 		s.replyBox(c, k, a, L, 228, 17*sc, 205*sc)
+		// The bar's card: ✓ and – just left of the corner's ×, as round as it (owner 12-05).
+		if r := m17LocalReason(a); host == nameAtBar && r != nil {
+			look := m17ButtonLook{size: L(22), radius: L(11), font: L(13), edged: true}
+			At(ui.Row(c).Gap(float32(m17ButtonGap*sc)).Children(func() { s.m17HitlButtons(c, k, r, look) }),
+				w-4.2-2*(22+m17ButtonGap)*sc, -15.4)
+		}
 		// The × that removes the agent hangs off the corner (the app's confirm asks first);
 		// not on a card the devices stop popped for another workspace's agent (pickCard: no onDelete).
 		if !s.inOpenWorkspace(a.ID) {

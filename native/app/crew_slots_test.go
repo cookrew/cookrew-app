@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
@@ -61,12 +63,13 @@ func TestCrewDragSwapsTwoFaces(t *testing.T) {
 	if s.card != "" {
 		t.Fatalf("the drag's release opened a card: %q", s.card)
 	}
-	asked := false
-	for _, call := range src.seen() {
-		asked = asked || call == "swap "+a.Workspace+" "+a.Agent+" "+b.Agent
-	}
-	if !asked {
-		t.Fatalf("the machine was not asked to swap: %v", src.seen())
+	// crewSwap asks the machine from a goroutine: wait for the call itself, not for
+	// two frames, which under load (12-05 release gates) came before it.
+	want := "swap " + a.Workspace + " " + a.Agent + " " + b.Agent
+	for deadline := time.Now().Add(5 * time.Second * testSlow); !slices.Contains(src.seen(), want); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the machine was not asked to swap: %v", src.seen())
+		}
 	}
 	// The two stand in each other's places now, and the keys walk them there.
 	na, nb := s.ak.at[a.key()], s.ak.at[b.key()]

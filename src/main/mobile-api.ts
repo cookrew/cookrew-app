@@ -1,3 +1,4 @@
+import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
 import type http from "node:http";
@@ -349,6 +350,11 @@ export interface MobileApiDeps {
   viewReady?: { attempts?: number; stepMs?: number };
   /** Observability event log (query/count) — spec observability-event-log-spec. */
   events: EventLog;
+  /**
+   * The HITL book's machine half (hitl-marks.ts): the shared starting point,
+   * and the owner's marks written to the log as rows.
+   */
+  hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number };
   /** Durable agent roster cache (~/.cookrew/agents.json). */
   agents: AgentRegistry;
   /**
@@ -2023,6 +2029,24 @@ export async function handleMobileApi(
     respondJson(response, 200, { ok: true });
     return true;
   }
+  // The HITL book (shared/hitl-book.ts): the starting point every surface shares, and the owner's marks.
+  if (method === "GET" && p === "/api/hitl/cutoff" && deps.hitl) {
+    respondJson(response, 200, { cutoff: deps.hitl.cutoff() });
+    return true;
+  }
+  if (method === "GET" && p === "/api/hitl/book" && deps.hitl) {
+    respondJson(response, 200, deps.hitl.book());
+    return true;
+  }
+  if (method === "POST" && p === "/api/hitl/marks" && deps.hitl) {
+    const marks = parseHitlMarks(await readJson<unknown>(request).catch(() => null));
+    if (!marks) {
+      respondJson(response, 400, { error: "Marks are a list of read or snooze marks" });
+      return true;
+    }
+    respondJson(response, 200, { written: deps.hitl.mark(marks) });
+    return true;
+  }
   const forkMatch = p.match(/^\/api\/terminal\/([^/]+)\/fork$/);
   if (forkMatch && method === "POST") {
     const body = await readJson<{ turnIndex?: number }>(request);
@@ -2413,6 +2437,16 @@ export async function handleMobileApi(
     // kilobyte, and the switcher's source of truth (perf lane L7).
     if (!spendBootNonce(url.searchParams.get("boot"))) send("workspace", scopedState());
     send("workspaces", ops.listWorkspaces());
+    // The HITL book (shared/hitl-book.ts · compactBook) rides the stream's
+    // opening frames, so a phone's bar has it without a boot request of its own
+    // (perf budget: tests/perf/budgets.ts). The owner's only: it names cards.
+    if (deps.hitl && (hasPairing || !deps.pairingToken)) {
+      try {
+        send("hitl-book", deps.hitl.book());
+      } catch (error) {
+        console.error("The HITL book could not be read for a stream:", error);
+      }
+    }
     // WHICH BUILD THIS IS: the page reloads itself when it changes (build-watch.ts).
     if (deps.build) {
       send("build", { id: deps.build.id() });
@@ -2613,8 +2647,10 @@ export async function handleMobileApi(
     // own listener (main/secret-activity.ts). This stream also serves the wall
     // and a subscriber with no token: a name is the owner's, so only a paired
     // page hears it, and nobody else learns a secret was touched at all.
+    // The owner's HITL marks (hitl-marks.ts) are no store op either: a paired
+    // page folds them into its bar like the desktop does (shared/hitl-book.ts).
     const onSecret = (event: CookrewEvent): void => {
-      if (event.type.startsWith("secret.")) send("event", event);
+      if (event.type.startsWith("secret.") || HITL_BOOK_TYPES.includes(event.type)) send("event", event);
     };
     if (hasPairing || !deps.pairingToken) {
       // Optional-called: a server embedding a bare log (tests) just has no frames.

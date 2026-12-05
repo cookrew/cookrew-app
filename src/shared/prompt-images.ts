@@ -23,11 +23,44 @@ const IMAGE_MIME: Record<string, string> = {
   webp: 'image/webp'
 }
 
-/** The MIME type of an image path, or null when it does not name an image. */
-export function imageMimeOf(filePath: string): string | null {
+/**
+ * MEDIA, DRAWN AS PICTURES (owner, 2026-12-04): a video or a PDF a prompt
+ * names by path is drawn as a thumb the way a screenshot is. Its picture is
+ * the one the system makes of it (prompt-image.ts · QuickLook), never its
+ * own bytes; imageMimeOf still means a real image.
+ */
+const MEDIA_MIME: Record<string, string> = {
+  mov: 'video/quicktime',
+  mp4: 'video/mp4',
+  m4v: 'video/x-m4v',
+  webm: 'video/webm',
+  pdf: 'application/pdf'
+}
+
+const extensionOf = (filePath: string): string | null => {
   const dot = filePath.lastIndexOf('.')
   if (dot < 0 || dot < filePath.lastIndexOf('/')) return null
-  return IMAGE_MIME[filePath.slice(dot + 1).toLowerCase()] ?? null
+  return filePath.slice(dot + 1).toLowerCase()
+}
+
+/** The MIME type of an image path, or null when it does not name an image. */
+export function imageMimeOf(filePath: string): string | null {
+  const ext = extensionOf(filePath)
+  return ext === null ? null : (IMAGE_MIME[ext] ?? null)
+}
+
+/** The MIME type of a video or a PDF path, or null when it names neither. */
+export function mediaMimeOf(filePath: string): string | null {
+  const ext = extensionOf(filePath)
+  return ext === null ? null : (MEDIA_MIME[ext] ?? null)
+}
+
+/** What a path a prompt names is drawn as: an image, a video, a PDF, or nothing. */
+export function pictureKindOf(filePath: string): 'image' | 'video' | 'pdf' | null {
+  if (imageMimeOf(filePath) !== null) return 'image'
+  const media = mediaMimeOf(filePath)
+  if (media === null) return null
+  return media === 'application/pdf' ? 'pdf' : 'video'
 }
 
 /** One whitespace-delimited token: backslash escapes keep a space inside it. */
@@ -42,7 +75,7 @@ export function imagePathTokens(text: string): Array<{ path: string; start: numb
     const token = match[0]
     if (!token.startsWith('/')) continue
     const path = unescape(token)
-    if (imageMimeOf(path) === null) continue
+    if (pictureKindOf(path) === null) continue
     const start = match.index ?? 0
     found.push({ path, start, end: start + token.length })
   }

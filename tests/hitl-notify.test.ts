@@ -441,7 +441,7 @@ describe("the other machines' inbox, told as it changes", () => {
   const place = (machineId: string, id: string) => ({
     key: remoteKey(machineId, id), machineId, machineName: 'Mac mini', machineOs: null, workspaceId: 'w1', workspaceName: 'GOAT Team', workspaceIcon: null
   })
-  const agentOf = (id: string, why: 'waiting' | 'reply', machineId = 'mini') => ({ ...place(machineId, id), agentId: id, name: `Agent ${id}`, harness: 'claude', orch: false, why, at: 1, line: null })
+  const agentOf = (id: string, why: 'waiting' | 'reply', machineId = 'mini') => ({ ...place(machineId, id), agentId: id, name: `Agent ${id}`, harness: 'claude', orch: false, why, at: 1, since: 1, line: null })
   const itemOf = (id: string, at: number, machineId = 'mini') => ({ ...place(machineId, id), id, kind: 'note' as const, title: `Plan ${id}`, at })
   const inbox = (over: Partial<RemoteInbox> = {}): RemoteInbox => ({ agents: [], items: [], machines: ['mini'], logged: ['mini'], ...over })
   const setup = () => {

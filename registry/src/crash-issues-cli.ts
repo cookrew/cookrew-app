@@ -1,8 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createCrashIssues, crashIssuesFile, type CrashIssueEvent } from './crash-issues'
-import { compareVersions, isoOf, issueMarkerIn, versionIn } from './crash-issue-summary'
+import { compareVersions, isPipelineVersion, isoOf, issueMarkerIn, versionIn } from './crash-issue-summary'
+import { checkFilePrivacy, type FilePrivacy } from '../../src/main/file-privacy'
 
 /**
  * THE CRASH BRIDGE AS A JOB ON THE OWNER'S MAC: the fix flow's loop
@@ -131,16 +132,24 @@ export function loadSettings(home: string): CliSettings {
   }
 }
 
-/** One token from a file only this user may read: never from a flag (`ps` shows those) or the environment. */
-const readToken = (home: string, name: string): string => {
+const keepPrivate = (file: string): string =>
+  process.platform === 'win32' ? `leave only you, SYSTEM and Administrators in the Security settings of ${file}` : `chmod 600 ${file}`
+
+/**
+ * One token from a file only this user may read: never from a flag (`ps` shows
+ * those) or the environment. Privacy is proven as the app proves its own keys
+ * (file-privacy.ts): the mode bits on POSIX, the owner and access list on
+ * Windows, where stat reports 0o666 for every writable file.
+ */
+const readToken = async (home: string, name: string): Promise<string> => {
   const file = path.join(home, name)
-  let mode = 0
+  let privacy: FilePrivacy
   try {
-    mode = statSync(file).mode
+    privacy = await checkFilePrivacy(file)
   } catch {
-    throw new CliError(`${file} is missing: put the GlitchTip API token there, then chmod 600 ${file}`)
+    throw new CliError(`${file} is missing: put the GlitchTip API token there, then ${keepPrivate(file)}`)
   }
-  if ((mode & 0o077) !== 0) throw new CliError(`${file} can be read by others: chmod 600 ${file}`)
+  if (privacy.open) throw new CliError(`${file} can be read by others (${privacy.why}): ${keepPrivate(file)}`)
   const token = readFileSync(file, 'utf8').trim()
   if (token === '' || /\s/.test(token)) throw new CliError(`${file} does not hold one token`)
   return token
@@ -326,7 +335,7 @@ const tell = async (s: CliSettings, deps: CliDeps, events: readonly CrashIssueEv
 }
 
 const sweepCommand = async (s: CliSettings, deps: CliDeps, dryRun: boolean): Promise<number> => {
-  const readTok = readToken(deps.home, READ_TOKEN_FILE)
+  const readTok = await readToken(deps.home, READ_TOKEN_FILE)
   const ghTok = await githubToken(s, deps)
   const events: CrashIssueEvent[] = []
   // A dry run works on a copy of the book, so nothing of the bridge's is written.
@@ -412,7 +421,7 @@ const showCommand = async (s: CliSettings, deps: CliDeps, target: string | undef
   const byGlitchtip = /^gt:(\d{1,12})$/i.exec(target ?? '')
   const byGithub = /^#?(\d{1,9})$/.exec(target ?? '')
   if (byGlitchtip === null && byGithub === null) throw new CliError('show takes #N (a crash issue on GitHub) or gt:N (an issue in GlitchTip)')
-  const readTok = readToken(deps.home, READ_TOKEN_FILE)
+  const readTok = await readToken(deps.home, READ_TOKEN_FILE)
   let id = Number(byGlitchtip?.[1] ?? 0)
   let firstSeen = ''
   if (byGithub !== null) {
@@ -456,7 +465,7 @@ const refsFromGit = async (deps: CliDeps, dir: string, version: string): Promise
   const before = releases
     .map((tag) => ({ tag, v: versionIn(tag) }))
     .filter((x) => x.v !== null && compareVersions(x.v, shipped) < 0)
-    .sort((a, b) => compareVersions(b.v ?? [0, 0, 0], a.v ?? [0, 0, 0]))[0]
+    .sort((a, b) => compareVersions(b.v ?? [0, 0, 0, ''], a.v ?? [0, 0, 0, '']))[0]
   const range = before === undefined ? want : `${before.tag}..${want}`
   const log = await deps.run('git', ['-C', dir, 'log', range, '--format=%B%x00'])
   if (log.code !== 0) throw new CliError(`git log ${range} in ${dir} failed (${firstLine(log.stderr)})`)
@@ -465,10 +474,11 @@ const refsFromGit = async (deps: CliDeps, dir: string, version: string): Promise
   return found
 }
 
-const shipComment = (release: string, id: number, last: string): string =>
+const shipComment = (release: string, id: number, last: string, pipeline: boolean): string =>
   [
     `Fixed in \`${release}\`.`,
     '',
+    ...(pipeline ? [] : [`It was last seen in \`${last}\`, not a release build (the release pipeline did not make it), so that does not count against the fix.`, '']),
     `GlitchTip issue ${id} is resolved in \`${last}\`, the last release it was seen in. The same crash from \`${release}\` or later reopens this issue as a regression; one from an older release (someone not updated yet) does not.`,
     '',
     "<sub>Closed by the crash bridge's `ship` (registry/src/crash-issues-cli.ts).</sub>"
@@ -484,8 +494,8 @@ const shipCommand = async (s: CliSettings, deps: CliDeps, a: ShipArgs): Promise<
     return 0
   }
   const ghTok = await githubToken(s, deps)
-  const readTok = readToken(deps.home, READ_TOKEN_FILE)
-  const writeTok = a.dryRun ? '' : readToken(deps.home, WRITE_TOKEN_FILE)
+  const readTok = await readToken(deps.home, READ_TOKEN_FILE)
+  const writeTok = a.dryRun ? '' : await readToken(deps.home, WRITE_TOKEN_FILE)
   const repoApi = `${GITHUB_API}/repos/${s.github.repo}`
   const gh = (pathname: string, method = 'GET', body?: unknown): Promise<unknown> =>
     call(deps, `${repoApi}${pathname}`, { token: ghTok, github: true, method, ...(body === undefined ? {} : { body }) })
@@ -522,12 +532,16 @@ const shipCommand = async (s: CliSettings, deps: CliDeps, a: ShipArgs): Promise<
       }
       const last = releaseOf(gtIssue.lastRelease)
       const lastVersion = versionIn(last)
-      if (lastVersion === null) {
+      // A build the release pipeline did not make (a lane's demo copy: #141) is no evidence the fix failed.
+      const pipeline = isPipelineVersion(last)
+      if (last === '?') {
         look += 1
         deps.out(`#${number}: GlitchTip names no release it was last seen in: left open, look at it`)
         continue
       }
-      if (compareVersions(lastVersion, shipped) >= 0) {
+      if (!pipeline || lastVersion === null) {
+        deps.out(`#${number}: last seen in ${last}, not a release build: it does not count against ${release}`)
+      } else if (compareVersions(lastVersion, shipped) >= 0) {
         look += 1
         deps.out(`#${number}: GlitchTip saw it in ${last} already, at or after ${release}: the fix may not hold, left open; look at it`)
         continue
@@ -544,7 +558,7 @@ const shipCommand = async (s: CliSettings, deps: CliDeps, a: ShipArgs): Promise<
         body: { status: 'resolved', statusDetails: { inRelease: last } }
       })
       const m = await milestoneNumber()
-      await gh(`/issues/${number}/comments`, 'POST', { body: shipComment(release, marker.id, last) })
+      await gh(`/issues/${number}/comments`, 'POST', { body: shipComment(release, marker.id, last, pipeline) })
       await gh(`/issues/${number}`, 'PATCH', { state: 'closed', state_reason: 'completed', milestone: m })
       deps.out(`#${number}: closed in ${release}; GlitchTip issue ${marker.id} resolved in ${last}`)
     } catch (error) {

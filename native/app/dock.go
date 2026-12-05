@@ -64,7 +64,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		bottom += dockH + 8
 	}
 	// Stage pages can add or remove siblings while the pointer is down.
-	ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).
+	ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(0).Right(float32(s.railShown)).Justify(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).
@@ -123,9 +123,8 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 						status = "waiting"
 					}
 					el.Key("rface-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
-					el.OnClick(func() {
-						s.m17BarOpenRemote("agent", key, e.MachineID, e.AgentID, s.m17.face[key], s.m17.faceSeen[key], e.At)
-					})
+					face := f
+					el.OnClick(func() { s.m17TapRemoteAgent(face) })
 					el.Draw(func(_ *ui.Painter, r ui.Rect) {
 						s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 						s.m17.faceSeen[key] = true
@@ -147,8 +146,9 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 				}
 				id := f.a.ID
 				away := f.isAway
+				face := f
 				el.Key("face-" + id).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
-				el.OnClick(func() { s.m17BarOpen("agent", id, away, s.m17.face[id], s.m17.faceSeen[id]) })
+				el.OnClick(func() { s.m17TapAgent(face) })
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
 					// Faces are drawn in window coordinates: the card stands in the stage's.
 					s.m17.face[id] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
@@ -215,10 +215,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 					if a.Kind != "note" {
 						el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
 					}
-					el.OnClick(func() {
-						s.m17Seen(a.ID, a.At)
-						s.m17BarOpen("item", a.ID, false, s.m17.face[a.ID], s.m17.faceSeen[a.ID])
-					})
+					el.OnClick(func() { s.m17TapItem(a) })
 					el.Draw(func(_ *ui.Painter, r ui.Rect) {
 						s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 						s.m17.faceSeen[a.ID] = true

@@ -170,7 +170,7 @@ export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): s
  * `<unix-ms>.<base64url(public JWK JSON)>.<base64url(signature)>`, the
  * signature over `guestProofMessage(method, path, at)`.
  */
-export const GUEST_PROOF_HEADER = 'x-cookrew-guest-proof'
+export { GUEST_PROOF_HEADER } from './room-guest-routes'
 /** The relay's hint of who the guest is (the pass is the authority, never this). */
 export const GUEST_HINT_HEADER = 'x-cookrew-guest'
 /** How far a proof's clock may be from the machine's. */

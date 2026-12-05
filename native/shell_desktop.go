@@ -194,11 +194,14 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		if daemonBridge != nil {
 			daemonBridge.Focused(true)
 		}
+		// A reply landing in a full view is read only while the window is in front (page-in-view.ts).
+		w.Update(func() { store.SetWindowFocused(true) })
 	})
 	w.OnBlur(func() {
 		if daemonBridge != nil {
 			daemonBridge.Focused(false)
 		}
+		w.Update(func() { store.SetWindowFocused(false) })
 	})
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
 	if bundle := runBundle(); bundle != "" {

@@ -53,7 +53,7 @@ describe('the words for a shared sandbox', () => {
     expect(SHARED_WORDS.name('anvztor')).toBe('@anvztor’s sandbox')
     expect(SHARED_WORDS.caption(null)).toBe('Shared with you')
     expect(SHARED_WORDS.caption(2)).toBe('Shared with you · 2 agents')
-    for (const said of [SHARED_WORDS.name('anvztor'), SHARED_WORDS.caption(1), SHARED_WORDS.unseen, SHARED_WORDS.selected('anvztor', 'main')]) {
+    for (const said of [SHARED_WORDS.name('anvztor'), SHARED_WORDS.caption(1), SHARED_WORDS.unseen]) {
       expect(said).not.toMatch(NOT_YOURS)
     }
   })

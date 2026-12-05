@@ -37,8 +37,25 @@ export interface UseSignal {
   readonly point: UsePoint | null
   /** The viewport the point is in, so a viewer of any size can place it. */
   readonly viewport: { readonly width: number; readonly height: number } | null
+  /**
+   * The element a DOM action landed on, in the same viewport points as point,
+   * so a viewer can outline exactly what was clicked or filled. Absent from
+   * daemons before it, and for an action with no element.
+   */
+  readonly box?: UseBox | null
+  /** That element in a few words (`input#act-L3 "Name: claim"`), at most LABEL_MAX characters. */
+  readonly label?: string | null
   readonly at: number
 }
+
+export interface UseBox {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export const LABEL_MAX = 60
 
 /** A card's device, as the cast tells its viewers (`{t: 'status'}`). */
 export interface UseStatus {
@@ -78,6 +95,11 @@ export function isUseSignal(value: unknown): value is UseSignal {
     const v = s.viewport as Record<string, unknown> | undefined
     if (!v || !finite(v.width) || !finite(v.height) || v.width <= 0 || v.height <= 0) return false
   }
+  if (s.box !== undefined && s.box !== null) {
+    const b = s.box as Record<string, unknown>
+    if (typeof b !== 'object' || !finite(b.x) || !finite(b.y) || !finite(b.width) || !finite(b.height) || b.width < 0 || b.height < 0) return false
+  }
+  if (s.label !== undefined && s.label !== null && (typeof s.label !== 'string' || s.label.length > LABEL_MAX)) return false
   return true
 }
 

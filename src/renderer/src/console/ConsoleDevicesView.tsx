@@ -4,7 +4,7 @@ import type { ConsoleParts } from './console-wiring'
 import { pairingBanner, type ConsoleMachine } from './console-devices'
 import type { ConsoleView } from './console-navigator'
 import type { GateState } from './console-gate'
-import { DevicesCanvas, type CanvasMachine } from '../zoom/DevicesCanvas'
+import { DevicesCanvas, type CanvasMachine, type CanvasPromptPlace } from '../zoom/DevicesCanvas'
 import { deviceCaption } from '../zoom/machine-view'
 import { setMachineCaller } from '../zoom/machine-caller'
 import { relayMachines } from '../relay-machine-call'
@@ -69,7 +69,17 @@ export function canvasMachineOf(machine: ConsoleMachine): CanvasMachine {
 }
 
 const ConsoleDeviceCanvas = lazy(() => import('./ConsoleDeviceCanvas'))
+// The bar's search and ⋯, as the desktop's (ConsoleHeaderTools.tsx): one chunk, a moment after the bar.
+const ConsoleSearch = lazy(() => import('./ConsoleHeaderTools').then((m) => ({ default: m.ConsoleSearch })))
+const ConsoleMore = lazy(() => import('./ConsoleHeaderTools').then((m) => ({ default: m.ConsoleMore })))
 const SelectedSandbox = lazy(() => import('./SelectedSandbox'))
+// The prompt's box under the bar, as the desktop's devices stop has it (ConsolePrompt.tsx): its own chunk.
+const ConsolePrompt = lazy(() => import('./ConsolePrompt'))
+const promptOf = (place: CanvasPromptPlace): React.ReactNode => (
+  <Suspense fallback={null}>
+    <ConsolePrompt {...place} />
+  </Suspense>
+)
 
 // A machine's gauges under its name, as the desktop draws them: their own chunk, a moment after the frames.
 const RelayGaugeLine = lazy(() => import('../zoom/RelayGaugeLine').then((m) => ({ default: m.RelayGaugeLine })))
@@ -98,7 +108,25 @@ export function initialsOf(username: string): string {
  * the app's own bar stands in the same place (Header.tsx), so stepping in or
  * out changes what it says, never what it is.
  */
-export function TopBar({ username, accountHref, onSignOut, push }: { username: string; accountHref: string; onSignOut: () => void; push?: ConsolePush }): React.JSX.Element {
+/** What the bar's search and ⋯ work on: the account's machines, a way into one, and a read of them again. */
+export interface TopBarTools {
+  readonly machines: readonly ConsoleMachine[]
+  readonly onEnter: (machine: string, workspace: string, side: 'agents' | 'items', agent?: string | null) => void
+  readonly onRefresh: () => void
+}
+
+/** The search box's place while its chunk is on its way: the same box, its words, nothing to press yet. */
+const SearchHeld = (): React.JSX.Element => (
+  <div className="cr-board-search" aria-hidden="true">
+    <span className="cr-board-box">
+      <CrIcon name="search" />
+      <span className="cr-board-input cd-find-held">Search agents, browsers, notes…</span>
+      <kbd className="cr-board-kbd">/</kbd>
+    </span>
+  </div>
+)
+
+export function TopBar({ username, accountHref, onSignOut, push, tools }: { username: string; accountHref: string; onSignOut: () => void; push?: ConsolePush; tools?: TopBarTools }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -124,24 +152,37 @@ export function TopBar({ username, accountHref, onSignOut, push }: { username: s
           </span>
         </span>
       </nav>
-      <div className="cr-fn cd-acct" role="toolbar" aria-label="Functions" ref={box}>
-        {/* The app's avatar, in a finger's box: the console holds its own controls to 40px. */}
-        <button type="button" className="cd-acct-btn" title={`@${username}`} aria-label={`Account @${username}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
-          <span className="cr-acct-avatar cr-acct-claimed" aria-hidden="true">
-            <span className="cr-acct-initials">{initialsOf(username)}</span>
-          </span>
-        </button>
-        {open && (
-          <div className="cd-acct-menu" role="menu" aria-label={`@${username}`}>
-            <span className="cd-user">@{username}</span>
-            <a className="cd-quiet" role="menuitem" href={accountHref}>
-              Account &amp; security
-            </a>
-            {push && <PushMenuItem push={push} />}
-            <button type="button" className="cd-quiet" role="menuitem" onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
+      <div className="cr-fn cd-acct" role="toolbar" aria-label="Functions">
+        {/* THE DESKTOP'S ORDER (native/app/header.go): the search, the account, ⋯ (owner 2026-12-05). */}
+        {tools && (
+          <Suspense fallback={<SearchHeld />}>
+            <ConsoleSearch machines={tools.machines} onEnter={tools.onEnter} />
+          </Suspense>
+        )}
+        <span className="cd-acct-one" ref={box}>
+          {/* The app's avatar, in a finger's box: the console holds its own controls to 40px. */}
+          <button type="button" className="cd-acct-btn" title={`@${username}`} aria-label={`Account @${username}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+            <span className="cr-acct-avatar cr-acct-claimed" aria-hidden="true">
+              <span className="cr-acct-initials">{initialsOf(username)}</span>
+            </span>
+          </button>
+          {open && (
+            <div className="cd-acct-menu" role="menu" aria-label={`@${username}`}>
+              <span className="cd-user">@{username}</span>
+              <a className="cd-quiet" role="menuitem" href={accountHref}>
+                Account &amp; security
+              </a>
+              {push && <PushMenuItem push={push} />}
+              <button type="button" className="cd-quiet" role="menuitem" onClick={onSignOut}>
+                Sign out
+              </button>
+            </div>
+          )}
+        </span>
+        {tools && (
+          <Suspense fallback={<span className="cr-more-btn cd-more-held" aria-hidden="true"><CrIcon name="more" /></span>}>
+            <ConsoleMore machines={tools.machines} accountHref={accountHref} onRefresh={tools.onRefresh} />
+          </Suspense>
         )}
       </div>
     </header>
@@ -198,12 +239,20 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
   const wantsId = view.kind === 'devices' ? view.wants : null
   const selectedSandbox = view.kind === 'devices' ? view.selectedSandbox : undefined
   const openingId = view.kind === 'entering' ? view.machine : null
+  // How many other accounts' sandboxes the canvas draws (read in its own chunk).
+  const [sharedCount, setSharedCount] = useState(0)
 
-  const canvas = { machines: list.machines.map(canvasMachineOf), openingId, gaugeOf, onEnter: enter }
+  const canvas = { machines: list.machines.map(canvasMachineOf), openingId, gaugeOf, onEnter: enter, prompt: promptOf }
 
   return (
     <main className="cd-page cd-canvas-page">
-      <TopBar username={username} accountHref={`${config.authOrigin}/account`} onSignOut={() => void runtime.signOut()} push={push} />
+      <TopBar
+        username={username}
+        accountHref={`${config.authOrigin}/account`}
+        onSignOut={() => void runtime.signOut()}
+        push={push}
+        tools={{ machines: list.machines, onEnter: enter, onRefresh: devices.refresh }}
+      />
       {notice && (
         <p className="cd-notice" role="status">
           <span>{notice}</span>
@@ -221,21 +270,26 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
           <PairLink />
         </p>
       )}
-      {selectedSandbox && (
-        <Suspense fallback={null}>
-          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
-        </Suspense>
-      )}
       {list.error && (
         <p className="cd-line" role="status">
           {list.error}
         </p>
       )}
-      {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
+      {/* A member of another account's Room has its frame on the canvas: that is not "no machines" (irisyuan, 2026-12-05). */}
+      {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && sharedCount === 0 && (
+        <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>
+      )}
       <div className="cd-canvas">
-        <Suspense fallback={<DevicesCanvas {...canvas} />}>
-          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} selectedSandbox={selectedSandbox ?? null} />
+        {/* The stand-in draws no prompt: its box would mount twice, and lose what was typed as the canvas lands. */}
+        <Suspense fallback={<DevicesCanvas {...canvas} prompt={undefined} />}>
+          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} selectedSandbox={selectedSandbox ?? null} onSharedCount={setSharedCount} />
         </Suspense>
+        {/* A shared sandbox selected is its Room, opened over the canvas as the desktop opens it (SelectedSandbox.tsx). */}
+        {selectedSandbox && (
+          <Suspense fallback={null}>
+            <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
+          </Suspense>
+        )}
         {openingId !== null && (
           <p className="cd-opening" role="status">
             Opening {list.machines.find((machine) => machine.id === openingId)?.name ?? 'your machine'}…

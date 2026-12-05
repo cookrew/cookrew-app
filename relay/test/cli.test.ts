@@ -10,7 +10,7 @@ import { PHONE, makeSigner } from './support/pass-kit'
 import { alive, fakeTurnserver } from './support/fake-turn'
 import { makeTestTls, type TestTls } from './support/tls'
 import { rawTestConfig } from './support/relay-config'
-import { BUNDLE_NAME, RELAY_DIR, buildBundle, execBundle, freePort, runBundle, startBundle } from './support/bundle'
+import { BUNDLE_NAME, RELAY_DIR, buildBundle, execBundle, freePort, listening, runBundle, startBundle } from './support/bundle'
 import { ask, until } from './support/https'
 
 /**
@@ -92,8 +92,7 @@ describe('up', () => {
     )
     const running = startBundle(bundle, ['up', '--config', file])
     try {
-      await until(() => /listening \{/.test(running.output()), 'the relay to listen', 15_000)
-      const bound = JSON.parse(/listening (\{.*\})/.exec(running.output())![1]) as { https: { port: number } }
+      const bound = await listening(running)
       expect((await ask('https', bound.https.port, '/v1/health', { ca: tls.ca })).body).toBe(JSON.stringify({ ok: true, version: VERSION }))
       expect(runBundle(bundle, ['--health', '--config', file]).status).toBe(0)
       // Signals are POSIX: Windows has no SIGHUP, and its SIGTERM ends a process without letting it stop cleanly.
@@ -140,7 +139,7 @@ describe.skipIf(process.platform === 'win32')('up with TURN', () => {
     expect(runBundle(bundle, ['check-config', '--config', file, '--no-turn']).status).toBe(0)
     const without = startBundle(bundle, ['up', '--config', file, '--no-turn'])
     try {
-      await until(() => /listening \{/.test(without.output()), 'the relay to listen without TURN', 15_000)
+      await listening(without)
       expect(without.output()).toMatch(/--no-turn/)
       without.child.kill('SIGTERM')
       expect(await without.exited).toBe(0)
@@ -166,8 +165,7 @@ describe.skipIf(process.platform === 'win32')('up with TURN', () => {
     const file = await turnConfig('turn-up.json', fake.binary)
     const running = startBundle(bundle, ['up', '--config', file])
     try {
-      await until(() => /listening \{/.test(running.output()), 'the relay to listen', 15_000)
-      const bound = JSON.parse(/listening (\{.*\})/.exec(running.output())![1]) as { https: { port: number }; health: { port: number } }
+      const bound = await listening(running)
       await until(() => fake.events().some((event) => event.event === 'start'), 'coturn to start', 10_000)
       const pass = signer.mint({ role: 'caller', dev: PHONE, dn: 'A phone' })
       const answer = await ask('https', bound.https.port, '/v1/turn', { ca: tls.ca, headers: { [RELAY_SESSION_HEADER]: pass } })
@@ -205,8 +203,7 @@ describe.skipIf(process.platform === 'win32')('up with TURN', () => {
     const file = await turnConfig('turn-off.json', fake.binary)
     const running = startBundle(bundle, ['up', '--config', file, '--no-turn'])
     try {
-      await until(() => /listening \{/.test(running.output()), 'the relay to listen', 15_000)
-      const bound = JSON.parse(/listening (\{.*\})/.exec(running.output())![1]) as { https: { port: number } }
+      const bound = await listening(running)
       const pass = signer.mint({ role: 'caller', dev: PHONE, dn: 'A phone' })
       expect((await ask('https', bound.https.port, '/v1/turn', { ca: tls.ca, headers: { [RELAY_SESSION_HEADER]: pass } })).status).toBe(404)
       await new Promise((resolve) => setTimeout(resolve, 300))

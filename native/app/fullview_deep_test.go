@@ -32,10 +32,16 @@ type deepSource struct {
 	imgRead []source.ImageRef
 }
 
+// deepMediaPrompt, when set before deepStore, is the turn before the last's prompt (a test's videos and PDFs).
+var deepMediaPrompt string
+
 func deepBlock(o int) map[string]any {
 	prompt := fmt.Sprintf("Prompt %d", o)
 	if o == deepTurns {
 		prompt = "Look at /tmp/shot.png and say what broke"
+	}
+	if o == deepTurns-1 && deepMediaPrompt != "" {
+		prompt = deepMediaPrompt
 	}
 	return map[string]any{"id": fmt.Sprintf("t%d", o), "ordinal": o, "prompt": prompt, "reply": fmt.Sprintf("Answer %d.", o),
 		"activity": []any{}, "startedAt": o * 1000, "endedAt": o*1000 + 500, "file": "s.jsonl"}
@@ -45,6 +51,9 @@ func deepRow(o int) map[string]any {
 	head := fmt.Sprintf("Prompt %d", o)
 	if o == deepTurns {
 		head = "Look at /tmp/shot.png and say what broke"
+	}
+	if o == deepTurns-1 && deepMediaPrompt != "" {
+		head = deepMediaPrompt
 	}
 	return map[string]any{"identity": fmt.Sprintf("t%d", o), "ordinal": o, "startedAt": o * 1000, "endedAt": o*1000 + 500, "promptHead": head, "compacted": false, "file": "s.jsonl"}
 }
@@ -159,7 +168,8 @@ func (d *deepSource) Monitors(context.Context) (json.RawMessage, error) {
 
 func deepStore(t *testing.T) (*Store, *deepSource, func(string, func() bool), context.CancelFunc) {
 	src := &deepSource{accountSource: &accountSource{fx: loadFixture(t)}}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Under -race a frame is several times slower (testSlow): the float test's dock walk ran past a flat 20 s.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second*testSlow)
 	updates := make(chan func(), 256)
 	s := &Store{stop: StopAgents, Skin: "ink"}
 	s.Run(ctx, src, func(fn func()) {

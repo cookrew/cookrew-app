@@ -424,6 +424,10 @@ describe('the sweep: what GlitchTip never alerts on again', () => {
     world.seed({ id: 101, count: 4, release: 'cookrew@0.7.5', lastSeen: '2026-12-05T01:00:00.000000Z' })
     await at.bridge?.sweep()
     expect(issue).toMatchObject({ state: 'closed', labels: ['crash'], comments: [] })
+    // A preview of the fix's version is before it (semver), and may predate the fix (#141).
+    world.seed({ id: 101, count: 4, release: 'cookrew@0.7.6-preview.202612041722', lastSeen: '2026-12-05T01:30:00.000000Z' })
+    await at.bridge?.sweep()
+    expect(issue).toMatchObject({ state: 'closed', labels: ['crash'], comments: [] })
     // The fixed version itself, or a later one: the fix did not hold.
     world.seed({ id: 101, count: 5, release: 'cookrew@0.7.6', lastSeen: '2026-12-05T02:00:00.000000Z' })
     await at.bridge?.sweep()
@@ -474,6 +478,33 @@ describe('one project, no route, and what the bridge tells', () => {
     expect(world.gh.size).toBe(0)
     await bridge.sweep()
     expect([...world.gh.values()].map((i) => /glitchtip-issue=(\d+)/.exec(i.body)?.[1])).toEqual(['101'])
+  })
+
+  // Crash issue #141 (2026-12-05 06:58 UTC): an event from cookrew@0.7.10-demo.1205, a lane's demo
+  // copy in /tmp, reopened it as a regression of the 0.7.8 fix.
+  it('a build the release pipeline did not make (-demo, -dev, unparsable) never reopens and is no regression', async () => {
+    const told: CrashIssueEvent[] = []
+    world.seed({ id: 101 })
+    const bridge = bridgeWith({ onIssue: (event) => told.push(event) })
+    const at = await up(bridge)
+    await alerted(at, 101)
+    const issue = world.gh.get(1)
+    if (issue) {
+      issue.state = 'closed'
+      issue.milestone = '0.7.8'
+    }
+    let minute = 10
+    for (const release of ['cookrew@0.7.10-demo.1205', 'cookrew@0.7.10-dev', 'cookrew@0.7.10-preview.1', 'cookrew@main', '']) {
+      world.seed({ id: 101, count: minute, release, lastSeen: `2026-12-05T07:${minute++}:00.000000Z` })
+      await bridge.sweep()
+      expect(`${release}: ${issue?.state} ${issue?.labels.join(',')} ${issue?.comments.length}`).toBe(`${release}: closed crash 0`)
+    }
+    expect(told.map((e) => e.kind)).toEqual(['filed'])
+    // A release or a pipeline preview at or after the fix still does.
+    world.seed({ id: 101, count: 30, release: 'cookrew@0.7.10-preview.202612050658', lastSeen: '2026-12-05T08:00:00.000000Z' })
+    await bridge.sweep()
+    expect(issue?.state).toBe('open')
+    expect(told.map((e) => e.kind)).toEqual(['filed', 'regression'])
   })
 
   it('tells of each issue it files and each regression it reopens, and of nothing else', async () => {

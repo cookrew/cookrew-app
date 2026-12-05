@@ -22,7 +22,7 @@ import {
   type ArtifactEntry,
   type LogEvent
 } from '../src/renderer/src/zoom/hitl-artifacts'
-import { BOOK_KEY, bookKeyFor, EMPTY_BOOK, loadBook, markSeen, OLD_BOOK_KEY, pruneBook, readBook, withCutoff } from '../src/renderer/src/zoom/bar-seen'
+import { BOOK_KEY, bookKeyFor, EMPTY_BOOK, foldSeen, legacyMarks, readLegacyBook, rowsOfMarks, withCutoff, type SeenBook } from '../src/renderer/src/zoom/bar-seen'
 import { badgeOf, inboxRows, secondTap, type WorkspaceFace } from '../src/renderer/src/zoom/bar-reach'
 import { agentInbox } from '../src/renderer/src/zoom/bar-inbox'
 import { barCard } from '../src/renderer/src/zoom/bar-pick'
@@ -31,6 +31,10 @@ const ev = (type: string, id: string, at: number, over: Partial<LogEvent> = {}):
   type, entityId: id, entityName: `card ${id}`, workspaceId: 'w1', workspaceName: 'Cookrew Dev', actor: 'agent', timestamp: at, ...over
 })
 const entries = (state: { entries: ReadonlyMap<string, ArtifactEntry> }) => [...state.entries.values()]
+/** A look at a card's change, as the machine's log says it (shared/hitl-book.ts). */
+const looked = (book: SeenBook, id: string, at: number): SeenBook => foldSeen(book, rowsOfMarks([{ kind: 'read', what: 'item', id, at }], at + 1))
+/** The feed's book side: every row read, and the boot read's newest change. */
+const bookSide = (cutoffs: number[] = []) => ({ rows: () => undefined, booted: (at: number) => void cutoffs.push(at) })
 
 describe('what the log says an agent made or changed', () => {
   it("an agent's note and browser events are artifacts, the newest of each card kept", () => {
@@ -88,77 +92,60 @@ describe('what the ARTIFACTS group holds', () => {
   const pool = (list: LogEvent[]) => entries(foldArtifacts(EMPTY_ARTIFACTS, list))
 
   it('nothing before the starting point is set (the log still loading)', () => {
-    expect(artifactInbox(pool([ev('note.created', 'n', 10)]), EMPTY_BOOK, place)).toEqual([])
+    expect(artifactInbox(pool([ev('note.created', 'n', 10)]), EMPTY_BOOK, place, 0)).toEqual([])
   })
 
   it('only what an agent changed after the starting point, newest first, across workspaces', () => {
     const book = withCutoff(EMPTY_BOOK, 15)
     const list = pool([ev('note.created', 'old', 10), ev('note.created', 'a', 20), ev('browser.navigated', 'b', 30, { workspaceId: 'w2' })])
-    expect(artifactInbox(list, book, place).map((e) => e.id)).toEqual(['b', 'a'])
+    expect(artifactInbox(list, book, place, 0).map((e) => e.id)).toEqual(['b', 'a'])
   })
 
   it('opened, it leaves; an agent changing it again brings it back', () => {
-    let book = markSeen(withCutoff(EMPTY_BOOK, 0), 'a', 20)
-    expect(artifactInbox(pool([ev('note.created', 'a', 20)]), book, place)).toEqual([])
-    expect(artifactInbox(pool([ev('note.updated', 'a', 25)]), book, place).map((e) => e.id)).toEqual(['a'])
-    book = markSeen(book, 'a', 25)
-    expect(artifactInbox(pool([ev('note.updated', 'a', 25)]), book, place)).toEqual([])
+    let book = looked(withCutoff(EMPTY_BOOK, 0), 'a', 20)
+    expect(artifactInbox(pool([ev('note.created', 'a', 20)]), book, place, 0)).toEqual([])
+    expect(artifactInbox(pool([ev('note.updated', 'a', 25)]), book, place, 0).map((e) => e.id)).toEqual(['a'])
+    book = looked(book, 'a', 25)
+    expect(artifactInbox(pool([ev('note.updated', 'a', 25)]), book, place, 0)).toEqual([])
   })
 
   it("a served workspace's cards and an unknown workspace's are not the owner's to see", () => {
     const book = withCutoff(EMPTY_BOOK, 0)
     const list = pool([ev('note.created', 's1', 10, { workspaceId: 's' }), ev('note.created', 'x1', 10, { workspaceId: 'gone' })])
-    expect(artifactInbox(list, book, { ...place, onCanvas: () => false })).toEqual([])
+    expect(artifactInbox(list, book, { ...place, onCanvas: () => false }, 0)).toEqual([])
   })
 
   it('a card moved onto the open canvas (a team move logs no per-card event) is here', () => {
     const book = withCutoff(EMPTY_BOOK, 0)
     const list = pool([ev('note.created', 'm', 10, { workspaceId: 'gone' })])
-    expect(artifactInbox(list, book, { ...place, onCanvas: (id) => id === 'm' }).map((e) => e.id)).toEqual(['m'])
+    expect(artifactInbox(list, book, { ...place, onCanvas: (id) => id === 'm' }, 0).map((e) => e.id)).toEqual(['m'])
   })
 
   it("a card of the open workspace no longer on its canvas (moved away) is not shown", () => {
     const book = withCutoff(EMPTY_BOOK, 0)
-    expect(artifactInbox(pool([ev('note.created', 'n', 10)]), book, { ...place, onCanvas: () => false })).toEqual([])
+    expect(artifactInbox(pool([ev('note.created', 'n', 10)]), book, { ...place, onCanvas: () => false }, 0)).toEqual([])
   })
 })
 
-describe('the seen book v2: what time each card was last looked at', () => {
-  it('a look only ever moves forward; the same look is the same book', () => {
-    const book = markSeen(EMPTY_BOOK, 'a', 20)
-    expect(markSeen(book, 'a', 10)).toBe(book)
-    expect(markSeen(book, 'a', 20)).toBe(book)
-    expect(markSeen(book, 'a', 30).seen.a).toBe(30)
-  })
-
-  it('the starting point is set once, by the first boot, and never moved', () => {
+describe('the old per-device book (v2), read once to hand it to its machine', () => {
+  it('the starting point is set once and never moved', () => {
     const book = withCutoff(EMPTY_BOOK, 100)
     expect(book.cutoff).toBe(100)
     expect(withCutoff(book, 500)).toBe(book)
   })
 
-  it('reads back what it wrote, and anything unreadable as empty', () => {
-    const book = markSeen(withCutoff(EMPTY_BOOK, 5), 'a', 9)
-    expect(readBook(JSON.stringify(book))).toEqual(book)
-    expect(readBook('{broken')).toEqual(EMPTY_BOOK)
-    expect(readBook(JSON.stringify({ cutoff: 'x', seen: { a: 'y', b: 3 } }))).toEqual({ cutoff: null, seen: { b: 3 } })
+  it('reads what it held, anything unreadable as none', () => {
+    expect(readLegacyBook(JSON.stringify({ cutoff: 5, seen: { a: 9 } }))).toEqual({ cutoff: 5, seen: { a: 9 } })
+    expect(readLegacyBook('{broken')).toBeNull()
+    expect(readLegacyBook(null)).toBeNull()
+    expect(readLegacyBook(JSON.stringify({ cutoff: 'x', seen: { a: 'y', b: 3 } }))).toEqual({ cutoff: null, seen: { b: 3 } })
   })
 
-  it('a big book drops what is no longer an artifact', () => {
-    const big = { cutoff: 0, seen: Object.fromEntries(Array.from({ length: 2100 }, (_, i) => [`n${i}`, i + 1])) }
-    const pruned = pruneBook(big, (id) => id === 'n7')
-    expect(Object.keys(pruned.seen)).toEqual(['n7'])
-    expect(pruneBook(markSeen(EMPTY_BOOK, 'a', 1), () => false).seen).toEqual({ a: 1 })
+  it('what it says was looked at after the starting point, as read marks the machine takes', () => {
+    expect(legacyMarks({ cutoff: 0, seen: { old: 5, a: 20, 'no good!': 30 } }, 10)).toEqual([{ kind: 'read', what: 'item', id: 'a', at: 20 }])
   })
 
-  it('the old content-signature book is forgotten on load', () => {
-    const store = new Map<string, string>([[OLD_BOOK_KEY, '{"w":{}}'], [BOOK_KEY, JSON.stringify({ cutoff: 3, seen: { a: 4 } })]])
-    const storage = { getItem: (k: string) => store.get(k) ?? null, removeItem: (k: string) => void store.delete(k) }
-    expect(loadBook(storage, BOOK_KEY)).toEqual({ cutoff: 3, seen: { a: 4 } })
-    expect(store.has(OLD_BOOK_KEY)).toBe(false)
-  })
-
-  it("each machine keeps its own book: its times are its clock, its ids its cards", () => {
+  it("each machine's was kept under its own key", () => {
     expect(bookKeyFor(null)).toBe(BOOK_KEY)
     expect(bookKeyFor('m-1')).toBe(`${BOOK_KEY}:m-1`)
   })
@@ -187,7 +174,7 @@ describe('the feed: the log read once at boot, then followed', () => {
   it('asks for every artifact type in ONE read with a limit, folds them, and sets the starting point at the newest', async () => {
     const { api } = fakeApi({ 'note.created': [ev('note.created', 'n', 10)], 'browser.navigated': [ev('browser.navigated', 'b', 40, { actor: 'user' })] })
     const cutoffs: number[] = []
-    const feed = createArtifactFeed(api, (at) => void cutoffs.push(at))
+    const feed = createArtifactFeed(api, bookSide(cutoffs))
     feed.start()
     await flush()
     // One round trip, not one per type: through the relay each is an exchange of the phone's boot.
@@ -203,7 +190,7 @@ describe('the feed: the log read once at boot, then followed', () => {
   it('keeps BOOT_LIMIT of each type: a flood of one type evicts no change of another', async () => {
     const flood = Array.from({ length: BOOT_LIMIT * ARTIFACT_TYPES.length }, (_, i) => ev('note.updated', `n${i}`, 1000 + i))
     const { api } = fakeApi({ 'note.updated': flood, 'browser.navigated': [ev('browser.navigated', 'old-page', 10)] })
-    const feed = createArtifactFeed(api, () => undefined)
+    const feed = createArtifactFeed(api, bookSide())
     feed.start()
     await flush()
     const ids = entries(feed.get()).map((e) => e.id)
@@ -215,7 +202,7 @@ describe('the feed: the log read once at boot, then followed', () => {
 
   it('an empty log starts at zero: everything from now on is new', async () => {
     const cutoffs: number[] = []
-    createArtifactFeed(fakeApi({}).api, (at) => void cutoffs.push(at)).start()
+    createArtifactFeed(fakeApi({}).api, bookSide(cutoffs)).start()
     await flush()
     expect(cutoffs).toEqual([0])
   })
@@ -223,7 +210,7 @@ describe('the feed: the log read once at boot, then followed', () => {
   it('a change that lands while the boot is read is not swallowed by the starting point', async () => {
     const { api, push } = fakeApi({ 'note.updated': [ev('note.updated', 'n', 50)] })
     const cutoffs: number[] = []
-    const feed = createArtifactFeed(api, (at) => void cutoffs.push(at))
+    const feed = createArtifactFeed(api, bookSide(cutoffs))
     feed.start()
     push(ev('note.updated', 'n', 50))
     await flush()
@@ -232,7 +219,7 @@ describe('the feed: the log read once at boot, then followed', () => {
 
   it('live events fold in, and say so', async () => {
     const { api, push } = fakeApi({})
-    const feed = createArtifactFeed(api, () => undefined)
+    const feed = createArtifactFeed(api, bookSide())
     const heard = vi.fn()
     feed.subscribe(heard)
     feed.start()
@@ -246,7 +233,7 @@ describe('the feed: the log read once at boot, then followed', () => {
     const api = { queryEvents: vi.fn(() => Promise.reject(new Error('offline'))), onEvent: vi.fn(() => () => undefined) }
     const cutoffs: number[] = []
     const retries: number[] = []
-    createArtifactFeed(api, (at) => void cutoffs.push(at), (_, ms) => void retries.push(ms)).start()
+    createArtifactFeed(api, bookSide(cutoffs), (_, ms) => void retries.push(ms)).start()
     await flush()
     expect(cutoffs).toEqual([])
     expect(retries).toHaveLength(1)
@@ -257,7 +244,7 @@ describe('the feed: the log read once at boot, then followed', () => {
       'note.created': [ev('note.created', 'n', 30), ev('note.created', 'm', 12)],
       'note.deleted': [ev('note.deleted', 'm', 20), ev('note.deleted', 'old', 5)]
     })
-    const feed = createArtifactFeed(api, () => undefined)
+    const feed = createArtifactFeed(api, bookSide())
     feed.start()
     await flush()
     expect(api.queryEvents).toHaveBeenCalledTimes(2)
@@ -265,14 +252,14 @@ describe('the feed: the log read once at boot, then followed', () => {
     // The ending it read back is applied: m was deleted after its change.
     expect(entries(feed.get()).map((e) => e.id)).toEqual(['n'])
     const empty = fakeApi({})
-    createArtifactFeed(empty.api, () => undefined).start()
+    createArtifactFeed(empty.api, bookSide()).start()
     await flush()
     expect(empty.api.queryEvents).toHaveBeenCalledTimes(1)
   })
 
   it('says when the boot has landed: before it, a missing card is unknown, not gone', async () => {
     const { api } = fakeApi({})
-    const feed = createArtifactFeed(api, () => undefined)
+    const feed = createArtifactFeed(api, bookSide())
     feed.start()
     expect(feed.get().ready).toBe(false)
     await flush()
@@ -283,7 +270,7 @@ describe('the feed: the log read once at boot, then followed', () => {
     const { api, push } = fakeApi({ 'note.created': [ev('note.created', 'n', 10)] })
     const cutoffs: number[] = []
     const off = vi.fn()
-    const feed = createArtifactFeed({ ...api, onEvent: (cb: (raw: unknown) => void) => (api.onEvent(cb), off) }, (at) => void cutoffs.push(at))
+    const feed = createArtifactFeed({ ...api, onEvent: (cb: (raw: unknown) => void) => (api.onEvent(cb), off) }, bookSide(cutoffs))
     const heard = vi.fn()
     feed.subscribe(heard)
     feed.start()
@@ -298,7 +285,7 @@ describe('the feed: the log read once at boot, then followed', () => {
 
   it('starts once', async () => {
     const { api } = fakeApi({})
-    const feed = createArtifactFeed(api, () => undefined)
+    const feed = createArtifactFeed(api, bookSide())
     feed.start()
     feed.start()
     await flush()

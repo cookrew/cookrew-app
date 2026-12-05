@@ -10,13 +10,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FleetAgent, FleetSnapshot, FleetWorkspace } from '../src/shared/fleet'
 import { remoteMachineCall } from '../src/shared/remote-machine-calls'
-import { EMPTY_BOOK, type SeenBook } from '../src/renderer/src/zoom/bar-seen'
+import { EMPTY_BOOK, foldSeen, rowsOfMarks, type SeenBook } from '../src/renderer/src/zoom/bar-seen'
 import { ARTIFACT_TYPES, ENDING_TYPES, type LogEvent } from '../src/renderer/src/zoom/hitl-artifacts'
 import {
   createRemoteArtifactFeed,
   eventsOf,
   HITL_REMOTE_MS,
   oneOrder,
+  REMOTE_BOOK_ROUTE,
   REMOTE_EVENTS_ROUTE,
   remoteAgentLabel,
   remoteAgentsOf,
@@ -75,7 +76,7 @@ describe('the AGENTS of another machine', () => {
     expect('served' in older).toBe(false)
     const read = machine(MINI, 'Mac mini', [older])
     expect(remoteAgentsOf([read]).map((e) => e.agentId)).toEqual(['a'])
-    const items = remoteItemsOf(read, eventsOf({ events: [ev('note.updated', 'n', 20)] }), { ...EMPTY_BOOK, cutoff: 0 })
+    const items = remoteItemsOf(read, eventsOf({ events: [ev('note.updated', 'n', 20)] }), { ...EMPTY_BOOK, cutoff: 0 }, 0)
     expect(items.map((e) => e.id)).toEqual(['n'])
   })
 
@@ -99,16 +100,22 @@ describe('the ARTIFACTS of another machine', () => {
   const read = machine(MINI, 'Mac mini', [ws('w1', []), ws('w2', [], { served: true })])
 
   it("an agent's change there after the starting point, keyed by machine and id", () => {
-    const items = remoteItemsOf(read, eventsOf({ events: [ev('note.updated', 'n', 20), ev('browser.navigated', 'b', 30)] }), book())
+    const items = remoteItemsOf(read, eventsOf({ events: [ev('note.updated', 'n', 20), ev('browser.navigated', 'b', 30)] }), book(), 0)
     expect(items.map((e) => [e.id, e.kind, e.at])).toEqual([['b', 'browser', 30], ['n', 'note', 20]])
     expect(items[0]).toMatchObject({ key: remoteKey(MINI, 'b'), machineId: MINI, machineName: 'Mac mini', workspaceName: 'GOAT w1' })
   })
 
   it("seen in that machine's own book; nothing before its starting point; nothing until it has one", () => {
     const events = eventsOf({ events: [ev('note.updated', 'n', 20), ev('note.updated', 'm', 40)] })
-    expect(remoteItemsOf(read, events, book({ seen: { n: 20 } })).map((e) => e.id)).toEqual(['m'])
-    expect(remoteItemsOf(read, events, book({ cutoff: 30 })).map((e) => e.id)).toEqual(['m'])
-    expect(remoteItemsOf(read, events, EMPTY_BOOK)).toEqual([])
+    // Looked at there (that machine's log says so, whichever surface looked).
+    const lookedAt = foldSeen(book(), rowsOfMarks([{ kind: 'read', what: 'item', id: 'n', at: 20 }], 21))
+    expect(remoteItemsOf(read, events, lookedAt, 0).map((e) => e.id)).toEqual(['m'])
+    expect(remoteItemsOf(read, events, book({ cutoff: 30 }), 0).map((e) => e.id)).toEqual(['m'])
+    expect(remoteItemsOf(read, events, EMPTY_BOOK, 0)).toEqual([])
+    // Put off there: held until it runs out.
+    const later = foldSeen(book(), rowsOfMarks([{ kind: 'snooze', what: 'item', id: 'm', at: 40, until: 500 }], 41))
+    expect(remoteItemsOf(read, events, later, 100).map((e) => e.id)).toEqual(['n'])
+    expect(remoteItemsOf(read, events, later, 500).map((e) => e.id)).toEqual(['m', 'n'])
   })
 
   it("the owner's own changes, a served workspace's and an unknown one's are not news; a deletion ends one", () => {
@@ -120,7 +127,7 @@ describe('the ARTIFACTS of another machine', () => {
         ev('note.created', 'del', 20), ev('note.deleted', 'del', 25)
       ]
     })
-    expect(remoteItemsOf(read, events, book())).toEqual([])
+    expect(remoteItemsOf(read, events, book(), 0)).toEqual([])
   })
 
   it('reads only well-formed rows, and at most a bounded number', () => {
@@ -130,7 +137,7 @@ describe('the ARTIFACTS of another machine', () => {
   })
 
   it('says where it is', () => {
-    const [e] = remoteItemsOf(read, eventsOf({ events: [ev('note.updated', 'n', 20, { entityName: 'Plan' })] }), book())
+    const [e] = remoteItemsOf(read, eventsOf({ events: [ev('note.updated', 'n', 20, { entityName: 'Plan' })] }), book(), 0)
     expect(remoteItemLabel(e)).toBe('Note: Plan, in GOAT w1, on Mac mini, new')
   })
 })
@@ -257,6 +264,31 @@ describe('the feed of the other machines’ logs', () => {
     setMachines([])
     feed.machinesChanged()
     expect(feed.get().has(MINI)).toBe(false)
+  })
+
+  it("every round's book reaches that machine's book, though its artifacts did not change (a look there, a wait dismissed)", async () => {
+    const mark = { type: 'hitl.read', entityId: 'n', actor: 'user', timestamp: 40, details: JSON.stringify({ what: 'item', at: 40 }) }
+    let marks: unknown[] = []
+    const books: [string, readonly unknown[]][] = []
+    let round: ((ids: readonly string[]) => void) | null = null
+    const feed = createRemoteArtifactFeed({
+      call: async (_id, route) => (route === REMOTE_BOOK_ROUTE ? { status: 200, body: { cutoff: 0, rows: marks } } : { status: 200, body: { events: [ev('note.created', 'n', 40)] } }),
+      machines: () => [MINI],
+      rounds: (cb) => ((round = cb), () => void (round = null)),
+      cutoffOf: () => 0,
+      onCutoff: () => undefined,
+      onBook: (id, rows) => void books.push([id, rows])
+    })
+    feed.subscribe(() => undefined)
+    round!([MINI])
+    await vi.advanceTimersByTimeAsync(0)
+    const first = feed.get()
+    marks = [mark]
+    await vi.advanceTimersByTimeAsync(HITL_REMOTE_MS)
+    round!([MINI])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(feed.get()).toBe(first)
+    expect(books.at(-1)).toEqual([MINI, [mark]])
   })
 
   it('a machine newly in a round is read at once, the others keep their pace', async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CanvasNode } from '../../../shared/model'
+import { agentHeld } from '../../../shared/hitl-book'
 import { cookrew } from '../api'
 import type { AgentRow } from '../agent-rows'
 import type { AttachmentIndex } from '../terminal-attachments'
@@ -12,7 +13,7 @@ import { Page } from './ZoomParts'
 import { agentViewOf, itemViewOf, type AgentView, type ItemView } from './zoom-model'
 import { BAR_SIDES, type ZoomDir } from './zoom-path'
 import { zoomStore } from './zoom-store'
-import { barSeen, machineSeen, useSeenBook } from './bar-seen'
+import { barSeen, machineSeen, useHitlClock, useSeenBook } from './bar-seen'
 import { artifactInbox, useArtifacts, type ArtifactEntry } from './hitl-artifacts'
 import { badgeOf, inboxRows, secondTap, type WorkspaceFace } from './bar-reach'
 import { deckView } from './machine-view'
@@ -23,6 +24,8 @@ import { pageInView } from '../page-in-view'
 import { oneOrder, useRemoteHitl, type RemoteAgentEntry, type RemoteItemEntry } from './remote-hitl'
 import { openRemoteFace, readRemoteReply } from './remote-open'
 import { RemoteAgentCard, RemoteAgentFace, RemoteItemCard, RemoteItemFace } from './BarRemote'
+import { agentMarks, type FaceReason, type MarkActions } from './BarMarks'
+import { sinceFor, useLocalPhases } from './bar-phases'
 import './bar-groups.css'
 
 /**
@@ -52,6 +55,12 @@ import './bar-groups.css'
  * the same two groups, in one order with this machine's (remote-hitl.ts). Its
  * faces wear their machine's mark too (BarRemote.tsx), open a read-only card,
  * and the second tap, or Open, enters that machine (remote-open.ts).
+ *
+ * THE BOOK IS THE MACHINE'S (owner, 2026-12-05; docs/hitl-clear-2026-12-05): a
+ * face stays until its reason is handled, never until a timer. What the owner
+ * looked at, a wait dismissed (✓) and a face put off (–, BarMarks.tsx) are rows
+ * in that machine's log (bar-seen.ts mirrors them): an agent's face is held by
+ * agentHeld, an artifact's by its snooze, on every surface alike.
  */
 
 const STACK_MS = 220
@@ -153,6 +162,10 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
   onOutside: (target: EventTarget | null) => boolean
 }): React.JSX.Element {
   const book = useSeenBook()
+  // The time faces are judged at: moved when a snooze runs out (bar-seen.ts · hitlClock).
+  const clock = useHitlClock()
+  // This machine's agents' phaseSince, as its fleet says it: what a mark on one names (bar-phases.ts).
+  const phases = useLocalPhases()
   const artifacts = useArtifacts()
   const remote = useRemoteHitl()
   const card = useBarCard()
@@ -179,15 +192,21 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
   /** Another workspace's agent: the open workspace's are the ones its view draws. */
   const agentAway = (id: string): boolean => !agents.has(id)
   // An open-workspace row the view does not draw is no face of anywhere: left out, as before.
+  // A wait dismissed or a face put off is held back while nothing new happens to it (shared/hitl-book.ts).
   const agentEntries = useMemo(
-    () => agentInbox(reach).filter((e) => agents.has(e.id) || (rowById.has(e.id) && rowById.get(e.id)?.workspaceId !== workspaceId)),
-    [reach, agents, rowById, workspaceId]
+    () =>
+      agentInbox(reach).filter(
+        (e) =>
+          (agents.has(e.id) || (rowById.has(e.id) && rowById.get(e.id)?.workspaceId !== workspaceId)) &&
+          !agentHeld(book.book, { id: e.id, why: e.why, since: sinceFor(phases, e.id, e.why) }, clock)
+      ),
+    [reach, agents, rowById, workspaceId, book, phases, clock]
   )
 
   // ARTIFACTS: what an agent changed since you looked, every workspace (hitl-artifacts.ts).
   const itemEntries = useMemo(
-    () => artifactInbox(artifacts.entries.values(), book, { workspaces, here: workspaceId, onCanvas: (id) => nodeOf.has(id) }),
-    [artifacts, book, workspaces, workspaceId, nodeOf]
+    () => artifactInbox(artifacts.entries.values(), book, { workspaces, here: workspaceId, onCanvas: (id) => nodeOf.has(id) }, clock),
+    [artifacts, book, workspaces, workspaceId, nodeOf, clock]
   )
   const entryOf = (id: string): ArtifactEntry | undefined => artifacts.entries.get(id)
   /** Another workspace's artifact: not on the open canvas, whatever the log named (a team move sends none). */
@@ -195,11 +214,6 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
     const entry = entryOf(id)
     return !nodeOf.has(id) && entry !== undefined && entry.workspaceId !== workspaceId
   }
-  // The book keeps only what is still an artifact, once it grows big: only once the
-  // boot read has landed, or every card would look unknown and be forgotten.
-  useEffect(() => {
-    if (artifacts.ready) barSeen.prune((id) => artifacts.entries.has(id))
-  }, [artifacts])
   // A full view opened is a look, and so is every change seen while it is open
   // with the window in view (page-in-view.ts). An agent's is its overlay's to say.
   const fullItem = zoom.full === 'item' ? zoom.id : null
@@ -224,6 +238,9 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
   // What each held face was when its card opened: still drawn, though no longer in the inbox.
   const lastAgent = useRef(new Map<string, AgentEntry>())
   for (const e of agentEntries) lastAgent.current.set(e.id, e)
+  // And why it was there, since when: what ✓ and – on its card name, though opening a reply has read it.
+  const lastReason = useRef(new Map<string, FaceReason>())
+  for (const e of agentEntries) lastReason.current.set(e.id, { why: e.why, since: sinceFor(phases, e.id, e.why) })
   // Another machine's faces, by key: what the inbox holds now, else the copy kept while its face is still
   // drawn (its card open, or sliding out), as this machine's are. Kept after each render, never during one.
   const remoteAgentNow = useMemo(() => new Map(remote.agents.map((e) => [e.key, e])), [remote.agents])
@@ -421,6 +438,22 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
     barCard.close()
     fn()
   }
+  /** ✓ and – on this machine's agent's card (BarMarks.tsx): closures only, nothing is asked while drawing. */
+  const localMarks = (id: string): MarkActions | null =>
+    agentMarks(id, lastReason.current.get(id), {
+      readReply: () => cookrew().turnSeen(id),
+      write: (marks) => barSeen.write(marks),
+      close: barCard.close,
+      now: Date.now
+    })
+  /** And on another machine's: written to that machine. */
+  const remoteMarks = (e: RemoteAgentEntry): MarkActions | null =>
+    agentMarks(e.agentId, { why: e.why, since: e.since }, {
+      readReply: () => readRemoteReply(e.machineId, e.agentId),
+      write: (marks) => machineSeen.write(e.machineId, marks),
+      close: barCard.close,
+      now: Date.now
+    })
   return (
     <>
       <div className="zv-groups" role="group" aria-label="Artifacts or agents">
@@ -440,6 +473,7 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
           onDelete={onDelete ? closeAnd(() => onDelete(cardAgent.id)) : undefined}
           onOutside={onOutside}
           onClose={barCard.close}
+          marks={localMarks(cardAgent.id)}
         />
       )}
       {cardAgent && card?.away === true && (
@@ -453,6 +487,7 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
           onOpen={closeAnd(() => goTo(rowById.get(cardAgent.id)?.workspaceId, cardAgent.id, onAgentFull))}
           onOutside={onOutside}
           onClose={barCard.close}
+          marks={localMarks(cardAgent.id)}
         />
       )}
       {cardItem && (
@@ -487,7 +522,7 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
       )}
       {farAgent && (
         <RemoteAgentCard key={`far-agent:${farAgent.key}`} entry={farAgent} anchor={faces.current.get(`agent:${farAgent.key}`) ?? null}
-          onOpen={closeAnd(() => openRemoteFace(agentFace(farAgent)))} onOutside={onOutside} onClose={barCard.close} />
+          onOpen={closeAnd(() => openRemoteFace(agentFace(farAgent)))} onOutside={onOutside} onClose={barCard.close} marks={remoteMarks(farAgent)} />
       )}
       {farItem && (
         <RemoteItemCard key={`far-item:${farItem.key}`} entry={farItem} now={now} anchor={faces.current.get(`item:${farItem.key}`) ?? null}

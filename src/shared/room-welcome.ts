@@ -14,7 +14,7 @@
  * Nothing here changes who may do what: the steps say what memberMaySee and
  * the owner's collaboration switch already allow (shared/room-chat.ts).
  *
- * Pure: read by the desktop's member view and the console.
+ * Pure: read by the member's Room view, on the desktop and on the console alike.
  */
 
 import type { MemberCard } from './room-cards'
@@ -30,14 +30,9 @@ export const ROOM_WELCOME_COPY = {
   notesNew: 'Start a note everyone here can read and write.',
   browserUse: 'You can use it: an address, a click, a line to type.',
   browserWatch: (owner: string): string => `Watch it live. @${owner} can let you use it.`,
-  appLine: 'Chat, notes and browser open in the Cookrew app: Devices → Shared with you → OPEN.',
-  appAction: 'GET THE APP',
   joined: (names: readonly string[], more: number): string =>
     `${names.length === 1 ? `@${names[0]}` : more > 0 ? `${names.map((one) => `@${one}`).join(', ')} and ${more} more` : `@${names[0]} and @${names[1]}`} joined the Room`
 } as const
-
-/** Where the Cookrew app is had: the site's own page. */
-export const APP_PAGE_URL = 'https://cookrew.dev/'
 
 export type WelcomeStepKind = 'chat' | 'notes' | 'browser' | 'app'
 

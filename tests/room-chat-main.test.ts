@@ -181,3 +181,87 @@ describe('its IPC', () => {
     expect(channels).toEqual(['chat:rooms', 'chat:room', 'chat:post', 'chat:send', 'chat:watch', 'chat:share', 'chat:leave', 'chat:collab'])
   })
 })
+
+describe('a member taken off the Room is told so, not "no room" (console QA 2026-12-05)', () => {
+  /** The relay's own answer to an account that is no longer a guest there: not found, as for anything not theirs. */
+  const RELAY_NOT_FOUND: RoomCallAnswer = { status: 404, body: { error: 'not_found', message: 'Not found.' } }
+
+  function removable() {
+    let rooms: RoomView[] = [view()]
+    let refused = false
+    const guest = guestOf((method, route) => (refused ? RELAY_NOT_FOUND : routed(method, route)))
+    let streamEnd: ((status: number) => void) | null = null
+    guest.stream = (_room, _after, _onMessage, onEnd) => {
+      streamEnd = onEnd
+      return () => undefined
+    }
+    const events: ChatEvent[] = []
+    let reads = 0
+    const chat = createRoomChat({
+      rooms: async () => {
+        reads += 1
+        return { ok: true, value: rooms }
+      },
+      share: async () => ({ ok: false, error: 'not_owner' }),
+      leave: async () => ({ ok: true, value: true }),
+      self: () => 'mira',
+      ownerCall: vi.fn(),
+      guest,
+      push: (event) => events.push(event),
+      sleep: () => new Promise(() => undefined)
+    })
+    const remove = (): void => {
+      rooms = [view({ members: [{ username: 'anvztor', role: 'owner' }] })]
+      refused = true
+    }
+    return { chat, events, remove, reads: () => reads, endStream: (status: number) => streamEnd?.(status) }
+  }
+
+  it('its next read of the Room, and of its cards, says removed', async () => {
+    const { chat, remove } = removable()
+    expect((await chat.room('sand1')).ok).toBe(true)
+    remove()
+    expect(await chat.room('sand1', 1)).toEqual({ ok: false, error: 'removed' })
+    expect(await chat.reach('sand1', 'GET', 'api/room/cards')).toEqual({ status: 403, body: { error: 'not_member' } })
+    expect(await chat.post('sand1', 'still here?')).toEqual({ ok: false, error: 'removed' })
+  })
+
+  it('its stream ending on the relay’s refusal says removed', async () => {
+    const { chat, events, remove, endStream } = removable()
+    expect((await chat.room('sand1')).ok).toBe(true)
+    expect(await chat.watch('sand1', 1)).toBe(true)
+    remove()
+    endStream(404)
+    await vi.waitFor(() => expect(events).toContainEqual({ deviceId: 'sand1', error: 'removed' }))
+  })
+
+  it('a sandbox that never had this member’s Room is still "no room", and a member still on it keeps the sandbox’s own word', async () => {
+    const { chat } = removable()
+    expect(await chat.room('other-sandbox')).toEqual({ ok: false, error: 'no_room' })
+    const still = chatAs('mira', [view()], guestOf(() => ({ status: 404, body: { error: 'There is no room on this computer.' } })))
+    expect(await still.chat.reach('sand1', 'GET', 'api/room/cards')).toEqual({ status: 404, body: { error: 'There is no room on this computer.' } })
+  })
+})
+
+describe('the member list is the registry’s, not the sandbox’s older copy (room removed leftovers, 2026-12-05)', () => {
+  // The sandbox shows a guest list up to a minute old (main/room/room-members.ts · MEMBERS_SHOW_MS): right after a
+  // removal it still names the member who is gone. The registry's room is what this client already holds.
+  const STALE = { ...INFO, members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'guest' }, { username: 'carol', role: 'guest' }] }
+  const answering = (method: string, route: string): RoomCallAnswer => (route === 'api/room' ? { status: 200, body: STALE } : routed(method, route))
+
+  it('the owner, right after taking a member off, reads the list without them', async () => {
+    const owner = vi.fn(async (_d: string, method: 'GET' | 'POST', route: string) => answering(method, route))
+    const { chat } = chatAs('anvztor', [view({ members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'member' }] })], guestOf(answering), owner)
+    const read = await chat.room('sand1')
+    expect(read.ok && read.value.room.members).toEqual([
+      { username: 'anvztor', role: 'owner' },
+      { username: 'mira', role: 'member' }
+    ])
+  })
+
+  it('a member reads the list the registry gave them, the owner first', async () => {
+    const { chat } = chatAs('mira', [view({ members: [{ username: 'anvztor', role: 'owner' }, { username: 'mira', role: 'member' }] })], guestOf(answering))
+    const read = await chat.room('sand1')
+    expect(read.ok && read.value.room.members.map((one) => one.username)).toEqual(['anvztor', 'mira'])
+  })
+})
