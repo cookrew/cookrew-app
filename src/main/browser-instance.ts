@@ -42,6 +42,8 @@ export interface BrowserInstance {
   look?(): Promise<string | null>
   /** Asks the device what it knows, for `status`. Absent: the status is kept current. */
   check?(): Promise<void>
+  /** A phone attached: keep this card's page bodies from now on (headless-chrome.ts · markWatched). */
+  markWatched?(): Promise<void> | void
   /** This viewer's page went out of sight, or came back. */
   viewerHidden?(id: string, hidden: boolean): void
   evaluate(expression: string): Promise<unknown>

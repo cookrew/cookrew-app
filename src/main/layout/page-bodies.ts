@@ -27,16 +27,26 @@ const shared = new WeakMap<ReplicaCdp, Shared>()
 /** A last reference let go and its Network.disable still on the way: a new fetcher starts after it, or it would be disabled. */
 const stopping = new WeakMap<ReplicaCdp, Promise<void>>()
 
-export type FetcherStarter = (cdp: ReplicaCdp) => Promise<ReplicaFetcher>
+export type FetcherStarter = (cdp: ReplicaCdp, options?: { readonly totalBytes?: number }) => Promise<ReplicaFetcher>
+
+/**
+ * What a card page keeps while it is watched: 32 MB of responses in all, 4 MB per body (the strict fetcher's own
+ * per-body bound). Chrome evicts the oldest first; an evicted body is a gap the screen fills (layout-roi.ts).
+ */
+export const PAGE_BODIES_TOTAL_BYTES = 32 * 1024 * 1024
 
 /**
  * A reference to the page's fetcher: its fetch, and a stop that only lets go of this reference (the
  * fetcher stops, and the domain is disabled, when the last one does).
  */
-export async function acquirePageBodies(cdp: ReplicaCdp, start: FetcherStarter = startReplicaFetcher): Promise<ReplicaFetcher> {
+export async function acquirePageBodies(
+  cdp: ReplicaCdp,
+  start: FetcherStarter = startReplicaFetcher,
+  options: { readonly totalBytes?: number } = {}
+): Promise<ReplicaFetcher> {
   let entry = shared.get(cdp)
   if (!entry) {
-    const fetcher = (stopping.get(cdp) ?? Promise.resolve()).then(() => start(cdp))
+    const fetcher = (stopping.get(cdp) ?? Promise.resolve()).then(() => start(cdp, options))
     entry = { fetcher, refs: 0 }
     shared.set(cdp, entry)
     fetcher.catch(() => {

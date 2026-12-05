@@ -53,6 +53,10 @@ export interface HeadlessBrowserManagerDeps {
   downloadsRoot?: () => string
   /** Each card page keeps its image bodies for a phone's layout stream (headless-chrome.ts · keepPageBodies). */
   keepPageBodies?: () => boolean
+  /** Has this card been watched before (a phone's layout stream attached at least once)? */
+  wasWatched?: (browserId: string) => boolean
+  /** A phone attached to this card: it is watched from now on. */
+  onCardWatched?: (browserId: string) => void
   resolveNode: (browserId: string) => BrowserNodeData | null
   /** Clock for "last used" (liveIds); Date.now by default. */
   now?: () => number
@@ -298,10 +302,20 @@ export class HeadlessBrowserManager {
       tabs: browserTabs(node),
       activeTabId: active.id,
       ...(this.deps.keepPageBodies ? { keepPageBodies: this.deps.keepPageBodies } : {}),
+      ...(this.deps.wasWatched ? { watchBodiesFromAttach: () => this.deps.wasWatched?.(browserId) === true } : {}),
       ...(this.primed.has(browserId) ? { cookies: this.primed.get(browserId) } : {}),
       ...this.keptCookiesFor(browserId)
     }
-    return (this.deps.makeInstance ?? ((opts) => new HeadlessInstance(opts)))(options)
+    const instance = (this.deps.makeInstance ?? ((opts) => new HeadlessInstance(opts)))(options)
+    // A phone attaching marks the card watched, so its next Chrome keeps page bodies from the first load.
+    const mark = instance.markWatched?.bind(instance)
+    if (mark) {
+      instance.markWatched = async () => {
+        this.deps.onCardWatched?.(browserId)
+        await mark()
+      }
+    }
+    return instance
   }
 
   /** The card's vault, for its next Chrome: restored before the first page loads (card-cookie-restore.ts). */

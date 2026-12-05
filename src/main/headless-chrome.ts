@@ -36,7 +36,7 @@ import { restoreCardCookies } from './card-cookie-restore'
 import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
 import type { ReplicaCdp } from './replica/replica-tap'
 import { keychainOutOfReach as keychainOutOfReachFor } from './chrome-keychain.mjs'
-import { acquirePageBodies } from './layout/page-bodies'
+import { PAGE_BODIES_TOTAL_BYTES, acquirePageBodies } from './layout/page-bodies'
 
 function httpJson<T>(url: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -245,11 +245,16 @@ export interface HeadlessOptions {
    */
   restoredCookies?: readonly VaultCookie[]
   /**
-   * Keep the page's image bodies from the moment each page is attached (layout/page-bodies.ts), so a phone that
-   * opens the card later can draw what the page loaded before it came, without a request of its own. Read per
-   * page; true while the Mac's page replica switch is on (replica-setting.ts).
+   * Keep the page's image bodies (layout/page-bodies.ts), so a phone can draw what the page loaded before it came,
+   * without a request of its own. True while the Mac's page replica switch is on.
    */
   keepPageBodies?: () => boolean
+  /**
+   * Has this card been watched before? True: bodies are kept from the moment each page is attached (a returning
+   * phone finds the first load too). False: keeping starts when a viewer attaches (review 2026-12-05: the buffer
+   * costs memory, so a card nobody ever watched pays nothing).
+   */
+  watchBodiesFromAttach?: () => boolean
 }
 
 /** A cookie as CDP's Storage.setCookies takes it (Network.CookieParam): a url, a domain, or both. */
@@ -646,13 +651,9 @@ export class HeadlessInstance {
     this.pages.set(tab.id, page)
     this.targetToTab.set(target.id, tab.id)
 
-    // Before anything else is asked of the page: its image bodies, kept for a phone that comes later.
-    if (this.opts.keepPageBodies?.() === true) {
-      page.bodies = acquirePageBodies(cdp).catch((error: unknown) => {
-        console.error('A browser card could not keep its page bodies; a phone draws what it can:', error)
-        return null
-      })
-    }
+    // Its image bodies, kept for a phone that comes later: from attach for a card watched before (so even its
+    // first load is there), otherwise not until a viewer attaches (markWatched below).
+    if (this.opts.keepPageBodies?.() === true && this.opts.watchBodiesFromAttach?.() === true) this.startPageBodies(page)
     cdp.on('Page.screencastFrame', (params) => this.onScreencastFrame(page, params))
     cdp.on('Page.frameNavigated', (params) => {
       const frame = params.frame as { parentId?: string; url?: string } | undefined
@@ -802,6 +803,25 @@ export class HeadlessInstance {
 
     const activeId = desired.has(requestedActiveId) ? requestedActiveId : tabs[0].id
     await this.activatePage(activeId)
+  }
+
+  /**
+   * Start keeping the active page's bodies now (a viewer attached); idempotent. Resolves once Chrome's network
+   * domain is on, so a page loaded after `await markWatched()` is watched from its first request.
+   */
+  async markWatched(): Promise<void> {
+    if (this.closed || this.opts.keepPageBodies?.() !== true) return
+    const page = this.pages.get(this.activeTabId)
+    if (page) await this.startPageBodies(page)
+  }
+
+  private startPageBodies(page: PageBinding): Promise<void> {
+    if (this.closed) return Promise.resolve()
+    page.bodies ??= acquirePageBodies(page.cdp, undefined, { totalBytes: PAGE_BODIES_TOTAL_BYTES }).catch((error: unknown) => {
+      console.error('A browser card could not keep its page bodies; a phone draws what it can:', error)
+      return null
+    })
+    return page.bodies.then(() => undefined)
   }
 
   private async closePage(page: PageBinding): Promise<void> {

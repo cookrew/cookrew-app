@@ -186,6 +186,8 @@ export function createReplicaRoute(deps: ReplicaRouteDeps): ReplicaRoute {
     }
     if (!instance) return refuse('page')
     if (instance.refusalFor?.(who)) return refuse('off')
+    // From a viewer's first attach on, this card keeps its page bodies (a phone coming later finds them).
+    await instance.markWatched?.()
     const card = instance as BrowserInstance & LayoutCard
     const session = new LayoutSession({
       card,
