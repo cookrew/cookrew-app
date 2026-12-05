@@ -10,6 +10,15 @@ describe('isUseSignal', () => {
     expect(isUseSignal(good)).toBe(true)
     expect(isUseSignal({ ...good, point: null, viewport: null })).toBe(true)
   })
+  it('carries the element a DOM action landed on, when the daemon knows it', () => {
+    const box = { x: 10, y: 20, width: 120, height: 28 }
+    expect(isUseSignal({ ...good, box, label: 'input#act-L3 "Name: claim"' })).toBe(true)
+    expect(isUseSignal({ ...good, box: null, label: null })).toBe(true)
+    expect(isUseSignal({ ...good, box: { ...box, width: -1 } })).toBe(false)
+    expect(isUseSignal({ ...good, box: { x: 1, y: 2 } })).toBe(false)
+    expect(isUseSignal({ ...good, label: 'x'.repeat(61) })).toBe(false)
+    expect(isUseSignal({ ...good, label: 7 })).toBe(false)
+  })
   it('refuses a stranger', () => {
     expect(isUseSignal({ ...good, use: 'teleport' })).toBe(false)
     expect(isUseSignal({ ...good, verb: 'Drop Table' })).toBe(false)

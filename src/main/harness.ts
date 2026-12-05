@@ -6,6 +6,7 @@
 
 import type { HarnessTuning } from '../shared/agent-tuning'
 import { stripSessionFlags } from '../shared/claude-fork'
+import { stripBoardPrompt } from './todo-board'
 import { HARNESS_CARDS, HARNESS_IDS, type HarnessId } from '../shared/harness-catalog'
 import type { TerminalNodeData } from '../shared/model'
 import { parseSessionTurns } from '../shared/session-turns'
@@ -302,7 +303,8 @@ const CLAUDE: Harness = {
   sessionField: 'claudeSessionId',
   resumeKey: (ref) => (ref ? ref : null),
   resumeCommand: (command, key) => `${stripSessionFlags(command)} --resume ${key}`,
-  stripSessionFlags,
+  // The TODO board's prompt is added at every spawn (harness-launch.ts), never copied.
+  stripSessionFlags: (command) => stripSessionFlags(stripBoardPrompt(command)),
   turns: 'file',
   // Tail proof: assistant stop_reason 'end_turn' (session-turns accumulator).
   turnFinality: 'native',
@@ -327,7 +329,7 @@ const CODEX: Harness = {
   // BEFORE the `resume` subcommand (Tinker). Strip any prior resume tail.
   resumeCommand: (command, key) =>
     `${stripCodexResume(command)} resume ${key}`,
-  stripSessionFlags: (command) => stripCodexResume(stripSessionFlags(command)),
+  stripSessionFlags: (command) => stripCodexResume(stripSessionFlags(stripBoardPrompt(command))),
   turns: 'file',
   // Tail proof: the rollout's own per-turn `task_complete` event (verified on
   // real ~/.codex/sessions files, both rollout generations; an interrupted
