@@ -202,6 +202,18 @@ function deepChain(depth: number, from = 1_000_000): RecorderEvent {
 }
 
 describe('scale (realistic timing on this machine; the old rescan took 131 ms for 1235 deep)', () => {
+  /**
+   * The best of three: one run that a loaded machine descheduled or that a
+   * GC pause landed in says nothing of the work. 1235-deep indexing took a
+   * single 50 ms wall clock on a loaded macOS runner against a 40 ms budget
+   * while the work is 2 ms here and unchanged (12-05); a regression is slow
+   * every run, so the fastest of three still catches it.
+   */
+  const best = <T extends { ms: number }>(once: () => T): T => {
+    const runs = [once(), once(), once()]
+    return runs.reduce((a, b) => (b.ms < a.ms ? b : a))
+  }
+
   const timed = (depth: number): { ms: number; out: RecorderEvent } => {
     const controls = new ReplicaControls()
     run([snapshot(page())], controls)
@@ -213,8 +225,8 @@ describe('scale (realistic timing on this machine; the old rescan took 131 ms fo
 
   it('1235 deep, child before parent: masked, and in a few milliseconds', () => {
     timed(200)
-    const { ms, out } = timed(1235)
-    process.stdout.write(`replica controls: 1235-deep reversed adds indexed and masked in ${ms.toFixed(1)} ms\n`)
+    const { ms, out } = best(() => timed(1235))
+    process.stdout.write(`replica controls: 1235-deep reversed adds indexed and masked in ${ms.toFixed(1)} ms (best of 3)\n`)
     expect(JSON.stringify(out)).not.toContain('CHOSEN-DEEP')
     expect(ms).toBeLessThan(40)
   })
@@ -233,16 +245,16 @@ describe('scale (realistic timing on this machine; the old rescan took 131 ms fo
   }
 
   it('through the whole session (index, mask, tunnel, JSON): 900 deep in a few milliseconds, masked', () => {
-    const { ms, bytes, picture, sent } = throughSession(900)
-    process.stdout.write(`replica session: 900-deep reversed adds (${bytes} B) through the session in ${ms.toFixed(1)} ms\n`)
+    const { ms, bytes, picture, sent } = best(() => throughSession(900))
+    process.stdout.write(`replica session: 900-deep reversed adds (${bytes} B) through the session in ${ms.toFixed(1)} ms (best of 3)\n`)
     expect(picture).toBe(false)
     expect(sent).not.toContain('CHOSEN-DEEP')
     expect(ms).toBeLessThan(80)
   })
 
   it('1235 deep is one change over REPLICA_MUTATION_MAX: the gen becomes the picture, quickly, sending nothing of it', () => {
-    const { ms, bytes, picture, sent } = throughSession(1235)
-    process.stdout.write(`replica session: 1235-deep reversed adds (${bytes} B, over the change bound) to the picture in ${ms.toFixed(1)} ms\n`)
+    const { ms, bytes, picture, sent } = best(() => throughSession(1235))
+    process.stdout.write(`replica session: 1235-deep reversed adds (${bytes} B, over the change bound) to the picture in ${ms.toFixed(1)} ms (best of 3)\n`)
     expect(picture).toBe(true)
     expect(sent).not.toContain('CHOSEN-DEEP')
     expect(ms).toBeLessThan(80)
