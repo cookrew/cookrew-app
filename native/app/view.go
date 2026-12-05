@@ -217,7 +217,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			// first-run.css · .fr-back: centred under the bar.
 			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
-			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(999).Background(k.Card).
+			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(k.R(999)).Background(k.Card).
 				Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
 				OnClick(func() { s.first.away = false }).Children(func() {
 				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
@@ -281,7 +281,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		door := func() ui.Element {
 			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
 			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
-			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).
+			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
 				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
 				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)

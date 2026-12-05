@@ -130,7 +130,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			steadyGap(c)
 		}
 		if s.listening() {
-			ui.Box(c).Size(34, 34).Radius(17).Border(2, k.Wait).Absolute().Left(0).Top(0)
+			ui.Box(c).Size(34, 34).Radius(k.R(17)).Border(2, k.Wait).Absolute().Left(0).Top(0)
 		} else {
 			steadyGap(c)
 		}
@@ -206,7 +206,7 @@ func (s *Store) promptCorner(c *ui.Context, k Ink, w, h float64) {
 func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact, boxW float32) {
 	// global-prompt.css · .cr-prompt-ref: a paper-2 pill, 8 in at the left, 4 between, in the seal;
 	// its 12px icon, the name 600 → bolder (900) 11.5px/1 mono, and a 26×26 × in the muted 14px.
-	ui.Row(c).Height(26).MaxWidth(boxW*0.3).Padding(0, 0, 0, 8).Gap(4).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
+	ui.Row(c).Height(26).MaxWidth(boxW*0.3).Padding(0, 0, 0, 8).Gap(4).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("The " + a.Kind + " \"" + a.Name + "\" goes with the words").Children(func() {
 		CrGlyph(c, a.Kind, k.Seal, 12)
 		// MyGo sets the mono a pixel lower than Chrome in its line: the words and the × go up one.

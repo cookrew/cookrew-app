@@ -54,7 +54,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			bar = bar.Shadow(0, 8, 24, 0, k.Shadow)
 		}
 		bar.Children(func() {
-			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(34, 34).Radius(k.R(17)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink)
 			}).Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
 			s.p6BarNarrow(c, k, ctlW, stageW)
@@ -86,7 +86,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		}
 		bar.Children(func() {
 			// Back: one stop out.
-			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(34, 34).Radius(k.R(17)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink)
 			}).Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
 			// The stops and the two groups (p6_bar.go · BarGroups.tsx).
