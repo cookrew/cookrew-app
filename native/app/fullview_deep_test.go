@@ -168,7 +168,8 @@ func (d *deepSource) Monitors(context.Context) (json.RawMessage, error) {
 
 func deepStore(t *testing.T) (*Store, *deepSource, func(string, func() bool), context.CancelFunc) {
 	src := &deepSource{accountSource: &accountSource{fx: loadFixture(t)}}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Under -race a frame is several times slower (testSlow): the float test's dock walk ran past a flat 20 s.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second*testSlow)
 	updates := make(chan func(), 256)
 	s := &Store{stop: StopAgents, Skin: "ink"}
 	s.Run(ctx, src, func(fn func()) {
