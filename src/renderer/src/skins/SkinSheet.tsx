@@ -2,7 +2,7 @@
 // ground, card, ink, theme colour and face. A press wears it at once and keeps
 // it for the account (skin-sync.ts); the sheet stays open to try another.
 import { SKINS, skinInfo, type SkinId } from '../../../shared/skins'
-import { schemeIsDark, useTheme } from '../color-scheme'
+import { useSchemeIsDark, useTheme } from '../color-scheme'
 import { CrIcon } from '../icons'
 import { skinSwatch } from './skin-look'
 import { chooseSkin } from './skin-sync'
@@ -10,13 +10,13 @@ import '../grant-surface.css'
 import './skin-sheet.css'
 
 export interface SkinSheetViewProps {
-  current: SkinId
-  night: boolean
-  onPick: (skin: SkinId) => void
-  onClose: () => void
+  readonly current: SkinId
+  readonly onPick: (skin: SkinId) => void
+  readonly onClose: () => void
 }
 
-export function SkinSheetView({ current, night, onPick, onClose }: SkinSheetViewProps): React.JSX.Element {
+export function SkinSheetView({ current, onPick, onClose }: SkinSheetViewProps): React.JSX.Element {
+  const night = useSchemeIsDark()
   return (
     <div className="gs-scrim cr-sheet" role="dialog" aria-modal="true" aria-label="Skin">
       <div
@@ -83,5 +83,5 @@ export function SkinSheetView({ current, night, onPick, onClose }: SkinSheetView
 
 export function SkinSheet({ onClose }: { onClose: () => void }): React.JSX.Element {
   const current = useTheme()
-  return <SkinSheetView current={current} night={schemeIsDark()} onPick={chooseSkin} onClose={onClose} />
+  return <SkinSheetView current={current} onPick={chooseSkin} onClose={onClose} />
 }

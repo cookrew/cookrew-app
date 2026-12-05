@@ -98,15 +98,26 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 // agentSheet is the agent's own sheet: its head, its body and its artifacts.
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
-	// The sheet: paper, or glass on a skin whose sheet is glass (skin_glass.go).
+	// The sheet: paper, glass, or the flat POI monitor frame.
 	sheet := ui.Box(c).Size(f(sw), f(sh))
-	gl := skinGlassOf(s.pageSkin())
-	if gl != nil {
-		sheet = glassSheet(sheet, gl, k)
+	skin := s.pageSkin()
+	gl, poi := skinGlassOf(skin), skin == "poi"
+	head, faceFont, titleInk, bodyRadius := k, Serif, k.Ink, float32(12)
+	if poi {
+		sheet = poiFrame(sheet, k)
+		head, faceFont, titleInk, bodyRadius = InkOf("poi", true), k.Face, k.Gold, 0
 	} else {
-		sheet = sheet.Background(k.Card).Radius(16)
+		if gl != nil {
+			sheet = glassSheet(sheet, gl, k)
+		} else {
+			sheet = sheet.Background(k.Card).Radius(16)
+		}
+		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow)
 	}
-	At(sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
+	At(sheet.Children(func() {
+		if poi {
+			poiHead(c, k, f(sw), 65)
+		}
 		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
 		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
@@ -121,18 +132,20 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		At(who.Children(func() {
 			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			s.nameHostWith(c, k, nameAtFull, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
-				return ui.Text(c, shown).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
+			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, 21, 600, titleInk, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(faceFont).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(sw - 73 - 260))
 			})
-			s.stateWord(c, k, a, status)
+			s.stateWord(c, head, a, status)
 		}), 73, 10)
-		s.fullTools(c, k, a, sw)
-		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+		s.fullTools(c, head, a, sw)
+		At(ui.Box(c).Size(22, 22).Radius(min(11, bodyRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
 		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
 		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet).
-		At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, 65)
+		if !poi {
+			At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, 65)
+		}
 
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
@@ -158,7 +171,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		// Files dragged over the body show the drop hint over all of it, and a drop attaches them
 		// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
-		body := ui.Box(c).Size(bw, bh).Radius(12).Clip()
+		body := ui.Box(c).Size(bw, bh).Radius(bodyRadius).Clip()
 		served := s.p2ServedOf(a.ID) != nil
 		over := body.FileDragOver() || s.deep.dropHeld
 		if files := body.DroppedFiles(); files != nil && !served {
@@ -214,8 +227,13 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			// under the cells, painted by the box under the (transparent) terminal (p2_term_ground.go).
 			// On glass the pane paints no ground: the terminal's words sit on the sheet's glass.
 			pane := ui.Box(c).Size(bw, gh).Clip()
+			around := k.Card
+			if poi {
+				around = TermTheme(skin, k.Dark).Background
+				pane = pane.Background(around)
+			}
 			if g, ok := t.Scr.(p2Grounded); ok && gl == nil {
-				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, k.Card) })
+				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, around) })
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 		}), 7, bodyY)

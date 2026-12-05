@@ -141,30 +141,30 @@ func TestRealCookrewdSkin(t *testing.T) {
 	heard("ink")
 
 	// The desktop picks: held, read back on both ends, and the phone hears it.
-	held, err := owner.PickSkin(ctx, "sakura")
-	if err != nil || held != "sakura" {
-		t.Fatalf("skin:set sakura: %q %v", held, err)
+	held, err := owner.PickSkin(ctx, "poi")
+	if err != nil || held != "poi" {
+		t.Fatalf("skin:set poi: %q %v", held, err)
 	}
-	heard("sakura")
-	if skin, _ := phone.Skin(ctx); skin != "sakura" {
+	heard("poi")
+	if skin, _ := phone.Skin(ctx); skin != "poi" {
 		t.Fatalf("the phone reads after the desktop's pick: %q", skin)
 	}
 	// Not a skin: refused, and the Mac keeps what it has.
 	if held, err := owner.PickSkin(ctx, "İnk"); err != nil || held != "" {
 		t.Fatalf("skin:set İnk: %q %v", held, err)
 	}
-	if skin, _ := owner.Skin(ctx); skin != "sakura" {
+	if skin, _ := owner.Skin(ctx); skin != "poi" {
 		t.Fatalf("after a refusal: %q", skin)
 	}
 
 	// The desktop's store has read its own pick before the phone picks: what changes it now
 	// is the event alone.
-	for deadline := time.After(15 * time.Second); store.Skin != "sakura"; {
+	for deadline := time.After(15 * time.Second); store.Skin != "poi"; {
 		select {
 		case fn := <-updates:
 			fn()
 		case <-deadline:
-			t.Fatalf("the desktop's store wears %q, not its own sakura", store.Skin)
+			t.Fatalf("the desktop's store wears %q, not its own poi", store.Skin)
 		}
 	}
 	// The phone picks: held, heard, and the desktop reads it.

@@ -20,7 +20,7 @@ func gkPanel(c *ui.Context, k Ink, w, h float32, label string, dismiss func(), b
 	scrim.OnClick(dismiss)
 	scrim.Children(func() {
 		panel := ui.Column(c).Width(width).MaxHeight(min(h*.9, 760)).Padding(14).Gap(10).Background(k.Card).
-			Border(1, k.Hair2).Radius(12).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).
+			Border(1, k.Hair2).Radius(k.R(12)).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).
 			Role(ui.RoleDialog).Label(label)
 		gsLift(panel).Children(func() { body(width - 28) })
 	})
@@ -49,7 +49,7 @@ func gkBanner(c *ui.Context, k Ink, line string, w float32) {
 // gkChip is .cr-chip: pixel 8.5 capitals in a rule, 4 round.
 func gkChip(c *ui.Context, k Ink, label string, sel bool, click func()) ui.Element {
 	bg := k.Paper2
-	ch := ui.Box(c).Height(18).Padding(2, 6).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(1, k.Rule).Radius(4).Label(label)
+	ch := ui.Box(c).Height(18).Padding(2, 6).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(1, k.Rule).Radius(k.R(4)).Label(label)
 	if sel {
 		ch.Background(k.Gold)
 	}
@@ -77,7 +77,7 @@ func gkBand(c *ui.Context, k Ink, variant string, b bandCopy, w float32) {
 	}
 	ui.Row(c).FillWidth().Gap(9).Padding(11, 12).AlignItems(ui.Center).Background(bg).BorderWidth(0, 0, 1.5, 0).BorderColor(k.Rule).
 		Key("band-" + variant + b.Said).Children(func() {
-		ui.Box(c).Size(26, 26).Radius(13).Border(1, k.Rule).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(26, 26).Radius(k.R(13)).Border(1, k.Rule).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, b.Glyph).Font(Sans).FontSize(12).TextColor(glyph)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
@@ -114,7 +114,7 @@ func gkBtn(c *ui.Context, k Ink, label string, primary, disabled bool, click fun
 	if primary {
 		bg, size, pad, gap = k.Gold, 8.5, 8, .68
 	}
-	b := ui.Box(c).Height(27).Padding(0, pad).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(1, k.Rule).Radius(6).
+	b := ui.Box(c).Height(27).Padding(0, pad).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(1, k.Rule).Radius(k.R(6)).
 		Label(label).Disabled(disabled).OnClick(click)
 	if primary {
 		b.BorderColor(ui.Transparent)

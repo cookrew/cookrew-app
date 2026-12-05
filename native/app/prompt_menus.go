@@ -64,7 +64,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	}
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
-	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(12).Background(k.Card).
+	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(k.R(12)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Label(ch.Question).Transition(waitBoxIn)
 	opacity := float32(1)
 	if v.sent != noneSent {
@@ -127,7 +127,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 						ui.Text(c, "↑ top scrolled off").Font(Mono).FontSize(9).TextColor(k.Muted)
 					}
 					if len(a.Body) > 0 {
-						ui.Text(c, strings.Join(a.Body, "\n")).Font(Mono).FontSize(11).TextColor(k.Ink).Padding(6, 8).Radius(6).
+						ui.Text(c, strings.Join(a.Body, "\n")).Font(Mono).FontSize(11).TextColor(k.Ink).Padding(6, 8).Radius(k.R(6)).
 							Background(k.Paper2).Label("What the agent asks to do")
 					}
 				}
@@ -188,7 +188,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 		mark = "↵"
 	}
 	// .wc-row: a hairline ring over the second paper, the cursor's ring replacing it.
-	r := ui.Row(c).MinHeight(minH).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(L(9)).Background(k.Paper2)
+	r := ui.Row(c).MinHeight(minH).Padding(L(4), L(9), L(4), L(6)).Gap(L(9)).AlignItems(ui.Center).Radius(k.R(L(9))).Background(k.Paper2)
 	// A ring at a scale above 1 is a path: a 1 CSS px line at 1.4 is one strong
 	// pixel and two faint in Chrome, two whole ones from an inset fill.
 	big := L(1) > 1.01
@@ -196,7 +196,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 		r = r.InsetShadow(0, 0, 0, L(1), k.Hair2)
 	}
 	r = r.Children(func() {
-		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(L(6)).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(k.R(L(6))).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			key := ui.Text(c, mark).Font(Mono).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			if L(1) > 1 {
 				// JetBrains Mono at a card's scale: its box at a fraction, set where Chrome sets it.
@@ -291,11 +291,11 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		recentTitle = "used it"
 	}
 	// prompt-face.css · .pf-who: 300 wide, 440 at most, 8 in, 14 round, the sumi lift.
-	ui.Column(c).Width(300).MaxHeight(440).Padding(8).Radius(14).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+	ui.Column(c).Width(300).MaxHeight(440).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
 		Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key("who-picker").Children(func() {
 		// .pf-who-find: 32 tall, 0 10 in, 8 round, the second paper, 12.5px mono.
 		find := imeTextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(Mono).FontSize(12.5).TextColor(k.Ink).
-			PlaceholderColor(k.Muted).CaretColor(k.Ink).Label("Send to").Height(32).Padding(0, 10).Radius(8).Background(k.Paper2)
+			PlaceholderColor(k.Muted).CaretColor(k.Ink).Label("Send to").Height(32).Padding(0, 10).Radius(k.R(8)).Background(k.Paper2)
 		find.OnTextKey(func(tk ui.TextKey) bool {
 			switch tk.Key {
 			case ui.KeyDown:
@@ -327,7 +327,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		// The one in the box is on the second paper; the one ⏎ picks is ringed in the ink.
 		row := func(key, label, sub string, waiting bool, face func()) {
 			// Centred 2 short of the foot: Chrome sets these glyphs a pixel higher than MyGo centres them.
-			r := ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(9).Children(func() {
+			r := ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
 				ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Children(face)
 				ui.Text(c, label).Font(Serif).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
 				col := k.Muted
@@ -379,7 +379,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 						for _, h := range news {
 							// .pf-who-row.new: a 1.5px dashed ring round the harness at 72%.
 							row(newKey(h), h, "", false, func() {
-								ui.Box(c).Size(26, 26).Radius(13).AlignItems(ui.Center).Justify(ui.Center).
+								ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center).
 									Children(func() {
 										// .pf-who-face::after: Chrome's short-dash ring (p2DashedRing), inset 0.
 										p2DashedRing(c, 26, 1.5, k.Muted).Absolute().Left(0).Top(0)

@@ -148,7 +148,7 @@ func (s *Store) updateRestartAsk(c *ui.Context, k Ink, w, h float32) {
 	ask := restartConfirm(build, "here")
 	sw := min(float32(380), w-40)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(107).Background(ui.RGB(0, 0, 0).Alpha(.55)).OnClick(no).Children(func() {
-		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(12).Shadow(0, 14, 36, 0, k.Shadow).
+		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(k.R(12)).Shadow(0, 14, 36, 0, k.Shadow).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(ask.Title).Children(func() {
 			ui.Text(c, ask.Title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink)
 			ui.Text(c, ask.Sentence).Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)

@@ -116,7 +116,7 @@ func (s *Store) promptSuggestList(c *ui.Context, k Ink, g promptSuggest, x, y, w
 	// .cr-prompt-menu.cr-prompt-suggest: 220 to 420 wide (24 short of the window), 4 in, 10 round,
 	// the card's paper in a hairline ring and the 0 10 30 lift.
 	ui.Column(c.Key("prompt-suggest")).Absolute().Left(left).Bottom(float32(h)-top+6).
-		MinWidth(220).MaxWidth(min(420, float32(w)-24)).Padding(4).Radius(10).Background(k.Card).
+		MinWidth(220).MaxWidth(min(420, float32(w)-24)).Padding(4).Radius(k.R(10)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, ui.RGB(40, 30, 15).Alpha(0.16)).Label(label).
 		// A press keeps the words' focus, and the agent they hold (onMouseDown · preventDefault).
 		KeepFocus().Children(func() {
@@ -137,7 +137,7 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 		fg = k.Seal
 	}
 	// .cr-prompt-menu button: 7 10 in, 7 round, 12px/1.2 mono; the one ⏎ takes on the second paper, in the seal.
-	r := ui.Row(c).Padding(7, 10).Gap(8).Radius(7).AlignItems(ui.Center).Children(func() {
+	r := ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
 		CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
 		ui.Text(c, o.name).Font(Mono).FontSize(12).LineHeight(1.2).TextColor(fg).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 		ui.Text(c, Caps(o.kind)).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Shrink(0)

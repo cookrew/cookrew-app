@@ -1,0 +1,126 @@
+package app
+
+import "github.com/egoist/mygo/ui"
+
+// THE WHOLE-APP VI (shared/skins.ts · SkinVI, generated into tokens.json).
+// A skin may say more than its palette: square or rounded chrome, its edge,
+// the focus mark, how labels are set, what the terminal sits on and what its
+// glass layers are made of. Ink carries the VI so every view can ask, rather
+// than each skin growing its own branch.
+
+type skinVIMark struct {
+	Arm       float64 `json:"arm"`
+	Thickness float64 `json:"thickness"`
+	Ink       string  `json:"ink"`
+}
+
+type skinVIShape struct {
+	Square bool        `json:"square"`
+	Radius float64     `json:"radius"`
+	Edge   float64     `json:"edge"`
+	Shadow string      `json:"shadow"`
+	Mark   *skinVIMark `json:"mark"`
+}
+
+type skinVIType struct {
+	Label    string  `json:"label"`
+	Tracking float64 `json:"tracking"`
+}
+
+type skinVIChrome struct {
+	Focus    string `json:"focus"`
+	Strip    string `json:"strip"`
+	Status   bool   `json:"status"`
+	Terminal string `json:"terminal"`
+}
+
+type skinVIGlass struct {
+	Tint     float64 `json:"tint"`
+	Blur     float64 `json:"blur"`
+	Saturate float64 `json:"saturate"`
+}
+
+type skinVIMotion struct {
+	Material float64 `json:"material"`
+	Focus    float64 `json:"focus"`
+}
+
+type skinVI struct {
+	Shape    skinVIShape            `json:"shape"`
+	Type     skinVIType             `json:"type"`
+	Chrome   skinVIChrome           `json:"chrome"`
+	Surfaces map[string]skinVIGlass `json:"surfaces"`
+	Motion   skinVIMotion           `json:"motion"`
+}
+
+// skinFaceOf is a skin's face for what is named; ink and root keep the serif.
+func skinFaceOf(id string) string {
+	if look, ok := skinLooks[id]; ok && look.Display != "" {
+		return look.Display
+	}
+	return Serif
+}
+
+// squareChrome is the VI's shape rule: no circle, no radius, anywhere.
+func (k Ink) squareChrome() bool { return k.VI != nil && k.VI.Shape.Square }
+
+// R is a radius as the worn skin draws it: 0 on a square theme.
+func (k Ink) R(v float32) float32 {
+	if k.squareChrome() {
+		return 0
+	}
+	return v
+}
+
+// marks is the focus language: four corner marks on the one thing in focus.
+func (k Ink) marks() bool { return k.VI != nil && k.VI.Chrome.Focus == "marks" }
+
+// monoLabels is the metadata language: mono, uppercase, tracked.
+func (k Ink) monoLabels() bool { return k.VI != nil && k.VI.Type.Label == "mono-upper" }
+
+// darkStrip is the machine's status line: a dark band, not a paper card.
+func (k Ink) darkStrip() bool { return k.VI != nil && k.VI.Chrome.Strip == "dark" }
+
+// markInk is the corner marks' colour: the theme's one accent.
+func (k Ink) markInk() ui.Color { return k.Gold }
+
+// cornerMarks paints an L in each corner of r, as the focus marks do.
+func cornerMarks(p *ui.Painter, r ui.Rect, c ui.Color, arm, thickness float32) {
+	right, bottom := r.X+r.W, r.Y+r.H
+	for _, bar := range []ui.Rect{
+		{X: r.X, Y: r.Y, W: arm, H: thickness}, {X: r.X, Y: r.Y, W: thickness, H: arm},
+		{X: right - arm, Y: r.Y, W: arm, H: thickness}, {X: right - thickness, Y: r.Y, W: thickness, H: arm},
+		{X: r.X, Y: bottom - thickness, W: arm, H: thickness}, {X: r.X, Y: bottom - arm, W: thickness, H: arm},
+		{X: right - arm, Y: bottom - thickness, W: arm, H: thickness}, {X: right - thickness, Y: bottom - arm, W: thickness, H: arm},
+	} {
+		p.Fill(bar, c, 0)
+	}
+}
+
+// focusMarks draws the VI's focus frame over an element when it has the focus.
+func (k Ink) focusMarks(el ui.Element, focused bool) ui.Element {
+	m := k.VI
+	if !focused || m == nil || m.Shape.Mark == nil || !k.marks() {
+		return el
+	}
+	arm, thick := float32(m.Shape.Mark.Arm), float32(m.Shape.Mark.Thickness)
+	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		cornerMarks(p, r, k.markInk(), arm, thick)
+	})
+}
+
+// sunken paints a field: dark top/left, light bottom/right, the VI's 1px line.
+func (k Ink) sunken(el ui.Element) ui.Element {
+	if k.VI == nil || k.VI.Shape.Shadow != "none" {
+		return el
+	}
+	return el.Border(1, k.Rule).InsetShadow(1, 1, 0, 0, ui.RGBA(0, 0, 0, 0.35)).InsetShadow(-1, -1, 0, 0, ui.RGBA(255, 255, 255, 0.45))
+}
+
+// raised paints a pressable: light top/left, dark bottom/right.
+func (k Ink) raised(el ui.Element) ui.Element {
+	if k.VI == nil || k.VI.Shape.Shadow != "none" {
+		return el
+	}
+	return el.Border(1, k.Rule).InsetShadow(1, 1, 0, 0, ui.RGBA(255, 255, 255, 0.5)).InsetShadow(-1, -1, 0, 0, ui.RGBA(0, 0, 0, 0.22))
+}

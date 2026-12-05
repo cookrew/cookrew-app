@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
-import { skinInfo, type SkinId } from '../../../shared/skins'
+import { POI_ACCENT, skinInfo, skinVI, type SkinId, type SkinVI } from '../../../shared/skins'
+import { POI_CLASSIC, POI_MONITOR, POI_SANS, POI_TERMINAL, poiRules } from './poi-machine'
 
 /*
  * HOW EACH SKIN IS DRAWN (shared/skins.ts says which there are).
@@ -527,6 +528,13 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
     glass: { tint: 0.6, blur: 22, radius: 4 },
     texture: (p) => [...bokeh([p.warn, p.blue, p.ink, p.dev], 14), vignette('#000000', 0.5)]
   },
+  poi: {
+    light: POI_CLASSIC,
+    dark: POI_MONITOR,
+    display: POI_SANS,
+    body: POI_SANS,
+    texture: () => [{ image: 'none' }]
+  },
   riso: {
     light: pal(false, {
       paper: '#f4efe3', paper2: '#ebe5d6', card: '#faf6ec', sheet: '#fdfaf2',
@@ -580,8 +588,9 @@ export const skinSwatch = (id: SkinId, night: boolean): Swatch => {
 
 /** Every --sumi-* the ink theme defines, from one palette and its accent. */
 export const sumiTokens = (p: Pal, accent: string): Record<string, string> => {
-  const seal = legible(accent, p.paper, 3)
   const sealText = legible(accent, p.paper)
+  // The classic seal also holds small workspace counts in light ink.
+  const seal = accent === POI_ACCENT && !p.dark ? sealText : legible(accent, p.paper, 3)
   const shadow = p.dark ? '#000000' : mix(p.ink, '#000000', 0.4)
   return {
     'color-scheme': p.dark ? 'dark' : 'light',
@@ -674,8 +683,10 @@ const layered = (layers: readonly Layer[], grain: boolean): Record<string, strin
 /** One palette's rules, under `scope` (the skin's attribute, and night's where it has one). */
 const paletteRules = (scope: string, look: Look, p: Pal, accent: string): string => {
   const texture = look.texture(p)
+  const tokens = sumiTokens(p, accent)
+  const surface = look === LOOKS.poi ? { ...tokens, '--poi-edge': p.faint } : tokens
   const rules = [
-    `${scope} {\n${declare(sumiTokens(p, accent))}\n}`,
+    `${scope} {\n${declare(surface)}\n}`,
     `${scope} :is(body.cr-ink, .cr-stage) {\n${declare(layered(texture, false))}\n}`,
     `${scope} .zv-overview {\n${declare(layered(texture, true))}\n}`
   ]
@@ -703,6 +714,49 @@ const glassRules = (scope: string, g: Glass, p: Pal): string => {
 }
 
 /**
+ * A theme's whole-app VI (shared/skins.ts · SkinVI): shape, labels, focus,
+ * selection and — for a glass theme — the surfaces each layer is made of.
+ * Opaque themes still lay their own palette and textures; this only changes
+ * how the app is built, never which colour it is.
+ */
+const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
+  const edge = alpha(p.ink, 0.28)
+  const mark = 'var(--sumi-gold)'
+  const parts: string[] = []
+  if (vi.shape.square) {
+    // POI's first rule: no circle, no radius, anywhere.
+    parts.push(`${scope} *, ${scope} *::before, ${scope} *::after {\n  border-radius: 0 !important;\n}`)
+  }
+  if (vi.shape.shadow === 'none') {
+    parts.push(`${scope} :is(.cr-dock, .cr-prompt, .cr-sheet, .gs-sheet, .cr-more-menu, .cr-tune-rail, .zv-fv-card, .zv-fv-head) {\n  box-shadow: none !important;\n}`)
+  }
+  parts.push(`${scope} :is(.cr-dock, .cr-prompt, .cr-sheet, .gs-sheet, .cr-more-menu, .cr-tune-rail, .zv-fv-card) {\n  border-color: ${edge} !important;\n}`)
+  if (vi.chrome.focus === 'marks') {
+    parts.push(`${scope} :focus-visible {\n  outline: none !important;\n  background-image: ${Array.from({ length: 8 }, () => `linear-gradient(${mark}, ${mark})`).join(', ')};\n  background-size: ${'10px 2px, 2px 10px, 10px 2px, 2px 10px, 10px 2px, 2px 10px, 10px 2px, 2px 10px'};\n  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;\n  background-repeat: no-repeat;\n}`)
+  }
+  parts.push(`${scope} ::selection {\n  background: var(--sumi-gold);\n  color: var(--sumi-on-gold);\n}`)
+  if (vi.type.label === 'mono-upper') {
+    parts.push(`${scope} :is(.zv-fv-who small, .zv-fv-used, .skin-note, .skin-mode, .gs-sub, .cr-chip, .zv-cnt, .zv-st, .zv-meta, .cr-more-item small, .cr-tune-k) {\n  font-family: var(--font-mono);\n  letter-spacing: ${vi.type.tracking ?? 0.08}em;\n  text-transform: uppercase;\n}`)
+  }
+  // Pressable is raised, typeable is sunken; never a drop shadow.
+  parts.push(`${scope} :is(.cr-btn, .cr-more-btn, .gs-primary, .skin-pick, .zv-controls button) {\n  border: 1px solid ${edge} !important;\n  box-shadow: inset 1px 1px 0 ${alpha('#ffffff', 0.5)}, inset -1px -1px 0 ${alpha('#000000', 0.22)} !important;\n}`)
+  parts.push(`${scope} :is(input, textarea, .cr-prompt) {\n  border: 1px solid ${edge} !important;\n  box-shadow: inset 1px 1px 0 ${alpha('#000000', 0.35)}, inset -1px -1px 0 ${alpha('#ffffff', 0.45)} !important;\n}`)
+  if (vi.surfaces) {
+    const layer = (name: keyof NonNullable<SkinVI['surfaces']>, selectors: string): void => {
+      const s = vi.surfaces?.[name]
+      if (!s) return
+      parts.push(`${selectors} {\n  background: ${alpha(p.card, s.tint)} !important;\n  -webkit-backdrop-filter: blur(${s.blur}px) saturate(${s.saturate});\n  backdrop-filter: blur(${s.blur}px) saturate(${s.saturate});\n  border: 1px solid ${alpha('#ffffff', 0.18)} !important;\n}`)
+    }
+    layer('card', `${scope} .zv-fullview:is(.agent, .item) .zv-fv-card`)
+    layer('sheet', `${scope} :is(.cr-sheet, .gs-sheet)`)
+    layer('prompt', `${scope} .cr-prompt`)
+    layer('menu', `${scope} :is(.cr-more-menu, .cr-tune-rail)`)
+    parts.push(`@media (prefers-reduced-transparency: reduce) {\n${scope} :is(.cr-sheet, .gs-sheet, .cr-prompt, .zv-fv-card, .cr-more-menu, .cr-tune-rail) {\n  -webkit-backdrop-filter: none;\n  backdrop-filter: none;\n  background: var(--sumi-card) !important;\n}\n}`)
+  }
+  return parts.join('\n\n')
+}
+
+/**
  * The whole stylesheet for one skin. Only the skin worn is ever in the page,
  * so a pick swaps one <style> and its textures are drawn once.
  *
@@ -724,6 +778,10 @@ export const skinCss = (id: DrawnSkin): string => {
   ]
   if (look.glow) parts.push(`${scope} :is(${BIG_TYPE}) {\n  text-shadow: 0 0 12px ${look.glow};\n}`)
   if (look.glass) parts.push(glassRules(scope, look.glass, first))
+  // Glass switches to this generator when its lane lands; POI is on it now.
+  const vi = skinVI(id)
+  if (id === 'poi') parts.push(poiRules(scope))
+  if (vi && id === 'poi') parts.push(viRules(scope, vi, first))
   if (look.light && look.dark) {
     const night = paletteRules(`html:root[data-scheme='auto'][data-theme='${id}']`, look, look.dark, accent)
     parts.push(`@media (prefers-color-scheme: dark) {\n${night}\n}`)
@@ -735,6 +793,7 @@ export const skinCss = (id: DrawnSkin): string => {
 
 /** xterm draws on a canvas, so a skin names its terminal's colours here. */
 export const skinTerminal = (id: DrawnSkin, night: boolean): ITheme => {
+  if (id === 'poi') return POI_TERMINAL
   const p = paletteOf(id, night)
   const ground = p.dark ? p.paper2 : p.sheet
   const bright = (color: string): string => mix(color, p.dark ? '#ffffff' : '#000000', p.dark ? 0.3 : 0.15)

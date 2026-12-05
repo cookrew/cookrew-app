@@ -12,7 +12,7 @@ func p3WsFrame(c *ui.Context, k Ink, w, h, width float32, label string, closeIt 
 	width = min(width, w-32)
 	h -= HeaderH
 	ui.Box(c).Absolute().Left(0).Top(HeaderH).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(closeIt).Children(func() {
-		gsLift(ui.Column(c).Width(width).MaxHeight(h-32).Padding(12).Gap(8).Background(k.Card).Border(1, k.Hair2).Radius(12)).
+		gsLift(ui.Column(c).Width(width).MaxHeight(h-32).Padding(12).Gap(8).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(label).Children(func() {
 			body(width - 26)
 		})
@@ -41,12 +41,12 @@ func p3WsSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 func p3WsInput(c *ui.Context, k Ink, key, label string, value *string) ui.Element {
 	// The placeholder is unstyled in the CSS: Chromium's own grey.
 	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(label).PlaceholderColor(ui.RGB(117, 117, 117)).
-		Height(30).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).FillWidth()
+		Height(30).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).FillWidth()
 }
 
 // p3WsCreate is .cr-ws-create: the amber act, pixel 9 capitals in ink, a rule, rounded 3, 26 tall; 0.4 when it cannot.
 func p3WsCreate(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(k.Gold).Border(1, k.Rule).Radius(3).
+	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(k.Gold).Border(1, k.Rule).Radius(k.R(3)).
 		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
 	if disabled {
 		b.Opacity(.4)
@@ -58,7 +58,7 @@ func p3WsCreate(c *ui.Context, k Ink, label string, disabled bool, click func())
 
 // p3WsButton is .cr-ws-cancel: pixel 9 capitals in muted, a hair, rounded 3, 26 tall, no fill.
 func p3WsButton(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(3).
+	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(k.R(3)).
 		Label(label).Disabled(disabled).OnClick(click)
 	return b.Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(k.Muted).NoWrap()
