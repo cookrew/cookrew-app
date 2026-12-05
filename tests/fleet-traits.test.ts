@@ -67,17 +67,30 @@ function handClock(): { now: () => number; advance: (ms: number) => void } {
   return { now: () => at, advance: (ms) => (at += ms) }
 }
 
-/** Milliseconds `fn` takes. */
-/** The best of three: a busy machine only ever adds time, and a quadratic path is slow every run. */
-function timed(fn: () => unknown): number {
-  return Math.min(
-    ...[0, 1, 2].map(() => {
-      const start = performance.now()
-      fn()
-      return performance.now() - start
-    })
-  )
+/**
+ * How many times longer `hostile` takes than `plain`, each the best of five,
+ * taken in turns: a busy machine slows both alike, so the ratio holds where a
+ * budget in milliseconds did not (375 ms on a loaded macOS runner, 12-04, for
+ * a path that is linear). A quadratic path is not a few times slower than
+ * plain text of the same length at 256 KB: it is thousands of times slower.
+ */
+function slowerThan(hostile: () => unknown, plain: () => unknown): number {
+  let best = { hostile: Infinity, plain: Infinity }
+  for (let round = 0; round < 5; round++) {
+    const startPlain = performance.now()
+    plain()
+    const plainMs = performance.now() - startPlain
+    const startHostile = performance.now()
+    hostile()
+    const hostileMs = performance.now() - startHostile
+    best = { hostile: Math.min(best.hostile, hostileMs), plain: Math.min(best.plain, plainMs) }
+  }
+  // Under a millisecond either way is fast enough, whatever its ratio.
+  return Math.max(best.hostile, 1) / Math.max(best.plain, 1)
 }
+
+/** At most this many times slower than plain words of the same length: 0.05 to 4.4 measured on a Mac (12-05). */
+const HOSTILE_RATIO_MAX = 20
 
 describe('tokensOf', () => {
   it('lowercases and splits camelCase, acronyms and non-alphanumerics', () => {
@@ -111,13 +124,19 @@ describe('tokensOf', () => {
       `${'A'.repeat(RUN_MAX - 1)} `.repeat(big / RUN_MAX),
       `${'a.'.repeat(RUN_MAX / 2 - 1)}a `.repeat(big / RUN_MAX)
     ]
-    for (const text of hostile) expect(timed(() => scoreText(text))).toBeLessThan(250)
+    const words = 'deploy notes '.repeat(Math.ceil(big / 13)).slice(0, big)
+    for (const text of hostile) expect(slowerThan(() => scoreText(text), () => scoreText(words))).toBeLessThan(HOSTILE_RATIO_MAX)
     const manifest = JSON.stringify({
       name: 'a@'.repeat(big / 4),
       description: 'x.'.repeat(big / 4),
       keywords: Array.from({ length: 5000 }, () => 'a@b.c'.repeat(20))
     })
-    expect(timed(() => scorePackage(manifest))).toBeLessThan(250)
+    const plainManifest = JSON.stringify({
+      name: 'ab'.repeat(big / 4),
+      description: 'x '.repeat(big / 4),
+      keywords: Array.from({ length: 5000 }, () => 'a b c'.repeat(20))
+    })
+    expect(slowerThan(() => scorePackage(manifest), () => scorePackage(plainManifest))).toBeLessThan(HOSTILE_RATIO_MAX)
   })
 })
 
