@@ -60,6 +60,8 @@ export interface BoardLineView {
   readonly claim: string | null
   readonly status: string
   readonly lane: string
+  /** 'cookrew' while the line is still the one Cookrew added; null once the agent took it over. */
+  readonly via?: string | null
 }
 
 export interface BoardOpResult {
@@ -212,11 +214,21 @@ export class BoardTurns {
   private async finish(turn: Turn): Promise<void> {
     if (!turn.line || turn.finished) return
     turn.finished = true
-    if (turn.own) {
+    if (turn.own && (await this.stillOurs(turn))) {
       const result = boardLine(turn.reply, 100)
       await this.op(turn, result ? `done ${result}` : 'done')
     } else if (turn.marked) {
       await this.op(turn, 'resume')
+    }
+  }
+
+  /** Whether the line is still Cookrew's: the agent may have taken it over with its own words. */
+  private async stillOurs(turn: Turn): Promise<boolean> {
+    try {
+      const line = (await this.deps.lines(turn.url)).find((l) => l.id === turn.line)
+      return line !== undefined && line.via === 'cookrew'
+    } catch {
+      return true
     }
   }
 

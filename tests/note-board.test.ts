@@ -139,3 +139,16 @@ describe('waiting on the owner', () => {
     expect(applyOp(emptyDoc(), { input: 'new', value: 'Remy: A' }, T).doc.lines[0].via).toBeNull()
   })
 })
+
+describe('an agent slower than Cookrew', () => {
+  it('takes over the line Cookrew added for its turn, in its own words', () => {
+    let doc = applyOp(emptyDoc(), { input: 'new', value: 'Remy: fix the sort in <path>', via: 'cookrew' }, T).doc
+    const step = applyOp(doc, { input: 'new', value: 'Remy: Sort the board by activity' }, T)
+    doc = step.doc
+    expect(step.result).toMatchObject({ ok: true, line: 'L1', msg: 'Remy took over L1' })
+    expect(doc.lines).toHaveLength(1)
+    expect(doc.lines[0]).toMatchObject({ text: 'Sort the board by activity', via: null, claim: 'Remy' })
+    // A second task of its own is a second line.
+    expect(applyOp(doc, { input: 'new', value: 'Remy: Another task' }, T).doc.lines).toHaveLength(2)
+  })
+})

@@ -82,7 +82,7 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     '',
     `Once per session, join: ${fill('#join', '<kind>')} (a coordinator adds its lane, e.g. "coordinator test").`,
     `When you take on a task (the owner's prompt, or an ask): before you start, distill it into one short line and add it: ${fill('#new', '<one line>')}. It is added and held by you. Read the board, and your line's id (L<n>), with: cookrew browser text "${card}" "#board".`,
-    'If an ask names a line already assigned to you, work on that line instead of adding a new one.',
+    'If an ask names a line already assigned to you, work on that line instead of adding a new one. When you are slow to add your line, Cookrew adds one for you (marked AUTO); adding yours then rewrites that same line in your words.',
     `On a line you hold, fill "#act-L<n>": "done <one-line result>" only when the work is really done (a reply is not done), "release" if you stop, "edit <words>" to reword it, "sub <child>" to split your own task. Never fill a line another agent holds; take an open one with "claim".`,
     'A refused command says why under its line and in "#log". Keep lines short, and never put secrets, file paths, host names or account names on the board.'
   ].join('\n')
