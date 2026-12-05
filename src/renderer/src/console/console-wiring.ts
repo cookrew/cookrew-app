@@ -33,9 +33,7 @@ import { heldInviteToken, inviteTokenHold, takeInviteToken, type InviteTokenHold
 import { consoleLanding, createConsolePush, isIos, takePendingOpen, type PendingStore, pushLabel, routeOfOpenMessage, type ConsolePush, type PushManagerLike } from './console-push'
 import { wireRelayNodes } from './relay-node-wiring'
 import { applyRtcTurnParam } from '../path/rtc-turn-flag'
-import { applyReplicaDataParam } from '../path/replica-flag'
-import { applyReplicaParam } from '../path/replica-flag'
-import { warmReplicaChunk } from './replica-warm'
+import { applyReplicaParam } from '../path/layout-flag'
 
 export interface ConsoleParts {
   readonly config: ConsoleConfig
@@ -358,14 +356,10 @@ function build(config: ConsoleConfig, win: Window): ConsoleParts {
   })()
   // ?rtc-turn=0 / =1: the public-path (STUN, TURN) opt-out for a phone with no developer console, kept (path/rtc-turn-flag.ts).
   const turnSearch = applyRtcTurnParam(win.location.search, pageStorage)
-  // ?replica=1 / =0: browser cards drawn as a native page replica, off by default, kept (path/replica-flag.ts).
+  // ?replica=1 / =0: browser cards drawn as the layout stream (on by default), kept (path/layout-flag.ts).
   const replicaSearch = applyReplicaParam(turnSearch ?? win.location.search, pageStorage)
-  // ?data=low / =high: the replica's low-data tile plan, off by default, kept (path/replica-data-flag.ts).
-  const dataSearch = applyReplicaDataParam(replicaSearch ?? turnSearch ?? win.location.search, pageStorage)
-  const keptSearch = dataSearch ?? replicaSearch ?? turnSearch
+  const keptSearch = replicaSearch ?? turnSearch
   if (keptSearch !== null) win.history.replaceState(win.history.state, '', `${win.location.pathname}${keptSearch}${win.location.hash}`)
-  // With the replica on, its rrweb chunk is fetched once the page is idle, so the first card opened does not wait for it.
-  warmReplicaChunk(win)
   const router = createConsoleRouter(browserHistoryPort(win))
   // A ROOM'S INVITE LINK: its token (fragment, or /invite/<token>) is kept for this tab and the
   // address becomes plain /invite before anything else reads it. Never logged.

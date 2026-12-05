@@ -347,12 +347,6 @@ export interface MobileServerDeps {
    * with legacy webviews it just relays the keep-capturing heartbeat.
    */
   browserThumbRequested?: (browserId: string) => void | Promise<void>
-  /**
-   * GET /api/browser/:id/replica/res (replica/replica-res-route.ts): a page
-   * replica's picture or font by ref. Asked below the API's gate, and it asks
-   * for the owner's pairing and a sealed or direct line on top. False: not its path.
-   */
-  replicaResource?: (request: http.IncomingMessage, response: http.ServerResponse) => Promise<boolean>
   /** The owner's workspaces view: tile pages with no picture yet, to be started and photographed once. */
   browserTileWake?: (browserIds: readonly string[]) => void
   /**
@@ -1537,8 +1531,6 @@ export async function handle(
   )
     return
 
-  // A page replica's resource by ref: below the /api gate, with the replica's own guards on top.
-  if (deps.replicaResource && (await deps.replicaResource(request, response))) return
 
   // MOVED BELOW THE DELEGATION, and that is the whole change to it.
   //

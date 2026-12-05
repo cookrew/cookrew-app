@@ -45,7 +45,11 @@ const NO_RUN_LIMIT_MS = 3 * 60_000
 export function ciVerdict(jobs) {
   const gating = jobs.filter((job) => FAMILIES.some((f) => f.test(job.name)))
   const failed = gating.filter((job) => job.status === 'completed' && job.conclusion !== 'success' && job.conclusion !== 'skipped')
-  if (failed.length) return { verdict: 'red', failed: failed.map((job) => job.name) }
+  // A failed job decides the run, but not before the run is over: at 12-06 02:36 one macOS shard
+  // failed while others still ran, the gate read red and `gh run rerun --failed` answered "already
+  // running", failing the release for nothing. Red once every gating job has come to rest.
+  if (failed.length && gating.every((job) => job.status === 'completed')) return { verdict: 'red', failed: failed.map((job) => job.name) }
+  if (failed.length) return { verdict: 'pending', failed: [] }
   const missing = FAMILIES.filter((f) => !gating.some((job) => f.test(job.name))).map((f) => f.name)
   if (missing.length) return { verdict: 'incomplete', failed: [], missing }
   if (gating.some((job) => job.status !== 'completed')) return { verdict: 'pending', failed: [] }

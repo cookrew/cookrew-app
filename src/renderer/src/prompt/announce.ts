@@ -14,8 +14,8 @@ import { EMPTY_CHIME_MEMORY, stepChimes, type ChimeKind, type ChimeMemory, type 
  */
 
 const LINES: Record<ChimeKind, (name: string) => string> = {
-  done: (name) => `${name} 完成了`,
-  waiting: (name) => `${name} 需要你`
+  done: (name) => `${name} is done`,
+  waiting: (name) => `${name} needs you`
 }
 
 /** Activity events arrive several a second while agents work; read them at most this often. */

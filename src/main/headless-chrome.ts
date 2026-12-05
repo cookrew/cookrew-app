@@ -34,8 +34,9 @@ import { COPY_BINDING, PAGE_COPY_SCRIPT, PASTE_FUNCTION, copyText } from './page
 import { FIELDS_BINDING, FIELDS_WATCH, PAGE_FIELDS_SCRIPT, sanitizeFieldReport, type FieldReport } from './page-fields'
 import { restoreCardCookies } from './card-cookie-restore'
 import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
-import type { ReplicaCdp } from './replica/replica-tap'
+import type { LayoutCdp } from './layout/cdp'
 import { keychainOutOfReach as keychainOutOfReachFor } from './chrome-keychain.mjs'
+import { PAGE_BODIES_TOTAL_BYTES, acquirePageBodies } from './layout/page-bodies'
 
 function httpJson<T>(url: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -243,6 +244,17 @@ export interface HeadlessOptions {
    * (card-cookie-restore.ts). A refusal never fails the start.
    */
   restoredCookies?: readonly VaultCookie[]
+  /**
+   * Keep the page's image bodies (layout/page-bodies.ts), so a phone can draw what the page loaded before it came,
+   * without a request of its own. True while the Mac's layout switch is on.
+   */
+  keepPageBodies?: () => boolean
+  /**
+   * Has this card been watched before? True: bodies are kept from the moment each page is attached (a returning
+   * phone finds the first load too). False: keeping starts when a viewer attaches (review 2026-12-05: the buffer
+   * costs memory, so a card nobody ever watched pays nothing).
+   */
+  watchBodiesFromAttach?: () => boolean
 }
 
 /** A cookie as CDP's Storage.setCookies takes it (Network.CookieParam): a url, a domain, or both. */
@@ -303,6 +315,8 @@ interface PageBinding extends HeadlessPageState {
   committed: boolean
   /** The quality and size the running screencast was started with (ensureScreencast). */
   castKey?: string
+  /** The card's own reference to the page's strict fetcher (keepPageBodies), let go with the page. */
+  bodies?: Promise<{ stop(): Promise<void> } | null>
 }
 
 interface RuntimeRemoteObject {
@@ -456,9 +470,15 @@ export class HeadlessInstance {
       }
     }
 
+    // Read once: the launch and the load after it must agree, whatever the switch does meanwhile.
+    const watchFirst = this.watchesFirst(active.url)
     const launch = chromeSpawnCommand(
       this.opts.executablePath,
-      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, active.url, { mockKeychain: keychainOutOfReach() }),
+      // Keeping page bodies: Chrome starts on a blank page and the card's address is loaded once the page is
+      // watched (below), so the first page's images are in the buffer too. The site sees the same single load.
+      headlessLaunchArgs(this.opts.profileDir, this.width, this.height, watchFirst ? BLANK_BROWSER_PAGE : active.url, {
+        mockKeychain: keychainOutOfReach()
+      }),
       this.opts.launcher
     )
     // Its own process group (setsid; cr-disclaim execs in place, so Chrome leads
@@ -507,7 +527,8 @@ export class HeadlessInstance {
     // firstPageTarget must not pick it.
     const initialTarget = await this.firstPageTarget()
     this.identity = await this.nativeIdentity()
-    await this.connectPage(active, initialTarget)
+    const first = await this.connectPage(active, initialTarget)
+    if (watchFirst) await this.navigatePage(first, active.url, false)
     for (const tab of tabs) {
       if (tab.id !== active.id) await this.createPage(tab)
     }
@@ -630,6 +651,9 @@ export class HeadlessInstance {
     this.pages.set(tab.id, page)
     this.targetToTab.set(target.id, tab.id)
 
+    // Its image bodies, kept for a phone that comes later: from attach for a card watched before (so even its
+    // first load is there), otherwise not until a viewer attaches (markWatched below).
+    if (this.opts.keepPageBodies?.() === true && this.opts.watchBodiesFromAttach?.() === true) this.startPageBodies(page)
     cdp.on('Page.screencastFrame', (params) => this.onScreencastFrame(page, params))
     cdp.on('Page.frameNavigated', (params) => {
       const frame = params.frame as { parentId?: string; url?: string } | undefined
@@ -659,17 +683,26 @@ export class HeadlessInstance {
     return page
   }
 
+  /** Is this address to be loaded only once its page is watched (keepPageBodies), rather than at creation? */
+  private watchesFirst(url: string): boolean {
+    return this.opts.keepPageBodies?.() === true && /^https?:/i.test(url)
+  }
+
   private async createPage(tab: BrowserTab): Promise<PageBinding> {
     this.programmaticTargetCreates += 1
     let targetId: string | null = null
     try {
-      const result = (await this.browserCdp?.send('Target.createTarget', { url: tab.url })) as
+      const watched = this.watchesFirst(tab.url)
+      const result = (await this.browserCdp?.send('Target.createTarget', { url: watched ? BLANK_BROWSER_PAGE : tab.url })) as
         | { targetId?: string }
         | undefined
       if (!result?.targetId) throw new Error('Chrome did not create a page target')
       targetId = result.targetId
       this.programmaticTargetIds.add(targetId)
-      return await this.connectPage(tab, await this.targetById(targetId))
+      const page = await this.connectPage(tab, await this.targetById(targetId))
+      // Watched before it loads (keepPageBodies): the address goes in now, once.
+      if (watched) await this.navigatePage(page, tab.url, false)
+      return page
     } finally {
       if (targetId) {
         this.programmaticTargetIds.delete(targetId)
@@ -772,10 +805,31 @@ export class HeadlessInstance {
     await this.activatePage(activeId)
   }
 
+  /**
+   * Start keeping the active page's bodies now (a viewer attached); idempotent. Resolves once Chrome's network
+   * domain is on, so a page loaded after `await markWatched()` is watched from its first request.
+   */
+  async markWatched(): Promise<void> {
+    if (this.closed || this.opts.keepPageBodies?.() !== true) return
+    const page = this.pages.get(this.activeTabId)
+    if (page) await this.startPageBodies(page)
+  }
+
+  private startPageBodies(page: PageBinding): Promise<void> {
+    if (this.closed) return Promise.resolve()
+    page.bodies ??= acquirePageBodies(page.cdp, undefined, { totalBytes: PAGE_BODIES_TOTAL_BYTES }).catch((error: unknown) => {
+      console.error('A browser card could not keep its page bodies; a phone draws what it can:', error)
+      return null
+    })
+    return page.bodies.then(() => undefined)
+  }
+
   private async closePage(page: PageBinding): Promise<void> {
     page.closing = true
     this.pages.delete(page.tabId)
     this.targetToTab.delete(page.targetId)
+    // The card's reference goes with the page (the connection closes below either way).
+    void page.bodies?.then((held) => held?.stop()).catch(() => undefined)
     if (page.screencasting) {
       await page.cdp.send('Page.stopScreencast').catch(() => undefined)
       page.screencasting = false
@@ -806,11 +860,11 @@ export class HeadlessInstance {
   }
 
   /**
-   * The active tab's own CDP connection, for the page replica's recorder
+   * The active tab's own CDP connection, for the layout stream's hooks
    * (replica/replica-tap.ts), which goes into an isolated world of that page.
    * Null before a page is attached.
    */
-  replicaTarget(): ReplicaCdp | null {
+  replicaTarget(): LayoutCdp | null {
     return this.pages.get(this.activeTabId)?.cdp ?? null
   }
 

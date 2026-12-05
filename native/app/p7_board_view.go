@@ -152,7 +152,7 @@ func (s *Store) p7AgentRow(c *ui.Context, k Ink, b *boardPanel, r p7Row, w float
 		if r.role != "" {
 			RoleAvatar(c, k, r.role, 24).Label("role " + r.role)
 		} else {
-			s.inkFace(c, FaceOf(r.id, r.preset, p7InkStatusOfRow(r.phase, r.unread), r.orch, weightFor(24)), 24, p7InkStatusOfRow(r.phase, r.unread))
+			s.inkFace(c, p7FaceOf(r), 24, p7InkStatusOfRow(r.phase, r.unread))
 		}
 		body := w - 23 - 24 - 9
 		if editing {

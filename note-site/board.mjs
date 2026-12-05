@@ -33,7 +33,7 @@ const no = (code, msg, line = null) => ({ ok: false, code, msg, line })
 
 /** The document after a command, logged either way: a refusal says why where the agent reads. */
 function record(doc, by, result, now, patch = {}, via = null) {
-  const entry = { at: now, by, ok: result.ok, msg: result.msg, line: result.line, via }
+  const entry = { at: now, by, ok: result.ok, code: result.code, msg: result.msg, line: result.line, via }
   return {
     ...doc,
     ...patch,
@@ -61,6 +61,12 @@ function join(doc, who, rest) {
 function add(doc, who, rest, via) {
   const text = oneLine(rest)
   if (!text) return { result: no(400, 'write the TODO after the colon') }
+  // The agent's own words take over the line Cookrew added for its turn (an
+  // agent slower than Cookrew's 20 s): one line per task, never two.
+  const auto = via ? null : doc.lines.find((l) => l.claim === who && l.via === 'cookrew' && l.lane === 'work' && l.status !== 'done')
+  if (auto) {
+    return { patch: { lines: withLine(doc.lines, auto.id, { text, via: null, by: who }) }, result: ok(`${who} took over ${auto.id}`, auto.id) }
+  }
   if (doc.lines.length >= MAX_LINES) return { result: no(409, 'this board is full') }
   const coordinator = kindOf(doc, who) === 'coordinator'
   const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who, via })
@@ -92,10 +98,15 @@ function lineOp(doc, who, id, rest) {
     case 'claim': {
       const refused = claimRefusal(doc, who, line)
       if (refused) return { result: refused }
+      // Retries are no-ops, so a fill sent twice never changes a line.
+      if (line.claim === who) return { result: ok(`${who} already holds ${id}`, id) }
       return { patch: { lines: withLine(doc.lines, id, { claim: who, status: 'doing' }) }, result: ok(`${who} holds ${id}`, id) }
     }
     case 'release':
-      if (!holds) return { result: notHeld }
+      if (!holds) {
+        if (!line.claim && line.status !== 'done') return { result: ok(`${id} is already open`, id) }
+        return { result: notHeld }
+      }
       return { patch: { lines: withLine(doc.lines, id, { claim: null, status: 'open' }) }, result: ok(`${who} let go of ${id}`, id) }
     case 'edit':
       if (!holds) return { result: notHeld }
@@ -104,12 +115,19 @@ function lineOp(doc, who, id, rest) {
     case 'wait':
       if (!holds) return { result: notHeld }
       if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
+      if (line.status === 'waiting') return { result: ok(`${who} is already waiting on ${id}`, id) }
       return { patch: { lines: withLine(doc.lines, id, { status: 'waiting', note: arg ? `waiting: ${arg}` : 'waiting' }) }, result: ok(`${who} is waiting on ${id}`, id) }
     case 'resume':
       if (!holds) return { result: notHeld }
+      if (line.status === 'doing') return { result: ok(`${who} is already back on ${id}`, id) }
       if (line.status !== 'waiting') return { result: no(409, `${id} is not waiting`, id) }
       return { patch: { lines: withLine(doc.lines, id, { status: 'doing', note: null }) }, result: ok(`${who} is back on ${id}`, id) }
     case 'done': {
+      // A retried done is the same done; a result it did not carry can still land.
+      if (line.status === 'done' && line.doneBy === who) {
+        if (arg && !line.result) return { patch: { lines: withLine(doc.lines, id, { result: arg }) }, result: ok(`${who} had finished ${id}; the result is kept`, id) }
+        return { result: ok(`${who} had already finished ${id}`, id) }
+      }
       if (!holds) return { result: notHeld }
       const open = children.filter((c) => c.status !== 'done')
       if (open.length) return { result: no(409, `${id} has ${open.length} open: ${open.map((c) => c.id).join(', ')}`, id) }
@@ -148,7 +166,16 @@ function lineOp(doc, who, id, rest) {
       if (!mayReopen) return { result: no(403, 'a coordinator, or the holder of its parent, reopens a line', id) }
       if (line.status !== 'done') return { result: no(409, `${id} is not done`, id) }
       if (!arg) return { result: no(400, 'reopen takes the reason', id) }
-      return { patch: { lines: withLine(doc.lines, id, { status: 'doing', claim: line.doneBy, result: null, note: `reopened by ${who}: ${arg}` }) }, result: ok(`${who} reopened ${id} for ${line.doneBy ?? 'anyone'}`, id) }
+      let lines = withLine(doc.lines, id, { status: 'doing', claim: line.doneBy, result: null, note: `reopened by ${who}: ${arg}` })
+      // A finished parent whose child comes back is not finished: its summary
+      // is no longer true, so it returns to its own doer too.
+      for (let pid = line.parent; pid; ) {
+        const p = doc.lines.find((l) => l.id === pid)
+        if (!p) break
+        if (p.status === 'done') lines = withLine(lines, p.id, { status: 'doing', claim: p.doneBy ?? p.claim, result: null, note: `reopened by ${who}: ${id} came back` })
+        pid = p.parent
+      }
+      return { patch: { lines }, result: ok(`${who} reopened ${id} for ${line.doneBy ?? 'anyone'}`, id) }
     }
     default:
       return { result: no(400, `unknown command; use one of ${VERBS.join(', ')}`, id) }

@@ -489,11 +489,13 @@ export function GlobalPrompt({ fullAgentId, agents, harnesses, nodes, orch = fal
   // The Mac would not take them: the words come back, and the box says why.
   useEffect(
     () =>
-      inputRefused.subscribe((id, data) => {
+      inputRefused.subscribe((id, data, reason) => {
         const back = takeRefused(id, data, Date.now())
         if (!back) return
         if (back.words && getDraft(back.box) === '') setDraft(back.box, back.words)
-        setError(`Not sent: ${agents.find((a) => a.id === id)?.name ?? 'the agent'} is still on a task it was given.`)
+        // The refusal's own words when it named one (a delivery in flight says
+        // how long); the old guess only when nothing did.
+        setError(`Not sent: ${reason ?? `${agents.find((a) => a.id === id)?.name ?? 'the agent'} is still on a task it was given.`}`)
       }),
     [agents]
   )

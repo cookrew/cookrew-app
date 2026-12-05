@@ -253,26 +253,26 @@ describe('reading a reply', () => {
     stub(mac())
     const voice = await load()
     const reading = voice.readAloud('The reply in front.')
-    voice.announce('Forge 完成了')
-    voice.announce('Forge 完成了')
-    voice.announce('Gauge 需要你')
+    voice.announce('Forge is done')
+    voice.announce('Forge is done')
+    voice.announce('Gauge needs you')
     await reading
-    await vi.waitFor(() => expect(played.map((p) => p.text)).toEqual(['The reply in front.', 'Forge 完成了', 'Gauge 需要你']))
+    await vi.waitFor(() => expect(played.map((p) => p.text)).toEqual(['The reply in front.', 'Forge is done', 'Gauge needs you']))
     await vi.waitFor(() => expect(voice.isReading()).toBe(false))
   })
 
   it('quiet, an announcement is said at once; a stop drops the ones waiting', async () => {
     stub(mac())
     const voice = await load()
-    voice.announce('Forge 完成了')
-    await vi.waitFor(() => expect(played.map((p) => p.text)).toEqual(['Forge 完成了']))
+    voice.announce('Forge is done')
+    await vi.waitFor(() => expect(played.map((p) => p.text)).toEqual(['Forge is done']))
     played.length = 0
     const reading = voice.readAloud('Another reply here.')
-    voice.announce('Gauge 需要你')
+    voice.announce('Gauge needs you')
     voice.stopReading()
     await reading
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(played.map((p) => p.text)).not.toContain('Gauge 需要你')
+    expect(played.map((p) => p.text)).not.toContain('Gauge needs you')
   })
 
   it('only code: nothing is read', async () => {

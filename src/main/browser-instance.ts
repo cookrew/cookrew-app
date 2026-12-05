@@ -8,7 +8,7 @@ import type { BrowserTab } from '../shared/model'
 import type { BrowserViewportState } from './browser-viewport'
 import type { ArrivingDownload } from './browser-downloads'
 import type { FrameMeta, HeadlessCookie, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
-import type { ReplicaCdp } from './replica/replica-tap'
+import type { LayoutCdp } from './layout/cdp'
 
 /**
  * WHAT A BROWSER CARD'S BACKING INSTANCE HAS TO BE.
@@ -42,6 +42,8 @@ export interface BrowserInstance {
   look?(): Promise<string | null>
   /** Asks the device what it knows, for `status`. Absent: the status is kept current. */
   check?(): Promise<void>
+  /** A phone attached: keep this card's page bodies from now on (headless-chrome.ts · markWatched). */
+  markWatched?(): Promise<void> | void
   /** This viewer's page went out of sight, or came back. */
   viewerHidden?(id: string, hidden: boolean): void
   evaluate(expression: string): Promise<unknown>
@@ -111,10 +113,10 @@ export interface BrowserInstance {
   /** The agent's hand on a screen: gestures in viewport points, resolved once the device took them. */
   act?(gestures: readonly Gesture[]): Promise<void>
   /**
-   * The active page's CDP connection, for the page replica's recorder
+   * The active page's CDP connection, for the layout stream's hooks
    * (replica/replica-tap.ts). Absent on a use card: a device screen has no DOM to record.
    */
-  replicaTarget?(): ReplicaCdp | null
+  replicaTarget?(): LayoutCdp | null
   /** Hear when another tab becomes the active one (replica/replica-hub.ts). */
   onActiveTab?(listener: () => void): () => void
 }

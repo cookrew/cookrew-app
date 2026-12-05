@@ -97,14 +97,13 @@ describe('what the console loads before anyone opens a machine', () => {
     // 72 since room invite links (2026-11-30): the token is taken off the address at boot, before
     // the fragment is cleared (console-invite-token.ts), its shape read from the contract
     // (shared/room-invites.ts, a leaf). The Join page itself is a lazy chunk.
-    // 73 since the page replica's off-by-default switch is read from the address at boot (?replica=1,
-    // path/replica-flag.ts): the flag, a leaf, as ?rtc-turn's. The replica itself is not on this load.
-    // 74 since rrweb's chunk is fetched at idle (console/replica-warm.ts, QA 2026-12-01 load time): the
-    // scheduler, a leaf beside the flag; the replica it fetches is a dynamic import, not on this load.
+    // The layout stream's switch is read from the address at boot (?replica=0/1, path/layout-flag.ts): the
+    // flag, a leaf, as ?rtc-turn's. The stream itself is a dynamic import, not on this load.
     // 75 since a pairing message offers its page (QA 2026-12-04, F2): console/PairAction.tsx, a leaf over
     // account-pair-client.ts, which this load already held.
     expect(names.length).toBeLessThan(76)
-    expect(names.filter((name) => name.includes('/replica/'))).toEqual([])
+    // The layout stream (the default face of a web card) is not on this load: only its flag is, in path/layout-flag.ts.
+    expect(names.filter((name) => name.includes('/layout/'))).toEqual([])
   })
 
   it('carries no room: the room interface is gone (owner 2026-11-30), and no room module rides the first load', () => {

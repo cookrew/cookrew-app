@@ -12,13 +12,21 @@
 // - the turn ends: a line Cookrew added is done, with the reply's first line as
 //   its result; a line the agent added is left to the agent.
 //
-// A turn shorter than CLAIM_DELAY_MS leaves nothing. Every board call is best
-// effort: a board that is down costs the board its line, never the turn.
+// A turn shorter than CLAIM_DELAY_MS leaves nothing. A card known only by
+// detection (no terminal attached) counts too, its ends and waits once they
+// hold SETTLE_MS. Every board call is best effort: a board that is down costs
+// the board its line, never the turn.
 
 import type { TerminalActivity, TurnPhase } from '../shared/turn'
 import { boardName } from './todo-board'
 
 export const CLAIM_DELAY_MS = 20_000
+/**
+ * How long a DETECTED end or wait (a card no terminal of Cookrew's is attached
+ * to: herdr's or the pane's guess, `mirrorless`) must hold before it counts. A
+ * detector that flaps thinking -> idle -> thinking is one turn, not two.
+ */
+export const SETTLE_MS = 8_000
 const MAX_LINE = 120
 
 export type TurnStep = 'start' | 'wait' | 'resume' | 'end'
@@ -60,6 +68,8 @@ export interface BoardLineView {
   readonly claim: string | null
   readonly status: string
   readonly lane: string
+  /** 'cookrew' while the line is still the one Cookrew added; null once the agent took it over. */
+  readonly via?: string | null
 }
 
 export interface BoardOpResult {
@@ -101,12 +111,16 @@ interface Turn {
 export class BoardTurns {
   private readonly phases = new Map<string, TurnPhase>()
   private readonly turns = new Map<string, Turn>()
+  /** A detected end or wait not yet settled, per card. */
+  private readonly unsettled = new Map<string, { step: 'end' | 'wait'; timer: unknown }>()
 
   constructor(private readonly deps: BoardTurnsDeps) {}
 
   onActivity(a: TerminalActivity): void {
-    // A phase herdr guessed for a cold card is no verified turn: no line for it.
-    if (!a.agent || a.mirrorless) return
+    // Every agent, attached or not: a card nobody opened since launch is known
+    // only by what is detected of it (mirrorless), and it is most of a fleet.
+    // Its ends and waits settle first (SETTLE_MS); its starts wait CLAIM_DELAY_MS anyway.
+    if (!a.agent) return
     const prev = this.phases.get(a.terminalId) ?? null
     this.phases.set(a.terminalId, a.phase)
     const turn = this.turns.get(a.terminalId)
@@ -115,7 +129,26 @@ export class BoardTurns {
       turn.title = a.title ?? turn.title
       turn.prompt = turn.prompt ?? a.prompt
     }
-    switch (turnStep(prev, a.phase)) {
+    const step = turnStep(prev, a.phase)
+    const held = this.unsettled.get(a.terminalId)
+    if (held && step !== null) {
+      this.deps.clearTimer(held.timer)
+      this.unsettled.delete(a.terminalId)
+      // Back before it settled: a flap, and nothing happened.
+      if ((held.step === 'end' && step === 'start') || (held.step === 'wait' && step === 'resume')) return
+    }
+    if (a.mirrorless && (step === 'end' || step === 'wait')) {
+      const id = a.terminalId
+      const reply = a.reply
+      const timer = this.deps.setTimer(() => {
+        this.unsettled.delete(id)
+        if (step === 'end') this.end(id, reply)
+        else this.setWaiting(id, true)
+      }, SETTLE_MS)
+      this.unsettled.set(id, { step, timer })
+      return
+    }
+    switch (step) {
       case 'start':
         return this.start(a)
       case 'wait':
@@ -132,6 +165,9 @@ export class BoardTurns {
   /** A card that went away: its turn ends with nothing more said. */
   forget(terminalId: string): void {
     this.phases.delete(terminalId)
+    const held = this.unsettled.get(terminalId)
+    if (held) this.deps.clearTimer(held.timer)
+    this.unsettled.delete(terminalId)
     this.end(terminalId, null)
   }
 
@@ -212,11 +248,21 @@ export class BoardTurns {
   private async finish(turn: Turn): Promise<void> {
     if (!turn.line || turn.finished) return
     turn.finished = true
-    if (turn.own) {
+    if (turn.own && (await this.stillOurs(turn))) {
       const result = boardLine(turn.reply, 100)
       await this.op(turn, result ? `done ${result}` : 'done')
     } else if (turn.marked) {
       await this.op(turn, 'resume')
+    }
+  }
+
+  /** Whether the line is still Cookrew's: the agent may have taken it over with its own words. */
+  private async stillOurs(turn: Turn): Promise<boolean> {
+    try {
+      const line = (await this.deps.lines(turn.url)).find((l) => l.id === turn.line)
+      return line !== undefined && line.via === 'cookrew'
+    } catch {
+      return true
     }
   }
 

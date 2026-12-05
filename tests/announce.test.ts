@@ -25,8 +25,8 @@ describe('which agent rang', () => {
 describe('what is said', () => {
   it('the name and what happened, for every agent but the box’s', () => {
     const rings = [{ id: 'a', kind: 'done' as const }, { id: 'b', kind: 'waiting' as const }, { id: 'c', kind: 'done' as const }]
-    expect(announcementsFor(rings, 'a', nameOf)).toEqual(['Forge 需要你', '按钮助手 完成了'])
-    expect(announcementsFor(rings, null, nameOf)).toEqual(['Gauge 完成了', 'Forge 需要你', '按钮助手 完成了'])
+    expect(announcementsFor(rings, 'a', nameOf)).toEqual(['Forge needs you', '按钮助手 is done'])
+    expect(announcementsFor(rings, null, nameOf)).toEqual(['Gauge is done', 'Forge needs you', '按钮助手 is done'])
   })
   it('an agent with no name says nothing', () => {
     expect(announcementsFor([{ id: 'zz', kind: 'done' }], null, nameOf)).toEqual([])
@@ -52,7 +52,7 @@ describe('the announcer', () => {
     store.set('a', act('a', 'replied'))
     store.set('b', act('b', 'replied'))
     vi.advanceTimersByTime(500)
-    expect(said).toEqual(['Forge 完成了'])
+    expect(said).toEqual(['Forge is done'])
     off()
   })
 

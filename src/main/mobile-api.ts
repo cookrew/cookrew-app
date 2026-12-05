@@ -80,7 +80,7 @@ import { fromTheMacsOwnPage, handleUseSourceRoutes, isUseSourceRoute } from "./u
 import { handleUnlockGrantRoutes, isUnlockGrantRoute } from "./unlock-grant-routes";
 import type { UnlockGrantDoor } from "./unlock-grant";
 import { cameOverRelayLine, carriesSealProof, sealedPeerOf, sealedV2Of } from "./seal-proof";
-import { replicaLineRefused } from "./replica/replica-line";
+import { layoutLineRefused } from "./layout/layout-line";
 import { DOOR_MARKER } from "../shared/remote-unlock";
 import { UNLOCK_GRANT_EVENT } from "../shared/unlock-grant";
 import type { ViewerWho } from "../shared/remote-access";
@@ -709,8 +709,6 @@ export function spendBootNonce(nonce: string | null, now = Date.now()): boolean 
   return true;
 }
 
-/** The owner's Esc, alone; the raw queue batches a double tap into one request. */
-const BARE_ESC = /^\x1b+$/;
 const paceEnter = createEnterPacing();
 
 const DISPATCH_IN_FLIGHT = "agent has a dispatch in flight";
@@ -1222,7 +1220,7 @@ export async function handleMobileApi(
   // THE BROWSER CARD'S SOCKET OVER PLAIN HTTP (socket-bridge.ts): down as an
   // event stream, up as POSTs — the two things the relay carries.
   if (deps.socketBridge && p === SOCKET_BRIDGE_PATH && method === "GET") {
-    // A card's page replica is its text: never on the plain relay line (replica/replica-route.ts).
+    // A card's layout stream is its text: never on the plain relay line (layout/layout-route.ts).
     const plainLine = cameOverRelayLine(request);
     const resuming = url.searchParams.get("resume");
     if (resuming !== null) {
@@ -1232,8 +1230,8 @@ export async function handleMobileApi(
       return true;
     }
     const target = url.searchParams.get("path") ?? "";
-    if (replicaLineRefused(target, plainLine)) {
-      respondJson(response, 403, { error: "the page replica travels sealed or direct only" });
+    if (layoutLineRefused(target, plainLine)) {
+      respondJson(response, 403, { error: "the layout stream travels sealed or direct only" });
       return true;
     }
     const v = Number(url.searchParams.get("v") ?? 1);
@@ -1258,7 +1256,7 @@ export async function handleMobileApi(
       respondJson(response, 400, { error: "m must be a short list of strings" });
       return true;
     }
-    // A page replica's input is its text too: never taken from the plain relay line (socket-bridge.ts · post).
+    // The layout stream's input is its text too: never taken from the plain relay line (socket-bridge.ts · post).
     if (!deps.socketBridge.post(bridgePost[1], { m: messages, s: start, a: painted, v: decoded, end: leaving }, presentedToken(request, url), cameOverRelayLine(request))) {
       respondJson(response, 404, { error: "no such bridged socket" });
       return true;
@@ -2067,17 +2065,17 @@ export async function handleMobileApi(
   // Producer serialization, not a router: /input and /ask are ANSWERED by the
   // mobile server (this returns false so its handlers run), but the refusal
   // lives here with the API deps so every embedder gets it. While a dispatch
-  // stamp is armed on a terminal, a second HTTP producer typing into it would
-  // interleave two principals' work in one input box AND break the
-  // prompt-identity correlation that closes the dispatch — refuse 409 and let
-  // the dispatch close first. /raw is a producer too — it writes arbitrary
-  // bytes (a prompt plus Enter included) straight into the same input box, so
-  // leaving it outside the choke point was a reservation with a side door.
-  // Local canvas typing (IPC) is deliberately NOT serialized: the owner at
-  // the keyboard outranks the machinery.
+  // stamp is armed on a terminal, a second HTTP producer admitting a whole new
+  // dispatch into it would interleave two principals' work in one input box AND
+  // break the prompt-identity correlation that closes the dispatch — refuse 409
+  // and let the dispatch close first.
+  // Local canvas typing (IPC) and the phone's raw keys (/raw, below) are
+  // deliberately NOT serialized this way: a person outranks the machinery. A
+  // merely-armed dispatch does not block their words — the submit primitive
+  // preempts it on Enter, exactly as the desktop keyboard does — and only a
+  // delivery HOLDING the window refuses them, which the producer lease says.
   // /menu stays outside: a menu answer feeds the turn already running (a
   // dispatched turn waits on exactly that) and never enters the input box.
-  // /raw answers below, once its bytes are read: the owner's Esc goes through.
   const httpProducerMatch = p.match(/^\/api\/terminal\/([^/]+)\/(input|ask)$/);
   if (
     httpProducerMatch &&
@@ -2123,11 +2121,15 @@ export async function handleMobileApi(
     const session = ptys.get(terminalId);
     if (method === "POST" && ptyMatch[2] === "raw") {
       const body = await readJson<{ data?: string; id?: string }>(request);
-      // A dispatch holds /raw back, all but Esc (owner, 2026-11-04: a phone
-      // interrupts a dispatched turn as the keyboard does). It types nothing
-      // into the box, and the guard below still stops it mid-delivery.
-      const held = (): boolean => deps.hasArmedDispatch?.(terminalId) === true && !BARE_ESC.test(body.data ?? "");
-      if (typeof body.data !== "string" && held()) return dispatchInFlight(response);
+      // These are a PERSON'S keys. The 2026-11-04 ruling let a phone interrupt
+      // a dispatched turn only with Esc; the owner lifted that on 2026-12-06.
+      // A merely-armed dispatch must not refuse their words — what is typed
+      // while an agent works is read when it gets to it, and Enter settles the
+      // stamp by preemption in the submit primitive below, the same path the
+      // desktop's keyboard takes. Refusing here meant a phone could not even
+      // say "stop" to an agent on a task it was given. A delivery HOLDING the
+      // window still refuses mid-paste (the lease says so), and a refusal is an
+      // answer the caller can act on.
       if (typeof body.data === "string") {
         const data = body.data;
         // /raw is a producer (Sol r7 P0-2): its bytes can be a prompt plus
@@ -2143,9 +2145,6 @@ export async function handleMobileApi(
         // A batch the phone sent again after getting no answer carries the
         // same id, and is typed once (once-by-key.ts).
         const submit = async (): Promise<RawVerdict> => {
-          // Inside the once: a batch already typed that comes again under a new
-          // dispatch answers as typed, or its words read as never sent.
-          if (held()) return { ok: false, reason: DISPATCH_IN_FLIGHT };
           await paceEnter(terminalId, data);
           const node = store?.nodeAcrossWorkspaces(terminalId)?.node;
           const agent = node?.kind === "terminal" && node.command.trim().length > 0;
