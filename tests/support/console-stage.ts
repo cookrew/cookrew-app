@@ -1,6 +1,4 @@
 import { spawnSync } from 'node:child_process'
-import { sign } from 'node:crypto'
-import type { DeviceKey, DeviceSigner } from '../../src/shared/seal2/handshake'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -97,7 +95,7 @@ async function described(site: AuthSite, token: string, device: Device, appVersi
 }
 
 export interface StageOptions {
-  /** Studio takes only sealed connections, as the owner's MacBook does (console-machine.ts · sealedOnly). */
+  /** Studio takes only sealed connections, as the owner's MacBook does, and pairs a browser by its code (console-machine.ts · sealedOnly). */
   readonly sealedStudio?: boolean
   /** Build the console once: `next` is the same build (a suite that deploys no second one). */
   readonly oneBuild?: boolean
@@ -142,11 +140,8 @@ export async function bootConsoleStage(options: StageOptions = {}): Promise<Cons
     await described(site, tokens.laptop, devices.laptop, NEW_VERSION)
     await described(site, tokens.old, devices.old, OLD_VERSION)
 
-    const sealedOf = (which: keyof typeof devices): { sealedOnly?: { self: DeviceSigner } } => {
-      if (which !== 'studio' || options.sealedStudio !== true) return {}
-      const own = devices.studio
-      return { sealedOnly: { self: { deviceId: own.payload.id, jwk: own.payload.jwk as unknown as DeviceKey, sign: async (message) => sign(null, Buffer.from(message), own.key).toString('base64url') } } }
-    }
+    const sealedOf = (which: keyof typeof devices): { sealedOnly?: { consoleOrigin: string } } =>
+      which === 'studio' && options.sealedStudio === true ? { sealedOnly: { consoleOrigin: host.origin } } : {}
     const machine = async (which: keyof typeof devices, appVersion: string): Promise<FixtureMachine> => {
       const started = await startFixtureMachine({ registry: site.API, username: USERNAME, deviceId: devices[which].payload.id, name: devices[which].payload.name, appVersion, token: tokens[which], now, ...sealedOf(which) })
       undo.push(() => started.close())
