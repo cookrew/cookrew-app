@@ -2,7 +2,7 @@ import { isRoomCard, type ChatError, type ChatRoomNow } from '../../../shared/ro
 import type { RoomMessage } from '../../../shared/room'
 import { cookrew, isDemoMode, isRemoteMode } from '../api'
 import { scopeEpoch } from '../machine-scope'
-import { createRoomChatStore, roomKeyOf, useRoomChatState } from './room-chat-store'
+import { createRoomChatStore, roomKeyOf, useRoomChatState, type RoomChatStore } from './room-chat-store'
 
 /**
  * WHICH CARD IS A ROOM, AND ITS ROOM (Room UX v5). A card is shared when its
@@ -36,8 +36,8 @@ export function useCardRoom(card: { readonly id: string; readonly name: string }
   return { key, deviceId: null, room: state.room, messages: state.messages, error: state.error }
 }
 
-/** A member's room on another account's sandbox, by its device id (MemberRoomView.tsx). */
-export function useMemberRoom(deviceId: string | null) {
+/** A member's room on another account's sandbox, by its device id (MemberRoomView.tsx); held in the window's store unless another is named (the console's). */
+export function useMemberRoom(deviceId: string | null, store: RoomChatStore = roomChatStore) {
   const key = roomKeyOf(deviceId ?? '-', 0)
-  return { key, state: useRoomChatState(roomChatStore, key, deviceId, deviceId !== null) }
+  return { key, state: useRoomChatState(store, key, deviceId, deviceId !== null) }
 }

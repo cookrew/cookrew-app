@@ -337,18 +337,20 @@
   max-width: 100%;
 }
 
-/* A Room's welcome under the selected sandbox (SelectedSandbox.tsx · RoomWelcome.tsx): a card as the gate's,
-   on the same margins as the notice above it. */
-.cd-room-welcome {
-  margin: 10px max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+/* A shared sandbox selected is its Room (SelectedSandbox.tsx · room-chat/MemberRoomView.tsx): over the
+   canvas, under the top bar, as the desktop draws it over its stop. Its words wait in a notice on top. */
+.cd-canvas .cd-room {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--cream, #f4efe4);
 }
-.cd-room-welcome .cr-room-welcome {
-  border: 1px solid var(--sumi-hair-2);
-  border-radius: 12px;
-  box-shadow: var(--sumi-lift);
-}
-.cd-room-welcome .cr-room-welcome-steps a.cd-primary {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
+.cd-canvas > .cd-room-notice {
+  position: absolute;
+  top: 12px;
+  left: max(20px, env(safe-area-inset-left));
+  right: max(20px, env(safe-area-inset-right));
+  z-index: 46;
+  margin: 0;
 }

@@ -198,6 +198,8 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
   const wantsId = view.kind === 'devices' ? view.wants : null
   const selectedSandbox = view.kind === 'devices' ? view.selectedSandbox : undefined
   const openingId = view.kind === 'entering' ? view.machine : null
+  // How many other accounts' sandboxes the canvas draws (read in its own chunk).
+  const [sharedCount, setSharedCount] = useState(0)
 
   const canvas = { machines: list.machines.map(canvasMachineOf), openingId, gaugeOf, onEnter: enter }
 
@@ -221,21 +223,25 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
           <PairLink />
         </p>
       )}
-      {selectedSandbox && (
-        <Suspense fallback={null}>
-          <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
-        </Suspense>
-      )}
       {list.error && (
         <p className="cd-line" role="status">
           {list.error}
         </p>
       )}
-      {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>}
+      {/* A member of another account's Room has its frame on the canvas: that is not "no machines" (irisyuan, 2026-12-05). */}
+      {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && sharedCount === 0 && (
+        <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>
+      )}
       <div className="cd-canvas">
         <Suspense fallback={<DevicesCanvas {...canvas} />}>
-          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} selectedSandbox={selectedSandbox ?? null} />
+          <ConsoleDeviceCanvas key={username} {...canvas} parts={parts} username={username} selectedSandbox={selectedSandbox ?? null} onSharedCount={setSharedCount} />
         </Suspense>
+        {/* A shared sandbox selected is its Room, opened over the canvas as the desktop opens it (SelectedSandbox.tsx). */}
+        {selectedSandbox && (
+          <Suspense fallback={null}>
+            <SelectedSandbox key={`${username}:${selectedSandbox}`} parts={parts} deviceId={selectedSandbox} username={username} />
+          </Suspense>
+        )}
         {openingId !== null && (
           <p className="cd-opening" role="status">
             Opening {list.machines.find((machine) => machine.id === openingId)?.name ?? 'your machine'}…
