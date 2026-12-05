@@ -32,12 +32,15 @@ import { acquirePageBodies } from './page-bodies'
 import type { ReplicaCdp } from '../replica/replica-tap'
 import { LayoutDocument, type CaptureViewport } from './layout-capture'
 import { LAYOUT_STYLES } from './layout-css'
+import { captureSnapshot } from './layout-captures'
 import { LayoutImages } from './layout-images'
 import { LayoutInput } from './layout-input'
 import { startLayoutPage, type LayoutPageHooks, type WatchSignal } from './layout-page'
 import { LayoutRoi, type RoiFrameMeta, type RoiRegion } from './layout-roi'
 
 export const LAYOUT_MIN_GAP_MS = 16
+/** A capture that took longer than this is not repeated sooner than it took (a heavy page cannot own the loop). */
+export const LAYOUT_CAPTURE_SLACK = 1.25
 /** Captures that fail in a row before the card is the picture. */
 const FAILURES_MAX = 3
 
@@ -90,6 +93,8 @@ export class LayoutSession {
   private inflight = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private lastAt = 0
+  /** How long the last capture took (snapshot, convert, diff): the next one waits at least that long. */
+  private lastCost = 0
   private failures = 0
   private turned: Promise<void> = Promise.resolve()
   private chain: Promise<void> = Promise.resolve()
@@ -271,7 +276,8 @@ export class LayoutSession {
   private schedule(): void {
     this.dirty = true
     if (this.ended || this.inflight || this.timer) return
-    this.timer = setTimeout(() => void this.run(), Math.max(0, this.lastAt + LAYOUT_MIN_GAP_MS - Date.now()))
+    const gap = Math.max(LAYOUT_MIN_GAP_MS, Math.ceil(this.lastCost * LAYOUT_CAPTURE_SLACK))
+    this.timer = setTimeout(() => void this.run(), Math.max(0, this.lastAt + gap - Date.now()))
   }
 
   private async run(): Promise<void> {
@@ -288,6 +294,7 @@ export class LayoutSession {
     }
     this.dirty = false
     this.inflight = true
+    const started = Date.now()
     try {
       await this.capture()
       this.failures = 0
@@ -298,6 +305,7 @@ export class LayoutSession {
         this.picture('broken')
       } else this.dirty = true
     } finally {
+      this.lastCost = Date.now() - started
       this.inflight = false
       this.lastAt = Date.now()
       if (this.dirty) this.schedule()
@@ -312,7 +320,8 @@ export class LayoutSession {
     await this.input.settled()
     const echo = this.input.echo
     const viewport = this.viewport()
-    const raw = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [...LAYOUT_STYLES], includePaintOrder: true, includeDOMRects: true })
+    // One capture per card, shared by every phone watching it (layout-captures.ts).
+    const raw = await captureSnapshot(cdp, LAYOUT_STYLES)
     // The page moved on to another document (or tab) while this was taken: it is nobody's now.
     if (this.doc !== doc || this.ended) return
     const outcome = doc.take(raw, echo, viewport)
