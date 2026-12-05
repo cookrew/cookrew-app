@@ -74,6 +74,9 @@ function build(out: string, origins: { api: string; auth: string }, config: stri
   return { dir: out, id: version.build }
 }
 
+/** The console, built for these hosts (a suite that stages its own registry and machines). */
+export { build as buildConsole }
+
 async function joined(site: AuthSite, owner: string, device: Device): Promise<string> {
   const api = new Client(site, 'enrol')
   const minted = await api.call(site.API, 'POST', '/v2/me/join-codes', { current: PASSWORD }, bearer(owner))

@@ -7,6 +7,7 @@ import { RoomShareSheet } from './RoomShareSheet'
 import type { SharedFrame } from './SharedSandboxFrames'
 import { SheetPortal } from './sheet-portal'
 import { memberRoomPlace } from './member-room-place'
+import { agentsOf } from './shared-agents'
 
 /**
  * ROOMS AT THE DEVICES STOP (Room UX v5), from one read of every room this
@@ -40,13 +41,6 @@ export interface DevicesRooms {
 /** A member's open rooms: other accounts' sandboxes shared with this one (a row's `owner` is the sandbox's account). */
 export const sharedOfRows = (rows: readonly RoomRow[]): SharedSandbox[] =>
   rows.filter((row) => row.role === 'member' && row.state === 'open').map((row) => ({ deviceId: row.deviceId, account: row.owner, workspace: row.workspace, state: row.state }))
-
-/** The agents a member may see on a room's sandbox (its cards list), or null when it could not be read. */
-async function agentsOf(api: Pick<CookrewApi, 'chatCards'>, deviceId: string): Promise<readonly SharedAgent[] | null> {
-  const answer = await api.chatCards?.(deviceId).catch(() => null)
-  if (!answer?.ok) return null
-  return answer.value.cards.flatMap((card) => (card.kind === 'agent' ? [{ id: card.id, name: card.name, status: card.status }] : []))
-}
 
 export function useDevicesRooms(api: Pick<CookrewApi, 'chatRooms' | 'chatRoom' | 'chatShare' | 'chatLeave' | 'chatCards'>, showing: boolean): DevicesRooms {
   const [rooms, setRooms] = useState<readonly RoomRow[]>([])

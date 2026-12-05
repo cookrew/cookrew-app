@@ -4,14 +4,16 @@ import { NewDeviceTile, PendingSandboxTile, SandboxOrderAction, SandboxPanelLine
 import { NewDeviceSheet } from '../new-thing/NewDeviceSheet'
 import { createSandboxPanel, pendingSandboxes, removingOf } from '../new-thing/sandbox-panel'
 import { consoleCloudSandboxes } from './console-cloud-sandboxes'
-import { consoleSharedMachines, ownerActsOn, useConsoleRooms } from './console-shared-rooms'
+import { consoleSharedMachines, ownerActsOn, sharedOfRooms, useConsoleRooms, useSharedAgents } from './console-shared-rooms'
 import type { ConsoleParts } from './console-wiring'
 
-export default function ConsoleDeviceCanvas({ parts, username, selectedSandbox = null, ...canvas }: ComponentProps<typeof DevicesCanvas> & {
+export default function ConsoleDeviceCanvas({ parts, username, selectedSandbox = null, onSharedCount, ...canvas }: ComponentProps<typeof DevicesCanvas> & {
   readonly parts: ConsoleParts
   readonly username: string
   /** The shared sandbox the address names (?sandbox=): its frame is marked. */
   readonly selectedSandbox?: string | null
+  /** How many other accounts' sandboxes are drawn, told whenever it changes. */
+  readonly onSharedCount?: (count: number) => void
 }): React.JSX.Element {
   const { devices, registry, session, router } = parts
   const panel = useMemo(() => createSandboxPanel(consoleCloudSandboxes(registry, session), devices.refresh), [devices, registry, session, username])
@@ -21,7 +23,9 @@ export default function ConsoleDeviceCanvas({ parts, username, selectedSandbox =
   // OTHER ACCOUNTS' SANDBOXES THIS ONE IS IN A ROOM ON: frames of their own, after the account's machines.
   const rooms = useConsoleRooms(parts)
   const ownIds = canvas.machines.map((machine) => machine.view.id)
-  const shared = consoleSharedMachines(rooms, username, ownIds, selectedSandbox)
+  const agents = useSharedAgents(parts, sharedOfRooms(rooms, username))
+  const shared = consoleSharedMachines(rooms, username, ownIds, selectedSandbox, agents)
+  useEffect(() => onSharedCount?.(shared.length), [onSharedCount, shared.length])
   const add = (): void => setOpen(true)
   const drawnIds = [...ownIds, ...shared.map((machine) => machine.view.id)]
   const tiles = pendingSandboxes(state, drawnIds).map((order) => (
@@ -33,7 +37,7 @@ export default function ConsoleDeviceCanvas({ parts, username, selectedSandbox =
       <DevicesCanvas
         {...canvas}
         machines={[...canvas.machines, ...shared]}
-        // A shared sandbox is selected, not entered: the console has no member's view of it.
+        // A shared sandbox is not entered as a machine of the account: selected, its Room opens (SelectedSandbox.tsx).
         onShared={(id) => router.go({ kind: 'devices', selectedSandbox: id })}
         onNewDevice={add}
         extras={[...tiles, <NewDeviceTile key="new-device" onClick={add} />]}
