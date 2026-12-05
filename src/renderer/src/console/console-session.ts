@@ -14,8 +14,14 @@
  * device key and a PKCE challenge of its own, the person signs in on
  * auth.cookrew.dev, and the browser comes back to /auth/complete with a
  * one-use code that only the holder of the verifier can spend. The verifier
- * waits in sessionStorage for the length of that round trip and is dropped
- * the moment it is spent.
+ * waits, under its round trip's state, in this browser's lasting storage
+ * beside the session itself (localStorage), for at most PENDING_TTL_MS, and is
+ * dropped the moment the browser is back. Not in sessionStorage: coming back
+ * from the auth host, whose page is cross-origin isolated (COOP same-origin),
+ * Chrome can hand the console an older copy of the tab's session storage, and
+ * the verifier just written was not in it (one-sign-in e2e, 2026-12-05). A
+ * script on this origin could read it there as it can read the session; what
+ * it would open is the very sign-in that page already holds.
  *
  * THE DEVICE PASS is the same round trip with another intent (`grant`): the
  * proof, a passkey or the password, is made on the auth host and nowhere else
@@ -191,14 +197,14 @@ const passOf = (body: unknown, deviceId: string): DeviceGrant | null => {
     : null
 }
 
-/** How many round trips one tab keeps waiting at once: a page and its reload, a second press. */
+/** How many round trips this browser keeps waiting at once: a page and its reload, a second press, another tab. */
 const PENDING_MAX = 4
 
 /**
- * THE ROUND TRIPS THIS TAB HAS WAITING, BY THEIR STATE. Two pages of one tab can each start one
- * (a page and its reload both learning the sign-in ended): one slot let the second overwrite the
- * first, and the browser came back from the first to "not started in this tab". Each keeps its own
- * verifier, found by the state the auth host hands back. A single kept by an older page is read too.
+ * THE ROUND TRIPS THIS BROWSER HAS WAITING, BY THEIR STATE. Two pages can each start one (a page
+ * and its reload both learning the sign-in ended): one slot let the second overwrite the first,
+ * and the browser came back from the first to "not started here". Each keeps its own verifier,
+ * found by the state the auth host hands back. A single kept by an older page is read too.
  */
 const readPendings = (raw: unknown): Pending[] => {
   if (Array.isArray(raw)) return raw.map(readPending).filter((one): one is Pending => one !== null)
@@ -459,8 +465,8 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     if (proved.status !== 204) return { ok: false, message: messageOf(proved, fallback) }
     const waiting: Pending = { state: stateToken, verifier, intent, returnTo: safeReturn(returnTo), at: now() }
     try {
-      const held = readPendings(parsed(deps.pending.getItem(PENDING_KEY))).filter((one) => now() - one.at <= PENDING_TTL_MS)
-      deps.pending.setItem(PENDING_KEY, JSON.stringify([...held, waiting].slice(-PENDING_MAX)))
+      const held = readPendings(parsed(deps.kept.getItem(PENDING_KEY))).filter((one) => now() - one.at <= PENDING_TTL_MS)
+      deps.kept.setItem(PENDING_KEY, JSON.stringify([...held, waiting].slice(-PENDING_MAX)))
     } catch {
       return { ok: false, message: 'This browser keeps nothing for this page, so it could not come back signed in. Private browsing does this.' }
     }
@@ -523,20 +529,24 @@ export function createConsoleSession(deps: SessionDeps): ConsoleSession {
     signIn: (returnTo, mode, ended) => start('sign-in', returnTo, mode, ended),
     passElsewhere: (returnTo) => start('grant', returnTo),
     complete: async (back) => {
-      let held: Pending[] = []
-      try {
-        held = readPendings(parsed(deps.pending.getItem(PENDING_KEY)))
-      } catch {
-        held = []
+      const read = (store: KeyValue): Pending[] => {
+        try {
+          return readPendings(parsed(store.getItem(PENDING_KEY)))
+        } catch {
+          return []
+        }
       }
+      // A trip a page from before kept for its tab is read too, once.
+      const held = [...read(deps.kept), ...read(deps.pending)]
       const waiting = back.state === null ? null : (held.find((one) => one.state === back.state) ?? null)
       // Spent or not, a round trip is over once the browser is back: its verifier does not wait for a
-      // second try, and neither do the others this tab started (the browser came back from this one).
+      // second try, and neither do the others started here (a way back nobody asked for ends them too).
+      safely(() => deps.kept.removeItem(PENDING_KEY))
       safely(() => deps.pending.removeItem(PENDING_KEY))
       const returnTo = waiting?.returnTo ?? '/'
       const failed = (message: string): CompleteResult => ({ ok: false, intent: waiting?.intent ?? null, returnTo, message })
       // A way back nobody on this page asked for (another tab's, a link somebody sent) is spent by nobody.
-      if (waiting === null || back.state === null || back.state !== waiting.state) return failed('That sign-in was not started in this tab. Start again here.')
+      if (waiting === null || back.state === null || back.state !== waiting.state) return failed('That sign-in was not started in this browser. Start again here.')
       if (now() - waiting.at > PENDING_TTL_MS) return failed('That took too long. Start again.')
       if (back.code === null) return failed(back.error === 'cancelled' ? 'Cancelled.' : 'That did not finish. Try again.')
       if (waiting.intent === 'grant') {
