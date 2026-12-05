@@ -137,6 +137,9 @@ const LOG = Array.from({ length: 12 }, (_, i) => ({
   timestamp: 1_800_000_000_000 + i * 60_000
 }))
 
+/** The machine's HITL book: the event stream's opening `hitl-book` frame, and GET /api/hitl/book for an older page. */
+export const HITL_BOOK = { cutoff: LOG[LOG.length - 1].timestamp, rows: [] as unknown[] }
+
 /** mobile-api.ts · GET /api/events/query over LOG: type, types, since, limitPerType, limit (newest last). */
 function queryLog(params: URLSearchParams): { events: unknown[]; counts?: Record<string, number> } {
   const types = params.get('types')?.split(',') ?? null
@@ -199,7 +202,7 @@ export function answerJson(method: string, url: URL, state: WorkspaceState & { d
       return ok({ cutoff: LOG[LOG.length - 1].timestamp })
     // mobile-api.ts · GET /api/hitl/book: that starting point and the owner's marks, folded (shared/hitl-book.ts · compactBook).
     case '/api/hitl/book':
-      return ok({ cutoff: LOG[LOG.length - 1].timestamp, rows: [] })
+      return ok(HITL_BOOK)
     case '/api/agents':
       return ok({ agents: agentsOf(state) })
     case '/api/route':

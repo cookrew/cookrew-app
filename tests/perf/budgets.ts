@@ -229,12 +229,6 @@ export const LATENCY = {
  *       chunks into App's instead made the entry import React and the api
  *       from App, so nothing ran before 2.6 MB had loaded: not taken.
  *
- * And raised, each by its own change:
- *   30  the HITL book is the machine's (2026-12-05, zoom/bar-seen.ts): the bar
- *       asks the machine for its one starting point (GET /api/hitl/cutoff)
- *       instead of setting one per device from the log read: API 18 -> 19.
- *       Riding it on the log read would take it back (a main change).
- *
  * What brings it back toward 24, each its own change: the log reads in two
  * (-5, done above), the lazy chunks and the mark in the entry and its stylesheet (-4, done above),
  * then the boot's small lists in one read (route, listen, terminal-session,
@@ -249,9 +243,9 @@ export const REMOTE_OPEN = {
    * thumbnails excluded, the first beacon counted (perf-remote-open.mjs ·
    * bootCharged). Was 24 (2026-09-08), unenforced from 2026-10-30.
    */
-  maxBootRequests: 30,
+  maxBootRequests: 29,
   /** Of them, /api/ requests (the first beacon included). */
-  maxBootApiRequests: 19,
+  maxBootApiRequests: 18,
   /** Of them, the page and its files. */
   maxBootStaticRequests: 11,
   maxWorkspaceFetches: 1,

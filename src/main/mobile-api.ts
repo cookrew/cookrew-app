@@ -2437,6 +2437,16 @@ export async function handleMobileApi(
     // kilobyte, and the switcher's source of truth (perf lane L7).
     if (!spendBootNonce(url.searchParams.get("boot"))) send("workspace", scopedState());
     send("workspaces", ops.listWorkspaces());
+    // The HITL book (shared/hitl-book.ts · compactBook) rides the stream's
+    // opening frames, so a phone's bar has it without a boot request of its own
+    // (perf budget: tests/perf/budgets.ts). The owner's only: it names cards.
+    if (deps.hitl && (hasPairing || !deps.pairingToken)) {
+      try {
+        send("hitl-book", deps.hitl.book());
+      } catch (error) {
+        console.error("The HITL book could not be read for a stream:", error);
+      }
+    }
     // WHICH BUILD THIS IS: the page reloads itself when it changes (build-watch.ts).
     if (deps.build) {
       send("build", { id: deps.build.id() });
