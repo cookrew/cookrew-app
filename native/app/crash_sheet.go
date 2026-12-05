@@ -31,6 +31,9 @@ type CrashReports interface {
 	SetMode(mode string)
 	// CanSend says this build names a report server; without one, reports stay on this machine.
 	CanSend() bool
+	// Release says the release pipeline made this build (a tag or a preview). Only
+	// such a build sends; a demo copy's reports stay here (crash issue #141).
+	Release() bool
 }
 
 // CrashItem is one report, as much as the sheet needs to title it.
@@ -57,6 +60,7 @@ const (
 		"with your home folder, tokens and email addresses taken out. Nothing is sent unless you choose to."
 	crashManualBody = "Tell us what went wrong. The app version and your OS version go with it, nothing else from this computer."
 	crashNoServer   = "This build has no report server set, so the report stays on this computer."
+	crashNotRelease = "This build doesn't send reports (not a release), so the report stays on this computer."
 )
 
 func crashTitle(a *crashAsk) string {
@@ -227,7 +231,11 @@ func (s *Store) crashSheetView(c *ui.Context, k Ink, w, h float32) {
 			})
 		}
 		if !s.Crashes.CanSend() {
-			accountHint(c, k, crashNoServer, "", inner)
+			why := crashNoServer
+			if !s.Crashes.Release() {
+				why = crashNotRelease
+			}
+			accountHint(c, k, why, "", inner)
 		}
 		accountAlert(c, k, a.err, inner)
 		watchFoot(c, func() {

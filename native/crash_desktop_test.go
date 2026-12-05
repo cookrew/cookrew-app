@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +166,47 @@ func TestCrashDSNFromBuildAndEnvironment(t *testing.T) {
 	t.Setenv("COOKREW_CRASH_DSN", "https://x@y/3")
 	if got := crashDSN(); got != "https://x@y/3" {
 		t.Errorf("override %q", got)
+	}
+}
+
+// Crash issue #141 (2026-12-05): a lane's demo copy (cookrew@0.7.10-demo.1205)
+// sent a report, and its event reopened a fixed issue. Only a build the release
+// pipeline made sends: a tag x.y.z or a preview x.y.z-preview.<UTC minute>.
+func TestOnlyAPipelineBuildSends(t *testing.T) {
+	saved := crashConfig
+	t.Cleanup(func() { crashConfig = saved })
+	crashConfig = []byte(`{"dsn":"https://k@crash.example/2"}`)
+	os.Unsetenv("COOKREW_CRASH_DSN")
+	for packaged, want := range map[string]bool{
+		"0.7.10": true, "0.7.10-preview.202612050658": true,
+		"0.7.10-demo.1205": false, "0.7.10-dev": false, "0.7.10-preview.1": false, "main": false,
+		"": false, // a source build: its version is package.json's, which no pipeline stamped
+	} {
+		dsn, release := crashSendDSN(packaged)
+		if release != want || (dsn != "") != want {
+			t.Errorf("%q: dsn %q release %v, want sends=%v", packaged, dsn, release, want)
+		}
+	}
+	// The real-server smoke test (TestSendToARealServer) names its own server: that still goes.
+	t.Setenv("COOKREW_CRASH_DSN", "https://x@y/3")
+	if dsn, release := crashSendDSN("0.7.10-demo.1205"); dsn != "https://x@y/3" || release {
+		t.Errorf("override: %q %v", dsn, release)
+	}
+}
+
+// One pattern on both sides (the bridge decides by it what may reopen an issue):
+// read from registry/src/crash-issue-summary.ts, not copied by hand.
+func TestThePipelinePatternIsTheBridges(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "registry", "src", "crash-issue-summary.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^export const PIPELINE_VERSION = /(.+)/$`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("no PIPELINE_VERSION literal in crash-issue-summary.ts")
+	}
+	if string(m[1]) != pipelineVersion.String() {
+		t.Fatalf("the bridge has\n  %s\nthe app has\n  %s", m[1], pipelineVersion)
 	}
 }
 
