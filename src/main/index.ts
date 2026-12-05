@@ -8425,10 +8425,14 @@ function chromeLauncher(): string | null {
   return existsSync(binary) ? binary : null
 }
 
+// Cards a phone has watched: from then on their pages keep image bodies (layout/page-bodies.ts).
+const watchedCards = new Set<string>()
 const browserManager = new HeadlessBrowserManager({
   enabled: interactiveBrowserEnabled,
   // With the page replica switch on, each card page keeps its image bodies for a phone that comes later (layout/page-bodies.ts).
   keepPageBodies: () => replicaEnabled(),
+  wasWatched: (browserId) => watchedCards.has(browserId),
+  onCardWatched: (browserId) => void watchedCards.add(browserId),
   chromePath: findChrome,
   chromeLauncher,
   profileRoot: browserProfileRoot,

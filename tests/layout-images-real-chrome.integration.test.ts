@@ -105,6 +105,7 @@ describe.skipIf(!enabled)('images loaded before the phone came, in real Chrome',
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     pages.encoder = '<!doctype html><title>encoder</title>'
+    pages.blank = '<!doctype html><title>blank</title>'
     pages.gallery = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}img{display:block;width:120px;height:80px;margin:4px}</style>
       <img src="/big.png" style="width:200px;height:170px">${photos.map((_, i) => `<img src="/photo${i}.png">`).join('')}`
     pages.heavy = `<!doctype html><style>img{width:40px;height:40px}</style>${heavy.map((_, i) => `<img src="/heavy${i}.png">`).join('')}`
@@ -133,12 +134,17 @@ describe.skipIf(!enabled)('images loaded before the phone came, in real Chrome',
       profileDir: path.join(root, keep ? 'keep' : 'plain'),
       width: 390,
       height: 844,
-      tabs: [{ id: 'tab-a', url: `${origin}/gallery`, title: '' }],
+      tabs: [{ id: 'tab-a', url: `${origin}/blank`, title: '' }],
       activeTabId: 'tab-a',
-      keepPageBodies: () => keep
+      keepPageBodies: () => keep,
+      // A card nobody watched before: keeping starts when a viewer attaches (or never).
+      watchBodiesFromAttach: () => false
     })
     await instance.start()
     try {
+      // The phone's attach (or its absence), then the page loads: only then are bodies kept.
+      if (keep) await instance.markWatched()
+      await instance.navigate(`${origin}/gallery`)
       await until(async () => (await instance.evaluate(`[...document.images].every((i) => i.complete && i.naturalWidth > 0)`)) === true, 'the gallery loads')
       await sleep(1500)
       const pid = instance.processId as number

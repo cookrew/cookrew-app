@@ -114,7 +114,7 @@ const withDeadline = (work: Promise<Fetched>, ms: number, abort: AbortController
     )
   })
 
-export async function startReplicaFetcher(cdp: ReplicaCdp): Promise<WatchingFetcher> {
+export async function startReplicaFetcher(cdp: ReplicaCdp, options: { readonly totalBytes?: number } = {}): Promise<WatchingFetcher> {
   let stopped = false
   const requests = new Map<string, Watched>()
   /** The newest request for each address. */
@@ -191,7 +191,7 @@ export async function startReplicaFetcher(cdp: ReplicaCdp): Promise<WatchingFetc
   ]
   for (const [event, listener] of listeners) cdp.on(event, listener)
   try {
-    await cdp.send('Network.enable', { maxTotalBufferSize: BUFFER_TOTAL, maxResourceBufferSize: REPLICA_RESOURCE_MAX })
+    await cdp.send('Network.enable', { maxTotalBufferSize: options.totalBytes ?? BUFFER_TOTAL, maxResourceBufferSize: REPLICA_RESOURCE_MAX })
   } catch (error) {
     // Without the domain nothing is known, so every ask answers none: never a load of our own.
     console.error('The page replica could not watch the card page’s network:', error)
