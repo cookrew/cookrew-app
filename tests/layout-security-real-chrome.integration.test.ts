@@ -1,6 +1,6 @@
 // NO SECRET REACHES THE PHONE ON THE LAYOUT STREAM, IN REAL CHROME (COOKREW_REAL_CHROME_TEST=1).
 //
-// A real card Chrome (HeadlessInstance), the real route with mode=layout, and a plain watcher socket that keeps
+// A real card Chrome (HeadlessInstance), the real layout route, and a plain watcher socket that keeps
 // every byte the Mac sends (tests/support/layout-watcher.ts). Each adversarial case of the page replica's audit is
 // replayed against DOMSnapshot's data: a typed sentinel must be in no message, ever.
 import http from 'node:http'
@@ -283,10 +283,10 @@ describe.skipIf(!enabled)('the layout stream keeps secrets on the Mac, in real C
     expect(w.list).toBeNull()
   })
 
-  it('the plain relay line is refused for mode=layout, and the switch off refuses it before anything', async () => {
+  it('the plain relay line is refused, and the switch off refuses it before anything', async () => {
     const off = createLayoutRoute({ getInstance: async () => instance, enabled: () => true, paired: () => true, layoutOn: () => false })
-    expect(off.handles({ url: `/api/browser/${CARD}/replica?mode=layout` })).toBe(true)
+    expect(off.handles({ url: `/api/browser/${CARD}/layout` })).toBe(true)
     const { layoutLineRefused } = await import('../src/main/layout/layout-line')
-    expect(layoutLineRefused(`/api/browser/${CARD}/replica?mode=layout&enc=gzip`, true)).toBe(true)
+    expect(layoutLineRefused(`/api/browser/${CARD}/layout?enc=gzip`, true)).toBe(true)
   })
 })

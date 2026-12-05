@@ -18,7 +18,7 @@ export class LayoutWatcher {
   private readonly socket: WebSocket
 
   constructor(origin: string, card: string, token = 'tok', view = { vw: 390, vh: 844, dpr: 3 }, gzip = false) {
-    this.socket = new WebSocket(`ws://${origin.replace(/^http:\/\//, '')}/api/browser/${card}/replica?mode=layout&token=${token}${gzip ? '&enc=gzip' : ''}`)
+    this.socket = new WebSocket(`ws://${origin.replace(/^http:\/\//, '')}/api/browser/${card}/layout?token=${token}${gzip ? '&enc=gzip' : ''}`)
     this.socket.addEventListener('open', () => this.socket.send(JSON.stringify({ t: 'lhi', ...view })))
     this.socket.addEventListener('close', () => void (this.closed = true))
     this.socket.addEventListener('message', (event) => this.take(String(event.data)))
