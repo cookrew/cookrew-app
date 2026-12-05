@@ -5,6 +5,7 @@ import {
   RELAY_SESSION_HEADER,
   relayPathFromHeaders
 } from '../../src/shared/machine-relay'
+import { GUEST_PROOF_HEADER } from '../../src/shared/room-guest-routes'
 import { sameOrigin } from './answer'
 
 /**
@@ -336,7 +337,8 @@ const HEADER_VALUE = /^[\t\x20-\x7e]*$/
 export const RELAY_ANSWER_CSP = "default-src 'none'; sandbox; frame-ancestors 'none'"
 
 /** What a page of the console may send on the relay path, and how (answered to its preflight). */
-export const RELAY_CORS_HEADERS = `authorization, content-type, if-none-match, last-event-id, ${RELAY_SESSION_HEADER}, ${RELAY_MACHINE_HEADER}, ${RELAY_ROUTE_HEADER}`
+/** x-cookrew-guest-proof: a Room's member on the console signs each request with its own key (shared/room-guest-client.ts). */
+export const RELAY_CORS_HEADERS = `authorization, content-type, if-none-match, last-event-id, ${RELAY_SESSION_HEADER}, ${RELAY_MACHINE_HEADER}, ${RELAY_ROUTE_HEADER}, ${GUEST_PROOF_HEADER}`
 export const RELAY_CORS_METHODS = 'GET, POST, PUT, DELETE'
 /** Ten minutes: the ceiling OWASP names, so a changed allow-list is honoured soon (main/companion-cors.ts). */
 export const RELAY_CORS_MAX_AGE = '600'

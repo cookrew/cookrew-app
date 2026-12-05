@@ -149,7 +149,8 @@ async function issueGuestPass(ctx: V2Context, signed: Signed): Promise<void> {
 /** `/v2/guest-pass`, claimed by the router ahead of `/v2/me`. False for anything else. */
 export function handleGuestRoute(ctx: V2Context, rest: readonly string[]): boolean {
   if (!(rest.length === 1 && rest[0] === 'guest-pass' && ctx.method === 'POST')) return false
-  const signed = signedIn(ctx.request, ctx.v2)
+  // The console too (console-scope.ts lets it ask this): a Room's member on console.cookrew.dev is a device of theirs.
+  const signed = signedIn(ctx.request, ctx.v2, 'any', { console: true })
   if (signed === null) {
     refuse(ctx.response, 401, 'unauthenticated')
     return true
