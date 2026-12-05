@@ -27,6 +27,7 @@ func (s *Store) openFull(id string) {
 		s.chat = nil
 	}
 	s.full, s.card = id, ""
+	s.deep.watchOn = false
 	s.deep.arts.fl.clear() // floats belong to the full view they were made in (arts_float.go)
 	if id != "" {
 		s.stop = StopAgents
@@ -114,6 +115,8 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
 		}), 15, 11)
 		s.cardMenuPress(face, a.ID)
+		// On narrow sheets the activity word needs the space below the tools.
+		activityBelowTools := sw < 520 && len(s.monsOf(a.ID)) > 0
 		// Its field or refusal over the head's foot and the body under it.
 		who := ui.Column(c)
 		if s.nameOpen(a.ID, nameAtFull) {
@@ -124,9 +127,16 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			s.nameHostWith(c, k, nameAtFull, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
 			})
-			s.stateWord(c, k, a, status)
+			if !activityBelowTools {
+				s.stateWord(c, k, a, status)
+			}
 		}), 73, 10)
 		s.fullTools(c, k, a, sw)
+		if activityBelowTools {
+			At(ui.Column(c).Width(f(sw-88)).Clip().Children(func() {
+				s.stateWord(c, k, a, status)
+			}), 73, 49)
+		}
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
 		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
@@ -224,7 +234,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
 		// The cards pulled out of it, over the transcript (arts_float.go).
 		s.artFloats(c, k, a)
-		s.monitorsPanel(c, k, a, f(sw))
+		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
 		s.secretMaker(c, k, a, 74, 54)
 	}), deckInset, deckInset).Key("full-sheet")
 }

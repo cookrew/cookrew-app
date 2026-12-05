@@ -7120,7 +7120,7 @@ const subagentSweep = new SubagentSweep({
   read: (transcript, startedAt) => subagentReader.read(transcript, startedAt),
   readOther: (card) => harnessSubagents.read(card.harness as ChildHarness, card.sessionId),
   forget: (transcript) => subagentReader.forget(transcript),
-  monitors: (transcript) => subagentReader.monitors(transcript),
+  monitors: (transcript, startedAt) => subagentReader.monitors(transcript, startedAt),
   announceMonitors: (row) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('terminal:monitors', row)
     monitorBus.emit('monitors', row)

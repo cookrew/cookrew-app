@@ -9,6 +9,7 @@ import { extname } from 'node:path'
 
 const port = 18680
 const origin = `http://127.0.0.1:${port}`
+const showBackgroundActivity = process.argv.includes('--background-activity')
 const output = new URL('../build/web/', import.meta.url)
 const fx = JSON.parse(await readFile(new URL('../app/testdata/fleet.json', import.meta.url), 'utf8'))
 const transcript = JSON.parse(await readFile(new URL('./ref-fixture/transcript.json', import.meta.url), 'utf8'))
@@ -217,12 +218,18 @@ createServer(async (req, res) => {
       res.once('close', () => fleetListeners.delete(res))
       console.log('fleet stream')
       return hold(res)
-    case 'GET /api/events':
+    case 'GET /api/events': {
       sse(res)
       if (!url.searchParams.has('boot')) res.write(`event: workspace\ndata: ${JSON.stringify(canvas(seat))}\n\n`)
       res.write(`event: workspaces\ndata: ${JSON.stringify(list(seat ?? snap.focusedWorkspaceId))}\n\n`)
+      if (showBackgroundActivity) {
+        const startedAt = Date.now() - 42_000
+        const lists = { 'rr-checker': [{ id: 'demo-shell', kind: 'shell', description: 'Build the console', startedAt }] }
+        res.write(`event: monitors-all\ndata: ${JSON.stringify({ lists })}\n\n`)
+      }
       console.log(`stream → ${seat ?? 'desktop focus'}`)
       return hold(res)
+    }
   }
   const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
   // Read the folder on each request: a rebuild renames the hashed .wasm.

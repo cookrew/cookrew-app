@@ -36,7 +36,7 @@ export interface SubagentSweepDeps {
   /** Let go of what the reader holds for a transcript no card reads any more. */
   readonly forget?: (transcript: string) => void
   /** The session's monitors (subagents.ts · monitors), read beside its subagents. */
-  readonly monitors?: (transcript: string) => Promise<MonitorInfo[]>
+  readonly monitors?: (transcript: string, processStartedAt: number | null) => Promise<MonitorInfo[]>
   /** One card's list changed (an empty list when its subagents are gone). */
   readonly announce: (row: { terminalId: string; subagents: SubagentInfo[] }) => void
   /** One card's live monitors changed. */
@@ -81,7 +81,7 @@ export class SubagentSweep {
             const transcript = this.transcriptOf(card)
             const processStartedAt = started.get(card.sessionId) ?? null
             subs = await this.deps.read(transcript, processStartedAt)
-            if (this.deps.monitors) this.setMonitors(card.id, liveMonitors(await this.deps.monitors(transcript), processStartedAt))
+            if (this.deps.monitors) this.setMonitors(card.id, liveMonitors(await this.deps.monitors(transcript, processStartedAt), processStartedAt))
           }
         } catch {
           continue

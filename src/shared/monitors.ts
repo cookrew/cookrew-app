@@ -17,7 +17,9 @@ export type MonitorEnd = 'completed' | 'stopped' | 'failed' | 'killed'
 export interface MonitorInfo {
   /** The task id Claude gave it: events and the end notice carry it. */
   readonly id: string
-  /** What the agent said it is watching: the tool call's description. */
+  /** Background Bash uses the same stream. Missing kind is a Monitor from older hosts. */
+  readonly kind?: 'shell'
+  /** The tool call's description. */
   readonly description: string
   readonly startedAt: number
   /** Its timeout, when it has one. */
@@ -40,7 +42,7 @@ export interface MonitorInfo {
  */
 export const monitorLive = (m: MonitorInfo, processStartedAt: number | null, now: number = Date.now()): boolean =>
   m.ended === null &&
-  (processStartedAt === null || m.startedAt >= processStartedAt) &&
+  (processStartedAt === null ? m.kind !== 'shell' : m.startedAt >= processStartedAt) &&
   (m.timeoutMs === null || now - m.startedAt < m.timeoutMs + 60_000)
 
 export const liveMonitors = (all: readonly MonitorInfo[], processStartedAt: number | null, now: number = Date.now()): MonitorInfo[] =>
@@ -52,7 +54,9 @@ export function sameMonitors(a: readonly MonitorInfo[], b: readonly MonitorInfo[
     a.length === b.length &&
     a.every((x, i) => {
       const y = b[i]
-      return x.id === y.id && x.events === y.events && x.lastEvent === y.lastEvent && x.ended === y.ended && x.lastAt === y.lastAt
+      return x.id === y.id && x.kind === y.kind && x.description === y.description &&
+        x.startedAt === y.startedAt && x.timeoutMs === y.timeoutMs && x.events === y.events &&
+        x.lastEvent === y.lastEvent && x.ended === y.ended && x.lastAt === y.lastAt
     })
   )
 }
