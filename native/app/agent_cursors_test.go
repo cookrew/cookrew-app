@@ -18,9 +18,6 @@ import (
 
 var t0 = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 
-// noStay: no agent is holding work, as on a card no turn backs.
-func noStay(string) bool { return false }
-
 func sig(agent, verb string, x, y float64, extra map[string]any) useSignalIn {
 	m := map[string]any{"agent": agent, "card": "c1", "use": "browser", "verb": verb, "at": 1,
 		"point": map[string]float64{"x": x, "y": y}, "viewport": map[string]float64{"width": 1000, "height": 500}}
@@ -82,7 +79,7 @@ func TestCursorParksDimsAndLeaves(t *testing.T) {
 			t.Fatalf("after %v: %v, want %v", c.after, got, c.want)
 		}
 	}
-	if len(liveCursors(list, t0.Add(cursorLeaveAfter), noStay)) != 0 {
+	if len(liveCursors(list, t0.Add(cursorLeaveAfter))) != 0 {
 		t.Fatal("a cursor idle a minute has left")
 	}
 	// Parked, it stays on its element: no flight home (use-cursors.ts did).
@@ -109,7 +106,7 @@ func TestAtMostEightCursorsTheIdlestGivesWay(t *testing.T) {
 func TestChipsThatWouldOverlapStackNewestOnTop(t *testing.T) {
 	list := withSignal(nil, sig("older", "click", 100, 100, nil), t0)
 	list = withSignal(list, sig("newer", "click", 104, 102, nil), t0.Add(time.Second))
-	got := layoutCursors(list, func(id string) string { return id }, 1000, 500, t0.Add(2*time.Second), false, noStay)
+	got := layoutCursors(list, func(id string) string { return id }, 1000, 500, t0.Add(2*time.Second), false)
 	if len(got) != 2 || got[0].Agent != "older" || got[1].Agent != "newer" {
 		t.Fatalf("oldest first, newest drawn last: %+v", got)
 	}
@@ -128,7 +125,7 @@ func TestChipsThatWouldOverlapStackNewestOnTop(t *testing.T) {
 
 func TestOffTheFrameIsAnEdgeMarker(t *testing.T) {
 	list := withSignal(nil, sig("a", "click", 300, 900, nil), t0)
-	got := layoutCursors(list, func(string) string { return "A" }, 1000, 500, t0, false, noStay)
+	got := layoutCursors(list, func(string) string { return "A" }, 1000, 500, t0, false)
 	if !got[0].Off || got[0].PY != 492 || got[0].PX != 300 {
 		t.Fatalf("below the fold sits on the bottom edge: %+v", got[0])
 	}
@@ -154,7 +151,7 @@ func TestElementBoxAndLabelAreCarried(t *testing.T) {
 func TestReducedMotionLandsAtOnce(t *testing.T) {
 	list := withSignal(nil, sig("a", "click", 100, 100, nil), t0)
 	list = withSignal(list, sig("a", "click", 900, 400, nil), t0.Add(time.Second))
-	got := layoutCursors(list, func(string) string { return "A" }, 1000, 500, t0.Add(time.Second), true, noStay)
+	got := layoutCursors(list, func(string) string { return "A" }, 1000, 500, t0.Add(time.Second), true)
 	if !nearF(got[0].PX, 900) || !nearF(got[0].PY, 400) {
 		t.Fatalf("reduced motion: %v %v", got[0].PX, got[0].PY)
 	}
@@ -195,7 +192,7 @@ func cursorPage(t *testing.T, signals ...string) (*Store, image.Image, []placedC
 	}
 	img := ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", W, H) }, W, H, 1)
 	// The layout this frame was drawn from, to check the frame against.
-	placed := layoutCursors(s.use.cursors["c1"], s.cursorName, W, H, time.Now(), false, noStay)
+	placed := layoutCursors(s.use.cursors["c1"], s.cursorName, W, H, time.Now(), false)
 	return s, img, placed
 }
 
@@ -322,7 +319,7 @@ func TestEveryCursorOnACardHasItsOwnHue(t *testing.T) {
 func TestAChipMovedFromItsCursorIsTethered(t *testing.T) {
 	list := withSignal(nil, sig("older", "click", 100, 100, nil), t0)
 	list = withSignal(list, sig("newer", "click", 104, 102, nil), t0.Add(time.Second))
-	got := layoutCursors(list, func(id string) string { return id }, 1000, 500, t0.Add(2*time.Second), false, noStay)
+	got := layoutCursors(list, func(id string) string { return id }, 1000, 500, t0.Add(2*time.Second), false)
 	moved := 0
 	for _, p := range got {
 		if p.Tethered {
@@ -332,7 +329,7 @@ func TestAChipMovedFromItsCursorIsTethered(t *testing.T) {
 	if moved == 0 {
 		t.Fatal("a chip stacking moved has no tether")
 	}
-	alone := layoutCursors(withSignal(nil, sig("a", "click", 100, 100, nil), t0), func(string) string { return "A" }, 1000, 500, t0, false, noStay)
+	alone := layoutCursors(withSignal(nil, sig("a", "click", 100, 100, nil), t0), func(string) string { return "A" }, 1000, 500, t0, false)
 	if alone[0].Tethered {
 		t.Fatal("a chip where it belongs needs no tether")
 	}
@@ -343,7 +340,7 @@ func TestEdgeMarkerPointsWhereTheAgentActs(t *testing.T) {
 		x, y float64
 		want string
 	}{{300, 900, "down"}, {300, -50, "up"}, {1400, 200, "right"}, {-30, 200, "left"}} {
-		got := layoutCursors(withSignal(nil, sig("a", "click", c.x, c.y, nil), t0), func(string) string { return "A" }, 1000, 500, t0, false, noStay)
+		got := layoutCursors(withSignal(nil, sig("a", "click", c.x, c.y, nil), t0), func(string) string { return "A" }, 1000, 500, t0, false)
 		if got[0].Toward != c.want {
 			t.Fatalf("%v,%v: %q, want %q", c.x, c.y, got[0].Toward, c.want)
 		}
@@ -430,24 +427,4 @@ func turnDotColor(t *testing.T, turn string) ui.Color {
 	t.Helper()
 	col, _ := turnDot(turn)
 	return col
-}
-
-// QA (Note Dev, 2026-12-06): an agent holding a TODO while thinking/waiting
-// keeps its cursor parked on that row past the leave time; it leaves once the
-// agent replies or goes idle.
-func TestACursorStaysWhileItsAgentHoldsWork(t *testing.T) {
-	t0 := time.Unix(1000, 0)
-	list := withSignal(nil, sig("solo", "fill", 200, 120, nil), t0)
-	late := t0.Add(cursorLeaveAfter + time.Second)
-	stay := func(agent string) bool { return agent == "solo" }
-	if got := liveCursors(list, late, noStay); len(got) != 0 {
-		t.Fatalf("a cursor with nobody on the work stayed: %v", got)
-	}
-	if got := liveCursors(list, late, stay); len(got) != 1 {
-		t.Fatalf("a cursor whose agent holds the work left: %v", got)
-	}
-	placed := layoutCursors(list, func(string) string { return "A" }, 1000, 500, late, false, stay)
-	if len(placed) != 1 || placed[0].Phase != cursorParked {
-		t.Fatalf("held cursor: %+v, want one parked", placed)
-	}
 }
