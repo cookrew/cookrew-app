@@ -238,3 +238,47 @@ func luminance(c ui.Color) float64 { return skinLuminance(fmt.Sprintf("#%02x%02x
 func contrastOf(a, b ui.Color) float64 {
 	return skinContrast(fmt.Sprintf("#%02x%02x%02x", a.R, a.G, a.B), fmt.Sprintf("#%02x%02x%02x", b.R, b.G, b.B))
 }
+
+// THE CHAT BODY WEARS THE THEME FACE (Theme QA, 0.7.15): the log look's prompts,
+// steps and replies, and a room's lines in it, set their words in the serif
+// whatever the skin. The renderer sets them in --fv-serif (the skin's display
+// face: Glass's mono, POI's Plex Sans); here that is k.face(), which keeps the
+// serif for a skin without a VI (Paper). No bare Serif in those places, and none
+// inside markdownIn, whose paragraphs and headings take the face they are given.
+var bareSerif = regexp.MustCompile(`(^|[^\w.])Serif\b`)
+
+func TestChatBodyWearsTheThemeFace(t *testing.T) {
+	scan := func(file, from, to string) {
+		t.Helper()
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(b)
+		if from != "" {
+			at := strings.Index(src, from)
+			if at < 0 {
+				t.Fatalf("%s: no %q", file, from)
+			}
+			src = src[at:]
+			if end := strings.Index(src[len(from):], to); end >= 0 {
+				src = src[:len(from)+end]
+			}
+		}
+		for i, line := range strings.Split(src, "\n") {
+			code, _, _ := strings.Cut(line, "//")
+			if bareSerif.MatchString(code) {
+				t.Errorf("%s: the chat body is set in a hard-coded serif (use k.face()): %s", file, strings.TrimSpace(line))
+				_ = i
+			}
+		}
+	}
+	scan("p2_log.go", "", "")
+	scan("p4_room_lines.go", "func (s *Store) p4TranscriptRoomLines", "\n}\n")
+	scan("md_view.go", "func markdownIn(", "\n}\n")
+	for id, want := range map[string]string{"glass": faceMono, "poi": poiFace, "ink": Serif} {
+		if got := InkOf(id, true).face(); got != want {
+			t.Errorf("%s: the chat body would be %q, want %q", id, got, want)
+		}
+	}
+}

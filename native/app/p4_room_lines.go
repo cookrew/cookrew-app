@@ -87,7 +87,7 @@ func (s *Store) p4TranscriptRoomLines(c *ui.Context, k Ink, a *FleetAgent, w flo
 				if msg.Author.Role != "agent" {
 					p4RoomTag(c, k, "@"+msg.Author.Username, msg.Author.Username)
 				}
-				markdownIn(c, k, msg.Text, w, Serif, 1.45, true)
+				markdownIn(c, k, msg.Text, w, k.face(), k.face(), 1.45, true)
 			})
 		}
 		return
