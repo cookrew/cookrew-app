@@ -118,6 +118,18 @@ func (k Ink) focusMarks(el ui.Element, focused bool) ui.Element {
 	})
 }
 
+// control is a pressable button in the VI's hand: square, one 1px edge, raised.
+func (k Ink) control(el ui.Element) ui.Element {
+	if k.VI == nil {
+		return el
+	}
+	el = el.Radius(0)
+	if k.VI.Shape.Shadow == "none" {
+		el = k.raised(el)
+	}
+	return el
+}
+
 // sunken paints a field: dark top/left, light bottom/right, the VI's 1px line.
 func (k Ink) sunken(el ui.Element) ui.Element {
 	if k.VI == nil || k.VI.Shape.Shadow != "none" {

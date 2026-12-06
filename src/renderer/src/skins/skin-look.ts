@@ -726,6 +726,8 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
   if (vi.shape.square) {
     // POI's first rule: no circle, no radius, anywhere.
     parts.push(`${scope} *, ${scope} *::before, ${scope} *::after {\n  border-radius: 0 !important;\n}`)
+    // And its icons: one 1.5px line, square ends.
+    parts.push(`${scope} :is(svg, svg *) {\n  stroke-linecap: butt !important;\n  stroke-linejoin: miter !important;\n}\n${scope} svg [stroke]:not([stroke='none']) {\n  stroke-width: 1.5 !important;\n}`)
   }
   if (vi.shape.shadow === 'none') {
     parts.push(`${scope} :is(.cr-dock, .cr-prompt, .cr-sheet, .gs-sheet, .cr-more-menu, .cr-tune-rail, .zv-fv-card, .zv-fv-head) {\n  box-shadow: none !important;\n}`)

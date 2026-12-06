@@ -60,6 +60,10 @@ func main() {
 			StateKey:  "main",
 			Content:   content,
 			Hidden:    shellHidden(),
+			// The Glass theme draws no background of its own and lets the
+			// system's material show the desktop behind it (skin_vi.go).
+			Transparent: true,
+			Vibrancy:    mygo.VibrancyUnderWindow,
 		})
 		sandboxHooks(win, store.Drive)
 		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
