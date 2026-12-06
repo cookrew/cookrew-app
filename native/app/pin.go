@@ -38,8 +38,15 @@ func (s *Store) setPinned(id string, on bool) {
 	}
 	was := card.Pinned
 	card.Pinned = on
-	if !on && st.railFront == id {
-		st.railFront = ""
+	if !on {
+		// The page was warm for the rail: unpinning ends its stream at once,
+		// wherever the app stands (todo_rail.go · closeCastUnlessPinned).
+		if s.cast != nil && s.cast.id == id {
+			s.closeCast()
+		}
+		if st.railFront == id {
+			st.railFront = ""
+		}
 	}
 	ctx := s.ctx
 	go func() {

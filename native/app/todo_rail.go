@@ -144,15 +144,19 @@ func (s *Store) railControls(c *ui.Context, k Ink, card *Card, title string, h f
 	return width
 }
 
-// leaveTodoRail ends the rail's streams when the Agents view is left: nothing else shows them.
-func (s *Store) leaveTodoRail() {
+// closeCastUnlessPinned keeps the rail's page WARM while its card stays pinned:
+// leaving the Agents view no longer closes the stream, so coming back shows the
+// page it was on, with no reload and no blank. It closes only when the card is
+// no longer pinned in the open workspace (an unpin, a removed card, another
+// workspace, or a page the other cast took over).
+func (s *Store) closeCastUnlessPinned() {
 	if s.cast == nil {
 		return
 	}
 	for _, card := range s.pinnedCards() {
 		if s.cast.id == card.ID {
-			s.closeCast()
 			return
 		}
 	}
+	s.closeCast()
 }

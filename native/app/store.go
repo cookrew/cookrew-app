@@ -464,6 +464,9 @@ func (s *Store) applyWorkspace(raw json.RawMessage) bool {
 		return false
 	}
 	s.Workspace, s.Err = w, ""
+	// Another workspace's pinned cards are not this one's: a warm rail page
+	// that is not pinned there is let go (todo_rail.go).
+	s.closeCastUnlessPinned()
 	return true
 }
 
@@ -623,8 +626,10 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 func (s *Store) goStop(stop Stop) {
 	s.openFull("")
 	s.openItem("")
+	// The pinned page stays warm through the walk (todo_rail.go): only a card
+	// that is no longer pinned is let go.
 	if stop != StopAgents {
-		s.leaveTodoRail()
+		s.closeCastUnlessPinned()
 	}
 	s.stop = stop
 	s.card = ""

@@ -215,7 +215,9 @@ func railTarget(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 }
 
 // Leaving the Agents view ends the rail's stream: nothing else shows it.
-func TestLeavingTheAgentsViewEndsTheRailStream(t *testing.T) {
+// The rail's page is kept warm (owner via 版本经理, 2026-12-06): leaving the
+// Agents view no longer ends its stream; an unpin does.
+func TestLeavingTheAgentsViewKeepsTheRailStreamWarm(t *testing.T) {
 	s, _, _, cancel := deepStore(t)
 	defer cancel()
 	pinCard(t, s, "rr-browser")
@@ -225,9 +227,14 @@ func TestLeavingTheAgentsViewEndsTheRailStream(t *testing.T) {
 	if s.cast == nil || s.cast.id != "rr-browser" {
 		t.Fatalf("the rail opened no stream: %+v", s.cast)
 	}
+	warm := s.cast
 	s.goStop(StopWorkspaces)
+	if s.cast != warm {
+		t.Errorf("the rail's stream was let go with the view: %+v", s.cast)
+	}
+	s.setPinned("rr-browser", false)
 	if s.cast != nil {
-		t.Errorf("the rail's stream outlived the view: %+v", s.cast)
+		t.Errorf("an unpinned page kept its stream: %+v", s.cast)
 	}
 }
 
@@ -287,5 +294,37 @@ func TestTheRailStandsThroughTheWalkToAgents(t *testing.T) {
 	}
 	if !railUp(tt) {
 		t.Fatalf("the rail is missing mid-walk: %q", tt.Texts())
+	}
+}
+
+// Leaving the Agents view must not throw the pinned page away: coming back
+// shows the page it was on, with no reload (owner via 版本经理, 2026-12-06).
+func TestThePinnedRailPageStaysWarm(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-browser")
+	s.goStop(StopAgents)
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.Frame()
+	tt.Frame()
+	pump("the rail's page", func() bool { return s.cast != nil })
+	warm := s.cast
+	s.goStop(StopWorkspaces)
+	tt.Frame()
+	tt.Frame()
+	if s.cast != warm {
+		t.Fatal("leaving the Agents view closed the pinned page")
+	}
+	s.goStop(StopAgents)
+	tt.Frame()
+	tt.Frame()
+	if s.cast != warm {
+		t.Fatal("coming back reopened the pinned page instead of keeping it")
+	}
+	// Unpinning is what ends it.
+	s.setPinned("rr-browser", false)
+	pump("the unpin", func() bool { return s.cast == nil })
+	if s.cast != nil {
+		t.Fatal("an unpinned page kept its stream")
 	}
 }
