@@ -25,7 +25,7 @@
 /** Text a dropped-but-recoverable attach leaves on screen. */
 const TRANSIENT_DISCONNECT =
   /lost connection to server|os error 35|resource temporarily unavailable|\beagain\b/i
-const SERVER_SHUTDOWN = /herdr: server shut down: terminal \S+ exited/i
+const SERVER_SHUTDOWN = /herdr: server shut down: (?:terminal \S+ exited|server is shutting down)/i
 
 /**
  * Exits that mean "the pane is gone", never worth reattaching. `agent attach`

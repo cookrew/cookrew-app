@@ -59,6 +59,12 @@ Supporting suites: `tests/session-watch.test.ts` (TraceReader.watchSpec resoluti
 - **G9 matrix gate** — which harness supports which optional feature and plumbing is PINNED; Claude keeps every optional feature; the route dial and R1 give the same not-routable reason; `traceParser` ⇔ `turns: 'file'`; `minted`/`exclusive-dir` stay with the harness whose code implements them.
 - **G10 copy gate** — for every harness, `withoutSessionFlags(resumeCommand(cmd, key))` no longer names `key`: a fork, team copy or published template never resumes (and appends to) the source's session.
 
+### Verify Codex resume after a Herdr restart
+
+Run the daemon in an isolated `HOME`, `XDG_CONFIG_HOME`, `TMPDIR`, and user-data directory, with unused mobile ports. Put `herdr` and `codex` on this daemon's `PATH` and set `COOKREWD_ALLOW_HERDR=1` and `COOKREW_MULTIPLEXER=herdr`. Clear inherited `HERDR_SOCKET_PATH`, `HERDR_SESSION`, and `HERDR_CONFIG_PATH` so commands stay on the fixture's server. Keep the terminal stream open through `herdr --session cookrew server stop` so the attach client sees the shutdown.
+
+Use a disposable saved `openai` thread and choose a Magpie route on its card. Verify the first boot and the boot after shutdown both show the Codex composer, pass the same thread UUID to `codex resume`, and use `model_provider="openai"`. The route should show `effective: direct` with the selected model deferred to a new thread. A local stub gateway and a synthetic API key suffice for this check because it stops at the composer.
+
 ## 5. Current capability matrix
 
 | Harness | Binding | Resume | Trace | Turn history | Restore |

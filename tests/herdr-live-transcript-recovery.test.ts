@@ -134,7 +134,10 @@ describe('live transcript recovery', () => {
     stable.dispose()
   })
 
-  it('rebuilds a Codex boot after a server restart without reusing the old route', async () => {
+  it.each([
+    'herdr: server shut down: terminal term_test exited',
+    'herdr: server shut down: server is shutting down'
+  ])('rebuilds a Codex boot after %s without reusing the old route', async (shutdown) => {
     const thread = '01a24a66-b087-75e2-9c27-312260954d8d'
     const starts: AttachSpec[] = []
     const prepareBoot = vi.fn(() => ({
@@ -151,7 +154,7 @@ describe('live transcript recovery', () => {
     })
     expect(prepareBoot).not.toHaveBeenCalled()
 
-    processes[0].emitData('herdr: server shut down: terminal term_test exited')
+    processes[0].emitData(shutdown)
     processes[0].emitExit(1)
     await vi.advanceTimersByTimeAsync(250)
 
