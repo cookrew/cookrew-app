@@ -52,7 +52,11 @@ export const CENTER_OF = (selector: string): string => `(() => {
   const r = el.getBoundingClientRect()
   const id = el.id ? '#' + el.id : ''
   const words = (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim()
-  const label = (el.tagName.toLowerCase() + id + (words ? ' "' + words.slice(0, 32) + '"' : '')).slice(0, ${LABEL_MAX})
+  // A page can name the thing an action lands on for the cursor chip: the
+  // sheet sets data-use-label="L5 · <task>" on a row's command, so the chip
+  // says the row, not "input#act-L5".
+  const named = el.getAttribute('data-use-label')
+  const label = (named || (el.tagName.toLowerCase() + id + (words ? ' "' + words.slice(0, 32) + '"' : ''))).slice(0, ${LABEL_MAX})
   return {
     x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: innerWidth, h: innerHeight,
     box: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
