@@ -18,18 +18,17 @@
  * done, gone) passes at once, unless the agent's own file has not closed the
  * turn (`turnOpen`). HERDR GOING QUIET OVER AN OPEN TURN says nothing by itself
  * (owner, 2026-11-05: a running agent read DONE after a restart), so the pane
- * decides: its spinner holds the agent working, read again while herdr stays
- * quiet, and no spinner retracts. The file alone never holds it: Claude writes
- * no marker for an interrupted turn, so an open turn is not proof of a running
- * one. The same read finds a turn herdr never spoke of at all.
+ * decides: a live spinner holds the agent working, and a question on the pane
+ * keeps it waiting with its choices. Recheck while either is visible. The file
+ * alone never holds a phase: Claude writes no marker for an interrupted turn.
  *
  * WAITING, the pane is the only place a mirrorless card can read the menu from
  * (shared/wait-choice.ts), so it is handed on (`menu`), and read again while
  * the word holds: a first read may catch a menu half drawn, and an answer given
  * through a mirror since gone leaves the next question up with no word from herdr.
  */
-import { isLiveStatus, parseAgentGlance, uiCommandOpen } from '../shared/turn'
-import type { TurnPhase } from '../shared/turn'
+import { isLiveStatus, parseAgentGlance, uiCommandOpen, type TurnPhase } from '../shared/turn'
+import { menuAsksOnScreen } from '../shared/wait-choice'
 
 const RECHECK_MS = 2000
 /** A picker left open for minutes is not worth a pane read every 2 s forever. */
@@ -41,8 +40,11 @@ const MAX_MENU_READS = 300
 /** The pace of a hold over herdr's silence, and how long a spinner alone is believed. */
 const HOLD_MS = 6000
 const MAX_HOLD_READS = 150
+const MAX_CAPTURE_RETRIES = 3
 /** The word for herdr's silence over an open turn: its sweep repeats it every 30 s. */
 const QUIET = 'quiet'
+
+const asks = (rows: string): boolean => menuAsksOnScreen(rows) && !uiCommandOpen(rows)
 
 /** The rule TurnTracker.poll trusts over a stuck word: a live status above the box. */
 const spinnerOn = (screen: string): boolean => {
@@ -53,12 +55,14 @@ const spinnerOn = (screen: string): boolean => {
 export interface BackendPhaseGateDeps {
   /** The pane's recent text, or null when it cannot be read. */
   read: (terminalId: string) => Promise<string | null>
+  /** Physical rows preserve question menu alignment. Defaults to read. */
+  readRows?: (terminalId: string) => Promise<string | null>
   /** herdr's current word for the terminal, as a phase (null = nothing to show). */
   current: (terminalId: string) => TurnPhase | null
   /** Hand the checked phase on (TurnTracker.observeBackendPhase). */
   apply: (terminalId: string, phase: TurnPhase | null, agent: boolean) => void
   /** Read the menu of a terminal waiting on the human. */
-  menu?: (terminalId: string) => Promise<void>
+  menu?: (terminalId: string, rows?: string) => Promise<void>
   /** The agent's own file has not closed its last turn (TurnTracker.turnOpen). Asked on every sweep: must be cheap. */
   turnOpen?: (terminalId: string) => boolean
   schedule?: (run: () => void, ms: number) => unknown
@@ -67,6 +71,8 @@ export interface BackendPhaseGateDeps {
 
 export interface BackendPhaseGate {
   observe: (terminalId: string, phase: TurnPhase | null, agent: boolean) => void
+  /** Retract the phase and invalidate reads when the pane is being retired. */
+  forget: (terminalId: string, agent: boolean) => void
 }
 
 export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhaseGate {
@@ -78,12 +84,23 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
   const timers = new Map<string, unknown>()
   /** The last word seen per terminal: the oracle sweep repeats it, and a repeat is no news. */
   const last = new Map<string, string>()
+  /** A question proved by the pane, independent of herdr's word or the file watcher. */
+  const questions = new Set<string>()
 
   const clearTimer = (terminalId: string): void => {
     const timer = timers.get(terminalId)
     if (timer === undefined) return
     cancel(timer)
     timers.delete(terminalId)
+  }
+
+  const refreshMenu = async (terminalId: string, mine: number, screen?: string | null): Promise<void> => {
+    // The check just read this pane; use its frame rather than a second, newer one.
+    const rows = screen ?? (deps.readRows ? await deps.readRows(terminalId) : await deps.read(terminalId))
+    if (seq.get(terminalId) !== mine || rows === null) return
+    if (asks(rows)) questions.add(terminalId)
+    else questions.delete(terminalId)
+    await deps.menu?.(terminalId, rows)
   }
 
   /** Read the waiting pane again, as long as the same word holds. */
@@ -96,33 +113,74 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
         const next = (): void => {
           if (seq.get(terminalId) === mine && reads < MAX_MENU_READS) watchMenu(terminalId, mine, MENU_WATCH_MS, reads + 1)
         }
-        void Promise.resolve(deps.menu?.(terminalId)).then(next, next)
+        void refreshMenu(terminalId, mine).then(next, next)
       }, ms)
     )
   }
 
-  /** herdr is quiet and the turn is open: what the pane shows stands until it stops, or the turn closes. */
-  const hold = (terminalId: string, agent: boolean, mine: number, reads = 0): void => {
-    const retract = (): void => {
-      if (seq.get(terminalId) === mine) deps.apply(terminalId, null, agent)
+  const forget = (terminalId: string, agent: boolean): void => {
+    clearTimer(terminalId)
+    seq.delete(terminalId)
+    last.delete(terminalId)
+    questions.delete(terminalId)
+    deps.apply(terminalId, null, agent)
+  }
+
+  /** Recheck the pane while it still shows a question or a running turn. */
+  const hold = (terminalId: string, agent: boolean, mine: number, state = { spinnerReads: 0, misses: 0, settling: false, rechecked: false }): void => {
+    const fresh = (): boolean => seq.get(terminalId) === mine
+    const canRead = (): boolean => questions.has(terminalId) || deps.turnOpen?.(terminalId) === true
+    const next = (nextState: typeof state, ms = HOLD_MS): void => {
+      timers.set(terminalId, schedule(() => {
+        timers.delete(terminalId)
+        if (!fresh()) return
+        if (canRead()) hold(terminalId, agent, mine, nextState)
+        else forget(terminalId, agent)
+      }, ms))
     }
-    void deps.read(terminalId).then((screen) => {
-      if (seq.get(terminalId) !== mine) return
-      if (screen === null || !spinnerOn(screen) || reads >= MAX_HOLD_READS) {
-        retract()
+    const missed = (): void => {
+      if (!fresh()) return
+      if (state.misses < MAX_CAPTURE_RETRIES && canRead()) next({ ...state, misses: state.misses + 1 })
+      else forget(terminalId, agent)
+    }
+    const checkScreen = async (): Promise<void> => {
+      const rows = await (deps.readRows ?? deps.read)(terminalId)
+      if (!fresh()) return
+      if (rows === null) return missed()
+      if (canRead() && asks(rows)) {
+        questions.add(terminalId)
+        deps.apply(terminalId, 'waiting', agent)
+        void deps.menu?.(terminalId, rows).catch(() => undefined)
+        next({ spinnerReads: 0, misses: 0, settling: false, rechecked: false })
         return
       }
-      deps.apply(terminalId, 'thinking', agent)
-      timers.set(
-        terminalId,
-        schedule(() => {
-          timers.delete(terminalId)
-          if (seq.get(terminalId) !== mine) return
-          if (deps.turnOpen?.(terminalId)) hold(terminalId, agent, mine, reads + 1)
-          else retract()
-        }, HOLD_MS)
-      )
-    }, retract)
+      const screen = deps.readRows ? await deps.read(terminalId) : rows
+      if (!fresh()) return
+      if (screen === null) return missed()
+      if (deps.turnOpen?.(terminalId) && state.spinnerReads < MAX_HOLD_READS && spinnerOn(screen)) {
+        questions.delete(terminalId)
+        deps.apply(terminalId, 'thinking', agent)
+        next({ spinnerReads: state.spinnerReads + 1, misses: 0, settling: false, rechecked: false })
+        return
+      }
+      // A confirmed question may be caught mid-redraw. Keep it for one more
+      // read that needs nobody else to hold that pane open.
+      if (questions.has(terminalId)) {
+        if (state.rechecked) {
+          questions.delete(terminalId)
+          deps.apply(terminalId, null, agent)
+          return
+        }
+        deps.apply(terminalId, 'waiting', agent)
+        next({ ...state, misses: 0, rechecked: true }, MENU_SETTLE_MS)
+        return
+      }
+      questions.delete(terminalId)
+      deps.apply(terminalId, null, agent)
+      // Herdr can go idle between clearing the spinner and drawing the menu.
+      if (!state.settling && deps.turnOpen?.(terminalId)) next({ ...state, misses: 0, settling: true, rechecked: false }, MENU_SETTLE_MS)
+    }
+    void checkScreen().catch(missed)
   }
 
   const check = (terminalId: string, phase: TurnPhase, agent: boolean, mine: number, tries = 0): void => {
@@ -132,7 +190,8 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
         if (screen === null || !uiCommandOpen(screen)) {
           deps.apply(terminalId, phase, agent)
           if (phase === 'waiting' && deps.menu) {
-            void deps.menu(terminalId).catch(() => undefined)
+            // The unwrapped read cannot show a menu; refreshMenu takes the rows itself.
+            void refreshMenu(terminalId, mine, deps.readRows ? undefined : screen).catch(() => undefined)
             watchMenu(terminalId, mine, MENU_SETTLE_MS)
           }
           return
@@ -156,9 +215,9 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
 
   return {
     observe: (terminalId, phase, agent) => {
-      // Quiet over an open turn: the pane is asked once, and a hold or a rest
-      // covers the sweep's repeats. Only herdr speaking or the turn closing ends it.
-      if (phase === null && agent && deps.turnOpen?.(terminalId)) {
+      // A confirmed question can outlast the file watcher and herdr's blocked word.
+      // Quiet over an open turn: a hold or a rest covers the sweep's repeats.
+      if (phase === null && agent && (questions.has(terminalId) || deps.turnOpen?.(terminalId))) {
         if (last.get(terminalId) === QUIET) return
         last.set(terminalId, QUIET)
         clearTimer(terminalId)
@@ -170,10 +229,7 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
       // A retraction passes at once and forgets the terminal: a read still in
       // flight finds no sequence and is dropped, and nothing outlives a card.
       if (phase === null) {
-        clearTimer(terminalId)
-        seq.delete(terminalId)
-        last.delete(terminalId)
-        deps.apply(terminalId, null, agent)
+        forget(terminalId, agent)
         return
       }
       // The same word again is no news: a check in flight or a re-read timer
@@ -192,6 +248,7 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
         return
       }
       check(terminalId, phase, agent, mine)
-    }
+    },
+    forget
   }
 }
