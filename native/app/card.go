@@ -106,7 +106,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}
 		At(who.Children(func() {
 			// Its name renames on a double-click, as the crew's does (name_edit.go).
-			s.nameHostWith(c, k, host, a.ID, a.Name, nameLook{Serif, L(15), 600, k.Ink, L(180)}, nil, func(shown string) ui.Element {
+			s.nameHostWith(c, k, host, a.ID, a.Name, nameLook{k.face(), L(15), 600, k.Ink, L(180)}, nil, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(k.face()).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
 			})
 			col, weight := stateColor(k, status)

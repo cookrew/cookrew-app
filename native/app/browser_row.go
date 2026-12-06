@@ -106,7 +106,7 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				if searching {
-					marked(c, k, markParts(card.Name, terms), Serif, 14, k.Ink).FontWeight(600).SingleLine()
+					marked(c, k, markParts(card.Name, terms), k.face(), 14, k.Ink).FontWeight(600).SingleLine()
 				} else {
 					ui.Text(c, card.Name).Font(k.face()).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
 				}

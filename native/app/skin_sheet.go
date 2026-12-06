@@ -76,7 +76,7 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 	worn := s.skinWorn()
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(120).Padding(20).Background(k.Scrim).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {}).Children(func() {
-		sheet := ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+		sheet := k.Panel(ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)), "sheet").
 			Role(ui.RoleDialog).Label("Skin")
 		if !k.squareChrome() {
 			sheet = sheet.Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
@@ -84,8 +84,8 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 		sheet.Children(func() {
 			ui.Column(c).Width(sw-2).Padding(22, 24).Children(func() {
 				gsHead(c, k, "Skin", func() { s.skinSheet = false })
-				ui.Text(c, "The whole app’s look, kept with your account: every Mac signed in to it, and every phone paired with them, wears the same one.").
-					Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).Width(inner)
+				k.note(c, "The whole app’s look, kept with your account: every Mac signed in to it, and every phone paired with them, wears the same one.", 12).
+					LineHeight(1.25).TextColor(k.InkSoft).Width(inner)
 				ui.Column(c).Width(inner).Gap(10).Margin(14, 0, 10, 0).Role(ui.RoleRadioGroup).Label("Skins").Children(func() {
 					for row := 0; row < len(skinCatalog); row += cols {
 						ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Stretch).Children(func() {
@@ -95,7 +95,7 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 						})
 					}
 				})
-				ui.Text(c, "Wearing "+skinOf(worn).Name+".").Font(Sans).FontSize(11.5).TextColor(k.Muted).Margin(5, 0, 0, 0)
+				k.note(c, "Wearing "+skinOf(worn).Name+".", 11.5).TextColor(k.Muted).Margin(5, 0, 0, 0)
 			})
 		})
 	})
@@ -137,7 +137,7 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 			ui.Text(c, sk.Zh).Font(k.face()).FontSize(14).TextColor(k.Muted)
 		})
 		if !narrow {
-			ui.Text(c, sk.Note).Font(Sans).FontSize(11.5).LineHeight(1.35).TextColor(k.Muted).Width(w - 16)
+			k.note(c, sk.Note, 11.5).LineHeight(1.35).TextColor(k.Muted).Width(w - 16)
 		}
 		if sk.Mode != "both" {
 			mode := "Always light"

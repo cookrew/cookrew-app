@@ -103,12 +103,12 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 
 	poi := s.pageSkin() == "poi"
 	sheet := ui.Box(c).Size(f(sw), f(sh))
-	head, faceFont, titleInk, closeRadius := k, Serif, k.Ink, float32(11)
+	head, faceFont, titleInk, closeRadius := k, k.face(), k.Ink, float32(11)
 	if poi {
 		sheet = poiFrame(sheet, k)
 		head, faceFont, titleInk, closeRadius = InkOf("poi", true), k.Face, k.Gold, 0
 	} else {
-		sheet = sheet.Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow))
+		sheet = k.Panel(sheet.Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)), "card")
 	}
 	At(sheet.Clip().Children(func() {
 		if poi {
@@ -186,13 +186,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 // itemFace is an item's face (zoom.css · .zv-fv-face): a note's ¶, a page's initial on its tint.
 func (s *Store) itemFace(c *ui.Context, k Ink, t thing, d float32) ui.Element {
 	if t.Kind == "note" {
-		return ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "¶").Font(Mono).FontSize(16).FontWeight(600).TextColor(k.Ink)
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
 	// full-views.css · .zv-fv-face.browser: the seal, whichever page it is (its tint is the dot's).
-	return ui.Box(c).Size(d, d).Radius(k.R(d / 2)).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, initial).Font(Mono).FontSize(16).FontWeight(600).TextColor(k.Card)
 	})
 }

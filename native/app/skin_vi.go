@@ -73,10 +73,15 @@ func (k Ink) face() string {
 // squareChrome is the VI's shape rule: no circle, no radius, anywhere.
 func (k Ink) squareChrome() bool { return k.VI != nil && k.VI.Shape.Square }
 
-// R is a radius as the worn skin draws it: 0 on a square theme.
+// R is a radius as the worn skin draws it: 0 on a square theme, and never more than the
+// VI's own radius on a rounded one (Glass: 4, so a pill is a 4px-cornered key). Only
+// chrome asks R; a face, an avatar or a status dot keeps its own circle.
 func (k Ink) R(v float32) float32 {
 	if k.squareChrome() {
 		return 0
+	}
+	if k.VI != nil && k.VI.Shape.Radius > 0 {
+		return min(v, float32(k.VI.Shape.Radius))
 	}
 	return v
 }
@@ -93,18 +98,14 @@ func (k Ink) darkStrip() bool { return k.VI != nil && k.VI.Chrome.Strip == "dark
 // stripBG is the status strip's band: the machine's dark panel in both schemes
 // (by day the ink, at night the monitor's raised black, never the light night ink).
 func (k Ink) stripBG() ui.Color {
-	if k.Dark {
-		return k.Paper2
-	}
-	return k.Ink
+	ground, _ := k.stripColors()
+	return ground
 }
 
 // stripInk is what is written on the strip: the scheme's light end.
 func (k Ink) stripInk() ui.Color {
-	if k.Dark {
-		return k.Ink
-	}
-	return k.Paper
+	_, ink := k.stripColors()
+	return ink
 }
 
 // stopColors is a stop's pill on the bar: unlit words on the band, and the lit one.
@@ -172,12 +173,18 @@ func (k Ink) drop(el ui.Element, x, y, blur, spread float32, col ui.Color) ui.El
 	return el.Shadow(x, y, blur, spread, col)
 }
 
-// RF is a painter's corner radius as the worn theme draws it: 0 on a square theme.
-func (k Ink) RF(r float32) float32 {
+// FaceR is a face's own circle (an avatar's plate, an item's coin, a face's wait ring):
+// square only where the theme squares everything (POI), never capped to a chrome radius.
+func (k Ink) FaceR(v float32) float32 {
 	if k.squareChrome() {
 		return 0
 	}
-	return r
+	return v
+}
+
+// RF is a painter's corner radius as the worn theme draws it: 0 on a square theme.
+func (k Ink) RF(r float32) float32 {
+	return k.R(r)
 }
 
 // shadow is a drop shadow's colour as the worn theme allows it: none on a flat theme.

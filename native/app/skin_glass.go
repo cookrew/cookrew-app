@@ -40,7 +40,94 @@ func skinBokeh(colors []string, count int) []skinLayer {
 // wearClear is the frame's decision, once: the window has a material behind it and the
 // theme's terminal is glass. View sets k.Clear from it; nothing else asks c.Vibrancy().
 func wearClear(c *ui.Context, k Ink) bool {
-	return k.VI != nil && k.VI.Chrome.Terminal == "glass" && c.Vibrancy()
+	return k.VI != nil && k.VI.Chrome.Terminal == "glass" && c.Vibrancy() && !c.Preferences().ReduceTransparency
+}
+
+// glassVI is whether the worn theme's surfaces are glass at all (with or without the
+// window's material behind them).
+func (k Ink) glassVI() bool {
+	return k.VI != nil && k.VI.Chrome.Terminal == "glass" && len(k.VI.Surfaces) > 0
+}
+
+// Panel makes el one of the VI's floating glass surfaces: a card, sheet, prompt or menu
+// (shared/skins.ts · SkinVI.surfaces). What the frame painted under it shows through,
+// blurred by the layer's blur and tinted by the card colour at its tint, on a 1px light
+// edge, at the VI's radius, with the accent's corner marks. With the system's reduced
+// transparency it is the opaque card under the same edge and marks. Any theme without
+// glass surfaces gets el back as it was built.
+//
+// also paints after the panel's own fill: an element keeps only its last Draw, so a
+// caller that measures or paints in one hands it here instead of chaining another.
+func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.Rect)) ui.Element {
+	after := func(p *ui.Painter, r ui.Rect) {
+		for _, fn := range also {
+			fn(p, r)
+		}
+	}
+	if !k.glassVI() {
+		if len(also) > 0 {
+			el = el.Draw(after)
+		}
+		return el
+	}
+	s, ok := k.VI.Surfaces[role]
+	if !ok {
+		s = k.VI.Surfaces["card"]
+	}
+	radius := float32(k.VI.Shape.Radius)
+	if k.VI.Shape.Square {
+		radius = 0
+	}
+	// The prompt's marks are its focus (skin_vi.go · focusMarks), not its edge.
+	mark := k.VI.Shape.Mark
+	if role == "prompt" {
+		mark = nil
+	}
+	marks := func(p *ui.Painter, r ui.Rect) {
+		if mark != nil {
+			cornerMarks(p, r, k.markInk(), float32(mark.Arm), float32(mark.Thickness))
+		}
+	}
+	el = el.Radius(radius).Border(1, glassEdge)
+	if k.Solid {
+		return el.Background(k.Card).Draw(after).DrawOver(marks)
+	}
+	tint := tinted(k.Card, s.Tint)
+	return el.Material(glass.Blur{Radius: float32(s.Blur)}).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			p.FillRadii(r, [4]float32{radius, radius, radius, radius}, tint)
+			after(p, r)
+		}).
+		DrawOver(marks)
+}
+
+// glassEdge is the glass's 1px light rim (skin-look.ts · viRules: rgba(255,255,255,.18)).
+var glassEdge = ui.RGBA(255, 255, 255, 0.18)
+
+// note is metadata set in the VI's label language (skin-look.ts · viRules: .gs-sub,
+// .skin-note, .skin-mode): mono, capitals, tracked, a step smaller, where the theme says
+// mono-upper; the sans it always was elsewhere.
+func (k Ink) note(c *ui.Context, text string, size float32) ui.Element {
+	if !k.monoLabels() {
+		return ui.Text(c, text).Font(Sans).FontSize(size)
+	}
+	small := size - 1.5
+	tracking := float32(0.08)
+	if k.VI.Type.Tracking > 0 {
+		tracking = float32(k.VI.Type.Tracking)
+	}
+	return ui.Text(c, Caps(text)).Font(Mono).FontSize(small).LetterSpacing(small * tracking)
+}
+
+// stripColors is the frame's dark strip (the dock, the status line) and the ink on it:
+// the palette's dark end, whichever side that is. A light palette (POI) sets its ink as
+// the strip under paper words; a dark one (Glass) keeps its second paper under its ink —
+// the ink there is light, and a light strip on a dark glass stage was a paper capsule.
+func (k Ink) stripColors() (ground, ink ui.Color) {
+	if k.Dark {
+		return k.Paper2, k.Ink
+	}
+	return k.Ink, k.Paper
 }
 
 // glassWear is whether the worn theme is glass and its window clear.
@@ -68,6 +155,15 @@ func (k Ink) GlassSheet() ui.Color {
 		if s, ok := k.VI.Surfaces["sheet"]; ok {
 			return tinted(k.Card, s.Tint)
 		}
+	}
+	return k.Card
+}
+
+// Inner is the fill of what lies inside a glass sheet (the chat under the head): nothing on
+// glass, so the sheet's own glass is what shows; else the card it always was.
+func (k Ink) Inner() ui.Color {
+	if k.glassVI() {
+		return ui.Transparent
 	}
 	return k.Card
 }
@@ -105,16 +201,5 @@ func glassOf(k Ink) (tint float64, blur, radius float32, mark *skinVIMark) {
 // glassSheet makes sheet the glass the VI describes over what is under it: blurred,
 // tinted by the card colour, the accent's brackets at its corners (shape.mark).
 func glassSheet(sheet ui.Element, k Ink) ui.Element {
-	tintA, blur, radius, mark := glassOf(k)
-	tint := k.Card
-	tint.A = uint8(math.Round(tintA * 255))
-	return sheet.Radius(radius).Material(glass.Blur{Radius: blur}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			p.FillRadii(r, [4]float32{radius, radius, radius, radius}, tint)
-		}).
-		DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if mark != nil {
-				cornerMarks(p, r, k.Gold, float32(mark.Arm), float32(mark.Thickness))
-			}
-		})
+	return k.Panel(sheet, "card")
 }

@@ -210,6 +210,10 @@ describe('the glass sheet', () => {
     // or paper shows behind the terminal's transparent cells.
     expect(css).toMatch(/\.popout-terminal \.xterm-viewport \{\s*background-color: transparent !important;/)
     expect(css).toMatch(/prefers-reduced-transparency: reduce/)
+    // One chrome corner: keys and the dock are 4px, not pills; faces are not listed.
+    expect(css).toMatch(/:is\(\.cr-btn,[^)]*\.cr-dock[^)]*\) \{\s*border-radius: 4px !important;/)
+    expect(css).not.toMatch(/vi-avatar[^{]*\{\s*border-radius: 4px/)
+    expect(bare(skinCss('poi' as DrawnSkin))).not.toMatch(/border-radius: 4px !important/)
     expect(bare(skinCss('obsidian'))).not.toMatch(/backdrop-filter/)
     expect(bare(skinCss('poi'))).not.toMatch(/backdrop-filter/)
   })

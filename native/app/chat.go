@@ -53,7 +53,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 		statusH = 31.5
 	}
 	strip := s.translationStrip(c, k, a.ID, w, false)
-	ui.Box(c).Size(w, h).Background(k.Card).Children(func() {
+	ui.Box(c).Size(w, h).Background(k.Inner()).Children(func() {
 		switch {
 		case !m.loaded:
 			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)

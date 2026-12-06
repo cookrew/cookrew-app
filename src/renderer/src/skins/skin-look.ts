@@ -690,6 +690,12 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
     // And its icons: one 1.5px line, square ends.
     parts.push(`${scope} :is(svg, svg *) {\n  stroke-linecap: butt !important;\n  stroke-linejoin: miter !important;\n}\n${scope} svg [stroke]:not([stroke='none']) {\n  stroke-width: 1.5 !important;\n}`)
   }
+  if (!vi.shape.square && vi.shape.radius > 0) {
+    // A rounded VI's one corner (Glass: 4px) for every piece of chrome — keys, chips,
+    // fields, the dock and its controls: no pills beside square glass. A face, an avatar
+    // or a status dot is a picture and keeps its circle (native: Ink.R vs Ink.FaceR).
+    parts.push(`${scope} :is(.cr-btn, .cr-more-btn, .gs-primary, .cr-chip, .cr-tune-chip, .attach-tab, .zv-controls, .zv-controls button, .zv-view-tools, .zv-new-workspace, .cr-dock, .cr-prompt, input, textarea) {\n  border-radius: ${vi.shape.radius}px !important;\n}`)
+  }
   if (vi.shape.shadow === 'none') {
     parts.push(`${scope} :is(.cr-dock, .cr-prompt, .cr-sheet, .gs-sheet, .cr-more-menu, .cr-tune-rail, .zv-fv-card, .zv-fv-head) {\n  box-shadow: none !important;\n}`)
   }

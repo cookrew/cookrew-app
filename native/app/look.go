@@ -63,6 +63,8 @@ type Ink struct {
 	// Clear: the window has a material behind it (c.Vibrancy()) and the theme is glass, so
 	// the root lets it through and its glass surfaces are tinted, not opaque (skin_glass.go).
 	Clear bool
+	// Solid: the system asks for reduced transparency, so glass surfaces are opaque cards.
+	Solid bool
 	Skin  string
 	Face  string
 	VI    *skinVI

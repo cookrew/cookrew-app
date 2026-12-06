@@ -36,9 +36,9 @@ func p1SheetFrameHead(c *ui.Context, k Ink, w, h, width, headH float32, label st
 		}
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(scrim).Children(func() {
-		ui.Column(c).Width(pw).MaxHeight(h*0.9).Padding(22, 24).Background(k.GlassSheet()).Border(1, k.Hair2).Radius(k.R(12)).
-			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
-			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
+		panel := ui.Column(c).Width(pw).MaxHeight(h*0.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1)))
+		k.Panel(panel, "sheet").Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
 			// .gs-sheet-head aligns its h2 and the x on their baselines: 27 tall at least.
 			if head != nil {
 				ui.Row(c).Width(inner).MinHeight(headH).AlignItems(ui.Center).Children(func() {
