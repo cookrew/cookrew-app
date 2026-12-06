@@ -10,7 +10,8 @@ import "github.com/egoist/mygo/ui"
 
 // gsLift is the ink skin's --lift: a hairline drop and a long soft one.
 func gsLift(k Ink, e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 2, 0, k.shadow(ui.RGBA(40, 30, 15, .06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGBA(40, 30, 15, .1)))
+	// The theme's sheet over the scrim (Glass's glass, marked at its corners); the lifted card elsewhere.
+	return k.Panel(e.Shadow(0, 1, 2, 0, k.shadow(ui.RGBA(40, 30, 15, .06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGBA(40, 30, 15, .1))), "sheet")
 }
 
 // gsSheet is .gs-scrim.cr-sheet + .gs-sheet(.gs-small).cr-sheet: the ink
