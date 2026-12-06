@@ -254,7 +254,7 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 	}
 	// .cd-lead: 16/1.45, 14 under the row above, its own 6 under it.
 	lead := func(line string) float32 {
-		lines := p5PairLines(c, line, 16)
+		lines := p5PairLines(c, k.face(), line, 16)
 		ui.Column(c).Width(480).Height(14+lines*leadH+6).Padding(14, 0, 0, 0).Children(func() {
 			ui.Box(c).Width(480).Height(lines * leadH).Children(func() {
 				text(line, 16, leadH, k.InkSoft).Width(480)

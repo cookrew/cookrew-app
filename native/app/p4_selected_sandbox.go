@@ -177,7 +177,7 @@ func (a *ConsoleApp) p4SelectedSandbox(c *ui.Context, k Ink, deviceID, username 
 	}
 	spans := p4SelectionWords(a.p4Sel.sel)
 	for i := range spans {
-		spans[i].Font, spans[i].Size, spans[i].Color = Serif, 14, k.Ink
+		spans[i].Font, spans[i].Size, spans[i].Color = k.face(), 14, k.Ink
 	}
 	// console.css · .cd-notice: the words and a quiet ×, a finger's height.
 	ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(k.R(10)).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).

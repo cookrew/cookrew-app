@@ -40,11 +40,7 @@ func gsSheet(c *ui.Context, k Ink, w, h, width float32, z int, label string, dis
 // gsHead is .gs-sheet-head: the serif title and the ✕, on one baseline.
 func gsHead(c *ui.Context, k Ink, title string, onClose func()) {
 	ui.Row(c).FillWidth().Height(27).Children(func() {
-		titleFace := Serif
-		if k.VI != nil {
-			titleFace = k.Face
-		}
-		ui.Text(c, title).Font(titleFace).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).Grow(1)
+		ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).Grow(1)
 		if onClose != nil {
 			ui.Text(c, "✕").Font("Arial, Helvetica, sans-serif").FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Margin(1, 0, 0, 0).
 				Label("Close").OnClick(onClose)

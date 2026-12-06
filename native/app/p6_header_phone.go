@@ -119,8 +119,8 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 	At(ui.Row(c).Height(30).Gap(4).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).
 			Key("route-back").Label(label).OnClick(back).Children(func() {
-			// The ‹ is set in Georgia (the serif stack's fallback for it), 1 lower than its 3 padding puts it in MyGo.
-			ui.Text(c, "‹").Font("Georgia, serif").FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 1, 0)
+			// The ‹ is set in p6BackFace, 1 lower than its 3 padding puts it in MyGo.
+			ui.Text(c, "‹").Font(p6BackFace(k)).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 1, 0)
 		})
 		// MyGo's line boxes for these two stand lower than Chrome's: the pair is lifted back.
 		ui.Column(c).Margin(-3, 0, 0, 0).Children(func() {
@@ -129,6 +129,17 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 		})
 	}), 40, 9) // measured against Chrome with the bar at 51
 	return true
+}
+
+// p6BackFace is the face of the phone bar's round ‹: a skin with a VI sets it in
+// its own face (Glass's mono, POI's Plex Sans), as the workspace name beside it is.
+// Without a VI it stays in Georgia, the serif stack's fallback for the glyph, so
+// Paper's ‹ is the one measured against Chrome.
+func p6BackFace(k Ink) string {
+	if k.VI != nil {
+		return k.Face
+	}
+	return "Georgia, serif"
 }
 
 // p6InFull: an agent or a page is in full, in a workspace the bar can name.

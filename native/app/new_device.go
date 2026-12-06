@@ -274,7 +274,7 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 		}
 		face := Sans
 		if surface == "console" {
-			face = Serif
+			face = k.face()
 		}
 		newSheetView(c, k, inner, face, "New device", fields, sources, selected, problem, busy, func(id string) {
 			d.choice = id

@@ -383,3 +383,232 @@ func TestChatFaceScannersCatchTheShippedLines(t *testing.T) {
 		}
 	}
 }
+
+// THE SERIF IS SWEPT, NOT CHASED (Theme QA, 0.7.15, round 4): three rounds fixed a
+// hard-coded serif one view at a time (the log, the chat, the note) and each round
+// left others: the remote pick's question, the Selected sandbox notice, the board's
+// site titles, the console's New device sheet, the phone's ‹, and the console pair
+// page, which counted its lines in the serif while it drew them in Glass's wider
+// mono, so its boxes came out short. Now every non-test file under native/app is
+// scanned: a bare Serif, or a font stack naming serif, Iowan or Georgia, is red
+// unless its file:declaration is on this list, with the reason it keeps the serif.
+var serifAllowed = map[string]string{
+	"look.go:Serif":                 "the app's serif itself",
+	"md_view.go:SerifMarkdown":      "an artifact's white page, an iframe outside the skin",
+	"note_md.go:SerifNoteMarkdown":  "a note on an artifact's white page",
+	"skin_vi.go:skinFaceOf":         "ink and root keep the serif",
+	"skin_vi.go:face":               "a skin without a VI falls back to the serif",
+	"skin_looks.go:faceSerif":       "a skin's own display face",
+	"skin_looks.go:faceSongti":      "a skin's own display face",
+	"skin_looks.go:skinLooks":       "broadsheet's own display face",
+	"skin_tokens.go:skinSwatchOf":   "the skin picker's swatch shows that skin's face",
+	"new_device.go:newSheetSay":     "picks the serif's lift; a VI face takes the other branch",
+	"p6_header_phone.go:p6BackFace": "Paper's ‹ stays in Georgia, as measured against Chrome; a VI sets it in its face",
+}
+
+// goLine is one source line: its code with every literal blanked to "" and its
+// comment cut, the literals' contents, and the declaration it is in.
+type goLine struct {
+	n          int
+	code, decl string
+	lits       []string
+}
+
+var (
+	declFunc  = regexp.MustCompile(`^func (?:\([^)]*\) )?(\w+)`)
+	declOne   = regexp.MustCompile(`^(?:var|const|type) (\w+)`)
+	declBlock = regexp.MustCompile(`^(?:var|const) \($`)
+	declEntry = regexp.MustCompile(`^\t(\w+)`)
+)
+
+// goLines splits src into lines, reading strings, runes and comments as Go does,
+// a raw string or a block comment across lines included.
+func goLines(src string) []goLine {
+	var out []goLine
+	var code, lit strings.Builder
+	var lits []string
+	state := byte(0) // 0 code; '"', '`', '\'' in a literal; '*' a block comment; '/' a line comment
+	endLit := func() {
+		lits, state = append(lits, lit.String()), 0
+		lit.Reset()
+	}
+	flush := func() {
+		if state == '`' { // a raw string goes on: its part on this line is a literal of the line
+			lits = append(lits, lit.String())
+			lit.Reset()
+		}
+		out = append(out, goLine{n: len(out) + 1, code: code.String(), lits: lits})
+		code.Reset()
+		lits = nil
+	}
+	for i := 0; i < len(src); i++ {
+		ch := src[i]
+		if ch == '\n' {
+			if state == '"' || state == '\'' {
+				endLit()
+			}
+			flush()
+			if state == '/' {
+				state = 0
+			}
+			continue
+		}
+		switch state {
+		case 0:
+			switch {
+			case ch == '/' && i+1 < len(src) && src[i+1] == '/':
+				state = '/'
+			case ch == '/' && i+1 < len(src) && src[i+1] == '*':
+				state, i = '*', i+1
+			case ch == '"' || ch == '`' || ch == '\'':
+				state = ch
+				code.WriteString(`""`)
+			default:
+				code.WriteByte(ch)
+			}
+		case '"', '\'':
+			switch {
+			case ch == '\\' && i+1 < len(src) && src[i+1] != '\n':
+				lit.WriteByte(ch)
+				lit.WriteByte(src[i+1])
+				i++
+			case ch == state:
+				endLit()
+			default:
+				lit.WriteByte(ch)
+			}
+		case '`':
+			if ch == '`' {
+				endLit()
+			} else {
+				lit.WriteByte(ch)
+			}
+		case '*':
+			if ch == '*' && i+1 < len(src) && src[i+1] == '/' {
+				state, i = 0, i+1
+			}
+		}
+	}
+	flush()
+	decl, block := "", false
+	for i, l := range out {
+		switch {
+		case declFunc.MatchString(l.code):
+			decl, block = declFunc.FindStringSubmatch(l.code)[1], false
+		case declBlock.MatchString(l.code):
+			decl, block = "", true
+		case declOne.MatchString(l.code):
+			decl, block = declOne.FindStringSubmatch(l.code)[1], false
+		case block && l.code == ")":
+			block = false
+		case block && declEntry.MatchString(l.code):
+			decl = declEntry.FindStringSubmatch(l.code)[1]
+		}
+		out[i].decl = decl
+	}
+	return out
+}
+
+// serifStack: a literal is a font stack naming the serif (the generic serif,
+// Iowan or Georgia as an entry), not a sentence that says the word.
+func serifStack(lit string) bool {
+	for _, item := range strings.Split(lit, ",") {
+		item = strings.ToLower(strings.Trim(strings.TrimSpace(item), `'";`))
+		if item == "serif" || item == "georgia" || strings.HasPrefix(item, "iowan") {
+			return true
+		}
+	}
+	return false
+}
+
+// serifUses is src's lines that set the serif: a bare Serif in their code (the
+// chat guard's facedLines and bareSerif), or a serif font stack in a literal.
+func serifUses(src string) []goLine {
+	var out []goLine
+	for _, l := range goLines(src) {
+		hit := len(facedLines(l.code, bareSerif)) > 0
+		for _, lit := range l.lits {
+			hit = hit || serifStack(lit)
+		}
+		if hit {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func TestNoBareSerifOutsideAllowlist(t *testing.T) {
+	used := map[string]bool{}
+	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		lines := strings.Split(string(b), "\n")
+		for _, l := range serifUses(string(b)) {
+			key := filepath.ToSlash(path) + ":" + l.decl
+			if _, ok := serifAllowed[key]; ok {
+				used[key] = true
+				continue
+			}
+			t.Errorf("%s:%d: set in the serif whatever the skin (use k.face(), or allow %q with its reason): %s",
+				path, l.n, key, strings.TrimSpace(lines[l.n-1]))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range serifAllowed {
+		if !used[key] {
+			t.Errorf("%s is allowed the serif but no longer sets it: take it off serifAllowed", key)
+		}
+	}
+}
+
+// The sweep's scanner: each form that shipped in 0.7.15 is caught in the declaration
+// it stood in; the fixes, the skins' own names and prose about serifs pass.
+func TestSerifSweepScannerCatchesTheShippedLines(t *testing.T) {
+	for _, c := range []struct {
+		src, decl string
+		hit       bool
+	}{
+		{"func (s *Store) remotePick() {\n\tp4Lines(c, q, ui.Span{Font: Serif, Size: L(15)}, w, h, 1)\n}", "remotePick", true},
+		{"func f() {\n\tspans[i].Font, spans[i].Size, spans[i].Color = Serif, 14, k.Ink\n}", "f", true},
+		{"func p5PairLines(c *ui.Context, text string, size float32) float32 {\n\tw, _ := c.MeasureText(0, ui.Span{Text: text, Font: Serif, Size: size})\n}", "p5PairLines", true},
+		{"func (s *Store) p6PhoneFullRoute() {\n\tui.Text(c, \"‹\").Font(\"Georgia, serif\").FontSize(20)\n}", "p6PhoneFullRoute", true},
+		{"func f() {\n\tx := \"'Iowan Old Style', Palatino\"\n}", "f", true},
+		{"const (\n\tSerif = \"Iowan Old Style, Georgia, serif\"\n\tMono  = \"JetBrains Mono\"\n)", "Serif", true},
+		{"var skinLooks = map[string]skinLook{\n\t\"b\": {\n\t\tDisplay: \"Georgia, 'Times New Roman', serif\",\n\t},\n}", "skinLooks", true},
+		{"func f() {\n\tx := `a\nfont-family: Georgia, serif;\nb`\n}", "f", true},
+		{"func f() {\n\tp4Lines(c, q, ui.Span{Font: k.face(), Size: L(15)}, w, h, 1)\n}", "", false},
+		{"func f() {\n\tSerifMarkdown(c, k, src, w) // the page keeps Serif\n}", "", false},
+		{"func f() {\n\tDisplay: faceSerif, /* Serif */\n}", "", false},
+		{"func f() {\n\tui.Text(c, x).Font(\"Arial, Helvetica, sans-serif\")\n}", "", false},
+		{"var looks = []skinLook{\n\t{Note: \"Newsprint, serif headlines and vermilion\"},\n}", "", false},
+		{"func f() {\n\tx := \"https://example.com/Serif\" + `Serif headlines`\n}", "", false},
+		{"func f() {\n\tx, y := \"https://example.com\", Serif\n}", "f", true}, // a // in a string is no comment
+		{"func f() {\n\tui.Text(c, x).Font(`Serif`)\n}", "f", true},            // the generic, in any case
+	} {
+		uses := serifUses(c.src)
+		if got := len(uses) > 0; got != c.hit {
+			t.Errorf("%q: caught %v, want %v", c.src, got, c.hit)
+			continue
+		}
+		if c.hit && uses[0].decl != c.decl {
+			t.Errorf("%q: caught in %q, want %q", c.src, uses[0].decl, c.decl)
+		}
+	}
+}

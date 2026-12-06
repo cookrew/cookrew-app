@@ -434,8 +434,8 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	}
 	prow(who.Status == console.StatusIn, 14+whoH, 14, func() {
 		// The renderer puts a space between the sentence and Sign out (3.65 at 14), not a gap.
-		spaceW, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: Serif, Size: 14})
-		narrowW, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: Serif, Size: 14})
+		spaceW, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: k.face(), Size: 14})
+		narrowW, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: k.face(), Size: 14})
 		ui.Row(c).Gap(spaceW - narrowW).Height(whoH).AlignItems(ui.Start).Children(func() {
 			// The sentence sits centred in the row, as it does beside the button in Chrome.
 			ui.Box(c).Height(whoH).Justify(ui.Center).Children(func() {
@@ -449,8 +449,8 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		})
 	})
 	// .cd-lead: 16/1.45, its 6 under the row, 14 under the row above.
-	leadH := p5PairLines(c, p5PageLead, 16)*23.2 + 6
-	leadBox := p5PairLines(c, p5PageLead, 16) * 23.2
+	leadH := p5PairLines(c, k.face(), p5PageLead, 16)*23.2 + 6
+	leadBox := p5PairLines(c, k.face(), p5PageLead, 16) * 23.2
 	prow(asking, 14+leadH, 14, func() {
 		ui.Box(c).Width(480).Height(leadBox).Children(func() {
 			ui.Text(c, p5PageLead).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
@@ -490,7 +490,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		})
 	})
 	// The six words, and the wait under them.
-	wordsH := p5PairLines(c, p5PageWords, 16) * 23.2
+	wordsH := p5PairLines(c, k.face(), p5PageWords, 16) * 23.2
 	prow(p.stage != nil && p.stage.kind == "words", 14+wordsH+6, 14, func() {
 		ui.Text(c, p5PageWords).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 	})
@@ -577,9 +577,11 @@ func p5PairWordsLine(c *ui.Context, k Ink, words []string, w float32) {
 // p5PairNow is the clock the countdown reads (tests hold it still).
 var p5PairNow = func() float64 { return float64(time.Now().UnixMilli()) }
 
-// p5PairLines is how many lines a sentence takes across the page's 480 at size.
-func p5PairLines(c *ui.Context, text string, size float32) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: Serif, Size: size})
+// p5PairLines is how many lines a sentence takes across the page's 480 at size, in
+// face: the face the sentence is drawn in (k.face()), so Glass's wider mono is not
+// counted in the serif's fewer lines and cut short in its box.
+func p5PairLines(c *ui.Context, face, text string, size float32) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: face, Size: size})
 	return max(1, float32(math.Ceil(float64(w/480))))
 }
 

@@ -403,7 +403,7 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 	menu.Children(func() {
 		ui.Scroll(c).MaxHeight(L(320 - 20)).Children(func() {
 			ui.Column(c).FillWidth().Children(func() {
-				p4Lines(c, choice.Question, ui.Span{Font: Serif, Size: L(15), Weight: 600, Color: k.Ink}, L(cardW-2-20), L(15*1.35), 1).Margin(0, 0, L(8), 0)
+				p4Lines(c, choice.Question, ui.Span{Font: k.face(), Size: L(15), Weight: 600, Color: k.Ink}, L(cardW-2-20), L(15*1.35), 1).Margin(0, 0, L(8), 0)
 				ui.Column(c).FillWidth().Gap(L(5)).Children(func() {
 					for i := range choice.Options {
 						index := i

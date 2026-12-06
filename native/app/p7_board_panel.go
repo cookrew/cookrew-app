@@ -414,7 +414,7 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 						}
 						site.Children(func() {
 							if len(l.title) > 0 {
-								marked(c, k, l.title, Serif, 13, k.Ink).SingleLine().Width(sw - 10)
+								marked(c, k, l.title, k.face(), 13, k.Ink).SingleLine().Width(sw - 10)
 							}
 							marked(c, k, l.url, Mono, 11, k.InkSoft).MaxLines(2).Width(sw - 10)
 						})
