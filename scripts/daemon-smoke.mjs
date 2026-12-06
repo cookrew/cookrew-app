@@ -20,7 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const electron = path.join(root, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
+const runtime = process.env.COOKREWD_SMOKE_RUNTIME ?? path.join(root, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
 const DAEMON_PATH = '/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 const PORT = Number(process.env.COOKREWD_SMOKE_PORT ?? 18639)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -182,7 +182,7 @@ async function main() {
   for (const dir of [home, env.TMPDIR, env.COOKREWD_USER_DATA]) execFileSync('mkdir', ['-p', dir])
   // stdin is a pipe the daemon watches: if this script dies, the daemon exits too.
   // fd 3 is the owner link (src/main/daemon/owner-link.ts): this script plays the owner's app.
-  const daemon = spawn(electron, [path.join(root, 'out/daemon/index.js')], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] })
+  const daemon = spawn(runtime, [path.join(root, 'out/daemon/index.js')], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] })
   let log = ''
   daemon.stdout.on('data', (b) => (log += b))
   daemon.stderr.on('data', (b) => (log += b))
