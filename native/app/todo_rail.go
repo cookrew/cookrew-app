@@ -111,6 +111,9 @@ func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w fl
 		case sec.live:
 			active := activeBrowserTab(*card)
 			v := s.castFor(card.ID, active.ID)
+			if s.cast == v {
+				s.railCast = v
+			}
 			v.viewWith(c, k, t.Title+"'s page", bodyW, h, func() { s.m17ExternalButton(c, k, active.URL) })
 		default:
 			ui.Box(c.Key("rail-wake-"+card.ID)).Size(bodyW, h).AlignItems(ui.Center).Justify(ui.Center).
@@ -150,7 +153,9 @@ func (s *Store) railControls(c *ui.Context, k Ink, card *Card, title string, h f
 // no longer pinned in the open workspace (an unpin, a removed card, another
 // workspace, or a page the other cast took over).
 func (s *Store) closeCastUnlessPinned() {
-	if s.cast == nil {
+	if s.cast == nil || s.railCast != s.cast {
+		// A stream the rail does not own (a card's full view) is not the rail's
+		// to close: WorkspaceChanged runs on every workspace event.
 		return
 	}
 	for _, card := range s.pinnedCards() {

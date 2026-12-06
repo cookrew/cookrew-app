@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"testing"
@@ -332,5 +333,43 @@ func TestThePinnedRailPageStaysWarm(t *testing.T) {
 	pump("the unpin", func() bool { return s.cast == nil })
 	if s.cast != nil {
 		t.Fatal("an unpinned page kept its stream")
+	}
+}
+
+// WorkspaceChanged runs on every workspace event; closing every cast it sees
+// put an open full view of an unpinned browser into a reload loop (版本经理,
+// 2026-12-06). Only the rail's own stream is the rail's to let go.
+func TestAnUnpinnedFullViewSurvivesAWorkspaceChange(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	s.openItem("rr-browser")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.Frame()
+	tt.Frame()
+	pump("the full view's page", func() bool { return s.cast != nil })
+	open := s.cast
+	raw, err := json.Marshal(s.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.applyWorkspace(raw) {
+		t.Fatal("the workspace did not apply")
+	}
+	if s.cast != open {
+		t.Fatal("a workspace change closed a full view's stream (the reload loop)")
+	}
+	// And the rail still lets its own page go when its card is unpinned.
+	pinCard(t, s, "rr-browser")
+	s.closeCast()
+	s.goStop(StopAgents)
+	tt.Frame()
+	tt.Frame()
+	pump("the rail's page", func() bool { return s.cast != nil })
+	if s.railCast != s.cast {
+		t.Fatalf("the rail did not claim its stream: %+v", s.railCast)
+	}
+	s.setPinned("rr-browser", false)
+	if s.cast != nil {
+		t.Fatalf("an unpinned rail page kept its stream: %+v", s.cast)
 	}
 }

@@ -180,6 +180,9 @@ func (s *Store) closeCast() {
 	if s.cast == nil {
 		return
 	}
+	if s.railCast == s.cast {
+		s.railCast = nil
+	}
 	if s.cast.cancel != nil {
 		s.cast.cancel()
 	}

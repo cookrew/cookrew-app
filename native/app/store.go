@@ -216,8 +216,12 @@ type Store struct {
 	look string
 	term *liveTerm
 	// item is the browser or note shown in full ("" = none).
-	item      string
-	cast      *castView
+	item string
+	cast *castView
+	// railCast is the cast the Agents view's rail owns (todo_rail.go): leaving
+	// the view keeps only this one warm, and lets it go only when its card is
+	// no longer pinned. A full view's stream is nobody else's to close.
+	railCast  *castView
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel
