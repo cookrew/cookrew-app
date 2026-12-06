@@ -22,14 +22,14 @@
  * touches the picture's own line.
  */
 import { readLayoutDelta, readLayoutList } from '../../../shared/layout-list-read'
-import { LAYOUT_LIST_MAX, layoutSocketPath, readLayoutDown, type LayoutDown, type LayoutPictureReason, type LayoutUp, type LayoutUpdate } from '../../../shared/layout-wire'
+import { LAYOUT_LIST_MAX, layoutSocketPath, readLayoutDown, type LayoutDown, type LayoutPictureReason, type LayoutUp, type LayoutUpdate, type LayoutVideo } from '../../../shared/layout-wire'
 import type { LayoutPhase, LayoutReason } from './layout-phase'
 import { canInflate, fromBase64, inflateText } from './layout-inflate'
 import { createTrafficMeter } from './layout-traffic'
 import { createLayoutImages } from './layout-images'
 import { attachLayoutInput, type LayoutInput } from './layout-input'
 import { createLayoutMarks, type LayoutMarks } from './layout-marks'
-import { createLayoutSequence, type WholeUpdate } from './layout-sequence'
+import { createLayoutSequence, deltaAppliesOn, type WholeUpdate } from './layout-sequence'
 import { createLayoutVideos, type RoiFrame } from './layout-video'
 import { createLayoutView, type LayoutView } from './layout-view'
 
@@ -38,6 +38,16 @@ export const LAYOUT_MOUNT_MS = 8000
 /** A resize is said to the Mac this long after the stage stops changing. */
 const RESIZE_MS = 200
 const OPEN = 1
+/** Let two maximum-size lists fit, but bound both payload size and small-message overhead. */
+const PENDING_CHARS_MAX = 2 * LAYOUT_LIST_MAX
+const PENDING_JOBS_MAX = 256
+/** A new document can have only a few live encoder slots. Keep at most this many early keys. */
+const PENDING_ROI_MAX = 16
+
+interface LayoutJob {
+  readonly chars: number
+  readonly run: () => void | Promise<void>
+}
 
 export interface LayoutRunOptions {
   readonly browserId: string
@@ -117,7 +127,11 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   let mounted = false
   let heard = false
   let seq = 0
-  let chain: Promise<void> = Promise.resolve()
+  const pendingJobs: LayoutJob[] = []
+  let pendingChars = 0
+  let draining = false
+  const pendingKeys = new Map<number, { readonly key: LayoutVideo | null; readonly newest: number; readonly dirty: boolean }>()
+  let pendingKeyGen: number | null = null
   let mountTimer: ReturnType<typeof setTimeout> | null = null
   let resizeTimer: ReturnType<typeof setTimeout> | null = null
   let observer: ResizeObserver | null = null
@@ -173,6 +187,31 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
     askKey: (id) => send({ t: 'lkeyframe', id })
   })
 
+  const takeVideo = (chunk: LayoutVideo): void => {
+    if (chunk.gen === sequence.gen()) return videos.take(chunk)
+    if (chunk.gen !== sequence.acceptedGen()) return
+    if (pendingKeyGen !== chunk.gen) {
+      pendingKeys.clear()
+      pendingKeyGen = chunk.gen
+    }
+    const previous = pendingKeys.get(chunk.id)
+    if (previous && previous.newest >= chunk.seq) return
+    if (!previous && pendingKeys.size >= PENDING_ROI_MAX) return
+    pendingKeys.set(chunk.id, chunk.key
+      ? { key: chunk, newest: chunk.seq, dirty: false }
+      : { key: previous?.key ?? null, newest: chunk.seq, dirty: true })
+  }
+
+  const mountVideo = (gen: number): void => {
+    if (pendingKeyGen === null || pendingKeyGen > gen) return
+    if (pendingKeyGen === gen) for (const [id, pending] of pendingKeys) {
+      if (pending.key) videos.take(pending.key)
+      if (pending.dirty) send({ t: 'lkeyframe', id })
+    }
+    pendingKeys.clear()
+    pendingKeyGen = null
+  }
+
   const settle = (echo: number): void => {
     marks.settle(echo)
     const confirmed = sentAt.get(echo)
@@ -181,6 +220,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   }
 
   const drawUpdate = async (update: WholeUpdate): Promise<void> => {
+    if (ended) return
     const raw = await openUpdate(update)
     if (ended) return
     const t0 = performance.now()
@@ -194,6 +234,7 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
       }
       view?.setList(list, newDocument)
       sequence.mounted(update.gen, update.seq)
+      if (newDocument) mountVideo(update.gen)
       marks.stats.lists += 1
       if (!mounted) {
         mounted = true
@@ -202,7 +243,10 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
       }
     } else {
       const delta = readLayoutDelta(raw)
-      const applied = delta && view ? view.applyDelta(delta) : null
+      // A delta is numbered after the list on screen; if that list did not open (a corrupt copy, a failed
+      // draw), applying it to the list before it would draw the wrong page. Ask for the whole list instead.
+      const base = sequence.drawn()
+      const applied = delta && view && deltaAppliesOn(base, update) ? view.applyDelta(delta) : null
       if (applied === null) return step(sequence.failed(update))
       sequence.applied(update.seq)
       marks.stats.deltas += 1
@@ -213,12 +257,43 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
     if (list) void images.sync(list).then((more) => more && !ended && view?.redraw(true))
   }
 
+  const drain = async (): Promise<void> => {
+    draining = true
+    try {
+      while (!ended) {
+        const job = pendingJobs.shift()
+        if (!job) return
+        await job.run()
+        pendingChars -= job.chars
+      }
+    } catch (error) {
+      fail(error)
+    } finally {
+      draining = false
+    }
+  }
+
+  const enqueue = (chars: number, run: LayoutJob['run']): void => {
+    if (ended) return
+    if (pendingChars + chars > PENDING_CHARS_MAX || pendingJobs.length + Number(draining) >= PENDING_JOBS_MAX) {
+      // Dropping one delta and continuing would make the rest relative to a list we no longer have.
+      end('overflow')
+      return
+    }
+    pendingJobs.push({ chars, run })
+    pendingChars += chars
+    if (!draining) void drain()
+  }
+
   const step = (next: ReturnType<typeof sequence.take>): void => {
     if (next.kind === 'resync') {
       marks.stats.resyncs += 1
       send({ t: 'lresync', gen: next.gen })
     } else if (next.kind === 'unsteady') end('unsteady')
-    else if (next.kind === 'draw') chain = chain.then(() => drawUpdate(next.update)).catch(fail)
+    else if (next.kind === 'draw') {
+      const chars = next.update.parts.reduce((sum, part) => sum + part.length, 0)
+      enqueue(chars, () => drawUpdate(next.update))
+    }
   }
 
   const take = (message: LayoutDown): void => {
@@ -230,18 +305,16 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
       case 'lupd':
         return step(sequence.take(message as LayoutUpdate))
       case 'lecho':
-        chain = chain.then(() => {
+        return enqueue(0, () => {
           settle(message.echo)
           view?.redraw()
         })
-        return
       case 'limg':
-        chain = chain.then(() => {
+        return enqueue(message.data.length, () => {
           void images.take(message, view?.list ?? null).then((ok) => ok && !ended && view?.redraw(true))
         })
-        return
       case 'rvideo':
-        return videos.take(message)
+        return takeVideo(message)
       case 'lfocus':
         return input?.focus(message.editable)
       case 'lhint':
@@ -275,6 +348,8 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   }
 
   function cleanup(): void {
+    pendingJobs.length = 0
+    pendingKeys.clear()
     if (mountTimer) clearTimeout(mountTimer)
     if (resizeTimer) clearTimeout(resizeTimer)
     observer?.disconnect()
