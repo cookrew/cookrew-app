@@ -28,8 +28,11 @@ type fullDeep struct {
 	watch    watches
 	subPick  *subPick
 	watchOn  bool
-	tagSince int64
-	tagFocus int // the focused checkpoint's index + 1; 0 is none (T0 is index 0)
+	// watchWord is this frame's state word that toggles the panel: a press on it is not "outside".
+	watchWord   ui.Element
+	watchWordOK bool
+	tagSince    int64
+	tagFocus    int // the focused checkpoint's index + 1; 0 is none (T0 is index 0)
 	// marqueeAt, when set, is the marquee's clock in seconds (a test's frozen frame).
 	marqueeAt func() float64
 }
