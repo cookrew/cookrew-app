@@ -12,15 +12,20 @@ let phase: LayoutPhase = { kind: 'loading' }
 const phases: string[] = []
 let wire = 0
 let closed = 0
+let injected: LayoutSocket | null = null
+let sent: string[] = []
+let releaseInflate: (() => void) | null = null
 
 Object.assign(window, {
   layout: {
-    start(browserId: string, token: string): void {
+    start(browserId: string, token: string, synthetic = false): void {
+      sent = []
       const wsBase = location.origin.replace(/^http/, 'ws')
       run = startLayoutRun({
         browserId,
         container: document.getElementById('stage') as HTMLElement,
         openSocket: (path) => {
+          if (synthetic) return (injected = { readyState: 1, onmessage: null, onclose: null, onerror: null, send: (text) => { sent.push(text) }, close: () => {} })
           const socket = new WebSocket(`${wsBase}${path}${path.includes('?') ? '&' : '?'}token=${token}`)
           socket.addEventListener('message', (event) => void (wire += String(event.data).length))
           return socket as unknown as LayoutSocket
@@ -32,9 +37,37 @@ Object.assign(window, {
         onLineClosed: () => void (closed += 1)
       })
     },
+    inject(...messages: readonly unknown[]): void {
+      for (const message of messages) injected?.onmessage?.({ data: JSON.stringify(message) })
+    },
+    holdInflate(): void {
+      const Native = globalThis.DecompressionStream
+      const gate = new Promise<void>((resolve) => {
+        releaseInflate = () => {
+          globalThis.DecompressionStream = Native
+          resolve()
+        }
+      })
+      globalThis.DecompressionStream = class extends Native {
+        constructor(format: CompressionFormat) {
+          super(format)
+          const readable = this.readable.pipeThrough(new TransformStream({
+            async transform(bytes, controller) {
+              await gate
+              controller.enqueue(bytes)
+            }
+          }))
+          Object.defineProperty(this, 'readable', { value: readable })
+        }
+      }
+    },
+    releaseInflate(): void {
+      releaseInflate?.()
+    },
     stop(): void {
       run?.stop()
     },
+    sent: (): string[] => sent,
     phase: (): LayoutPhase => phase,
     phases: (): string[] => phases,
     wire: (): number => wire,
