@@ -263,3 +263,29 @@ func railUp(tt *ui.Tester) bool {
 	}
 	return false
 }
+
+// Switching stops must not make the pinned artifact jump, vanish and come
+// back: the crew always lays out beside the rail, so a rail drawn only once
+// the walk ended left an empty column (owner's recording, 2026-12-06). The
+// walk from Workspaces to Agents is a real motion (Artifacts to Agents is a
+// cut, where this cannot be seen).
+func TestTheRailStandsThroughTheWalkToAgents(t *testing.T) {
+	s, _, _, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-browser")
+	s.goStop(StopWorkspaces)
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	tt.Frame()
+	tt.Frame()
+	s.goStop(StopAgents)
+	// The first frame of the walk: the motion is in flight, the rail is already
+	// at its place, and the crew is already beside it.
+	tt.Frame()
+	if !s.m15Moving() {
+		t.Fatal("the walk settled on its first frame: this test would not see the bug")
+	}
+	if !railUp(tt) {
+		t.Fatalf("the rail is missing mid-walk: %q", tt.Texts())
+	}
+}

@@ -184,12 +184,16 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
 		case s.stop == StopAgents:
-			// The pinned card's rail takes the right of the stage once the zoom has
-			// settled there; the crew fits the rest (todo_rail.go).
+			// The pinned card's rail takes the right of the stage; the crew fits the
+			// rest (todo_rail.go). It is a PANEL, not a page: it stands at its final
+			// place from the first frame of the walk, never fading in at the end.
+			// The crew always lays out beside it, so drawing it only once `moving`
+			// ended left an empty column — the page jumped, vanished, then came back
+			// (owner, 2026-12-06).
 			rw := s.todoRailW(w)
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rw, h) })
-			if rw > 0 && !moving {
+			if rw > 0 {
 				s.todoRail(c, k, w-rw, rw, h)
 				s.railShown = rw
 			}
