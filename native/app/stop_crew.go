@@ -64,7 +64,11 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	crew.At = zoom.WithSlots(zoom.AgentIDs(agentsOf(ws)), crew.At, s.crewSlotsOf(ws))
 	s.crewDragFrame()
 	defer s.crewDragDone(ws)
-	rest := fitCam(crew.Box, w, h)
+	s.roleFacesFrame()
+	// Beside the roles rail (view.go, role_rail.go) the crew fits what is right of it;
+	// everything else on the stop (the outside press, the light, an open card) keeps the whole w.
+	rest := fitCam(crew.Box, w-s.crewLeft, h)
+	rest.Ox += s.crewLeft
 	if narrow {
 		pc := zoom.P6PhoneCrew(crew, w, h, 0)
 		rest = cam{pc.S, pc.Ox, pc.Oy}
@@ -140,7 +144,8 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
-			if !s.crewClickIsDrag(a.ID) {
+			// With GIVE TO… on, the face tapped takes the role instead (role_rail.go).
+			if !s.crewClickIsDrag(a.ID) && !s.roleFaceClick(a.ID, a.Name) {
 				s.focusAgent(a.ID)
 			}
 		})
@@ -150,6 +155,11 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		if s.crewDropOn() == a.ID {
 			// The face a drop would swap with: the seal's ring round it.
 			av.Border(L2(K, 3), k.Seal)
+		}
+		// Where it stands, for a role's drop; the gold ring round the face a role would go to.
+		s.roleFaceAt(a.ID, a.Name, cx, cy, face)
+		if s.roleDropOn() == a.ID {
+			av.Border(L2(K, 3), k.Gold)
 		}
 		s.cardMenuPress(av, a.ID)
 		if inRow && av.Hovered() {
@@ -186,6 +196,8 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 			})
 		}), cx-100*K.S, cy+42*K.S)
+		// The role it holds, under its name: solid since it started, dashed for this session (role_rail.go).
+		s.roleBadge(c, k, a.ID, cx, cy+42*K.S+float64(nameSize)*1.5, K, back)
 	}
 	s.crewHover(c, hovered)
 	// An open card: a press anywhere else only closes it (ShelfCard.tsx · useOutsidePress).

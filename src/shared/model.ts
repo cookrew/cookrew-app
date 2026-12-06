@@ -1,5 +1,7 @@
 // Shared data model between main, renderer and CLI protocol.
 
+import type { SessionRole } from './role'
+
 export type NodeKind = 'terminal' | 'note' | 'browser'
 
 export interface CanvasPosition {
@@ -70,6 +72,12 @@ export interface TerminalNodeData {
   orch: boolean
   /** A SAVED role's name (roles.ts), never free text — the pane chrome and team fork read it as one. */
   role: string | null
+  /**
+   * A role given to this session only (role-give.ts): the DASHED badge. Set by
+   * main alone (not patchable); gone when the session ends or Cookrew restarts.
+   * `pending` while it waits for the agent's turn to end.
+   */
+  sessionRole?: SessionRole
   /**
    * THE BRIEF THIS CARD WAS RECRUITED FOR (Sous, route program R3): the
    * sentence that was delivered to it once, kept as what the card is about.
@@ -616,7 +624,11 @@ export interface RecoverResult {
   forked?: boolean
 }
 
-/** A reusable agent persona saved from a terminal node. */
+/**
+ * A pre-v2 role file (~/.cookrew/roles/<slug>.json), and the shape the role
+ * pickers read. Saved roles v2 (src/shared/role.ts) list as this too, with
+ * their prompt as rolePrompt (roles.ts · ListedRole).
+ */
 export interface AgentRole {
   name: string
   preset: string
@@ -624,16 +636,6 @@ export interface AgentRole {
   /** First message injected when an agent boots from this role. */
   rolePrompt: string
   savedAt: number
-  /**
-   * Checkpoint provenance (checkpoint-program-spec, save role from this
-   * checkpoint): the session prompt-entry uuid and prompt text of the turn
-   * the role was distilled from, plus an optional session-copy file name
-   * (a snapshot the restore path can native-boot from). All absent for
-   * roles saved without a checkpoint.
-   */
-  sourceTurnUuid?: string
-  sourceTurnPrompt?: string
-  sessionCopyRef?: string
 }
 
 /** A single request over the cookrew Unix socket (newline-delimited JSON). */

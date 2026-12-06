@@ -216,10 +216,12 @@ if (execTail !== null && execTail.length === 0) {
 const STDIN_USAGE = {
   ask: `usage: cookrew ask "Agent" - <<'EOF'\n  your brief, any characters\nEOF\n(a lone - reads the brief from stdin, and stdin was empty)`,
   recruit: `usage: cookrew recruit ["Name"] --prompt - <<'EOF'\n  its first prompt, any characters\nEOF\n(--prompt - reads the prompt from stdin, and stdin was empty)`,
-  role: `usage: cookrew role save "Agent" "RoleName" --prompt - <<'EOF'\n  the role text, any characters\nEOF\n(--prompt - reads the role text from stdin, and stdin was empty)`
+  role: `usage: cookrew role save "Agent" "RoleName" --prompt - <<'EOF'\n  the role text, any characters\nEOF\n(--prompt - reads the role text from stdin, and stdin was empty)`,
+  draft: `usage: cookrew role make "Agent" > draft.json; edit it; cookrew role save --draft - < draft.json\n(--draft - reads the role draft JSON from stdin, and stdin was empty)`
 }
 function stdinSlotFor() {
   if (cmd === 'ask' && args[1] === '-' && flags.raw === undefined) return 'ask'
+  if (cmd === 'role' && args[0] === 'save' && flags.draft === '-') return 'draft'
   if (flags.prompt !== '-') return null
   if (cmd === 'recruit') return 'recruit'
   if (cmd === 'role' && args[0] === 'save') return 'role'
@@ -238,7 +240,7 @@ const brief = stdinSlot === null ? null : (await readStdin()).replace(/\r?\n$/, 
 if (brief !== null && brief.trim() === '') fail(STDIN_USAGE[stdinSlot], 1)
 const requestArgs = stdinSlot === 'ask' ? [args[0], brief, ...args.slice(2)] : args
 const promptFromStdin = stdinSlot === 'recruit' || stdinSlot === 'role'
-const requestFlags = promptFromStdin ? { ...flags, prompt: brief } : flags
+const requestFlags = promptFromStdin ? { ...flags, prompt: brief } : stdinSlot === 'draft' ? { ...flags, draft: brief } : flags
 
 /**
  * `cookrew login` and `cookrew logout`: A CONVERSATION, NOT A REQUEST.

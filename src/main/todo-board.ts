@@ -97,9 +97,18 @@ const QUOTED = `'[^']*'(?:\\\\''[^']*')*`
 const CLAUDE_FLAG = new RegExp(`\\s--append-system-prompt\\s+${QUOTED}`, 'g')
 const CODEX_FLAG = new RegExp(`\\s-c\\s+'developer_instructions=[^']*'(?:\\\\''[^']*')*`, 'g')
 
-/** The launch line without the board's prompt: what a copy of the card is made from. */
+// A role's session copy on a Claude line (role-session.ts): its system prompt
+// FILE and its plugin folder, always quoted so a strip finds them again. Only
+// paths ride the line: the role's text stays in the session copy, out of the
+// stored launch command, herdr's snapshots and the process list.
+const ROLE_FILE_FLAG = new RegExp(`\\s--(?:append-system-prompt-file|plugin-dir)\\s+'[^']*/role-sessions/[^']*'`, 'g')
+
+/** Single-quoted even when plain, so a strip can find it again. */
+const quoted = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
+
+/** The launch line without the board's prompt (or a role's): what a copy of the card is made from. */
 export function stripBoardPrompt(line: string): string {
-  return line.replace(CLAUDE_FLAG, '').replace(CODEX_FLAG, '')
+  return line.replace(CLAUDE_FLAG, '').replace(CODEX_FLAG, '').replace(ROLE_FILE_FLAG, '')
 }
 
 /** The launch line carrying the prompt, right after the harness's own word (before any variadic flag). */
@@ -111,6 +120,17 @@ export function withBoardPrompt(harness: HarnessId, line: string, prompt: string
     : null
   if (!flag) return line
   return bare.replace(/^(\s*\S+)/, `$1 ${flag}`)
+}
+
+/**
+ * A Claude line started with a role: the system prompt read from the session
+ * copy's file (which also holds the board's prompt, so no
+ * --append-system-prompt rides along), and the copy loaded as a plugin for
+ * this process only, so the role's skills are native (/<role>:<skill>).
+ */
+export function withClaudeRole(line: string, role: { systemFile: string; pluginDir: string }): string {
+  const bare = stripBoardPrompt(line)
+  return bare.replace(/^(\s*\S+)/, `$1 --append-system-prompt-file ${quoted(role.systemFile)} --plugin-dir ${quoted(role.pluginDir)}`)
 }
 
 /**

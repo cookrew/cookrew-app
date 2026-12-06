@@ -8874,6 +8874,14 @@ app.whenReady().then(async () => {
       }
     } catch { console.error('[cookrew] local TODO board unavailable') }
   }
+  // Load role bindings before panes attach. Only sweep on a strict read of every
+  // workspace: a card hidden by a bad file must not lose its session copy.
+  try {
+    const known = new Set(store.allTerminalIdsStrict())
+    roleService.startup(store.terminalsAcross().filter((t) => known.has(t.id)))
+  } catch (error) {
+    console.error('[roles] start-up sweep skipped:', error)
+  }
   // A desktop blocked by an older build kept its admission and key: they go now (seal-blocked.ts). Never in the way of the start.
   try {
     const blockedIds = forgetBlocked(sealPins, { ...blockedDesktopHoldings, refuseMachine: (id) => refusedMachines.add(id) })

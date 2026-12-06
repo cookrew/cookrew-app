@@ -40,7 +40,7 @@ func TestCardLogicMatchesRenderer(t *testing.T) {
 			"draft": pick(names...), "current": pick("Reviewer", "Planner", "", "Zoë"), "actions": actions,
 			"raw": pick(names...), "value": pick("", "s3cr3t"), "sealed": []any{pick("api-key", "deepseek-key", "x")}, "held": []any{pick("api-key", "reviewer", "y")},
 			"body": pick(bodies...), "slot": pick("api-key", "new-one"),
-			"node": pick(node, nil), "caps": map[string]any{"listTurns": r.IntN(4) > 0, "roleFromCheckpoint": r.IntN(2) == 0},
+			"node": pick(node, nil), "caps": map[string]any{"listTurns": r.IntN(4) > 0, "makeRole": r.IntN(2) == 0},
 			"at": at + float64(r.IntN(3600000)), "now": float64(time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local).UnixMilli()),
 		})
 	}
@@ -53,7 +53,7 @@ func TestCardLogicMatchesRenderer(t *testing.T) {
 			Actions                                []nameAction
 			Sealed, Held                           []string
 			Node                                   *Card
-			Caps                                   struct{ ListTurns, RoleFromCheckpoint bool }
+			Caps                                   struct{ ListTurns, MakeRole bool }
 			At, Now                                float64
 		}
 		if err := json.Unmarshal(raw, &in); err != nil {
@@ -72,7 +72,7 @@ func TestCardLogicMatchesRenderer(t *testing.T) {
 			grid = append(grid, row[:])
 		}
 		add := vaultAdd(in.Raw, in.Value, in.Sealed, in.Held)
-		can := cardAffordances(in.Node, in.Caps.ListTurns, in.Caps.RoleFromCheckpoint)
+		can := cardAffordances(in.Node, in.Caps.ListTurns, in.Caps.MakeRole)
 		if in.Node == nil {
 			can.rename = false
 		}
