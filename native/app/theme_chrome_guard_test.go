@@ -56,7 +56,8 @@ func topArgs(s string) []string {
 }
 
 var (
-	themedRadius = regexp.MustCompile(`^(\w+\.R\(|0$)`)
+	// k.FaceR is themed too: a face squares where the VI is square, and keeps its circle elsewhere.
+	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR)\(|0$)`)
 	shadowCall   = regexp.MustCompile(`(^|[^\w])Shadow\(`)
 	radiusCall   = regexp.MustCompile(`(^|[^\w])Radius\(`)
 	plainCrGlyph = regexp.MustCompile(`(^|[^\w.])CrGlyph\(c, `)

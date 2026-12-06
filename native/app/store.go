@@ -164,10 +164,13 @@ type Store struct {
 	creating  *workspaceCreate
 	wall      *workspaceWall
 	moreOpen  bool
-	skinSheet bool      // the skin picker (skin_sheet.go)
-	pets      petTroops // the pet troops (pet_cards.go), for whoever mounts them
-	board     *boardPanel
-	inspector *detailPanel
+	skinSheet bool // the skin picker (skin_sheet.go)
+	// driveSolid: a sandbox drive line (p8_drive.go · transparency) set Reduce Transparency's
+	// path for a trial window's picture, without the owner's system-wide switch.
+	driveSolid bool
+	pets       petTroops // the pet troops (pet_cards.go), for whoever mounts them
+	board      *boardPanel
+	inspector  *detailPanel
 	// first is the first run (firstrun.go); nil until main says its stage.
 	first  *firstRun
 	hints  *firstHints

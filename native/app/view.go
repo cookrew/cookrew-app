@@ -28,8 +28,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
-	k.Clear = wearClear(c, k)
-	k.Solid = c.Preferences().ReduceTransparency
+	k.Solid = c.Preferences().ReduceTransparency || s.driveSolid
+	k.Clear = !k.Solid && wearClear(c, k)
 	s.keepPageSkin()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)

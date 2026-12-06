@@ -26,6 +26,7 @@ import (
 //	enter                  the Return key there
 //	stop <name>            the bar's devices / workspaces / agents / artifacts pill
 //	item <id>              an artifact's thumbnail pressed (its full view)
+//	transparency <reduce|system>  the window as Reduce Transparency draws it, or as the system says
 
 // Drive runs one line on the UI thread; it reports what it could not do.
 func (s *Store) Drive(line string) string {
@@ -108,6 +109,17 @@ func (s *Store) Drive(line string) string {
 			return "item <id>"
 		}
 		s.openItem(strings.TrimSpace(arg))
+	case "transparency":
+		// transparency reduce: the app's Reduce Transparency path (opaque glass, the paper
+		// back), for a trial window's picture without flipping the owner's system switch.
+		switch strings.TrimSpace(arg) {
+		case "reduce":
+			s.driveSolid = true
+		case "system":
+			s.driveSolid = false
+		default:
+			return "transparency reduce | transparency system"
+		}
 	case "type", "enter":
 		if s.term == nil || s.term.input == nil {
 			return "no terminal open"
