@@ -129,6 +129,9 @@ func (r Route) Path() string {
 	case r.Agent != "":
 		return base + "/w/" + r.Workspace + "/a/" + r.Agent
 	case r.Side == "items":
+		if r.Item != "" {
+			return base + "/w/" + r.Workspace + "?side=items&item=" + r.Item
+		}
 		return base + "/w/" + r.Workspace + "?side=items"
 	}
 	return base + "/w/" + r.Workspace
@@ -144,6 +147,10 @@ func (r Route) Out() Route {
 		return r
 	}
 	if r.Workspace != "" {
+		// An artifact's full view backs out to its workspace's artifacts (console-route.ts · routeOut).
+		if r.Item != "" {
+			return Route{Kind: "machine", Machine: r.Machine, Workspace: r.Workspace, Side: "items"}
+		}
 		r.Workspace, r.Side = "", "agents"
 		return r
 	}
