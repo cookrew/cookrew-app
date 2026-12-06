@@ -135,7 +135,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		word, _ := s.shownWord(a.ID, status, StatusWord(status))
 		// What the fold lifts casts its shadow on the page below it, the higher the further and softer (zoom.css · .zv-av, --zv-lift).
 		lift := float32(math.Round(fa.Lift*20)/20) * face / 64
-		avBox := ui.Box(c).Size(face, face).Radius(k.R(face / 2)).Background(k.Paper)
+		avBox := ui.Box(c).Size(face, face).Radius(k.FaceR(face / 2)).Background(k.Paper)
 		if k.squareChrome() {
 			avBox = avBox.Border(1, k.Rule)
 		} else {
@@ -215,7 +215,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 // browser's initial on its tint (shared/item-look.ts · tintOf).
 func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Element {
 	if t.Kind == "note" {
-		note := ui.Box(c).Size(d, d).Radius(k.R(d / 2)).Background(k.Card)
+		note := ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Card)
 		if k.squareChrome() {
 			note = note.Border(1, k.Rule)
 		} else {

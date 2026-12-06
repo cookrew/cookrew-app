@@ -223,9 +223,10 @@ func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 
 // moreItem is one .cr-more-item: a 13px glyph (or lead), its words in capitals, lit when on.
 func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled bool, press func(), lead func()) {
-	bg := ui.Transparent
+	bg, fg := ui.Transparent, k.Ink
 	if on {
-		bg = k.Gold
+		// The words on the gold take on-gold: the ink is light on a dark skin (Glass).
+		bg, fg = k.Gold, k.OnGold
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
 	if enabled {
@@ -237,9 +238,9 @@ func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled b
 		if lead != nil {
 			lead()
 		} else {
-			CrGlyph(c, icon, k.Ink, 13)
+			CrGlyph(c, icon, fg, 13)
 		}
-		s.moreLabel(c, k, label)
+		s.moreLabel(c, k, label).TextColor(fg)
 	})
 }
 

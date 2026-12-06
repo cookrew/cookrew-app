@@ -130,7 +130,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			steadyGap(c)
 		}
 		if s.listening() {
-			ui.Box(c).Size(34, 34).Radius(k.R(17)).Border(2, k.Wait).Absolute().Left(0).Top(0)
+			ui.Box(c).Size(34, 34).Radius(k.FaceR(17)).Border(2, k.Wait).Absolute().Left(0).Top(0)
 		} else {
 			steadyGap(c)
 		}

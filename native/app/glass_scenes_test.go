@@ -145,6 +145,41 @@ func TestGlassScenes(t *testing.T) {
 			}
 			g.s.skinSheet = false
 
+			// The lit row of the more menu (SOUNDS ON): the gold under ink that reads on it.
+			g.s.moreOpen = true
+			img = g.frame("more")
+			if row, ok := g.tt.Find("SOUNDS ON"); !ok {
+				t.Error("more menu: no SOUNDS ON row")
+			} else {
+				darkest := 1.0
+				for y := int(row.Y); y < int(row.Y+row.H); y++ {
+					for x := int(row.X); x < int(row.X+row.W); x++ {
+						darkest = min(darkest, lum(img.RGBAAt(x, y)))
+					}
+				}
+				if darkest > 0.3 {
+					t.Errorf("more menu: the lit row's words are light on the gold (darkest %.2f)", darkest)
+				}
+			}
+			g.s.moreOpen = false
+
+			// The prompt is the prompt layer's glass (surfaces.prompt), not a solid box.
+			g.s.openFull("rr-reviewer")
+			img = g.frame("full")
+			esc, ok := g.tt.Find("Esc")
+			if !ok {
+				t.Fatal("no prompt keys")
+			}
+			// Above the Esc key, inside the 48-tall box: the prompt's own fill.
+			p, ground := img.RGBAAt(int(esc.X+esc.W/2), int(esc.Y)-6), img.RGBAAt(300, 680)
+			if solid && !isCard(p) {
+				t.Errorf("reduced transparency: the prompt is %v, want the opaque card", p)
+			}
+			if !solid && (isCard(p) || (glassNear(p.R, ground.R, 3) && glassNear(p.G, ground.G, 3) && glassNear(p.B, ground.B, 3))) {
+				t.Errorf("the prompt is %v (ground %v): no glass tint", p, ground)
+			}
+			g.s.openFull("")
+
 			// With reduced transparency the window paints its paper: nothing shows through.
 			if solid {
 				if c := img.RGBAAt(4, 400); c.A != 255 {
@@ -177,5 +212,20 @@ func TestNamesWearTheThemeFace(t *testing.T) {
 	}
 	if InkOf("ink", false).face() != Serif {
 		t.Error("Paper lost its serif")
+	}
+}
+
+// One chrome corner per VI: Glass caps chrome at its 4px and keeps faces round; POI
+// squares both; Paper (no VI) is untouched.
+func TestGlassRadiusRule(t *testing.T) {
+	glass, poi, paper := InkOf("glass", true), InkOf("poi", false), InkOf("ink", false)
+	if glass.R(999) != 4 || glass.R(17) != 4 || glass.R(2) != 2 {
+		t.Errorf("Glass chrome radii: %v %v %v, want 4 4 2", glass.R(999), glass.R(17), glass.R(2))
+	}
+	if glass.FaceR(17) != 17 || poi.FaceR(17) != 0 || poi.R(999) != 0 {
+		t.Error("faces: Glass keeps the circle, POI squares it")
+	}
+	if paper.R(999) != 999 || paper.FaceR(17) != 17 {
+		t.Error("Paper's radii changed")
 	}
 }

@@ -55,8 +55,19 @@ func (k Ink) glassVI() bool {
 // edge, at the VI's radius, with the accent's corner marks. With the system's reduced
 // transparency it is the opaque card under the same edge and marks. Any theme without
 // glass surfaces gets el back as it was built.
-func (k Ink) Panel(el ui.Element, role string) ui.Element {
+//
+// also paints after the panel's own fill: an element keeps only its last Draw, so a
+// caller that measures or paints in one hands it here instead of chaining another.
+func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.Rect)) ui.Element {
+	after := func(p *ui.Painter, r ui.Rect) {
+		for _, fn := range also {
+			fn(p, r)
+		}
+	}
 	if !k.glassVI() {
+		if len(also) > 0 {
+			el = el.Draw(after)
+		}
 		return el
 	}
 	s, ok := k.VI.Surfaces[role]
@@ -79,16 +90,34 @@ func (k Ink) Panel(el ui.Element, role string) ui.Element {
 	}
 	el = el.Radius(radius).Border(1, glassEdge)
 	if k.Solid {
-		return el.Background(k.Card).DrawOver(marks)
+		return el.Background(k.Card).Draw(after).DrawOver(marks)
 	}
 	tint := tinted(k.Card, s.Tint)
 	return el.Material(glass.Blur{Radius: float32(s.Blur)}).
-		Draw(func(p *ui.Painter, r ui.Rect) { p.FillRadii(r, [4]float32{radius, radius, radius, radius}, tint) }).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			p.FillRadii(r, [4]float32{radius, radius, radius, radius}, tint)
+			after(p, r)
+		}).
 		DrawOver(marks)
 }
 
 // glassEdge is the glass's 1px light rim (skin-look.ts · viRules: rgba(255,255,255,.18)).
 var glassEdge = ui.RGBA(255, 255, 255, 0.18)
+
+// note is metadata set in the VI's label language (skin-look.ts · viRules: .gs-sub,
+// .skin-note, .skin-mode): mono, capitals, tracked, a step smaller, where the theme says
+// mono-upper; the sans it always was elsewhere.
+func (k Ink) note(c *ui.Context, text string, size float32) ui.Element {
+	if !k.monoLabels() {
+		return ui.Text(c, text).Font(Sans).FontSize(size)
+	}
+	small := size - 1.5
+	tracking := float32(0.08)
+	if k.VI.Type.Tracking > 0 {
+		tracking = float32(k.VI.Type.Tracking)
+	}
+	return ui.Text(c, Caps(text)).Font(Mono).FontSize(small).LetterSpacing(small * tracking)
+}
 
 // stripColors is the frame's dark strip (the dock, the status line) and the ink on it:
 // the palette's dark end, whichever side that is. A light palette (POI) sets its ink as

@@ -143,11 +143,14 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	}
 	// POI's VI: one sunken frame, no outer shadow, and the corner marks while it has the focus.
 	frame := box.AlignItems(ui.Center).Radius(k.R(24)).Background(k.Card)
+	// Where the box is drawn (the menus line up under it). Handed to Panel rather than chained:
+	// an element keeps only its last Draw, and a second one dropped the glass tint.
+	record := func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X }
 	if k.VI != nil && k.VI.Shape.Shadow == "none" {
 		// On glass the frame is the prompt's glass layer (Panel), over the sunken edge.
-		frame = k.focusMarks(k.Panel(k.sunken(frame), "prompt"), focused)
+		frame = k.focusMarks(k.Panel(k.sunken(frame), "prompt", record), focused)
 	} else {
-		frame = frame.InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
+		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
 	At(frame.Children(func() {
 		s.promptChip(c, k, to, name, row, harness)
@@ -207,7 +210,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		} else {
 			steadyGap(c)
 		}
-	}), x, y).Draw(func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X })
+	}), x, y)
 	// The phone's tray: its chips 8 over the pill, packed from the left (model · effort, the item,
 	// ^, then what ^ opens), see-through between them; its place kept while it is not there.
 	if trayUp {
