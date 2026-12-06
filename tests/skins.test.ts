@@ -206,6 +206,9 @@ describe('the glass sheet', () => {
     expect(css).toMatch(/\.zv-fv-card \{[^}]*linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\) left top \/ 18px 2px/)
     expect(css).toMatch(/\.zv-fv-card \{[^}]*border-radius: 4px/)
     expect(css).toMatch(/\.popout-terminal \{\s*background: transparent;/)
+    // The xterm viewport's own rule falls back to the paper cream; on glass it must not,
+    // or paper shows behind the terminal's transparent cells.
+    expect(css).toMatch(/\.popout-terminal \.xterm-viewport \{\s*background-color: transparent !important;/)
     expect(css).toMatch(/prefers-reduced-transparency: reduce/)
     expect(bare(skinCss('obsidian'))).not.toMatch(/backdrop-filter/)
     expect(bare(skinCss('poi'))).not.toMatch(/backdrop-filter/)

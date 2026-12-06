@@ -731,7 +731,11 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
   // A glass theme's terminal has no ground of its own: its words sit on the sheet's glass
   // (google's cells are transparent; terminal-theme.ts · liveTerminalTheme lets them be).
   if (vi.chrome.terminal === 'glass') {
+    // The pane, and the xterm viewport's own ground — which otherwise falls back to the
+    // paper cream (transcript-paper.css · --cr-terminal-viewport) and shows paper behind
+    // the transparent cells.
     parts.push(`${scope} :is(.zv-fullview, .lod-overlay) .popout-terminal {\n  background: transparent;\n}`)
+    parts.push(`${scope} :is(.zv-fullview, .lod-overlay) .popout-terminal .xterm-viewport {\n  background-color: transparent !important;\n}`)
   }
   return parts.join('\n\n')
 }

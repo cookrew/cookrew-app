@@ -801,10 +801,12 @@ function TerminalOverlay({
       localScrollRef.current = localScroll
       // Full repaints (a replay, the history seed) land under a copy of the
       // painted rows, so the reader never sees one half-parsed (live-curtain.ts).
+      // The curtain copies the painted rows: on a see-through terminal it takes the
+      // theme's opaque ground, or the page would show through a half-parsed repaint.
       const curtain = createCurtain(
         domCurtainDeps(
           () => term.element?.querySelector('.xterm-screen') ?? null,
-          () => term.options.theme?.background ?? PAPER_THEME.background
+          () => liveTerminalTheme(themeNow(), isNight()).ground
         )
       )
       cleanups.push(() => curtain.dispose())
@@ -813,7 +815,8 @@ function TerminalOverlay({
       if (isRemoteMode()) {
         const liveSheet = installLiveSheet(term, container, {
           live: () => lookRef.current === 'live',
-          wantHistory: () => localScroll.onLive()
+          wantHistory: () => localScroll.onLive(),
+          ground: () => liveTerminalTheme(themeNow(), isNight()).ground
         })
         // A seed replaces the history; this handler runs before live-scroll's
         // and passes the sequence on (false).

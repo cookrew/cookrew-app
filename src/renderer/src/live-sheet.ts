@@ -120,6 +120,8 @@ export function cellStyle(cell: CellLike, palette: readonly string[], theme: She
   if (cell.isInverse()) {
     const f = fg ?? theme.foreground ?? '#000000'
     fg = bg ?? theme.background ?? '#ffffff'
+    // A see-through ground is no ink: the letter would vanish on its own block.
+    if (/^rgba\(0,\s*0,\s*0,\s*0\)$/.test(fg)) fg = theme.foreground ?? '#000000'
     bg = f
   }
   const parts: string[] = []
@@ -232,6 +234,13 @@ export interface LiveSheetDeps {
   live: () => boolean
   /** The surface has no history to scroll: ask for it (live-scroll.ts seeds it). */
   wantHistory: () => void
+  /**
+   * What the terminal's own cells sit on. A see-through terminal (Glass) draws
+   * with a transparent background, but the copy and its spacer are plain DOM
+   * over the live screen: they paint on this ground instead (terminal-theme.ts ·
+   * liveTerminalTheme().ground). Without it, the terminal's own background.
+   */
+  ground?: () => string | undefined
 }
 
 export interface LiveSheet {
@@ -292,8 +301,14 @@ export function installLiveSheet(term: SheetTerminal, container: HTMLElement, de
     }
   }
 
-  const linesHtml = (from: number, to: number, cellPx: number): string => {
+  /** The theme the copy is painted with: the terminal's, on an opaque ground. */
+  const copyTheme = (): SheetTheme => {
     const theme = term.options.theme ?? {}
+    return { ...theme, background: deps.ground?.() ?? theme.background }
+  }
+
+  const linesHtml = (from: number, to: number, cellPx: number): string => {
+    const theme = copyTheme()
     const palette = paletteOf(theme)
     const buf = term.buffer.active
     let html = ''
@@ -302,7 +317,7 @@ export function installLiveSheet(term: SheetTerminal, container: HTMLElement, de
   }
 
   const dress = (el: HTMLElement, m: NonNullable<ReturnType<typeof metrics>>): void => {
-    const theme = term.options.theme ?? {}
+    const theme = copyTheme()
     el.style.font = m.font
     el.style.fontWeight = m.weight
     el.style.letterSpacing = m.spacing
@@ -355,7 +370,7 @@ export function installLiveSheet(term: SheetTerminal, container: HTMLElement, de
     dress(snap, m)
     snap.style.top = `${m.top}px`
     spacer.style.height = `${sheet.clientHeight}px`
-    spacer.style.background = term.options.theme?.background ?? ''
+    spacer.style.background = copyTheme().background ?? ''
     sheet.classList.add('armed')
     armed = true
   }
