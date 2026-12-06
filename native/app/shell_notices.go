@@ -127,7 +127,7 @@ func (s *Store) takeBackDoor(slug string) {
 // (inset, so 11/13 in), radius 12, the lift; the glyph's disc 22 on the rule.
 func noticeCard(c *ui.Context, k Ink, glyph string, width float32, body func()) {
 	ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).Label("alert").Children(func() {
+		Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).Label("alert").Children(func() {
 		ui.Box(c).Size(22, 22).Radius(k.R(11)).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Rule).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, glyph).FontSize(11).TextColor(k.Ink).NoWrap()
 		})

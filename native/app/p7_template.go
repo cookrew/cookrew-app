@@ -35,7 +35,7 @@ func p7SheetFootButton(c *ui.Context, k Ink, label string, primary, disabled boo
 			bg, fg, edge = p7Saturate(bg, .4), p7Saturate(fg, .4), p7Saturate(edge, .4)
 		}
 	}
-	b := ui.Box(c).Height(36).Padding(0, 11).Radius(3).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).Height(36).Padding(0, 11).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(fg).SingleLine()
 	})
@@ -76,7 +76,7 @@ func (s *Store) p7TemplateGrid(c *ui.Context, k Ink, f *workspaceCreate, w float
 		if on {
 			bg, edge, col = k.GoldSoft, 2, k.SealText
 		}
-		ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(5).Background(bg).InsetShadow(0, 0, 0, edge, col).
+		ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, edge, col).
 			Label(cd.name).Disabled(f.busy).OnClick(func() {
 			f.team = cd.id
 			if cd.id != "" && strings.TrimSpace(f.name) == "" {

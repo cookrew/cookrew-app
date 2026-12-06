@@ -44,7 +44,7 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 	pic := s.deep.pictures.get(key)
 	name := path.Base(p)
 	// .cr-pic's ground: the ink at 6% over the box's card.
-	thumb := ui.Box(c.Key("prompt-pic-"+p)).Size(promptPicW, promptPicH).Shrink(0).Radius(6).Clip().
+	thumb := ui.Box(c.Key("prompt-pic-"+p)).Size(promptPicW, promptPicH).Shrink(0).Radius(k.R(6)).Clip().
 		Background(k.Card.Mix(k.Ink, 0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(name).Tooltip(name).
 		// Read once it is first painted (use-picture.ts), as the transcript's thumbs are.
 		Draw(func(*ui.Painter, ui.Rect) {
@@ -71,11 +71,11 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 		// What it is, when it is no picture (pictures.go · mediaBadge), at the foot as a pasted image's label.
 		if badge := mediaBadge(pictureKindOf(p)); badge != "" && pic.state != picMissing {
 			ui.Text(c, badge).Font(Mono).FontSize(8.5).FontWeight(600).LineHeight(1.2).TextColor(ui.Hex("#fff")).
-				Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(0, 4).Radius(3).Absolute().Left(3).Bottom(3).PassThrough()
+				Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(0, 4).Radius(k.R(3)).Absolute().Left(3).Bottom(3).PassThrough()
 		} else {
 			steadyGap(c)
 		}
-		ui.Box(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(9).Background(ui.RGBA(0, 0, 0, 0.6)).
+		ui.Box(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(k.R(9)).Background(ui.RGBA(0, 0, 0, 0.6)).
 			AlignItems(ui.Center).Justify(ui.Center).Key("pic-off-" + p).Label("Remove " + name).
 			Tooltip("Take it out of the prompt").OnClick(func() { *d = withoutPicture(*d, p) }).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(12).FontWeight(600).LineHeight(1).TextColor(ui.Hex("#fff")).PassThrough()

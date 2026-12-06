@@ -94,9 +94,9 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}
 	}
 	cardEl := At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
-		ui.Box(c).Fill().Background(k.GlassCard()).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
+		ui.Box(c).Fill().Background(k.GlassCard()).Radius(k.R(L(14))).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow))
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
-		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
+		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(k.R(L(32*0.62))).Background(k.Paper).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*0.62), weightFor(L(64*0.62)))
 		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
 		// Its name and its state; its field or refusal over the card's words (name-edit.css · .zv-m:has(.cr-name-error)).
@@ -209,7 +209,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		if !s.inOpenWorkspace(a.ID) {
 			return
 		}
-		At(ui.Box(c).Size(L(22), L(22)).Radius(L(11)).Background(k.Card).Border(1, k.Hair2).
+		At(ui.Box(c).Size(L(22), L(22)).Radius(k.R(L(11))).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
 		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
@@ -223,7 +223,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 // it (agent_keys.go · akReplyBox). The floating card's and a workspace tile's card's.
 func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) float32, wide, x, y float64) {
 	draft := s.draftOf(a.ID)
-	reply := At(ui.Row(c.Key("card-reply")).Size(L(wide), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(L(8)).
+	reply := At(ui.Row(c.Key("card-reply")).Size(L(wide), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(k.R(L(8))).
 		InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
 		hint := "Reply to " + a.Name + "…"
 		if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
@@ -243,7 +243,7 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 		if ready {
 			bg, fg = k.Ink, k.Paper
 		}
-		ui.Box(c).Size(L(24), L(24)).Radius(L(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
 			// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
 			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
@@ -256,7 +256,7 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 
 func nowLine(c *ui.Context, k Ink, L func(float64) float32, text string, color ui.Color, weight int) {
 	ui.Row(c).Width(L(228)).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(L(6), L(6)).Radius(L(3)).Background(color)
+		ui.Box(c).Size(L(6), L(6)).Radius(k.R(L(3))).Background(color)
 		ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(L(228) - L(6) - L(5.5))
 	})
 }

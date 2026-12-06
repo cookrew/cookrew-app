@@ -128,8 +128,8 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 	}
 	// The engine's clock (c.Now), which c.After wakes by: the lingers and the flick read it, not the wall's.
 	now := c.Now()
-	tile := ui.Column(c).Size(w, h).Background(k.Card).Radius(L(12)).Clip().
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.ShadowSm).
+	tile := ui.Column(c).Size(w, h).Background(k.Card).Radius(k.R(L(12))).Clip().
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.shadow(k.ShadowSm)).
 		ObserveInput(s.p6TileWatch(t))
 	tile.Children(func() {
 		// Its name: always the crew (owner, 2026-11-28: the name is the workspace).
@@ -141,7 +141,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			ui.Text(c, ws.Name).Font(k.face()).FontSize(L(17)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
 			if waiting > 0 {
 				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.Card).
-					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(L(9)).Background(k.Wait)
+					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(k.R(L(9))).Background(k.Wait)
 			}
 		}).Key("tile-name").Label("Open " + ws.Name + " agents").OnClick(func() {
 			if t.tapped() {
@@ -179,7 +179,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				})
 			}
 			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
-				Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(L(2)).Background(k.SealFill).
+				Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(L(2))).Background(k.SealFill).
 				Absolute().Right(L(10)).Top(L(17))
 		}).Key("tile-row").OnClick(func() {
 			if t.tapped() {
@@ -194,7 +194,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			ui.Box(c).FillWidth().Height(viewH).Background(k.Paper2)
 			// WorkspaceTile.tsx · dm-pocket: the front sheet's name and its place among them (1/N).
 			ui.Row(c).Height(L(34)).FillWidth().Padding(0, L(10)).Gap(L(6)).AlignItems(ui.Center).Background(k.Card).
-				Shadow(0, -L(1), L(3), 0, k.ShadowSm).Key("tile-pocket").Label("Open " + ws.Name + " artifacts").
+				Shadow(0, -L(1), L(3), 0, k.shadow(k.ShadowSm)).Key("tile-pocket").Label("Open " + ws.Name + " artifacts").
 				OnClick(func() {
 					if !t.tapped() || !itemsDoor {
 						return
@@ -236,7 +236,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		fan := ui.Box(c).Absolute().Left(0).Top(fanTop).Width(w).Height(fanH).Background(k.Paper2).Clip().
 			ZIndex(p6FanZ(t.open)).Key("tile-fan").Label(ws.Name + " artifacts deck")
 		if t.open {
-			fan.Radius(L(12))
+			fan.Radius(k.R(L(12)))
 		}
 		s.p6FanDrag(fan, t, n, f, now)
 		fan.HandleInput(s.p6FanWheel(t, n))
@@ -255,7 +255,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			ui.Row(c).Absolute().Top(L(6)).Right(L(6)).Gap(L(3)).Children(func() {
 				for _, a := range p6TileTied(ws, front.ID) {
 					a := a
-					ui.Box(c).Padding(L(2)).Radius(L(17)).Background(k.Card).Shadow(0, L(1), L(3), 0, k.Shadow).
+					ui.Box(c).Padding(L(2)).Radius(k.R(L(17))).Background(k.Card).Shadow(0, L(1), L(3), 0, k.shadow(k.Shadow)).
 						Key("tied-" + a.ID).Label(a.Name + ", " + StatusWord(InkStatus(a.Phase))).OnClick(func() {
 						t.open, t.linger = false, time.Time{}
 						t.agentMode, t.agent = true, a.ID

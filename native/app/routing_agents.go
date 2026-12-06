@@ -69,7 +69,7 @@ func (s *Store) routingAgentsPanel(c *ui.Context, k Ink, w, h float32) {
 	// 18 in from the window's top edge.
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(104).Padding(18).
 		Background(ui.RGB(45, 42, 32).Alpha(.28)).OnClick(closePage).Children(func() {
-		ui.Scroll(c).Width(pw).MaxHeight(h-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, routeAmber).
+		ui.Scroll(c).Width(pw).MaxHeight(h-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.shadow(routeAmber)).
 			AlignSelf(ui.Center).OnClick(func() {}).Label("Agents").Children(func() {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(8).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {

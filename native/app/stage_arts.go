@@ -151,7 +151,7 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 	if fl.floating(t.ID) {
 		cell.Children(func() {
 			ui.Box(c).Size(168, artCellH).Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(r, k.Gold.Alpha(0.12), 8)
+				p.Fill(r, k.Gold.Alpha(0.12), k.RF(8))
 				p.StrokePath(dashedRoundRect(r, 1.5, 8, 6, 4), 1.5, k.Gold)
 			})
 		})
@@ -374,7 +374,7 @@ func (s *Store) secretMaker(c *ui.Context, k Ink, a *FleetAgent, right, top floa
 		}
 	}
 	ui.Column(c).Absolute().Right(right).Top(top).Width(240).Padding(8).Gap(4).Radius(k.R(8)).Background(k.Paper).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 46.0/255)).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(ui.RGBA(0, 0, 0, 46.0/255))).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(224).Gap(6).AlignItems(ui.Center).Children(func() {
 			in := imeTextInputBase(c.Key("secret-name"), &st.secretRaw).Placeholder("secret name").Font(Mono).FontSize(12).TextColor(k.Ink).
 				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).

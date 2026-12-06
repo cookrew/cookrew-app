@@ -234,7 +234,7 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 	now := float64(time.Now().UnixMilli())
 	pw := min(420, w-28)
 	item := func(key, title, small, body string) {
-		ui.Column(c).Width(pw-24).Padding(7, 9).Gap(2).Radius(8).Background(k.Wash).Key(key).Children(func() {
+		ui.Column(c).Width(pw-24).Padding(7, 9).Gap(2).Radius(k.R(8)).Background(k.Wash).Key(key).Children(func() {
 			ui.Text(c, title).Font(k.face()).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine()
 			if small != "" {
 				ui.Text(c, small).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
@@ -242,11 +242,11 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 			ui.Text(c, body).Font(Mono).FontSize(11.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Margin(2, 0, 0, 0)
 		})
 	}
-	ui.Column(c).Absolute().Top(58).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(12).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.Shadow).ZIndex(6).Key("monitors").Label("Monitors").OnClick(func() {}).Children(func() {
+	ui.Column(c).Absolute().Top(58).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.shadow(k.Shadow)).ZIndex(6).Key("monitors").Label("Monitors").OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(pw - 24).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, Caps(monitoringWord(len(mons)))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
-			ui.Box(c).Size(20, 20).Radius(10).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
 			}).Key("monitors-close").Label("Close").OnClick(func() { s.deep.watchOn = false })
 		})

@@ -117,7 +117,7 @@ func (s *Store) promptSuggestList(c *ui.Context, k Ink, g promptSuggest, x, y, w
 	// the card's paper in a hairline ring and the 0 10 30 lift.
 	ui.Column(c.Key("prompt-suggest")).Absolute().Left(left).Bottom(float32(h)-top+6).
 		MinWidth(220).MaxWidth(min(420, float32(w)-24)).Padding(4).Radius(k.R(10)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, ui.RGB(40, 30, 15).Alpha(0.16)).Label(label).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.16))).Label(label).
 		// A press keeps the words' focus, and the agent they hold (onMouseDown · preventDefault).
 		KeepFocus().Children(func() {
 		for i, o := range g.options {

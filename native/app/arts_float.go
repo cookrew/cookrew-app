@@ -215,7 +215,7 @@ func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFlo
 	fl := &s.deep.arts.fl
 	id := t.ID
 	card := ui.Column(c.Key("float-"+id)).Absolute().Left(f.x).Top(f.y).Size(f.w, f.h).Radius(k.R(10)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Clip().Label(t.Title + ", floating")
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).Clip().Label(t.Title + ", floating")
 	target := float32(0)
 	if f.docking {
 		target = 1

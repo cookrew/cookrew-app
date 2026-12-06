@@ -250,7 +250,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		}
 		ui.Row(c).Height(ht).Shrink(0).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
 			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
-			ui.Box(c).Size(face, face).Radius(face/2).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(face, face).Radius(k.R(face/2)).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
 				newFace(c, harness, face*0.76)
 			})
@@ -327,7 +327,7 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 	if w <= 700 {
 		ht, m = 28, 2
 	}
-	tune := ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(ht/2).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
+	tune := ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(k.R(ht/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
 		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
@@ -335,6 +335,6 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 		Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
 		OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
 	if m > 0 {
-		p3TrayLift(tune)
+		p3TrayLift(k, tune)
 	}
 }

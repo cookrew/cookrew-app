@@ -265,7 +265,7 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 							TextAlign(ui.Center).Margin(-1, 0, 1, 0).Label(m.PillSaid)
 						continue
 					}
-					barPillButton(c, l, iw, d.busy, act)
+					barPillButton(c, k, l, iw, d.busy, act)
 				}
 			})
 		})
@@ -336,12 +336,12 @@ func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
 }
 
 // barPillButton is .rp-bar-pill .rp-bar-btn: the band's width, 36 tall, 4/2, 600 11.5.
-func barPillButton(c *ui.Context, l uline, w float32, busy bool, act func(string)) {
+func barPillButton(c *ui.Context, k Ink, l uline, w float32, busy bool, act func(string)) {
 	bg, fg, ring := ui.Transparent, rpInk, rpLine
 	if l.Role == "primary" {
 		bg, fg, ring = rpSeal, ui.RGB(255, 255, 255), ui.Transparent
 	}
-	b := ui.Box(c).Width(w).MinHeight(36).Padding(0, 2).Radius(8).Background(bg).Border(1, ring).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).Width(w).MinHeight(36).Padding(0, 2).Radius(k.R(8)).Background(bg).Border(1, ring).AlignItems(ui.Center).Justify(ui.Center).
 		Key("rp-bar-" + l.Act).Label(barLabels[l.Act])
 	if busy && (l.Act == "take" || l.Act == "give") {
 		b.Opacity(.5)

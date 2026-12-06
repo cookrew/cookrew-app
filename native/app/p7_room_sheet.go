@@ -120,7 +120,7 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 		ui.Column(c).Absolute().Left((w - sheetW) / 2).Top(16).Width(sheetW).Height(maxH).Justify(ui.Center).Children(func() {
 			ui.Column(c).Width(sheetW).MaxHeight(maxH).Padding(pad).Gap(gap).
 				Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
-				Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+				Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 				OnClick(func() {}).Role(ui.RoleDialog).Label(title).Children(func() {
 				ui.Scroll(c).Width(inner).MaxHeight(maxH - 2*pad - 2).Vertical().Scrollbars(false).TrackScroll(&s.p7RoomScroll).Children(func() {
 					ui.Column(c).Width(inner).Gap(gap).Children(func() {
@@ -278,7 +278,7 @@ func p7RoomAvatar(c *ui.Context, k Ink, username string, size float32, owner, pr
 	if present {
 		title += " · here now"
 	}
-	ui.Box(c).Size(size, size).Radius(size/2).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
+	ui.Box(c).Size(size, size).Radius(k.R(size/2)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
 		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
 		// .cr-room-ava.present::after: a 7px dot at the coin's lower right, 2 out, ringed in cream.

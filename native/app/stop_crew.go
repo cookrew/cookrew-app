@@ -36,7 +36,7 @@ func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
 func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCounts bool) ui.Element {
 	return ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
-			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(3).Background(k.SealFill)
+			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(k.R(3)).Background(k.SealFill)
 		if !withCounts {
 			return
 		}
@@ -139,7 +139,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		if k.squareChrome() {
 			avBox = avBox.Border(1, k.Rule)
 		} else {
-			avBox = avBox.Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.Shadow)
+			avBox = avBox.Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.shadow(k.Shadow))
 		}
 		av := At(avBox.Opacity(back).Children(func() {
 			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
@@ -163,7 +163,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		}
 		if status == "waiting" {
 			d := K.L(12 * per)
-			At(ui.Box(c).Size(d, d).Radius(d/2).Background(k.Wait).Shadow(0, 0, 0, 3, k.Paper).Opacity(back),
+			At(ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(k.Wait).Shadow(0, 0, 0, 3, k.shadow(k.Paper)).Opacity(back),
 				cx+22*K.S*per-float64(d)/2, cy-22*K.S*per-float64(d)/2)
 		}
 		// Its things, as coins round its shoulder: only once it stands in its row.
@@ -189,7 +189,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		At(nameRow.Children(func() {
 			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(k.face()).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
-					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
+					Background(k.Paper).Radius(k.R(3)).Shadow(0, 0, 0, 3, k.shadow(k.Paper)).NoWrap()
 			})
 		}), cx-100*K.S, cy+42*K.S)
 	}
@@ -219,14 +219,14 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 		if k.squareChrome() {
 			note = note.Border(1, k.Rule)
 		} else {
-			note = note.Shadow(0, 1, 3, 0, k.Shadow)
+			note = note.Shadow(0, 1, 3, 0, k.shadow(k.Shadow))
 		}
 		return note.AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			k.Glyph(c, "note", k.Ink, d*0.5)
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
-	return ui.Box(c).Size(d, d).Radius(d/2).Background(tintOf(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(tintOf(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.Card)
 	})
 }
@@ -327,7 +327,7 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 		At(s.inkFace(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36, s.statusOf(a)).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
 	}
 	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
-		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(2).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)
+		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(2)).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)
 
 	for _, id := range th.Order {
 		t := things[id]
@@ -446,12 +446,12 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			if k.squareChrome() {
 				frame = frame.Border(1, k.Rule)
 			} else {
-				frame = frame.Shadow(0, L(6), L(18), 0, k.Shadow)
+				frame = frame.Shadow(0, L(6), L(18), 0, k.shadow(k.Shadow))
 			}
 			frame.Clip().Children(func() {
 				ui.Row(c).Height(L(20)).Padding(0, L(8)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.Card).
-						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(L(6)).Background(tint)
+						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(k.R(L(6))).Background(tint)
 					host := t.Title
 					if t.Host != nil && *t.Host != "" {
 						host = *t.Host
@@ -459,17 +459,17 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 					ui.Text(c, host).Font(Mono).FontSize(L(9.9)).TextColor(k.InkSoft).SingleLine()
 				})
 				ui.Column(c).Padding(L(9), L(10)).Children(func() {
-					ui.Box(c).Height(L(24)).FillWidth().Radius(L(2)).Background(tint).Opacity(0.85)
-					ui.Box(c).Height(L(5)).FillWidth().Radius(L(2)).Background(k.Hair2).Margin(L(7), 0, 0, 0)
-					ui.Box(c).Height(L(5)).WidthPercent(70).Radius(L(2)).Background(k.Hair2).Margin(L(7), 0, 0, 0)
+					ui.Box(c).Height(L(24)).FillWidth().Radius(k.R(L(2))).Background(tint).Opacity(0.85)
+					ui.Box(c).Height(L(5)).FillWidth().Radius(k.R(L(2))).Background(k.Hair2).Margin(L(7), 0, 0, 0)
+					ui.Box(c).Height(L(5)).WidthPercent(70).Radius(k.R(L(2))).Background(k.Hair2).Margin(L(7), 0, 0, 0)
 				})
 			})
 		}
 		if len(t.owners) > 0 {
 			a := byID[t.owners[0]]
 			d := L(26)
-			ui.Box(c).Absolute().Left(w-L(29)).Top(h-L(21)).Size(d, d).Radius(d/2).Background(k.Paper).
-				Shadow(0, 0, 0, L(2), k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+			ui.Box(c).Absolute().Left(w-L(29)).Top(h-L(21)).Size(d, d).Radius(k.R(d/2)).Background(k.Paper).
+				Shadow(0, 0, 0, L(2), k.shadow(k.Paper)).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 				Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, weightFor(d)), d)
 			})
 		}

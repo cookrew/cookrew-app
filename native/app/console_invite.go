@@ -265,8 +265,8 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 	// .cd-gate: 18/16 in, a hair-2 line, radius 12, the lift; 24 under it, in the row's height.
 	gate := func(h float32, label string, draw func()) {
 		ui.Column(c).Width(480).Height(14+h+24).Padding(14, 0, 0, 0).Children(func() {
-			ui.Column(c).AlignSelf(ui.Start).MaxWidth(480).Height(h).Padding(17, 19).Radius(12).Background(k.Card).
-				InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
+			ui.Column(c).AlignSelf(ui.Start).MaxWidth(480).Height(h).Padding(17, 19).Radius(k.R(12)).Background(k.Card).
+				InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
 				Label(label).Children(draw)
 		})
 	}
@@ -379,7 +379,7 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 
 // p5InviteRoomTag is .cd-path: ROOM, 500 10/1.5 on a hair-2 pill, 8 to its left, 4 up.
 func p5InviteRoomTag(c *ui.Context, k Ink) {
-	ui.Box(c).Margin(4, 0, 0, 8).Padding(1, 6).Height(17).Radius(999).InsetShadow(0, 0, 0, 1, k.Hair2).
+	ui.Box(c).Margin(4, 0, 0, 8).Padding(1, 6).Height(17).Radius(k.R(999)).InsetShadow(0, 0, 0, 1, k.Hair2).
 		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, "ROOM").Font(k.face()).FontSize(10).FontWeight(500).FixedLineHeight(15).TextColor(k.InkSoft).LetterSpacing(.5)
 	})

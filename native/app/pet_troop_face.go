@@ -10,7 +10,7 @@ import (
 
 // petCoin is .cr-pet under the ink skin (ink-theme.css): a hairline ring on the card, a small lift.
 func petCoin(c *ui.Context, k Ink, d float32) ui.Element {
-	return ui.Box(c).Size(d, d).Radius(d/2).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 6, 0, k.ShadowSm).
+	return ui.Box(c).Size(d, d).Radius(k.R(d/2)).Border(1, k.Hair2).Background(k.Card).Shadow(0, 2, 6, 0, k.shadow(k.ShadowSm)).
 		AlignItems(ui.Center).Justify(ui.Center)
 }
 
@@ -40,14 +40,14 @@ func (t *petTroop) face(c *ui.Context, k Ink, m petMember, group bool, onOpen fu
 		switch {
 		case t.hover == m.ID:
 			// .named under the ink skin: the soft gold ring and a lift, the face stays put.
-			e.Shadow(0, 0, 0, 3, k.GoldSoft).Shadow(0, 4, 12, 0, k.Shadow)
+			e.Shadow(0, 0, 0, 3, k.shadow(k.GoldSoft)).Shadow(0, 4, 12, 0, k.shadow(k.Shadow))
 		case t.open == m.ID:
 			// .open: up 3 px, 1.08×, the ring and the lift.
-			e.Translate(0, -3).Scale(1.08, 1.08).Shadow(0, 0, 0, 3, k.GoldSoft).Shadow(0, 4, 12, 0, k.Shadow)
+			e.Translate(0, -3).Scale(1.08, 1.08).Shadow(0, 0, 0, 3, k.shadow(k.GoldSoft)).Shadow(0, 4, 12, 0, k.shadow(k.Shadow))
 		}
 	}
 	if m.Mine {
-		e.Shadow(0, 0, 0, 2, k.Gold)
+		e.Shadow(0, 0, 0, 2, k.shadow(k.Gold))
 	}
 	opacity := float32(1)
 	if m.Mood == "asleep" {
@@ -70,7 +70,7 @@ func (t *petTroop) face(c *ui.Context, k Ink, m petMember, group bool, onOpen fu
 		}
 		if hidden := t.hiddenCount; t.tucked && hidden > 0 {
 			ui.Text(c, strconv.Itoa(hidden+1)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.7).TextAlign(ui.Center).
-				MinWidth(17).Height(17).Padding(0, 4).Radius(9).Background(k.Ink).TextColor(k.Card).
+				MinWidth(17).Height(17).Padding(0, 4).Radius(k.R(9)).Background(k.Ink).TextColor(k.Card).
 				Absolute().Bottom(-4).Right(-6)
 		}
 	})
@@ -120,7 +120,7 @@ func itemPetMember(it itemFace, onStage string, dim bool) petMember {
 				ui.Text(c, petNoteLetter(it.Title)).Font(k.face()).FontSize(15).FontWeight(700).TextColor(k.Ink)
 				return
 			}
-			ui.Box(c).Size(22, 22).Radius(11).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(22, 22).Radius(k.R(11)).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, petBrowserLetter(it.Title)).Font(k.face()).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
 			})
 		},

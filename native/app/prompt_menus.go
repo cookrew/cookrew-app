@@ -65,7 +65,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
 	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(k.R(12)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Label(ch.Question).Transition(waitBoxIn)
+		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Label(ch.Question).Transition(waitBoxIn)
 	opacity := float32(1)
 	if v.sent != noneSent {
 		opacity = 0.85
@@ -292,7 +292,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 	}
 	// prompt-face.css · .pf-who: 300 wide, 440 at most, 8 in, 14 round, the sumi lift.
 	ui.Column(c).Width(300).MaxHeight(440).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key("who-picker").Children(func() {
+		Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).Key("who-picker").Children(func() {
 		// .pf-who-find: 32 tall, 0 10 in, 8 round, the second paper, 12.5px mono.
 		find := imeTextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(Mono).FontSize(12.5).TextColor(k.Ink).
 			PlaceholderColor(k.Muted).CaretColor(k.Ink).Label("Send to").Height(32).Padding(0, 10).Radius(k.R(8)).Background(k.Paper2)

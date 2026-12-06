@@ -55,7 +55,7 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 		if b.query != "" {
 			label = "Clear"
 		}
-		ui.Box(c).Size(20, 20).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(func() {
+		ui.Box(c).Size(20, 20).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(func() {
 			if b.query != "" {
 				b.query = ""
 			} else {
@@ -74,7 +74,7 @@ func p7Chip(c *ui.Context, k Ink, text string, violet bool) ui.Element {
 		bg, edge = k.VioletSoft, ui.Color{}
 	}
 	// The CSS border sits outside its 6px padding; the inset edge here takes none, so 7.
-	return ui.Box(c).Height(18).Padding(0, 7).Radius(4).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+	return ui.Box(c).Height(18).Padding(0, 7).Radius(k.R(4)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, Caps(text)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
 	})
 }
@@ -85,7 +85,7 @@ func p7Button(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 	if primary {
 		bg, edge = k.Gold, ui.Color{}
 	}
-	b := ui.Box(c).Height(20).Padding(0, 9).Radius(5).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).Height(20).Padding(0, 9).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 		Shrink(0).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
 	})
@@ -242,7 +242,7 @@ func p7TurnView(c *ui.Context, k Ink, m TurnView, w float32) {
 		ui.Row(c).Width(w).Height(18.1).AlignItems(ui.Start).Children(func() {
 			room := w
 			if tone != "done" {
-				ui.Box(c).Size(5.7, 5.7).Radius(2.85).Background(col).Margin(6.2, 13.6, 0, .7)
+				ui.Box(c).Size(5.7, 5.7).Radius(k.R(2.85)).Background(col).Margin(6.2, 13.6, 0, .7)
 				room -= 20
 			}
 			ui.Text(c, text).Font(Sans).FontSize(12.5).FontWeight(weight).LineHeight(1.3).TextColor(col).SingleLine().Width(room)

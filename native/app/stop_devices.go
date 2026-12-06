@@ -114,12 +114,12 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		return box.Children(func() {
 			pw := w - L(4)
 			dw := pw * 1.18
-			ui.Box(c).Absolute().Left(L(2)-pw*0.09).Top(h+L(8)).Size(dw, L(16)).Radius(L(3), L(3), L(12), L(12)).
+			ui.Box(c).Absolute().Left(L(2)-pw*0.09).Top(h+L(8)).Size(dw, L(16)).Radius(k.R(L(3)), k.R(L(3)), k.R(L(12)), k.R(L(12))).
 				Border(L(2), k.Ink).Background(k.Paper)
 			nw := (dw - L(4)) * 0.16
-			ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(8)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
+			ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(8)).Size(nw, L(5)).Radius(0, 0, k.R(L(6)), k.R(L(6))).Border(L(2), k.Ink).Background(k.Paper2)
 			ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(8)).Size(nw-L(4), L(2)).Background(k.Paper2)
-			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow)
+			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.shadow(k.Shadow))
 			ui.Box(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(k.R(L(6))).Background(k.Paper).
 				InsetShadow(0, 0, 0, L(1), k.Hair).Clip().Children(func() {
 				if !blank {
@@ -133,14 +133,14 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		// The deck under the lid: 9% of the lid wider each side (zoom.css ·
 		// .zv-machine-deck: left/right −9% of its padding box), its thumb notch in the middle.
 		side := (w - L(4)) * 0.09
-		ui.Box(c).Absolute().Left(-side).Top(h+L(7.9)).Size(w+2*side, L(16)).Radius(L(3), L(3), L(12), L(12)).
+		ui.Box(c).Absolute().Left(-side).Top(h+L(7.9)).Size(w+2*side, L(16)).Radius(k.R(L(3)), k.R(L(3)), k.R(L(12)), k.R(L(12))).
 			Border(L(2), k.Ink).Background(k.Paper)
 		// The lip a lid lifts by (.zv-machine-deck::after): 16% of the deck, 5 high from 2 above its
 		// top edge, ruled at its sides and foot only, the second paper inside.
 		nw := (w + 2*side - L(4)) * 0.16
-		ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(7.9)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
+		ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(7.9)).Size(nw, L(5)).Radius(0, 0, k.R(L(6)), k.R(L(6))).Border(L(2), k.Ink).Background(k.Paper2)
 		ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(7.9)).Size(nw-L(4), L(2)).Background(k.Paper2)
-		ui.Box(c).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
+		ui.Box(c).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.shadow(k.Shadow)).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
 			// .da-scroll's 12/14 in; MyGo sets the screen's serif 2px lower than Chrome: lifted.
 			ui.Box(c).Fill().Radius(k.R(L(6))).Background(k.Paper).Clip().
 				InsetShadow(0, 0, 0, L(1), k.Hair).Children(func() { // .zv-machine::before: radius 6, a hair ring
@@ -179,7 +179,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 					ui.Text(c, ws.Name).Font(k.face()).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if waiting > 0 {
 						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
-							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
+							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(u(9))).Background(k.Wait)
 					}
 				})
 				wsID, mid, local := ws.ID, m.ID, m.Local

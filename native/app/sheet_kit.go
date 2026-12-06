@@ -50,7 +50,7 @@ func sheetShell(c *ui.Context, k Ink, w, h, width float32, label string, dismiss
 	}
 	scrim.Children(func() {
 		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(10).Background(k.Card).Border(2, k.Rule).Radius(k.R(4)).
-			Shadow(4, 4, 0, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
+			Shadow(4, 4, 0, 0, k.shadow(k.Shadow)).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
 			body(width - 32)
 		})
 	})

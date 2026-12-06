@@ -39,7 +39,7 @@ func (s *Store) artifactOpenHere(c *ui.Context, k Ink, id, name string) {
 		label string
 		open  func()
 	}{{tsw("zoom/BarCards.tsx", "OPEN HERE"), func() { s.openArtifact(id, name) }}, {tsw("zoom/BarCards.tsx", "Files"), s.openFiles}} {
-		ui.Text(c, b.label).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(k.Ink).Padding(2, 6).Radius(3).Border(1, k.Hair2).
+		ui.Text(c, b.label).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(k.Ink).Padding(2, 6).Radius(k.R(3)).Border(1, k.Hair2).
 			Label(b.label).OnClick(b.open)
 	}
 }

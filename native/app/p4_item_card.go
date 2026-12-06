@@ -99,7 +99,7 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 	}
 	tint := tintOf(it.ID)
 	// A button centres what it holds: the bar and the blank page stand in the middle of the 168.
-	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.Paper).Shadow(0, 2, 8, 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.Paper).Shadow(0, 2, 8, 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
 		Label(label).OnClick(open).Children(func() {
 		ui.Row(c).FillWidth().Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -323,7 +323,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		At(p4SmallPage(c, k, L, it, tint).Label("Open "+it.Kind+": "+it.Title).Tooltip(it.Title).OnClick(func() { open(it.ID) }), x, y)
 		// The coin: 22 at (−11, −11) of the thumb's centre point, moved (−27, −18) and scaled 0.45.
 		d := L(22 * 0.45)
-		coin := ui.Box(c).Size(d, d).Radius(d/2).Shadow(0, 0, 0, L(2*0.45), k.Paper).AlignItems(ui.Center).Justify(ui.Center)
+		coin := ui.Box(c).Size(d, d).Radius(k.R(d/2)).Shadow(0, 0, 0, L(2*0.45), k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
 			coin = coin.Background(tint).Children(func() {
 				ui.Text(c, initial).Font(Mono).FontSize(L(10 * 0.45)).FontWeight(600).LineHeight(1).TextColor(k.Card)
@@ -365,7 +365,7 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 			ui.Image(c, p4TurnedCorner(k, L(10))).Absolute().Right(0).Top(0).Size(L(10), L(10))
 		})
 	}
-	return ui.Column(c).Size(w, h).Radius(k.R(L(5))).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.ShadowSm).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
+	return ui.Column(c).Size(w, h).Radius(k.R(L(5))).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
 		ui.Row(c).FillWidth().Height(L(11)).Padding(0, 0, 0, L(14)).Gap(L(4)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap().Translate(0, -L(1))
 		})
@@ -516,7 +516,7 @@ func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, wo
 			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(L(22)).PassThrough().Gradient(k.Card.Alpha(0), k.Card, 180)
 		}
 		word := map[bool]string{true: "less", false: "more"}[open]
-		ui.Box(c).Absolute().Right(0).Bottom(0).Padding(L(1), 0, L(1), L(8)).Background(k.Card).Shadow(L(-6), 0, L(6), 0, k.Card).
+		ui.Box(c).Absolute().Right(0).Bottom(0).Padding(L(1), 0, L(1), L(8)).Background(k.Card).Shadow(L(-6), 0, L(6), 0, k.shadow(k.Card)).
 			Label(map[bool]string{true: "Show less of the reply", false: "Show the whole reply"}[open]).OnClick(toggle).Children(func() {
 			ui.Text(c, word).Font(Mono).FontSize(L(10)).FontWeight(600).TextColor(k.SealText).Height(L(14)).NoWrap()
 		})
