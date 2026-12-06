@@ -220,9 +220,12 @@ describe('a registry on one host serves no page', () => {
 })
 
 describe('the bundle carries only what a remaining page loads', () => {
-  it('is the account page’s scripts, the sign-in page’s scripts and the two fonts', () => {
+  it('is the account page’s scripts, the sign-in page’s scripts, the two fonts, and the Note host’s sheet and its three modules', () => {
     expect(Object.keys(ASSETS).sort()).toEqual(
-      ['auth-enrol.js', 'auth-grant.js', 'auth-kit.js', 'auth-step.js', 'auth.js', 'device-id.js', 'factors.js', 'inter.woff2', 'jetbrains-mono.woff2', 'site.js', 'step-up.js'].sort()
+      [
+        'auth-enrol.js', 'auth-grant.js', 'auth-kit.js', 'auth-step.js', 'auth.js', 'device-id.js', 'factors.js', 'inter.woff2', 'jetbrains-mono.woff2', 'site.js', 'step-up.js',
+        'note-page.html', 'note-board.mjs', 'note-rules.mjs', 'note-local.mjs'
+      ].sort()
     )
   })
 
@@ -231,6 +234,13 @@ describe('the bundle carries only what a remaining page loads', () => {
     const named = [...mePage(null, standalone).body.matchAll(/<script src="\/assets\/([A-Za-z0-9._-]+)\?v=/g)].map(([, name]) => name)
     expect(named).toEqual(['device-id.js', 'site.js', 'factors.js'])
     for (const name of named) expect(ASSETS[name], name).toBeDefined()
+  })
+
+  it('every module the Note sheet imports is in it, under the name the Note host serves it by', () => {
+    // note-host.ts serves /note-assets/<file> from ASSETS['note-<file>'].
+    const imported = [...ASSETS['note-page.html'].body.matchAll(/from '\/note-assets\/([a-z]+\.mjs)'/g)].map(([, file]) => `note-${file}`)
+    expect(imported.sort()).toEqual(['note-board.mjs', 'note-local.mjs', 'note-rules.mjs'])
+    for (const name of imported) expect(ASSETS[name], name).toBeDefined()
   })
 })
 
