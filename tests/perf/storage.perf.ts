@@ -7,7 +7,7 @@ import { TeamStore } from '../../src/main/teams'
 import { claudeProjectSlug } from '../../src/shared/claude-fork'
 import type { TerminalNodeData, WorkspaceState } from '../../src/shared/model'
 import { LATENCY } from './budgets'
-import { expectEvery, expectTail, measure, removeRoot, tempRoot, timed } from './perf-harness'
+import { expectEvery, expectTail, removeRoot, tempRoot, timed, measureWithin } from './perf-harness'
 
 /**
  * Storage-growth gates: the stores that write to ~/.cookrew must be BOUNDED,
@@ -208,12 +208,12 @@ describe('storage sweep — planning is cheap at live scale', () => {
     sidecarDir('lost')
     expect(new TeamStore(storeRoots.teams).list().map((t) => t.name).sort()).toEqual(['Named', 'Stale'])
 
-    const measured = await measure('storage sweep plan 300+200+300', () =>
+    const measured = await measureWithin('storage sweep plan 300+200+300', () =>
       timed(() => {
         const plan = sweepStorage({ roots: storeRoots, apply: false })
         return { remove: plan.remove.length, live: plan.kept.live, applied: plan.applied }
       })
-    )
+    , LATENCY.storageSweepPlan)
     expectTail(measured, LATENCY.storageSweepPlan)
     expectEvery(measured, 'remove', 600)
     expectEvery(measured, 'live', 200)

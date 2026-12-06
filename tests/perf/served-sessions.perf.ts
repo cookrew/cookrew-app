@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defaultStorageRoots, sweepStorage } from '../../src/main/storage-gc-scan'
 import { LATENCY } from './budgets'
-import { expectEvery, expectTail, measure, removeRoot, tempRoot, timed } from './perf-harness'
+import { expectEvery, expectTail, removeRoot, tempRoot, timed, measureWithin } from './perf-harness'
 
 /**
  * Served-session retention and the backup-residue report, at the live
@@ -58,7 +58,7 @@ describe('storage sweep — served sessions and residue at live scale', () => {
     const open = Array.from({ length: 5 }, (_, i) => `svc-door/open-${i}`)
     for (let i = 0; i < 6; i += 1) aged(path.join(base, `turns.bak-2026080${i}`, 'a.jsonl'), 'x'.repeat(1024), 30)
 
-    const measured = await measure('storage sweep plan served 40', () =>
+    const measured = await measureWithin('storage sweep plan served 40', () =>
       timed(() => {
         const plan = sweepStorage({ roots: storeRoots, apply: false, openServedSessions: open })
         const blind = sweepStorage({ roots: storeRoots, apply: false })
@@ -73,7 +73,7 @@ describe('storage sweep — served sessions and residue at live scale', () => {
           blindRemoves: blind.remove.length
         }
       })
-    )
+    , LATENCY.storageSweepServed40)
     expectTail(measured, LATENCY.storageSweepServed40)
     expectEvery(measured, 'remove', 30)
     expectEvery(measured, 'removedEnded', true)

@@ -163,20 +163,22 @@ function withinTail<S>(measured: Measured<S>, budget: TailBudget, scale: number)
 /**
  * MEASURE, AND MEASURE AGAIN WHEN THE RUNNER STALLED (2026-12-07). A shared
  * macos-latest runner stalls the whole VM now and then (disk or CPU): across
- * twenty CI runs the same event-log burst had a p95 of 0.64 ms at the median
- * and 12.04 ms at worst, against 0.20 ms at worst on ubuntu, with the same
- * code. A p95 over 30 samples is the second-slowest, so one stall that catches
- * two samples fails the gate. A slowdown in the code is in every batch; a
- * stall of the runner is in one. So a batch over the budget is measured again,
- * up to `batches` in all, and the best batch is the one judged, by the same
- * budget, with expectTail as before. Every batch's structural facts are kept,
- * so one wrong fact in any batch still fails expectEvery.
+ * twenty CI runs every timed gate's tail there was 2-19x ubuntu's with the
+ * same code (the event-log burst: p95 0.64 ms at the median, 12.04 ms at
+ * worst; ubuntu's worst 0.20 ms), and whichever gate a stall caught failed:
+ * the event-log burst one run, the board read during a pass (p98 55 ms) the
+ * next. A p95 or p98 over a few dozen samples is the second-slowest or the
+ * slowest, so one stall that catches it fails the gate. A slowdown in the code
+ * is in every measurement; a stall of the runner is in one. So a measurement
+ * over its budget is made again, from scratch, up to `batches` in all, and the
+ * best is judged, by the same budget, with expectTail as before. The first
+ * inside the budget ends it. Every measurement's structural facts are kept,
+ * so one wrong fact in any of them still fails expectEvery.
  */
-export async function measureWithin<S>(
-  name: string,
-  run: () => Sample<S> | Promise<Sample<S>>,
+export async function withinBudget<S>(
+  produce: (attempt: number) => Promise<Measured<S>>,
   budget: TailBudget,
-  options: { samples?: number; batches?: number; scale?: number } = {}
+  options: { batches?: number; scale?: number } = {}
 ): Promise<Measured<S> & { batches: number }> {
   const batches = options.batches ?? 3
   const scale = options.scale ?? SCALE
@@ -184,14 +186,29 @@ export async function measureWithin<S>(
   let best: Measured<S> | null = null
   let taken = 0
   for (let i = 0; i < batches; i += 1) {
-    const batch = await measure(i === 0 ? name : `${name} (batch ${i + 1} of ${batches})`, run, options.samples ?? SAMPLES)
+    const batch = await produce(i)
     taken += 1
     structurals.push(...batch.structurals)
     if (best === null || batch.stats.p95 < best.stats.p95) best = batch
     if (withinTail(batch, budget, scale)) break
   }
   const judged = best as Measured<S>
-  return { ...judged, name, structurals, batches: taken }
+  return { ...judged, structurals, batches: taken }
+}
+
+/** measure() under withinBudget: the same samples, made again when a stall put them over budget. */
+export function measureWithin<S>(
+  name: string,
+  run: () => Sample<S> | Promise<Sample<S>>,
+  budget: TailBudget,
+  options: { samples?: number; batches?: number; scale?: number } = {}
+): Promise<Measured<S> & { batches: number }> {
+  const batches = options.batches ?? 3
+  return withinBudget(
+    (i) => measure(i === 0 ? name : `${name} (batch ${i + 1} of ${batches})`, run, options.samples ?? SAMPLES),
+    budget,
+    options
+  )
 }
 
 /** Every structural sample must equal `expected` — one outlier is a bug, not noise. */

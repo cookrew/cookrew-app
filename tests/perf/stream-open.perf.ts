@@ -29,7 +29,7 @@ import { WorkspaceStore } from '../../src/main/store'
 import { claudeProjectSlug } from '../../src/shared/claude-fork'
 import type { TerminalNodeData } from '../../src/shared/model'
 import { LATENCY } from './budgets'
-import { expectEvery, expectTail, measure, removeRoot, tempRoot } from './perf-harness'
+import { expectEvery, expectTail, removeRoot, tempRoot, measureWithin } from './perf-harness'
 
 /** The owner's busiest card: nine transcripts, 1,048 exchanges between them. */
 const FILES = 9
@@ -198,7 +198,7 @@ describe('/stream/open — a 9-file, 1,048-block chain', () => {
   const bed = chainOnDisk()
 
   it('COLD: no persisted state, no parsed documents — the honest floor', async () => {
-    const measured = await measure('stream open cold (9 files, 1048 blocks)', async () => {
+    const measured = await measureWithin('stream open cold (9 files, 1048 blocks)', async () => {
       // A FRESH service and a FRESH state directory every sample: no parsed
       // documents and no persisted snapshot, which is what a card opening
       // after a restart pays. The transcripts themselves are the SAME files —
@@ -212,7 +212,7 @@ describe('/stream/open — a 9-file, 1,048-block chain', () => {
         elapsed,
         structural: { rows: answer.rows, total: answer.total, final: answer.final, reads: reads() }
       }
-    })
+    }, LATENCY.streamOpenCold1048)
     expectTail(measured, LATENCY.streamOpenCold1048)
     expectEvery(measured, 'rows', BLOCKS)
     expectEvery(measured, 'total', BLOCKS)
@@ -225,7 +225,7 @@ describe('/stream/open — a 9-file, 1,048-block chain', () => {
     // One cold pass writes ~/.cookrew/stream/<id>.json and fills the trace
     // cache; every measured pass below is the SECOND open of the same card.
     await openOnce(service)
-    const measured = await measure('stream open warm (9 files, 1048 blocks)', async () => {
+    const measured = await measureWithin('stream open warm (9 files, 1048 blocks)', async () => {
       const { service: reopened, reads } = serviceOver(bed)
       const started = performance.now()
       const answer = await openOnce(reopened)
@@ -234,7 +234,7 @@ describe('/stream/open — a 9-file, 1,048-block chain', () => {
         elapsed,
         structural: { rows: answer.rows, total: answer.total, reads: reads() }
       }
-    })
+    }, LATENCY.streamOpenWarm1048)
     expectTail(measured, LATENCY.streamOpenWarm1048)
     expectEvery(measured, 'rows', BLOCKS)
     expectEvery(measured, 'total', BLOCKS)
@@ -249,7 +249,7 @@ describe('/stream/open — a 9-file, 1,048-block chain', () => {
   it('WINDOW: a page of blocks reads the files it spans, never the chain', async () => {
     const { service } = serviceOver(bed)
     await openOnce(service)
-    const measured = await measure('stream window warm (9 files, 1048 blocks)', async () => {
+    const measured = await measureWithin('stream window warm (9 files, 1048 blocks)', async () => {
       // A FRESH reader each sample, after the open every window follows: the
       // state file is warm, the document cache is not — the shape of the
       // first scroll fill after a restart.
@@ -263,7 +263,7 @@ describe('/stream/open — a 9-file, 1,048-block chain', () => {
         elapsed,
         structural: { blocks: page.blocks.length, total: page.total, reads: reads() - before }
       }
-    })
+    }, LATENCY.streamWindowWarm1048)
     expectTail(measured, LATENCY.streamWindowWarm1048)
     expectEvery(measured, 'blocks', 20)
     expectEvery(measured, 'total', BLOCKS)
