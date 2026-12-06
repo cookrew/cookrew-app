@@ -144,6 +144,11 @@ export function serveHttpStream(stream: Seal2Stream, deps: ServeHttpDeps): void 
     pumpAnswer(stream, response, done, fail)
   }
   const failed = (error: Error): void => {
+    // AN EXCHANGE THAT IS ALREADY OVER HAS NOTHING LEFT TO FAIL. `fail` destroys the loopback call, and Node
+    // reports that destroy as a socket hang-up of its own on the request's error listener. Logging it made a
+    // caller's abort (or a stream the far end ended) look like the companion failing, once per event stream
+    // (2026-12-06: several `seal2: GET … failed: socket hang up` while the session was fine).
+    if (settled) return
     deps.log(`seal2: ${request.method} ${loggedPath(request.path)} failed: ${error.message}`)
     fail(ABORT.upstream, 'companion-failed')
   }

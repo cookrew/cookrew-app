@@ -51,6 +51,13 @@ export interface LayoutRunOptions {
   /** The Mac did not do what the finger asked (an agent holds the card). */
   readonly onHint?: (hint: 'readonly') => void
   readonly mountMs?: number
+  /**
+   * The line this run was dialled on: the direct link, or anything else (the relay, or a page the Mac serves
+   * itself). A close BEFORE the first copy is a refusal on anything but the direct link (the Mac's switch is
+   * off), but on the direct link it is the line dying under the card: the relay is still there, so the badge says
+   * "Connection closed" and the hook redials, never "Couldn't connect" for a line the phone walked off.
+   */
+  readonly line?: 'rtc' | 'relay'
 }
 
 export interface LayoutRun {
@@ -335,7 +342,8 @@ export function startLayoutRun(options: LayoutRunOptions): LayoutRun {
   socket.onclose = () => {
     if (ended) return
     const after = mounted
-    end(heard ? 'closed' : 'refused')
+    // A direct line that died before drawing is a closed line, not the Mac refusing it (layout-line-rule.ts).
+    end(heard || options.line === 'rtc' ? 'closed' : 'refused')
     options.onLineClosed(after)
   }
   socket.onerror = () => socket?.onclose?.()
