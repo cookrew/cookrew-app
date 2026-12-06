@@ -20,7 +20,7 @@ export function layoutFaceFor(options: { readonly client: StreamClient; readonly
 export type LayoutView = { readonly kind: 'off' } | LayoutPhase
 
 export interface LayoutBadge {
-  readonly text: '原生' | '画面'
+  readonly text: 'Native' | 'Picture'
   /** Why the picture, shown beside it; null for the native copy. */
   readonly why: string | null
 }
@@ -39,8 +39,8 @@ const WHY: Record<LayoutReason | 'loading', string> = {
 
 export function layoutBadge(view: LayoutView): LayoutBadge | null {
   if (view.kind === 'off') return null
-  if (view.kind === 'native') return { text: '原生', why: null }
-  return { text: '画面', why: WHY[view.kind === 'loading' ? 'loading' : view.reason] }
+  if (view.kind === 'native') return { text: 'Native', why: null }
+  return { text: 'Picture', why: WHY[view.kind === 'loading' ? 'loading' : view.reason] }
 }
 
 /** What this card has cost, as the badge says it: B, KB or MB, nothing before the first byte. */
