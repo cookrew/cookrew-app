@@ -74,3 +74,44 @@ func TestGsSheetIsGlassOnGlass(t *testing.T) {
 }
 
 func r2(v float32) int { return int(v) }
+
+// THE REMOTE DESKTOP PICKER'S TABS (Test Line, 0.7.15/0.7.16 review): the chosen
+// tab was a block of the window's accent (MyGo's Selected paints it, the system
+// blue in every skin) under sans text. The chosen tab is the seal's underline
+// alone, as the renderer draws it, and a theme with a face sets the tabs in it.
+func TestSourcePickerTabsWearTheTheme(t *testing.T) {
+	for _, skin := range []string{"glass", "poi", "ink"} {
+		k := InkOf(skinFrom(skin), skin == "glass")
+		s := &Store{}
+		p := &pickerState{load: sourceLoad{Status: "loading"}, tab: "screens"}
+		props := sourceSheetProps{Load: sourceLoad{Status: "loading"}, Tab: "screens", RemoteDesktop: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			s.p3SourceSheet(c, k, 1180, 760, p, props, false, func() {})
+		}, 1180, 760)
+		tt.Frame()
+		tab, ok := tt.Find("Entire screen")
+		if !ok {
+			t.Fatalf("%s: no Entire screen tab", skin)
+		}
+		img := tt.Image()
+		// Inside the chosen tab, above its underline: no fill brighter or bluer than the sheet.
+		for y := int(tab.Y) + 2; y < int(tab.Y+tab.H)-4; y++ {
+			for x := int(tab.X) + 1; x < int(tab.X+tab.W)-1; x++ {
+				c := img.RGBAAt(x, y)
+				if int(c.B) > int(c.R)+60 && c.B > 180 {
+					t.Fatalf("%s: the chosen tab is filled blue at %d,%d (%v)", skin, x, y, c)
+				}
+			}
+		}
+		if acc, ok := tt.Access("Entire screen"); !ok || !acc.Selected {
+			t.Errorf("%s: the chosen tab no longer tells assistive technology it is selected", skin)
+		}
+	}
+	src, err := os.ReadFile("p3_source.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "Font(spArial).FontSize(13.333)") {
+		t.Error("the picker's tabs are set in Arial whatever the skin (use the theme's face)")
+	}
+}
