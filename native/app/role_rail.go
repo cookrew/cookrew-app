@@ -275,7 +275,7 @@ func (s *Store) roleChip(c *ui.Context, k Ink, role source.SavedRole, w float32)
 	if role.Legacy {
 		sub = "PROMPT ONLY"
 	}
-	chip := ui.Column(c.Key("role-chip-"+role.ID)).Width(w).Padding(8, 10).Gap(3).Radius(6).Background(k.Paper).
+	chip := ui.Column(c.Key("role-chip-"+role.ID)).Width(w).Padding(8, 10).Gap(3).Radius(k.R(6)).Background(k.Paper).
 		Border(1, k.Hair2).Label("Role " + role.Name + ", " + strings.ToLower(sub))
 	if d := r.drag; d != nil && d.moved && d.role.ID == role.ID {
 		chip.Opacity(0.45)
@@ -437,7 +437,7 @@ func (s *Store) roleBadge(c *ui.Context, k Ink, id string, cx, top float64, K ca
 	size := max(8, K.L(9.5))
 	row := ui.Row(c).Width(K.L(200)).Justify(ui.Center).Opacity(back)
 	At(row.Children(func() {
-		b := ui.Row(c.Key("role-badge-"+id)).Padding(1, 6).Radius(999).Background(k.Paper).Border(1, k.SealText).Label(label)
+		b := ui.Row(c.Key("role-badge-"+id)).Padding(1, 6).Radius(k.R(999)).Background(k.Paper).Border(1, k.SealText).Label(label)
 		if dashed {
 			b.BorderStyle(ui.BorderDashed)
 		}
@@ -464,8 +464,8 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 			hint = "start a new agent with it"
 		}
 		glyph, _ := kindMark(d.role.Kind)
-		At(ui.Column(c.Key("role-ghost")).Padding(6, 10).Gap(2).Radius(6).Background(k.Card).Border(1, k.Rule).
-			Shadow(0, 8, 20, 0, k.Shadow).ZIndex(140).PassThrough().Children(func() {
+		At(ui.Column(c.Key("role-ghost")).Padding(6, 10).Gap(2).Radius(k.R(6)).Background(k.Card).Border(1, k.Rule).
+			Shadow(0, 8, 20, 0, k.shadow(k.Shadow)).ZIndex(140).PassThrough().Children(func() {
 			ui.Text(c, glyph+" "+d.role.Name).Font(Serif).FontSize(13).TextColor(k.Ink).NoWrap()
 			ui.Text(c, Caps(hint)).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.SealText).NoWrap()
 		}), float64(x)+12, float64(y)+10)
@@ -473,10 +473,10 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 	bar := func(key, text, action string, do func()) {
 		w := min(ww-32, 520)
 		ui.Row(c.Key(key)).Absolute().Left((ww-w)/2).Bottom(92).Width(w).Padding(10, 14).Gap(10).AlignItems(ui.Center).
-			Background(k.Ink).Radius(8).Shadow(0, 8, 24, 0, k.Shadow).ZIndex(135).Label(text).Children(func() {
+			Background(k.Ink).Radius(k.R(8)).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).ZIndex(135).Label(text).Children(func() {
 			ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Paper).Wrap().Grow(1).Shrink(1).MinWidth(0)
 			if action != "" {
-				ui.Box(c).Padding(4, 8).Radius(4).Border(1, k.Paper).Key(key + "-act").Label(action).OnClick(do).Children(func() {
+				ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, k.Paper).Key(key + "-act").Label(action).OnClick(do).Children(func() {
 					ui.Text(c, action).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Paper).NoWrap()
 				})
 			}
